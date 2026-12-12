@@ -485,3 +485,5 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-11-17] build | Cubrid 대소문자 무시 검색을 lower 대신 정렬 규칙 utf8_en_ci로(A-630): YonaCubridSqlAstTranslator, CubridCollationProbe(DB 문자 집합 UTF-8 확인), 시험 6건. 검색 p50 87ms에서 44ms, 동시 16 처리량 2.1배. utf8_ko_ci는 없고 utf8_en_ci는 UTF-8 DB면 로케일과 무관하게 있음(앞선 설명 정정). SQL_LOG=OFF 운영 권장(A-631), 앱 전체 규모에서 읽기 +19~28%, 쓰기 +9~12%
 
 ## [2026-11-17] build | Cubrid 성능 작업을 마무리하고 남은 과제를 문서로 남김: roadmap.md 보류 항목과 db-performance-comparison.md 10절(질의 더 줄이기, CPU 증설, 미확인 항목). 서버 CPU 구성(cub_cas 59%, cub_server 41%)과 페이지 크기 시험(차이 없음, 적용 여부 미확인)을 비교 문서에 반영
+
+## [2026-11-20] build | 메일 모의 발송(smtp.mock)을 v2에 되살림(D-145, A-632): v1.6 메일 플러그인 바이트코드로 동작 확인(키가 없으면 true, 접속 설정과 send를 건너뛰고 debug 로그만 남김). yona.smtp.mock과 MailTransport 추가, 변환기는 값을 옮기고 키가 없으면 true로 고정(A-610의 누락 수정). 시험 MailTransportTest 5건, 변환기 22건, 메일 관련 11개 클래스 113건 H2 통과
