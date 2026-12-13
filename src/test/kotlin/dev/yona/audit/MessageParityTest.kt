@@ -74,7 +74,11 @@ class MessageParityTest {
         // X-7 7b: 가져오기 화면의 Mercurial 문구
         "project.import.from.hg", "project.hg.repository.url", "project.hg.url.alert", "project.import.error.empty.url.hg", "project.import.error.wrong.url.hg", "project.import.error.transport.unauthorized.hg",
         // X-7 9a: Mercurial LFS 화면
-        "lfs.hg.description", "lfs.hg.limits", "lfs.hg.files.title", "lfs.hg.files.empty", "lfs.hg.files.path", "lfs.hg.files.size", "lfs.hg.files.oid", "lfs.hg.guide.title", "lfs.hg.guide.intro", "lfs.hg.guide.url", "project.lfs.hg")
+        "lfs.hg.description", "lfs.hg.limits", "lfs.hg.files.title", "lfs.hg.files.empty", "lfs.hg.files.path", "lfs.hg.files.size", "lfs.hg.files.oid", "lfs.hg.guide.title", "lfs.hg.guide.intro", "lfs.hg.guide.url", "project.lfs.hg",
+        // D-149: 다시 쓴 커밋의 안내
+        "code.commit.rewritten",
+        // D-150: topic으로 병합할 때 병합 커밋 방식을 막는 이유
+        "pullRequest.merge.merge.topic", "pullRequest.merge.target.missing")
 
     /**
      * 일본어 번들에만 채운 키이다. v1.6 일본어 번들에 없어 영어로 나오던 풀 리퀘스트 화면 문구 7개이다(UI 계약 재조사, code-F15).

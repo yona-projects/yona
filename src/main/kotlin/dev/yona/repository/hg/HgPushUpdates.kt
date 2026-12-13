@@ -40,16 +40,18 @@ object HgPushUpdates {
      *
      * @param nodes 체인지그룹으로 새로 들어온 체인지셋의 40자 노드(적용된 순서)
      * @param moves 같은 푸시의 이름표 이동([bookmark]의 결과)
-     * @return 이름표 이동 다음에, 이름표가 가리키지 않는 새 머리마다 하나씩이다
+     * @param topicsBefore push 전의 topic 브랜치 머리([HgTopics.branches]). 저장소를 바꾼 트랜잭션이 없었으면 `null`이며 topic을 견주지 않는다
+     * @return 이름표 이동 다음에, 이름표가 가리키지 않는 새 머리마다 하나씩이고, 마지막은 바뀐 topic 브랜치이다
      */
-    fun of(hg: Hg, nodes: List<String>, moves: List<RefUpdate>): List<RefUpdate> {
+    fun of(hg: Hg, nodes: List<String>, moves: List<RefUpdate>, topicsBefore: Map<String, String>? = null): List<RefUpdate> {
         val pushed = HgChangesets.readAll(hg, nodes)
         val pointed = moves.map { it.new }.toSet()
         val parents = pushed.values.flatMap { it.parents }.toSet()
         val updates = moves.toMutableList()
         // `nodes`는 적용 순서(오래된 것부터)이므로 머리도 그 순서로 올린다
         for (head in nodes.distinct().mapNotNull { pushed[it] }.filter { it.node !in parents }) {
-            if (head.node in pointed) continue
+            // topic 브랜치는 부모 관계가 아니라 push 전후의 머리로 견준다([topics])
+            if (head.node in pointed || head.draftTopic != null) continue
             // 새 머리에서 이번에 올라온 부모만 따라 내려가 가장 오래된 것의 첫 부모가 옛 머리이다
             val reached = LinkedHashSet<String>()
             val queue = ArrayDeque(listOf(head.node))
@@ -59,14 +61,24 @@ object HgPushUpdates {
             }
             val oldest = nodes.first { it in reached }
             val old = pushed.getValue(oldest).parents.firstOrNull()
-            // draft topic의 새 머리는 그 topic 브랜치의 갱신이다. 부모가 같은 topic이 아니면 topic을 새로 만든 것이다
-            val topic = head.draftTopic?.let { HgTopics.name(head) }
-            val created = old == null || (topic != null && HgChangesets.read(hg, old)?.let { it.draftTopic == head.draftTopic && it.branch == head.branch } != true)
             updates += RefUpdate(
-                "refs/heads/${topic ?: head.branch}", if (created) RefUpdate.NULL_ID else old!!, head.node,
-                if (created) RefUpdateType.CREATE else RefUpdateType.UPDATE
+                "refs/heads/${head.branch}", old ?: RefUpdate.NULL_ID, head.node, if (old == null) RefUpdateType.CREATE else RefUpdateType.UPDATE
             )
         }
-        return updates
+        return updates + topicsBefore?.let { topics(hg, it) }.orEmpty()
+    }
+
+    /**
+     * 머리가 바뀐 topic 브랜치의 갱신이다. amend나 rebase로 다시 쓴 머리는 옛 머리의 후손이 아니므로 강제 갱신이고, 옛 머리는 가려져 있다. 목록에서 사라진
+     * topic(publish된 것)은 알리지 않는다. 삭제로 알리면 그 topic의 풀 리퀘스트가 지워진다.
+     */
+    private fun topics(hg: Hg, before: Map<String, String>): List<RefUpdate> = HgTopics.branches(hg).mapNotNull { (name, new) ->
+        val old = before[name]
+        when {
+            old == new -> null
+            old == null -> RefUpdate("refs/heads/$name", RefUpdate.NULL_ID, new, RefUpdateType.CREATE)
+            HgChangesets.isAncestor(hg.includingSecretAndHidden(), old, new) -> RefUpdate("refs/heads/$name", old, new, RefUpdateType.UPDATE)
+            else -> RefUpdate("refs/heads/$name", old, new, RefUpdateType.FORCE_UPDATE)
+        }
     }
 }

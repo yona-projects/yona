@@ -1,6 +1,5 @@
 package dev.yona.web.pullrequest
 
-import dev.yona.repository.hg.HgTopics
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
@@ -123,7 +122,7 @@ class PullRequestActionController(
             .addObject("fromLabel", "${from.owner} / ${from.name}").addObject("fromProjectId", from.id).addObject("fromBranch", pullRequest.fromBranch)
             .addObject("toLabel", "${toProject.owner} / ${toProject.name}").addObject("toProjectId", toProject.id).addObject("toBranch", pullRequest.toBranch)
             .addObject("fromBranches", branches.branches(from).map { BranchChoice(it.name, it.name == pullRequest.fromBranch) })
-            .addObject("toBranches", branches.branches(toProject).filterNot { HgTopics.isTopicBranch(toProject.vcs, it.name) }.map { BranchChoice(it.name, it.name == pullRequest.toBranch) })
+            .addObject("toBranches", branches.branches(toProject).map { BranchChoice(it.name, it.name == pullRequest.toBranch) })
             .addObject("state", (pullRequest.state ?: dev.yona.domain.enumeration.State.OPEN).name)
             .addObject("open", pullRequest.open)
             .addObject("prTitle", pullRequest.title.orEmpty())
@@ -145,8 +144,6 @@ class PullRequestActionController(
         if (title.isNullOrEmpty() || fromBranch.isNullOrEmpty() || toBranch.isNullOrEmpty() || title.length > MAX_TITLE) {
             return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         }
-        // Mercurial topic은 병합을 받는 브랜치가 될 수 없다(D-148)
-        if (HgTopics.isTopicBranch(project.vcs, toBranch)) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
         val from = requireNotNull(pullRequest.fromProject)
 

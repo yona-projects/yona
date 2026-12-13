@@ -1,5 +1,7 @@
 package dev.yona.web.code
 
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
@@ -119,11 +121,158 @@ class HgDefaultBranchWebTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `풀 리퀘스트 화면에서 topic은 보내는 브랜치로만 고를 수 있다`() {
+    fun `풀 리퀘스트 화면에서 topic은 보내는 브랜치와 받는 브랜치로 고를 수 있다`() {
         HgTestSupport.commitTopic(dir, "feature", "topic 작업", mapOf("t.txt" to "1\n"))
 
         val form = page("/newPullRequestForm")
         assertTrue(form.select("select[name=fromBranch] option").any { it.attr("value") == "refs/heads/topic/default/feature" }, form.select("select").outerHtml())
-        assertTrue(form.select("select[name=toBranch] option").none { "topic/" in it.attr("value") }, form.select("select[name=toBranch]").outerHtml())
+        assertTrue(form.select("select[name=toBranch] option").any { it.attr("value") == "refs/heads/topic/default/feature" }, form.select("select[name=toBranch]").outerHtml())
+    }
+
+    @Autowired private lateinit var markdown: dev.yona.markdown.ProjectMarkdownRenderer
+
+    private val evolution = arrayOf("--config", "experimental.evolution=all")
+
+    private fun node(rev: String) = HgTestSupport.hg(dir, *evolution, "log", "--hidden", "-r", rev, "--template", "{node}")
+
+    /** 활성 이름표를 끈다. 켜 두면 이름표가 새 커밋을 따라가 그 커밋이 가려지지 않는다. */
+    private fun deactivateBookmark() { HgTestSupport.hg(dir, "bookmark", "--inactive") }
+
+    /** topic 커밋 하나를 만들고 amend해 (옛 노드, 새 노드)를 돌려준다. */
+    private fun amended(): Pair<String, String> {
+        deactivateBookmark()
+        val old = HgTestSupport.commitTopic(dir, "feature", "처음 커밋", mapOf("t.txt" to "1\n"))
+        File(dir, "t.txt").writeText("2\n")
+        HgTestSupport.hg(dir, *evolution, *HgTestSupport.topicArgs("feature"), "commit", "--amend", "-m", "고친 커밋")
+        return old to node("tip")
+    }
+
+    private fun fetch(path: String) = mockMvc.perform(get("${base()}/$path").session(manager)).andReturn().response
+
+    @Test
+    fun `amend한 옛 커밋 화면은 다시 쓴 커밋 안내와 새 커밋 링크를 보인다`() {
+        val (old, new) = amended()
+
+        val response = fetch("commit/$old")
+
+        assertEquals(200, response.status)
+        val document = Jsoup.parse(response.contentAsString)
+        assertEquals("@$old", document.selectFirst(".commitId")!!.text())
+        val links = document.select(".rewritten-commit a").map { it.attr("href") }
+        assertEquals(listOf("${base()}/commit/$new"), links)
+        assertTrue("t.txt" in response.contentAsString)
+        assertNull(Jsoup.parse(fetch("commit/$new").contentAsString).selectFirst(".rewritten-commit"))
+    }
+
+    @Test
+    fun `amend한 옛 커밋의 파일을 보고 새 커밋과 비교한다`() {
+        val (old, new) = amended()
+
+        assertEquals(200, fetch("code/$old/t.txt").status)
+        val compare = fetch("compare/$old..$new")
+        assertEquals(200, compare.status)
+        assertTrue("t.txt" in compare.contentAsString)
+    }
+
+    @Test
+    fun `본문에 적은 amend한 옛 커밋 번호도 링크가 된다`() {
+        val (old, _) = amended()
+
+        val html = markdown.render("see ${old.take(12)}", project)
+
+        assertEquals("${base()}/commit/$old", Jsoup.parse(html).selectFirst("a")?.attr("href"))
+    }
+
+    @Test
+    fun `버린 커밋은 열지 않고 링크도 걸지 않는다`() {
+        deactivateBookmark()
+        val old = HgTestSupport.commitTopic(dir, "feature", "버릴 커밋", mapOf("secret.txt" to "password\n"))
+        HgTestSupport.hg(dir, "update", "-r", "desc('첫 커밋')")
+        HgTestSupport.hg(dir, *evolution, "debugobsolete", old)
+
+        assertEquals(404, fetch("commit/$old").status)
+        assertEquals(404, fetch("code/$old/secret.txt").status)
+        assertNull(Jsoup.parse(markdown.render("see ${old.take(12)}", project)).selectFirst("a"))
+    }
+
+    @Test
+    fun `후속 커밋이 secret이면 옛 커밋을 열지 않는다`() {
+        val (old, new) = amended()
+        HgTestSupport.hg(dir, "phase", "--secret", "--force", "-r", new)
+
+        assertEquals(404, fetch("commit/$old").status)
+    }
+
+    @Test
+    fun `쓰기 경로의 리비전 풀이는 amend한 옛 커밋을 찾지 않는다`() {
+        val (old, _) = amended()
+
+        hgRepositories.open(project.owner!!, project.name!!).use { hg -> assertNull(dev.yona.repository.hg.HgRevisions.resolve(hg, old)) }
+    }
+
+    @Test
+    fun `amend 전에 옛 커밋에 단 댓글은 amend 뒤에도 그 커밋 화면에 보인다`() {
+        deactivateBookmark()
+        val old = HgTestSupport.commitTopic(dir, "feature", "처음 커밋", mapOf("t.txt" to "1\n"))
+        mockMvc.perform(post("${base()}/commit/$old/comments").session(manager).param("contents", "옛 커밋의 의견")).andExpect(status().is3xxRedirection)
+        File(dir, "t.txt").writeText("2\n")
+        HgTestSupport.hg(dir, *evolution, *HgTestSupport.topicArgs("feature"), "commit", "--amend", "-m", "고친 커밋")
+
+        val response = fetch("commit/$old")
+
+        assertEquals(200, response.status)
+        assertTrue("옛 커밋의 의견" in Jsoup.parse(response.contentAsString).select(".non-ranged-threads-wrap").text(), response.contentAsString)
+    }
+
+    @Test
+    fun `12자 커밋 번호를 쓰는 차이 표는 번호 칸을 넓히는 표시를 단다`() {
+        val document = Jsoup.parse(fetch("commit/${node("tip")}").contentAsString)
+
+        assertTrue(document.select(".diff-partial-outer").isNotEmpty())
+        assertEquals(document.select(".diff-partial-outer").size, document.select(".diff-partial-outer.long-commit-id").size)
+    }
+
+    @Test
+    fun `받는 topic이 public이 되어 사라져도 열린 풀 리퀘스트 화면은 열린다`() {
+        deactivateBookmark()
+        HgTestSupport.hg(dir, "phase", "--public", "-r", "tip")
+        val base = HgTestSupport.commitTopic(dir, "base", "base 작업", mapOf("base.txt" to "1\n"))
+        HgTestSupport.hg(dir, "update", "-r", "desc('첫 커밋')")
+        HgTestSupport.commitTopic(dir, "feature", "feature 작업", mapOf("feature.txt" to "1\n"))
+        mockMvc.perform(
+            post("${base()}/pullRequests").session(manager).param("title", "topic으로").param("body", "")
+                .param("fromProjectId", "${project.id}").param("toProjectId", "${project.id}")
+                .param("fromBranch", "refs/heads/topic/default/feature").param("toBranch", "refs/heads/topic/default/base")
+        ).andExpect(status().is3xxRedirection)
+
+        HgTestSupport.hg(dir, "phase", "--public", "-r", base)
+
+        for (path in listOf("pullRequests", "pullRequest/1", "pullRequest/1/changes")) assertEquals(200, fetch(path).status, path)
+        val button = Jsoup.parse(fetch("pullRequest/1").contentAsString).selectFirst("button.ybtn-disabled")
+        assertTrue("topic" in button!!.attr("title"), button.outerHtml())
+        val accept = mockMvc.perform(post("${base()}/pullRequest/1/accept").session(manager)).andReturn().response
+        assertTrue(accept.status < 500, "${accept.status}")
+    }
+
+    @Test
+    fun `비교 제목과 병합 기록의 커밋 번호도 12자로 보인다`() {
+        deactivateBookmark()
+        HgTestSupport.hg(dir, "phase", "--public", "-r", "tip")
+        val first = node("tip")
+        val source = HgTestSupport.commitTopic(dir, "feature", "feature 작업", mapOf("feature.txt" to "1\n"))
+
+        val compare = Jsoup.parse(fetch("compare/$first..$source").contentAsString)
+        assertTrue(first.take(12) in compare.text() && source.take(12) in compare.text(), compare.text())
+
+        mockMvc.perform(
+            post("${base()}/pullRequests").session(manager).param("title", "병합").param("body", "")
+                .param("fromProjectId", "${project.id}").param("toProjectId", "${project.id}")
+                .param("fromBranch", "refs/heads/topic/default/feature").param("toBranch", "refs/heads/default")
+        ).andExpect(status().is3xxRedirection)
+        mockMvc.perform(post("${base()}/pullRequest/1/accept").session(manager)).andReturn()
+
+        val merged = node("default")
+        val link = Jsoup.parse(fetch("pullRequest/1").contentAsString).select("a.link[href$=/commit/$merged]")
+        assertEquals(merged.take(12), link.text(), link.outerHtml())
     }
 }

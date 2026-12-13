@@ -83,7 +83,8 @@ class CommitViewController(
     private val attachmentListing: dev.yona.web.AttachmentListing,
     private val originalEmails: dev.yona.domain.notification.OriginalEmailRepository
 ,
-    private val signatureBadges: SignatureBadges
+    private val signatureBadges: SignatureBadges,
+    private val hgCommits: dev.yona.repository.hg.HgCommitReader
 ) {
 
     private val json = tools.jackson.databind.json.JsonMapper.builder().build()
@@ -118,6 +119,7 @@ class CommitViewController(
             .addObject("projectView", views.of(project))
             .addObject("commit", commitView(commit, author))
             .addObject("signature", signatureBadges.of(commit))
+            .addObject("rewrittenTo", if (project.vcs == "Mercurial") hgCommits.rewrittenTo(project, commit.id).map { CommitLink("$base/commit/$it", it.take(HG_SHORT_ID)) } else emptyList())
             .addObject("shortMessageHtml", messageHtml(commit.shortMessage, project))
             .addObject("moreMessageHtml", moreMessageHtml(commit.message, project))
             .addObject("diffHtml", diffHtml.render(fileDiffs, codeThreads, project, project, threadHtml))
@@ -215,6 +217,7 @@ class CommitViewController(
                 .addObject("tplFileUrl", siteUrls.path("${UrlPaths.projectPath(owner, name)}/code/") + "\$%7BcommitId%7D/\${path}")
                 .addObject("tplRawUrl", siteUrls.path("${UrlPaths.projectPath(owner, name)}/rawcode/") + "\$%7BcommitId%7D/\${path}")
         }
+        val length = dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: SHORT_ID
         val fileDiffs = diffs.diff(project, revA, revB)
         return ModelAndView("code/compare")
             .addObject("title", "${commitA.id}..${commitB.id}")
@@ -222,17 +225,17 @@ class CommitViewController(
             .addObject("range", "${commitA.id}..${commitB.id}")
             // A-570: 비교하는 두 쪽을 이름과 짧은 번호로 나눠 보인다. 이름이 커밋 번호 자체이면 번호를 되풀이하지 않는다
             .addObject("backUrl", siteUrls.path("${UrlPaths.projectPath(owner, name)}/code")).addObject("stat", DiffStat.of(fileDiffs))
-            .addObject("fromName", rangeName(revA)).addObject("fromId", rangeId(revA, commitA.id))
-            .addObject("toName", rangeName(revB)).addObject("toId", rangeId(revB, commitB.id))
+            .addObject("fromName", rangeName(revA, length)).addObject("fromId", rangeId(revA, commitA.id, length))
+            .addObject("toName", rangeName(revB, length)).addObject("toId", rangeId(revB, commitB.id, length))
             .addObject("empty", fileDiffs.isEmpty())
             .addObject("diffHtml", diffHtml.render(fileDiffs, emptyList(), project, project) { "" })
     }
 
     /** 비교 범위에 보이는 한쪽의 이름이다. 커밋 번호로 준 값은 짧게 줄이고 브랜치나 태그 이름은 그대로 둔다. */
-    private fun rangeName(rev: String): String = if (HEX_ID.matches(rev)) rev.take(SHORT_ID) else rev
+    private fun rangeName(rev: String, length: Int): String = if (HEX_ID.matches(rev)) rev.take(length) else rev
 
     /** 이름이 브랜치나 태그일 때 곁들이는 짧은 커밋 번호이다. 이름이 번호 자체이면 빈 문자열이다. */
-    private fun rangeId(rev: String, commitId: String): String = if (HEX_ID.matches(rev)) "" else commitId.take(SHORT_ID)
+    private fun rangeId(rev: String, commitId: String, length: Int): String = if (HEX_ID.matches(rev)) "" else commitId.take(length)
 
     private fun messageHtml(message: String, project: dev.yona.domain.project.Project): String = autoLinks.render(HtmlUtils.htmlEscape(message), project, null)
 
@@ -276,12 +279,18 @@ class CommitViewController(
 data class DiffStat(val files: Int, val added: Int, val deleted: Int) {
 
     companion object {
-        /** Git 파일별 차이에서 센다. 바이너리나 크기 초과로 줄 차이가 없는 파일은 파일 수에만 들어간다. */
+        /**
+         * 파일별 차이에서 센다. 추가하거나 지운 파일은 편집 목록이 없으므로 파일 전체의 줄을 센다. 바이너리나 크기 초과로 내용이 없는 파일은
+         * 파일 수에만 들어간다.
+         */
         fun of(diffs: List<dev.yona.repository.diff.FileDiff>): DiffStat = DiffStat(
             diffs.size,
-            diffs.sumOf { d -> d.editList?.sumOf { it.endB - it.beginB } ?: 0 },
-            diffs.sumOf { d -> d.editList?.sumOf { it.endA - it.beginA } ?: 0 }
+            diffs.sumOf { d -> d.editList?.sumOf { it.endB - it.beginB } ?: wholeFile(d.changeType, dev.yona.domain.vcs.FileChangeType.ADD, d.b, d.isBinaryB) },
+            diffs.sumOf { d -> d.editList?.sumOf { it.endA - it.beginA } ?: wholeFile(d.changeType, dev.yona.domain.vcs.FileChangeType.DELETE, d.a, d.isBinaryA) }
         )
+
+        private fun wholeFile(actual: dev.yona.domain.vcs.FileChangeType?, expected: dev.yona.domain.vcs.FileChangeType, text: org.eclipse.jgit.diff.RawText?, binary: Boolean): Int =
+            if (actual == expected && !binary) text?.size() ?: 0 else 0
 
         /**
          * Subversion이 만든 통합 diff 본문에서 센다. 파일 수는 `Index:` 줄 수이고, 추가와 삭제는 `+`와 `-`로 시작하는 줄 가운데
@@ -297,3 +306,9 @@ data class DiffStat(val files: Int, val added: Int, val deleted: Int) {
         }
     }
 }
+
+/** 커밋 화면이 가리키는 다른 커밋의 주소와 짧은 번호이다. */
+class CommitLink(val href: String, val shortId: String)
+
+/** Mercurial의 짧은 커밋 번호 길이이다. */
+private const val HG_SHORT_ID = 12

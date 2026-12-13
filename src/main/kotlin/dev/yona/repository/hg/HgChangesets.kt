@@ -38,6 +38,13 @@ object HgChangesets {
         return hg.includingSecret().changesets().setNodes(ids).call().values.map(::of).associateBy { it.node }
     }
 
+    /** [nodes] 가운데 public이 아닌(draft나 secret인) 것이다. */
+    fun unpublished(hg: Hg, nodes: Collection<String>): List<String> {
+        val ids = nodes.mapNotNull { HgRevisions.nodeId(it) }
+        if (ids.isEmpty()) return emptyList()
+        return hg.includingSecret().changesets().setNodes(ids).call().values.filter { it.phase() != Phase.PUBLIC }.map { it.node().toHex() }
+    }
+
     /** [node]가 저장소에 있으면 `true`이다. */
     fun exists(hg: Hg, node: String): Boolean = read(hg, node) != null
 

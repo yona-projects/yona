@@ -42,6 +42,12 @@ class PullRequestMerger(backends: List<PullRequestBackend>) {
     /** 리베이스 병합을 할 수 없는 이유이다. 할 수 있으면 `null`이다([PullRequestBackend.rebaseBlocked]). */
     fun rebaseBlocked(pullRequest: PullRequest): String? = backend(pullRequest).rebaseBlocked(pullRequest)
 
+    /** 병합 커밋 방식을 할 수 없으면 `true`이다([PullRequestBackend.mergeCommitBlocked]). */
+    fun mergeCommitBlocked(pullRequest: PullRequest): Boolean = backend(pullRequest).mergeCommitBlocked(pullRequest)
+
+    /** 받는 브랜치가 사라졌으면 `true`이다([PullRequestBackend.targetMissing]). */
+    fun targetMissing(pullRequest: PullRequest): Boolean = backend(pullRequest).targetMissing(pullRequest)
+
     /** 병합 화면이 확인 칸에 미리 채울 기본 제목과 본문이다(추가 개발 항목 X-28). [shortMessages]는 최근 것이 앞이다. */
     fun defaults(pullRequest: PullRequest, method: MergeMethod, shortMessages: List<String>): Pair<String, String> = MergeMessages.defaults(pullRequest, method, shortMessages)
 

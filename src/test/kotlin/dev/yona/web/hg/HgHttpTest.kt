@@ -82,6 +82,11 @@ class HgHttpTest {
     @Autowired private lateinit var watchService: dev.yona.domain.misc.WatchService
     @Autowired private lateinit var notificationMails: dev.yona.domain.notification.NotificationMailRepository
 
+    @Autowired private lateinit var pullRequestService: dev.yona.domain.pullrequest.PullRequestService
+    @Autowired private lateinit var mergeProcessor: dev.yona.domain.pullrequest.PullRequestMergeProcessor
+    @Autowired private lateinit var pullRequestCommits: dev.yona.domain.pullrequest.PullRequestCommitRepository
+    @Autowired private lateinit var commitReader: dev.yona.repository.hg.HgCommitReader
+
     @TempDir lateinit var work: File
 
     private lateinit var member: User
@@ -817,5 +822,35 @@ class HgHttpTest {
         repeat(160) { request.header("X-Filler-$it", "a".repeat(100)) }
         val response = HttpClient.newHttpClient().send(request.GET().build(), HttpResponse.BodyHandlers.ofString())
         assertEquals(200, response.statusCode(), response.body())
+    }
+
+    /** 뒷일이 끝나 [read]의 값이 [expected]가 될 때까지 기다린 뒤 견준다. */
+    private fun <T> assertEventually(expected: T, read: () -> T) {
+        val until = System.currentTimeMillis() + 30_000
+        while (read() != expected && System.currentTimeMillis() < until) Thread.sleep(200)
+        assertEquals(expected, read())
+    }
+
+    @Test
+    fun `amend한 topic을 다시 올리면 열린 풀 리퀘스트의 커밋 목록이 새 커밋으로 바뀐다`() {
+        val evolution = arrayOf("--config", "experimental.evolution=all", "--config", "experimental.evolution.exchange=True")
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, *evolution, "push", url(project, member)).first)
+        val old = serverNode("topic 커밋")
+        val pullRequest = pullRequestService.create(
+            dev.yona.domain.pullrequest.PullRequestForm("요청", "", project, project, "refs/heads/topic/default/feature", "refs/heads/default"), member
+        ).pullRequest
+        val id = requireNotNull(pullRequest.id)
+        mergeProcessor.start(id); mergeProcessor.process(id, requireNotNull(member.id), true)
+        fun current() = pullRequestCommits.findByPullRequestIdAndStateOrderByCreatedDesc(id, dev.yona.domain.enumeration.PullRequestCommitState.CURRENT)
+            .map { it.commitMessage.orEmpty().trim() }
+        assertEquals(listOf("topic 커밋"), current())
+
+        HgTestSupport.hg(dir, *evolution, *HgTestSupport.topicArgs("feature"), "commit", "--amend", "-m", "고친 topic 커밋")
+        val new = HgTestSupport.hg(dir, *evolution, "log", "-r", ".", "--template", "{node}")
+        assertEquals(0, hg(dir, *evolution, "push", url(project, member)).first)
+
+        assertEventually(listOf("고친 topic 커밋")) { current() }
+        assertEquals(listOf(new), commitReader.pushedCommits(project, old, new).map { it.id })
     }
 }

@@ -20,9 +20,39 @@ hg topic login-form; hg commit; hg push          → draft로 저장, 브랜치 
 | `HgPushUpdates` | topic의 새 머리를 `refs/heads/topic/<브랜치>/<topic>`의 갱신으로 알린다 |
 | `HgPullRefs.hide` | 풀 리퀘스트 미리보기 병합을 secret으로 바꾼다 |
 
+## topic으로 병합(D-150)
+
+Git의 브랜치처럼 topic도 풀 리퀘스트의 받는 브랜치가 될 수 있다. 보내는 쪽은 topic, 이름표, `default` 어느 것이든 된다.
+
+| 방식 | 결과 |
+|---|---|
+| 병합 커밋 | 받는 topic을 적은 병합 커밋이 draft로 남는다. `default`는 움직이지 않는다 |
+| 스쿼시 | 받는 topic을 적은 커밋 하나가 draft로 남는다 |
+| 리베이스 | 커밋을 받는 머리 위에 다시 적용하고 새 커밋마다 받는 topic을 적는다(`GraftCommand.addExtra`). draft로 남고 `default`는 움직이지 않는다. 원래 topic의 커밋은 그대로이다 |
+
+- 병합 커밋 방식은, 받는 저장소에 아직 public이 아닌 가져올 커밋 가운데 topic이 없는 것이 있으면 막는다. 그 커밋이 `default`에 올라가 보호 규칙을 우회하기 때문이다. 포크의 topic 없는 커밋이 그렇다. 스쿼시와 리베이스는 된다. 두 방식은 원래 커밋을 올리지 않고 topic을 적은 새 커밋을 만든다.
+- 받는 topic이 `default`에 병합되어 사라지면 풀 리퀘스트는 남고 병합이 막힌다. 받는 브랜치를 바꾸면 된다.
+- 병합한 뒤에도 보내는 topic은 draft인 동안 목록에 남는다.
+- 화면 편집과 온라인 커밋은 지금처럼 topic에 할 수 없다.
+
 ## 실수 publish 거절
 
 topic 없는 커밋의 첫 부모가 draft topic이면 push를 거절한다(`HgHooks`의 `pretxnclose`). topic을 `default`에 병합한 커밋(첫 부모가 `default`)과 `hg push --publish`, `hg phase -p` 뒤의 push는 받는다.
+
+## 다시 쓴(amend, rebase) 옛 커밋
+
+amend, rebase, 스쿼시를 하면 옛 changeset은 obsolescence marker로 가려진다. 본문, 이슈 기록, 리뷰 댓글에 남은 옛 커밋 번호가 계속 열리도록 다음과 같이 한다(D-149).
+
+| 옛 커밋 번호의 상태 | 커밋 화면과 코드 보기, 비교 | 본문의 자동 링크 |
+|---|---|---|
+| 다른 커밋으로 다시 썼다(REWRITTEN, SPLIT, DIVERGED) | 열린다. 커밋 화면에 "다시 쓴 커밋" 안내와 새 커밋 링크를 보인다 | 건다 |
+| 버렸다(PRUNED) | 404 | 걸지 않는다 |
+| 후속이 모두 secret이거나 옛 커밋이 secret이다 | 404 | 걸지 않는다 |
+
+- 읽기 경로만 바꾼다(`HgRewrites.readable`). 브랜치 생성, 태그, 온라인 커밋, 병합은 가려진 커밋을 지금처럼 거절한다.
+- 16진 커밋 번호(7자 이상)만 가려진 커밋을 가리킬 수 있다. 이름과 로컬 리비전 번호는 아니다.
+- 커밋 목록, 브랜치 목록, clone과 pull에는 나타나지 않는다.
+- 권한은 코드 읽기 권한 그대로이다. 그러므로 비밀 값을 amend로 지워도, 옛 커밋 번호를 아는 구성원은 그 내용을 볼 수 있다. Git에서 강제 push 뒤에 객체가 남아 있는 동안과 같다. 완전히 없애려면 prune하거나 서버에서 저장소를 정리해야 한다.
 
 ## 시험
 

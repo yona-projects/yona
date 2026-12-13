@@ -36,6 +36,9 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
     inner class Session(private val project: Project, private val sender: User?, private val pusher: User?) {
         private val nodes = mutableListOf<String>()
         private val moves = mutableListOf<RefUpdate>()
+
+        /** push를 적용하기 전의 topic 브랜치 머리이다. 저장소를 바꾸는 요청에서만 채워진다. */
+        private var topicsBefore: Map<String, String>? = null
         /** 이 요청이 draft에서 public으로 바꾼 `default` 갱신이다. 새 체인지셋 없이 phase만 바꾼 push를 뒤처리에 알리는 데 쓴다. */
         private val published = mutableListOf<RefUpdate>()
 
@@ -108,6 +111,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
          * 받은 내용을 모두 적용한 [view]를 확정해도 되는지 따진다. 같은 요청의 phase 변경(직접 publish)이 반영된 뒤라야 하는 검사를 둔다.
          */
         private fun closable(view: Hg): Boolean = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
+            if (topicsBefore == null) topicsBefore = HgTopics.branches(committed)
             checkUnreviewedTopic(view, incoming(view, committed))
             true
         }
@@ -189,7 +193,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
         fun finish(hg: Hg) {
             // topic 없는 커밋은 public으로 바꾼다. 새 머리를 topic으로 볼지 브랜치로 볼지는 바꾼 뒤의 phase로 정한다
             HgTopics.publishPlain(hg, nodes)
-            val pushed = HgPushUpdates.of(hg, nodes, moves)
+            val pushed = HgPushUpdates.of(hg, nodes, moves, topicsBefore)
             // 새 체인지셋 없이 topic을 public으로만 바꾼 push도 `default`의 갱신으로 알린다
             val updates = pushed + published.filter { update -> pushed.none { it.ref == update.ref } }
             if (updates.isNotEmpty()) events.afterPush(project, pusher, VCS_TAG, updates)

@@ -3252,7 +3252,9 @@ label.inline-list {
                         color: $yobi-link;
                         font-family: $fixed-font-family;
                         font-size: 0.75rem;
-                        width: calc(70px + 4px);
+                        // Git의 7자는 이 너비 안에 들고, Mercurial의 12자는 메시지와 겹치지 않게 칸이 늘어난다
+                        min-width: calc(70px + 4px);
+                        padding: 0 4px;
                         text-align: center;
                     }
 
@@ -5611,6 +5613,22 @@ label.issue-item-row {
     &.discommentable {
         .linenum .yobicon-comments {
             display:none;
+        }
+    }
+}
+
+// 12자 커밋 번호(Mercurial)가 들어가도록 머리의 번호 칸과 줄 번호 칸을 같은 너비로 넓힌다
+.diff-partial-outer.long-commit-id {
+    .diff-partial-inner .diff-partial-meta .diff-partial-commit .diff-partial-commit-id {
+        width: 104px;
+    }
+
+    table.diff-container tr td.linenum {
+        width: 104px;
+        min-width: 104px;
+
+        .line-number {
+            margin-left: auto;
         }
     }
 }

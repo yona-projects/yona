@@ -242,7 +242,7 @@ class PullRequestPageAssembler(
             EventType.PULL_REQUEST_STATE_CHANGED ->
                 if (new == "merged") {
                     val commit = pullRequest.mergedCommitIdTo.orEmpty()
-                    val link = "<a class=\"link\" href=\"${siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/commit/$commit")}\" title=\"${HtmlUtils.htmlEscape(text("code.showCommit"))}\">${commit.take(SHORT_ID)}</a>"
+                    val link = "<a class=\"link\" href=\"${siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/commit/$commit")}\" title=\"${HtmlUtils.htmlEscape(text("code.showCommit"))}\">${commit.take(dev.yona.domain.vcs.VcsType.of(to.vcs)?.shortIdLength ?: SHORT_ID)}</a>"
                     TimelineEvent(id, new, "pullRequest.event.$new", text("pullRequest.event.message.$new" + (event.oldValue?.takeIf { it == "squash" || it == "rebase" }?.let { ".$it" } ?: ""), user, link), ago, agoTitle, null, emptyList())
                 } else TimelineEvent(id, new.orEmpty(), "pullRequest.event.$new", text("pullRequest.event.message.$new", user), ago, agoTitle, null, emptyList())
             EventType.PULL_REQUEST_MERGED ->
@@ -354,11 +354,17 @@ class PullRequestPageAssembler(
         // 확인 칸에 미리 채울 기본 제목과 본문의 재료이다. 현재 커밋의 첫 줄을 최근 것이 앞이 되게 모은다
         val shorts = commits.findByPullRequestId(requireNotNull(pullRequest.id)).filter { it.state == PullRequestCommitState.CURRENT }
             .sortedByDescending { it.authorDate }.map { it.commitMessage.orEmpty().lineSequence().firstOrNull().orEmpty() }
+        if (merger.targetMissing(pullRequest)) return AcceptButton(url, false, text("pullRequest.merge.target.missing"), bypassNote)
+        val mergeCommitBlocked = merger.mergeCommitBlocked(pullRequest)
         val options = pullRequest.allowedMergeMethods().sortedBy { it.ordinal }.map { method ->
             val (defaultTitle, defaultMessage) = merger.defaults(pullRequest, method, shorts)
-            val blocked = method == MergeMethod.REBASE && pullRequest.rebaseBlocked != null
+            val reason = when {
+                method == MergeMethod.REBASE && pullRequest.rebaseBlocked != null -> text("pullRequest.merge.rebase.${pullRequest.rebaseBlocked}")
+                method == MergeMethod.MERGE && mergeCommitBlocked -> text("pullRequest.merge.merge.topic")
+                else -> null
+            }
             MergeMethodOption(
-                method.code, text("project.merge.${method.code}"), !blocked, if (blocked) text("pullRequest.merge.rebase.${pullRequest.rebaseBlocked}") else null,
+                method.code, text("project.merge.${method.code}"), reason == null, reason,
                 if (method == MergeMethod.MERGE) text("pullRequest.merge") else text("project.merge.${method.code}"), text("pullRequest.merge.desc.${method.code}"), defaultTitle, defaultMessage
             )
         }

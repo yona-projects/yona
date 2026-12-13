@@ -148,6 +148,7 @@ class HgSshServerTest {
         val builder = ProcessBuilder(listOf("hg", "--config", "ui.interactive=off", "--config", "ui.ssh=${sshCommand(key)}") + args.toList()).directory(dir).redirectErrorStream(true)
         builder.environment()["HGPLAIN"] = "1"; builder.environment()["HGUSER"] = "Tester <tester@example.com>"
         builder.redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+        HgTestSupport.useEvolve(builder)
         val process = builder.start()
         val out = String(process.inputStream.readBytes())
         check(process.waitFor(60, TimeUnit.SECONDS)) { "시간 초과: $args" }
@@ -248,6 +249,98 @@ class HgSshServerTest {
         val pushed = hg(dir, key, "push", "-B", "main")
         assertNotEquals(0, pushed.first, pushed.second)
         assertFalse("보호된 커밋" in serverLog(), serverLog())
+    }
+
+    /** topic, evolve 확장을 켠 `hg`이다. 실패하면 출력과 함께 시험이 실패한다. */
+    private fun evolve(dir: File, key: Key?, vararg args: String): String {
+        val (code, out) = hg(dir, key, *HgTestSupport.evolveArgs, *args)
+        assertEquals(0, code, "hg ${args.joinToString(" ")}: $out")
+        return out
+    }
+
+    /** 복제해 `login` topic 커밋 하나를 만든다(아직 올리지 않는다). */
+    private fun cloneWithTopic(key: Key): File {
+        assumeTrue(HgTestSupport.evolveAvailable, "mercurial-evolve가 설치되어 있어야 한다")
+        val (dir, cloned) = clone(project, key)
+        assertEquals(0, cloned.first, cloned.second)
+        evolve(dir, null, "topic", "login")
+        File(dir, "login.txt").writeText("1\n"); evolve(dir, null, "add", "login.txt"); evolve(dir, null, "commit", "-m", "topic 커밋")
+        return dir
+    }
+
+    private fun serverPhase(desc: String) = HgTestSupport.phase(serverDir(), "desc('$desc') and not obsolete()")
+
+    private fun branchNames() = hgRepositories.refNames(project.owner!!, project.name!!).filter { it.startsWith("refs/heads/") }
+
+    @Test
+    fun `SSH로 topic을 올리고 amend해 다시 올리면 draft로 남고 동료가 받아 간다`() {
+        val key = register(member)
+        val dir = cloneWithTopic(key)
+        evolve(dir, key, "push")
+        assertEquals("draft", serverPhase("topic 커밋"))
+
+        File(dir, "login.txt").writeText("2\n"); evolve(dir, null, "amend", "-m", "topic 커밋 수정")
+        evolve(dir, key, "push")
+
+        assertEquals(listOf("refs/heads/default", "refs/heads/topic/default/login"), branchNames())
+        hgRepositories.open(project.owner!!, project.name!!).let { repository ->
+            try {
+                assertEquals(listOf("topic 커밋 수정"), dev.yona.repository.hg.HgTopics.drafts(repository).map { it.message })
+            } finally {
+                repository.close()
+            }
+        }
+        val (reviewer, _) = clone(project, key)
+        evolve(reviewer, null, "update", "login")
+        assertEquals("2\n", File(reviewer, "login.txt").readText())
+    }
+
+    @Test
+    fun `SSH로도 리뷰 전인 topic 위에 topic 없는 커밋을 쌓은 push는 거절한다`() {
+        val key = register(member)
+        evolve(cloneWithTopic(key), key, "push")
+        val (dir, _) = clone(project, key)
+        evolve(dir, null, "update", "login")
+        evolve(dir, null, "topic", "--clear")
+        File(dir, "x.txt").writeText("x\n"); evolve(dir, null, "add", "x.txt"); evolve(dir, null, "commit", "-m", "실수 커밋")
+        val pushed = hg(dir, key, *HgTestSupport.evolveArgs, "push", "-f")
+
+        assertNotEquals(0, pushed.first, pushed.second)
+        assertTrue("unreviewed topic 'login'" in pushed.second, pushed.second)
+        assertFalse("실수 커밋" in serverLog(), serverLog())
+        assertEquals("draft", serverPhase("topic 커밋"))
+    }
+
+    @Test
+    fun `SSH로도 default를 보호하면 topic은 받고 publish해 올리는 것은 거절한다`() {
+        rulesets.save(Ruleset(project = project, name = "default", pattern = "default", requirePullRequest = true, createdDate = java.util.Date()))
+        val key = register(member)
+        val dir = cloneWithTopic(key)
+        val published = hg(dir, key, *HgTestSupport.evolveArgs, "push", "--publish")
+        assertNotEquals(0, published.first, published.second)
+        assertTrue("protected branch" in published.second, published.second)
+        assertFalse("topic 커밋" in serverLog(), serverLog())
+
+        evolve(dir, null, "phase", "--draft", "--force", "-r", ".")
+        evolve(dir, key, "push")
+        assertEquals("draft", serverPhase("topic 커밋"))
+        evolve(dir, null, "phase", "--public", "-r", ".")
+        val later = hg(dir, key, *HgTestSupport.evolveArgs, "push")
+        assertEquals("draft", serverPhase("topic 커밋"), later.second)
+    }
+
+    @Test
+    fun `SSH로 직접 publish한 topic 위에 이어 쌓은 push는 받는다`() {
+        val key = register(member)
+        val dir = cloneWithTopic(key)
+        evolve(dir, key, "push")
+        evolve(dir, null, "phase", "--public", "-r", ".")
+        evolve(dir, null, "topic", "--clear")
+        File(dir, "n.txt").writeText("n\n"); evolve(dir, null, "add", "n.txt"); evolve(dir, null, "commit", "-m", "다음 커밋")
+        evolve(dir, key, "push")
+
+        assertEquals("public", serverPhase("topic 커밋"))
+        assertEquals("public", serverPhase("다음 커밋"))
     }
 
     @Test

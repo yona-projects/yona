@@ -30,23 +30,30 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
     }
 
     override fun commit(project: Project, revision: String): CommitInfo? = open(project).use { h ->
-        val node = HgRevisions.resolve(h, revision) ?: return null
-        HgChangesets.read(h, node)?.let { info(it, HgSignatures.visibleAt(h, HgRevisions.head(h))) }
+        val found = HgRewrites.readable(h, revision) ?: return null
+        HgChangesets.read(found.hg, found.node)?.let { info(it, HgSignatures.visibleAt(h, HgRevisions.head(h))) }
+    }
+
+    /** [revision]이 다시 쓴 커밋이면 그것을 대신하는 커밋들의 40자 노드이고, 그렇지 않으면 빈 목록이다. */
+    fun rewrittenTo(project: Project, revision: String): List<String> = open(project).use { h ->
+        if (HgRevisions.resolve(h, revision) != null) emptyList() else HgRewrites.rewritten(h, revision)?.successors.orEmpty()
     }
 
     override fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo> {
         if (ids.isEmpty()) return emptyMap()
         return open(project).use { h ->
             val signatures = HgSignatures.visibleAt(h, HgRevisions.head(h))
-            val nodes = ids.distinct().mapNotNull { id -> runCatching { HgRevisions.resolve(h, id) }.getOrNull()?.let { id to it } }
-            val changesets = HgChangesets.readAll(h, nodes.map { it.second })
+            val found = ids.distinct().mapNotNull { id -> runCatching { HgRewrites.readable(h, id) }.getOrNull()?.let { id to it } }
+            val nodes = found.map { (id, one) -> id to one.node }
+            val changesets = HgChangesets.readAll(h.includingSecretAndHidden(), nodes.map { it.second })
             nodes.mapNotNull { (id, node) -> changesets[node]?.let { id to info(it, signatures) } }.toMap()
         }
     }
 
     override fun pushedCommits(project: Project, oldId: String, newId: String): List<CommitInfo> = open(project).use { h ->
         if (oldId == dev.yona.domain.vcs.RefUpdate.NULL_ID) return listOfNotNull(HgChangesets.read(h, newId)?.let { info(it) })
-        HgChangesets.range(h, newId, listOf(oldId)).map { info(it) }
+        // 강제 갱신의 옛 머리는 amend나 rebase로 가려져 있을 수 있다. 못 읽으면 조상 전부가 새 커밋이 된다
+        HgChangesets.range(h.includingSecretAndHidden(), newId, listOf(oldId)).map { info(it) }
     }
 
     /**
@@ -60,9 +67,9 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
     }
 
     override fun parentOf(project: Project, revision: String): CommitInfo? = open(project).use { h ->
-        val node = HgRevisions.resolve(h, revision) ?: return null
-        val first = HgChangesets.read(h, node)?.parents?.firstOrNull() ?: return null
-        HgChangesets.read(h, first)?.let { info(it) }
+        val found = HgRewrites.readable(h, revision) ?: return null
+        val first = HgChangesets.read(found.hg, found.node)?.parents?.firstOrNull() ?: return null
+        HgChangesets.read(found.hg, first)?.let { info(it) }
     }
 
     /** 커밋 정보이다. [signatures]는 보고 있는 리비전에서 보이는 `.hgsigs`의 서명이다(노드 → 서명, [HgSignatures.visibleAt]). 없으면 서명 없음이다. */

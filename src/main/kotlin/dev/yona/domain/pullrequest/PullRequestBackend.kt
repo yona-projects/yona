@@ -50,6 +50,18 @@ interface PullRequestBackend : VcsPart {
     /** 리베이스 병합을 할 수 없는 이유이다. 할 수 있으면 `null`, 커밋 하나라도 충돌하면 `conflict`, 병합 커밋이 섞여 있으면 `merge-commits`이다. */
     fun rebaseBlocked(pullRequest: PullRequest): String?
 
+    /**
+     * 병합 커밋 방식을 할 수 없으면 `true`이다. Mercurial에서 topic 없는 커밋을 topic으로 병합하면 그 커밋이 받는 저장소의 `default`에 올라가
+     * 보호 규칙을 우회하므로 막는다(D-150). 스쿼시와 리베이스는 새 커밋만 만들므로 할 수 있다. Git에는 해당이 없다.
+     */
+    fun mergeCommitBlocked(pullRequest: PullRequest): Boolean = false
+
+    /**
+     * 받는 브랜치가 삭제 알림 없이 사라져 병합할 수 없으면 `true`이다. Mercurial topic은 public이 되면 목록에서 빠지는데 풀 리퀘스트는 남는다(D-150).
+     * Git은 브랜치를 지우면 관련 풀 리퀘스트도 지우므로 해당이 없다.
+     */
+    fun targetMissing(pullRequest: PullRequest): Boolean = false
+
     /** 받는 저장소에서 [from]부터 [to]까지의 범위에 있는 커밋을 최근 것이 앞이 되게 돌려준다 (v1.6 `GitRepository.diffCommits`). */
     fun commitsBetween(pullRequest: PullRequest, from: String, to: String): List<CommitInfo>
 

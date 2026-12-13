@@ -172,7 +172,8 @@ class AutoLinkRenderer(
                 val node = try {
                     hg.includingSecret().resolve().setHexPrefixOnly(sha.lowercase()).call().toHex()
                 } catch (e: io.github.search5.hg4j.errors.HgLookupException) {
-                    return null
+                    // amend나 rebase로 다시 쓴 옛 커밋 번호도 링크한다(D-149)
+                    dev.yona.repository.hg.HgRewrites.rewritten(hg, sha)?.node ?: return null
                 }
                 val shortId = node.substring(0, HG_SHORT_ID_LENGTH)
                 Link("${projectUrl(project)}/commit/$node", null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")

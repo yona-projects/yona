@@ -97,6 +97,13 @@ class HgPullRefs(private val repositories: HgRepositories) {
         }
     }
 
+    /** secret인 체인지셋 [node]와 그 조상을 draft로 올려 `clone`, `pull`에 보이게 한다. topic으로 병합할 때 쓴다. public인 것은 그대로이다. */
+    fun expose(owner: String, name: String, node: String) {
+        repositories.open(owner, name).use { hg ->
+            hg.includingSecret().phase().setRevisions(listOf(NodeId.fromHex(node))).setPhase(Phase.DRAFT).call()
+        }
+    }
+
     /** 체인지셋 [node]와 그 조상을 공개 단계로 올려 `clone`, `pull`에 보이게 한다. 병합할 때 쓴다. */
     fun publish(owner: String, name: String, node: String) {
         repositories.open(owner, name).use { hg ->

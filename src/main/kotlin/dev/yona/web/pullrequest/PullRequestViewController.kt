@@ -213,7 +213,7 @@ class PullRequestViewController(
             // 내 임시 스레드만 있어도 스레드가 있는 화면으로 그려야 한다(리뷰 카드 영역이 없으면 화면 스크립트가 없는 탭을 찾다가 오류가 난다)
             .addObject("hasThreads", allThreads.isNotEmpty() || pendingThreads.isNotEmpty())
             .addObject("commitId", commitId)
-            .addObject("selectedLabel", selectedLabel(commitId, selected))
+            .addObject("selectedLabel", selectedLabel(commitId, selected, dev.yona.domain.vcs.VcsType.of(pullRequest.toProject?.vcs)?.shortIdLength ?: SHORT_ID))
             .addObject("choices", assembler.commitChoices(pullRequest))
             .addObject("allUrl", "$base/changes")
             .addObject("state", assembler.state(pullRequest, viewer, canDelete, canRestore, request))
@@ -234,11 +234,11 @@ class PullRequestViewController(
     }
 
     /** 커밋 선택 상자의 제목이다. 커밋이 현재 목록에 없으면(오래된 커밋 링크) 어긋났다고 알린다 (v1.6 `viewChanges`). */
-    private fun selectedLabel(commitId: String?, selected: dev.yona.domain.pullrequest.PullRequestCommit?): Map<String, Any?> = when {
+    private fun selectedLabel(commitId: String?, selected: dev.yona.domain.pullrequest.PullRequestCommit?, shortIdLength: Int): Map<String, Any?> = when {
         commitId == null -> mapOf("kind" to "all")
-        selected == null -> mapOf("kind" to "missing", "shortId" to commitId.take(SHORT_ID))
+        selected == null -> mapOf("kind" to "missing", "shortId" to commitId.take(shortIdLength))
         else -> mapOf(
-            "kind" to if (selected.state == dev.yona.domain.enumeration.PullRequestCommitState.PRIOR) "prior" else "current", "shortId" to commitId.take(SHORT_ID),
+            "kind" to if (selected.state == dev.yona.domain.enumeration.PullRequestCommitState.PRIOR) "prior" else "current", "shortId" to commitId.take(shortIdLength),
             "message" to selected.commitMessage.orEmpty().split("\n")[0]
         )
     }

@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/code/diff.scala.html
-  모델: title, projectView, commit, shortMessageHtml, moreMessageHtml, diffHtml, nonRangedHtml, canComment, commentAction, cards, openCount, closedCount,
+  모델: title, projectView, commit, shortMessageHtml, moreMessageHtml, diffHtml, nonRangedHtml, rewrittenTo, canComment, commentAction, cards, openCount, closedCount,
         watching, watchUrl, unwatchUrl, listUrl, mentionUrl, filesUrl, commitsUrl, branchesUrl
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
@@ -22,6 +22,11 @@
             <div class="codediff-wrap">
                 <button type="button" class="ybtn ybtn-default btn-show-reviewcards"><i class="yobicon-restore"></i></button>
                 <div class="diffs-wrap">
+                    <!--/* 추가 항목 D-149: amend나 rebase로 다시 쓴 옛 커밋이면 새 커밋으로 가는 링크를 보인다 */-->
+                    <div class="alert alert-warning rewritten-commit" th:if="${!#lists.isEmpty(rewrittenTo)}">
+                        <th:block th:text="#{code.commit.rewritten}"></th:block>
+                        <a th:each="next : ${rewrittenTo}" th:href="${next.href}" th:text="'@' + ${next.shortId}" class="alert-link text-decoration-underline ms-2"></a>
+                    </div>
                     <div class="commitInfo">
                         <div class="commitAuthor">
                             <th:block th:if="${commit.known}">

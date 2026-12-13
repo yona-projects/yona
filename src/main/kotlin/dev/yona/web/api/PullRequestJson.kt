@@ -30,7 +30,8 @@ import java.util.TimeZone
  */
 @Component
 class PullRequestJson(
-    private val users: UserRepository, private val siteUrls: SiteUrls, private val clock: java.time.Clock, private val events: dev.yona.domain.pullrequest.PullRequestEventRepository
+    private val users: UserRepository, private val siteUrls: SiteUrls, private val clock: java.time.Clock, private val events: dev.yona.domain.pullrequest.PullRequestEventRepository,
+    private val merger: dev.yona.domain.pullrequest.PullRequestMerger
 ) {
 
     /** 목록과 상세가 함께 쓰는 풀 리퀘스트 한 건이다. 상세는 담당자, 라벨, 리뷰 요청, 승인 현황을 더 담는다. */
@@ -72,16 +73,21 @@ class PullRequestJson(
 
     /**
      * 방식마다 프로젝트가 허용했는지(`allowed`), 지금 병합할 수 있는지(`available`), 할 수 없는 이유(`reason`)이다. 병합 커밋과 스쿼시는 충돌 여부를 따르고
-     * 리베이스는 병합 검사가 저장한 `rebaseBlocked`(`conflict`, `merge-commits`)를 따른다. 충돌 이유는 `conflict`이다.
+     * 리베이스는 병합 검사가 저장한 `rebaseBlocked`(`conflict`, `merge-commits`)를 따른다. 충돌 이유는 `conflict`이다. Mercurial topic이 받는 쪽일 때
+     * 병합 커밋을 할 수 없는 이유는 `topic`이고, 받는 topic이 사라졌으면 모든 방식이 `missing-branch`이다(D-150).
      */
     private fun mergeMethods(pullRequest: PullRequest, to: Project): Map<String, Any?> {
         val allowed = pullRequest.allowedMergeMethods()
         val conflict = pullRequest.isConflict == true
+        val targetMissing = pullRequest.open && merger.targetMissing(pullRequest)
+        val mergeCommitBlocked = pullRequest.open && !conflict && merger.mergeCommitBlocked(pullRequest)
         return dev.yona.domain.pullrequest.MergeMethod.entries.associate { method ->
             val reason = when {
                 !pullRequest.open -> "not-open"
+                targetMissing -> "missing-branch"
                 method == dev.yona.domain.pullrequest.MergeMethod.REBASE -> pullRequest.rebaseBlocked ?: if (conflict) "conflict" else null
                 conflict -> "conflict"
+                method == dev.yona.domain.pullrequest.MergeMethod.MERGE && mergeCommitBlocked -> "topic"
                 else -> null
             }
             method.code to linkedMapOf("allowed" to (method in allowed), "available" to (reason == null), "reason" to reason)

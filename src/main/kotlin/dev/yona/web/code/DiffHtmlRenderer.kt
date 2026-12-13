@@ -109,7 +109,9 @@ class DiffHtmlRenderer(private val messages: MessageSource, private val siteUrls
         val headId = (diff.pathB ?: diff.pathA).orEmpty().replace("/", "-").replace(".", "-")
         val filePath = diff.pathB?.ifEmpty { null } ?: diff.pathA
         val out = StringBuilder()
-        out.append("<div id=\"").append(esc(headId)).append("\" class=\"diff-partial-outer\">\n<div class=\"diff-partial-inner\">\n<div class=\"diff-partial-meta\">\n<div class=\"diff-partial-commit\">\n")
+        // Git의 7자보다 긴 커밋 번호(Mercurial 12자)는 v1.6의 번호 칸 너비를 넘어 파일 이름과 겹치므로 칸을 넓힌다
+        val longIds = listOf(projectA, projectB).any { (dev.yona.domain.vcs.VcsType.of(it.vcs)?.shortIdLength ?: 7) > 7 }
+        out.append("<div id=\"").append(esc(headId)).append("\" class=\"diff-partial-outer").append(if (longIds) " long-commit-id" else "").append("\">\n<div class=\"diff-partial-inner\">\n<div class=\"diff-partial-meta\">\n<div class=\"diff-partial-commit\">\n")
         out.append("<div class=\"diff-partial-commit-id\">").append(commitLink(projectA, diff.commitA, diff.pathA)).append("</div>\n")
         out.append("<div class=\"diff-partial-commit-id\">").append(commitLink(projectB, diff.commitB, diff.pathB)).append("</div>\n")
         out.append("</div>\n<div class=\"diff-partial-file\"><span class=\"filename\">").append(esc(header)).append("</span></div>\n</div>\n")

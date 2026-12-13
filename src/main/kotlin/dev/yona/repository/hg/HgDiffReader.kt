@@ -33,10 +33,10 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
     override fun commitDiff(project: Project, revision: String): DiffSource? {
         val h = open(project)
         try {
-            val node = HgRevisions.resolve(h, revision) ?: return null.also { h.close() }
-            val changeset = HgChangesets.read(h, node) ?: return null.also { h.close() }
+            val found = HgRewrites.readable(h, revision) ?: return null.also { h.close() }
+            val changeset = HgChangesets.read(found.hg, found.node) ?: return null.also { h.close() }
             val parent = changeset.parents.firstOrNull()
-            return source(h, parent, h, node)
+            return source(h, found.hg, parent, found.hg, found.node)
         } catch (e: Exception) {
             h.close()
             throw e
@@ -46,7 +46,9 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
     override fun diff(project: Project, revA: String, revB: String): DiffSource {
         val h = open(project)
         try {
-            return source(h, HgRevisions.resolve(h, revA), h, HgRevisions.resolve(h, revB))
+            val a = HgRewrites.readable(h, revA)
+            val b = HgRewrites.readable(h, revB)
+            return source(h, a?.hg ?: h, a?.node, b?.hg ?: h, b?.node)
         } catch (e: Exception) {
             h.close()
             throw e
@@ -57,7 +59,9 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         val a = open(projectA)
         val b = try { open(projectB) } catch (e: Exception) { a.close(); throw e }
         try {
-            return source(a, HgRevisions.resolve(a, revA), b, HgRevisions.resolve(b, revB))
+            val left = HgRewrites.readable(a, revA)
+            val right = HgRewrites.readable(b, revB)
+            return HgDiffSource(left?.node, right?.node, changes(left?.hg ?: a, left?.node, right?.hg ?: b, right?.node), listOf(a, b))
         } catch (e: Exception) {
             a.close(); b.close()
             throw e
@@ -71,7 +75,11 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         override fun close() { handles.forEach { runCatching { it.close() } } }
     }
 
-    private fun source(a: Hg, nodeA: String?, b: Hg, nodeB: String?): DiffSource {
+    /** [owner]를 닫으면 자원이 풀린다. [a]와 [b]는 [owner]이거나 그 형제 핸들이다. */
+    private fun source(owner: Hg, a: Hg, nodeA: String?, b: Hg, nodeB: String?): DiffSource =
+        HgDiffSource(nodeA, nodeB, changes(a, nodeA, b, nodeB), listOf(owner))
+
+    private fun changes(a: Hg, nodeA: String?, b: Hg, nodeB: String?): List<FileChange> {
         val before = nodeA?.let { manifest(a, it) } ?: emptyMap()
         val after = nodeB?.let { manifest(b, it) } ?: emptyMap()
         val added = after.keys.filter { it !in before }
@@ -97,7 +105,7 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
                 old != null -> if (path !in renamedSources) changes += change(FileChangeType.DELETE, path, null, a, nodeA, old, b, nodeB, null)
             }
         }
-        return HgDiffSource(nodeA, nodeB, changes, if (a === b) listOf(a) else listOf(a, b))
+        return changes
     }
 
     private fun change(

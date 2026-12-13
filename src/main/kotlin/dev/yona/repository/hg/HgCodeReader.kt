@@ -49,12 +49,13 @@ class HgCodeReader(
     override fun isEmpty(project: Project): Boolean = open(project).use { HgRevisions.tip(it) == null }
 
     override fun metaData(project: Project, revision: String?, path: String): Map<String, Any?>? = open(project).use { h ->
-        val node = HgRevisions.resolve(h, revision) ?: return null
+        val readable = HgRewrites.readable(h, revision) ?: return null
+        val node = readable.node
         val clean = path.trim('/')
-        if (clean.isEmpty()) return folder(h, project, node, "")
-        when (val found = find(h, node, clean)) {
-            is PathEntry.File -> file(h, project, node, clean)
-            is PathEntry.Folder -> folder(h, project, node, clean)
+        if (clean.isEmpty()) return folder(readable.hg, project, node, "")
+        when (val found = find(readable.hg, node, clean)) {
+            is PathEntry.File -> file(readable.hg, project, node, clean)
+            is PathEntry.Folder -> folder(readable.hg, project, node, clean)
             else -> null
         }
     }
@@ -67,16 +68,17 @@ class HgCodeReader(
     }
 
     override fun rawFile(project: Project, revision: String, path: String): ByteArray? = open(project).use { h ->
-        val node = HgRevisions.resolve(h, revision) ?: return null
-        if (find(h, node, path) !is PathEntry.File) return null
+        val readable = HgRewrites.readable(h, revision) ?: return null
+        val node = readable.node
+        if (find(readable.hg, node, path) !is PathEntry.File) return null
         // 내려받기는 크기 상한이 없도록 흘려 읽는다(`call()`은 큰 파일을 거절한다)
-        ByteArrayOutputStream().also { cat(h, node, path).copyTo(it) }.toByteArray()
+        ByteArrayOutputStream().also { cat(readable.hg, node, path).copyTo(it) }.toByteArray()
     }
 
     override fun archive(project: Project, branch: String, out: OutputStream) {
         open(project).use { h ->
-            val node = HgRevisions.resolve(h, branch) ?: return
-            h.includingSecret().archive().setRevision(HgRevisions.nodeId(node)!!).setOutput(out).setFormat(ArchiveFormat.ZIP).setPrefix(".").setMeta(false).call()
+            val readable = HgRewrites.readable(h, branch) ?: return
+            readable.hg.includingSecret().archive().setRevision(HgRevisions.nodeId(readable.node)!!).setOutput(out).setFormat(ArchiveFormat.ZIP).setPrefix(".").setMeta(false).call()
         }
     }
 

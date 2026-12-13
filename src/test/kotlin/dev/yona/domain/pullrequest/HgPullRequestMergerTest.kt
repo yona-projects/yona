@@ -375,4 +375,117 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
             assertEquals(before, node(origin, "main"))
         }
     }
+
+    /** 첫 커밋을 public으로 둔 원본과 포크이다. 서버 폴더에서 직접 만든 커밋은 draft이므로 push로 받은 것처럼 맞춘다. */
+    private fun publishedOriginAndFork(): Pair<Project, Project> = originAndFork().also { (origin, fork) ->
+        for (p in listOf(origin, fork)) hg(p, "phase", "--public", "-r", "tip")
+    }
+
+    /** `default` 끝에서 [topic] 커밋 하나를 만든다. */
+    private fun topicCommit(project: Project, topic: String, file: String): String {
+        hg(project, "update", "-C", "default")
+        hg(project, "bookmark", "--inactive")
+        return HgTestSupport.commitTopic(dir(project), topic, "$topic 작업", mapOf(file to "$topic\n"))
+    }
+
+    private fun topicPullRequest(origin: Project, from: Project, fromBranch: String): PullRequest =
+        pullRequest(origin, from, fromBranch).apply { toBranch = "refs/heads/topic/default/base" }
+
+    private fun log(p: Project, rev: String, template: String) = hg(p, "log", "-r", rev, "--template", template)
+
+    private fun branchHead(p: Project, branch: String): String? {
+        val handle = hgRepositories.open(p.owner!!, p.name!!)
+        return try { dev.yona.repository.hg.HgRevisions.resolve(handle, "refs/heads/$branch") } finally { handle.close() }
+    }
+
+    @Test
+    fun `topic으로 병합하면 병합과 스쿼시 모두 받는 topic의 draft로 남고 default는 그대로이다`() {
+        for (method in listOf(MergeMethod.MERGE, MergeMethod.SQUASH)) {
+            val (origin, _) = publishedOriginAndFork()
+            topicCommit(origin, "base", "base.txt")
+            topicCommit(origin, "feature", "feature.txt")
+            val defaultBefore = hgRevisionDefault(origin)
+            val pr = topicPullRequest(origin, origin, "refs/heads/topic/default/feature")
+
+            val result = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), method), method.name)
+            val merged = assertNotNull(result.mergeCommitId)
+
+            assertEquals("base", log(origin, merged, "{extras.topic}"), method.name)
+            assertEquals("draft", phase(origin, merged), method.name)
+            assertEquals(merged, branchHead(origin, "topic/default/base"), method.name)
+            assertEquals(defaultBefore, hgRevisionDefault(origin), method.name)
+            assertEquals("feature\n", hg(origin, "cat", "-r", merged, "feature.txt"), method.name)
+            assertFalse(hg(origin, "bookmarks", "--template", "{bookmark}\\n").contains("topic/"), method.name)
+            assertTrue(HgTestSupport.verifies(dir(origin)), method.name)
+        }
+    }
+
+    @Test
+    fun `포크의 topic 커밋은 topic으로 병합 커밋을 만들 수 있고 draft로 남는다`() {
+        val (origin, fork) = publishedOriginAndFork()
+        topicCommit(origin, "base", "base.txt")
+        val source = topicCommit(fork, "feature", "feature.txt")
+        val pr = topicPullRequest(origin, fork, "refs/heads/topic/default/feature")
+
+        assertFalse(merger.mergeCommitBlocked(pr))
+        val merged = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), MergeMethod.MERGE)!!.mergeCommitId)
+
+        assertEquals("draft", phase(origin, source))
+        assertEquals("draft", phase(origin, merged))
+    }
+
+    @Test
+    fun `포크의 topic 없는 커밋은 topic으로 병합 커밋 방식을 막고 스쿼시는 된다`() {
+        val (origin, fork) = publishedOriginAndFork()
+        topicCommit(origin, "base", "base.txt")
+        commit(fork, "topic 없는 커밋", mapOf("b.txt" to "b\n"), bookmark = "default")
+        hg(fork, "phase", "--public", "-r", "tip")
+        val defaultBefore = hgRevisionDefault(origin)
+        val pr = topicPullRequest(origin, fork, "refs/heads/default")
+
+        assertTrue(merger.mergeCommitBlocked(pr))
+        assertNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), MergeMethod.MERGE))
+        assertEquals(defaultBefore, hgRevisionDefault(origin))
+
+        val merged = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), MergeMethod.SQUASH)!!.mergeCommitId)
+        assertEquals("draft", phase(origin, merged))
+        assertEquals(defaultBefore, hgRevisionDefault(origin))
+    }
+
+    @Test
+    fun `topic으로 리베이스하면 받는 topic을 적은 draft 커밋이 쌓이고 원래 topic과 default는 그대로이다`() {
+        val (origin, _) = publishedOriginAndFork()
+        topicCommit(origin, "base", "base.txt")
+        val source = topicCommit(origin, "feature", "feature.txt")
+        val before = branchHead(origin, "topic/default/base")
+        val defaultBefore = hgRevisionDefault(origin)
+        val pr = topicPullRequest(origin, origin, "refs/heads/topic/default/feature")
+
+        assertNull(merger.rebaseBlocked(pr))
+        val rebased = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), MergeMethod.REBASE)!!.mergeCommitId)
+
+        assertEquals("base", log(origin, rebased, "{extras.topic}"))
+        assertEquals("draft", phase(origin, rebased))
+        assertEquals(before, log(origin, rebased, "{p1node}"))
+        assertEquals(rebased, branchHead(origin, "topic/default/base"))
+        assertEquals("feature", log(origin, source, "{extras.topic}"))
+        assertEquals(defaultBefore, hgRevisionDefault(origin))
+        assertTrue(HgTestSupport.verifies(dir(origin)))
+    }
+
+    @Test
+    fun `포크의 topic 없는 커밋도 topic으로 리베이스할 수 있고 draft로 남는다`() {
+        val (origin, fork) = publishedOriginAndFork()
+        topicCommit(origin, "base", "base.txt")
+        commit(fork, "topic 없는 커밋", mapOf("b.txt" to "b\n"), bookmark = "default")
+        hg(fork, "phase", "--public", "-r", "tip")
+        val defaultBefore = hgRevisionDefault(origin)
+        val pr = topicPullRequest(origin, fork, "refs/heads/default")
+
+        val rebased = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), MergeMethod.REBASE)!!.mergeCommitId)
+
+        assertEquals("base", log(origin, rebased, "{extras.topic}"))
+        assertEquals("draft", phase(origin, rebased))
+        assertEquals(defaultBefore, hgRevisionDefault(origin))
+    }
 }
