@@ -1,5 +1,6 @@
 package dev.yona.web.api
 
+import dev.yona.repository.hg.HgTopics
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
@@ -116,7 +117,7 @@ class ExternalPullRequestWriteApiController(
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
         val fromBranch = branchName(body.get("fromBranch")?.asString(), from) ?: return support.badRequest("no fromBranch by request")
-        val toBranch = branchName(body.get("toBranch")?.asString(), to) ?: return support.badRequest("no toBranch by request")
+        val toBranch = branchName(body.get("toBranch")?.asString(), to)?.takeUnless { HgTopics.isTopicBranch(to.vcs, it) } ?: return support.badRequest("no toBranch by request")
         val triage = accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), Operation.UPDATE)
         val logins = body.get("assignees")?.toList().orEmpty().mapNotNull { it.asString() }.filter { it.isNotBlank() }
         val labelIds = body.get("labelIds")?.toList().orEmpty().map { it.asLong(0) }
@@ -166,7 +167,7 @@ class ExternalPullRequestWriteApiController(
         val title = if (body.has("title")) body.get("title").asString() else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").asString(), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
-        val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").asString(), to) ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
+        val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").asString(), to)?.takeUnless { HgTopics.isTopicBranch(to.vcs, it) } ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
         val text = if (body.has("body")) body.get("body").asString().orEmpty() else pullRequest.body.orEmpty()
         if (fromBranch != pullRequest.fromBranch || toBranch != pullRequest.toBranch) {
             val duplicate = pullRequestService.findDuplicate(PullRequestForm(title, text, from, to, fromBranch, toBranch))

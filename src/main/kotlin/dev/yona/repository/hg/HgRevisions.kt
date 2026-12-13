@@ -20,12 +20,15 @@ object HgRevisions {
     /** 예약 이름표까지 든 모든 이름표이다. 예약 이름표는 비공개(secret) 풀 리퀘스트 head를 가리킬 수 있어 secret을 포함해 읽는다. */
     fun allBookmarks(hg: Hg): Map<String, String> = hg.includingSecret().bookmarks().call().associate { it.name to it.node.toHex() }
 
-    /** 이름 붙은 브랜치 `default`의 끝(secret 제외)이며 그 브랜치에 커밋이 없으면 `null`이다. */
+    /** 이름 붙은 브랜치 `default`의 끝(secret과 draft topic 제외)이며 그런 커밋이 없으면 `null`이다. */
     fun defaultTip(hg: Hg): String? = branchTip(hg, HgRepositories.DEFAULT_BRANCH)
 
-    /** Yona가 브랜치로 보이는 이름과 가리키는 노드이다. 커밋이 있으면 기본 브랜치 `default`와 이름표들이다. */
-    fun branchHeads(hg: Hg): Map<String, String> =
-        listOfNotNull(defaultTip(hg)?.let { HgRepositories.DEFAULT_BRANCH to it }).toMap() + bookmarks(hg)
+    /** Yona가 브랜치로 보이는 이름과 가리키는 노드이다. 기본 브랜치 `default`, draft topic([HgTopics]), 이름표이며 이름이 겹치면 이름표가 이긴다. */
+    fun branchHeads(hg: Hg): Map<String, String> {
+        val drafts = HgTopics.drafts(hg)
+        val default = HgTopics.plainHeads(hg, HgRepositories.DEFAULT_BRANCH, drafts).firstOrNull()
+        return listOfNotNull(default?.let { HgRepositories.DEFAULT_BRANCH to it }).toMap() + HgTopics.branches(hg, drafts) + bookmarks(hg)
+    }
 
     /** [branchHeads]의 이름만이다. */
     fun branchNames(hg: Hg): Collection<String> = branchHeads(hg).keys
@@ -39,7 +42,7 @@ object HgRevisions {
     /** 저장소의 끝(secret 제외)이며 비어 있으면 `null`이다. */
     fun tip(hg: Hg): String? = hg.tip().call().takeIf { !it.isZero }?.toHex()
 
-    private fun branchTip(hg: Hg, branch: String): String? = hg.branches().call().firstOrNull { it.branch.value == branch }?.node?.toHex()
+    private fun branchTip(hg: Hg, branch: String): String? = HgTopics.plainHeads(hg, branch).firstOrNull()
 
     /**
      * 화면과 API가 받은 리비전 글을 노드로 푼다. `HEAD`, `refs/` 이름, 이름표, 태그, 브랜치, `tip`, 그 밖에는 hg의 해석(번호, 40자, 16진 접두어) 순서이다.
@@ -51,6 +54,7 @@ object HgRevisions {
         if (spec.startsWith(HgRepositories.TAGS)) return tags(hg)[spec.removePrefix(HgRepositories.TAGS)]
         bookmarks(hg)[spec]?.let { return it }
         tags(hg)[spec]?.let { return it }
+        if (spec.startsWith(HgTopics.PREFIX)) HgTopics.branches(hg)[spec]?.let { return it }
         branchTip(hg, spec)?.let { return it }
         if (spec.equals("tip", ignoreCase = true)) return tip(hg)
         return try {

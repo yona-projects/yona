@@ -1,12 +1,20 @@
 package dev.yona.repository.hg
 
+import io.github.search5.hg4j.Phase
 import io.github.search5.hg4j.api.Hg
 import io.github.search5.hg4j.model.Changeset
 
-/** 화면과 정책이 쓰는 체인지셋 값이다. [timestamp]는 초 단위 시각, [parents]는 부모 노드(0개에서 2개)이다. */
+/**
+ * 화면과 정책이 쓰는 체인지셋 값이다. [timestamp]는 초 단위 시각, [parents]는 부모 노드(0개에서 2개)이다. [topic]은 체인지셋에 적힌 topic이고
+ * [draft]는 phase가 draft인지이다.
+ */
 class HgChangeset(
-    val node: String, val author: String, val timestamp: Long, val files: List<String>, val message: String, val parents: List<String>, val branch: String
-)
+    val node: String, val author: String, val timestamp: Long, val files: List<String>, val message: String, val parents: List<String>, val branch: String,
+    val topic: String? = null, val draft: Boolean = false
+) {
+    /** draft인 동안의 topic이다. public이거나 topic이 없으면 `null`이다. */
+    val draftTopic: String? get() = topic.takeIf { draft }
+}
 
 /**
  * hg4j의 체인지셋 조회를 모은다. 모두 secret을 포함해 읽는다. 노드를 이미 안다는 것은 호출하는 쪽이 권한을 검사하고 그 체인지셋을 고른 뒤라는 뜻이며,
@@ -16,7 +24,8 @@ object HgChangesets {
 
     fun of(changeset: Changeset): HgChangeset = HgChangeset(
         changeset.node().toHex(), changeset.user().text(), changeset.date().toEpochSecond(), changeset.files(), changeset.description(),
-        listOf(changeset.parent1(), changeset.parent2()).filter { !it.isZero }.map { it.toHex() }, changeset.branch().value
+        listOf(changeset.parent1(), changeset.parent2()).filter { !it.isZero }.map { it.toHex() }, changeset.branch().value,
+        changeset.extra()["topic"]?.takeIf { it.isNotEmpty() }, changeset.phase() == Phase.DRAFT
     )
 
     /** [node]의 체인지셋이며 저장소에 없으면 `null`이다. */

@@ -40,3 +40,6 @@ build/
 .kotlin/
 build-tools/sass/node_modules/
 build-tools/ts/node_modules/
+
+# 시험용 hg 확장을 실행하면 생기는 Python 캐시
+__pycache__/

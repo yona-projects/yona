@@ -57,6 +57,11 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
     private fun dir(p: Project) = hgRepositories.directoryOf(p.owner!!, p.name!!)
     private fun hg(p: Project, vararg args: String) = HgTestSupport.hg(dir(p), *args)
     private fun node(p: Project, rev: String) = hg(p, "log", "-r", rev, "--template", "{node}")
+    private fun hgRevisionDefault(p: Project): String? {
+        val handle = hgRepositories.open(p.owner!!, p.name!!)
+        return try { dev.yona.repository.hg.HgRevisions.resolve(handle, "default") } finally { handle.close() }
+    }
+
     private fun phase(p: Project, node: String) = hg(p, "log", "-r", node, "--template", "{phase}").trim()
 
     /** 첫 커밋 하나와 이름표 `main`이 있는 원본과 그 포크를 만든다. */
@@ -200,6 +205,37 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals("default", hg(origin, "log", "-r", merged, "--template", "{branch}"))
         assertEquals("w\n", hg(origin, "cat", "-r", "default", "w.txt"))
         assertTrue(HgTestSupport.verifies(dir(origin)))
+    }
+
+    @Test
+    fun `topic에서 default로 병합하면 topic 커밋이 public이 되고 topic은 브랜치 목록에서 빠진다`() {
+        val (origin, _) = originAndFork()
+        hg(origin, "update", "-C", "default")
+        val topic = HgTestSupport.commitTopic(dir(origin), "feature", "topic 작업", mapOf("w.txt" to "w\n"))
+        assertTrue("refs/heads/topic/default/feature" in repositories.refNames(origin))
+        val pr = pullRequest(origin, origin, fromBranch = "refs/heads/topic/default/feature").apply { toBranch = "refs/heads/default" }
+
+        val merged = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"))!!.mergeCommitId)
+
+        assertEquals("public", phase(origin, topic)); assertEquals("public", phase(origin, merged))
+        assertEquals(merged, node(origin, "default"))
+        assertEquals("w\n", hg(origin, "cat", "-r", "default", "w.txt"))
+        assertFalse("refs/heads/topic/default/feature" in repositories.refNames(origin))
+        assertTrue(HgTestSupport.verifies(dir(origin)))
+    }
+
+    @Test
+    fun `미리보기 병합 커밋은 secret이라 default의 끝이 바뀌지 않는다`() {
+        val (origin, _) = originAndFork()
+        hg(origin, "update", "-C", "default")
+        HgTestSupport.commitTopic(dir(origin), "feature", "topic 작업", mapOf("w.txt" to "w\n"))
+        val head = hgRevisionDefault(origin)
+        val pr = pullRequest(origin, origin, fromBranch = "refs/heads/topic/default/feature").apply { toBranch = "refs/heads/default" }
+
+        val preview = assertNotNull(merger.update(pr).mergeCommitId)
+
+        assertEquals("secret", phase(origin, preview))
+        assertEquals(head, hgRevisionDefault(origin))
     }
 
     @Test

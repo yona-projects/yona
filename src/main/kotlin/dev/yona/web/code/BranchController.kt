@@ -1,5 +1,6 @@
 package dev.yona.web.code
 
+import dev.yona.repository.hg.HgTopics
 import dev.yona.web.AjaxRequests
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
@@ -104,6 +105,8 @@ class BranchController(
      * 프로젝트 관리자나 사이트 관리자일 때만 지운다. 규칙 묶음이 없는 브랜치는 제한이 없다.
      */
     private fun deletable(project: Project, branch: String): Boolean {
+        // Mercurial topic은 지울 수 있는 ref가 아니다(D-148)
+        if (HgTopics.isTopicBranch(project.vcs, branch)) return false
         val user = currentUserProvider.get().user
         return project.rulesetsFor(branch).filter { it.pushViolation(dev.yona.domain.vcs.RefUpdateType.DELETE) != null }
             .all { accessControl.canBypass(user, project, listOf(it)) }

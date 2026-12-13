@@ -71,7 +71,8 @@ class HgTagWriter(private val repositories: HgRepositories) {
         val command = hg.tag().setNames(listOf(tag)).setParent(ParentSpec.Node(parent)).setExpectedParent(parent)
             .setUser(HgUser("${author.name} <${author.email}>")).setMessage(message).setDate(OffsetDateTime.now())
         if (node == null) command.setRemove(true) else command.setTarget(NodeId.fromHex(node))
-        command.call()
+        // 태그 커밋은 topic이 없으므로 바로 public이다(D-148)
+        HgTopics.publish(hg, listOf(command.call().node().toHex()))
     }
 
     /** 읽은 뒤 저장소가 움직여 거절되면([HgErrorKind.CONCURRENT]) 처음부터 다시 읽어 시도한다. */

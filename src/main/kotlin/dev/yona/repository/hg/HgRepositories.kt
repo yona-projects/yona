@@ -31,11 +31,15 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         .bookmarkExclusion { it.startsWith(RESERVED_BOOKMARK_PREFIX) }
         .addressPolicy(addressPolicy(properties.importAllowLocalSources))
         // 받은 체인지셋을 확정하기 전의 검사 자리이다. 서버 요청은 같은 이름의 훅으로 덮어쓰고([HgHooks]), 그 밖의 쓰기는 그대로 통과한다
+        // 서버는 non-publishing이다. draft topic을 남기려는 것이며, topic 없는 커밋은 push를 받은 뒤 public으로 바꾼다(D-148, [HgTopics])
+        .configOverride("phases", "publish", "false")
         .configOverride("hooks", "pretxnchangegroup.yona", "java:$RECEIVE_HOOK")
-        .hooks(io.github.search5.hg4j.hooks.HgHooks.builder().named(RECEIVE_HOOK) { true }.build())
+        // 받은 내용(phase 변경까지)이 모두 적용된 뒤의 검사 자리이다. 위와 같이 서버 요청이 덮어쓴다
+        .configOverride("hooks", "pretxnclose.yona", "java:$CLOSE_HOOK")
+        .hooks(io.github.search5.hg4j.hooks.HgHooks.builder().named(RECEIVE_HOOK) { true }.named(CLOSE_HOOK) { true }.build())
         .build()
 
-    private fun options(owner: String, name: String): OpenOptions = OpenOptions.defaults().environment(environment).displayName("$owner/$name")
+    private fun options(owner: String, name: String): OpenOptions = OpenOptions.defaults().environment(environment).displayName("$owner/$name").evolutionExchange(true)
 
     /** 저장소 디렉터리이다. 소유자와 이름은 URL 디코딩이 끝난 값이다. */
     /** 임시 작업 사본을 두는 폴더이다(태그 만들기와 지우기가 쓴다). 저장소 폴더(`repo/hg`) 밖이라 저장소 목록에 섞이지 않는다. */
@@ -158,6 +162,9 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         /** 데이터 디렉터리 아래의 Mercurial 저장소 위치이다. */
         /** 받은 체인지셋을 확정하기 전에 부르는 hg4j 훅 이름이다. */
         const val RECEIVE_HOOK = "yona-receive"
+
+        /** 받은 내용을 모두 적용하고 트랜잭션을 닫기 전에 부르는 hg4j 훅 이름이다. */
+        const val CLOSE_HOOK = "yona-close"
 
         const val REPO_PREFIX = "repo/hg"
 

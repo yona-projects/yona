@@ -1,5 +1,6 @@
 package dev.yona.web.code
 
+import dev.yona.repository.hg.HgTopics
 import dev.yona.domain.project.Project
 import dev.yona.io.LineEnding
 import dev.yona.markdown.ProjectMarkdownRenderer
@@ -72,7 +73,7 @@ class CodePageAssembler(
             branchesTabUrl = if (support.branches) "$base/branches" else null,
             branches = branches, rootUrl = basePath, projectName = name, crumbs = crumbs,
             downloadUrl = if (support.archiveDownload) "$base/code/$branchSegment/download" else null,
-            newFileUrl = if (support.onlineEditing && loggedIn) "$base/postform?path=$dir&branch=$itemName" else null,
+            newFileUrl = if (support.onlineEditing && loggedIn && !HgTopics.isTopicBranch(project.vcs, itemName)) "$base/postform?path=$dir&branch=$itemName" else null,
             items = items, initialPath = path,
             metaInfoUrl = "$base/code/$branchSegment/!", basePathUrl = basePath
         )
@@ -125,7 +126,7 @@ class CodePageAssembler(
             ago = (info["createdDate"] as? Long)?.let { helper.agoOrDateString(Date(it)) }.orEmpty(), commitMessage = info["commitMessage"] as? String ?: "",
             lineEnding = if (binary) "" else LineEnding.find(data.orEmpty()).name, commentCount = if (dev.yona.domain.vcs.VcsSupport(project.vcs).lineCommentThreads) reviewThreads.countOnCommit(project, revId, path).toLong() else 0L, binary = binary, mode = mode, size = size, mimeType = mimeType,
             data = data, renderedMarkdown = if (mode == "markdown" && data != null) markdown.renderFileInCodeBrowser(data, project) else null,
-            editUrl = if (loggedIn && !binary) "$base/postform?path=$path&branch=$itemName&edit=true" else null, maxFileSize = maxFileSize, siteManager = siteManager, git = git,
+            editUrl = if (loggedIn && !binary && !HgTopics.isTopicBranch(project.vcs, itemName)) "$base/postform?path=$path&branch=$itemName&edit=true" else null, maxFileSize = maxFileSize, siteManager = siteManager, git = git,
             lfs = lfsView(project, mode, data, path, base),
             shortRevId = revId.take(dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: 7)
         )

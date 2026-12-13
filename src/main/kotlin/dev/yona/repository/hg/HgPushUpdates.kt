@@ -11,6 +11,7 @@ import io.github.search5.hg4j.api.Hg
  * 옮기는 **pushkey**이다. 브랜치는 이름표로 보이므로(D-86 1번) 둘을 이렇게 합친다.
  *
  * - 이름표의 생성, 이동, 삭제는 `refs/heads/<이름표>`의 [RefUpdate]이다. 옛 값이 조상이 아닌 곳으로의 이동은 강제 갱신이다.
+ * - draft topic의 새 머리는 `refs/heads/topic/<브랜치>/<topic>`에 올린다([HgTopics]).
  * - 이름표가 가리키지 않는 새 머리는 그 머리의 이름 붙은 브랜치(named branch, 기본 `default`) 이름으로 `refs/heads/<브랜치>`에 올린다. 옛 번호는 이번
  *   푸시가 가져온 가장 오래된 체인지셋의 첫째 부모이고, 부모가 없으면(저장소의 첫 체인지셋) 영 번호이다.
  */
@@ -58,7 +59,13 @@ object HgPushUpdates {
             }
             val oldest = nodes.first { it in reached }
             val old = pushed.getValue(oldest).parents.firstOrNull()
-            updates += RefUpdate("refs/heads/${head.branch}", old ?: RefUpdate.NULL_ID, head.node, if (old == null) RefUpdateType.CREATE else RefUpdateType.UPDATE)
+            // draft topic의 새 머리는 그 topic 브랜치의 갱신이다. 부모가 같은 topic이 아니면 topic을 새로 만든 것이다
+            val topic = head.draftTopic?.let { HgTopics.name(head) }
+            val created = old == null || (topic != null && HgChangesets.read(hg, old)?.let { it.draftTopic == head.draftTopic && it.branch == head.branch } != true)
+            updates += RefUpdate(
+                "refs/heads/${topic ?: head.branch}", if (created) RefUpdate.NULL_ID else old!!, head.node,
+                if (created) RefUpdateType.CREATE else RefUpdateType.UPDATE
+            )
         }
         return updates
     }

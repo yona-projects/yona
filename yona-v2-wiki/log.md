@@ -493,3 +493,7 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-12-12] build | Mercurial 기본 브랜치를 `default`로 고정하고 위험 구역에 저장소 복구와 다시 만들기를 추가(D-147, A-634). 관련 클래스 699건 H2 통과(8분 45초). 화면 확인에서 결과 화면의 500 오류를 찾아 고침
 
 ## [2026-12-12] build | Mercurial `default`의 보호 규칙을 push에도 적용(A-634 (7)). 관련 클래스 705건 H2 통과(8분 12초)
+
+## [2026-12-13] build | Mercurial topic 지원을 추가(D-148, A-635). 새 hg4j jar(SHA-256 aafed8e8…)로 전환. 함께 고친 결함: Mercurial HTTP push가 CSRF 검사에 403(A-636), 같은 프로젝트 풀 리퀘스트의 미리보기 병합 커밋 노출(A-635 (8)). 관련 클래스 505건 H2 통과(9분 40초, 11:38:35~11:48:15). Playwright로 topic push, 화면, 병합 확인
+
+## [2026-12-13] build | topic을 실제 hg-evolve 12.0.0(topic 2.0.0)으로 확인하고, draft topic 위에 쌓은 topic 없는 커밋의 push를 거절(D-148 선택 3). 관련 클래스 512건 H2 통과(9분 31초, 12:18:04~12:27:35)

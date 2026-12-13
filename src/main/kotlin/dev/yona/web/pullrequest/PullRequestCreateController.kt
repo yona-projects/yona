@@ -1,5 +1,6 @@
 package dev.yona.web.pullrequest
 
+import dev.yona.repository.hg.HgTopics
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.comment.CommitCommentRepository
@@ -107,7 +108,8 @@ class PullRequestCreateController(
         val to = selectedProject(project, request.getParameter("toProjectId"), true) ?: return ErrorViews.notFound()
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val fromBranches = branches.branches(from)
-        val toBranches = branches.branches(to)
+        // Mercurial topic은 병합을 받는 브랜치가 될 수 없다(D-148)
+        val toBranches = branches.branches(to).filterNot { HgTopics.isTopicBranch(to.vcs, it.name) }
         if (fromBranches.isEmpty()) return ErrorViews.badRequest("error.pullRequest.empty.from.repository", views.of(from), "PULL_REQUEST")
         if (toBranches.isEmpty()) return ErrorViews.badRequest("error.pullRequest.empty.to.repository", views.of(to), "PROJECT_HOME")
 
@@ -147,7 +149,7 @@ class PullRequestCreateController(
         val to = selectedProject(project, request.getParameter("toProjectId"), true) ?: return ErrorViews.notFound()
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val fromBranch = request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).first().name
-        val toBranch = request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).first().name
+        val toBranch = request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).first { !HgTopics.isTopicBranch(to.vcs, it.name) }.name
         val pullRequest = PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch)
 
         val attempt = merger.attempt(pullRequest)
@@ -179,7 +181,7 @@ class PullRequestCreateController(
         }
         val from = request.getParameter("fromProjectId")?.toLongOrNull()?.let { projects.findById(it).orElse(null) }
         val to = request.getParameter("toProjectId")?.toLongOrNull()?.let { projects.findById(it).orElse(null) }
-        if (from == null || to == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        if (from == null || to == null || HgTopics.isTopicBranch(to.vcs, toBranch)) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
 

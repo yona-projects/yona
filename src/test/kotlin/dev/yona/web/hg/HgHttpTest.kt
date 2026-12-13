@@ -136,6 +136,7 @@ class HgHttpTest {
         val builder = ProcessBuilder(listOf("hg", "--config", "ui.interactive=off") + args.toList()).directory(dir).redirectErrorStream(true)
         builder.environment()["HGPLAIN"] = "1"; builder.environment()["HGUSER"] = "Tester <tester@example.com>"
         builder.redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+        HgTestSupport.useEvolve(builder)
         val process = builder.start()
         val out = String(process.inputStream.readBytes())
         return process.waitFor() to out
@@ -356,6 +357,230 @@ class HgHttpTest {
         assertFalse(pushed.first == 0, pushed.second)
         assertTrue("verified signatures" in pushed.second, pushed.second)
         assertFalse("이름표 없는 커밋" in serverLog())
+    }
+
+    /** 복제해 topic 커밋 하나를 얹은 작업 복사본이다. */
+    private fun cloneWithTopic(topic: String = "feature"): File {
+        val (dir, result) = clone(project, member)
+        assertEquals(0, result.first, result.second)
+        HgTestSupport.commitTopic(dir, topic, "topic 커밋", mapOf("topic-${counter.incrementAndGet()}.txt" to "t\n"))
+        return dir
+    }
+
+    private fun serverNode(desc: String) = HgTestSupport.hg(serverDir(project), "log", "-r", "desc('$desc')", "--template", "{node}")
+
+    @Test
+    fun `서버는 non-publishing이라 topic 커밋은 draft로 남고 topic 없는 커밋은 public이 된다`() {
+        assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+
+        val (dir, _) = clone(project, member)
+        HgTestSupport.hg(dir, "update", "-r", "desc('서버의 첫 커밋')")
+        HgTestSupport.commit(dir, "일반 커밋", mapOf("g.txt" to "g\n"))
+        assertEquals(0, hg(dir, "push", "-f", url(project, member)).first)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("일반 커밋")))
+    }
+
+    @Test
+    fun `topic push는 topic 이름의 브랜치로 기록되고 default의 끝은 그대로이다`() {
+        val before = defaultHead()
+        assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
+
+        val names = pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name }
+        assertEquals(listOf("refs/heads/topic/default/feature"), names)
+        assertEquals(before, defaultHead())
+    }
+
+    private fun defaultHead() = hgRepositories.open(project.owner!!, project.name!!).use { dev.yona.repository.hg.HgRevisions.resolve(it, "default") }
+
+    @Test
+    fun `default에 풀 리퀘스트를 요구해도 topic push는 받는다`() {
+        protect("default") { requirePullRequest = true }
+        val pushed = hg(cloneWithTopic(), "push", url(project, member))
+        assertEquals(0, pushed.first, pushed.second)
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+    }
+
+    @Test
+    fun `default를 보호하면 topic을 push하면서 public으로 바꾸는 것은 거절한다`() {
+        protect("default") { requirePullRequest = true }
+        val dir = cloneWithTopic()
+        val pushed = hg(dir, "push", "--publish", url(project, member))
+        assertFalse(pushed.first == 0, "publish로 보호를 우회했다: ${pushed.second}")
+        assertTrue("protected branch" in pushed.second, pushed.second)
+        assertFalse("topic 커밋" in serverLog())
+    }
+
+    @Test
+    fun `default를 보호하면 이미 올린 topic을 나중에 public으로 바꾸는 push도 거절한다`() {
+        protect("default") { requirePullRequest = true }
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        HgTestSupport.hg(dir, "phase", "-p", "-r", "tip")
+        val pushed = hg(dir, "push", url(project, member))
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")), pushed.second)
+    }
+
+    @Test
+    fun `보호하지 않으면 topic을 public으로 바꿔 올릴 수 있다`() {
+        val pushed = hg(cloneWithTopic(), "push", "--publish", url(project, member))
+        assertEquals(0, pushed.first, pushed.second)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+    }
+
+    @Test
+    fun `topic 위에 topic 없는 커밋을 얹어 올려도 default 보호를 우회하지 못한다`() {
+        protect("default") { requirePullRequest = true }
+        val dir = cloneWithTopic()
+        HgTestSupport.hg(dir, "branch", "stable")
+        HgTestSupport.commit(dir, "topic 위의 다른 브랜치", mapOf("s.txt" to "s\n"))
+        val pushed = hg(dir, "push", "--new-branch", url(project, member))
+
+        assertFalse(pushed.first == 0, "topic을 public으로 만들어 보호를 우회했다: ${pushed.second}")
+        assertFalse("topic 커밋" in serverLog())
+    }
+
+    @Test
+    fun `amend한 topic을 다시 올리면 -f 없이 받고 옛 커밋은 가려진다`() {
+        val evolution = arrayOf("--config", "experimental.evolution=all", "--config", "experimental.evolution.exchange=True")
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, *evolution, "push", url(project, member)).first)
+        HgTestSupport.hg(dir, *evolution, *HgTestSupport.topicArgs("feature"), "commit", "--amend", "-m", "고친 topic 커밋")
+        val pushed = hg(dir, *evolution, "push", url(project, member))
+
+        assertEquals(0, pushed.first, pushed.second)
+        hgRepositories.open(project.owner!!, project.name!!).use { repository ->
+            val drafts = dev.yona.repository.hg.HgTopics.drafts(repository)
+            assertEquals(listOf("고친 topic 커밋"), drafts.map { it.message })
+        }
+    }
+
+    @Test
+    fun `새 커밋 없이 topic을 public으로 바꿔 올리면 default의 갱신으로 알린다`() {
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        pushedBranches.deleteAll(pushedBranches.findAll().filter { it.project?.id == project.id })
+        HgTestSupport.hg(dir, "phase", "-p", "-r", "tip")
+        hg(dir, "push", url(project, member))
+
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+        assertEquals(listOf("refs/heads/default"), pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name })
+    }
+
+    @Test
+    fun `이름표 push는 topic이 있는 저장소에서도 그대로이고 두 브랜치가 함께 보인다`() {
+        assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
+        val (dir, _) = clone(project, member)
+        // topic 확장이 없는 클라이언트는 clone 직후 topic 커밋에 놓이므로 public 커밋으로 옮긴 뒤 작업한다
+        HgTestSupport.hg(dir, "update", "-r", "desc('서버의 첫 커밋')")
+        HgTestSupport.commit(dir, "이름표 작업", mapOf("r.txt" to "r\n"))
+        assertEquals(0, hg(dir, "bookmark", "release").first)
+        val pushed = hg(dir, "push", "-f", "-B", "release", url(project, member))
+
+        assertEquals(0, pushed.first, pushed.second)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), "release"))
+        assertEquals(
+            listOf("refs/heads/default", "refs/heads/release", "refs/heads/topic/default/feature"),
+            hgRepositories.refNames(project.owner!!, project.name!!).filter { it.startsWith("refs/heads/") }
+        )
+        val (copy, _) = clone(project, member)
+        assertTrue("release" in HgTestSupport.hg(copy, "bookmarks"))
+    }
+
+    /** topic, evolve 확장을 켠 `hg`이다. 실패하면 출력과 함께 시험이 실패한다. */
+    private fun evolve(dir: File, vararg args: String): String {
+        val (code, out) = hg(dir, *HgTestSupport.evolveArgs, *args)
+        assertEquals(0, code, "hg ${args.joinToString(" ")}: $out")
+        return out
+    }
+
+    @Test
+    fun `실제 topic 확장으로 올리고 amend해 다시 올리면 동료가 받아 가고 옛 커밋은 가려진다`() {
+        assumeTrue(HgTestSupport.evolveAvailable, "mercurial-evolve가 설치되어 있어야 한다")
+        val (author, _) = clone(project, member)
+        evolve(author, "topic", "login")
+        File(author, "login.txt").writeText("1\n"); evolve(author, "add", "login.txt"); evolve(author, "commit", "-m", "로그인")
+        evolve(author, "push", url(project, member))
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("로그인")))
+
+        File(author, "login.txt").writeText("2\n"); evolve(author, "amend", "-m", "로그인 수정")
+        evolve(author, "push", url(project, member))
+
+        val names = hgRepositories.refNames(project.owner!!, project.name!!).filter { it.startsWith("refs/heads/") }
+        assertEquals(listOf("refs/heads/default", "refs/heads/topic/default/login"), names)
+        hgRepositories.open(project.owner!!, project.name!!).use {
+            assertEquals(listOf("로그인 수정"), dev.yona.repository.hg.HgTopics.drafts(it).map { draft -> draft.message })
+        }
+        val (reviewer, _) = clone(project, member)
+        evolve(reviewer, "update", "login")
+        assertEquals("2\n", File(reviewer, "login.txt").readText())
+        assertEquals("draft", evolve(reviewer, "log", "-r", ".", "--template", "{phase}").trim())
+    }
+
+    @Test
+    fun `실제 topic 확장으로 두 topic을 -f 없이 올리고 하나를 병합해 올리면 그것만 public이 된다`() {
+        assumeTrue(HgTestSupport.evolveAvailable, "mercurial-evolve가 설치되어 있어야 한다")
+        val (dir, _) = clone(project, member)
+        for (name in listOf("one", "two")) {
+            evolve(dir, "update", "default")
+            evolve(dir, "topic", name)
+            File(dir, "$name.txt").writeText("$name\n"); evolve(dir, "add", "$name.txt"); evolve(dir, "commit", "-m", "작업 $name")
+            evolve(dir, "push", "-r", ".", url(project, member))
+        }
+
+        evolve(dir, "update", "default")
+        File(dir, "base.txt").writeText("base\n"); evolve(dir, "add", "base.txt"); evolve(dir, "commit", "-m", "default 작업")
+        evolve(dir, "merge", "one")
+        evolve(dir, "commit", "-m", "one 병합")
+        evolve(dir, "push", "-r", ".", url(project, member))
+
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("작업 one")))
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("작업 two")))
+        assertEquals(
+            listOf("refs/heads/default", "refs/heads/topic/default/two"),
+            hgRepositories.refNames(project.owner!!, project.name!!).filter { it.startsWith("refs/heads/") }
+        )
+    }
+
+    @Test
+    fun `리뷰 전인 topic 위에 topic 없는 커밋을 이어 쌓은 push는 보호 규칙이 없어도 거절한다`() {
+        assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
+        // topic 확장이 없는 클라이언트는 clone 직후 topic 커밋에 놓인다
+        val dir = cloneWithCommit()
+        val pushed = hg(dir, "push", url(project, member))
+
+        assertFalse(pushed.first == 0, "리뷰 전인 topic이 함께 public이 되었다: ${pushed.second}")
+        assertTrue("unreviewed topic 'feature'" in pushed.second, pushed.second)
+        assertFalse("이름표 없는 커밋" in serverLog())
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+    }
+
+    @Test
+    fun `topic 커밋에서 default를 병합한 topic 없는 커밋도 거절한다`() {
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        val topic = HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")
+        HgTestSupport.hg(dir, "update", "-r", "desc('서버의 첫 커밋')")
+        HgTestSupport.commit(dir, "default 작업", mapOf("d.txt" to "d\n"))
+        HgTestSupport.hg(dir, "update", "-r", topic)
+        HgTestSupport.hg(dir, "merge", "-r", "desc('default 작업')")
+        HgTestSupport.hg(dir, "commit", "-m", "거꾸로 병합")
+        val pushed = hg(dir, "push", "-f", url(project, member))
+
+        assertFalse(pushed.first == 0, pushed.second)
+        assertFalse("거꾸로 병합" in serverLog())
+    }
+
+    @Test
+    fun `직접 publish한 topic 위에 이어 쌓은 push는 받는다`() {
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        HgTestSupport.hg(dir, "phase", "-p", "-r", ".")
+        HgTestSupport.commit(dir, "publish한 뒤의 커밋", mapOf("p.txt" to "p\n"))
+        val pushed = hg(dir, "push", url(project, member))
+
+        assertEquals(0, pushed.first, pushed.second)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
     }
 
     @Test

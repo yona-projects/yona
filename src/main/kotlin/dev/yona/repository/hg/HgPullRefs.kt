@@ -87,6 +87,16 @@ class HgPullRefs(private val repositories: HgRepositories) {
         }
     }
 
+    /**
+     * 체인지셋 [node]를 secret으로 바꿔 `clone`, `pull`과 브랜치 끝에서 숨긴다. 자식이 없는 새 커밋(풀 리퀘스트의 미리보기 병합)에 쓴다. 병합하면
+     * [publish]로 다시 올린다.
+     */
+    fun hide(owner: String, name: String, node: String) {
+        repositories.open(owner, name).use { hg ->
+            hg.includingSecret().phase().setRevisions(listOf(NodeId.fromHex(node))).setPhase(Phase.SECRET).setForce(true).call()
+        }
+    }
+
     /** 체인지셋 [node]와 그 조상을 공개 단계로 올려 `clone`, `pull`에 보이게 한다. 병합할 때 쓴다. */
     fun publish(owner: String, name: String, node: String) {
         repositories.open(owner, name).use { hg ->

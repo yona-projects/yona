@@ -1,5 +1,6 @@
 package dev.yona.domain.pullrequest
 
+import dev.yona.repository.hg.HgTopics
 import dev.yona.repository.VcsBackends
 import org.springframework.stereotype.Service
 
@@ -19,6 +20,8 @@ class PullRequestBranchService(private val backends: VcsBackends) {
         val from = requireNotNull(pullRequest.fromProject)
         val to = requireNotNull(pullRequest.toProject)
         val branch = pullRequest.fromBranch
+        // Mercurial topic은 지울 수 있는 ref가 아니다. 병합하면 public이 되어 저절로 사라진다(D-148)
+        if (HgTopics.isTopicBranch(from.vcs, branch)) return false
         val refs = backends.refs(from.vcs)
         val head = refs.branches(from).firstOrNull { it.name == branch } ?: return false
         if (branch == refs.headBranch(from)?.name) return false

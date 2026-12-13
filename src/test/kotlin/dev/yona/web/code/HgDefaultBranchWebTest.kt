@@ -107,4 +107,23 @@ class HgDefaultBranchWebTest : AbstractIntegrationTest() {
     fun `설정 화면에 기본 브랜치 항목이 없다`() {
         assertTrue(page("/settingform").select("select[name=defaultBranch]").isEmpty())
     }
+
+    @Test
+    fun `topic 브랜치는 목록에 보이고 삭제 단추가 없으며 편집 링크가 없다`() {
+        HgTestSupport.commitTopic(dir, "feature", "topic 작업", mapOf("t.txt" to "1\n"))
+
+        val row = page("/branches").select("tr").single { "topic/default/feature" in it.text() }
+        assertTrue(row.select("a[data-request-method=delete]").isEmpty(), row.html())
+        val view = page("/code/topic%2Fdefault%2Ffeature/t.txt")
+        assertTrue(view.select("a[href*=postform]").isEmpty(), view.select("a[href*=postform]").outerHtml())
+    }
+
+    @Test
+    fun `풀 리퀘스트 화면에서 topic은 보내는 브랜치로만 고를 수 있다`() {
+        HgTestSupport.commitTopic(dir, "feature", "topic 작업", mapOf("t.txt" to "1\n"))
+
+        val form = page("/newPullRequestForm")
+        assertTrue(form.select("select[name=fromBranch] option").any { it.attr("value") == "refs/heads/topic/default/feature" }, form.select("select").outerHtml())
+        assertTrue(form.select("select[name=toBranch] option").none { "topic/" in it.attr("value") }, form.select("select[name=toBranch]").outerHtml())
+    }
 }

@@ -52,6 +52,8 @@ class HgOnlineCommit(private val repositories: HgRepositories) {
             head == null -> null to branch
             else -> throw IllegalStateException("이름표 $branch 가 없습니다")
         }
+        // topic 커밋 위에 topic 없는 커밋을 만들면 리뷰 전인 topic이 public이 된다(push와 같은 규칙, D-148)
+        check(parent == null || HgChangesets.read(hg, parent)?.draftTopic == null) { "리뷰 전인 topic 위에는 커밋할 수 없습니다" }
         commit(hg, parent, bookmark, actor, path, text, message)
     }
 
@@ -84,6 +86,9 @@ class HgOnlineCommit(private val repositories: HgRepositories) {
         // 읽은 뒤 이름표가 움직였으면 거절한다(동시에 고친 사람의 커밋을 덮지 않는다)
         if (bookmark != null) command.setBookmark(bookmark, parentNode?.let { BookmarkExpectation.At(it) } ?: BookmarkExpectation.Absent())
         command.addChange(FileChange.Put(RepoPath.of(path), FileContent.of(text.toByteArray(Charsets.UTF_8)), null))
-        return command.setAllowEmpty(true).call().node().toHex()
+        val node = command.setAllowEmpty(true).call().node().toHex()
+        // 화면에서 만든 커밋은 topic이 없으므로 바로 public이다(push로 받은 것과 같다, D-148)
+        HgTopics.publish(hg, listOf(node))
+        return node
     }
 }

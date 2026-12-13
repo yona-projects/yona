@@ -1,12 +1,13 @@
 package dev.yona.repository.hg
 
-import io.github.search5.hg4j.BranchName
 import io.github.search5.hg4j.NodeId
 import io.github.search5.hg4j.api.Hg
 import io.github.search5.hg4j.hooks.HgHookAbortException
 import io.github.search5.hg4j.hooks.HgHooks as ServerHooks
 import io.github.search5.hg4j.hooks.PushkeyContext
+import io.github.search5.hg4j.server.Decision
 import io.github.search5.hg4j.server.HgServerPolicy
+import io.github.search5.hg4j.server.PublishSummary
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
 import dev.yona.domain.vcs.RefUpdate
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component
  * - **푸시 전**: 이름표(bookmark) 변경(`prepushkey`)마다 보호 규칙을 따진다. 기본 브랜치 `default`는 이름 붙은 브랜치라 체인지셋이 도착하는 것이 곧 갱신이므로,
  *   확정하기 전(`pretxnchangegroup`)에 `default`의 보호 규칙도 따진다(D-147). 이름표를 단 푸시라도 커밋이 `default`에 쌓이면 걸린다. 거부 사유는 훅이 [io.github.search5.hg4j.errors.HgHookAbortException]을 던져 클라이언트 화면에 보이고
  *   감사 기록(`hg.push_rejected`)에도 남는다.
+ * - **topic**(D-148, [HgTopics]): 서버는 non-publishing이라 topic 커밋은 draft로 남고 `default`의 보호 규칙에 걸리지 않는다. public으로 바꾸는
+ *   요청([publishing])에서 따진다. topic 없는 커밋은 푸시 뒤에 public으로 바꾼다.
  * - **푸시 뒤**: 요청 하나 동안의 체인지그룹(`changegroup`)과 이름표 이동(`pushkey`)을 모았다가 요청이 끝난 뒤 한 번에 [PushEvents.afterPush]로 넘긴다.
  */
 @Component
@@ -33,16 +36,43 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
     inner class Session(private val project: Project, private val sender: User?, private val pusher: User?) {
         private val nodes = mutableListOf<String>()
         private val moves = mutableListOf<RefUpdate>()
+        /** 이 요청이 draft에서 public으로 바꾼 `default` 갱신이다. 새 체인지셋 없이 phase만 바꾼 push를 뒤처리에 알리는 데 쓴다. */
+        private val published = mutableListOf<RefUpdate>()
 
         /** 이 푸시에 쓸 서버 정책이다. 보호 규칙은 이름표(`bookmarks`) pushkey와 `default`에 쌓이는 체인지셋에 적용한다. */
-        fun policy(): HgServerPolicy = HgServerPolicy.builder().hooks(
+        fun policy(): HgServerPolicy = HgServerPolicy.builder()
+            // topic 클라이언트가 새 topic 머리를 `-f` 없이 올리고, amend와 rebase의 대체 관계(marker)를 주고받는다(D-148)
+            .topicSupport(true)
+            .evolutionExchange(true)
+            .publishPolicy { summary, context -> publishing(context.repository(), summary) }
+            .hooks(
             ServerHooks.builder()
                 .named(HgRepositories.RECEIVE_HOOK) { context -> receivable(context.repository()) }
+                .named(HgRepositories.CLOSE_HOOK) { context -> closable(context.repository()) }
                 .onPrePushkey { context -> allowed(context) }
                 .onPostPushkey { context -> if (isBookmark(context)) moves += update(context) }
                 .onPostChangegroup { context -> nodes += context.nodes().map(NodeId::toHex) }
                 .build()
         ).build()
+
+        /**
+         * draft topic을 public으로 바꾸는 요청은 `default`에 커밋을 쌓는 것이므로 `default`의 보호 규칙을 따진다. topic 없는 커밋은 도착할 때 이미 따졌다.
+         */
+        private fun publishing(view: Hg, summary: PublishSummary): Decision {
+            val moved = summary.branches().filter { it.branch() == HgRepositories.DEFAULT_BRANCH }.flatMap { it.moved() }.map { it.toHex() }
+            val changesets = HgChangesets.readAll(view, moved)
+            if (changesets.values.none { it.topic != null }) return Decision.allow()
+            return repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
+                val updates = defaultUpdates(view, committed, changesets.values)
+                val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }.firstOrNull()
+                if (rejection != null) {
+                    Decision.reject(rejection.message)
+                } else {
+                    published += updates
+                    Decision.allow()
+                }
+            }
+        }
 
         /**
          * 들어온 체인지셋을 확정해도 되는지 따진다. [view]는 확정하기 전의 저장소라 들어온 체인지셋이 보이고, 새로 연 저장소에는 아직 보이지 않는 것이 이번에
@@ -57,6 +87,31 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             true
         }
 
+        /**
+         * topic 없는 커밋의 첫 부모가 draft topic이면 거절한다. 그 커밋을 public으로 바꾸면 리뷰 전인 topic까지 public이 되는데, topic 확장이 없는
+         * 클라이언트는 clone 직후 topic 커밋에 놓여 모르는 사이에 그렇게 올린다. topic을 `default`에 병합한 커밋은 첫 부모가 topic이 아니라 받는다.
+         */
+        private fun checkUnreviewedTopic(view: Hg, nodes: List<String>) {
+            val added = HgChangesets.readAll(view, nodes).values.filter { it.topic == null }
+            val firstParents = HgChangesets.readAll(view, added.mapNotNull { it.parents.firstOrNull() })
+            for (changeset in added) {
+                val parent = firstParents[changeset.parents.firstOrNull()] ?: continue
+                val topic = parent.draftTopic ?: continue
+                throw HgHookAbortException(
+                    "this push would publish the unreviewed topic '$topic': ${changeset.node.take(SHORT_ID)} was committed on top of it. " +
+                        "Move your work off the topic with 'hg rebase', or publish the topic on purpose with 'hg push --publish' first."
+                )
+            }
+        }
+
+        /**
+         * 받은 내용을 모두 적용한 [view]를 확정해도 되는지 따진다. 같은 요청의 phase 변경(직접 publish)이 반영된 뒤라야 하는 검사를 둔다.
+         */
+        private fun closable(view: Hg): Boolean = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
+            checkUnreviewedTopic(view, incoming(view, committed))
+            true
+        }
+
         /** 이름표와 무관하게 이번에 들어온 체인지셋이 이슈 템플릿을 바꾸면 권한이 있는 사람만 받는다. */
         private fun checkIssueTemplate(view: Hg, nodes: List<String>) {
             val update = RefUpdate(HgPushUpdates.refOf(HgRepositories.DEFAULT_BRANCH), RefUpdate.NULL_ID, nodes.last(), RefUpdateType.UPDATE)
@@ -65,15 +120,32 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
         }
 
         /**
-         * `default`에 쌓이는 새 머리마다 보호 규칙을 따진다. 확정된 `default` 머리의 후손이면 갱신이고, 아니면(옛 커밋에서 갈라진 머리) 강제 갱신이다.
+         * 이 push가 끝나면 `default`에서 public이 되는 커밋의 보호 규칙을 따진다. topic 없는 들어온 커밋과, 그 조상 가운데 함께 public이 되는 topic
+         * 커밋이다. topic 커밋만 올리는 push는 draft로 남으므로 걸리지 않는다. 이미 저장소에 있던 topic 없는 커밋은 draft로 적혀 있어도 올라간 것으로 본다.
          */
         private fun checkDefaultBranch(view: Hg, committed: Hg, nodes: List<String>) {
             val added = HgChangesets.readAll(view, nodes)
-            val onDefault = nodes.mapNotNull { added[it] }.filter { it.branch == HgRepositories.DEFAULT_BRANCH }
-            if (onDefault.isEmpty()) return
-            val parents = onDefault.flatMap { it.parents }.toSet()
-            val oldHeads = committed.branches().setBranch(BranchName(HgRepositories.DEFAULT_BRANCH)).call().map { it.node.toHex() }
-            val updates = onDefault.filter { it.node !in parents }.map { head ->
+            val becoming = LinkedHashMap<String, HgChangeset>()
+            var frontier = added.values.filter { it.topic == null }
+            while (frontier.isNotEmpty()) {
+                frontier.forEach { becoming[it.node] = it }
+                val parents = frontier.flatMap { it.parents }.distinct().filter { it !in becoming }
+                frontier = HgChangesets.readAll(view, parents).values.filter { it.node in added || it.draftTopic != null }
+            }
+            val updates = defaultUpdates(view, committed, becoming.values.filter { it.branch == HgRepositories.DEFAULT_BRANCH })
+            val rejections = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }
+            if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
+        }
+
+        /**
+         * `default`에 쌓이는 [changesets]의 새 머리마다 [RefUpdate]를 만든다. 확정된 `default` 머리의 후손이면 갱신이고, 아니면(옛 커밋에서 갈라진
+         * 머리) 강제 갱신이다.
+         */
+        private fun defaultUpdates(view: Hg, committed: Hg, changesets: Collection<HgChangeset>): List<RefUpdate> {
+            if (changesets.isEmpty()) return emptyList()
+            val parents = changesets.flatMap { it.parents }.toSet()
+            val oldHeads = HgTopics.plainHeads(committed, HgRepositories.DEFAULT_BRANCH)
+            return changesets.filter { it.node !in parents }.map { head ->
                 val old = oldHeads.firstOrNull { HgChangesets.isAncestor(view, it, head.node) }
                 val type = when {
                     oldHeads.isEmpty() -> RefUpdateType.CREATE
@@ -82,8 +154,6 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 }
                 RefUpdate(HgPushUpdates.refOf(HgRepositories.DEFAULT_BRANCH), old ?: oldHeads.firstOrNull() ?: RefUpdate.NULL_ID, head.node, type)
             }
-            val rejections = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }
-            if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
         }
 
         /** [view]의 모든 머리에서 확정된 저장소에 있는 체인지셋까지 거슬러 내려가며 이번에 들어온 것을 오래된 것부터 모은다. */
@@ -117,7 +187,11 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
 
         /** 푸시가 반영된 뒤의 처리를 한다. 받은 체인지셋도 이름표 이동도 없으면 아무것도 하지 않는다. */
         fun finish(hg: Hg) {
-            val updates = HgPushUpdates.of(hg, nodes, moves)
+            // topic 없는 커밋은 public으로 바꾼다. 새 머리를 topic으로 볼지 브랜치로 볼지는 바꾼 뒤의 phase로 정한다
+            HgTopics.publishPlain(hg, nodes)
+            val pushed = HgPushUpdates.of(hg, nodes, moves)
+            // 새 체인지셋 없이 topic을 public으로만 바꾼 push도 `default`의 갱신으로 알린다
+            val updates = pushed + published.filter { update -> pushed.none { it.ref == update.ref } }
             if (updates.isNotEmpty()) events.afterPush(project, pusher, VCS_TAG, updates)
         }
     }
@@ -131,5 +205,8 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
     private companion object {
         /** 지표와 감사에 쓰는 종류 이름이다. */
         const val VCS_TAG = "hg"
+
+        /** 안내에 적는 노드의 길이이다. */
+        const val SHORT_ID = 12
     }
 }

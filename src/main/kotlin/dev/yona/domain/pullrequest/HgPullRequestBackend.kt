@@ -55,7 +55,9 @@ class HgPullRequestBackend(
         val to = requireNotNull(pullRequest.toProject)
         // 이미 있는 병합 결과가 같은 두 부모를 가지면 다시 쓴다(v1.6 `getMergedTreeIfReusable`)
         val reusable = refs.resolve(owner(to), name(to), mergedRef(pullRequest))?.takeIf { parentsOf(to, it) == listOf(merged.left, merged.right) }
+        // 미리보기 병합은 secret이어야 한다. 같은 프로젝트의 브랜치끼리면 부모가 secret이 아니라 새 커밋이 draft가 되어 clone과 `default` 끝에 드러난다
         val node = reusable ?: createMerge(pullRequest, merged, identity.system().let { "${it.name} <${it.email}>" })
+            .also { if (it != merged.left) refs.hide(owner(to), name(to), it) }
         refs.point(owner(to), name(to), mergedRef(pullRequest), node)
         MergeUpdate(attempt, node)
     }

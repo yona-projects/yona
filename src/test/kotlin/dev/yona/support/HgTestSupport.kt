@@ -57,6 +57,43 @@ object HgTestSupport {
         return hg(dir, "log", "-r", ".", "--template", "{node}")
     }
 
+    /** hg-evolve의 `topic`, `evolve` 확장을 켜는 인자이다. 실제 topic 클라이언트와의 호환을 확인하는 시험이 쓴다. */
+    val evolveArgs: Array<String> = arrayOf("--config", "extensions.topic=", "--config", "extensions.evolve=")
+
+    /**
+     * 배포판의 `mercurial-evolve`가 설치된 Mercurial과 맞지 않을 때, 다른 판을 푼 폴더를 환경 변수 `YONA_TEST_HG_EVOLVE`로 알려 준다
+     * (`pip install --no-deps --target <폴더> hg-evolve==12.0.0`). 그 폴더를 `PYTHONPATH`에 더한다.
+     */
+    fun useEvolve(builder: ProcessBuilder) {
+        System.getenv("YONA_TEST_HG_EVOLVE")?.takeIf { it.isNotBlank() }?.let { builder.environment()["PYTHONPATH"] = it }
+    }
+
+    /** `topic`, `evolve` 확장을 로딩할 수 있으면 `true`이다. */
+    val evolveAvailable: Boolean by lazy {
+        available && runCatching {
+            val process = ProcessBuilder(listOf("hg") + evolveArgs + listOf("version", "-v")).redirectErrorStream(true).also(::useEvolve).start()
+            val out = String(process.inputStream.readBytes())
+            process.waitFor() == 0 && "failed to" !in out
+        }.getOrDefault(false)
+    }
+
+    /** 커밋에 topic을 적는 시험 전용 확장(`hg/yona_test_topic.py`)을 켜는 인자이다. */
+    fun topicArgs(topic: String): Array<String> = arrayOf(
+        "--config", "extensions.yonatesttopic=" + File(HgTestSupport::class.java.getResource("/hg/yona_test_topic.py")!!.toURI()).absolutePath,
+        "--config", "yonatest.topic=$topic"
+    )
+
+    /** [commit]과 같지만 changeset에 [topic]을 적는다. */
+    fun commitTopic(dir: File, topic: String, message: String, files: Map<String, String>, date: String = "2026-11-02 10:00 +0900"): String {
+        for ((path, content) in files) File(dir, path).also { it.parentFile.mkdirs() }.writeText(content)
+        hg(dir, "addremove")
+        hg(dir, *topicArgs(topic), "commit", "-m", message, "-d", date)
+        return hg(dir, "log", "-r", ".", "--template", "{node}")
+    }
+
+    /** [rev]의 phase(`public`, `draft`, `secret`)이다. */
+    fun phase(dir: File, rev: String): String = hg(dir, "log", "-r", rev, "--template", "{phase}").trim()
+
     /** 현재 위치(또는 [rev])에 이름표를 만든다. */
     fun bookmark(dir: File, name: String, rev: String? = null) { hg(dir, *(listOf("bookmark", name) + (rev?.let { listOf("-r", it) } ?: emptyList())).toTypedArray()) }
 
