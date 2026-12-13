@@ -1,5 +1,6 @@
 package dev.yona.repository.hg
 
+import io.github.search5.hg4j.api.Hg
 import dev.yona.domain.gpgkey.GpgVerificationService
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.RefUpdate
@@ -17,21 +18,22 @@ import org.springframework.stereotype.Component
 class HgSignedCommits(private val repositories: HgRepositories, private val verification: GpgVerificationService) {
 
     /** 이번 이동이 더하는 체인지셋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 비어 있으면 모두 통과이다. */
-    fun unverified(project: Project, update: RefUpdate): List<Pair<String, String>> = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { hg ->
-        val changelog = HgRevisions.changelog(hg)
-        val newRev = HgChangesets.revOf(changelog, update.new)
-        if (newRev < 0) return listOf(update.new.take(SHORT_ID) to UNVERIFIABLE)
-        val oldRev = if (update.old == RefUpdate.NULL_ID) -1 else HgChangesets.revOf(changelog, update.old)
-        val known = mutableSetOf<Int>()
-        if (oldRev >= 0) known += HgChangesets.ancestors(changelog, oldRev)
-        // 다른 이름표가 이미 가진 체인지셋은 이번 푸시가 더하는 것이 아니다
+    fun unverified(project: Project, update: RefUpdate): List<Pair<String, String>> =
+        repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { unverified(it, update) }
+
+    /**
+     * 이미 연 [hg]로 판정한다. push 훅 안에서는 아직 확정되지 않은 체인지셋이 훅이 건넨 핸들에만 보이므로 이 핸들을 넘긴다.
+     */
+    fun unverified(hg: Hg, update: RefUpdate): List<Pair<String, String>> {
+        if (!HgChangesets.exists(hg, update.new)) return listOf(update.new.take(SHORT_ID) to UNVERIFIABLE)
         val self = update.ref.removePrefix(HgRepositories.HEADS)
-        HgRevisions.bookmarks(hg).filterKeys { it != self }.values.forEach { node ->
-            val rev = HgChangesets.revOf(changelog, node)
-            if (rev >= 0) known += HgChangesets.ancestors(changelog, rev)
+        // 옛 값과 다른 이름표에서 이미 닿는 체인지셋은 이번에 들어온 것이 아니다
+        val known = buildList {
+            if (update.old != RefUpdate.NULL_ID) add(update.old)
+            addAll(HgRevisions.bookmarks(hg).filterKeys { it != self }.values)
         }
         val signatures = HgSignatures.visibleAt(hg, update.new)
-        (HgChangesets.ancestors(changelog, newRev) - known).sortedDescending().mapNotNull { HgChangesets.read(changelog, it) }
+        return HgChangesets.range(hg, update.new, known)
             .filterNot { HgSignatures.onlySigns(it.files) }
             .mapNotNull { changeset ->
                 val email = HgAuthors.parse(changeset.author).second

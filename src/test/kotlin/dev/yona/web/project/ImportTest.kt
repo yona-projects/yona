@@ -231,7 +231,7 @@ class ImportTest : AbstractIntegrationTest() {
         mockMvc.perform(send(login(me), me.loginId!!, "hgimported", url, mapOf("vcs" to "Mercurial"))).andExpect(status().isSeeOther).andExpect(redirectedUrl("/${me.loginId}/hgimported"))
         val project = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(me.loginId!!, "hgimported")!!
         assertEquals("Mercurial", project.vcs)
-        assertEquals(listOf("refs/heads/main"), repositories.refNames(project))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main"), repositories.refNames(project))
         assertTrue(dev.yona.support.HgTestSupport.verifies(hgRepositories.directoryOf(me.loginId!!, "hgimported")))
         assertTrue(projectUsers.existsByUserIdAndProjectIdAndRoleId(me.id!!, project.id!!, RoleType.MANAGER.id))
     }

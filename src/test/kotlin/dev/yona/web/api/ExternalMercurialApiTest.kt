@@ -104,7 +104,7 @@ class ExternalMercurialApiTest : AbstractIntegrationTest() {
         val user = newUser(); val original = hgProject(user)
         json(post("/-_-api/v1/owners/${original.owner}/projects/${original.name}/forks"), tokenOf(user), """{"name":"hgfork$stamp"}""").andExpect(status().isCreated)
             .andExpect(jsonPath("$.result.vcs").value("Mercurial")).andExpect(jsonPath("$.result.name").value("hgfork$stamp"))
-        assertEquals(listOf("refs/heads/main", "refs/tags/v1"), repositories.refNames(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(user.loginId!!, "hgfork$stamp")!!))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main", "refs/tags/v1"), repositories.refNames(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(user.loginId!!, "hgfork$stamp")!!))
     }
 
     @Test

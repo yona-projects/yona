@@ -122,7 +122,7 @@ class HgPullRequestWebTest : AbstractIntegrationTest() {
         val pr = open(s, "refs/heads/feature")
         assertEquals(State.OPEN, pr.state); assertFalse(pr.isConflict == true)
         assertEquals(mainBefore, node(s.origin, "main"))
-        assertEquals(listOf("refs/heads/main"), repositories.refNames(s.origin))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main"), repositories.refNames(s.origin))
         mockMvc.perform(get(url(s, pr, "")).session(s.managerSession)).andExpect(status().isOk).andExpect(content().string(org.hamcrest.Matchers.containsString("기능")))
         assertNotNull(head)
     }

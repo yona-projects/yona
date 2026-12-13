@@ -51,9 +51,9 @@ class PushPolicy(
             }
             if (!ref.startsWith(HEADS)) continue
             // 이슈 템플릿은 프로젝트 프로젝트 관리자와 사이트 관리자만 바꾼다(A-565). 보호 규칙의 바이패스와 무관하고 브랜치를 가리지 않는다
-            if (update.type != RefUpdateType.DELETE && !accessControl.canChangeIssueTemplate(sender, project) && rootFileChanged(update, ISSUE_TEMPLATE)) {
-                rejections += reject(project, vcsTag, update, "$ISSUE_TEMPLATE can be changed only by a project manager or a site administrator", "issue_template")
-                continue
+            if (update.type != RefUpdateType.DELETE) {
+                val blocked = issueTemplate(project, sender, vcsTag, update) { rootFileChanged(update, ISSUE_TEMPLATE) }
+                if (blocked != null) { rejections += blocked; continue }
             }
             // 맞는 활성 규칙 묶음마다 따지고, 우회하지 못하는 규칙 묶음이 막으면 거부한다. 우회는 규칙 묶음마다 판정한다(바이패스를 허용한 규칙 묶음만 우회)
             val violated = project.rulesetsFor(ref).mapNotNull { rule -> rule.pushViolation(update.type)?.let { rule to it } }
@@ -76,6 +76,15 @@ class PushPolicy(
             rejections += reject(project, vcsTag, update, message, if (reason in setOf("deletion", "update", "force")) "ruleset_$reason" else "ruleset_pull_request")
         }
         return rejections
+    }
+
+    /**
+     * 이슈 템플릿을 바꾸는 푸시를 프로젝트 관리자와 사이트 관리자가 아닌 사람이 보냈으면 거절을 돌려준다(A-565). [changed]는 권한이 없을 때만 부른다.
+     * 이름표 없이 체인지셋만 올리는 Mercurial 푸시처럼 ref 이동이 없는 경우에도 쓸 수 있게 [evaluate]와 따로 둔다.
+     */
+    fun issueTemplate(project: Project, sender: User?, vcsTag: String, update: RefUpdate, changed: () -> Boolean): PushRejection? {
+        if (accessControl.canChangeIssueTemplate(sender, project) || !changed()) return null
+        return reject(project, vcsTag, update, "$ISSUE_TEMPLATE can be changed only by a project manager or a site administrator", "issue_template")
     }
 
     /**
@@ -106,13 +115,13 @@ class PushPolicy(
         return PushRejection(update, message, kind)
     }
 
-    private companion object {
-        const val HEADS = "refs/heads/"
+    companion object {
+        private const val HEADS = "refs/heads/"
 
         /** 소유자만 바꿀 수 있는 저장소 최상위 파일이다. */
         const val ISSUE_TEMPLATE = "ISSUE_TEMPLATE.md"
 
         /** 서명 검사에서 거부 메시지에 늘어놓을 커밋 수의 상한이다. */
-        const val MAX_LISTED_UNVERIFIED = 5
+        private const val MAX_LISTED_UNVERIFIED = 5
     }
 }

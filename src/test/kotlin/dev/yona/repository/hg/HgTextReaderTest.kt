@@ -47,11 +47,11 @@ class HgTextReaderTest {
     }
 
     @Test
-    fun `기본 위치는 이름표가 있으면 그 이름표이다`() {
+    fun `기본 위치는 이름표가 있어도 default의 끝이다`() {
         HgTestSupport.commit(dir, "처음", mapOf("a.txt" to "첫째\n"))
         HgTestSupport.commit(dir, "둘째", mapOf("a.txt" to "둘째\n"), "2026-11-02 10:00 +0900")
         HgTestSupport.bookmark(dir, "main", "0")
-        assertThat(reader.readText(project, "a.txt")).isEqualTo("첫째\n")
+        assertThat(reader.readText(project, "a.txt")).isEqualTo("둘째\n")
     }
 
     @Test

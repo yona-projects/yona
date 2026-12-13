@@ -4,39 +4,35 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 /**
- * Mercurial(X-7) 지원에 쓰는 hg4j 의존성이 클래스패스에 올라와 있고, 병합 커밋 공개 진입점이 든 1.1.1 이상인지 확인한다.
- *
- * 1.1.0에는 [MERGE_COMMIT] 클래스가 없다. 클래스 이름을 문자열로 찾는 것은 의존성이 빠졌을 때 컴파일 오류가 아니라 시험 실패로 드러나게 하기 위해서이다.
+ * Mercurial(X-7) 지원에 쓰는 hg4j와 그 의존 라이브러리가 클래스패스에 올라와 있는지 확인한다. hg4j를 jar 파일로 연결하는 동안에는 의존이 함께 따라오지
+ * 않으므로(`build.gradle.kts`) 하나라도 빠지면 여기서 드러난다. 클래스 이름을 문자열로 찾는 것은 의존성이 빠졌을 때 컴파일 오류가 아니라 시험 실패로
+ * 드러나게 하기 위해서이다.
  */
 class Hg4jDependencyTest {
 
-    @Test
-    fun `hg4j 1_1_1 이상의 병합 커밋 진입점이 클래스패스에 있다`() {
-        assertThat(runCatching { Class.forName(MERGE_COMMIT) }.isSuccess).describedAs("$MERGE_COMMIT 클래스").isTrue()
-        assertThat(runCatching { Class.forName(MERGE_COMMIT_RESULT) }.isSuccess).describedAs("$MERGE_COMMIT_RESULT 클래스").isTrue()
-    }
-
-    /**
-     * 8e와 9단계가 쓰는 hg4j 1.1.2의 새 기능이다(배포 전에는 `settings.gradle.kts`의 임시 `includeBuild`로 받는다, D-89): 스쿼시 병합, 그래프트 결과 값,
-     * 머리별 태그 읽기, 서버의 기준 경로, 훅 거절 사유 예외. 메서드 이름을 문자열로 찾는 것은 옛 hg4j가 올라왔을 때 컴파일 오류가 아니라 시험 실패로
-     * 드러나게 하기 위해서이다.
-     */
-    @Test
-    fun `hg4j 1_1_2의 스쿼시, 그래프트 결과, 머리별 태그, 기준 경로, 훅 거절 사유 기능이 있다`() {
-        fun has(className: String, method: String) = runCatching { Class.forName(className).methods.any { it.name == method } }.getOrDefault(false)
-        val api = "io.github.search5.hg4j.api."
-        assertThat(has(api + "MergeCommitCommand", "setSquash")).describedAs("MergeCommitCommand.setSquash").isTrue()
-        assertThat(has(api + "GraftInMemory", "execute")).describedAs("GraftInMemory.execute").isTrue()
-        assertThat(has(api + "TagsCommand", "setReadFromHeads")).describedAs("TagsCommand.setReadFromHeads").isTrue()
-        assertThat(has("io.github.search5.hg4j.transport.HgHttpWireServer", "setBasePath")).describedAs("HgHttpWireServer.setBasePath").isTrue()
-        assertThat(runCatching { Class.forName("io.github.search5.hg4j.errors.HgHookAbortException") }.isSuccess).describedAs("HgHookAbortException").isTrue()
+    private fun assertPresent(vararg names: String) {
+        for (name in names) assertThat(runCatching { Class.forName(name) }.isSuccess).describedAs("$name 클래스").isTrue()
     }
 
     @Test
-    fun `서버 쪽 HTTP와 SSH 서빙 클래스가 있다`() {
-        for (name in listOf("io.github.search5.hg4j.transport.HgHttpWireServer", "io.github.search5.hg4j.transport.HgSshWireServer")) {
-            assertThat(runCatching { Class.forName(name) }.isSuccess).describedAs("$name 클래스").isTrue()
-        }
+    fun `hg4j 1_2의 병합, 그래프트, 서버 진입점이 클래스패스에 있다`() {
+        val hg4j = "io.github.search5.hg4j."
+        assertPresent(hg4j + "api.Hg", hg4j + "api.SquashCommand", hg4j + "api.GraftCommand", hg4j + "server.HgHttpServer", hg4j + "server.HgSshServer")
+    }
+
+    @Test
+    fun `hg4j가 쓰는 압축, 서명, 주석 라이브러리가 함께 있다`() {
+        assertPresent(
+            "com.github.luben.zstd.Zstd", "org.tukaani.xz.XZInputStream", "org.jspecify.annotations.Nullable", "org.bouncycastle.openpgp.PGPSignature"
+        )
+    }
+
+    /** zstd-jni 1.5.7 계열의 취약점(CVE-2026-124851)을 피하려면 libzstd 1.6.0 이상이어야 한다. */
+    @Test
+    fun `zstd-jni는 1_6_0 이상이다`() {
+        val path = Class.forName("com.github.luben.zstd.Zstd").protectionDomain.codeSource.location.path
+        val (major, minor) = Regex("""zstd-jni-(\d+)\.(\d+)\.""").find(path)!!.destructured
+        assertThat(major.toInt() * 100 + minor.toInt()).isGreaterThanOrEqualTo(106)
     }
 
     /**
@@ -50,10 +46,5 @@ class Hg4jDependencyTest {
             return Regex("""-(\d+\.\d+\.\d+)\.jar""").find(path)?.groupValues?.get(1) ?: error("버전을 읽지 못했다: $path")
         }
         assertThat(version("org.apache.sshd.server.SshServer")).isEqualTo(version("org.apache.sshd.common.util.buffer.Buffer"))
-    }
-
-    private companion object {
-        const val MERGE_COMMIT = "io.github.search5.hg4j.api.MergeCommitCommand"
-        const val MERGE_COMMIT_RESULT = "io.github.search5.hg4j.api.MergeCommitResult"
     }
 }

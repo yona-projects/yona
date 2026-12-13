@@ -1,5 +1,9 @@
 package dev.yona.repository.hg
 
+import io.github.search5.hg4j.api.Hg
+import java.io.ByteArrayOutputStream
+import io.github.search5.hg4j.model.FileKind
+import io.github.search5.hg4j.model.ManifestEntry
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.DiffSource
 import dev.yona.domain.vcs.FileChange
@@ -7,11 +11,7 @@ import dev.yona.domain.vcs.FileChangeType
 import dev.yona.domain.vcs.TextDiffAlgorithm
 import dev.yona.domain.vcs.VcsType
 import dev.yona.repository.DiffReader
-import io.github.search5.hg4j.api.CommitCommand
-import io.github.search5.hg4j.api.Hg
-import io.github.search5.hg4j.api.ManifestCommand
 import org.springframework.stereotype.Component
-import java.io.File
 
 /**
  * Mercurial 저장소의 커밋 사이 변경 목록을 매니페스트(파일 목록) 비교로 구하는 [DiffReader] 구현이다(X-7, D-86). 글 비교는 하지 않는다.
@@ -34,10 +34,8 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         val h = open(project)
         try {
             val node = HgRevisions.resolve(h, revision) ?: return null.also { h.close() }
-            val changelog = HgRevisions.changelog(h)
-            val rev = HgChangesets.revOf(changelog, node)
-            if (rev < 0) return null.also { h.close() }
-            val parent = HgChangesets.read(changelog, rev)?.parents?.firstOrNull()?.let { HgChangesets.read(changelog, it)?.node }
+            val changeset = HgChangesets.read(h, node) ?: return null.also { h.close() }
+            val parent = changeset.parents.firstOrNull()
             return source(h, parent, h, node)
         } catch (e: Exception) {
             h.close()
@@ -79,7 +77,7 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         val added = after.keys.filter { it !in before }
         val removed = before.keys.filter { it !in after }
         // 이름 바꿈과 복사: 추가된 파일의 복사 원본이 앞쪽에 있으면 원본에서 온 것이다
-        val copies = added.mapNotNull { path -> copySource(b, path, after.getValue(path).nodeHex)?.takeIf { it in before }?.let { path to it } }.toMap()
+        val copies = added.mapNotNull { path -> copySource(b, nodeB, path)?.takeIf { it in before }?.let { path to it } }.toMap()
         val renamedSources = copies.filter { (_, from) -> from in removed }.values.toSet()
 
         val changes = ArrayList<FileChange>()
@@ -87,7 +85,7 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
             val old = before[path]
             val new = after[path]
             when {
-                old != null && new != null -> if (old.nodeHex != new.nodeHex || mode(old) != mode(new)) changes += change(FileChangeType.MODIFY, path, path, a, nodeA, old, b, nodeB, new)
+                old != null && new != null -> if (old.fileNode() != new.fileNode() || mode(old) != mode(new)) changes += change(FileChangeType.MODIFY, path, path, a, nodeA, old, b, nodeB, new)
                 new != null -> {
                     val from = copies[path]
                     changes += when {
@@ -103,29 +101,26 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
     }
 
     private fun change(
-        type: FileChangeType, pathA: String?, pathB: String?, a: Hg, nodeA: String?, old: ManifestCommand.ManifestEntry?, b: Hg, nodeB: String?, new: ManifestCommand.ManifestEntry?
+        type: FileChangeType, pathA: String?, pathB: String?, a: Hg, nodeA: String?, old: ManifestEntry?, b: Hg, nodeB: String?, new: ManifestEntry?
     ) = FileChange(
         type, pathA, pathB, old?.let { mode(it) } ?: 0, new?.let { mode(it) } ?: 0,
-        { if (pathA != null && nodeA != null) a.cat().setFile(pathA).setRevision(nodeA).call() else null },
-        { if (pathB != null && nodeB != null) b.cat().setFile(pathB).setRevision(nodeB).call() else null }
+        { if (pathA != null && nodeA != null) content(a, nodeA, pathA) else null },
+        { if (pathB != null && nodeB != null) content(b, nodeB, pathB) else null }
     )
 
-    private fun manifest(h: Hg, node: String): Map<String, ManifestCommand.ManifestEntry> = h.manifest().setRevision(node).call().associateBy { it.path }
+    private fun content(h: Hg, node: String, path: String): ByteArray =
+        ByteArrayOutputStream().also { h.includingSecret().cat().setRevision(HgRevisions.nodeId(node)!!).setPath(path).copyTo(it) }.toByteArray()
 
-    private fun mode(entry: ManifestCommand.ManifestEntry): Int = when {
-        entry.isSymlink -> 0xA000
-        entry.isExecutable -> 0x81ED
+    private fun manifest(h: Hg, node: String): Map<String, ManifestEntry> =
+        h.includingSecret().manifest().setRevision(HgRevisions.nodeId(node)!!).call().use { cursor -> cursor.associateBy { it.path() } }
+
+    private fun mode(entry: ManifestEntry): Int = when (entry.kind()) {
+        FileKind.SYMLINK -> 0xA000
+        FileKind.EXECUTABLE -> 0x81ED
         else -> 0x81A4
     }
 
-    /** [path]의 파일 이력에서 노드 [fileNode]가 복사해 온 원본 경로이다. 복사한 것이 아니면 `null`이다. */
-    private fun copySource(h: Hg, path: String, fileNode: String): String? = try {
-        val store = h.repository.storeDir
-        val index = CommitCommand.getFilelogIndex(store, path)
-        val revlog = h.repository.getRevlog(index, File(index.path.removeSuffix(".i") + ".d"))
-        val rev = revlog.findRevision(io.github.search5.hg4j.util.NodeIdUtil.fromHex(fileNode))
-        if (rev < 0) null else revlog.getRevisionMetadata(rev)?.get("copy")
-    } catch (e: java.io.IOException) {
-        null
-    }
+    /** [node]에서 [path] 파일 개정에 기록된 복사 원본 경로이다. 없으면 `null`이다. */
+    private fun copySource(h: Hg, node: String?, path: String): String? =
+        node?.let { h.includingSecret().copySource().setRevision(HgRevisions.nodeId(it)!!).setPath(path).call()?.path() }
 }

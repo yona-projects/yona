@@ -27,7 +27,7 @@ class HgReservedFolderNamesTest {
         HgTestSupport.bookmark(dir, "main")
         repos.open("t", "p").use { h ->
             val node = HgRevisions.head(h)!!
-            files.forEach { (path, content) -> assertThat(String(h.cat().setFile(path).setRevision(node).call())).describedAs(path).isEqualTo(content) }
+            files.forEach { (path, content) -> assertThat(String(h.cat().setRevision(io.github.search5.hg4j.NodeId.fromHex(node)).setPath(path).call())).describedAs(path).isEqualTo(content) }
         }
         assertThat(HgTestSupport.verifies(dir)).isTrue()
     }

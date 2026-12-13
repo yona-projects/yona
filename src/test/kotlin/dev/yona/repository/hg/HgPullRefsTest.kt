@@ -79,7 +79,7 @@ class HgPullRefsTest {
         val head = forkCommit("기능", "f.txt")
         refs.fetch("tester", "origin", "alice", "fork", head, refs.headRef(7))
 
-        assertThat(repos.refNames("tester", "origin")).containsExactly("refs/heads/main")
+        assertThat(repos.refNames("tester", "origin")).containsExactly("refs/heads/default", "refs/heads/main")
         repos.open("tester", "origin").use { hg ->
             assertThat(HgRevisions.bookmarks(hg).keys).containsExactly("main")
             assertThat(HgRevisions.resolve(hg, "refs/heads/yona/pull/7/head")).isNull()
@@ -127,11 +127,10 @@ class HgPullRefsTest {
     @Test
     fun `예약 이름표 푸시는 refs yona 아래 ref로 바뀌어 예약된 이름으로 거부된다`() {
         repos.open("tester", "origin").use { hg ->
-            val log = HgRevisions.changelog(hg)
-            val update = HgPushUpdates.bookmark(log, "yona/pull/7/head", "", base)
+            val update = HgPushUpdates.bookmark(hg, "yona/pull/7/head", "", base)
             assertThat(update.ref).isEqualTo("refs/yona/pull/7/head")
             assertThat(update.type).isEqualTo(dev.yona.domain.vcs.RefUpdateType.CREATE)
-            assertThat(HgPushUpdates.bookmark(log, "feature", "", base).ref).isEqualTo("refs/heads/feature")
+            assertThat(HgPushUpdates.bookmark(hg, "feature", "", base).ref).isEqualTo("refs/heads/feature")
         }
     }
 
@@ -148,6 +147,6 @@ class HgPullRefsTest {
         val bookmarks = HgTestSupport.hg(origin, "bookmarks", "--template", "{bookmark}={node}\\n")
         // 받는 쪽 main은 그대로이고(병합 전에 움직이면 안 된다), 포크의 feature는 들어오지 않으며, 숨은 이름표만 늘었다
         assertThat(bookmarks).contains("main=$mainBefore").doesNotContain("feature").contains("yona/pull/7/head=$head")
-        assertThat(repos.refNames("tester", "origin")).containsExactly("refs/heads/main")
+        assertThat(repos.refNames("tester", "origin")).containsExactly("refs/heads/default", "refs/heads/main")
     }
 }

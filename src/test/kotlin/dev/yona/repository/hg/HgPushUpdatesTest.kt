@@ -37,42 +37,42 @@ class HgPushUpdatesTest {
         c2 = HgTestSupport.commit(dir, "third", mapOf("b.txt" to "b\n"), "2026-11-03 10:00 +0900")
     }
 
-    private fun withChangelog(block: (io.github.search5.hg4j.storage.Revlog) -> Unit) = repos.open("tester", "proj").use { block(HgRevisions.changelog(it)) }
+    private fun withRepository(block: (io.github.search5.hg4j.api.Hg) -> Unit) = repos.open("tester", "proj").use { block(it) }
 
     @Test
-    fun `이름표 이동은 옛 값과 새 값이 모두 있으면 갱신이고 조상이 아니면 강제 갱신이다`() = withChangelog { log ->
-        assertThat(HgPushUpdates.bookmarkType(log, c0, c2)).isEqualTo(RefUpdateType.UPDATE)
-        assertThat(HgPushUpdates.bookmarkType(log, c2, c0)).isEqualTo(RefUpdateType.FORCE_UPDATE)
-        assertThat(HgPushUpdates.bookmarkType(log, "", c1)).isEqualTo(RefUpdateType.CREATE)
-        assertThat(HgPushUpdates.bookmarkType(log, c1, "")).isEqualTo(RefUpdateType.DELETE)
-        // 새 값이 이 변경 로그에 없으면 후손인지 확인할 수 없으므로 강제 갱신이다(훅은 같은 푸시로 들어온 체인지셋을 읽을 수 있다, hg4j 수정 dd32851)
-        assertThat(HgPushUpdates.bookmarkType(log, c0, "f".repeat(40))).isEqualTo(RefUpdateType.FORCE_UPDATE)
+    fun `이름표 이동은 옛 값과 새 값이 모두 있으면 갱신이고 조상이 아니면 강제 갱신이다`() = withRepository { hg ->
+        assertThat(HgPushUpdates.bookmarkType(hg, c0, c2)).isEqualTo(RefUpdateType.UPDATE)
+        assertThat(HgPushUpdates.bookmarkType(hg, c2, c0)).isEqualTo(RefUpdateType.FORCE_UPDATE)
+        assertThat(HgPushUpdates.bookmarkType(hg, "", c1)).isEqualTo(RefUpdateType.CREATE)
+        assertThat(HgPushUpdates.bookmarkType(hg, c1, "")).isEqualTo(RefUpdateType.DELETE)
+        // 새 값이 저장소에 없으면 후손인지 확인할 수 없으므로 강제 갱신이다(훅은 같은 푸시로 들어온 체인지셋을 읽을 수 있다)
+        assertThat(HgPushUpdates.bookmarkType(hg, c0, "f".repeat(40))).isEqualTo(RefUpdateType.FORCE_UPDATE)
     }
 
     @Test
-    fun `이름표 이동은 refs heads 아래 ref로 바뀌고 빈 값은 영 번호가 된다`() = withChangelog { log ->
-        val created = HgPushUpdates.bookmark(log, "release", "", c1)
+    fun `이름표 이동은 refs heads 아래 ref로 바뀌고 빈 값은 영 번호가 된다`() = withRepository { hg ->
+        val created = HgPushUpdates.bookmark(hg, "release", "", c1)
         assertThat(created).isEqualTo(RefUpdate("refs/heads/release", RefUpdate.NULL_ID, c1, RefUpdateType.CREATE))
-        val deleted = HgPushUpdates.bookmark(log, "release", c1, "")
+        val deleted = HgPushUpdates.bookmark(hg, "release", c1, "")
         assertThat(deleted).isEqualTo(RefUpdate("refs/heads/release", c1, RefUpdate.NULL_ID, RefUpdateType.DELETE))
     }
 
     @Test
-    fun `이름표가 가리키지 않는 새 머리는 이름 붙은 브랜치 ref로 올린다`() = withChangelog { log ->
-        val updates = HgPushUpdates.of(log, nodes = listOf(c1, c2), moves = emptyList())
+    fun `이름표가 가리키지 않는 새 머리는 이름 붙은 브랜치 ref로 올린다`() = withRepository { hg ->
+        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = emptyList())
         assertThat(updates).containsExactly(RefUpdate("refs/heads/default", c0, c2, RefUpdateType.UPDATE))
     }
 
     @Test
-    fun `이름표가 이미 가리키는 머리는 이름표 갱신으로만 센다`() = withChangelog { log ->
-        val move = HgPushUpdates.bookmark(log, "main", c0, c2)
-        val updates = HgPushUpdates.of(log, nodes = listOf(c1, c2), moves = listOf(move))
+    fun `이름표가 이미 가리키는 머리는 이름표 갱신으로만 센다`() = withRepository { hg ->
+        val move = HgPushUpdates.bookmark(hg, "main", c0, c2)
+        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = listOf(move))
         assertThat(updates).containsExactly(move)
     }
 
     @Test
-    fun `저장소의 첫 체인지셋을 올리면 옛 번호는 영 번호이고 만들기이다`() = withChangelog { log ->
-        val updates = HgPushUpdates.of(log, nodes = listOf(c0, c1, c2), moves = emptyList())
+    fun `저장소의 첫 체인지셋을 올리면 옛 번호는 영 번호이고 만들기이다`() = withRepository { hg ->
+        val updates = HgPushUpdates.of(hg, nodes = listOf(c0, c1, c2), moves = emptyList())
         assertThat(updates).containsExactly(RefUpdate("refs/heads/default", RefUpdate.NULL_ID, c2, RefUpdateType.CREATE))
     }
 

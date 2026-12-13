@@ -1,7 +1,12 @@
 package dev.yona.repository.hg
 
+import dev.yona.config.YonaProperties
 import dev.yona.repository.DataDirectory
+import io.github.search5.hg4j.HgEnvironment
+import io.github.search5.hg4j.OpenOptions
 import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.transport.AddressPolicy
+import io.github.search5.hg4j.transport.Credentials
 import org.springframework.stereotype.Component
 import java.io.File
 import java.io.IOException
@@ -16,7 +21,21 @@ import java.io.IOException
  * 하나도 없는 저장소의 기본 위치는 `HEAD`이다([HgRevisions]가 `default` 브랜치의 끝으로 푼다).
  */
 @Component
-class HgRepositories(private val dataDirectory: DataDirectory) {
+class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaProperties = YonaProperties()) {
+
+    /**
+     * 모든 저장소 핸들과 wire 서버가 함께 쓰는 hg4j 환경이다. 동시 요청 한도는 환경 객체마다 세므로 응용에 하나만 둔다.
+     * 예약 이름표([RESERVED_BOOKMARK_PREFIX])는 HTTP와 SSH의 교환에서 숨긴다.
+     */
+    private val environment: HgEnvironment = HgEnvironment.builder()
+        .bookmarkExclusion { it.startsWith(RESERVED_BOOKMARK_PREFIX) }
+        .addressPolicy(addressPolicy(properties.importAllowLocalSources))
+        // 받은 체인지셋을 확정하기 전의 검사 자리이다. 서버 요청은 같은 이름의 훅으로 덮어쓰고([HgHooks]), 그 밖의 쓰기는 그대로 통과한다
+        .configOverride("hooks", "pretxnchangegroup.yona", "java:$RECEIVE_HOOK")
+        .hooks(io.github.search5.hg4j.hooks.HgHooks.builder().named(RECEIVE_HOOK) { true }.build())
+        .build()
+
+    private fun options(owner: String, name: String): OpenOptions = OpenOptions.defaults().environment(environment).displayName("$owner/$name")
 
     /** 저장소 디렉터리이다. 소유자와 이름은 URL 디코딩이 끝난 값이다. */
     /** 임시 작업 사본을 두는 폴더이다(태그 만들기와 지우기가 쓴다). 저장소 폴더(`repo/hg`) 밖이라 저장소 목록에 섞이지 않는다. */
@@ -30,22 +49,18 @@ class HgRepositories(private val dataDirectory: DataDirectory) {
     /** 저장소를 만든다. 이미 있으면 hg4j가 예외를 던진다. */
     fun create(owner: String, name: String) {
         val directory = directoryOf(owner, name)
+        val existed = directory.exists()
         directory.mkdirs()
-        Hg.init().setDirectory(directory).call().close()
-        enableLfs(directory)
+        try {
+            Hg.init().setDirectory(directory.toPath()).setOptions(options(owner, name)).call().close()
+            enableLfs(directory)
+        } catch (e: Exception) {
+            // hg4j는 이번 호출이 만든 `.hg`만 치우므로 새로 만든 폴더는 여기에서 치운다
+            if (!existed) directory.deleteRecursively()
+            throw e
+        }
     }
 
-    /**
-     * 저장소의 `.hg/hgrc`에 lfs 확장을 켠다(X-7 9a, D-90). 서버 쪽 hg4j(`HgHttpWireServer`)는 이 확장이 켜진 저장소의 LFS 요청(배치와 객체)만 처리하고,
-     * 저장소에 LFS 파일이 없으면 클라이언트가 확장을 켜지 않아도 아무 영향이 없다. 포크와 가져오기도 [create]를 거치므로 같은 설정을 받는다.
-     *
-     * 사용자 캐시(`lfs.usercache`)는 끈다(`experimental.lfs.disableusercache`). hg4j 서버는 객체가 있는지를 저장소의 LFS 저장소와 함께 이 캐시도 보는데,
-     * 캐시는 컴퓨터의 모든 저장소가 공유하므로 켜 두면 한 프로젝트가 올린 큰 파일 본문이 다른 프로젝트에도 "이미 있음"으로 보이고(저장소 사이에 새는 것),
-     * 올린 본문이 그 저장소의 저장소 안에 들어가지 않는다.
-     *
-     * `lfs.url = null://`은 서버 저장소에 올려 보낼 원격이 없다는 뜻이다. hg4j `BundleCommand`는 원본 hg처럼 번들에 담는 체인지셋의 본문을 `[lfs] url`에 먼저 올리는데,
-     * 풀 리퀘스트 가져오기가 번들을 만들 때 원격이 없다는 오류가 나지 않게 하고 본문은 [HgLfsBlobs]가 직접 옮긴다(D-90).
-     */
     private fun enableLfs(directory: File) {
         File(directory, ".hg/hgrc").appendText("[extensions]\nlfs =\n\n[experimental]\nlfs.disableusercache = true\n\n[lfs]\nurl = null://\n")
     }
@@ -62,34 +77,27 @@ class HgRepositories(private val dataDirectory: DataDirectory) {
     fun cloneLocal(owner: String, name: String, forkOwner: String, forkName: String) {
         val source = directoryOf(owner, name)
         if (!File(source, ".hg").isDirectory) throw IOException("Mercurial 저장소가 없습니다: ${source.path}")
-        create(forkOwner, forkName)
+        val target = directoryOf(forkOwner, forkName)
+        val existed = target.exists()
+        target.parentFile.mkdirs()
         try {
-            // LFS 본문은 저장소 안에 있고 체인지셋을 가져오는 일은 포인터만 옮기므로 본문을 먼저 옮긴다(D-90)
-            HgLfsBlobs.copyAll(source, directoryOf(forkOwner, forkName))
-            open(forkOwner, forkName).use { fork ->
-                io.github.search5.hg4j.api.PullCommand(fork.repository).setSource(source.canonicalPath).call()
-            }
+            // fork는 보이는 체인지셋만 옮기므로 비공개(secret)인 풀 리퀘스트 head는 따라가지 않는다. LFS 본문도 함께 옮긴다
+            open(owner, name).use { hg -> hg.fork().setDestination(target.toPath()).setDestinationName("$forkOwner/$forkName").call() }
+            enableLfs(target)
         } catch (e: Exception) {
-            delete(forkOwner, forkName)
+            if (!existed) delete(forkOwner, forkName)
             throw if (e is IOException) e else IOException("포크하지 못했습니다: ${e.message}", e)
         }
     }
 
-    /**
-     * 다른 Mercurial 저장소를 주소로 가져와 복제한다(X-7 7b). [cloneLocal]과 같이 빈 저장소를 만들어 가져오고(작업 파일 없음), 인증 정보는
-     * 있을 때만 쓴다. 같은 이름의 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작하며, 실패하면 만들다 만 디렉터리를 지운다.
-     *
-     * @throws io.github.search5.hg4j.errors.HgAuthException 인증이 필요하거나 인증 정보가 틀렸을 때
-     * @throws IOException 주소를 읽을 수 없거나 저장소가 아니거나 전송에 실패했을 때
-     */
     fun cloneRemote(owner: String, name: String, url: String, authId: String?, authPw: String?) {
         delete(owner, name)
         create(owner, name)
         try {
             open(owner, name).use { hg ->
-                val pull = io.github.search5.hg4j.api.PullCommand(hg.repository).setSource(url)
+                val pull = hg.pull().setSource(url)
                 if (!authId.isNullOrEmpty() || !authPw.isNullOrEmpty()) {
-                    pull.setCredentialsProvider(io.github.search5.hg4j.transport.UsernamePasswordCredentialsProvider(authId.orEmpty(), authPw.orEmpty()))
+                    pull.setCredentials(Credentials.password(authId.orEmpty(), authPw.orEmpty().toCharArray()))
                 }
                 pull.call()
             }
@@ -128,25 +136,29 @@ class HgRepositories(private val dataDirectory: DataDirectory) {
     fun open(owner: String, name: String): Hg {
         val directory = directoryOf(owner, name)
         if (!File(directory, ".hg").isDirectory) throw IOException("Mercurial 저장소가 없습니다: ${directory.path}")
-        return Hg.open(directory)
+        return Hg.open(directory.toPath(), options(owner, name))
     }
 
-    /** 이름표(`refs/heads/<이름>`)와 태그(`refs/tags/<이름>`)를 이름순으로 모은다. 가상 태그 `tip`은 뺀다. */
+    /** 브랜치(`default`와 이름표, `refs/heads/<이름>`)와 태그(`refs/tags/<이름>`)를 이름순으로 모은다. 가상 태그 `tip`은 뺀다. */
     fun refNames(owner: String, name: String): List<String> = open(owner, name).use { hg ->
-        (HgRevisions.bookmarks(hg).keys.map { HEADS + it } + HgRevisions.tags(hg).keys.map { TAGS + it }).sorted()
+        (HgRevisions.branchNames(hg).map { HEADS + it } + HgRevisions.tags(hg).keys.map { TAGS + it }).sorted()
     }
 
-    /**
-     * 기본 위치이다. 기본으로 정한 이름표(있으면), `main`, `master`, `@` 이름표 가운데 먼저 있는 것의 `refs/heads/<이름>`이고, 없으면 `HEAD`이다
-     * (Git의 `HEAD`가 가리키는 브랜치에 해당한다).
-     */
-    fun defaultBranch(owner: String, name: String): String = open(owner, name).use { hg ->
-        val bookmarks = HgRevisions.bookmarks(hg)
-        HgDefaultBranch.resolve(hg, bookmarks)?.let { HEADS + it } ?: "HEAD"
-    }
+    /** 기본 브랜치이다. Mercurial은 이름 붙은 브랜치 `default`로 고정하며 저장소마다 바꾸지 않는다. */
+    fun defaultBranch(owner: String, name: String): String = HEADS + DEFAULT_BRANCH
 
     companion object {
+        /**
+         * hg4j의 원격 주소 정책이다. 기본 정책은 루프백, 링크 로컬, 메타데이터 주소와 서버 안의 경로를 거절한다. 설정([YonaProperties.importAllowLocalSources])으로
+         * 허용한 때에만 서버 안의 경로와 루프백을 받는다(가져오기 시험과 사내 이전용).
+         */
+        private fun addressPolicy(allowLocal: Boolean): AddressPolicy =
+            if (allowLocal) AddressPolicy.builder().allowLocalSources(true).allow("127.0.0.0/8").allow("::1").build() else AddressPolicy.defaults()
+
         /** 데이터 디렉터리 아래의 Mercurial 저장소 위치이다. */
+        /** 받은 체인지셋을 확정하기 전에 부르는 hg4j 훅 이름이다. */
+        const val RECEIVE_HOOK = "yona-receive"
+
         const val REPO_PREFIX = "repo/hg"
 
         /** 이름표를 브랜치로 나타내는 접두어이다. */
@@ -158,8 +170,8 @@ class HgRepositories(private val dataDirectory: DataDirectory) {
         /** 풀 리퀘스트의 숨은 참조로 예약한 이름표 접두어이다(D-87). 브랜치 목록과 이름 풀이에서 빼고 푸시를 거부한다. Git의 `refs/yona/`에 해당한다. */
         const val RESERVED_BOOKMARK_PREFIX = "yona/"
 
-        /** 기본 위치로 삼는 이름표이다. 앞에 있을수록 우선한다(`@`는 Mercurial의 관례적인 기본 이름표). */
-        val DEFAULT_BOOKMARKS = listOf("main", "master", "@")
+        /** 아무것도 지정하지 않은 커밋이 속하는 이름 붙은 브랜치이며 Yona의 기본 브랜치이다. */
+        const val DEFAULT_BRANCH = "default"
     }
 }
 

@@ -263,13 +263,15 @@ class ForkTest : AbstractIntegrationTest() {
     @Test
     fun `Mercurial 프로젝트도 포크하면 같은 종류의 프로젝트와 저장소가 생기고 이름표와 태그가 같다`() {
         val p = hgProject(); val me = user()
+        // 시험 데이터 디렉터리는 실행 사이에 남는다. 앞선 실행의 포크가 있으면 지운다(번호가 실행마다 같다)
+        hgRepositories.delete(me.loginId!!, "hgfork")
         val json = mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(login(me)).param("owner", me.loginId!!).param("name", "hgfork").param("projectScope", "PRIVATE"))
             .andExpect(status().isOk).andReturn().response.contentAsString
         assertEquals("""{"status":"success","url":"/${me.loginId}/hgfork"}""", json)
         val fork = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(me.loginId!!, "hgfork")!!
         assertEquals("Mercurial", fork.vcs); assertEquals(p.id, fork.originalProject?.id)
         assertEquals(repositories.refNames(p), repositories.refNames(fork))
-        assertEquals(listOf("refs/heads/main", "refs/tags/v1"), repositories.refNames(fork))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main", "refs/tags/v1"), repositories.refNames(fork))
         assertTrue(dev.yona.support.HgTestSupport.verifies(hgRepositories.directoryOf(fork.owner!!, fork.name!!)))
     }
 

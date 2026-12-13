@@ -182,13 +182,18 @@ dependencies {
 
 	// Mercurial 저장소 처리(X-7, D-86). 순수 Java 구현이라 외부 hg 실행 파일이 필요 없다. 1.1.1 이상이어야 병합 커밋 진입점이 있다.
 	// 1.1.3: LFS 가져오기 수정(로컬 경로 소스의 bundle2 광고, lfs requirement)과 `setLfsServing`, `TagCommand` 정렬이 들어 있다.
-	implementation("io.github.search5.hg4j:hg4j:1.1.3")
+	// hg4j 1.2.0(Apache-2.0)은 아직 Maven에 게시되지 않았다. 게시 전까지 로컬에서 만든 SNAPSHOT jar를 쓰고, 위치는 `-Phg4j.jar=경로`로 바꾼다.
+	// 게시되면 `io.github.search5.hg4j:hg4j:1.2.0` 좌표 의존으로 되돌린다. jar는 의존 라이브러리를 담지 않아 아래에 함께 적는다.
+	implementation(files(providers.gradleProperty("hg4j.jar").getOrElse("../dist/hg4j-1.2.0-SNAPSHOT.jar")))
+	implementation("org.jspecify:jspecify:1.0.0")
+	implementation("com.github.luben:zstd-jni:1.6.0-1")
+	implementation("org.tukaani:xz:1.12")
 
 	// GPG 서명 검증(X-4, D-65). 사용자가 등록한 공개키로 검증하므로 서버 로컬 키링을 읽는 JGit의 gpg.bc 모듈은 쓰지 않고 BouncyCastle을 직접 쓴다
-	implementation("org.bouncycastle:bcpg-jdk18on:1.85")
-	implementation("org.bouncycastle:bcprov-jdk18on:1.85")
+	implementation("org.bouncycastle:bcpg-jdk18on:1.87")
+	implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 	// SAML SP 키쌍의 자체 서명 인증서를 만든다(X-16, D-80 19번)
-	implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
+	implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
 	// X-3: 내장 SSH 서버(`yona.ssh.enabled`)와 공개키 형식 읽기. 시스템 sshd와는 무관하다(D-66).
 	implementation("org.apache.sshd:sshd-core:2.20.1")
 	// 2단계 인증(X-2, D-69)의 QR 코드를 만든다. 화면에는 인라인 SVG로 내보내므로 핵심 라이브러리만 쓴다

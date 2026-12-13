@@ -1,10 +1,11 @@
 package dev.yona.ssh
 
+import io.github.search5.hg4j.errors.HgException
+import io.github.search5.hg4j.server.HgSshServer
 import dev.yona.repository.hg.HgHooks
 import dev.yona.repository.hg.HgRepositories
+import dev.yona.repository.hg.use
 import dev.yona.repository.hg.HgRevisions
-import io.github.search5.hg4j.api.HgHook
-import io.github.search5.hg4j.transport.HgSshWireServer
 import org.springframework.stereotype.Component
 import java.io.IOException
 
@@ -14,7 +15,7 @@ import java.io.IOException
  * 인가하고([SshRepositoryRequest.writeOptional]), 쓸 수 없는 접속([SshAuthorization.Allowed.writable]이 `false`)은 푸시 훅이 막는다. 푸시 전 검사와 뒤처리는
  * HTTP와 같은 [HgHooks]이다.
  *
- * 프로토콜 처리는 hg4j의 [HgSshWireServer]가 한다. 거절은 클라이언트가 인사를 보내고 응답을 기다리므로 [HgSshWireServer.rejectConnection]으로 알린다.
+ * 프로토콜 처리는 hg4j의 [HgSshServer]가 한다. 거절은 클라이언트가 인사를 보내고 응답을 기다리므로 [HgSshServer.reject]으로 알린다.
  */
 @Component
 class HgSshHandler(private val repositories: HgRepositories, private val hooks: HgHooks) : SshVcsHandler {
@@ -26,21 +27,26 @@ class HgSshHandler(private val repositories: HgRepositories, private val hooks: 
     override fun execute(grant: SshAuthorization.Allowed, request: SshRepositoryRequest, command: String, streams: SshStreams): Int {
         val project = grant.project
         return try {
-            repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { hg ->
-                val server = HgSshWireServer(hg.repository)
+            val owner = requireNotNull(project.owner)
+            val name = requireNotNull(project.name)
+            repositories.open(owner, name).use { hg ->
                 val session = hooks.session(project, grant.sender, grant.pusher)
-                if (grant.writable) {
-                    // 규칙의 바이패스는 사용자 키의 사용자만 받는다(배포 키는 규칙을 우회하지 못한다). 푸시 뒤 작업은 귀속할 사용자가 있으면 그 사용자의 푸시로 처리한다(D-68)
-                    session.attachTo(server)
-                } else {
-                    server.registerPreChangegroupHook(HgHook { false }).registerPrePushkeyHook(HgHook { false })
+                val server = HgSshServer.builder(hg, session.policy()).build()
+                try {
+                    server.handle(streams.input, streams.output, streams.error, !grant.writable)
+                } catch (e: org.apache.sshd.common.channel.exception.SshChannelClosedException) {
+                    // 클라이언트가 응답을 다 받고 채널을 먼저 닫은 정상 교환이다
+                    log.debug("hg 클라이언트가 먼저 연결을 닫았다", e)
                 }
-                server.handleConnection(streams.input, streams.output)
-                if (grant.writable) session.finish(HgRevisions.changelog(hg))
+                // 서버가 저장소를 다시 여므로 푸시 뒤 처리는 새로 연 핸들로 한다
+                if (grant.writable) repositories.open(owner, name).use { session.finish(it) }
             }
             0
         } catch (e: IOException) {
             // 연결이 끊기거나 데이터가 깨진 경우이다. HTTP와 같이 로그만 남긴다
+            log.error("hg serve --stdio failed", e)
+            1
+        } catch (e: HgException) {
             log.error("hg serve --stdio failed", e)
             1
         } finally {
@@ -50,7 +56,7 @@ class HgSshHandler(private val repositories: HgRepositories, private val hooks: 
     }
 
     override fun rejectProtocol(request: SshRepositoryRequest, message: String, streams: SshStreams): Boolean = try {
-        HgSshWireServer.rejectConnection(streams.input, streams.output, message.removePrefix("ERROR: "))
+        HgSshServer.reject(streams.input, streams.output, streams.error, message.removePrefix("ERROR: "))
         streams.output.flush()
         true
     } catch (e: IOException) {

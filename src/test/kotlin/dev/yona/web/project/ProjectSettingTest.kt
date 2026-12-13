@@ -260,7 +260,7 @@ class ProjectSettingTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `Mercurial 프로젝트의 설정에는 북마크가 기본 브랜치 선택지로 나오고 현재 기본을 고른다 (code-F7, 이전에는 지원이 없어 상자가 없었다 E-F16)`() {
+    fun `Mercurial 프로젝트의 설정에는 기본 브랜치 선택이 없다 (default 고정, D-147)`() {
         org.junit.jupiter.api.Assumptions.assumeTrue(dev.yona.support.HgTestSupport.available, "hg가 설치되어 있어야 한다")
         val hg = newProject(vcs = "Mercurial")
         repositories.createRepository(hg)
@@ -268,9 +268,7 @@ class ProjectSettingTest : AbstractIntegrationTest() {
         dev.yona.support.HgTestSupport.commit(dir, "첫 커밋", mapOf("a.txt" to "a\n"), "2026-11-01 10:00 +0900")
         dev.yona.support.HgTestSupport.bookmark(dir, "main"); dev.yona.support.HgTestSupport.bookmark(dir, "feature")
         val page = settingForm(hg, login(manager(hg)))
-        val options = page.select("select#project-default-branch option")
-        assertEquals(listOf("refs/heads/feature", "refs/heads/main"), options.map { it.attr("value") }.sorted())
-        assertEquals("refs/heads/main", options.first { it.hasAttr("selected") }.attr("value"))
+        assertTrue(page.select("select#project-default-branch").isEmpty())
     }
 
     @Test

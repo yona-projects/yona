@@ -94,7 +94,7 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals(listOf("또 하나", "새 파일"), attempt.commits.map { it.shortMessage })
         assertEquals(mainBefore, attempt.leftParent); assertEquals(node(fork, "main"), attempt.rightParent)
         assertEquals(mainBefore, node(origin, "main"))
-        assertEquals(listOf("refs/heads/main"), repositories.refNames(origin))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main"), repositories.refNames(origin))
         assertTrue(HgTestSupport.verifies(dir(origin)))
     }
 
@@ -140,7 +140,7 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals("secret", phase(origin, merged))
         // 받는 브랜치는 병합 전까지 그대로이고, 숨은 것은 목록에 나오지 않는다
         assertEquals(update.attempt.leftParent, node(origin, "main"))
-        assertEquals(listOf("refs/heads/main"), repositories.refNames(origin))
+        assertEquals(listOf("refs/heads/default", "refs/heads/main"), repositories.refNames(origin))
         assertTrue(HgTestSupport.verifies(dir(origin)))
     }
 
@@ -161,6 +161,45 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         val update = merger.update(pullRequest(origin, fork))
         assertTrue(update.attempt.conflict); assertNull(update.mergeCommitId)
         assertEquals("", hg(origin, "bookmarks", "--template", "{bookmark}\\n").lines().filter { it.contains("merged") }.joinToString())
+    }
+
+    @Test
+    fun `default끼리의 풀 리퀘스트는 병합, 스쿼시, 리베이스 모두 default의 끝을 옮기고 이름표를 만들지 않는다`() {
+        for (method in MergeMethod.entries) {
+            val (origin, fork) = originAndFork()
+            commit(fork, "새 파일 $method", mapOf("b.txt" to "b\n"), bookmark = "default")
+            commit(origin, "원본 파일 $method", mapOf("o.txt" to "o\n"), bookmark = "default")
+            val before = node(origin, "default")
+            val pr = pullRequest(origin, fork, fromBranch = "refs/heads/default").apply { toBranch = "refs/heads/default" }
+
+            val result = merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"), method)!!
+            val merged = assertNotNull(result.mergeCommitId)
+
+            assertEquals(merged, node(origin, "default"), method.name)
+            assertEquals("default", hg(origin, "log", "-r", merged, "--template", "{branch}"), method.name)
+            assertEquals(before, hg(origin, "log", "-r", merged, "--template", "{p1node}"), method.name)
+            assertEquals("public", phase(origin, merged), method.name)
+            assertEquals("b\n", hg(origin, "cat", "-r", "default", "b.txt"), method.name)
+            assertFalse(hg(origin, "bookmarks", "--template", "{bookmark}\\n").lines().contains("default"), method.name)
+            assertTrue(HgTestSupport.verifies(dir(origin)), method.name)
+        }
+    }
+
+    @Test
+    fun `같은 프로젝트의 다른 이름 붙은 브랜치에 단 이름표에서 default로 병합할 수 있다`() {
+        val (origin, _) = originAndFork()
+        hg(origin, "update", "-C", "default")
+        hg(origin, "branch", "work")
+        HgTestSupport.commit(dir(origin), "작업", mapOf("w.txt" to "w\n"), "2026-11-02 10:00 +0900")
+        HgTestSupport.bookmark(dir(origin), "work-mark")
+        val pr = pullRequest(origin, origin, fromBranch = "refs/heads/work-mark").apply { toBranch = "refs/heads/default" }
+
+        val merged = assertNotNull(merger.merge(pr, MergePerson("받는 사람", "receiver@example.com"))!!.mergeCommitId)
+
+        assertEquals(merged, node(origin, "default"))
+        assertEquals("default", hg(origin, "log", "-r", merged, "--template", "{branch}"))
+        assertEquals("w\n", hg(origin, "cat", "-r", "default", "w.txt"))
+        assertTrue(HgTestSupport.verifies(dir(origin)))
     }
 
     @Test

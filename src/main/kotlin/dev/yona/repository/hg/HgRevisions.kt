@@ -1,8 +1,9 @@
 package dev.yona.repository.hg
 
+
+import io.github.search5.hg4j.NodeId
 import io.github.search5.hg4j.api.Hg
-import io.github.search5.hg4j.lib.HgRepository
-import io.github.search5.hg4j.lib.NodeId
+import io.github.search5.hg4j.errors.HgLookupException
 
 /**
  * Mercurial 저장소에서 리비전 문자열을 커밋 번호(40자 16진수 노드)로 풀고 이름표와 태그를 읽는다. hg4j의 명령은 `tip`, 숫자, 16진수 접두어만
@@ -13,57 +14,54 @@ import io.github.search5.hg4j.lib.NodeId
  */
 object HgRevisions {
 
-    /** 이름표와 그 노드(40자)이다. */
+    /** 예약 이름표를 뺀 이름표와 가리키는 노드이다. */
     fun bookmarks(hg: Hg): Map<String, String> = allBookmarks(hg).filterKeys { !it.startsWith(HgRepositories.RESERVED_BOOKMARK_PREFIX) }
 
-    /** 예약 이름표(`yona/…`, 풀 리퀘스트의 숨은 참조, D-87)까지 모두 읽는다. 풀 리퀘스트 처리만 쓴다. */
-    fun allBookmarks(hg: Hg): Map<String, String> = hg.bookmark().list()
+    /** 예약 이름표까지 든 모든 이름표이다. 예약 이름표는 비공개(secret) 풀 리퀘스트 head를 가리킬 수 있어 secret을 포함해 읽는다. */
+    fun allBookmarks(hg: Hg): Map<String, String> = hg.includingSecret().bookmarks().call().associate { it.name to it.node.toHex() }
+
+    /** 이름 붙은 브랜치 `default`의 끝(secret 제외)이며 그 브랜치에 커밋이 없으면 `null`이다. */
+    fun defaultTip(hg: Hg): String? = branchTip(hg, HgRepositories.DEFAULT_BRANCH)
+
+    /** Yona가 브랜치로 보이는 이름과 가리키는 노드이다. 커밋이 있으면 기본 브랜치 `default`와 이름표들이다. */
+    fun branchHeads(hg: Hg): Map<String, String> =
+        listOfNotNull(defaultTip(hg)?.let { HgRepositories.DEFAULT_BRANCH to it }).toMap() + bookmarks(hg)
+
+    /** [branchHeads]의 이름만이다. */
+    fun branchNames(hg: Hg): Collection<String> = branchHeads(hg).keys
+
+    /** 태그 이름과 가리키는 노드이다. 태그는 늘 열린 머리들에서 읽으며 가상 태그 `tip`은 뺀다. */
+    fun tags(hg: Hg): Map<String, String> = hg.tags().call().filter { it.name != "tip" }.associate { it.name to it.node.toHex() }
+
+    /** 코드 화면의 기본 위치이다. `default` 브랜치의 끝, 그 브랜치가 없으면 저장소의 끝이며 비어 있으면 `null`이다. */
+    fun head(hg: Hg): String? = defaultTip(hg) ?: tip(hg)
+
+    /** 저장소의 끝(secret 제외)이며 비어 있으면 `null`이다. */
+    fun tip(hg: Hg): String? = hg.tip().call().takeIf { !it.isZero }?.toHex()
+
+    private fun branchTip(hg: Hg, branch: String): String? = hg.branches().call().firstOrNull { it.branch.value == branch }?.node?.toHex()
 
     /**
-     * 태그와 그 노드(40자)이다. 가상 태그 `tip`은 뺀다. 실제 `hg tags`처럼 **모든 머리의** `.hgtags`와 로컬 태그를 합친다(hg4j `setReadFromHeads`). 서버 저장소에는
-     * 작업 파일이 없어 hg4j의 기본 읽기(작업 디렉터리의 `.hgtags`)로는 태그가 비어 보이기 때문이다(hg4j 수정 `963bc8b`).
-     */
-    fun tags(hg: Hg): Map<String, String> =
-        hg.tags().setReadFromHeads(true).call().filter { it.name != "tip" }.associate { it.name to NodeId(it.node).toHex() }
-
-    /**
-     * 기본 위치의 노드이다. 기본으로 정한 이름표(있으면), `main`, `master`, `@` 이름표 가운데 먼저 있는 것이고, 없으면 `default` 브랜치의 끝, 그것도 없으면 저장소 전체의 끝이다.
-     * 커밋이 하나도 없으면 `null`이다.
-     */
-    fun head(hg: Hg): String? {
-        val bookmarks = bookmarks(hg)
-        HgDefaultBranch.resolve(hg, bookmarks)?.let { return bookmarks.getValue(it) }
-        hg.branches().call().firstOrNull { it.branch == "default" }?.let { return NodeId(it.node).toHex() }
-        return tip(hg)
-    }
-
-    /** 저장소 전체의 끝 노드이다. 비어 있으면 `null`이다. */
-    fun tip(hg: Hg): String? = hg.tip().call()?.takeIf { it.isNotEmpty() && !it.all { b -> b == 0.toByte() } }?.let { NodeId(it).toHex() }
-
-    /**
-     * [spec]이 가리키는 커밋의 노드(40자 16진수)이다. 풀 수 없으면 `null`이다.
-     *
-     * @throws java.io.IOException 16진수 접두어가 둘 이상의 커밋에 맞을 때
+     * 화면과 API가 받은 리비전 글을 노드로 푼다. `HEAD`, `refs/` 이름, 이름표, 태그, 브랜치, `tip`, 그 밖에는 hg의 해석(번호, 40자, 16진 접두어) 순서이다.
+     * 16진 접두어와 40자 노드는 비공개(secret)인 풀 리퀘스트 head도 가리킬 수 있게 secret을 포함해 푼다. 권한은 호출하는 쪽에서 이미 검사한 뒤이다.
      */
     fun resolve(hg: Hg, spec: String?): String? {
         if (spec.isNullOrEmpty() || spec == "HEAD") return head(hg)
-        if (spec.startsWith(HgRepositories.HEADS)) return bookmarks(hg)[spec.removePrefix(HgRepositories.HEADS)]
+        if (spec.startsWith(HgRepositories.HEADS)) return branchHeads(hg)[spec.removePrefix(HgRepositories.HEADS)]
         if (spec.startsWith(HgRepositories.TAGS)) return tags(hg)[spec.removePrefix(HgRepositories.TAGS)]
         bookmarks(hg)[spec]?.let { return it }
         tags(hg)[spec]?.let { return it }
-        hg.branches().call().firstOrNull { it.branch == spec }?.let { return NodeId(it.node).toHex() }
+        branchTip(hg, spec)?.let { return it }
         if (spec.equals("tip", ignoreCase = true)) return tip(hg)
-        val changelog = changelog(hg)
-        val node = io.github.search5.hg4j.util.NodeIdUtil.resolveRevision(changelog, spec) ?: return null
-        return NodeId(node.copyOf(20)).toHex()
+        return try {
+            hg.includingSecret().resolve().setName(spec).call().takeIf { !it.isZero }?.toHex()
+        } catch (e: HgLookupException) {
+            null
+        }
     }
 
-    /** 변경 로그(changelog)이다. 커밋의 부모와 번호를 읽을 때 쓴다. */
-    fun changelog(hg: Hg): io.github.search5.hg4j.storage.Revlog = changelog(hg.repository)
+    /** 문자열이 40자 16진 노드이면 [NodeId]이고 아니면 `null`이다. */
+    fun nodeId(hex: String): NodeId? = if (HEX40.matches(hex)) NodeId.fromHex(hex) else null
 
-    /** 푸시 훅이 넘겨 주는 저장소([HgRepository])의 변경 로그이다. */
-    fun changelog(repository: HgRepository): io.github.search5.hg4j.storage.Revlog {
-        val store = repository.storeDir
-        return repository.getRevlog(java.io.File(store, "00changelog.i"), java.io.File(store, "00changelog.d"))
-    }
+    private val HEX40 = Regex("[0-9a-fA-F]{40}")
 }

@@ -487,3 +487,9 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-11-17] build | Cubrid 성능 작업을 마무리하고 남은 과제를 문서로 남김: roadmap.md 보류 항목과 db-performance-comparison.md 10절(질의 더 줄이기, CPU 증설, 미확인 항목). 서버 CPU 구성(cub_cas 59%, cub_server 41%)과 페이지 크기 시험(차이 없음, 적용 여부 미확인)을 비교 문서에 반영
 
 ## [2026-11-20] build | 메일 모의 발송(smtp.mock)을 v2에 되살림(D-145, A-632): v1.6 메일 플러그인 바이트코드로 동작 확인(키가 없으면 true, 접속 설정과 send를 건너뛰고 debug 로그만 남김). yona.smtp.mock과 MailTransport 추가, 변환기는 값을 옮기고 키가 없으면 true로 고정(A-610의 누락 수정). 시험 MailTransportTest 5건, 변환기 22건, 메일 관련 11개 클래스 113건 H2 통과
+
+## [2026-12-12] build | hg4j 1.1.3에서 1.2.0(클린룸, Apache-2.0, 미게시 jar)으로 전환(D-146, A-633): 컴파일 오류 309건 포팅, secret 범위와 쓰기 판정 반영, Mercurial 웹 편집 추가, 이슈 템플릿 제한을 hg push에도 적용, 요청 머리 한도 확장. Mercurial 관련과 게시판 작성 시험 649건 H2 통과(7분 44초)
+
+## [2026-12-12] build | Mercurial 기본 브랜치를 `default`로 고정하고 위험 구역에 저장소 복구와 다시 만들기를 추가(D-147, A-634). 관련 클래스 699건 H2 통과(8분 45초). 화면 확인에서 결과 화면의 500 오류를 찾아 고침
+
+## [2026-12-12] build | Mercurial `default`의 보호 규칙을 push에도 적용(A-634 (7)). 관련 클래스 705건 H2 통과(8분 12초)

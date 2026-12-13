@@ -94,7 +94,7 @@ class BranchController(
             commitShortId = b.headCommitShortId, date = helper.agoOrDateString(b.committerDate), dateTitle = helper.dateString(b.committerDate),
             pullRequestUrl = pr?.let { siteUrls.path("${UrlPaths.projectPath(it.toProject?.owner, it.toProject?.name)}/pullRequest/${it.number}") },
             pullRequestLabel = pr?.let { it.title.orEmpty().ifBlank { "#${it.number}" } }, pullRequestState = pr?.state?.name?.lowercase(),
-            setDefaultUrl = if (canUpdate && b.name != defaultName) "$base/code/$segment/setAsDefault" else null,
+            setDefaultUrl = if (canUpdate && b.name != defaultName && dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEFAULT_BRANCH)) "$base/code/$segment/setAsDefault" else null,
             deleteUrl = if (canDelete && !isHead && deletable(project, b.name)) "$base/code/$segment/" else null
         )
     }

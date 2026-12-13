@@ -1,6 +1,6 @@
 package dev.yona.repository.hg
 
-import io.github.search5.hg4j.lfs.HgLfsFiles
+import io.github.search5.hg4j.lfs.LfsMode
 import org.springframework.stereotype.Component
 import java.io.File
 
@@ -36,8 +36,7 @@ class HgLfsStore(private val repositories: HgRepositories) {
     /** 기본 위치(이름표 `main` 등)의 머리에서 LFS로 저장된 파일을 경로순으로 돌려준다. 커밋이 없으면 비어 있다. */
     fun trackedFiles(owner: String, name: String): List<TrackedFile> = repositories.open(owner, name).use { hg ->
         val head = HgRevisions.head(hg) ?: return emptyList()
-        val rev = HgChangesets.revOf(HgRevisions.changelog(hg), head)
-        if (rev < 0) return emptyList()
-        HgLfsFiles.inManifest(hg.repository, rev).map { (path, pointer) -> TrackedFile(path, pointer.oid, pointer.size) }
+        hg.includingSecret().lfsFiles().setRevision(HgRevisions.nodeId(head)!!).setMode(LfsMode.ALL).call()
+            .mapNotNull { file -> file.oid()?.let { TrackedFile(file.path(), it, file.size() ?: 0L) } }
     }
 }

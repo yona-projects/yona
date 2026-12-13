@@ -1,5 +1,10 @@
 package dev.yona.repository.hg
 
+import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.errors.HgLookupException
+import io.github.search5.hg4j.model.PathEntry
+import io.github.search5.hg4j.model.TreeEntry
+import io.github.search5.hg4j.query.ArchiveFormat
 import dev.yona.config.YonaProperties
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
@@ -7,18 +12,13 @@ import dev.yona.io.CharsetDetection
 import dev.yona.repository.CodeReader
 import dev.yona.security.AvatarService
 import dev.yona.util.SiteUrls
-import io.github.search5.hg4j.api.Hg
-import io.github.search5.hg4j.api.ManifestCommand
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.stereotype.Component
-import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.util.SortedMap
 import java.util.TreeMap
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 
 /**
  * Mercurial 저장소의 폴더와 파일 정보를 hg4j로 읽는 [CodeReader] 구현이다(X-7, D-86). 결과는 Git의 [dev.yona.repository.GitCodeReader]와 같은 맵 모양이라
@@ -50,89 +50,63 @@ class HgCodeReader(
 
     override fun metaData(project: Project, revision: String?, path: String): Map<String, Any?>? = open(project).use { h ->
         val node = HgRevisions.resolve(h, revision) ?: return null
-        val files = manifest(h, node)
         val clean = path.trim('/')
-        if (clean.isEmpty()) return folder(h, project, node, files, "")
-        files.firstOrNull { it.path == clean }?.let { return file(h, project, node, it) }
-        if (files.any { it.path.startsWith("$clean/") }) folder(h, project, node, files, clean) else null
+        if (clean.isEmpty()) return folder(h, project, node, "")
+        when (val found = find(h, node, clean)) {
+            is PathEntry.File -> file(h, project, node, clean)
+            is PathEntry.Folder -> folder(h, project, node, clean)
+            else -> null
+        }
     }
 
     override fun isIntermediateFolder(project: Project, path: String): Boolean = open(project).use { h ->
         val clean = path.trim('/')
         if (clean.isEmpty()) return false
         val node = HgRevisions.head(h) ?: return false
-        children(manifest(h, node), clean).let { it.size == 1 && it.values.single() }
+        children(h, node, clean).let { it.size == 1 && it.single() is TreeEntry.Folder }
     }
 
     override fun rawFile(project: Project, revision: String, path: String): ByteArray? = open(project).use { h ->
         val node = HgRevisions.resolve(h, revision) ?: return null
-        if (manifest(h, node).none { it.path == path }) return null
-        h.cat().setFile(path).setRevision(node).call()
+        if (find(h, node, path) !is PathEntry.File) return null
+        // 내려받기는 크기 상한이 없도록 흘려 읽는다(`call()`은 큰 파일을 거절한다)
+        ByteArrayOutputStream().also { cat(h, node, path).copyTo(it) }.toByteArray()
     }
 
     override fun archive(project: Project, branch: String, out: OutputStream) {
         open(project).use { h ->
             val node = HgRevisions.resolve(h, branch) ?: return
-            val temp = java.nio.file.Files.createTempDirectory("yona-hg-archive")
-            try {
-                val zip = File(temp.toFile(), "a.zip")
-                // hg4j는 항목마다 `a/`(받는 파일 이름) 접두어를 붙이고 `.hg_archival.txt`를 더한다. 둘 다 빼서 다시 쓴다
-                h.archive().setRevision(node).setDestination(zip).setType("zip").call()
-                val target = ZipOutputStream(out)
-                ZipFile(zip).use { source ->
-                    for (entry in source.entries().asSequence()) {
-                        val name = entry.name.removePrefix("a/")
-                        if (entry.isDirectory || name == ARCHIVAL) continue
-                        target.putNextEntry(ZipEntry(name).also { it.time = entry.time })
-                        source.getInputStream(entry).use { it.copyTo(target) }
-                        target.closeEntry()
-                    }
-                }
-                target.finish()
-            } finally {
-                temp.toFile().deleteRecursively()
-            }
+            h.includingSecret().archive().setRevision(HgRevisions.nodeId(node)!!).setOutput(out).setFormat(ArchiveFormat.ZIP).setPrefix(".").setMeta(false).call()
         }
     }
 
     // --- 폴더 ---
 
-    private fun manifest(h: Hg, node: String): List<ManifestCommand.ManifestEntry> = h.manifest().setRevision(node).call().sortedBy { it.path }
+    private fun find(h: Hg, node: String, path: String): PathEntry? =
+        h.includingSecret().manifest().setRevision(HgRevisions.nodeId(node)!!).setPath(path).findOne()
 
-    /** [base] 폴더의 직접 항목이다. 이름에서 폴더이면 `true`이다. */
-    private fun children(files: List<ManifestCommand.ManifestEntry>, base: String): SortedMap<String, Boolean> {
-        val prefix = if (base.isEmpty()) "" else "$base/"
-        val result = TreeMap<String, Boolean>()
-        for (entry in files) {
-            if (!entry.path.startsWith(prefix)) continue
-            val rest = entry.path.substring(prefix.length)
-            val name = rest.substringBefore('/')
-            result[name] = (result[name] ?: false) || rest.contains('/')
-        }
-        return result
+    private fun cat(h: Hg, node: String, path: String) = h.includingSecret().cat().setRevision(HgRevisions.nodeId(node)!!).setPath(path)
+
+    /** [base] 폴더 바로 아래의 항목이다. 폴더가 없으면 빈 목록이다. 마지막 변경 체인지셋까지 구한다. */
+    private fun children(h: Hg, node: String, base: String, withLastChange: Boolean = false): List<TreeEntry> = try {
+        val command = h.includingSecret().tree().setRevision(HgRevisions.nodeId(node)!!).setIncludeLastChange(withLastChange)
+        if (base.isNotEmpty()) command.setFolder(base)
+        command.call().use { cursor -> cursor.toList() }
+    } catch (e: HgLookupException) {
+        emptyList()
     }
 
-    private fun folder(h: Hg, project: Project, node: String, files: List<ManifestCommand.ManifestEntry>, base: String): Map<String, Any?>? {
-        val names = children(files, base)
-        if (names.isEmpty()) return null
-        val changelog = HgRevisions.changelog(h)
-        val head = HgChangesets.revOf(changelog, node)
-        // 항목마다 마지막으로 바꾼 체인지셋을 찾는다: 조상을 최근 순으로 걸으며 항목의 파일을 바꾼 첫 체인지셋이다
-        val remaining = LinkedHashMap<String, String>()
-        for ((name, isFolder) in names) remaining[name] = (if (base.isEmpty()) name else "$base/$name").let { if (isFolder) "$it/" else it }
-        val lastChange = HashMap<String, HgChangeset>()
-        for (rev in HgChangesets.ancestors(changelog, head).sortedDescending()) {
-            if (remaining.isEmpty()) break
-            val changeset = HgChangesets.read(changelog, rev) ?: continue
-            val touched = remaining.entries.filter { (_, target) -> changeset.files.any { file -> if (target.endsWith("/")) file.startsWith(target) else file == target } }
-            for ((name, _) in touched) { lastChange[name] = changeset; remaining.remove(name) }
-        }
+    private fun folder(h: Hg, project: Project, node: String, base: String): Map<String, Any?>? {
+        val entries = children(h, node, base, withLastChange = true)
+        if (entries.isEmpty()) return null
+        val lastChanges = HgChangesets.readAll(h, entries.mapNotNull { it.lastChange()?.toHex() })
         val found: SortedMap<String, Map<String, Any?>> = TreeMap()
-        for ((name, isFolder) in names) {
-            val changeset = lastChange[name] ?: continue
+        for (item in entries) {
+            val changeset = lastChanges[item.lastChange()?.toHex()] ?: continue
+            val isFolder = item is TreeEntry.Folder
             val entry = linkedMapOf<String, Any?>("type" to if (isFolder) "folder" else "file")
             describe(entry, changeset, project)
-            found[if (isFolder) extendPath(files, base, name) else name] = entry
+            found[if (isFolder) extendPath(h, node, base, item.name()) else item.name()] = entry
         }
         if (found.isEmpty()) return null
         return linkedMapOf("type" to "folder", "data" to found)
@@ -161,23 +135,19 @@ class HgCodeReader(
         if (user == null) avatars.gravatarUrl(commitEmail, AVATAR_SIZE) else avatars.avatarUrl(user)
 
     /** 폴더 하나만 담은 폴더를 건너뛰어 이어 붙인 이름이다. 예: `one`이 `two`만 담고 `two`가 `c.txt`를 담으면 `one/two`("folder jumping"). */
-    private fun extendPath(files: List<ManifestCommand.ManifestEntry>, base: String, name: String): String {
+    private fun extendPath(h: Hg, node: String, base: String, name: String): String {
         var path = name
         while (true) {
             val full = if (base.isEmpty()) path else "$base/$path"
-            val inside = children(files, full)
-            if (inside.size != 1 || !inside.values.single()) return path
-            path = path + "/" + inside.keys.single()
+            val inside = children(h, node, full)
+            val only = inside.singleOrNull()
+            if (only !is TreeEntry.Folder) return path
+            path = path + "/" + only.name()
         }
     }
 
-    // --- 파일 ---
-
-    private fun file(h: Hg, project: Project, node: String, entry: ManifestCommand.ManifestEntry): Map<String, Any?> {
-        val changelog = HgRevisions.changelog(h)
-        val head = HgChangesets.revOf(changelog, node)
-        val changeset = HgChangesets.ancestors(changelog, head).sortedDescending().asSequence()
-            .mapNotNull { HgChangesets.read(changelog, it) }.firstOrNull { entry.path in it.files } ?: requireNotNull(HgChangesets.read(changelog, head))
+    private fun file(h: Hg, project: Project, node: String, path: String): Map<String, Any?> {
+        val changeset = HgChangesets.history(h, node, path, limit = 1).firstOrNull() ?: requireNotNull(HgChangesets.read(h, node))
         val (authorName, email) = HgAuthors.parse(changeset.author)
         val user = userLookup.findByEmail(email.ifEmpty { null })
         val time = changeset.timestamp * 1000L
@@ -193,12 +163,14 @@ class HgCodeReader(
         result["commitDate"] = time
         // Git처럼 파일 화면의 커밋 번호는 보고 있는 리비전의 전체 번호이다
         result["commitId"] = node
-        val bytes = h.cat().setFile(entry.path).setRevision(node).call()
-        result["size"] = bytes.size.toLong()
+        // 화면에 낼 수 있는 크기를 넘는 파일은 앞부분만 읽어 이진 여부와 종류를 가린다
+        val size = cat(h, node, path).size()
+        val bytes = if (size > properties.codeBrowserMaxFileSize) cat(h, node, path).readHead(MIME_SNIFF_BYTES) else cat(h, node, path).call()
+        result["size"] = size
         val binary = dev.yona.io.RawTextBinary.isBinary(bytes)
         result["isBinary"] = binary
-        if (!binary && bytes.size <= properties.codeBrowserMaxFileSize) result["data"] = String(bytes, charset(CharsetDetection.detect(bytes)))
-        result["mimeType"] = dev.yona.io.MediaTypes.detectRaw(bytes.copyOf(minOf(bytes.size, MIME_SNIFF_BYTES)), entry.path.substringAfterLast('/'))
+        if (!binary && size <= properties.codeBrowserMaxFileSize) result["data"] = String(bytes, charset(CharsetDetection.detect(bytes)))
+        result["mimeType"] = dev.yona.io.MediaTypes.detectRaw(bytes.copyOf(minOf(bytes.size, MIME_SNIFF_BYTES)), path.substringAfterLast('/'))
         return result
     }
 
@@ -208,8 +180,5 @@ class HgCodeReader(
 
         /** 파일 종류를 감지할 때 읽는 앞부분의 바이트 수이다. */
         const val MIME_SNIFF_BYTES = 65536
-
-        /** Mercurial이 압축에 더하는 메타데이터 파일 이름이다. */
-        const val ARCHIVAL = ".hg_archival.txt"
     }
 }

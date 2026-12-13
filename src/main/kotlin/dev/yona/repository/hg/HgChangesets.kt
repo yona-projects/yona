@@ -1,57 +1,57 @@
 package dev.yona.repository.hg
 
-import io.github.search5.hg4j.api.CommitCommand
-import io.github.search5.hg4j.storage.Revlog
-import java.nio.charset.StandardCharsets
+import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.model.Changeset
 
-/**
- * Mercurial 변경 로그(changelog)의 체인지셋 하나이다. hg4j의 `LogCommand`는 매번 모든 리비전을 읽어 해석하므로, 커밋 하나나 한 쪽만 필요한 Yona는
- * 필요한 리비전만 읽는다.
- *
- * @property rev 이 저장소 안의 리비전 번호(복제본끼리 다르다. 화면과 주소에는 쓰지 않는다)
- * @property node 40자 16진수 커밋 번호
- * @property author 변경 로그에 적힌 사용자 문자열(보통 `이름 <이메일>`)
- * @property timestamp 커밋 시각(유닉스 초)
- * @property files 이 체인지셋이 바꾼 파일. 병합 체인지셋은 거의 비어 있다
- * @property message 커밋 메시지(끝의 줄바꿈 없이)
- * @property parents 부모의 리비전 번호(0개에서 2개, 없는 부모는 뺀다)
- * @property branch 이름 붙은 브랜치(없으면 `default`)
- */
+/** 화면과 정책이 쓰는 체인지셋 값이다. [timestamp]는 초 단위 시각, [parents]는 부모 노드(0개에서 2개)이다. */
 class HgChangeset(
-    val rev: Int, val node: String, val author: String, val timestamp: Long, val files: List<String>, val message: String, val parents: List<Int>, val branch: String
+    val node: String, val author: String, val timestamp: Long, val files: List<String>, val message: String, val parents: List<String>, val branch: String
 )
 
-/** [Revlog]에서 체인지셋을 읽는 도우미이다. */
+/**
+ * hg4j의 체인지셋 조회를 모은다. 모두 secret을 포함해 읽는다. 노드를 이미 안다는 것은 호출하는 쪽이 권한을 검사하고 그 체인지셋을 고른 뒤라는 뜻이며,
+ * 풀 리퀘스트의 head는 secret이라 기본 범위에서는 보이지 않는다.
+ */
 object HgChangesets {
 
-    /** 리비전 [rev]의 체인지셋이다. 변경 로그의 모양이 어긋나면 `null`이다. */
-    fun read(changelog: Revlog, rev: Int): HgChangeset? {
-        val record = changelog.getIndexRecord(rev)
-        val text = String(changelog.getRevisionContent(rev), StandardCharsets.UTF_8)
-        // 머리(관리자 노드, 사용자, 날짜 줄, 파일 목록)와 메시지는 첫 빈 줄로 갈린다
-        val split = text.indexOf("\n\n")
-        val head = (if (split < 0) text else text.substring(0, split)).split("\n")
-        if (head.size < 3) return null
-        val message = if (split < 0) "" else text.substring(split + 2)
-        val dateLine = head[2]
-        // `시각 시간대 [여분]`: 여분은 `키:값`을 NUL로 이은 것이다
-        val parts = dateLine.split(" ", limit = 3)
-        val timestamp = parts[0].toLongOrNull() ?: 0L
-        var branch = "default"
-        if (parts.size == 3 && parts[2].isNotEmpty()) {
-            for (item in parts[2].split('\u0000')) {
-                val colon = CommitCommand.findUnescapedColon(item)
-                if (colon != -1 && CommitCommand.decodeExtraKey(item.substring(0, colon)) == "branch") branch = CommitCommand.decodeExtraKey(item.substring(colon + 1))
-            }
-        }
-        val parents = listOf(record.parent1, record.parent2).filter { it >= 0 }
-        val node = io.github.search5.hg4j.lib.NodeId(record.nodeId.copyOf(20)).toHex()
-        return HgChangeset(rev, node, head[1], timestamp, head.drop(3).filter { it.isNotEmpty() }, message, parents, branch)
+    fun of(changeset: Changeset): HgChangeset = HgChangeset(
+        changeset.node().toHex(), changeset.user().text(), changeset.date().toEpochSecond(), changeset.files(), changeset.description(),
+        listOf(changeset.parent1(), changeset.parent2()).filter { !it.isZero }.map { it.toHex() }, changeset.branch().value
+    )
+
+    /** [node]의 체인지셋이며 저장소에 없으면 `null`이다. */
+    fun read(hg: Hg, node: String): HgChangeset? = readAll(hg, listOf(node))[node]
+
+    /** [nodes]의 체인지셋을 노드별로 돌려준다. 없는 노드는 빠진다. */
+    fun readAll(hg: Hg, nodes: Collection<String>): Map<String, HgChangeset> {
+        val ids = nodes.mapNotNull { HgRevisions.nodeId(it) }
+        if (ids.isEmpty()) return emptyMap()
+        return hg.includingSecret().changesets().setNodes(ids).call().values.map(::of).associateBy { it.node }
     }
 
-    /** [node](40자)의 리비전 번호이다. 이 저장소에 없으면 `-1`이다. */
-    fun revOf(changelog: Revlog, node: String): Int = changelog.findRevision(io.github.search5.hg4j.util.NodeIdUtil.fromHex(node))
+    /** [node]가 저장소에 있으면 `true`이다. */
+    fun exists(hg: Hg, node: String): Boolean = read(hg, node) != null
 
-    /** [rev]와 그 조상의 리비전 번호이다(자신 포함). */
-    fun ancestors(changelog: Revlog, rev: Int): Set<Int> = io.github.search5.hg4j.revwalk.ChangesetGraph(changelog).getAllAncestors(rev)
+    /** [node]와 그 조상(최신 번호 순)을 [limit]개까지 읽는다. [path]를 주면 그 파일이나 폴더를 바꾼 것만 센다. */
+    fun history(hg: Hg, node: String, path: String? = null, skip: Long = 0, limit: Int = Int.MAX_VALUE): List<HgChangeset> {
+        val start = HgRevisions.nodeId(node) ?: return emptyList()
+        val command = hg.includingSecret().log().setStart(start).setSkip(skip).setMaxCount(limit)
+        if (path != null) command.setPath(path)
+        return command.call().use { cursor -> cursor.map(::of) }
+    }
+
+    /** [include]와 그 조상 가운데 [exclude]의 조상이 아닌 것(최신 번호 순)이다. [exclude]가 없는 저장소의 노드이면 조상 전부이다. */
+    fun range(hg: Hg, include: String, exclude: Collection<String> = emptyList()): List<HgChangeset> {
+        val top = HgRevisions.nodeId(include) ?: return emptyList()
+        if (!exists(hg, include)) return emptyList()
+        val known = readAll(hg, exclude).keys.mapNotNull { HgRevisions.nodeId(it) }
+        if (known.isEmpty()) return history(hg, include)
+        return hg.includingSecret().range().setInclude(top).setExclude(known).call().use { cursor -> cursor.map(::of) }
+    }
+
+    /** [ancestor]가 [descendant]의 조상(자신 포함)이면 `true`이다. 어느 하나가 저장소에 없으면 `false`이다. */
+    fun isAncestor(hg: Hg, ancestor: String, descendant: String): Boolean {
+        if (!exists(hg, ancestor) || !exists(hg, descendant)) return false
+        return hg.includingSecret().ancestry().setAncestor(HgRevisions.nodeId(ancestor)!!).setDescendant(HgRevisions.nodeId(descendant)!!).call()
+    }
 }

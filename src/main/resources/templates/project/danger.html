@@ -64,6 +64,57 @@
             </div>
         </section>
 
+        <!--/* Mercurial 저장소의 복구와 다시 만들기(D-147). v1.6에는 없다 */-->
+        <th:block th:if="${hgState != null}">
+            <th:block th:if="${param.repository != null}" th:switch="${param.repository[0]}">
+                <p th:case="'recovered'" class="alert alert-info" role="status" th:text="#{project.repository.result.recovered}"></p>
+                <p th:case="'notrecovered'" class="alert alert-warning" role="status" th:text="#{project.repository.result.notrecovered}"></p>
+                <p th:case="'recreated'" class="alert alert-info" role="status" th:text="#{project.repository.result.recreated}"></p>
+            </th:block>
+
+            <section id="danger-recover" class="danger-section" th:attr="data-state=${hgState}">
+                <h3 class="danger-title" th:text="#{project.repository.recover}"></h3>
+                <div class="cu-desc">
+                    <p><strong class="notice" th:text="#{__'project.repository.state.' + ${hgState}__}"></strong></p>
+                </div>
+                <div class="danger-actions">
+                    <form th:action="@{${projectBase + '/setting/repository/recover'}}" method="post">
+                        <button id="btnRecover" type="submit" class="ybtn ybtn-danger" th:disabled="${hgState != 'interrupted'}" th:text="#{project.repository.recover.this}"></button>
+                    </form>
+                </div>
+            </section>
+
+            <section id="danger-recreate" class="danger-section">
+                <h3 class="danger-title" th:text="#{project.repository.recreate}"></h3>
+                <div class="cu-desc">
+                    <p><strong class="notice" th:text="#{project.repository.recreate.description}"></strong></p>
+                </div>
+                <div class="danger-actions">
+                    <a id="btnRecreate" href="#alertRecreate" class="ybtn ybtn-danger" data-bs-toggle="modal" th:text="#{project.repository.recreate.this}"></a>
+                </div>
+            </section>
+
+            <div id="alertRecreate" class="modal"><div class="modal-dialog"><div class="modal-content">
+                <form th:action="@{${projectBase + '/setting/repository/recreate'}}" method="post">
+                    <div class="modal-header">
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <h3 th:text="#{project.repository.recreate.requestion}"></h3>
+                    </div>
+                    <div class="modal-body">
+                        <p th:text="#{project.repository.recreate.description}"></p>
+                        <p class="mb-0">
+                            <label for="recreateConfirmName" class="form-label" th:utext="#{project.danger.confirmName(${'<strong>' + #strings.escapeXml(project.owner + '/' + project.name) + '</strong>'})}"></label>
+                            <input type="text" id="recreateConfirmName" name="confirmName" class="form-control w-100" autocomplete="off" spellcheck="false"
+                                   th:attr="data-expected=${project.owner + '/' + project.name}">
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button id="btnRecreateExec" type="submit" class="ybtn ybtn-danger" disabled th:text="#{project.repository.recreate.this}"></button>
+                    </div>
+                </form>
+            </div></div></div>
+        </th:block>
+
         <!--/* 3. 프로젝트 삭제 */-->
         <section id="danger-delete" class="danger-section">
             <h3 class="danger-title cu-label" th:text="#{project.delete}"></h3>
@@ -154,6 +205,10 @@ await import([[@{/assets/javascripts/esm/service/project.ChangeVCS.js}]]);
             "oTexts": [[${texts}]]
         });
         /*[/]*/
+        const confirmName = document.getElementById('recreateConfirmName');
+        confirmName?.addEventListener('input', () => {
+            document.getElementById('btnRecreateExec').disabled = confirmName.value !== confirmName.dataset.expected;
+        });
     });
 </script>
         </div><!--/* .shell-main */-->

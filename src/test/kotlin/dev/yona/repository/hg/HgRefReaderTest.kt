@@ -39,47 +39,39 @@ class HgRefReaderTest {
     private fun bookmarks() = HgTestSupport.hg(dir, "bookmarks").lines().map { it.trim() }.filter { it.isNotEmpty() }
 
     @Test
-    fun `브랜치는 이름표이고 머리 커밋이 최근인 순서이다`() {
+    fun `브랜치는 default와 이름표이고 머리 커밋이 최근인 순서이다`() {
         HgTestSupport.bookmark(dir, "old", "0"); HgTestSupport.bookmark(dir, "new", "1")
         val branches = reader.branches(project)
-        assertThat(branches.map { it.name }).containsExactly("refs/heads/new", "refs/heads/old")
-        assertThat(branches[0].headCommitId).isEqualTo(c1); assertThat(branches[0].headCommitShortId).isEqualTo(c1.take(12))
+        assertThat(branches.map { it.name }).containsExactly("refs/heads/default", "refs/heads/new", "refs/heads/old")
+        assertThat(branches[1].headCommitId).isEqualTo(c1); assertThat(branches[1].headCommitShortId).isEqualTo(c1.take(12))
         // 2026-11-02 10:00 +0900
-        assertThat(branches[0].committerDate).isEqualTo(Date(1793581200L * 1000))
-        assertThat(branches[1].headCommitId).isEqualTo(c0)
+        assertThat(branches[1].committerDate).isEqualTo(Date(1793581200L * 1000))
+        assertThat(branches[2].headCommitId).isEqualTo(c0)
     }
 
     @Test
-    fun `이름표가 없으면 브랜치 목록은 비고 기본 브랜치는 코드 화면과 같은 기본 위치(HEAD)이다 (code-F7, Git은 커밋이 있으면 늘 기본 브랜치가 있다)`() {
-        assertThat(reader.branches(project)).isEmpty()
-        val head = reader.headBranch(project)
-        assertThat(head).isNotNull()
-        assertThat(head!!.name).isEqualTo("HEAD")
-        assertThat(head.headCommitId).isNotEmpty()
+    fun `이름표가 없어도 default가 브랜치로 보이고 커밋이 없는 저장소는 기본 브랜치가 없다`() {
+        assertThat(reader.branches(project).map { it.name }).containsExactly("refs/heads/default")
+        assertThat(reader.headBranch(project)!!.name).isEqualTo("refs/heads/default")
         repos.create("tester", "empty")
         assertThat(reader.headBranch(Project(owner = "tester", name = "empty", vcs = "Mercurial"))).isNull()
     }
 
     @Test
-    fun `기본 브랜치는 main, master, @ 이름표 순으로 고른다`() {
-        HgTestSupport.bookmark(dir, "feature", "0")
-        // main, master, @ 이름표가 없으면 기본 위치(HEAD)이다(code-F7)
-        assertThat(reader.headBranch(project)!!.name).isEqualTo("HEAD")
-        HgTestSupport.bookmark(dir, "master", "0")
-        assertThat(reader.headBranch(project)!!.name).isEqualTo("refs/heads/master")
-        HgTestSupport.bookmark(dir, "main", "1")
+    fun `이름표 main, master, @가 있어도 기본 브랜치는 default의 끝이다`() {
+        HgTestSupport.bookmark(dir, "master", "0"); HgTestSupport.bookmark(dir, "main", "0"); HgTestSupport.bookmark(dir, "@", "0")
         val head = reader.headBranch(project)!!
-        assertThat(head.name).isEqualTo("refs/heads/main"); assertThat(head.headCommitId).isEqualTo(c1)
+        assertThat(head.name).isEqualTo("refs/heads/default"); assertThat(head.headCommitId).isEqualTo(c1)
     }
 
     @Test
     fun `이름표를 지우면 다른 이름표는 남는다`() {
         HgTestSupport.bookmark(dir, "keep", "0"); HgTestSupport.bookmark(dir, "drop", "1")
         reader.deleteBranch(project, "refs/heads/drop")
-        assertThat(reader.branches(project).map { it.name }).containsExactly("refs/heads/keep")
+        assertThat(reader.branches(project).map { it.name }).containsExactlyInAnyOrder("refs/heads/default", "refs/heads/keep")
         // 짧은 이름도 받는다
         reader.deleteBranch(project, "keep")
-        assertThat(reader.branches(project)).isEmpty()
+        assertThat(reader.branches(project).map { it.name }).containsExactly("refs/heads/default")
         assertThat(bookmarks()).noneMatch { it.contains("keep") || it.contains("drop") }
     }
 
@@ -100,17 +92,17 @@ class HgRefReaderTest {
 
     private val author = TagAuthor("태거", "tagger@example.com")
 
-    private fun tagLines() = HgTestSupport.hg(dir, "cat", "-r", "main", ".hgtags").lines().filter { it.isNotBlank() }
+    private fun tagLines() = HgTestSupport.hg(dir, "cat", "-r", "default", ".hgtags").lines().filter { it.isNotBlank() }
 
     @Test
-    fun `태그를 만들면 기본 위치 위에 태그 체인지셋이 생기고 이름표가 따라 움직이며 실제 hg가 읽는다`() {
+    fun `태그를 만들면 default 끝 위에 태그 체인지셋이 생기고 이름표는 옮기지 않으며 실제 hg가 읽는다`() {
         HgTestSupport.bookmark(dir, "main")
         val created = reader.createTag(project, "v1", c0, null, author)
         assertThat(created.error).isNull()
         assertThat(created.tag!!.shortName).isEqualTo("v1"); assertThat(created.tag!!.commitId).isEqualTo(c0)
-        // 원본 hg의 `hg tag`와 같은 형식: .hgtags에 "노드 이름" 한 줄, 새 체인지셋은 기본 위치의 위에 쌓이고 이름표 main이 그 체인지셋으로 옮겨진다
+        // 원본 hg의 `hg tag`와 같은 형식: .hgtags에 "노드 이름" 한 줄, 새 체인지셋은 default 끝에 쌓이고 이름표 main은 그대로이다
         assertThat(tagLines()).containsExactly("$c0 v1")
-        val tagging = HgTestSupport.hg(dir, "log", "-r", "main", "--template", "{desc|firstline}|{author}|{p1node}")
+        val tagging = HgTestSupport.hg(dir, "log", "-r", "default", "--template", "{desc|firstline}|{author}|{p1node}")
         assertThat(tagging).isEqualTo("Added tag v1 for changeset ${c0.take(12)}|태거 <tagger@example.com>|$c1")
         assertThat(HgTestSupport.hg(dir, "tags")).contains("v1").contains(c0.take(12))
         assertThat(HgTestSupport.verifies(dir)).isTrue()
@@ -139,7 +131,7 @@ class HgRefReaderTest {
     fun `메시지를 주면 태그 체인지셋의 설명으로 쓴다(Mercurial에는 주석 태그가 없다)`() {
         HgTestSupport.bookmark(dir, "main")
         reader.createTag(project, "v1", c0, "첫 배포", author)
-        assertThat(HgTestSupport.hg(dir, "log", "-r", "main", "--template", "{desc}")).isEqualTo("첫 배포")
+        assertThat(HgTestSupport.hg(dir, "log", "-r", "default", "--template", "{desc}")).isEqualTo("첫 배포")
     }
 
     @Test
@@ -149,7 +141,7 @@ class HgRefReaderTest {
         assertThat(reader.deleteTag(project, "v1")).isTrue()
         assertThat(reader.tags(project).map { it.shortName }).containsExactly("v2")
         assertThat(tagLines().last()).isEqualTo("${"0".repeat(40)} v1")
-        assertThat(HgTestSupport.hg(dir, "log", "-r", "main", "--template", "{desc|firstline}")).isEqualTo("Removed tag v1")
+        assertThat(HgTestSupport.hg(dir, "log", "-r", "default", "--template", "{desc|firstline}")).isEqualTo("Removed tag v1")
         assertThat(reader.deleteTag(project, "v1")).isFalse()
         assertThat(reader.deleteTag(project, "없는태그")).isFalse()
         assertThat(HgTestSupport.verifies(dir)).isTrue()

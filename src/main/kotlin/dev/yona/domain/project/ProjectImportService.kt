@@ -133,8 +133,10 @@ class ProjectImportService(
             } else {
                 errors.reject("authId", "project.import.error.transport.failedToAuth")
             }
+        } catch (e: io.github.search5.hg4j.errors.HgException) {
+            // Mercurial: 주소를 읽을 수 없거나 거절되었거나 저장소가 아니거나 전송에 실패했다
+            errors.reject("url", key("project.import.error.wrong.url", vcs))
         } catch (e: java.io.IOException) {
-            // Mercurial: 주소를 읽을 수 없거나 저장소가 아니거나 전송에 실패했다
             errors.reject("url", key("project.import.error.wrong.url", vcs))
         } catch (e: IllegalArgumentException) {
             errors.reject("url", key("project.import.error.wrong.url", vcs))

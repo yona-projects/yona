@@ -1,9 +1,11 @@
 package dev.yona.repository.hg
 
-import io.github.search5.hg4j.api.BookmarkCommand
-import io.github.search5.hg4j.api.PhaseCommand
-import io.github.search5.hg4j.api.BundleCommand
-import io.github.search5.hg4j.api.UnbundleCommand
+import io.github.search5.hg4j.NodeId
+import io.github.search5.hg4j.Phase
+import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.lfs.LfsMode
+import io.github.search5.hg4j.RevisionSelector
+import io.github.search5.hg4j.transport.BundleSpec
 import org.springframework.stereotype.Component
 
 /**
@@ -32,59 +34,41 @@ class HgPullRefs(private val repositories: HgRepositories) {
      */
     fun fetch(toOwner: String, toName: String, fromOwner: String, fromName: String, node: String, ref: String?): String {
         repositories.open(toOwner, toName).use { hg ->
-            val target = HgRevisions.changelog(hg)
-            val before = target.revisionCount
-            // 받는 저장소에 이미 있는 체인지셋이면 가져올 것이 없다
-            if (HgChangesets.revOf(target, node) < 0) transfer(hg, fromOwner, fromName, node, repositories.directoryOf(toOwner, toName))
-            val changelog = HgRevisions.changelog(hg)
-            // 이번에 새로 들어온 체인지셋 가운데 새 체인지셋 안에 부모가 없는 것(뿌리)만 secret으로 한다. 후손은 따라서 secret이 된다
-            val added = (before until changelog.revisionCount).toSet()
-            for (rev in added) {
-                val changeset = HgChangesets.read(changelog, rev) ?: continue
-                if (changeset.parents.none { it in added }) {
-                    PhaseCommand(hg.repository).setRevision(changeset.node).setPhase(PHASE_SECRET).setForce(true).call()
-                }
-            }
-            if (ref != null) BookmarkCommand(hg.repository).setBookmarkName(ref).setRevision(node).setForce(true).call()
+            if (!HgChangesets.exists(hg, node)) transfer(hg, fromOwner, fromName, node, repositories.directoryOf(toOwner, toName))
+            if (ref != null) point(hg, ref, node)
         }
         return node
     }
 
-    /**
-     * 보내는 저장소의 [node]까지의 체인지셋을 번들로 만들어 받는 저장소([target])에 적용한다. `pull`을 쓰지 않는 까닭: `pull`은 실제 `hg pull`처럼
-     * 보내는 쪽의 이름표를 받는 저장소에 반영해, 받는 저장소의 `main`이 포크의 머리로 병합 전에 저절로 앞서 나가고 포크의 다른 이름표가 들어온다. 번들은
-     * 체인지셋만 옮긴다(원본 hg의 방식, `hg bundle --type none-v3 -r HEAD <받는 저장소>`와 `hg unbundle`. LFS 저장소는 v3 번들만 허용한다). 번들 범위는 받는 저장소([BundleCommand.setDestination])가
-     * 이미 가진 것을 빼고 hg4j가 정한다.
-     */
-    private fun transfer(target: io.github.search5.hg4j.api.Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File) {
+    private fun transfer(target: Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File) {
         val file = java.io.File.createTempFile("yona-pull-", ".hg")
         try {
             repositories.open(fromOwner, fromName).use { fork ->
-                // 새로 들어올 체인지셋이 가리키는 LFS 본문을 먼저 받는 저장소로 옮긴다(번들은 포인터만 옮긴다, D-90)
                 copyLfsBlobs(fork, fromOwner, fromName, node, targetDir, target)
-                BundleCommand(fork.repository).setType(BundleCommand.BundleType.NONE_V3).setOutputFile(file).setRevision(node).setDestination(targetDir.path).call()
+                // 받는 저장소에 이미 있는 것은 담지 않는다. 받은 체인지셋은 처음부터 secret이라 `clone`, `pull`에 보이지 않는다
+                file.delete()
+                fork.bundle().setSpec(BundleSpec.parse("none-v3")).setOutput(file.toPath())
+                    .setRevisions(listOf(RevisionSelector.Node(NodeId.fromHex(node)))).setDestinationPath(targetDir.toPath()).call()
             }
-            UnbundleCommand(target.repository).setBundleFile(file).call()
+            target.unbundle().setSource(file.toPath()).setNewAsSecret(true).call()
         } finally {
             file.delete()
         }
     }
 
-    /** 보내는 저장소에만 있는 체인지셋([node]까지)이 가리키는 LFS 본문을 [targetDir] 저장소로 옮긴다. */
-    private fun copyLfsBlobs(fork: io.github.search5.hg4j.api.Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File, target: io.github.search5.hg4j.api.Hg) {
+    private fun copyLfsBlobs(fork: Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File, target: Hg) {
         val source = repositories.directoryOf(fromOwner, fromName)
         if (!HgLfsBlobs.objectsDir(source).isDirectory) return
-        val forkLog = HgRevisions.changelog(fork)
-        val targetLog = HgRevisions.changelog(target)
-        val head = HgChangesets.revOf(forkLog, node)
-        if (head < 0) return
-        for (rev in HgChangesets.ancestors(forkLog, head) + head) {
-            val changeset = HgChangesets.read(forkLog, rev) ?: continue
-            if (HgChangesets.revOf(targetLog, changeset.node) >= 0) continue
-            io.github.search5.hg4j.lfs.HgLfsFiles.changedBy(fork.repository, rev, false).values.forEach { pointer ->
-                if (pointer != null) HgLfsBlobs.copy(source, targetDir, pointer.oid)
-            }
+        for (changeset in HgChangesets.history(fork, node)) {
+            if (HgChangesets.exists(target, changeset.node)) continue
+            fork.includingSecret().lfsFiles().setRevision(NodeId.fromHex(changeset.node)).setMode(LfsMode.CHANGED_BY).call()
+                .forEach { file -> file.oid()?.let { HgLfsBlobs.copy(source, targetDir, it) } }
         }
+    }
+
+    /** 이름표를 [node]로 옮기거나 만든다(secret 대상 포함). */
+    private fun point(hg: Hg, ref: String, node: String) {
+        hg.includingSecret().bookmark().setName(ref).setTarget(NodeId.fromHex(node)).setForce(true).call()
     }
 
     /** 예약 이름표 [ref]가 가리키는 노드이다. 없으면 `null`이다. */
@@ -93,25 +77,20 @@ class HgPullRefs(private val repositories: HgRepositories) {
 
     /** 예약 이름표 [ref]를 [node]로 옮긴다(없으면 만든다). */
     fun point(owner: String, name: String, ref: String, node: String) {
-        repositories.open(owner, name).use { hg -> BookmarkCommand(hg.repository).setBookmarkName(ref).setRevision(node).setForce(true).call() }
+        repositories.open(owner, name).use { hg -> point(hg, ref, node) }
     }
 
     /** 예약 이름표 [ref]를 지운다. 체인지셋은 지우지 않는다(D-87 2번). 없는 이름표를 지워도 오류가 없다. */
     fun delete(owner: String, name: String, ref: String) {
         repositories.open(owner, name).use { hg ->
-            if (ref in HgRevisions.allBookmarks(hg)) BookmarkCommand(hg.repository).setBookmarkName(ref).setDelete(true).call()
+            if (ref in HgRevisions.allBookmarks(hg)) hg.includingSecret().bookmark().setName(ref).setDelete(true).call()
         }
     }
 
     /** 체인지셋 [node]와 그 조상을 공개 단계로 올려 `clone`, `pull`에 보이게 한다. 병합할 때 쓴다. */
     fun publish(owner: String, name: String, node: String) {
         repositories.open(owner, name).use { hg ->
-            PhaseCommand(hg.repository).setRevision(node).setPhase(PHASE_PUBLIC).call()
+            hg.includingSecret().phase().setRevisions(listOf(NodeId.fromHex(node))).setPhase(Phase.PUBLIC).call()
         }
-    }
-
-    private companion object {
-        const val PHASE_PUBLIC = 0
-        const val PHASE_SECRET = 2
     }
 }

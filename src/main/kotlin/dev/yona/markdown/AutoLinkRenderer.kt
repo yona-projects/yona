@@ -168,11 +168,17 @@ class AutoLinkRenderer(
         val owner = project.owner ?: return null; val name = project.name ?: return null
         return try {
             hgRepositories.open(owner, name).use { hg ->
-                val node = io.github.search5.hg4j.util.NodeIdUtil.resolveRevision(dev.yona.repository.hg.HgRevisions.changelog(hg), sha.lowercase())
-                    ?.let { io.github.search5.hg4j.lib.NodeId(it.copyOf(20)).toHex() }?.takeIf { it.startsWith(sha.lowercase()) } ?: return null
+                // 16진 접두어만 푼다. 풀 리퀘스트의 secret head도 링크가 된다
+                val node = try {
+                    hg.includingSecret().resolve().setHexPrefixOnly(sha.lowercase()).call().toHex()
+                } catch (e: io.github.search5.hg4j.errors.HgLookupException) {
+                    return null
+                }
                 val shortId = node.substring(0, HG_SHORT_ID_LENGTH)
                 Link("${projectUrl(project)}/commit/$node", null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")
             }
+        } catch (e: io.github.search5.hg4j.errors.HgException) {
+            null
         } catch (e: java.io.IOException) {
             null
         } catch (e: RuntimeException) {

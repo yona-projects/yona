@@ -24,49 +24,29 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
 
     override fun history(project: Project, page: Int, size: Int, revision: String?, path: String?): List<CommitInfo>? = open(project).use { h ->
         val node = HgRevisions.resolve(h, revision) ?: return null
-        val changelog = HgRevisions.changelog(h)
-        val start = HgChangesets.revOf(changelog, node)
-        if (start < 0) return null
-        // 최근 리비전 순으로 조상을 걷고, 경로로 거른 뒤 앞 쪽만큼 건너뛰고 한 쪽만 읽는다
         val wanted = path?.trim('/')?.takeIf { it.isNotEmpty() }
-        // 보고 있는 리비전에서 보이는 `.hgsigs`의 서명으로 조상 커밋을 판정한다(D-88 1번)
         val signatures = HgSignatures.visibleAt(h, node)
-        HgChangesets.ancestors(changelog, start).sortedDescending().asSequence()
-            .mapNotNull { HgChangesets.read(changelog, it) }
-            .filter { wanted == null || it.files.any { file -> file == wanted || file.startsWith("$wanted/") } }
-            .drop(page * size).take(size).map { info(it, signatures) }.toList()
+        HgChangesets.history(h, node, wanted, page.toLong() * size, size).map { info(it, signatures) }
     }
 
     override fun commit(project: Project, revision: String): CommitInfo? = open(project).use { h ->
         val node = HgRevisions.resolve(h, revision) ?: return null
-        val changelog = HgRevisions.changelog(h)
-        val rev = HgChangesets.revOf(changelog, node)
-        // 커밋 하나를 볼 때는 기본 위치(이름표 main 등)의 머리에서 보이는 서명을 쓴다(서명은 서명한 커밋의 후손에 있다)
-        if (rev < 0) null else HgChangesets.read(changelog, rev)?.let { info(it, HgSignatures.visibleAt(h, HgRevisions.head(h))) }
+        HgChangesets.read(h, node)?.let { info(it, HgSignatures.visibleAt(h, HgRevisions.head(h))) }
     }
 
     override fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo> {
         if (ids.isEmpty()) return emptyMap()
         return open(project).use { h ->
-            val changelog = HgRevisions.changelog(h)
             val signatures = HgSignatures.visibleAt(h, HgRevisions.head(h))
-            ids.distinct().mapNotNull { id ->
-                val node = runCatching { HgRevisions.resolve(h, id) }.getOrNull() ?: return@mapNotNull null
-                val rev = HgChangesets.revOf(changelog, node)
-                if (rev < 0) null else HgChangesets.read(changelog, rev)?.let { id to info(it, signatures) }
-            }.toMap()
+            val nodes = ids.distinct().mapNotNull { id -> runCatching { HgRevisions.resolve(h, id) }.getOrNull()?.let { id to it } }
+            val changesets = HgChangesets.readAll(h, nodes.map { it.second })
+            nodes.mapNotNull { (id, node) -> changesets[node]?.let { id to info(it, signatures) } }.toMap()
         }
     }
 
-    /** 푸시가 가져온 커밋이다: [newId]에서 [oldId]의 조상을 뺀 것을 최근 순으로 돌려준다. [oldId]가 영 번호면 Git과 같이 새 커밋 하나이다. */
     override fun pushedCommits(project: Project, oldId: String, newId: String): List<CommitInfo> = open(project).use { h ->
-        val changelog = HgRevisions.changelog(h)
-        val end = HgChangesets.revOf(changelog, newId)
-        if (end < 0) return emptyList()
-        if (oldId == dev.yona.domain.vcs.RefUpdate.NULL_ID) return listOfNotNull(HgChangesets.read(changelog, end)?.let { info(it) })
-        val start = HgChangesets.revOf(changelog, oldId)
-        val known = if (start < 0) emptySet() else HgChangesets.ancestors(changelog, start)
-        (HgChangesets.ancestors(changelog, end) - known).sortedDescending().mapNotNull { HgChangesets.read(changelog, it)?.let { c -> info(c) } }
+        if (oldId == dev.yona.domain.vcs.RefUpdate.NULL_ID) return listOfNotNull(HgChangesets.read(h, newId)?.let { info(it) })
+        HgChangesets.range(h, newId, listOf(oldId)).map { info(it) }
     }
 
     /**
@@ -76,21 +56,13 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
     fun range(project: Project, from: String, to: String): List<CommitInfo> = open(project).use { h ->
         val fromNode = HgRevisions.resolve(h, from) ?: return emptyList()
         val toNode = HgRevisions.resolve(h, to) ?: return emptyList()
-        val changelog = HgRevisions.changelog(h)
-        val end = HgChangesets.revOf(changelog, toNode)
-        val start = HgChangesets.revOf(changelog, fromNode)
-        if (end < 0) return emptyList()
-        val known = if (start < 0) emptySet() else HgChangesets.ancestors(changelog, start)
-        (HgChangesets.ancestors(changelog, end) - known).sortedDescending().mapNotNull { HgChangesets.read(changelog, it)?.let { c -> info(c) } }
+        HgChangesets.range(h, toNode, listOf(fromNode)).map { info(it) }
     }
 
     override fun parentOf(project: Project, revision: String): CommitInfo? = open(project).use { h ->
         val node = HgRevisions.resolve(h, revision) ?: return null
-        val changelog = HgRevisions.changelog(h)
-        val rev = HgChangesets.revOf(changelog, node)
-        if (rev < 0) return null
-        val first = HgChangesets.read(changelog, rev)?.parents?.firstOrNull() ?: return null
-        HgChangesets.read(changelog, first)?.let { info(it) }
+        val first = HgChangesets.read(h, node)?.parents?.firstOrNull() ?: return null
+        HgChangesets.read(h, first)?.let { info(it) }
     }
 
     /** 커밋 정보이다. [signatures]는 보고 있는 리비전에서 보이는 `.hgsigs`의 서명이다(노드 → 서명, [HgSignatures.visibleAt]). 없으면 서명 없음이다. */

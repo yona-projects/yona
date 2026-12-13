@@ -3,6 +3,7 @@ package dev.yona.repository.hg
 import dev.yona.config.YonaProperties
 import dev.yona.repository.DataDirectory
 import dev.yona.support.HgTestSupport
+import io.github.search5.hg4j.errors.HgException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -52,10 +53,10 @@ class HgRepositoriesTest {
     }
 
     @Test
-    fun `비어 있으면 참조 이름이 없고 기본 위치는 HEAD이다`() {
+    fun `비어 있으면 참조 이름이 없고 기본 브랜치는 default이다`() {
         hg.create("tester", "proj")
         assertThat(hg.refNames("tester", "proj")).isEmpty()
-        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("HEAD")
+        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("refs/heads/default")
     }
 
     @Test
@@ -65,22 +66,16 @@ class HgRepositoriesTest {
         HgTestSupport.commit(dir, "첫째", mapOf("a.txt" to "a\n"))
         HgTestSupport.bookmark(dir, "zeta"); HgTestSupport.bookmark(dir, "alpha")
         HgTestSupport.tag(dir, "v1", "0")
-        assertThat(hg.refNames("tester", "proj")).containsExactly("refs/heads/alpha", "refs/heads/zeta", "refs/tags/v1")
+        assertThat(hg.refNames("tester", "proj")).containsExactly("refs/heads/alpha", "refs/heads/default", "refs/heads/zeta", "refs/tags/v1")
     }
 
     @Test
-    fun `기본 위치는 main, master, @ 이름표 순으로 고르고 없으면 HEAD이다`() {
+    fun `이름표가 무엇이든 기본 브랜치는 default이다`() {
         hg.create("tester", "proj")
         val dir = hg.directoryOf("tester", "proj")
         HgTestSupport.commit(dir, "첫째", mapOf("a.txt" to "a\n"))
-        HgTestSupport.bookmark(dir, "feature")
-        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("HEAD")
-        HgTestSupport.bookmark(dir, "@")
-        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("refs/heads/@")
-        HgTestSupport.bookmark(dir, "master")
-        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("refs/heads/master")
-        HgTestSupport.bookmark(dir, "main")
-        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("refs/heads/main")
+        HgTestSupport.bookmark(dir, "@"); HgTestSupport.bookmark(dir, "main")
+        assertThat(hg.defaultBranch("tester", "proj")).isEqualTo("refs/heads/default")
     }
 
     @Test
@@ -110,7 +105,7 @@ class HgRepositoriesTest {
         assertThat(HgTestSupport.hg(fork, "bookmarks", "--template", "{bookmark}\\n")).contains("main")
         assertThat(HgTestSupport.hg(fork, "tags", "--template", "{tag}\\n")).contains("v1")
         // 서버 저장소에는 작업 파일이 없어도 태그와 이름표가 목록에 나온다(태그는 머리의 .hgtags에서 읽는다)
-        assertThat(hg.refNames("alice", "forked")).containsExactly("refs/heads/main", "refs/tags/v1")
+        assertThat(hg.refNames("alice", "forked")).containsExactly("refs/heads/default", "refs/heads/main", "refs/tags/v1")
         // 원본은 그대로이다
         assertThat(HgTestSupport.verifies(origin)).isTrue()
     }
@@ -160,5 +155,20 @@ class HgRepositoriesTest {
         val tags = hg.open("alice", "forked").use { HgRevisions.tags(it) }
         assertThat(tags.keys).containsExactlyInAnyOrder("moved")
         assertThat(tags["moved"]).isEqualTo(c1)
+    }
+
+    @Test
+    fun `서버 안의 경로는 원격 가져오기 소스로 받지 않고 설정으로 허용한 때에만 받는다`() {
+        val source = File(dataDir, "source")
+        HgTestSupport.init(source)
+        val node = HgTestSupport.commit(source, "첫째", mapOf("a.txt" to "a\n"))
+
+        assertThatThrownBy { hg.cloneRemote("tester", "refused", source.canonicalPath, null, null) }
+            .isInstanceOf(HgException::class.java)
+        assertThat(hg.directoryOf("tester", "refused")).doesNotExist()
+
+        val permissive = YonaProperties(dataDir = dataDir.path, importAllowLocalSources = true)
+        HgRepositories(DataDirectory(permissive), permissive).cloneRemote("tester", "imported", source.canonicalPath, null, null)
+        assertThat(HgTestSupport.hg(File(dataDir, "repo/hg/tester/imported"), "log", "-r", "tip", "--template", "{node}")).isEqualTo(node)
     }
 }

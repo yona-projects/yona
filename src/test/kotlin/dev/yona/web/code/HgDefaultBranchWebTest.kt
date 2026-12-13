@@ -35,8 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Mercurial 프로젝트의 브랜치 화면에서 "기본으로 설정"이 실제로 일하는지 확인한다(UI 계약 재조사 code-F7의 남은 부분, 선생님 결정 2026-11-11).
- * v1.6에서 옮긴 단추는 요청이 성공하는데 아무 일도 하지 않았다.
+ * Mercurial 프로젝트의 기본 브랜치는 `default`로 고정이고 바꾸는 화면과 요청이 없음을 확인한다(선생님 지시 2026-12-12).
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -84,33 +83,28 @@ class HgDefaultBranchWebTest : AbstractIntegrationTest() {
 
     private fun base() = "/${project.owner}/${project.name}"
 
-    /** 브랜치 화면에서 "기본으로 설정" 단추가 요청하는 주소들이다(화면이 만든 주소 그대로). */
-    private fun setDefaultUris(session: MockHttpSession): List<String> {
-        val html = mockMvc.perform(get(java.net.URI.create(base() + "/branches")).session(session)).andExpect(status().isOk).andReturn().response.contentAsString
-        return Jsoup.parse(html).select("button[data-request-uri$=/setAsDefault]").map { it.attr("data-request-uri") }
+    private fun page(path: String) = Jsoup.parse(
+        mockMvc.perform(get(java.net.URI.create(base() + path)).session(manager)).andExpect(status().isOk).andReturn().response.contentAsString
+    )
+
+    @Test
+    fun `브랜치 화면은 default를 기본으로 보이고 기본 변경과 default 삭제 단추가 없다`() {
+        val html = page("/branches")
+
+        assertTrue(html.select("tr.head").text().startsWith("default"), html.select("tr.head").text())
+        assertTrue(html.select("button[data-request-uri$=/setAsDefault]").isEmpty())
+        assertTrue(html.select("a[data-request-method=delete], a[href$=/code/default/]").none { "/code/default/" in it.attr("data-request-uri") + it.attr("href") })
+        assertTrue(html.text().contains("release"))
     }
 
     @Test
-    fun `기본이 아닌 브랜치에만 기본으로 설정 단추가 있고 누르면 기본이 바뀐다`() {
-        val before = setDefaultUris(manager)
-        assertEquals(1, before.size, before.toString()); assertTrue("release" in before[0], before[0])
-        mockMvc.perform(post(java.net.URI.create(before[0])).session(manager).header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isOk)
-        val after = setDefaultUris(manager)
-        assertEquals(1, after.size, after.toString()); assertTrue("main" in after[0], "기본이 release로 바뀌어 main에 단추가 생겨야 한다: $after")
-        assertEquals("refs/heads/release", hgRepositories.defaultBranch(project.owner!!, project.name!!))
+    fun `기본 브랜치를 바꾸는 요청은 400이다`() {
+        mockMvc.perform(post("${base()}/code/release/setAsDefault").session(manager)).andExpect(status().isBadRequest)
+        assertEquals("refs/heads/default", hgRepositories.defaultBranch(project.owner!!, project.name!!))
     }
 
     @Test
-    fun `없는 브랜치를 기본으로 정하려 하면 400이고 기본은 그대로이다`() {
-        mockMvc.perform(post("${base()}/code/nothing/setAsDefault").session(manager)).andExpect(status().isBadRequest)
-        assertEquals("refs/heads/main", hgRepositories.defaultBranch(project.owner!!, project.name!!))
-    }
-
-    @Test
-    fun `수정 권한이 없으면 기본으로 정할 수 없다`() {
-        val stranger = login(newUser("hds${++sequence}"))
-        mockMvc.perform(post("${base()}/code/release/setAsDefault").session(stranger)).andExpect(status().isForbidden)
-        assertTrue(setDefaultUris(stranger).isEmpty(), "권한이 없으면 단추도 없다")
-        assertEquals("refs/heads/main", hgRepositories.defaultBranch(project.owner!!, project.name!!))
+    fun `설정 화면에 기본 브랜치 항목이 없다`() {
+        assertTrue(page("/settingform").select("select[name=defaultBranch]").isEmpty())
     }
 }

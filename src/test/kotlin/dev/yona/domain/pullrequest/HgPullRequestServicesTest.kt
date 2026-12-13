@@ -102,11 +102,11 @@ class HgPullRequestServicesTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `기본 이름표나 없는 브랜치는 지울 수 없다`() {
+    fun `default나 없는 브랜치는 지울 수 없다`() {
         val (origin, fork) = originAndFork()
         val head = forkCommit(fork, "main", "기능", mapOf("f.txt" to "f\n"))
         merged(origin, fork, head)
-        assertFalse(branches.canDelete(pullRequest(origin, fork, "main")), "기본 브랜치(HEAD)는 지울 수 없다")
+        assertFalse(branches.canDelete(pullRequest(origin, fork, "default")), "기본 브랜치(default)는 지울 수 없다")
         assertFalse(branches.canDelete(pullRequest(origin, fork, "ghost")))
         assertNull(branches.delete(pullRequest(origin, fork, "ghost")))
     }

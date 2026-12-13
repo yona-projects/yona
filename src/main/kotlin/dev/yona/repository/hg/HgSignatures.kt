@@ -1,8 +1,10 @@
 package dev.yona.repository.hg
 
-import dev.yona.domain.gpgkey.SignedPayload
+import io.github.search5.hg4j.RevisionSelector
 import io.github.search5.hg4j.api.Hg
-import io.github.search5.hg4j.gpg.HgSigsFile
+import io.github.search5.hg4j.errors.HgException
+import io.github.search5.hg4j.model.SigLine
+import dev.yona.domain.gpgkey.SignedPayload
 
 /**
  * Mercurial 커밋의 서명을 읽는다(X-7 9c, `decisions.md` D-88). Mercurial의 서명(`hg sign`, `hgext/gpg`)은 **체인지셋의 노드(40자 16진수와 줄바꿈)만** 서명하고,
@@ -16,17 +18,17 @@ object HgSignatures {
      * 수 없는 줄은 서명 없음으로 보고 건너뛴다(한 줄이 깨졌다고 나머지 서명까지 버리지 않는다). [atNode]가 `null`이면 비어 있다.
      */
     fun visibleAt(hg: Hg, atNode: String?): Map<String, SignedPayload> {
-        if (atNode == null) return emptyMap()
-        val text = try { String(hg.cat().setFile(SIGS_FILE).setRevision(atNode).call(), Charsets.UTF_8) } catch (e: Exception) { return emptyMap() }
+        val node = atNode?.let { HgRevisions.nodeId(it) } ?: return emptyMap()
+        val lines = try {
+            hg.includingSecret().sigLinesAt().setRevision(RevisionSelector.Node(node)).call().use { cursor -> cursor.toList() }
+        } catch (e: HgException) {
+            return emptyMap()
+        }
         val result = LinkedHashMap<String, SignedPayload>()
-        for (line in text.lines()) {
-            if (line.isBlank()) continue
-            val entry = try { HgSigsFile.parse(line, SIGS_FILE).singleOrNull()?.entry } catch (e: Exception) { null } ?: continue
-            try {
-                result.putIfAbsent(entry.nodeHex, SignedPayload(entry.signedText(), entry.signature))
-            } catch (e: Exception) {
-                // 알 수 없는 서명 버전은 건너뛴다
-            }
+        for (line in lines) {
+            // 알 수 없는 서명 버전이나 깨진 줄은 상태가 정상이 아니므로 건너뛴다
+            val text = line.signingText() ?: continue
+            if (line.state() == SigLine.State.OK) result.putIfAbsent(line.nodeField(), SignedPayload(text, line.signature()))
         }
         return result
     }

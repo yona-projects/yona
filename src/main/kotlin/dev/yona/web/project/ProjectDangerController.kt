@@ -30,7 +30,8 @@ class ProjectDangerController(
     private val projectService: ProjectService,
     private val vcsService: ProjectVcsService,
     private val views: ProjectViewFactory,
-    private val messages: MessageSource
+    private val messages: MessageSource,
+    private val hgMaintenance: dev.yona.repository.hg.HgMaintenance
 ) {
     /** 위험 구역 화면. 프로젝트를 고칠 수 있는 사용자(관리자)만 본다. 저장소 종류 구역은 코드 메뉴가 켜진 프로젝트에서만 있다. */
     @GetMapping("/{user}/{project}/setting/danger")
@@ -48,11 +49,18 @@ class ProjectDangerController(
             .addObject("title", "title.projectDanger")
             .addObject("projectView", projectView)
             .addObject("showVcs", projectView.menuSetting.code)
+            // Mercurial 저장소의 복구와 다시 만들기 구역에서 쓴다(D-147). 다른 종류나 코드 메뉴가 꺼진 프로젝트에는 없다
+            .addObject("hgState", hgState(project, projectView.menuSetting.code == true))
             // 저장소 종류 전부를 보여 주고 지금 종류는 "현재"로 막는다. 바꿀 수 있는 종류는 targets이다
             .addObject("allTypes", vcsService.types())
             .addObject("targets", targets)
             .addObject("texts", texts(targets))
     }
+
+    private fun hgState(project: dev.yona.domain.project.Project, code: Boolean): String? =
+        if (code && dev.yona.domain.vcs.VcsType.of(project.vcs) == dev.yona.domain.vcs.VcsType.MERCURIAL) {
+            hgMaintenance.state(requireNotNull(project.owner), requireNotNull(project.name)).code
+        } else null
 
     /** 종류마다의 안내와 확인 문구이다. 선택을 바꾸면 화면이 갈아 끼운다(요청한 언어로 만든다). */
     private fun texts(targets: List<String>): Map<String, Map<String, String>> {

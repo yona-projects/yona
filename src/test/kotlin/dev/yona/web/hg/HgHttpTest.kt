@@ -291,6 +291,73 @@ class HgHttpTest {
         assertFalse("갈라진 커밋" in HgTestSupport.hg(serverDir(project), "log", "--template", "{desc|firstline}\\n"))
     }
 
+    /** 복제해서 [branchPoint] 위에 이름표 없는 커밋 하나를 얹은 작업 복사본이다. */
+    private fun cloneWithCommit(branchPoint: String? = null, branch: String? = null): File {
+        val (dir, result) = clone(project, member)
+        assertEquals(0, result.first, result.second)
+        branchPoint?.let { assertEquals(0, hg(dir, "update", "-r", it).first) }
+        branch?.let { assertEquals(0, hg(dir, "branch", it).first) }
+        File(dir, "plain-${counter.incrementAndGet()}.txt").writeText("p\n")
+        hg(dir, "add", "."); assertEquals(0, hg(dir, "commit", "-m", "이름표 없는 커밋", "-d", "2026-11-04 10:00 +0900").first)
+        return dir
+    }
+
+    @Test
+    fun `default에 풀 리퀘스트를 요구하면 이름표 없는 푸시가 거절되고 체인지셋이 남지 않는다`() {
+        protect("default") { requirePullRequest = true }
+        val pushed = hg(cloneWithCommit(), "push", url(project, member))
+        assertFalse(pushed.first == 0, "보호된 default로 푸시가 성공했다: ${pushed.second}")
+        assertTrue("protected branch" in pushed.second && "'default'" in pushed.second, pushed.second)
+        assertFalse("이름표 없는 커밋" in serverLog())
+        assertTrue(HgTestSupport.verifies(serverDir(project)))
+    }
+
+    @Test
+    fun `default를 보호하면 이름표를 단 푸시도 default에 커밋이 쌓이므로 거절한다`() {
+        protect("default") { requirePullRequest = true }
+        val dir = cloneWithBookmark("feature")
+        val pushed = hg(dir, "push", "-B", "feature", url(project, member))
+        assertFalse(pushed.first == 0, pushed.second)
+        assertFalse("더한 커밋" in serverLog())
+    }
+
+    @Test
+    fun `default를 보호해도 다른 이름 붙은 브랜치의 푸시는 받는다`() {
+        protect("default") { requirePullRequest = true }
+        val pushed = hg(cloneWithCommit(branch = "stable"), "push", "--new-branch", url(project, member))
+        assertEquals(0, pushed.first, pushed.second)
+        assertTrue("이름표 없는 커밋" in serverLog())
+    }
+
+    @Test
+    fun `default를 보호해도 다른 이름 붙은 브랜치의 커밋에 이름표를 달아 올릴 수 있다`() {
+        protect("default") { requirePullRequest = true }
+        val dir = cloneWithCommit(branch = "work")
+        assertEquals(0, hg(dir, "bookmark", "work-mark").first)
+        val pushed = hg(dir, "push", "--new-branch", "-B", "work-mark", url(project, member))
+        assertEquals(0, pushed.first, pushed.second)
+        assertTrue("work-mark" in serverBookmarks(), serverBookmarks())
+    }
+
+    @Test
+    fun `default의 강제 푸시 차단은 이어 쌓기는 받고 옛 커밋에서 갈라진 새 머리는 거절한다`() {
+        protect("default")
+        assertEquals(0, hg(cloneWithCommit(), "push", url(project, member)).first)
+        val diverged = hg(cloneWithCommit(branchPoint = "0"), "push", "-f", url(project, member))
+        assertFalse(diverged.first == 0, "갈라진 머리가 올라갔다: ${diverged.second}")
+        assertTrue("force" in diverged.second, diverged.second)
+        assertTrue(HgTestSupport.verifies(serverDir(project)))
+    }
+
+    @Test
+    fun `default에 서명을 요구하면 서명 없는 이름표 없는 푸시가 거절된다`() {
+        protect("default") { requireSignedCommits = true }
+        val pushed = hg(cloneWithCommit(), "push", url(project, member))
+        assertFalse(pushed.first == 0, pushed.second)
+        assertTrue("verified signatures" in pushed.second, pushed.second)
+        assertFalse("이름표 없는 커밋" in serverLog())
+    }
+
     @Test
     fun `이름표 삭제는 삭제를 막는 규칙에 걸린다`() {
         protect("main") { restrictDeletions = true }
@@ -471,5 +538,59 @@ class HgHttpTest {
         protect("main") { requireSignedCommits = true }
         val dir = cloneWithBookmark("feature")
         assertEquals(0, hg(dir, "push", "-B", "feature", url(project, member)).first)
+    }
+
+    /** 푸시는 할 수 있지만 프로젝트 관리자는 아닌 구성원이다. */
+    private fun developer(): User = user("hd").also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MEMBER.id).get())) }
+
+    private fun commitTemplate(dir: File) {
+        File(dir, "ISSUE_TEMPLATE.md").writeText("바꾼 템플릿\n")
+        assertEquals(0, hg(dir, "add", "ISSUE_TEMPLATE.md").first)
+        assertEquals(0, hg(dir, "commit", "-m", "템플릿 커밋", "-d", "2026-11-03 10:00 +0900").first)
+    }
+
+    private fun serverLog() = HgTestSupport.hg(serverDir(project), "log", "--template", "{desc|firstline}\\n")
+
+    @Test
+    fun `이슈 템플릿을 바꾸는 커밋은 관리자가 아닌 구성원이 이름표 없이 올려도 거절한다`() {
+        val developer = developer()
+        val (dir, _) = clone(project, developer)
+        commitTemplate(dir)
+        val pushed = hg(dir, "push", url(project, developer))
+        assertFalse(pushed.first == 0, "관리자가 아닌 구성원의 템플릿 푸시가 성공했다: ${pushed.second}")
+        assertTrue("ISSUE_TEMPLATE.md" in pushed.second, pushed.second)
+        assertFalse("템플릿 커밋" in serverLog())
+        assertTrue(HgTestSupport.verifies(serverDir(project)))
+    }
+
+    @Test
+    fun `프로젝트 관리자는 이슈 템플릿을 바꾸는 커밋을 올리고 다른 구성원은 템플릿 밖의 파일을 올린다`() {
+        val (dir, _) = clone(project, member)
+        commitTemplate(dir)
+        val pushed = hg(dir, "push", url(project, member))
+        assertEquals(0, pushed.first, pushed.second)
+
+        val developer = developer()
+        val (other, _) = clone(project, developer)
+        File(other, "e.txt").writeText("e\n"); hg(other, "add", "e.txt"); hg(other, "commit", "-m", "다른 파일", "-d", "2026-11-04 10:00 +0900")
+        val second = hg(other, "push", url(project, developer))
+        assertEquals(0, second.first, second.second)
+    }
+
+    @Test
+    fun `쓰기 권한이 없는 사용자는 체인지셋 없이 이름표만 올리는 푸시도 하지 못한다`() {
+        val (dir, _) = clone(project, outsider)
+        assertEquals(0, hg(dir, "bookmark", "-r", "0", "sneaky").first)
+        val pushed = hg(dir, "push", "-B", "sneaky", url(project, outsider))
+        assertFalse("sneaky" in serverBookmarks(), pushed.second)
+    }
+
+    @Test
+    fun `큰 저장소의 요청처럼 머리가 길고 많아도 받는다`() {
+        // Mercurial 클라이언트는 긴 인자를 `X-HgArg-N` 머리 여럿에 나눠 보낸다. Tomcat 기본값(합 8KB, 100개)보다 넉넉해야 한다
+        val request = HttpRequest.newBuilder(URI.create("http://localhost:$port/${project.owner}/${project.name}?cmd=capabilities"))
+        repeat(160) { request.header("X-Filler-$it", "a".repeat(100)) }
+        val response = HttpClient.newHttpClient().send(request.GET().build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, response.statusCode(), response.body())
     }
 }

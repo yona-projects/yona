@@ -61,6 +61,7 @@ class BoardWriteController(
     private val readmeService: ProjectReadmeService,
     private val fileReader: RepositoryFileReader,
     private val onlineCommit: OnlineCommit,
+    private val hgOnlineCommit: dev.yona.repository.hg.HgOnlineCommit,
     private val postAttachments: PostAttachments,
     private val views: ProjectViewFactory
 ) {
@@ -83,7 +84,7 @@ class BoardWriteController(
         if (request.getParameter("issueTemplate") != null) prepared = fileReader.readText(project, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()
         if (request.getParameter("path") != null) {
             if (!accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
-            prepared = onlineCommit.readTextFile(project, request.getParameter("branch").orEmpty(), request.getParameter("path")).orEmpty()
+            prepared = readTextFile(project, request.getParameter("branch").orEmpty(), request.getParameter("path")).orEmpty()
         }
         return createView(project, viewer, "post.new", prepared, emptyMap(), request)
     }
@@ -114,7 +115,7 @@ class BoardWriteController(
         val path = request.getParameter("path")
         if (!path.isNullOrEmpty() && projectUsers.existsByUserIdAndProjectId(requireNotNull(viewer.id), requireNotNull(project.id))) {
             val branch = request.getParameter("branch").orEmpty()
-            onlineCommit.commitTextFile(project, viewer, branch, path, LineEnding.change(body, request.getParameter("lineEnding")), title)
+            commitTextFile(project, viewer, branch, path, LineEnding.change(body, request.getParameter("lineEnding")), title)
             return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/code/${UriUtils.encodePathSegment(branch, Charsets.UTF_8)}/${dev.yona.util.UrlPaths.encodeEach(path)}")
         }
 
@@ -199,6 +200,16 @@ class BoardWriteController(
 
     // --- 도우미 ---
 
+    private fun isMercurial(project: Project) = dev.yona.domain.vcs.VcsType.MERCURIAL.columnValue == project.vcs
+
+    private fun readTextFile(project: Project, branch: String, path: String): String? =
+        if (isMercurial(project)) hgOnlineCommit.readTextFile(project, branch, path) else onlineCommit.readTextFile(project, branch, path)
+
+    private fun commitTextFile(project: Project, viewer: User, branch: String, path: String, text: String, message: String) {
+        if (isMercurial(project)) hgOnlineCommit.commitTextFile(project, viewer, branch, path, text, message)
+        else onlineCommit.commitTextFile(project, viewer, branch, path, text, message)
+    }
+
     private fun validate(request: HttpServletRequest): Map<String, List<String>> {
         val title = request.getParameter("title")
         return when {
@@ -214,7 +225,8 @@ class BoardWriteController(
     /** 저장소 `HEAD` 최상위 파일을 커밋한다. 실패는 기록만 하고 넘어간다 (v1.6 `commitReadmeFile`, `commitIssueTemplateFile`). */
     private fun commitRootFile(project: Project, viewer: User, fileName: String, form: PostForm) {
         try {
-            onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title)
+            if (isMercurial(project)) hgOnlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty())
+            else onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title)
         } catch (e: Exception) {
             log.error("Online commit failed: {} {}", project.name, fileName, e)
         }

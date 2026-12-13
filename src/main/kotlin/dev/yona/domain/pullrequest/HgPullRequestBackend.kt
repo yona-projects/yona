@@ -1,16 +1,17 @@
 package dev.yona.domain.pullrequest
 
+import io.github.search5.hg4j.HgUser
+import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.NodeId
+import io.github.search5.hg4j.model.GraftOutcome
+import io.github.search5.hg4j.model.MergeOutcome
 import dev.yona.domain.vcs.VcsType
 import dev.yona.repository.CommitInfo
 import dev.yona.repository.hg.HgCommitReader
 import dev.yona.repository.hg.HgPullRefs
 import dev.yona.repository.hg.HgRepositories
 import dev.yona.repository.hg.HgRevisions
-import io.github.search5.hg4j.api.BookmarkCommand
-import io.github.search5.hg4j.api.GraftInMemory
-import io.github.search5.hg4j.api.MergeCommitCommand
-import io.github.search5.hg4j.api.TreeMergeCommand
-import io.github.search5.hg4j.util.NodeIdUtil
+import java.time.OffsetDateTime
 import org.springframework.stereotype.Component
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
@@ -73,7 +74,11 @@ class HgPullRequestBackend(
         // 새 커밋과 가져온 체인지셋을 공개로 올려 `clone`, `pull`에 보이게 하고 받는 이름표를 옮긴다
         refs.publish(owner(to), name(to), node)
         repositories.open(owner(to), name(to)).use { hg ->
-            BookmarkCommand(hg.repository).setBookmarkName(MergeMessages.shortName(pullRequest.toBranch)).setRevision(node).setForce(true).call()
+            val branch = MergeMessages.shortName(pullRequest.toBranch)
+            // `default`는 이름 붙은 브랜치라 공개된 새 커밋이 곧 그 끝이다. 이름표를 만들지 않는다
+            if (branch != HgRepositories.DEFAULT_BRANCH || branch in HgRevisions.bookmarks(hg)) {
+                hg.includingSecret().bookmark().setName(branch).setTarget(NodeId.fromHex(node)).setForce(true).call()
+            }
         }
         MergeUpdate(attempt, node)
     }
@@ -105,12 +110,18 @@ class HgPullRequestBackend(
         if (merged.commits.any { it.parentCount != 1 }) return null
         val to = requireNotNull(pullRequest.toProject)
         return repositories.open(owner(to), name(to)).use { hg ->
-            val graft = GraftInMemory(hg.repository).setTo(merged.left)
-            merged.commits.reversed().forEach { graft.addRevision(it.id) }
-            val result = graft.execute()
-            if (result.isConflicted) null else result.nodeHexes.last()
+            when (val outcome = graft(hg, merged).call()) {
+                // 모두 건너뛰면 받는 쪽이 이미 다 가지고 있는 것이라 받는 머리를 그대로 둔다
+                is GraftOutcome.Applied -> outcome.steps().mapNotNull { it.result()?.toHex() }.lastOrNull() ?: merged.left
+                is GraftOutcome.NoChange -> merged.left
+                is GraftOutcome.Conflicted -> null
+            }
         }
     }
+
+    /** 가져온 커밋을 오래된 것부터 받는 머리 위에 다시 적용하는 명령이다. 원본이 secret이라 secret 포함 핸들로 만든다. */
+    private fun graft(hg: Hg, merged: Merged) = hg.includingSecret().graft().setDestination(NodeId.fromHex(merged.left))
+        .setSources(merged.commits.reversed().map { NodeId.fromHex(it.id) })
 
     /** 리베이스를 할 수 없는 이유이다: 병합 체인지셋이 섞여 있으면 `merge-commits`, 한 체인지셋이라도 충돌하면 `conflict`, 할 수 있으면 `null`이다. */
     override fun rebaseBlocked(pullRequest: PullRequest): String? = locked(pullRequest) {
@@ -119,9 +130,7 @@ class HgPullRequestBackend(
         if (merged.commits.any { it.parentCount != 1 }) return@locked "merge-commits"
         val to = requireNotNull(pullRequest.toProject)
         repositories.open(owner(to), name(to)).use { hg ->
-            val graft = GraftInMemory(hg.repository).setTo(merged.left).setDryRun(true)
-            merged.commits.reversed().forEach { graft.addRevision(it.id) }
-            if (graft.execute().isConflicted) "conflict" else null
+            if (graft(hg, merged).setDryRun(true).call() is GraftOutcome.Conflicted) "conflict" else null
         }
     }
 
@@ -142,43 +151,36 @@ class HgPullRequestBackend(
         val toNode = repositories.open(owner(to), name(to)).use { hg -> HgRevisions.resolve(hg, pullRequest.toBranch) }
             ?: throw IllegalArgumentException("Ref '${pullRequest.toBranch}' does not exist in Mercurial repository '${owner(to)}/${name(to)}'")
         val conflict = repositories.open(owner(to), name(to)).use { hg ->
-            TreeMergeCommand(hg.repository).setOurs(NodeIdUtil.fromHex(toNode)).setTheirs(NodeIdUtil.fromHex(fromNode)).call().isConflicted
+            hg.includingSecret().treeMerge().setOurs(NodeId.fromHex(toNode)).setTheirs(NodeId.fromHex(fromNode)).call().conflicts().isNotEmpty()
         }
         return Merged(conflict, commits.range(to, toNode, fromNode), toNode, fromNode)
     }
 
     /** 병합 체인지셋을 만든다. 부모는 (받는 쪽 머리, 보내는 쪽 머리) 둘이다. */
     private fun createMerge(pullRequest: PullRequest, merged: Merged, user: String, message: String = MergeMessages.message(pullRequest, merged.commits)): String =
-        writeMergeCommit(pullRequest, merged, user, message)
+        writeMergeCommit(pullRequest, merged, user, message, squash = false)
 
-    /**
-     * 스쿼시 체인지셋을 만든다. 병합 결과 트리를 부모가 받는 쪽 머리 하나뿐인 체인지셋 하나로 쓴다(`hg merge`, `hg debugsetparents P1`, `hg commit`과 같다).
-     * 보내는 쪽 머리는 부모로 남지 않아 그대로 살아 있다.
-     *
-     * 이 일은 hg4j의 공개 API를 조합해서는 할 수 없다. 작업 파일이 없는 서버 저장소에 파일 리비전, manifest, changelog를 쓰는 클래스가 hg4j 안에서만 보이기
-     * 때문이며, hg4j가 `MergeCommitCommand.setSquash`를 문서화된 공개 옵션으로 제공한다(hg4j 참조 문서 maintenance, 실제 hg와 노드를 비교하는 시험 있음).
-     * 작업 디렉터리를 쓰는 조합(`UpdateCommand`, `MergeCommand`, dirstate, `CommitCommand`)은 같은 체인지셋이 나오는지 검증된 적이 없어 쓰지 않는다.
-     */
     private fun createSquash(pullRequest: PullRequest, merged: Merged, user: String, message: String): String =
-        writeMergeCommit(pullRequest, merged, user, message) { setSquash(true) }
+        writeMergeCommit(pullRequest, merged, user, message, squash = true)
 
-    /** [createMerge]와 [createSquash]가 함께 쓰는 쓰기이다. [configure]로 병합 방식에 따른 옵션만 더한다. */
-    private fun writeMergeCommit(pullRequest: PullRequest, merged: Merged, user: String, message: String, configure: MergeCommitCommand.() -> Unit = {}): String {
+    private fun writeMergeCommit(pullRequest: PullRequest, merged: Merged, user: String, message: String, squash: Boolean): String {
         val to = requireNotNull(pullRequest.toProject)
         return repositories.open(owner(to), name(to)).use { hg ->
-            val command = MergeCommitCommand(hg.repository).setP1(merged.left).setP2(merged.right).setUser(user).setMessage(message).setAllowAncestorMerge(true)
-            command.configure()
-            val result = command.call()
-            check(!result.isConflicted) { "병합 시험은 충돌이 아니었는데 병합 커밋에서 충돌했다: ${result.conflicts}" }
-            requireNotNull(result.nodeHex)
+            val all = hg.includingSecret()
+            val command = if (squash) all.squash() else all.merge()
+            command.setP1(NodeId.fromHex(merged.left)).setP2(NodeId.fromHex(merged.right)).setUser(HgUser(user)).setMessage(message)
+                .setDate(OffsetDateTime.now()).setAllowAncestorMerge(true)
+            when (val outcome = command.call()) {
+                is MergeOutcome.Created -> requireNotNull(outcome.node()).toHex()
+                // 받는 머리와 결과가 같은 스쿼시는 커밋을 만들지 않는다
+                is MergeOutcome.NoChange -> merged.left
+                is MergeOutcome.Conflicted -> error("병합 시험은 충돌이 아니었는데 병합 커밋에서 충돌했다: ${outcome.files()}")
+            }
         }
     }
 
-    private fun parentsOf(project: dev.yona.domain.project.Project, node: String): List<String> = repositories.open(owner(project), name(project)).use { hg ->
-        val changelog = HgRevisions.changelog(hg)
-        val rev = dev.yona.repository.hg.HgChangesets.revOf(changelog, node)
-        if (rev < 0) emptyList() else dev.yona.repository.hg.HgChangesets.read(changelog, rev)?.parents.orEmpty().mapNotNull { dev.yona.repository.hg.HgChangesets.read(changelog, it)?.node }
-    }
+    private fun parentsOf(project: dev.yona.domain.project.Project, node: String): List<String> =
+        repositories.open(owner(project), name(project)).use { hg -> dev.yona.repository.hg.HgChangesets.read(hg, node)?.parents.orEmpty() }
 
     private fun owner(project: dev.yona.domain.project.Project) = requireNotNull(project.owner)
 

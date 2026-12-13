@@ -148,7 +148,7 @@ class ExternalTagApiTest : AbstractIntegrationTest() {
         json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(api(project, "tags/v1")), token, null).andExpect(status().isNoContent)
         json(get(api(project)), token, null).andExpect(jsonPath("$.tags.length()").value(0))
         // 지운 사용자가 태그 체인지셋의 작성자이다
-        assertEquals(member.name + " <" + member.email + ">", dev.yona.support.HgTestSupport.hg(hgDir, "log", "-r", "main", "--template", "{author}"))
+        assertEquals(member.name + " <" + member.email + ">", dev.yona.support.HgTestSupport.hg(hgDir, "log", "-r", "default", "--template", "{author}"))
     }
 
     // --- 읽기 ---

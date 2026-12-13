@@ -2,7 +2,7 @@ package dev.yona.repository.hg
 
 import dev.yona.domain.vcs.RefUpdate
 import dev.yona.domain.vcs.RefUpdateType
-import io.github.search5.hg4j.storage.Revlog
+import io.github.search5.hg4j.api.Hg
 
 /**
  * Mercurial 푸시를 저장소 종류와 무관한 [RefUpdate]로 바꾸는 도우미이다(X-7 6단계, D-86).
@@ -17,8 +17,8 @@ import io.github.search5.hg4j.storage.Revlog
 object HgPushUpdates {
 
     /** 이름표 [name]이 [old]에서 [new]로 옮겨진 것의 [RefUpdate]이다. 값이 빈 문자열이면 만들거나 지운 것이고 영 번호로 바뀐다. */
-    fun bookmark(changelog: Revlog, name: String, old: String, new: String): RefUpdate =
-        RefUpdate(refOf(name), old.ifEmpty { RefUpdate.NULL_ID }, new.ifEmpty { RefUpdate.NULL_ID }, bookmarkType(changelog, old, new))
+    fun bookmark(hg: Hg, name: String, old: String, new: String): RefUpdate =
+        RefUpdate(refOf(name), old.ifEmpty { RefUpdate.NULL_ID }, new.ifEmpty { RefUpdate.NULL_ID }, bookmarkType(hg, old, new))
 
     /**
      * 이름표 [name]의 ref 이름이다. 예약 이름표(`yona/…`, 풀 리퀘스트의 숨은 참조)는 Git의 `refs/yona/…`처럼 취급해 [dev.yona.repository.PushPolicy]가
@@ -28,14 +28,10 @@ object HgPushUpdates {
         if (name.startsWith(HgRepositories.RESERVED_BOOKMARK_PREFIX)) "refs/$name" else "refs/heads/$name"
 
     /** 이름표의 이동 종류이다. 새 값이 옛 값의 후손이 아니면 강제 갱신이다. 옛 값을 이 저장소에서 찾지 못해도 강제 갱신으로 본다. */
-    fun bookmarkType(changelog: Revlog, old: String, new: String): RefUpdateType = when {
+    fun bookmarkType(hg: Hg, old: String, new: String): RefUpdateType = when {
         old.isEmpty() -> RefUpdateType.CREATE
         new.isEmpty() -> RefUpdateType.DELETE
-        else -> {
-            val oldRev = HgChangesets.revOf(changelog, old)
-            val newRev = HgChangesets.revOf(changelog, new)
-            if (oldRev >= 0 && newRev >= 0 && oldRev in HgChangesets.ancestors(changelog, newRev)) RefUpdateType.UPDATE else RefUpdateType.FORCE_UPDATE
-        }
+        else -> if (HgChangesets.isAncestor(hg, old, new)) RefUpdateType.UPDATE else RefUpdateType.FORCE_UPDATE
     }
 
     /**
@@ -45,19 +41,24 @@ object HgPushUpdates {
      * @param moves 같은 푸시의 이름표 이동([bookmark]의 결과)
      * @return 이름표 이동 다음에, 이름표가 가리키지 않는 새 머리마다 하나씩이다
      */
-    fun of(changelog: Revlog, nodes: List<String>, moves: List<RefUpdate>): List<RefUpdate> {
-        val revs = nodes.map { HgChangesets.revOf(changelog, it) }.filter { it >= 0 }.toSet()
+    fun of(hg: Hg, nodes: List<String>, moves: List<RefUpdate>): List<RefUpdate> {
+        val pushed = HgChangesets.readAll(hg, nodes)
         val pointed = moves.map { it.new }.toSet()
-        val heads = revs.filter { rev -> revs.none { other -> rev in (HgChangesets.read(changelog, other)?.parents ?: emptyList()) } }
+        val parents = pushed.values.flatMap { it.parents }.toSet()
         val updates = moves.toMutableList()
-        for (head in heads.sorted()) {
-            val changeset = HgChangesets.read(changelog, head) ?: continue
-            if (changeset.node in pointed) continue
-            val pushed = HgChangesets.ancestors(changelog, head).filter { it in revs }
-            val oldest = pushed.min()
-            val parent = HgChangesets.read(changelog, oldest)?.parents?.firstOrNull()
-            val old = parent?.let { HgChangesets.read(changelog, it)?.node } ?: RefUpdate.NULL_ID
-            updates += RefUpdate("refs/heads/${changeset.branch}", old, changeset.node, if (parent == null) RefUpdateType.CREATE else RefUpdateType.UPDATE)
+        // `nodes`는 적용 순서(오래된 것부터)이므로 머리도 그 순서로 올린다
+        for (head in nodes.distinct().mapNotNull { pushed[it] }.filter { it.node !in parents }) {
+            if (head.node in pointed) continue
+            // 새 머리에서 이번에 올라온 부모만 따라 내려가 가장 오래된 것의 첫 부모가 옛 머리이다
+            val reached = LinkedHashSet<String>()
+            val queue = ArrayDeque(listOf(head.node))
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                if (reached.add(node)) pushed.getValue(node).parents.filter { it in pushed }.forEach { queue.add(it) }
+            }
+            val oldest = nodes.first { it in reached }
+            val old = pushed.getValue(oldest).parents.firstOrNull()
+            updates += RefUpdate("refs/heads/${head.branch}", old ?: RefUpdate.NULL_ID, head.node, if (old == null) RefUpdateType.CREATE else RefUpdateType.UPDATE)
         }
         return updates
     }

@@ -78,29 +78,28 @@ class HgCodeWebTest : AbstractIntegrationTest() {
         Jsoup.parse(mockMvc.perform(get(java.net.URI.create(base() + path))).andExpect(status().isOk).andReturn().response.contentAsString)
 
     @Test
-    fun `코드 주소는 기본 이름표의 화면으로 보내고 그 화면이 폴더 목록을 보여 준다`() {
+    fun `코드 주소는 default의 화면으로 보내고 그 화면이 폴더 목록을 보여 준다`() {
         val result = mockMvc.perform(get(java.net.URI.create(base() + "/code"))).andReturn()
         assertEquals(303, result.response.status)
-        assertEquals("${base()}/code/main", result.response.getHeader("Location"))
-        val html = page("/code/main").html()
+        assertEquals("${base()}/code/default", result.response.getHeader("Location"))
+        val html = page("/code/default").html()
         assertTrue("README.md" in html && "src" in html && "new.txt" in html, html.take(400))
     }
 
     @Test
-    fun `이름표가 하나도 없으면 HEAD로 보내고 default 브랜치의 끝을 보여 준다`() {
+    fun `이름표가 하나도 없어도 default 브랜치의 끝을 보여 준다`() {
         HgTestSupport.hg(dir, "bookmark", "-d", "main"); HgTestSupport.hg(dir, "bookmark", "-d", "release")
         val result = mockMvc.perform(get(java.net.URI.create(base() + "/code"))).andReturn()
         assertEquals(303, result.response.status)
-        assertEquals("${base()}/code/HEAD", result.response.getHeader("Location"))
-        val html = page("/code/HEAD").html()
+        assertEquals("${base()}/code/default", result.response.getHeader("Location"))
+        val html = page("/code/default").html()
         assertTrue("new.txt" in html, html.take(400))
     }
 
     @Test
-    fun `이름표가 하나도 없어도 브랜치 화면이 열리고 기본 위치가 기본 브랜치로 보인다 (code-F7, 탭은 보이는데 404였다)`() {
+    fun `이름표가 하나도 없어도 브랜치 화면이 열리고 default가 기본 브랜치로 보인다`() {
         HgTestSupport.hg(dir, "bookmark", "-d", "main"); HgTestSupport.hg(dir, "bookmark", "-d", "release")
-        val html = page("/branches").html()
-        assertTrue("HEAD" in html, html.take(500))
+        assertTrue(page("/branches").select("tr.head").text().startsWith("default"))
     }
 
     @Test
@@ -224,5 +223,51 @@ class HgCodeWebTest : AbstractIntegrationTest() {
         assertEquals(c1.take(12), link!!.text().trim(), "짧은 번호는 12자이다")
         // 대시보드 탭도 Mercurial 프로젝트에서 열린다
         mockMvc.perform(get(java.net.URI.create(base() + "?tabId=dashboard"))).andExpect(status().isOk)
+    }
+
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
+
+    private fun memberSession(): org.springframework.mock.web.MockHttpSession {
+        val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
+        val id = "hwm${++sequence}-${System.nanoTime()}"
+        val member = users.save(
+            dev.yona.domain.user.User(
+                loginId = id, name = id, email = "$id@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE, passwordSalt = salt,
+                password = dev.yona.security.LegacyPasswordHasher.hash("1234", salt)
+            )
+        )
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = member, project = project, role = roles.findById(dev.yona.domain.enumeration.RoleType.MEMBER.id).get()))
+        return org.springframework.mock.web.MockHttpSession().also {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(it).param("loginIdOrEmail", id).param("password", "1234"))
+        }
+    }
+
+    @Test
+    fun `구성원은 코드 화면에서 새 파일을 만들 수 있고 파일을 고쳐 이름표에 커밋한다`() {
+        val session = memberSession()
+        val code = mockMvc.perform(get(java.net.URI.create(base() + "/code/main/src")).session(session)).andExpect(status().isOk).andReturn().response.contentAsString
+        assertTrue("/postform?path=" in code, "새 파일 링크가 없다")
+        val form = Jsoup.parse(mockMvc.perform(get(java.net.URI.create(base() + "/postform?branch=main&path=src/main.txt")).session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertEquals("one\ntwo\nthree\n", form.selectFirst("textarea[name=body]")!!.wholeText())
+
+        mockMvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(base() + "/posts").session(session)
+                .param("title", "화면에서 고침").param("body", "four\n").param("path", "src/main.txt").param("branch", "main").param("lineEnding", "LF")
+        ).andExpect(status().isSeeOther)
+
+        assertEquals("four\n", HgTestSupport.hg(dir, "cat", "-r", "main", "src/main.txt"))
+        assertEquals("화면에서 고침", HgTestSupport.hg(dir, "log", "-r", "main", "--template", "{desc}"))
+    }
+
+    @Test
+    fun `README 글을 쓰면 Mercurial 저장소의 default에 README를 커밋한다`() {
+        mockMvc.perform(
+            org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(base() + "/posts").session(memberSession())
+                .param("title", "README 갱신").param("body", "# 새 안내").param("readme", "on")
+        ).andExpect(status().isSeeOther)
+
+        assertEquals("# 새 안내\n", HgTestSupport.hg(dir, "cat", "-r", "default", "README.md"))
+        assertEquals("README 갱신", HgTestSupport.hg(dir, "log", "-r", "default", "--template", "{desc}"))
     }
 }
