@@ -23,7 +23,7 @@ updated: 2026-10-22
 | 보안 기반 | Spring Security 필터 체인(모든 URL 허용, 인가는 애플리케이션 계층) | 선생님 (2026-10-22) | 자체 필터 + HttpSession: 세션 고정 방어와 보안 헤더를 직접 책임져야 한다. |
 | 레이아웃 방식 | Thymeleaf 기본 프래그먼트(`th:replace`에 본문을 인자로 전달) | 선생님 (2026-10-22) | thymeleaf-layout-dialect: 서드파티 의존성이고 Thymeleaf 3.1/Boot 4 호환 확인이 필요하다. |
 | 저장소(VCS) 범위 | Git(JGit) 먼저, Subversion(SVNKit)은 마지막 단계. `project.vcs` 필드는 처음부터 `GIT`/`Subversion`을 모두 담는다 | 선생님 (2026-10-22) | Git만 지원: v1.6과 기능이 달라지므로 명시 승인 필요. 둘을 동시에: 단계마다 작업량이 늘어난다. |
-| 비동기 처리 | Spring 이벤트(`ApplicationEventPublisher`) + `@Async`(Java 21 가상 스레드) + `@Scheduled` | 선생님 (2026-10-22) | Kotlin 코루틴: JPA 블로킹 트랜잭션과 섞기 위험하다. Akka(Pekko) 유지: 대형 의존성이 추가되고 Spring 트랜잭션 경계를 따로 관리해야 한다. |
+| 비동기 처리 | Spring 이벤트(`ApplicationEventPublisher`) + `@Async`(가상 스레드) + `@Scheduled` | 선생님 (2026-10-22) | Kotlin 코루틴: JPA 블로킹 트랜잭션과 섞기 위험하다. Akka(Pekko) 유지: 대형 의존성이 추가되고 Spring 트랜잭션 경계를 따로 관리해야 한다. |
 | Git 처리 | JGit 7.x(7.8.0)를 프로세스 안에서 사용 (D-15) | 선생님 (2026-10-22) | git CLI와 `git http-backend`: 서버에 git 설치가 필수이고 push 훅 연동 구조가 크게 달라진다. |
 | 데이터 디렉터리 | `yona.data-dir` 설정, `-Dyona.data`도 인식 (D-16) | 선생님 (2026-10-22) | `-Dyona.data`만 인식: Spring 설정에서 바꿀 수 없다. |
 | 마크다운 렌더링 | 운영: v1.6의 `marked.js`를 Nashorn 독립 배포판에서 실행(A-154가 D-17 선택을 되돌림). commonmark-java와 GraalJS 비교 테스트는 2026-10-29에 삭제(D-33) | 선생님 (2026-10-22) | GraalJS로 marked.js를 운영에서 실행: 결과는 동일하지만 의존성과 시작 시간이 크다. JetBrains markdown: 사례가 적다. flexmark: 갱신이 멈췄다. |

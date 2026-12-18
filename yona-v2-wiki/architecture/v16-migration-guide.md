@@ -228,7 +228,7 @@ v1.6 기본 설정 파일에서 DB 주소(`jdbc:mysql:`), 사용자, 비밀번�
 v1.6이 H2를 쓰던 설치는 v2의 H2 2.x가 옛 파일(H2 1.3)을 읽지 못해 DB를 그대로 이어받을 수 없다. 이 스크립트는 **v1.6을 켜지 않고** 옛 파일을 직접 읽어 v2의 DB로 옮긴다(관리자 로그인도 필요 없다). 내보내기 파일로 옮기는 길(아래)과 같은 가져오기 코드를 쓰므로 결과의 모양이 같다.
 
 ```bash
-export JAVA_HOME=/path/to/jdk-21          # 변환기를 소스로 바로 실행하므로 JRE만으로는 안 된다
+export JAVA_HOME=/path/to/jdk-25          # 변환기를 소스로 바로 실행하므로 JRE만으로는 안 된다
 V16_TIMEZONE=Asia/Seoul scripts/migrate-v16-h2.sh build/libs/yona-2.0.0.jar \
   --v16-dir=/opt/yona-1.6 --yes \
   --v16-conf=/opt/yona-1.6/conf/application.conf \
