@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/next' && github.ref != 'refs/heads/next2' }}
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       # 시스템 sshd 연동의 중계 시험(SshRelayServerTest)이 Go 도우미(tools/ssh-helper)를 빌드한다. 러너 이미지에 Go가 있다고 가정하면 빠졌을 때 그 시험이 조용히 건너뛰어지므로 명시한다
       - uses: actions/setup-go@v7
         with:
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       # 시스템 sshd 연동의 중계 시험(SshRelayServerTest)이 Go 도우미(tools/ssh-helper)를 빌드한다. 러너 이미지에 Go가 있다고 가정하면 빠졌을 때 그 시험이 조용히 건너뛰어지므로 명시한다
       - uses: actions/setup-go@v7
         with:
@@ -134,7 +134,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Download shared build outputs
         uses: actions/download-artifact@v7
         with:

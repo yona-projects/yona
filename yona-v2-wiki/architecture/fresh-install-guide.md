@@ -6,7 +6,7 @@ v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순�
 
 | 순서 | 할 일 | 비고 |
 |---|---|---|
-| 1 | Java 21과 데이터베이스를 준비한다 | MariaDB, PostgreSQL, H2 등 |
+| 1 | Java 25와 데이터베이스를 준비한다 | MariaDB, PostgreSQL, H2 등 |
 | 2 | 데이터베이스와 사용자를 만든다 | MariaDB는 utf8mb4와 utf8mb4_bin |
 | 3 | 데이터 디렉터리를 정하고 서버를 시작한다 | 접속 주소를 직접 주지 않으면 메모리 DB로 뜬다 |
 | 4 | 첫 화면에서 관리자 계정을 정한다 | 정한 뒤 서버를 다시 시작한다 |
@@ -15,7 +15,7 @@ v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순�
 
 ## 1. 준비
 
-- Java 21 이상이 필요하다. 서버는 Spring Boot 4.1이 만든 실행 가능한 jar 하나이다(`build/libs/yona-2.0.0-SNAPSHOT.jar`, `./gradlew bootJar`로 만든다).
+- Java 25 이상이 필요하다. 서버는 Spring Boot 4.1이 만든 실행 가능한 jar 하나이다(`build/libs/yona-2.0.0-SNAPSHOT.jar`, `./gradlew bootJar`로 만든다).
 - 데이터베이스는 H2, MariaDB/MySQL, PostgreSQL, MSSQL, Cubrid 중에서 고른다. 운영에서는 MariaDB나 PostgreSQL을 권장한다.
 - 알림 메일을 보내려면 SMTP 서버가 필요하다. 없으면 `notification.bymail.enabled=false`로 끈다.
 

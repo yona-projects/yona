@@ -14,7 +14,7 @@ V2D=$R/yona-diff-v2
 SNAP=$R/yona-diff-snapshots
 JAR=$R/yona/build/libs/yona-2.0.0-SNAPSHOT.jar
 J8=/usr/lib/jvm/java-8-openjdk-amd64
-J21=/usr/lib/jvm/java-21-openjdk-amd64
+J25=/usr/lib/jvm/java-25-openjdk-amd64
 
 SINK=$R/yona/tools/v16-diff/smtpsink.py
 WORK=$R/yona-diff-work
@@ -84,7 +84,7 @@ start_v2() {
     --yona.social.google.client-id=id --yona.social.google.client-secret=secret \
     --yona.update.check=$(upd_check) --yona.update.repository-url=$(upd_repo) --yona.update.init-delay=1s --yona.update.interval=6h --spring.mail.host=127.0.0.1 --spring.mail.port=19325 --spring.mail.username=yona.mail --spring.mail.password=pw --yona.smtp.user=yona.mail --yona.smtp.domain=example.com $(imap_flags_v2) \
     --yona.csrf-protection=false --yona.notification-mail-init-delay=1000 --yona.notification-mail-interval=2000 --yona.notification-mail-delay=3000 ${V2_EXTRA:-} $(cat "$WORK/cfg.v2" 2>/dev/null)" | dedupe_args)
-  JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" nohup $J21/bin/java -jar "$JAR" $V2_ARGS > "$V2D/boot.log" 2>&1 &
+  JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" nohup $J25/bin/java -jar "$JAR" $V2_ARGS > "$V2D/boot.log" 2>&1 &
   echo $! > "$V2D/v2.pid"
   wait_http http://127.0.0.1:19300/ v2
 }

@@ -9,10 +9,10 @@ V2D=$R/yona-diff-v2
 WORK=$R/yona-diff-work
 H1=$V16/lib/com.h2database.h2-1.3.176.jar
 H2=$(find ~/.gradle/caches -name "h2-2.3.232.jar" | head -1)
-J21=/usr/lib/jvm/java-21-openjdk-amd64
+J25=/usr/lib/jvm/java-25-openjdk-amd64
 J8=/usr/lib/jvm/java-8-openjdk-amd64
 sql16() { (cd "$V16" && $J8/bin/java -cp "$H1" org.h2.tools.Shell -url "jdbc:h2:file:$V16/yona;MODE=PostgreSQL;MV_STORE=FALSE;MVCC=FALSE" -user "" -password "" -sql "$1" 2>&1 | tail -n +1); }
-sql2() { $J21/bin/java -cp "$H2" org.h2.tools.Shell -url "jdbc:h2:file:$V2D/db/yona" -user sa -password "" -sql "$1" 2>&1; }
+sql2() { $J25/bin/java -cp "$H2" org.h2.tools.Shell -url "jdbc:h2:file:$V2D/db/yona" -user sa -password "" -sql "$1" 2>&1; }
 ./servers.sh restore data2 >/dev/null 2>&1
 ./servers.sh stop >/dev/null 2>&1
 AGE="UPDATE notification_event SET created = DATEADD('DAY', -90, created) WHERE event_type = 'NEW_ISSUE'"

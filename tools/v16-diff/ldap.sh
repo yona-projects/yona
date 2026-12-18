@@ -3,9 +3,9 @@
 #   ldap.sh [변형 ...]   변형: base, email, guest, confirm, down (기본 전부)
 cd "$(dirname "$0")" || exit 1
 WORK=/home/jiho/yona-convert/yona-diff-work
-J21=/usr/lib/jvm/java-21-openjdk-amd64
+J25=/usr/lib/jvm/java-25-openjdk-amd64
 JAR=$(find ~/.gradle/caches/modules-2 -name "unboundid-ldapsdk-7.0.3.jar" | head -1)
-nohup $J21/bin/java -cp "$JAR" ldap/LdapServer.java 10389 "$WORK/ldap.log" > "$WORK/ldapd.out" 2>&1 &
+nohup $J25/bin/java -cp "$JAR" ldap/LdapServer.java 10389 "$WORK/ldap.log" > "$WORK/ldapd.out" 2>&1 &
 LPID=$!
 sleep 6
 COMMON16="-Dapplication.use.ldap.login.supoort=true -Dldap.host=127.0.0.1 -Dldap.port=10389 -Dldap.protocol=ldap -Dldap.baseDN=ou=people,dc=example,dc=com -Dldap.distinguishedNamePostfix=OU=people,DC=example,DC=com -Dldap.loginProperty=uid -Dldap.displayNameProperty=displayName -Dldap.userNameProperty=CN -Dldap.emailProperty=mail -Dldap.options.englishNameAttributeName=givenName"

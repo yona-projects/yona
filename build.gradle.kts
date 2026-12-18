@@ -19,7 +19,7 @@ version = "2.0.0-SNAPSHOT"
 
 java {
 	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
+		languageVersion = JavaLanguageVersion.of(25)
 	}
 }
 
@@ -47,7 +47,7 @@ repositories {
 // ---------------------------------------------------------------------------------------------
 
 // 패치할 원본 jar이다. 이행 의존성(SVNKit 코어 등)은 아래 implementation으로 따로 받으므로 이 jar만 받는다
-val svnDavOriginal by configurations.creating
+val svnDavOriginal = configurations.create("svnDavOriginal")
 
 /**
  * 한글이나 공백이 든 프로젝트 이름의 저장소에서 커밋이 늘 실패하는 svnkit-dav 1.10(SCM-Manager 포장판 1.10.10 포함)의 불일치를 고친다(A-148).
@@ -63,7 +63,7 @@ val davContextPatches = listOf(
 	listOf("org/tmatesoft/svn/core/internal/server/dav/handlers/DAVCopyMoveHandler", "execute", "/DAVRepositoryManager", "getResourceContext")
 )
 
-val patchedDavClasses by tasks.registering {
+val patchedDavClasses = tasks.register("patchedDavClasses") {
 	val outputDir = layout.buildDirectory.dir("svn-dav/patched")
 	inputs.files(svnDavOriginal)
 	outputs.dir(outputDir)
@@ -98,7 +98,7 @@ val patchedDavClasses by tasks.registering {
 	}
 }
 
-val svnDavClasses by tasks.registering(Jar::class) {
+val svnDavClasses = tasks.register<Jar>("svnDavClasses") {
 	description = "svnkit-dav jar에서 컨텍스트 비교를 고친 클래스 세 개를 바꿔 넣은 jar를 만든다."
 	archiveFileName = "svn-dav-classes.jar".replace("svn-dav", "svnkit-dav")
 	destinationDirectory = layout.buildDirectory.dir("svn-dav")
@@ -130,7 +130,7 @@ configurations.all {
 }
 
 // v1.6의 H2 파일(H2 1.3)을 읽는 변환기(tools/h2-export) 시험이 쓰는 옛 H2 jar이다. 시험 클래스패스의 H2 2.x와 충돌하므로 하위 프로세스에서만 쓴다.
-val h2Legacy by configurations.creating
+val h2Legacy = configurations.create("h2Legacy")
 
 // Spring AI의 버전은 Spring Boot BOM이 관리하지 않으므로 그 BOM을 명시적으로 import한다(X-6, D-72).
 dependencyManagement {
@@ -144,6 +144,10 @@ dependencyManagement {
 		dependency("org.apache.sshd:sshd-common:2.20.1")
 	}
 }
+
+// Mockito의 인라인 목 제작기는 ByteBuddy 에이전트가 필요하다. JDK 21부터 실행 중에 에이전트를 불러오면 경고가 나고(JEP 451) 앞으로 기본으로 막히므로,
+// 시험 JVM을 시작할 때 `-javaagent`로 미리 싣는다(Mockito 공식 안내).
+val mockitoAgent = configurations.create("mockitoAgent")
 
 dependencies {
 	// OpenSAML이 끌고 오는 Guava 33.0.0의 알려진 취약점(역직렬화 DoS)을 고친 버전으로 올린다
@@ -240,6 +244,7 @@ dependencies {
 	// 받은 메일(IMAP) 테스트용 인메모리 메일 서버
 	testImplementation("com.icegreen:greenmail:2.1.3")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
+	mockitoAgent("org.mockito:mockito-core") { isTransitive = false }
 	testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-security-test")
@@ -274,6 +279,7 @@ allOpen {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${mockitoAgent.asPath}") })
 	// 통합 테스트는 설정이 다른 스프링 컨텍스트를 테스트 클래스마다 따로 캐시한다. 컨텍스트가 30개를 넘으면서 기본 힙(512MB)이 모자라
 	// 컨텍스트 로딩이 연쇄 실패했으므로 힙을 넉넉히 잡는다.
 	maxHeapSize = "3g"
@@ -306,7 +312,7 @@ val sassEntries = listOf("bootstrap", "yobi", "usermenu", "filetype")
 /** 하위 폴더의 SCSS도 따로 CSS로 컴파일해 내려 준다(`/assets/stylesheets/scss/font/icons.css` 등, v1.6의 `less/font`에 해당). */
 val sassNestedEntries = listOf("scss/font/colours", "scss/font/fonts", "scss/font/icons")
 
-val installSass by tasks.registering(Exec::class) {
+val installSass = tasks.register<Exec>("installSass") {
 	description = "SCSS 컴파일러(npm sass)를 설치한다."
 	workingDir = sassToolDir.asFile
 	commandLine("npm", "ci", "--no-audit", "--no-fund")
@@ -314,7 +320,7 @@ val installSass by tasks.registering(Exec::class) {
 	outputs.dir(sassToolDir.dir("node_modules"))
 }
 
-val compileSass by tasks.registering {
+val compileSass = tasks.register("compileSass") {
 	description = "SCSS 소스를 /assets/stylesheets 아래의 CSS로 컴파일한다."
 	dependsOn(installSass)
 	inputs.dir(sassSourceDir)
@@ -354,7 +360,7 @@ val tsToolDir = layout.projectDirectory.dir("build-tools/ts")
 val tsSourceDir = layout.projectDirectory.dir("src/main/frontend/ts")
 val tsOutputDir = layout.buildDirectory.dir("generated/ts")
 
-val installTs by tasks.registering(Exec::class) {
+val installTs = tasks.register<Exec>("installTs") {
 	description = "TypeScript 컴파일러(npm typescript)를 설치한다."
 	workingDir = tsToolDir.asFile
 	commandLine("npm", "ci", "--no-audit", "--no-fund")
@@ -362,7 +368,7 @@ val installTs by tasks.registering(Exec::class) {
 	outputs.dir(tsToolDir.dir("node_modules"))
 }
 
-val compileTs by tasks.registering(Exec::class) {
+val compileTs = tasks.register<Exec>("compileTs") {
 	description = "src/main/frontend/ts의 TypeScript를 형 검사하고 /assets/javascripts/esm/ 아래의 JS로 컴파일한다."
 	dependsOn(installTs)
 	workingDir = tsToolDir.asFile

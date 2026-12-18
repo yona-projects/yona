@@ -13,7 +13,7 @@ updated: 2026-10-22
 
 | 영역 | 결정 | 정한 사람 | 대안과 기각 이유 |
 |---|---|---|---|
-| 언어, 빌드 | Kotlin 2.4, Gradle Kotlin DSL, JDK 21 toolchain | AGENTS.md | |
+| 언어, 빌드 | Kotlin 2.4, Gradle 9 Kotlin DSL, JDK 25 toolchain(LTS, D-151) | AGENTS.md, 선생님 (2026-12-18) | JDK 21: 25로 올림. 바이트코드도 25라 실행에는 Java 25 이상이 필요하다 |
 | 프레임워크 | Spring Boot 4.1.1 (Spring Framework 7, Hibernate 7) | 선생님 (2026-10-22) | 처음에는 3.5를 가정했으나 4로 상향 |
 | 영속성 | Spring Data JPA | AGENTS.md | |
 | 쿼리 계층 | JPA Criteria(Specification)와 JPQL | 선생님 (2026-10-22) | QueryDSL: Kotlin 코드 생성(KSP)이 필요하고 Hibernate 7 지원이 불안정하다. jOOQ: JPA와 이중 모델이 된다. |

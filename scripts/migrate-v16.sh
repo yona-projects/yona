@@ -12,7 +12,7 @@
 #   --v16-conf-only      설정만 변환하고 끝낸다(내용을 확인하거나 고친 뒤 --v16-conf 없이 다시 돌리려는 경우).
 #   예)  scripts/migrate-v16.sh build/libs/yona-2.0.0.jar --v16-conf=/opt/yona-1.6/conf/application.conf --yona.data-dir=/var/yona
 #        scripts/migrate-v16.sh build/libs/yona-2.0.0.jar --spring.config.additional-location=file:/etc/yona/   (이미 설정이 있는 경우)
-# 주의: --server.port는 주지 않는다(이 스크립트가 --server.port=0을 붙인다). Java 21이 필요하다(JAVA_HOME을 쓴다).
+# 주의: --server.port는 주지 않는다(이 스크립트가 --server.port=0을 붙인다). Java 25가 필요하다(JAVA_HOME을 쓴다).
 # 종료 코드: 0 성공, 1 실패(데이터 이관은 실패하면 아무것도 바꾸지 않는다), 2 사용법 오류
 set -euo pipefail
 

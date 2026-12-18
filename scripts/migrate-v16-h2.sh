@@ -13,7 +13,7 @@
 #   그 밖의 옵션(--v16-conf=..., --yona.data-dir=..., --spring.datasource.url=... 등)은 scripts/migrate-v16.sh로 그대로 넘긴다.
 # 환경 변수: V16_TIMEZONE  옛 시각을 읽는 시간대(예: Asia/Seoul). v1.6 서버가 돌던 시간대와 같아야 한다. 비우면 이 컴퓨터의 시간대이다.
 #            TOOL_SRC      변환기 소스(H2Export.java)의 위치. 기본은 이 저장소의 tools/h2-export/H2Export.java.
-# 주의: 변환기를 소스로 바로 실행하므로 JDK 21(JAVA_HOME)이 필요하다(JRE만으로는 안 된다).
+# 주의: 변환기를 소스로 바로 실행하므로 JDK 25(JAVA_HOME)이 필요하다(JRE만으로는 안 된다).
 # 종료 코드: 0 성공, 1 실패, 2 사용법이나 입력 오류(아무것도 바꾸지 않음)
 set -euo pipefail
 

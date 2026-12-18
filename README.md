@@ -157,7 +157,7 @@ Yona is designed to increase the speed and efficiency of team work and team deve
 
 Requirements
 ---
-- Java 21+
+- Java 25+
 - System Memory 2Gb+ (Recommendation: 4Gb+)
 
 Distribution
