@@ -1,5 +1,6 @@
 package dev.yona.domain.user
 
+import java.time.Instant
 import dev.yona.domain.audit.AuditEvent
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.misc.AttachmentRepository
@@ -123,16 +124,23 @@ class AccountService(
         audit.record(AuditEvent("account.email_deleted", targetType = "user", targetId = email.user?.id?.toString(), targetLabel = email.email))
     }
 
-    /** 확인용 숫자 50자 토큰을 만들어 저장하고 확인 메일 요청을 알린다. */
+    /**
+     * 확인용 숫자 50자 토큰을 만들어 저장하고 확인 메일 요청을 알린다. 앞 10자리는 발급 시각(에폭 초)이고 뒤 40자리는 난수이다.
+     * 이메일 표에는 발급 시각을 둘 열이 없으므로(v1.6 표와 같아야 한다) 토큰 안에 담아 만료를 가린다(보안 점검 M-2, `decisions.md` A-664).
+     */
     fun requestValidationEmail(email: Email) {
-        email.token = (1..VALIDATION_TOKEN_LENGTH).map { ('0' + random.nextInt(DIGITS)) }.joinToString("")
+        val issued = Instant.now().epochSecond.toString().padStart(TOKEN_TIME_DIGITS, '0')
+        email.token = issued + (1..VALIDATION_TOKEN_LENGTH - TOKEN_TIME_DIGITS).map { ('0' + random.nextInt(DIGITS)) }.joinToString("")
         emails.save(email)
         events.publishEvent(EmailValidationRequestedEvent(email, "/user/email/confirm/${email.id}/${email.token}"))
     }
 
-    /** 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리면 `false`이다. */
+    /**
+     * 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리거나, 이미 인증되었거나, 발급한 지 [TOKEN_VALID]가
+     * 지났으면 `false`이다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
+     */
     fun confirmEmail(email: Email, token: String): Boolean {
-        if (email.token != token) return false
+        if (email.token != token || email.valid == true || !isFresh(token)) return false
         email.valid = true
         emails.save(email)
         emails.flush()
@@ -141,7 +149,15 @@ class AccountService(
         return true
     }
 
-    /** 보조 이메일을 대표 이메일로 바꾼다. 이전 대표 이메일은 인증된 보조 이메일이 된다. 인증 여부는 보지 않는다. */
+    /** 토큰 앞의 발급 시각이 [TOKEN_VALID] 안이고 미래가 아닌지이다. 형식이 다른 옛 토큰은 만료로 본다. */
+    private fun isFresh(token: String): Boolean {
+        if (token.length != VALIDATION_TOKEN_LENGTH) return false
+        val issued = token.take(TOKEN_TIME_DIGITS).toLongOrNull() ?: return false
+        val age = Instant.now().epochSecond - issued
+        return age in -CLOCK_SKEW.seconds..TOKEN_VALID.seconds
+    }
+
+    /** 보조 이메일을 대표 이메일로 바꾼다. 이전 대표 이메일은 인증된 보조 이메일이 된다. 인증된 주소만 올릴 수 있고 이는 호출하는 컨트롤러가 확인한다(보안 점검 M-1). */
     fun setAsMainEmail(user: User, email: Email) {
         val oldMain = user.email
         user.email = email.email
@@ -156,6 +172,10 @@ class AccountService(
         /** 아바타로 쓸 수 있는 이미지의 최대 크기(바이트)이다. v1.6 `UserApp.AVATAR_FILE_LIMIT_SIZE`는 `1024*1000*1`이라 1MB가 아니라 1,024,000바이트이다. */
         const val AVATAR_FILE_LIMIT_SIZE = 1_024_000L
         const val VALIDATION_TOKEN_LENGTH = 50
+        const val TOKEN_TIME_DIGITS = 10
+        /** 확인 링크의 유효 시간이다. */
+        val TOKEN_VALID: java.time.Duration = java.time.Duration.ofHours(24)
+        val CLOCK_SKEW: java.time.Duration = java.time.Duration.ofMinutes(5)
         const val DIGITS = 10
     }
 }

@@ -96,6 +96,15 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `이슈 제목의 HTML은 이스케이프해 태그로 해석되지 않는다 (보안 점검 H-2)`() {
+        val project = project()
+        issue(project, 6, title = "<img src=x onerror=alert(1)>제목")
+        val rendered = render("<p>#6</p>", project)
+        assertFalse(rendered.contains("<img"), rendered)
+        assertTrue(rendered.contains("&lt;img src=x onerror=alert(1)&gt;제목"), rendered)
+    }
+
+    @Test
     fun `Long 범위를 넘는 이슈 번호는 오류 없이 그대로 둔다 (R-15-4)`() {
         val p = project()
         val body = "참조 #99999999999999999999999 입니다"
@@ -270,5 +279,13 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
         issue(project, 7, state = State.CLOSED)
         LocaleContextHolder.setLocale(Locale.KOREAN)
         assertTrue(render("<p>#7</p>", project).contains("issue-state closed"))
+    }
+
+    @Test
+    fun `경로 문자만 길게 이어진 입력도 제곱 시간이 걸리지 않는다 (보안 점검 M-16, v1_6도 같은 정규식이었다)`() {
+        val project = project()
+        for (body in listOf("a".repeat(100_000), "a".repeat(100_000) + "#", "g".repeat(100_000), "1".repeat(100_000) + "!", "a/".repeat(50_000), "@".repeat(100_000))) {
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), { render(body, project) }, "${body.take(8)}... ${body.length}자")
+        }
     }
 }

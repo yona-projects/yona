@@ -119,10 +119,16 @@ class ExternalUserApiController(
         // 조직의 OAuth 앱 정책(X-39): 이 요청의 앱이 막히는 조직의 비공개와 보호 프로젝트 이슈는 뺀다
         val denied = orgPolicy.deniedOrganizationIds()
         val policy = if (denied.isEmpty()) "" else " and not (coalesce(i.project.organization.id, -1L) in :deniedOrganizations and i.project.projectScope <> :deniedPublicScope)"
-        val query = entityManager.createQuery("select i from Issue i left join i.assignee a where $where$policy order by i.updatedDate desc, i.id desc", Issue::class.java)
+        // 읽을 수 있는 프로젝트의 이슈만, 초안은 빼고 보여 준다. 웹 목록은 C135로 고쳤고 v1.6은 따지지 않아 프로젝트에서 빠진 뒤에도 제목이 계속 나왔다(보안 점검 M-14)
+        val visible = " and i.isDraft = false and (i.project.projectScope = :vPublic or exists (select 1 from ProjectUser pu where pu.project.id = i.project.id and pu.user.id = :vUser) or " +
+            "(i.project.organization.id in (select ou.organization.id from OrganizationUser ou where ou.user.id = :vUser) and i.project.projectScope <> :vPrivate))"
+        val query = entityManager.createQuery("select i from Issue i left join i.assignee a where $where$policy$visible order by i.updatedDate desc, i.id desc", Issue::class.java)
         params.forEach { (k, v) -> query.setParameter(k, v) }
+        query.setParameter("vPublic", dev.yona.domain.enumeration.ProjectScope.PUBLIC); query.setParameter("vPrivate", dev.yona.domain.enumeration.ProjectScope.PRIVATE); query.setParameter("vUser", userId)
         if (denied.isNotEmpty()) { query.setParameter("deniedOrganizations", denied); query.setParameter("deniedPublicScope", dev.yona.domain.enumeration.ProjectScope.PUBLIC) }
-        val items = query.setFirstResult(maxOf(page - 1, 0) * pageNum).setMaxResults(pageNum).resultList
+        // 한 쪽의 개수에 상한을 둔다. 값이 크면 한 번에 모든 이슈를 읽어 서버가 느려진다(보안 점검 M-14)
+        val size = pageNum.coerceIn(1, MAX_PAGE_SIZE)
+        val items = query.setFirstResult(maxOf(page - 1, 0) * size).setMaxResults(size).resultList
         val base = properties.hostname.ifEmpty { "http://localhost" }
         val result = items.map { issue ->
             val project = requireNotNull(issue.project)
@@ -209,5 +215,10 @@ class ExternalUserApiController(
         target.state = state
         users.save(target)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to target.id, "login_id" to target.loginId, "state" to target.state?.name))
+    }
+
+    private companion object {
+        /** 내 이슈 목록이 한 쪽에 돌려주는 개수의 상한이다. */
+        const val MAX_PAGE_SIZE = 100
     }
 }

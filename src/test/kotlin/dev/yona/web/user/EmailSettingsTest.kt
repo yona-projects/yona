@@ -76,6 +76,10 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234"))
     }
 
+    /** 확인 메일이 만드는 토큰 모양이다: 발급 시각(에폭 초) 10자리와 난수 40자리(보안 점검 M-2). */
+    private fun freshToken(ageSeconds: Long = 0): String =
+        (java.time.Instant.now().epochSecond - ageSeconds).toString().padStart(10, '0') + "7".repeat(40)
+
     private fun sub(user: User, address: String, valid: Boolean, token: String? = null): Email =
         emails.save(Email(user = user, email = address, valid = valid, token = token))
 
@@ -193,12 +197,13 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `인증 전 이메일도 대표 이메일로 바꿀 수 있다 (v1 6 동작)`() {
+    fun `인증 전 이메일은 대표 이메일로 바꿀 수 없다 (v1_6 화면은 인증된 이메일에만 버튼을 보였고 서버는 막지 않았다, 보안 점검 M-1)`() {
         val user = newUser()
+        val oldMain = user.email
         val email = sub(user, "unverified@example.com", false)
-        mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
+        mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isForbidden)
         users.flush()
-        assertEquals("unverified@example.com", users.findById(user.id!!).get().email)
+        assertEquals(oldMain, users.findById(user.id!!).get().email)
     }
 
     @Test
@@ -239,9 +244,10 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     @Test
     fun `인증 링크를 열면 인증되고 그 사용자로 로그인된다`() {
         val user = newUser()
-        val email = sub(user, "confirm@example.com", false, token = "12345")
+        val token = freshToken()
+        val email = sub(user, "confirm@example.com", false, token = token)
         val session = MockHttpSession()
-        mockMvc.perform(get("/user/email/confirm/${email.id}/12345").session(session))
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(session))
             .andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/editform"))
         emails.flush()
         assertEquals(true, emails.findById(email.id!!).get().valid)
@@ -252,14 +258,53 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     fun `인증 링크를 연 사용자가 2단계 인증을 켰으면 코드를 확인한 뒤에 로그인된다 (X-2)`() {
         val user = newUser()
         val secret = enableTwoFactor(user)
-        val email = sub(user, "tfconfirm@example.com", false, token = "12345")
+        val token = freshToken()
+        val email = sub(user, "tfconfirm@example.com", false, token = token)
         val session = MockHttpSession()
-        mockMvc.perform(get("/user/email/confirm/${email.id}/12345").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/users/login/2fa"))
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/users/login/2fa"))
         emails.flush()
         assertEquals(true, emails.findById(email.id!!).get().valid, "이메일 확인 자체는 끝난다")
         mockMvc.perform(get("/user/editform").session(session)).andExpect(status().is3xxRedirection)
         mockMvc.perform(post("/users/login/2fa").session(session).param("code", nowCode(secret))).andExpect(header().string("Location", "/user/editform"))
         mockMvc.perform(get("/user/editform").session(session)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `이미 쓴 인증 링크는 다시 열 수 없다 (보안 점검 M-2, v1_6은 계속 유효했다)`() {
+        val user = newUser()
+        val token = freshToken()
+        val email = sub(user, "reuse@example.com", false, token = token)
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
+        emails.flush()
+        val second = MockHttpSession()
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(second)).andExpect(status().isForbidden)
+        mockMvc.perform(get("/user/editform").session(second)).andExpect(status().is3xxRedirection)
+    }
+
+    @Test
+    fun `발급한 지 24시간이 지난 인증 링크는 열 수 없다 (보안 점검 M-2)`() {
+        val user = newUser()
+        val old = freshToken(ageSeconds = 25 * 3600)
+        val email = sub(user, "old@example.com", false, token = old)
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$old")).andExpect(status().isForbidden)
+        emails.flush()
+        assertFalse(emails.findById(email.id!!).get().valid == true)
+        // 23시간이 지난 링크는 아직 유효하다
+        val recent = freshToken(ageSeconds = 23 * 3600)
+        val other = sub(user, "recent@example.com", false, token = recent)
+        mockMvc.perform(get("/user/email/confirm/${other.id}/$recent")).andExpect(status().isSeeOther)
+    }
+
+    @Test
+    fun `확인 메일을 다시 요청하면 새 시각이 담긴 토큰이 만들어진다 (보안 점검 M-2)`() {
+        val user = newUser()
+        val email = sub(user, "reissue@example.com", false, token = freshToken(ageSeconds = 30 * 3600))
+        mockMvc.perform(post("/user/email/sendValidationEmail/${email.id}").session(login(user)))
+        emails.flush()
+        val token = emails.findById(email.id!!).get().token!!
+        assertEquals(50, token.length)
+        assertTrue(kotlin.math.abs(java.time.Instant.now().epochSecond - token.take(10).toLong()) < 60)
+        mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
     }
 
     @Test

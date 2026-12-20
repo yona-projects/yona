@@ -52,8 +52,8 @@ class PasswordLoginFilter(
 
     override fun attemptAuthentication(request: HttpServletRequest, response: HttpServletResponse): Authentication {
         noCache(response)
-        // 같은 아이디로 연달아 틀려 잠겨 있으면 비밀번호를 확인하지 않고 거절한다(usersec-F11)
-        if (failure.isLocked(request)) throw dev.yona.security.LoginDeniedException(dev.yona.security.LoginResult.TooManyAttempts)
+        // 같은 아이디로 연달아 시도해 잠겨 있으면 비밀번호를 확인하지 않고 거절한다(usersec-F11). 시도는 확인하기 전에 예약해 병렬 요청도 한도를 넘지 못한다(보안 점검 M-4)
+        if (!failure.reserve(request)) throw dev.yona.security.LoginDeniedException(dev.yona.security.LoginResult.TooManyAttempts)
         val token = UsernamePasswordAuthenticationToken.unauthenticated(request.getParameter("loginIdOrEmail"), request.getParameter("password"))
         return authenticationManager.authenticate(token)
     }

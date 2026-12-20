@@ -71,3 +71,9 @@ updated: 2026-10-23
 ## 테스트
 
 `CodeBrowserServiceTest` 11건(실제 저장소에 커밋을 만들어 폴더, 파일, 중간 폴더 건너뛰기, 이진, 큰 파일, 브랜치, 상위 폴더, 원본, zip), `CodeBrowserWebTest` 14건, `BranchesTest` 7건, `CommitHistoryTest` 6건.
+
+## 보안 점검 명세 (2026-12, 사후 작성)
+결정: 2026-12-18 선생님이 점검의 높음 8건과 중간 항목을 TDD로 고치라고 하셨다(D-152). 항목마다 v1.6 원본을 먼저 읽어 정상 동작인지 결함인지 판정했고 근거는 `decisions.md`의 A-행에 있다. 이 절은 고친 뒤의 동작을 표로 고정한다.
+
+### 저장소 파일 열기의 능동 콘텐츠 방어 (H-1, A-650)
+`/{user}/{project}/files/{rev}/**`(파일 열기, 스트리밍)와 `/image/**`에 첨부와 같게 `nosniff`와 `Content-Security-Policy: sandbox`를 붙인다(PDF 제외). 시험은 `CodeBrowserWebTest` `저장소의 파일을 여는 주소는 스크립트가 실행되지 않도록...`.

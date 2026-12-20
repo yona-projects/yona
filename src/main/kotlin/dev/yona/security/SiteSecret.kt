@@ -78,8 +78,8 @@ class SiteSecret(
 
     private fun writeSecret(secret: String) {
         val file = File(dataDirectory.root(), "config/secret.properties")
-        Files.createDirectories(file.parentFile.toPath())
-        Files.writeString(file.toPath(), "yona.secret=$secret\n")
+        // 이 키는 로그인 유지 쿠키 서명, LFS 토큰 서명, 저장된 비밀 값의 암호화에 쓰이므로 소유자만 읽게 만든다(보안 점검 M-11)
+        dev.yona.io.PrivateFiles.write(file.toPath(), "yona.secret=$secret\n")
     }
 
     /** 새 비밀 키를 설정 파일에 쓰지 못했을 때의 예외이다. */

@@ -120,13 +120,14 @@ class TwoFactorLogin(
         val user = users.findById(pending.userId).orElse(null)
         if (user == null || user.state.isLockedOut()) { forget(request); return TwoFactorSubmission.Expired }
         val userId = pending.userId
-        if (attempts.isLocked(userId)) {
+        // 코드를 확인하기 전에 시도를 예약한다. 확인한 뒤에 세면 병렬 요청이 한도를 넘는다(보안 점검 M-4)
+        if (!attempts.reserve(userId)) {
             forget(request)
             audit.loginFailure(user.loginId, "two_factor_locked", denied = true)
             return TwoFactorSubmission.Locked
         }
         if (!check(user)) {
-            val locked = attempts.recordFailure(userId)
+            val locked = attempts.settleFailure(userId)
             audit.loginFailure(user.loginId, if (locked) "two_factor_locked" else "two_factor_invalid", denied = locked)
             if (locked) { forget(request); return TwoFactorSubmission.Locked }
             return TwoFactorSubmission.Invalid

@@ -121,10 +121,13 @@ class PasswordLoginSuccessHandler(
  */
 @Component
 class LoginAttemptKey(private val users: dev.yona.domain.user.UserRepository) {
+    private companion object { const val MAX_KEY_INPUT = 200 }
+
     fun of(request: HttpServletRequest): String {
         val input = request.getParameter("loginIdOrEmail").orEmpty().trim()
         val user = if (input.isEmpty()) null else users.findByLoginKey(input)
-        return user?.id?.let { "login:u$it" } ?: ("login:" + input.lowercase())
+        // 없는 계정의 입력이 끝없이 길면 기본 키 길이(255)를 넘어 오류가 나므로 앞부분만 쓴다
+        return user?.id?.let { "login:u$it" } ?: ("login:" + input.lowercase().take(MAX_KEY_INPUT))
     }
 }
 
@@ -150,8 +153,8 @@ class PasswordLoginFailureHandler(
     private val attemptKey: LoginAttemptKey
 ) : AuthenticationFailureHandler {
 
-    /** 이 요청의 계정이 연달아 틀려 잠겨 있는지이다. */
-    fun isLocked(request: HttpServletRequest): Boolean = attempts.isLocked(attemptKey.of(request))
+    /** 이 요청의 시도를 비밀번호를 확인하기 전에 예약한다. 연달아 많이 시도해 잠겨 있으면 `false`이다(보안 점검 M-4). */
+    fun reserve(request: HttpServletRequest): Boolean = attempts.reserve(attemptKey.of(request))
 
     override fun onAuthenticationFailure(request: HttpServletRequest, response: HttpServletResponse, exception: AuthenticationException) {
         val loginKey = request.getParameter("loginIdOrEmail")
@@ -165,8 +168,7 @@ class PasswordLoginFailureHandler(
             LoginResult.InvalidCredentials, is LoginResult.InvalidWithNotice -> audit.loginFailure(loginKey, "invalid_credentials", denied = false)
             is LoginResult.Success -> Unit
         }
-        // 비밀번호가 틀린 경우(없는 계정, 삭제된 계정 포함)만 횟수에 센다. 잠겨서 거절한 요청은 세지 않는다
-        if (result == LoginResult.InvalidCredentials || result is LoginResult.InvalidWithNotice || result == LoginResult.Deleted) attempts.recordFailure(attemptKey.of(request))
+        // 시도는 확인하기 전에 이미 센다(예약). 성공하면 성공 처리기가 지운다
         if (PasswordLoginFilter.wantsJson(request)) {
             when (result) {
                 LoginResult.TooManyAttempts -> PasswordLoginResponses.message(response, HttpStatus.TOO_MANY_REQUESTS, "user.login.tooMany")

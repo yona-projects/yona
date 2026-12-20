@@ -19,10 +19,12 @@ import org.springframework.web.bind.annotation.RequestParam
  * 기본 로그인 페이지 지정(`setDefaultLoginPage`)은 홈 컨트롤러가 가진다.
  */
 @Controller
-@AnonymousCheck
+// v1.6은 익명도 허용하고 Referer 문자열만 권한처럼 보았다. 사용자 목록은 구성원 추가 화면을 쓰는 로그인 사용자에게만 준다(보안 점검 M-7)
+@AnonymousCheck(requiresLogin = true)
 class UserApiController(
     private val users: UserRepository,
-    private val avatars: AvatarService
+    private val avatars: AvatarService,
+    private val currentUserProvider: dev.yona.security.CurrentUserProvider
 ) {
 
     /**
@@ -32,6 +34,8 @@ class UserApiController(
      */
     @GetMapping("/users")
     fun search(@RequestParam(name = "query", defaultValue = "") query: String, request: HttpServletRequest): ResponseEntity<*> {
+        // 게스트는 구성원 추가 화면을 쓰지 못하므로 사용자 목록도 받지 않는다
+        if (currentUserProvider.get().user?.isGuest == true) return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
         val referer = request.getHeader(HttpHeaders.REFERER).orEmpty()
         val acceptsJson = request.getHeader(HttpHeaders.ACCEPT)?.let { it.contains("application/json") || it.contains("*/*") || it.contains("application/*") } ?: true
         // organization-F3: v1.6은 Referer 전체가 members로 끝나야 해서 구성원 화면 주소에 쿼리가 붙으면 자동 완성이 406이었다.

@@ -57,7 +57,8 @@ class TranslationApiController(
         val number = json.path("number").asLong(0)
         val nl = TranslationClient.NEWLINE
         val text = when (json.path("type").asString("")) {
-            "issue" -> issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { "Title: ${it.title}$nl$nl${it.body}" }
+            // 초안은 작성자만 본다(보안 점검 M-15)
+            "issue" -> issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.takeUnless { it.isDraft == true && it.authorId != currentUserProvider.get().user?.id }?.let { "Title: ${it.title}$nl$nl${it.body}" }
             "posting" -> postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { "Title: ${it.title}$nl$nl${it.body}" }
             // 댓글은 번호만으로 찾으므로 경로의 프로젝트에 속한 것만 쓴다. v1.6은 다른 프로젝트의 댓글도 번역했다(C092)
             "issue-comment" -> issueComments.findById(number).orElse(null)?.takeIf { it.projectId == project.id }?.contents

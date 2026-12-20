@@ -22,6 +22,22 @@ updated: 2026-10-23
 
 저장소 복제 실패: 주소가 틀렸거나 저장소가 아니면 `project.import.error.wrong.url`. 접근 권한이 없으면 인증 정보가 없을 때 `repoAuth` 오류와 `…transport.unauthorized`, 있을 때 `authId`에 `…transport.failedToAuth`. 금지되면 `…transport.forbidden`. 그 밖의 전송 오류는 응답 코드를 넣은 `…transport`. 실패하면 복제하다 만 저장소 디렉터리를 지운다.
 
+## 가져올 주소의 허용 범위 (R-46-3, 보안 점검 M-12)
+명세(시험 `ImportSourcePolicyTest`와 `ImportSourceRestrictionTest`가 이 표를 고정한다). 판정은 `ImportSourcePolicy.isAllowed(url)`이고 설정 `yona.import-allow-local-sources`가 켜져 있으면 판정하지 않는다(시험, 사내 미러).
+
+| 입력 | 결과 |
+|---|---|
+| 스킴이 `http`, `https`, `ssh`, `git`이 아닌 주소(`file:`, `ftp:`, 경로) | 거절 |
+| `사용자@호스트:경로`(scp 형식) | 호스트를 같은 규칙으로 판정 |
+| 호스트가 없거나 주소로 읽을 수 없음 | 거절 |
+| 호스트를 풀어서 나온 주소 **하나라도** 공인 주소가 아님 | 거절 |
+| 호스트가 이름이라 풀 수 없음 | 허용(복제 단계에서 `project.import.error.wrong.url`로 실패한다) |
+| 호스트가 모두 공인 주소 | 허용 |
+
+"공인 주소"는 CIMD 문서를 가져올 때 쓰는 `oauth2server.cimd.AddressPolicy.isPublic`과 같은 규칙이다. RFC 6890의 특수 용도 주소를 모두 거절한다: `0.0.0.0/8`, `10/8`, `100.64/10`(공유 주소 공간), `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, 문서용, 예약, 멀티캐스트, IPv6의 `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`, IPv4 매핑과 NAT64는 안쪽 IPv4 주소로 판정한다. 이전 판정(루프백, 링크 로컬, Java의 `isSiteLocalAddress`)은 `100.64/10`과 `fc00::/7`을 통과시켰다.
+
+**남는 한계**: 검사한 뒤 JGit이 다시 이름을 풀어 연결하므로(DNS 재바인딩) 검사와 연결 사이에 답이 바뀌면 막지 못한다. 공인 주소의 서버가 `302`로 내부 주소를 가리키는 경우도 JGit이 따라간다(`http.followRedirects` 기본값 `initial`). JGit이 복제 설정을 미리 받지 않아 이 둘은 지금 구조로는 막을 수 없다. 서버에서 내부망으로 나가는 연결을 방화벽으로 막는 것이 완전한 방어이다.
+
 ## 만들기
 
 저장소를 모든 브랜치와 함께 bare로 복제한 뒤 프로젝트를 저장한다. 사이트 관리자(1번)는 SITEMANAGER, 소유자가 사용자이면 만든 사람은 MANAGER이다. 소유자가 조직이면 조직에 연결하고 만든 사람에게 역할을 주지 않는다. 구독과 방문 기록은 남기지 않는다. 결함은 R-46, 차이는 A-83을 본다.

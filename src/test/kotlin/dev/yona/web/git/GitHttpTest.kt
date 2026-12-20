@@ -634,6 +634,22 @@ class GitHttpTest {
     }
 
     @Test
+    fun `태그로 먼저 올린 커밋을 브랜치로 다시 올려도 이슈 템플릿 검사를 피하지 못한다 (보안 점검 M-8)`() {
+        push(project, member)
+        val plain = plainMember()
+        val dir = clone(project, plain)
+        Git.open(dir).use { git ->
+            File(dir, "ISSUE_TEMPLATE.md").writeText("몰래 바꾼 템플릿")
+            git.add().addFilepattern("ISSUE_TEMPLATE.md").call()
+            git.commit().setMessage("edit template").setAuthor("t", "t@example.com").setCommitter("t", "t@example.com").call()
+            val viaTag = git.push().setRemote(url(project)).setCredentialsProvider(credentials(plain)).setRefSpecs(RefSpec("HEAD:refs/tags/stage")).call().flatMap { it.remoteUpdates }.single()
+            assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, viaTag.status, "태그 푸시 자체는 막지 않는다")
+            val viaBranch = git.push().setRemote(url(project)).setCredentialsProvider(credentials(plain)).setRefSpecs(RefSpec("refs/heads/master:refs/heads/master")).call().flatMap { it.remoteUpdates }.single()
+            assertRejected(viaBranch, "ISSUE_TEMPLATE.md")
+        }
+    }
+
+    @Test
     fun `프로젝트 관리자는 여러 명이어도 모두 이슈 템플릿을 푸시하고 사이트 관리자도 한다 (A-565)`() {
         push(project, member)
         val manager = user("gmgr").also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }

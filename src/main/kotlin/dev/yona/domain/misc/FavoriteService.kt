@@ -1,5 +1,8 @@
 package dev.yona.domain.misc
 
+import dev.yona.access.AccessControl
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.ProjectRepository
@@ -20,7 +23,8 @@ class FavoriteService(
     private val recentProjects: RecentProjectRepository,
     private val issues: IssueRepository,
     private val projects: ProjectRepository,
-    private val organizations: OrganizationRepository
+    private val organizations: OrganizationRepository,
+    private val accessControl: AccessControl
 ) {
 
     /**
@@ -33,7 +37,10 @@ class FavoriteService(
     fun toggleIssue(user: User, issueId: Long): Boolean {
         val existing = favoriteIssues.findByUserIdAndIssueId(requireNotNull(user.id), issueId)
         if (existing.isNotEmpty()) { favoriteIssues.deleteAll(existing); return false }
-        favoriteIssues.save(FavoriteIssue(user = user, issue = issues.findById(issueId).orElseThrow()))
+        val issue = issues.findById(issueId).orElseThrow()
+        // 읽을 수 없는 이슈는 없는 번호와 같게 거절한다. v1.6은 읽기 권한을 보지 않아 비공개 이슈의 제목이 목록으로 샜다(보안 점검 H-3)
+        if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) throw NoSuchElementException("issue")
+        favoriteIssues.save(FavoriteIssue(user = user, issue = issue))
         return true
     }
 
@@ -52,6 +59,8 @@ class FavoriteService(
             return false
         }
         val project = projects.findById(projectId).orElseThrow()
+        // 읽을 수 없는 프로젝트의 소유자와 이름이 목록으로 새지 않도록 없는 번호와 같게 거절한다(보안 점검 H-3, v1.6 결함)
+        if (!accessControl.isAllowed(user, project.asResource(), Operation.READ)) throw NoSuchElementException("project")
         favoriteProjects.save(FavoriteProject(user = user, project = project, owner = project.owner, projectName = project.name))
         return true
     }

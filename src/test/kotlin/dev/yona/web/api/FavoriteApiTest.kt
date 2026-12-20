@@ -75,6 +75,7 @@ class FavoriteApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var favoriteOrganizations: FavoriteOrganizationRepository
     @Autowired private lateinit var recentProjects: RecentProjectRepository
     @Autowired private lateinit var entityManager: EntityManager
+    @Autowired private lateinit var issueRepository: IssueRepository
 
     private var sequence = 0
 
@@ -123,6 +124,25 @@ class FavoriteApiTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/user/favoriteProjects").session(session)).andExpect(status().isOk)
             .andExpect(jsonPath("$.projectIds[0]").value(a.id)).andExpect(jsonPath("$.projectIds[1]").value(b.id))
             .andExpect(jsonPath("$.projects[1].projectName").value(b.name)).andExpect(jsonPath("$.projects[1].owner").value(b.owner)).andExpect(jsonPath("$.projects[0].projectId").value(a.id))
+    }
+
+    @Test
+    fun `읽을 수 없는 비공개 프로젝트는 즐겨찾기로 켤 수 없다 (보안 점검 H-3, v1_6 결함)`() {
+        val user = newUser()
+        val hidden = projects.save(Project(owner = "fahidden${++sequence}", name = "secret$sequence", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
+        val session = login(user)
+        mockMvc.perform(post("/user/favoriteProjects/${hidden.id}").session(session)).andExpect(status().isBadRequest)
+        assertEquals(0, favoriteProjects.count())
+    }
+
+    @Test
+    fun `읽을 수 없는 비공개 이슈는 즐겨찾기로 켤 수 없고 제목도 새지 않는다 (보안 점검 H-3, v1_6 결함)`() {
+        val user = newUser()
+        val hidden = projects.save(Project(owner = "fahidden${++sequence}", name = "secret$sequence", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
+        val issue = issueRepository.save(Issue(project = hidden, number = 1, title = "비공개 제목", state = State.OPEN))
+        val session = login(user)
+        mockMvc.perform(post("/user/favoriteIssues/${issue.id}").session(session)).andExpect(status().isBadRequest)
+        mockMvc.perform(get("/user/favoriteIssues").session(session)).andExpect(status().isOk).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("비공개 제목"))))
     }
 
     @Test

@@ -104,6 +104,11 @@ class YonaAuthenticationFilter(
             SecurityContextHolder.clearContext()
             return false
         }
+        // 로그인한 뒤 비밀번호가 바뀌었으면 그 세션은 쓰지 못한다(보안 점검 M-3)
+        if (authentication.principal.passwordStamp != PasswordStamp.of(user.password)) {
+            SecurityContextHolder.clearContext()
+            return false
+        }
         // 서버 캐시에서 밀려난 사용자의 세션도 계정이 정상이면 유효하다. v1.6은 최대 2000명을 넘으면 세션이 무효가 되어 다시 로그인해야 했다(R-106)
         if (!sessionUsers.contains(authentication.principal.userId)) sessionUsers.remember(authentication.principal.userId)
         return true

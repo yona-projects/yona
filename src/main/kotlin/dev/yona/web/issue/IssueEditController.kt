@@ -72,6 +72,8 @@ class IssueEditController(
         // v1.6는 `notFound(ErrorViews.Forbidden.render("error.notfound", project))`라 403 화면 모양에 404 상태이다
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.forbidden("error.notfound", views.of(project)).also { it.status = HttpStatus.NOT_FOUND }
+        // 초안은 작성자만 연다. 열람 화면과 같은 규칙이다(보안 점검 M-15)
+        if (issue.isDraft == true && issue.authorLoginId != viewer?.loginId) return ErrorViews.notFound("error.notfound").also { it.status = HttpStatus.FORBIDDEN }
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         return editView(project, issue, viewer, "title.editIssue", emptyMap(), null)
     }
@@ -87,6 +89,9 @@ class IssueEditController(
         val viewer = currentUserProvider.get().user
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.ISSUE_POST.resource)
+
+        // 입력 오류 화면에 저장된 제목과 본문이 실리므로 검증보다 먼저 읽기 권한을 본다. v1.6은 권한 검사 없이 수정 화면을 그렸다(보안 점검 H-4)
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
 
         val errors = linkedMapOf<String, MutableList<String>>()
         val title = request.getParameter("title")

@@ -36,9 +36,17 @@ class UserApiTest : AbstractIntegrationTest() {
         return users.save(User(loginId = loginId, name = name, email = "${loginId}${++sequence}@example.com", state = state, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
     }
 
+    private val viewerSession: org.springframework.mock.web.MockHttpSession by lazy {
+        val viewer = newUser("viewer-${System.nanoTime() % 100000}")
+        org.springframework.mock.web.MockHttpSession().also {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(it).param("loginIdOrEmail", viewer.loginId!!).param("password", "1234"))
+        }
+    }
+
+    /** 로그인한 사용자로 검색한다. 구성원 추가 화면은 로그인한 사용자만 쓴다. */
     private fun search(query: String?, referer: String? = "http://localhost/o/p/members", accept: String? = "application/json") =
         mockMvc.perform(
-            get("/users").apply { query?.let { param("query", it) } }
+            get("/users").session(viewerSession).apply { query?.let { param("query", it) } }
                 .apply { referer?.let { header(HttpHeaders.REFERER, it) } }.apply { accept?.let { accept(it) } }
         )
 
@@ -114,5 +122,24 @@ class UserApiTest : AbstractIntegrationTest() {
         val body = search("esc-user").andReturn().response.contentAsString
         assertEquals(false, body.contains("<b>i</b>"))
         assertEquals(true, body.contains("q&lt;b&gt;i&lt;/b&gt;"))
+    }
+
+    @Test
+    fun `로그인하지 않은 요청은 Referer를 흉내 내도 사용자를 열거하지 못한다 (보안 점검 M-7, v1_6 결함)`() {
+        newUser("hidden-person")
+        val anonymous = mockMvc.perform(get("/users").param("query", "hidden").header(HttpHeaders.REFERER, "http://localhost/o/p/members").accept("application/json")).andReturn().response
+        assertEquals(true, anonymous.status == 302 || anonymous.status == 303 || anonymous.status == 403, "status=${anonymous.status}")
+        assertEquals(false, anonymous.contentAsString.contains("hidden-person"))
+    }
+
+    @Test
+    fun `게스트 사용자도 사용자를 검색하지 못한다 (보안 점검 M-7)`() {
+        newUser("hidden-person2")
+        val guest = newUser("guest-viewer").also { it.isGuest = true; users.save(it) }
+        val session = org.springframework.mock.web.MockHttpSession().also {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(it).param("loginIdOrEmail", guest.loginId!!).param("password", "1234"))
+        }
+        val response = mockMvc.perform(get("/users").session(session).param("query", "hidden").header(HttpHeaders.REFERER, "http://localhost/o/p/members").accept("application/json")).andReturn().response
+        assertEquals(403, response.status)
     }
 }

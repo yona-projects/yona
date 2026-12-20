@@ -99,6 +99,26 @@ class AttachmentControllerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `HTML 첨부는 같은 출처에서 스크립트가 실행되지 않도록 sandbox와 nosniff를 붙인다 (보안 점검 H-1, v1_6 결함)`() {
+        val project = project()
+        val attachment = attach(ResourceType.PROJECT, project.id!!, "x.html", "<html><script>alert(1)</script></html>".toByteArray())
+        mockMvc.perform(get("/files/${attachment.id}"))
+            .andExpect(status().isOk)
+            .andExpect(header().string("Content-Security-Policy", "sandbox"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+    }
+
+    @Test
+    fun `PDF 첨부는 브라우저 뷰어가 열리도록 sandbox를 붙이지 않는다`() {
+        val project = project()
+        val attachment = attach(ResourceType.PROJECT, project.id!!, "a.pdf", "%PDF-1.4\n%âãÏÓ\n".toByteArray())
+        mockMvc.perform(get("/files/${attachment.id}"))
+            .andExpect(status().isOk)
+            .andExpect(header().doesNotExist("Content-Security-Policy"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+    }
+
+    @Test
     fun `파일 내용을 그대로 돌려준다`() {
         val project = project()
         val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 9, 8, 7)

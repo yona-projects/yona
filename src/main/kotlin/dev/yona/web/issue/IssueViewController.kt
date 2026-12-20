@@ -118,6 +118,8 @@ class IssueViewController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
+        // 초안은 작성자만 본다. 열람 화면과 같은 규칙이다(보안 점검 M-15)
+        if (issue.isDraft == true && issue.authorLoginId != viewer?.loginId) return ErrorViews.notFound("error.notfound").also { it.status = HttpStatus.FORBIDDEN }
         return ModelAndView("issue/partial-comments :: timelineList")
             .addObject("projectView", views.of(project))
             .addObject("issue", assembler.assemble(project, issue, viewer))

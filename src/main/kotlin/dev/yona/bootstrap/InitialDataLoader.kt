@@ -20,7 +20,13 @@ import java.util.GregorianCalendar
  * 저장해 자동 증가 값이 이 번호와 일치하게 한다.
  */
 @Component
-class InitialDataLoader(private val entityManager: EntityManager) {
+class InitialDataLoader(
+    private val entityManager: EntityManager,
+    private val properties: dev.yona.config.YonaProperties,
+    private val passwords: dev.yona.security.UserPasswordService
+) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     /** 사용자가 없을 때에만 초기 데이터를 저장한다. */
     @Transactional
@@ -40,6 +46,13 @@ class InitialDataLoader(private val entityManager: EntityManager) {
         )
         entityManager.persist(admin)
         entityManager.persist(SiteAdmin(admin = admin))
+
+        // 사이트 비밀 키를 미리 준 배포는 설정 화면이 뜨지 않으므로 공개된 초기 비밀번호를 남기지 않는다(보안 점검 H-7)
+        val secretInvalid = properties.secret.isBlank() || properties.secret == dev.yona.config.YonaProperties.DEFAULT_SECRET
+        InitialAdminPassword.plan(secretInvalid, properties.initialAdminPassword)?.let { plan ->
+            passwords.set(admin, plan.raw)
+            if (plan.generated) log.warn("초기 관리자(admin)의 비밀번호를 무작위로 만들었습니다. 이 로그에서만 확인할 수 있으니 로그인한 뒤 바로 바꾸십시오: {}", plan.raw)
+        }
 
         ROLE_NAMES.forEachIndexed { index, name ->
             val role = Role(name = name, active = true)

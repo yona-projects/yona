@@ -97,7 +97,7 @@ class IssueService(
             createdDate = now, updatedDate = now, numOfComments = 0, isDraft = input.draft, weight = 0,
             authorId = author.id, authorLoginId = author.loginId, authorName = author.name,
             dueDate = MilestoneService.lastSecondOfDay(input.dueDate),
-            parent = input.parentIssueId?.let { issues.findById(it).orElse(null) },
+            parent = input.parentIssueId?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
             assignee = findOrCreateAssignee(project, input.assigneeLoginId),
             // 다른 프로젝트의 마일스톤 번호는 없는 것으로 본다. v1.6은 번호만 보고 붙였다(issue-F11)
             milestone = input.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
@@ -274,7 +274,8 @@ class IssueService(
         if (moved) {
             moveToProject(issue, requireNotNull(target), actor)
         } else if (edit.changeParent) {
-            issue.parent = edit.parentIssueId?.let { issues.findById(it).orElse(null) }
+            // 다른 프로젝트의 이슈는 부모로 삼지 않는다. v1.6은 번호만 보고 붙여 비공개 이슈의 제목이 화면에 실렸다(보안 점검 H-5)
+            issue.parent = edit.parentIssueId?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == issue.project?.id }
         }
         if (edit.publish) {
             val number = nextIssueNumber(requireNotNull(issue.project))

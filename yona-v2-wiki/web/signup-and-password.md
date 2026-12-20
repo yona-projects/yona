@@ -43,3 +43,12 @@ updated: 2026-10-22
 ## 검증
 
 `SignupTest` 17건, 설정 변형 3개 클래스 5건, `PasswordResetTest` 12건.
+
+## 보안 점검 명세 (2026-12, 사후 작성)
+결정: 2026-12-18 선생님이 점검의 높음 8건과 중간 항목을 TDD로 고치라고 하셨다(D-152). 항목마다 v1.6 원본을 먼저 읽어 정상 동작인지 결함인지 판정했고 근거는 `decisions.md`의 A-행에 있다. 이 절은 고친 뒤의 동작을 표로 고정한다.
+
+### 재설정 메일 링크와 가입 승인 (H-8, M-6)
+| 상황 | 결과 | 시험 |
+|---|---|---|
+| 비밀번호 재설정 메일의 링크 | 요청의 `Host` 헤더가 아니라 설정된 주소(`signupMailOrigin()`)로 만든다. 설정이 없으면 `localhost:9000`이므로 배포는 `application.hostname`을 설정해야 한다(H-8, A-649) | `SystemMailsTest` `비밀번호 재설정 링크는 요청의 Host 헤더가 아니라 설정된 주소로 만든다` |
+| 가입 승인제와 이메일 인증을 함께 켠 사이트에서 인증 링크를 연다 | 인증 정보만 소비하고 상태는 승인 대기(`LOCKED`) 그대로이다. 승인제가 아니면 `ACTIVE`로 바꾼다(M-6, A-655) | `SignupTest` 내부의 `SignupWithAdminConfirmAndEmailVerificationTest` |

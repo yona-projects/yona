@@ -125,6 +125,16 @@ class TranslationApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `남의 초안 이슈는 번역하지 않는다 (보안 점검 M-15)`() {
+        val project = projects.save(Project(owner = "tro4", name = "trp4", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 1))
+        val author = newUser()
+        issues.save(Issue(project = project, number = 1, title = "초안 제목", body = "초안 본문", state = State.DRAFT, isDraft = true, authorId = author.id, authorLoginId = author.loginId, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        mockMvc.perform(post("/translation").session(login(newUser())).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro4","projectName":"trp4","type":"issue","number":1}"""))
+            .andExpect(status().isNotFound)
+        org.mockito.Mockito.verifyNoInteractions(client)
+    }
+
+    @Test
     fun `댓글은 경로의 프로젝트에 속한 것만 번역한다 (C092)`() {
         val open = projects.save(Project(owner = "tro4", name = "trp4", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 1))
         val secret = projects.save(Project(owner = "tro5", name = "trp5", vcs = "GIT", projectScope = ProjectScope.PRIVATE, lastIssueNumber = 1))

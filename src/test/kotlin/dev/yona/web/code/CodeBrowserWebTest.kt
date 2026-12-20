@@ -319,6 +319,15 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `저장소의 파일을 여는 주소는 스크립트가 실행되지 않도록 sandbox와 nosniff를 붙인다 (보안 점검 H-1, v1_6 결함)`() {
+        val p = filled()
+        listOf("files", "image").forEach { prefix ->
+            mockMvc.perform(get("/${p.owner}/${p.name}/$prefix/master/logo.png")).andExpect(status().isOk)
+                .andExpect(header().string("Content-Security-Policy", "sandbox")).andExpect(header().string("X-Content-Type-Options", "nosniff"))
+        }
+    }
+
+    @Test
     fun `원본, 이미지, 열기 주소는 파일을 종류에 맞게 돌려준다`() {
         val p = filled()
         val raw = mockMvc.perform(get("/${p.owner}/${p.name}/rawcode/master/src/App.kt")).andExpect(status().isOk).andReturn().response

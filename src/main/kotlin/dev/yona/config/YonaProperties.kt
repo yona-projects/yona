@@ -137,6 +137,8 @@ data class YonaProperties(
     val oauth2: OAuth2 = OAuth2(),
     val protocol: String = "ldap",
     val secret: String = DEFAULT_SECRET,
+    /** 사이트 비밀 키를 미리 정한 배포에서 최초 기동 때 만들 `admin`의 비밀번호이다. 비어 있으면 무작위 값을 만들어 로그에 한 번 알린다(보안 점검 H-7). */
+    val initialAdminPassword: String = "",
     val smtp: Smtp = Smtp(),
     val update: Update = Update(),
     val easymail: Easymail = Easymail(),

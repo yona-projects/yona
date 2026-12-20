@@ -57,6 +57,7 @@ class ForkController(
     @GetMapping("/{user}/{project}/newFork")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsCreatable(ResourceType.FORK)
+    @dev.yona.web.access.CodeAccessCheck
     @Transactional(readOnly = true)
     @RequiresVcs(VcsCapability.FORK)
     fun newFork(
@@ -83,6 +84,7 @@ class ForkController(
     @PostMapping("/{user}/{project}/fork")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsCreatable(ResourceType.FORK)
+    @dev.yona.web.access.CodeAccessCheck
     @Transactional(readOnly = true)
     @RequiresVcs(VcsCapability.FORK)
     fun fork(
@@ -118,6 +120,7 @@ class ForkController(
      */
     @PostMapping("/{user}/{project}/clone")
     @IsCreatable(ResourceType.FORK)
+    @dev.yona.web.access.CodeAccessCheck
     @ResponseBody
     @RequiresVcs(VcsCapability.FORK)
     fun doClone(

@@ -28,3 +28,14 @@ updated: 2026-10-22
 | 적재 방식 | SnakeYAML `!!models.X` 태그로 엔티티를 직접 생성 | Kotlin 코드로 엔티티 생성 | YAML 태그가 Ebean 모델 클래스에 결합되어 있다. 값은 동일하다. |
 | 역할 id 보장 | Ebean이 빈 테이블에서 id를 부여 | 빈 테이블에 순서대로 저장하고 `check`로 확인 | 자동 증가 시퀀스를 어긋나게 하지 않으면서 id 1~7을 보장한다. |
 | 실행기 분리 | 해당 없음 | 적재 로직과 `ApplicationRunner`를 별도 빈으로 분리 | 같은 클래스 안에서 호출하면 `@Transactional` 프록시를 우회한다. |
+
+## 보안 점검 명세 (2026-12, 사후 작성)
+결정: 2026-12-18 선생님이 점검의 높음 8건과 중간 항목을 TDD로 고치라고 하셨다(D-152). 항목마다 v1.6 원본을 먼저 읽어 정상 동작인지 결함인지 판정했고 근거는 `decisions.md`의 A-행에 있다. 이 절은 고친 뒤의 동작을 표로 고정한다.
+
+### 초기 관리자 비밀번호 (H-7, A-651)
+| 상황 | 결과 | 시험 |
+|---|---|---|
+| 기본 비밀 키로 처음 기동한다 | 지금처럼 고정 해시를 두고 설정 화면이 비밀번호를 바꾼다 | `InitialAdminPasswordTest` |
+| 비밀 키를 미리 준 배포 | `yona.initial-admin-password`가 있으면 그 값, 없으면 24자 무작위 값으로 `admin`을 만든다. 무작위이면 기동 로그에 한 번 알린다 | `InitialAdminPasswordTest`(4건) |
+
+시험 기반(`AbstractIntegrationTest`)이 `yona.initial-admin-password=admin00`을 주어 기존 시험이 그대로 돈다.

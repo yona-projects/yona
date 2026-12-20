@@ -44,6 +44,13 @@ class RememberMeCookies(private val properties: YonaProperties) {
         return MessageDigest.isEqual(signature(user, expires).toByteArray(), parts[2].toByteArray())
     }
 
+    /** [value]가 로그아웃으로 폐기된 쿠키를 저장하는 키이다(보안 점검 M-3). 값 자체를 저장하지 않으려고 SHA-256 지문을 쓴다. */
+    fun revocationKey(value: String): String =
+        "revoked:" + Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
+
+    /** 쿠키 값에 적힌 만료 시각(에폭 초)이다. 읽을 수 없으면 `null`이다. */
+    fun expiresOf(value: String): Long? = value.split(YonaAuthenticationFilter.TOKEN_SEPARATOR).takeIf { it.size == 3 }?.get(1)?.toLongOrNull()
+
     private fun signature(user: User, expires: Long): String {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(properties.secret.toByteArray(), "HmacSHA256")) }
         val bytes = mac.doFinal("${user.loginId}:$expires:${user.password}".toByteArray())

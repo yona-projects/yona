@@ -402,3 +402,27 @@ class SignupWithAllowedDomainsTest : AbstractIntegrationTest() {
         assertNotNull(users.findByLoginId("insider"))
     }
 }
+
+/** 가입 승인제와 이메일 인증을 함께 켠 설정에서 이메일 인증이 관리자 승인을 대신하지 않는지 검증한다(보안 점검 M-6, v1.6 결함). */
+@AutoConfigureMockMvc
+@Transactional
+@TestPropertySource(properties = ["yona.use-email-verification=true", "yona.signup.require-admin-confirm=true"])
+class SignupWithAdminConfirmAndEmailVerificationTest : AbstractIntegrationTest() {
+
+    @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var verifications: UserVerificationRepository
+
+    @Test
+    fun `이메일 인증 링크를 열어도 관리자 승인 전에는 잠긴 채로 남는다`() {
+        mockMvc.perform(post("/users/signup").param("loginId", "needsapproval").param("name", "n").param("email", "needsapproval@example.com").param("password", "Xk9#mQ2v"))
+            .andExpect(status().isSeeOther)
+        val user = users.findByLoginId("needsapproval")!!
+        assertEquals(UserState.LOCKED, user.state)
+        val code = verifications.findAll().single().verificationCode
+        mockMvc.perform(get("/verify/needsapproval/$code")).andExpect(status().isOk)
+        users.flush()
+        assertEquals(UserState.LOCKED, users.findById(user.id!!).get().state, "관리자가 승인하기 전에는 활성화되지 않는다")
+        assertTrue(verifications.findAll().isEmpty(), "쓴 인증 정보는 지운다")
+    }
+}

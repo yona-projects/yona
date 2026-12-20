@@ -127,7 +127,7 @@ class SignupService(
     )
 
     /**
-     * 인증 링크를 처리한다. 코드가 맞고 만든 지 하루가 지나지 않았으면 사용자를 활성화하고 인증 정보를 지운다.
+     * 인증 링크를 처리한다. 코드가 맞고 만든 지 하루가 지나지 않았으면 사용자를 활성화하고 인증 정보를 지운다(가입 승인제이면 활성화하지 않는다).
      * 하루가 지난 인증 정보는 지운다.
      *
      * @return 인증된 로그인 ID. 올바르지 않으면 `null`
@@ -140,8 +140,12 @@ class SignupService(
             return null
         }
         val user = users.findByLoginId(loginId) ?: return null
-        user.state = UserState.ACTIVE
-        users.save(user)
+        // 가입 승인제를 함께 켠 사이트에서는 이메일 인증이 관리자의 승인을 대신하지 않는다. 인증 정보만 소비하고 상태는 그대로 둔다.
+        // v1.6은 승인 여부와 무관하게 활성화해 승인 대기 사용자가 스스로 풀었다(보안 점검 M-6)
+        if (!requiresAdminConfirm()) {
+            user.state = UserState.ACTIVE
+            users.save(user)
+        }
         verifications.delete(verification)
         return loginId
     }

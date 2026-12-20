@@ -25,7 +25,28 @@ class TwoFactorAttempts(private val store: AttemptStore) {
     fun isLocked(key: String): Boolean = store.lockedUntil(key) > now()
 
     /** 실패를 기록한다. 한도에 닿으면 잠그고 `true`를 돌려준다(방금 잠겼다). */
-    fun recordFailure(key: String): Boolean = store.fail(key, now(), LIMIT, LOCK.toMillis())
+    fun recordFailure(key: String): Boolean = retrying { store.fail(key, now(), LIMIT, LOCK.toMillis()) }
+
+    /**
+     * 확인하기 전에 시도를 예약한다. 허용하면 `true`, 잠겼거나 한도를 넘으면 `false`이다(보안 점검 M-4). 새 키를 동시에 처음 만드는 요청이 기본 키 충돌을
+     * 내면 잠시 뒤 다시 읽어 센다.
+     */
+    fun reserve(key: String): Boolean = retrying { store.reserve(key, now(), LIMIT, LOCK.toMillis()) }
+
+    /** 같은 키를 동시에 처음 만들어 기본 키가 충돌하거나 잠금 대기 시간을 넘으면 다시 시도한다. */
+    private fun <T> retrying(action: () -> T): T {
+        repeat(RESERVE_RETRIES) {
+            try { return action() }
+            catch (e: org.springframework.dao.DataIntegrityViolationException) { /* 같은 키를 동시에 처음 만들었다. 다시 읽는다 */ }
+            // EntityManager로 직접 넣을 때의 중복 키 오류는 스프링 예외로 바뀌지 않고 JPA 예외로 온다
+            catch (e: jakarta.persistence.PersistenceException) { /* 중복 키 */ }
+            catch (e: org.springframework.dao.CannotAcquireLockException) { /* 잠금 대기 시간을 넘었다. 다시 시도한다 */ }
+        }
+        return action()
+    }
+
+    /** 예약한 시도가 틀린 것으로 확정되었을 때 부른다. 한도에 닿았으면 바로 잠그고 `true`를 돌려준다. */
+    fun settleFailure(key: String): Boolean = store.lockIfExhausted(key, now(), LIMIT, LOCK.toMillis())
 
     /** 성공했거나 관리자가 풀었을 때 기록을 지운다. */
     fun clear(key: String) = store.clear(key)
@@ -34,10 +55,14 @@ class TwoFactorAttempts(private val store: AttemptStore) {
     private fun twoFactorKey(userId: Long) = "2fa:$userId"
 
     fun isLocked(userId: Long): Boolean = isLocked(twoFactorKey(userId))
+    fun reserve(userId: Long): Boolean = reserve(twoFactorKey(userId))
+    fun settleFailure(userId: Long): Boolean = settleFailure(twoFactorKey(userId))
     fun recordFailure(userId: Long): Boolean = recordFailure(twoFactorKey(userId))
     fun clear(userId: Long) = clear(twoFactorKey(userId))
 
     companion object {
+        private const val RESERVE_RETRIES = 5
+
         const val LIMIT = 5
         val LOCK: Duration = Duration.ofMinutes(15)
 

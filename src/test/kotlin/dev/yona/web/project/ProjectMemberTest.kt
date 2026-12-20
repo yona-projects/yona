@@ -343,21 +343,23 @@ class ProjectMemberTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `존재하는 역할이면 프로젝트 역할이 아니어도 받는다 (v1_6은 종류를 가리지 않는다)`() {
+    fun `프로젝트 역할이 아닌 역할은 받지 않고 역할은 그대로이다 (보안 점검 M-17, v1_6은 종류를 가리지 않아 사이트 관리자 역할 등으로 숨은 구성원을 만들 수 있었다)`() {
         val project = newProject()
         val manager = join(newUser(), project, RoleType.MANAGER)
         val member = join(newUser(), project, RoleType.MEMBER)
-        editMember(project, login(manager), member.id, RoleType.SITEMANAGER.id).andExpect(status().isNoContent)
-        assertEquals(RoleType.SITEMANAGER.id, roleOf(member, project))
+        for (roleId in listOf(RoleType.SITEMANAGER.id, RoleType.ANONYMOUS.id, RoleType.ORG_ADMIN.id, 999999L)) {
+            editMember(project, login(manager), member.id, roleId).andExpect(status().isBadRequest)
+            assertEquals(RoleType.MEMBER.id, roleOf(member, project))
+        }
     }
 
     @Test
-    fun `없는 역할 번호는 204이고 역할이 비게 된다 (v1_6 ProjectUser)`() {
+    fun `구성원이 아닌 사용자는 역할 변경으로 구성원이 되지 않는다 (보안 점검 M-17, v1_6은 행을 새로 만들었다)`() {
         val project = newProject()
         val manager = join(newUser(), project, RoleType.MANAGER)
-        val member = join(newUser(), project, RoleType.MEMBER)
-        editMember(project, login(manager), member.id, 999999L).andExpect(status().isNoContent)
-        assertNull(roleOf(member, project))
+        val outsider = newUser()
+        editMember(project, login(manager), outsider.id, RoleType.MEMBER.id).andExpect(status().isNotFound)
+        assertNull(roleOf(outsider, project))
     }
 
     @Test

@@ -50,4 +50,30 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
         assertTrue(records.findById("2fa:4242").get().lockedUntil > 0)
         attempts.clear(4242L)
     }
+
+    @Test
+    fun `시도는 비밀번호를 확인하기 전에 예약해 한도만큼만 허용하고 그 뒤는 잠근다 (보안 점검 M-4)`() {
+        val key = "test:reserve-1"
+        repeat(TwoFactorAttempts.LIMIT) { assertTrue(attempts.reserve(key), "${it + 1}번째 시도는 허용한다") }
+        assertFalse(attempts.reserve(key), "한도를 넘으면 거절하고 잠근다")
+        assertTrue(attempts.isLocked(key))
+        attempts.clear(key)
+    }
+
+    @Test
+    fun `동시에 몰려도 허용하는 시도는 한도를 넘지 않는다 (보안 점검 M-4, 병렬 요청으로 횟수 제한을 넘던 결함)`() {
+        val key = "test:reserve-parallel"
+        val threads = 24
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        try {
+            val results = (1..threads).map { pool.submit<Boolean> { start.await(); attempts.reserve(key) } }
+            start.countDown()
+            val allowed = results.count { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(TwoFactorAttempts.LIMIT, allowed)
+        } finally {
+            pool.shutdownNow()
+            attempts.clear(key)
+        }
+    }
 }

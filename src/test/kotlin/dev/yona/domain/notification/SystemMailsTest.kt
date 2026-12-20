@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Duration
 import java.util.Date
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -104,6 +105,21 @@ class SystemMailsTest : AbstractIntegrationTest() {
         assertTrue(body.startsWith(msg("site.resetPasswordEmail.mailContents") + "\n\n"), body)
         assertTrue(body.endsWith("/resetPassword?s=tokenvalue"), body)
         assertTrue(body.contains("://"), body)
+    }
+
+    @Test
+    fun `비밀번호 재설정 링크는 요청의 Host 헤더가 아니라 설정된 주소로 만든다 (보안 점검 H-8)`() {
+        val u = user()
+        val request = org.springframework.mock.web.MockHttpServletRequest().apply { addHeader("Host", "evil.example"); serverName = "evil.example" }
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(org.springframework.web.context.request.ServletRequestAttributes(request))
+        try {
+            publisher.publishEvent(PasswordResetRequestedEvent(u, "tokenvalue"))
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes()
+        }
+        val body = texts(sentMails().single()).single()
+        assertFalse(body.contains("evil.example"), body)
+        assertTrue(body.endsWith("/resetPassword?s=tokenvalue"), body)
     }
 
     @Test

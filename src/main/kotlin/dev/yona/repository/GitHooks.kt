@@ -36,14 +36,14 @@ class GitHooks(
         }.forEach { byRef.getValue(it.update.ref).setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, it.message) }
     }
 
-    /** 이번 푸시가 더하는 커밋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 새 커밋은 새 팁에서 거슬러 오르되 옛 팁과 저장소의 다른 참조가 이미 가진 커밋은 뺀 것이다. */
+    /** 이번 푸시가 더하는 커밋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 새 커밋은 새 팁에서 거슬러 오르되 옛 팁과 저장소의 다른 **브랜치**가 이미 가진 커밋은 뺀 것이다. 태그처럼 검사 없이 올릴 수 있는 참조에 커밋을 먼저 올려 두고 브랜치로 다시 올리는 우회를 막으려고 브랜치 밖의 참조는 빼지 않는다(보안 점검 M-8). */
     private fun unverifiedCommits(repository: org.eclipse.jgit.lib.Repository, command: ReceiveCommand): List<Pair<String, String>> =
         org.eclipse.jgit.revwalk.RevWalk(repository).use { walk ->
             walk.markStart(walk.parseCommit(command.newId))
             if (command.oldId != org.eclipse.jgit.lib.ObjectId.zeroId()) runCatching { walk.markUninteresting(walk.parseCommit(command.oldId)) }
             repository.refDatabase.refs.forEach { ref ->
                 val id = ref.objectId
-                if (id != null && ref.name != command.refName && !ref.name.startsWith("refs/yona")) runCatching { walk.markUninteresting(walk.parseCommit(id)) }
+                if (id != null && ref.name != command.refName && ref.name.startsWith("refs/heads/")) runCatching { walk.markUninteresting(walk.parseCommit(id)) }
             }
             walk.mapNotNull { commit ->
                 val signed = if (commit.rawGpgSignature != null) dev.yona.domain.gpgkey.GitSignatures.ofCommit(commit.rawBuffer) else null
@@ -62,7 +62,7 @@ class GitHooks(
             if (command.oldId != org.eclipse.jgit.lib.ObjectId.zeroId()) runCatching { walk.markUninteresting(walk.parseCommit(command.oldId)) }
             repository.refDatabase.refs.forEach { ref ->
                 val id = ref.objectId
-                if (id != null && ref.name != command.refName && !ref.name.startsWith("refs/yona")) runCatching { walk.markUninteresting(walk.parseCommit(id)) }
+                if (id != null && ref.name != command.refName && ref.name.startsWith("refs/heads/")) runCatching { walk.markUninteresting(walk.parseCommit(id)) }
             }
             fun blobOf(commit: org.eclipse.jgit.revwalk.RevCommit): org.eclipse.jgit.lib.ObjectId? =
                 org.eclipse.jgit.treewalk.TreeWalk.forPath(repository, file, commit.tree)?.takeIf { !it.isSubtree }?.getObjectId(0)

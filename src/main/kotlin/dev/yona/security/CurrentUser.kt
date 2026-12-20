@@ -12,7 +12,11 @@ import java.io.Serializable
  * (`UserApp.addUserInfoToSession`). 같은 이유로 엔티티 대신 직렬화 가능한 값만 담고, 매 요청마다
  * [CurrentUserProvider]가 최신 사용자 정보를 DB에서 읽는다.
  */
-data class YonaPrincipal(val userId: Long, val loginId: String?, val name: String?) : Serializable {
+data class YonaPrincipal(
+    val userId: Long, val loginId: String?, val name: String?,
+    /** 로그인할 때의 비밀번호 해시 지문이다. 세션 검사가 현재 값과 다르면 그 세션을 무효로 본다([PasswordStamp]). 옛 세션은 `null`이라 다시 로그인해야 한다. */
+    val passwordStamp: String? = null
+) : Serializable {
     companion object {
         private const val serialVersionUID = 1L
     }
@@ -56,7 +60,7 @@ class YonaAuthentication(
 
         /** 사용자 엔티티로부터 인증 객체를 만든다. */
         fun of(user: User, viaToken: Boolean = false, viaCookie: Boolean = false, scopes: Set<String>? = null, tokenId: Long? = null, oauthClientRowId: Long? = null) =
-            YonaAuthentication(YonaPrincipal(requireNotNull(user.id), user.loginId, user.name), viaToken, viaCookie, scopes, tokenId, oauthClientRowId)
+            YonaAuthentication(YonaPrincipal(requireNotNull(user.id), user.loginId, user.name, PasswordStamp.of(user.password)), viaToken, viaCookie, scopes, tokenId, oauthClientRowId)
     }
 }
 

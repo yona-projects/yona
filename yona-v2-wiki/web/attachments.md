@@ -43,3 +43,23 @@ Apache Tika(`tika-core` 3.3.3)로 이름과 내용을 보고 감지한다. 텍�
 ## 아직 없는 부분
 
 `POST /files`(업로드), `GET /files`(목록), `POST /files/:id`(삭제), 임시 파일 정리 스케줄러는 편집기와 사용자 화면을 옮길 때 추가한다.
+
+## 보안 점검 명세 (2026-12, 사후 작성)
+결정: 2026-12-18 선생님이 점검의 높음 8건과 중간 항목을 TDD로 고치라고 하셨다(D-152). 항목마다 v1.6 원본을 먼저 읽어 정상 동작인지 결함인지 판정했고 근거는 `decisions.md`의 A-행에 있다. 이 절은 고친 뒤의 동작을 표로 고정한다.
+
+### 첨부 열기의 능동 콘텐츠 방어 (H-1, A-650)
+`/files/{id}` 응답에 `X-Content-Type-Options: nosniff`와 `Content-Security-Policy: sandbox`를 붙인다(`ActiveContentGuard`). 형식과 `inline` 표시(이미지, 영상, PDF 보기)는 v1.6 그대로이다. PDF는 브라우저 뷰어가 `sandbox`에서 열리지 않아 `sandbox`를 붙이지 않는다. 시험은 `AttachmentControllerTest` `HTML 첨부는 같은 출처에서...`와 PDF 시험이다. 한계: 별도 출처 분리는 하지 않았다.
+
+### 올리는 파일의 크기 상한 (M-16, 선생님 결정 2026-12-18, 명세를 먼저 쓰고 TDD)
+결정: 설정한 첨부 최대 크기(`application.maxFileSize`, 기본 2147483454바이트)를 파일을 다 받은 뒤가 아니라 받기 전에 지킨다. Spring의 `multipart` 크기는 사이트 데이터 올리기(`/sites/import`)가 DB 전체 파일이라 무제한(`-1`)이므로, 컨트롤러가 크기를 검사하기 전에 요청 전체가 임시 파일로 저장되었다. 로그인한 사용자가 큰 파일을 보내면 디스크가 찼다.
+
+| 요청 | 결과 | 시험 |
+|---|---|---|
+| `multipart/form-data`인 `POST`, `PUT`, `PATCH`의 `Content-Length`가 `maxFileSize + 1MiB`(폼 오버헤드)를 넘는다. 사이트 데이터 올리기 주소는 제외 | 본문을 읽지 않고 `413`, 본문 `The file is too large.` | `UploadSizeLimitFilterTest` |
+| 한도 이하이다 | 그대로 처리한다(컨트롤러의 파일별 검사도 그대로이다) | 같은 클래스 |
+| 사이트 데이터 올리기(`/sites/import`, `/-_-api/v1/admin/import`) | 한도를 적용하지 않는다(무제한, v1.6 동작) | 같은 클래스 |
+| `Content-Length`가 없는 요청(`Transfer-Encoding: chunked`) | 읽은 양이 한도를 넘는 순간 읽기를 중단한다(`MaxUploadSizeExceededException`) | 같은 클래스 |
+| `multipart`가 아닌 요청, `GET`, `HEAD` | 적용하지 않는다 | 같은 클래스 |
+
+한계: 한도 이하의 올리기는 임시 파일로 저장되므로 한도(기본 2GB)까지의 디스크는 쓴다. 한도를 낮추려면 운영자가 `application.maxFileSize`를 설정한다. 사용자별 올리기 용량 한도는 만들지 않았다.
+

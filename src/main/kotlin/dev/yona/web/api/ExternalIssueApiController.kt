@@ -107,6 +107,8 @@ class ExternalIssueApiController(
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return requests.message(HttpStatus.BAD_REQUEST, "no issue by request")
         // 토큰은 범위와 사용자의 실제 권한의 교집합만 할 수 있다(X-29a a0, `decisions.md` D-36 4번). v1.6은 권한을 보지 않았다(D-20, 대체)
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        // 초안은 작성자만 본다(보안 점검 M-15)
+        if (issue.isDraft == true && issue.authorId != user.id) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return result(HttpStatus.OK, issue, user, request)
     }
 
@@ -135,6 +137,9 @@ class ExternalIssueApiController(
         val created = issuesNode.toList().map { node ->
             val title = node.findValue("title")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "title is required")
             val author = findAuthor(node.findValue("author"), viewer)
+            // 다른 사람 명의나 번호를 지정하는 가져오기는 프로젝트 관리자만 한다. v1.6은 이슈를 만들 수 있으면 누구나 가능해 관리자 명의의 글을 위조할 수 있었다(보안 점검 M-13)
+            val numberGiven = node.findValue("number")?.asLong(0)?.takeIf { it > 0 } != null
+            if (!mayImport(viewer, project, author, numberGiven)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
             val issue = service.create(
                 project, author,
                 ExternalIssue(
@@ -280,6 +285,7 @@ class ExternalIssueApiController(
         val viewer = currentUserProvider.get().user
         if (!accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
+        if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val comment = service.addComment(issue, author, json.findValue("body")?.asString().orEmpty(), parseDate(json.findValue("createdAt")))
         attachments.attachIds(viewer, ids(json.findValue("temporaryUploadFiles")), ResourceType.ISSUE_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
@@ -541,6 +547,13 @@ class ExternalIssueApiController(
     }
 
     private fun ids(node: JsonNode?): List<String> = if (node == null || !node.isArray) emptyList() else node.toList().map { it.asString("") }
+
+    /**
+     * 가져오는 글을 그대로 받을 수 있는지이다. 작성자가 요청한 사용자 본인이고 번호를 지정하지 않았으면 누구나 된다.
+     * 다른 사람(익명 포함)의 명의로 만들거나 번호를 지정하려면 프로젝트의 관리 권한(프로젝트 관리자, 조직 관리자, 사이트 관리자)이 있어야 한다.
+     */
+    private fun mayImport(viewer: User, project: dev.yona.domain.project.Project, author: User, numberGiven: Boolean): Boolean =
+        (author.id == viewer.id && !numberGiven) || accessControl.isAllowed(viewer, project.asResource(), Operation.UPDATE)
 
     /**
      * 작성자를 정한다. `author`가 있으면 이메일로 찾고 없으면 사용자를 만든다. `author`가 없으면 요청한 사용자이다 (v1.6 `findAuthor`).

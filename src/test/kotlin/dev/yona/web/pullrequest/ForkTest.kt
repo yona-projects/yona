@@ -280,4 +280,15 @@ class ForkTest : AbstractIntegrationTest() {
         val p = hgProject(); val me = user()
         mockMvc.perform(get("/${p.owner}/${p.name}/newFork").session(login(me))).andExpect(status().isOk)
     }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트는 비구성원이 포크할 수 없다 (보안 점검 H-6, v1_6 결함)`() {
+        val p = project(); val me = user()
+        p.isCodeAccessibleMemberOnly = true; projects.save(p)
+        val session = login(me)
+        mockMvc.perform(get("/${p.owner}/${p.name}/newFork").session(session)).andExpect(status().isForbidden)
+        mockMvc.perform(post("/${p.owner}/${p.name}/fork").session(session).param("owner", me.loginId!!).param("name", "x").param("projectScope", "PUBLIC")).andExpect(status().isForbidden)
+        mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(session).param("owner", me.loginId!!).param("name", "x").param("projectScope", "PUBLIC")).andExpect(status().isForbidden)
+        assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(me.loginId!!).isEmpty())
+    }
 }

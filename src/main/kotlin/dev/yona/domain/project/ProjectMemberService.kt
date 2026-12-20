@@ -91,6 +91,10 @@ class ProjectMemberService(
         watchService.watch(user, ResourceType.PROJECT, requireNotNull(project.id).toString())
     }
 
+    /** [userId]가 [project]의 구성원인지이다. 사이트 관리자 행은 세지 않는다. */
+    fun isCurrentMember(project: Project, userId: Long): Boolean =
+        projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), RoleType.SITEMANAGER.id) != null
+
     /** 사용자의 역할을 [roleId]로 정한다. 구성원이 아니면 새로 만든다 (v1.6 `ProjectUser.assignRole`). */
     fun changeRole(project: Project, userId: Long, roleId: Long) {
         // v1.6 `ProjectUser`는 `Role.findById(roleId)`로 역할을 채우므로 없는 번호이면 역할이 `null`이 된다

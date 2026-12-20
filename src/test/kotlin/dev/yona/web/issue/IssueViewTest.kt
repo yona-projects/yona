@@ -740,4 +740,14 @@ class IssueViewTest : AbstractIntegrationTest() {
         assertEquals(listOf("나"), onlyMe.select("#voters .modal-body li .name").map { it.text() })
         assertTrue(onlyMe.select("#vote.voter-exists .voter-list li").isNotEmpty())
     }
+
+    @Test
+    fun `초안의 수정 화면과 타임라인은 작성자만 연다 (보안 점검 M-15, 열람 화면과 같은 규칙)`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project)
+        issue(project, 1, author, draft = true, state = State.DRAFT)
+        for (path in listOf("${base(project)}/issue/1/editform", "${base(project)}/issue/1/timeline")) {
+            mockMvc.perform(get(path).session(login(other))).andExpect(status().isForbidden)
+            mockMvc.perform(get(path).session(login(author))).andExpect(status().isOk)
+        }
+    }
 }

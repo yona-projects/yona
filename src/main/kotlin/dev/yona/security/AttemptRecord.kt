@@ -28,14 +28,27 @@ class AttemptRecord(
 )
 
 /** [AttemptRecord] 저장소이다. */
-interface AttemptRecordRepository : JpaRepository<AttemptRecord, String>
+interface AttemptRecordRepository : JpaRepository<AttemptRecord, String> {
+    /** 행을 쓰기 잠금으로 읽는다. 같은 키의 동시 갱신이 서로 덮어쓰지 못하게 한다(보안 점검 M-4). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select r from AttemptRecord r where r.key = :key")
+    fun findForUpdate(@org.springframework.data.repository.query.Param("key") key: String): AttemptRecord?
+}
 
 /**
  * [AttemptRecord]를 읽고 쓰는 저장소 래퍼이다. 모든 메서드가 호출한 요청과 별개의 트랜잭션에서 실행된다. 그래야 요청이 중간에 되돌아가도 실패 기록이
  * 남고, 같은 요청 안에서 기록한 뒤 다시 읽을 때 낡은 값을 보지 않는다.
  */
 @Component
-class AttemptStore(private val records: AttemptRecordRepository) {
+class AttemptStore(private val records: AttemptRecordRepository, private val entityManager: jakarta.persistence.EntityManager) {
+
+    /**
+     * 읽어 온 행은 갱신하고, 없으면 새로 넣는다. 새 행은 `persist`로 넣어 같은 키를 동시에 처음 만들면 한쪽이 중복 키 오류를 받게 한다.
+     * 병합(`saveAndFlush`)으로 넣으면 늦은 쪽이 먼저 들어간 행을 덮어써 횟수가 줄어든다(보안 점검 M-4).
+     */
+    private fun write(entry: AttemptRecord, isNew: Boolean) {
+        if (isNew) { entityManager.persist(entry); entityManager.flush() } else records.saveAndFlush(entry)
+    }
 
     /** [key]의 잠금 만료 시각(에폭 밀리초)이다. 기록이 없으면 0이다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
@@ -44,14 +57,50 @@ class AttemptStore(private val records: AttemptRecordRepository) {
     /** 실패를 하나 더하고, [limit]에 닿으면 [lockMillis] 동안 잠근 뒤 `true`를 돌려준다. 이미 풀린 잠금은 먼저 지우고 센다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun fail(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
-        val entry = records.findById(key).orElseGet { AttemptRecord(key) }
+        val existing = records.findForUpdate(key)
+        val entry = existing ?: AttemptRecord(key)
         if (entry.lockedUntil in 1..now) { entry.failures = 0; entry.lockedUntil = 0 }
         entry.failures++
         var locked = false
         if (entry.failures >= limit) { entry.lockedUntil = now + lockMillis; entry.failures = 0; locked = true }
-        records.saveAndFlush(entry)
+        write(entry, existing == null)
         return locked
     }
+
+    /**
+     * 비밀번호나 코드를 확인하기 **전에** 시도를 하나 예약한다. 허용하면 `true`이다. 행을 잠그고 읽어 동시에 몰린 요청도 한도([limit])만큼만 통과한다.
+     * 한도를 넘은 시도는 거절하고 [lockMillis] 동안 잠근다. 맞았을 때는 호출하는 쪽이 [clear]로 지운다. 확인한 뒤에 실패를 세던 방식은 확인이 끝나기 전에
+     * 들어온 요청이 모두 잠금 검사를 통과해 병렬 요청으로 한도를 넘길 수 있었다(보안 점검 M-4).
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun reserve(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
+        val existing = records.findForUpdate(key)
+        val entry = existing ?: AttemptRecord(key)
+        if (entry.lockedUntil > now) return false
+        if (entry.lockedUntil in 1..now) { entry.failures = 0; entry.lockedUntil = 0 }
+        if (entry.failures >= limit) {
+            entry.lockedUntil = now + lockMillis; entry.failures = 0
+            write(entry, existing == null)
+            return false
+        }
+        entry.failures++
+        write(entry, existing == null)
+        return true
+    }
+
+    /** 실패가 확정된 뒤 호출한다. 예약한 시도가 한도에 닿았으면 바로 [lockMillis] 동안 잠그고 `true`를 돌려준다(보안 점검 M-4). */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun lockIfExhausted(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
+        val entry = records.findForUpdate(key) ?: return false
+        if (entry.lockedUntil > now || entry.failures < limit) return entry.lockedUntil > now
+        entry.lockedUntil = now + lockMillis; entry.failures = 0
+        records.saveAndFlush(entry)
+        return true
+    }
+
+    /** [key]를 [until](에폭 밀리초)까지 유효한 폐기 기록으로 남긴다. 로그아웃한 로그인 유지 쿠키를 막는 데 쓴다. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun revoke(key: String, until: Long) { records.saveAndFlush(AttemptRecord(key, 0, until)) }
 
     /** [key]의 기록을 지운다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)

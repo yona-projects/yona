@@ -163,10 +163,16 @@ class SearchService(
                 SearchType.PROJECT -> projectCondition()
                 else -> itemCondition()
             }
-            if (scope.deniedOrganizations.isEmpty()) return base
+            // 초안은 이슈 목록처럼 검색에서도 뺀다(v1.6 `SearchCondition`은 목록에서 초안을 제외한다, 보안 점검 M-15)
+            val noDraft = when (type) {
+                SearchType.ISSUE -> " and i.isDraft = false"
+                SearchType.ISSUE_COMMENT -> " and i.issue.isDraft = false"
+                else -> ""
+            }
+            if (scope.deniedOrganizations.isEmpty()) return base + noDraft
             val path = if (type == SearchType.PROJECT) "i" else requireNotNull(spec.projectPath)
             params["deniedOrganizations"] = scope.deniedOrganizations; params["deniedPublicScope"] = ProjectScope.PUBLIC
-            return "($base) and not (coalesce($path.organization.id, -1L) in :deniedOrganizations and $path.projectScope <> :deniedPublicScope)"
+            return "($base) and not (coalesce($path.organization.id, -1L) in :deniedOrganizations and $path.projectScope <> :deniedPublicScope)$noDraft"
         }
 
         private fun me(): Long? = viewer?.id

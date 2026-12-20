@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -116,5 +117,23 @@ class RememberMeAuthenticationTest : AbstractIntegrationTest() {
         val response = open(Cookie(YonaAuthenticationFilter.REMEMBER_ME_COOKIE, "garbage"), session)
         assertEquals(200, response.status, "세션이 유효하면 쿠키를 읽지 않는다")
         assertNull(response.getCookie(YonaAuthenticationFilter.REMEMBER_ME_COOKIE), "읽지 않으므로 지우지도 않는다")
+    }
+
+    @Test
+    fun `비밀번호를 바꾸면 이미 열려 있던 다른 세션도 무효가 된다 (보안 점검 M-3, v1_6 결함)`() {
+        val u = user(); val other = MockHttpSession()
+        mockMvc.perform(post("/users/login").session(other).param("loginIdOrEmail", u.loginId!!).param("password", "1234"))
+        assertEquals(200, open(null, other).status, "바꾸기 전에는 세션이 유효하다")
+        passwords.set(u, "changed"); users.saveAndFlush(u)
+        assertTrue(open(null, other).status != 200, "비밀번호를 바꾼 뒤 다른 세션은 로그인 상태가 아니다")
+    }
+
+    @Test
+    fun `로그아웃하면 쓰던 로그인 유지 쿠키는 서버에서도 폐기되어 다시 쓸 수 없다 (보안 점검 M-3, v1_6 결함)`() {
+        val u = user(); val cookie = cookies.create(u, secure = false)
+        val session = MockHttpSession()
+        assertEquals(200, open(cookie, session).status)
+        mockMvc.perform(get("/users/logout").session(session).cookie(cookie))
+        assertTrue(open(cookie).status != 200, "폐기된 쿠키는 새 세션에서도 쓸 수 없다")
     }
 }

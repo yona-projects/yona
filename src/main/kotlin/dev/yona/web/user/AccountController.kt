@@ -189,6 +189,8 @@ class AccountController(
     @Transactional
     fun setAsMain(@PathVariable emailId: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (user, email) = loadOwn(emailId, Operation.UPDATE) ?: return forbiddenNotFound()
+        // 인증하지 않은 주소를 대표로 올리면 SSO와 LDAP의 이메일 기준 연결이 남의 주소로 계정을 선점당한다. v1.6 화면은 인증된 이메일에만 버튼을 보였다(보안 점검 M-1)
+        if (email.second.valid != true) return forbiddenNotFound()
         account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
         // v1.6 `User.removeEmail`이 `CacheStore.yonaUsers.put`으로 항목을 새로 만든다
         sessionUsers.remember(requireNotNull(user.id))

@@ -72,17 +72,17 @@ class AutoLinkRenderer(
      */
     fun render(body: String, project: Project, lang: String?): String {
         var html = body
-        html = parse(html, PATH_WITH_ISSUE_PATTERN) { m ->
+        html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE) { m ->
             val path = m.group(1)
             issueLink(path, projectFromPath(path, project), m.group(2))
         }
-        html = parse(html, ISSUE_PATTERN) { m -> issueLink("", project, m.group(1)) }
-        html = parse(html, PATH_WITH_SHA_PATTERN) { m ->
+        html = parse(html, AutoLinkPatterns.ISSUE_ONLY) { m -> issueLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.PATH_WITH_SHA) { m ->
             val path = m.group(1)
             shaLink(path, projectFromPath(path, project), m.group(2))
         }
-        html = parse(html, SHA_PATTERN) { m -> shaLink("", project, m.group(1)) }
-        html = parse(html, LOGIN_ID_PATTERN) { m ->
+        html = parse(html, AutoLinkPatterns.SHA_ONLY) { m -> shaLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.LOGIN_ID) { m ->
             val path = m.group(1)
             val slash = path.indexOf('/')
             if (slash > -1) projectLink(path.substring(0, slash), path.substring(slash + 1)) else userLink(path, lang)
@@ -131,7 +131,7 @@ class AutoLinkRenderer(
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return null
         // 읽을 수 없는 이슈의 번호와 제목, 상태를 링크로 그리지 않는다. v1.6은 읽기 권한을 보지 않아 비로그인도 비공개 이슈의 제목을 볼 수 있었다(C091)
         if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), dev.yona.domain.enumeration.Operation.READ)) return null
-        var linkText = "#$issueNumber.${issue.title}"
+        var linkText = "#$issueNumber.${org.springframework.web.util.HtmlUtils.htmlEscape(issue.title.orEmpty())}"
         // v1.6는 접두어가 있을 때 링크 문구에 접두어와 문구를 한 번 더 붙여 문구가 두 번 나왔다(R-15-1). 접두어는 반환할 때 한 번만 붙인다
         val state = issue.state
         val label = state?.let { messages.getMessage("issue.state.${it.state}", null, "issue.state.${it.state}", LocaleContextHolder.getLocale()) }
@@ -251,9 +251,6 @@ class AutoLinkRenderer(
             (matcher.end() != body.length && WORD.matcher(body.substring(matcher.end(), matcher.end() + 1)).find())
 
     private companion object {
-        const val PATH = "[a-zA-Z0-9-_.가-힣/]+"
-        const val ISSUE = "\\d+"
-        const val SHA = "[a-f0-9]{7,40}"
 
         /** Mercurial의 짧은 커밋 번호 길이이다. */
         const val HG_SHORT_ID_LENGTH = 12
@@ -261,11 +258,6 @@ class AutoLinkRenderer(
         const val AVATAR_SIZE = 64
         const val DEFAULT_LANG = "ko-KR"
 
-        val PATH_WITH_ISSUE_PATTERN: Pattern = Pattern.compile("@?($PATH)#($ISSUE)")
-        val ISSUE_PATTERN: Pattern = Pattern.compile("#($ISSUE)")
-        val PATH_WITH_SHA_PATTERN: Pattern = Pattern.compile("($PATH)@?($SHA)")
-        val SHA_PATTERN: Pattern = Pattern.compile("@?($SHA)")
-        val LOGIN_ID_PATTERN: Pattern = Pattern.compile("@($PATH)")
         val WORD: Pattern = Pattern.compile("\\w")
         val IGNORE_TAG_NAMES = setOf("CODE", "A")
     }

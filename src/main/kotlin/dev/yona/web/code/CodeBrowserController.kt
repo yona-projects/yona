@@ -171,7 +171,8 @@ class CodeBrowserController(
     ): Any? {
         largeFile(owner, name, rev, path)?.let { (large, _) -> return streamed(large, MediaTypes.detectRaw(large.prefix, null), response) }
         val (bytes, _) = rawFile(owner, name, rev, path) ?: return ErrorViews.notFound()
-        return ResponseEntity.ok().header("Content-Type", MediaTypes.detectRaw(bytes, null)).body(bytes)
+        val imageType = MediaTypes.detectRaw(bytes, null)
+        return dev.yona.io.ActiveContentGuard.apply(ResponseEntity.ok().header("Content-Type", imageType), imageType).body(bytes)
     }
 
     /** 파일을 이름과 내용으로 감지한 종류 그대로 브라우저에서 연다. */
@@ -183,7 +184,8 @@ class CodeBrowserController(
     ): Any? {
         largeFile(owner, name, rev, path)?.let { (large, fileName) -> return streamed(large, MediaTypes.detect(large.prefix, fileName), response) }
         val (bytes, fileName) = rawFile(owner, name, rev, path) ?: return ErrorViews.notFound()
-        return ResponseEntity.ok().header("Content-Type", MediaTypes.detect(bytes, fileName)).body(bytes)
+        val type = MediaTypes.detect(bytes, fileName)
+        return dev.yona.io.ActiveContentGuard.apply(ResponseEntity.ok().header("Content-Type", type), type).body(bytes)
     }
 
     /** JGit의 큰 객체 한도를 넘는 Git 파일이면 흘려보낼 수 있는 형태로 돌려준다. 아니면 `null`이다. */
@@ -197,6 +199,7 @@ class CodeBrowserController(
     /** 큰 파일을 응답에 바로 흘려 쓴다. 본문을 직접 썼으므로 `null`을 돌려준다. */
     private fun streamed(large: dev.yona.repository.LargeRawFile, contentType: String, response: HttpServletResponse): Any? {
         response.contentType = contentType
+        dev.yona.io.ActiveContentGuard.apply(response, contentType)
         response.setContentLengthLong(large.size)
         large.use { l -> l.open().use { it.copyTo(response.outputStream) } }
         return null

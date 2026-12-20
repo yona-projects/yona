@@ -75,7 +75,7 @@ class ImportSourceRestrictionTest : AbstractIntegrationTest() {
         repositories.createRepository(source)
         dev.yona.support.GitTestSupport.pushCommits(repositories, source, dev.yona.support.GitTestSupport.TestCommit("비공개", mapOf("secret.txt" to "x".toByteArray())))
         val directory = repositories.openGitRepository(source).use { it.directory }
-        for (bad in listOf(directory.toURI().toString(), directory.absolutePath, "http://127.0.0.1:9/x.git", "http://localhost:9/x.git")) {
+        for (bad in listOf(directory.toURI().toString(), directory.absolutePath, "http://127.0.0.1:9/x.git", "http://localhost:9/x.git", "http://100.64.0.1/x.git", "http://[fd00::1]/x.git", "git@100.100.100.200:org/x.git")) {
             val html = mockMvc.perform(send(session, me.loginId!!, bad)).andExpect(status().isBadRequest).andReturn().response.contentAsString
             org.junit.jupiter.api.Assertions.assertTrue(html.contains("\"url\""), "$bad -> ${html.take(200)}")
         }

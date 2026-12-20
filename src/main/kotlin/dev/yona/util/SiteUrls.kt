@@ -41,7 +41,7 @@ class SiteUrls(private val properties: YonaProperties) {
     fun origin(): String = originOverride.get() ?: "${scheme()}://${hostport()}"
 
     /**
-     * 가입 인증 메일의 사이트 주소이다. v1.6 `UserApp.getServeIndexPageUrl`은 이 메일에서만 설정이 아니라 **요청이 https인지**(`request().secure()`)로
+     * 가입 인증 메일과 비밀번호 재설정 메일의 사이트 주소이다(재설정 메일은 보안 점검 H-8로 같은 방식을 쓴다). v1.6 `UserApp.getServeIndexPageUrl`은 이 메일에서만 설정이 아니라 **요청이 https인지**(`request().secure()`)로
      * 스킴을 고르고, 호스트는 설정 호스트 이름(없으면 `localhost:9000`)이다. Host 헤더를 쓰지 않는다.
      */
     fun signupMailOrigin(): String {

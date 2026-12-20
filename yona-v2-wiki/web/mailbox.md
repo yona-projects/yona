@@ -33,6 +33,31 @@ updated: 2026-10-25
 4. 댓글 대상 후보는 `In-Reply-To`와 `References`의 메시지 ID(원본 메일로 기록된 것, 없으면 메시지 ID의 왼쪽 부분을 `종류/번호` 경로로 본 것)와 받는 주소의 세부 부분(`소유자/프로젝트/종류/번호`)이다. 같은 프로젝트의 후보에는 종류에 따라 댓글을 달고(리뷰 스레드, 이슈, 게시글), 후보가 없으면 이슈를 만든다.
 5. 처리하지 못한 이유는 도움말과 함께 보낸 사람에게 회신한다(제목 `Re: 원래 제목`, `In-Reply-To`와 `References`에 원래 메시지 ID).
 
+## 보낸 사람 인증과 운영 안내 (R-61-10, M-10)
+v1.6은 `From` 헤더를 그대로 믿었다. v2는 받는 서버가 붙인 `Authentication-Results` 헤더(RFC 8601)에서 보낸 사람 도메인과 맞는 DKIM, SPF, DMARC 통과가 하나라도 있어야 처리한다(`yona.mailbox-require-sender-authentication`, 기본 켜짐, `SenderAuthentication`).
+
+이 검사는 **메일을 받는 서버의 설정에 기댄다.** 코드는 헤더가 어느 서버가 쓴 것인지 구분하지 못하므로, 받는 서버가 다음을 지키지 않으면 보낸 사람이 가짜 `Authentication-Results: ...; dkim=pass header.d=피해자도메인` 줄을 넣어 다른 사용자 명의로 이슈와 댓글을 올릴 수 있다.
+
+- 받는 서버(Postfix + OpenDKIM/OpenDMARC, Gmail, Exchange 등)가 SPF, DKIM, DMARC를 검사하고 결과를 `Authentication-Results`로 메일 맨 위에 붙이게 한다.
+- 받는 서버가 외부에서 온 메일의 기존 `Authentication-Results`(자기 이름이 아닌 것과 같은 이름을 흉내 낸 것 포함)를 지우도록 한다. Postfix는 OpenDMARC와 OpenDKIM이 이를 지우는 설정(`RemoveOldSignatures`, `AuthservID` 지정과 외부 헤더 제거)을 확인한다.
+- 메일함에 도착한 메일의 원본 헤더를 열어 서버가 붙인 줄이 맨 위에 있는지 확인한다.
+
+### 보낸 사람 인증의 명세 (M-10, A-666, 선생님 결정 2026-12-18, 사후 작성)
+결정: 코드는 바꾸지 않고 운영 안내만 남긴다(선택지 3). 사용자별 토큰 주소는 로드맵 X-63(대기)이다. 토큰이 든 주소를 쓰는 방식은 착수하지 않는다.
+
+| 항목 | 명세 |
+|---|---|
+| 검사 켜짐 | `yona.mailbox-require-sender-authentication`(기본 켜짐). 켜져 있으면 `SenderAuthentication.verified`가 `true`일 때만 처리한다 |
+| 통과 조건 | `Authentication-Results`(접미사가 붙은 이름 포함) 줄 중 하나에 보낸 사람 도메인과 맞는 `dkim=pass`(`header.d`), `spf=pass`(`smtp.mailfrom`), `dmarc=pass`(`header.from`)가 있다 |
+| 통과하지 못함 | 처리하지 않고 조용히 건너뛴다(회신하지 않는다, 위조된 주소로 되돌려 보내지 않기 위해서) |
+| 줄을 쓴 서버(authserv-id) | **구분하지 않는다.** 이것이 알려진 한계이다 |
+| 운영자의 책임 | 받는 서버가 메일 맨 위에 자기 결과를 붙이고 외부에서 온 `Authentication-Results`를 지우게 설정한다. 위 안내를 본다 |
+| 만들지 않는 것 | authserv-id 설정, 맨 위 줄만 읽기, 사이트 전체 토큰, 사용자별 토큰(X-63) |
+
+시험은 `SenderAuthentication` 관련 기존 시험이 고정한다. 이번 결정으로 바뀐 코드와 시험은 없다.
+
+서버 설정을 보장할 수 없는 환경에서는 `yona.mailbox-require-sender-authentication`을 켜 두더라도 위조를 막지 못한다. 서버 설정과 무관한 근본 해결은 사용자별 토큰 주소이며 로드맵 X-63으로 대기한다.
+
 ## 알림 메일에 답장하기
 알림 메일의 `Reply-To`는 `수신주소+소유자/프로젝트/종류/번호@도메인`이라 메일 프로그램의 "회신"이 곧 댓글이 된다([subsystems/notifications.md](../subsystems/notifications.md)). 종류는 `ResourceType.resource` 값(`issue_post`, `board_post`, `comment_thread` 등), 번호는 리소스 번호(DB 번호)이다. 수신 주소의 계산은 `MailboxAddress`가 맡고 `MailHandler`와 알림 메일 발송이 함께 쓴다.
 

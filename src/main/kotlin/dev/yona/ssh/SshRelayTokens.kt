@@ -30,10 +30,8 @@ class SshInternalSecret(private val properties: YonaProperties, private val data
         if (file.isFile) return file.readText().trim()
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val generated = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-        file.absoluteFile.parentFile.mkdirs()
-        file.writeText(generated)
-        // 같은 호스트의 다른 계정이 읽으면 내부 인증 주소를 흉내 낼 수 있으므로 소유자만 읽고 쓰게 한다
-        runCatching { java.nio.file.Files.setPosixFilePermissions(file.toPath(), setOf(java.nio.file.attribute.PosixFilePermission.OWNER_READ, java.nio.file.attribute.PosixFilePermission.OWNER_WRITE)) }
+        // 같은 호스트의 다른 계정이 읽으면 내부 인증 주소를 흉내 낼 수 있으므로 처음부터 소유자만 읽고 쓰는 파일로 만든다(보안 점검 M-11)
+        dev.yona.io.PrivateFiles.write(file.toPath(), generated)
         return generated
     }
 }

@@ -21,7 +21,8 @@ import org.springframework.stereotype.Component
 class YonaRememberMeServices(
     private val users: UserRepository,
     private val cookies: RememberMeCookies,
-    private val gate: TwoFactorGate
+    private val gate: TwoFactorGate,
+    private val attempts: AttemptStore
 ) : RememberMeServices {
 
     override fun autoLogin(request: HttpServletRequest, response: HttpServletResponse): Authentication? {
@@ -29,7 +30,8 @@ class YonaRememberMeServices(
         val user = RememberMeCookies.loginIdOf(cookie.value)?.let { users.findByLoginId(it) }
         // 서명이 맞지 않거나 기간이 지났거나 비밀번호가 바뀌었거나 옛 형식이면 쿠키를 지운다. 잠기거나 지워진 계정도 쿠키로 로그인되지 않는다.
         // v1.6은 쿠키의 해시가 비밀번호와 같기만 하면 잠기거나 지워진 계정도 로그인 상태로 보았다(R-05, R-107)
-        if (user == null || user.state.isLockedOut() || !cookies.verify(cookie.value, user)) {
+        // 로그아웃으로 폐기한 쿠키도 같이 거른다. 쿠키는 서명만 보므로 서버에 폐기를 기록하지 않으면 훔친 쿠키가 30일간 쓰인다(보안 점검 M-3)
+        if (user == null || user.state.isLockedOut() || !cookies.verify(cookie.value, user) || attempts.lockedUntil(cookies.revocationKey(cookie.value)) > System.currentTimeMillis()) {
             loginFail(request, response)
             return null
         }

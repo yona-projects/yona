@@ -161,4 +161,11 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         fork(original, tokenOf(readOrg), """{}""").andExpect(status().isForbidden)
         fork(original, tokenOf(repo), """{}""").andExpect(status().isCreated)
     }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트는 비구성원이 API로도 포크할 수 없다 (보안 점검 H-6, v1_6 결함)`() {
+        val user = newUser(); val original = newProject()
+        original.isCodeAccessibleMemberOnly = true; projects.save(original)
+        fork(original, tokenOf(user), """{}""").andExpect(status().isForbidden)
+    }
 }

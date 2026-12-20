@@ -96,6 +96,7 @@ class AttachmentController(
 
         if (request.getHeader("RANGE") != null) response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes")
         response.contentType = attachment.mimeType
+        dev.yona.io.ActiveContentGuard.apply(response, attachment.mimeType)
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, disposition + "; " + ContentDispositions.encodeFilename(attachment.name.orEmpty()))
         response.setHeader(HttpHeaders.ETAG, eTag)
         response.setContentLengthLong(file.length())

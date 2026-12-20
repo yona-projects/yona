@@ -143,7 +143,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `시각을 생략한 이슈는 만든 시각을 지금으로 채우고 고친 시각은 만든 시각과 같게 한다 (v1_6 결함 수정, D-83)`() {
-        val (user, project) = member("nulldate-tk")
+        val (user, project) = manager("nulldate-tk")
         val before = System.currentTimeMillis() - 2000
         json(post(api(project, "issues")), user.token, """{"issues":[{"title":"시각 없음","body":"내용","number":3}]}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
@@ -159,7 +159,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `읽을 수 없는 시각도 지금으로 채우고 ISO-8601 시각은 받는다 (D-83)`() {
-        val (user, project) = member("isodate-tk")
+        val (user, project) = manager("isodate-tk")
         json(post(api(project, "issues")), user.token, """{"issues":[{"title":"깨진 시각","body":"a","number":4,"createdAt":"어제 오후"},{"title":"ISO 시각","body":"b","number":5,"createdAt":"2026-02-01T09:00:00Z","updatedAt":"2026-02-03T00:00:00+09:00"}]}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
         val broken = issues.findAll().single { it.project?.id == project.id && it.number == 4L }; val iso = issues.findAll().single { it.project?.id == project.id && it.number == 5L }
@@ -200,7 +200,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `한글 프로젝트 이름의 응답 주소는 퍼센트 인코딩한다 (v1_6 역방향 라우트)`() {
-        val (user, project) = member("kr")
+        val (user, project) = manager("kr")
         project.name = "한글프로젝트"; projects.save(project)
         val encodedName = java.net.URLEncoder.encode("한글프로젝트", Charsets.UTF_8)
         json(post(java.net.URI.create("/-_-api/v1/owners/${project.owner}/projects/$encodedName/issues")), user.token, """{"issues":[{"title":"제목","body":"내용","number":3}]}""")
@@ -209,7 +209,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `이슈 여러 개를 모든 항목과 함께 등록한다`() {
-        val (user, project) = member("c")
+        val (user, project) = manager("c")
         val author = newUser(); val assignee = newUser()
         val milestone = milestones.save(Milestone(project = project, title = "v1", state = State.OPEN))
         val category = categories.save(IssueLabelCategory(project = project, name = "Type", isExclusive = false))
@@ -242,7 +242,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `모르는 작성자는 사용자를 만들지 않고 익명 사용자가 작성자가 된다 (v1_6 findByEmail은 null을 주지 않는다)`() {
-        val (user, project) = member("e")
+        val (user, project) = manager("e")
         json(post(api(project, "issues")), user.token, """{"issues":[{"title":"t","author":{"loginId":"imported","name":"가져온 사람","email":"imported@example.com"}}]}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
         // v1.6 IssueApi.findAuthor: User.findByEmail이 NullUser를 돌려주므로 createUserNode에 닿지 못한다
@@ -262,7 +262,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `작성자를 만들 수 없으면 익명 사용자가 작성자가 된다`() {
-        val (user, project) = member("g")
+        val (user, project) = manager("g")
         // 이미 있는 로그인 아이디라 사용자 생성이 거절된다 (v1.6 findAuthor는 이때 NullUser, id -1을 쓴다)
         json(post(api(project, "issues")), user.token, """{"issues":[{"title":"t","author":{"loginId":"${user.loginId}","name":"중복","email":"dup-author@example.com"}}]}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
@@ -353,6 +353,8 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
     @Test
     fun `본문에 comment가 없으면 가져오기 흐름으로 작성자와 시각을 정한다 (v1_6의 세션 흐름, 이제 토큰 인증)`() {
         val owner = newUser(); val project = newProject(); val writer = newUser("tkwriter")
+        // 다른 사람 명의로 가져오려면 프로젝트 관리자여야 한다(보안 점검 M-13)
+        projectUsers.save(ProjectUser(user = writer, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
         issue(project, owner)
         val created = dateFormat.format(Date(1_600_000_000_000L))
         mockMvc.perform(post(api(project, "issues/1/comments")).header("Authorization", "token ${writer.token}").contentType(MediaType.APPLICATION_JSON).content("""{"body":"본문 댓글","createdAt":"$created","author":{"email":"${owner.email}"}}"""))
@@ -423,5 +425,48 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         project.lastPostingNumber = 1; projects.save(project)
         postings.save(Posting(project = project, number = 1, title = "글", body = "본문", notice = false, readme = false, numOfComments = 0, createdDate = Date(), updatedDate = Date()))
         json(post(api(project, "issues/imports?postNumber=1")), newUser("tkq").token, null).andExpect(status().isForbidden)
+    }
+
+    private fun manager(token: String): Pair<User, Project> {
+        val user = newUser("tk$token")
+        val project = newProject()
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
+        return user to project
+    }
+
+    @Test
+    fun `일반 구성원은 다른 사람 명의나 번호를 지정해 이슈를 가져올 수 없다 (보안 점검 M-13, v1_6 결함)`() {
+        val (user, project) = member("m13a")
+        val victim = newUser()
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"t","author":{"email":"${victim.email}"}}]}""").andExpect(status().isForbidden)
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"t","number":5}]}""").andExpect(status().isForbidden)
+        assertEquals(0, issues.findAll().count { it.project?.id == project.id })
+        // 자기 자신을 작성자로 적는 것과 작성자를 생략하는 것은 그대로 된다
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"mine","author":{"email":"${user.email}"}},{"title":"plain"}]}""").andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `프로젝트 관리자는 다른 사람 명의와 번호로 이슈를 가져올 수 있다 (v1_6 가져오기 기능)`() {
+        val (user, project) = manager("m13b")
+        val author = newUser()
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"t","number":9,"author":{"email":"${author.email}"}}]}""").andExpect(status().isCreated)
+        assertEquals(author.id, issues.findAll().single { it.project?.id == project.id }.authorId)
+    }
+
+    @Test
+    fun `일반 구성원은 다른 사람 명의로 댓글을 가져올 수 없다 (보안 점검 M-13, v1_6 결함)`() {
+        val (user, project) = member("m13c")
+        val victim = newUser()
+        val issue = issue(project, user)
+        json(post(api(project, "issues/${issue.number}/comments")), user.token, """{"body":"위조","author":{"email":"${victim.email}"}}""").andExpect(status().isForbidden)
+        assertEquals(0, comments.findAll().count { it.issue?.id == issue.id })
+    }
+
+    @Test
+    fun `초안 이슈는 작성자가 아닌 구성원에게 조회되지 않는다 (보안 점검 M-15)`() {
+        val (user, project) = member("m15")
+        val author = newUser()
+        val draft = issue(project, author, 3); draft.isDraft = true; draft.state = State.DRAFT; issues.save(draft)
+        json(get(api(project, "issues/3")), user.token, null).andExpect(status().isForbidden)
     }
 }

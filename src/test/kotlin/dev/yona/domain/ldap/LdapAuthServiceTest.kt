@@ -89,13 +89,21 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `인증 오류이면 로컬 비밀번호로 다시 시도하고 성공하면 실패 안내를 남기지 않는다 (R-60-6)`() {
+    fun `LDAP이 인증을 거부하면 로컬 비밀번호가 맞아도 폴백하지 않는다 (보안 점검 M-5, v1_6은 폴백해 해지된 사용자가 계속 로그인했다)`() {
         local("fb2@corp.test", "fallbackuser2", password = "local-pw")
         Mockito.`when`(directory.authenticate("fallbackuser2", "local-pw")).thenThrow(AuthenticationException("bad"))
-        val ok = ldap.authenticate("fallbackuser2", "local-pw")
-        assertEquals("fallbackuser2", ok.user?.loginId)
-        // v1.6는 폴백이 성공해도 인증 실패 안내를 남겼다. 로그인이 되었는데 실패 안내가 뜨는 것은 어색하다
-        assertEquals(emptyMap(), ok.flash)
+        val result = ldap.authenticate("fallbackuser2", "local-pw")
+        assertNull(result.user)
+        assertEquals(mapOf("warning" to "user.login.invalid"), result.flash)
+    }
+
+    @Test
+    fun `LDAP에서 사용자를 찾지 못해도 로컬 비밀번호로 폴백하지 않는다 (보안 점검 M-5)`() {
+        local("fb3@corp.test", "fallbackuser3", password = "local-pw")
+        Mockito.`when`(directory.authenticate("fallbackuser3", "local-pw")).thenReturn(null)
+        val result = ldap.authenticate("fallbackuser3", "local-pw")
+        assertNull(result.user)
+        assertEquals(mapOf("warning" to "user.login.invalid"), result.flash)
     }
 
     @Test

@@ -148,6 +148,27 @@ class ExternalUserApiTest : AbstractIntegrationTest() {
     // --- 내 이슈 ---
 
     @Test
+    fun `읽을 수 없게 된 비공개 프로젝트와 초안의 이슈는 내 이슈 목록에 나오지 않는다 (보안 점검 M-14, 웹은 C135로 고쳤고 v1_6은 따지지 않았다)`() {
+        val me = newUser(token = "metk-m14")
+        val hidden = projects.save(Project(owner = "euh", name = "euhp", vcs = "GIT", projectScope = ProjectScope.PRIVATE, lastIssueNumber = 2))
+        // 내가 쓴 이슈이지만 지금은 구성원이 아니다 / 초안이다
+        issues.save(Issue(project = hidden, number = 1, title = "빠진 뒤의 이슈", body = "b", state = State.OPEN, authorId = me.id, authorLoginId = me.loginId, authorName = me.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        val open = projects.save(Project(owner = "euo2", name = "eup2", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 2))
+        issues.save(Issue(project = open, number = 1, title = "내 초안", body = "b", state = State.DRAFT, isDraft = true, authorId = me.id, authorLoginId = me.loginId, authorName = me.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        issues.save(Issue(project = open, number = 2, title = "보이는 이슈", body = "b", state = State.OPEN, authorId = me.id, authorLoginId = me.loginId, authorName = me.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        json(get("/-_-api/v1/user/issues?filter=created"), me.token, null).andExpect(status().isOk)
+            .andExpect(jsonPath("$.result.length()").value(1)).andExpect(jsonPath("$.result[0].title").value("보이는 이슈"))
+    }
+
+    @Test
+    fun `한 쪽의 개수는 100개를 넘지 못한다 (보안 점검 M-14)`() {
+        val me = newUser(token = "metk-m14b")
+        val project = projects.save(Project(owner = "euo3", name = "eup3", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 120))
+        (1..120).forEach { n -> issues.save(Issue(project = project, number = n.toLong(), title = "t$n", body = "b", state = State.OPEN, authorId = me.id, authorLoginId = me.loginId, authorName = me.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date())) }
+        json(get("/-_-api/v1/user/issues?filter=created&pageNum=100000"), me.token, null).andExpect(status().isOk).andExpect(jsonPath("$.result.length()").value(100))
+    }
+
+    @Test
     fun `토큰으로 내 이슈를 필터별로 본다`() {
         val me = newUser(token = "metk-1"); val other = newUser()
         val project = projects.save(Project(owner = "euo", name = "eup", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 2))

@@ -368,4 +368,28 @@ class IssueEditTest : AbstractIntegrationTest() {
         entityManager.flush(); entityManager.clear()
         assertEquals(i.id, attachments.findById(temp.id!!).get().containerId)
     }
+
+    @Test
+    fun `입력 오류 화면에도 읽을 수 없는 이슈의 제목과 본문은 실리지 않는다 (보안 점검 H-4, v1_6 결함)`() {
+        val owner = newUser(); val outsider = newUser()
+        val project = newProject(ProjectScope.PRIVATE)
+        join(owner, project, RoleType.MANAGER)
+        issue(project, 1, owner)
+        val result = submit(project, login(outsider), 1, "title" to "").andReturn().response
+        assertEquals(403, result.status)
+        assertFalse(result.contentAsString.contains("제목 1"))
+        assertFalse(result.contentAsString.contains("본문 1"))
+    }
+
+    @Test
+    fun `다른 프로젝트의 이슈는 부모로 지정되지 않는다 (보안 점검 H-5, v1_6 결함)`() {
+        val project = newProject()
+        val author = join(newUser(), project)
+        val other = newProject(ProjectScope.PRIVATE)
+        val foreign = issue(other, 1)
+        val child = issue(project, 2, author = author)
+        submit(project, login(author), 2, "title" to "t", "body" to "b", "targetProjectId" to project.id.toString(), "parentIssueId" to foreign.id.toString()).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertNull(issues.findById(child.id!!).get().parent)
+    }
 }

@@ -56,13 +56,16 @@ class SystemMails(
 
     private fun from(): String = requireNotNull(notificationMailSender.fromAddress()) { "보내는 메일 주소(yona.smtp.user)가 설정되지 않았다" }
 
-    /** 비밀번호 재설정 주소를 일반 텍스트로 보낸다. 제목은 `[사이트이름] 제목`이다. */
+    /**
+     * 비밀번호 재설정 주소를 일반 텍스트로 보낸다. 제목은 `[사이트이름] 제목`이다.
+     * 링크의 출처는 요청의 Host 헤더가 아니라 설정 호스트로 만든다. 헤더를 쓰면 재설정 토큰이 공격자 서버로 간다(보안 점검 H-8).
+     */
     fun passwordReset(user: User, token: String): Boolean = syncInRequest("비밀번호 재설정 메일") {
         val helper = newPlainMessage()
         helper.setFrom(from())
         helper.setSubject("[${properties.siteName}] " + text("site.resetPasswordEmail.title"))
         helper.addTo(requireNotNull(user.email))
-        helper.setText(text("site.resetPasswordEmail.mailContents") + "\n\n" + siteUrls.absolute(siteUrls.path("/resetPassword?s=$token")), false)
+        helper.setText(text("site.resetPasswordEmail.mailContents") + "\n\n" + siteUrls.signupMailOrigin() + siteUrls.path("/resetPassword?s=$token"), false)
         helper.mimeMessage
     }
 

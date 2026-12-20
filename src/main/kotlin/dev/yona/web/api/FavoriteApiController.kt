@@ -1,5 +1,6 @@
 package dev.yona.web.api
 
+import dev.yona.access.asResource
 import dev.yona.domain.misc.FavoriteIssueRepository
 import dev.yona.domain.misc.FavoriteOrganizationRepository
 import dev.yona.domain.misc.FavoriteProjectRepository
@@ -30,7 +31,8 @@ class FavoriteApiController(
     private val favoriteOrganizations: FavoriteOrganizationRepository,
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
-    private val messages: MessageSource
+    private val messages: MessageSource,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     @PostMapping("/user/favoriteIssues/{issueId}")
@@ -52,6 +54,8 @@ class FavoriteApiController(
         // v1.6 익명의 `favoriteIssues`는 null이라 `NullPointerException`으로 500이다(공식 v1.16.0으로 확인, 프로젝트와 조직 목록은 다르다)
         val user = currentUserProvider.get().user ?: throw NullPointerException("favoriteIssues of the anonymous user")
         val rows = favorites.findByUserIdOrderByIdAsc(requireNotNull(user.id)).mapNotNull { it.issue }
+            // 읽기 권한을 잃은 이슈의 제목은 목록에서 뺀다(보안 점검 H-3)
+            .filter { accessControl.isAllowed(user, it.asResource(), dev.yona.domain.enumeration.Operation.READ) }
         val items = rows.map { issue ->
             val author = issue.authorId?.let { users.findById(it).orElse(null) }
             linkedMapOf("issueId" to issue.id, "issueTitle" to issue.title, "issueAuthorName" to author?.let { UserDisplay.pureName(it, user.lang) })

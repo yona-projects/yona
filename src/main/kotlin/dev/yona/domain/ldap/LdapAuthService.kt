@@ -59,7 +59,8 @@ class LdapAuthService(
             val ldapUser = directory.authenticate(guessedUser(loginIdOrEmail), password)
             if (ldapUser == null) {
                 log.warn("LDAP 서버에서 사용자를 찾지 못했습니다: {}", loginIdOrEmail)
-                return fallback(loginIdOrEmail, password, mapOf("warning" to "user.login.invalid"))
+                // LDAP이 응답했는데 사용자가 없으면 폴백하지 않는다. 해지된 사용자가 예전 로컬 비밀번호로 계속 들어오던 결함이다(보안 점검 M-5)
+                return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
             }
             return synchronize(ldapUser, password)
         } catch (e: CommunicationException) {
@@ -67,8 +68,9 @@ class LdapAuthService(
             return fallback(loginIdOrEmail, password, emptyMap())
         } catch (e: AuthenticationException) {
             log.warn("login failed: {}", e.message)
-            // v1.6는 폴백이 성공해도 이 안내를 남긴다.
-            return fallback(loginIdOrEmail, password, mapOf("warning" to "user.login.invalid"))
+            // LDAP이 인증을 거부했으면 폴백하지 않는다. v1.6은 폴백해서 LDAP에서 해지되거나 비밀번호를 바꾼 사용자가 로컬에 남은 옛 비밀번호로 계속 로그인했다(보안 점검 M-5).
+            // 폴백은 LDAP 서버에 연결하지 못했을 때의 장애 대비로만 쓴다
+            return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
         } catch (e: NamingException) {
             log.error("Cannot connect to ldap server: {}", e.message)
             return LdapAuthResult()

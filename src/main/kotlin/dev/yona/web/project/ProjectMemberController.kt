@@ -123,8 +123,11 @@ class ProjectMemberController(
             return ErrorViews.forbidden("project.member.ownerMustBeAManager", views.of(project)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         // v1.6는 `form(Role.class).bindFromRequest().get().id`를 그대로 쓴다. 번호가 없거나 숫자가 아니면 널 참조로 500이었다(R-120). 잘못된 요청이므로 400이다.
-        // 없는 역할 번호이면 구성원의 역할이 비게 되고(204), 존재하는 역할이면 종류를 가리지 않고 받는다([decisions.md] A-24 철회, R-120).
+        // v1.6은 역할의 종류를 가리지 않고(사이트 관리자, 없는 번호 포함) 구성원이 아닌 사용자에게도 행을 만들어, 목록에 보이지 않는 구성원을 만들 수 있었다.
+        // 프로젝트 역할(관리자, 멤버)만 받고 현재 구성원에게만 적용한다(보안 점검 M-17, [decisions.md] A-24 철회를 다시 철회).
         val roleId = request.getParameter("id")?.takeIf { it.isNotBlank() }?.toLongOrNull() ?: return ResponseEntity.badRequest().build<Void>()
+        if (roleId != RoleType.MANAGER.id && roleId != RoleType.MEMBER.id) return ResponseEntity.badRequest().build<Void>()
+        if (!memberService.isCurrentMember(project, userId)) return ErrorViews.notFound("error.notfound")
         memberService.changeRole(project, userId, roleId)
         return ResponseEntity.noContent().build<Void>()
     }

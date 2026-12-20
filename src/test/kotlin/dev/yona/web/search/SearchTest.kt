@@ -438,4 +438,12 @@ class SearchTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/${owner.loginId}/nosuch/search").param("searchType", "issue").param("keyword", "a")).andExpect(status().isForbidden)
         mockMvc.perform(get("/${owner.loginId}/scopepriv/search").param("searchType", "issue").param("keyword", "a")).andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `초안 이슈는 검색 결과에 나오지 않는다 (보안 점검 M-15, 이슈 목록은 초안을 제외한다)`() {
+        val owner = newUser(); val p = project(owner, "draftsearch")
+        issue(p, "needle 공개", owner)
+        val draft = issue(p, "needle 초안", owner); draft.isDraft = true; draft.state = State.DRAFT; issues.save(draft)
+        assertEquals(listOf("needle 공개"), titles(all(null, "issue", "needle")))
+    }
 }

@@ -43,3 +43,7 @@ build-tools/ts/node_modules/
 
 # 시험용 hg 확장을 실행하면 생기는 Python 캐시
 __pycache__/
+
+# 실행 중에 만들어지는 설정과 데이터(비밀 키 포함)는 저장소에 올리지 않는다
+/config/
+/data/

@@ -14,7 +14,10 @@ import org.springframework.stereotype.Component
  * 잠긴 사용자는 로그인시키지 않는다.
  */
 @Component
-class LoginSessionService(private val sessionUsers: SessionUserCache, private val gate: TwoFactorGate) {
+class LoginSessionService(
+    private val sessionUsers: SessionUserCache, private val gate: TwoFactorGate,
+    private val attempts: AttemptStore, private val cookies: RememberMeCookies
+) {
 
     private val securityContextRepository = HttpSessionSecurityContextRepository()
 
@@ -38,6 +41,10 @@ class LoginSessionService(private val sessionUsers: SessionUserCache, private va
 
     /** 세션의 인증 정보와 remember-me 쿠키를 지운다 (v1.6 `UserApp.processLogout`). */
     fun end(request: HttpServletRequest, response: HttpServletResponse) {
+        // 쓰던 로그인 유지 쿠키는 서버에서도 폐기한다. 응답으로 지우는 것만으로는 이미 복사된 쿠키를 막지 못한다(보안 점검 M-3)
+        request.cookies?.firstOrNull { it.name == YonaAuthenticationFilter.REMEMBER_ME_COOKIE }?.let { cookie ->
+            cookies.expiresOf(cookie.value)?.let { expires -> attempts.revoke(cookies.revocationKey(cookie.value), expires * 1000) }
+        }
         SecurityContextHolder.clearContext()
         request.getSession(false)?.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
         YonaAuthenticationFilter.discardRememberMeCookie(response)
