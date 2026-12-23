@@ -1,5 +1,7 @@
 # v1.6 데이터베이스를 이어받아 v2로 올리는 이관 가이드
 
+운영자용 절차서는 GitHub 위키의 [Yona v1.6에서 2.0.0-rc2로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)이다. 이 문서는 그 근거와 검증 기록이다.
+
 v1.6(Play 2.3, MariaDB)이 만든 데이터베이스를 그대로 두고 v2 서버를 올릴 때 일어나는 변화와, 반드시 해야 하는 이관을 정리한다.
 같은 데이터베이스 종류(MariaDB/MySQL)를 계속 쓰는 경우를 다룬다. 데이터베이스 종류를 바꾸는 경우는 사이트 데이터 내보내기와 가져오기(`/sites/data`)를 쓴다.
 
@@ -28,6 +30,7 @@ v1.6(Play 2.3, MariaDB)이 만든 데이터베이스를 그대로 두고 v2 서�
 - v1.6을 끄고 DB를 백업한다(`mariadb-dump`). 이관은 데이터를 바꾸므로 백업 없이 시작하지 않는다.
 - v1.6 저장소 디렉터리(`repo/git`, `repo/hg` 등)를 v2의 `yona.data-dir`이 가리키게 한다. 이관 3번이 저장소의 브랜치를 읽는다.
   저장소를 읽지 못하면 경고만 남기고 기본 브랜치 이름 하나로 규칙을 만든다(실패하지는 않지만 브랜치별 규칙이 하나로 줄어든다).
+- **Git 풀 리퀘스트의 숨은 참조 이름을 옮긴다(D-93, A-397).** v1.6은 `refs/yobi/pull/<번호>/head`, `merged`, `refs/yobi/pull-check/...`를 만들고 v2는 `refs/yona/...`를 쓴다. 저장소를 복사한 뒤 `scripts/migrate-v16.sh`(그리고 그것을 부르는 `migrate-v16-h2.sh`)를 `--yona.data-dir`(또는 환경 변수 `YONA_DATA_DIR`)와 함께 돌리면 **데이터 이관이 성공한 뒤 `tools/migrate-git-refs.sh`를 함께 돌린다**(A-670). 데이터 디렉터리를 알 수 없거나 `--skip-git-refs`를 주면 건너뛰고 알린다. 내보내기 파일 가져오기(`/sites/import`)와 서버 시작은 이 일을 하지 않으므로 그때는 스크립트를 직접 돌린다(`[--dry-run] <데이터 디렉터리>`, 멱등, 저장소마다 한 트랜잭션). 옮기지 않으면 기존 풀 리퀘스트의 head와 merged 참조를 찾지 못한다. 같은 이름 바꾸기에서 로그인 유지 쿠키(`yobi.token` → `yona.token`, 한 번 로그아웃), Git과 SVN 인증 영역(`Yobi` → `Yona`), 웹훅 `User-Agent`(`Yobi-Hookshot` → `Yona-Hookshot`), 백업 파일 이름(`yobi-data-` → `yona-data-`)도 바뀌었다.
 
 ## 2. 설정 옮기기 (이관 스크립트가 변환)
 

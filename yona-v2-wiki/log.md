@@ -519,3 +519,9 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-12-18] fix | M-16 자원 소모: 자동 링크 정규식을 경로 255자 상한으로 묶어 선형 시간으로(10만 자 46초 → 2초 안, 이전 정규식과 무작위 30만 입력 비교), `UploadSizeLimitFilter`로 업로드 크기를 받기 전에 제한(A-668). 마크다운 전역 잠금은 X-64, Git pack 크기 제한은 X-65로 로드맵(대기). 명세는 `web/markdown.md`, `web/attachments.md`. `markdown.*`, `UploadSizeLimitFilterTest`, `AttachmentControllerTest`, `AttachmentUploadTest`, `web.site.*`, `ExternalSiteBackup*`, `TextBodyLimitFilterTest` H2 통과
 
 ## [2026-12-24] fix | Spring 보안 권고(2026-12-17) 대응: Spring Boot 4.1.4(Security 7.1.4, Framework 7.0.12)로 상향하고 인가 코드와 갱신 토큰의 동시 사용 시험 `OAuthTokenConcurrencyTest`를 추가(A-669). `oauth2server.*`, `repository.hg.*`, `HgHttpTest`, `web.api.*Api*` H2 통과(4분 37초)
+
+## [2026-12-24] ingest | v1.6에서 2.0.0-rc2로 올리는 운영자용 매뉴얼을 GitHub 위키(yona-projects/yona.wiki)에 새 페이지로 작성하고 Home의 업그레이드 목록에 연결. 근거는 `architecture/v16-migration-guide.md`와 `scripts/migrate-v16*.sh`. 새 환경에서 처음부터 따라 해 본 시험은 하지 않았다
+
+## [2026-12-24] lint | 이관 매뉴얼에서 Git 풀 리퀘스트 숨은 참조 이전(`tools/migrate-git-refs.sh`, D-93, A-397)과 `yobi` 이름 바꾸기 영향(쿠키, 인증 영역, 웹훅 User-Agent, 백업 파일 이름)이 빠져 있던 것을 선생님이 지적해 위키 페이지와 `v16-migration-guide.md`에 추가. 임시 저장소로 `--dry-run`, 실제 이전, 재실행(0개)을 확인
+
+## [2026-12-24] fix | `scripts/migrate-v16.sh`가 데이터 이관 성공 뒤 `tools/migrate-git-refs.sh`를 함께 돌리도록 고침(A-670, `--skip-git-refs`, 데이터 디렉터리는 `--yona.data-dir`, `--yona.data`, `YONA_DATA_DIR`). 시험 `MigrateV16GitRefsTest` 6건을 먼저 만들어 실패를 확인한 뒤 통과, `MigrateV16H2ScriptTest`, `GitRefsMigrationScriptTest` 통과
