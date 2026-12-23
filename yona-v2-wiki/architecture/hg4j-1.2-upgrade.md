@@ -2,7 +2,7 @@
 
 ## 배경
 
-hg4j는 GPL 코드를 옮겨 온 상태로 Apache 라이선스를 적용한 문제가 있어 Mercurial 서버 쪽을 클린룸으로 다시 썼다(1.2.0, Apache-2.0). 아직 Maven에 올라가지 않아 `dist/hg4j-1.2.0-SNAPSHOT.jar`를 파일로 연결한다(`build.gradle.kts`, 위치는 `-Phg4j.jar`). jar는 의존 라이브러리를 담지 않아 `jspecify`, `zstd-jni`, `xz`를 함께 적고 BouncyCastle을 1.87로 올렸다. **게시되면 좌표 의존으로 되돌리고 이 직접 선언을 정리한다.** 인계 문서는 `tmp-docs/hg4j-upgrade-notes.md`, `tmp-docs/hg4j-1.2.0-migration-guide.md`이다.
+hg4j는 GPL 코드를 옮겨 온 상태로 Apache 라이선스를 적용한 문제가 있어 Mercurial 서버 쪽을 클린룸으로 다시 썼다(1.2.0, Apache-2.0). Maven Central 좌표 `io.github.search5.hg4j:hg4j:1.2.0`으로 받는다(`build.gradle.kts`). `jspecify`, `zstd-jni`, `xz`는 직접 선언으로 남겨 두었고 BouncyCastle은 1.87로 올렸다. **Central에 올라간 뒤 이 직접 선언이 중복인지 의존 트리로 확인하고 정리한다.** 인계 문서는 `tmp-docs/hg4j-upgrade-notes.md`, `tmp-docs/hg4j-1.2.0-migration-guide.md`이다.
 
 ## 아키텍처가 달라진 점
 

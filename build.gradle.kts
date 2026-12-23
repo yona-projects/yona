@@ -186,9 +186,8 @@ dependencies {
 
 	// Mercurial 저장소 처리(X-7, D-86). 순수 Java 구현이라 외부 hg 실행 파일이 필요 없다. 1.1.1 이상이어야 병합 커밋 진입점이 있다.
 	// 1.1.3: LFS 가져오기 수정(로컬 경로 소스의 bundle2 광고, lfs requirement)과 `setLfsServing`, `TagCommand` 정렬이 들어 있다.
-	// hg4j 1.2.0(Apache-2.0)은 아직 Maven에 게시되지 않았다. 게시 전까지 로컬에서 만든 SNAPSHOT jar를 쓰고, 위치는 `-Phg4j.jar=경로`로 바꾼다.
-	// 게시되면 `io.github.search5.hg4j:hg4j:1.2.0` 좌표 의존으로 되돌린다. jar는 의존 라이브러리를 담지 않아 아래에 함께 적는다.
-	implementation(files(providers.gradleProperty("hg4j.jar").getOrElse("../dist/hg4j-1.2.0-SNAPSHOT.jar")))
+	// hg4j 1.2.0(Apache-2.0): Maven Central 좌표로 받는다. 아래 세 의존은 hg4j가 요구하는 라이브러리를 이 프로젝트에서 직접 고정한 것이다.
+	implementation("io.github.search5.hg4j:hg4j:1.2.0")
 	implementation("org.jspecify:jspecify:1.0.0")
 	implementation("com.github.luben:zstd-jni:1.6.0-1")
 	implementation("org.tukaani:xz:1.12")
