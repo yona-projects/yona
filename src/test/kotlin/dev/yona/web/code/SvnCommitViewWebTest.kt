@@ -359,7 +359,8 @@ class SvnCommitViewWebTest : AbstractIntegrationTest() {
         assertEquals("r2", doc.selectFirst(".compare-range .compare-to .compare-name")!!.text())
         assertNotNull(doc.selectFirst("#commit.diff-body.discommentable"), "줄 댓글이 없는 비교 화면은 diff 표 왼쪽 자리를 비운다(A-570)")
         assertTrue(doc.selectFirst("#commit[data-commit-origin=true]")!!.wholeText().contains("+2"))
-        val script = doc.select("script").joinToString("\n") { it.data() }.replace("\\/", "/")
+        // Thymeleaf 3.1.7은 자바스크립트 문자열의 `$`를 `\u0024`로 이스케이프한다. 브라우저에서는 같은 문자열이므로 비교 전에 되돌린다
+        val script = doc.select("script").joinToString("\n") { it.data() }.replace("\\/", "/").replace("\\u0024", "\$")
         assertTrue(script.contains("code.SvnDiff") && script.contains("\"sParentCommitId\"") && script.contains("sTplFileURL"), script)
         // v1.6 역방향 라우트는 경로 변수 자리(`${commitId}`)의 중괄호를 인코딩하고 와일드카드(`${path}`)는 그대로 둔다
         assertTrue(script.contains("/code/\$%7BcommitId%7D/\${path}") && script.contains("/rawcode/\$%7BcommitId%7D/\${path}"), script)

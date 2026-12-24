@@ -4,7 +4,11 @@ import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.transaction.support.TransactionTemplate
 
 /**
  * 사용자가 최근 방문한 프로젝트를 기록한다. v1.6 `User.visits(Project)`와 `RecentProject.addNew`에 해당한다.
@@ -15,19 +19,28 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Service
 @Transactional
-class RecentVisitService(private val recentProjects: RecentProjectRepository) {
+class RecentVisitService(private val recentProjects: RecentProjectRepository, private val transactionManager: PlatformTransactionManager) {
 
     private val lastVisited: Cache<Long, Long> = Caffeine.newBuilder().maximumSize(MAX_TRACKED_USERS).build()
 
     /**
      * [user]가 [project]를 방문했음을 기록한다. 익명이거나 직전에 방문한 프로젝트와 같으면 아무것도 하지 않는다.
+     *
+     * 호출한 요청의 트랜잭션이 읽기 전용이면 기록은 별도의 쓰기 트랜잭션에서 한다. 화면 컨트롤러 일부는 `@Transactional(readOnly = true)`인데,
+     * 그 트랜잭션 안에서 쓰면 MariaDB와 PostgreSQL이 거부해(`Cannot execute statement in a READ ONLY transaction`) 처음 방문하는 화면이
+     * 500이 된다. H2는 읽기 전용을 강제하지 않아 드러나지 않는다. v1.6도 이 기록을 요청과 따로 비동기로 실행했다.
+     * 읽기 전용이 아니면 요청 트랜잭션에 합류한다(방금 만든 프로젝트처럼 아직 커밋되지 않은 행도 참조할 수 있다).
      */
     fun visits(user: User?, project: Project) {
         val userId = user?.id ?: return
         val projectId = requireNotNull(project.id)
         if (lastVisited.getIfPresent(userId) == projectId) return
         lastVisited.put(userId, projectId)
-        record(user, project)
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult { record(user, project) }
+        } else {
+            record(user, project)
+        }
     }
 
     /**
