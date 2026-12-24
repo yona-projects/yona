@@ -74,7 +74,10 @@ class IssueCreateController(
         return createView(project, "title.newIssue", template, parentIssueId?.toLongOrNull(), commentId, emptyMap(), fromGlobalMenu = false)
     }
 
-    /** 최근 방문한 프로젝트에 이슈를 만드는 폼이다. 방문한 프로젝트가 없으면 안내와 함께 첫 화면으로 보낸다. */
+    /**
+     * 최근 방문한 프로젝트 가운데 지금 읽을 수 있는 가장 최근 것에 이슈를 만드는 폼이다. 그런 프로젝트가 없으면 안내와 함께 첫 화면으로 보낸다.
+     * v1.6은 권한을 보지 않아 방문 뒤 권한을 잃은 프로젝트의 이슈 제목, 라벨, 마일스톤이 폼에 실렸다(A-673).
+     */
     @GetMapping("/user/issues/new")
     @Transactional(readOnly = true)
     fun newDirectIssueForm(
@@ -83,7 +86,8 @@ class IssueCreateController(
         response: HttpServletResponse
     ): Any {
         val viewer = currentUserProvider.get().user
-        val project = viewer?.let { recentProjects.findByUserIdOrderByIdDesc(requireNotNull(it.id)).firstOrNull()?.project }
+        val project = viewer?.let { recentProjects.findByUserIdOrderByIdDesc(requireNotNull(it.id)) }
+            ?.firstNotNullOfOrNull { recent -> recent.project?.takeIf { accessControl.isAllowed(viewer, it.asResource(), dev.yona.domain.enumeration.Operation.READ) } }
             ?: return noProject(request, response)
         if (commentId != -1L) return formByComment(project, commentId, request)
         val template = fileReader.readText(project, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()

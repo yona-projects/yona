@@ -390,6 +390,18 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         mockMvc.perform(post(api(project, "issuelabel/1")).header("Authorization", "token ${user.token}").contentType(MediaType.TEXT_PLAIN).content("x")).andExpect(status().isBadRequest)
     }
 
+    @Test
+    fun `다른 프로젝트의 라벨 번호는 없는 번호처럼 무시한다 (A-673)`() {
+        val (user, project) = member("lf")
+        val i = issue(project, user)
+        val secret = newProject(ProjectScope.PRIVATE)
+        val category = categories.save(IssueLabelCategory(project = secret, name = "c", isExclusive = false))
+        val hidden = labels.save(IssueLabel(project = secret, category = category, name = "secret-label", color = "#fff"))
+        json(post(api(project, "issuelabel/1")), user.token, "[\"${hidden.id}\"]").andExpect(status().isOk).andExpect(jsonPath("$.labels").value(0))
+        entityManager.flush(); entityManager.clear()
+        assertTrue(issues.findById(i.id!!).get().labels.isEmpty())
+    }
+
     // --- 가져오기 ---
 
     @Test

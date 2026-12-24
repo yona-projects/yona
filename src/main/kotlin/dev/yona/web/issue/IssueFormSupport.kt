@@ -1,6 +1,8 @@
 package dev.yona.web.issue
 
 import dev.yona.access.AccessControl
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.IssueListService
@@ -49,7 +51,9 @@ class IssueFormSupport(
         val parentOptions = listService.parentCandidates(project, PARENT_CANDIDATE_LIMIT)
             .filter { it.id != currentIssueId && it.id != parentIssueId }
             .map { ParentOption(requireNotNull(it.id), it.number ?: 0, it.title.orEmpty()) }
+        // 부모 이슈 번호는 주소로 받으므로 읽을 수 없는 이슈나 남의 초안이면 고르지 않은 것으로 본다. v1.6은 확인하지 않아 비공개 이슈의 제목이 보였다(A-673)
         val selectedParent = parentIssueId?.let { issues.findById(it).orElse(null) }
+            ?.takeIf { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) && (it.isDraft != true || it.authorId == viewer?.id) }
         return mav
             .addObject("projectView", projectView)
             .addObject("canAssign", accessControl.isProjectResourceCreatable(viewer, project, ResourceType.ISSUE_ASSIGNEE))
@@ -59,7 +63,8 @@ class IssueFormSupport(
             .addObject("hasMilestones", milestoneService.list(project, State.ALL, "dueDate", false).isNotEmpty())
             .addObject("labelGroups", formOptions.labelGroups(labelService.labels(project)))
             .addObject("selectedLabelIds", java.util.LinkedHashSet(selectedLabelIds))
-            .addObject("movableProjects", (viewer?.let { listService.movableProjects(it) } ?: emptyList()).map {
+            // 즐겨찾기와 최근 방문에 남아 있어도 지금 읽을 수 없는 프로젝트는 선택지에서 뺀다. v1.6은 권한을 보지 않았다(A-672)
+            .addObject("movableProjects", (viewer?.let { listService.movableProjects(it) } ?: emptyList()).filter { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) }.map {
                 ProjectOption(requireNotNull(it.id), it.owner.orEmpty(), it.name.orEmpty(), views.of(it).logoUrl)
             })
             .addObject("parentOptions", parentOptions)

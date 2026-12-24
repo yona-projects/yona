@@ -3,10 +3,12 @@ package dev.yona.web.user
 import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
+import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.misc.AttachmentRepository
+import dev.yona.domain.misc.RecentIssue
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
@@ -16,12 +18,17 @@ import dev.yona.domain.user.UserMenuService
 import org.springframework.stereotype.Component
 import java.net.URLDecoder
 
-/** 사용자 메뉴의 목록을 화면에 맞게 모은다. v1.6 `index/myOrganizationList*`, `myProjectList*`, `myRecentIssueList*`, `allProjectList_partial`이 계산하던 값이다. */
+/**
+ * 사용자 메뉴의 목록을 화면에 맞게 모은다. 저장된 기록에서 꺼낸 프로젝트, 이슈, 글은 모두 **지금** 읽을 수 있는 것만 보여 준다(A-672, A-673).
+ *
+ * v1.6 `index/myOrganizationList*`, `myProjectList*`, `myRecentIssueList*`, `allProjectList_partial`이 계산하던 값이다.
+ */
 @Component
 class UserMenuAssembler(
     private val menu: UserMenuService,
     private val projects: ProjectRepository,
     private val attachments: AttachmentRepository,
+    private val postings: PostingRepository,
     private val permissions: SessionPermissions,
     private val accessControl: AccessControl
 ) {
@@ -38,7 +45,8 @@ class UserMenuAssembler(
         val groups = favored.mapIndexed { index, org -> organization(viewer, org, true, index == favored.lastIndex, favoredIds) } +
             others.filter { org -> favored.none { it.id == org.id } }.map { organization(viewer, it, false, false, favoredIds) }
         // 소속 조직이 없고 소유자가 내가 아닌 즐겨찾기 프로젝트이다 (v1.6 `!project.hasGroup && !owner.equals(currentUser.loginId)`).
-        val etcFavorites = favoriteProjects.filter { it.organization == null && it.owner != login }.map { project(it, true) }
+        // v1.6은 읽기 권한을 보지 않아 권한을 잃은 프로젝트의 이름과 설명이 계속 보였다(A-672)
+        val etcFavorites = favoriteProjects.filter { it.organization == null && it.owner != login && readable(viewer, it) }.map { project(it, true) }
         return UserMenuModel(
             loginId = login,
             ownProjects = ownProjects.filter { readable(viewer, it) }.map { project(it, it.id in favoredIds) },
@@ -46,11 +54,11 @@ class UserMenuAssembler(
             // v1.6은 이 즐겨찾기를 보지 않아 내 프로젝트와 조직이 없으면 즐겨찾기가 있어도 탭 전체가 "결과 없음"이었다(R-31)
             noOrganizations = groups.isEmpty() && favored.isEmpty() && ownProjects.isEmpty() && etcFavorites.isEmpty(),
             etcFavorites = etcFavorites,
-            recentlyVisited = menu.visitedProjects(viewer).map { project(it, false) },
-            watching = menu.watchingProjects(viewer).map { project(it, false) },
-            createdByMe = menu.createdByMe(viewer).map { project(it, false) },
-            joinMember = menu.justMember(viewer).map { project(it, false) },
-            recentIssues = menu.recentIssues(viewer).map { recent ->
+            recentlyVisited = menu.visitedProjects(viewer).filter { readable(viewer, it) }.map { project(it, false) },
+            watching = menu.watchingProjects(viewer).filter { readable(viewer, it) }.map { project(it, false) },
+            createdByMe = menu.createdByMe(viewer).filter { readable(viewer, it) }.map { project(it, false) },
+            joinMember = menu.justMember(viewer).filter { readable(viewer, it) }.map { project(it, false) },
+            recentIssues = readableRecents(viewer, menu.recentIssues(viewer)).map { recent ->
                 val url = recent.url.orEmpty()
                 val paths = url.split("/")
                 // v1.6 `RecentIssue.getNumber`: 주소의 프로젝트 이름과 번호를 `프로젝트 #번호`로 줄인다. 짧은 주소는 그대로이다.
@@ -68,6 +76,15 @@ class UserMenuAssembler(
             org.id!!, org.name.orEmpty(), if (showCount) orgProjects.size else null, favored, last,
             orgProjects.filter { readable(viewer, it) }.map { project(it, it.id in favoredIds) }
         )
+    }
+
+    /** 최근 본 이슈와 글 가운데 지금 읽을 수 있는 것이다. 대상이 지워져 권한을 확인할 수 없는 기록도 뺀다. */
+    private fun readableRecents(viewer: User, recents: List<RecentIssue>): List<RecentIssue> {
+        val posts = postings.findAllById(recents.mapNotNull { it.postingId }).associateBy { it.id }
+        return recents.filter { recent ->
+            val resource = recent.issue?.asResource() ?: posts[recent.postingId]?.asResource()
+            resource != null && accessControl.isAllowed(viewer, resource, Operation.READ)
+        }
     }
 
     private fun readable(viewer: User, project: Project) = accessControl.isAllowed(viewer, project.asResource(), Operation.READ)

@@ -241,11 +241,12 @@ class AccountController(
         return view
     }
 
-    /** 구독한 프로젝트마다 이벤트 종류별 알림 스위치를 보여 주는 탭이다 (v1.6 `edit_notifications`). */
+    /** 구독한 프로젝트마다 이벤트 종류별 알림 스위치를 보여 주는 탭이다 (v1.6 `edit_notifications`). 읽기 권한을 잃은 프로젝트는 뺀다(A-673). */
     private fun notificationsView(user: User): ModelAndView {
         val settings = projectNotifications.byProject(user)
         val items = watches.findByUserIdAndResourceType(requireNotNull(user.id), ResourceType.PROJECT).mapNotNull { watch ->
             val project = watch.resourceId?.toLongOrNull()?.let { projects.findById(it).orElse(null) } ?: return@mapNotNull null
+            if (!accessControl.isAllowed(user, project.asResource(), Operation.READ)) return@mapNotNull null
             val id = requireNotNull(project.id)
             NotificationSettingProject(id, project.owner.orEmpty(), project.name.orEmpty(), notiTypes.map { NotificationSettingRow(it.name, it.descrKey, projectNotifications.isEnabled(settings, id, it)) })
         }

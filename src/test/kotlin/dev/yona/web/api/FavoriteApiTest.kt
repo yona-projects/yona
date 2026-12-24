@@ -136,6 +136,23 @@ class FavoriteApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `즐겨찾기한 뒤 읽기 권한을 잃은 프로젝트는 목록에서 빠지고 권한이 돌아오면 다시 보인다 (이슈 861)`() {
+        val user = newUser(); val open = project(); val closing = project()
+        val session = login(user)
+        mockMvc.perform(post("/user/favoriteProjects/${closing.id}").session(session)).andExpect(status().isOk)
+        mockMvc.perform(post("/user/favoriteProjects/${open.id}").session(session)).andExpect(status().isOk)
+
+        closing.projectScope = ProjectScope.PRIVATE; projects.saveAndFlush(closing)
+        mockMvc.perform(get("/user/favoriteProjects").session(session)).andExpect(status().isOk)
+            .andExpect(jsonPath("$.projectIds.length()").value(1)).andExpect(jsonPath("$.projectIds[0]").value(open.id))
+            .andExpect(jsonPath("$.projects.length()").value(1)).andExpect(jsonPath("$.projects[0].projectName").value(open.name))
+            .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(closing.owner))))
+
+        closing.projectScope = ProjectScope.PUBLIC; projects.saveAndFlush(closing)
+        mockMvc.perform(get("/user/favoriteProjects").session(session)).andExpect(jsonPath("$.projectIds.length()").value(2))
+    }
+
+    @Test
     fun `읽을 수 없는 비공개 이슈는 즐겨찾기로 켤 수 없고 제목도 새지 않는다 (보안 점검 H-3, v1_6 결함)`() {
         val user = newUser()
         val hidden = projects.save(Project(owner = "fahidden${++sequence}", name = "secret$sequence", vcs = "GIT", projectScope = ProjectScope.PRIVATE))

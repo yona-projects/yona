@@ -206,6 +206,19 @@ class BoardCommentTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `다른 글의 댓글을 부모로 넣으면 무시하고 그 본문을 이전 내용에 싣지 않는다 (A-673)`() {
+        val secret = newProject(ProjectScope.PRIVATE); val stranger = newUser()
+        val hidden = comment(post(secret, stranger), stranger, "비공개 댓글 본문")
+        val project = newProject(); val member = join(newUser(), project); val p = post(project, member)
+        comment(p, member, "앞 댓글"); p.numOfComments = 1; postings.save(p)
+        send(project, login(member), "comment", "contents" to "답", "parentCommentId" to hidden.id.toString()).andExpect(status().isSeeOther)
+        val previous = events.stream(dev.yona.domain.board.PostingCommentActivity::class.java).toList().last().previousContents!!
+        assertTrue("비공개 댓글 본문" !in previous, previous)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(null, comments.findAll().single { it.contents == "답" }.parentComment)
+    }
+
+    @Test
     fun `비어 있는 댓글은 400이다`() {
         val project = newProject(); val member = join(newUser(), project)
         post(project, member)

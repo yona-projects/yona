@@ -64,6 +64,7 @@ import kotlin.test.assertTrue
 class IssueCreateTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var favoriteProjects: dev.yona.domain.misc.FavoriteProjectRepository
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
@@ -185,6 +186,15 @@ class IssueCreateTest : AbstractIntegrationTest() {
         assertEquals(1, options.count { it.attr("value") == parent.id.toString() })
         assertTrue(options.any { it.text().trim() == "#2. 다른" })
         assertFalse(doc.selectFirst("select#parentId")!!.hasAttr("disabled"))
+    }
+
+    @Test
+    fun `읽기 권한을 잃은 즐겨찾기 프로젝트는 옮길 프로젝트 선택지에 보이지 않는다 (이슈 861)`() {
+        val me = newUser(); val project = newProject(); val open = newProject(); val secret = newProject(ProjectScope.PRIVATE)
+        listOf(open, secret).forEach { favoriteProjects.save(dev.yona.domain.misc.FavoriteProject(user = me, project = it, owner = it.owner, projectName = it.name)) }
+        val values = form(project, session = login(me)).select("select#targetProjectId option").map { it.attr("value") }
+        assertTrue(open.id.toString() in values)
+        assertTrue(secret.id.toString() !in values)
     }
 
     @Test

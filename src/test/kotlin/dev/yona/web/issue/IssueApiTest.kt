@@ -310,6 +310,17 @@ class IssueApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `읽을 수 없는 프로젝트를 공유자로 넣으면 없는 번호와 같게 거절하고 이름과 구성원을 알리지 않는다 (A-673)`() {
+        val project = newProject(); val secret = newProject(ProjectScope.PRIVATE)
+        val member = join(newUser(), project); join(newUser(), secret)
+        val i = issue(project, author = member)
+        json(post(api(project, "issues/1/share")), login(member), """{"sharer":{"loginId":"${secret.id}","type":"project"},"action":"add"}""").andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.message").value("Wrong sharer: ${secret.id}"))
+        entityManager.flush(); entityManager.clear()
+        assertEquals(0, entityManager.createQuery("select s from IssueSharer s where s.issue.id = :id", IssueSharer::class.java).setParameter("id", i.id).resultList.size)
+    }
+
+    @Test
     fun `공유자 변경의 오류`() {
         val project = newProject()
         val member = join(newUser(), project)

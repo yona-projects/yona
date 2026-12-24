@@ -33,7 +33,8 @@ class PostingCommentService(
      */
     @Transactional
     fun add(posting: Posting, author: User, contents: String, parentCommentId: Long?): PostingComment {
-        val parent = parentCommentId?.let { postingComments.findById(it).orElse(null) }
+        // 이 글의 댓글만 부모가 된다. v1.6은 번호로만 찾아 다른 비공개 글의 댓글 본문이 알림의 "이전 내용"으로 나갔다(A-673)
+        val parent = parentCommentId?.let { postingComments.findById(it).orElse(null) }?.takeIf { it.posting?.id == posting.id }
         val previous = previousContents(posting, parent)
         val before = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()
         val comment = postingComments.save(

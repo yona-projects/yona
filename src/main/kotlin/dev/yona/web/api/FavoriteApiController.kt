@@ -74,7 +74,7 @@ class FavoriteApiController(
         return ResponseEntity.ok(linkedMapOf("projectId" to projectId, "favored" to favored))
     }
 
-    /** 내 즐겨찾기 프로젝트의 번호, 이름, 소유자를 돌려준다. */
+    /** 내 즐겨찾기 프로젝트의 번호, 이름, 소유자를 돌려준다. 읽기 권한을 잃은 프로젝트는 뺀다. */
     @GetMapping("/user/favoriteProjects")
     @ResponseBody
     @Transactional(readOnly = true)
@@ -82,6 +82,8 @@ class FavoriteApiController(
         // 익명이면 빈 목록이다(v1.6 `currentUser()`는 즐겨찾기가 빈 NullUser)
         val user = currentUserProvider.get().user ?: return ResponseEntity.ok(linkedMapOf("projectIds" to emptyList<Long>(), "projects" to emptyList<Any>()))
         val rows = favoriteProjects.findByUserIdOrderByIdAsc(requireNotNull(user.id))
+            // 즐겨찾기한 뒤 비공개로 바뀌었거나 구성원에서 빠진 프로젝트의 이름과 소유자를 알리지 않는다. 행은 남겨 권한이 돌아오면 다시 보인다(A-672)
+            .filter { row -> row.project?.let { accessControl.isAllowed(user, it.asResource(), dev.yona.domain.enumeration.Operation.READ) } == true }
         val items = rows.map { linkedMapOf("projectId" to it.project?.id, "projectName" to it.projectName, "owner" to it.owner) }
         return ResponseEntity.ok(linkedMapOf("projectIds" to rows.map { it.project?.id }, "projects" to items))
     }

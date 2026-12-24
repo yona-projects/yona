@@ -195,6 +195,20 @@ class IssueCommentTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `다른 이슈의 댓글을 부모로 넣으면 무시하고 그 본문을 이전 내용에 싣지 않는다 (A-673)`() {
+        val secret = newProject(ProjectScope.PRIVATE)
+        val hidden = comment(issue(secret), newUser(), "비공개 댓글 본문")
+        val project = newProject(); val member = join(newUser(), project); val i = issue(project)
+        comment(i, member, "앞 댓글"); i.numOfComments = 1; issues.save(i)
+        post(project, login(member), "comments", "contents" to "답", "parentCommentId" to hidden.id.toString()).andExpect(status().isSeeOther)
+        val previous = events.stream(IssueCommentActivity::class.java).toList().last().previousContents!!
+        assertTrue("비공개 댓글 본문" !in previous, previous)
+        assertTrue(previous.endsWith("앞 댓글"), previous)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(null, comments.findAll().single { it.contents == "답" }.parentComment)
+    }
+
+    @Test
     fun `상태 전환을 함께 보내면 댓글을 쓰고 상태를 바꾼다`() {
         val project = newProject()
         val member = join(newUser(), project)

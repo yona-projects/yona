@@ -85,6 +85,8 @@ class UserMenuTest : AbstractIntegrationTest() {
     @Autowired private lateinit var recentProjects: RecentProjectRepository
     @Autowired private lateinit var recentIssues: RecentIssueRepository
     @Autowired private lateinit var watches: WatchRepository
+    @Autowired private lateinit var issues: dev.yona.domain.issue.IssueRepository
+    @Autowired private lateinit var postings: dev.yona.domain.board.PostingRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var entityManager: EntityManager
@@ -105,6 +107,9 @@ class UserMenuTest : AbstractIntegrationTest() {
         projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = scope, organization = org, overview = "$name 개요", createdDate = Date(created)))
 
     private fun organization(name: String): Organization = organizations.save(Organization(name = name, descr = "d", created = Date()))
+
+    private fun issue(project: Project, number: Long) =
+        issues.save(dev.yona.domain.issue.Issue(project = project, number = number, title = "t", body = "b", state = dev.yona.domain.enumeration.State.OPEN))
 
     private fun fragment(session: MockHttpSession? = null): org.jsoup.nodes.Document =
         Jsoup.parse(mockMvc.perform(get("/user/usermenuTabContentList").apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
@@ -250,7 +255,7 @@ class UserMenuTest : AbstractIntegrationTest() {
     fun `컨텍스트 경로가 붙은 주소여도 최근 본 이슈의 이름표는 프로젝트 이름과 번호이다 (R-104)`() {
         val me = newUser()
         // v1.6은 주소를 위치로 잘라 컨텍스트 경로가 붙으면 `o #issue`처럼 어긋났다
-        recentIssues.save(RecentIssue(user = me, title = "컨텍스트", url = "/yona/o/p/issue/3", createdDate = Date()))
+        recentIssues.save(RecentIssue(user = me, issue = issue(project("o", "p"), 3), title = "컨텍스트", url = "/yona/o/p/issue/3", createdDate = Date()))
         val item = fragment(login(me)).select("#myRecentIssueList #recentlyVisitedIssues li.user-li").single()
         assertEquals("p #3", item.selectFirst("[data-bs-toggle=popover]")!!.attr("data-bs-content"))
     }
@@ -258,8 +263,10 @@ class UserMenuTest : AbstractIntegrationTest() {
     @Test
     fun `최근 본 이슈와 글은 최근 순서로 제목과 주소가 있다`() {
         val me = newUser()
-        recentIssues.save(RecentIssue(user = me, title = "첫째", url = "/o/p/issue/3", createdDate = Date()))
-        recentIssues.save(RecentIssue(user = me, postingId = 9, title = "둘째", url = "/o/p/post/4", createdDate = Date()))
+        val visited = project("o", "p")
+        val posting = postings.save(dev.yona.domain.board.Posting(project = visited, number = 4, title = "둘째", body = "b"))
+        recentIssues.save(RecentIssue(user = me, issue = issue(visited, 3), title = "첫째", url = "/o/p/issue/3", createdDate = Date()))
+        recentIssues.save(RecentIssue(user = me, postingId = posting.id, title = "둘째", url = "/o/p/post/4", createdDate = Date()))
         val items = fragment(login(me)).select("#myRecentIssueList #recentlyVisitedIssues li.user-li")
         assertEquals(listOf("둘째", "첫째"), items.map { it.selectFirst(".issue-title")!!.text() })
         assertEquals("/o/p/post/4", items[0].attr("data-location"))
@@ -275,6 +282,17 @@ class UserMenuTest : AbstractIntegrationTest() {
         favoriteProjects.save(FavoriteProject(user = me, project = secret, owner = "secretorg", projectName = "secret"))
         val names = fragment(login(me)).select("#myOrganizationList li.org-li")[1].select("ul.project-ul .project-name").map { it.text().trim() }
         assertEquals(listOf("open"), names)
+    }
+
+    @Test
+    fun `읽기 권한을 잃은 개인 소유 프로젝트는 기타 즐겨찾기에 보이지 않는다 (이슈 861)`() {
+        val me = newUser()
+        val open = project("somebody", "opentool"); val secret = project("somebody", "secrettool", ProjectScope.PRIVATE)
+        favoriteProjects.save(FavoriteProject(user = me, project = open, owner = "somebody", projectName = "opentool"))
+        favoriteProjects.save(FavoriteProject(user = me, project = secret, owner = "somebody", projectName = "secrettool"))
+        val tab = fragment(login(me)).selectFirst("#myOrganizationList")!!.outerHtml()
+        assertTrue(tab.contains("opentool"))
+        assertTrue(!tab.contains("secrettool"))
     }
 
     @Test

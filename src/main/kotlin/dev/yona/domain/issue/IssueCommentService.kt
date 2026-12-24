@@ -35,7 +35,8 @@ class IssueCommentService(
      */
     @Transactional
     fun add(issue: Issue, author: User, contents: String, parentCommentId: Long?, withStateTransition: Boolean, touchUpdated: Boolean = true): IssueComment {
-        val parent = parentCommentId?.let { comments.findById(it).orElse(null) }
+        // 이 이슈의 댓글만 부모가 된다. v1.6은 번호로만 찾아 다른 비공개 이슈의 댓글 본문이 알림의 "이전 내용"으로 나갔다(A-673)
+        val parent = parentCommentId?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
         val previous = previousContents(issue, parent)
         val comment = comments.save(
             IssueComment(

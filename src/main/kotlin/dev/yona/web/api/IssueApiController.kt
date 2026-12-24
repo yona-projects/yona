@@ -1,9 +1,11 @@
 package dev.yona.web.api
 
 import dev.yona.access.AccessControl
+import dev.yona.access.GlobalResource
 import dev.yona.access.asResource
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.enumeration.Operation
+import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueCommentService
@@ -204,7 +206,9 @@ class IssueApiController(
         }
         val loginId = sharer.findValue("loginId")?.asString("").orEmpty()
         val change = if (sharer.findValue("type")?.asString("") == "project") {
-            loginId.toLongOrNull()?.let { sharerService.changeByProject(issue, viewer, it, add) }
+            // 읽을 수 없는 프로젝트는 없는 번호와 같게 거절한다. v1.6은 확인하지 않아 비공개 프로젝트의 이름과 구성원이 드러났다(A-673)
+            loginId.toLongOrNull()?.takeIf { accessControl.isAllowed(viewer, GlobalResource(it.toString(), ResourceType.PROJECT), Operation.READ) }
+                ?.let { sharerService.changeByProject(issue, viewer, it, add) }
         } else {
             sharerService.changeByUser(issue, viewer, loginId, add, viewer.lang)
         } ?: return message(HttpStatus.BAD_REQUEST, "Wrong sharer: $loginId")
@@ -269,7 +273,7 @@ class IssueApiController(
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         val parentId = json.findValue("parentCommentId")?.asString("")?.takeIf { it.isNotBlank() }?.toLongOrNull()
-        val parent = parentId?.let { comments.findById(it).orElse(null) }
+        val parent = parentId?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
         val set = receivers.forIssueComment(issue, viewer?.id, json.findValue("comment")?.asString("").orEmpty(), parent, dev.yona.domain.enumeration.EventType.NEW_COMMENT, viewer)
         val nodes = mutableListOf<Map<String, Any?>>()
         set.forEach { nodesOf.userNode(it, viewer, nodes) }

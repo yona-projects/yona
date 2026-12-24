@@ -456,7 +456,8 @@ class ExternalIssueApiController(
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val issue = find(owner, projectName, number) ?: return ErrorViews.notFound()
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val found = json.toList().mapNotNull { it.asString("").toLongOrNull()?.let { id -> labels.findById(id).orElse(null) } }.toSet()
+        val found = json.toList().mapNotNull { it.asString("").toLongOrNull()?.let { id -> labels.findById(id).orElse(null) } }
+            .filter { it.project?.id == issue.project?.id }.toSet() // 다른 프로젝트의 라벨은 없는 번호처럼 무시한다(A-673)
         service.replaceLabels(issue, found)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to issue.project?.owner, "labels" to issue.labels.size))
     }
