@@ -41,10 +41,19 @@ class OAuthTokenConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var clientService: OAuthClientService
     @Autowired private lateinit var authorizations: dev.yona.domain.oauth2server.OAuthAuthorizationRepository
+    @Autowired private lateinit var consents: dev.yona.domain.oauth2server.OAuthConsentRepository
+    @Autowired private lateinit var clients: dev.yona.domain.oauth2server.OAuthClientRepository
 
-    /** 커밋된 인가가 남으면 다른 시험의 건수 확인을 깨므로, 시험이 끝나면 인가를 모두 지운다. */
+    /**
+     * 이 시험은 트랜잭션 없이 커밋하므로 인가, 동의, 앱이 남는다. 다른 시험(`SiteOAuthAppsTest`, `OAuthAppsSettingsTest`)이
+     * 전체 테이블이 비어 있다고 가정하고 건수를 확인하기 때문에, 시험이 끝나면 참조하는 쪽부터 모두 지운다.
+     */
     @org.junit.jupiter.api.AfterEach
-    fun clearAuthorizations() = authorizations.deleteAll()
+    fun clearOAuthRows() {
+        authorizations.deleteAll()
+        consents.deleteAll()
+        clients.deleteAll()
+    }
 
     private val json = JsonMapper()
     private val redirect = "https://app.example.com/callback"
