@@ -538,3 +538,5 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-12-24] build | 컨테이너 배포 파일(Dockerfile, compose, Helm)과 설계 문서 3개를 `yona-install`에서 `deploy/`와 `architecture/`로 옮겼다(D-153, 선생님 제안). `ghcr.io/yona-projects/yona:2.0.0-rc2`(amd64, arm64)를 게시했고 rc2 태그와 jar는 바꾸지 않았다. 옮긴 위치에서 이미지, compose, 차트 시험이 통과했다
 
 ## [2026-12-25] fix | CI에서 실패한 `AttemptLimiterStoreTest`(Cubrid)와 `AutoLinkRendererTest`의 원인을 고쳤다(A-674). Cubrid 방언이 `for update`를 그리지 않아 시도 한도를 넘던 결함은 실패하는 시험을 먼저 만들어 재현했다. 영향받는 시험: Cubrid 257건(1분 32초), H2 222건(49초), PostgreSQL 222건(52초), MariaDB 222건(1분 30초), MSSQL 222건(1건 건너뜀) 통과. MSSQL은 시험이 끝난 뒤 종료 훅이 데이터베이스를 먼저 지워 `create-drop`이 연결을 오래 기다리는 시험 도구 문제로 프로세스를 직접 끝냈다
+
+## [2026-12-25] build | `v2.0.0-rc2`의 태그, jar, 릴리스 노트와 `ghcr.io/yona-projects/yona:2.0.0-rc2` 이미지를 A-674 수정이 들어간 `10827e97a`로 바꿨다(선생님 승인). CI의 모든 작업이 통과한 커밋이다. jar의 SHA-256은 `8cfbeb60…`이고, 다시 받은 jar와 amd64, arm64 이미지 안의 jar가 같은 해시이며 amd64 이미지 시험이 통과했다
