@@ -1,0 +1,30 @@
+# 컨테이너 배포
+
+Yona v2를 컨테이너와 쿠버네티스에 배포하는 파일입니다. 서버에 직접 설치하는 프로그램은 [yona-install](https://github.com/yona-projects/yona-install) 저장소에 있습니다.
+
+이미지는 `ghcr.io/yona-projects/yona:<버전>`(amd64, arm64)입니다. `latest` 태그는 없습니다.
+
+| 방식 | 위치 | 설계와 시험 |
+|---|---|---|
+| Dockerfile(비루트, `/data` 볼륨, 읽기 전용 루트 가능) | [docker](docker/Dockerfile) | [container-image-plan.md](../yona-v2-wiki/architecture/container-image-plan.md) |
+| docker compose(PostgreSQL, MariaDB, H2) | [compose](compose/docker-compose.yml) | [compose-deploy-plan.md](../yona-v2-wiki/architecture/compose-deploy-plan.md) |
+| Helm 차트(복제본 1개 StatefulSet, 외부 DB 기본) | [helm/yona](helm/yona) | [helm-chart-plan.md](../yona-v2-wiki/architecture/helm-chart-plan.md) |
+
+설치 순서는 위키의 [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) 3절과 4절에 있습니다. 저장소 최상위의 `docker-compose.yml`은 개발용입니다.
+
+## 이미지 직접 만들기
+
+jar가 있는 폴더를 빌드 컨텍스트로 줍니다. 저장소 최상위에서 실행합니다.
+
+```bash
+docker build -f deploy/docker/Dockerfile --build-arg JAR=yona-2.0.0-rc2.jar -t yona:2.0.0-rc2 <jar가 있는 폴더>
+```
+
+## 시험
+
+```bash
+deploy/docker/test-image.sh <이미지>               # 비루트, 읽기 전용 루트, 상태 확인, 정상 종료, 데이터 유지
+deploy/compose/test-compose.sh                     # compose 파일의 구조
+deploy/compose/test-compose-equivalent.sh <이미지>  # PostgreSQL과 MariaDB로 실제 시작
+deploy/helm/test-chart.sh                          # 차트 렌더링
+```

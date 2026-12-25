@@ -47,3 +47,8 @@ __pycache__/
 # 실행 중에 만들어지는 설정과 데이터(비밀 키 포함)는 저장소에 올리지 않는다
 /config/
 /data/
+
+# 운영용 compose의 환경 파일과 비밀번호는 저장소에 올리지 않는다
+/deploy/compose/.env
+/deploy/compose/secrets/*
+!/deploy/compose/secrets/.gitignore
