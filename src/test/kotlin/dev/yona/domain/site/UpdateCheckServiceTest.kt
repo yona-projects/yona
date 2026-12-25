@@ -40,6 +40,14 @@ class UpdateCheckServiceTest {
     }
 
     @Test
+    fun `릴리스 후보는 자기 자신을 새 버전으로 알리지 않고 다음 후보와 정식 버전은 알린다`() {
+        val current = "2.0.0-rc2"
+        assertNull(service(listOf("refs/tags/v2.0.0-rc1", "refs/tags/v2.0.0-rc2"), current).refresh())
+        assertEquals("2.0.0-rc3", service(listOf("refs/tags/v2.0.0-rc2", "refs/tags/v2.0.0-rc3"), current).refresh())
+        assertEquals("2.0.0", service(listOf("refs/tags/v2.0.0-rc3", "refs/tags/v2.0.0"), current).refresh())
+    }
+
+    @Test
     fun `현재 버전은 정규화해서 비교한다`() {
         assertEquals("1.1.0", service(listOf("refs/tags/v1.1.0"), current = "v1.0").refresh())
     }

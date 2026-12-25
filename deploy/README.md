@@ -20,6 +20,17 @@ jar가 있는 폴더를 빌드 컨텍스트로 줍니다. 저장소 최상위에
 docker build -f deploy/docker/Dockerfile --build-arg JAR=yona-2.0.0-rc2.jar -t yona:2.0.0-rc2 <jar가 있는 폴더>
 ```
 
+## 릴리스 jar 만들기
+
+릴리스 태그가 붙은 커밋에서 빌드하면 jar의 이름과 기록되는 버전이 태그와 같아집니다. 태그를 붙이기 전에 만들려면 버전을 직접 지정합니다.
+
+```bash
+./gradlew bootJar -PreleaseVersion=<버전>    # build/libs/yona-<버전>.jar
+unzip -p build/libs/yona-<버전>.jar META-INF/build-info.properties | grep build.version
+```
+
+버전을 정하지 않은 개발 빌드는 `2.0.0-SNAPSHOT`입니다. 이 파일을 릴리스로 올리면 관리자 화면이 같은 버전을 새 버전으로 알립니다.
+
 ## 시험
 
 ```bash

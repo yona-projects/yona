@@ -15,7 +15,24 @@ plugins {
 }
 
 group = "dev.yona"
-version = "2.0.0-SNAPSHOT"
+
+/**
+ * 릴리스 버전을 정한다: `-PreleaseVersion=2.0.0`으로 지정한 값, 없으면 현재 커밋에 붙은 `v` 태그(`v2.0.0`)이다. 둘 다 없으면 `null`이다.
+ * 서버는 jar에 기록된 이 버전을 저장소의 태그와 비교해 새 버전을 알리므로, 릴리스 jar가 개발 버전으로 남으면 자기 자신을 새 버전으로 알린다.
+ */
+fun releaseVersion(): String? {
+	providers.gradleProperty("releaseVersion").orNull?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }?.let { return it }
+	// git이 없거나 저장소가 아닌 곳(소스 압축 파일)에서도 빌드할 수 있어야 한다.
+	return runCatching {
+		val git = providers.exec {
+			commandLine("git", "-C", projectDir.path, "describe", "--tags", "--exact-match", "--match", "v[0-9]*", "HEAD")
+			isIgnoreExitValue = true
+		}
+		git.standardOutput.asText.get().trim().removePrefix("v").takeIf { git.result.get().exitValue == 0 && it.isNotEmpty() }
+	}.getOrNull()
+}
+
+version = releaseVersion() ?: "2.0.0-SNAPSHOT"
 
 java {
 	toolchain {
