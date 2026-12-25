@@ -2351,7 +2351,7 @@ v1.6 위키가 9차(Antigravity CLI 판정), 10차(소스 재검증), 11차(재�
 
 ### D-153. 컨테이너 배포 파일(Dockerfile, compose, Helm)을 이 저장소의 `deploy/`에 둔다 (선생님 제안, 2026-12-24, 상태: 구현 완료)
 
-- 배경: 배포 파일은 2026-11-20에 `yona-install` 저장소에서 설치 스크립트와 함께 만들었다. 선생님이 "설치 스크립트는 yona-install에 두는게 맞는데 나머지 설치 방법은 yona에 둬야 하지않아? infisical도 그렇게 하잖아"라고 제안하셨다. Infisical은 본 저장소에 `Dockerfile.standalone-infisical`, `docker-compose.prod.yml`, `helm-charts/`를 둔다(2026-12-24 확인).
+- 배경: 배포 파일은 2026-11-20에 이 저장소에 설치 스크립트와 함께 넣었다가(`ada6373c4`), 같은 날 선생님의 지시("yona 저장소엔 smtp.mock 변경만 있어야 함")로 모두 `yona-install`로 옮겼다(`f31abfc74`). 이 결정은 그 가운데 컨테이너 배포 파일의 위치만 바꾼다. 선생님이 "설치 스크립트는 yona-install에 두는게 맞는데 나머지 설치 방법은 yona에 둬야 하지않아? infisical도 그렇게 하잖아"라고 제안하셨다. Infisical은 본 저장소에 `Dockerfile.standalone-infisical`, `docker-compose.prod.yml`, `helm-charts/`를 둔다(2026-12-24 확인).
 - 선택지: (1) 배포 파일을 이 저장소로 옮기고 `yona-install`에는 설치 스크립트만 남긴다. (2) `yona-install`에 그대로 둔다.
 - 권장안: (1). 이미지, compose, 차트는 서버의 Java 버전, 환경 변수, 포트에 맞춰야 해서 서버 변경과 한 커밋으로 고치는 편이 낫다. rc2에서 서버는 Java 25인데 이미지만 21로 남은 일이 있었다. `ghcr.io` 이미지도 이 저장소에 연결되어 있다. 설치 스크립트는 `deploy/` 파일을 쓰지 않아 영향이 없다.
 - 결정: (1). 위치는 [deploy/](../deploy/README.md)이고 설계는 [컨테이너 이미지](architecture/container-image-plan.md), [compose](architecture/compose-deploy-plan.md), [Helm 차트](architecture/helm-chart-plan.md)에 있다. 최상위 `docker-compose.yml`은 개발용으로 그대로 둔다.
