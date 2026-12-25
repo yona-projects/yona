@@ -1,7 +1,7 @@
 ---
 title: docker-compose 배포 설계
 type: plan
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # docker-compose 배포 설계
@@ -19,7 +19,7 @@ updated: 2026-12-24
 | 서비스 | 내용 |
 |---|---|
 | `yona` | 컨테이너 이미지. `/data` 볼륨, 8080(웹), 선택으로 2222(내장 SSH). `restart: unless-stopped` |
-| `db` | **프로파일로 고른다**: `postgres`(권장), `mariadb`(기본 12.3.3), 외부 DB를 쓰면 띄우지 않는다. H2 파일 DB는 DB 서비스 없이 `yona`만 쓴다 |
+| `db` | **`postgres`는 기본으로 시작한다**(D-154). `YONA_POSTGRES_REPLICAS=0`이면 시작하지 않는다. `mariadb`(12.3.3)는 프로파일로 고른다. H2 파일 DB와 외부 DB는 DB 서비스 없이 `yona`만 쓴다 |
 | `mailpit`(선택) | 메일 확인용. 운영에서는 쓰지 않고 SMTP 서버를 가리킨다 |
 
 DB 종류 선택은 설치 스크립트의 선택(PostgreSQL 권장, MariaDB, Cubrid, SQL Server, H2)과 같은 기준을 따르되, **compose에서 지원하는 것은 PostgreSQL, MariaDB, H2로 시작**하고 Cubrid와 SQL Server는 외부 DB 접속 정보 입력으로 안내한다(공식 이미지와 설정이 따로 필요해서. 필요하면 후속으로 넣는다).
@@ -49,6 +49,12 @@ DB 종류 선택은 설치 스크립트의 선택(PostgreSQL 권장, MariaDB, Cu
 - 호스트를 재부팅한 뒤에도 자동으로 올라온다.
 - 같은 파일이 `podman compose`에서도 도는지 한 번 확인한다.
 
+## 6. PostgreSQL을 기본으로 시작하기 (D-154)
+
+- `.env`에 `YONA_VERSION`만 있으면 Yona와 PostgreSQL이 함께 시작한다. `YONA_DB_URL`의 기본값이 함께 띄우는 PostgreSQL이다.
+- `postgres` 서비스는 프로파일 대신 실행 개수(`YONA_POSTGRES_REPLICAS`, 기본 1)로 끈다. 프로파일은 "지정하지 않으면 시작"을 표현하지 못한다. `yona`의 `depends_on`이 `required: false`라 0개여도 Yona가 시작한다.
+- 예전 `env/mariadb.env`와 `env/h2.env`로 만든 `.env`에는 이 값이 없다. 배포 파일을 새로 받은 뒤 그대로 쓰면 쓰지 않는 PostgreSQL이 하나 더 시작하므로 `YONA_POSTGRES_REPLICAS=0`을 더한다. Yona가 연결하는 데이터베이스는 바뀌지 않는다. PostgreSQL을 쓰던 `.env`는 고칠 것이 없다.
+
 ## 시험 결과
 
 | 날짜 | 시험 | 결과 |
@@ -56,5 +62,6 @@ DB 종류 선택은 설치 스크립트의 선택(PostgreSQL 권장, MariaDB, Cu
 | 2026-11-20 | 구조 검증(`deploy/compose/test-compose.sh`)과 같은 구성의 `docker run`(`test-compose-equivalent.sh`): PostgreSQL 16과 MariaDB 12.3.3에서 스키마 생성, 비밀번호 파일 읽기(틀린 값이면 시작 실패), 환경 변수로 내장 SSH 켜기 | 통과 |
 | 2026-12-24 | 릴리스 jar로 만든 이미지로 PostgreSQL, MariaDB, H2 구성을 각각 `docker compose up -d` | 세 구성 모두 healthy, 환영 화면 확인 |
 | 2026-12-24 | `ghcr.io` 이미지로 PostgreSQL 구성 | healthy, 첫 화면 확인 |
+| 2026-12-25 | PostgreSQL을 기본으로 바꾼 뒤 `ghcr.io` 이미지로 `env/`의 세 구성을 각각 `docker compose up -d` | 세 구성 모두 `UP`, 첫 화면 200. PostgreSQL은 기본 구성에서만 시작했고, `down` 뒤 다시 `up`을 해도 정상 |
 
 `podman compose` 호환은 도구가 없어 확인하지 못했다.

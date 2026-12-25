@@ -8,17 +8,48 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# 데이터베이스는 차트가 운영하지 않는다(외부 DB가 기본). H2는 개발과 시험용이다.
+# 데이터베이스. type이 postgresql이고 url을 비우면 아래 postgresql 설정으로 PostgreSQL을 함께 띄운다.
+# 이미 운영하는 데이터베이스를 쓰려면 url을 적는다(이때는 함께 띄우지 않는다). H2는 개발과 시험용이다.
 database:
   # postgresql(권장), mariadb, mssql, cubrid, h2
   type: postgresql
-  # 필수(h2가 아니면): 예) jdbc:postgresql://db.example.com:5432/yona
+  # 외부 데이터베이스의 주소. 예) jdbc:postgresql://db.example.com:5432/yona
+  # mariadb, mssql, cubrid는 반드시 적는다.
   url: ""
   username: yona
   # 비밀번호가 든 Secret(권장). passwordKey는 Secret 안의 키 이름이다. 비우고 password를 주면 차트가 Secret을 만든다(시험용).
+  # 함께 띄우는 PostgreSQL은 둘 다 비우면 무작위 비밀번호를 만들어 <배포 이름>-db Secret에 두고 업그레이드 때 그대로 쓴다.
+  # Argo CD처럼 helm template으로 배포하는 도구는 기존 Secret을 읽지 못해 매번 새 비밀번호를 만들므로 existingSecret을 꼭 준다.
   existingSecret: ""
   passwordKey: password
   password: ""
+
+# 함께 띄우는 PostgreSQL(복제본 1개). 백업과 주 버전 업그레이드는 운영자가 직접 한다.
+postgresql:
+  # false로 두면 database.url이 반드시 있어야 한다.
+  enabled: true
+  image:
+    repository: postgres
+    # 주 버전을 바꾸면 기존 볼륨을 그대로 읽지 못한다. 먼저 덤프하고 새 볼륨에 복원해야 한다.
+    tag: "16"
+    pullPolicy: IfNotPresent
+  # 처음 시작할 때 만드는 데이터베이스의 이름. 사용자 이름은 database.username을 쓴다.
+  database: yona
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # 공식 이미지(Debian)의 postgres 계정 번호이다.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
 
 yona:
   hostname: ""

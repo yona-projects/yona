@@ -2,5 +2,9 @@ Yona {{ .Chart.AppVersion }} is installed as {{ include "yona.fullname" . }} (on
 
 First start: open the site and create the administrator account on the welcome screen,
 then restart the pod:  kubectl rollout restart statefulset/{{ include "yona.fullname" . }}
+{{ if eq (include "yona.bundledPostgresql" .) "true" -}}
+PostgreSQL runs in this release as {{ include "yona.postgresqlName" . }}. Its password is in the secret {{ include "yona.dbSecretName" . }}.
+Its volume is also kept when you run helm uninstall. Keep the secret together with the volume.
+{{ end -}}
 Back up the data volume (it holds config/secret.properties, ssh/ host keys, repositories and attachments) and the database.
 The data volume is kept when you run helm uninstall; delete it yourself when you really want to.

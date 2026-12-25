@@ -1,4 +1,5 @@
 # Yona v2 운영용 docker compose: Yona와 데이터베이스를 한 번에 띄운다. 저장소 루트의 docker-compose.yml은 개발용이다.
+# PostgreSQL이 기본으로 함께 시작한다. MariaDB나 H2를 쓰거나 외부 데이터베이스에 연결하려면 YONA_POSTGRES_REPLICAS=0으로 끈다.
 # 사용법: env/<postgres|mariadb|h2>.env를 .env로 복사해 값을 정하고, secrets/ 아래 비밀번호 파일을 만든 뒤 `docker compose up -d`.
 #         podman은 `podman compose up -d`(같은 파일을 쓴다. 호환은 확인하지 못했다).
 # 비밀번호는 파일로 전달한다(환경 변수나 명령줄에 남기지 않는다). Yona는 스프링의 configtree로 /run/secrets/의 파일을 설정 값으로 읽는다.
@@ -11,7 +12,7 @@ services:
     restart: unless-stopped
     environment:
       YONA_DATA_DIR: /data
-      SPRING_DATASOURCE_URL: "${YONA_DB_URL:?.env에 YONA_DB_URL을 적으세요}"
+      SPRING_DATASOURCE_URL: "${YONA_DB_URL:-jdbc:postgresql://postgres:5432/${YONA_DB_NAME:-yona}}"
       SPRING_DATASOURCE_USERNAME: ${YONA_DB_USER:-yona}
       # /run/secrets 아래 파일 이름이 설정 키가 된다(spring.datasource.password 파일의 내용이 비밀번호)
       SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
@@ -41,8 +42,10 @@ services:
       retries: 3
 
   postgres:
-    profiles: ["postgres"]
     image: postgres:16
+    deploy:
+      # 0이면 시작하지 않는다. depends_on은 required: false라서 Yona는 기다리지 않고 시작한다.
+      replicas: "${YONA_POSTGRES_REPLICAS:-1}"
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${YONA_DB_NAME:-yona}

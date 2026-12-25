@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Helm 차트 시험: helm lint, 값 조합별 helm template, 렌더링 결과의 규칙(복제본 1, 비루트, 읽기 전용 루트, 프로브, 비밀 값 파일, 볼륨 보존).
-# 쿠버네티스 클러스터에 설치하지는 않는다. minikube에 실제로 설치해 본 결과는 docs/install-scripts.md 2절에 있다.
+# 쿠버네티스 클러스터에 설치하지는 않는다. minikube에 실제로 설치해 본 결과는 yona-v2-wiki/architecture/helm-chart-plan.md에 있다.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CHART="$HERE/yona"
@@ -9,8 +9,9 @@ check() { if [ "$2" = "$3" ]; then echo "  ok   $1"; else echo "  FAIL $1: 기�
 echo "== helm lint"
 helm lint "$CHART" --set database.url=jdbc:postgresql://db:5432/yona --set database.existingSecret=x >/dev/null 2>&1 && echo "  ok   lint(외부 PostgreSQL)" || { echo "  FAIL lint"; fail=1; }
 helm lint "$CHART" --set database.type=h2 >/dev/null 2>&1 && echo "  ok   lint(H2)" || { echo "  FAIL lint h2"; fail=1; }
+helm lint "$CHART" >/dev/null 2>&1 && echo "  ok   lint(기본값: 함께 띄우는 PostgreSQL)" || { echo "  FAIL lint 기본값"; fail=1; }
 echo "== 필수 값"
-out="$(helm template t "$CHART" 2>&1)"; check "database.url이 없으면 오류" "yes" "$(echo "$out" | grep -q 'database.url is required' && echo yes || echo no)"
+out="$(helm template t "$CHART" --set postgresql.enabled=false 2>&1)"; check "PostgreSQL을 끄고 database.url도 없으면 오류" "yes" "$(echo "$out" | grep -q 'database.url is required' && echo yes || echo no)"
 echo "== 렌더링 규칙"
 render() { helm template yona "$CHART" "$@" 2>&1; }
 pg="$(render --set database.url=jdbc:postgresql://db:5432/yona --set database.existingSecret=dbsec --set yona.hostname=git.example.com --set yona.scheme=https --set yona.behindHttpsProxy=true --set ssh.enabled=true --set ssh.publicPort=22 --set ingress.enabled=true)"
@@ -57,6 +58,53 @@ sec="$(render --set database.url=jdbc:postgresql://db/yona --set database.passwo
 check "비밀번호를 주면 차트가 Secret을 만든다" "1" "$(echo "$sec" | grep -c '^kind: Secret')"
 nosec="$(render --set database.url=jdbc:postgresql://db/yona --set database.existingSecret=mine)"
 check "기존 Secret을 쓰면 차트가 Secret을 만들지 않는다" "0" "$(echo "$nosec" | grep -c '^kind: Secret')"
+echo "== 함께 띄우는 PostgreSQL"
+out="$(render --set database.type=mariadb)"; check "다른 종류의 DB는 database.url이 없으면 오류" "yes" "$(echo "$out" | grep -q 'database.url is required' && echo yes || echo no)"
+check "외부 DB 주소를 주면 PostgreSQL을 띄우지 않는다" "0" "$(echo "$pg" | grep -c 'postgres:16\|yona-postgresql')"
+check "H2면 PostgreSQL을 띄우지 않는다" "0" "$(echo "$h2" | grep -c 'postgres:16\|yona-postgresql')"
+# helm upgrade --reuse-values는 예전 차트의 값을 그대로 써서 postgresql 항목이 아예 없다
+old="$(render --set postgresql=null --set database.url=jdbc:postgresql://db/yona --set database.existingSecret=mine)"
+check "postgresql 값이 없는 예전 설치도 --reuse-values로 올릴 수 있다" "1 0" "$(echo "$old" | grep -c '^kind: StatefulSet') $(echo "$old" | grep -c 'yona-postgresql')"
+own="$(render --set postgresql.persistence.size=20Gi --set postgresql.persistence.storageClass=fast)"
+python3 - "$own" <<'PY'
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(sys.argv[1]) if d]
+get = lambda k, n: next(d for d in docs if d["kind"] == k and d["metadata"]["name"] == n)
+fail = 0
+def check(msg, ok):
+    global fail
+    print(("  ok   " if ok else "  FAIL ") + msg); fail |= (not ok)
+app, db = get("StatefulSet", "yona"), get("StatefulSet", "yona-postgresql")
+svc, dbsvc, sec = get("Service", "yona"), get("Service", "yona-postgresql"), get("Secret", "yona-db")
+aps, dps = app["spec"]["template"]["spec"], db["spec"]["template"]["spec"]
+c = dps["containers"][0]
+env = {e["name"]: e.get("value") for e in c["env"]}
+aenv = {e["name"]: e.get("value") for e in aps["containers"][0]["env"]}
+check("Yona가 차트의 PostgreSQL에 연결한다", aenv["SPRING_DATASOURCE_URL"] == "jdbc:postgresql://yona-postgresql:5432/yona" and aenv["SPRING_DATASOURCE_USERNAME"] == env["POSTGRES_USER"] == "yona" and env["POSTGRES_DB"] == "yona")
+labels = db["spec"]["template"]["metadata"]["labels"]
+matches = lambda sel, lab: all(lab.get(k) == v for k, v in sel.items())
+check("Yona 서비스가 PostgreSQL 파드를 고르지 않는다", not matches(svc["spec"]["selector"], labels))
+check("PostgreSQL 서비스는 PostgreSQL 파드만 고른다", matches(dbsvc["spec"]["selector"], labels) and not matches(dbsvc["spec"]["selector"], app["spec"]["template"]["metadata"]["labels"]) and dbsvc["spec"]["type"] == "ClusterIP")
+check("PostgreSQL 비밀번호는 환경 변수가 아니라 Secret 파일로 준다", env["POSTGRES_PASSWORD_FILE"].startswith("/run/secrets/") and "POSTGRES_PASSWORD" not in env and any(v.get("secret", {}).get("secretName") == "yona-db" for v in dps["volumes"]))
+check("비밀번호를 주지 않으면 무작위로 만든다", len(sec["stringData"]["password"]) >= 32)
+check("만든 비밀번호는 helm uninstall 뒤에도 남는다(볼륨의 DB와 짝이다)", sec["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep")
+vct = db["spec"]["volumeClaimTemplates"][0]["spec"]
+check("PostgreSQL 볼륨의 크기와 종류를 값으로 정한다", vct["resources"]["requests"]["storage"] == "20Gi" and vct["storageClassName"] == "fast")
+check("볼륨 최상위의 lost+found를 피해 하위 폴더를 쓴다", env["PGDATA"] == "/var/lib/postgresql/data/pgdata")
+check("PostgreSQL도 비루트, 읽기 전용 루트, 권한 상승 금지이다", dps["securityContext"]["runAsNonRoot"] and c["securityContext"]["readOnlyRootFilesystem"] and c["securityContext"]["allowPrivilegeEscalation"] is False and c["securityContext"]["capabilities"]["drop"] == ["ALL"])
+check("PostgreSQL 이미지는 compose와 같은 버전이다", c["image"] == "postgres:16")
+check("PostgreSQL에 시작, 생존, 준비 프로브가 있다", {"startupProbe", "livenessProbe", "readinessProbe"} <= set(c))
+check("PostgreSQL이 준비된 뒤에 Yona를 시작한다", "yona-postgresql" in str(aps["initContainers"][0]["command"]))
+# PostgreSQL 이미지에는 10001번 계정의 이름이 없어, 사용자를 주지 않은 pg_isready는 접속하지 않고 끝나 영원히 기다린다
+check("준비를 기다리는 명령에 사용자 이름을 준다", " -U " in aps["initContainers"][0]["command"][2])
+check("PostgreSQL 파드도 서비스 계정 토큰과 서비스 환경 변수를 넣지 않는다", dps["automountServiceAccountToken"] is False and dps["enableServiceLinks"] is False)
+sys.exit(fail)
+PY
+fail=$((fail | $?))
+mine="$(render --set database.existingSecret=mine)"
+check "기존 Secret을 주면 PostgreSQL과 Yona가 모두 그것을 쓴다" "2 0" "$(echo "$mine" | grep -c 'secretName: mine') $(echo "$mine" | grep -c '^kind: Secret')"
+long="$(helm template "$(printf 'a%.0s' $(seq 1 53))" "$CHART" 2>&1)"
+check "배포 이름이 길어도 이름이 63자를 넘지 않는다" "0 yes" "$(echo "$long" | grep -E '^  name: ' | awk 'length($2) > 63' | wc -l) $(echo "$long" | grep -q 'kind: StatefulSet' && echo yes || echo no)"
 echo "== kubectl 클라이언트 검증(서버 없이)"
 if command -v kubectl >/dev/null 2>&1; then
   echo "$pg" | kubectl apply --dry-run=client --validate=false -f - >/dev/null 2>&1 && echo "  ok   kubectl apply --dry-run=client" || echo "  건너뜀: kubectl이 클러스터 없이 검증하지 못했다"

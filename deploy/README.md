@@ -7,8 +7,8 @@ Yona v2를 컨테이너와 쿠버네티스에 배포하는 파일입니다. 서�
 | 방식 | 위치 | 설계와 시험 |
 |---|---|---|
 | Dockerfile(비루트, `/data` 볼륨, 읽기 전용 루트 가능) | [docker](docker/Dockerfile) | [container-image-plan.md](../yona-v2-wiki/architecture/container-image-plan.md) |
-| docker compose(PostgreSQL, MariaDB, H2) | [compose](compose/docker-compose.yml) | [compose-deploy-plan.md](../yona-v2-wiki/architecture/compose-deploy-plan.md) |
-| Helm 차트(복제본 1개 StatefulSet, 외부 DB 기본) | [helm/yona](helm/yona) | [helm-chart-plan.md](../yona-v2-wiki/architecture/helm-chart-plan.md) |
+| docker compose(PostgreSQL을 함께 시작하는 것이 기본. MariaDB, H2, 외부 DB 선택 가능) | [compose](compose/docker-compose.yml) | [compose-deploy-plan.md](../yona-v2-wiki/architecture/compose-deploy-plan.md) |
+| Helm 차트(복제본 1개 StatefulSet. PostgreSQL을 함께 시작하는 것이 기본. 외부 DB 선택 가능) | [helm/yona](helm/yona) | [helm-chart-plan.md](../yona-v2-wiki/architecture/helm-chart-plan.md) |
 
 설치 순서는 위키의 [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) 3절과 4절에 있습니다. 저장소 최상위의 `docker-compose.yml`은 개발용입니다.
 

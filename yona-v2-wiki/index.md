@@ -16,7 +16,7 @@
 - [새로 설치하는 v2 설치 가이드](architecture/fresh-install-guide.md): 빈 상태에서 DB 준비, 서버 시작, 관리자 계정 설정, 운영 설정까지의 순서와 직접 확인한 결과
 - [컨테이너 이미지 설계](architecture/container-image-plan.md): `deploy/docker`의 Dockerfile, 비루트와 읽기 전용 루트, `ghcr.io` 게시, 시험 결과(D-153)
 - [docker compose 배포 설계](architecture/compose-deploy-plan.md): `deploy/compose`의 운영용 구성, 비밀번호 파일, 시험 결과
-- [Helm 차트 설계](architecture/helm-chart-plan.md): `deploy/helm/yona`, 복제본 1개 고정, 외부 DB, 시험 결과
+- [Helm 차트 설계](architecture/helm-chart-plan.md): `deploy/helm/yona`, 복제본 1개 고정, 함께 띄우는 PostgreSQL과 외부 DB, 시험 결과
 - [DB 성능 비교](architecture/db-performance-comparison.md): MariaDB, PostgreSQL, Cubrid를 같은 조건으로 잰 읽기와 쓰기 성능, 개선 전후, Cubrid가 느린 이유와 공식 자료, 한계, 재현 방법
 - [v1.6 설정 키별 설명](architecture/v16-config-key-reference.md): 이관되는 설정 키의 목적, 기본값, v2에서 읽는 곳, v1.6과 달라진 점, 비밀 키의 용도
 - [v1.6과 달라지는 아키텍처 결정](architecture/differences-from-v16.md): 기술 스택 전환과 그 이유 추가 개발 항목의 의도된 차이 장부 포함(D-32)

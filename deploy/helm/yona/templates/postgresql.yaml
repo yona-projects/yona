@@ -1,0 +1,128 @@
+{{- if eq (include "yona.bundledPostgresql" .) "true" }}
+{{- $pg := .Values.postgresql }}
+# 함께 띄우는 PostgreSQL. database.type이 postgresql이고 database.url이 비어 있을 때만 만든다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "yona.postgresqlName" . }}
+  labels:
+    {{- include "yona.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "yona.postgresqlSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "yona.postgresqlName" . }}
+  labels:
+    {{- include "yona.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  replicas: 1
+  serviceName: {{ include "yona.postgresqlName" . }}
+  selector:
+    matchLabels:
+      {{- include "yona.postgresqlSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "yona.postgresqlSelectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $pg.podSecurityContext | nindent 8 }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: postgresql
+          image: {{ include "yona.postgresqlImage" . | quote }}
+          imagePullPolicy: {{ $pg.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            - name: POSTGRES_DB
+              value: {{ $pg.database | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.database.username | quote }}
+            # 볼륨이 비어 있는 첫 시작에만 쓰인다. 나중에 Secret을 바꿔도 데이터베이스의 비밀번호는 바뀌지 않는다.
+            - name: POSTGRES_PASSWORD_FILE
+              value: /run/secrets/yona-db/password
+            # 볼륨 최상위에 lost+found가 있으면 초기화가 실패하므로 하위 폴더를 쓴다.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: TZ
+              value: {{ .Values.yona.timezone | quote }}
+          ports:
+            - name: postgresql
+              containerPort: 5432
+          # 첫 초기화 동안 뜨는 임시 서버는 소켓만 열므로 127.0.0.1로 확인해야 초기화가 끝난 것을 안다.
+          startupProbe:
+            exec: &ready
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", {{ .Values.database.username | quote }}, "-d", {{ $pg.database | quote }}]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec: *ready
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            exec: *ready
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $pg.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: db-secret
+              mountPath: /run/secrets/yona-db
+              readOnly: true
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: db-secret
+          secret:
+            secretName: {{ include "yona.dbSecretName" . }}
+            items:
+              - key: {{ .Values.database.passwordKey }}
+                path: password
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  # helm uninstall로 지워지지 않는다(직접 지울 때까지 남는다).
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if $pg.persistence.storageClass }}
+        storageClassName: {{ $pg.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $pg.persistence.size }}
+{{- end }}

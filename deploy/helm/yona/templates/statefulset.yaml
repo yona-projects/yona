@@ -31,6 +31,22 @@ spec:
       # 서비스 이름이 yona이면 YONA_PORT=tcp://... 환경 변수가 들어와 yona.port 설정으로 읽혀 시작하지 못한다.
       enableServiceLinks: false
       terminationGracePeriodSeconds: 60
+      {{- if eq (include "yona.bundledPostgresql" .) "true" }}
+      # 첫 설치에서는 PostgreSQL 초기화가 끝나야 Yona가 시작할 수 있다.
+      initContainers:
+        - name: wait-for-postgresql
+          image: {{ include "yona.postgresqlImage" . | quote }}
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          # 이 이미지에는 Yona 계정 번호의 이름이 없어서 -U를 주지 않으면 pg_isready가 접속을 시도하지 않는다.
+          command: ["sh", "-c", "until pg_isready -h {{ include "yona.postgresqlName" . }} -U \"$PGUSER\" -t 3; do sleep 2; done"]
+          env:
+            - name: PGUSER
+              value: {{ .Values.database.username | quote }}
+          resources:
+            {{- toYaml .Values.postgresql.resources | nindent 12 }}
+      {{- end }}
       containers:
         - name: yona
           image: {{ include "yona.image" . | quote }}
