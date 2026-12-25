@@ -4,6 +4,8 @@ import dev.yona.security.YonaAuthentication
 import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.boot.context.event.ApplicationStartedEvent
+import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -112,15 +114,28 @@ class AuditRecorder(
      */
     private fun lockedHead(): AuditChainHead {
         markHeld()
-        ensureHead()
-        return heads.lockHead() ?: error("감사 사슬의 끝을 만들지 못했습니다")
+        if (!headReady) ensureHead()
+        // 행이 있던 서버에서 행이 사라진 경우(사이트 데이터 가져오기 등)는 이 트랜잭션에서 만든다. 이미 이 자리를 잠갔으므로 별도 트랜잭션에서는 만들 수 없다
+        return heads.lockHead() ?: AuditChainHead().also { entityManager.persist(it) }
     }
+
+    /**
+     * 사슬의 끝 행이 있음을 확인했는지이다. 확인한 뒤에는 별도 트랜잭션을 열지 않는다. 기록할 때마다 열면 이미 연결을 쥔 요청이 연결을 하나 더 기다리므로,
+     * 감사 기록을 남기는 요청이 연결 풀의 크기만큼 동시에 오면 서로 기다리며 연결 제한 시간(30초)까지 멈춘다.
+     */
+    @Volatile
+    private var headReady = false
+
+    /** 서버가 요청을 받기 시작할 때 사슬의 끝 행을 미리 준비한다. 시작 직후 몰린 요청도 연결을 두 개씩 쥐지 않는다. */
+    @EventListener(ApplicationStartedEvent::class)
+    fun prepareHead() = ensureHead()
 
     private fun ensureHead() {
         try {
             TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult {
                 if (heads.count() == 0L) entityManager.persist(AuditChainHead())
             }
+            headReady = true
         } catch (e: Exception) {
             log.debug("감사 사슬의 끝은 다른 쪽이 먼저 만들었다", e)
         }

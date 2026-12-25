@@ -8,7 +8,6 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
-import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
@@ -42,6 +41,9 @@ class OAuthTokenConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var clientService: OAuthClientService
     @Autowired private lateinit var authorizations: dev.yona.domain.oauth2server.OAuthAuthorizationRepository
     @Autowired private lateinit var consents: dev.yona.domain.oauth2server.OAuthConsentRepository
+    @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var heads: dev.yona.domain.audit.AuditChainHeadRepository
+    @Autowired private lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
     @Autowired private lateinit var clients: dev.yona.domain.oauth2server.OAuthClientRepository
 
     /**
@@ -53,6 +55,8 @@ class OAuthTokenConcurrencyTest : AbstractIntegrationTest() {
         authorizations.deleteAll()
         consents.deleteAll()
         clients.deleteAll()
+        // 감사 기록의 건수를 세는 시험이 있어 이 시험이 남긴 기록도 지운다
+        org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
     }
 
     private val json = JsonMapper()
@@ -103,7 +107,7 @@ class OAuthTokenConcurrencyTest : AbstractIntegrationTest() {
     private fun newClient(owner: User): OAuthClient =
         (clientService.create(owner, "동시성 앱", "", "", redirect, false, setOf("read:user")) as ClientCreation.Created).client
 
-    @Test
+    @org.junit.jupiter.api.RepeatedTest(10)
     fun `같은 인가 코드를 동시에 내밀어도 토큰은 두 번 이상 발급되지 않는다`() {
         val owner = user(); val client = newClient(owner)
         val probe = exchange(client, approvedCode(owner, client))
@@ -114,11 +118,12 @@ class OAuthTokenConcurrencyTest : AbstractIntegrationTest() {
         assertTrue(statuses.filter { it != 200 }.all { it == 400 }, "나머지는 invalid_grant이어야 한다: $statuses")
     }
 
-    @Test
+    @org.junit.jupiter.api.RepeatedTest(10)
     fun `같은 갱신 토큰을 동시에 내밀어도 새 토큰은 두 번 이상 발급되지 않는다`() {
         val owner = user(); val client = newClient(owner)
         val first = json.readValue(exchange(client, approvedCode(owner, client)).response.contentAsString, Map::class.java)
         val statuses = concurrently { refresh(client, first["refresh_token"] as String) }
         assertTrue(statuses.count { it == 200 } <= 1, "갱신 토큰이 여러 번 쓰였다: $statuses")
+        assertTrue(statuses.filter { it != 200 }.all { it == 400 }, "나머지는 invalid_grant이어야 한다: $statuses")
     }
 }

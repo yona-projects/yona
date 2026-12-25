@@ -33,6 +33,11 @@ interface AttemptRecordRepository : JpaRepository<AttemptRecord, String> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select r from AttemptRecord r where r.key = :key")
     fun findForUpdate(@org.springframework.data.repository.query.Param("key") key: String): AttemptRecord?
+
+    /** 기록을 지우고 지운 수를 돌려준다. 동시에 지우는 요청이 있어 이미 없으면 예외 없이 0이다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from AttemptRecord r where r.key = :key")
+    fun deleteRow(@org.springframework.data.repository.query.Param("key") key: String): Int
 }
 
 /**
@@ -102,7 +107,7 @@ class AttemptStore(private val records: AttemptRecordRepository, private val ent
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun revoke(key: String, until: Long) { records.saveAndFlush(AttemptRecord(key, 0, until)) }
 
-    /** [key]의 기록을 지운다. */
+    /** [key]의 기록을 지운다. 같은 계정이 동시에 로그인에 성공하면 함께 지우므로, 이미 없어도 오류가 아니다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun clear(key: String) { if (records.existsById(key)) records.deleteById(key) }
+    fun clear(key: String) { records.deleteRow(key) }
 }

@@ -2,6 +2,7 @@ package dev.yona.domain.oauth2server
 
 import jakarta.persistence.*
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
@@ -79,6 +80,16 @@ class OAuthAuthorization(
 
 /** [OAuthAuthorization] 저장소이다. */
 interface OAuthAuthorizationRepository : JpaRepository<OAuthAuthorization, String> {
+
+    /** 인가를 쓰기 잠금으로 읽는다. 읽은 뒤 저장할 때까지 다른 요청이 같은 인가를 바꾸거나 지우지 못한다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from OAuthAuthorization a where a.id = :id")
+    fun findForUpdate(@Param("id") id: String): OAuthAuthorization?
+
+    /** 인가를 지우고 지운 수를 돌려준다. 동시에 지우는 요청이 있어 이미 없으면 예외 없이 0이다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from OAuthAuthorization a where a.id = :id")
+    fun deleteRow(@Param("id") id: String): Int
 
     fun findByState(state: String): OAuthAuthorization?
 

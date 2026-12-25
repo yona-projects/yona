@@ -69,6 +69,21 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     // --- 기록 ---
 
     @Test
+    fun `연결 풀을 가득 채운 요청이 동시에 기록해도 연결을 더 기다리지 않는다`() {
+        recorder.record(AuditEvent("test.warm"))
+        val pool = jdbc.dataSource!!.unwrap(com.zaxxer.hikari.HikariDataSource::class.java).maximumPoolSize
+        val barrier = java.util.concurrent.CyclicBarrier(pool)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(pool)
+        try {
+            val all = (1..pool).map { n ->
+                executor.submit { transaction.executeWithoutResult { users.count(); barrier.await(20, java.util.concurrent.TimeUnit.SECONDS); recorder.record(AuditEvent("test.full-$n")) } }
+            }
+            all.forEach { it.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally { executor.shutdownNow() }
+        assertTrue(verifier.verify().ok)
+    }
+
+    @Test
     fun `요청 문맥이 없으면 시스템이 행위자이고 번호는 1부터 이어진다`() {
         // 스프링 시험 환경은 요청 문맥을 미리 깔아 두므로 요청 밖(스케줄러)을 재현하려면 지운다
         RequestContextHolder.resetRequestAttributes()

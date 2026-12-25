@@ -79,6 +79,21 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
         }
     }
 
+    @org.junit.jupiter.api.RepeatedTest(20)
+    fun `같은 계정으로 동시에 로그인에 성공해 기록을 함께 지워도 오류가 나지 않는다`() {
+        val key = "test:clear-parallel"
+        attempts.recordFailure(key)
+        val threads = 8
+        val start = java.util.concurrent.CyclicBarrier(threads)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        try {
+            (1..threads).map { pool.submit { start.await(30, java.util.concurrent.TimeUnit.SECONDS); attempts.clear(key) } }.forEach { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+            assertFalse(records.existsById(key))
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     @Test
     fun `쓰기 잠금으로 읽은 행은 커밋할 때까지 다른 트랜잭션이 잠금으로 읽지 못한다 (Cubrid 방언이 for update를 빼먹던 결함)`() {
         val key = "test:row-lock"

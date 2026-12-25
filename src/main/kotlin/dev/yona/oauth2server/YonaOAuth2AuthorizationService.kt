@@ -8,6 +8,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.jackson.SecurityJacksonModules
 import org.springframework.security.oauth2.core.AuthorizationGrantType
 import org.springframework.security.oauth2.core.OAuth2AccessToken
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes
 import org.springframework.security.oauth2.core.OAuth2RefreshToken
 import org.springframework.security.oauth2.core.OAuth2Token
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames
@@ -42,9 +44,23 @@ class YonaOAuth2AuthorizationService(
     private val mapper: JsonMapper = JsonMapper.builder().addModules(SecurityJacksonModules.getModules(YonaOAuth2AuthorizationService::class.java.classLoader)).addModule(OAuth2AuthorizationServerJacksonModule()).build()
     private val mapType = object : TypeReference<Map<String, Any?>>() {}
 
+    /**
+     * 인가를 저장한다. 읽어 온 인가이면 행을 잠그고 읽은 뒤에 바뀌지 않았는지 확인한다.
+     *
+     * - 새 액세스 토큰을 발급하는 저장: 그 사이 인가가 지워졌거나(접근 취소, 재사용 감지) 바뀌었으면(다른 요청의 갱신, 폐기) `invalid_grant`로 거절한다.
+     *   그대로 저장하면 취소한 인가가 되살아나거나 같은 토큰으로 두 번 발급된다.
+     * - 발급하지 않는 저장(폐기 등): 이미 지워졌으면 할 일이 없으므로 조용히 끝낸다. 그 사이 갱신되었으면 덮어써 새 토큰도 쓸 수 없게 한다.
+     */
     @Transactional
     override fun save(authorization: OAuth2Authorization) {
-        val before = authorizations.findById(authorization.id).orElse(null)
+        val before = authorizations.findForUpdate(authorization.id)
+        val loaded = authorization.getAttribute<String>(LOADED)
+        if (loaded != null) {
+            val issued = authorization.accessToken?.token?.tokenValue?.let(::hashOf)
+            val issuing = issued != null && issued != loaded.substringBefore(':')
+            if (issuing && (before == null || snapshotOf(before) != loaded)) throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
+            if (before == null) return
+        }
         val oldAccess = before?.accessTokenHash; val oldRefresh = before?.refreshTokenHash
         val entity = toEntity(authorization)
         // 갱신 토큰이 바뀌면 바로 앞 토큰의 해시를 남긴다. 이 값이 다시 오면 이미 쓴 토큰의 재사용이다
@@ -69,7 +85,7 @@ class YonaOAuth2AuthorizationService(
 
     @Transactional
     override fun remove(authorization: OAuth2Authorization) {
-        authorizations.deleteById(authorization.id)
+        authorizations.deleteRow(authorization.id)
     }
 
     @Transactional(readOnly = true)
@@ -81,8 +97,8 @@ class YonaOAuth2AuthorizationService(
         if (tokenType?.value == OAuth2ParameterNames.REFRESH_TOKEN || tokenType == null) {
             // 이미 쓴(바뀐) 갱신 토큰이 다시 오면 탈취를 의심해 그 인가 전체를 취소한다
             authorizations.findByPreviousRefreshTokenHash(hash)?.let { reused ->
-                recordReuse(reused)
-                authorizations.delete(reused)
+                // 같은 토큰이 동시에 여러 번 올 수 있다. 실제로 지운 요청만 기록한다
+                if (authorizations.deleteRow(requireNotNull(reused.id)) > 0) recordReuse(reused)
                 return null
             }
         }
@@ -116,6 +132,7 @@ class YonaOAuth2AuthorizationService(
         entity.authorizedScopes = source.authorizedScopes.joinToString(",")
         entity.state = source.getAttribute<String>(OAuth2ParameterNames.STATE)
         val attributes = LinkedHashMap(source.attributes)
+        attributes.remove(LOADED)
         attributes[Principal::class.java.name] = UsernamePasswordAuthenticationToken.authenticated(source.principalName, null, emptyList())
         entity.attributes = mapper.writeValueAsString(attributes)
 
@@ -143,7 +160,7 @@ class YonaOAuth2AuthorizationService(
         val client = registeredClients.findById(entity.clientRowId.toString()) ?: throw DataRetrievalFailureException("앱이 없다: ${entity.clientRowId}")
         val builder = OAuth2Authorization.withRegisteredClient(client).id(requireNotNull(entity.id)).principalName(entity.userId.toString())
             .authorizationGrantType(AuthorizationGrantType(requireNotNull(entity.grantType))).authorizedScopes(entity.authorizedScopes.orEmpty().split(',').filter { it.isNotEmpty() }.toSet())
-            .attributes { it.putAll(read(entity.attributes)) }
+            .attributes { it.putAll(read(entity.attributes)); it[LOADED] = snapshotOf(entity) }
         entity.codeHash?.let { builder.token(OAuth2AuthorizationCode(valueOf(it), requireNotNull(entity.codeIssuedDate).toInstant(), requireNotNull(entity.codeExpiresDate).toInstant())) { m -> m.putAll(read(entity.codeMetadata)) } }
         entity.accessTokenHash?.let {
             builder.token(OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, valueOf(it), requireNotNull(entity.accessTokenIssuedDate).toInstant(), requireNotNull(entity.accessTokenExpiresDate).toInstant(), entity.accessTokenScopes.orEmpty().split(',').filter { s -> s.isNotEmpty() }.toSet())) { m -> m.putAll(read(entity.accessTokenMetadata)) }
@@ -152,11 +169,19 @@ class YonaOAuth2AuthorizationService(
         return builder.build()
     }
 
+    /** 읽은 시점의 토큰 상태를 나타내는 값이다. `<액세스 토큰 해시>:<토큰 열 전체의 해시>` 형태이며, 저장할 때 그 사이 바뀌었는지 견준다. */
+    private fun snapshotOf(entity: OAuthAuthorization): String = entity.accessTokenHash.orEmpty() + ":" + TokenHasher.sha256Hex(
+        listOf(entity.codeHash, entity.codeMetadata, entity.accessTokenHash, entity.accessTokenMetadata, entity.refreshTokenHash, entity.refreshTokenMetadata).joinToString("\n") { it.orEmpty() }
+    )
+
     private fun read(json: String?): Map<String, Any> = if (json.isNullOrBlank()) emptyMap() else mapper.readValue(json, mapType).filterValues { it != null }.mapValues { requireNotNull(it.value) }
 
     private fun hashOf(value: String): String = if (value.startsWith(MARK)) value.substring(MARK.length) else TokenHasher.sha256Hex(value)
 
     private companion object {
         const val MARK = "h:"
+
+        /** 읽은 시점의 상태([snapshotOf])를 담는 속성 이름이다. 메모리에서만 쓰고 저장하지 않는다. */
+        const val LOADED = "dev.yona.oauth2server.loaded"
     }
 }
