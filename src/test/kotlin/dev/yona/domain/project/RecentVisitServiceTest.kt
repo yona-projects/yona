@@ -32,6 +32,10 @@ class RecentVisitServiceTest : AbstractIntegrationTest() {
 
     private fun visited(user: User) = recentProjects.findByUserIdOrderByIdDesc(requireNotNull(user.id)).map { it.project?.id }
 
+    /** 스프링 시험 도구가 시험 스레드에 넣어 둔 가짜 웹 요청을 비운다. 그대로 두면 기록이 요청이 끝날 때로 미뤄진다. */
+    @org.junit.jupiter.api.BeforeEach
+    fun outsideWebRequest() = org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes()
+
     @Test
     fun `익명은 기록하지 않는다`() {
         service.visits(null, project())
