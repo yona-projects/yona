@@ -10,7 +10,7 @@ interface ProjectRepository : JpaRepository<Project, Long>, JpaSpecificationExec
 
     /**
      * 프로젝트 행을 잠근다. 값은 바꾸지 않는 갱신문이라 모든 DB에서 커밋이나 롤백까지 같은 행을 갱신하는 다른 트랜잭션이 기다리며,
-     * 번호를 매기는 순서를 맞추는 데 쓴다. `select ... for update`(JPA 비관적 잠금)는 Cubrid에서 행 잠금으로 이어지지 않아 쓰지 않는다.
+     * 번호를 매기는 순서를 맞추는 데 쓴다. 엔티티를 읽지 않고 잠그기만 하면 되어 조회 대신 갱신문을 쓴다.
      */
     @Modifying(flushAutomatically = true)
     @Query("update Project p set p.name = p.name where p.id = :id")

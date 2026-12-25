@@ -24,6 +24,7 @@ import java.sql.SQLException
  * - **시각을 시간대 기능 없이 바인딩한다.** 기본 방언은 `Instant`를 `datetimetz`와 `OffsetDateTime` 바인딩으로 다루는데 Cubrid 드라이버의 `setObject`가 이를 거부한다.
  * - **제약 위반을 오류 코드로 분류한다.** 아래 [buildSQLExceptionConversionDelegate]를 보라.
  * - **대소문자 무시 `like`를 정렬 규칙으로 그린다.** [YonaCubridSqlAstTranslator]를 보라(A-630).
+ * - **쓰기 잠금 조회에 `for update`를 붙인다.** 아래 [getForUpdateString]을 보라.
  * - **예약어 `size`와 `position`을 따옴표로 감싼다.** `attachment.size` 열과 범위 행(`device_authorization_scope.position`)의 순서 열이 Cubrid 예약어와
  *   겹친다. 이 방언의 예약어 목록에 더해 두면 `hibernate.auto_quote_keyword`가 켜진 때 열 이름을 따옴표로 감싼다.
  */
@@ -43,6 +44,12 @@ class YonaCubridDialect : CUBRIDDialect {
         SqlTypes.LONG32VARCHAR, SqlTypes.CLOB -> "string"
         else -> super.columnType(sqlTypeCode)
     }
+
+    /**
+     * 비관적 잠금(`PESSIMISTIC_WRITE`)으로 읽는 조회에 붙일 절이다. 기본 방언은 빈 문자열을 돌려주어 잠금을 요청해도 잠그지 않고 읽기만 한다.
+     * 그러면 로그인과 2단계 인증의 시도 횟수 제한이 병렬 요청으로 뚫리고 감사 로그의 사슬이 갈라질 수 있다. Cubrid는 `select ... for update`를 지원한다.
+     */
+    override fun getForUpdateString(): String = " for update"
 
     override fun registerDefaultKeywords() {
         super.registerDefaultKeywords()

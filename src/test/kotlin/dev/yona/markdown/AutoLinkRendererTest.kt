@@ -281,11 +281,25 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
         assertTrue(render("<p>#7</p>", project).contains("issue-state closed"))
     }
 
+    /**
+     * 한도는 느린 CI에서도 선형이면 넉넉히 끝나고 제곱이면 끝나지 못하는 값이다(고치기 전 정규식은 개발 컴퓨터에서 46초 걸렸다).
+     * 뒤의 두 입력은 참조가 하나 들어 있어 검색을 건너뛰지 못하는 경우이다.
+     */
     @Test
     fun `경로 문자만 길게 이어진 입력도 제곱 시간이 걸리지 않는다 (보안 점검 M-16, v1_6도 같은 정규식이었다)`() {
         val project = project()
-        for (body in listOf("a".repeat(100_000), "a".repeat(100_000) + "#", "g".repeat(100_000), "1".repeat(100_000) + "!", "a/".repeat(50_000), "@".repeat(100_000))) {
-            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), { render(body, project) }, "${body.take(8)}... ${body.length}자")
+        val path = "a/".repeat(50_000)
+        for (body in listOf("a".repeat(100_000), "a".repeat(100_000) + "#", "g".repeat(100_000), "1".repeat(100_000) + "!", path, "@".repeat(100_000), "$path #1", "$path !abcdef0")) {
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), { render(body, project) }, "${body.take(8)}...${body.takeLast(8)} ${body.length}자")
         }
+    }
+
+    @Test
+    fun `참조에 꼭 필요한 부분이 없으면 경로 검색을 건너뛰어 빨리 끝난다`() {
+        val html = "a/".repeat(50_000)
+        val project = project()
+        render("워밍업", project)
+        val millis = kotlin.system.measureTimeMillis { assertEquals(html, render(html, project)) }
+        assertTrue(millis < 1_000, "${millis}ms 걸렸다")
     }
 }

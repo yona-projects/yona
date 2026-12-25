@@ -19,6 +19,11 @@ class YonaCubridDialectTest {
     }
 
     @Test
+    fun `쓰기 잠금으로 읽는 조회에 for update를 붙인다`() {
+        assertEquals(" for update", dialect.forUpdateString)
+    }
+
+    @Test
     fun `NOT NULL 위반 오류 코드는 제약 위반 예외로 바꾼다`() {
         val converted = dialect.buildSQLExceptionConversionDelegate().convert(SQLException("not null", null, -631), "insert", "sql")
         assertIs<ConstraintViolationException>(converted)

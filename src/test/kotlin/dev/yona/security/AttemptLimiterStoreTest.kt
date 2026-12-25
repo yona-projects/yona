@@ -17,6 +17,7 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
     @Autowired private lateinit var attempts: TwoFactorAttempts
     @Autowired private lateinit var records: AttemptRecordRepository
     @Autowired private lateinit var store: AttemptStore
+    @Autowired private lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
 
     @Test
     fun `한도에 닿으면 잠금이 DB에 남고 새 객체도 잠긴 것으로 본다`() {
@@ -60,7 +61,8 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
         attempts.clear(key)
     }
 
-    @Test
+    /** 동시 실행은 시점에 따라 우연히 통과할 수 있어 여러 번 되풀이한다. */
+    @org.junit.jupiter.api.RepeatedTest(10)
     fun `동시에 몰려도 허용하는 시도는 한도를 넘지 않는다 (보안 점검 M-4, 병렬 요청으로 횟수 제한을 넘던 결함)`() {
         val key = "test:reserve-parallel"
         val threads = 24
@@ -71,6 +73,28 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
             start.countDown()
             val allowed = results.count { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
             assertEquals(TwoFactorAttempts.LIMIT, allowed)
+        } finally {
+            pool.shutdownNow()
+            attempts.clear(key)
+        }
+    }
+
+    @Test
+    fun `쓰기 잠금으로 읽은 행은 커밋할 때까지 다른 트랜잭션이 잠금으로 읽지 못한다 (Cubrid 방언이 for update를 빼먹던 결함)`() {
+        val key = "test:row-lock"
+        attempts.recordFailure(key)
+        val template = org.springframework.transaction.support.TransactionTemplate(transactions)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val waiting = template.execute {
+                val held = records.findForUpdate(key)!!
+                val other = pool.submit<Int> { template.execute { records.findForUpdate(key)!!.failures } }
+                org.junit.jupiter.api.Assertions.assertThrows(java.util.concurrent.TimeoutException::class.java, { other.get(1, java.util.concurrent.TimeUnit.SECONDS) }, "잠금을 쥔 동안은 기다려야 한다")
+                held.failures = 3
+                records.saveAndFlush(held)
+                other
+            }!!
+            assertEquals(3, waiting.get(30, java.util.concurrent.TimeUnit.SECONDS), "기다린 뒤에는 커밋된 값을 읽어야 한다")
         } finally {
             pool.shutdownNow()
             attempts.clear(key)

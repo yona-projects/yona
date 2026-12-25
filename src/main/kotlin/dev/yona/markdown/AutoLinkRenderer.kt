@@ -72,16 +72,16 @@ class AutoLinkRenderer(
      */
     fun render(body: String, project: Project, lang: String?): String {
         var html = body
-        html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE) { m ->
+        html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE, AutoLinkPatterns.ISSUE_MARK) { m ->
             val path = m.group(1)
             issueLink(path, projectFromPath(path, project), m.group(2))
         }
-        html = parse(html, AutoLinkPatterns.ISSUE_ONLY) { m -> issueLink("", project, m.group(1)) }
-        html = parse(html, AutoLinkPatterns.PATH_WITH_SHA) { m ->
+        html = parse(html, AutoLinkPatterns.ISSUE_ONLY, AutoLinkPatterns.ISSUE_MARK) { m -> issueLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.PATH_WITH_SHA, AutoLinkPatterns.SHA_MARK) { m ->
             val path = m.group(1)
             shaLink(path, projectFromPath(path, project), m.group(2))
         }
-        html = parse(html, AutoLinkPatterns.SHA_ONLY) { m -> shaLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> shaLink("", project, m.group(1)) }
         html = parse(html, AutoLinkPatterns.LOGIN_ID) { m ->
             val path = m.group(1)
             val slash = path.indexOf('/')
@@ -90,9 +90,14 @@ class AutoLinkRenderer(
         return html
     }
 
-    private fun parse(body: String, pattern: Pattern, toLink: ToLink): String {
+    /**
+     * [pattern]에 맞는 참조를 링크로 바꾼다. [mark]는 일치하려면 글에 꼭 있어야 하는 부분이며, 없으면 비싼 검색을 건너뛴다.
+     * 건너뛰어도 HTML을 해석해 다시 쓰는 과정은 그대로 거치므로 결과는 같다.
+     */
+    private fun parse(body: String, pattern: Pattern, mark: Pattern? = null, toLink: ToLink): String {
         val doc = Jsoup.parse(body)
         doc.outputSettings().prettyPrint(false)
+        if (mark != null && !mark.matcher(doc.wholeText()).find()) return doc.body().html()
         doc.getElementsMatchingOwnText(pattern).forEach { element ->
             if (isIgnoreElement(element)) return@forEach
             element.textNodes().forEach { node ->

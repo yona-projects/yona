@@ -22,6 +22,7 @@
 | 한글 | MSSQL | `varchar` 열은 데이터베이스 정렬 순서에 따라 한글이 `?`로 저장된다 | `hibernate.use_nationalized_character_data=true`로 문자열 열을 `nvarchar`로 만든다. v1.6 MariaDB는 utf8mb4 문자 수 기준이라 UTF-16 단위로 세는 `nvarchar`가 길이 의미도 가깝다. 운영 설정에도 필요하다 |
 | 읽기 잠금 | MSSQL | 기본 격리(`READ COMMITTED`)는 읽는 쪽이 쓰는 쪽을 기다려, 다른 트랜잭션이 쓰는 중인 행을 읽으면 멈춘다. 시험 하나가 20분 넘게 멈췄다 | 데이터베이스에 `READ_COMMITTED_SNAPSHOT ON`을 켠다(PostgreSQL, MariaDB와 같은 읽기 동작). 시험 데이터베이스는 시작할 때 이를 켜고 JDBC `lockTimeout=20000`을 두어 멈춤 대신 실패로 드러나게 했다. 운영에서도 필요하다 |
 | 감사 로그 끝 행 생성 | MSSQL, MariaDB | 끝 행이 없는 테이블을 잠가 읽으면 그 범위를 잠가, 별도 트랜잭션의 끝 행 생성이 막혀 서로 기다린다(첫 감사 기록이 멈춤) | `AuditRecorder.lockedHead`가 잠가 읽기 전에 별도 트랜잭션에서 행을 보장한다. 기존 데이터베이스의 동작은 같다 |
+| 쓰기 잠금 조회 | Cubrid | 기본 방언이 `for update`를 빈 문자열로 그려 `PESSIMISTIC_WRITE`로 읽어도 잠그지 않는다. 시도 횟수 제한이 병렬 요청으로 뚫렸다 | `YonaCubridDialect.getForUpdateString`이 ` for update`를 돌려준다(A-674) |
 | 시험 도구 | 둘 다 | MSSQL `master`의 시스템 테이블, `((0))` 형태 기본값, Cubrid 드라이버가 `getSchema()`와 열 이름 `%` 조회를 지원하지 않음 | 시험 보조 코드(`SchemaMetadata`)에서 걸러 내거나 예외를 처리한다 |
 
 ## 3. 단계 0 스키마 대조 결과 (`V16SchemaTest` 9건)
