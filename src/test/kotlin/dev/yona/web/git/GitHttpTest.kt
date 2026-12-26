@@ -169,11 +169,22 @@ class GitHttpTest {
         return dir
     }
 
+    /** [condition]이 참이 될 때까지 최대 10초 기다린다. */
+    private fun await(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "$what: 10초 안에 이루어지지 않았다" }
+            Thread.sleep(20)
+        }
+    }
+
     @Test
     fun `푸시는 마지막 방문 프로젝트를 갱신해 다시 열면 최근 방문 맨 앞이 된다 (v1_6 user_visits)`() {
         val other = project(ProjectScope.PUBLIC)
         recentVisits.visits(member, other)
         push(project, member)
+        // 방문은 응답을 보낸 뒤에 기록되므로(A-676) git 클라이언트가 먼저 끝날 수 있다. 푸시의 기록이 저장된 다음에 이어 간다
+        await("푸시의 방문 기록") { recentProjects.findByUserIdOrderByIdDesc(member.id!!).firstOrNull()?.project?.id == project.id }
         // git 요청이 visits로 마지막 방문 번호를 바꾸므로, 웹으로 other를 다시 열면 직전과 다르다고 보고 맨 앞에 다시 기록한다
         recentVisits.visits(member, other)
         assertEquals(other.id, recentProjects.findByUserIdOrderByIdDesc(member.id!!).first().project?.id)
