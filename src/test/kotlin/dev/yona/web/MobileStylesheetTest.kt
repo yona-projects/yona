@@ -47,4 +47,19 @@ class MobileStylesheetTest {
             assertTrue(css.contains(".$it"), "$it: 규칙이 없다")
         }
     }
+
+    @Test
+    fun `이슈의 담당자 칸을 좁은 화면에서 보이고 본문과 댓글 사이에 둔다 (D-156)`() {
+        val rule = mobile.substringAfter(".board-body:has(#issueUpdateForm) {").substringBefore("\n    }\n")
+        assertTrue(rule.contains("display: block !important"), "숨김 규칙(_responsive.scss)을 덮어야 한다")
+        val view = File("src/main/resources/templates/issue/view.html").readText()
+        assertTrue(view.contains("id=\"issueUpdateForm\""), "규칙이 기대는 폼이 있어야 한다")
+        assertTrue(rule.contains("> .board-comment-wrap { order: 2; }") && rule.contains("order: 1;"))
+    }
+
+    @Test
+    fun `이슈 활동 기록의 라벨은 글 안에 놓이는 상자이다 (A-679)`() {
+        val css = File(scss, "_yobiUI.scss").readText()
+        assertTrue(css.substringAfter(".event div.issue-label {", "").substringBefore("}").contains("display: inline-block"))
+    }
 }

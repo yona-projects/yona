@@ -125,6 +125,51 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     // 제목 줄 안의 떠 있는(float) 시각과 상태 배지가 줄 밖으로 나오면 아래 본문이 그것을 피해 좁아진다. 제목 줄이 배지까지 감싸게 한다.
     .board-header .title:has(> .show-in-mobile) { display: flow-root; }
 
+    // --- 이슈 보기의 담당자, 마일스톤, 목표 완료일, 라벨(D-156) ---
+    // v1.6은 오른쪽 열을 통째로 숨겨 휴대폰에서 바꿀 수 없었다. 마크업에서는 댓글 뒤에 있으므로, 왼쪽 열의 상자를 풀어(`display: contents`)
+    // 본문, 이 칸, 댓글이 한 줄기의 항목이 되게 하고 순서만 바꾼다. 칸을 두 벌 만들지 않아 스크립트와 폼은 그대로 동작한다.
+    .board-body:has(#issueUpdateForm) {
+        flex-flow: column nowrap;
+        align-items: stretch;
+        margin-right: 0;
+        margin-left: 0;
+
+        > .span-left-pane {
+            display: contents;
+
+            > .board-comment-wrap { order: 2; }
+        }
+
+        > .span-right-pane {
+            display: block !important;
+            order: 1;
+            width: 100%;
+            margin: 10px 0;
+            padding: 0;
+        }
+
+        // 화면에 고정하지 않는다. 새 하위 이슈 단추와 댓글 색인은 본문 아래 동작 줄과 바로 이어지는 댓글이 대신하므로 보이지 않는다.
+        .issue-info {
+            position: static;
+            padding: 12px 14px 2px;
+            border: 1px solid var(--bs-border-color, #dee2e6);
+            border-radius: 6px;
+
+            .project-btn-item,
+            > .board-comment-wrap { display: none; }
+        }
+    }
+
+    // --- 저장 알림(토스트) ---
+    // 450px 고정 폭이라 왼쪽이 화면 밖으로 나가 글자가 잘렸다.
+    .yobiToasts {
+        right: 0 !important;
+        left: 0;
+
+        .toast { width: auto; max-width: 100%; padding-right: 48px; }
+        .toast .btn-dismiss { right: 14px; left: auto; }
+    }
+
     // --- 가입, 비밀번호 찾기 ---
     .signup-form-wrap {
         width: calc(100% - #{$mobile-gutter * 2}) !important;

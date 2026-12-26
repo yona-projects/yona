@@ -292,6 +292,22 @@ span.issue-label {
     }
 }
 
+// 이슈 활동 기록의 라벨("문서 라벨을 추가했습니다")이다. 모양이 Bootstrap 2의 `.label`에서 왔는데 Bootstrap 5에는 이 클래스가 없어 글 가운데에서
+// 가로로 늘어난 띠가 되었다(A-679). v1.6이 받던 값을 여기에 둔다.
+.event div.issue-label {
+    display: inline-block;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-size: 0.75rem;
+    font-weight: bold;
+    line-height: 0.875rem;
+    white-space: nowrap;
+    vertical-align: baseline;
+    color: #fff; // 밝은 바탕이면 스크립트가 `dimgray`를 붙인다
+
+    &.dimgray { color: #696969; }
+}
+
 .dropdown-menu .issue-label:hover { @include opacity(100); }
 
 /** project label */

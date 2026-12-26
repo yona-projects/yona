@@ -51,7 +51,7 @@ updated: 2026-11-11
 - **머리** `.board-header.issue`(17-35): 오른쪽에 만든 시각과 상태 배지(`badge-issue-상태`, 모바일 숨김 `hide-in-mobile`, 18-21), 제목 줄(`subtask` 표시, 번호 또는 `#Draft`, 제목, 즐겨찾기 별, 모바일 전용 시각과 배지 `hide show-in-mobile`, 22-33), 초안이면 설명 `issue.draft.description`(34).
 - **본문 단** `.board-body.row.d-flex`(38): 왼쪽 `.col-lg-9.span-left-pane`(작성자, 본문, 첨부, 동작 줄, 공유자, 구독자 자리, 하위 이슈, 댓글), 오른쪽 `.col-lg-3.span-right-pane.mb20`(`.issue-info.sticky-top`: 담당자, 마일스톤, 마감일, 라벨, 아이콘 줄, 댓글 색인).
 - **바닥** `.board-footer`: 숨은 입력 3개(`issueBodyChecksum`, `numOfComments`, `issueUpdateDate`, 255-259), `help/keymap :: keymap('issueDetail', projectView)`(261).
-- 반응형(`S/_responsive.scss`, 폭 720px 이하): `.span-right-pane`은 `display:none !important`, `.span-left-pane`은 100%(`_responsive.scss:261-267`). 그러므로 **모바일에서는 담당자, 마일스톤, 마감일, 라벨 편집과 댓글 색인이 없다.** 모바일 전용으로 `new subtask` 단추가 동작 줄에 `show-in-mobile-inline`로 따로 있다(`view.html:88-90`). 상태 배지와 시각도 모바일용을 따로 둔다(29-32).
+- 반응형(`S/_responsive.scss`, 폭 720px 이하): `.span-right-pane`은 `display:none !important`, `.span-left-pane`은 100%(`_responsive.scss:261-267`). v1.6은 그래서 모바일에서 담당자, 마일스톤, 마감일, 라벨 편집과 댓글 색인이 없었다. **지금은 담당자, 마일스톤, 마감일, 라벨을 본문과 댓글 사이에 보인다**(`_mobile.scss`, D-156. 댓글 색인은 그대로 없다). 모바일 전용으로 `new subtask` 단추가 동작 줄에 `show-in-mobile-inline`로 따로 있다(`view.html:88-90`). 상태 배지와 시각도 모바일용을 따로 둔다(29-32).
 - 상태에 따른 차이: 본문이 없으면 `div.content.empty-content`(67), 초안이면 `#comments` 영역 전체가 없다(`th:if="${!issue.draft}"`, 146, 시험 `TEST/IssueViewTest.kt:554`), 공유자가 없고 수정 권한도 없으면 `dl.sharer-list`가 `hideFromDisplayOnly`(`display:none`, `S/_common.scss:299`)로 숨는다(123, 127), 수정 권한이 있고 공유자가 없으면 공유 단추를 눌러야 입력 상자가 보인다.
 - 같은 id가 두 번 있다: `#comments`(146, 244), `#timeline`(147, 245). 위 둘은 왼쪽 본문의 타임라인과 오른쪽 색인이다(`issue-F13`).
 
