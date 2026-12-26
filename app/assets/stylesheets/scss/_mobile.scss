@@ -1,0 +1,247 @@
+// 좁은 화면(휴대폰 세로, 폴드 접힘)의 모양이다(D-155). 옛 `_responsive.scss`(v1.6에서 옮긴 720px 규칙)가 다루지 않거나, 새 셸과 Bootstrap 5
+// 그리드로 바뀌며 어긋난 곳만 고친다. 모든 규칙은 폭 제한 안에 두어 넓은 화면(992px 이상)의 모양을 바꾸지 않는다.
+
+$mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 폭(거터의 절반, 10px)보다 커야 줄이 화면 가장자리에서 잘리지 않는다.
+
+// 그리드 열이 세로로 쌓이는 폭(lg 미만)이다. 표 모양 목록은 머리글과 내용의 열이 맞지 않으므로 머리글을 숨긴다.
+@media (max-width: 991.98px) {
+    .code-browse-wrap .row.listhead,
+    .listhead.row:has(+ .user-list-wrap),
+    .listhead.row:has(+ .project-list-wrap) {
+        display: none;
+    }
+
+    // 파일 목록: 첫 줄에 파일 이름과 날짜, 둘째 줄에 커밋 메시지를 둔다.
+    .code-browse-wrap .row.listitem {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        padding: 6px 0;
+        line-height: 1.75rem;
+
+        > .filename { grid-area: 1 / 1; width: auto; }
+        > .commitDate { grid-area: 1 / 2; width: auto; }
+        > .commitMsg { grid-area: 2 / 1 / 3 / 3; width: auto; padding-left: 5px; white-space: nowrap; }
+    }
+
+    // 사이트 관리의 사용자, 프로젝트 목록: 줄을 카드처럼 위에서 아래로 읽게 한다.
+    .user-list-wrap > .row.listitem,
+    .project-list-wrap > .row.listitem {
+        --bs-gutter-x: 0;
+        padding: 10px 8px;
+
+        > .listitem-col {
+            margin-left: 0;
+            padding: 3px 0;
+
+            &:empty { display: none; }
+        }
+
+        .email,
+        .created-date { line-height: 1.375rem; }
+    }
+
+    .project-list-wrap { padding-left: 0; }
+
+    // 새 프로젝트: 700px 고정 폭을 푼다. 항목 이름은 입력란 위에 놓이므로 왼쪽에 맞춘다.
+    .form-wrap.new-project {
+        width: auto;
+        max-width: 700px;
+
+        .advanced-options { padding: 10px; }
+        .right-txt { text-align: left; font-weight: bold; }
+    }
+
+    // 메일 발송: 이름을 입력란 위에 두고 입력란이 폭을 모두 쓴다.
+    #mailForm .form-field {
+        display: block;
+        margin-right: 0;
+        margin-left: 0;
+
+        > label { float: none; width: auto; padding-left: 0; text-align: left; }
+        > div { margin-left: 0; padding: 0; }
+        .form-control { width: 100% !important; }
+    }
+
+    // 조직 게시판의 필터: 프로젝트 선택과 검색을 위아래로 놓는다.
+    .org-list-filter {
+        height: auto !important;
+
+        > form {
+            display: flex;
+            float: none !important;
+            flex-flow: row wrap !important;
+            gap: 8px;
+            width: 100% !important;
+            margin: 0;
+        }
+
+        .project-selects,
+        .search-bar {
+            flex: 0 0 100%;
+            width: 100% !important;
+            max-width: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .search-bar .textbox { box-sizing: border-box; width: 100% !important; height: 32px; margin: 0; }
+    }
+
+    // 도움말: 줄이 화면보다 30px 넓어 가로 스크롤이 생기던 것을 막는다.
+    .qas .qa .question-wrap { width: 100%; padding: 0; }
+
+    // 목록 위에 쌓인 필터 열은 높이 51px 고정(넓은 화면의 한 줄 필터용)이면 아래 목록과 겹친다.
+    .issue-list-wrap > .search-wrap { height: auto; }
+
+    // 리뷰 목록의 검색 칸: 왼쪽 여백만큼 밖으로 밀려 나가지 않게 한다.
+    .search-wrap form .search-bar.span-hard-wrap {
+        float: none;
+        width: auto !important;
+        min-width: 0;
+        margin-right: 0 !important;
+        margin-left: 0 !important;
+    }
+}
+
+@media (max-width: 720px) {
+    // --- 본문 여백 ---
+    .page-wrap-outer { padding: 0 $mobile-gutter !important; }
+
+    // `overflow-x: clip`은 이 상자의 가장자리에서 자른다. 화면 끝까지 넓힌 뒤 안쪽 여백을 주어 `.row`의 바깥 여백이 잘리지 않게 한다.
+    .shell-main {
+        margin-right: -$mobile-gutter;
+        margin-left: -$mobile-gutter;
+        padding-right: $mobile-gutter;
+        padding-left: $mobile-gutter;
+    }
+
+    .span-hard-wrap { width: 100%; min-width: 0; }
+
+    // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
+    .sidenav > .right-menu { flex-basis: min(350px, 100vw); max-width: 100vw; }
+
+    .page-footer-outer .page-footer { line-height: 1.5; }
+
+    // 제목 줄 안의 떠 있는(float) 시각과 상태 배지가 줄 밖으로 나오면 아래 본문이 그것을 피해 좁아진다. 제목 줄이 배지까지 감싸게 한다.
+    .board-header .title:has(> .show-in-mobile) { display: flow-root; }
+
+    // --- 가입, 비밀번호 찾기 ---
+    .signup-form-wrap {
+        width: calc(100% - #{$mobile-gutter * 2}) !important;
+
+        dl { text-align: left; }
+        .text { width: 100% !important; }
+    }
+
+    .login-form-wrap { width: calc(100% - #{$mobile-gutter * 2}) !important; .text { width: 100% !important; } }
+
+    .tag-line-wrap .title { font-size: 2rem; line-height: 1.3; word-break: keep-all; }
+
+    // --- 조직, 프로젝트 ---
+    .setting-box,
+    .setting-box.left,
+    .setting-box.right {
+        float: none !important;
+        width: 100% !important;
+        padding-right: 0 !important;
+        border-right: 0 !important;
+
+        .text,
+        .textarea { box-sizing: border-box; width: 100% !important; }
+    }
+
+    // --- 코드 ---
+    .code-browse-wrap .code-browse-header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        height: auto;
+
+        > .select2-container { flex: 1 1 100%; width: 100% !important; }
+        > .code-breadcrumb-wrap { flex: 1 1 100%; margin-left: 0; overflow-wrap: anywhere; }
+        > .float-end { margin-right: 0 !important; }
+    }
+
+    // 비교 표: 넓은 줄은 잘라 버리지 않고 표 안에서 옆으로 밀어 본다.
+    .diff-body .diff-partial-outer { margin-left: 0; }
+
+    // --- 코드 주고받기 ---
+    .board-header.issue + .float-end {
+        display: flex;
+        float: none !important;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        justify-content: flex-end;
+        margin: 8px 0;
+    }
+
+    .pull-request-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        height: auto;
+
+        > .float-start,
+        > .float-end { float: none !important; width: 100%; }
+
+        > .arrow { display: none; }
+
+        .field-title { position: static; display: block; }
+        .select2-container { width: 100% !important; margin: 0 0 6px !important; }
+    }
+
+    // --- 사용자 ---
+    .user-box {
+        display: block;
+
+        .user-info-box,
+        .user-stream-box { float: none; width: 100%; margin: 0; padding: 0; }
+
+        .user-info-box { margin-bottom: 20px; }
+    }
+
+    .user-screen {
+        #frmBasic,
+        #frmAvatar { float: none !important; width: 100%; }
+
+        #frmAvatar {
+            margin: 20px 0 0 !important;
+            padding: 0 !important;
+            border-left: 0 !important;
+        }
+
+        // 폭 클래스가 없는 입력란을 206px로 고정하는 규칙(A-377)이 선택자가 길어 !important로 덮는다.
+        input.form-control:is([type="text"], [type="email"], [type="password"]) {
+            box-sizing: border-box !important;
+            width: 100% !important;
+            height: 36px !important;
+        }
+
+        .avatar-frm .btn-wrap { text-align: left; }
+    }
+
+    // --- 웹후크 ---
+    .webhook-field-url,
+    .webhook-field-secret { width: 100% !important; }
+
+    .input-webhook-payload,
+    .input-webhook-secret { box-sizing: border-box !important; width: 100% !important; height: 36px !important; }
+
+    // --- 멤버 ---
+    // 역할 메뉴는 단추가 오른쪽 끝에 있어 왼쪽 정렬이면 화면 밖으로 나간다.
+    .members .dropdown-menu { right: 0; left: auto; }
+
+    // --- 사이트 관리 ---
+    // 감사 로그: 열이 여섯 개라 좁은 화면에 들어가지 않는다. 표만 옆으로 밀어 본다.
+    .audit-table { display: block; overflow-x: auto; }
+
+    .security-settings .btn { flex: none; white-space: nowrap; }
+}
+
+// 변경 파일 목록과 비교 표가 위아래로 놓이는 폭이다(`.diff-tree-layout`, 900px). 가장 긴 코드 줄이 상자를 밀어 넓히면 표 안의 가로 스크롤이 생기지 않고
+// 화면 밖이 잘리므로 상자의 최소 폭을 푼다.
+@media (max-width: 900px) {
+    .diff-tree-layout > * { width: 100%; min-width: 0; max-width: 100%; }
+}
