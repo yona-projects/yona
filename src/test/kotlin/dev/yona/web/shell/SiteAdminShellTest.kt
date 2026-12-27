@@ -70,16 +70,13 @@ class SiteAdminShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사이드바는 offcanvas-lg이고 좁은 폭용 서랍 단추가 사이드바를 가리킨다`() {
+    fun `사이드바는 offcanvas-lg이고 상단 바 햄버거가 연다`() {
         val doc = page("/sites/sso")
         val nav = doc.selectFirst("nav.shell-sidebar")!!
         assertTrue(nav.hasClass("offcanvas-lg"))
-        val id = nav.id()
-        assertTrue(id.isNotEmpty())
-        val open = doc.selectFirst("button[data-bs-toggle=offcanvas][data-bs-target=#$id]")
-        assertNotNull(open, "좁은 폭에서 서랍을 여는 단추가 사이드바를 가리킨다")
-        assertTrue(open.attr("aria-label").isNotBlank())
-        assertEquals(id, open.attr("aria-controls"))
+        assertTrue(nav.id().isNotEmpty(), "햄버거의 aria-controls가 이 id를 쓴다(shell/shortcuts.ts)")
+        assertNotNull(doc.selectFirst("header.gnb-outer button.shell-switcher-btn"))
+        assertNull(doc.selectFirst("button[data-bs-toggle=offcanvas]"), "본문 위에 두 번째 서랍 단추를 두지 않는다(A-682)")
         assertEquals("/sites/sso", nav.selectFirst("a.nav-link.active")!!.attr("href"))
     }
 

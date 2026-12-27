@@ -49,7 +49,23 @@ export const phoneTests = [420, 375, 360].map((width) => ({
   },
 }));
 
-export const tests = [...[1280, 420].flatMap((width) => [
+/** 로그인하지 않은 방문자의 상단 바를 열어 햄버거가 보이는지 돌려준다. */
+const visitorSeesHamburger = async (width, withSidebar) => {
+  const page = await open(width, withSidebar);
+  await page.evaluate(() => document.querySelector('.gnb-switcher').classList.add('gnb-switcher-visitor'));
+  return page.evaluate(() => document.querySelector('.shell-switcher-btn').getBoundingClientRect().width > 0);
+};
+
+// 방문자의 햄버거는 열 사이드바가 있는 화면에서만 보인다(A-682).
+const visitorTests = [360, 832, 1280].map((width) => ({
+  name: `방문자의 햄버거는 사이드바가 있는 화면에서만 보인다(폭 ${width})`,
+  async run() {
+    assert.equal(await visitorSeesHamburger(width, true), true);
+    assert.equal(await visitorSeesHamburger(width, false), false);
+  },
+}));
+
+export const tests = [...visitorTests, ...[1280, 420].flatMap((width) => [
   {
     name: `햄버거의 세로 중심은 로고, 검색창, 상단 바와 같다(폭 ${width})`,
     async run() {

@@ -47,10 +47,11 @@ $shell-gap: 14px;
         }
     }
 
-    // 좁은 폭의 서랍은 Bootstrap 기본 폭을 쓴다.
+    // 좁은 폭의 서랍은 내용에 맞추되, 항목이 짧은 방문자의 서랍도 넓은 화면의 사이드바보다 좁아지지 않게 한다(A-682).
     &.offcanvas-lg.show,
     &.offcanvas-lg.showing {
         width: auto;
+        min-width: $shell-sidebar-width;
     }
 
     // 패널 머리글: 맥락 이름(프로젝트, 조직, 설정 영역)이다.
@@ -355,6 +356,15 @@ html[data-sidebar="collapsed"] .shell-sidebar[data-shell-view="shortcuts"] [data
     display: flex;
     align-items: center;
     height: 40px; // 상단 바 줄 높이(.gnb-inner)와 같게 해야 단추가 로고, 검색창과 같은 가운데 선에 놓인다.
+}
+
+// 로그인하지 않은 방문자의 햄버거는 열 것이 맥락 사이드바뿐이므로 사이드바가 있는 화면에서만 보인다(A-682).
+.gnb-switcher-visitor {
+    display: none;
+}
+
+.main:has(.shell-sidebar) .gnb-switcher-visitor {
+    display: flex;
 }
 
 .shell-switcher-btn {

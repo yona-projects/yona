@@ -62,16 +62,25 @@ class TopBarShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사이드바에는 접기 단추가 없고(상단 바 햄버거가 맡는다) 좁은 폭의 서랍 단추만 있다(sidebar 브랜치)`() {
+    fun `사이드바를 여는 단추는 상단 바 햄버거 하나뿐이고 사이드바 안이나 본문 위에는 없다(A-682)`() {
         val doc = page("/user/issues", login())
         assertNull(doc.selectFirst(".shell-sidebar-fold"), "사이드바 아래의 접기 단추는 없앴다")
         assertNull(doc.selectFirst("nav.shell-sidebar [data-shell-sidebar-toggle]"), "사이드바 안에 접기 요소가 없다")
-        val id = doc.selectFirst("nav.shell-sidebar")!!.id()
-        val drawer = doc.selectFirst("button.shell-sidebar-toggle[data-bs-toggle=offcanvas][data-bs-target=#$id]")
-        assertNotNull(drawer, "좁은 폭에서 서랍을 여는 단추가 본문 위에 있다")
-        assertTrue(drawer.hasClass("d-lg-none"), "넓은 화면에서는 숨긴다")
-        assertTrue(drawer.attr("aria-label").isNotBlank())
+        assertNull(doc.selectFirst(".shell-sidebar-toggle"), "본문 위의 서랍 단추는 햄버거와 같은 일을 하므로 없다")
         assertNull(doc.selectFirst(".gnb-sidebar-toggle, .shell-sidebar-btn"), "상단 바에는 햄버거 하나만 있다")
+        assertFalse(doc.selectFirst(".gnb-switcher")!!.hasClass("gnb-switcher-visitor"), "로그인한 사용자에게는 사이드바가 없는 화면에서도 보인다")
+        assertNotNull(doc.selectFirst("nav.shell-sidebar .shell-sidebar-switch"))
+    }
+
+    @Test
+    fun `로그인하지 않은 방문자도 상단 바 햄버거로 사이드바를 열고 바로가기 선택 줄은 보지 않는다(A-682)`() {
+        val doc = page("/projects")
+        val item = doc.select("ul.gnb-nav > li").first()!!
+        assertTrue(item.hasClass("gnb-switcher") && item.hasClass("gnb-switcher-visitor"), "첫 항목이 방문자용 햄버거이다: ${item.className()}")
+        assertNotNull(item.selectFirst("button.shell-switcher-btn"))
+        assertNotNull(doc.selectFirst("nav.shell-sidebar [data-shell-pane=home]"), "맥락 메뉴는 있다")
+        assertNull(doc.selectFirst("nav.shell-sidebar .shell-sidebar-switch"), "즐겨찾기, 내 프로젝트, 최근 읽은 이슈는 로그인해야 있다")
+        assertNull(doc.selectFirst(".shell-sidebar-toggle"))
     }
 
     @Test
@@ -139,9 +148,8 @@ class TopBarShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `익명에게는 전환 단추가 없다`() {
+    fun `익명에게는 아바타 메뉴가 없다`() {
         val doc = page("/projects")
-        assertNull(doc.selectFirst("[data-shell-switcher]"))
         assertNull(doc.selectFirst("li.shell-user-dropdown"))
     }
 }
