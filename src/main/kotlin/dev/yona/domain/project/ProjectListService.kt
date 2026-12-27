@@ -49,6 +49,7 @@ class ProjectListService(
     /**
      * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것이다. 앞의 둘은 사용자 페이지의
      * 프로젝트 탭과 사이드바의 프로젝트 목록과 기준이 같다.
+     * `in (하위 질의)`는 괄호가 두 겹인 SQL이 되어 CUBRID가 값 하나로 읽고 실패하므로 `exists`를 쓴다.
      */
     private fun belongsTo(mine: MyProjects): Specification<Project> = Specification { root, criteriaQuery, cb ->
         val owner = cb.lower(root.get("owner"))
@@ -57,19 +58,19 @@ class ProjectListService(
         when (mine.tab) {
             ProjectListTab.PERSONAL -> cb.equal(owner, login)
             ProjectListTab.JOINED -> {
-                val ids = requireNotNull(criteriaQuery).subquery(Long::class.javaObjectType)
-                val member = ids.from(ProjectUser::class.java)
-                ids.select(member.get<Project>("project").get("id")).where(
-                    cb.equal(member.get<User>("user").get<Long>("id"), userId),
+                val sub = requireNotNull(criteriaQuery).subquery(Long::class.java)
+                val member = sub.from(ProjectUser::class.java)
+                sub.select(cb.literal(1L)).where(
+                    cb.equal(member.get<Any>("project"), root), cb.equal(member.get<User>("user").get<Long>("id"), userId),
                     cb.notEqual(member.get<dev.yona.domain.user.Role>("role").get<Long>("id"), RoleType.SITEMANAGER.id)
                 )
-                cb.and(root.get<Long>("id").`in`(ids), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
+                cb.and(cb.exists(sub), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
             }
             ProjectListTab.FAVORITES -> {
-                val ids = requireNotNull(criteriaQuery).subquery(Long::class.javaObjectType)
-                val favorite = ids.from(dev.yona.domain.misc.FavoriteProject::class.java)
-                ids.select(favorite.get<Project>("project").get("id")).where(cb.equal(favorite.get<User>("user").get<Long>("id"), userId))
-                root.get<Long>("id").`in`(ids)
+                val sub = requireNotNull(criteriaQuery).subquery(Long::class.java)
+                val favorite = sub.from(dev.yona.domain.misc.FavoriteProject::class.java)
+                sub.select(cb.literal(1L)).where(cb.equal(favorite.get<Any>("project"), root), cb.equal(favorite.get<User>("user").get<Long>("id"), userId))
+                cb.exists(sub)
             }
         }
     }

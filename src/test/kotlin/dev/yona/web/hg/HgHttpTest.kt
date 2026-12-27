@@ -386,13 +386,26 @@ class HgHttpTest {
         assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("일반 커밋")))
     }
 
+    /**
+     * 푸시 뒤 훅이 [name] 브랜치를 기록할 때까지 최대 10초 기다리고, 그때의 기록된 이름을 모두 돌려준다. 훅은 `hg push`가 끝난 뒤에 끝날 수 있어
+     * 느린 데이터베이스에서는 곧바로 읽으면 기록이 아직 없다.
+     */
+    private fun awaitPushed(name: String): List<String?> {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (true) {
+            val names = pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name }
+            if (name in names) return names
+            check(System.nanoTime() < deadline) { "$name 기록이 10초 안에 남지 않았다: $names" }
+            Thread.sleep(20)
+        }
+    }
+
     @Test
     fun `topic push는 topic 이름의 브랜치로 기록되고 default의 끝은 그대로이다`() {
         val before = defaultHead()
         assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
 
-        val names = pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name }
-        assertEquals(listOf("refs/heads/topic/default/feature"), names)
+        assertEquals(listOf("refs/heads/topic/default/feature"), awaitPushed("refs/heads/topic/default/feature"))
         assertEquals(before, defaultHead())
     }
 
@@ -464,12 +477,13 @@ class HgHttpTest {
     fun `새 커밋 없이 topic을 public으로 바꿔 올리면 default의 갱신으로 알린다`() {
         val dir = cloneWithTopic()
         assertEquals(0, hg(dir, "push", url(project, member)).first)
+        awaitPushed("refs/heads/topic/default/feature") // 첫 푸시의 기록이 남은 뒤에 지워야 늦게 저장된 기록이 섞이지 않는다
         pushedBranches.deleteAll(pushedBranches.findAll().filter { it.project?.id == project.id })
         HgTestSupport.hg(dir, "phase", "-p", "-r", "tip")
         hg(dir, "push", url(project, member))
 
         assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
-        assertEquals(listOf("refs/heads/default"), pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name })
+        assertEquals(listOf("refs/heads/default"), awaitPushed("refs/heads/default"))
     }
 
     @Test
@@ -603,9 +617,8 @@ class HgHttpTest {
     fun `푸시하면 마지막 푸시 시각과 최근 푸시한 브랜치가 남는다`() {
         val dir = cloneWithBookmark("feature")
         assertEquals(0, hg(dir, "push", "-B", "feature", url(project, member)).first)
-        val saved = projects.findById(project.id!!).get()
-        assertTrue(saved.lastPushedDate != null)
-        assertTrue(pushedBranches.findAll().filter { it.project?.id == project.id }.any { it.name == "refs/heads/feature" })
+        awaitPushed("refs/heads/feature")
+        assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)
     }
 
     @Test
@@ -633,8 +646,8 @@ class HgHttpTest {
         val (dir, _) = clone(project, member)
         File(dir, "plain.txt").writeText("p\n"); hg(dir, "add", "plain.txt"); hg(dir, "commit", "-m", "이름표 없는 커밋")
         assertEquals(0, hg(dir, "push", url(project, member)).first)
+        awaitPushed("refs/heads/default")
         assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)
-        assertTrue(pushedBranches.findAll().filter { it.project?.id == project.id }.any { it.name == "refs/heads/default" })
     }
 
     @Test
