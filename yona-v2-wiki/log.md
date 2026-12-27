@@ -586,3 +586,5 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-12-27] test | 복제 주소 상자를 A-619로 바꾼 뒤 옛 폭을 기대하던 `layout.test.mjs` 1건을 실제 구조와 폭(214px)으로 고쳤다. 화면은 바꾸지 않았다. JS 시험 전체가 통과한다
 
 ## [2026-12-28] fix | A-685의 참여 중과 즐겨찾기 조회가 CUBRID에서 500이 되던 것을 고쳤다. `in (하위 질의)`가 괄호 두 겹인 SQL이 되어 CUBRID가 값 하나로 읽었으므로 `exists`로 바꿨다. 푸시 뒤 훅이 끝나기 전에 기록을 읽던 `HgHttpTest` 4곳도 기록을 기다리게 했다. 관련 시험이 H2, CUBRID, PostgreSQL, MariaDB, MSSQL에서 통과했다
+
+## [2026-12-28] build | `v2.0.0-rc3`의 태그, jar, 릴리스 노트와 `ghcr.io/yona-projects/yona:2.0.0-rc3` 이미지를 A-684~A-686과 CUBRID 조회 수정이 들어간 `5bcc1acd8`로 여섯 번째로 바꿨다(선생님 지시). CI의 전체 작업이 통과한 뒤에 바꿨다. jar의 SHA-256은 `92caed85…`이고, 다시 받은 jar와 amd64, arm64 이미지 안의 jar가 같은 해시이며 이미지 시험이 통과했다. 운영 서버(k3s)는 DB를 백업한 뒤 44초 만에 반영했다
