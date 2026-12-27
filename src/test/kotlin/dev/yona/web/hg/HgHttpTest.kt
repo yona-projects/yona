@@ -657,9 +657,12 @@ class HgHttpTest {
         protect("main") { requirePullRequest = true }
         val blocked = cloneWithBookmark("main")
         hg(blocked, "push", "-B", "main", url(project, member))
-        val actions = auditLogs.findAll().map { it.action }
-        assertTrue("hg.push" in actions, actions.toString())
-        assertTrue("hg.push_rejected" in actions, actions.toString())
+        // 기록은 `hg push`가 끝난 뒤에 남을 수 있으므로([awaitPushed]와 같다) 최대 10초 기다린다
+        val expected = listOf("hg.push", "hg.push_rejected")
+        val end = System.nanoTime() + 10_000_000_000L
+        var actions = auditLogs.findAll().map { it.action }
+        while (!actions.containsAll(expected) && System.nanoTime() < end) { Thread.sleep(20); actions = auditLogs.findAll().map { it.action } }
+        assertTrue(actions.containsAll(expected), actions.toString())
     }
 
     // --- LFS(X-7 9a, D-90): hg4j 내장 처리 ---

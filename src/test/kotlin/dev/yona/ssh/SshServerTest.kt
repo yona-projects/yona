@@ -257,6 +257,9 @@ class SshServerTest {
         val dir = File(work, "attr").also { it.mkdirs() }
         git("init", "-q", "-b", "master", dir = dir); File(dir, "a.txt").writeText("x"); git("add", ".", dir = dir); git("commit", "-q", "-m", "고침 #1", dir = dir)
         assertEquals(0, git("push", url(secret), "master:master", key = key, dir = dir).exit)
+        // 이슈 언급은 푸시와 별개의 스레드가 남기므로(`yona.background-async`의 기본값) 최대 10초 기다린다
+        val end = System.nanoTime() + 10_000_000_000L
+        while (issueEvents.findByIssueIdOrderByCreatedAscIdAsc(issue.id!!).isEmpty() && System.nanoTime() < end) Thread.sleep(20)
         val events = issueEvents.findByIssueIdOrderByCreatedAscIdAsc(issue.id!!)
         assertEquals(listOf(dev.yona.domain.enumeration.EventType.ISSUE_REFERRED_FROM_COMMIT), events.map { it.eventType })
         assertEquals(member.loginId, events.single().senderLoginId)
