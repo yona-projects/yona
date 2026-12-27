@@ -76,5 +76,6 @@ updated: 2026-12-24
 |---|---|---|
 | 2026-11-20 | 진짜 jar로 빌드해 비루트(10001), 읽기 전용 루트, 새 볼륨 소유권, `HEALTHCHECK`, `docker stop` 종료 코드 143, 재생성 뒤 데이터 유지 확인(`deploy/docker/test-image.sh`) | 통과 |
 | 2026-12-24 | `ghcr.io/yona-projects/yona:2.0.0-rc2`(amd64, arm64)를 게시하고 로그인 없이 받아 같은 시험 | 통과 |
+| 2026-12-27 | `ghcr.io/yona-projects/yona:2.0.0-rc3`(amd64, arm64)을 게시하고 로그인 없이 받아 같은 시험 | 통과 |
 
 이미지의 jar는 `v2.0.0-rc2` 릴리스의 jar와 SHA-256이 같다. arm64는 에뮬레이터에서 시작, 상태 확인, 첫 화면만 확인했고 실제 ARM 장비에서는 시험하지 않았다.
