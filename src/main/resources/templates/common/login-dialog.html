@@ -63,8 +63,8 @@
         </div>
 
         <a th:href="@{/lostPassword}" th:text="#{title.resetPassword}"></a>
-        <span class="gray-txt ml10 mr10">|</span>
-        <a th:href="@{/users/signupform}" th:text="#{title.signup}"></a>
+        <span class="gray-txt ml10 mr10" th:if="${ssoLogin.signupOpen}">|</span>
+        <a th:if="${ssoLogin.signupOpen}" th:href="@{/users/signupform}" th:text="#{title.signup}"></a>
       </div>
       </div>
       </form>

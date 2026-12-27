@@ -96,8 +96,8 @@
           <a th:href="@{/users/loginform}" class="user-item-btn" data-login="required" th:text="#{title.login}">
           </a>
         </li>
-        <li class="divider"></li>
-        <li>
+        <li class="divider" th:if="${ssoLogin.signupOpen}"></li>
+        <li th:if="${ssoLogin.signupOpen}">
             <a th:href="@{/users/signupform}" class="ybtn ybtn-success" th:text="#{title.signup}">
             </a>
         </li>

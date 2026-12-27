@@ -32,18 +32,22 @@ class SignupController(
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
     private val loginSession: LoginSessionService,
-    private val flashTranslator: FlashMessageTranslator
+    private val flashTranslator: FlashMessageTranslator,
+    private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 
     @GetMapping("/users/signupform")
     fun form(request: HttpServletRequest, response: HttpServletResponse): Any {
         if (!currentUserProvider.get().isAnonymous) return RedirectSupport.see(request, response, "/")
+        if (!siteSettings.signupOpen()) return ErrorViews.forbidden("user.signup.closed")
         return signupView()
     }
 
     @PostMapping("/users/signup")
     @Transactional
     fun signup(request: HttpServletRequest, response: HttpServletResponse): Any {
+        // 단추를 숨기는 것만으로는 직접 보낸 요청을 막지 못하므로 서버가 거절한다(D-157).
+        if (!siteSettings.signupOpen()) return ErrorViews.forbidden("user.signup.closed")
         val form = SignupForm(
             loginId = request.getParameter("loginId"), name = request.getParameter("name"),
             email = request.getParameter("email"), password = request.getParameter("password")

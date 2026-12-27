@@ -5,7 +5,7 @@ import dev.yona.domain.sso.SsoSettingsService
 import org.springframework.stereotype.Component
 
 /**
- * 로그인 화면에 보일 SSO 단추와 SSO 전용 모드를 알려 준다(추가 개발 항목 X-16, `decisions.md` D-80 12번). 켠 SSO마다 단추 하나이다.
+ * 로그인 화면에 보일 SSO 단추와 SSO 전용 모드, 회원 가입을 할 수 있는지를 알려 준다(추가 개발 항목 X-16, `decisions.md` D-80 12번). 켠 SSO마다 단추 하나이다.
  */
 @Component
 class SsoLoginOptions(private val settings: SsoSettingsService, private val site: SiteSettingService) {
@@ -27,12 +27,16 @@ class SsoLoginOptions(private val settings: SsoSettingsService, private val site
     /** SSO 전용 모드이면 `true`이다. */
     fun only(): Boolean = site.ssoOnly()
 
+    /** 회원 가입을 할 수 있으면 `true`이다(D-157). 아니면 화면은 가입 단추를 그리지 않는다. */
+    fun signupOpen(): Boolean = site.signupOpen()
+
     /** 화면에 넘기는 읽기 전용 보기이다. 값은 화면이 처음 읽을 때 구한다(로그인 화면이 아닌 화면은 조회하지 않는다). */
     fun view(): View = View(this)
 
-    /** 템플릿에서 `ssoLogin.providers`, `ssoLogin.only`로 쓴다. */
+    /** 템플릿에서 `ssoLogin.providers`, `ssoLogin.only`, `ssoLogin.signupOpen`으로 쓴다. */
     class View(private val options: SsoLoginOptions) {
         val providers: List<Button> by lazy { options.buttons() }
         val only: Boolean by lazy { options.only() }
+        val signupOpen: Boolean by lazy { options.signupOpen() }
     }
 }

@@ -5,7 +5,7 @@
   https://yona.io
 
   추가 개발 항목 X-2(decisions.md D-69): 사이트 관리의 보안 설정. 2단계 인증 강제 방식(끔, 사이트 관리자만, 모두)
-  모델: title, enforcement(OFF, ADMINS, ALL)
+  모델: title, enforcement(OFF, ADMINS, ALL), signupEnabled(회원 가입 허용, D-157), ssoOnly
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/site-mng-layout :: siteMngLayout(#{__${title}__}, ~{::securityPage})}">
@@ -25,6 +25,20 @@
     <div class="tf-actions">
         <button type="submit" class="btn btn-success" th:text="#{button.save}"></button>
         <small class="text-body-secondary ms-2" th:text="#{site.security.saveScope(#{site.security.twoFactor})}"></small>
+    </div>
+</form>
+
+<form id="signup-settings-form" class="security-settings mt-4" method="post" th:action="@{/sites/security/signup}">
+    <h4 th:text="#{site.security.signup}"></h4>
+    <p class="text-body-secondary" th:text="#{site.security.signup.description}"></p>
+    <label class="option" for="signup-enabled">
+        <input class="form-check-input" type="checkbox" name="enabled" id="signup-enabled" value="true" th:checked="${signupEnabled}">
+        <span class="option-text"><strong th:text="#{site.security.signup.enabled}"></strong><small th:text="#{site.security.signup.enabled.help}"></small></span>
+    </label>
+    <p th:if="${ssoOnly}" class="alert alert-info" th:text="#{site.security.signup.ssoOnly}"></p>
+    <div class="tf-actions">
+        <button type="submit" class="btn btn-success" th:text="#{button.save}"></button>
+        <small class="text-body-secondary ms-2" th:text="#{site.security.saveScope(#{site.security.signup})}"></small>
     </div>
 </form>
 

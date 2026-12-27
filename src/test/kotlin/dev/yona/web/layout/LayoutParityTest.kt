@@ -48,10 +48,10 @@ class LayoutParityTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `익명 방문자에게는 사용자 드롭다운도 전환 단추도 없다 (옛 패널 머리의 프로필 링크는 아바타 드롭다운으로 합쳤다, D-141)`() {
+    fun `익명 방문자에게는 사용자 드롭다운이 없고 햄버거는 방문자용으로만 있다 (옛 패널 머리의 프로필 링크는 아바타 드롭다운으로 합쳤다, D-141)`() {
         val doc = Jsoup.parse(home().contentAsString)
         assertNull(doc.selectFirst(".shell-user-dropdown"))
-        assertNull(doc.selectFirst("[data-shell-switcher]"))
+        assertNotNull(doc.selectFirst(".gnb-switcher.gnb-switcher-visitor [data-shell-switcher]"), "사이드바가 있는 화면에서만 보인다(A-682)")
         assertTrue(doc.select(".user-menu a").none { it.text().trim() == "Profile" })
     }
 

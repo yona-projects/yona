@@ -131,7 +131,24 @@ class SiteSettingService(
         return true
     }
 
+    /** 누구나 스스로 회원 가입을 할 수 있게 두었는지이다(`decisions.md` D-157). 기본은 허용이다. 실제로 가입할 수 있는지는 [signupOpen]으로 본다. */
+    @Transactional(readOnly = true)
+    fun signupEnabled(): Boolean = settings.findById(SIGNUP_ENABLED).orElse(null)?.value?.let { it == "true" } ?: true
+
+    /** 지금 가입할 수 있는지이다. SSO 전용 모드에서는 가입하면 SSO를 거치지 않는 계정이 생기므로 [signupEnabled]와 상관없이 막는다. */
+    @Transactional(readOnly = true)
+    fun signupOpen(): Boolean = signupEnabled() && !ssoOnly()
+
+    /** 회원 가입 허용 여부를 바꾼다. 관리자 API, LDAP, SSO가 계정을 만드는 일에는 영향이 없다. 바뀐 값이 있을 때만 감사 기록을 남긴다. */
+    @Transactional
+    fun setSignupEnabled(value: Boolean) {
+        val before = signupEnabled()
+        settings.save(SiteSetting(SIGNUP_ENABLED, value.toString()))
+        if (before != value) audit.record(AuditEvent("site.signup_enabled_changed", targetType = "site", details = mapOf("from" to before, "to" to value)))
+    }
+
     companion object {
+        const val SIGNUP_ENABLED = "security.signup-enabled"
         const val SSO_ONLY = "security.sso-only"
         const val LFS_ENABLED = "lfs.enabled"
         const val LFS_MAX_OBJECT_SIZE = "lfs.max-object-size"
