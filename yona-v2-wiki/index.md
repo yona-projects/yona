@@ -144,6 +144,7 @@
 - [새 UI의 단축키 설계](architecture/ui-shortcuts.md): 선생님 질문(전역 단축키)에 답해 지금의 단축키 전체(v1.6 전수 조사표 + 현재 화면 확인)를 정리하고 새 UI의 전역, 맥락, 화면 단축키를 설계한다(D-137). v1.6 키 전부 유지, `F`는 전환기 열기, 새 키 `?` `/` `Esc` `[`, 한 글자 단축키 끄기(WCAG 2.1.4), 선언형 수집과 자동 안내, 시험, 결정 8가지. 구현 전
 - [UI 정보 구조(IA) 재설계 v2](architecture/ui-ia-v2.md): 갱신된 계약에서 골격을 다시 도출한 IA. 빠졌거나 어색한 것 22가지, 맥락별 사이드바, Bootstrap 5 구성 요소 대응, TypeScript 구조와 단계 계획, 결정 31가지(D-138, D-139, 확인 대기). `ui-ia-gitlab.md`의 골격을 대체한다
 - [UI 화면 대응표](architecture/ui-screen-map.md): 템플릿 230개를 새 IA의 맥락, 사이드바 항목, 셸 부품, htmx 후보와 swap-safe 예비 판정, 클라이언트 저장에 한 줄씩 대응시킨 전수표(D-138의 근거)
+- [폰, 폴드, 태블릿 전수 검사 체크리스트](architecture/mobile-screen-checklist.md): 화면 131개의 확인 결과와 검사한 폭
 - [UI 스크립트 TS 전환 조사](architecture/ui-ts-inventory.md): `esm/` 모듈 88개와 인라인 JS 119블록의 규모, 전역 계약, 라이브러리, 시험 체계, 도구 체인 선택지와 전환 묶음(D-139의 근거)
 - [TypeScript 빌드와 새 스크립트의 구성](architecture/ui-ts-build.md): `build-tools/ts`와 Gradle `installTs`, `compileTs`, 원본 `src/main/frontend/ts`, 산출물 위치, 시험 방법, 첫 모듈 `core/config.ts`(D-139, P-1)
 - [화면 리팩터링에서 없앤 구성 요소 장부](architecture/ui-removed-elements.md): 새 셸로 화면을 옮길 때 옛 요나 화면의 요소가 새 화면에 없으면 왜 없는지(옮김, 합침, 없앰, 확인 필요)를 적는 장부. 화면을 옮길 때 같은 커밋에서 갱신한다

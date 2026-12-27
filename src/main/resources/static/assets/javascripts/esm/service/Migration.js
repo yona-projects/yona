@@ -462,11 +462,12 @@ const ImportWarning = {
     "props": ["data", "type"],
     "computed": {
         "exists": function () { return this.data && this.data.length > 0; },
-        "warnExists": function () { return Messages("migration.js.warnExists"); },
+        // 메시지의 `{{type}}`은 v1.6 AngularJS가 끼워 넣던 자리이다. Vue는 글자로 보이므로 여기서 바꾼다. 종류 이름과 문구는 서버의 메시지 파일에서만 온다.
+        "warnExists": function () { return Messages("migration.js.warnExists").replace("{{type}}", this.type || ""); },
         "warnAdds": function () { return Messages("migration.js.warnAdds"); }
     },
     "template": '<div class="alert-icon text-align-left" v-if="exists">'
-        + '<div><i class="yobicon-alert"></i><span class="alert-icon-text">{{ warnExists }}</span></div>'
+        + '<div><i class="yobicon-alert"></i><span class="alert-icon-text" v-html="warnExists"></span></div>'
         + '<div class="text-align-left description">{{ warnAdds }}</div>'
         + '</div>'
 };

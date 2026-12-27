@@ -26,8 +26,9 @@
   .head-title {
     background-color: white;
     padding-bottom: 0 !important;
-    word-wrap: break-word;
-    height: 60px;
+    overflow-wrap: anywhere;
+    min-height: 60px; // 고른 프로젝트의 이름이 길면 줄이 늘어난다. 높이를 고정하면 아래 목록 위에 겹친다(D-155)
+    margin-bottom: 10px;
     .source-title {
       text-align: right;
     }

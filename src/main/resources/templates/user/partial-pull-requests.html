@@ -17,7 +17,7 @@
             <a th:href="@{${base}}" class="title project" th:text="${pull.projectName}"></a>
             <span class="post-id" th:text="${pull.number}"></span>
             <a th:href="@{${url}}" class="title" th:classappend="${pull.conflict} ? 'conflict'" th:text="${pull.title}"></a>
-            <a th:each="l : ${pull.labels}" th:href="@{${url}}" class="badge issue-label active list-label bg-secondary" th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color}" th:text="${l.name}"></a>
+            <a th:each="l : ${pull.labels}" th:href="@{${url}}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
         </div>
         <div class="infos">
             <a th:if="${pull.contributorName != null}" th:href="@{/{u}(u=${pull.contributorLoginId})}" class="infos-item infos-link-item" data-bs-toggle="tooltip" data-bs-placement="top" th:title="${pull.contributorLoginId}" th:text="${pull.contributorName}"></a>

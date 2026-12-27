@@ -117,7 +117,7 @@
                                             <span class="number" th:text="'#' + ${issue.number}"></span>
                                             <th:block th:text="${issue.title}"></th:block>
                                             <th:block th:if="${issue.assigneeName != null}"> - <th:block th:text="${issue.assigneeName}"></th:block></th:block>
-                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active bg-secondary" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
+                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
                                         </span>
                                     </div>
                                 </a>
@@ -133,7 +133,7 @@
                                             <span class="number" th:text="'#' + ${issue.number}"></span>
                                             <th:block th:text="${issue.title}"></th:block>
                                             <th:block th:if="${issue.assigneeName != null}"> - <th:block th:text="${issue.assigneeName}"></th:block></th:block>
-                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active bg-secondary" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
+                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
                                         </span>
                                     </div>
                                 </a>

@@ -5104,7 +5104,7 @@ label.issue-item-row {
 // -- pull request
 .pull-request-wrap {
     position:relative;
-    display: block;
+    display: flow-root; // 양쪽 선택 칸이 떠 있어(float) 폭이 모자라면 두 줄이 된다. 상자가 감싸지 않으면 아래 안내 상자와 겹친다(D-155)
     margin-bottom:20px;
     min-height:55px;
 
@@ -8853,7 +8853,7 @@ textarea.editorSeries.content {
 
     .setting-field .select2-container,
     .setting-field select.form-select {
-        max-width: 440px;
+        max-width: min(440px, 100%); // 화면이 좁아지면 칸을 따라 좁아진다
     }
 
     .setting-logo {
@@ -8964,7 +8964,7 @@ textarea.editorSeries.content {
 
     @media (max-width: 700px) {
         .setting-section {
-            grid-template-columns: 1fr;
+            grid-template-columns: minmax(0, 1fr); // 선택 상자의 px 폭만큼 버티지 않고 화면과 함께 좁아진다
         }
 
         .setting-features {

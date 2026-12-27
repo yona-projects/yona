@@ -37,6 +37,8 @@
 <div th:if="${verifiable}" class="audit-verify-result small mb-2"
      th:attr="data-ok=#{audit.verify.ok('{0}')},data-broken=#{audit.verify.broken('{0}', '{1}')},data-failed=#{audit.verify.failed}"></div>
 
+<!--/* 열이 여섯 개라 좁은 화면에서는 표만 옆으로 밀어 본다(D-155) */-->
+<div class="table-responsive">
 <table class="table table-sm align-middle audit-table">
     <thead>
     <tr>
@@ -60,6 +62,7 @@
     <tr th:if="${#lists.isEmpty(rows)}" class="audit-empty"><td colspan="6" class="text-body-secondary" th:text="#{audit.empty}">No records.</td></tr>
     </tbody>
 </table>
+</div>
 <nav class="d-flex gap-3" th:if="${prevUrl != null or nextUrl != null}">
     <a th:if="${prevUrl != null}" th:href="@{${prevUrl}}" class="audit-prev" th:text="#{audit.pager.prev}">Newer</a>
     <a th:if="${nextUrl != null}" th:href="@{${nextUrl}}" class="audit-next" th:text="#{audit.pager.next}">Older</a>

@@ -32,7 +32,7 @@ class MobileStylesheetTest {
     }
 
     @Test
-    fun `본문 여백은 줄이 바깥으로 나가는 폭보다 커서 가장자리가 잘리지 않는다`() {
+    fun `본문 여백은 줄이 바깥으로 나가는 폭 이상이라 가장자리가 잘리지 않는다`() {
         val gutter = Regex("\\\$grid-gutter-width: (\\d+)px").find(File(scss, "_bs-variables.scss").readText())!!.groupValues[1].toInt()
         val padding = Regex("\\\$mobile-gutter: (\\d+)px").find(mobile)!!.groupValues[1].toInt()
         assertTrue(padding >= gutter / 2)
@@ -61,5 +61,27 @@ class MobileStylesheetTest {
     fun `이슈 활동 기록의 라벨은 글 안에 놓이는 상자이다 (A-679)`() {
         val css = File(scss, "_yobiUI.scss").readText()
         assertTrue(css.substringAfter(".event div.issue-label {", "").substringBefore("}").contains("display: inline-block"))
+    }
+
+    @Test
+    fun `이슈의 라벨은 고유 색을 덮는 회색 배경 클래스를 쓰지 않는다 (A-680)`() {
+        val broken = File("src/main/resources/templates").walkTopDown().filter { it.extension == "html" }
+            .filter { Regex("class=\"[^\"]*issue-label[^\"]*bg-secondary").containsMatchIn(it.readText()) }.map { it.name }.toList()
+        assertEquals(emptyList(), broken)
+    }
+
+    @Test
+    fun `라벨에 직접 적는 글자색은 밝은 바탕이면 어둡고 어두운 바탕이면 희다`() {
+        val paths = TemplatePaths()
+        assertEquals("dimgray", paths.labelTextColor("#fef2c0"))
+        assertEquals("white", paths.labelTextColor("#b60205"))
+        assertEquals("dimgray", paths.labelTextColor(null))
+    }
+
+    @Test
+    fun `GitHub로 옮기기의 경고 문구는 종류 이름을 끼워 넣는다 (A-681)`() {
+        val script = File("src/main/resources/static/assets/javascripts/esm/service/Migration.js").readText()
+        assertTrue(script.contains("""replace("{{type}}", this.type"""))
+        assertTrue(script.contains("""v-html="warnExists""""))
     }
 }

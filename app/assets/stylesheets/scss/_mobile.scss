@@ -3,8 +3,148 @@
 
 $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 폭(거터의 절반, 10px)보다 커야 줄이 화면 가장자리에서 잘리지 않는다.
 
+// `.shell-main`의 `overflow-x: clip`은 이 상자의 가장자리에서 자른다. 상자를 바깥으로 넓히고 같은 만큼 안쪽 여백을 주면, 내용의 자리는 그대로이면서
+// `.row`가 나가는 10px(목록의 아바타, 필터 이름)이 잘리지 않는다. 사이드바가 있는 폭에서는 사이드바와의 간격(14px) 안에서 넓힌다.
+@media (max-width: 1399.98px) {
+    .shell-main {
+        margin-right: -10px;
+        margin-left: -10px;
+        padding-right: 10px;
+        padding-left: 10px;
+    }
+
+    // 선택 상자의 폭은 스크립트가 처음 그릴 때의 px로 정한다. 폴드를 접거나 기기를 돌려 칸이 좁아져도 칸을 넘지 않게 한다.
+    .select2-container { max-width: 100%; }
+
+    .select2-selection__choice { max-width: 100%; overflow: hidden; }
+    .select2-selection__choice__display,
+    .select2-selection__choice .issue-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+    // 도움말: 줄이 상자보다 30px 넓어 가로 스크롤이 생기던 것을 막는다.
+    .qas .qa .question-wrap { width: 100%; padding: 0; }
+
+    // 이슈와 게시글의 오른쪽 열: 단추의 폭(90% + 26px)이 좁은 열에서 상자를 넘는다.
+    .issue-info .project-btn-item a { box-sizing: border-box; width: 100%; }
+
+    // 이슈의 오른쪽 열에 있는 긴 이름의 라벨(읽기 전용)
+    .issue-info .issue-label { box-sizing: border-box; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+    #deploy-key-list .btn { white-space: nowrap; }
+
+    .shell-main input#dueDate { box-sizing: border-box; width: 100%; height: 32px; }
+
+    // 본문의 표와 코드는 칸보다 넓으면 그 안에서 옆으로 밀어 본다.
+    .markdown-wrap > table { display: block; max-width: 100%; overflow-x: auto; }
+    .markdown-wrap pre { max-width: 100%; overflow-x: auto; }
+    .markdown-wrap pre code { white-space: pre; overflow-wrap: normal; }
+
+    // 끊을 곳이 없는 긴 이름과 주소
+    .code-breadcrumb-wrap,
+    .milestones .milestone,
+    .branch-list-wrap td,
+    .post-info-wrap,
+    .milestone-head,
+    .audit-target,
+    .post-list-wrap .post-item { overflow-wrap: anywhere; }
+
+    .audit-target { min-width: 140px; }
+
+    // 코드 화면의 도구 줄: 경로가 길면 여러 줄이 되므로 높이를 고정하지 않는다.
+    .code-browse-wrap .code-browse-header { display: flow-root; height: auto; }
+
+    // 브랜치 목록: 코드 주고받기 제목이 좁은 열(160px)에 눌리지 않게 남는 폭을 쓴다.
+    .branch-list-wrap .pullRequest { width: 40%; }
+
+    // 비교 화면의 파일 머리: 파일 이름을 자르지 않고 줄을 바꾼다.
+    .diff-body .diff-partial-outer .diff-partial-inner .diff-partial-meta {
+        display: flow-root;
+        height: auto;
+
+        .diff-partial-file { margin-right: 0; overflow-wrap: anywhere; white-space: normal; }
+        .diff-partial-utility { position: static; float: right; }
+    }
+}
+
+// 비교 화면(커밋, 코드 주고받기)은 파일 목록, 비교 표, 댓글 목록을 나란히 놓는다. 태블릿 가로에서는 사이드바까지 네 칸이 되어 코드가 200px만 남으므로,
+// 파일 목록은 표 위에, 댓글 목록은 표 아래에 둔다.
+@media (max-width: 1279.98px) {
+    // 마일스톤 폼: 달력(약 270px)이 오른쪽 열보다 넓으므로 날짜 칸을 편집기 아래로 내린다.
+    // 두 열 폭을 정하는 규칙(`:has(> .col-lg-9)`)의 선택자가 길어 !important로 덮는다.
+    .row:has(> div .vc) > div { flex: 0 0 100% !important; width: 100% !important; max-width: 100%; }
+    .shell-main .vc { max-width: 320px; }
+
+    .diff-tree-layout { flex-direction: column; }
+    .diff-tree { position: static; flex: none; width: 100%; max-height: 240px; }
+    .diff-tree-layout > * { width: 100%; min-width: 0; max-width: 100%; }
+
+    // 펼친 선택 목록: 가장 긴 브랜치 이름의 폭만큼 넓어져 화면 밖으로 나갔다. 선택 칸과 같은 폭으로 두고 긴 이름은 줄을 바꾼다.
+    .select2-dropdown .select2-results__options { min-width: 0 !important; }
+    .select2-dropdown .select2-results__option { overflow-wrap: anywhere; white-space: normal; }
+
+    // 오른쪽 끝에 있는 단추의 메뉴는 오른쪽에 맞춘다.
+    .members .dropdown-menu,
+    .code-head-row .branches .dropdown-menu { right: 0; left: auto; }
+
+    // 코드 보내기: 보내는 곳과 받는 곳의 선택 칸이 나란히 들어가지 않으면 줄을 바꾼다.
+    .pull-request-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 40px;
+
+        > .arrow { display: none; }
+        > .float-start,
+        > .float-end { max-width: 100%; }
+    }
+
+    .codediff-wrap {
+        .diffs-wrap { margin-right: 0; }
+
+        .review-wrap,
+        .review-wrap .review-container { position: static; width: 100%; max-height: none; }
+
+        // 댓글 목록이 옆에 있을 때 접는 단추이다
+        .btn-hide-reviewcards,
+        .btn-show-reviewcards { display: none; }
+    }
+}
+
 // 그리드 열이 세로로 쌓이는 폭(lg 미만)이다. 표 모양 목록은 머리글과 내용의 열이 맞지 않으므로 머리글을 숨긴다.
 @media (max-width: 991.98px) {
+    .page-wrap-outer { padding: 0 $mobile-gutter !important; }
+
+    .shell-main {
+        margin-right: -$mobile-gutter;
+        margin-left: -$mobile-gutter;
+        padding-right: $mobile-gutter;
+        padding-left: $mobile-gutter;
+    }
+
+    // 상단 바: 문의하기가 있으면 오른쪽 메뉴(내 이슈, 사용자, 만들기)가 아래 줄로 밀려 머리 줄 위에 겹친다.
+    .gnb-feedback { display: none; }
+
+    // 목록 위에 쌓인 필터 열: 높이 51px 고정은 넓은 화면의 한 줄 필터용이라 아래 목록과 겹친다.
+    .row > .search-wrap {
+        height: auto;
+        margin-bottom: 10px;
+
+        .search-bar { box-sizing: border-box; width: 100%; margin-right: 0; margin-left: 0; }
+    }
+
+    // 필터의 선택 상자들을 폭에 맞춰 나란히 놓는다.
+    .search-wrap .srch-advanced,
+    .left-menu .srch-advanced {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 0 12px;
+
+        .issue-option { min-width: 0; margin-bottom: 10px; }
+        .select2-container { width: 100% !important; }
+    }
+
+    // 마일스톤의 수정, 종료, 삭제: 화면 폭을 다 쓰는 막대 세 개 대신 한 줄에 놓는다.
+    .milestone-info .milestone-actions .ybtn { display: inline-block !important; width: auto !important; margin: 0 !important; }
+    .milestone-info .milestone-actions { display: flex !important; flex-wrap: wrap; align-items: center; }
+
     .code-browse-wrap .row.listhead,
     .listhead.row:has(+ .user-list-wrap),
     .listhead.row:has(+ .project-list-wrap) {
@@ -51,6 +191,19 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         .right-txt { text-align: left; font-weight: bold; }
     }
 
+    // GitHub로 옮기기: 세 열이 세로로 쌓이므로 왼쪽 여백과 60%씩 차지하는 목록 높이를 줄인다.
+    .yobi-migration {
+        .row { margin-right: 0; margin-left: 0; }
+        .head-title .source-title,
+        .head-title .destination-title { padding: 0 12px; text-align: center; }
+        .head-title .project-name { font-size: 1.25rem; }
+        .left-project-list,
+        .destination-project-list { height: 40vh; border-left: 1px solid #ccc !important; }
+        .source-project,
+        .destination-project { margin-bottom: 16px; }
+        .status .btn-group { width: 100%; max-width: 300px; }
+    }
+
     // 메일 발송: 이름을 입력란 위에 두고 입력란이 폭을 모두 쓴다.
     #mailForm .form-field {
         display: block;
@@ -87,12 +240,6 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         .search-bar .textbox { box-sizing: border-box; width: 100% !important; height: 32px; margin: 0; }
     }
 
-    // 도움말: 줄이 화면보다 30px 넓어 가로 스크롤이 생기던 것을 막는다.
-    .qas .qa .question-wrap { width: 100%; padding: 0; }
-
-    // 목록 위에 쌓인 필터 열은 높이 51px 고정(넓은 화면의 한 줄 필터용)이면 아래 목록과 겹친다.
-    .issue-list-wrap > .search-wrap { height: auto; }
-
     // 리뷰 목록의 검색 칸: 왼쪽 여백만큼 밖으로 밀려 나가지 않게 한다.
     .search-wrap form .search-bar.span-hard-wrap {
         float: none;
@@ -101,29 +248,19 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         margin-right: 0 !important;
         margin-left: 0 !important;
     }
-}
 
-@media (max-width: 720px) {
-    // --- 본문 여백 ---
-    .page-wrap-outer { padding: 0 $mobile-gutter !important; }
+    // --- 조직, 프로젝트 ---
+    .setting-box,
+    .setting-box.left,
+    .setting-box.right {
+        float: none !important;
+        width: 100% !important;
+        padding-right: 0 !important;
+        border-right: 0 !important;
 
-    // `overflow-x: clip`은 이 상자의 가장자리에서 자른다. 화면 끝까지 넓힌 뒤 안쪽 여백을 주어 `.row`의 바깥 여백이 잘리지 않게 한다.
-    .shell-main {
-        margin-right: -$mobile-gutter;
-        margin-left: -$mobile-gutter;
-        padding-right: $mobile-gutter;
-        padding-left: $mobile-gutter;
+        .text,
+        .textarea { box-sizing: border-box; width: 100% !important; }
     }
-
-    .span-hard-wrap { width: 100%; min-width: 0; }
-
-    // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
-    .sidenav > .right-menu { flex-basis: min(350px, 100vw); max-width: 100vw; }
-
-    .page-footer-outer .page-footer { line-height: 1.5; }
-
-    // 제목 줄 안의 떠 있는(float) 시각과 상태 배지가 줄 밖으로 나오면 아래 본문이 그것을 피해 좁아진다. 제목 줄이 배지까지 감싸게 한다.
-    .board-header .title:has(> .show-in-mobile) { display: flow-root; }
 
     // --- 이슈 보기의 담당자, 마일스톤, 목표 완료일, 라벨(D-156) ---
     // v1.6은 오른쪽 열을 통째로 숨겨 휴대폰에서 바꿀 수 없었다. 마크업에서는 댓글 뒤에 있으므로, 왼쪽 열의 상자를 풀어(`display: contents`)
@@ -148,17 +285,133 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
             padding: 0;
         }
 
-        // 화면에 고정하지 않는다. 새 하위 이슈 단추와 댓글 색인은 본문 아래 동작 줄과 바로 이어지는 댓글이 대신하므로 보이지 않는다.
+        // 화면에 고정하지 않는다. 댓글 색인은 바로 아래에 댓글이 이어지므로 보이지 않는다.
         .issue-info {
             position: static;
             padding: 12px 14px 2px;
             border: 1px solid var(--bs-border-color, #dee2e6);
             border-radius: 6px;
 
-            .project-btn-item,
             > .board-comment-wrap { display: none; }
         }
     }
+
+    .pull-request-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        height: auto;
+
+        > .float-start,
+        > .float-end { float: none !important; width: 100%; }
+
+        > .arrow { display: none; }
+
+        .field-title { position: static; display: block; }
+        .select2-container { width: 100% !important; margin: 0 0 6px !important; }
+    }
+
+    // --- 필터 열의 빠른 링크(열린 이슈, 할당된 이슈 등) --- 한 줄에 하나씩 쌓이면 첫 화면이 필터로 가득 찬다.
+    .search-wrap .lst-stacked,
+    .left-menu .lst-stacked,
+    .row > .col-lg-2:first-child .lst-stacked {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 0 8px;
+    }
+
+    .search-wrap .srch-advanced dl,
+    .left-menu .srch-advanced dl { margin-bottom: 0; }
+
+    // --- 목록의 줄 --- 제목 칸과 상태 칸(배지, 담당자)이 위아래로 갈라지지 않게 한 줄에 둔다.
+    .post-list-wrap > .post-item.row {
+        flex-wrap: nowrap;
+
+        > .col-lg-10,
+        > .col-lg-9 { flex: 1 1 0; width: auto; min-width: 0; }
+
+        > .col-lg-2,
+        > .col-lg-3 { flex: 0 0 auto; width: auto; }
+    }
+
+    // --- 웹후크 목록 --- 머리글을 숨기고 줄마다 주소, 형식, 삭제를 왼쪽부터 놓는다.
+    .row.list-head:has(+ .list-item[data-webhook-id]) { display: none; }
+
+    .list-item[data-webhook-id] {
+        align-items: center;
+        padding: 10px 0;
+
+        > div { width: auto; text-align: left !important; }
+        > .col-lg-5 { flex: 0 0 100%; min-width: 0; }
+        h6 { margin: 0; line-height: 1.75; }
+    }
+
+    // --- 내 파일 --- 열이 쌓이므로 머리글을 숨기고, 이름 아래에 크기, 받기, 날짜, 쓴 곳을 한 줄로 놓는다.
+    .attachment-files .attachment-files-header { display: none; }
+
+    .attachment-files .attachment-file-detail {
+        align-items: center;
+        padding: 8px 0;
+
+        > div { width: auto; max-width: 100%; }
+        > .file-name { flex: 0 0 100%; order: -1; }
+        > .file-preview:not(:has(img)) { display: none; }
+        > .file-date { text-align: left; }
+    }
+
+    // --- 커밋 화면의 머리 --- 긴 메시지가 옆에 뜬(float) 작성자와 부딪히지 않게 작성자를 위에 둔다.
+    .commitInfo .commitAuthor { float: none !important; margin-bottom: 6px; text-align: left; }
+
+    // --- 코드 화면의 도구 줄 ---
+    .code-browse-wrap .code-browse-header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+
+        > .code-breadcrumb-wrap { flex: 1 1 auto; }
+        > .float-end { margin-right: 0 !important; }
+    }
+}
+
+@media (max-width: 720px) {
+    .span-hard-wrap { width: 100%; min-width: 0; }
+
+    // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
+    .sidenav > .right-menu { flex-basis: min(350px, 100vw); max-width: 100vw; }
+
+    // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 오른쪽 메뉴가 아래 줄로 밀린다. 프로젝트 목록만 남긴다.
+    .gnb-inner > .logo + .gnb-nav > li + li { display: none; }
+
+    .page-footer-outer .page-footer { line-height: 1.5; }
+
+    // 제목 줄 안의 떠 있는(float) 시각과 상태 배지가 줄 밖으로 나오면 아래 본문이 그것을 피해 좁아진다. 제목 줄이 배지까지 감싸게 한다.
+    .board-header .title:has(> .show-in-mobile) { display: flow-root; }
+
+    // --- 검색 결과 없음 --- 그림 아래에 겹쳐 놓은 두 문구가 좁은 폭에서 줄이 바뀌면 서로 덮는다.
+    .search-result-wrap .empty-result {
+        padding-top: 200px;
+
+        .empty-result-text,
+        .empty-result-hint { position: static; padding: 4px 0; }
+    }
+
+    // --- 대화상자 --- 옛 규칙(`_responsive.scss`)이 자리와 폭을 풀어(inherit) 화면 오른쪽으로 밀렸다. 화면 안쪽에 맞춘다.
+    .modal {
+        right: 0;
+        left: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    .modal .modal-dialog { width: auto; max-width: none; margin: 8px; }
+    .modal .modal-content { width: auto !important; max-width: 100%; }
+
+    // --- 그룹 머리의 멤버 등록 요청 메뉴 --- 단추가 왼쪽에 있어 오른쪽 맞춤이면 화면 왼쪽으로 나간다.
+    .project-util-wrap .dropdown-menu.flat.right { right: auto !important; left: 0 !important; }
+
+    // 새 하위 이슈 단추는 폰에서만 본문 아래 동작 줄에도 있다(v1.6). 칸 안의 것은 숨긴다.
+    .board-body:has(#issueUpdateForm) .issue-info .project-btn-item { display: none; }
 
     // --- 저장 알림(토스트) ---
     // 450px 고정 폭이라 왼쪽이 화면 밖으로 나가 글자가 잘렸다.
@@ -181,19 +434,6 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     .login-form-wrap { width: calc(100% - #{$mobile-gutter * 2}) !important; .text { width: 100% !important; } }
 
     .tag-line-wrap .title { font-size: 2rem; line-height: 1.3; word-break: keep-all; }
-
-    // --- 조직, 프로젝트 ---
-    .setting-box,
-    .setting-box.left,
-    .setting-box.right {
-        float: none !important;
-        width: 100% !important;
-        padding-right: 0 !important;
-        border-right: 0 !important;
-
-        .text,
-        .textarea { box-sizing: border-box; width: 100% !important; }
-    }
 
     // --- 코드 ---
     .code-browse-wrap .code-browse-header {
@@ -220,21 +460,6 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         align-items: center;
         justify-content: flex-end;
         margin: 8px 0;
-    }
-
-    .pull-request-wrap {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        height: auto;
-
-        > .float-start,
-        > .float-end { float: none !important; width: 100%; }
-
-        > .arrow { display: none; }
-
-        .field-title { position: static; display: block; }
-        .select2-container { width: 100% !important; margin: 0 0 6px !important; }
     }
 
     // --- 사용자 ---
@@ -274,19 +499,63 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     .input-webhook-payload,
     .input-webhook-secret { box-sizing: border-box !important; width: 100% !important; height: 36px !important; }
 
-    // --- 멤버 ---
-    // 역할 메뉴는 단추가 오른쪽 끝에 있어 왼쪽 정렬이면 화면 밖으로 나간다.
-    .members .dropdown-menu { right: 0; left: auto; }
+    // --- 마일스톤 목록 --- 검색 칸 옆으로 첫 항목의 제목이 올라붙지 않게 한다.
+    .milestones { clear: both; }
+
+    // --- 게시판 --- 검색 칸(120px)과 라벨 칸(70px)이 눌려 글자가 보이지 않으므로 위아래로 놓는다.
+    .post-list .search-wrap.underline {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+
+        > form { float: none !important; width: 100% !important; }
+        > form .search-bar,
+        > form .board-labels { float: none; box-sizing: border-box; width: 100% !important; margin: 0 0 8px; }
+        > form .search-bar .textbox { width: 100% !important; }
+        > form .board-labels .select2-container { width: 100% !important; }
+        > .float-end { float: none !important; text-align: right; }
+    }
+
+    // --- 커밋 목록 --- 메시지 칸이 두세 글자로 눌리므로 메시지를 첫 줄에, 번호와 날짜와 작성자를 둘째 줄에 둔다.
+    .code-browse-wrap .commit-wrap .commits {
+        thead { display: none; }
+
+        tbody tr {
+            display: grid;
+            grid-template-columns: auto auto 1fr auto;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+        }
+
+        tbody td { width: auto; padding: 2px 6px; border: 0; }
+        .messages { grid-column: 1 / -1; grid-row: 1; }
+        .commit-id { width: auto !important; padding-right: 12px; text-align: left; }
+        .warning-none { grid-column: 1 / -1; }
+        .author { grid-column: 4; }
+    }
+
+    // --- 브랜치, 규칙 묶음 목록 --- 줄마다 위에서 아래로 놓는다.
+    .branch-list-wrap,
+    #rulesetList {
+        thead { display: none; }
+
+        tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+        td { display: block; width: auto !important; min-width: 0 !important; padding: 3px 6px; border: 0; background: transparent; text-align: left; }
+        td:empty { display: none; }
+    }
+
+    // --- 배포 키 --- 다섯 열이 한두 글자 폭으로 눌리므로 줄마다 위에서 아래로 놓는다.
+    #deploy-key-list {
+        thead { display: none; }
+        tr,
+        td { display: block; width: auto; }
+        tr { padding: 8px 0; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+        td { padding: 3px 8px; border: 0; }
+        .deploy-key-name { font-weight: bold; }
+        .deploy-key-fingerprint { overflow-wrap: anywhere; }
+    }
 
     // --- 사이트 관리 ---
-    // 감사 로그: 열이 여섯 개라 좁은 화면에 들어가지 않는다. 표만 옆으로 밀어 본다.
-    .audit-table { display: block; overflow-x: auto; }
-
     .security-settings .btn { flex: none; white-space: nowrap; }
-}
-
-// 변경 파일 목록과 비교 표가 위아래로 놓이는 폭이다(`.diff-tree-layout`, 900px). 가장 긴 코드 줄이 상자를 밀어 넓히면 표 안의 가로 스크롤이 생기지 않고
-// 화면 밖이 잘리므로 상자의 최소 폭을 푼다.
-@media (max-width: 900px) {
-    .diff-tree-layout > * { width: 100%; min-width: 0; max-width: 100%; }
 }

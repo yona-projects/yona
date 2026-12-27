@@ -25,6 +25,9 @@ class TemplatePaths {
 
     /** 한 조각만 인코딩한다. */
     fun segment(value: String?): String = UrlPaths.encode(value.orEmpty())
+
+    /** 라벨의 배경색 [background] 위에서 읽히는 글자색이다. 색을 `style`에 직접 적는 라벨이 쓴다(프로젝트의 `labels.css`와 같은 규칙). */
+    fun labelTextColor(background: String?): String = dev.yona.domain.issue.IssueLabelStyles.textColor(background.orEmpty())
 }
 
 /** [TemplatePaths]를 `#paths`라는 이름의 표현식 객체로 알리는 Thymeleaf 방언이다. */

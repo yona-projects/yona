@@ -235,8 +235,8 @@ class MyIssuesTest : AbstractIntegrationTest() {
         assertTrue(row.select(".item-count-groups").isNotEmpty(), row.outerHtml())
         assertEquals("버그", row.selectFirst("a.badge.issue-label")!!.text())
         assertTrue(row.selectFirst("a.badge.issue-label")!!.attr("href").contains("labelIds=${label.id}"))
-        // v1.6 partial_view_child: 라벨 링크는 자기 색을 style로 가진다
-        assertEquals("background:#f00", row.selectFirst("a.badge.issue-label")!!.attr("style").replace(" ", "").replace(";", ""))
+        // v1.6 partial_view_child: 라벨 링크는 자기 색을 style로 가진다. 글자색은 바탕의 밝기에 맞춘다(A-680)
+        assertEquals("background:#f00color:white", row.selectFirst("a.badge.issue-label")!!.attr("style").replace(" ", "").replace(";", ""))
     }
 
     @Test

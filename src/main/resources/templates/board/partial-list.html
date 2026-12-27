@@ -30,7 +30,7 @@
         <span th:if="${post.commentCount > 0}" class="infos-item item-count-groups">
             <th:block th:replace="~{common/comment-count :: commentCount(${base + '/post/' + post.number + '#comments'}, ${post.commentCount}, true)}"></th:block>
         </span>
-        <a th:each="label : ${post.labels}" href="#" class="badge issue-label list-label active bg-secondary" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
+        <a th:each="label : ${post.labels}" href="#" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
     </div>
 </li>
 </th:block>

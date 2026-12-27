@@ -111,7 +111,7 @@
 
 // 라벨 목록(드롭다운)
 .select2-dropdown.issue-labels {
-    min-width: 220px;
+    @media (min-width: 1280px) { min-width: 220px; }
     border-top: 1px solid rgba(0, 0, 0, 0.15);
     @include box-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
     @include border-radius(3px);
@@ -130,8 +130,12 @@
 
 // 브랜치 목록: 이름 길이에 맞춰 넓어진다
 .select2-dropdown.branches {
-    width: auto !important;
-    min-width: 220px;
+    // 넓은 화면에서만 가장 긴 브랜치 이름만큼 넓힌다. 좁은 화면에서는 화면 밖으로 나가므로 선택 칸의 폭(스크립트가 정한 값)을 그대로 쓴다(D-155)
+    @media (min-width: 1280px) {
+        width: auto !important;
+        min-width: 220px;
+    }
+
     border-top: 1px solid rgba(0, 0, 0, 0.15);
     @include box-shadow(2px 2px 0 rgba(0, 0, 0, 0.05));
     @include border-radius(3px);
