@@ -71,6 +71,8 @@ CLI는 이전 구현(`yuna`)의 `/api/v1/projects/{owner}/{name}/...`를 부르�
 |---|---|---|---|
 | `org list` | `GET /user/organizations` | ⚠ | 서버는 **내가 속한** 조직만 준다. CLI는 사이트 전체 조직 목록(`filter`, `page`)을 기대한다. 웹의 `/orgs` 목록에 대응하는 REST가 없다. **결정(2026-10-30): 만들지 않고 내가 속한 조직만 보인다(A-283)** |
 | `org view` | `GET /orgs/{org}` + `GET /owners/{org}/projects` | ✅ | CLI가 기대하는 `projects` 배열은 프로젝트 목록 REST로 채운다 |
+| `org create` | `POST /orgs` | ✅ | 이름과 설명을 보낸다. 형식 오류는 400, 이름 중복은 409이다(2026-12-27 추가) |
+| `org edit` | `PATCH /orgs/{org}` | ✅ | `--name`, `--description` 중 지정한 항목만 보낸다. 로고는 웹 화면에서만 바꾼다(2026-12-27 추가) |
 
 ## 검색
 
