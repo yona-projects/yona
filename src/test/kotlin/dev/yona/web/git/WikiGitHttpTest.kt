@@ -156,6 +156,13 @@ class WikiGitHttpTest {
     }
 
     @Test
+    fun `첫 푸시의 브랜치 이름이 달라도 위키가 그 브랜치를 읽는다 (A-683)`() {
+        push(project, member, text = "# 다른 브랜치", ref = "refs/heads/trunk")
+        assertEquals("# 다른 브랜치", wiki.page(project, "Home")?.content)
+        assertTrue(File(clone(project), "Home.md").isFile)
+    }
+
+    @Test
     fun `점 git 없이 점 wiki 로 끝나는 주소도 받는다`() {
         push(project, member, suffix = ".wiki")
         assertEquals("hello", File(clone(project, suffix = ".wiki"), "Home.md").readText())

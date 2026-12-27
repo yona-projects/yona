@@ -73,8 +73,9 @@ class GitHooks(
             }
         }
 
-    /** 푸시 뒤 훅이다. 뒤처리는 [PushEvents.afterPush]가 한다. */
-    fun postReceive(project: Project, sender: User?): PostReceiveHook = PostReceiveHook { _: ReceivePack, commands ->
+    /** 푸시 뒤 훅이다. 기본 브랜치가 아직 없으면 올라온 브랜치로 정하고([DefaultBranchAdoption]), 나머지 뒤처리는 [PushEvents.afterPush]가 한다. */
+    fun postReceive(project: Project, sender: User?): PostReceiveHook = PostReceiveHook { receivePack: ReceivePack, commands ->
+        DefaultBranchAdoption.afterPush(receivePack.repository, commands)
         events.afterPush(project, sender, VCS_TAG, GitRefUpdates.of(commands))
     }
 

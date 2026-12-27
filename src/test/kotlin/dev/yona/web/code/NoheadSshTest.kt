@@ -80,7 +80,7 @@ class NoheadSshTest : AbstractIntegrationTest() {
         val (p, session) = manager(); val doc = page(p, session)
         val first = doc.select("pre code").first()!!.text()
         assertTrue(first.startsWith("git clone http://"), first)
-        assertTrue(first.contains("cd ${p.name}/") && first.contains("echo \"# ${p.name}\" > README.md") && first.contains("git push origin master"), first)
+        assertTrue(first.contains("cd ${p.name}/") && first.contains("echo \"# ${p.name}\" > README.md") && first.contains("git push origin HEAD"), first)
     }
 
     @Test

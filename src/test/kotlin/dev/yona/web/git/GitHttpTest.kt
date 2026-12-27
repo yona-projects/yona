@@ -215,6 +215,28 @@ class GitHttpTest {
         assertEquals(listOf("refs/heads/feature"), pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name })
     }
 
+    private fun head(p: Project = project) = repositories.defaultBranch(p)
+
+    @Test
+    fun `빈 저장소에 다른 이름의 브랜치를 처음 푸시하면 그 브랜치가 기본 브랜치가 되어 복제하면 파일이 나온다 (A-683)`() {
+        push(project, member, branch = "trunk")
+        assertEquals("refs/heads/trunk", head())
+        assertTrue(File(clone(project), "a.txt").isFile)
+    }
+
+    @Test
+    fun `기본 브랜치가 있으면 다른 브랜치를 푸시해도 바뀌지 않는다 (A-683)`() {
+        push(project, member)
+        push(project, member, branch = "trunk")
+        assertEquals("refs/heads/master", head())
+    }
+
+    @Test
+    fun `태그만 푸시한 빈 저장소의 기본 브랜치는 그대로다 (A-683)`() {
+        push(project, member, branch = "trunk", ref = "refs/tags/v1")
+        assertEquals("refs/heads/master", head())
+    }
+
     @Test
     fun `익명이나 잘못된 비밀번호로는 푸시할 수 없다`() {
         assertFailsWith<TransportException> { push(project, null) }

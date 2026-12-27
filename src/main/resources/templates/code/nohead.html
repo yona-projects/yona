@@ -6,6 +6,7 @@
 
   이식 원본: app/views/code/nohead.scala.html
   모델: title("프로젝트이름 - Code"), projectView, cloneUrl(복제 주소. 구성원이면 `로그인ID@`가 들어 있다), sshCloneUrl(SSH 복제 주소. 내장 SSH 서버나 시스템 sshd 연동을 켰을 때만, D-68), canUpdate
+  v1.6의 `git push origin master`는 로컬 브랜치가 `master`일 때만 올라간다. 요즘 Git은 `main`으로 시작하는 일이 많아 이름과 상관없이 현재 브랜치를 올리는 `HEAD`로 쓴다(A-683)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::noheadPage})}">
@@ -29,7 +30,7 @@ cd <th:block th:text="${project.name}"></th:block>/
 echo "# <th:block th:text="${project.name}"></th:block>" &gt; README.md
 git add README.md
 git commit -m "Hello <th:block th:text="${siteName}"></th:block>"
-git push origin master</code></pre>
+git push origin HEAD</code></pre>
                 <h5 th:text="#{code.nohead.init(${siteName})}"></h5>
                 <pre><code>mkdir <th:block th:text="${project.name}"></th:block>
 cd <th:block th:text="${project.name}"></th:block>/
@@ -38,13 +39,13 @@ git init
 git add README.md
 git commit -m "Hello <th:block th:text="${siteName}"></th:block>"
 git remote add origin <span class="clone-url" th:text="${cloneUrl}"></span>
-git push origin master</code></pre>
+git push origin HEAD</code></pre>
                 <h5 th:text="#{code.nohead.remote(${siteName})}"></h5>
                 <pre><code>git remote add origin <span class="clone-url" th:text="${cloneUrl}"></span>
-git push origin master</code></pre>
+git push origin HEAD</code></pre>
                 <h5 th:text="#{code.nohead.pull.push}"></h5>
-                <pre><code>git pull origin master
-git push origin master</code></pre>
+                <pre><code>git pull origin HEAD
+git push origin HEAD</code></pre>
                 </th:block>
             </div>
         </div>

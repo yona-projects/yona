@@ -138,7 +138,8 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
         val commands = doc.select("pre code").map { it.text() }
         assertTrue(commands.first().startsWith("git clone http://"), commands.first())
         assertTrue(commands.first().contains("${m.loginId}@"), commands.first())
-        assertTrue(commands.first().contains("git push origin master"))
+        assertTrue(commands.first().contains("git push origin HEAD"), "로컬 브랜치의 이름과 상관없이 올라가야 한다(A-683)")
+        assertTrue(commands.none { "master" in it }, commands.toString())
         val anonymous = page("/${p.owner}/${p.name}/code")
         assertNotNull(anonymous.selectFirst(".alert.alert-block")); assertTrue(anonymous.select("pre code").isEmpty())
         // v1.6는 `isAllowed(현재 사용자, project.asResource(), UPDATE)`라 프로젝트 수정 권한(관리자)이 있어야 하고, 일반 구성원에게는 안내만 보인다

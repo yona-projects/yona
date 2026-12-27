@@ -184,6 +184,16 @@ class SshServerTest {
     }
 
     @Test
+    fun `SSH로 처음 푸시한 브랜치도 코드와 위키 저장소의 기본 브랜치가 된다 (A-683)`() {
+        val key = register(member)
+        assertEquals(0, push(project, key, branch = "trunk").exit)
+        assertEquals("refs/heads/trunk", repositories.defaultBranch(project))
+        val p = project(ProjectScope.PUBLIC, wiki = true)
+        assertEquals(0, pushWiki(p, key, branch = "trunk").exit)
+        wikis.open(p.owner!!, p.name!!).use { assertEquals("refs/heads/trunk", it.exactRef("HEAD").target.name) }
+    }
+
+    @Test
     fun `등록하지 않은 키는 접속하지 못한다`() {
         val result = push(project, newKey())
         assertNotEquals(0, result.exit)
