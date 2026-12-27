@@ -142,7 +142,7 @@ class HomePageTest : AbstractIntegrationTest() {
     fun `내 활동 메뉴는 탭 대신 사이드바이고 알림 항목이 활성이다(D-141)`() {
         val (session, _) = login()
         val items = page("/", session).select("nav.shell-sidebar a.nav-link")
-        assertEquals(listOf("/projects", "/orgs", "/user/issues", "/", "/user/files"), items.map { it.attr("href") })
+        assertEquals(listOf("/projects?tab=mine", "/orgs", "/user/issues", "/", "/user/files"), items.map { it.attr("href") })
         assertEquals(listOf("My Issues", "Notification", "My Files"), items.drop(2).map { it.text().trim() })
         assertEquals(listOf("/"), items.filter { it.hasClass("active") }.map { it.attr("href") })
         assertTrue(page("/", session).select(".main-stream ul.nav-tabs a[href=\"/user/files\"]").isEmpty(), "본문 위의 옛 탭 줄이 없어야 한다")

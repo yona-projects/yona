@@ -124,17 +124,18 @@ export const tests = [
     },
   },
   {
-    name: '폭을 정한 입력란은 v1.6처럼 안쪽 여백이 폭에 더해진다: 복제 주소 113x30, 최근 N일 44x30, 쪽 번호 44x30 (A-377)',
+    name: '폭을 정한 입력란은 v1.6처럼 안쪽 여백이 폭에 더해진다: 복제 주소 214x30(A-619), 최근 N일 44x30, 쪽 번호 44x30 (A-377)',
     async run() {
-      const page = await open(`<div class="project-home-header row"><div class="project-clone-wrap col-lg-3"><input id="clone" class="project-clone-url form-control" value="http://x"></div></div>
+      const page = await open(`<div class="project-home-header row"><div class="project-clone-wrap col-lg-3"><div class="input-group project-clone-group"><input id="clone" class="project-clone-url form-control" value="http://x"><button id="copy" type="button" class="ybtn project-clone-button">복사</button></div></div></div>
         <div class="user-stream-box"><div class="float-end">최근<input id="days" type="number" class="input-mini-min form-control" value="30">일</div></div>
         <div class="page-navigation-wrap"><ul class="page-nums"><li class="page-num"><input id="pageNum" type="number" class="input-mini nospinner" value="1"></li></ul></div>`);
+      // 주소 입력란은 폭이 0.15초에 걸쳐 바뀌므로 효과를 끄고 잰다
+      await page.addStyleTag({ content: '* { transition: none !important; }' });
       const sizes = await page.evaluate(() => Object.fromEntries(['#clone', '#days', '#pageNum'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [s, [Math.round(r.width), Math.round(r.height)]]; })));
-      // 복제 주소 입력란의 폭 값은 화면 너비에 따라 달라지므로(실제 화면은 100px) 전체 폭이 값에 안쪽 여백 12와 테두리 1을 더한 것인지 본다
-      const clone = await page.evaluate(() => { const e = document.querySelector('#clone'); const cs = getComputedStyle(e); return { total: e.getBoundingClientRect().width, width: parseFloat(cs.width), box: cs.boxSizing, height: e.getBoundingClientRect().height }; });
-      assert.equal(clone.box, 'content-box');
-      assert.equal(Math.round(clone.total), Math.round(clone.width + 13), `전체 폭 ${clone.total}은 폭 값 ${clone.width}에 13을 더한 값이어야 한다`);
-      assert.equal(Math.round(clone.height), 30);
+      // 복제 주소는 안쪽 폭 200에 여백 12와 양쪽 테두리 2를 더한다. 복사 단추는 테두리 1px을 겹쳐 틈 없이 붙는다(A-619)
+      assert.deepEqual(sizes['#clone'], [214, 30]);
+      const clone = await rect(page, '#clone'); const copy = await rect(page, '#copy');
+      assert.equal(Math.round(clone.right - copy.left), 1, `입력란 오른쪽 ${clone.right}, 단추 왼쪽 ${copy.left}`);
       assert.deepEqual(sizes['#days'], [44, 30]);
       assert.deepEqual(sizes['#pageNum'], [44, 30]);
     },

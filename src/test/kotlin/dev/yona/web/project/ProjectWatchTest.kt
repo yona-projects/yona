@@ -159,6 +159,7 @@ class ProjectWatchTest : AbstractIntegrationTest() {
         settings.save(UserProjectNotification(user = u, project = p, notificationType = EventType.NEW_ISSUE, allowed = false))
         val doc = Jsoup.parse(mockMvc.perform(get("/user/editform/notifications").session(s)).andExpect(status().isOk).andReturn().response.contentAsString)
         assertEquals("${p.owner} / ${p.name}", doc.selectFirst("ul#notification-projects li.active a")?.text())
+        assertEquals(1, doc.select("#notification-projects li.active > a.active").size, "링크에도 active가 있어야 다른 프로젝트를 고를 때 첫 설정이 닫힌다(A-686)")
         assertEquals("#${p.id}", doc.selectFirst("ul#notification-projects li.active a")?.attr("href"))
         val pane = doc.selectFirst("div.tab-pane.active#${p.id}")!!
         assertEquals(EventType.entries.size, pane.select("tr").size)

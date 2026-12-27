@@ -23,7 +23,8 @@
             </div>
             <div class="subtab-wrap subtab-group">
                 <ul class="nav-subtab list-unstyled" role="tablist">
-                    <li class="active"><a href="#recentlyVisited" data-bs-toggle="tab" th:text="#{title.recently.visited}"></a></li>
+                    <!--/* 링크의 active가 없으면 Bootstrap 5가 처음 열린 목록을 닫지 않아 다른 탭과 겹쳐 보인다(A-686) */-->
+                    <li class="active"><a class="active" href="#recentlyVisited" data-bs-toggle="tab" th:text="#{title.recently.visited}"></a></li>
                     <li><a href="#createdByMe" data-bs-toggle="tab" th:text="#{title.createdByMe}"></a></li>
                     <li><a href="#watching" data-bs-toggle="tab" th:text="#{title.watching}"></a></li>
                     <li><a href="#joinmember" data-bs-toggle="tab" th:text="#{title.joinmember}"></a></li>

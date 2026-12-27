@@ -61,6 +61,8 @@ class ProjectListTest : AbstractIntegrationTest() {
     @Autowired private lateinit var watches: WatchRepository
     @Autowired private lateinit var attachments: AttachmentRepository
 
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
+
     private var sequence = 0
 
     private fun newUser(guest: Boolean = false, name: String? = null): User {
@@ -95,6 +97,75 @@ class ProjectListTest : AbstractIntegrationTest() {
     }
 
     private fun names(doc: Document) = doc.select("ul.all-projects > li.project .header > a.black").map { it.text() }
+
+    // --- 내 프로젝트 탭(A-685) ---
+
+    private fun join(user: User, project: Project, role: RoleType = RoleType.MEMBER) =
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(role.id).get()))
+
+    private fun tabs(doc: Document) = doc.select(".project-list-tabs a").map { it.text() }
+
+    @Test
+    fun `개인과 참여 중과 즐겨찾기 탭은 비공개 프로젝트도 나눠 보여 준다`() {
+        val me = newUser(); val login = me.loginId!!
+        val own = newProject(ProjectScope.PRIVATE, "mine", login); val team = newProject(ProjectScope.PRIVATE, "site", "team")
+        newProject(ProjectScope.PRIVATE, "stranger", "else"); newProject(name = "open", owner = "else")
+        join(me, own, RoleType.MANAGER); join(me, team)
+        entityManager.persist(dev.yona.domain.misc.FavoriteProject(user = me, project = team, owner = "team", projectName = "site"))
+        val session = login(me)
+        val personal = page("/projects?tab=personal", session)
+        assertEquals(listOf("mine"), names(personal))
+        assertEquals("Project list", personal.selectFirst(".title_area h3")!!.text().trim())
+        assertEquals(listOf("Personal 1", "Member 1", "Favorite 1", "PUBLIC"), tabs(personal))
+        assertEquals("Personal 1", personal.selectFirst(".project-list-tabs a.active")!!.text())
+        assertEquals(listOf("team / site"), names(page("/projects?tab=joined", session)))
+        assertEquals(listOf("team / site"), names(page("/projects?tab=favorites", session)))
+        assertEquals(listOf("open"), names(page("/projects", session)), "tab이 없으면 v1.6과 같은 공개 목록이다")
+        assertEquals(listOf("open"), names(page("/projects?tab=zzz", session)))
+    }
+
+    @Test
+    fun `검색은 지금 탭 안에서 찾고 탭을 유지한다`() {
+        val me = newUser(); val login = me.loginId!!
+        listOf("alpha", "beta").forEach { join(me, newProject(ProjectScope.PRIVATE, it, login), RoleType.MANAGER) }; newProject(name = "alpha", owner = "else")
+        val doc = page("/projects?tab=personal&filter=alp", login(me))
+        assertEquals(listOf("alpha"), names(doc))
+        assertEquals("personal", doc.selectFirst("#search input[name=tab]")!!.attr("value"))
+        assertNull(page("/projects", login(me)).selectFirst("#search input[name=tab]"))
+    }
+
+    @Test
+    fun `사이드바의 mine은 개인을 열고 개인이 없으면 참여 중을 연다`() {
+        val me = newUser(); val session = login(me)
+        fun active() = page("/projects?tab=mine", session).selectFirst(".project-list-tabs a.active")!!.attr("href")
+        assertEquals("/projects?tab=personal", active())
+        join(me, newProject(ProjectScope.PRIVATE, "site", "team"))
+        assertEquals("/projects?tab=joined", active())
+        newProject(ProjectScope.PRIVATE, "mine", me.loginId!!)
+        assertEquals("/projects?tab=personal", active())
+    }
+
+    @Test
+    fun `구성원에서 빠져 읽을 수 없게 된 즐겨찾기는 내용을 보여 주지 않는다`() {
+        val me = newUser(); val lost = newProject(ProjectScope.PRIVATE, "lost", "team")
+        entityManager.persist(dev.yona.domain.misc.FavoriteProject(user = me, project = lost, owner = "team", projectName = "lost"))
+        val doc = page("/projects?tab=favorites", login(me))
+        assertTrue(names(doc).isEmpty()); assertFalse("lost" in doc.selectFirst(".shell-main")!!.text())
+    }
+
+    @Test
+    fun `로그인하지 않으면 탭이 없고 tab 값도 쓰지 않는다`() {
+        newProject(name = "open", owner = "else")
+        val doc = page("/projects?tab=personal")
+        assertEquals(listOf("open"), names(doc)); assertTrue(tabs(doc).isEmpty())
+    }
+
+    @Test
+    fun `사이트 관리자의 마지막 탭과 제목은 전체이다`() {
+        val admin = newUser(); siteAdmins.save(SiteAdmin(admin = admin))
+        val doc = page("/projects", login(admin))
+        assertEquals("All", tabs(doc).last()); assertEquals("All Project list", doc.selectFirst(".title_area h3")!!.text().trim())
+    }
 
     // --- 기본 화면 ---
 

@@ -214,7 +214,8 @@ object ShellNav {
     fun home(loggedIn: Boolean, hideProjectListing: Boolean): NavMenu {
         val items = buildList {
             if (!hideProjectListing) {
-                add(NavItem("projects", "title.projectList", "/projects"))
+                // 로그인했으면 내 프로젝트를 먼저 연다(A-685)
+                add(NavItem("projects", "title.projectList", if (loggedIn) "/projects?tab=mine" else "/projects"))
                 add(NavItem("organizations", "title.organization.list", "/orgs"))
             }
             if (loggedIn) {

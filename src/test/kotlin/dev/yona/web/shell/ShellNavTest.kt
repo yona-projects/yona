@@ -173,7 +173,7 @@ class ShellNavTest {
         val menu = ShellNav.home(loggedIn = true, hideProjectListing = false)
         assertEquals(NavContext.HOME, menu.context)
         assertEquals(listOf("projects", "organizations", "myIssues", "notifications", "myFiles"), menu.keys())
-        assertEquals(listOf("/projects", "/orgs", "/user/issues", "/", "/user/files"), menu.items.map { it.path })
+        assertEquals(listOf("/projects?tab=mine", "/orgs", "/user/issues", "/", "/user/files"), menu.items.map { it.path })
     }
 
     @Test

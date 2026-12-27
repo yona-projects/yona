@@ -15,10 +15,20 @@
         <th:block th:replace="~{shell/home-sidebar :: sidebar('projects')}"></th:block>
         <div class="shell-main">
         <!--/* D-141: 두 탭(프로젝트 목록, 그룹 목록)은 사이드바 항목과 중복이라 제목으로 바꿨다. A-566: 제목을 화면 왼쪽 끝에 걸치던 띠에서 내용 칸 안으로 옮겼다 */-->
-        <div class="title_area"><h3><th:block th:text="#{project.public}"></th:block> <th:block th:text="#{title.projectList}"></th:block></h3></div>
+        <div class="title_area"><h3><th:block th:if="${tab == null}" th:text="${listsEverything} ? #{project.list.all} : #{project.public}"></th:block> <th:block th:text="#{title.projectList}"></th:block></h3></div>
+        <!--/* 로그인한 사용자의 내 프로젝트 탭이다. 마지막은 v1.6과 같은 전체 목록이다(A-685) */-->
+        <ul th:if="${!tabs.isEmpty()}" class="nav nav-tabs nm mb-3 project-list-tabs">
+            <li class="nav-item" th:each="item : ${tabs}">
+                <a class="nav-link" th:classappend="${item.key == tab} ? 'active'" th:href="@{/projects(tab=${item.key})}" th:attr="aria-current=${item.key == tab} ? 'page' : null"><th:block th:text="#{${item.label}}"></th:block> <span class="num-badge" th:text="${item.count}"></span></a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" th:classappend="${tab == null} ? 'active'" th:href="@{/projects}" th:attr="aria-current=${tab == null} ? 'page' : null" th:text="${listsEverything} ? #{project.list.all} : #{project.public}"></a>
+            </li>
+        </ul>
     	<div class="search-wrap">
     		<div id="search" class="float-start">
     			<form th:action="@{/projects}" method="get">
+    				<input th:if="${tab != null}" type="hidden" name="tab" th:value="${tab}">
     				<div class="search-bar">
                         <input name="filter" class="textbox" type="text" th:placeholder="#{site.project.filter}" th:value="${filter}" autofocus>
                         <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
@@ -42,7 +52,7 @@
                     </div>
                     <div style="float:left">
                         <div class="header">
-                            <a th:href="@{/{owner}/{name}(owner=${project.owner},name=${project.name})}" class="black" th:text="${project.name}"></a>
+                            <a th:href="@{/{owner}/{name}(owner=${project.owner},name=${project.name})}" class="black" th:text="${row.showsOwner} ? ${project.owner + ' / ' + project.name} : ${project.name}"></a>
                             <span th:if="${row.view.forked}" class="small-font blue-txt">
                                 <a class="origin-title" th:href="@{/{owner}/{name}(owner=${project.originalProject.owner},name=${project.originalProject.name})}">
                                     <i class="yobicon-split"></i>
@@ -51,7 +61,7 @@
                             </span>
 
                             <i th:if="${project.isPrivate()}" class="yobicon-lock yobicon-small"></i>
-                            <a th:each="label : ${row.item.labels}" class="project-label" th:classappend="${#strings.toLowerCase(label.category)}" th:href="@{/projects(labelIds=${label.id})}" th:text="${label.name}"></a>
+                            <a th:each="label : ${row.item.labels}" class="project-label" th:classappend="${#strings.toLowerCase(label.category)}" th:href="${tab == null} ? @{/projects(labelIds=${label.id})} : @{/projects(tab=${tab},labelIds=${label.id})}" th:text="${label.name}"></a>
                         </div>
                         <div class="desc" th:text="${project.overview}">
                         </div>

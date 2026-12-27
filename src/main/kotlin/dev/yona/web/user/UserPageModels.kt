@@ -56,7 +56,8 @@ data class UserProjectRow(
     val originalOwner: String?, val originalName: String?, val overview: String?,
     val memberCount: Int, val createdTitle: String, val createdText: String,
     val lastPushedTitle: String?, val lastPushedText: String?,
-    val showWatchButton: Boolean, val watching: Boolean, val watchingCount: Long, val canLeave: Boolean
+    val showWatchButton: Boolean, val watching: Boolean, val watchingCount: Long, val canLeave: Boolean,
+    val personal: Boolean
 )
 
 /**
@@ -73,5 +74,14 @@ data class UserProfileView(
 /** 사용자 페이지 활동 탭에 담을 값이다. 숨겨야 하면 모두 비어 있다. */
 data class UserActivity(
     val issues: List<UserIssueRow>, val pullRequests: List<UserPullRequestRow>, val projects: List<UserProjectRow>
-)
+) {
+    /** 페이지 주인의 이름 아래에 있는 프로젝트이다. */
+    val personalProjects: List<UserProjectRow> get() = projects.filter { it.personal }
+
+    /** 페이지 주인이 구성원인 조직 프로젝트와 다른 사용자의 프로젝트이다. */
+    val joinedProjects: List<UserProjectRow> get() = projects.filterNot { it.personal }
+
+    /** 프로젝트 탭이 처음 여는 목록이다. 개인 프로젝트를 먼저 열고, 개인 프로젝트만 없으면 참여 중인 프로젝트를 연다. */
+    val opensJoinedProjects: Boolean get() = personalProjects.isEmpty() && joinedProjects.isNotEmpty()
+}
 

@@ -16,7 +16,8 @@
         </div>
         <div class="float-start" style="margin-left: 10px;">
             <div class="header">
-                <a th:href="@{${base}}" class="project-name" th:text="${project.name}"></a>
+                <!--/* 참여 중인 프로젝트는 소유자(조직이나 다른 사용자)를 이름 앞에 보인다(A-684) */-->
+                <a th:href="@{${base}}" class="project-name" th:text="${project.personal} ? ${project.name} : ${project.owner + ' / ' + project.name}"></a>
                 <i th:if="${project.private}" class="yobicon-lock yobicon-small"></i>
                 <th:block th:if="${project.originalOwner != null}">
                     <i class="yobicon-split yobicon-white vmiddle"></i>

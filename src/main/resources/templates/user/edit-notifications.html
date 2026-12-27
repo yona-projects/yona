@@ -25,7 +25,7 @@
       <input id="notification-project-filter" type="search" class="form-control form-control-sm" autocomplete="off" th:placeholder="#{notification.project.filter}">
       <ul id="notification-projects" role="tablist" class="list-unstyled lst-stacked">
         <li th:each="project, stat : ${notificationProjects}" th:class="${stat.first} ? 'active'">
-          <a th:href="'#' + ${project.id}" data-bs-toggle="tab"><th:block th:text="${project.owner}"></th:block> / <th:block th:text="${project.name}"></th:block></a>
+          <a th:href="'#' + ${project.id}" th:classappend="${stat.first} ? 'active'" data-bs-toggle="tab"><th:block th:text="${project.owner}"></th:block> / <th:block th:text="${project.name}"></th:block></a>
         </li>
       </ul>
       <div id="notification-project-empty" class="text-body-secondary small" hidden th:text="#{notification.project.filter.empty}"></div>

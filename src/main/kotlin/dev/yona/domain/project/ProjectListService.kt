@@ -32,14 +32,46 @@ class ProjectListService(
     private val properties: YonaProperties
 ) {
 
-    /** 쪽 번호는 1부터이다. 한 쪽에 [PAGE_SIZE]개씩 돌려준다. */
+    /** 쪽 번호는 1부터이다. 한 쪽에 [PAGE_SIZE]개씩 돌려준다. [mine]이 있으면 그 사용자의 [ProjectListTab] 목록이고 비공개 프로젝트도 나온다. */
     @Transactional(readOnly = true)
-    fun page(query: String?, labelIds: Set<Long>, pageNum: Int, canSeeAll: Boolean): Page<ProjectListItem> {
+    fun page(query: String?, labelIds: Set<Long>, pageNum: Int, canSeeAll: Boolean, mine: MyProjects? = null): Page<ProjectListItem> {
         val page = projects.findAll(
-            specification(query, labelIds, canSeeAll),
+            if (mine == null) specification(query, labelIds, canSeeAll) else specification(query, labelIds, true).and(belongsTo(mine)),
             PageRequest.of(pageNum - 1, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdDate"))
         )
         return page.map { toItem(it) }
+    }
+
+    /** 사용자의 [mine] 목록에 든 프로젝트 수이다. */
+    @Transactional(readOnly = true)
+    fun count(mine: MyProjects): Long = projects.count(belongsTo(mine))
+
+    /**
+     * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것이다. 앞의 둘은 사용자 페이지의
+     * 프로젝트 탭과 사이드바의 프로젝트 목록과 기준이 같다.
+     */
+    private fun belongsTo(mine: MyProjects): Specification<Project> = Specification { root, criteriaQuery, cb ->
+        val owner = cb.lower(root.get("owner"))
+        val login = mine.user.loginId.orEmpty().lowercase()
+        val userId = requireNotNull(mine.user.id)
+        when (mine.tab) {
+            ProjectListTab.PERSONAL -> cb.equal(owner, login)
+            ProjectListTab.JOINED -> {
+                val ids = requireNotNull(criteriaQuery).subquery(Long::class.javaObjectType)
+                val member = ids.from(ProjectUser::class.java)
+                ids.select(member.get<Project>("project").get("id")).where(
+                    cb.equal(member.get<User>("user").get<Long>("id"), userId),
+                    cb.notEqual(member.get<dev.yona.domain.user.Role>("role").get<Long>("id"), RoleType.SITEMANAGER.id)
+                )
+                cb.and(root.get<Long>("id").`in`(ids), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
+            }
+            ProjectListTab.FAVORITES -> {
+                val ids = requireNotNull(criteriaQuery).subquery(Long::class.javaObjectType)
+                val favorite = ids.from(dev.yona.domain.misc.FavoriteProject::class.java)
+                ids.select(favorite.get<Project>("project").get("id")).where(cb.equal(favorite.get<User>("user").get<Long>("id"), userId))
+                root.get<Long>("id").`in`(ids)
+            }
+        }
     }
 
     /** JSON 응답용 `소유자/이름` 목록이다. 최대 [MAX_FETCH_PROJECTS]개이며, 전체 개수를 함께 돌려준다. */
@@ -96,6 +128,14 @@ class ProjectListService(
         const val MAX_FETCH_PROJECTS = 1000
     }
 }
+
+/** 내 프로젝트 목록의 종류이다(A-685). [param]은 주소의 `tab` 값이다. */
+enum class ProjectListTab(val param: String) {
+    PERSONAL("personal"), JOINED("joined"), FAVORITES("favorites")
+}
+
+/** [user]의 [tab] 목록이다. */
+data class MyProjects(val user: User, val tab: ProjectListTab)
 
 /**
  * 목록의 한 항목이다. 템플릿은 트랜잭션 밖에서 그려지므로 지연 로딩이 필요한 값(라벨, 구성원)은 미리 읽어 담는다.

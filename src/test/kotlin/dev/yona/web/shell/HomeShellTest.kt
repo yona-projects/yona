@@ -47,13 +47,13 @@ class HomeShellTest : AbstractIntegrationTest() {
     fun `로그인하면 프로젝트, 그룹, 내 이슈, 알림, 내 파일 다섯 항목이 나온다`() {
         val nav = page("/", login()).selectFirst("nav.shell-sidebar")
         assertNotNull(nav)
-        assertEquals(listOf("/projects", "/orgs", "/user/issues", "/", "/user/files"), nav.select("a.nav-link").map { it.attr("href") })
+        assertEquals(listOf("/projects?tab=mine", "/orgs", "/user/issues", "/", "/user/files"), nav.select("a.nav-link").map { it.attr("href") })
     }
 
     @Test
     fun `현재 화면의 항목만 활성이다`() {
         val s = login()
-        listOf("/" to "/", "/notifications" to "/", "/user/issues" to "/user/issues", "/user/files" to "/user/files", "/projects" to "/projects", "/orgs" to "/orgs").forEach { (path, href) ->
+        listOf("/" to "/", "/notifications" to "/", "/user/issues" to "/user/issues", "/user/files" to "/user/files", "/projects" to "/projects?tab=mine", "/orgs" to "/orgs").forEach { (path, href) ->
             val active = page(path, s).select("nav.shell-sidebar a.nav-link.active")
             assertEquals(1, active.size, path)
             assertEquals(href, active.first()!!.attr("href"), path)

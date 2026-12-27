@@ -5,8 +5,10 @@ import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
+import dev.yona.domain.project.MyProjects
 import dev.yona.domain.project.ProjectListItem
 import dev.yona.domain.project.ProjectListService
+import dev.yona.domain.project.ProjectListTab
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
@@ -31,6 +33,8 @@ import org.springframework.web.servlet.ModelAndView
  * - `Accept`로 응답 형식을 고른다. JSON이면 `소유자/이름` 목록, 아니면 HTML 쪽이다. 어느 쪽도 원하지 않으면 HTML이다.
  *   (v1.6에도 406 분기가 있지만 선택 함수가 항상 HTML로 대체해서 실행되지 않았다.)
  * - 응답에는 항상 `Vary: Accept`를 붙인다.
+ * - 로그인한 사용자는 HTML 쪽에서 `tab`으로 내 프로젝트를 고른다: `personal`(개인), `joined`(참여 중), `favorites`(즐겨찾기). `mine`은 개인 프로젝트를 열되
+ *   개인 프로젝트가 없고 참여 중인 것이 있으면 참여 중을 연다. `tab`이 없거나 모르는 값이면 v1.6과 같은 전체 목록이다(A-685).
  */
 @Controller
 @AnonymousCheck
@@ -51,7 +55,8 @@ class ProjectListController(
         response: HttpServletResponse,
         @RequestParam(name = "filter", defaultValue = "") query: String,
         @RequestParam(name = "pageNum", defaultValue = "1") pageNum: Int,
-        @RequestParam(name = "labelIds", required = false) labelIds: List<String>?
+        @RequestParam(name = "labelIds", required = false) labelIds: List<String>?,
+        @RequestParam(name = "tab", required = false) tab: String?
     ): Any {
         if (properties.hideProjectListing) return ErrorViews.forbidden("error.auth.unauthorized.waringMessage")
 
@@ -60,7 +65,7 @@ class ProjectListController(
         return if (HttpPreference.isJsonPreferred(request.getHeader(HttpHeaders.ACCEPT))) {
             namesAsJson(query, canSeeAll)
         } else {
-            pagedList(query, pageNum, parseLabelIds(labelIds), canSeeAll)
+            pagedList(query, pageNum, parseLabelIds(labelIds), canSeeAll, tab)
         }
     }
 
@@ -73,18 +78,21 @@ class ProjectListController(
         return builder.body(names)
     }
 
-    private fun pagedList(query: String, pageNum: Int, labelIds: Set<Long>, canSeeAll: Boolean): ModelAndView {
+    private fun pagedList(query: String, pageNum: Int, labelIds: Set<Long>, canSeeAll: Boolean, tab: String?): ModelAndView {
         if (pageNum < 1) return ErrorViews.notFound("error.notfound")
         val viewer = currentUserProvider.get().user
-        val page = listService.page(query, labelIds, pageNum, canSeeAll)
+        val counts = viewer?.let { user -> ProjectListTab.entries.associateWith { listService.count(MyProjects(user, it)) } }.orEmpty()
+        val selected = if (viewer == null) null else selectedTab(tab, counts)
+        val page = listService.page(query, labelIds, pageNum, canSeeAll, selected?.let { MyProjects(requireNotNull(viewer), it) })
         val rows = page.content.map { item ->
             val view = projectViews.of(item.project)
             ProjectListRow(
                 item = item,
                 view = view,
-                readable = properties.displayPrivateRepositories ||
+                readable = (selected == null && properties.displayPrivateRepositories) ||
                     accessControl.isAllowed(viewer, item.project.asResource(), Operation.READ),
-                members = item.members.map { MemberView(it.loginId.orEmpty(), it.name.orEmpty(), avatars.avatarUrl(it, AvatarService.DEFAULT_SIZE)) }
+                members = item.members.map { MemberView(it.loginId.orEmpty(), it.name.orEmpty(), avatars.avatarUrl(it, AvatarService.DEFAULT_SIZE)) },
+                showsOwner = selected != null && !item.project.owner.equals(viewer?.loginId, ignoreCase = true)
             )
         }
         return ModelAndView("project/list")
@@ -93,14 +101,32 @@ class ProjectListController(
             .addObject("totalElements", page.totalElements)
             .addObject("totalPages", page.totalPages)
             .addObject("filter", query)
+            .addObject("tab", selected?.param)
+            .addObject("tabs", if (viewer == null) emptyList() else TAB_LABELS.map { (kind, label) -> TabView(kind.param, label, counts.getValue(kind)) })
+            .addObject("listsEverything", canSeeAll || properties.displayPrivateRepositories)
     }
+
+    private fun selectedTab(tab: String?, counts: Map<ProjectListTab, Long>): ProjectListTab? =
+        if (tab == MINE) {
+            if (counts.getValue(ProjectListTab.PERSONAL) == 0L && counts.getValue(ProjectListTab.JOINED) > 0) ProjectListTab.JOINED else ProjectListTab.PERSONAL
+        } else ProjectListTab.entries.firstOrNull { it.param == tab }
 
     /** `labelIds` 쿼리 값에서 비어 있지 않은 숫자만 모은다 (v1.6 `LabelApp.getLabelIds`). */
     private fun parseLabelIds(values: List<String>?): Set<Long> =
         values.orEmpty().flatMap { it.split(',') }.filter { it.isNotEmpty() }.map { it.toLong() }.toSet()
 
-    /** 목록의 한 행이다. [readable]이 거짓이면 내용 대신 권한 없음 안내를 보여 준다. */
-    data class ProjectListRow(val item: ProjectListItem, val view: ProjectViewContext, val readable: Boolean, val members: List<MemberView>)
+    /** 목록의 한 행이다. [readable]이 거짓이면 내용 대신 권한 없음 안내를 보여 준다. [showsOwner]이면 이름 앞에 소유자를 보인다. */
+    data class ProjectListRow(val item: ProjectListItem, val view: ProjectViewContext, val readable: Boolean, val members: List<MemberView>, val showsOwner: Boolean)
+
+    /** 내 프로젝트 탭 하나이다. [label]은 메시지 키이다. */
+    data class TabView(val key: String, val label: String, val count: Long)
+
+    private companion object {
+        /** 개인과 참여 중 가운데 볼 것이 있는 탭을 여는 `tab` 값이다. 사이드바가 쓴다. */
+        const val MINE = "mine"
+
+        val TAB_LABELS = listOf(ProjectListTab.PERSONAL to "title.createdByMe", ProjectListTab.JOINED to "title.joinmember", ProjectListTab.FAVORITES to "title.favorite")
+    }
 
     /** 구성원 아바타 한 칸이다. */
     data class MemberView(val loginId: String, val name: String, val avatarUrl: String)

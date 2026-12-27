@@ -299,7 +299,33 @@ class UserPageTest : AbstractIntegrationTest() {
         val d = project(other, "d-none"); val hidden = project(other, "z-hidden", ProjectScope.PRIVATE)
         listOf(a, b, c, d, hidden).forEach { join(u, it) }
         val doc = page("/${u.loginId}", null, "selected" to "projects")
-        assertEquals(listOf("c-new", "b-old", "a-none", "d-none"), doc.select("#projects li.project .project-name").map { it.text() })
+        assertEquals(listOf("c-new", "b-old", "a-none", "d-none").map { "${other.loginId} / $it" }, doc.select("#projects li.project .project-name").map { it.text() })
+    }
+
+    private fun Document.projectNames(pane: String) = select("#projects #$pane li.project .project-name").map { it.text() }
+    private fun Document.activePane() = select("#projects > .tab-content > .tab-pane.active").map { it.id() }
+
+    @Test
+    fun `프로젝트 탭은 개인 프로젝트와 참여 중인 프로젝트를 나눠 보이고 개인 프로젝트를 먼저 연다 (A-684)`() {
+        val me = newUser(); val other = newUser()
+        val org = organizations.save(Organization(name = "grp${me.loginId}", created = Date()))
+        val own = project(me, "mine"); val theirs = project(other, "theirs")
+        val orgs = projects.save(Project(owner = org.name, name = "site", vcs = "GIT", projectScope = ProjectScope.PUBLIC, createdDate = Date(), organization = org))
+        listOf(own, theirs, orgs).forEach { join(me, it, RoleType.MANAGER) }
+        val doc = page("/${me.loginId}", login(me), "selected" to "projects")
+        assertEquals(listOf("mine"), doc.projectNames("personalProjects"))
+        assertEquals(listOf("${org.name} / site", "${other.loginId} / theirs"), doc.projectNames("joinedProjects"))
+        assertEquals(listOf("personalProjects"), doc.activePane())
+        assertEquals(listOf("1", "2"), doc.select("#projects > .nav-tabs .num-badge").map { it.text() })
+        assertEquals("3", doc.selectFirst("a[href=#projects] .num-badge")!!.text())
+    }
+
+    @Test
+    fun `개인 프로젝트가 없으면 참여 중인 프로젝트를 먼저 연다 (A-684)`() {
+        val me = newUser(); val other = newUser()
+        assertEquals(listOf("personalProjects"), page("/${me.loginId}", null, "selected" to "projects").activePane())
+        join(me, project(other, "only"))
+        assertEquals(listOf("joinedProjects"), page("/${me.loginId}", null, "selected" to "projects").activePane())
     }
 
     @Test

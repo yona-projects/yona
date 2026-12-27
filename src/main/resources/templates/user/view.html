@@ -117,14 +117,42 @@
                         </ul>
                     </div>
                     <div id="projects" class="tab-pane" th:classappend="${selected == 'projects'} ? 'active'">
-                        <div th:if="${activity.projects.isEmpty()}" class="error-wrap">
-                            <p th:text="#{project.is.empty}"></p>
-                        </div>
-                        <ul class="user-streams all-projects">
-                            <th:block th:each="project : ${activity.projects}">
-                                <th:block th:replace="~{user/partial-projectlist :: projectRow(${project})}"></th:block>
-                            </th:block>
+                        <ul class="nav nav-tabs nm mb-3">
+                            <li class="nav-item">
+                                <a href="#personalProjects" data-bs-toggle="tab" class="nav-link" th:classappend="${!activity.opensJoinedProjects} ? 'active'">
+                                    <th:block th:text="#{userinfo.projects.personal}"></th:block>
+                                    <span class="num-badge" th:text="${activity.personalProjects.size()}"></span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="#joinedProjects" data-bs-toggle="tab" class="nav-link" th:classappend="${activity.opensJoinedProjects} ? 'active'">
+                                    <th:block th:text="#{userinfo.projects.joined}"></th:block>
+                                    <span class="num-badge" th:text="${activity.joinedProjects.size()}"></span>
+                                </a>
+                            </li>
                         </ul>
+                        <div class="tab-content">
+                            <div id="personalProjects" class="tab-pane" th:classappend="${!activity.opensJoinedProjects} ? 'active'">
+                                <div th:if="${activity.personalProjects.isEmpty()}" class="error-wrap">
+                                    <p th:text="#{project.is.empty}"></p>
+                                </div>
+                                <ul class="user-streams all-projects">
+                                    <th:block th:each="project : ${activity.personalProjects}">
+                                        <th:block th:replace="~{user/partial-projectlist :: projectRow(${project})}"></th:block>
+                                    </th:block>
+                                </ul>
+                            </div>
+                            <div id="joinedProjects" class="tab-pane" th:classappend="${activity.opensJoinedProjects} ? 'active'">
+                                <div th:if="${activity.joinedProjects.isEmpty()}" class="error-wrap">
+                                    <p th:text="#{project.is.empty}"></p>
+                                </div>
+                                <ul class="user-streams all-projects">
+                                    <th:block th:each="project : ${activity.joinedProjects}">
+                                        <th:block th:replace="~{user/partial-projectlist :: projectRow(${project})}"></th:block>
+                                    </th:block>
+                                </ul>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 </th:block>
