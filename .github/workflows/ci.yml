@@ -77,6 +77,32 @@ jobs:
             build/test-results/test/
             build/reports/jacoco/test/
 
+  javascript:
+    name: JavaScript / Chromium
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      # 배치 시험이 컴파일된 CSS(build/generated/sass)를 읽는다
+      - name: Download shared build outputs
+        uses: actions/download-artifact@v7
+        with:
+          name: shared-build
+          path: build/
+      - name: Install the TypeScript compiler and Playwright
+        run: |
+          npm ci --no-audit --no-fund --prefix build-tools/ts
+          npm ci --no-audit --no-fund --prefix src/test/js
+      - name: Install Chromium
+        working-directory: src/test/js
+        run: npx playwright install --with-deps chromium
+      - name: Run screen script tests
+        run: node src/test/js/run.mjs
+
   database:
     name: Database / ${{ matrix.db }}
     needs: build

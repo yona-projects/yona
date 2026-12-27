@@ -1,0 +1,8 @@
+{
+  "name": "yona-js-test",
+  "private": true,
+  "description": "화면 스크립트 시험(run.mjs)이 쓰는 Playwright의 버전을 고정한다",
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

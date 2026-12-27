@@ -1,5 +1,6 @@
 // 화면 스크립트(JS) 결함 수정을 검증하는 시험 도구이다. 실제 JS 파일을 Playwright(Chromium)에 불러 DOM을 만들고 함수를 실행한다.
-// 실행: `node src/test/js/run.mjs` (저장소 루트에서). Playwright는 상위 디렉터리의 node_modules에서 찾는다.
+// 실행: `npm ci --prefix src/test/js`로 Playwright를, `./gradlew installTs compileSass`로 tsc와 화면 CSS를 준비한 뒤 저장소 루트에서 `node src/test/js/run.mjs`.
+// CI의 `JavaScript / Chromium` 작업이 같은 순서로 실행한다.
 import { chromium } from 'playwright';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

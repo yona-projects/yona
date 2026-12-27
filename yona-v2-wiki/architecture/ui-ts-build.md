@@ -35,7 +35,7 @@ updated: 2026-11-11
 - `src/test/js/tsmodule.mjs`: `tsc`로 빌드하고 산출물을 실제 Chromium에서 import map으로 불러 오는 도우미(`buildTs`, `openTs`). 새 모듈은 이 방식으로 시험한다.
 - `src/test/js/tsfoundation.test.mjs`: 빌드 성공과 `core/config.ts`의 `url()`.
 - Kotlin `TsAssetBuildTest`: 서버가 산출물을 내려 주고 원본(`.ts`)은 내려 주지 않는다.
-- 실행: `npm ci --prefix build-tools/ts` 뒤 `node src/test/js/run.mjs tsfoundation`. 전체 JS 시험은 요청할 때만 돌린다.
+- 실행: `npm ci --prefix build-tools/ts` 뒤 `node src/test/js/run.mjs tsfoundation`. 전체 JS 시험은 요청할 때만 돌린다. 푸시하면 CI의 `JavaScript / Chromium` 작업이 전체를 돌린다(A-687).
 
 ## 모듈
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pageWith, ROOT } from './harness.mjs';
 
@@ -13,7 +14,7 @@ const MENU = `<div class="col-lg-5 right-menu span-hard-wrap">
     <li class="nav-item myRecentIssueList"><a href="#c" class="nav-link">최근 읽은 이슈</a></li>
     <li class="nav-item"><div><i class="yobicon-refresh refresh-button" role="button" tabindex="0"></i></div></li>
   </ul>
-  <div class="tab-content tab-box"><div id="usermenu-tab-content-list" class="tab-content"><input class="search-input" type="text" placeholder="검색할 이름"><div class="subtab-wrap subtab-group"><ul class="nav-subtab list-unstyled" role="tablist"><li class="active"><a href="#r" data-bs-toggle="tab">최근 방문</a></li><li><a href="#c" data-bs-toggle="tab">내가 만든</a></li><li><a href="#w" data-bs-toggle="tab">지켜보는</a></li><li><a href="#j" data-bs-toggle="tab">참여 중인</a></li></ul></div><ul class="user-ul">${items}</ul></div></div>
+  <div class="tab-content tab-box"><div id="usermenu-tab-content-list" class="tab-content"><input class="search-input" type="text" placeholder="검색할 이름"><div class="subtab-wrap subtab-group"><ul class="nav-subtab list-unstyled" role="tablist"><li class="active"><a href="#r" data-bs-toggle="tab">최근 방문</a></li><li><a href="#c" data-bs-toggle="tab">개인</a></li><li><a href="#w" data-bs-toggle="tab">지켜보는</a></li><li><a href="#j" data-bs-toggle="tab">참여 중인</a></li></ul></div><ul class="user-ul">${items}</ul></div></div>
   <div class="sidebar-bottom">Yona, 사랑으로 만들었습니다</div>
 </div>`;
 const SWITCH = `<div class="shell-sidebar-switch" role="tablist" aria-label="보기">
@@ -111,13 +112,22 @@ export const tests = [
     },
   },
   {
-    name: '프로젝트 하위 탭(최근 방문, 내가 만든, 지켜보는, 참여 중인) 네 개가 한 줄에 다 보인다',
+    name: '프로젝트 하위 탭 네 개는 모든 언어에서 구역 안에 다 보이고, 한국어는 한 줄이다',
     async run() {
-      const page = await open(1280, sidebar(700, 'shortcuts'));
-      const info = await page.evaluate(() => { const host = document.querySelector('.shell-shortcuts').getBoundingClientRect(); return { l: host.left, r: host.right, items: [...document.querySelectorAll('.shell-shortcuts .nav-subtab > li')].map((li) => { const b = li.getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; }) }; });
-      assert.equal(info.items.length, 4);
-      assert.equal(new Set(info.items.map((i) => i.top)).size, 1, `하위 탭이 여러 줄로 접혔다: ${JSON.stringify(info.items.map((i) => i.top))}`);
-      for (const [i, it] of info.items.entries()) assert.ok(it.left >= info.l - 1 && it.right <= info.r + 1, `하위 탭 ${i}(${Math.round(it.left)}~${Math.round(it.right)})가 구역(${Math.round(info.l)}~${Math.round(info.r)}) 밖으로 잘린다`);
+      const read = (lang, key) => new RegExp(`^${key.replaceAll('.', '\\.')} *= *(.+)$`, 'm').exec(fs.readFileSync(path.join(ROOT, `src/main/resources/messages${lang}.properties`), 'utf8'))[1].trim();
+      for (const lang of ['_ko_KR', '', '_ru_RU', '_uz_UZ']) {
+        const labels = ['title.recently.visited', 'title.createdByMe', 'title.watching', 'title.joinmember'].map((key) => read(lang, key));
+        const page = await open(1280, sidebar(700, 'shortcuts'));
+        const info = await page.evaluate((labels) => {
+          const links = [...document.querySelectorAll('.shell-shortcuts .nav-subtab > li > a')]; links.forEach((a, i) => { a.textContent = labels[i]; });
+          const host = document.querySelector('.shell-shortcuts').getBoundingClientRect();
+          return { l: host.left, r: host.right, items: links.map((a) => { const b = a.parentElement.getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; }) };
+        }, labels);
+        assert.equal(info.items.length, 4);
+        if (lang === '_ko_KR') assert.equal(new Set(info.items.map((i) => i.top)).size, 1, `하위 탭이 여러 줄로 접혔다: ${JSON.stringify(info.items.map((i) => i.top))}`);
+        for (const [i, it] of info.items.entries()) assert.ok(it.left >= info.l - 1 && it.right <= info.r + 1, `"${labels[i]}" 탭(${Math.round(it.left)}~${Math.round(it.right)})이 구역(${Math.round(info.l)}~${Math.round(info.r)}) 밖으로 잘린다`);
+        await page.close();
+      }
     },
   },
   {
