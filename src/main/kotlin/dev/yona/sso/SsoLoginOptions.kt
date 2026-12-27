@@ -24,11 +24,8 @@ class SsoLoginOptions(private val settings: SsoSettingsService, private val site
         settings.saml2().takeIf { it.enabled == true }?.let { Button("saml2", "/sso/saml2/login", it.displayName.orEmpty()) }
     )
 
-    /** SSO 전용 모드이면 `true`이다. */
-    fun only(): Boolean = site.ssoOnly()
-
-    /** 회원 가입을 할 수 있으면 `true`이다(D-157). 아니면 화면은 가입 단추를 그리지 않는다. */
-    fun signupOpen(): Boolean = site.signupOpen()
+    /** SSO 전용 모드인지와 회원 가입을 할 수 있는지이다(D-157). 가입할 수 없으면 화면은 가입 단추를 그리지 않는다. */
+    fun policy(): dev.yona.domain.site.SignInPolicy = site.signInPolicy()
 
     /** 화면에 넘기는 읽기 전용 보기이다. 값은 화면이 처음 읽을 때 구한다(로그인 화면이 아닌 화면은 조회하지 않는다). */
     fun view(): View = View(this)
@@ -36,7 +33,8 @@ class SsoLoginOptions(private val settings: SsoSettingsService, private val site
     /** 템플릿에서 `ssoLogin.providers`, `ssoLogin.only`, `ssoLogin.signupOpen`으로 쓴다. */
     class View(private val options: SsoLoginOptions) {
         val providers: List<Button> by lazy { options.buttons() }
-        val only: Boolean by lazy { options.only() }
-        val signupOpen: Boolean by lazy { options.signupOpen() }
+        private val policy by lazy { options.policy() }
+        val only: Boolean get() = policy.ssoOnly
+        val signupOpen: Boolean get() = policy.signupOpen
     }
 }

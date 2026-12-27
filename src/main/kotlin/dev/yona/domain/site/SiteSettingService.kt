@@ -6,6 +6,17 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
+ * 로그인 창에 필요한 사이트 설정이다.
+ *
+ * @property ssoOnly SSO 전용 모드인지이다
+ * @property signupEnabled 관리자가 회원 가입을 허용했는지이다(`decisions.md` D-157)
+ */
+data class SignInPolicy(val ssoOnly: Boolean, val signupEnabled: Boolean) {
+    /** 지금 가입할 수 있는지이다. SSO 전용 모드에서는 허용 여부와 상관없이 막는다. */
+    val signupOpen: Boolean get() = signupEnabled && !ssoOnly
+}
+
+/**
  * 사이트 설정의 읽기와 쓰기이다(추가 개발 항목 X-2, `decisions.md` D-69). 바꾼 설정은 감사 기록에 남긴다.
  */
 @Service
@@ -137,7 +148,16 @@ class SiteSettingService(
 
     /** 지금 가입할 수 있는지이다. SSO 전용 모드에서는 가입하면 SSO를 거치지 않는 계정이 생기므로 [signupEnabled]와 상관없이 막는다. */
     @Transactional(readOnly = true)
-    fun signupOpen(): Boolean = signupEnabled() && !ssoOnly()
+    fun signupOpen(): Boolean = signInPolicy().signupOpen
+
+    /**
+     * 로그인 창에 필요한 두 설정(SSO 전용 모드, 회원 가입 허용)을 질의 한 번으로 읽는다. 로그인 창은 방문자가 보는 모든 화면에 들어가므로 설정마다 따로 읽지 않는다.
+     */
+    @Transactional(readOnly = true)
+    fun signInPolicy(): SignInPolicy {
+        val values = settings.findAllById(listOf(SSO_ONLY, SIGNUP_ENABLED)).associate { it.key to it.value }
+        return SignInPolicy(ssoOnly = values[SSO_ONLY] == "true", signupEnabled = values[SIGNUP_ENABLED]?.let { it == "true" } ?: true)
+    }
 
     /** 회원 가입 허용 여부를 바꾼다. 관리자 API, LDAP, SSO가 계정을 만드는 일에는 영향이 없다. 바뀐 값이 있을 때만 감사 기록을 남긴다. */
     @Transactional
