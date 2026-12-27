@@ -17,7 +17,7 @@ Yona v2를 컨테이너와 쿠버네티스에 배포하는 파일입니다. 서�
 jar가 있는 폴더를 빌드 컨텍스트로 줍니다. 저장소 최상위에서 실행합니다.
 
 ```bash
-docker build -f deploy/docker/Dockerfile --build-arg JAR=yona-2.0.0-rc2.jar -t yona:2.0.0-rc2 <jar가 있는 폴더>
+docker build -f deploy/docker/Dockerfile --build-arg JAR=yona-2.0.0-rc3.jar -t yona:2.0.0-rc3 <jar가 있는 폴더>
 ```
 
 ## 릴리스 jar 만들기

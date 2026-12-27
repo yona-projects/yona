@@ -4,4 +4,4 @@ description: Yona v2 (git and code review server) - single replica StatefulSet w
 type: application
 version: 0.2.0
 # appVersion은 기본 이미지 태그이다. 릴리스마다 맞춘다(latest 태그는 쓰지 않는다).
-appVersion: "2.0.0-rc2"
+appVersion: "2.0.0-rc3"

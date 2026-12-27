@@ -38,7 +38,7 @@ check("비밀번호는 Secret 파일을 configtree로 읽는다(환경 변수 �
 check("데이터 볼륨 요청 템플릿이 있다(helm uninstall로 지워지지 않는다)", sts["spec"]["volumeClaimTemplates"][0]["metadata"]["name"] == "data" and sts["spec"]["volumeClaimTemplates"][0]["spec"]["resources"]["requests"]["storage"] == "10Gi")
 check("HTTPS 프록시 뒤 운영 설정", env["SERVER_FORWARD_HEADERS_STRATEGY"] == "framework" and env["YONA_SCHEME"] == "https" and env["YONA_HOSTNAME"] == "git.example.com")
 check("내장 SSH 설정(시스템 sshd 연동은 없다)", env["YONA_SSH_MINA_ENABLED"] == "true" and env["YONA_SSH_PUBLIC_PORT"] == "22" and not any("RELAY" in k for k in env))
-check("이미지 태그는 appVersion이고 latest가 아니다", c["image"] == "ghcr.io/yona-projects/yona:2.0.0-rc2")
+check("이미지 태그는 appVersion이고 latest가 아니다", c["image"] == "ghcr.io/yona-projects/yona:2.0.0-rc3")
 # 토큰은 /var/run/secrets(=/run/secrets) 아래에 붙는데 그곳은 읽기 전용 비밀번호 볼륨이라 컨테이너가 만들어지지 않는다
 check("서비스 계정 토큰을 붙이지 않는다", ps.get("automountServiceAccountToken") is False)
 # 배포 이름이 yona이면 YONA_PORT=tcp://... 가 들어와 yona.port 설정으로 읽혀 시작하지 못한다
