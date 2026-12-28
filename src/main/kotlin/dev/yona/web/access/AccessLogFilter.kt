@@ -14,7 +14,7 @@ import java.util.Date
  * 요청마다 접근 로그를 한 줄 남긴다. v1.6 `utils.AccessLogger`와 `Global`의 기본 액션에 해당한다.
  *
  * 로거 이름은 `access`로 고정한다. v1.6은 `access.<URI>`라서 URI마다 로거 객체가 쌓였고, 파일에는 이름이 찍히지 않으므로(`%message%n`)
- * `access.log`의 내용은 같다 (결정 기록 A-nn). 스프링 시큐리티 필터 체인보다 안쪽(`@Order(-50)`)에 두어 사용자를 구할 수 있다.
+ * `access.log`의 내용은 같다 (결정 기록 A-111). 스프링 시큐리티 필터 체인보다 안쪽(`@Order(-50)`)에 두어 사용자를 구할 수 있다.
  * 처리 중 예외가 나면 v1.6 `onError`처럼 사용자와 소요 시간을 `-`로, 상태를 500으로 기록한다.
  */
 @Component

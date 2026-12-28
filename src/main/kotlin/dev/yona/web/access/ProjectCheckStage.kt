@@ -3,13 +3,13 @@ package dev.yona.web.access
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
+import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.error.ViewResultException
-import dev.yona.web.layout.FlashMessageTranslator
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -17,10 +17,7 @@ import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpHeaders
 import org.springframework.stereotype.Component
-import org.springframework.web.context.request.RequestContextHolder
-import org.springframework.web.context.request.ServletRequestAttributes
 import org.springframework.web.servlet.ModelAndView
-import org.springframework.web.servlet.support.RequestContextUtils
 
 /**
  * 프로젝트 화면의 검사 애너테이션 한 개를 실행한다. v1.6의 `actions` 패키지(`AbstractProjectCheckAction`과
@@ -28,7 +25,7 @@ import org.springframework.web.servlet.support.RequestContextUtils
  *
  * ## 어노테이션 하나가 하는 일
  * - [GuestProhibit]: 게스트이면 홈으로 보낸다.
- * - [NullProjectCheck]: 프로젝트가 있는지만 확인한다.
+ * - [NullProjectCheck]: 프로젝트가 있는지 확인한다. 프로젝트와 주소가 가리키는 글을 모두 읽을 수 없으면 없는 프로젝트로 답한다. 그 밖의 권한은 컨트롤러가 본다.
  * - [IsAllowed], [IsCreatable], [RequiresVcs], [DefaultProjectCheck], [CodeAccessCheck]: 프로젝트를 찾고 읽기 권한을 확인한 뒤
  *   자기 검사를 한다. v1.6의 `AbstractProjectCheckAction.call`이 하위 액션마다 공통으로 하는 일이다. 같은 요청에서 여러 개가 붙으면
  *   읽기 확인은 한 번만 계산한다(결과가 같다).
@@ -49,7 +46,6 @@ class ProjectCheckStage(
     private val accessControl: AccessControl,
     private val locator: ProjectResourceLocator,
     private val projectViews: ProjectViewFactory,
-    private val flashTranslator: FlashMessageTranslator,
     private val messages: MessageSource
 ) {
 
@@ -60,6 +56,8 @@ class ProjectCheckStage(
             is NullProjectCheck -> {
                 val segments = pathSegments(request)
                 val project = findProject(segments, request) ?: throw ViewResultException(projectNotFound(request))
+                // 프로젝트도 대상도 읽을 수 없으면 없는 프로젝트와 같게 답한다. 메뉴 설정이나 글 번호에 따라 다르게 답하면 비공개 프로젝트의 이름과 있는 글을 알 수 있다
+                if (!canRead(project, segments)) throw ViewResultException(projectNotFound(request))
                 // 읽기 권한을 따로 보지 않는 경로(이슈 보기, 수정, 삭제, 댓글, 일괄 변경 등)도 메뉴를 끈 기능이면 막는다(issue-F24, issue-F26)
                 checkMenuEnabled(project, segments)
             }
@@ -133,6 +131,19 @@ class ProjectCheckStage(
             throw ViewResultException(forbiddenOrLogin(request, withFailedFlash = true))
         }
         return project
+    }
+
+    /** 프로젝트를 읽을 수 있거나, 공유받은 이슈처럼 주소가 가리키는 이슈나 게시글 하나를 읽을 수 있으면 `true`이다. */
+    private fun canRead(project: Project, segments: List<String>): Boolean {
+        val user = currentUserProvider.get().user
+        if (accessControl.isAllowed(user, project.asResource(), Operation.READ)) return true
+        val type = when (segments.getOrNull(2)) {
+            "issue" -> ResourceType.ISSUE_POST
+            "post" -> ResourceType.BOARD_POST
+            else -> return false
+        }
+        if (segments.size < 4) return false
+        return locator.locate(segments, project, type)?.let { accessControl.isAllowed(user, it, Operation.READ) } == true
     }
 
     private fun findProject(segments: List<String>, request: HttpServletRequest): Project? {

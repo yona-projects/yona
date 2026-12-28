@@ -15,7 +15,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectTransferRepository
 import dev.yona.domain.project.ProjectUserRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import org.springframework.stereotype.Service
@@ -35,7 +34,6 @@ import org.springframework.stereotype.Service
 @Service
 class AccessControl(
     private val properties: YonaProperties,
-    private val siteAdmins: SiteAdminRepository,
     private val users: UserRepository,
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
@@ -176,9 +174,8 @@ class AccessControl(
 
     // --- 프로젝트 리소스 ---
 
+    /** 사이트 관리자는 [isAllowed]가 이미 허용했으므로 여기서는 보지 않는다. */
     private fun isProjectResourceAllowed(user: User?, project: Project, resource: Resource, operation: Operation): Boolean {
-        if (isSiteManager(user)) return true
-
         // 프로젝트 이전 요청은 새 소유자만 수락할 수 있다.
         if (resource.type == ResourceType.PROJECT_TRANSFER) {
             if (operation != Operation.ACCEPT) return false
@@ -198,8 +195,9 @@ class AccessControl(
         if (resource.type == ResourceType.CODE && operation == Operation.DELETE) return false
         // 작성자와 담당자의 권한은 그 프로젝트를 볼 수 있을 때만 준다. v1.6은 이 규칙이 먼저라 비공개 프로젝트에서 구성원이 아니게 된 작성자가 자기 글을
         // 계속 고칠 수 있었고(읽기와 삭제는 막히는데 수정만 열림, board-F14), 담당자는 이슈를 계속 읽고 고칠 수 있었다.
+        // 이슈를 공유받은 동안에는 프로젝트를 볼 수 없어도 그 이슈를 읽고 댓글을 쓰므로, 자기가 쓴 이슈와 댓글을 고치고 지울 수 있다.
         val hasAccess = hasProjectAccess(user, project)
-        val privileged = isProjectManager(user, project) || (hasAccess && isAllowedIfAuthor(user, resource))
+        val privileged = isProjectManager(user, project) || (isAllowedIfAuthor(user, resource) && (hasAccess || isAllowedIfSharer(user, resource)))
         if (resource.type in CONTENT_TYPES && operation == Operation.DELETE) return privileged
         if (privileged || (hasAccess && isAllowedIfAssignee(user, resource))) {
             return true

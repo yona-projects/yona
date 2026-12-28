@@ -49,7 +49,8 @@ annotation class RequiresVcs(val value: dev.yona.domain.vcs.VcsCapability)
 annotation class DefaultProjectCheck
 
 /**
- * 프로젝트가 있는지만 검사하고 읽기 권한은 보지 않는다. 컨트롤러가 직접 권한을 검사하는 곳에 쓴다.
+ * 프로젝트가 있는지 검사한다. 프로젝트와 주소가 가리키는 이슈나 게시글을 모두 읽을 수 없으면 없는 프로젝트와 같게 답하고, 그 밖의 권한은 컨트롤러가 직접 검사하는 곳에 쓴다.
+ * 공유받은 이슈처럼 프로젝트는 읽을 수 없어도 글은 읽을 수 있는 경우가 있어 [DefaultProjectCheck]를 쓰지 못한다.
  * v1.6 `@With(NullProjectCheckAction.class)`이다.
  */
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS)

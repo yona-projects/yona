@@ -23,6 +23,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * 프로젝트 설정에서 이슈, 마일스톤 메뉴를 끄면 그 기능의 주소도 막히는지 검증한다(issue-F24, 선생님 결정 2026-11-11).
@@ -95,5 +97,24 @@ class ProjectMenuOffAccessTest : AbstractIntegrationTest() {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("$base/milestone/${milestone.id}").session(session)).andExpect(status().isNotFound)
         setting.milestone = true; menuSettings.save(setting)
         mockMvc.perform(get("$base/milestone/${milestone.id}").session(session)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `읽을 수 없는 비공개 프로젝트는 메뉴가 꺼졌거나 이슈가 없어도 없는 프로젝트와 같게 답한다 (07-10)`() {
+        val (project, _, setting) = fixture(issue = false, milestone = true)
+        project.projectScope = ProjectScope.PRIVATE; projects.save(project)
+        val salt = LegacyPasswordHasher.generateSalt()
+        users.save(User(loginId = "mo2", name = "mo2", email = "mo2@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
+        val outsider = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", "mo2").param("password", "1234")) }
+        fun answer(path: String, session: MockHttpSession?): Pair<Int, String> =
+            mockMvc.perform(get(path).apply { session?.let { session(it) } }).andReturn().response.let { it.status to it.contentAsString }
+        for (enabled in listOf(false, true)) {
+            setting.issue = enabled; menuSettings.save(setting)
+            for (session in listOf(null, outsider)) {
+                val (status, body) = answer("/${project.owner}/${project.name}/issue/1", session)
+                assertEquals(answer("/${project.owner}/nothing/issue/1", session).first, status, "메뉴 $enabled, 로그인 ${session != null}")
+                assertFalse("project-header" in body || "/${project.owner}/${project.name}/posts" in body, "프로젝트 머리말이 보이지 않는다")
+            }
+        }
     }
 }

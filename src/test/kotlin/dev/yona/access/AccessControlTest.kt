@@ -57,6 +57,7 @@ class AccessControlTest : AbstractIntegrationTest() {
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var assignees: AssigneeRepository
     @Autowired private lateinit var issueSharers: IssueSharerRepository
+    @Autowired private lateinit var issueComments: dev.yona.domain.comment.IssueCommentRepository
 
     // --- 테스트 데이터 도우미 ---
 
@@ -645,6 +646,21 @@ class AccessControlTest : AbstractIntegrationTest() {
             assertFalse(allowed(member, resource, Operation.DELETE), "$it 남의 것 삭제")
             assertTrue(allowed(member, resource, Operation.UPDATE), "$it 수정(스레드 열고 닫기 포함)은 구성원에게 열려 있다")
         }
+    }
+
+    @Test
+    fun `비공개 프로젝트의 이슈를 공유받은 작성자는 자기 이슈와 댓글을 고치고 댓글을 지운다 (07-9)`() {
+        val project = project(ProjectScope.PRIVATE, user())
+        val sharer = user(); val outsider = user()
+        val issue = issues.save(Issue(project = project, number = 1, state = State.OPEN))
+        issueSharers.save(IssueSharer(issue = issue, user = sharer, loginId = sharer.loginId))
+        val mine = issueComments.save(dev.yona.domain.comment.IssueComment(issue = issue, projectId = project.id!!, contents = "내 댓글", authorId = sharer.id, authorLoginId = sharer.loginId))
+        val others = issueComments.save(dev.yona.domain.comment.IssueComment(issue = issue, projectId = project.id!!, contents = "남의 댓글", authorId = outsider.id, authorLoginId = outsider.loginId))
+        for (operation in listOf(Operation.READ, Operation.UPDATE, Operation.DELETE)) assertTrue(allowed(sharer, mine.asResource(), operation), "$operation")
+        assertFalse(allowed(sharer, others.asResource(), Operation.UPDATE)); assertFalse(allowed(sharer, others.asResource(), Operation.DELETE))
+        assertFalse(allowed(outsider, others.asResource(), Operation.UPDATE), "공유받지 않은 옛 구성원은 여전히 고치지 못한다")
+        issueSharers.deleteAll(issueSharers.findAll().filter { it.issue?.id == issue.id })
+        assertFalse(allowed(sharer, mine.asResource(), Operation.UPDATE), "공유가 풀리면 고치지 못한다")
     }
 }
 

@@ -1,6 +1,5 @@
 package dev.yona.web.access
 
-import dev.yona.domain.apitoken.ApiScopes
 import dev.yona.domain.apitoken.ApiTokenService
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.project.Project

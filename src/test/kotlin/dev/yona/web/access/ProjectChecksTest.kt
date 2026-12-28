@@ -206,10 +206,12 @@ class ProjectChecksTest : AbstractIntegrationTest() {
     // --- NullProjectCheck: 존재만 확인 ---
 
     @Test
-    fun `존재만 확인하는 검사는 읽기 권한을 보지 않는다`() {
-        val project = newProject(ProjectScope.PRIVATE)
-        assertEquals(200, call("${base(project)}/__t/null-check").response.status)
-        assertEquals(403, call("/nobody/nothing/__t/null-check").response.status)
+    fun `존재를 확인하는 검사는 읽을 수 없는 프로젝트를 없는 프로젝트와 같게 답한다 (07-10, v1_6은 읽기 권한을 보지 않았다)`() {
+        assertEquals(200, call("${base(newProject())}/__t/null-check").response.status)
+        val hidden = call("${base(newProject(ProjectScope.PRIVATE))}/__t/null-check").response
+        val missing = call("/nobody/nothing/__t/null-check").response
+        assertEquals(403 to 403, hidden.status to missing.status)
+        assertEquals(Jsoup.parse(missing.contentAsString).title(), Jsoup.parse(hidden.contentAsString).title())
     }
 
     // --- IsAllowed ---
