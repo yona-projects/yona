@@ -153,6 +153,8 @@ class LoginControllerTest : AbstractIntegrationTest() {
 
     @Test
     fun `대소문자만 다른 계정이 이미 둘 있어도 로그인과 사용자 화면이 500이 아니다 (08-5)`() {
+        // SQL Server의 기본 정렬 규칙은 대소문자를 구분하지 않아 유일 제약이 이런 두 계정을 만들지 못하게 한다
+        org.junit.jupiter.api.Assumptions.assumeTrue(dev.yona.support.TestDatabase.current != dev.yona.support.TestDatabase.MSSQL, "대소문자만 다른 로그인 ID를 저장할 수 있는 DB여야 한다")
         val lower = newUser("casekim"); val upper = newUser("CaseKim")
         fun login(id: String) = mockMvc.perform(post("/users/login").param("loginIdOrEmail", id).param("password", "1234")).andExpect(status().isSeeOther).andExpect(header().string("Location", "/"))
         login("casekim"); login("CaseKim"); login("CASEKIM")
