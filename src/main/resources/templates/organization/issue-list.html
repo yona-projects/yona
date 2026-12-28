@@ -13,7 +13,7 @@
 <th:block th:fragment="issuePage" th:with="org=${orgView}">
 <th:block th:replace="~{organization/header :: header(${org})}"></th:block>
 <div class="page-wrap-outer">
-    <div class="page-wrap shell shell-below-banner">
+    <div class="project-page-wrap shell shell-below-banner">
         <th:block th:replace="~{organization/menu :: sidebar(${org}, 'main')}"></th:block>
         <div class="shell-main"><span data-swap-safe hidden></span>
 <th:block th:fragment="listWrap" th:with="org=${orgView}">

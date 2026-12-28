@@ -4,7 +4,7 @@ import { buildTs, openTs } from './tsmodule.mjs';
 
 const LIBS = `<script src="/assets/javascripts/lib/htmx.js"></script><script>window.yona = window.yona || {};</script><script src="/assets/javascripts/common/yona.Htmx.js"></script>`;
 const NAV = (active) => `<nav class="shell-sidebar" id="shellSidebar" hx-target=".shell-main" hx-select=".shell-main" hx-select-oob="#shellSidebar" hx-swap="outerHTML show:window:top">`
-  + ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((k) => `<a class="nav-link${k === active ? ' active' : ''}" href="/${k}">${k.toUpperCase()}</a>`).join('') + `</nav>`;
+  + ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map((k) => `<a class="nav-link${k === active ? ' active' : ''}" href="/${k}">${k.toUpperCase()}</a>`).join('') + `</nav>`;
 const MODULE = `<script type="module">import { initNavigation } from 'yona/shell/navigation.js'; initNavigation(); window.__same = true; window.__ready = true;</script>`;
 const page = (key, safe) => `<!doctype html><head><title>${key} 화면</title><script type="importmap">{"imports":{"yona/":"/assets/javascripts/esm/"}}</script>${LIBS}</head><body><div class="shell">${NAV(key)}<div class="shell-main">${safe ? '<span data-swap-safe hidden></span>' : ''}${key}본문</div></div>${MODULE}</body>`;
 const LEAVE = `<script type="module">import { onPageLeave } from 'yona/core/page.js'; window.__left = window.__left || 0; onPageLeave(() => { window.__left += 1; });</script>`;
@@ -13,7 +13,8 @@ const CAL = `<script src="/assets/javascripts/lib/vanilla-calendar-pro/index.js"
 const MD = `<div class="markdown-wrap"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>`;
 const WID = `<select data-toggle="select2"></select><input data-toggle="calendar">`;
 const ACT = `<button data-request-method="delete" data-request-uri="/x">삭제</button><div class="btn-group" data-name="role"></div>`;
-const PAGES = { '/j': page('j', true).replace('j본문', 'j본문<div class="switch"><input type="checkbox"></div>'), '/i': page('i', true).replace('i본문', 'i본문' + ACT), '/a': page('a', true), '/b': page('b', true), '/c': page('c', false), '/h': page('h', true).replace('h본문', 'h본문' + WID), '/g': page('g', true).replace('g본문', 'g본문' + MD), '/f': page('f', true).replace('f본문', 'f본문' + CAL), '/e': page('e', true).replace('e본문', 'e본문' + S2), '/d': page('d', true).replace('d본문', 'd본문' + LEAVE) };
+const HEAD = (extra) => `<body><header class="gnb-outer${extra}"><div class="gnb-inner">상단</div></header>`;
+const PAGES = { '/k': page('k', true).replace('<body>', HEAD(' project-header')), '/l': page('l', true).replace('<body>', HEAD('')), '/j': page('j', true).replace('j본문', 'j본문<div class="switch"><input type="checkbox"></div>'), '/i': page('i', true).replace('i본문', 'i본문' + ACT), '/a': page('a', true), '/b': page('b', true), '/c': page('c', false), '/h': page('h', true).replace('h본문', 'h본문' + WID), '/g': page('g', true).replace('g본문', 'g본문' + MD), '/f': page('f', true).replace('f본문', 'f본문' + CAL), '/e': page('e', true).replace('e본문', 'e본문' + S2), '/d': page('d', true).replace('d본문', 'd본문' + LEAVE) };
 
 async function open(start) {
   buildTs();
@@ -45,6 +46,14 @@ export const tests = [
     await p.waitForFunction(() => window.__ready === true && location.pathname === '/c', null, { timeout: 5000 });
     assert.equal(await main(p), 'c본문'); assert.equal(await p.evaluate(() => window.__same), true, '새 문서가 처음부터 그려졌다');
     await ctx.close();
+  } },
+  { name: '상단 줄의 모양이 다른 화면으로 가면 문서를 새로 연다(조직 이슈에서 조직 설정)', run: async () => {
+    for (const [from, to] of [['k', 'l'], ['l', 'k']]) {
+      const { p, ctx } = await open('/' + from);
+      await p.evaluate(() => { window.__marker = 'old'; });
+      await p.click(`nav.shell-sidebar a[href="/${to}"]`); await p.waitForFunction((k) => location.pathname === '/' + k && window.__ready === true && document.querySelector('.shell-main').textContent.includes(k + '본문'), to, { timeout: 5000 });
+      assert.equal(await p.evaluate(() => window.__marker), undefined, '문서가 새로 열려야 한다'); assert.equal(await p.evaluate(() => document.querySelector('header').classList.contains('project-header')), to === 'k'); await ctx.close();
+    }
   } },
   { name: '지금 화면이 swap-safe가 아니면 사이드바 이동을 가로채지 않는다(일반 이동)', run: async () => {
     const { p, ctx } = await open('/c');

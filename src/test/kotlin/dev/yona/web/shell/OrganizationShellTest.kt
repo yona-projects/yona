@@ -64,6 +64,13 @@ class OrganizationShellTest : AbstractIntegrationTest() {
         Jsoup.parse(mockMvc.perform(get(path).apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
 
     @Test
+    fun `조직의 화면은 모두 같은 바깥 상자를 써서 사이드바로 이동해도 어긋나지 않는다`() {
+        val org = org(); val admin = newUser().also { join(org, it, RoleType.ORG_ADMIN) }; val session = login(admin)
+        for (path in listOf("", "/issues", "/boards", "/pullrequests", "/members", "/settingform"))
+            assertTrue(page("/organizations/${org.name}$path", session).selectFirst(".shell")!!.hasClass("project-page-wrap"), path)
+    }
+
+    @Test
     fun `메인 사이드바는 홈, 이슈, 게시판, 코드 주고받기이고 일반 구성원에게 설정이 없다`() {
         val org = org(); val member = newUser().also { join(org, it, RoleType.ORG_MEMBER) }
         val nav = page("/organizations/${org.name}", login(member)).selectFirst("nav.shell-sidebar")

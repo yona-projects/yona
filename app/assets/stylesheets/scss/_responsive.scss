@@ -507,8 +507,9 @@
     }
   }
 
+  // `_page.scss`가 쪽 번호를 `margin-left: -120px !important`로 왼쪽에 당긴다. 좁은 화면에서는 왼쪽이 잘리므로 가운데에 둔다.
   .page-nums {
-    margin-left: 0;
+    margin-left: 0 !important;
   }
 }
 

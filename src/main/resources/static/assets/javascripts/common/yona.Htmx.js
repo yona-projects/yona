@@ -17,7 +17,7 @@
  *   <li>속성 정착 끔: 교체한 요소의 속성이 20ms 뒤에 되돌려지지 않는다(초기화가 붙인 class와 style을 지키려고).</li>
  *   <li>이동 이력: 화면 조각을 저장하지 않는다. 뒤로 가기와 앞으로 가기는 그 주소를 서버에서 새로 불러온다
  *       (`historyCacheSize`가 0이고 `refreshOnHistoryMiss`가 true이다).</li>
- *   <li>대체 동작: 서버 오류, 연결 실패, 시간 초과, 목록 영역이 없는 응답(로그인 화면 등)은 일반 이동으로 같은 주소를 다시 연다.
+ *   <li>대체 동작: 서버 오류, 연결 실패, 시간 초과, 목록 영역이 없는 응답(로그인 화면 등), 상단 줄이 다른 화면으로 가는 사이드바 이동은 일반 이동으로 같은 주소를 다시 연다.
  *       jquery-pjax가 하던 동작과 같다.</li>
  *   <li>진행 막대: 요청이 시작되면 `NProgress`를 시작하고, 끝나면(성공과 실패 모두) 끝낸다.</li>
  * </ul>
@@ -72,7 +72,7 @@ yona.Htmx = (function(window, document) {
                 return;
             }
             const response = detail.serverResponse;
-            if (typeof response === "string" && response.indexOf(CONTAINER_MARK) < 0 && response.indexOf(SHELL_MARK) < 0) {
+            if (typeof response === "string" && ((response.indexOf(CONTAINER_MARK) < 0 && response.indexOf(SHELL_MARK) < 0) || _hasOtherHeader(detail.target, response))) {
                 detail.shouldSwap = false;
                 _loadWholePage(evt);
             }
@@ -81,6 +81,24 @@ yona.Htmx = (function(window, document) {
         document.addEventListener("htmx:responseError", _loadWholePage);
         document.addEventListener("htmx:sendError", _loadWholePage);
         document.addEventListener("htmx:timeout", _loadWholePage);
+    }
+
+    /**
+     * 사이드바 이동의 응답이 지금 화면과 다른 상단 줄을 쓰는지이다. 프로젝트와 조직의 화면은 상단 줄의 배치와 검색 범위가 다르고 조직 설정은 사이트의 상단 줄을 쓴다.
+     * 사이드바 이동은 본문만 바꾸므로 그대로 바꾸면 앞 화면의 상단 줄이 남는다.
+     *
+     * @param {Element} target 바꿀 영역
+     * @param {String} response 응답 본문
+     * @return {Boolean}
+     * @private
+     */
+    function _hasOtherHeader(target, response) {
+        const header = document.querySelector("header.gnb-outer");
+        const found = /<header\b[^>]*\bclass="([^"]*\bgnb-outer\b[^"]*)"/.exec(response);
+        if (!header || !found || !target || !target.classList.contains("shell-main")) {
+            return false;
+        }
+        return header.classList.contains("project-header") !== found[1].split(/\s+/).includes("project-header");
     }
 
     /**

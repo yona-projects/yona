@@ -251,4 +251,17 @@ export const tests = [
       assert.equal(bg, 'rgb(238, 238, 238)');
     },
   },
+  {
+    name: '휴대폰 폭에서 쪽 이동은 가운데에 놓이고 글자가 긴 언어에서도 화면 밖으로 나가지 않는다',
+    async run() {
+      for (const [prev, next] of [['이전 페이지', '다음 페이지'], ['Предыдущая страница', 'Следущая страница']]) {
+        const page = await open(`<div class="page-navigation-wrap"><ul class="page-nums"><li class="page-num ikon"><i class="ico btn-pg-prev off"></i><span class="off">${prev}</span></li><li class="page-num"><input class="input-mini nospinner" type="number" value="1"></li><li class="page-num delimiter">/</li><li class="page-num">1</li><li class="page-num ikon"><span class="off">${next}</span><i class="ico btn-pg-next off"></i></li></ul></div>`);
+        await page.setViewportSize({ width: 390, height: 800 });
+        const wrap = await rect(page, '.page-navigation-wrap'); const items = await page.evaluate(() => [...document.querySelectorAll('.page-num')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }));
+        for (const [left, right] of items) assert.ok(left >= wrap.left - 0.5 && right <= wrap.right + 0.5, `${prev}: [${left}, ${right}]가 [${wrap.left}, ${wrap.right}] 밖이다`);
+        const list = await rect(page, '.page-nums');
+        assert.ok(Math.abs((list.left + list.right) / 2 - (wrap.left + wrap.right) / 2) <= 1, `${prev}: 가운데가 아니다 [${list.left}, ${list.right}]`);
+      }
+    },
+  },
 ];
