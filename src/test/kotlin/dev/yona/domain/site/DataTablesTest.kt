@@ -25,6 +25,8 @@ class DataTablesTest : AbstractIntegrationTest() {
     fun `스키마의 모든 테이블이 교환 표에 있거나 일부러 뺀 목록에 있다 (R-56-2, 새 테이블을 만들고 표에 빠뜨리는 일을 막는다)`() {
         // 일부러 뺀 테이블이다. 계정 연결과 일회성 값은 이전하지 않는다(A-375). 연속 실패 횟수와 잠금(attempt_record)은 15분 안에 사라지는 값이라 이전하지 않는다
         val excluded = setOf("linked_account", "user_credential", "user_verification", "device_authorization", "device_authorization_scope", "attempt_record")
+        // 이전하지 않는 테이블이 사용자를 가리키면 가져온 뒤 비워야 한다. 번호의 주인이 바뀌어 남은 행이 다른 사람에게 붙는다
+        assertEquals(excluded - "attempt_record", DataTables.CLEARED_WITH_USERS.toSet(), "이전하지 않는 테이블은 가져온 뒤 비우는 목록(DataTables.CLEARED_WITH_USERS)에도 있어야 한다")
         val known = DataTables.all.map { it.sqlName }.toSet()
         val schema = mutableSetOf<String>()
         dataSource.connection.use { c ->

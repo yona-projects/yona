@@ -699,4 +699,31 @@ class DataExchangeTest : AbstractIntegrationTest() {
         // Mercurial을 위해 더한 테이블은 없다: 내보내기 대상은 그대로 DataTables의 테이블이다
         assertEquals(DataTables.all.map { it.name }.toSet(), exported().propertyNames().asSequence().filter { !it.endsWith("_SEQ") }.toSet())
     }
+
+    @Test
+    fun `사용자를 가져오면 남아 있던 SSO와 LDAP 연결, 이메일 확인, 기기 승인을 비운다`() {
+        insertWithId("insert into n4user(id, login_id, name) values (?, ?, ?)", 881301L, "ssoold", "옛")
+        insertWithId("insert into user_credential(id, user_id, login_id, active, email_validated) values (?, ?, ?, ?, ?)", 881301L, 881301L, "ssoold", true, false)
+        insertWithId("insert into linked_account(id, user_credential_id, provider_user_id, provider_key) values (?, ?, ?, ?)", 881301L, 881301L, "https://idp|kim", "oidc")
+        insertWithId("insert into linked_account(id, user_credential_id, provider_user_id, provider_key) values (?, ?, ?, ?)", 881302L, 881301L, "kim", "ldap")
+        insertWithId("insert into user_verification(id, user_id, login_id, verification_code) values (?, ?, ?, ?)", 881301L, 881301L, "ssoold", "code")
+        insertWithId("insert into device_authorization(id, device_code_hash, user_code, status, user_id, interval_seconds) values (?, ?, ?, ?, ?, ?)", 881301L, "hash881301", "ABCD-EFGH", "APPROVED", 881301L, 5)
+        jdbc.update("insert into device_authorization_scope(device_authorization_id, scope, position) values (?, ?, ?)", 881301L, "repo", 0)
+        // 파일의 881301번은 다른 사이트의 다른 사람이다
+        val row = DataTables.find("N4USER")!!.columns.joinToString(", ") { c ->
+            val value = when (c.name) {
+                "id" -> "881301"
+                "login_id" -> "\"someoneelse\""
+                else -> when (c.type) {
+                    DataType.STRING, DataType.CLOB -> "\"v${c.name}\""
+                    DataType.BOOLEAN -> "false"
+                    DataType.STRING_LONG -> "\"1\""
+                    else -> "1"
+                }
+            }
+            "\"${c.key}\": $value"
+        }
+        import("""{"N4USER": [{$row}]}""")
+        for (table in listOf("linked_account", "user_credential", "user_verification", "device_authorization_scope", "device_authorization")) assertEquals(0, count(table), "$table: 옛 사용자의 연결로 다른 사람에게 로그인되면 안 된다")
+    }
 }

@@ -87,6 +87,12 @@ class DataTable(val name: String, val hasSequence: Boolean, vararg columns: Data
  */
 object DataTables {
 
+    /**
+     * 사용자를 가리키지만 내보내지도 가져오지도 않는 테이블이다(`decisions.md` A-375). 가져오기가 사용자 테이블을 바꾸면 번호의 주인이 달라지므로 남은 행을 모두 비운다. 비우지 않으면
+     * SSO나 LDAP의 연결(`linked_account`)이 같은 번호의 다른 사람을 가리켜 그 사람으로 로그인된다. 가리키는 쪽이 먼저 오는 순서이다.
+     */
+    val CLEARED_WITH_USERS: List<String> = listOf("linked_account", "user_credential", "user_verification", "device_authorization_scope", "device_authorization")
+
     val all: List<DataTable> = listOf(
         DataTable(
             "API_TOKEN", true,

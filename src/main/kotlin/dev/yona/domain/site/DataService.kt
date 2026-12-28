@@ -183,6 +183,7 @@ class DataService(
                     cleanGpgKeys(connection, imported)
                     cleanSshKeys(connection, imported)
                     cleanTwoFactor(connection, imported)
+                    clearUserLinks(connection, imported)
                     cleanOAuthClients(connection, imported)
                     cleanLfsLocks(connection, imported)
                     cleanProtectionRules(connection, imported)
@@ -344,6 +345,20 @@ class DataService(
             connection.commit()
         } catch (e: Exception) {
             log.warn("Failed to clean two-factor tables after the import", e)
+            try { connection.rollback() } catch (ignored: Exception) { }
+        }
+    }
+
+    /**
+     * 사용자를 바꿔 가져왔으면 이전하지 않는 사용자 테이블([DataTables.CLEARED_WITH_USERS])을 비운다. SSO로 만든 연결은 다음 로그인 때 이메일로 다시 이어진다.
+     */
+    private fun clearUserLinks(connection: Connection, imported: List<String>) {
+        if ("N4USER" !in imported) return
+        try {
+            connection.createStatement().use { statement -> DataTables.CLEARED_WITH_USERS.forEach { statement.executeUpdate("delete from $it") } }
+            connection.commit()
+        } catch (e: Exception) {
+            log.warn("Failed to clear the links to the replaced users after the import", e)
             try { connection.rollback() } catch (ignored: Exception) { }
         }
     }
