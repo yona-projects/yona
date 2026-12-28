@@ -248,6 +248,7 @@ class SearchTest : AbstractIntegrationTest() {
         assertEquals(20, titles(first).size); assertEquals(5, titles(second).size)
         assertTrue(first.html().contains("yona.Pagination.update(\$(\"#pagination\"), 2)"))
         assertEquals("pagingneedle5", titles(second).first())
+        assertEquals(0, titles(all(null, "issue", "pagingneedle", "pageNum" to "2147483647")).size, "범위를 넘는 쪽은 빈 결과이다")
     }
 
     // --- 사용자, 프로젝트 ---

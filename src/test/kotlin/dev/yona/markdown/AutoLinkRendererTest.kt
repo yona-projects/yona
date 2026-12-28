@@ -336,4 +336,13 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
             doc.select("a").forEach { a -> assertEquals(setOf("href", "class"), a.attributes().map { it.key }.toSet(), a.outerHtml()) }
         }
     }
+
+    @Test
+    fun `읽을 수 없는 프로젝트와 그 커밋의 참조는 글자 그대로 두어 있는지도 알리지 않는다`() {
+        val project = project(); val hidden = project()
+        GitTestSupport.commitFiles(repositories, hidden, mapOf("a.txt" to "x".toByteArray()))
+        val sha = repositories.openGitRepository(hidden).use { it.resolve("HEAD").name }
+        hidden.projectScope = ProjectScope.PRIVATE; projects.save(hidden)
+        for (text in listOf("@${hidden.owner}/${hidden.name}", "${hidden.owner}/${hidden.name}@$sha")) assertEquals("<p>$text</p>", render("<p>$text</p>", project))
+    }
 }

@@ -289,4 +289,10 @@ class BoardListTest : AbstractIntegrationTest() {
         post(project, "a", 1); post(project, "b", 2)
         assertEquals(listOf("b", "a"), numbers(doc(project, null, "orderBy" to "password; drop")))
     }
+
+    @Test
+    fun `범위를 넘는 쪽 번호는 오류가 아니라 빈 쪽이다`() {
+        val project = newProject()
+        mockMvc.perform(get("/${project.owner}/${project.name}/posts").param("pageNum", "2147483647")).andExpect(status().isOk)
+    }
 }
