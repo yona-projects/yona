@@ -200,10 +200,19 @@ class CommitHistoryTest : AbstractIntegrationTest() {
         fun queries(p: Project): Long { page("/${p.owner}/${p.name}/commits"); return dev.yona.support.QueryCounter.count(emf) { page("/${p.owner}/${p.name}/commits") } }
         fun count(path: String) = page(path).selectFirst("tbody tr")!!.text()
         assertTrue("3" in count("/${large.owner}/${large.name}/commits"))
-        val counts = reviewThreads.counts(history(large), "common.txt"); assertEquals(2, counts[history(large).first()]); assertEquals(null, counts[history(large)[1]])
+        val counts = reviewThreads.counts(large, history(large), "common.txt"); assertEquals(2, counts[history(large).first()]); assertEquals(null, counts[history(large)[1]])
         val few = queries(small); val many = queries(large)
         assertTrue(many - few < 9, "커밋마다 댓글 수를 따로 센다: 3건 $few, 12건 $many")
     }
 
     @Autowired private lateinit var reviewThreads: dev.yona.domain.comment.ReviewThreadService
+
+    @Test
+    fun `이력의 댓글 수에 같은 커밋을 가진 다른 프로젝트의 스레드를 넣지 않는다`() {
+        val origin = history(1); val fork = project()
+        val commit = repositories.openGitRepository(origin).use { it.resolve("HEAD")!!.name }
+        for (thread in listOf(dev.yona.domain.comment.CodeCommentThread(commitId = commit, path = "common.txt"), dev.yona.domain.comment.NonRangedCodeCommentThread(commitId = commit)))
+            codeThreads.save(thread.also { it.project = fork; it.state = dev.yona.domain.enumeration.ThreadState.OPEN; it.createdDate = java.util.Date() })
+        assertEquals(0, page("/${origin.owner}/${origin.name}/commits").select(".number-of-comments").size)
+    }
 }

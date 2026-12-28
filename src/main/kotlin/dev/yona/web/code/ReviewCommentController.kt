@@ -4,8 +4,11 @@ import dev.yona.access.AccessControl
 import dev.yona.access.ProjectResource
 import dev.yona.access.ResourceLookup
 import dev.yona.access.asResource
+import dev.yona.domain.comment.CodeCommentThread
 import dev.yona.domain.comment.CodeRange
+import dev.yona.domain.comment.CommentThread
 import dev.yona.domain.comment.CommentThreadRepository
+import dev.yona.domain.comment.NonRangedCodeCommentThread
 import dev.yona.domain.comment.ReviewCommentRepository
 import dev.yona.domain.comment.ReviewCommentService
 import dev.yona.domain.comment.ReviewLinks
@@ -19,6 +22,7 @@ import dev.yona.repository.CommitHistoryService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.access.IsCreatable
 import dev.yona.domain.vcs.VcsCapability
@@ -35,7 +39,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
-import tools.jackson.databind.json.JsonMapper
 
 /**
  * 코드 리뷰 댓글의 등록, 스레드 열기와 닫기, 댓글 삭제이다. v1.6 `CodeHistoryApp.newComment`, `PullRequestApp.newComment`
@@ -72,6 +75,7 @@ class ReviewCommentController(
 
     @PostMapping("/{user}/{project}/commit/{commitId}/comments")
     @IsCreatable(ResourceType.COMMIT_COMMENT)
+    @CodeAccessCheck // 코드를 볼 수 없는 사람은 커밋 화면처럼 댓글도 막는다
     @Transactional
     fun newCommitComment(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable commitId: String, request: HttpServletRequest, response: HttpServletResponse
@@ -79,13 +83,14 @@ class ReviewCommentController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val contents = request.getParameter("contents")
         if (contents.isNullOrEmpty()) return ErrorViews.badRequest("error.validation", views.of(project), "PROJECT_HOME")  // v1.6 newComment는 render(키, project)라 PROJECT_HOME이 활성화된다
-        if (history.commit(project, commitId) == null) return ErrorViews.notFound("error.notfound", views.of(project), request.requestURI)
-        if (project.vcs == "Subversion") return newSvnComment(project, commitId, contents, request, response)
+        val commit = history.commit(project, commitId) ?: return ErrorViews.notFound("error.notfound", views.of(project), request.requestURI)
+        // 커밋 화면은 전체 번호로만 댓글을 찾으므로 주소의 `HEAD`나 짧은 번호가 아니라 푼 번호로 저장한다
+        if (project.vcs == "Subversion") return newSvnComment(project, commit.id, contents, request, response)
 
-        if (!threadBelongs(request, project)) return ErrorViews.badRequest("error.validation", views.of(project), "CODE")
+        if (!threadBelongs(request, project) { it.pullRequest == null && commitOf(it) in setOf(commit.id, commitId) }) return ErrorViews.badRequest("error.validation", views.of(project), "CODE")
 
         val author = requireNotNull(currentUserProvider.get().user)
-        val comment = service.commentOnCommit(project, commitId, author, contents, threadId(request), range(request))
+        val comment = service.commentOnCommit(project, commit.id, author, contents, threadId(request), range(request))
         return RedirectSupport.see(request, response, links.comment(comment))
     }
 
@@ -131,7 +136,7 @@ class ReviewCommentController(
         val pullRequest = pullRequests.findById(pullRequestId).orElse(null)?.takeIf { it.toProject?.id == project.id }
             ?: return ErrorViews.notFound("error.notfound", views.of(project), request.requestURI)
 
-        if (!threadBelongs(request, project, pullRequest)) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        if (!threadBelongs(request, project, pullRequest) { it.pullRequest?.id == pullRequest.id }) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
 
         val author = requireNotNull(currentUserProvider.get().user)
         // v1.6는 `commitId`를 쿼리 문자열 인자(`commitId: String ?= null`)로만 받는다. 폼 본문의 같은 이름 값(전체 변경 화면이 숨겨 보낸다)은 쓰지 않는다.
@@ -204,13 +209,20 @@ class ReviewCommentController(
         return ResponseEntity.ok().build()
     }
 
-    /** `thread.id`를 주었다면 같은 프로젝트의 스레드여야 한다. 다른 프로젝트의 스레드에 이어 다는 것은 직접 만든 요청에서만 닿는다 ([decisions.md] A-80). */
-    private fun threadBelongs(request: HttpServletRequest, project: dev.yona.domain.project.Project, pullRequest: dev.yona.domain.pullrequest.PullRequest? = null): Boolean {
+    private fun commitOf(thread: CommentThread): String? = (thread as? CodeCommentThread)?.commitId ?: (thread as? NonRangedCodeCommentThread)?.commitId
+
+    /**
+     * `thread.id`를 주었다면 같은 프로젝트의 스레드이고 주소의 풀 리퀘스트나 커밋에 달린 것([target])이어야 한다. 다른 곳의 스레드에 이어 다는 것은 직접 만든 요청에서만
+     * 닿으며, 댓글과 알림이 서로 다른 곳을 가리키게 된다 ([decisions.md] A-80).
+     */
+    private fun threadBelongs(
+        request: HttpServletRequest, project: dev.yona.domain.project.Project, pullRequest: dev.yona.domain.pullrequest.PullRequest? = null, target: (CommentThread) -> Boolean
+    ): Boolean {
         val raw = request.getParameter("thread.id") ?: return true
         val id = raw.toLongOrNull() ?: return true
         // 내 임시 스레드(X-26, D-38)는 엔티티 조회에 보이지 않으므로 임시 스레드 읽기 경로로도 찾는다
-        val visible = threads.findById(id).orElse(null)?.project?.id == project.id
-        if (visible) return true
+        val visible = threads.findById(id).orElse(null)
+        if (visible != null) return visible.project?.id == project.id && target(visible)
         val viewer = currentUserProvider.get().user ?: return false
         return pullRequest != null && pendingReader.thread(id, pullRequest, viewer)?.project?.id == project.id
     }

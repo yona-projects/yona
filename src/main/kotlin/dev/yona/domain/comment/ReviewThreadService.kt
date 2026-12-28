@@ -19,12 +19,13 @@ class ReviewThreadService(private val threads: CommentThreadRepository) {
     }
 
     /**
-     * 커밋(프로젝트와 풀 리퀘스트를 가리지 않음)마다 달린 스레드 수이다. 스레드가 없는 커밋은 담지 않는다. [path]가 있으면 코드 범위 스레드는 그 경로의 것만 센다
-     * (파일 단위 스레드는 경로와 상관없이 센다). 커밋 이력의 댓글 수에 쓴다 (v1.6 `CommentThread.count(null, commitId, path)`).
+     * 프로젝트의 커밋마다 달린 스레드 수이다(풀 리퀘스트의 것 포함, [onCommit]과 같은 범위). 스레드가 없는 커밋은 담지 않는다. [path]가 있으면 코드 범위 스레드는 그 경로의 것만 센다
+     * (파일 단위 스레드는 경로와 상관없이 센다). 커밋 이력의 댓글 수에 쓴다. v1.6
+     * `CommentThread.count(null, commitId, path)`는 프로젝트를 가리지 않아 같은 커밋을 가진 비공개 포크의 댓글 수가 원본의 이력에 섞였다.
      */
     @Transactional(readOnly = true)
-    fun counts(commitIds: Collection<String>, path: String?): Map<String, Int> = commitIds.chunked(1000).flatMap { ids ->
-        threads.findCodeThreadPlaces(ids).filter { path == null || it[1] == path }.map { it[0] as String } + threads.findNonRangedThreadCommits(ids)
+    fun counts(project: Project, commitIds: Collection<String>, path: String?): Map<String, Int> = commitIds.chunked(1000).flatMap { ids ->
+        threads.findCodeThreadPlaces(requireNotNull(project.id), ids).filter { path == null || it[1] == path }.map { it[0] as String } + threads.findNonRangedThreadCommits(requireNotNull(project.id), ids)
     }.groupingBy { it }.eachCount()
 
     /**

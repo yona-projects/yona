@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.servlet.ModelAndView
 
 /**
- * 저장소가 비어 있을 때 처음 올리는 방법을 안내하는 화면(`code/nohead`)을 만든다. 코드 화면과 커밋 이력 화면이 함께 쓴다.
+ * 저장소가 비어 있을 때 처음 올리는 방법을 안내하는 화면(`code/nohead`)을 만든다. 코드 화면이 쓴다(빈 저장소의 커밋 이력 화면은 안내 없이 404이다).
  * v1.6 `app/views/code/nohead.scala.html`에 해당한다.
  *
  * 복제 주소는 프로젝트 구성원(관리자, 멤버)에게는 `로그인ID@`를 넣어 인증 정보를 미리 채워 준다. 사이트 관리자는 구성원이어도 넣지 않는다

@@ -16,7 +16,6 @@ import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
-import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -38,7 +37,7 @@ data class HistoryRow(
  * `app/views/code/history.scala.html`에 해당한다.
  *
  * 한 쪽에 25개씩 보이고 최근 것이 위에 온다. 경로를 정하면 그 경로를 바꾼 커밋만 모으고, 브랜치 선택과 탭 대신 이동 경로와 "코드 보기" 단추가 나온다.
- * 저장소에 커밋이 없으면 `404`로 처음 올리는 방법을 안내한다. 커밋 메시지는 이스케이프한 뒤 자동 링크를 만든다([decisions.md] A-71).
+ * 저장소에 커밋이 없으면 처음 올리는 방법의 안내 없이 `404`이다(v1.6과 같다. 안내는 코드 화면이 한다). 커밋 메시지는 이스케이프한 뒤 자동 링크를 만든다([decisions.md] A-71).
  */
 @Controller
 @AnonymousCheck
@@ -95,7 +94,7 @@ class CommitHistoryController(
         val historyUrl = if (branchSegment != null) "$base/commits/$branchSegment/" else "$base/commits"
         // 커밋마다 따로 조회하지 않게 댓글 수와 작성자를 한 번에 읽는다. Subversion은 코멘트와 작성자를 다르게 찾는다([row])
         val subversion = dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds
-        val threadCounts = if (subversion) emptyMap() else reviewThreads.counts(commits.map { it.id }, path)
+        val threadCounts = if (subversion) emptyMap() else reviewThreads.counts(project, commits.map { it.id }, path)
         val authors = if (subversion) emptyMap() else userLookup.findAllByEmail(commits.map { it.authorEmail })
         val avatarUrls = avatars.avatarUrls(authors.values)
         val rows = commits.map { row(project, it, branch, path, base, threadCounts, authors, avatarUrls) }

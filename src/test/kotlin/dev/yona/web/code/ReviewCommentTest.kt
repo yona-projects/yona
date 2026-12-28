@@ -389,4 +389,42 @@ class ReviewCommentTest : AbstractIntegrationTest() {
     }
 
     @Autowired private lateinit var messages: org.springframework.context.MessageSource
+
+    @Test
+    fun `코드를 볼 수 없는 사람은 커밋 댓글을 달 수 없고 커밋이 있는지도 알 수 없다`() {
+        val s = commitSetup()
+        s.project.isCodeAccessibleMemberOnly = true; projects.save(s.project)
+        val outsider = login(user())
+        for (commit in listOf(s.commitId, "f".repeat(40))) mockMvc.perform(send("/${s.project.owner}/${s.project.name}/commit/$commit/comments", outsider, "댓글")).andExpect(status().isForbidden)
+        assertEquals(0, reviewComments.count())
+        mockMvc.perform(send(commentUrl(s), s.managerSession, "댓글")).andExpect(status().isSeeOther)
+    }
+
+    @Test
+    fun `HEAD나 짧은 번호의 주소로 단 댓글도 커밋 화면에 나온다`() {
+        val s = commitSetup()
+        for (rev in listOf("HEAD", s.commitId.take(8))) mockMvc.perform(send("/${s.project.owner}/${s.project.name}/commit/$rev/comments", s.managerSession, "댓글 $rev")).andExpect(status().isSeeOther)
+        assertEquals(setOf(s.commitId), threads.findAll().map { (it as NonRangedCodeCommentThread).commitId }.toSet())
+    }
+
+    @Test
+    fun `다른 풀 리퀘스트나 다른 커밋의 스레드에는 이어 달 수 없다`() {
+        val s = commitSetup()
+        fun request(number: Long) = pullRequests.save(PullRequest(title = "요청 $number", toProject = s.project, fromProject = s.project, toBranch = "refs/heads/master", fromBranch = "refs/heads/dev", contributor = s.manager, state = dev.yona.domain.enumeration.State.OPEN, number = number, mergedCommitIdFrom = s.commitId, mergedCommitIdTo = s.commitId))
+        fun url(pr: PullRequest) = "/${s.project.owner}/${s.project.name}/pullRequest/${pr.id}/comments"
+        val one = request(1); val two = request(2)
+        mockMvc.perform(send(url(two), s.managerSession, "2번의 의견")).andExpect(status().isSeeOther)
+        val ofTwo = threads.findAll().single()
+        mockMvc.perform(send(commentUrl(s), s.managerSession, "커밋의 의견")).andExpect(status().isSeeOther)
+        val ofCommit = threads.findAll().single { it.id != ofTwo.id }
+        for ((target, thread) in listOf(url(one) to ofTwo, url(one) to ofCommit, commentUrl(s) to ofTwo))
+            mockMvc.perform(send(target, s.managerSession, "잘못 이은 답글", mapOf("thread.id" to thread.id.toString()))).andExpect(status().isBadRequest)
+        GitTestSupport.appendCommits(repositories, s.project, TestCommit("다음", mapOf("a.txt" to "x\n".toByteArray()), authorEmail = s.committer.email!!))
+        val next = repositories.openGitRepository(s.project).use { it.resolve("refs/heads/master")!!.name }
+        mockMvc.perform(send("/${s.project.owner}/${s.project.name}/commit/$next/comments", s.managerSession, "잘못 이은 답글", mapOf("thread.id" to ofCommit.id.toString()))).andExpect(status().isBadRequest)
+        assertEquals(2, reviewComments.count())
+        mockMvc.perform(send(url(two), s.managerSession, "답글", mapOf("thread.id" to ofTwo.id.toString()))).andExpect(status().isSeeOther)
+        mockMvc.perform(send(commentUrl(s), s.managerSession, "답글", mapOf("thread.id" to ofCommit.id.toString()))).andExpect(status().isSeeOther)
+        assertEquals(4, reviewComments.count())
+    }
 }
