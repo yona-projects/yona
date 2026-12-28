@@ -29,7 +29,7 @@ updated: 2026-11-11
 |---|---|---|
 | `yona-layout.js`(161KB, 압축) | 입력 순서대로 `nprogress.js`(0.2.0), `jquery-3.7.1.js`, `htmx.js`(2.0.11), `common/yona.Common.js`, `common/yona.Htmx.js`를 이은 것 | `layout`, `layout-framed`의 `<head>`(`layout.html:41`, `layout-framed.html:39`). 마이그레이션 레이아웃은 쓰지 않고 낱개로 불러온다 |
 | `yona-common.js`(22KB, 압축) | `mustache.js`, `xss.js`(옛 정규식 필터 `Filter`) | `common/scripts`(`scripts.html:45`) |
-| `common/yona.Csrf.js` | CSRF 토큰 싣기. 번들에 없다 | `layout-framed`는 `<head>`, `layout`은 `common/scripts`(문서 끝). 아래 주의 |
+| `common/yona.Csrf.js` | CSRF 토큰 싣기. 번들에 없다 | 모든 레이아웃이 `common/scripts`(문서 끝). 아래 주의 |
 | `/messages.js` | 전역 `Messages(키, 인자...)`(2.4절) | `common/scripts`(`scripts.html:44`) |
 | `esm/index.js` + 모듈들 | 진입점(4.1절) | `common/scripts`(`scripts.html:56`) |
 | `common/importmap.html` | import map: `@github/combobox-nav` -> `lib/text-expander/combobox-nav.js`, `yona/` -> `esm/`. 어떤 `<script type=module>`보다 앞에 있어야 한다(Firefox) | 세 레이아웃의 `<head>` 맨 앞(`layout.html:18`) |
@@ -224,7 +224,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 저장소와 키 | 값 | 쓰는 곳 |
 |---|---|---|
 | `localStorage.shallWeOpenLeftNavigation` | `"true"`/`"false"` 바로가기 패널을 다음 화면에서 이어 열지(`shell.md` 5.2절) | `Usermenu.js`, `sidebar.html` |
-| `localStorage.sidebarActiveMenu` | `myOrganizationList`, `myProjectList`, `myRecentIssueList` | `sidebar.html:50,64-72` |
+| `localStorage.sidebarActiveMenu` | `myOrganizationList`, `myProjectList`, `myRecentIssueList` | `Usermenu.js`, `shell/shortcuts.ts`, `sidebar.html` |
 | `localStorage["yobi-intro"]` | 홈 환영 표가 보이는지 `"true"`/`"false"` | `notifications.html:70,73` |
 | `localStorage["yobitab-<탭목록 id>"]` | 선택한 탭 순서 | `ui/Tabs.js` |
 | `localStorage.useTwoColumnMode` | 2단 보기 켬 | `twoColumnMode.js`, `analytics.html:63` |

@@ -45,7 +45,7 @@ updated: 2026-11-11
 - 접근: 메서드에 `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`가 있어 익명은 로그인 폼 303(+`user.login.alert`).
 - 세션 `state`(R-58-2): `code`가 있으면 세션에 둔 `migration.oauth.state`와 `state`가 같아야 한다(다르거나 세션에 없으면 403). 맞으면 한 번 쓰고 지운다. 이어 `code`를 `GithubTokenClient.exchange`로 토큰으로 바꾼다(공백 `code`는 없는 것과 같다). 모든 응답에서 새 `state`(UUID 둘을 이은 64자)를 세션에 저장하고 화면에 넘긴다.
 - 모델: `oauthState`, `title`(`Migration`), `token`(없으면 빈 글자), `loginId`, `email`. 문서 제목은 `site.siteName`이다(`home.html:13`).
-- 틀: 전용 `layout/migration-layout`(푸터 없음, `#main` 안에 관리자 띠, 업데이트 알림, 상단 바, 본문, `common/scripts`). 바로가기 패널과 별은 다른 화면과 같은 `Usermenu.js`가 맡는다(A-758, `shell.md` 5절). `<head>`에서 jQuery 3.7.1, `yona.Csrf.js`, `yona.Common.js`, `vue.global.prod.js`, ES 모듈 `esm/service/Migration.js`를 불러온다(`migration-layout.html`).
+- 틀: 전용 `layout/migration-layout`(푸터 없음, `#main` 안에 관리자 띠, 업데이트 알림, 상단 바, 본문, `common/scripts`). 바로가기 패널과 별은 다른 화면과 같은 `Usermenu.js`가 맡는다(A-758, `shell.md` 5절). `<head>`에서 jQuery 3.7.1, `yona.Common.js`, `vue.global.prod.js`, ES 모듈 `esm/service/Migration.js`를 불러온다(`migration-layout.html`).
 - 화면은 `#migration-app`을 Vue 3(옵션 API, 화면 안에서 템플릿 컴파일)이 그린다. 서버 값은 `data-oauth-state`, `data-token`, `data-login-id`, `data-email`로 넘긴다(`home.html:15`). `v-cloak`은 `[v-cloak]{display:none}`.
 
 ### 2. 레이아웃 계약

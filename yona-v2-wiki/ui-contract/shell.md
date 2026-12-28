@@ -167,7 +167,7 @@ v1.6 메뉴는 앞 8개이다(`app/views/site/siteMngLayout.scala.html:44-68`). 
 
 | 요소 | 계약 | 근거 |
 |---|---|---|
-| 문서 | `<body class="framed-body" id="html-body">`, `overflow:hidden`. `<head>`에 `yona.Csrf.js`와 `yona-layout.js` | `layout-framed.html:38-42`, `_page.scss:3-5` |
+| 문서 | `<body class="framed-body" id="html-body">`, `overflow:hidden`. `<head>`에 `yona-layout.js`. `yona.Csrf.js`는 다른 레이아웃처럼 `common/scripts`가 불러온다 | `layout-framed.html:38-42`, `_page.scss:3-5` |
 | `div#sidebar.sidebar.hide-in-mobile` | 익명이 아니면 `common/sidebar`를 넣는다. 맨 아래 `#sidebar-bottom`에 `layout.madeBy`(영어 "Yona, made with love", 한국어 "Yona, 사랑으로 만들었습니다") + 빨간 하트 아이콘(오른쪽 아래 `bottom:8px; right:15px` 고정) | `layout-framed.html:43-56` |
 | `div#mainFrame.show-in-mobile-100vh` | `iframe#mainFrameId[name=mainFrame]`의 `src`가 `iframePath`. 같은 div 안에 `common/scripts`가 들어간다 | `layout-framed.html:57-61` |
 | 하단 | NProgress 0.7, 툴팁(popover) 초기화, 전역값 6개, `Usermenu.js`, `analytics :: gtag('left_sidebar')` | `layout-framed.html:62-80` |

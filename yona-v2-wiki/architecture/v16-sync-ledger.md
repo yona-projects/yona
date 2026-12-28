@@ -48,7 +48,7 @@
 
 Play, Ebean 라이브러리 소스가 없어 소스로 확정하지 못했다. v2는 모두 오류 없이 동작한다.
 
-- `web/js-lib-catalog.md#1`: 이전 화면의 jQuery 버전. v2는 이제 전용 껍데기에서 jquery 1.9.0을 쓴다(A-119).
+- `web/js-lib-catalog.md#1`: 이전 화면의 jQuery 버전. v2는 이때 전용 껍데기에서 jquery 1.9.0을 쓰게 했고(A-119), 지금은 3.7.1이다(D-91).
 - `subsystems/mailbox-email-in.md#27`: 메일 수신의 `@Transactional` 효력(v2는 첨부 저장 실패 시 이슈, 댓글도 되돌린다).
 - `web/issue-app.md#2`: 본문이 같을 때 `history` 컬럼의 Ebean 부분 갱신 동작.
 - `domain/user.md#54`: 보조 이메일 조회의 대소문자 구분은 DB 콜레이션에 달렸다.

@@ -33,7 +33,7 @@ IndexedDB는 지금 쓰지 않는다. 쓰는 것은 localStorage와 sessionStora
 |---|---|---|---|
 | localStorage | 현재 경로 문자열(예: `/admin/gitproj/issueform`)과 댓글별 키 | **초안(임시 저장)**: 입력란에 친 글. 입력 5초 뒤 저장, 다시 열면 복원(v1.6 동작) | `temporarySaveHandler.js`, `issue/edit.html` |
 | localStorage | 초안 키별 마지막 저장 시각을 담은 JSON 한 개 | 초안 저장 시각 | `temporarySaveHandler.js` |
-| localStorage | `shallWeOpenLeftNavigation`, `sidebarActiveMenu` | 핀 사이드바를 켰는지, 그 안에서 고른 탭 | `common/sidebar.html`, `layout.html` |
+| localStorage | `shallWeOpenLeftNavigation`, `sidebarActiveMenu` | 바로가기 패널의 열림 상태와 마지막에 고른 탭 | `Usermenu.js`, `common/sidebar.html`(탭은 `shell/shortcuts.ts`도) |
 | localStorage | `useTwoColumnMode` | 2단 보기 | `twoColumnMode.js` |
 | localStorage | `showSubtasksAlways` | 하위 이슈 항상 보기 | `showSubtask.js` |
 | localStorage | `yobitab-<id>` | 탭 목록에서 마지막에 고른 탭 | `ui/Tabs.js` |

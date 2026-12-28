@@ -20,7 +20,7 @@ import org.springframework.web.servlet.ModelAndView
 
 /**
  * 이전(Migration) 화면이다. v1.6 `MigrationApp`(`app/controllers/MigrationApp.java`)에 해당한다. Yona 프로젝트의 마일스톤, 이슈, 게시글을 GitHub로
- * 옮기는 보조 기능이며, GitHub에 쓰는 일은 브라우저의 스크립트(`yona.Migration.js`)가 GitHub API를 직접 불러서 한다. 서버는 화면과 GitHub 로그인의
+ * 옮기는 보조 기능이며, GitHub에 쓰는 일은 브라우저의 스크립트(`esm/service/Migration.js`)가 GitHub API를 직접 불러서 한다. 서버는 화면과 GitHub 로그인의
  * 토큰 교환, 옮길 데이터의 JSON만 맡는다.
  *
  * 모든 주소는 로그인이 필요하다. 화면(`GET /migration`)은 설정 `yona.github.allow-migration`이 켜져 있어야 열린다. 프로젝트별 JSON 주소는 그 프로젝트의

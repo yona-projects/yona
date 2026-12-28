@@ -233,7 +233,7 @@ updated: 2026-11-11
 | 지금의 저장 | 쓰는 템플릿과 모듈 | 새 저장소 |
 |---|---|---|
 | localStorage: 현재 경로 문자열과 댓글별 키(초안), 초안 저장 시각 JSON | `issue/create`, `edit`, `board/create`, `edit`, `milestone/create`, `edit`, `pullrequest/create`, `edit`, 댓글 폼과 리뷰 폼(`temporarySaveHandler`, `CommentForm.js`). `issue/edit.html`은 템플릿에 인라인 `localStorage` 호출이 있어 `esm/store` 경유로 바꿔야 한다 | `drafts`(30일). 위키 편집은 초안을 쓰지 않는다 |
-| localStorage: `shallWeOpenLeftNavigation`, `sidebarActiveMenu` | `layout/layout`, `common/sidebar` | 사이드바 접힘은 새 키 `shellSidebarCollapsed` localStorage 거울(넓음 폭만, 폰과 폴드 접힘은 읽기, 쓰기, 이전 모두 제외). 전환기 탭은 `prefs` |
+| localStorage: `shallWeOpenLeftNavigation`, `sidebarActiveMenu` | `Usermenu.js`, `common/sidebar`(탭은 `shell/shortcuts.ts`도) | 사이드바 접힘은 새 키 `shellSidebarCollapsed` localStorage 거울(넓음 폭만, 폰과 폴드 접힘은 읽기, 쓰기, 이전 모두 제외). 전환기 탭은 `prefs` |
 | localStorage: `useTwoColumnMode` | `twoColumnMode.js`, 목록 화면 | `prefs` + 첫 그림 거울(레이아웃 값) |
 | localStorage: `showSubtasksAlways` | `showSubtask.js`, 이슈 목록, 내 이슈, 사용자 페이지 | `prefs` |
 | localStorage: `yobitab-<id>` | `ui/Tabs.js`, 사용하는 곳은 `site/sso`(`#sso-tabs`) 하나뿐이다(소스 확인) | `prefs` |

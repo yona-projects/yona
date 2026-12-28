@@ -226,11 +226,11 @@ $violet:  #9c27b0;
     font-size:0.875rem;
     display:block;
     border:none;
-    width: 99%;
+    width: 100%;
     margin-bottom: 0;
     border-radius: unset;
-    height: 34px;
-    box-sizing: content-box; /* v1.6(BS2)은 content-box라 안쪽 여백 4px 6px가 더해져 전체 359x42였다 */
+    height: 42px; /* v1.6의 바깥 높이이다 */
+    box-sizing: border-box; /* v1.6은 content-box의 99%라 안쪽 여백만큼 구역 밖으로 9px 나가 오른쪽 끝이 잘렸다 */
     padding: 4px 6px;
   }
 
