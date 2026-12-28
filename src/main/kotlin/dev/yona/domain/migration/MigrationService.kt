@@ -57,7 +57,16 @@ class MigrationService(
 
     private val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'")
 
-    private fun time(date: Date?): String = LocalDateTime.ofInstant(requireNotNull(date).toInstant(), ZoneId.systemDefault()).format(formatter)
+    private fun time(date: Date): String = LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault()).format(formatter)
+
+    /** 만든 시각을 `created_at`에 담는다. v1.6의 이슈 API로 만든 이슈처럼 시각이 없는 항목은(D-83) 고친 시각을 쓰고, 그것도 없으면 키를 뺀다. */
+    private fun MutableMap<String, Any?>.putCreatedAt(created: Date?, updated: Date? = null) {
+        (created ?: updated)?.let { this["created_at"] = time(it) }
+    }
+
+    /** [viewer]가 내보낼 수 있는 이슈이다. 초안은 쓴 사람에게만 보이고 사이트 관리자에게도 숨긴다(A-688, A-711). */
+    private fun exportableIssues(project: Project, viewer: User): List<Issue> =
+        issues.findByProjectIdOrderByIdAsc(requireNotNull(project.id)).filter { it.isDraft != true || it.authorId == viewer.id }
 
     /** 사용자가 이 프로젝트의 설정을 바꿀 수 있는지(매니저이거나 사이트 매니저) 확인한다 (v1.6 `ProjectUser.isAllowedToSettings`). */
     private fun isAllowedToSettings(user: User, project: Project): Boolean {
@@ -91,8 +100,8 @@ class MigrationService(
         }
     }
 
-    /** 프로젝트 요약이다: 담당자 목록과 구성원, 이슈, 게시글, 마일스톤 수. */
-    fun summary(project: Project): Map<String, Any?> {
+    /** 프로젝트 요약이다: 담당자 목록과 구성원, 이슈, 게시글, 마일스톤 수. 이슈 수에는 [viewer]가 볼 수 없는 초안을 넣지 않는다. */
+    fun summary(project: Project, viewer: User): Map<String, Any?> {
         val projectId = requireNotNull(project.id)
         return linkedMapOf(
             "owner" to project.owner, "projectName" to project.name, "full_name" to "${project.owner}/${project.name}",
@@ -100,7 +109,7 @@ class MigrationService(
                 linkedMapOf("name" to a.user?.name, "login" to a.user?.loginId, "email" to a.user?.email)
             },
             "memberCount" to projectUsers.findMembers(projectId, RoleType.SITEMANAGER.id).size,
-            "issueCount" to issues.findByProjectIdOrderByIdAsc(projectId).size,
+            "issueCount" to exportableIssues(project, viewer).size,
             "postCount" to postings.countByProjectId(projectId),
             "milestoneCount" to milestones.findByProjectId(projectId, Sort.by("id")).size
         )
@@ -115,14 +124,16 @@ class MigrationService(
         return linkedMapOf("labels" to map)
     }
 
-    /** 이슈와 라벨의 짝이다. */
-    fun issueLabelPairs(project: Project): Map<String, Any?> {
+    /** 이슈와 라벨의 짝이다. [viewer]가 볼 수 없는 초안의 짝은 뺀다. */
+    fun issueLabelPairs(project: Project, viewer: User): Map<String, Any?> {
+        val exportable = exportableIssues(project, viewer).mapTo(HashSet()) { it.id }
         val rows = entityManager.createNativeQuery(
             "select i.id, iil.issue_label_id from issue i, issue_issue_label iil where i.project_id = :project and i.id = iil.issue_id order by i.id, iil.issue_label_id"
         ).setParameter("project", project.id).resultList
-        return linkedMapOf("issueLabelPairs" to rows.map { row ->
+        return linkedMapOf("issueLabelPairs" to rows.mapNotNull { row ->
             val columns = row as Array<*>
-            linkedMapOf("issueId" to (columns[0] as Number).toLong(), "issueLabelId" to (columns[1] as Number).toLong())
+            val issueId = (columns[0] as Number).toLong()
+            if (issueId in exportable) linkedMapOf("issueId" to issueId, "issueLabelId" to (columns[1] as Number).toLong()) else null
         })
     }
 
@@ -138,12 +149,12 @@ class MigrationService(
     }
 
     /**
-     * 이슈와 댓글이다.
+     * 이슈와 댓글이다. [viewer]가 볼 수 없는 초안은 뺀다.
      *
      * @param withWikiCommit 상대 링크와 첨부를 위키 커밋 경로로 바꾼다
      */
-    fun issues(project: Project, withWikiCommit: Boolean): Map<String, Any?> = linkedMapOf(
-        "issues" to issues.findByProjectIdOrderByIdAsc(requireNotNull(project.id)).map { issue -> issueNode(project, issue, withWikiCommit) }
+    fun issues(project: Project, viewer: User, withWikiCommit: Boolean): Map<String, Any?> = linkedMapOf(
+        "issues" to exportableIssues(project, viewer).map { issue -> issueNode(project, issue, withWikiCommit) }
     )
 
     /** 게시글과 댓글이다. GitHub API와 맞추려고 게시글도 `issue` 키에 담는다. */
@@ -155,15 +166,15 @@ class MigrationService(
         val link = "/${project.owner}/${project.name}/issue/${issue.number}"
         val node = linkedMapOf<String, Any?>("id" to issue.id, "title" to issue.title)
         node["body"] = body(issue.body, issue.authorLoginId, issue.authorName, "이슈", link, ResourceType.ISSUE_POST, requireNotNull(issue.id), wiki)
-        node["created_at"] = time(issue.createdDate)
+        node.putCreatedAt(issue.createdDate, issue.updatedDate)
         issue.assignee?.let { node["assignee"] = it.user?.loginId }
         issue.milestone?.let { node["milestone"] = it.title; node["milestoneId"] = it.id }
         node["closed"] = issue.state == State.CLOSED
         val comments = issueComments.findByIssueIdOrderByCreatedDateAscIdAsc(requireNotNull(issue.id)).map { c ->
-            linkedMapOf<String, Any?>(
-                "created_at" to time(c.createdDate),
-                "body" to body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.ISSUE_COMMENT, requireNotNull(c.id), wiki)
-            )
+            linkedMapOf<String, Any?>().apply {
+                putCreatedAt(c.createdDate)
+                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.ISSUE_COMMENT, requireNotNull(c.id), wiki)
+            }
         }
         return linkedMapOf("issue" to node, "comments" to comments)
     }
@@ -172,12 +183,12 @@ class MigrationService(
         val link = "/${project.owner}/${project.name}/post/${post.number}"
         val node = linkedMapOf<String, Any?>("title" to post.title)
         node["body"] = body(post.body, post.authorLoginId, post.authorName, "게시글", link, ResourceType.BOARD_POST, requireNotNull(post.id), wiki)
-        node["created_at"] = time(post.createdDate)
+        node.putCreatedAt(post.createdDate, post.updatedDate)
         val comments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(post.id)).map { c ->
-            linkedMapOf<String, Any?>(
-                "created_at" to time(c.createdDate),
-                "body" to body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.NONISSUE_COMMENT, requireNotNull(c.id), wiki)
-            )
+            linkedMapOf<String, Any?>().apply {
+                putCreatedAt(c.createdDate)
+                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.NONISSUE_COMMENT, requireNotNull(c.id), wiki)
+            }
         }
         return linkedMapOf("issue" to node, "comments" to comments)
     }

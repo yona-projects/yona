@@ -68,7 +68,7 @@ class MigrationController(
     @GetMapping("/migration/{owner}/projects/{projectName}")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @Transactional(readOnly = true)
-    fun project(@PathVariable owner: String, @PathVariable projectName: String): Any = export(owner, projectName) { migration.summary(it) }
+    fun project(@PathVariable owner: String, @PathVariable projectName: String): Any = export(owner, projectName) { migration.summary(it, viewer()) }
 
     @GetMapping("/migration/{owner}/projects/{projectName}/labels")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -78,7 +78,7 @@ class MigrationController(
     @GetMapping("/migration/{owner}/projects/{projectName}/issuelabel")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @Transactional(readOnly = true)
-    fun issueLabelPairs(@PathVariable owner: String, @PathVariable projectName: String): Any = export(owner, projectName) { migration.issueLabelPairs(it) }
+    fun issueLabelPairs(@PathVariable owner: String, @PathVariable projectName: String): Any = export(owner, projectName) { migration.issueLabelPairs(it, viewer()) }
 
     @GetMapping("/migration/{owner}/projects/{projectName}/milestones")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -89,7 +89,7 @@ class MigrationController(
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @Transactional(readOnly = true)
     fun issues(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any =
-        export(owner, projectName) { migration.issues(it, wikiCommit(request)) }
+        export(owner, projectName) { migration.issues(it, viewer(), wikiCommit(request)) }
 
     @GetMapping("/migration/{owner}/projects/{projectName}/posts")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -100,9 +100,11 @@ class MigrationController(
     /** `withWikiCommit`이 비어 있지 않고 `true`로 끝나면 위키 커밋 방식이다. */
     private fun wikiCommit(request: HttpServletRequest): Boolean = request.getParameter("withWikiCommit")?.let { it.isNotBlank() && it.endsWith("true") } ?: false
 
+    private fun viewer() = requireNotNull(currentUserProvider.get().user)
+
     private fun export(owner: String, projectName: String, build: (Project) -> Any): Any {
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
-        if (!migration.canExport(requireNotNull(currentUserProvider.get().user), project)) return ErrorViews.forbidden()
+        if (!migration.canExport(viewer(), project)) return ErrorViews.forbidden()
         return json(build(project))
     }
 

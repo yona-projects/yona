@@ -303,4 +303,50 @@ class MigrationExportTest : AbstractIntegrationTest() {
         exportOf(session, "/migration").andExpect(status().isForbidden)
         exportOf(session, "/migration/projects").andExpect(status().isOk)
     }
+
+    // --- 초안과 시각이 없는 이슈 ---
+
+    @Test
+    fun `남이 쓴 초안은 이슈와 개수와 라벨 짝에서 모두 빠지고 내 초안은 나온다`() {
+        val owner = newUser(); val manager = newUser(); val writer = newUser(); val p = project(owner, "drafts")
+        join(manager, p, RoleType.MANAGER); join(writer, p, RoleType.MEMBER)
+        val category = labelCategories.save(dev.yona.domain.issue.IssueLabelCategory(project = p, name = "c"))
+        val label = labels.save(dev.yona.domain.issue.IssueLabel(project = p, category = category, name = "l", color = "#fff"))
+        fun draft(title: String, author: User) = issue(p, title, author).also { it.isDraft = true; it.labels.add(label); issues.save(it) }
+        val open = issue(p, "게시한 이슈", writer).also { it.labels.add(label); issues.save(it) }
+        val theirs = draft("남의 초안", writer); val mine = draft("내 초안", manager)
+        entityManager.flush()
+        val session = login(manager); val base = "/migration/${owner.loginId}/projects/drafts"
+        val body = exportOf(session, "$base/issues").andExpect(status().isOk).andExpect(jsonPath("$.issues.length()").value(2)).andReturn().response.contentAsString
+        assertEquals(false, body.contains("남의 초안"), body)
+        assertEquals(true, body.contains("내 초안"), body)
+        exportOf(session, base).andExpect(jsonPath("$.issueCount").value(2))
+        exportOf(session, "$base/issuelabel").andExpect(jsonPath("$.issueLabelPairs[*].issueId").value(org.hamcrest.Matchers.contains(open.id!!.toInt(), mine.id!!.toInt())))
+        val admin = newUser().also { siteAdmins.save(SiteAdmin(admin = it)) }
+        exportOf(login(admin), "$base/issues").andExpect(jsonPath("$.issues[*].issue.id").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(theirs.id!!.toInt()))))
+    }
+
+    @Test
+    fun `만든 시각이 없는 이슈와 댓글과 글이 있어도 나머지를 내보낸다`() {
+        val owner = newUser(); val p = project(owner, "notime"); join(owner, p, RoleType.MANAGER)
+        val updated = issue(p, "고친 시각만 있다", owner).also { it.createdDate = null; issues.save(it) }
+        val none = issue(p, "시각이 없다", owner).also { it.createdDate = null; it.updatedDate = null; issues.save(it) }
+        comments.save(dev.yona.domain.comment.IssueComment(issue = none, contents = "시각 없는 댓글", authorId = owner.id, authorLoginId = owner.loginId, authorName = owner.name))
+        issue(p, "정상", owner)
+        postings.save(dev.yona.domain.board.Posting(project = p, number = ++number, title = "시각 없는 글", body = "b", authorId = owner.id, authorLoginId = owner.loginId, authorName = owner.name))
+        entityManager.flush()
+        // 저장할 때 시각이 채워지는 경로를 피해 이관된 데이터와 같은 상태로 만든다
+        entityManager.createNativeQuery("update issue set created_date = null, updated_date = null where id = :id").setParameter("id", none.id).executeUpdate()
+        entityManager.createNativeQuery("update issue set created_date = null where id = :id").setParameter("id", updated.id).executeUpdate()
+        entityManager.createNativeQuery("update issue_comment set created_date = null where issue_id = :id").setParameter("id", none.id).executeUpdate()
+        entityManager.createNativeQuery("update posting set created_date = null, updated_date = null where project_id = :id").setParameter("id", p.id).executeUpdate()
+        entityManager.clear()
+        val session = login(owner); val base = "/migration/${owner.loginId}/projects/notime"
+        exportOf(session, "$base/issues").andExpect(status().isOk).andExpect(jsonPath("$.issues.length()").value(3))
+            .andExpect(jsonPath("$.issues[0].issue.created_at").value(at(updated.updatedDate!!.time)))
+            .andExpect(jsonPath("$.issues[1].issue.created_at").doesNotExist())
+            .andExpect(jsonPath("$.issues[1].comments[0].created_at").doesNotExist())
+            .andExpect(jsonPath("$.issues[2].issue.created_at").exists())
+        exportOf(session, "$base/posts").andExpect(status().isOk).andExpect(jsonPath("$.issues.length()").value(1)).andExpect(jsonPath("$.issues[0].issue.created_at").doesNotExist())
+    }
 }
