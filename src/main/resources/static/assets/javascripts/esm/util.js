@@ -255,16 +255,18 @@ export function sendOnce(target, send, leaves = false) {
 let waitingSaves = 0;
 /** 기다리거나 응답을 받지 못한 저장의 수이다. */
 let unfinishedSaves = 0;
+/** 저장이 모두 끝나기를 기다리는 동안 실패한 것이 있는지이다. */
+let saveFailed = false;
 /** 저장이 모두 끝나면 부를 함수들이다. */
 let onSavesFinished = [];
 
 /**
- * {@link saveInOrder}의 저장이 성공이든 실패든 모두 끝난 뒤에 이행하는 약속을 돌려준다. 남은 것이 없으면 바로 이행한다. 화면을 옮기는 폼을 제출하기 전에 기다리면 고른 것이 사라지지 않는다.
+ * {@link saveInOrder}의 저장이 모두 끝난 뒤에 이행하는 약속을 돌려준다. 남은 것이 없으면 바로 이행한다. 화면을 옮기는 폼을 제출하기 전에 기다리면 고른 것이 사라지지 않는다.
  *
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} 끝나지 않았던 저장이 모두 성공했으면 참이다. 실패는 저장한 쪽이 알린다
  */
 export function savesFinished() {
-  return unfinishedSaves === 0 ? Promise.resolve() : new Promise((resolve) => { onSavesFinished.push(resolve); });
+  return unfinishedSaves === 0 ? Promise.resolve(true) : new Promise((resolve) => { onSavesFinished.push(resolve); });
 }
 
 // 아직 보내지 않은 저장은 화면을 떠나면 사라지므로 떠날지 묻는다. 머무르면 순서대로 이어서 보낸다
@@ -312,6 +314,7 @@ export function saveInOrder(restore) {
       changes.forEach(({ key, value }) => saved.set(key, value));
       return response;
     } catch (failure) {
+      saveFailed = true;
       changes.forEach(({ key, value }) => {
         if (lastChange.get(key) === mine) {
           restore(key, saved.get(key), value);
@@ -325,8 +328,9 @@ export function saveInOrder(restore) {
       finish();
       unfinishedSaves--;
       if (unfinishedSaves === 0) {
-        onSavesFinished.forEach((resolve) => { resolve(); });
+        onSavesFinished.forEach((resolve) => { resolve(!saveFailed); });
         onSavesFinished = [];
+        saveFailed = false;
       }
     }
   };

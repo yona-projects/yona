@@ -235,5 +235,8 @@ class ExternalBoardWriteApiTest : AbstractIntegrationTest() {
         assertEquals(setOf(c.id), reload(p).labels.map { it.id }.toSet())
         json(post(api(project, "posts/1/labels")), tokenOf(newUser("x")), """{"labels":[${a.id}]}""").andExpect(status().isForbidden)
         json(delete(api(project, "posts/1/labels/${c.id}")), tokenOf(newUser("y")), null).andExpect(status().isForbidden)
+        // 하나만 고르는 분류의 라벨이 이미 둘 달린 글에도 다른 라벨을 더할 수 있다(A-750)
+        val post = postings.findById(p.id!!).get(); post.labels.clear(); post.labels.addAll(listOf(a, b).map { labels.findById(it.id!!).get() }); entityManager.flush(); entityManager.clear()
+        json(post(api(project, "posts/1/labels")), token, """{"labels":[${c.id}]}""").andExpect(status().isOk).andExpect(jsonPath("$.result.labels.length()").value(3))
     }
 }

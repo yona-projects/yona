@@ -39,6 +39,6 @@ class UncountedPageTest : AbstractIntegrationTest() {
         projects.flush(); lateinit var found: Pair<List<String>, Long>
         val sent = QueryCounter.record { found = lists.names("uncounted", canSeeAll = true) }
         assertEquals(ProjectListService.MAX_FETCH_PROJECTS, found.first.size); assertEquals("upo/uncounted${ProjectListService.MAX_FETCH_PROJECTS}", found.first.first()); assertEquals(ProjectListService.MAX_FETCH_PROJECTS + 1L, found.second)
-        assertEquals(1, sent.count { "count(" in it.lowercase() }, "$sent")
+        assertEquals(1, sent.count { Regex("count(_big)?\\(").containsMatchIn(it.lowercase()) }, "$sent")
     }
 }

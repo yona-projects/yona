@@ -127,7 +127,7 @@ class AuditQueryTest : AbstractIntegrationTest() {
         repeat(5) { rec("e$it") }
         site() // 만든 기록을 먼저 저장해 조회만 센다
         val sent = dev.yona.support.QueryCounter.record { query.stream(AuditFilter(action = "$p."), AuditScope.Site, 3) {} }.filter { "audit_log" in it.lowercase() }
-        assertEquals(1, sent.size, "$sent"); assertTrue(sent.none { "count(" in it.lowercase() }, "$sent")
+        assertEquals(1, sent.size, "$sent"); assertTrue(sent.none { Regex("count(_big)?\\(").containsMatchIn(it.lowercase()) }, "$sent")
     }
 
     @Test

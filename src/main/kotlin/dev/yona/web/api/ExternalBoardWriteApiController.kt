@@ -203,10 +203,10 @@ class ExternalBoardWriteApiController(
     // --- 라벨 ---
 
     /**
-     * 게시글에 라벨을 더한다. 본문 `{"labels": [라벨 번호]}`이다. 이미 붙은 라벨은 그대로 두고, 이 프로젝트의 것이 아니거나 같은 분류(배타)의 라벨이 겹치면 400이다.
+     * 게시글에 라벨을 더한다. 본문 `{"labels": [라벨 번호]}`이다. 이미 붙은 라벨은 그대로 두고, 이 프로젝트의 것이 아니거나 더한 라벨 때문에 하나만 고르는 분류의 라벨이 둘 이상이 되면 400이다.
      * 게시글을 고칠 수 있어야 한다. 결과: `{"result": {...}}`.
      */
-    @ApiOperation(operationId = "addPostLabels", tags = [ApiTags.BOARD], summary = "게시글에 라벨 더하기", description = "본문의 라벨 번호를 이미 붙은 라벨에 더한다. 이 프로젝트의 라벨이 아니거나 같은 배타 분류의 라벨이 겹치면 400이다. 글을 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "addPostLabels", tags = [ApiTags.BOARD], summary = "게시글에 라벨 더하기", description = "본문의 라벨 번호를 이미 붙은 라벨에 더한다. 이 프로젝트의 라벨이 아니거나 더한 라벨 때문에 하나만 고르는 분류의 라벨이 둘 이상이 되면 400이다. 글을 고칠 수 있어야 한다.")
     @BodyDoc(description = "더할 라벨 번호", required = true, content = [Content(schema = Schema(implementation = LabelIdsRequest::class))])
     @ApiResponse(responseCode = "200", description = "라벨이 붙은 글", content = [Content(schema = Schema(implementation = PostResult::class))])
     @ApiResponse(responseCode = "400", description = "라벨 번호가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

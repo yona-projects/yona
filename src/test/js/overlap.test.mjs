@@ -114,6 +114,17 @@ export const tests = [
     });
     assert.deepEqual(r, [[0, 1], [0, 1], [0, 1], [0, 1], [1, 0]]);
   } },
+  { name: '댓글 등록: 기다리던 저장이 실패하거나 그 사이 글을 비우면 등록하지 않고 다시 쓸 수 있으며, 되살아난 화면에서도 다시 등록할 수 있다', run: async () => {
+    const html = '<form id="comment-form"><textarea>댓글</textarea></form>'; const stub = { content: 'window.submits = 0; window.drafts = 1; window.watched = 0; HTMLFormElement.prototype.submit = function () { submits++; }; window.temporarySaveHandler = function () { watched++; }; window.removeCurrentPageTemprarySavedContent = function () { drafts = 0; };' };
+    for (const how of ['failed', 'emptied', 'back']) {
+      const r = await inPage(html, [stub, 'esm/CommentForm.js'], async (how) => {
+        await tick(); let end; const save = yona.util.saveInOrder(() => {}); const submit = () => $('#comment-form').trigger('submit'); if (how !== 'back') save([], () => new Promise((ok, no) => { end = how === 'failed' ? no : ok; })).catch(() => {});
+        submit(); await tick(400); if (how === 'emptied') $('textarea').val(''); if (end) end({}); if (how === 'back') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); await tick();
+        const first = [submits, NProgress.bar]; $('textarea').val('댓글'); submit(); await tick(400); return [first, submits, watched];
+      }, how);
+      assert.deepEqual(r, how === 'back' ? [[1, false], 2, 2] : [[0, false], 1, 1], how);
+    }
+  } },
   { name: 'rewriteText: 지우는 링크 뒤에 비슷한 링크가 이어져도 커서가 다음 링크 안으로 들어가지 않는다', run: async () => {
     const r = await inPage('<textarea></textarea>', [], () => { const t = document.querySelector('textarea'); return [['![a.png](/3)![b.png](/4)', 5], ['x![a.png](/3)y![a.png](/3)z', 18]].map(([text, at]) => { t.value = text; t.setSelectionRange(at, at); yona.util.rewriteText(t, (x) => x.split('![a.png](/3)').join('')); return t.value.slice(0, t.selectionStart) + '|' + t.value.slice(t.selectionStart); }); });
     assert.deepEqual(r, ['|![b.png](/4)', 'xy|z']);

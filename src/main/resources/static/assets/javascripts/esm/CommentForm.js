@@ -5,7 +5,7 @@
  * https://yona.io
  **/
 
-import { savesFinished } from "./util.js";
+import { releaseIfStayed, savesFinished } from "./util.js";
 
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행되며, 아래 준비 완료 처리기는 그때 등록되어 문서가 준비되면 돈다.
 $(() =>{
@@ -65,16 +65,33 @@ $(() =>{
         NProgress.start();
 
         const timer = elements.submitTimer = setTimeout(async () => {
-            await savesFinished(); // 라벨 같은 저장이 끝나지 않았는데 등록하면 브라우저가 그 요청을 끊거나 이탈을 묻는다
+            // 라벨 같은 저장이 끝나지 않았는데 등록하면 브라우저가 그 요청을 끊거나 이탈을 묻는다
+            const isSaved = await savesFinished();
             if(elements.submitTimer !== timer){
                 return; // 기다리는 동안 Esc로 그만두었다
             }
-            // 실제로 올릴 때만 초안을 지우고 입력란의 처리기를 뗀다. 빈 글이라 막히거나 Esc로 그만두었으면 계속 쓸 수 있어야 한다
+            if(!isSaved || isCommentBodyEmpty()){
+                stopSubmit(); // 저장하지 못했다는 알림을 볼 수 있게 화면을 옮기지 않는다
+                return;
+            }
+            // 실제로 올릴 때만 초안을 지우고 저장하지 않게 한다. 빈 글이라 막히거나 Esc로 그만두었으면 계속 쓸 수 있어야 한다
             removeCurrentPageTemprarySavedContent();
-            elements.textarea.off();
+            elements.textarea.off("keyup");
             cancelAllDraftTimers();
+            releaseIfStayed(() => {
+                stopSubmit();
+                temporarySaveHandler(elements.textarea, false);
+            });
             that.submit();
         }, 300);
+    }
+
+    /** 제출을 그만두고 다시 등록할 수 있게 한다. */
+    function stopSubmit(){
+        clearTimeout(elements.submitTimer);
+        elements.submitTimer = null;
+        NProgress.done();
+        elements.commentForm.data("onsubmit", false);
     }
 
     /**
@@ -104,10 +121,7 @@ $(() =>{
      */
     function onKeydownWindow(evt){
         if (isEscapeKeyPressed(evt) && isOnSubmit()){
-            clearTimeout(elements.submitTimer);
-            elements.submitTimer = null;
-            NProgress.done();
-            elements.commentForm.data("onsubmit", false);
+            stopSubmit();
         }
     }
 

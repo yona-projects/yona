@@ -59,7 +59,7 @@ D-36 4번("모든 토큰이 범위와 사용자의 실제 권한의 교집합만
 | `PATCH posts/{number}` | 제목, 본문 부분 수정(구성원도 가능). 공지와 README 표시는 그대로 둔다 | **완료**(2026-10-30) |
 | `DELETE posts/{number}` | 게시글 삭제(작성자와 관리자만, D-48) | **완료**(2026-10-30) |
 | `GET posts/{number}/comments`, `PATCH posts/{number}/comments/{commentId}`, `DELETE posts/{number}/comments/{commentId}` | 댓글 목록, 수정(구성원도 가능), 삭제(작성자와 관리자만) | **완료**(2026-10-30) |
-| `POST posts/{number}/labels`, `DELETE posts/{number}/labels/{labelId}` | 게시글 라벨 더하기와 떼기(배타 분류 중복과 다른 프로젝트 라벨은 400) | **완료**(2026-10-30) |
+| `POST posts/{number}/labels`, `DELETE posts/{number}/labels/{labelId}` | 게시글 라벨 더하기와 떼기(더해서 생기는 배타 분류 중복과 다른 프로젝트 라벨은 400) | **완료**(2026-10-30) |
 
 권한은 읽기 `READ`, 수정과 라벨 `UPDATE`, 삭제 `DELETE`이다. 기존 게시판 외부 API(`POST posts`, `POST posts/{n}/comments`, `GET posts/{n}/watchers`)는 이미 만들기 권한과 읽기 권한을 확인하고 있어 보정할 것이 없었다. 구현은 `ExternalBoardWriteApiController`이다.
 
