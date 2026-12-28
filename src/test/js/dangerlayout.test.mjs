@@ -112,7 +112,7 @@ export const tests = [
   { name: '이슈 라벨 목록은 분류 소제목 줄이 배경으로 구분되고 라벨 칩은 둥글며 작업 단추는 오른쪽 끝이다(A-556)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body>
-<div class="page-wrap-outer"><div class="project-page-wrap shell label-editor-wrap"><div class="shell-main" style="width:990px;flex:none"><div id="labelsList" class="issue-label-list-wrap">
+<div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main label-editor-wrap" style="width:990px;flex:none"><div id="labelsList" class="issue-label-list-wrap">
 <div class="category-wrap label-group" data-category-name="종류"><div class="label-group-head" id="gh"><span class="category-name">종류</span><span class="label-group-meta">라벨 2개</span><button class="ybtn ybtn-mini">분류 수정</button></div>
 <table class="table nm"><tr data-label-id="1"><td><span class="issue-label active" id="chip" style="background-color:#d9534f">버그</span></td><td class="actions" id="act"><button class="ybtn ybtn-small" id="ab">수정</button></td></tr></table></div>
 </div></div></div></div></body></html>`);
@@ -125,7 +125,7 @@ export const tests = [
   { name: '새 라벨 폼의 색상 선택기는 "색 직접 선택" 글자가 붙은 상자 안에 있고 높이가 이름 입력란과 같으며 옛 안쪽 그림자가 없다(A-557, A-559)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body>
-<div class="page-wrap-outer"><div class="project-page-wrap shell label-editor-wrap"><div class="shell-main" style="width:990px;flex:none"><form id="frmNewLabel" class="new-label-wrap"><input id="nm" type="text" name="name" class="input-label form-control"><div class="label-preset-colors"><label class="label-color-pick" id="pick"><span class="label-color-caption" id="cap">색 직접 선택</span><input id="col" type="color" name="color" value="#2196f3" class="input-label-color form-control form-control-color"></label></div></form></div></div></div></body></html>`);
+<div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main label-editor-wrap" style="width:990px;flex:none"><form id="frmNewLabel" class="new-label-wrap"><input id="nm" type="text" name="name" class="input-label form-control"><div class="label-preset-colors"><label class="label-color-pick" id="pick"><span class="label-color-caption" id="cap">색 직접 선택</span><input id="col" type="color" name="color" value="#2196f3" class="input-label-color form-control form-control-color"></label></div></form></div></div></div></body></html>`);
     const m = await page.evaluate(() => { const c = document.getElementById('col'), n = document.getElementById('nm'), k = document.getElementById('pick'); const ks = getComputedStyle(k); return { ch: c.getBoundingClientRect().height, cw: c.getBoundingClientRect().width, kh: k.getBoundingClientRect().height, nh: n.getBoundingClientRect().height, border: parseFloat(ks.borderTopWidth), shadow: getComputedStyle(c).boxShadow, capFont: parseFloat(getComputedStyle(document.getElementById('cap')).fontSize) }; });
     assert.ok(m.border >= 1, '선택기 상자에 테두리가 없어 선택기로 알아보기 어렵다'); assert.ok(Math.abs(m.kh - m.nh) <= 2, `상자 높이 ${m.kh}px, 이름 입력란 ${m.nh}px`); assert.ok(m.cw >= 20 && m.cw <= 40 && m.ch >= 20 && m.ch <= 40, `선택기 크기 ${m.cw}x${m.ch}px`);
     assert.equal(m.shadow, 'none', `옛 안쪽 그림자가 남았다: ${m.shadow}`); assert.ok(m.capFont >= 12, `안내 글자 ${m.capFont}px`);
@@ -276,7 +276,7 @@ export const tests = [
   } },
   { name: '위키 이력의 제목은 다른 화면의 제목과 같은 크기이고, 위키 diff는 코드 diff와 같은 색이며, 빈 위키는 가운데 정렬 빈 화면 틀에 첫 페이지 단추가 아래로 떨어진다(A-576)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();
-    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body><div class="page-wrap-outer"><div class="project-page-wrap shell wiki-wrap"><div class="shell-main"><div class="row"><div class="col-lg-9">
+    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body><div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main wiki-wrap"><div class="row"><div class="col-lg-9">
 <div class="wiki-page-header wiki-history-header d-flex align-items-center gap-2 mb-3"><h2 class="me-auto mb-0" id="h"><a class="wiki-page-title" id="hl">Home</a> <small id="hs">리비전</small></h2></div>
 <div class="wiki-page-header d-flex mb-3"><h2 class="wiki-page-title" id="vt">Home</h2></div>
 <div class="wiki-diff" style="width:700px"><div class="diff-line diff-hunk" id="dh">@@ -1,3 +1,4 @@</div><div class="diff-line diff-add" id="da">+추가</div><div class="diff-line diff-del" id="dd">-삭제</div></div>
@@ -291,7 +291,7 @@ export const tests = [
   { name: '위키 편집의 파일 올리기 상자는 게시글 등록의 파일 올리기 상자와 같은 모양이다(A-576)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();
     const box = (id) => `<div class="upload-wrap content-footer" id="${id}"><div class="attach-wrap"><div class="btn-wrap"><div class="nbtn medium white fake-file-wrap"><i class="yobicon-upload"></i> 파일 올리기<input type="file" class="file form-control"></div></div><span class="plain">버튼을 클릭해서 선택하세요</span></div></div>`;
-    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body><div class="page-wrap-outer"><div class="project-page-wrap shell wiki-wrap"><div class="shell-main" style="width:760px"><div class="board">${box('bd')}</div><div class="wiki-attach mb-3">${box('wk')}</div></div></div></div></body></html>`);
+    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body><div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main wiki-wrap" style="width:760px"><div class="board">${box('bd')}</div><div class="wiki-attach mb-3">${box('wk')}</div></div></div></div></body></html>`);
     const m = await page.evaluate(() => { const g = (s) => { const e = document.querySelector(s + ' .attach-wrap'); const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return { bg: c.backgroundColor, rad: c.borderTopLeftRadius, h: Math.round(r.height), w: Math.round(r.width), ta: c.textAlign, pad: c.padding }; }; return { bd: g('#bd'), wk: g('#wk') }; });
     assert.deepEqual(m.wk, m.bd, `위키 파일 올리기 상자(${JSON.stringify(m.wk)})가 게시글(${JSON.stringify(m.bd)})과 같아야 한다`);
     await ctx.close();

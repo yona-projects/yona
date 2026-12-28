@@ -15,12 +15,12 @@ async function page(body) {
 }
 const rect = (p, q) => p.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width, h: r.height }; }, q);
 
-const CLONE = `<div class="wiki-wrap"><div class="page-wrap-outer"><div class="shell-main" style="width:990px"><div style="width:232px"><div class="wiki-sidebar"><div class="wiki-clone mb-4">
+const CLONE = `<div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main wiki-wrap" style="width:990px"><div style="width:232px"><div class="wiki-sidebar"><div class="wiki-clone mb-4">
   <h4 class="wiki-clone-title">이 위키를 로컬에 복제</h4>
   <div class="input-group input-group-sm"><input type="text" class="wiki-clone-url form-control" readonly value="http://admin@127.0.0.1:19541/admin/demo.wiki.git"><button type="button" class="wiki-clone-copy btn btn-outline-secondary">복사</button></div>
   <div class="wiki-clone-feedback small" role="status"></div></div></div></div></div></div></div>`;
 
-const ATTACH = `<div class="wiki-wrap"><div class="page-wrap-outer"><div class="shell-main" style="width:737px"><form class="wiki-form"><div class="wiki-attach mb-3"><label class="form-label small mb-1 d-block">파일 첨부</label>
+const ATTACH = `<div class="page-wrap-outer"><div class="project-page-wrap shell"><div class="shell-main wiki-wrap" style="width:737px"><form class="wiki-form"><div class="wiki-attach mb-3"><label class="form-label small mb-1 d-block">파일 첨부</label>
   <div class="nbtn medium white fake-file-wrap wiki-attach-button"><i class="yobicon-upload"></i> 파일 올리기<input type="file" class="wiki-attach-input file form-control"></div>
   <div class="form-text">파일은 위키의 uploads 폴더에 저장되고 링크가 본문에 들어갑니다.</div></div></form></div></div></div>`;
 
