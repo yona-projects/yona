@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,32 @@ func TestAuthRefusesUnsafePathsInForcedCommand(t *testing.T) {
 	f.env["YONA_SSH_RELAY_SOCKET"] = `/tmp/a"b`
 	if _, out, _ := callAuth(f, "ssh-ed25519", "AAAA"); out != "" {
 		t.Fatalf("따옴표가 든 경로는 거부한다: %q", out)
+	}
+	// 셸은 역슬래시를 지우므로 중계가 다른 경로에 연결하려다 실패한다
+	f.env["YONA_SSH_RELAY_SOCKET"] = `/var/lib/yona\ssh/relay.sock`
+	if _, out, stderr := callAuth(f, "ssh-ed25519", "AAAA"); runtime.GOOS != "windows" && (out != "" || stderr == "") {
+		t.Fatalf("역슬래시가 든 경로는 이유를 남기고 거부한다: %q %q", out, stderr)
+	}
+}
+
+func TestSafePathAllowsBackslashOnlyOnWindows(t *testing.T) {
+	path := `C:\ProgramData\yona\yona-ssh.exe`
+	if !isSafePath(path, "windows") || isSafePath(path, "linux") || !isSafePath("/usr/local/bin/yona-ssh", "linux") || isSafePath(`C:\Program Files\x`, "windows") {
+		t.Fatal("역슬래시는 Windows에서만 허용한다")
+	}
+}
+
+func TestAuthExplainsFailureOnStderrOnly(t *testing.T) {
+	refused := newAuthFixture(t, 200, `{}`)
+	refused.server.Close()
+	forbidden := newAuthFixture(t, 403, `{"message":"no"}`)
+	noSecret := newAuthFixture(t, 200, `{}`)
+	noSecret.env["YONA_SSH_SECRET_FILE"] = "/nonexistent/secret"
+	for want, f := range map[string]*authFixture{"cannot reach Yona at " + refused.server.URL: refused, "answered 403": forbidden, "/nonexistent/secret": noSecret} {
+		code, out, stderr := callAuth(f, "ssh-ed25519", "AAAA")
+		if code != 0 || out != "" || !strings.Contains(stderr, want) || strings.Contains(stderr, "s3cret") {
+			t.Fatalf("표준 출력은 비우고 이유는 표준 오류에 남긴다(비밀 값 제외): %d %q %q, 기대 %q", code, out, stderr, want)
+		}
 	}
 }
 

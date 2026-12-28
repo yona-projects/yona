@@ -40,7 +40,7 @@ sshd 쪽에서 쓰는 도우미는 `tools/ssh-helper`의 Go 실행 파일 `yona-
 
 ## 설치
 
-이 절차는 AlmaLinux 8 컨테이너의 OpenSSH 8.0 sshd로 실제로 확인했다. 아래 예시는 Yona가 `yona` 계정으로 같은 호스트에서 돌고 HTTP 포트가 9000이라고 가정한다.
+이 절차는 AlmaLinux 8 컨테이너의 OpenSSH 8.0 sshd로 실제로 확인했다. 아래 예시는 Yona가 `yona` 계정으로 같은 호스트에서 돌고 HTTP 포트가 Yona의 기본값인 8080이라고 가정한다.
 
 ### 1. Yona 설정
 
@@ -102,18 +102,18 @@ cd tools/ssh-helper && go build -o yona-ssh .
 sudo install -o root -g root -m 755 yona-ssh /usr/local/bin/yona-ssh
 ```
 
-sshd는 `auth`를 최소한의 환경으로 실행해 환경 변수를 줄 수 없으므로 **설정은 파일**에 둔다(`/etc/yona/ssh-auth.conf`, 생략하면 기본값):
+sshd는 `auth`를 최소한의 환경으로 실행해 환경 변수를 줄 수 없으므로 **설정은 파일**에 둔다(`/etc/yona/ssh-auth.conf`). `YONA_INTERNAL_URL`은 꼭 적는다. 생략했을 때의 기본값은 v1.6의 포트인 9000이라, 기본 포트(8080)로 띄운 Yona에는 연결되지 않는다.
 
 ```bash
 sudo tee /etc/yona/ssh-auth.conf >/dev/null <<'CONF'
-YONA_INTERNAL_URL=http://127.0.0.1:9000
+YONA_INTERNAL_URL=http://127.0.0.1:8080
 YONA_SSH_RELAY_SOCKET=/var/lib/yona/ssh/relay.sock
 CONF
 ```
 
 | 항목 | 기본값 | 설명 |
 |---|---|---|
-| `YONA_INTERNAL_URL` | `http://127.0.0.1:9000` | Yona 서버의 주소. **같은 호스트**여야 한다(내부 인증 주소는 루프백 요청만 받는다) |
+| `YONA_INTERNAL_URL` | `http://127.0.0.1:9000` | Yona 서버의 주소(`server.port`와 같은 포트). **같은 호스트**여야 한다(내부 인증 주소는 루프백 요청만 받는다) |
 | `YONA_SSH_SECRET_FILE` | `/etc/yona/ssh-internal-secret` | 공유 비밀 값 파일. 훅 계정만 읽는다(`relay`는 비밀 값을 읽지 않는다) |
 | `YONA_SSH_RELAY_SOCKET` | `/var/lib/yona/ssh/relay.sock` | Yona의 `yona.ssh.relay.socket-path`와 같은 경로 |
 
@@ -155,7 +155,7 @@ sudo systemctl reload sshd
   ```bash
   sudo runuser -u yona-ssh-hook -- /usr/local/bin/yona-ssh auth ssh-ed25519 AAAA...(공개키 본문)
   ```
-  원인은 보통 (a) `YONA_INTERNAL_URL`이 틀렸거나 Yona가 다른 호스트에 있다, (b) 공유 비밀 값이 서로 다르다(끝의 개행, 공백), (c) 키가 등록되지 않았거나 사용자가 잠겼다, (d) 응답이 JSON이 아니라 HTML이다(Yona 버전에 연동 기능이 없거나 `yona.ssh.relay.enabled`가 꺼져 있다)이다. sshd를 `LogLevel VERBOSE`로 두면 `Accepted key ... found at ...yona-ssh-auth.sh` 줄이 보여 훅이 키를 받아들였는지 알 수 있다.
+  설정 파일이나 연결에 문제가 있으면 이유가 표준 오류에 나온다(sshd가 실행할 때는 보이지 않는다). 원인은 보통 (a) `YONA_INTERNAL_URL`이 틀렸거나 Yona가 다른 호스트에 있다, (b) 공유 비밀 값이 서로 다르다(끝의 개행, 공백), (c) 키가 등록되지 않았거나 사용자가 잠겼다, (d) 응답이 JSON이 아니라 HTML이다(Yona 버전에 연동 기능이 없거나 `yona.ssh.relay.enabled`가 꺼져 있다)이다. sshd를 `LogLevel VERBOSE`로 두면 `Accepted key ... found at ...yona-ssh-auth.sh` 줄이 보여 훅이 키를 받아들였는지 알 수 있다.
 - **403이 온다**: 공유 비밀 값이 다르거나 요청이 루프백이 아니다.
 - **`yona-ssh: cannot connect to the relay socket ...: permission denied`**: `git` 계정이 중계 소켓에 연결할 권한이 없다. `ls -l`로 소켓의 소유 그룹과 `git` 계정의 그룹 소속을 확인한다. **`no such file or directory`** 는 Yona가 안 떠 있거나 `yona.ssh.relay.enabled`가 꺼져 있거나 `YONA_SSH_RELAY_SOCKET`의 경로가 Yona의 `socket-path`와 다르다.
 - **Yona를 컨테이너로 띄웠다**: 훅은 같은 호스트(같은 네트워크)의 루프백으로 Yona에 접속해야 한다. `network_mode: host`를 쓰거나 sshd와 같은 컨테이너에서 훅을 실행한다. 소켓 파일은 sshd가 볼 수 있는 폴더에 두고 마운트한다.

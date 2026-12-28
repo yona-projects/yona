@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -19,11 +20,19 @@ var (
 	keyTypePattern   = regexp.MustCompile(`^[A-Za-z0-9@._-]+$`)
 	keyBlobPattern   = regexp.MustCompile(`^[A-Za-z0-9+/=]+$`)
 	principalPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-	// 강제 명령에 넣는 경로는 셸이 해석할 수 있는 문자(공백, 따옴표, $, 역슬래시 등)가 없어야 한다. sshd가 강제 명령을 계정의 셸로 실행하기 때문이다.
-	safePathPattern = regexp.MustCompile(`^[A-Za-z0-9_./+:\\-]+$`)
+	safePathPattern  = regexp.MustCompile(`^[A-Za-z0-9_./+:\\-]+$`)
 )
 
-// runAuth는 `auth` 하위 명령이다. 어떤 실패도 아무것도 인쇄하지 않고 0으로 끝나 sshd가 인증을 거부하게 한다.
+// isSafePath는 강제 명령에 넣어도 되는 경로인지 알려 준다. sshd가 강제 명령을 계정의 셸로 실행하므로 셸이 해석할 수 있는 문자(공백, 따옴표, $ 등)가 없어야 한다.
+// 역슬래시도 셸이 지워 다른 경로가 되므로 받지 않는다. Windows에서는 경로 구분자라서 받는다.
+func isSafePath(path, goos string) bool {
+	if goos != "windows" && strings.Contains(path, `\`) {
+		return false
+	}
+	return safePathPattern.MatchString(path)
+}
+
+// runAuth는 `auth` 하위 명령이다. 어떤 실패도 표준 출력에 아무것도 인쇄하지 않고 0으로 끝나 sshd가 인증을 거부하게 한다. 설정이나 연결 문제이면 이유를 표준 오류에 남긴다.
 func runAuth(args []string, getenv func(string) string, stdout, stderr io.Writer, executable string) int {
 	if len(args) < 2 || args[0] == "" || args[1] == "" {
 		return 0
@@ -33,15 +42,16 @@ func runAuth(args []string, getenv func(string) string, stdout, stderr io.Writer
 		return 0
 	}
 	conf := loadConfig(getenv)
-	if !safePathPattern.MatchString(executable) || !safePathPattern.MatchString(conf.Socket) {
+	if !isSafePath(executable, runtime.GOOS) || !isSafePath(conf.Socket, runtime.GOOS) {
 		fmt.Fprintln(stderr, "yona-ssh: the executable path or the relay socket path has characters that are not allowed in a forced command")
 		return 0
 	}
 	secret, err := os.ReadFile(conf.SecretFile)
 	if err != nil {
+		fmt.Fprintf(stderr, "yona-ssh: cannot read the shared secret file: %v\n", err)
 		return 0
 	}
-	principal := ask(conf.URL, strings.TrimSpace(string(secret)), keyType+" "+keyBlob)
+	principal := ask(conf.URL, strings.TrimSpace(string(secret)), keyType+" "+keyBlob, stderr)
 	if principal == "" {
 		return 0
 	}
@@ -50,27 +60,31 @@ func runAuth(args []string, getenv func(string) string, stdout, stderr io.Writer
 	return 0
 }
 
-// ask는 Yona의 내부 인증 주소에 공개키를 묻고 서명한 인증 표를 돌려준다. 모르는 키이거나 오류이면 빈 문자열이다.
-func ask(baseURL, secret, publicKey string) string {
+// ask는 Yona의 내부 인증 주소에 공개키를 묻고 서명한 인증 표를 돌려준다. 모르는 키이거나 오류이면 빈 문자열이다. 오류의 이유는 stderr에 남긴다.
+func ask(baseURL, secret, publicKey string, stderr io.Writer) string {
 	body, _ := json.Marshal(map[string]string{"publicKey": publicKey})
 	request, err := http.NewRequest(http.MethodPost, strings.TrimRight(baseURL, "/")+"/internal/ssh/authenticate", bytes.NewReader(body))
 	if err != nil {
+		fmt.Fprintf(stderr, "yona-ssh: YONA_INTERNAL_URL is not a valid address: %v\n", err)
 		return ""
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Yona-Internal-Secret", secret)
 	response, err := (&http.Client{Timeout: authTimeout}).Do(request)
 	if err != nil {
+		fmt.Fprintf(stderr, "yona-ssh: cannot reach Yona at %s (set YONA_INTERNAL_URL in the config file): %v\n", baseURL, err)
 		return ""
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		fmt.Fprintf(stderr, "yona-ssh: Yona at %s answered %d to the key check\n", baseURL, response.StatusCode)
 		return ""
 	}
 	var reply struct {
 		Principal string `json:"principal"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&reply); err != nil {
+		fmt.Fprintf(stderr, "yona-ssh: Yona at %s gave an unexpected answer to the key check: %v\n", baseURL, err)
 		return ""
 	}
 	if !principalPattern.MatchString(reply.Principal) {
