@@ -282,14 +282,17 @@ class IssueApiController(
         return nodesOf.json(issueJson.of(issue, request))
     }
 
-    /** 체크리스트 갱신으로 댓글 내용을 바꾼다. 화면은 `PATCH /:user/:project/issue/:number/comments/:id`, 외부 API는 `PUT`을 쓴다. */
+    /**
+     * 체크리스트 갱신으로 댓글 내용을 바꾼다. 화면은 `PATCH /:user/:project/issue/:number/comments/:id`, 외부 API는 `PUT`을 쓴다.
+     * 응답의 `author`는 댓글을 쓴 사람이 아니라 고친 사람이다. v1.6의 계약이라 그대로 둔다. 외부 REST의 `editIssueComment`는 쓴 사람을 돌려준다.
+     */
     @PatchMapping("/{owner}/{projectName}/issue/{number:[0-9]+}/comments/{commentId}")
     @Transactional
     fun updateIssueComment(
         @PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest
     ): Any = replaceComment(owner, projectName, number, commentId, request)
 
-    /** 외부 API용 같은 처리이다. */
+    /** 외부 API용 같은 처리이다. 응답의 `author`도 고친 사람이다. */
     @PutMapping("/{owner}/{projectName}/issue/{number}/comments/{commentId}")
     @Transactional
     fun updateIssueCommentByApi(
@@ -308,6 +311,7 @@ class IssueApiController(
         if (modifiedByOthers(comment.contents.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(comment.contents.orEmpty())
         commentService.replaceContents(comment, json.findValue("content")?.asString("").orEmpty())
         val node = linkedMapOf<String, Any?>("id" to comment.id, "contents" to comment.contents, "createdDate" to issueJson.iso(comment.createdDate))
+        // v1.6처럼 댓글의 작성자가 아니라 고친 사람이다
         node["author"] = linkedMapOf("id" to viewer.id, "loginId" to viewer.loginId, "name" to viewer.name)
         return nodesOf.json(linkedMapOf("result" to node))
     }

@@ -328,7 +328,7 @@ class ExternalIssueApiController(
     }
 
     /** 댓글을 고친다. 본문 `{"body": 내용}`이다. 구성원은 남의 댓글도 고치고(D-48), 내용이 비면 400이다. 결과: `{"result": {"id", "body", ...}}`. */
-    @ApiOperation(operationId = "editIssueComment", tags = [ApiTags.ISSUE_COMMENT], summary = "이슈 댓글 고치기", description = "댓글 내용을 바꾼다. 구성원은 남의 댓글도 고친다. 내용이 비면 400이다.")
+    @ApiOperation(operationId = "editIssueComment", tags = [ApiTags.ISSUE_COMMENT], summary = "이슈 댓글 고치기", description = "댓글 내용을 바꾼다. 구성원은 남의 댓글도 고친다. 내용이 비면 400이다. 응답의 `author`는 댓글을 쓴 사람이다. 웹 화면의 `PATCH`와 `PUT /{owner}/{projectName}/issue/{number}/comments/{commentId}`는 v1.6처럼 고친 사람을 `author`로 돌려준다.")
     @BodyDoc(description = "새 내용", required = true, content = [Content(schema = Schema(implementation = CommentBodyRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 댓글", content = [Content(schema = Schema(implementation = CommentEditedResult::class))])
     @ApiResponse(responseCode = "400", description = "내용이 비었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
