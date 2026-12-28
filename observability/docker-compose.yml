@@ -7,7 +7,7 @@ services:
     image: grafana/alloy:v1.21.3
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     environment:
-      YONA_HEALTH_URL: ${YONA_HEALTH_URL:-http://host.docker.internal:9000/-_-actuator/health}
+      YONA_HEALTH_URL: ${YONA_HEALTH_URL:-http://host.docker.internal:8080/-_-actuator/health}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

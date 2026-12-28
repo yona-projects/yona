@@ -601,7 +601,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "알림 메일 스케줄러(notification_mail)의 마지막 성공이 3600초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "알림 메일 스케줄러(notification_mail)이 3600초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -612,7 +612,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -650,7 +650,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "감사 스트리밍(audit_stream)의 마지막 성공이 300초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "감사 스트리밍(audit_stream)이 300초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -661,7 +661,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"audit_stream\"} and yona_job_last_success_seconds{job=\"yona\",task=\"audit_stream\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"audit_stream\"} and yona_job_last_success_seconds{job=\"yona\",task=\"audit_stream\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"audit_stream\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -699,7 +699,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "감사 보존(audit_retention)의 마지막 성공이 43200초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "감사 보존(audit_retention)이 43200초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -710,7 +710,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"audit_retention\"} and yona_job_last_success_seconds{job=\"yona\",task=\"audit_retention\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"audit_retention\"} and yona_job_last_success_seconds{job=\"yona\",task=\"audit_retention\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"audit_retention\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -748,7 +748,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "알림 정리(notification_cleanup)의 마지막 성공이 172800초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "알림 정리(notification_cleanup)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -759,7 +759,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_cleanup\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"notification_cleanup\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -797,7 +797,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "임시 첨부 정리(temporary_files_cleanup)의 마지막 성공이 172800초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "임시 첨부 정리(temporary_files_cleanup)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -808,7 +808,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000

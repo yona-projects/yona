@@ -60,6 +60,15 @@ class JobMetricsTest {
         assertEquals(0.0, registry.find("yona.job.active").tag("task", "sample").gauge()!!.value())
     }
 
+    /** 끈 작업의 값이 0으로 남으면 멈춘 작업으로 보고 알림이 난다. */
+    @Test
+    fun `설정으로 끈 작업의 지표는 내보내지 않는다`() {
+        jobs.exclude("notification_mail")
+        assertEquals(null, lastSuccess("notification_mail")); assertEquals(null, registry.find("yona.job.active").tag("task", "notification_mail").gauge())
+        assertEquals(0.0, lastSuccess("audit_retention"))
+        jobs.run("notification_mail") { }; assertEquals(now.epochSecond.toDouble(), lastSuccess("notification_mail"))
+    }
+
     @Test
     fun `모르는 작업 이름도 쓸 수 있다`() {
         jobs.run("another") { }

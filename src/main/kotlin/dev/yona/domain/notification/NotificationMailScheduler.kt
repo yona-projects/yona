@@ -40,6 +40,10 @@ class NotificationMailScheduler(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    init {
+        if (!properties.notificationMailEnabled) jobs.exclude("notification_mail")
+    }
+
     /** 설정에 따라 주기적으로 실행한다. `yona.notification-mail-enabled`가 꺼져 있으면 아무것도 하지 않는다. */
     @Scheduled(
         initialDelayString = "#{@schedulingDelays.notificationMailInitDelayMillis}",

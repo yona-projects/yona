@@ -21,10 +21,17 @@ class Board:
         self.panels = []
         self.y = 0
         self.x = 0
+        self.line_h = 0  # 지금 줄에서 가장 높은 패널의 높이
         self.next_id = 1
 
-    def row(self, title):
+    def _newline(self):
+        """채우던 줄을 닫고 그 줄의 높이만큼 내려간다."""
         self.x = 0
+        self.y += self.line_h
+        self.line_h = 0
+
+    def row(self, title):
+        self._newline()
         self.panels.append({"id": self._id(), "type": "row", "title": title, "collapsed": False, "gridPos": {"h": 1, "w": 24, "x": 0, "y": self.y}, "panels": []})
         self.y += 1
 
@@ -35,13 +42,12 @@ class Board:
 
     def _place(self, w, h):
         if self.x + w > 24:
-            self.x = 0
-            self.y += h
+            self._newline()
         pos = {"h": h, "w": w, "x": self.x, "y": self.y}
         self.x += w
+        self.line_h = max(self.line_h, h)
         if self.x >= 24:
-            self.x = 0
-            self.y += h
+            self._newline()
         return pos
 
     def panel(self, kind, title, targets, unit="short", w=12, h=8, description="", ds=PROM, options=None, thresholds=None, mappings=None, min_=None, max_=None, stack=False):
@@ -95,7 +101,6 @@ def hist(metric, by="", extra=""):
     return f"histogram_quantile(0.95, sum by ({group}) (rate({metric}_bucket{{{J}{extra}}}[{R}])))"
 
 
-GREEN_RED = [{"color": "green", "value": None}, {"color": "red", "value": 80}]
 RED_GREEN = [{"color": "red", "value": None}, {"color": "orange", "value": 0.1}, {"color": "green", "value": 0.2}]
 
 # ---------------------------------------------------------------- 시스템
@@ -104,7 +109,7 @@ b.row("상태")
 b.stat("앱 상태 확인", [q('probe_success{job=~"integrations/blackbox/yona"}')], mappings=[{"type": "value", "options": {"0": {"text": "중단", "color": "red"}, "1": {"text": "정상", "color": "green"}}}], description="Alloy가 /-_-actuator/health를 15초마다 확인한 결과. 앱이 죽으면 OTLP 데이터가 끊길 뿐이라 이 지표가 앱 사망 감지의 근거이다.")
 b.stat("가동 시간", [q(f'process_uptime_milliseconds{{{J}}} / 1000')], unit="s")
 b.stat("데이터 디스크 여유", [q(f'yona_storage_disk_free_bytes{{{J}}} / yona_storage_disk_total_bytes{{{J}}}')], unit="percentunit", thresholds=RED_GREEN, description="데이터 디렉터리(저장소와 첨부)가 있는 파티션. 알림 규칙은 15% 미만에서 경고하고 readiness는 5% 미만에서 내려간다.")
-b.stat("HTTP 5xx 비율", [q(f'sum(rate(http_server_requests_milliseconds_count{{{J},outcome="SERVER_ERROR"}}[{R}])) / sum(rate(http_server_requests_milliseconds_count{{{J}}}[{R}]))')], unit="percentunit")
+b.stat("HTTP 5xx 비율", [q(f'(sum(rate(http_server_requests_milliseconds_count{{{J},outcome="SERVER_ERROR"}}[{R}])) or vector(0)) / sum(rate(http_server_requests_milliseconds_count{{{J}}}[{R}]))')], unit="percentunit", description="5xx가 한 번도 없으면 분자의 시계열이 없으므로 0으로 센다. 값이 없으면 요청 자체가 없거나 수집이 끊긴 것이다.")
 b.row("CPU와 메모리")
 b.ts("CPU 사용률", [q(f'process_cpu_usage{{{J}}}', "프로세스"), q(f'system_cpu_usage{{{J}}}', "시스템")], unit="percentunit", min_=0, max_=1)
 b.ts("부하 평균(1분)", [q(f'system_load_average_1m{{{J}}}', "부하"), q(f'system_cpu_count{{{J}}}', "코어 수")])
@@ -217,15 +222,16 @@ RULES = [
     rule("yona-audit-stream-backlog", "감사 로그 스트리밍 밀림", f'max(yona_audit_stream_backlog{{{J}}})', "gt", 1000, "10m", "warning", "감사 기록 1000건 넘게 외부로 보내지 못했다. 웹훅이나 syslog 대상을 확인한다(막힌 동안 DB가 커진다)."),
     rule("yona-audit-stream-failing", "감사 로그 스트리밍 연속 실패", f'max(yona_audit_stream_failures{{{J}}})', "gt", 5, "5m", "warning", "감사 로그 스트리밍이 5번 넘게 연속 실패했다."),
 ]
-# 스케줄 작업이 조용히 멈춘 것: 작업마다 주기가 달라 임계값(초)을 따로 둔다
+# 스케줄 작업이 조용히 멈춘 것: 작업마다 주기가 달라 임계값(초)을 따로 둔다. 성공한 적이 없으면(값 0) 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다.
 STALL = [
     ("notification_mail", 3600, "알림 메일 스케줄러"), ("audit_stream", 300, "감사 스트리밍"), ("audit_retention", 43200, "감사 보존"),
     ("notification_cleanup", 172800, "알림 정리"), ("temporary_files_cleanup", 172800, "임시 첨부 정리"),
 ]
 for task, seconds, label in STALL:
     RULES.append(rule(
-        f"yona-job-stalled-{task.replace('_', '-')}", f"{label} 작업이 멈춤", f'time() - yona_job_last_success_seconds{{{J},task="{task}"}} and yona_job_last_success_seconds{{{J},task="{task}"}} > 0',
-        "gt", seconds, "5m", "warning", f"{label}({task})의 마지막 성공이 {seconds}초를 넘었다. 작업이 조용히 멈췄다.",
+        f"yona-job-stalled-{task.replace('_', '-')}", f"{label} 작업이 멈춤", f'time() - yona_job_last_success_seconds{{{J},task="{task}"}} and yona_job_last_success_seconds{{{J},task="{task}"}} > 0 '
+        f'or process_uptime_milliseconds{{{J}}} / 1000 and on (job, instance) yona_job_last_success_seconds{{{J},task="{task}"}} == 0',
+        "gt", seconds, "5m", "warning", f"{label}({task})이 {seconds}초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다.",
     ))
 
 

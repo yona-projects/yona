@@ -176,7 +176,7 @@
       "id": 5,
       "type": "stat",
       "title": "HTTP 5xx 비율",
-      "description": "",
+      "description": "5xx가 한 번도 없으면 분자의 시계열이 없으므로 0으로 센다. 값이 없으면 요청 자체가 없거나 수집이 끊긴 것이다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -189,7 +189,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_milliseconds_count{job=\"yona\",outcome=\"SERVER_ERROR\"}[5m])) / sum(rate(http_server_requests_milliseconds_count{job=\"yona\"}[5m]))",
+          "expr": "(sum(rate(http_server_requests_milliseconds_count{job=\"yona\",outcome=\"SERVER_ERROR\"}[5m])) or vector(0)) / sum(rate(http_server_requests_milliseconds_count{job=\"yona\"}[5m]))",
           "legendFormat": "",
           "range": true,
           "refId": "A",

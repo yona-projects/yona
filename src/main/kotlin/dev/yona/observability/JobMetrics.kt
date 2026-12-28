@@ -34,6 +34,12 @@ class JobMetrics(private val registry: MeterRegistry, private val clock: Clock) 
         active.computeIfAbsent(job) { AtomicInteger(0).also { value -> Gauge.builder("yona.job.active", value) { it.get().toDouble() }.tag("task", job).description("지금 실행 중인 수").register(registry) } }
     }
 
+    /** 설정으로 꺼서 돌지 않는 [job]의 값을 치운다. 값이 0으로 남아 있으면 알림이 멈춘 작업으로 본다. 나중에 돌면 다시 만든다. */
+    fun exclude(job: String) {
+        lastSuccess.remove(job); active.remove(job)
+        listOf("yona.job.last.success", "yona.job.active").forEach { name -> registry.find(name).tag("task", job).meters().forEach { registry.remove(it) } }
+    }
+
     /** [block]을 [job] 작업으로 실행하며 지표를 남긴다. */
     fun <T> run(job: String, block: () -> T): T {
         register(job)
