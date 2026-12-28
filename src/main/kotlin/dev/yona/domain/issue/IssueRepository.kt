@@ -66,15 +66,20 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     @Query("select count(i) from Issue i where i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT")
     fun countByMilestoneIdAndState(milestoneId: Long, state: State): Long
 
-    /** 마일스톤에 속한 전체 이슈 수이다 (v1.6 `Milestone.getNumTotalIssues`). */
-    fun countByMilestoneId(milestoneId: Long): Long
+    /** 마일스톤마다 상태별 이슈 수를 센다. 한 줄은 마일스톤 번호, 상태, 개수이다. 초안은 빠진다. */
+    @Query("select i.milestone.id, i.state, count(i) from Issue i where i.milestone.id in :milestoneIds and $NOT_DRAFT group by i.milestone.id, i.state")
+    fun countByMilestoneIds(milestoneIds: Collection<Long>): List<Array<Any>>
+
+    /** 마일스톤에 속한 열린 이슈와 닫힌 이슈를 번호 순으로 읽는다. 한 줄은 이슈 번호(행), 마일스톤 번호, 상태, 이슈 번호, 제목, 담당자 이름이다. 본문은 읽지 않는다. */
+    @Query("select i.id, i.milestone.id, i.state, i.number, i.title, u.name from Issue i left join i.assignee a left join a.user u where i.milestone.id in :milestoneIds and i.state in (dev.yona.domain.enumeration.State.OPEN, dev.yona.domain.enumeration.State.CLOSED) and $NOT_DRAFT order by i.id")
+    fun findSummariesByMilestoneIds(milestoneIds: Collection<Long>): List<Array<Any?>>
+
+    /** 마일스톤에 속한 이슈에 붙은 라벨이다. 한 줄은 이슈 번호(행)와 라벨이다. */
+    @Query("select i.id, l from Issue i join i.labels l where i.milestone.id in :milestoneIds")
+    fun findLabelsByMilestoneIds(milestoneIds: Collection<Long>): List<Array<Any>>
 
     /** 마일스톤에 속한 모든 이슈를 번호 내림차순으로 조회한다 (v1.6 `Milestone.sortedByNumberOfIssue`). */
     fun findByMilestoneIdOrderByNumberDesc(milestoneId: Long): List<Issue>
-
-    /** 마일스톤에 속한 이슈 중 지정한 상태인 것을 번호 순으로 조회한다 (v1.6 `Issue.findOpenIssuesByMilestone`, `findClosedIssuesByMilestone`). */
-    @Query("select i from Issue i where i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT order by i.id")
-    fun findByMilestoneIdAndStateOrderById(milestoneId: Long, state: State): List<Issue>
 
     /** 마일스톤을 지울 때 속한 이슈의 마일스톤을 비운다. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)

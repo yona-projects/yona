@@ -16,7 +16,8 @@ import java.util.Date
 class MilestoneService(
     private val milestones: MilestoneRepository,
     private val issues: IssueRepository,
-    private val statuses: MilestoneStatusService
+    private val statuses: MilestoneStatusService,
+    private val attachments: dev.yona.domain.misc.AttachmentService
 ) {
 
     /**
@@ -40,14 +41,17 @@ class MilestoneService(
         val found = if (state == State.ALL) milestones.findByProjectId(projectId, sort) else milestones.findByProjectIdAndState(projectId, state, sort)
         if (!byCompletion) return found
         // 완료율은 계산해야 알 수 있으므로 메모리에서 정렬한다. 같은 완료율은 번호 순을 지킨다.
-        val rates = found.associateWith { statuses.statusOf(it).completionRate }
+        val rates = found.zip(statuses.statusesOf(found).map { it.completionRate }).toMap()
         return if (descending) found.sortedByDescending { rates.getValue(it) } else found.sortedBy { rates.getValue(it) }
     }
 
-    /** 프로젝트에서 [title]이 아직 쓰이지 않았으면 `true`이다. */
+    /**
+     * 프로젝트에서 [title]이 아직 쓰이지 않았으면 `true`이다. 고치는 마일스톤의 번호를 [except]로 주면 자기 자신은 뺀다. 대소문자를 가리지 않는 데이터베이스에서는 대소문자만 바꾼 제목도
+     * 자기 자신과 같은 것으로 찾기 때문이다.
+     */
     @Transactional(readOnly = true)
-    fun isUniqueTitle(project: Project, title: String?): Boolean =
-        title == null || !milestones.existsByProjectIdAndTitle(requireNotNull(project.id), title)
+    fun isUniqueTitle(project: Project, title: String?, except: Long? = null): Boolean =
+        title == null || !(if (except == null) milestones.existsByProjectIdAndTitle(requireNotNull(project.id), title) else milestones.existsByProjectIdAndTitleAndIdNot(requireNotNull(project.id), title, except))
 
     /** 마일스톤을 만든다. 마감일은 그날의 마지막 초(23:59:59)로 맞춘다. */
     @Transactional
@@ -64,10 +68,12 @@ class MilestoneService(
         milestones.save(milestone)
     }
 
-    /** 마일스톤을 지운다. 속한 이슈의 마일스톤은 비운다. */
+    /** 마일스톤을 첨부와 함께 지운다. 속한 이슈의 마일스톤은 비운다. */
     @Transactional
     fun delete(milestone: Milestone) {
-        issues.clearMilestone(requireNotNull(milestone.id))
+        val id = requireNotNull(milestone.id)
+        attachments.deleteAll(dev.yona.domain.enumeration.ResourceType.MILESTONE, id)
+        issues.clearMilestone(id)
         milestones.delete(milestone)
     }
 

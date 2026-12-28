@@ -379,19 +379,6 @@ class MilestoneTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `고치면 사용자의 임시 첨부가 마일스톤으로 옮겨진다`() {
-        val project = newProject()
-        val m = newMilestone(project, "v1")
-        val user = manager(project)
-        val temp = attachments.save(Attachment(name = "a.txt", hash = "h1", containerType = ResourceType.USER, containerId = user.id!!, mimeType = "text/plain", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
-        mockMvc.perform(post("${base(project)}/milestone/${m.id}/edit").session(login(user)).param("title", "v1").param("contents", "c").param("state", "OPEN")).andExpect(status().isSeeOther)
-        entityManager.flush(); entityManager.clear()
-        val moved = attachments.findById(temp.id!!).get()
-        assertEquals(ResourceType.MILESTONE, moved.containerType)
-        assertEquals(m.id, moved.containerId)
-    }
-
-    @Test
     fun `수정은 구성원만 할 수 있다`() {
         val project = newProject()
         val m = newMilestone(project, "v1")
@@ -565,7 +552,8 @@ class MilestoneTest : AbstractIntegrationTest() {
         entityManager.flush()
         val doc = page("${base(project)}/milestone/${m.id}")
         val tabs = doc.select("#issues ul.nav-tabs li")
-        assertEquals(listOf("Open1", "Closed1", "All2"), tabs.map { it.text().replace(" ", "") })
+        // 탭의 수는 아래 목록과 같다(하위 이슈 포함)
+        assertEquals(listOf("Open2", "Closed1", "All3"), tabs.map { it.text().replace(" ", "") })
         assertEquals("${base(project)}/milestone/${m.id}?state=open#issues", tabs[0].selectFirst("a")!!.attr("href"))
         assertTrue(tabs[0].selectFirst("a")!!.hasClass("active"))
         // 목록은 마일스톤의 열린 이슈를 번호 내림차순으로 모두 보인다(하위 이슈 포함).
@@ -610,5 +598,43 @@ class MilestoneTest : AbstractIntegrationTest() {
         issues.save(Issue(project = project, number = 2, title = "숨길 초안", state = State.CLOSED, isDraft = true, milestone = m, createdDate = Date(), updatedDate = Date())); entityManager.flush()
         assertTrue("숨길 초안" !in page("${base(project)}/milestones").html())
         assertEquals(1L, issues.countByMilestoneIdAndState(m.id!!, State.CLOSED)); assertEquals(1L, issues.countByProjectIdAndState(project.id!!, State.CLOSED))
+    }
+
+    @Test
+    fun `제목이 너무 길거나 열림과 닫힘이 아닌 상태이면 폼을 다시 보여 준다`() {
+        val project = newProject(); val session = login(manager(project)); val m = newMilestone(project, "v1")
+        for (path in listOf("/milestones", "/milestone/${m.id}/edit")) {
+            fun send(title: String, state: String) = Jsoup.parse(mockMvc.perform(post(base(project) + path).session(session).param("title", title).param("contents", "c").param("state", state)).andExpect(status().isOk).andReturn().response.contentAsString)
+            assertTrue(send("가".repeat(256), "OPEN").select("#milestone-form .message").text().contains("255"), path); assertTrue(send("새 제목", "MERGED").select("#milestone-form").isNotEmpty(), path)
+        }
+        entityManager.flush(); assertEquals(listOf("v1"), milestones.findByProjectId(project.id!!, org.springframework.data.domain.Sort.by("id")).map { it.title })
+    }
+
+    @Test
+    fun `자기 자신은 중복된 제목이 아니다`() {
+        val project = newProject(); val m = newMilestone(project, "v2.0 beta"); newMilestone(project, "v3")
+        assertTrue(milestoneService.isUniqueTitle(project, "v2.0 beta", m.id)); assertTrue(!milestoneService.isUniqueTitle(project, "v3", m.id)); assertTrue(!milestoneService.isUniqueTitle(project, "v3"))
+    }
+
+    @Autowired private lateinit var milestoneService: dev.yona.domain.issue.MilestoneService
+
+    @Test
+    fun `수정 폼은 고른 첨부만 옮기고 다른 글에 쓰려고 올려 둔 첨부는 그대로 둔다 (R-23)`() {
+        val project = newProject(); val m = newMilestone(project, "v1"); val user = manager(project); val session = login(user)
+        fun temporary(name: String) = attachments.save(Attachment(name = name, hash = name, containerType = ResourceType.USER, containerId = user.id!!, mimeType = "text/plain", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
+        val mine = temporary("mine.txt"); val other = temporary("other.txt")
+        assertEquals("multipart/form-data", page("${base(project)}/milestone/${m.id}/editform", session).selectFirst("#milestone-form")!!.attr("enctype"))
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("${base(project)}/milestone/${m.id}/edit").session(session).param("title", "v1").param("contents", "c").param("state", "OPEN").param("temporaryUploadFiles", mine.id.toString())).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(listOf(ResourceType.MILESTONE, ResourceType.USER), listOf(mine, other).map { attachments.findById(it.id!!).get().containerType })
+    }
+
+    @Test
+    fun `목록과 완료율 정렬은 마일스톤과 이슈가 늘어도 질의가 늘지 않는다`() {
+        fun build(count: Int): Project = newProject().also { p -> for (n in 1..count) { val m = newMilestone(p, "m$n"); for (k in 1..3) newIssue(p, m, if (k <= n % 3) State.CLOSED else State.OPEN, n * 10L + k) }; entityManager.flush() }
+        val small = build(2); val large = build(8)
+        fun queries(p: Project, sort: String): Long { val path = "${base(p)}/milestones?state=all&orderBy=$sort"; page(path); entityManager.clear(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { page(path) } }
+        for (sort in listOf("dueDate", "completionRate")) assertEquals(queries(small, sort), queries(large, sort), sort)
+        val doc = page("${base(large)}/milestones?state=all"); assertEquals(24, doc.select("a[href*=/issue/]").map { it.attr("href") }.toSet().size)
     }
 }

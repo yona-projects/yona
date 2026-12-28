@@ -134,7 +134,7 @@ class ExternalProjectWriteApiController(
             if (node.isNull) null else ApiDueDates.parse(node.text("due_on").orEmpty()) ?: return requests.message(HttpStatus.BAD_REQUEST, "due_on must be a date such as 2030-01-02")
         } else milestone.dueDate
         val contents = if (json.has("description")) json.get("description").text("description").orEmpty() else milestone.contents
-        if (title != milestone.title && !milestoneService.isUniqueTitle(project, title)) return requests.message(HttpStatus.CONFLICT, "a milestone with the same title exists")
+        if (title != milestone.title && !milestoneService.isUniqueTitle(project, title, milestone.id)) return requests.message(HttpStatus.CONFLICT, "a milestone with the same title exists")
         milestoneService.update(milestone, title, contents, state, dueDate)
         return ok(linkedMapOf("result" to projectJson.milestone(milestone)))
     }

@@ -8,8 +8,6 @@ import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.issue.IssueSearchCondition
-import dev.yona.domain.issue.IssueSearchService
 import dev.yona.domain.issue.Milestone
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.issue.MilestoneService
@@ -67,9 +65,7 @@ class MilestoneController(
     private val markdown: ProjectMarkdownRenderer,
     private val attachmentListing: AttachmentListing,
     private val postAttachments: PostAttachments,
-    private val attachments: dev.yona.domain.misc.AttachmentService,
     private val flashTranslator: FlashMessageTranslator,
-    private val searchService: IssueSearchService,
     private val assembler: IssueListAssembler,
     private val formOptions: IssueFormOptions,
     private val labelService: IssueLabelService
@@ -89,13 +85,9 @@ class MilestoneController(
     ): Any {
         val project = findProject(owner, name) ?: return ErrorViews.notFound()
         val found = milestoneService.list(project, stateOf(state), orderBy, orderDir == "desc")
-        val rows = found.map { milestone ->
-            val id = requireNotNull(milestone.id)
-            MilestoneRow(
-                status = statuses.statusOf(milestone),
-                openIssues = issues.findByMilestoneIdAndStateOrderById(id, State.OPEN).map { IssueRow.of(it) },
-                closedIssues = issues.findByMilestoneIdAndStateOrderById(id, State.CLOSED).map { IssueRow.of(it) }
-            )
+        val issuesOf = issueRows(found)
+        val rows = statuses.statusesOf(found).map { status ->
+            MilestoneRow(status, issuesOf[status.id to State.OPEN].orEmpty(), issuesOf[status.id to State.CLOSED].orEmpty())
         }
         return ModelAndView("milestone/list")
             .addObject("title", "${project.name} - milestone")
@@ -164,14 +156,15 @@ class MilestoneController(
         val original = inProject(milestones.findById(id).orElse(null), project) ?: return ErrorViews.notFound()
         val input = MilestoneInput.of(request)
         // 제목을 바꾸지 않았으면 중복 검사를 하지 않는다.
-        val result = validate(project, input, checkTitle = original.title != input.title)
+        val result = validate(project, input, checkTitle = original.title != input.title, except = id)
         if (result.errors.isNotEmpty()) return editView(project, original, input, result.errors, result.flashKey)
 
         // 본문이 한도를 넘어 폼 값을 읽지 못했으면 내용이 오지 않는다.
         if (input.contents == null) return ErrorViews.requestTextEntityTooLarge()
         milestoneService.update(original, requireNotNull(input.title), input.contents, requireNotNull(result.state), result.dueDate)
-        currentUserProvider.get().user?.let { attachments.moveAll(ResourceType.USER, requireNotNull(it.id), ResourceType.MILESTONE, id) }
-        return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/milestone/$id")
+        // 이 폼에서 올린 첨부만 옮긴다. 다른 탭에서 쓰는 글의 임시 첨부까지 옮기면 비공개 글의 파일이 마일스톤에 붙어 드러난다(R-23)
+        val flash = currentUserProvider.get().user?.let { postAttachments.attach(request, it, ResourceType.MILESTONE, id) }.orEmpty()
+        return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/milestone/$id", flash)
     }
 
     // --- 삭제, 열기, 닫기 ---
@@ -240,10 +233,9 @@ class MilestoneController(
             State.CLOSED -> State.CLOSED
             else -> null
         }
-        val allIssues = issues.findByMilestoneIdOrderByNumberDesc(id)
-        val counts = listOf(State.OPEN, State.CLOSED, State.ALL).associateWith {
-            searchService.count(project, IssueSearchCondition(state = it.state, milestoneId = id), viewer)
-        }
+        // 초안은 쓴 사람에게만 보인다. 탭의 수는 아래 목록과 같게 하위 이슈도 센다
+        val allIssues = issues.findByMilestoneIdOrderByNumberDesc(id).filter { it.isDraft != true || viewer != null && it.authorLoginId == viewer.loginId }
+        val counts = mapOf(State.OPEN to allIssues.count { it.state == State.OPEN }, State.CLOSED to allIssues.count { it.state == State.CLOSED }, State.ALL to allIssues.size)
         val items = assembler.assemble(project, allIssues.filter { shown == null || it.state == shown }, viewer)
         return ModelAndView("milestone/view")
             .addObject("title", milestone.title)
@@ -270,11 +262,26 @@ class MilestoneController(
     /** 이름으로 상태를 찾는다. 알 수 없는 이름은 열림이다 (v1.6 `State.getValue`). */
     private fun stateOf(value: String?): State = State.entries.firstOrNull { it.state == value } ?: State.OPEN
 
-    private fun validate(project: Project, input: MilestoneInput, checkTitle: Boolean): ValidationResult {
+    /** 마일스톤과 상태마다 속한 이슈를 번호 순으로 모은다. 마일스톤마다 따로 조회하거나 본문을 읽지 않는다. */
+    private fun issueRows(found: List<Milestone>): Map<Pair<Long?, State>, List<IssueRow>> {
+        val ids = found.mapNotNull { it.id }.chunked(1000)
+        val labels = ids.flatMap { issues.findLabelsByMilestoneIds(it) }.groupBy({ it[0] as Long }, { it[1] as dev.yona.domain.issue.IssueLabel })
+        return ids.flatMap { issues.findSummariesByMilestoneIds(it) }.groupBy({ (it[1] as Long?) to it[2] as State }) { row ->
+            IssueRow(
+                row[3] as Long? ?: 0, (row[4] as String?).orEmpty(), row[5] as String?,
+                labels[row[0] as Long].orEmpty().sortedWith(compareBy({ it.category?.name }, { it.name })).map { LabelRow(requireNotNull(it.id), it.category?.id, it.name.orEmpty()) }
+            )
+        }
+    }
+
+    /** 입력을 검사한다. 고칠 때는 [except]로 자기 자신을 중복 검사에서 뺀다. */
+    private fun validate(project: Project, input: MilestoneInput, checkTitle: Boolean, except: Long? = null): ValidationResult {
         val errors = linkedMapOf<String, MutableList<String>>()
         var flashKey: String? = null
         if (input.title.isNullOrEmpty()) errors.getOrPut("title") { mutableListOf() } += "error.required"
-        val state = input.state?.let { value -> State.entries.firstOrNull { it.name == value } }
+        else if (input.title.length > MAX_TITLE) errors.getOrPut("title") { mutableListOf() } += "error.maxLength"
+        // 열림과 닫힘 말고는 어느 목록에도 나오지 않는다
+        val state = input.state?.let { value -> listOf(State.OPEN, State.CLOSED).firstOrNull { it.name == value } }
         if (input.state.isNullOrEmpty()) errors.getOrPut("state") { mutableListOf() } += "error.required"
         else if (state == null) errors.getOrPut("state") { mutableListOf() } += "error.invalid"
 
@@ -287,7 +294,7 @@ class MilestoneController(
                 flashKey = "milestone.error.duedateFormat"
             }
         }
-        if (checkTitle && !milestoneService.isUniqueTitle(project, input.title)) {
+        if (checkTitle && !milestoneService.isUniqueTitle(project, input.title, except)) {
             errors.getOrPut("title") { mutableListOf() } += "milestone.title.duplicated"
             // v1.6는 제목 검사를 먼저 하고 마감일 검사가 같은 경고 키를 나중에 덮으므로 마감일 문구가 이긴다
             if (flashKey == null) flashKey = "milestone.title.duplicated"
@@ -334,18 +341,14 @@ class MilestoneController(
     data class MilestoneRow(val status: MilestoneStatus, val openIssues: List<IssueRow>, val closedIssues: List<IssueRow>)
 
     /** 목록에 보일 이슈이다. */
-    data class IssueRow(val number: Long, val title: String, val assigneeName: String?, val labels: List<LabelRow>) {
-        companion object {
-            fun of(issue: dev.yona.domain.issue.Issue) = IssueRow(
-                issue.number ?: 0, issue.title.orEmpty(), issue.assignee?.user?.name,
-                issue.labels.sortedWith(compareBy({ it.category?.name }, { it.name })).map { LabelRow(requireNotNull(it.id), it.category?.id, it.name.orEmpty()) }
-            )
-        }
-    }
+    data class IssueRow(val number: Long, val title: String, val assigneeName: String?, val labels: List<LabelRow>)
 
     data class LabelRow(val id: Long, val categoryId: Long?, val name: String)
 
     private companion object {
+        /** 제목 열의 길이이다. */
+        const val MAX_TITLE = 255
+
         fun DATE_FORMAT() = SimpleDateFormat("yyyy-MM-dd")
     }
 }

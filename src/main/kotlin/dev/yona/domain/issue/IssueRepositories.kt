@@ -57,6 +57,9 @@ interface MilestoneRepository : JpaRepository<Milestone, Long> {
 
     /** 프로젝트에 같은 제목의 마일스톤이 있는지 확인한다 (v1.6 `Milestone.isUniqueProjectIdAndTitle`의 반대). */
     fun existsByProjectIdAndTitle(projectId: Long, title: String): Boolean
+
+    /** [id]번을 뺀 마일스톤에 같은 제목이 있는지 확인한다. */
+    fun existsByProjectIdAndTitleAndIdNot(projectId: Long, title: String, id: Long): Boolean
 }
 
 /** 이슈 라벨 저장소이다. */
@@ -67,6 +70,9 @@ interface IssueLabelRepository : JpaRepository<IssueLabel, Long> {
 
     /** 같은 프로젝트, 분류, 이름의 라벨이 있는지 확인한다 (v1.6 `IssueLabel.exists`). */
     fun existsByProjectIdAndCategoryIdAndName(projectId: Long, categoryId: Long, name: String): Boolean
+
+    /** [id]번을 뺀 라벨에 같은 분류와 이름의 것이 있는지 확인한다. */
+    fun existsByCategoryIdAndNameAndIdNot(categoryId: Long, name: String, id: Long): Boolean
 
     /** 분류에 속한 라벨을 조회한다. */
     fun findByCategoryId(categoryId: Long): List<IssueLabel>

@@ -16,7 +16,7 @@ import java.time.temporal.ChronoUnit
  * @property milestone 대상 마일스톤
  * @property closedCount 닫힌 이슈 수 (`getNumClosedIssues`)
  * @property openCount 열린 이슈 수 (`getNumOpenIssues`)
- * @property completionRate 완료율(%). 닫힌 이슈 수를 마일스톤의 전체 이슈 수로 나눠 정수 부분만 취한다 (`getCompletionRate`)
+ * @property completionRate 완료율(%). 닫힌 이슈 수를 열림과 닫힘의 합으로 나눠 정수 부분만 취한다. 남에게 보이지 않는 초안은 세지 않는다 (`getCompletionRate`)
  * @property dueDateString `yyyy-MM-dd` 형식의 마감일. 마감일이 없으면 `null` (`getDueDateString`)
  * @property until 마감일까지 남았거나 지난 기간을 설명하는 문구. 마감일이 없으면 `null` (`until`)
  * @property overDue 현재 시각이 마감일을 지났는지 여부 (`isOverDueDate`)
@@ -52,11 +52,17 @@ class MilestoneStatusService(
         milestones.findByProjectIdAndState(projectId, State.OPEN, Sort.by(Sort.Order.asc("dueDate").nullsFirst()))
 
     /** [milestone]의 현황을 계산한다. 시각 기준은 주입된 시계이다. */
-    fun statusOf(milestone: Milestone, now: Clock = clock): MilestoneStatus {
-        val id = requireNotNull(milestone.id) { "저장되지 않은 마일스톤입니다." }
-        val closed = issues.countByMilestoneIdAndState(id, State.CLOSED).toInt()
-        val open = issues.countByMilestoneIdAndState(id, State.OPEN).toInt()
-        val total = issues.countByMilestoneId(id).toInt()
+    fun statusOf(milestone: Milestone, now: Clock = clock): MilestoneStatus = statusesOf(listOf(milestone), now).single()
+
+    /** 마일스톤 여러 개의 현황을 같은 순서로 계산한다. 이슈 수는 한 번에 묶어 센다. */
+    fun statusesOf(milestones: List<Milestone>, now: Clock = clock): List<MilestoneStatus> {
+        val counts = milestones.map { requireNotNull(it.id) { "저장되지 않은 마일스톤입니다." } }.chunked(1000).flatMap { issues.countByMilestoneIds(it) }
+            .associate { ((it[0] as Number).toLong() to it[1] as State) to (it[2] as Number).toInt() }
+        return milestones.map { status(it, counts[it.id!! to State.OPEN] ?: 0, counts[it.id!! to State.CLOSED] ?: 0, now) }
+    }
+
+    private fun status(milestone: Milestone, open: Int, closed: Int, now: Clock): MilestoneStatus {
+        val total = open + closed
         // v1.6은 0/0을 (int) NaN으로 계산해 0이 된다.
         val rate = if (total == 0) 0 else (closed.toDouble() / total.toDouble() * 100).toInt()
         val due = milestone.dueDate

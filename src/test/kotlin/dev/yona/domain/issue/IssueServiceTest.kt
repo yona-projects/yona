@@ -463,4 +463,79 @@ class IssueServiceTest : AbstractIntegrationTest() {
         service.update(issue, author, edit(labelIds = setOf(label.id!!)), target = to)
         assertTrue(issue.labels.isEmpty())
     }
+
+    // --- 초안의 머리말, 가중치, 부모, 일괄 변경 ---
+
+    private fun heads(project: Project) = titleHeads.findAll().filter { it.project?.id == project.id }.associate { it.headKeyword to it.frequency }
+
+    @Test
+    fun `초안의 제목 머리말은 게시할 때 더하고 초안으로 되돌리거나 지울 때 어긋나지 않는다`() {
+        val project = project(); val author = user()
+        val draft = service.create(project, author, input("[인수합병] 검토", draft = true)); assertEquals(emptyMap(), heads(project))
+        service.update(draft, author, edit("[비밀] 검토", draft = true)); assertEquals(emptyMap(), heads(project))
+        service.update(draft, author, edit("[공개] 검토", publish = true)); assertEquals(mapOf<String?, Int?>("공개" to 1), heads(project))
+        service.update(draft, author, edit("[다시] 검토", draft = true)); assertEquals(emptyMap(), heads(project))
+        val other = service.create(project, author, input("[공개] 다른 이슈")); val hidden = service.create(project, author, input("[공개] 초안", draft = true))
+        service.delete(hidden, author); assertEquals(mapOf<String?, Int?>("공개" to 1), heads(project)); assertEquals("[공개] 다른 이슈", other.title)
+    }
+
+    @Test
+    fun `가중치는 저장할 수 있는 범위를 넘지 않고 그사이 다른 사람이 더한 값을 잃지 않는다`() {
+        val issue = service.create(project(), user(), input()); issue.weight = 126; entityManager.flush()
+        assertEquals(127, service.adjustWeight(issue, 1)); assertEquals(127, service.adjustWeight(issue, 1)); entityManager.flush()
+        entityManager.createQuery("update Issue i set i.weight = -127 where i.id = :id").setParameter("id", issue.id).executeUpdate()
+        assertEquals(-128, service.adjustWeight(issue, -1), "읽어 둔 값이 아니라 저장된 값에 더한다"); assertEquals(-128, service.adjustWeight(issue, -1))
+        assertEquals(-28, service.adjustWeight(issue, 100))
+    }
+
+    @Test
+    fun `자기 자신이나 하위 이슈를 부모로 삼거나 하위 이슈가 있는 이슈를 하위로 만들지 않는다`() {
+        val project = project(); val author = user()
+        val a = service.create(project, author, input("A")); val b = service.create(project, author, input("B")); val c = service.create(project, author, input("C"))
+        service.update(a, author, edit("A", parent = a.id, changeParent = true)); assertNull(a.parent)
+        service.update(a, author, edit("A", parent = b.id, changeParent = true)); assertEquals(b.id, a.parent?.id)
+        service.update(b, author, edit("B", parent = a.id, changeParent = true)); assertNull(b.parent, "서로를 부모로 삼지 않는다")
+        service.update(b, author, edit("B", parent = c.id, changeParent = true)); assertNull(b.parent, "하위 이슈가 있는 이슈는 하위 이슈가 되지 않는다")
+        service.update(c, author, edit("C", parent = a.id, changeParent = true)); assertNull(c.parent, "하위 이슈 밑에는 두지 않는다")
+        service.update(a, author, edit("A", parent = a.id, changeParent = true)); assertEquals(b.id, a.parent?.id, "거절하면 있던 부모를 그대로 둔다")
+        service.update(a, author, edit("A", parent = null, changeParent = true)); assertNull(a.parent)
+    }
+
+    @Test
+    fun `변경 이력의 수정한 사람 이름은 글자로 남는다`() {
+        val html = IssueHistory.entry("가", "나", User(loginId = "a<b", name = "<b>관리자</b>"), java.util.Date())
+        assertTrue("<b>관리자" !in html && "&lt;b&gt;관리자&lt;/b&gt;(a&lt;b)" in html, html)
+    }
+
+    @Autowired private lateinit var milestoneService: MilestoneService
+    @Autowired private lateinit var attachments: dev.yona.domain.misc.AttachmentRepository
+    @Autowired private lateinit var listService: IssueListService
+    @Autowired private lateinit var activity: TrackerActivityService
+
+    @Test
+    fun `마일스톤을 지우면 첨부도 지운다`() {
+        val milestone = milestones.save(Milestone(project = project(), title = "v1", state = State.OPEN)); val id = milestone.id!!
+        attachments.save(dev.yona.domain.misc.Attachment(name = "a.txt", hash = "nofile$id", containerType = dev.yona.domain.enumeration.ResourceType.MILESTONE, containerId = id))
+        milestoneService.delete(milestone)
+        assertEquals(0, attachments.findByContainerTypeAndContainerIdOrderById(dev.yona.domain.enumeration.ResourceType.MILESTONE, id).size)
+    }
+
+    @Test
+    fun `초안만 쓴 사람은 작성자 선택지에 나오지 않고 초안의 활동과 첫 기여를 알리지 않는다`() {
+        val project = project(); val writer = user(); val drafter = user()
+        service.create(project, writer, input("공개")); val draft = service.create(project, drafter, input("초안", draft = true))
+        assertEquals(listOf(writer.id), listService.authors(project, null).map { it.id })
+        entityManager.persist(dev.yona.domain.comment.IssueComment(contents = "초안의 댓글", createdDate = java.util.Date(), authorId = drafter.id, authorLoginId = drafter.loginId, issue = draft, projectId = project.id!!)); entityManager.flush()
+        val since = java.util.Date(0); val until = java.util.Date(System.currentTimeMillis() + 60_000)
+        assertEquals(emptyList(), activity.commented(project.id!!, drafter.loginId!!, since, until, triagedOnly = false))
+        assertEquals(setOf(writer.id), activity.firstContributions(project.id!!, listOf(writer.id!!, drafter.id!!)).keys)
+    }
+
+    @Test
+    fun `담당자 후보가 아주 많아도 나누어 조회해 이름순으로 돌려준다`() {
+        val organization = dev.yona.domain.project.Organization(name = "org${++sequence}"); entityManager.persist(organization)
+        val project = project().also { it.organization = organization }; val role = roles.findById(dev.yona.domain.enumeration.RoleType.ORG_MEMBER.id).get()
+        val members = listOf("다", "가", "나").map { user(it + sequence) }; members.forEach { entityManager.persist(dev.yona.domain.project.OrganizationUser(user = it, organization = organization, role = role)) }; entityManager.flush()
+        assertEquals(members.sortedBy { it.name }.map { it.id }, listService.assignableUsers(project, null, false).map { it.id })
+    }
 }

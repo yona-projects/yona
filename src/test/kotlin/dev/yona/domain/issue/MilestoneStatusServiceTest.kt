@@ -115,4 +115,12 @@ class MilestoneStatusServiceTest : AbstractIntegrationTest() {
         milestone(project, "closed", "2026-10-01", State.CLOSED)
         assertEquals(listOf("none", "early", "late"), service.findOpenMilestones(requireNotNull(project.id)).map { it.title })
     }
+
+    @Test
+    fun `완료율은 화면에 보이지 않는 초안을 세지 않는다`() {
+        val project = project(); val milestone = milestone(project, "m")
+        repeat(5) { issue(project, milestone, State.CLOSED) }
+        issues.save(Issue(project = project, milestone = milestone, state = State.DRAFT, isDraft = true, number = 99, title = "남의 초안"))
+        assertEquals(100, service.statusOf(milestone, now("2026-10-22T00:00:00Z")).completionRate)
+    }
 }
