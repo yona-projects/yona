@@ -67,7 +67,7 @@ jobs:
             -x classes -x testClasses -x compileKotlin -x compileJava -x processResources -x jar \
             -x compileTestKotlin -x compileTestJava -x processTestResources \
             -Dyona.it.db=h2
-      - name: Upload test and coverage reports
+      - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -75,7 +75,6 @@ jobs:
           path: |
             build/reports/tests/test/
             build/test-results/test/
-            build/reports/jacoco/test/
 
   javascript:
     name: JavaScript / Chromium
@@ -140,7 +139,7 @@ jobs:
             -x classes -x testClasses -x compileKotlin -x compileJava -x processResources -x jar \
             -x compileTestKotlin -x compileTestJava -x processTestResources \
             -Dyona.it.db=${{ matrix.db }}
-      - name: Upload test and coverage reports
+      - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -148,7 +147,27 @@ jobs:
           path: |
             build/reports/tests/test/
             build/test-results/test/
-            build/reports/jacoco/test/
+
+  deploy:
+    name: Go helper and deployment files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/ssh-helper/go.mod
+          cache: false
+      - name: Test the SSH helper
+        working-directory: tools/ssh-helper
+        run: go vet ./... && go test ./...
+      # 두 시험은 PyYAML로 렌더링 결과를 읽는다. helm과 docker compose는 러너 이미지에 들어 있고, 없으면 시험이 실패한다
+      - name: Install PyYAML
+        run: sudo apt-get update && sudo apt-get install -y python3-yaml
+      - name: Test the Helm chart
+        run: helm version --short && bash deploy/helm/test-chart.sh
+      - name: Test the compose files
+        run: docker compose version && bash deploy/compose/test-compose.sh
 
   boot:
     name: Application boot / H2
@@ -177,7 +196,6 @@ jobs:
           java -Xmx2048m -jar "$YONA_JAR" \
             --yona.data-dir=./build/boot/data \
             --yona.send-yona-usage=false \
-            --logging.file.name=./build/boot/application.log \
             > build/boot/stdout.log 2>&1 &
           echo $! > build/boot/app.pid
       - name: Wait until the health check is UP
@@ -205,4 +223,4 @@ jobs:
           name: boot-logs
           path: |
             build/boot/stdout.log
-            build/boot/application.log
+            build/boot/data/logs/
