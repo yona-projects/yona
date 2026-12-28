@@ -86,7 +86,7 @@ class ExternalProjectManageApiController(
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "이름이나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "조직이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 이름의 프로젝트가 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "같은 이름의 프로젝트가 있거나, 그 사이 다른 요청이 조직의 이름을 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/orgs/{org}/projects")
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun createForOrganization(@PathVariable org: String, request: HttpServletRequest): Any {
@@ -127,7 +127,7 @@ class ExternalProjectManageApiController(
     @ApiResponse(responseCode = "200", description = "바뀐 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "바꿀 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있거나, 이름을 바꾸는 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있거나, 이름이나 기본 브랜치를 바꾸는 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {

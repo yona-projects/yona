@@ -89,15 +89,16 @@ class ProjectTransferService(
         if (!isAllowed(transfer)) return AcceptResult.Forbidden
 
         val project = requireNotNull(transfer.project)
-        val destination = requireNotNull(transfer.destination)
+        val newOwnerOrg = organizations.findByNameIgnoreCase(requireNotNull(transfer.destination))
+        // 요청한 뒤에 조직 이름의 대소문자만 바뀌었을 수 있으므로 등록된 표기로 옮긴다
+        val destination = newOwnerOrg?.name ?: requireNotNull(transfer.destination)
         val sender = transfer.sender?.takeIf { canTransfer(it, project) } ?: return AcceptResult.NotFound
         val senderId = requireNotNull(sender.id)
         val oldOwner = requireNotNull(project.owner)
         val oldName = requireNotNull(project.name)
         val newName = projectService.newProjectName(destination, oldName)
 
-        val newOwnerOrg = organizations.findByNameIgnoreCase(destination)
-        nameLocks.holdMoving(project, destination to newName, newOwnerOrg)
+        nameLocks.holdMoving(project, destination to newName)
         // 이름을 기다리는 사이에 보낸 사람이 다시 보내 열쇠가 바뀌었거나, 다른 수락이 이 요청을 지웠을 수 있다
         if (!transfers.existsByIdAndConfirmKey(id, confirmKey)) return AcceptResult.NotFound
         // v1.6 `disableProjectTransferLink`는 같은 보낸 사람과 받는 곳의 요청만 지워, 먼저 보낸 다른 링크로 새 소유자의 동의 없이 다시 이전할 수 있었다

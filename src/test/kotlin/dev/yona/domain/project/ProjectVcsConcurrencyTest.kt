@@ -67,13 +67,14 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
     @BeforeEach
     fun setUp() {
         rows = CommittedRows(dataSource, entityManagerFactory)
+        users.save(User(loginId = owner, name = "주인", email = "$owner@example.com", state = UserState.ACTIVE))
         project = projects.save(Project(owner = owner, name = "race", vcs = "GIT", projectScope = dev.yona.domain.enumeration.ProjectScope.PUBLIC))
         repositories.createRepository(project)
     }
 
     @AfterEach
     fun tearDown() {
-        for (place in listOf(owner to "race", owner to "renamed", "to$owner" to "race", "new$owner" to "race", "org$owner" to "made", "org$owner" to "race")) {
+        for (place in listOf(owner to "race", owner to "renamed", "to$owner" to "race", "new$owner" to "race", "org$owner" to "made", "org$owner" to "race", "ORG$owner" to "made", "ORG$owner" to "race")) {
             listOf("GIT", "Subversion").forEach { repositories.deleteRepository(Project(owner = place.first, name = place.second, vcs = it)) }
         }
         rows.deleteNew()
@@ -227,16 +228,22 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이름을 바꾸지 않는 설정 저장은 그 사이 바뀐 즐겨찾기의 이름을 되돌리지 않는다`() {
-        val user = member(); favorites.save(FavoriteProject(user = user, project = project, owner = owner, projectName = "race"))
-        val stale = projects.findById(project.id!!).get()
-        settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), null, null)
-        settings.update(stale, ProjectSettingForm(name = "race", overview = "설명"), null, null)
-        assertEquals("renamed", favorites.findByProjectId(project.id!!).single().projectName)
+    fun `이름을 바꾸지 않는 설정 저장은 그 사이 바뀐 이름을 되돌리지 않는다`() {
+        val user = member(); favorites.save(FavoriteProject(user = user, project = project, owner = owner, projectName = "race")); val pool = Executors.newSingleThreadExecutor()
+        try {
+            TransactionTemplate(transactionManager).executeWithoutResult {
+                val read = projects.findById(project.id!!).get()
+                pool.submit { TransactionTemplate(transactionManager).executeWithoutResult { settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), null, null) } }.get(30, TimeUnit.SECONDS)
+                settings.update(read, ProjectSettingForm(name = "race", overview = "설명"), null, null)
+            }
+        } finally { pool.shutdownNow() }
+        val now = projects.findById(project.id!!).get()
+        assertEquals("renamed" to "설명", now.name to now.overview); assertEquals("renamed", favorites.findByProjectId(project.id!!).single().projectName)
     }
 
     @Test
     fun `이전 링크를 기다리는 사이 보낸 사람이 다시 보내 열쇠가 바뀌었으면 옛 링크로 수락하지 못한다`() {
+        users.save(User(loginId = "to$owner", name = "받는 사람", email = "to$owner@example.com", state = UserState.ACTIVE))
         val sender = member()
         val transfer = transfers.save(ProjectTransfer(project = project, sender = sender, destination = "to$owner", requested = Date(), confirmKey = "old", newProjectName = "race"))
         val result = whileHeld({ transferService.accept(transfer.id!!, "old", sender) { true } }) { transfers.findById(transfer.id!!).get().confirmKey = "new" }
@@ -274,5 +281,38 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
     fun `조직 이름을 바꾸는 사이에는 옛 이름으로 이전하지 못한다`() = whileRenamingOrganization { organization, creator ->
         val transfer = transfers.save(ProjectTransfer(project = project, sender = creator, destination = organization.name, requested = Date(), confirmKey = "key", newProjectName = "race"))
         transferService.accept(transfer.id!!, "key", creator) { true }
+    }
+
+    /** 조직 [organization]의 지금 읽어 둔 이름으로 프로젝트를 두는 네 작업이다. */
+    private fun operations(organization: Organization, creator: User): Map<String, () -> Unit> {
+        val old = organization.name!!
+        return mapOf(
+            "만들기" to { createService.create(ProjectForm(owner = old, name = "made", vcs = "GIT", projectScope = "PUBLIC"), creator) },
+            "API로 만들기" to { externalService.create(ExternalProject(owner = old, name = "made", overview = "", vcs = "GIT", scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC, members = emptyList()), creator) },
+            "포크" to { TransactionTemplate(transactionManager).executeWithoutResult { forkService.fork(projects.findById(project.id!!).get(), old, "made", dev.yona.domain.enumeration.ProjectScope.PUBLIC, creator) } },
+            "이전" to { transferService.accept(transfers.save(ProjectTransfer(project = project, sender = creator, destination = old, requested = Date(), confirmKey = "key", newProjectName = "race")).id!!, "key", creator) { true } }
+        ).mapValues { (_, task) -> { task(); Unit } }
+    }
+
+    @Test
+    fun `이미 이름이 바뀐 조직의 옛 이름으로는 프로젝트를 두지 못한다`() {
+        val creator = member(); val organization = organizations.save(Organization(name = "org$owner"))
+        organizationService.update(organizations.findById(organization.id!!).get(), "new$owner", null, null, null, null)
+        for ((name, task) in operations(organization, creator)) {
+            assertFailsWith<ProjectChangedException>(name) { task() }
+            assertEquals(emptyList(), projects.findAll().filter { it.owner == "org$owner" }.map { it.name }, name)
+        }
+    }
+
+    @Test
+    fun `조직 이름의 대소문자만 바뀌었으면 지금 표기로 프로젝트를 둔다`() {
+        val creator = member(); val organization = organizations.save(Organization(name = "org$owner"))
+        organizationService.update(organizations.findById(organization.id!!).get(), "ORG$owner", null, null, null, null)
+        for ((name, task) in operations(organization, creator)) {
+            task()
+            val placed = projects.findAll().single { it.owner.equals("org$owner", ignoreCase = true) }
+            assertEquals("ORG$owner" to organization.id, placed.owner to placed.organization?.id, name); assertEquals(true, backends.lifecycle("GIT").exists("ORG$owner", placed.name!!), name)
+            if (name != "이전") TransactionTemplate(transactionManager).executeWithoutResult { deletion.deleteWithDirectories(projects.findById(placed.id!!).get()) }
+        }
     }
 }

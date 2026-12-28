@@ -1,8 +1,10 @@
 package dev.yona.domain.project
 
+import dev.yona.domain.user.UserRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.Lock
 import java.util.concurrent.locks.ReentrantLock
 import java.util.concurrent.locks.ReentrantReadWriteLock
@@ -23,42 +25,44 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
  * 잠근 뒤의 확인에서 먼저 끝난 요청이 보여야 하므로 `READ_COMMITTED`(기본값) 트랜잭션에서 부른다.
  */
 @Component
-class ProjectNameLocks(private val projects: ProjectRepository, private val organizations: OrganizationRepository) {
+class ProjectNameLocks(private val projects: ProjectRepository, private val organizations: OrganizationRepository, private val users: UserRepository) {
+
+    /** 잠그기를 기다리는 가장 긴 시간(밀리초)이다. 기다리는 요청은 데이터베이스 연결을 쥐고 있어, 오래 걸리는 포크 하나에 줄이 길어지면 상관없는 화면도 연결을 얻지 못한다. */
+    internal var waitMillis = 15_000L
 
     private val owners = Array(STRIPES) { ReentrantReadWriteLock() }
     private val names = Array(STRIPES) { ReentrantLock() }
 
     /**
-     * 새 프로젝트를 둘 [owner] 아래의 [name]을 지금 트랜잭션이 끝날 때까지 잠근다. [owner]가 조직이면 잠그기 전에 읽은 [organization]을 준다.
+     * 새 프로젝트를 둘 [owner] 아래의 [name]을 지금 트랜잭션이 끝날 때까지 잠근다. [owner]는 등록된 표기 그대로여야 한다.
      *
-     * @throws ProjectChangedException 잠그기를 기다리는 사이에 [organization]의 이름이 바뀌었거나 조직이 지워졌을 때
+     * @throws ProjectChangedException [owner]가 지금 등록된 사용자나 조직의 이름이 아닐 때(기다리는 사이에 조직 이름이 바뀐 때 등)나 [waitMillis] 안에 잠그지 못했을 때
      * @throws IllegalStateException 트랜잭션이 없을 때
      */
-    fun holdUntilCompletion(owner: String, name: String, organization: Organization? = null) {
+    fun holdUntilCompletion(owner: String, name: String) {
         hold(listOf(owner to name))
-        requireSame(organization, name)
+        requireOwner(owner, name)
     }
 
     /**
      * [project]의 지금 이름과 새로 차지할 이름 [target](주인과 이름)을 지금 트랜잭션이 끝날 때까지 함께 잠근다. 잠근 뒤 [project]의 주인, 이름, 저장소 종류가 읽었을 때와 같은지 확인한다.
-     * 받는 주인이 조직이면 잠그기 전에 읽은 [organization]을 준다.
      *
-     * @throws ProjectChangedException 잠그기를 기다리는 사이에 다른 요청이 [project]를 바꾸거나 지웠거나 [organization]의 이름을 바꿨을 때
+     * @throws ProjectChangedException 잠그기를 기다리는 사이에 다른 요청이 [project]를 바꾸거나 지웠거나, 새 주인이 지금 등록된 이름이 아니거나, [waitMillis] 안에 잠그지 못했을 때
      */
-    fun holdMoving(project: Project, target: Pair<String, String>? = null, organization: Organization? = null) {
+    fun holdMoving(project: Project, target: Pair<String, String>? = null) {
         hold(listOfNotNull(requireNotNull(project.owner) to requireNotNull(project.name), target))
         requireSame(listOf(project))
-        requireSame(organization, project.name)
+        if (target != null && target.first != project.owner) requireOwner(target.first, target.second)
     }
 
     /**
      * 이름을 [newName]으로 바꿀 [organization]의 옛 이름과 새 이름을 주인으로 둔 모든 작업을 지금 트랜잭션이 끝날 때까지 막고, 옮길 프로젝트를 돌려준다.
      *
-     * @throws ProjectChangedException 잠그기를 기다리는 사이에 다른 요청이 조직의 이름이나 이미 읽어 둔 프로젝트를 바꿨을 때
+     * @throws ProjectChangedException 잠그기를 기다리는 사이에 다른 요청이 조직의 이름이나 이미 읽어 둔 프로젝트를 바꿨거나, [waitMillis] 안에 잠그지 못했을 때
      */
     fun holdOrganization(organization: Organization, newName: String): List<Project> {
         hold(emptyList(), listOf(requireNotNull(organization.name), newName))
-        requireSame(organization, null)
+        if (organizations.findNameById(requireNotNull(organization.id)) != organization.name) throw ProjectChangedException(organization.name, null)
         return projects.findByOrganizationId(requireNotNull(organization.id)).also { requireSame(it) }
     }
 
@@ -68,8 +72,9 @@ class ProjectNameLocks(private val projects: ProjectRepository, private val orga
         expected.firstOrNull { now[it.id] != ProjectPlace(requireNotNull(it.id), it.owner, it.name, it.vcs) }?.let { throw ProjectChangedException(it.owner, it.name) }
     }
 
-    private fun requireSame(organization: Organization?, name: String?) {
-        if (organization != null && organizations.findNameById(requireNotNull(organization.id)) != organization.name) throw ProjectChangedException(organization.name, name)
+    /** 조직 이름은 바뀔 수 있으므로 잠근 뒤에 확인한다. 옛 이름 아래에 둔 프로젝트는 나중에 그 이름을 차지한 사람의 것처럼 된다. */
+    private fun requireOwner(owner: String, name: String) {
+        if (owner !in organizations.findNamesIgnoreCase(owner) && owner !in users.findLoginIdsIgnoreCase(owner)) throw ProjectChangedException(owner, name)
     }
 
     private fun hold(places: List<Pair<String, String>>, exclusiveOwners: List<String> = emptyList()) {
@@ -77,7 +82,17 @@ class ProjectNameLocks(private val projects: ProjectRepository, private val orga
         val exclusive = exclusiveOwners.map { stripe(it) }.toSet()
         val held: List<Lock> = (exclusive + places.map { (owner, _) -> stripe(owner) }).sorted().map { if (it in exclusive) owners[it].writeLock() else owners[it].readLock() } +
             places.map { (owner, name) -> stripe("$owner/$name") }.distinct().sorted().map { names[it] }
-        held.forEach { it.lock() }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMillis)
+        val acquired = mutableListOf<Lock>()
+        try {
+            for (lock in held) {
+                if (!lock.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) throw ProjectChangedException(places.firstOrNull()?.first ?: exclusiveOwners.first(), places.firstOrNull()?.second)
+                acquired += lock
+            }
+        } catch (e: Exception) {
+            acquired.forEach { it.unlock() }
+            throw e
+        }
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             // 되돌리기에서 저장소를 원래 자리로 옮기는 일([dev.yona.repository.RepositoryService.moveRepository])보다 나중에 푼다
             override fun getOrder(): Int = org.springframework.core.Ordered.LOWEST_PRECEDENCE

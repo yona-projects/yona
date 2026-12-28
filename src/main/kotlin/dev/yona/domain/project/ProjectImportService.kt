@@ -147,7 +147,7 @@ class ProjectImportService(
     private fun save(form: ProjectImportForm, creator: User, project: Project, temporary: Project): ImportResult {
         val owner = requireNotNull(project.owner)
         val name = requireNotNull(project.name)
-        nameLocks.holdUntilCompletion(owner, name, project.organization)
+        nameLocks.holdUntilCompletion(owner, name)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) return duplicated()
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지운다(새 프로젝트를 만들 때와 같다)
         repositories.deleteRepository(project)

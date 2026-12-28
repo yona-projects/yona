@@ -1,6 +1,9 @@
 package dev.yona.domain.project
 
+import dev.yona.domain.user.UserRepository
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.springframework.transaction.support.TransactionSynchronization
@@ -16,7 +19,17 @@ class ProjectNameLocksTest {
 
     private val projects = mock(ProjectRepository::class.java)
     private val organizations = mock(OrganizationRepository::class.java)
-    private val locks = ProjectNameLocks(projects, organizations)
+    private val users = mock(UserRepository::class.java)
+    /** 등록된 주인의 이름이다. */
+    private val owners = mutableSetOf("alice", "bob", "team", "crew")
+    private val locks = ProjectNameLocks(projects, organizations, users)
+
+    init {
+        `when`(users.findLoginIdsIgnoreCase(anyString())).thenAnswer { call -> owners.filter { it.equals(call.getArgument<String>(0), ignoreCase = true) } }
+    }
+
+    @AfterEach
+    fun release() { if (TransactionSynchronizationManager.isSynchronizationActive()) complete() }
 
     private fun complete() {
         val registered = TransactionSynchronizationManager.getSynchronizations()
@@ -35,7 +48,7 @@ class ProjectNameLocksTest {
         })
         val second = CompletableFuture.runAsync {
             TransactionSynchronizationManager.initSynchronization()
-            locks.holdUntilCompletion("Alice", "APP"); order += "두 번째"; complete()
+            locks.holdUntilCompletion("alice", "APP"); order += "두 번째"; complete()
         }
         assertFailsWith<TimeoutException> { second.get(200, TimeUnit.MILLISECONDS) }
         complete(); second.get(5, TimeUnit.SECONDS)
@@ -78,10 +91,31 @@ class ProjectNameLocksTest {
         waiting.forEach { assertFailsWith<TimeoutException> { it.get(200, TimeUnit.MILLISECONDS) } }
         complete(); waiting.forEach { it.get(5, TimeUnit.SECONDS) }
 
-        `when`(organizations.findNameById(7L)).thenReturn("crew")
+        // 이름이 바뀌었거나 등록된 표기와 다르면 거절한다
+        owners -= "team"
+        for (owner in listOf("team", "Crew")) {
+            TransactionSynchronizationManager.initSynchronization()
+            assertFailsWith<ProjectChangedException>(owner) { locks.holdUntilCompletion(owner, "second") }
+            complete()
+        }
+    }
+
+    @Test
+    fun `정한 시간 안에 잠그지 못하면 이미 잠근 것을 풀고 거절한다`() {
+        locks.waitMillis = 200
+        val organization = Organization(id = 7L, name = "team")
+        `when`(organizations.findNameById(7L)).thenReturn("team")
+        fun <T> elsewhere(task: () -> T): T = CompletableFuture.supplyAsync { TransactionSynchronizationManager.initSynchronization(); try { task() } finally { complete() } }.get(5, TimeUnit.SECONDS)
+        // 오래 걸리는 포크가 주인을 함께 잠그고 있다
         TransactionSynchronizationManager.initSynchronization()
-        assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("team", "second", organization) }
+        locks.holdUntilCompletion("team", "long")
+        elsewhere { assertFailsWith<ProjectChangedException> { locks.holdOrganization(organization, "crew") } }
+        elsewhere { assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("team", "long") } }
+        // 거절된 요청이 자물쇠를 남기지 않아 다른 작업은 바로 된다
+        elsewhere { locks.holdUntilCompletion("team", "other"); locks }
+        elsewhere { locks.holdUntilCompletion("crew", "other"); locks }
         complete()
+        elsewhere { locks.holdOrganization(organization, "crew") }
     }
 
     @Test

@@ -193,7 +193,7 @@ class ExternalOrganizationApiController(
     @ApiResponse(responseCode = "200", description = "바뀐 조직", content = [Content(schema = Schema(implementation = OrganizationResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 이름의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "조직이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "이름이 이미 쓰이거나, 그 사이 다른 요청이 조직의 프로젝트를 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "이름이 이미 쓰이거나, 그 사이 다른 요청이 조직의 이름이나 프로젝트를 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/orgs/{org}")
     @Transactional
     fun update(@PathVariable org: String, request: HttpServletRequest): Any {

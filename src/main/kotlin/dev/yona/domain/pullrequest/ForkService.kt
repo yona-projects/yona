@@ -81,14 +81,19 @@ class ForkService(
      *
      * 저장소 복제가 실패하면 예외가 나가고 트랜잭션이 취소되어 프로젝트가 남지 않는다. v1.6은 복제 뒤에 프로젝트를 저장했으므로
      * 같은 결과이다. 복제한 저장소는 트랜잭션이 취소될 때 [RepositoryService.cloneRepository]가 지운다.
+     *
+     * @throws dev.yona.domain.project.ProjectNameTakenException 확인한 뒤에 다른 요청이 같은 이름을 차지했다
+     * @throws dev.yona.domain.project.ProjectChangedException 그 사이 다른 요청이 받는 조직의 이름을 바꿨다
      */
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
         val organization = organizations.findByNameIgnoreCase(destination)
-        nameLocks.holdUntilCompletion(destination, name, organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)) throw dev.yona.domain.project.ProjectNameTakenException(destination, name)
+        // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
+        val owner = organization?.name ?: destination
+        nameLocks.holdUntilCompletion(owner, name)
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw dev.yona.domain.project.ProjectNameTakenException(owner, name)
         val fork = Project(
-            owner = destination, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
+            owner = owner, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organization, originalProject = original
         )
         repositories.cloneRepository(original, fork)

@@ -24,7 +24,7 @@ updated: 2026-11-11
 
 | 파일 | 내용 |
 |---|---|
-| 이 파일 | 조직 목록, 만들기, 홈, 공통 틀(머리, 메뉴, 설정 탭), 설정, 구성원, 삭제, 감사, 권한 행렬, 발견 사항, 범위 점검 |
+| 이 파일 | 조직 목록, 만들기, 홈, 공통 틀(머리, 사이드바), 설정, 구성원, 삭제, 감사, 권한 행렬, 발견 사항, 범위 점검 |
 | [organization-lists.md](organization-lists.md) | 조직의 이슈, 게시판, 풀 리퀘스트 목록 |
 | [organization-oauth.md](organization-oauth.md) | 조직 설정의 OAuth 앱 목록, 만들기와 수정, 비밀 값, 앱 정책 |
 
@@ -38,7 +38,7 @@ updated: 2026-11-11
 | `organization/create.html` | `/organizations/new` (GET, POST) | `OrganizationCreateController` (OrganizationCreateController.kt:33, 38) | 조직 만들기 |
 | `organization/view.html` | `/organizations/{name}` (GET) | `OrganizationController.home` (OrganizationController.kt:46) | 조직 홈(프로젝트 목록, 구성원) |
 | `organization/header.html` | (조각) `header(view)` | 조직 화면 모두가 쓴다 | 로고 배경 머리글, 가입 신청 |
-| `organization/menu.html` | (조각) `menu(view, requestPath)` | 조직 화면 모두가 쓴다 | 홈, 이슈, 게시판, 풀 리퀘스트, 설정 아이콘 |
+| `organization/menu.html` | (조각) `sidebar(view, kind)` | 조직 화면 모두가 쓴다 | 조직 사이드바와 설정 사이드바 |
 | `organization/setting.html` | `/organizations/{name}/settingform` (GET), `/setting` (POST) | `OrganizationSettingController` (OrganizationSettingController.kt:50, 56) | 이름, 설명, 로고 |
 | `organization/members.html` | `/organizations/{name}/members` (GET, POST) 외 | `OrganizationMemberController` (OrganizationMemberController.kt:53, 76) | 구성원 추가, 역할, 삭제, 가입 신청 수락 |
 | `organization/delete-form.html` | `/organizations/{name}/deleteForm` (GET), `/organizations/{name}` (DELETE) | `OrganizationSettingController` (OrganizationSettingController.kt:102, 110) | 조직 삭제 |
@@ -72,17 +72,17 @@ updated: 2026-11-11
 
 스크립트: `organization.Global`(`esm/service/organization.Global.js`)을 `<script type="module">`로 불러 `$yona.loadModule("organization.Global")`로 시작한다 (header.html:42-47). 조직 화면마다 한 번 실행된다.
 
-### 2.3 메뉴 조각 `organization/menu.html`
+### 2.3 조직 사이드바 (`organization/menu.html :: sidebar(view, kind)`, `ShellNav.organization`)
 
-| 요소 | 종류 | 조건 | 동작 | 요청 | 권한 | 근거 |
-|---|---|---|---|---|---|---|
-| 홈 (`title.organizationHome`) | 탭 링크 | 항상. 풀어 쓴 `requestPath`(아래)가 조직 이름으로 끝나면 `active` | 조직 홈으로 | `GET /organizations/{name}` | 누구나 | menu.html:10-12 |
-| 이슈 (`menu.issue`) | 탭 링크 | 항상. 풀어 쓴 `requestPath`에 `이름/issues`가 들어 있으면 `active` | 조직 이슈 목록 | `GET /organizations/{name}/issues` | 누구나 | menu.html:13-15 |
-| 게시판 (`menu.board`) | 탭 링크 | 항상. `이름/boards` | 조직 게시판 목록 | `GET /organizations/{name}/boards` | 누구나 | menu.html:16-18 |
-| 풀 리퀘스트 (`menu.pullRequest`) | 탭 링크 | 항상. `이름/pullrequests` | 조직 풀 리퀘스트 목록(열림) | `GET /organizations/{name}/pullrequests` | 누구나 | menu.html:19-21 |
-| 설정 아이콘 (`.yobicon-cog`, 글자 `menu.admin`은 `.blind`) | 링크 | `view.canManage` (조직 관리자 또는 사이트 관리자) | 설정 폼으로 | `GET /organizations/{name}/settingform` | 서버도 같은 판정(`Operation.UPDATE`) | menu.html:23-33; OrganizationViewContext.kt:83 |
+`kind`가 `settings`가 아니면 이 목록을 그린다. v1.6의 회색 가로 메뉴는 없앴다(D-141). 활성 항목은 `shell/sidebar`가 정한다.
 
-활성 표시는 `requestPath`(레이아웃이 모델에 넣는 현재 경로, layout/LayoutModelAdvice.kt:82)를 `#uris.unescapePath`로 퍼센트 인코딩을 풀고 소문자로 바꾼 값(`activePath`)과, 소문자로 바꾼 조직 이름(`activeName`)의 비교이다(menu.html:8-9). 그래서 주소를 다른 대소문자로 열거나 한글 이름이 인코딩돼도 활성 표시가 맞는다(F9). 설정 계열 화면에서는 위 네 탭 어느 것도 활성이 아니다. 홈 탭은 `endsWith`, 나머지 셋은 `이름/issues`, `이름/boards`, `이름/pullrequests`를 `contains`로 비교한다.
+| 항목 (키) | 메시지 | 조건 | 링크 |
+|---|---|---|---|
+| 홈 (`home`) | `title.organizationHome` | 항상 | `/organizations/{name}` |
+| 이슈 (`issues`) | `menu.issue` | 항상 | `/organizations/{name}/issues` |
+| 게시판 (`boards`) | `menu.board` | 항상 | `/organizations/{name}/boards` |
+| 풀 리퀘스트 (`pullRequests`) | `menu.pullRequest` | 항상 | `/organizations/{name}/pullrequests` |
+| 설정 (`settings`) | `organization.settingFrom` | `view.canManage`(조직 관리자 또는 사이트 관리자). 서버도 같은 판정(`Operation.UPDATE`) | `/organizations/{name}/settingform` |
 
 ### 2.4 설정 사이드바 (`ShellNav.organizationSettings`)
 
@@ -122,7 +122,7 @@ updated: 2026-11-11
 | 조직 삭제 | 404 JSON | 404 JSON | 404 JSON | 허용(프로젝트가 없을 때) | 허용 | `404 {"errorMsg": 메시지 키}` |
 | 조직 만들기 | 로그인 폼 303 | 허용(게스트 계정은 폼(GET)과 POST 모두 막힘) | 허용 | 허용 | 허용 | 게스트 계정은 `/`로 303 + `error.forbidden.or.not.allowed` |
 
-화면에서 숨기는 것과 서버가 막는 것이 다른 곳: (1) 설정 아이콘이 `canManage`로 숨는 것은 서버 판정과 같다. (2) 설정 탭 6개는 조건 없이 보이지만 화면 자체가 서버에서 막힌다. (3) 가입 신청 단추는 `view.guest`로 숨기고 서버는 같은 규칙으로 400을 준다.
+화면에서 숨기는 것과 서버가 막는 것이 다른 곳: (1) 설정 항목이 `canManage`로 숨는 것은 서버 판정과 같다. (2) 설정 사이드바의 항목 6개는 조건 없이 보이지만 화면 자체가 서버에서 막힌다. (3) 가입 신청 단추는 `view.guest`로 숨기고 서버는 같은 규칙으로 400을 준다.
 
 ## 3. 조직 목록 `organization/list.html`
 
@@ -227,7 +227,7 @@ updated: 2026-11-11
 
 ### 6.2 레이아웃
 
-설정 탭 아래 `form#saveSetting.nm[enctype=multipart/form-data]`. `div.bubble-wrap.gray > div.box-wrap.top.clearfix.frm-wrap` 안에 왼쪽 `setting-box.left`(로고 미리보기 `.logo-wrap`에 배경 이미지, 안내 `ul.descs`: 로고, 형식 `bmp, jpg, gif, png`, 최대 `5MB`, 업로드 단추)와 오른쪽 `dl.setting-box.right`(이름, 설명). 아래 `.box-wrap.bottom`에 저장 단추 (setting.html:19-63). 로고 미리보기의 배경 주소는 `@{}`로 컨텍스트 경로를 붙인다(setting.html:24). 안내의 형식과 크기 글자는 템플릿에 고정이다(서버 상수와 따로 적혀 있다, F11).
+본문은 `form#saveSetting.nm[enctype=multipart/form-data]`. `div.bubble-wrap.gray > div.box-wrap.top.clearfix.frm-wrap` 안에 왼쪽 `setting-box.left`(로고 미리보기 `.logo-wrap`에 배경 이미지, 안내 `ul.descs`: 로고, 형식 `bmp, jpg, gif, png`, 최대 `5MB`, 업로드 단추)와 오른쪽 `dl.setting-box.right`(이름, 설명). 아래 `.box-wrap.bottom`에 저장 단추 (setting.html:19-63). 로고 미리보기의 배경 주소는 `@{}`로 컨텍스트 경로를 붙인다(setting.html:24). 안내의 형식과 크기 글자는 템플릿에 고정이다(서버 상수와 따로 적혀 있다, F11).
 
 ### 6.3 동작 요소
 
@@ -265,7 +265,7 @@ updated: 2026-11-11
 
 ### 7.2 레이아웃
 
-설정 탭, 추가 폼 `div.inner-bubble > form#addNewMember.d-flex.gap-2`, 구성원 목록 `ul.members.project.row`(한 줄 `li.member.col-lg-6`: 아바타 64px, `.member-name`, `.member-id`, `.member-setting`에 역할 드롭다운과 삭제 단추), 삭제 확인 모달 `#alertDeletion`, 가입 신청 영역(신청자가 있을 때만 `legend` 제목과 건수, `div.row`에 신청자마다 `col-lg-2`) (members.html:19-82).
+추가 폼 `div.inner-bubble > form#addNewMember.d-flex.gap-2`, 구성원 목록 `ul.members.project.row`(한 줄 `li.member.col-lg-6`: 아바타 64px, `.member-name`, `.member-id`, `.member-setting`에 역할 드롭다운과 삭제 단추), 삭제 확인 모달 `#alertDeletion`, 가입 신청 영역(신청자가 있을 때만 `legend` 제목과 건수, `div.row`에 신청자마다 `col-lg-2`) (members.html:19-82).
 
 ### 7.3 동작 요소
 
@@ -299,7 +299,7 @@ updated: 2026-11-11
 
 ### 8.2 레이아웃
 
-설정 탭 아래 `div.box-wrap.bottom`에 위험 단추 하나, 그 아래 확인 모달 `#alertDeletion` (delete-form.html:19-37).
+`div.box-wrap.bottom`에 위험 단추 하나, 그 아래 확인 모달 `#alertDeletion` (delete-form.html:19-37).
 
 ### 8.3 동작 요소
 
@@ -319,7 +319,7 @@ updated: 2026-11-11
 
 ### 9.2 레이아웃
 
-설정 탭, 설명 문단(`audit.description.organization`), 그 아래 `audit/list :: auditList(true, false, true)` 조각: 필터 폼, 건수와 내려받기 줄, 표, 이전과 다음 (audit.html:15-17; audit/list.html:8-68). 매개변수 `exportable=true`(내려받기 링크 보임), `verifiable=false`(해시 사슬 검증 단추 없음), `showFilter=true`.
+설명 문단(`audit.description.organization`), 그 아래 `audit/list :: auditList(true, false, true)` 조각: 필터 폼, 건수와 내려받기 줄, 표, 이전과 다음 (audit.html:15-17; audit/list.html:8-68). 매개변수 `exportable=true`(내려받기 링크 보임), `verifiable=false`(해시 사슬 검증 단추 없음), `showFilter=true`.
 
 ### 9.3 동작 요소
 
@@ -351,11 +351,11 @@ updated: 2026-11-11
 | organization-F6 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 가입 신청 드롭다운은 `ul.project-util` 안에 `button`과 `div`를 바로 넣어 HTML 구조가 올바르지 않았다. (2026-11-11 수정: `li`로 감쌌다.) | header.html:18-36 |
 | organization-F7 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | `GET /organizations/new`(폼)는 게스트 계정에도 열리고 `POST`만 `@GuestProhibit`이 막아, 게스트가 폼을 채우고 제출해야 `/`로 쫓겨났다. (2026-11-11 수정: 폼에도 `@GuestProhibit`을 붙였다.) | OrganizationCreateController.kt:33-40 |
 | organization-F8 **[검증: v2 신규 결함, 수정됨 A-460]** | 탈퇴를 막는 기준이 `Operation.LEAVE`(조직 리소스에서는 `UPDATE`와 같은 분기라 사이트 관리자도 "허용")여서, 사이트 관리자이면서 일반 구성원인 사람이 관리자가 한 명뿐인 조직에서 탈퇴하지 못했다. (2026-11-11 수정: 막는 기준을 본인의 구성원 행이 `ORG_ADMIN` 역할인 것으로 바꿨다. 화면의 `leaveBlocked`와 서버 `leave`가 같은 기준이다.) 시험 `OrganizationMemberTest`에 이 조합이 있다 | OrganizationManagementService.kt:157-169; OrganizationViewContext.kt:92-95; OrganizationMemberTest.kt:352 |
-| organization-F9 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 메뉴의 활성 표시가 `requestPath` 문자열 비교라 주소의 대소문자가 조직 이름과 다르면(조직 조회는 대소문자 무시) 탭이 활성이 되지 않았다. (2026-11-11 수정: 메뉴 조각은 `requestPath`를 풀고 소문자로 맞춰 비교한다.) 설정 탭 조각(`partial-settingmenu`)의 `==` 비교는 그대로여서 같은 불일치가 남아 있다. `#paths.organization(이름)`의 인코딩과 `requestPath`(인코딩된 요청 경로)가 어긋나는 이름(한글)에서도 같다(추측: 시험 없음) | menu.html:8-21; partial-settingmenu.html:9-24 |
+| organization-F9 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 메뉴의 활성 표시가 `requestPath` 문자열 비교라 주소의 대소문자가 조직 이름과 다르면(조직 조회는 대소문자 무시) 탭이 활성이 되지 않았다. (2026-11-11 수정: 메뉴 조각은 `requestPath`를 풀고 소문자로 맞춰 비교한다.) 두 조각은 그 뒤 사이드바(`shell/sidebar`)로 바뀌어 없어졌다(D-141). `#paths.organization(이름)`의 인코딩과 `requestPath`(인코딩된 요청 경로)가 어긋나는 이름(한글)에서도 같다(추측: 시험 없음) | menu.html:8-21; partial-settingmenu.html:9-24 |
 | organization-F10 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 번역되지 않는 고정 문구가 있었다: 조직 목록의 `created`와 접근 불가 문구, 조직 홈의 `by`, `at`, `Group Project` 툴팁, 머리글의 `group`. (2026-11-11 수정: 메시지 `organization.label.created`, `noPermission`, `by`, `at`, `groupProject`, `group`으로 옮겼다. 영어는 이전 글자 그대로, 한국어는 `생성`, `이 프로젝트의 정보를 볼 권한이 없습니다`, `만든이`, `생성`, `그룹 프로젝트`, `그룹`.) | list.html:56, 67; view.html:55, 60-61; header.html:14; messages_ko_KR.properties:2014-2019 |
 | organization-F11 **[검증: 결함 아님]** | 설정 화면의 로고 안내 `bmp, jpg, gif, png`와 `5MB`는 템플릿에 고정이고, 서버가 받는 확장자는 `jpg, jpeg, png, gif, bmp`, 한도는 `LOGO_FILE_LIMIT_SIZE`이다. 값은 지금 맞다. 상수가 한 곳에 있지 않다 | setting.html:28-29; OrganizationSettingController.kt:86-87, 149 |
 | organization-F12 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | `/users` 응답의 `info`는 사용자 이름을 이스케이프하지 않고 HTML 문자열에 넣었고, 입력란 목록(`_render`)은 그 문자열을 HTML로 그리므로 이름에 든 마크업이 요소로 삽입되었다. (2026-11-11 수정: 이름과 아이디를 `HtmlUtils.htmlEscape`한다.) | UserApiController.kt:45-47; organization.Member.js:56-61 |
-| organization-F13 **[검증: v2 추가 기능의 결함, 미수정(시험이 의도로 고정, 조치 없음)]** | 조직 설정의 OAuth 앱 탭과 앱 정책 탭은 `requiresLogin=true`라 비로그인이 로그인 폼으로 가지만, 설정, 구성원, 삭제, 감사 화면은 비로그인이 (사이트가 열려 있으면) 403 조직 화면을 받는다. 같은 설정 탭 안에서 비로그인 처리가 다르다 | OrganizationOAuthAppsController.kt:41; OrganizationOAuthPolicyController.kt:31; OrganizationSettingController.kt:39 |
+| organization-F13 **[검증: v2 추가 기능의 결함, 미수정(시험이 의도로 고정, 조치 없음)]** | 조직 설정의 OAuth 앱 탭과 앱 정책 탭은 `requiresLogin=true`라 비로그인이 로그인 폼으로 가지만, 설정, 구성원, 삭제, 감사 화면은 비로그인이 (사이트가 열려 있으면) 403 조직 화면을 받는다. 같은 설정 화면들 안에서 비로그인 처리가 다르다 | OrganizationOAuthAppsController.kt:41; OrganizationOAuthPolicyController.kt:31; OrganizationSettingController.kt:39 |
 | organization-F14 **[검증: 문서 문제]** | 위키 `web/organization.md`가 코드와 어긋난다: "하위 메뉴는 설정, 구성원, 삭제"(코드는 설정, 구성원, 감사, OAuth 앱, OAuth 앱 정책, 삭제 6개), "아직 없는 부분"(이슈, 게시판, 풀 리퀘스트 목록은 이미 있다, 위키 `organization-lists.md`에 있음), 검증 건수. 코드가 맞다 | web/organization.md; partial-settingmenu.html |
 | organization-F15 **[검증: 결함 아님]** | 구성원 홈의 구성원 영역은 서버가 거부하는 것이 아니라 화면 모델이 `canSeeMembers`일 때만 템플릿이 그린다. 모델(`org.admins`, `org.members`)은 지연 계산이라 숨겨진 경우 질의도 일어나지 않는다. API로 구성원 목록을 읽는 경로는 이 조사 범위 밖이다 | view.html:88; OrganizationViewContext.kt:86, 98-101 |
 | organization-F16 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 설정 저장 성공 후 안내(flash)가 없어 사용자가 값으로만 저장 여부를 확인했다. (2026-11-11 수정: 303에 flash `success` = `organization.setting.saved`를 남긴다.) | OrganizationSettingController.kt:98-99 |

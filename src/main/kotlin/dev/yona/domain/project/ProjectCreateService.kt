@@ -111,7 +111,7 @@ class ProjectCreateService(
         val organization = organizations.findByNameIgnoreCase(written)
         val owner = organization?.name ?: users.findByLoginIdIgnoreCase(written)?.loginId ?: written
         val name = requireNotNull(form.name)
-        nameLocks.holdUntilCompletion(owner, name, organization)
+        nameLocks.holdUntilCompletion(owner, name)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw ProjectNameTakenException(owner, name)
         val project = Project(
             owner = owner,

@@ -117,6 +117,7 @@ class ExternalProjectApiController(
     @BodyDoc(description = "만들 프로젝트", required = true, content = [Content(schema = Schema(implementation = ProjectCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectCreated::class))])
     @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 이름, 소유자, 저장소 종류가 틀렸거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
+    @ApiResponse(responseCode = "409", description = "그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects")
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun newProject(@PathVariable owner: String, request: HttpServletRequest): Any {

@@ -57,9 +57,11 @@ class ExternalProjectService(
     fun create(spec: ExternalProject, actor: User): Project {
         require(ProjectNameRules.violations(spec.name).isEmpty()) { "프로젝트 이름 규칙에 맞지 않습니다: ${spec.name}" }
         val organization = organizations.findByNameIgnoreCase(spec.owner)
-        nameLocks.holdUntilCompletion(spec.owner, spec.name, organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(spec.owner, spec.name)) throw ProjectNameTakenException(spec.owner, spec.name)
-        val project = Project(owner = spec.owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organization)
+        // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
+        val owner = organization?.name ?: spec.owner
+        nameLocks.holdUntilCompletion(owner, spec.name)
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, spec.name)) throw ProjectNameTakenException(owner, spec.name)
+        val project = Project(owner = owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organization)
         project.siteurl = "http://localhost:9000/${project.name}"
         // v1.6은 요청의 `projectCreatedDate`를 읽어 두고도 `Project.create`가 만든 날짜를 지금으로 덮어썼다. 값이 있으면 생성일로 쓴다(R-36)
         project.createdDate = spec.createdDate ?: Date()

@@ -38,6 +38,10 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("select u from User u where u.id = :id")
     fun lockById(id: Long): User?
 
+    /** 대소문자를 가리지 않고 [loginId]와 같은 로그인 ID를 등록된 표기로 돌려준다. 읽어 둔 엔티티가 아니라 데이터베이스의 값이다. */
+    @Query("select u.loginId from User u where lower(u.loginId) = lower(:loginId)")
+    fun findLoginIdsIgnoreCase(loginId: String): List<String>
+
     /** [currentState]의 결과이다. */
     data class CurrentState(val state: dev.yona.domain.enumeration.UserState?)
 
