@@ -694,6 +694,49 @@ class GitHttpTest {
         }
     }
 
+    /** 소유자가 템플릿을 두 번 바꾼 저장소를 만든다. */
+    private fun templateChangedTwice() {
+        push(project, member)
+        for (text in listOf("첫 템플릿", "둘째 템플릿")) assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, pushFile(member, "ISSUE_TEMPLATE.md", text).status)
+    }
+
+    private fun Git.pushTo(user: User, spec: String, force: Boolean = false) =
+        push().setRemote(url(project)).setCredentialsProvider(credentials(user)).setForce(force).setRefSpecs(RefSpec(spec)).call().flatMap { it.remoteUpdates }.single()
+
+    private fun Git.commitFile(file: String, text: String) {
+        File(repository.workTree, file).writeText(text); add().addFilepattern(file).call()
+        commit().setMessage("edit $file").setAuthor("t", "t@example.com").setCommitter("t", "t@example.com").call()
+    }
+
+    @Test
+    fun `구성원은 기본 브랜치를 옛 커밋으로 강제 푸시해 이슈 템플릿을 되돌리지 못한다`() {
+        templateChangedTwice(); val plain = plainMember()
+        Git.open(clone(project, plain)).use { git ->
+            assertRejected(git.pushTo(plain, "HEAD~1:refs/heads/master", force = true), "ISSUE_TEMPLATE.md")
+            // 템플릿이 그대로이면 강제 푸시를 막지 않는다
+            git.commitFile("a1.txt", "1"); assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(plain, "HEAD:refs/heads/master").status)
+            assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(plain, "HEAD~1:refs/heads/master", force = true).status)
+            // 템플릿은 기본 브랜치의 것만 쓰므로 자기 작업 브랜치를 되돌리는 것은 막지 않는다
+            assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(plain, "HEAD~1:refs/heads/work").status)
+            assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(plain, "HEAD~2:refs/heads/work", force = true).status)
+        }
+        Git.open(clone(project, member)).use { git -> assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(member, "HEAD~1:refs/heads/master", force = true).status) }
+    }
+
+    @Test
+    fun `한쪽의 이슈 템플릿 변경을 버리는 병합 커밋은 구성원이 올리지 못하고 변경을 그대로 받는 병합은 올린다`() {
+        templateChangedTwice(); val plain = plainMember()
+        for ((strategy, accepted) in listOf(org.eclipse.jgit.merge.MergeStrategy.OURS to false, org.eclipse.jgit.merge.MergeStrategy.RECURSIVE to true)) {
+            Git.open(clone(project, plain)).use { git ->
+                git.checkout().setCreateBranch(true).setName("side").setStartPoint("origin/master~1").call()
+                git.commitFile("side.txt", strategy.name)
+                git.merge().include(git.repository.resolve("origin/master")).setStrategy(strategy).setFastForward(org.eclipse.jgit.api.MergeCommand.FastForwardMode.NO_FF).setMessage("merge").call()
+                if (accepted) assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, git.pushTo(plain, "side:refs/heads/master").status)
+                else { assertRejected(git.pushTo(plain, "side:refs/heads/master"), "ISSUE_TEMPLATE.md"); assertRejected(git.pushTo(plain, "side:refs/heads/side"), "ISSUE_TEMPLATE.md") }
+            }
+        }
+    }
+
     @Test
     fun `프로젝트 관리자는 여러 명이어도 모두 이슈 템플릿을 푸시하고 사이트 관리자도 한다 (A-565)`() {
         push(project, member)
