@@ -115,12 +115,17 @@ class DeviceAuthorizationPageTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `코드를 맞히면 틀린 횟수가 지워진다`() {
+    fun `자기 코드를 조회하거나 승인해도 틀린 횟수는 지워지지 않는다 (08-12, 누구나 코드를 발급받아 횟수를 지울 수 있었다)`() {
+        val session = login(user()); val issued = issue("laptop", "repo"); val own = "/users/device?user_code=" + issued.code.userCode
+        repeat(4) { page(session, "/users/device?user_code=BCDF-GHJK", 400); page(session, own) }
+        mockMvc.perform(post("/users/device/approve").session(session).param("user_code", issued.code.userCode)).andExpect(status().isOk)
+        page(session, "/users/device?user_code=BCDF-GHJK", 429)
+    }
+
+    @Test
+    fun `맞는 코드는 몇 번을 조회해도 잠기지 않는다 (08-12)`() {
         val session = login(user()); val issued = issue("laptop", "repo")
-        repeat(4) { page(session, "/users/device?user_code=BCDF-GHJK", 400) }
-        page(session, "/users/device?user_code=" + issued.code.userCode)
-        repeat(4) { page(session, "/users/device?user_code=BCDF-GHJK", 400) }
-        page(session, "/users/device?user_code=" + issued.code.userCode)
+        repeat(8) { page(session, "/users/device?user_code=" + issued.code.userCode) }
     }
 
     @Test

@@ -165,4 +165,14 @@ class GpgKeyServiceTest : AbstractIntegrationTest() {
         assertEquals(2L, keys.count(), "다른 사용자의 키는 그대로이다")
         assertEquals(kept.id, service.list(users.findById(stay.id!!).get()).single().id)
     }
+
+    @Test
+    fun `이메일이 열의 길이보다 많은 키도 등록하고 표시용 이메일은 온전한 주소만 담는다 (08-19)`() {
+        val addresses = (1..40).map { "address-number-$it@department.example.com" }
+        val key = added(service.add(user(), "많은 이메일", TestGpgKey.generate(moreUserIds = addresses.map { "User <$it>" }).publicArmored))
+        em.flush()
+        val stored = key.emails!!.split(',')
+        assertTrue(key.emails!!.length <= 1000 && stored.size > 10, key.emails)
+        assertEquals((listOf("tester@example.com") + addresses).take(stored.size), stored)
+    }
 }

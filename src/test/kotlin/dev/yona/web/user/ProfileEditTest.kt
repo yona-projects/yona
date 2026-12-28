@@ -336,8 +336,8 @@ class ProfileEditTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `알 수 없는 탭 이름은 오류이다`() {
-        mockMvc.perform(get("/user/editform/nothing").session(login(newUser()))).andExpect(status().is5xxServerError)
+    fun `알 수 없는 탭 이름은 500이 아니라 404이다 (08-26)`() {
+        mockMvc.perform(get("/user/editform/nothing").session(login(newUser()))).andExpect(status().isNotFound)
     }
 
     @Test
@@ -383,5 +383,34 @@ class ProfileEditTest : AbstractIntegrationTest() {
         assertTrue(result.response.contentAsString.contains("The passwords don"))
         users.flush()
         assertTrue(dev.yona.security.UserPasswordService().matches(users.findById(user.id!!).get(), "old-pass"))
+    }
+
+    @Test
+    fun `현재 비밀번호를 5번 틀리면 15분 동안 맞는 값도 받지 않고 맞히면 횟수를 지운다 (08-13)`() {
+        val lucky = newUser(); val session = login(lucky)
+        repeat(4) { assertEquals(400, changePassword(session, "wrong", "new-pass").response.status) }
+        assertEquals(303, changePassword(session, "old-pass", "new-pass").response.status)
+        val again = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", lucky.loginId!!).param("password", "new-pass")) }
+        assertEquals(400, changePassword(again, "wrong", "other-pass").response.status, "맞힌 뒤에는 처음부터 센다")
+
+        val user = newUser(); val guessing = login(user)
+        repeat(5) { assertEquals(400, changePassword(guessing, "wrong", "new-pass").response.status) }
+        val locked = changePassword(guessing, "old-pass", "new-pass")
+        assertEquals(429, locked.response.status)
+        assertTrue("The current password was wrong too many times." in locked.response.contentAsString)
+        users.flush()
+        assertTrue(dev.yona.security.UserPasswordService().matches(users.findById(user.id!!).get(), "old-pass"))
+    }
+
+    @Test
+    fun `열의 길이를 넘는 이름은 500이 아니라 400과 안내이고 바꾸지 않는다 (08-20)`() {
+        val user = newUser(); val name = user.name
+        // 저장할 때 HTML을 정화하며 길어지므로 저장할 값의 길이로 본다
+        for (tooLong in listOf("가".repeat(256), "&".repeat(100))) {
+            val result = mockMvc.perform(post("/user/edit").session(login(user)).param("name", tooLong).param("email", user.email!!)).andReturn()
+            assertEquals(400, result.response.status)
+            assertTrue("The name must be 255 characters or fewer." in result.response.contentAsString)
+        }
+        assertEquals(name, users.findById(user.id!!).get().name)
     }
 }

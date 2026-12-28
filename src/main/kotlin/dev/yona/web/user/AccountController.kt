@@ -11,6 +11,7 @@ import dev.yona.domain.notification.ProjectNotificationService
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.user.AccountService
 import dev.yona.domain.user.EmailRepository
+import dev.yona.domain.user.SignupService
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.AvatarService
@@ -23,6 +24,7 @@ import dev.yona.web.error.ErrorViews
 import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -39,8 +41,6 @@ import org.springframework.web.servlet.ModelAndView
  * 계정 설정 화면과 저장이다. v1.6 `UserApp.editUserInfoForm`, `editUserInfoByTabForm`, `editUserInfo`, `resetUserPassword`,
  * `resetUserVisitedList`와 이메일 관리(`addEmail`, `deleteEmail`, `setAsMainEmail`, `sendValidationEmail`, `confirmEmail`)에
  * 해당한다(`app/controllers/UserApp.java:582-626, 877-990, 1035-1142`).
- *
- * 알림 탭(`notifications`)은 알림 서브시스템을 옮길 때 만든다. 그때까지 그 탭 주소는 오류이다.
  */
 @Controller
 class AccountController(
@@ -57,6 +57,8 @@ class AccountController(
     private val watches: WatchRepository,
     private val projects: ProjectRepository,
     private val sessionUsers: dev.yona.security.SessionUserCache,
+    private val attempts: dev.yona.security.TwoFactorAttempts,
+    private val siteSettings: dev.yona.domain.site.SiteSettingService,
     private val apiTokens: dev.yona.domain.apitoken.ApiTokenService,
     private val properties: dev.yona.config.YonaProperties,
     private val helper: dev.yona.web.TemplateHelper
@@ -112,7 +114,7 @@ class AccountController(
             "token" -> tokenView(user, null)
             "profile" -> profileView(user, null)
             "notifications" -> notificationsView(user)
-            else -> throw IllegalArgumentException("Invalid tabId")
+            else -> ErrorViews.notFound() // v1.6은 예외로 500이었다(R-162)
         }
     }
 
@@ -121,6 +123,10 @@ class AccountController(
     @Transactional
     fun edit(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = users.findById(requireNotNull(currentUserProvider.get().user?.id)).get()
+        // 저장할 때 HTML을 정화하며 길어질 수 있어 저장할 값의 길이로 본다. v1.6은 확인하지 않아 열보다 길면 500이었다
+        if (HtmlSanitizer.defaultSanitize(HtmlSanitizer.defaultSanitize(request.getParameter("name"))).length > SignupService.MAX_LENGTH) {
+            return profileView(user, "user.name.tooLong").also { it.status = HttpStatus.BAD_REQUEST }
+        }
         val denied = account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId"))
         if (denied != null) return profileView(user, denied).also { it.status = HttpStatus.BAD_REQUEST }
         // v1.6 `editUserInfo`는 끝에서 `CacheStore.yonaUsers.put`으로 항목을 새로 만든다
@@ -136,7 +142,14 @@ class AccountController(
         val old = request.getParameter("oldPassword")
         val new = request.getParameter("password")
         if (old == null || new == null) return ErrorViews.badRequest("error.badrequest")
-        if (!account.isValidPassword(user, old)) return profileView(user, "user.wrongPassword.alert").also { it.status = HttpStatus.BAD_REQUEST }
+        // 열린 세션을 얻은 사람이 현재 비밀번호를 끝없이 추측하지 못하게 로그인과 같은 한도를 둔다. 확인하기 전에 예약하고 맞으면 지운다(보안 점검 M-4)
+        val attemptKey = "password-change:u${user.id}"
+        if (!attempts.reserve(attemptKey)) return profileView(user, "user.wrongPassword.tooMany").also { it.status = HttpStatus.TOO_MANY_REQUESTS }
+        if (!account.isValidPassword(user, old)) {
+            attempts.settleFailure(attemptKey)
+            return profileView(user, "user.wrongPassword.alert").also { it.status = HttpStatus.BAD_REQUEST }
+        }
+        attempts.clear(attemptKey)
         // usersec-F2: v1.6은 확인 입력을 서버에서 보지 않아 서로 다른 값으로도 비밀번호가 바뀌었다.
         if (PasswordConfirmation.mismatched(request)) return profileView(user, PasswordConfirmation.MISMATCH_KEY).also { it.status = HttpStatus.BAD_REQUEST }
 
@@ -191,6 +204,8 @@ class AccountController(
         val (user, email) = loadOwn(emailId, Operation.UPDATE) ?: return forbiddenNotFound()
         // 인증하지 않은 주소를 대표로 올리면 SSO와 LDAP의 이메일 기준 연결이 남의 주소로 계정을 선점당한다. v1.6 화면은 인증된 이메일에만 버튼을 보였다(보안 점검 M-1)
         if (email.second.valid != true) return forbiddenNotFound()
+        // 대표 이메일은 지금 로그인한 사용자의 것을 바꾼다. 권한 검사는 사이트 관리자에게 남의 이메일도 허용하므로, 주인이 아니면 남의 주소를 자기 대표로 가져오게 된다
+        if (email.first.id != user.id) return forbiddenNotFound()
         account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
         // v1.6 `User.removeEmail`이 `CacheStore.yonaUsers.put`으로 항목을 새로 만든다
         sessionUsers.remember(requireNotNull(user.id))
@@ -214,6 +229,8 @@ class AccountController(
         // 확인 링크를 연 사람은 그 이메일의 사용자로 로그인된다 (v1.6 `addUserInfoToSession`).
         // 그 사용자가 2단계 인증을 켰을 때만 코드를 확인한 뒤에 로그인된다(X-2, D-69). 켜지 않았으면 v1.6 그대로이다
         val user = email.user
+        // SSO 전용 모드에서 IdP를 거치지 않고 로그인할 수 있는 사람은 비상 로그인을 하는 사이트 관리자뿐이다(D-80 12번). 이메일 확인은 그대로 되고 로그인 화면으로 보낸다
+        if (siteSettings.ssoOnly() && !accessControl.isSiteManager(user)) return RedirectSupport.see(request, response, "/users/loginform")
         if (user != null && twoFactorLogin.required(user, request)) {
             twoFactorLogin.begin(request, user, "email_link", false, "/user/editform")
             return RedirectSupport.see(request, response, dev.yona.security.TwoFactorLogin.CHALLENGE_PATH)
@@ -270,7 +287,7 @@ class AccountController(
     @PostMapping("/user/token")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @Transactional
-    fun createToken(request: HttpServletRequest): Any {
+    fun createToken(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = users.findById(requireNotNull(currentUserProvider.get().user?.id)).get()
         val scopes = try {
             request.getParameterValues("scopes").orEmpty().toList().let { dev.yona.domain.apitoken.ApiScopes.parse(it.joinToString(",")) }
@@ -283,7 +300,7 @@ class AccountController(
             return newTokenView(user, "apiToken.error.expires").also { it.status = HttpStatus.BAD_REQUEST }
         }
         return when (val result = apiTokens.create(user, request.getParameter("name").orEmpty(), scopes, expires.value, accessControl.isSiteManager(user), properties.apiTokenMaxDays)) {
-            is dev.yona.domain.apitoken.TokenCreation.Created -> tokenView(user, result.value)
+            is dev.yona.domain.apitoken.TokenCreation.Created -> newlyIssuedView(user, result.value, response)
             is dev.yona.domain.apitoken.TokenCreation.Rejected -> newTokenView(user, result.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
         }
     }
@@ -311,7 +328,7 @@ class AccountController(
     @PostMapping("/user/token/{id}/regenerate")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @Transactional
-    fun regenerateToken(@PathVariable id: Long, request: HttpServletRequest): Any {
+    fun regenerateToken(@PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = users.findById(requireNotNull(currentUserProvider.get().user?.id)).get()
         val token = apiTokens.find(user, id) ?: return ErrorViews.notFound()
         val expires = try {
@@ -320,7 +337,7 @@ class AccountController(
             return editTokenView(user, token, "apiToken.error.expires").also { it.status = HttpStatus.BAD_REQUEST }
         }
         return when (val result = apiTokens.regenerate(user, id, expires.value, properties.apiTokenMaxDays, siteManager = accessControl.isSiteManager(user))) {
-            is dev.yona.domain.apitoken.TokenCreation.Created -> tokenView(user, result.value)
+            is dev.yona.domain.apitoken.TokenCreation.Created -> newlyIssuedView(user, result.value, response)
             is dev.yona.domain.apitoken.TokenCreation.Rejected -> editTokenView(user, token, result.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
             null -> ErrorViews.notFound()
         }
@@ -349,6 +366,10 @@ class AccountController(
         }
         else -> throw IllegalArgumentException("expiration")
     }
+
+    /** 새 토큰의 원문이 든 목록 화면이다. 뒤로 가기로 다시 보이지 않게 브라우저가 저장하지 못하게 한다. */
+    private fun newlyIssuedView(user: User, value: String, response: HttpServletResponse): ModelAndView =
+        tokenView(user, value).also { response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate") }
 
     /** 토큰 목록 화면이다. [newToken]이 있으면 방금 만든 값을 한 번만 보인다. */
     private fun tokenView(user: User, newToken: String?): ModelAndView {

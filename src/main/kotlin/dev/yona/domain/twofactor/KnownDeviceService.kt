@@ -23,6 +23,7 @@ class KnownDeviceService(private val devices: KnownDeviceRepository) {
     @Transactional
     fun issue(user: User, name: String, ip: String, now: Instant = Instant.now()): String {
         val userId = requireNotNull(user.id)
+        devices.deleteExpired(userId, Date.from(now))
         val token = ByteArray(32).also { random.nextBytes(it) }.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
         devices.save(KnownDevice(user = user, tokenHash = hash(token), name = name.take(100), ip = ip.take(64), createdDate = Date.from(now), lastUsedDate = Date.from(now), expiresDate = Date.from(now.plus(VALID))))
         val all = devices.findByUserIdOrderByLastUsedDateDescIdDesc(userId)
@@ -41,8 +42,10 @@ class KnownDeviceService(private val devices: KnownDeviceRepository) {
         return devices.touch(requireNotNull(device.id), Date.from(now)) > 0
     }
 
+    /** 사용자의 유효한 기기를 최근에 쓴 순서로 돌려준다. 기한이 지난 기기는 다음에 기기를 등록할 때 지운다. */
     @Transactional(readOnly = true)
-    fun list(user: User): List<KnownDevice> = devices.findByUserIdOrderByLastUsedDateDescIdDesc(requireNotNull(user.id))
+    fun list(user: User, now: Instant = Instant.now()): List<KnownDevice> =
+        devices.findByUserIdOrderByLastUsedDateDescIdDesc(requireNotNull(user.id)).filter { it.expiresDate?.toInstant()?.isAfter(now) == true }
 
     /** 사용자 본인의 기기를 지운다. 없거나 남의 것이면 `false`이다. */
     @Transactional

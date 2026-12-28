@@ -7,7 +7,6 @@ import dev.yona.domain.project.ProjectMemberService
 import dev.yona.domain.project.ProjectService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
-import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse

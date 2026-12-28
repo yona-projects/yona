@@ -50,7 +50,7 @@ class KnownDeviceServiceTest : AbstractIntegrationTest() {
         val a = user(); val first = service.issue(a, "d0", "1.1.1.1", now)
         val tokens = (1..20).map { service.issue(a, "d$it", "1.1.1.1", now.plusSeconds(it.toLong())) }
         assertEquals(21, tokens.size + 1); assertEquals(tokens.size, tokens.toSet().size); assertNotEquals(first, tokens[0])
-        assertEquals(20L, devices.countByUserId(a.id!!))
+        assertEquals(20, devices.findByUserIdOrderByLastUsedDateDescIdDesc(a.id!!).size)
         assertFalse(service.isKnown(a, first, now.plusSeconds(100)), "가장 오래된 기기가 밀려났다")
         assertTrue(service.isKnown(a, tokens.last(), now.plusSeconds(100)))
     }
@@ -69,5 +69,16 @@ class KnownDeviceServiceTest : AbstractIntegrationTest() {
         assertTrue(service.isKnown(a, token, now.plusSeconds(3600)))
         entityManager.clear()
         assertEquals(now.plusSeconds(3600).toEpochMilli(), devices.findByUserIdOrderByLastUsedDateDescIdDesc(a.id!!).single().lastUsedDate!!.time)
+    }
+
+    @Test
+    fun `기한이 지난 기기는 목록에 나오지 않고 새 기기를 등록할 때 지운다 (08-30)`() {
+        val a = user()
+        service.issue(a, "old", "1.1.1.1", now)
+        val later = now.plusSeconds(31L * 86400)
+        assertEquals(listOf("old"), service.list(a, now.plusSeconds(60)).map { it.name })
+        assertEquals(emptyList(), service.list(a, later))
+        service.issue(a, "new", "1.1.1.1", later)
+        assertEquals(listOf("new"), devices.findByUserIdOrderByLastUsedDateDescIdDesc(a.id!!).map { it.name })
     }
 }

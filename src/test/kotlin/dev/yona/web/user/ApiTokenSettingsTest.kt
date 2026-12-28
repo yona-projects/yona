@@ -191,4 +191,13 @@ class ApiTokenSettingsTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/user/token/${c.token.id}/regenerate").session(s).param("expiration", "9999")).andExpect(status().isBadRequest)
         mockMvc.perform(post("/user/token/${c.token.id}/regenerate").session(login(user())).param("expiration", "30")).andExpect(status().isNotFound)
     }
+
+    @Test
+    fun `새 토큰을 보이는 응답은 브라우저가 저장하지 않게 한다 (08-16)`() {
+        val u = user(); val s = login(u)
+        val header = org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+        mockMvc.perform(create(s, "name" to "ci", "expiration" to "30", scopes = listOf("repo"))).andExpect(status().isOk).andExpect(header.string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+        val id = page(s).selectFirst("#token-list li.token-row a[href^=/user/editform/token/]")!!.attr("href").substringAfterLast('/')
+        mockMvc.perform(post("/user/token/$id/regenerate").session(s).param("expiration", "30")).andExpect(status().isOk).andExpect(header.string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+    }
 }

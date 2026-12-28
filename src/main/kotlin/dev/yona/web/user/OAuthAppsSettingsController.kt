@@ -1,6 +1,5 @@
 package dev.yona.web.user
 
-import dev.yona.domain.apitoken.ApiScopes
 import dev.yona.domain.oauth2server.AuthorizedApp
 import dev.yona.domain.oauth2server.ClientCreation
 import dev.yona.domain.oauth2server.ClientEdit
@@ -21,7 +20,6 @@ import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional

@@ -2,7 +2,6 @@ package dev.yona.domain.gpgkey
 
 import org.bouncycastle.openpgp.PGPException
 import org.bouncycastle.openpgp.PGPObjectFactory
-import org.bouncycastle.openpgp.PGPPublicKey
 import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.PGPSignatureList
 import org.bouncycastle.openpgp.PGPUtil

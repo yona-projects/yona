@@ -26,6 +26,9 @@ class GpgKeyService(private val keys: GpgKeyRepository, private val audit: dev.y
         const val MAX_KEYS = 50
 
         const val NAME_MAX = 100
+
+        /** 이메일 열(`gpg_key.emails`)의 길이이다. */
+        private const val EMAILS_MAX = 1000
     }
 
     /**
@@ -49,7 +52,7 @@ class GpgKeyService(private val keys: GpgKeyRepository, private val audit: dev.y
         val saved = keys.save(
             GpgKey(
                 user = user, name = (given.ifEmpty { primary.emails.firstOrNull() ?: primary.userIds.first() }).take(NAME_MAX), fingerprint = primary.fingerprint, keyId = primary.keyId,
-                publicKey = parsed.armored, emails = primary.emails.joinToString(","), canSign = primary.canSign, createdDate = now, expiresDate = primary.expiresAt?.let { Date.from(it) }
+                publicKey = parsed.armored, emails = shownEmails(primary.emails), canSign = primary.canSign, createdDate = now, expiresDate = primary.expiresAt?.let { Date.from(it) }
             )
         )
         parsed.subkeys.forEach {
@@ -57,6 +60,17 @@ class GpgKeyService(private val keys: GpgKeyRepository, private val audit: dev.y
         }
         audit.record(keyEvent("gpg_key.added", saved, mapOf("subkeys" to parsed.subkeys.size, "emails" to primary.emails.size)))
         return GpgKeyAddition.Added(saved)
+    }
+
+    /** 화면과 API에 보일 이메일이다. 열에 들어가는 만큼 온전한 주소만 앞에서부터 담는다. 서명은 공개키 본문의 이메일로 판정하므로 잘려도 판정에는 영향이 없다. */
+    private fun shownEmails(emails: List<String>): String {
+        val shown = StringBuilder()
+        for (email in emails) {
+            if (shown.length + 1 + email.length > EMAILS_MAX) break
+            if (shown.isNotEmpty()) shown.append(',')
+            shown.append(email)
+        }
+        return shown.toString()
     }
 
     /** 사용자의 키(주 키 행)를 최근에 등록한 순서로 읽는다. */

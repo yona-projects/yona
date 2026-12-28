@@ -287,4 +287,25 @@ class PasswordResetTest : AbstractIntegrationTest() {
         users.flush()
         assertTrue(dev.yona.security.UserPasswordService().matches(users.findById(user.id!!).get(), "old-pass"))
     }
+
+    @Test
+    fun `같은 계정의 재설정 메일은 연달아 5번까지만 보내고 그 뒤에는 이미 보낸 주소를 무효로 만들지 않는다 (08-15)`() {
+        val user = newUser()
+        repeat(5) { assertNotNull(Jsoup.parse(request(user.loginId, user.email)).selectFirst(".alert-success")) }
+        val last = events.stream(PasswordResetRequestedEvent::class.java).toList().last { it.user.id == user.id }.token
+        val blocked = mockMvc.perform(post("/lostPassword").param("loginId", user.loginId!!).param("emailAddress", user.email!!)).andExpect(status().isTooManyRequests).andReturn().response.contentAsString
+        assertTrue("Too many password reset requests." in blocked)
+        assertEquals(5, events.stream(PasswordResetRequestedEvent::class.java).filter { it.user.id == user.id }.count())
+        assertTrue(tokens.isValid(last))
+        assertNotNull(Jsoup.parse(newUser().let { request(it.loginId, it.email) }).selectFirst(".alert-success"), "다른 계정은 영향이 없다")
+    }
+
+    @Test
+    fun `비밀번호를 재설정하면 요청 횟수를 처음부터 센다 (08-15)`() {
+        val user = newUser()
+        repeat(5) { request(user.loginId, user.email) }
+        val token = events.stream(PasswordResetRequestedEvent::class.java).toList().last { it.user.id == user.id }.token
+        mockMvc.perform(post("/resetPassword").param("hashString", token).param("password", "Xk9#mQ2v").param("retypedPassword", "Xk9#mQ2v")).andExpect(status().isOk)
+        assertNotNull(Jsoup.parse(request(user.loginId, user.email)).selectFirst(".alert-success"))
+    }
 }

@@ -82,6 +82,7 @@ class TestGpgKey(val secretRing: PGPSecretKeyRing, val publicRing: PGPPublicKeyR
          * @param signingSubkey 서명용 하위 키를 더할지
          * @param encryptionSubkey 암호화 전용 하위 키를 더할지
          * @param primaryCanSign 주 키에 서명 용도를 둘지. 끄면 인증 전용 주 키이다
+         * @param moreUserIds [userId] 뒤에 더할 사용자 ID
          */
         fun generate(
             userId: String = "Tester <tester@example.com>",
@@ -89,7 +90,8 @@ class TestGpgKey(val secretRing: PGPSecretKeyRing, val publicRing: PGPPublicKeyR
             validSeconds: Long = 0,
             signingSubkey: Boolean = false,
             encryptionSubkey: Boolean = false,
-            primaryCanSign: Boolean = true
+            primaryCanSign: Boolean = true,
+            moreUserIds: List<String> = emptyList()
         ): TestGpgKey {
             val master = BcPGPKeyPair(PublicKeyAlgorithmTags.RSA_GENERAL, rsa(), created)
             val sha1 = BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA1)
@@ -103,7 +105,15 @@ class TestGpgKey(val secretRing: PGPSecretKeyRing, val publicRing: PGPPublicKeyR
             )
             if (signingSubkey) generator.addSubKey(BcPGPKeyPair(PublicKeyAlgorithmTags.RSA_GENERAL, rsa(), created), subpackets(KeyFlags.SIGN_DATA), null)
             if (encryptionSubkey) generator.addSubKey(BcPGPKeyPair(PublicKeyAlgorithmTags.RSA_GENERAL, rsa(), created), subpackets(KeyFlags.ENCRYPT_COMMS or KeyFlags.ENCRYPT_STORAGE), null)
-            return TestGpgKey(generator.generateSecretKeyRing(), generator.generatePublicKeyRing())
+            val ring = generator.generatePublicKeyRing()
+            var primary = ring.publicKey
+            for (id in moreUserIds) {
+                val certification = org.bouncycastle.openpgp.PGPSignatureGenerator(BcPGPContentSignerBuilder(PublicKeyAlgorithmTags.RSA_GENERAL, HashAlgorithmTags.SHA256)).run {
+                    init(PGPSignature.POSITIVE_CERTIFICATION, master.privateKey); setHashedSubpackets(hashed.generate()); generateCertification(id, primary)
+                }
+                primary = PGPPublicKey.addCertification(primary, id, certification)
+            }
+            return TestGpgKey(generator.generateSecretKeyRing(), if (moreUserIds.isEmpty()) ring else PGPPublicKeyRing.insertPublicKey(ring, primary))
         }
 
         private fun subpackets(flags: Int) = PGPSignatureSubpacketGenerator().apply { setKeyFlags(false, flags) }.generate()

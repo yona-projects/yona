@@ -57,6 +57,8 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var sessionUsers: dev.yona.security.SessionUserCache
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var siteAdmins: dev.yona.domain.user.SiteAdminRepository
+    @Autowired private lateinit var settings: dev.yona.domain.site.SiteSettingRepository
     @Autowired private lateinit var credentials: dev.yona.domain.user.UserCredentialRepository
     @Autowired private lateinit var signup: dev.yona.domain.user.SignupService
     @Autowired private lateinit var lookup: dev.yona.domain.user.UserLookup
@@ -338,5 +340,41 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         emails.flush()
         assertFalse(emails.findById(email.id!!).get().valid == true)
         assertNotNull(user.id)
+    }
+
+    @Test
+    fun `남이 인증하지 않고 추가해 둔 주소도 추가할 수 있고 본인 비교는 대소문자를 가리지 않는다 (08-10)`() {
+        val squatter = newUser(); val owner = newUser()
+        val address = "kim-${owner.id}@corp.example.com"
+        sub(squatter, address, false)
+        val session = login(owner)
+        add(session, address); emails.flush()
+        assertEquals(listOf(owner.id), emails.findByEmailIgnoreCaseAndValid(address, false).map { it.user?.id })
+        add(session, address.uppercase()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash().attributeExists("warning"))
+        emails.flush()
+        assertEquals(1, emails.findByUserIdOrderById(owner.id!!).size)
+    }
+
+    @Test
+    fun `사이트 관리자가 남의 이메일 번호로 대표 이메일을 바꾸어도 아무 계정도 바뀌지 않는다 (08-11)`() {
+        val admin = newUser().also { siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = it)) }; val other = newUser()
+        val verified = sub(other, "theirs-${other.id}@example.com", true)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/user/email/setAsMain/${verified.id}").session(login(admin))).andExpect(status().isForbidden)
+        assertEquals(admin.email to other.email, users.findById(admin.id!!).get().email to users.findById(other.id!!).get().email)
+        assertNotNull(emails.findById(verified.id!!).orElse(null))
+    }
+
+    @Test
+    fun `SSO 전용 모드에서는 확인 링크가 이메일만 확인하고 사이트 관리자만 로그인시킨다 (08-14)`() {
+        settings.save(dev.yona.domain.site.SiteSetting(dev.yona.domain.site.SiteSettingService.SSO_ONLY, "true"))
+        val user = newUser(); val admin = newUser().also { siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = it)) }
+        fun open(u: User): Pair<String?, Boolean> {
+            val email = sub(u, "sso-${u.id}@example.com", false, freshToken()); val session = MockHttpSession()
+            val location = mockMvc.perform(get("/user/email/confirm/${email.id}/${email.token}").session(session)).andExpect(status().isSeeOther).andReturn().response.getHeader("Location")
+            assertEquals(true, emails.findById(email.id!!).get().valid)
+            return location to (mockMvc.perform(get("/user/editform").session(session)).andReturn().response.status == 200)
+        }
+        assertEquals("/users/loginform" to false, open(user))
+        assertEquals("/user/editform" to true, open(admin))
     }
 }

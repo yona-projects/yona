@@ -1,15 +1,12 @@
 package dev.yona.web.user
 
 import dev.yona.security.SessionPermissions
-import dev.yona.access.AccessControl
 import dev.yona.domain.notification.PasswordResetRequestedEvent
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.security.PasswordResetTokens
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.web.RedirectSupport
 import dev.yona.web.error.ErrorViews
-import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.http.HttpStatus
@@ -31,6 +28,9 @@ import org.springframework.web.servlet.ModelAndView
  *
  * SSO(OIDC, SAML2)로 연결된 사용자는 어느 길로도 비밀번호를 만들 수 없다(`decisions.md` D-128). IdP가 신원의 기준이기 때문이다. SSO 전용 모드의
  * 비상 로그인에 쓰는 사이트 관리자는 예외이다.
+ *
+ * 재설정 메일은 계정마다 연달아 [dev.yona.security.TwoFactorAttempts.LIMIT]번까지 보내고 그 뒤 15분 동안은 429이다. 아이디와 이메일을 아는 사람이 되풀이하면 피해자에게 메일이 계속 가고,
+ * 앞서 받은 주소가 열기 전에 무효가 되기 때문이다. 비밀번호를 재설정하면 횟수를 지운다.
  */
 @Controller
 class PasswordResetController(
@@ -38,7 +38,7 @@ class PasswordResetController(
     private val tokens: PasswordResetTokens,
     private val currentUserProvider: CurrentUserProvider,
     private val permissions: SessionPermissions,
-    private val flashTranslator: FlashMessageTranslator,
+    private val attempts: dev.yona.security.TwoFactorAttempts,
     private val events: ApplicationEventPublisher,
     private val sessionUsers: dev.yona.security.SessionUserCache,
     private val audit: dev.yona.domain.audit.AuditRecorder,
@@ -69,6 +69,10 @@ class PasswordResetController(
         if (ssoBlocked(target)) {
             audit.record(dev.yona.domain.audit.auditUser("account.password_reset_requested", target, mapOf("reason" to "sso_user")))
             return lostPasswordView(sent = false, errorKey = "site.resetPasswordEmail.ssoUser")
+        }
+        if (!attempts.reserve(attemptKey(target))) {
+            audit.record(dev.yona.domain.audit.auditUser("account.password_reset_requested", target, mapOf("reason" to "too_many_requests")))
+            return lostPasswordView(sent = false, errorKey = "site.resetPasswordEmail.tooMany").also { it.status = HttpStatus.TOO_MANY_REQUESTS }
         }
         val token = tokens.issue(requireNotNull(target.loginId))
         val event = PasswordResetRequestedEvent(target, token)
@@ -115,6 +119,7 @@ class PasswordResetController(
         // v1.6 User.resetPassword: 새로 읽은 사용자 인스턴스를 서버 캐시에 넣는다
         sessionUsers.remember(requireNotNull(user.id))
         tokens.remove(hashString)
+        attempts.clear(attemptKey(user))
 
         // v1.6는 안내를 남기고 같은 응답으로 로그인 화면을 보여 준다.
         return LoginFormController.loginPage(null)
@@ -140,6 +145,9 @@ class PasswordResetController(
         sessionUsers.remember(requireNotNull(target.id))
         return json(HttpStatus.OK, mapOf("loginId" to loginId, "name" to target.name.orEmpty(), "newPassword" to newPassword, "isSuccess" to true))
     }
+
+    /** 재설정 메일을 요청한 횟수를 세는 계정별 키이다. */
+    private fun attemptKey(user: dev.yona.domain.user.User) = "password-reset:u${user.id}"
 
     /** SSO로 연결된 사용자이면 `true`이다. 사이트 관리자는 SSO 전용 모드의 비상 로그인을 위해 막지 않는다. */
     private fun ssoBlocked(user: dev.yona.domain.user.User): Boolean = linkedAccounts.hasSso(user) && !permissions.siteManager(user.id)

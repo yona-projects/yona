@@ -1,7 +1,6 @@
 package dev.yona.domain.twofactor
 
 import dev.yona.config.YonaProperties
-import dev.yona.domain.audit.AuditEvent
 import dev.yona.domain.audit.AuditRecorder
 import dev.yona.domain.audit.auditUser
 import dev.yona.domain.user.User

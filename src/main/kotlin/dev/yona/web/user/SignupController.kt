@@ -7,7 +7,6 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.security.LoginSessionService
 import dev.yona.web.RedirectSupport
-import dev.yona.web.layout.FlashMessageTranslator
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -32,7 +31,6 @@ class SignupController(
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
     private val loginSession: LoginSessionService,
-    private val flashTranslator: FlashMessageTranslator,
     private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 

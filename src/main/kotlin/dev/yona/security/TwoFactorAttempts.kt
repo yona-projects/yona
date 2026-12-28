@@ -48,6 +48,9 @@ class TwoFactorAttempts(private val store: AttemptStore) {
     /** 예약한 시도가 틀린 것으로 확정되었을 때 부른다. 한도에 닿았으면 바로 잠그고 `true`를 돌려준다. */
     fun settleFailure(key: String): Boolean = store.lockIfExhausted(key, now(), LIMIT, LOCK.toMillis())
 
+    /** 예약한 시도가 맞았지만 그 전의 실패는 남겨 두어야 할 때 부른다. 맞는 값을 누구나 만들 수 있으면 [clear]로 횟수를 지우는 일이 한도를 없앤다. */
+    fun release(key: String) = store.release(key)
+
     /** 성공했거나 관리자가 풀었을 때 기록을 지운다. */
     fun clear(key: String) = store.clear(key)
 

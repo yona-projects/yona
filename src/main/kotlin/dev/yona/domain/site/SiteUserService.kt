@@ -108,6 +108,8 @@ class SiteUserService(
     private fun applyState(user: User, state: UserState) {
         user.state = state
         user.lastStateModifiedDate = Date()
+        // 관리자가 정한 상태를 가입 때 받은 인증 링크가 다시 바꾸지 못하게 한다
+        entityManager.createQuery("delete from UserVerification v where v.user.id = :id").setParameter("id", user.id).executeUpdate()
         if (state == UserState.DELETED) {
             val id = requireNotNull(user.id)
             user.name = "[DELETED]" + user.name

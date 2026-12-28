@@ -1,8 +1,6 @@
 package dev.yona.security
 
-import dev.yona.domain.apitoken.ApiScopes
 import dev.yona.domain.apitoken.ApiTokenService
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.UserRepository
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.Cookie

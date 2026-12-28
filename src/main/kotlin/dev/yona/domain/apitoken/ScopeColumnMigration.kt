@@ -13,8 +13,7 @@ object ScopeColumnMigration {
      * [legacy]이고 고를 수 있는 모든 범위를 가졌다면 빈 집합이다.
      */
     fun split(raw: String?, legacy: Boolean): Set<String> {
-        val known = ApiScopes.selectable(siteManager = true).toSet()
-        val parsed = raw.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && it in known }.toCollection(LinkedHashSet())
-        return if (legacy && parsed.containsAll(known)) emptySet() else parsed
+        val parsed = ApiScopes.parseOrEmpty(raw)
+        return if (legacy && parsed.containsAll(ApiScopes.selectable(siteManager = true))) emptySet() else parsed
     }
 }

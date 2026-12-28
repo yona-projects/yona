@@ -54,6 +54,7 @@ class SignupTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
     @Autowired private lateinit var verifications: UserVerificationRepository
+    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var events: ApplicationEvents
 
@@ -317,6 +318,36 @@ class SignupTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/verify/${user.loginId}/code-123").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/"))
         assertNotNull(events)
     }
+
+    @Test
+    fun `가입 뒤 관리자가 잠그거나 지운 계정은 남은 인증 링크로 되살아나지 않는다 (08-9)`() {
+        val locked = existingUser().also { it.state = UserState.LOCKED; users.save(it) }
+        val deleted = existingUser()
+        for (u in listOf(locked, deleted)) verifications.save(UserVerification(user = u, loginId = u.loginId, verificationCode = "code-${u.id}", timestamp = System.currentTimeMillis()))
+        siteUsers.changeState(locked, UserState.ACTIVE); siteUsers.changeState(locked, UserState.LOCKED)
+        siteUsers.deleteUser(deleted)
+        for (u in listOf(locked, deleted)) mockMvc.perform(get("/verify/${u.loginId}/code-${u.id}")).andExpect(status().isNotFound)
+        assertEquals(UserState.LOCKED to UserState.DELETED, users.findById(locked.id!!).get().state to users.findById(deleted.id!!).get().state)
+        assertEquals(0, verifications.findAll().count { it.loginId == locked.loginId || it.loginId == deleted.loginId })
+    }
+
+    @Test
+    fun `관리자가 바꾼 뒤에 행이 남아 있어도 인증 링크는 상태를 바꾸지 않는다 (08-9)`() {
+        for (state in listOf(UserState.DELETED, UserState.LOCKED)) {
+            val u = existingUser().also { it.state = state; it.lastStateModifiedDate = java.util.Date(); users.save(it) }
+            verifications.save(UserVerification(user = u, loginId = u.loginId, verificationCode = "left-${u.id}", timestamp = System.currentTimeMillis()))
+            mockMvc.perform(get("/verify/${u.loginId}/left-${u.id}")).andExpect(status().isNotFound)
+            assertEquals(state, users.findById(u.id!!).get().state)
+        }
+    }
+
+    @Test
+    fun `열의 길이를 넘는 아이디와 이름과 이메일은 500이 아니라 가입 오류이다 (08-20)`() {
+        for (result in listOf(signup(loginId = "a".repeat(256)), signup(name = "가".repeat(256)), signup(email = "a".repeat(250) + "@example.com"))) {
+            assertEquals(400, result.response.status)
+        }
+        assertEquals(303, signup(name = "가".repeat(255)).response.status)
+    }
 }
 
 /** 이메일 인증을 켠 설정에서의 가입을 검증한다 (`application.use.email.verification`). */
@@ -329,6 +360,7 @@ class SignupWithEmailVerificationTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var verifications: UserVerificationRepository
+    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
     @Autowired private lateinit var events: ApplicationEvents
 
     @Test
@@ -412,6 +444,7 @@ class SignupWithAdminConfirmAndEmailVerificationTest : AbstractIntegrationTest()
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var verifications: UserVerificationRepository
+    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
 
     @Test
     fun `이메일 인증 링크를 열어도 관리자 승인 전에는 잠긴 채로 남는다`() {

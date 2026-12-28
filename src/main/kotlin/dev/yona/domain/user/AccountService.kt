@@ -107,13 +107,16 @@ class AccountService(
 
     /**
      * 보조 이메일을 인증 전 상태로 추가한다. 형식이 틀리면 `error.email`, 비었으면 `error.required`, 이미 쓰이고 있거나
-     * 본인의 보조 이메일이면 `user.email.duplicate`이다.
+     * 본인의 보조 이메일이면(대소문자 무시) `user.email.duplicate`이다. 다른 사용자가 추가만 하고 인증하지 않은 행은 지운다. 가입과 프로필 저장도 그렇게 한다. 그대로 두면
+     * 유일 제약(`email`, `valid`)에 걸려 주소의 실제 주인이 추가할 수 없다.
      */
     fun addEmail(user: User, address: String?): String? {
         if (address.isNullOrEmpty()) return "error.required"
         if (!SignupService.isValidEmailFormat(address)) return "error.email"
-        val mine = emails.findByUserIdOrderById(requireNotNull(user.id)).any { it.email == address }
+        val mine = emails.findByUserIdOrderById(requireNotNull(user.id)).any { address.equals(it.email, ignoreCase = true) }
         if (signup.isEmailExist(address) || mine) return "user.email.duplicate"
+        emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) }
+        emails.flush()
         emails.save(Email(user = user, email = address, valid = false))
         audit.record(dev.yona.domain.audit.auditUser("account.email_added", user).copy(targetLabel = address))
         return null

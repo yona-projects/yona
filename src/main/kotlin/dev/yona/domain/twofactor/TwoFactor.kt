@@ -69,14 +69,15 @@ interface TwoFactorCredentialRepository : JpaRepository<TwoFactorCredential, Lon
 
     fun deleteByUserId(userId: Long)
 
-    /**
-     * 인증에 쓴 구간 번호를 더 큰 값으로 올린다. 이미 같거나 더 큰 값이 기록되어 있으면(같은 코드의 동시 사용이나 재사용) 아무것도 바꾸지 않고 0을 돌려준다.
-     * 조건을 데이터베이스에서 한 번에 확인해 두 요청이 같은 코드로 동시에 통과하지 못하게 한다.
-     */
+    /** 보안 키의 서명 횟수와 마지막 사용 시각을 적는다. 횟수가 줄었는지는 보지 않으므로 호출하는 쪽이 먼저 확인한다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update TwoFactorCredential c set c.signCount = :count, c.lastUsedDate = :now where c.id = :id")
     fun updateSignCount(@Param("id") id: Long, @Param("count") count: Long, @Param("now") now: Date): Int
 
+    /**
+     * 인증에 쓴 구간 번호를 더 큰 값으로 올린다. 이미 같거나 더 큰 값이 기록되어 있으면(같은 코드의 동시 사용이나 재사용) 아무것도 바꾸지 않고 0을 돌려준다.
+     * 조건을 데이터베이스에서 한 번에 확인해 두 요청이 같은 코드로 동시에 통과하지 못하게 한다.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update TwoFactorCredential c set c.lastUsedStep = :step, c.lastUsedDate = :now where c.id = :id and (c.lastUsedStep is null or c.lastUsedStep < :step)")
     fun advance(@Param("id") id: Long, @Param("step") step: Long, @Param("now") now: Date): Int
@@ -166,7 +167,10 @@ interface KnownDeviceRepository : JpaRepository<KnownDevice, Long> {
 
     fun findByUserIdOrderByLastUsedDateDescIdDesc(userId: Long): List<KnownDevice>
 
-    fun countByUserId(userId: Long): Long
+    /** 사용자의 기기 가운데 기한이 [now]까지인 것을 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from KnownDevice d where d.user.id = :userId and d.expiresDate <= :now")
+    fun deleteExpired(userId: Long, now: Date): Int
 
     fun deleteByUserId(userId: Long)
 }

@@ -1,6 +1,5 @@
 package dev.yona.security
 
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.UserRepository
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component

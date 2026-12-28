@@ -62,14 +62,14 @@ class DeviceAuthorizationController(
 
     /**
      * 코드를 찾는다. 코드가 8자라 로그인한 사람이 다른 사람의 코드를 맞힐 수 있으므로 사용자마다 연달아 5번 틀리면 15분 동안 맞는 코드도
-     * 받지 않는다(oauth-F5, v1.6에는 기기 인증이 없다). 맞히면 횟수를 지운다.
+     * 받지 않는다(oauth-F5, v1.6에는 기기 인증이 없다). 맞혀도 틀린 횟수는 지우지 않는다. 코드는 누구나 발급받을 수 있어, 자기 코드를 조회해 횟수를 지우면 끝없이 추측할 수 있다.
      */
     private fun lookup(userCode: String?): DeviceAuthorization? {
         val key = limitKey()
         // 찾기 전에 시도를 예약한다(보안 점검 M-4)
         if (!attempts.reserve(key)) return null
         val auth = service.findByUserCode(userCode)
-        if (auth != null) attempts.clear(key) else attempts.settleFailure(key)
+        if (auth != null) attempts.release(key) else attempts.settleFailure(key)
         return auth
     }
 

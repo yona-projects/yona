@@ -42,6 +42,8 @@ class SignupService(
         // 입력 묶기 단계: 로그인 ID는 필수이고 형식과 예약어를 지켜야 하며, 이메일은 있으면 형식이 맞아야 한다.
         if (loginId.isNullOrEmpty() || !LoginIdRules.isValidFormat(loginId) || LoginIdRules.isReserved(loginId)) return true
         val email = form.email
+        // v1.6은 길이를 확인하지 않아 열보다 긴 값이면 저장에서 500이었다. 이름은 저장할 때 정화하며 길어질 수 있어 저장할 값으로 본다
+        if (HtmlSanitizer.defaultSanitize(form.name).length > MAX_LENGTH || (email?.length ?: 0) > MAX_LENGTH) return true
         if (!email.isNullOrEmpty() && !isValidEmailFormat(email)) return true
 
         // 폼 검증 단계
@@ -128,7 +130,8 @@ class SignupService(
 
     /**
      * 인증 링크를 처리한다. 코드가 맞고 만든 지 하루가 지나지 않았으면 사용자를 활성화하고 인증 정보를 지운다(가입 승인제이면 활성화하지 않는다).
-     * 하루가 지난 인증 정보는 지운다.
+     * 하루가 지난 인증 정보는 지운다. 삭제된 계정과, 가입한 뒤 관리자가 상태를 바꾼 적이 있는데 활성이 아닌 계정은 되살리지 않는다. v1.6은 상태를 보지 않아 관리자가 잠그거나
+     * 지운 계정이 남은 링크로 풀렸다.
      *
      * @return 인증된 로그인 ID. 올바르지 않으면 `null`
      */
@@ -140,6 +143,10 @@ class SignupService(
             return null
         }
         val user = users.findByLoginId(loginId) ?: return null
+        if (user.state == UserState.DELETED || (user.state != UserState.ACTIVE && user.lastStateModifiedDate != null)) {
+            verifications.delete(verification)
+            return null
+        }
         // 가입 승인제를 함께 켠 사이트에서는 이메일 인증이 관리자의 승인을 대신하지 않는다. 인증 정보만 소비하고 상태는 그대로 둔다.
         // v1.6은 승인 여부와 무관하게 활성화해 승인 대기 사용자가 스스로 풀었다(보안 점검 M-6)
         if (!requiresAdminConfirm()) {
@@ -152,6 +159,9 @@ class SignupService(
 
     companion object {
         private const val ONE_DAY_MILLIS = 60L * 60 * 24 * 1000
+
+        /** 이름과 이메일 열의 길이이다. */
+        const val MAX_LENGTH = 255
 
         /** 이메일 형식이 Play `@Constraints.Email`과 같으면 `true`이다. */
         fun isValidEmailFormat(email: String): Boolean = EMAIL_PATTERN.matches(email)

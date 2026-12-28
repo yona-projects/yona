@@ -93,6 +93,15 @@ class AttemptStore(private val records: AttemptRecordRepository, private val ent
         return true
     }
 
+    /** 예약한 시도 하나를 되돌린다. 그 전에 센 실패는 남는다. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    fun release(key: String) {
+        val entry = records.findForUpdate(key) ?: return
+        if (entry.failures == 0) return
+        entry.failures--
+        records.saveAndFlush(entry)
+    }
+
     /** 실패가 확정된 뒤 호출한다. 예약한 시도가 한도에 닿았으면 바로 [lockMillis] 동안 잠그고 `true`를 돌려준다(보안 점검 M-4). */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun lockIfExhausted(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
