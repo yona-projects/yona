@@ -86,6 +86,10 @@ class IssueMentionResyncTest : AbstractIntegrationTest() {
         commentService.voteComment(comment, voter)
         val rows = { mentions.findAll().filter { it.resourceType == ResourceType.ISSUE_COMMENT && it.resourceId == comment.id.toString() }.mapNotNull { it.user?.loginId } }
         assertEquals(listOf(target), rows())
+        mentions.deleteAll(mentions.findAll().filter { it.resourceType == ResourceType.ISSUE_COMMENT && it.resourceId == comment.id.toString() })
+        assertEquals(emptyList(), rows())
+        commentService.unvoteComment(comment, voter)
+        assertEquals(listOf(target), rows())
     }
 
     @Test

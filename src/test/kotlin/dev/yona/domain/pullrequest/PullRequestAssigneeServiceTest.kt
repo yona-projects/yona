@@ -47,7 +47,8 @@ class PullRequestAssigneeServiceTest : AbstractIntegrationTest() {
 
     private fun events(pr: PullRequest) = eventRepository.findByPullRequestIdOrderByCreatedAscIdAsc(pr.id!!).filter { it.eventType == EventType.PULL_REQUEST_ASSIGNEE_CHANGED }
 
-    private fun notes() = notifications.findAll().filter { it.eventType == EventType.PULL_REQUEST_ASSIGNEE_CHANGED }
+    /** 담당자 알림을 만든 순서로 읽는다. `findAll`은 순서를 정하지 않는다. */
+    private fun notes() = notifications.findAll().filter { it.eventType == EventType.PULL_REQUEST_ASSIGNEE_CHANGED }.sortedBy { it.id }
 
     @Test
     fun `후보인 구성원을 담당자로 지정하면 저장하고 타임라인에 남긴다`() {

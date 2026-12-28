@@ -21,10 +21,9 @@ object SignedGitObjects {
     private val UTC = TimeZone.getTimeZone("UTC")
 
     /**
-     * [project] 저장소에 [key]로 서명한 커밋을 만들어 [branch]가 가리키게 한다. 커밋 번호를 돌려준다.
+     * [project] 저장소에 [key]로 서명한 커밋을 만들어 [branch]가 가리키게 한다. [key]가 `null`이면 서명하지 않은 커밋이다. 커밋 번호를 돌려준다.
      *
      * @param signerKeyId 서명할 키 ID. 비우면 주 키이다
-     * @param sign 거짓이면 서명하지 않은 커밋을 만든다
      * @param parent 부모 커밋 번호. 비우면 뿌리 커밋이다
      * @param tamper 참이면 서명한 뒤 메시지를 바꿔 서명이 맞지 않게 한다
      */

@@ -2,6 +2,7 @@ package dev.yona.audit
 
 import org.junit.jupiter.api.Test
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -52,7 +53,8 @@ class ComponentModernizationTest {
         val scss = File("app/assets/stylesheets/scss").walkTopDown().filter { it.extension == "scss" }.joinToString("\n") { it.readText() }
         val shadows = Regex("""text-shadow:[ \t]*(?!none|0 0 0|[ \t])[^;]+;""").findAll(scss).map { it.value }.toList()
         // 이미지 위에 겹치는 프로젝트 로고의 수정 글자(`.logo .edit`)만 읽기 쉽도록 그림자를 둔다.
-        assertTrue(shadows.size <= 1, "글자 그림자가 남아 있다: $shadows")
+        assertEquals(listOf("text-shadow:1px 1px #000;"), shadows, "로고의 수정 글자 밖에 글자 그림자가 남아 있다")
+        assertTrue(Regex("""&\.logo \{[^}]*\.edit \{[^}]*text-shadow:1px 1px #000;""").containsMatchIn(text("app/assets/stylesheets/scss/_page.scss")), "허용한 그림자는 로고의 수정 글자의 것이다")
         assertFalse(variables.contains("\$dropdown-box-shadow"), "BS2 드롭다운 그림자 변수가 남아 있다")
         assertFalse(Regex("""\.popover \{[^}]*box-shadow""").containsMatchIn(text("app/assets/stylesheets/scss/_yobiUI.scss")), ".popover 그림자 덧입히기가 남아 있다")
         assertFalse(scss.contains("inset 0 1px 1px rgba(0,0,0,0.1)"), "배지의 BS2 안쪽 그림자가 남아 있다")

@@ -47,7 +47,9 @@ class RestrictedMessageSourceTest {
     @Test
     fun `기본 목록에서는 다섯 언어가 모두 그대로이다`() {
         val s = source("en-US", "ko-KR", "ja-JP", "ru-RU", "uz-UZ")
-        assertEquals("이슈 닫힘", message(s, Locale.forLanguageTag("ko-KR")))
-        assertEquals("Выпуск был закрыт", message(s, Locale.forLanguageTag("ru-RU")))
+        val expected = mapOf(
+            "en-US" to "Issue has been closed", "ko-KR" to "이슈 닫힘", "ja-JP" to "イシューの状態がクローズになりました", "ru-RU" to "Выпуск был закрыт", "uz-UZ" to "Itshu yopilgan"
+        )
+        assertEquals(expected, expected.keys.associateWith { message(s, Locale.forLanguageTag(it)) })
     }
 }

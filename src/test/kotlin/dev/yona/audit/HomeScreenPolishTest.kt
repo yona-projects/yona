@@ -20,6 +20,9 @@ class HomeScreenPolishTest {
         assertTrue(button.attr("th:aria-label").contains("index.intro.toggle.show"), "화면 읽기 프로그램용 이름")
         assertEquals("false", button.attr("aria-expanded"), "처음에는 접혀 있다(A-493)")
         assertTrue(button.attr("th:attr").contains("data-title-show") && button.attr("th:attr").contains("data-title-hide"), "펼침과 접힘 문구")
-        assertTrue(text("index/notifications.html").contains("aria-expanded"), "누를 때와 처음 펼친 사용자에게 상태를 바꾼다")
+        val script = Jsoup.parse(text("index/notifications.html")).select("script").joinToString("\n") { it.data() }
+        val sync = Regex("""function syncToggleHint\(\) \{.*?"aria-expanded": expanded.*?\n {12}\}""", RegexOption.DOT_MATCHES_ALL)
+        assertTrue(sync.containsMatchIn(script), "상태를 펼침 여부에 맞추는 함수")
+        assertEquals(2, Regex("""(?<!function )syncToggleHint\(\);""").findAll(script).count(), "누를 때와 처음 펼친 사용자에게 상태를 바꾼다")
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -30,6 +31,7 @@ class SshSignatureVerificationTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var verifier: GpgVerificationService
     @Autowired private lateinit var sshKeys: SshKeyService
+    @Autowired private lateinit var gpgKeys: GpgKeyService
     @Autowired private lateinit var deployKeys: DeployKeyService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
@@ -149,5 +151,11 @@ class SshSignatureVerificationTest : AbstractIntegrationTest() {
     fun `서명이 없는 커밋은 unsigned이고 GPG 서명은 기존대로 판정한다`() {
         assertEquals(GpgReason.UNSIGNED, verifier.verifyCommit(null, "a@example.com").reason)
         assertEquals("gpg", verifier.verifyCommit(null, "a@example.com").format)
+        val owner = user(email = "gina@example.com"); val key = TestGpgKey.generate(userId = "Gina <gina@example.com>")
+        assertIs<GpgKeyAddition.Added>(gpgKeys.add(owner, "k", key.publicArmored))
+        val data = "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n\n메시지\n".toByteArray()
+        val result = verifier.verifyCommit(SignedPayload(data, key.sign(data).toByteArray()), "gina@example.com")
+        assertEquals(GpgReason.VALID, result.reason); assertEquals("gpg", result.format)
+        assertEquals(owner.id, result.signerId); assertEquals(key.fingerprint, result.fingerprint)
     }
 }

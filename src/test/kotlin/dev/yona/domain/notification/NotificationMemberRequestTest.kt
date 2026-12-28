@@ -28,7 +28,6 @@ import org.springframework.context.ApplicationEventPublisher
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 /**
  * 프로젝트와 조직의 가입 신청, 취소, 수락이 알림 이벤트로 바뀌는 규칙을 검증한다.
@@ -103,17 +102,18 @@ class NotificationMemberRequestTest : AbstractIntegrationTest() {
 
     @Test
     fun `조직 가입 신청은 조직 관리자 모두가 받는다`() {
-        val admin = user(); val other = user(); val applicant = user()
+        val admin = user(); val second = user(); val other = user(); val applicant = user()
         val org = organizations.save(Organization(name = "mrorg${++sequence}", descr = "d", created = Date()))
         organizationUsers.save(OrganizationUser(user = admin, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
+        organizationUsers.save(OrganizationUser(user = second, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
         organizationUsers.save(OrganizationUser(user = other, organization = org, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
         publisher.publishEvent(OrganizationMemberRequestEvent(org, applicant, RequestState.REQUEST, applicant))
         val e = only()
         assertEquals(EventType.ORGANIZATION_MEMBER_ENROLL_REQUEST, e.eventType); assertEquals(ResourceType.ORGANIZATION, e.resourceType)
-        assertEquals(message("notification.organization.member.request.title", org.name!!, applicant.loginId!!), e.title); assertEquals(setOf(admin.loginId), e.receivers.map { it.loginId }.toSet())
+        assertEquals(message("notification.organization.member.request.title", org.name!!, applicant.loginId!!), e.title); assertEquals(setOf(admin.loginId, second.loginId), e.receivers.map { it.loginId }.toSet())
         publisher.publishEvent(OrganizationMemberRequestEvent(org, applicant, RequestState.ACCEPT, admin))
         entityManager.flush()
         val accepted = eventRepository.findAll().single { it.eventType == EventType.ORGANIZATION_MEMBER_ENROLL_ACCEPT }
-        assertEquals(setOf(applicant.loginId), accepted.receivers.map { it.loginId }.toSet()); assertNull(null)
+        assertEquals(setOf(second.loginId, applicant.loginId), accepted.receivers.map { it.loginId }.toSet(), "수락한 관리자는 빠지고 다른 관리자와 신청한 사용자가 받는다")
     }
 }

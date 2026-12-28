@@ -33,6 +33,8 @@ class AuditStreamViewTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var cursors: AuditStreamCursorRepository
+    @Autowired private lateinit var logs: AuditLogRepository
+    @Autowired private lateinit var recorder: AuditRecorder
 
     private val stamp = System.nanoTime()
 
@@ -47,10 +49,15 @@ class AuditStreamViewTest : AbstractIntegrationTest() {
 
     @Test
     fun `설정된 대상이 있으면 상태 표에 이름과 밀린 건수와 마지막 오류가 보인다`() {
-        cursors.save(AuditStreamCursor(name = "webhook", lastId = 0, lastError = "웹훅이 HTTP 500로 응답했습니다", lastErrorAt = System.currentTimeMillis(), failures = 3))
-        val row = page(admin()).selectFirst("tr.audit-stream")
+        val session = admin()
+        // 로그인이 남긴 기록까지는 보낸 것으로 두고 그 뒤에 세 건을 더한다
+        val sent = logs.findAll().maxOf { it.id!! }
+        repeat(3) { recorder.record(AuditEvent("test.backlog-$it")) }
+        cursors.save(AuditStreamCursor(name = "webhook", lastId = sent, lastError = "웹훅이 HTTP 500로 응답했습니다", lastErrorAt = System.currentTimeMillis(), failures = 3))
+        val row = page(session).selectFirst("tr.audit-stream")
         assertNotNull(row)
         assertEquals("webhook", row.selectFirst(".stream-name")!!.text())
+        assertEquals("3", row.selectFirst(".stream-backlog")!!.text())
         assertTrue(row.selectFirst(".stream-error")!!.text().contains("HTTP 500"), row.html())
         assertTrue(row.selectFirst(".stream-failures")!!.text().contains("3"))
     }

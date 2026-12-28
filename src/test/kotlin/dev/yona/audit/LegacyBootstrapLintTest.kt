@@ -7,21 +7,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Bootstrap 전환(로드맵 X-38, `decisions.md` D-53)의 구조 검사이다. 템플릿, 자체 JS, 자체 SCSS에서 **단계마다 사라져야 할 낡은 표기**를 세어 둔 기준
+ * Bootstrap 전환(로드맵 X-38, `decisions.md` D-53)의 구조 검사이다. 템플릿과 자체 JS에서 **단계마다 사라져야 할 낡은 표기**를 세어 둔 기준
  * (`src/test/resources/bs/legacy-baseline.json`)과 대조한다.
  *
  * - 기준보다 **늘면** 실패한다: 전환 중에 낡은 표기가 새로 들어오는 것을 막는다.
  * - 기준보다 **줄어도** 실패한다: 기준을 새로 쓰라는 알림이다(`UPDATE_BS_BASELINE=1`로 실행하면 현재 값으로 다시 쓴다). 그래서 기준은 항상 현재 값과 같고, 전환이 진행된 정도가 기준 파일의 변화로 남는다.
  * - 각 패턴은 어느 단계(`removedAt`)에서 0이 되어야 하는지 가진다. 그 단계를 마쳤다고 선언하려면 [DONE_STAGES]에 올리고, 올린 단계의 패턴은 0이어야 한다.
  *
- * 대상은 우리 코드이다. 번들된 외부 라이브러리(`static/assets/bootstrap`, `javascripts/lib`)와 컴파일된 CSS는 세지 않는다.
+ * 대상은 우리 코드이다. 번들된 외부 라이브러리(`static/assets/bootstrap`, `javascripts/lib`)와 컴파일된 CSS는 세지 않는다. 자체 SCSS도 세지 않으며, SCSS의 잔재는 [ComponentModernizationTest]와 [FormModernizationTest]가 본다.
  */
 class LegacyBootstrapLintTest {
 
     /** 낡은 표기 하나이다. [regex]가 [scope]의 파일 본문에서 찾는 대상이고 [removedAt] 단계가 끝나면 0이어야 한다. */
     private data class Legacy(val id: String, val regex: Regex, val scope: Scope, val removedAt: Int, val note: String)
 
-    private enum class Scope { TEMPLATE_CLASS, TEMPLATE_ATTR, JS, LESS }
+    private enum class Scope { TEMPLATE_CLASS, TEMPLATE_ATTR, JS }
 
     private val patterns = listOf(
         // --- 3 단계(2→3)에서 사라진다: 그리드와 BS2 전용 클래스 ---
@@ -70,7 +70,6 @@ class LegacyBootstrapLintTest {
     private val jsFiles by lazy {
         dev.yona.support.AppSources.scripts()
     }
-    private val lessFiles by lazy { files("app/assets/stylesheets", ".scss") }
 
     /** 템플릿의 `class="..."` 값만 모은다(본문 글에 들어 있는 낱말을 세지 않는다). 타임리프의 `th:class`, `th:classappend`도 포함하되 표현식(`${...}`)은 뺀다(변수 이름을 클래스로 세지 않는다). */
     private fun classValues(text: String): List<String> =
@@ -83,7 +82,6 @@ class LegacyBootstrapLintTest {
         Scope.TEMPLATE_CLASS -> templateFiles.sumOf { f -> classValues(withoutComments(f.readText())).sumOf { p.regex.findAll(it).count() } }
         Scope.TEMPLATE_ATTR -> templateFiles.sumOf { f -> p.regex.findAll(withoutComments(f.readText())).count() }
         Scope.JS -> jsFiles.sumOf { f -> p.regex.findAll(f.readText()).count() }
-        Scope.LESS -> lessFiles.sumOf { f -> p.regex.findAll(f.readText()).count() }
     }
 
     @Test

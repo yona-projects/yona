@@ -22,6 +22,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -254,8 +255,14 @@ class AuditRecorderTest : AbstractIntegrationTest() {
 
     @Test
     fun `경계 이벤트를 기록하지 못해도 예외를 밖으로 던지지 않는다`() {
-        class Bomb { override fun toString(): String = throw IllegalStateException("boom") }
-        recorder.recordIndependent(AuditEvent("auth.login_failure", details = mapOf("x" to Bomb())))
+        @Suppress("unused")
+        class Bomb { val value: String get() = throw IllegalStateException("boom") }
+        val broken = AuditEvent("auth.login_failure", details = mapOf("x" to Bomb()))
+        assertFails("이 이벤트는 정말로 기록할 수 없다") { transaction.execute { recorder.record(broken) } }
+        recorder.recordIndependent(broken)
+        assertEquals(0L, logs.count(), "실패한 기록은 남지 않는다")
+        recorder.recordIndependent(AuditEvent("auth.login_failure"))
+        assertEquals(1L, logs.count(), "실패한 뒤에도 다음 기록은 남는다")
         assertTrue(verifier.verify().ok)
     }
 

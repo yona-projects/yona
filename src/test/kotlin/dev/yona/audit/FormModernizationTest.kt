@@ -55,11 +55,11 @@ class FormModernizationTest {
     }
 
     /**
-     * v1.6의 짧은 한 줄 입력창(BS2 기본 206px)이 BS5 `.form-control`로 부모 폭을 채우게 되어 지나치게 넓어진 화면은 마크업에서 BS5 폭 클래스로 줄인다.
-     * 비밀번호는 `w-25`, 포크의 소유자와 이름은 `w-50`이다(D-59).
+     * 짧은 한 줄 입력창의 폭은 화면의 틀이 정한다. 처음에는 비밀번호를 `w-25`, 포크의 소유자와 이름을 `w-50`으로 줄였으나(D-59) 지금은 바뀌었다.
+     * 비밀번호는 폭 클래스 없이 사용자 설정 틀의 폭(최대 440px)을 쓰고(A-586), 포크의 소유자와 이름은 프로젝트 만들기 폼처럼 `w-100`이다(A-568).
      */
     @Test
-    fun `짧은 한 줄 입력창이 지나치게 넓어진 화면은 BS5 폭 클래스를 단다`() {
+    fun `비밀번호 입력창은 w-25로 좁히지 않고 포크의 소유자와 이름은 w-100이다`() {
         fun doc(path: String) = Jsoup.parse(File("src/main/resources/templates/$path").readText())
         listOf("oldPassword", "password", "retypedPassword").forEach { id ->
             assertTrue(doc("user/edit-password.html").getElementById(id)!!.hasClass("w-25").not(), "비밀번호 입력창 #$id 는 w-25로 좁히지 않고 사용자 설정 틀의 폭(최대 440px)을 쓴다(A-586)")

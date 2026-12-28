@@ -102,9 +102,12 @@ class GpgVerificationServiceTest : AbstractIntegrationTest() {
         val owner = user(email = "alice@example.com")
         val key = TestGpgKey.generate(userId = "Alice <alice@example.com>")
         register(owner, key)
-        owner.state = UserState.LOCKED
-        users.save(owner)
-        assertEquals(GpgReason.NO_USER, verifier.verifyCommit(payload(key), "alice@example.com").reason)
+        assertEquals(GpgReason.VALID, verifier.verifyCommit(payload(key), "alice@example.com").reason, "상태를 바꾸기 전에는 유효하다")
+        for (state in listOf(UserState.LOCKED, UserState.DELETED)) {
+            owner.state = state
+            users.save(owner)
+            assertEquals(GpgReason.NO_USER, verifier.verifyCommit(payload(key), "alice@example.com").reason, state.name)
+        }
     }
 
     @Test

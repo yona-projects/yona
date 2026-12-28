@@ -66,10 +66,10 @@ class AuditOrganizationSiteTest : AbstractIntegrationTest() {
 
     @Test
     fun `거부된 조직 구성원 변경은 남기지 않는다`() {
-        val admin = user(); val outsider = user()
+        val admin = user(); val outsider = user(); val target = user()
         val org = organizationService.create("od$stamp", null, admin)
-        management.addMember(org, outsider, "nobody-$stamp")
-        management.removeMember(org, outsider, admin.id!!)
+        assertEquals("organization.member.needManagerRole", management.addMember(org, outsider, target.loginId))
+        assertEquals("organization.member.needManagerRole", management.removeMember(org, outsider, admin.id!!))
         assertTrue(logs.findAll().none { it.action.startsWith("org.member_") })
     }
 
