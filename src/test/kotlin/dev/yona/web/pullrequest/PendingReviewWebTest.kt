@@ -216,7 +216,7 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
     fun `임시 댓글을 지우고 리뷰를 버릴 수 있고 남의 임시 댓글은 지우지 못한다`() {
         val s = setup()
         mockMvc.perform(lineComment(s, s.member, "하나", pending = true)); mockMvc.perform(lineComment(s, s.member, "둘", pending = true))
-        val ids = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it) }.mapNotNull { it.id }
+        val ids = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it, s.member) }.mapNotNull { it.id }
         mockMvc.perform(post("${s.url}/pendingReview/comments/${ids.first()}/delete").session(login(s.manager))).andExpect(status().isNotFound)
         assertEquals(2L, count(s, s.member))
         mockMvc.perform(post("${s.url}/pendingReview/comments/${ids.first()}/delete").session(login(s.member))).andExpect(status().is3xxRedirection)
@@ -291,7 +291,7 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
     fun `임시 댓글은 작성자만 고치고 고쳐도 임시이며 남에게는 찾을 수 없다`() {
         val s = setup()
         mockMvc.perform(lineComment(s, s.member, "임시 원문", pending = true))
-        val id = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it) }.single().id!!
+        val id = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it, s.member) }.single().id!!
         em.flush(); em.clear()
         mockMvc.perform(editComment(id, s.manager, "남의 임시")).andExpect(status().isNotFound)
         mockMvc.perform(editComment(id, s.member, "고친 임시")).andExpect(status().isOk)
@@ -316,5 +316,19 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
         assertNull(doc.selectFirst("#comment-$theirs button[data-toggle=comment-delete]"), "그러나 남의 댓글을 지우는 단추는 없다")
         assertNull(changes(s, user()).selectFirst("button.comment-edit"), "구성원이 아닌 로그인 사용자에게는 없다")
         assertNull(changes(s).selectFirst("button.comment-edit"), "로그인하지 않으면 없다")
+    }
+
+    @Test
+    fun `공개 댓글이 지워져 임시 답글만 남은 스레드는 남의 화면과 개수에 없고 답글을 쓴 사람은 보고 지울 수 있다`() {
+        val s = setup(); val first = publicComment(s, s.manager, "지울 댓글"); val thread = threadRepository.findByPullRequestId(s.pr.id!!).single()
+        mockMvc.perform(lineComment(s, s.member, "남긴 임시 답글", pending = true, threadId = thread.id)); em.flush(); em.clear()
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/comments/review_comment/$first").session(login(s.manager))).andExpect(status().isOk); em.flush(); em.clear()
+        val others = changes(s, s.manager); assertTrue(others.select("[id=thread-${thread.id}]").isEmpty()); assertTrue("#thread-${thread.id}" !in others.html())
+        em.flush(); em.clear()
+        val mine = changes(s, s.member); assertTrue("남긴 임시 답글" in mine.html()); assertTrue(mine.select("[id=thread-${thread.id}]").isNotEmpty())
+        em.flush(); em.clear()
+        val draft = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it, s.member) }.single().id
+        mockMvc.perform(post("${s.url}/pendingReview/comments/$draft/delete").session(login(s.member))).andExpect(status().is3xxRedirection)
+        assertEquals(0L, (em.createNativeQuery("select count(*) from comment_thread where id = ${thread.id}").singleResult as Number).toLong())
     }
 }

@@ -153,7 +153,7 @@ class ReviewCommentService(
 
     /**
      * 코드 리뷰 댓글을 첨부와 함께 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
-     * 스레드를 남기며, 임시 답글까지 지우면 [PendingReviewService]가 스레드를 지운다.
+     * 스레드를 남기되 임시 스레드로 돌려 답글을 쓴 사람에게만 보이고, 임시 답글까지 지우면 [PendingReviewService]가 스레드를 지운다.
      */
     @Transactional
     fun delete(comment: ReviewComment) {
@@ -162,9 +162,13 @@ class ReviewCommentService(
         attachments.deleteAll(ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         reviewComments.delete(comment)
         reviewComments.flush()
-        if (thread != null && reviewComments.countWithPendingByThreadId(requireNotNull(thread.id)) == 0L) {
+        if (thread == null) return
+        val threadId = requireNotNull(thread.id)
+        if (reviewComments.countWithPendingByThreadId(threadId) == 0L) {
             thread.pullRequest = null
             threads.delete(thread)
+        } else if (reviewComments.countByThreadId(threadId) == 0L) {
+            thread.pendingDate = Date()
         }
     }
 

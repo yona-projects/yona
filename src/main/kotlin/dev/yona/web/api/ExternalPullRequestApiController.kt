@@ -215,7 +215,7 @@ class ExternalPullRequestApiController(
         val viewer = requireNotNull(target.user)
         val repliesByThread = pendingReader.replies(pullRequest, viewer).groupBy { requireNotNull(requireNotNull(it.thread).id) }
         val visible = pullRequestService.threads(pullRequest).map { json.thread(it, it.reviewComments + repliesByThread[it.id].orEmpty()) }
-        val own: List<Map<String, Any?>> = pendingReader.threads(pullRequest, viewer).map { thread: CommentThread -> json.thread(thread, pendingReader.threadComments(thread)) }
+        val own: List<Map<String, Any?>> = pendingReader.threads(pullRequest, viewer).map { thread: CommentThread -> json.thread(thread, pendingReader.threadComments(thread, viewer)) }
         return support.ok(linkedMapOf("threads" to visible + own))
     }
 

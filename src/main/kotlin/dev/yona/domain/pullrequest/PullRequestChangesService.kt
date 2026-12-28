@@ -72,8 +72,10 @@ class PullRequestChangesService(
      * 스레드가 지금 변경 내용과 어긋난(outdated) 것이면 `true`이다 (v1.6 `CodeCommentThread.isOutdated`). 풀 리퀘스트에 달리지 않았거나 병합 기준이 없거나
      * 위치 정보가 없으면 아니다. 커밋 하나에 단 코멘트(`prevCommitId`가 비어 있음)는 그 커밋이 현재 커밋 목록에 없으면 어긋난 것이다.
      * 그 밖에는 이전, 현재 기준 커밋과 스레드의 커밋에서 파일 내용이 달라졌는지를 본다. 객체가 없으면 어긋난 것으로 본다.
+     *
+     * 저장소를 읽지 못해 예외가 나도 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다. 웹훅처럼 실패를 삼키는 곳이 불렀을 때 댓글 저장까지 취소되지 않게 하려는 것이다.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun isOutdated(thread: CodeCommentThread): Boolean {
         val pullRequest = thread.pullRequest ?: return false
         if (thread.startLine == null || thread.prevCommitId == null || thread.commitId == null) return false

@@ -30,7 +30,7 @@ class ReviewLinks(private val changes: PullRequestChangesService, private val si
     @Transactional(readOnly = true)
     fun relativeThread(thread: CommentThread): String = relativeContainer(thread) + "#thread-" + thread.id
 
-    /** 컨텍스트 경로를 뺀 리뷰 댓글 주소이다. */
+    /** 컨텍스트 경로를 뺀 리뷰 댓글 주소이다. 만들지 못해도 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다([PullRequestChangesService.isOutdated]도 같다). */
     @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun relativeComment(comment: ReviewComment): String = relativeContainer(requireNotNull(comment.thread)) + "#comment-" + comment.id
 

@@ -109,7 +109,7 @@ class PendingReviewServiceTest : AbstractIntegrationTest() {
         em.flush(); em.clear()
         val loaded = reader.threads(pr, author).single()
         assertEquals("a.txt", (loaded as CodeCommentThread).path)
-        assertEquals(listOf("하나"), reader.threadComments(loaded).map { it.contents })
+        assertEquals(listOf("하나"), reader.threadComments(loaded, author).map { it.contents })
         assertTrue(reader.threads(pr, user()).isEmpty())
     }
 
@@ -178,7 +178,8 @@ class PendingReviewServiceTest : AbstractIntegrationTest() {
         fun delete(id: Long) { comments.delete(em.find(ReviewComment::class.java, id)); em.flush(); em.clear() }
         val (kept, comment, draft) = threadWithDraft()
         delete(comment)
-        assertEquals(listOf("임시 답글"), reader.replies(em.find(PullRequest::class.java, pr.id), author).map { it.contents })
+        val left = reader.threads(em.find(PullRequest::class.java, pr.id), author).single()
+        assertEquals(listOf("임시 답글"), reader.threadComments(left, author).map { it.contents })
         em.clear(); assertTrue(pending.deleteComment(em.find(PullRequest::class.java, pr.id), author, draft))
         assertEquals(0L, natively("select count(*) from comment_thread where id = $kept"), "댓글이 하나도 없는 스레드는 남기지 않는다")
         em.clear(); val (second, secondComment, _) = threadWithDraft()
@@ -189,5 +190,46 @@ class PendingReviewServiceTest : AbstractIntegrationTest() {
         em.clear(); val (third, _, thirdDraft) = threadWithDraft()
         assertTrue(pending.deleteComment(em.find(PullRequest::class.java, pr.id), author, thirdDraft))
         assertEquals(1L, natively("select count(*) from comment_thread where id = $third"))
+    }
+
+    /** 공개 댓글을 단 [other]가 그것을 지워 [drafters]의 임시 답글만 남은 스레드의 번호이다. */
+    private fun threadWithDraftsOnly(p: Project, pr: PullRequest, other: User, vararg drafters: User): Long {
+        val first = comments.commentOnPullRequest(p, pr, null, other, "공개 댓글", null, range); val id = first.thread!!.id!!
+        for (drafter in drafters) comments.commentOnPullRequest(p, pr, null, drafter, "${drafter.loginId}의 답글", id, null, pending = true)
+        em.flush(); em.clear(); comments.delete(em.find(ReviewComment::class.java, first.id)); em.flush(); em.clear()
+        return id
+    }
+
+    @Test
+    fun `임시 답글만 남은 스레드는 공개 개수와 목록에 없고 답글을 쓴 사람에게만 자기 답글과 함께 보인다`() {
+        val p = project(); val author = user(); val another = user(); val other = user(); val pr = pullRequest(p, user())
+        val id = threadWithDraftsOnly(p, pr, other, author, another)
+        assertEquals(0L, threads.countByPullRequestIdAndState(pr.id!!, dev.yona.domain.enumeration.ThreadState.OPEN), "열린 대화로 세면 까닭을 볼 수 없는 병합 막힘이 된다")
+        assertEquals(0L, threads.countByPullRequestId(pr.id!!)); assertEquals(0L, threads.countByProjectIdAndState(p.id!!, dev.yona.domain.enumeration.ThreadState.OPEN)); assertTrue(threads.findByPullRequestId(pr.id!!).isEmpty())
+        for (who in listOf(author, another)) {
+            em.clear(); val mine = reader.threads(pr, who).single(); assertEquals(id, mine.id)
+            assertEquals(listOf("${who.loginId}의 답글"), reader.threadComments(mine, who).map { it.contents }); assertTrue(reader.replies(pr, who).isEmpty(), "같은 답글을 두 번 돌려주지 않는다")
+        }
+        assertTrue(reader.threads(pr, other).isEmpty())
+    }
+
+    @Test
+    fun `임시 답글만 남은 스레드는 답글을 쓴 사람 가운데 하나가 제출하면 그 답글만 공개하며 다시 보인다`() {
+        val p = project(); val author = user(); val another = user(); val other = user(); val pr = pullRequest(p, user())
+        val id = threadWithDraftsOnly(p, pr, other, author, another); fun pull() = em.find(PullRequest::class.java, pr.id)
+        assertNotNull(comments.commentOnPullRequest(p, pull(), null, author, "이어 단 답글", id, null).pendingDate, "임시 스레드의 답글은 공개로 달 수 없다"); em.flush(); em.clear()
+        assertFailsWith<IllegalArgumentException> { comments.commentOnPullRequest(p, pull(), null, other, "볼 수 없는 스레드", id, null) }; em.clear()
+        assertEquals(2, pending.publish(pull(), author).size); em.flush(); em.clear()
+        assertEquals(setOf("${author.loginId}의 답글", "이어 단 답글"), threads.findByPullRequestId(pr.id!!).single().reviewComments.map { it.contents }.toSet())
+        assertEquals(listOf("${another.loginId}의 답글"), reader.replies(pull(), another).map { it.contents }); assertTrue(reader.threads(pull(), another).isEmpty())
+    }
+
+    @Test
+    fun `스레드를 시작한 사람이 리뷰를 제출해도 남의 임시 답글만 남은 스레드는 드러나지 않는다`() {
+        val p = project(); val author = user(); val other = user(); val pr = pullRequest(p, user()); threadWithDraftsOnly(p, pr, other, author); fun pull() = em.find(PullRequest::class.java, pr.id)
+        comments.commentOnPullRequest(p, pull(), null, other, "새 임시 스레드", null, range, pending = true); em.flush(); em.clear()
+        assertEquals(listOf("새 임시 스레드"), reader.threads(pull(), other).flatMap { reader.threadComments(it, other) }.map { it.contents }); em.clear()
+        assertEquals(1, pending.publish(pull(), other).size); em.flush(); em.clear()
+        assertEquals(listOf("새 임시 스레드"), threads.findByPullRequestId(pr.id!!).flatMap { it.reviewComments }.map { it.contents }); assertEquals(1, reader.threads(pull(), author).size)
     }
 }

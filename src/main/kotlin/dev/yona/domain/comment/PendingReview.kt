@@ -31,11 +31,14 @@ class PendingReviewReader {
                 "where t.pull_request_id = :pr and c.author_id = :author and c.pending_date is not null"
         ).setParameter("pr", pullRequest.id).setParameter("author", author.id).singleResult as Number).toLong()
 
-    /** [author]의 임시 스레드(공개 스레드가 아니라 임시 댓글로 새로 시작한 스레드)를 만든 순서로 읽는다. */
+    /**
+     * [author]의 임시 댓글이 있는 임시 스레드를 만든 순서로 읽는다. 임시 댓글로 새로 시작한 스레드와, 공개 댓글이 모두 지워져 임시 답글만 남은 스레드([ReviewCommentService.delete])이다.
+     * 뒤의 것은 다른 사람이 시작했을 수 있다.
+     */
     @Transactional(readOnly = true)
     fun threads(pullRequest: PullRequest, author: User): List<CommentThread> =
         em.createNativeQuery(
-            "select * from comment_thread where pull_request_id = :pr and author_id = :author and pending_date is not null order by id", CommentThread::class.java
+            "select * from comment_thread where pull_request_id = :pr and $MINE order by id", CommentThread::class.java
         ).setParameter("pr", pullRequest.id).setParameter("author", author.id).resultList.map { it as CommentThread }
 
     /** [author]가 공개 스레드에 단 임시 답글을 읽는다. */
@@ -46,17 +49,17 @@ class PendingReviewReader {
                 "where t.pull_request_id = :pr and t.pending_date is null and c.author_id = :author and c.pending_date is not null order by c.id", ReviewComment::class.java
         ).setParameter("pr", pullRequest.id).setParameter("author", author.id).resultList.map { it as ReviewComment }
 
-    /** [thread] 안의 임시 댓글이다(임시 스레드의 모든 댓글과 공개 스레드에 단 임시 답글). */
+    /** [thread] 안의 [author]의 임시 댓글이다. 한 스레드에 여러 사람의 임시 답글이 있을 수 있다. */
     @Transactional(readOnly = true)
-    fun threadComments(thread: CommentThread): List<ReviewComment> =
-        em.createNativeQuery("select * from review_comment where thread_id = :thread and pending_date is not null order by created_date, id", ReviewComment::class.java)
-            .setParameter("thread", thread.id).resultList.map { it as ReviewComment }
+    fun threadComments(thread: CommentThread, author: User): List<ReviewComment> =
+        em.createNativeQuery("select * from review_comment where thread_id = :thread and author_id = :author and pending_date is not null order by created_date, id", ReviewComment::class.java)
+            .setParameter("thread", thread.id).setParameter("author", author.id).resultList.map { it as ReviewComment }
 
-    /** [author]의 임시 스레드 하나이다. 없거나 다른 사람의 것이면 `null`이다. */
+    /** [threads]가 돌려주는 [author]의 임시 스레드 하나이다. 없거나 다른 사람의 것이면 `null`이다. */
     @Transactional(readOnly = true)
     fun thread(id: Long, pullRequest: PullRequest, author: User): CommentThread? =
         em.createNativeQuery(
-            "select * from comment_thread where id = :id and pull_request_id = :pr and author_id = :author and pending_date is not null", CommentThread::class.java
+            "select * from comment_thread where id = :id and pull_request_id = :pr and $MINE", CommentThread::class.java
         ).setParameter("id", id).setParameter("pr", pullRequest.id).setParameter("author", author.id).resultList.firstOrNull() as CommentThread?
 
     /** [author]의 임시 댓글 하나이다. 없거나 남의 것이거나 이미 공개된 댓글이면 `null`이다. */
@@ -74,6 +77,11 @@ class PendingReviewReader {
     @Transactional(readOnly = true)
     fun isPendingThread(id: Long): Boolean =
         (em.createNativeQuery("select count(*) from comment_thread where id = :id and pending_date is not null").setParameter("id", id).singleResult as Number).toLong() > 0
+
+    private companion object {
+        /** `:author`의 임시 댓글이 있는 임시 스레드의 조건이다. */
+        const val MINE = "pending_date is not null and id in (select mine.thread_id from review_comment mine where mine.author_id = :author and mine.pending_date is not null)"
+    }
 }
 
 /**
@@ -129,7 +137,7 @@ class PendingReviewService(private val attachments: AttachmentService) {
     }
 
     /**
-     * [author]의 임시 댓글을 모두 공개한다(리뷰 제출). 공개된 댓글의 번호를 만든 순서로 돌려준다. 공개 스레드에 단 답글은 작성 시각을 제출 시각으로 바꿔
+     * [author]의 임시 댓글을 모두 공개한다(리뷰 제출). 공개된 댓글의 번호를 만든 순서로 돌려준다. 공개 스레드나 다른 사람이 시작한 스레드에 단 답글은 작성 시각을 제출 시각으로 바꿔
      * 그 스레드의 맨 뒤에 붙인다. 알림은 호출하는 쪽(`PullRequestReviewService.submit`)이 리뷰 하나로 묶어 보낸다.
      */
     @Transactional
@@ -140,14 +148,15 @@ class PendingReviewService(private val attachments: AttachmentService) {
         val now = Timestamp(Date().time)
         em.createNativeQuery(
             "update review_comment set pending_date = null, created_date = :now where pending_date is not null and author_id = :author " +
-                "and thread_id in (select id from comment_thread where pull_request_id = :pr and pending_date is null)"
+                "and thread_id in (select id from comment_thread where pull_request_id = :pr and (pending_date is null or author_id <> :author))"
         ).setParameter("now", now).setParameter("author", author.id).setParameter("pr", pullRequest.id).executeUpdate()
-        em.createNativeQuery("update comment_thread set pending_date = null where pull_request_id = :pr and author_id = :author and pending_date is not null")
-            .setParameter("pr", pullRequest.id).setParameter("author", author.id).executeUpdate()
         em.createNativeQuery(
             "update review_comment set pending_date = null where pending_date is not null and author_id = :author " +
                 "and thread_id in (select id from comment_thread where pull_request_id = :pr)"
         ).setParameter("author", author.id).setParameter("pr", pullRequest.id).executeUpdate()
+        // 임시 스레드에는 공개 댓글이 없으므로 지금 공개 댓글이 있는 것이 방금 공개한 스레드이다. 내가 시작했어도 남의 임시 답글만 있는 스레드는 그대로 둔다
+        em.createNativeQuery("update comment_thread set pending_date = null where pull_request_id = :pr and pending_date is not null and id in (select c.thread_id from review_comment c where c.pending_date is null and c.author_id = :author)")
+            .setParameter("pr", pullRequest.id).setParameter("author", author.id).executeUpdate()
         return ids
     }
 

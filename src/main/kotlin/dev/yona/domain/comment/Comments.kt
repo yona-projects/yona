@@ -101,6 +101,7 @@ abstract class CommentThread(
     var codeAuthors: MutableSet<User> = mutableSetOf(),
     /**
      * 임시 저장 리뷰(추가 개발 항목 X-26, `decisions.md` D-38)에서 아직 제출하지 않은 새 스레드이면 임시로 저장한 시각이다. 공개된 스레드는 `null`이다.
+     * 공개 댓글이 모두 지워지고 임시 답글만 남은 스레드도 그때의 시각을 적어 임시 스레드로 돌린다. 공개로 두면 다른 사람에게 빈 카드가 보이고 까닭을 볼 수 없는 열린 대화가 병합을 막는다.
      * 엔티티에 항상 적용되는 조건(`@SQLRestriction`) 때문에 값이 있는 행은 모든 읽기에서 보이지 않는다(임시 댓글은 `PendingReviewReader`만 읽는다).
      * v1.6 파일에는 없는 컬럼이다. 불리언 대신 시각을 쓰는 것은 숨김 조건을 `is null`로 쓰면 모든 DB에서 같은 SQL이기 때문이다(불리언 상수는 DB마다 다르다).
      */

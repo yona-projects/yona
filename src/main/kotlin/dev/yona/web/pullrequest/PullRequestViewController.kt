@@ -179,7 +179,7 @@ class PullRequestViewController(
         request.setAttribute(
             dev.yona.web.code.PendingOverlay.ATTRIBUTE,
             dev.yona.web.code.PendingOverlay(
-                pendingReplies.groupBy { requireNotNull(requireNotNull(it.thread).id) }, pendingThreads.associate { requireNotNull(it.id) to pendingReader.threadComments(it) },
+                pendingReplies.groupBy { requireNotNull(requireNotNull(it.thread).id) }, pendingThreads.associate { requireNotNull(it.id) to pendingReader.threadComments(it, requireNotNull(viewer)) },
                 assembler.baseUrl(pullRequest) + "/pendingReview/comments"
             )
         )
