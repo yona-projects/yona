@@ -846,7 +846,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "LFS 업로드 정리(lfs_uploads_cleanup)의 마지막 성공이 14400초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "LFS 업로드 정리(lfs_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -857,7 +857,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"lfs_uploads_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"lfs_uploads_cleanup\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"lfs_uploads_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"lfs_uploads_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"lfs_uploads_cleanup\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -895,7 +895,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "OAuth 인가 정리(oauth_authorization_purge)의 마지막 성공이 172800초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "OAuth 인가 정리(oauth_authorization_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -906,7 +906,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"oauth_authorization_purge\"} and yona_job_last_success_seconds{job=\"yona\",task=\"oauth_authorization_purge\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"oauth_authorization_purge\"} and yona_job_last_success_seconds{job=\"yona\",task=\"oauth_authorization_purge\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"oauth_authorization_purge\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -944,7 +944,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "폐기한 로그인 쿠키 정리(revoked_cookie_purge)의 마지막 성공이 172800초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "폐기한 로그인 쿠키 정리(revoked_cookie_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -955,7 +955,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"revoked_cookie_purge\"} and yona_job_last_success_seconds{job=\"yona\",task=\"revoked_cookie_purge\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"revoked_cookie_purge\"} and yona_job_last_success_seconds{job=\"yona\",task=\"revoked_cookie_purge\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"revoked_cookie_purge\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -993,7 +993,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "가져오기 업로드 정리(import_uploads_cleanup)의 마지막 성공이 14400초를 넘었다. 작업이 조용히 멈췄다."
+          summary: "가져오기 업로드 정리(import_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -1004,7 +1004,7 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"import_uploads_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"import_uploads_cleanup\"} > 0"
+              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"import_uploads_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"import_uploads_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"import_uploads_cleanup\"} == 0"
               instant: true
               refId: "A"
               intervalMs: 1000

@@ -37,7 +37,7 @@ class ObservabilityStackTest {
 
     @Test
     fun `한 번도 성공하지 않은 작업은 서버가 켜진 시간으로 멈춤을 판단한다`() {
-        val stalled = rules().filterKeys { it.startsWith("yona-job-stalled-") }; assertEquals(5, stalled.size)
+        val stalled = rules().filterKeys { it.startsWith("yona-job-stalled-") }; assertEquals(9, stalled.size)
         stalled.forEach { (uid, expr) -> assertTrue(Regex("or process_uptime_milliseconds\\{[^}]*} / 1000 and on \\(job, instance\\) yona_job_last_success_seconds\\{[^}]*} == 0$").containsMatchIn(expr), "$uid: $expr") }
     }
 
@@ -45,5 +45,20 @@ class ObservabilityStackTest {
     fun `상태 확인 주소의 기본 포트는 서버의 기본 포트이다`() {
         val compose = Yaml().load<Map<String, Map<String, Map<String, Any>>>>(File(root, "docker-compose.yml").readText())
         assertEquals("\${YONA_HEALTH_URL:-http://host.docker.internal:8080/-_-actuator/health}", (compose.getValue("services").getValue("alloy")["environment"] as Map<*, *>)["YONA_HEALTH_URL"])
+    }
+
+    /** Grafana의 비밀번호가 `admin`으로 정해져 있고 나머지는 인증이 없으므로 다른 컴퓨터에 열지 않는다. */
+    @Test
+    fun `포트는 따로 정하지 않으면 이 컴퓨터에서만 열린다`() {
+        val services = Yaml().load<Map<String, Map<String, Map<String, Any>>>>(File(root, "docker-compose.yml").readText()).getValue("services")
+        val ports = services.values.flatMap { it["ports"] as? List<*> ?: emptyList<Any>() }.map { it.toString() }
+        assertEquals(6, ports.size)
+        ports.forEach { assertTrue(it.startsWith("\${YONA_OBS_BIND:-127.0.0.1}:"), it) }
+    }
+
+    @Test
+    fun `이미지는 판을 정해 쓴다`() {
+        val services = Yaml().load<Map<String, Map<String, Map<String, Any>>>>(File(root, "docker-compose.yml").readText()).getValue("services")
+        services.forEach { (name, service) -> assertTrue(Regex(":v?\\d+\\.\\d+\\.\\d+$").containsMatchIn(service["image"].toString()), "$name: ${service["image"]}") }
     }
 }

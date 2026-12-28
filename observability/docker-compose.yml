@@ -2,6 +2,7 @@
 # Yona는 OTLP로 Alloy에만 보낸다: OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:24318
 # 사용: docker compose -f observability/docker-compose.yml up -d   (Grafana: http://localhost:23000, 계정 admin / admin)
 # Yona가 호스트에서 돌 때 앱 상태 확인 주소(YONA_HEALTH_URL)는 아래 기본값처럼 host.docker.internal을 쓴다. 자세한 설명은 yona-v2-wiki/architecture/observability.md.
+# 포트는 이 컴퓨터에서만 열린다(인증이 없거나 비밀번호가 정해져 있다). 다른 컴퓨터나 컨테이너의 Yona가 보내야 하면 YONA_OBS_BIND=0.0.0.0(또는 열 주소)을 준다.
 services:
   alloy:
     image: grafana/alloy:v1.21.3
@@ -13,8 +14,8 @@ services:
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
     ports:
-      - "24318:4318"   # OTLP/HTTP
-      - "24317:4317"   # OTLP/gRPC
+      - "${YONA_OBS_BIND:-127.0.0.1}:24318:4318"   # OTLP/HTTP
+      - "${YONA_OBS_BIND:-127.0.0.1}:24317:4317"   # OTLP/gRPC
     depends_on: [prometheus, loki, tempo]
 
   prometheus:
@@ -29,16 +30,16 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - yona-obs-prometheus:/prometheus
     ports:
-      - "29090:9090"
+      - "${YONA_OBS_BIND:-127.0.0.1}:29090:9090"
 
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:3.0.0
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
       - yona-obs-tempo:/var/tempo
     ports:
-      - "23200:3200"
+      - "${YONA_OBS_BIND:-127.0.0.1}:23200:3200"
 
   loki:
     image: grafana/loki:3.7.9
@@ -47,7 +48,7 @@ services:
       - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
       - yona-obs-loki:/loki
     ports:
-      - "23100:3100"
+      - "${YONA_OBS_BIND:-127.0.0.1}:23100:3100"
 
   grafana:
     image: grafana/grafana:13.3.0
@@ -60,7 +61,7 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - yona-obs-grafana:/var/lib/grafana
     ports:
-      - "23000:3000"
+      - "${YONA_OBS_BIND:-127.0.0.1}:23000:3000"
     depends_on: [prometheus, loki, tempo]
 
 volumes:
