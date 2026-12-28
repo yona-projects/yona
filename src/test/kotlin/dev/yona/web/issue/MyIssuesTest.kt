@@ -371,4 +371,16 @@ class MyIssuesTest : AbstractIntegrationTest() {
         val session = login(newUser())
         page(session, "pageNum" to "abc"); page(session, "pageNum" to "2147483647"); page(session, "itemsPerPage" to "-1")
     }
+
+    @Test
+    fun `하위 이슈만 공유받은 사람의 목록에는 읽을 수 없는 부모의 제목과 번호가 없다`() {
+        val me = newUser(); val other = newUser(); val priv = project(other, "hiddenparent", ProjectScope.PRIVATE)
+        val parent = issue(priv, "비밀 부모", other); val child = issue(priv, "공유받은 하위", other, parent = parent)
+        fun share(target: Issue) = sharers.save(IssueSharer(created = LocalDate.now(), loginId = me.loginId, user = me, issue = target))
+        share(child)
+        fun shared() = page(login(me), "sharerId" to "1").select("ul.post-list-wrap.my-issues li.post-item")
+        assertTrue("공유받은 하위" in shared().text()); assertTrue("비밀 부모" !in shared().outerHtml(), shared().outerHtml()); assertTrue(shared().select(".infos-item.subtask a").isEmpty())
+        // 부모까지 공유받으면 보인다
+        share(parent); assertTrue(shared().select(".infos-item.subtask a").any { "비밀 부모" in it.text() })
+    }
 }

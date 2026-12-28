@@ -1,5 +1,7 @@
 package dev.yona.web.issue
 
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueListService
@@ -65,7 +67,8 @@ class IssueListAssembler(
     private val avatars: AvatarService,
     private val helper: TemplateHelper,
     private val messages: MessageSource,
-    private val clock: Clock
+    private val clock: Clock,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /**
@@ -85,6 +88,10 @@ class IssueListAssembler(
         val authorOf = users.lookupByLoginIds(visible.map { it.authorLoginId })
         val avatarUrls = avatars.avatarUrls(visible.mapNotNull { it.assignee?.user })
         val language = viewer?.lang
+        val readableProjects = HashMap<Long?, Boolean>()
+        // 하위 이슈만 공유받은 사람에게는 부모의 제목과 번호를 알리지 않는다. 프로젝트를 읽을 수 있으면 부모마다 따로 확인하지 않는다
+        fun parentReadable(parent: Issue): Boolean = !parent.asResource().isHiddenDraftFrom(viewer) &&
+            (readableProjects.getOrPut(parent.project?.id) { parent.project?.let { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) } == true } || accessControl.isAllowed(viewer, parent.asResource(), Operation.READ))
 
         return visible.map { issue ->
             val id = requireNotNull(issue.id)
@@ -98,7 +105,7 @@ class IssueListAssembler(
                 authorLoginId = author?.loginId, authorName = author?.name, authorDisplayName = author?.let { UserDisplay.of(it, language) },
                 createdTitle = helper.dateString(issue.createdDate), createdAgo = helper.agoOrDateString(issue.createdDate),
                 subtask = if (id in withChildren) SubtaskProgress(closed, open + closed, helper.percent(closed, open + closed)) else null,
-                parent = issue.parent?.takeUnless { it.isDraft == true && it.authorLoginId != viewer?.loginId }?.let { parent ->
+                parent = issue.parent?.takeIf(::parentReadable)?.let { parent ->
                     val text = parent.title.orEmpty()
                     ParentLink(
                         parent.project?.owner.orEmpty(), parent.project?.name.orEmpty(), parent.number ?: 0,

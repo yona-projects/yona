@@ -33,7 +33,8 @@ class IssueEventHtml(
     private val helper: TemplateHelper,
     private val messages: MessageSource,
     private val siteUrls: dev.yona.util.SiteUrls,
-    private val accessControl: dev.yona.access.AccessControl
+    private val accessControl: dev.yona.access.AccessControl,
+    private val projectService: dev.yona.domain.project.ProjectService
 ) {
 
     /** 이벤트들이 가리키는 사용자, 마일스톤, 풀 리퀘스트, 라벨이다. 이벤트마다 따로 조회하지 않도록 한 번에 읽어 둔다. */
@@ -106,13 +107,7 @@ class IssueEventHtml(
                     message("issue.event.moved", senderLink, "<strong><a href=\"${path("/${esc(owner)}/${esc(name)}")}\" class=\"link\">${esc(owner)}/${esc(name)}</a></strong>")
             }
             EventType.ISSUE_REFERRED_FROM_PULL_REQUEST -> {
-                val pull = newValue?.toLongOrNull()?.let(context.pullRequests::get)
-                val target = pull?.toProject
-                "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" +
-                    message(
-                        "issue.event.referred", senderLink,
-                        "<strong>${message("pullRequest")}\n-${pull?.number} <a href=\"${path("/${esc(target?.owner)}/${esc(target?.name)}/pullRequest/${pull?.number}")}\" class=\"link\">${esc(pull?.title)}</a></strong>"
-                    )
+                "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" + message("issue.event.referred", senderLink, "<strong>${pullRequestLink(newValue, context)}</strong>")
             }
             EventType.ISSUE_SHARER_CHANGED -> sharerChanged(event, previous, senderPure, lang, context)
             EventType.ISSUE_LABEL_CHANGED -> labelChanged(event, previous, senderPure, context)
@@ -142,28 +137,16 @@ class IssueEventHtml(
         val same = previous != null && previous.eventType == event.eventType && ((isAdding(event) && isAdding(previous)) || (isDeleting(event) && isDeleting(previous)))
         val added = if (event.newValue.isNullOrBlank()) null else
             (if (same) "<span class=\"state\"></span>" else "<span class=\"state label-added\">${message("issue.event.label.added.title")}</span>") + "\n" +
-                message("issue.event.label.added", senderPure, labelBox(event.newValue, context))
+                message("issue.event.label.added", senderPure, LabelEventBoxes.render(event.newValue, context.labels))
         val deleted = if (event.oldValue.isNullOrBlank()) null else
             (if (same) "<span class=\"state\"></span>" else "<span class=\"state label-deleted\">${message("issue.event.label.deleted.title")}</span>") + "\n" +
-                message("issue.event.label.deleted", senderPure, labelBox(event.oldValue, context))
+                message("issue.event.label.deleted", senderPure, LabelEventBoxes.render(event.oldValue, context.labels))
         return listOfNotNull(added, deleted).joinToString("\n<br>\n")
     }
 
     private fun isAdding(event: IssueEvent) = event.oldValue.isNullOrBlank() && !event.newValue.isNullOrBlank()
 
     private fun isDeleting(event: IssueEvent) = event.newValue.isNullOrBlank() && !event.oldValue.isNullOrBlank()
-
-    /** `분류 - 이름 #색` 형태의 값을 색 상자로 바꾼다. 형식이 다르거나 라벨이 지워졌으면 이름(또는 값)만 보인다. */
-    private fun labelBox(value: String?, context: Context): String {
-        val text = value.orEmpty()
-        val parts = text.split(" - ")
-        if (parts.size != 2) return esc(text)
-        val category = parts[0].trim()
-        val name = parts[1].split(" #")[0].trim()
-        val label = context.labels.firstOrNull { it.category?.name == category && it.name == name }
-            ?: return esc(name)
-        return "<div class='label issue-label' style='background-color: ${dev.yona.domain.issue.IssueLabelStyles.safeColor(label.color)}'>${esc(name)}</div>"
-    }
 
     /** 마일스톤의 제목과 링크이다. 이슈를 옮겨 다른 프로젝트의 마일스톤이면 링크를 걸지 않고, 그 프로젝트를 읽을 수 없는 사람에게는 제목도 알리지 않는다. */
     private fun milestoneLink(value: String?, context: Context): String {
@@ -174,6 +157,19 @@ class IssueEventHtml(
             return "<span class=\"bold\">${if (readable) esc(milestone.title) else message("milestone")}</span>"
         }
         return "<span class=\"bold font-blue\"><a href=\"${path("/${esc(context.project.owner)}/${esc(context.project.name)}/milestone/${milestone.id}")}\" data-bs-toggle=\"tooltip\" data-bs-placement=\"bottom\" title=\"${message("milestone")}\">${esc(milestone.title)}</a></span>"
+    }
+
+    /**
+     * 이슈를 언급한 풀 리퀘스트의 번호, 제목과 링크이다. 이슈를 다른 프로젝트로 옮겨도 이벤트가 따라가고 코드를 구성원에게만 연 프로젝트도 있으므로, 그 풀 리퀘스트를 볼 수 없는 사람에게는
+     * 풀 리퀘스트라는 것만 알린다. 풀 리퀘스트가 지워졌을 때도 같다.
+     */
+    private fun pullRequestLink(value: String?, context: Context): String {
+        val pull = value?.toLongOrNull()?.let(context.pullRequests::get)
+        val target = pull?.toProject
+        val visible = target != null && accessControl.isAllowed(context.viewer, target.asResource(), Operation.READ) &&
+            (target.isCodeAccessibleMemberOnly != true || projectService.hasMember(target, context.viewer))
+        if (!visible) return message("pullRequest")
+        return "${message("pullRequest")}\n-${pull?.number} <a href=\"${path("/${esc(target?.owner)}/${esc(target?.name)}/pullRequest/${pull?.number}")}\" class=\"link\">${esc(pull?.title)}</a>"
     }
 
     /** 사용자 링크(아바타 + 이름)를 만든다. 로그인 ID가 없으면 `Anonymous`이다. */

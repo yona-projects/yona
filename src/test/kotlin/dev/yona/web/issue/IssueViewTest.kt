@@ -806,7 +806,36 @@ class IssueViewTest : AbstractIntegrationTest() {
         fun queries(): Long { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.count { doc = view(project, session = session) } }
         more(2); val few = queries(); more(8); val many = queries()
         assertEquals(10, doc.select(".span-left-pane #timeline li.comment").size); assertEquals(10, doc.select(".span-left-pane .one-line-comment p").count { it.text().startsWith("한 줄") }); assertEquals(10, doc.select("#timeline li.event .issue-label").size)
-        // 구성원 여부는 요청 안에서도 기억하지 않는 규칙이라([SessionPermissions]) 댓글의 수정 권한을 볼 때 한 번씩 확인한다. 나머지는 모두 한 번에 읽는다
-        assertTrue(many - few <= 8, "댓글마다 따로 읽는 질의가 있다: $few, $many")
+        assertEquals(few, many, "댓글이나 이벤트마다 따로 읽는 질의가 있다")
+    }
+
+    @Test
+    fun `볼 수 없는 풀 리퀘스트가 언급한 이벤트에는 제목과 번호와 프로젝트를 알리지 않는다`() {
+        val old = newProject(ProjectScope.PRIVATE); val now = newProject(); val member = join(newUser(), old); val i = issue(now)
+        val codeHidden = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; join(member, codeHidden)
+        for ((n, place) in listOf(old, codeHidden).withIndex()) {
+            val pull = dev.yona.domain.pullrequest.PullRequest(title = "비밀 기능 $n", number = 70L + n, state = State.OPEN, toProject = place, fromProject = place); entityManager.persist(pull)
+            event(i, member, EventType.ISSUE_REFERRED_FROM_PULL_REQUEST, null, pull.id.toString(), 1_700_000_300_000L + n)
+        }
+        for (session in listOf(null, login(newUser()))) {
+            val shown = view(now, session = session).select("#timeline li.event"); assertEquals(2, shown.size); val html = shown.outerHtml()
+            for (secret in listOf("비밀 기능", "-70", "-71", old.name!!, codeHidden.name!!)) assertTrue(secret !in html, "$secret: $html")
+        }
+        val inside = view(now, session = login(member)).select("#timeline li.event a[href*=/pullRequest/]")
+        assertEquals(listOf("비밀 기능 0", "비밀 기능 1"), inside.map { it.text() }); assertEquals("${base(old)}/pullRequest/70", inside[0].attr("href"))
+    }
+
+    @Test
+    fun `라벨 여러 개를 한 번에 바꾼 이벤트는 라벨마다 상자를 그린다`() {
+        val project = newProject(); val me = join(newUser(), project)
+        fun label(category: String, name: String, color: String) = labels.save(IssueLabel(project = project, category = categories.save(IssueLabelCategory(project = project, name = category)), name = name, color = color))
+        val picked = listOf(label("종류", "버그", "#f00"), label("Backend", "A - B", "red"), label("Area", "버그 #2", "rgb(1, 2, 3)"))
+        val value = dev.yona.domain.issue.IssueMassUpdateService.describe(picked); val i = issue(project)
+        event(i, me, EventType.ISSUE_LABEL_CHANGED, "", value, 1_700_000_300_000L); event(i, me, EventType.ISSUE_LABEL_CHANGED, value, "", 1_700_000_310_000L)
+        fun boxes() = view(project).select("#timeline li.event").map { line -> line.select(".issue-label").map { it.text() } }
+        assertEquals(listOf(listOf("버그", "A - B", "버그 #2"), listOf("버그", "A - B", "버그 #2")), boxes())
+        // 이벤트를 남긴 뒤에 색을 바꾸면 지금 색으로 그리고, 지운 라벨은 이름만 보인다
+        picked[0].color = "#00ff00"; labels.save(picked[0]); labels.delete(picked[2]); entityManager.flush()
+        assertEquals(listOf("버그", "A - B"), boxes()[0]); assertTrue("#00ff00" in view(project).select("#timeline .issue-label").first()!!.attr("style"))
     }
 }
