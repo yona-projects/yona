@@ -2,7 +2,6 @@ package dev.yona.web.project
 
 import dev.yona.web.AjaxRequests
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.misc.FavoriteProjectRepository
 import dev.yona.domain.project.ProjectDeletionService
 import dev.yona.domain.project.ProjectService
 import dev.yona.security.CurrentUserProvider
@@ -28,7 +27,6 @@ import org.springframework.web.bind.annotation.PathVariable
 class ProjectDeleteController(
     private val projectService: ProjectService,
     private val deletion: ProjectDeletionService,
-    private val favorites: FavoriteProjectRepository,
     private val currentUserProvider: CurrentUserProvider
 ) {
 
@@ -43,13 +41,7 @@ class ProjectDeleteController(
     ): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName)
             ?: return RedirectSupport.see(request, response, "/")
-        val projectId = requireNotNull(project.id)
-
-        // 지우는 사용자의 즐겨찾기를 먼저 정리한다 (v1.6 `User.removeFavoriteProject`).
-        currentUserProvider.get().user?.id?.let { userId ->
-            favorites.findByUserIdAndProjectId(userId, projectId).forEach { favorites.delete(it) }
-            favorites.flush()
-        }
+        // v1.6 `User.removeFavoriteProject`가 먼저 지우던 자기 즐겨찾기도 다른 사용자의 것과 함께 지워진다
         deletion.deleteWithDirectories(project)
 
         // v1.6은 Ajax 요청이면 303 대신 Location 헤더와 204를 돌려준다.

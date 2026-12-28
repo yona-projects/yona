@@ -5,9 +5,7 @@ sources:
   - src/main/resources/templates/project/partial-settingmenu.html
   - src/main/resources/templates/project/setting.html
   - src/main/resources/templates/project/members.html
-  - src/main/resources/templates/project/transfer.html
-  - src/main/resources/templates/project/delete.html
-  - src/main/resources/templates/project/change-vcs.html
+  - src/main/resources/templates/project/danger.html
   - src/main/resources/templates/project/webhooks.html
   - src/main/resources/templates/project/issue-labels.html
   - src/main/resources/templates/project/partial-issue-labels-list.html
@@ -34,8 +32,8 @@ updated: 2026-11-11
 | `partial-settingmenu.html` | (조각) | | |
 | `setting.html` | `GET /{u}/{p}/settingform`, `POST /{u}/{p}/setting` | `ProjectSettingController` `:47`, `:55` | 프로젝트 UPDATE |
 | `members.html` | `GET /members`, `POST /members`, `POST /member/{id}/edit`, `DELETE /member/{id}/delete` | `ProjectMemberController` `:53,81,112,132` | 목록, 추가, 역할 변경은 UPDATE. 삭제는 읽기 + (본인이거나 UPDATE) |
-| `transfer.html` | `GET /transfer`, `PUT /transfer`, `GET /project/transfer/{id}/{key}` | `ProjectTransferController` `:42,49,77` | DELETE(관리자). 수락은 받는 쪽 |
-| `delete.html` | `GET /deleteform`, `DELETE /delete` | `ProjectDeleteController` `:41,50` | DELETE |
+| `danger.html`의 이관 구역 | `GET /setting/danger`, `PUT /transfer`, `GET /project/transfer/{id}/{key}`(`GET /transfer`는 옮겨 간다) | `ProjectDangerController`, `ProjectTransferController` | DELETE(관리자). 수락은 받는 쪽 |
+| `danger.html`의 삭제 구역 | `GET /setting/danger`, `DELETE /delete`(`GET /deleteform`은 옮겨 간다) | `ProjectDangerController`, `ProjectDeleteController` | DELETE |
 | `danger.html`의 저장소 종류 구역 | `GET /setting/danger`, `POST /changeVCS`(`GET /changeVCS`는 옮겨 간다) | `ProjectDangerController`, `ProjectVcsController` | UPDATE |
 | `webhooks.html` | `GET /webhooks`, `POST /webhooks`, `DELETE /webhooks/{id}` | `WebhookController` `:49,65,85` | UPDATE |
 | `issue-labels.html` + `partial-issue-labels-list.html` | `GET /issue/labelsform` 외 | `web/issue/IssueLabelController` `:88` 외 | 화면은 UPDATE |
@@ -122,25 +120,25 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 ### 3.5 시험
 `ProjectMemberTest`, `EnrollTest`.
 
-## 4. 프로젝트 이전 (`project/transfer.html`)
+## 4. 프로젝트 이전 (`project/danger.html`의 `#danger-transfer`)
 
 ### 4.1 개요
-`GET /transfer`(`@IsAllowed(DELETE)`). 화면: 새 소유자 입력 `#owner`(검증 없음), 안내 다섯 줄(`project.transfer.description1~5`), 동의 체크 `#accept`, 이전 단추 `#btnTransfer`(`href="#alertTransfer" data-bs-toggle="modal"`), 확인 모달 `#alertTransfer`(예 `#btnTransferExec`, 아니오).
+`GET /transfer`는 `/setting/danger`로 옮겨 간다(A-535). 화면: 새 소유자 입력 `#owner`(검증 없음), 안내 다섯 줄(`project.transfer.description1~5`), 이전 단추 `#btnTransfer`(`href="#alertTransfer" data-bs-toggle="modal"`), 확인 창 `#alertTransfer`(이름 입력 `#transferConfirmName`, 실행 `#btnTransferExec`). 동의 체크박스는 없다(A-537).
 
 ### 4.2 동작
-- `#btnTransfer` 클릭: 동의를 체크하지 않았으면 `$yona.alert(project.transfer.alert)`하고 `false`를 돌려줘 모달이 열리지 않는다(`project.Transfer.js:79-84`).
-- "예": 요청 중에는 겹쳐 보내지 않는(`bSending` 플래그) 처리기가 `PUT {base}/transfer?owner=<입력값>`을 보낸다(`:51-77`). 응답이 204이고 `Location`이 있으면 그리로 이동, 아니면 새로고침. 실패하면 플래그를 풀고 모달을 닫고 `$yona.alert(project.transfer.error)`한다(같은 화면에서 다시 "예"를 눌러 다시 보낼 수 있다, project-F19).
+- 확인 창에 `주인/이름`을 그대로(대소문자 구별) 입력해야 `#btnTransferExec`가 켜진다. 창을 열 때마다 입력을 비운다(A-538).
+- 실행: 요청 중에는 겹쳐 보내지 않는(`bSending` 플래그) 처리기가 `PUT {base}/transfer?owner=<입력값>`을 보낸다. 응답이 204이고 `Location`이 있으면 그리로 이동, 아니면 새로고침. 실패하면 플래그를 풀고 모달을 닫고 `$yona.alert(project.transfer.error)`한다(같은 화면에서 다시 보낼 수 있다, project-F19).
 - 서버(`ProjectTransferController.transfer`, `:49-75`): 사용자 또는 조직이 아닌 이름이면 400 오류 페이지, 현재 소유자와 같으면 200으로 폼을 다시 그리고 안내 `project.transfer.has.same.owner`(info). 요청이 만들어지면 Ajax일 때 204 + `Location: /{owner}/{name}`와 다음 화면용 안내 `project.transfer.is.requested`. 받는 사람에게 이벤트(알림)로 수락 링크가 간다.
-- 수락: `GET /project/transfer/{id}/{key}` (로그인 필수). 요청이 하루 안이고 아직 수락되지 않아야 하며(없으면 404), 열쇠가 다르면 400, 받는 쪽(대상 사용자 본인 또는 대상 조직의 관리자, 사이트 관리자)이 아니면 403, 성공하면 소유자, 이름, 조직을 바꾸고 저장소를 옮기고 303 새 프로젝트 홈(`ProjectTransferService.accept`, `AccessControl.kt:178-187`).
+- 수락: `GET /project/transfer/{id}/{key}` (로그인 필수). 요청이 하루 안이고 아직 수락되지 않아야 하며(없으면 404), 열쇠가 다르면 400, 받는 쪽(대상 사용자 본인 또는 대상 조직의 관리자, 사이트 관리자)이 아니면 403, 그 사이 다른 요청이 프로젝트를 바꿨으면 400 `project.changedMeanwhile`(A-761), 성공하면 소유자, 이름, 조직을 바꾸고 저장소를 옮기고 303 새 프로젝트 홈(`ProjectTransferService.accept`, `AccessControl.kt:178-187`).
 
 ### 4.3 권한
 화면과 요청은 DELETE 권한(프로젝트 관리자, 그룹 관리자, 사이트 관리자). 시험: `ProjectTransferTest`.
 
-## 5. 프로젝트 삭제 (`project/delete.html`)
+## 5. 프로젝트 삭제 (`project/danger.html`의 `#danger-delete`)
 
-화면: 경고 문구 `project.delete.description`, 동의 체크 `#accept`, 삭제 단추 `#btnDelete`(모달 `#alertDeletion`), 모달 "예" `#btnDeleteExec`. 스크립트 `project.Delete`(`project.Delete.js`, 옵션 `sDeleteURL`은 `[[@{...}]]`로 컨텍스트 경로를 가짐, `delete.html:55`): `#btnDelete`는 동의가 없으면 `$yona.alert(project.delete.alert)`와 모달 차단. "예": 기본 동작을 막고 `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). `!ok`이면 모달을 닫고 `$yona.alert(project.delete.error)`. 서버(`ProjectDeleteController.delete`, `:50-77`): 프로젝트가 없으면 303 `/`, 있으면 내 즐겨찾기를 먼저 지우고 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
+`GET /deleteform`은 `/setting/danger`로 옮겨 간다(A-535). 화면: 경고 문구 `project.delete.description`, 삭제 단추 `#btnDelete`, 확인 창 `#alertDeletion`(이름 입력 `#deleteConfirmName`, 실행 `#btnDeleteExec`). 스크립트 `project.Delete`(옵션 `sDeleteURL`, `sProjectName`): `주인/이름`을 그대로 입력해야 실행 단추가 켜진다(A-537, A-538). 실행: `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). 실패하면 창을 닫고, 400이면 `$yona.alert(project.changedMeanwhile)`, 그 밖에는 `$yona.alert(project.delete.error)`. 서버(`ProjectDeleteController.delete`): 프로젝트가 없으면 303 `/`, 그 사이 다른 요청이 바꿨으면 400(A-761), 아니면 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
 
-## 6. 저장소 종류 변경 (`project/change-vcs.html`)
+## 6. 저장소 종류 변경 (`project/danger.html`의 `#danger-vcs`)
 
 `GET /changeVCS`(UPDATE)는 `/setting/danger`로 옮겨 간다(A-535). 화면은 `project/danger.html`의 `#danger-vcs` 구역이고 `showVcs`(코드 메뉴가 켜짐)일 때만 있다. 모델 `allTypes`(저장소 종류 전부), `targets`(지금 종류를 뺀 목록), `texts`(종류별 `description`, `requestion` 문구). 라디오 `targetVcs`(지금 종류는 막고 "현재"로 표시, 기본 선택은 `project.nextVcs()`), 안내 두 줄(`.vcs-description`), 단추 `#btnChangeVCS`(모달 `#alertChangeVCS`). 모달의 `#vcsConfirmName`에 `주인/이름`을 그대로 입력해야 `#btnChangeVCSExec`가 켜진다(동의 체크박스는 없다, A-537, A-538). 스크립트 `project.ChangeVCS.js`: 선택을 바꾸면 `.vcs-description`, `.vcs-requestion` 글자를 `texts`로 갈아 끼운다. 실행: `POST /changeVCS`(`targetVcs`). 서버(`ProjectVcsController.change`): `targetVcs`가 목록에 없거나 그 사이 다른 요청이 먼저 바꿨으면 400(본문 없음), 성공 204 + `Location: /{u}/{p}`(스크립트가 이동), 예외는 본문 없는 500. 실패하면 모달을 닫고 `$yona.alert(project.changeVCS.error)`. README 게시글 표시를 지우고 포크의 원본 연결을 끊는다(`ProjectVcsService.change`). 시험: `ProjectChangeVcsTest`.
 
@@ -263,9 +261,7 @@ project.md의 project-F1~F15에 이어 번호를 붙인다.
 | `project/partial-settingmenu.html` | 1 |
 | `project/setting.html` | 2 |
 | `project/members.html` | 3 |
-| `project/transfer.html` | 4 |
-| `project/delete.html` | 5 |
-| `project/change-vcs.html` | 6 |
+| `project/danger.html` | 4, 5, 6 |
 | `project/webhooks.html` | 7 |
 | `project/issue-labels.html` | 8 |
 | `project/partial-issue-labels-list.html` | 8 |

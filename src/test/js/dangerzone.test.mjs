@@ -53,4 +53,16 @@ export const tests = CASES.flatMap((c) => [
     assert.equal(await disabled(page, c.exec), true);
     await page.close();
   } },
-]);
+]).concat([[400, 'project.changedMeanwhile'], [500, 'project.delete.error']].map(([status, message]) => (
+  { name: `Delete: 삭제가 ${status}로 거절되면 ${message}로 안내하고 다시 누를 수 있다`, run: async () => {
+    const c = CASES[0]; const page = await openCase(c);
+    await page.evaluate((code) => {
+      window.__alerts = []; window.$yona.alert = function (text) { window.__alerts.push(text); };
+      window.yona.Request.send = function () { return Promise.resolve({ ok: false, status: code }); };
+    }, status);
+    await page.fill('#' + c.input, 'tester/proj1');
+    await page.click('#' + c.exec); await page.waitForTimeout(200);
+    assert.deepEqual(await page.evaluate(() => window.__alerts), [message]);
+    assert.equal(await disabled(page, c.exec), false);
+    assert.deepEqual(page.errors, []); await page.close();
+  } })));

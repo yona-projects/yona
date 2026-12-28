@@ -194,7 +194,7 @@ class ProjectSettingService(
     /**
      * 설정을 저장한다. 검증을 통과한 입력만 받는다.
      *
-     * 순서는 v1.6과 같다. 로고 교체 -> 기본 브랜치 -> 이름 변경(이전 위치 기록, 저장소 디렉터리 이동) -> 필드 저장 -> 메뉴 설정 ->
+     * 순서는 v1.6과 같다. (이름이 바뀌면 이름 잠금과 중복 확인) -> 로고 교체 -> 기본 브랜치 -> 이름 변경(이전 위치 기록, 저장소 디렉터리 이동) -> 필드 저장 -> 메뉴 설정 ->
      * 즐겨찾기 갱신. 저장소 디렉터리를 옮기지 못하면 예외를 던지고 트랜잭션은 취소된다.
      *
      * @param ownerLoginId 로고를 올린 사용자의 로그인 ID
@@ -203,6 +203,13 @@ class ProjectSettingService(
     @Transactional
     fun update(project: Project, form: ProjectSettingForm, logo: LogoUpload?, ownerLoginId: String?) {
         val projectId = requireNotNull(project.id)
+        val newName = requireNotNull(form.name)
+        // 로고의 행과 저장소의 HEAD를 바꾸기 전에 잠그고 확인한다
+        if (project.name != newName) {
+            val owner = requireNotNull(project.owner)
+            nameLocks.holdMoving(listOf(project), listOf(owner to newName))
+            if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
+        }
         val before = snapshot(project)
         val oldOverview = project.overview
         if (logo != null && !logo.isEmpty) {
@@ -212,11 +219,7 @@ class ProjectSettingService(
 
         newDefaultBranch(project, form)?.let { changeDefaultBranch(project, it) }
 
-        val newName = requireNotNull(form.name)
         if (project.name != newName) {
-            val owner = requireNotNull(project.owner)
-            nameLocks.holdMoving(listOf(project), listOf(owner to newName))
-            if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
             project.recordPreviousPlaceIfLastChangePassed24Hours()
             if (!repositories.renameRepository(project, newName)) {
                 throw IllegalStateException("fail repository rename to ${project.owner}/$newName")

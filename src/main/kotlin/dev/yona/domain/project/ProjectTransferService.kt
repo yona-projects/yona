@@ -96,11 +96,13 @@ class ProjectTransferService(
         val oldName = requireNotNull(project.name)
         val newName = projectService.newProjectName(destination, oldName)
 
+        nameLocks.holdMoving(listOf(project), listOf(destination to newName))
+        // 이름을 기다리는 사이에 보낸 사람이 같은 프로젝트를 다시 보내 이 요청이 지워졌을 수 있다
+        if (!transfers.existsById(id)) return AcceptResult.NotFound
         // v1.6 `disableProjectTransferLink`는 같은 보낸 사람과 받는 곳의 요청만 지워, 먼저 보낸 다른 링크로 새 소유자의 동의 없이 다시 이전할 수 있었다
         transfers.findByProjectId(requireNotNull(project.id)).forEach { transfers.delete(it) }
         transfers.flush()
 
-        nameLocks.holdMoving(listOf(project), listOf(destination to newName))
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, newName)) throw ProjectNameTakenException(destination, newName)
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")

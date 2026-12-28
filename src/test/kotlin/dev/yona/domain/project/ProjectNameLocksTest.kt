@@ -44,7 +44,7 @@ class ProjectNameLocksTest {
     @Test
     fun `옮길 때는 지금 이름과 새 이름을 함께 잠그고, 읽은 뒤에 바뀌었으면 거절한다`() {
         val project = Project(id = 1L, owner = "alice", name = "app", vcs = "GIT")
-        `when`(projects.existsByIdAndOwnerAndNameAndVcs(1L, "alice", "app", "GIT")).thenReturn(true)
+        `when`(projects.findPlaces(listOf(1L))).thenReturn(listOf(ProjectPlace(1L, "alice", "app", "GIT")))
         TransactionSynchronizationManager.initSynchronization()
         locks.holdMoving(listOf(project), listOf("bob" to "app2"))
         val others = listOf("alice" to "app", "bob" to "app2").map { (owner, name) ->
@@ -53,9 +53,12 @@ class ProjectNameLocksTest {
         others.forEach { assertFailsWith<TimeoutException> { it.get(200, TimeUnit.MILLISECONDS) } }
         complete(); others.forEach { it.get(5, TimeUnit.SECONDS) }
 
-        TransactionSynchronizationManager.initSynchronization()
-        assertFailsWith<ProjectChangedException> { locks.holdMoving(listOf(Project(id = 1L, owner = "alice", name = "app", vcs = "Subversion"))) }
-        complete()
+        // 대소문자만 바뀌어도 저장소의 자리가 다르다
+        for (stale in listOf(Project(id = 1L, owner = "alice", name = "app", vcs = "Subversion"), Project(id = 1L, owner = "alice", name = "App", vcs = "GIT"), Project(id = 2L, owner = "alice", name = "app", vcs = "GIT"))) {
+            TransactionSynchronizationManager.initSynchronization()
+            assertFailsWith<ProjectChangedException> { locks.holdMoving(listOf(stale)) }
+            complete()
+        }
     }
 
     @Test

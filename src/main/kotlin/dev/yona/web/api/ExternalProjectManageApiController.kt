@@ -5,7 +5,6 @@ import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.misc.FavoriteProjectRepository
 import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.ProjectCreateService
@@ -54,7 +53,6 @@ class ExternalProjectManageApiController(
     private val settingService: ProjectSettingService,
     private val deletion: ProjectDeletionService,
     private val repositories: RepositoryService,
-    private val favorites: FavoriteProjectRepository,
     private val menuSettings: ProjectMenuSettingRepository,
     private val organizationService: OrganizationService,
     private val projectJson: ProjectJson,
@@ -129,7 +127,7 @@ class ExternalProjectManageApiController(
     @ApiResponse(responseCode = "200", description = "바뀐 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "바꿀 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있거나, 이름을 바꾸는 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꿨다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -176,16 +174,13 @@ class ExternalProjectManageApiController(
     @ApiOperation(operationId = "deleteProject", tags = [ApiTags.PROJECT], summary = "프로젝트 지우기", description = "프로젝트와 저장소, 이슈, 글, 풀 리퀘스트 등 속한 것을 모두 지운다. 되돌릴 수 없다. 프로젝트를 지울 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 하고 `repo` 범위가 필요하다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "그 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꾸거나 먼저 지웠다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val projectId = requireNotNull(project.id)
-        // 지우는 사용자의 즐겨찾기를 먼저 정리한다 (웹의 `ProjectDeleteController`와 같다)
-        favorites.findByUserIdAndProjectId(requireNotNull(user.id), projectId).forEach { favorites.delete(it) }
-        favorites.flush()
         deletion.deleteWithDirectories(project)
         return ResponseEntity.noContent().build<Void>()
     }

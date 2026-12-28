@@ -7,15 +7,15 @@ updated: 2026-10-22
 
 # 프로젝트 삭제
 
-## 화면 (`GET /:user/:project/deleteform`)
+## 화면
 
-프로젝트를 지울 수 있는 사용자(`DELETE` 권한, 관리자와 조직 관리자)만 본다. 경고 문구, "삭제에 동의합니다" 체크박스, 삭제 버튼(확인 대화상자를 연다)이 있고 스크립트 `project.Delete`가 삭제 주소(`/:user/:project/delete`)를 받는다. 설정 하위 메뉴에서 삭제가 활성이다.
+프로젝트를 지울 수 있는 사용자(`DELETE` 권한, 관리자와 조직 관리자)만 본다. 프로젝트 설정의 "위험 구역"(`GET /:user/:project/setting/danger`, `project/danger.html`)에 있고 `GET deleteform`은 이곳으로 옮겨 간다(A-535). 경고 문구와 삭제 단추가 있고, 단추가 여는 확인 창에 `주인/이름`을 그대로 입력해야 지울 수 있다(A-538). 스크립트 `project.Delete`가 삭제 주소(`/:user/:project/delete`)를 받는다.
 
 ## 삭제 (`DELETE /:user/:project/delete`)
 
-1. 지우는 사용자의 이 프로젝트 즐겨찾기를 지운다.
-2. `ProjectDeletionService`가 프로젝트와 딸린 데이터를 한 트랜잭션에서 지운다.
-3. 저장소 디렉터리를 지운다(DB 트랜잭션 밖이므로 이후 단계가 실패해도 되돌릴 수 없다).
+1. 이름을 잠그고, 그 사이 다른 요청이 이름, 주인, 저장소 종류를 바꾸거나 먼저 지웠으면 아무것도 바꾸지 않고 `400`(안내 `project.changedMeanwhile`), 외부 REST는 `409`로 거절한다(A-761).
+2. `ProjectDeletionService`가 프로젝트와 딸린 데이터(모든 사용자의 즐겨찾기 포함)를 한 트랜잭션에서 지운다.
+3. 커밋한 뒤 저장소, 위키, LFS 디렉터리를 지운다. 지우지 못하면 로그만 남긴다.
 4. `X-Requested-With: XMLHttpRequest`이면 `204`와 `Location: /`, 아니면 `303` `/`.
 
 프로젝트가 이미 없으면 `303` `/`.

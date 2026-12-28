@@ -13,7 +13,7 @@ import java.util.concurrent.locks.ReentrantLock
  * 이름이나 종류로 엉뚱한 저장소를 옮기거나 지운다(A-761).
  *
  * 한 서버 프로세스 안에서만 막는다. 이름은 자물쇠 [STRIPES]개에 나누어 맡기고, 한 번에 받은 이름들은 정해진 순서로 잠근다. 서로 기다리다 멈추지 않도록 한 트랜잭션에서
- * 한 번만 불러야 한다.
+ * 한 번만, **행이나 파일을 바꾸기 전에** 불러야 한다. 행을 바꾼 채 기다리면 이름을 잠근 쪽이 그 행을 기다릴 수 있고, 한쪽이 JVM의 자물쇠라 데이터베이스가 교착으로 알아차리지 못해 둘 다 멈춘다.
  *
  * 이름이 비었는지는 잠근 뒤에 확인한다. MariaDB의 기본 격리 수준에서는 트랜잭션의 첫 조회 때 본 내용만 보이므로, 잠그기 전에 조회하는 트랜잭션은 `READ_COMMITTED`로
  * 열어야 먼저 끝난 요청이 만든 프로젝트가 보인다.
@@ -34,7 +34,9 @@ class ProjectNameLocks(private val projects: ProjectRepository) {
      */
     fun holdMoving(moving: Collection<Project>, targets: Collection<Pair<String, String>> = emptyList()) {
         hold(moving.map { requireNotNull(it.owner) to requireNotNull(it.name) } + targets)
-        moving.firstOrNull { !projects.existsByIdAndOwnerAndNameAndVcs(requireNotNull(it.id), it.owner, it.name, it.vcs) }?.let { throw ProjectChangedException(it.owner, it.name) }
+        val now = moving.map { requireNotNull(it.id) }.chunked(MAX_IDS).flatMap { projects.findPlaces(it) }.associateBy { it.id }
+        // 데이터베이스의 비교는 정렬 규칙에 따라 대소문자를 구별하지 않는데 저장소의 디렉터리는 구별하므로 읽어서 견준다
+        moving.firstOrNull { now[it.id] != ProjectPlace(requireNotNull(it.id), it.owner, it.name, it.vcs) }?.let { throw ProjectChangedException(it.owner, it.name) }
     }
 
     private fun hold(places: List<Pair<String, String>>) {
@@ -50,5 +52,7 @@ class ProjectNameLocks(private val projects: ProjectRepository) {
 
     private companion object {
         const val STRIPES = 256
+        /** 한 질의에 넘기는 번호의 수이다. */
+        const val MAX_IDS = 1000
     }
 }

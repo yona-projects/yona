@@ -182,14 +182,15 @@ class OrganizationManagementService(
      */
     fun update(organization: Organization, name: String, descr: String?, logoName: String?, logo: (() -> InputStream)?, uploader: String?) {
         val orgId = requireNotNull(organization.id)
+        // 로고의 행을 바꾸기 전에 잠그고 확인한다
+        val owned = if (organization.name != name) projects.findByOrganizationId(orgId) else emptyList()
+        if (owned.isNotEmpty()) nameLocks.holdMoving(owned, owned.map { name to requireNotNull(it.name) })
         if (logoName != null && logo != null) {
             attachments.deleteAll(ResourceType.ORGANIZATION, orgId)
             attachments.store(logo(), logoName, ResourceType.ORGANIZATION, orgId, uploader)
         }
 
         if (organization.name != name) {
-            val owned = projects.findByOrganizationId(orgId)
-            nameLocks.holdMoving(owned, owned.map { name to requireNotNull(it.name) })
             owned.forEach { project ->
                 if (name != project.owner) {
                     if (!repositories.moveRepository(project, name, requireNotNull(project.name))) {

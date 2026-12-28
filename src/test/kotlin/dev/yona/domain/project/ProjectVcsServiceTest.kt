@@ -40,7 +40,8 @@ class ProjectVcsServiceTest {
     @BeforeEach
     fun begin() {
         TransactionSynchronizationManager.initSynchronization()
-        listOf("GIT", "Subversion").forEach { `when`(projects.existsByIdAndOwnerAndNameAndVcs(1L, "o", "p", it)).thenReturn(true) }
+        // 데이터베이스에서도 시험의 프로젝트와 같다
+        `when`(projects.findPlaces(listOf(1L))).thenReturn(listOf(ProjectPlace(1L, "o", "p", "GIT")))
     }
 
     @AfterEach

@@ -1,12 +1,15 @@
 package dev.yona.domain.project
 
 import dev.yona.domain.enumeration.UserState
+import dev.yona.domain.misc.FavoriteProject
+import dev.yona.domain.misc.FavoriteProjectRepository
 import dev.yona.domain.user.SiteAdmin
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.repository.VcsBackends
+import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.CommittedRows
 import jakarta.persistence.EntityManagerFactory
@@ -15,6 +18,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.mock.web.MockHttpSession
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.Date
@@ -26,12 +34,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** 같은 프로젝트의 저장소 종류를 바꾸는 요청이 서로 겹치거나 이름 변경, 이전, 삭제와 겹칠 때를 실제로 커밋하며 검증한다. */
+@AutoConfigureMockMvc
 class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: ProjectVcsService
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var backends: VcsBackends
+    @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var nameLocks: ProjectNameLocks
+    @Autowired private lateinit var attachments: dev.yona.domain.misc.AttachmentService
+    @Autowired private lateinit var favorites: FavoriteProjectRepository
     @Autowired private lateinit var settings: ProjectSettingService
     @Autowired private lateinit var deletion: ProjectDeletionService
     @Autowired private lateinit var transferService: ProjectTransferService
@@ -133,5 +146,59 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
             assertEquals("refused", waiting.get(30, TimeUnit.SECONDS))
         } finally { pool.shutdownNow() }
         assertEquals(true, backends.lifecycle("GIT").exists(owner, "renamed")); assertEquals(false to false, exists("GIT") to exists("Subversion"))
+    }
+
+    /**
+     * 삭제가 이름을 잠근 채 진행하는 동안 [task]가 같은 이름을 기다리게 한 뒤, 삭제가 딸린 행을 지우고 끝낸다. [task]가 행을 바꾼 뒤에 이름을 기다리면 삭제가 그 행을 기다려 둘 다 멈춘다. 한쪽이
+     * JVM의 자물쇠라 데이터베이스가 교착으로 알아차리지 못한다.
+     */
+    private fun <T> whileDeleting(task: () -> T): T {
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            return TransactionTemplate(transactionManager).execute {
+                val target = projects.findById(project.id!!).get()
+                nameLocks.holdUntilCompletion(owner, "race")
+                val waiting = pool.submit<T> { task() }
+                assertFailsWith<java.util.concurrent.TimeoutException>("이름을 기다린다") { waiting.get(1, TimeUnit.SECONDS) }
+                deletion.delete(target)
+                waiting
+            }!!.get(30, TimeUnit.SECONDS)
+        } finally { pool.shutdownNow() }
+    }
+
+    private fun member(): User {
+        val salt = LegacyPasswordHasher.generateSalt()
+        return users.save(User(loginId = "m$owner", name = "관리자", email = "m$owner@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt))).also { siteAdmins.save(SiteAdmin(admin = it)) }
+    }
+
+    @Test
+    fun `로고를 바꾸며 이름을 바꾸는 요청이 삭제와 겹쳐도 멈추지 않는다`() {
+        val image = java.util.Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+        TransactionTemplate(transactionManager).executeWithoutResult { attachments.store(image.inputStream(), "logo.png", dev.yona.domain.enumeration.ResourceType.PROJECT, project.id!!, owner) }
+        val logo = LogoUpload("new.png", image.size.toLong()) { image.inputStream() }
+        assertEquals("거절", whileDeleting { try { settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), logo, owner); "바꿈" } catch (e: ProjectChangedException) { "거절" } })
+    }
+
+    @Test
+    fun `이전 수락이 삭제와 겹쳐도 멈추지 않는다`() {
+        val sender = member()
+        val transfer = transfers.save(ProjectTransfer(project = project, sender = sender, destination = "to$owner", requested = Date(), confirmKey = "key", newProjectName = "race"))
+        assertEquals("거절", whileDeleting { try { transferService.accept(transfer.id!!, "key", sender) { true }.toString() } catch (e: ProjectChangedException) { "거절" } })
+    }
+
+    @Test
+    fun `즐겨찾기한 프로젝트를 지우는 화면의 요청이 다른 삭제와 겹쳐도 멈추지 않는다`() {
+        val user = member(); favorites.save(FavoriteProject(user = user, project = project, owner = owner, projectName = "race"))
+        val session = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
+        assertEquals(400, whileDeleting { mockMvc.perform(delete("/$owner/race/delete").session(session)).andReturn().response.status })
+    }
+
+    @Test
+    fun `먼저 이름이 바뀐 프로젝트의 설정 저장은 옮긴 저장소의 기본 브랜치를 바꾸지 않고 거절한다`() {
+        val stale = projects.findById(project.id!!).get()
+        TransactionTemplate(transactionManager).executeWithoutResult { settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), null, null) }
+        val moved = projects.findById(project.id!!).get(); val before = repositories.defaultBranch(moved)
+        assertFailsWith<ProjectChangedException> { settings.update(stale, ProjectSettingForm(name = "third", defaultBranch = "refs/heads/other"), null, null) }
+        assertEquals(before, repositories.defaultBranch(moved)); assertEquals("renamed", projects.findById(project.id!!).get().name)
     }
 }

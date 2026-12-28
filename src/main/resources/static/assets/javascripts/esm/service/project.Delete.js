@@ -71,7 +71,8 @@ const Delete = function(htOptions){
                     bSending = false;
                     _syncExecButton();
                     bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertDeletion")).hide();
-                    $yona.alert(Messages("project.delete.error"));
+                    // 400은 화면을 연 뒤에 다른 요청이 프로젝트를 바꿨다는 뜻이다
+                    $yona.alert(Messages(result.status === 400 ? "project.changedMeanwhile" : "project.delete.error"));
                 } else {
                     releaseIfStayed(() =>{ bSending = false; _syncExecButton(); });
                 }
