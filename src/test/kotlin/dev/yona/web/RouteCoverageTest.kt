@@ -15,7 +15,8 @@ import kotlin.test.assertEquals
  * v1.6 `conf/routes`의 306개 항목이 v2에서 처리되는지 하나씩 확인한다. 소스에서 어노테이션 경로를 정규식으로 뽑지 않고, 실제로 뜬 스프링의
  * 핸들러 매핑에 v1.6 요청을 넣어 어떤 핸들러가 받는지 본다. `{*path}`, 선택적 끝 슬래시, 정규식 제약 변수도 같은 방식으로 확인된다.
  *
- * 스프링 매핑이 받지 않는 요청은 서블릿 필터가 받는 것들이다([FILTER_HANDLED]). 필터가 실제로 그 요청을 받는지는 각 필터의 시험이 확인한다.
+ * `/{user}`와 `/{user}/{project}`는 한두 구간짜리 주소를 모두 받으므로, 이 포괄 매핑이 받은 라우트는 처리된 것으로 보지 않는다([CATCH_ALL]). 전용 핸들러가 없는
+ * 라우트는 서블릿 필터가 받는 것([FILTER_HANDLED])과 의도해서 없앤 것([REMOVED])뿐이어야 한다. 필터가 실제로 그 요청을 받는지는 각 필터의 시험이 확인한다.
  * 결과 표는 `build/route-coverage.tsv`에 쓴다(v1.6 메서드, 경로, v1.6 액션, v2 핸들러).
  *
  * 원본: `conf/routes` (`src/test/resources/v16/routes.tsv`).
@@ -62,7 +63,7 @@ class RouteCoverageTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `v1_6 라우트 306개는 스프링 매핑이나 필터가 받는다`() {
+    fun `v1_6 라우트 306개는 전용 핸들러나 필터가 받고 나머지는 의도해서 없앤 것뿐이다`() {
         val rows = File(javaClass.getResource("/v16/routes.tsv")!!.toURI()).readLines().filter { it.isNotBlank() }.map { it.split('\t') }
         assertEquals(306, rows.size)
         val unmatched = mutableListOf<String>()
@@ -71,12 +72,13 @@ class RouteCoverageTest : AbstractIntegrationTest() {
             val results = sample(pattern).map { uri -> uri to lookup(method, uri) }
             val handler = results.firstNotNullOfOrNull { it.second }
             table.append("$method\t$pattern\t$action\t${handler ?: "-"}\n")
+            val route = "$method $pattern"
             // 선택적 끝 슬래시(`/?`)는 두 가지 모두 받아야 한다
-            if (results.any { it.second == null }) unmatched += "$method $pattern"
+            if (results.any { (_, found) -> found == null || (route !in CATCH_ALL_ROUTES && CATCH_ALL.any { found.startsWith(it) }) }) unmatched += route
         }
         File("build/route-coverage.tsv").also { it.parentFile.mkdirs() }.writeText(table.toString())
-        val unexpected = unmatched.filter { it !in FILTER_HANDLED }
-        assertEquals(emptyList<String>(), unexpected, "스프링 매핑에도 필터 목록에도 없는 v1.6 라우트")
+        assertEquals(emptyList<String>(), unmatched - NOT_IMPLEMENTED, "전용 핸들러도 없고 예외 목록에도 없는 v1.6 라우트")
+        assertEquals(emptySet<String>(), NOT_IMPLEMENTED - unmatched.toSet(), "예외 목록에 있으나 이제 핸들러가 받는 라우트(목록에서 지운다)")
     }
 
     @Test
@@ -89,12 +91,24 @@ class RouteCoverageTest : AbstractIntegrationTest() {
     }
 
     companion object {
-        /** 스프링 핸들러 매핑 밖에서 서블릿 필터가 받는 v1.6 라우트이다. */
-        val FILTER_HANDLED: Set<String> = setOf(
+        /** 한두 구간짜리 주소를 모두 받는 포괄 매핑의 핸들러이다. */
+        private val CATCH_ALL = listOf("web.user.UserPageController#userInfo(", "web.project.ProjectHomeController#home(")
+
+        /** v1.6에서도 포괄 라우트라 [CATCH_ALL]이 받는 것이 맞는 라우트이다. */
+        private val CATCH_ALL_ROUTES = setOf("GET /:user", "GET /:user/:project")
+
+        /** 스프링 핸들러 매핑보다 앞에서 서블릿 필터가 받는 v1.6 라우트이다. */
+        private val FILTER_HANDLED: Set<String> = setOf(
+            // `AssetFilter`가 받는다(`StaticAssetsTest`)
+            "GET /favicon.ico"
+        )
+
+        /** 의도해서 없애거나 다른 주소로 옮긴 v1.6 라우트이다. 한두 구간짜리 주소는 포괄 매핑이 받아 없는 사용자나 프로젝트로 답한다. */
+        private val REMOVED: Set<String> = setOf(
             // R-51-4: 개발자용 UI 견본 페이지는 로그인 검사가 없어 선생님이 페이지를 없애기로 하셨다
             "GET /_UIKit",
-            // X-48(D-127): 개인 소셜 로그인을 일체 제거했다(`/authenticate/:provider`는 다른 경로 패턴이 받는다)
-            "GET /authenticate/:provider/denied",
+            // X-48(D-127): 개인 소셜 로그인을 일체 제거했다. `/logout`은 소셜 세션의 로그아웃이고 `/restricted`는 소셜 세션으로만 열리던 견본 페이지이다
+            "GET /authenticate/:provider", "GET /authenticate/:provider/denied", "GET /logout", "GET /restricted",
             // X-5(D-36): 비밀번호로 토큰과 세션 쿠키를 발급하던 주소를 삭제했다(토큰은 설정 화면에서 만든다)
             "POST /-_-api/v1/users/token",
             // R-48-2: 프로젝트 탈퇴는 링크 한 번(GET)으로 상태가 바뀌어 요청 위조에 약해 POST로 옮겼다(의도해서 바꾼 v1.6 주소)
@@ -112,7 +126,6 @@ class RouteCoverageTest : AbstractIntegrationTest() {
             "POST /-_-api/v1/favoriteIssues/:issueId",
             "GET /-_-api/v1/owners/:owner/projects/:projectName/issues/:number/assignableUsers",
             "GET /-_-api/v1/owners/:owner/projects/:projectName/assignableUsers",
-            "POST /-_-api/v1/owners/:owner/projects/:projectName/issues/:number/assignees",
             "GET /-_-api/v1/owners/:owner/projects/:projectName/issues/:number/findSharer",
             "GET /-_-api/v1/owners/:owner/projects/:projectName/issues/:number/sharableUsers",
             "POST /-_-api/v1/owners/:owner/projects/:projectName/issues/:number/share",
@@ -124,14 +137,14 @@ class RouteCoverageTest : AbstractIntegrationTest() {
             "GET /-_-api/v1/owners/:owner/projects/:projectName/titleHeads",
             "POST /-_-api/v1/user/defultLoginPage",
             "POST /-_-api/v1/translation",
-            // 추가 개발 항목 X-12(D-35 14번)가 GitHub 방식의 리뷰 경로로 대체해 의도해서 없앤 v1.6 경로이다(필터가 받는 것은 아니다)
+            // 추가 개발 항목 X-12(D-35 14번)가 GitHub 방식의 리뷰 경로로 대체했다
             "POST /:user/:project/pullRequest/:number/review", "POST /:user/:project/pullRequest/:number/unreview",
             // 매핑이 없는 주소는 `GlobalErrorHandler.notFound`가 끝 슬래시를 떼어 이동하거나 404를 낸다(`TrailingSlashRedirectTest`)
             "GET /*paths",
-            // v1.6에서 프로젝트 이름이 빈 문자열이라 404인 가짜 경로이다. v2도 매핑이 없어 404이다(아래 시험)
-            "POST /!svn-fake/sevice/",
-            // Play 2.3 라우트의 `/?`는 물음표 글자 그대로라 요청으로는 닿지 않는다. 실제로 `GET /files/N/`은 끝 슬래시 제거 이동(303), `POST /files/N/`은 404이다
+            // Play 2.3 라우트의 `/?`는 물음표 글자 그대로라 요청으로는 닿지 않는다. `/files/N`은 핸들러가 받지만 `GET /files/N/`은 끝 슬래시 제거 이동(303), `POST /files/N/`은 404이다
             "GET /files/:id/?", "POST /files/:id/?"
         )
+
+        private val NOT_IMPLEMENTED = FILTER_HANDLED + REMOVED
     }
 }
