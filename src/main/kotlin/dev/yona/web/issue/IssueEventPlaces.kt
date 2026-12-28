@@ -5,9 +5,11 @@ import dev.yona.access.asResource
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueEvent
+import dev.yona.domain.issue.Milestone
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
+import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestRepository
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Component
@@ -37,11 +39,23 @@ class IssueEventPlaces(
             place?.let { places[requireNotNull(event.id)] = it }
             if (event.eventType == EventType.ISSUE_MOVED) place = Place(event.oldValue, event.created)
         }
-        return Places(places, current, viewer, allows)
+        fun numbers(type: EventType) = events.filter { it.eventType == type }.flatMap { listOfNotNull(it.oldValue?.toLongOrNull(), it.newValue?.toLongOrNull()) }.distinct().chunked(IDS_PER_QUERY)
+        return Places(
+            places, current, viewer, allows, numbers(EventType.ISSUE_MILESTONE_CHANGED).flatMap { milestones.findAllById(it) }.associateBy { requireNotNull(it.id) },
+            numbers(EventType.ISSUE_REFERRED_FROM_PULL_REQUEST).flatMap { pullRequests.findAllById(it) }.associateBy { requireNotNull(it.id) }
+        )
     }
 
-    /** 이벤트 목록 하나를 그리는 동안의 판단이다. 프로젝트마다 한 번만 조회하고 결과를 다시 쓴다. */
-    inner class Places internal constructor(private val places: Map<Long, Place>, private val current: Project, private val viewer: User?, private val allows: (Project) -> Boolean) {
+    private companion object {
+        /** `in` 조건 하나에 넣는 번호의 수이다. */
+        const val IDS_PER_QUERY = 1000
+    }
+
+    /** 이벤트 목록 하나를 그리는 동안의 판단이다. 이벤트가 가리키는 마일스톤과 풀 리퀘스트는 한 번에 읽어 두고, 프로젝트는 한 번만 조회해 결과를 다시 쓴다. */
+    inner class Places internal constructor(
+        private val places: Map<Long, Place>, private val current: Project, private val viewer: User?, private val allows: (Project) -> Boolean, internal val milestones: Map<Long, Milestone>,
+        internal val pullRequests: Map<Long, PullRequest>
+    ) {
         private val found = HashMap<Pair<String, Date?>, Project?>()
         private val readable = HashMap<Long, Boolean>()
         private val codeReadable = HashMap<Long, Boolean>()
@@ -75,8 +89,8 @@ class IssueEventPlaces(
                 EventType.ISSUE_MOVED -> find(it, event.created) != null
                 EventType.ISSUE_LABEL_CHANGED -> of(event) != null
                 EventType.ISSUE_REFERRED_FROM_COMMIT -> of(event)?.let(::isCodeReadable) == true
-                EventType.ISSUE_MILESTONE_CHANGED -> it.toLongOrNull()?.let(milestones::findById)?.orElse(null)?.project?.let(::isReadable) != false
-                EventType.ISSUE_REFERRED_FROM_PULL_REQUEST -> it.toLongOrNull()?.let(pullRequests::findById)?.orElse(null)?.toProject?.let(::isCodeReadable) != false
+                EventType.ISSUE_MILESTONE_CHANGED -> it.toLongOrNull()?.let(milestones::get)?.project?.let(::isReadable) != false
+                EventType.ISSUE_REFERRED_FROM_PULL_REQUEST -> it.toLongOrNull()?.let(pullRequests::get)?.toProject?.let(::isCodeReadable) != false
                 else -> true
             }
         }

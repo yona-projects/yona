@@ -9,9 +9,11 @@ import dev.yona.domain.issue.IssueLabel
 import dev.yona.domain.issue.IssueLabelCategory
 import dev.yona.domain.issue.IssueLabelCategoryRepository
 import dev.yona.domain.issue.IssueLabelRepository
+import dev.yona.domain.issue.IssueMassUpdateService
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.IssueService
 import dev.yona.domain.issue.IssueSharer
+import dev.yona.domain.issue.MassEdit
 import dev.yona.domain.issue.Milestone
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.issue.NewIssue
@@ -50,6 +52,7 @@ class HiddenChoiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var service: IssueService
+    @Autowired private lateinit var mass: IssueMassUpdateService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
@@ -95,7 +98,7 @@ class HiddenChoiceTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `수정 폼과 일괄 변경은 볼 수 없는 라벨과 마일스톤의 번호를 없는 번호로 본다`() {
+    fun `수정 폼은 볼 수 없는 라벨과 마일스톤의 번호를 없는 번호로 본다`() {
         val edit = "/hco/hcp/issue/1/edit"
         fun form(milestone: Long?, vararg labelIds: Long?) = post(edit).session(session).param("title", "내 이슈").param("body", "본문").param("milestoneId", milestone.toString()).param("labelIds", *labelIds.map { it.toString() }.toTypedArray())
         assertEquals(303, send(form(knownMilestone.id, known.id, secret.id))); assertUnchanged("이미 정해진 것은 남는다")
@@ -103,7 +106,13 @@ class HiddenChoiceTest : AbstractIntegrationTest() {
             assertEquals(303, send(form(number, known.id))); assertNull(issues.findById(issue.id!!).get().milestone, "없는 번호와 결과가 같다")
             issues.findById(issue.id!!).get().milestone = milestones.findById(knownMilestone.id!!).get()
         }
+    }
+
+    @Test
+    fun `일괄 변경은 프로젝트를 읽을 수 없으면 거절하고 다른 길로 불러도 볼 수 없는 라벨과 마일스톤을 정하지 않는다`() {
         assertEquals(403, send(post("/hco/hcp/issues").session(session).param("issues[0].id", issue.id.toString()).param("milestone.id", secretMilestone.id.toString()).param("attachingLabelIds", secret.id.toString())))
+        assertUnchanged("거절")
+        mass.apply(issues.findById(issue.id!!).get(), users.findById(author.id!!).get(), MassEdit(milestoneId = secretMilestone.id, attachingLabelIds = listOf(secret.id!!))); entityManager.flush(); entityManager.clear()
         assertUnchanged("일괄 변경")
     }
 

@@ -93,16 +93,22 @@ class IssueListAssembler(
         return visible.map { issue ->
             val id = requireNotNull(issue.id)
             val author = authorOf(issue.authorLoginId)
-            // 진행 막대는 펼친 목록과 같은 것을 센다. 볼 수 없는 하위 이슈를 세면 그런 이슈가 있다는 것과 닫힌 수가 드러난다
+            // 진행 막대도 펼친 목록처럼 볼 수 있는 것만 센다. 볼 수 없는 하위 이슈를 세면 그런 이슈가 있다는 것과 닫힌 수가 드러난다
             val children = if (id in withChildren) childItems(issue, comments, voters, language, readable) else emptyList()
-            val closed = children.count { it.state == "closed" }
+            // 부모가 있는 이슈의 펼친 목록은 형제이다. 막대는 언제나 자기 하위 이슈를 센다(두 단계 관계는 v1.6에서 옮겨 온 자료에만 있다)
+            val states = when {
+                id !in withChildren -> emptyList()
+                issue.parent == null -> children.map { it.state == "closed" }
+                else -> listOf(State.OPEN, State.CLOSED).flatMap { state -> listService.children(id, state).filter(readable).map { state == State.CLOSED } }
+            }
+            val closed = states.count { it }
             val title = issue.title.orEmpty()
             IssueListItem(
                 id = id, number = issue.number ?: 0, draft = issue.isDraft == true, weight = issue.weight ?: 0, title = title,
                 headerWordsHtml = helper.headerWordsHtml(title), titleWithoutHeaders = helper.removeHeaderWords(title),
                 authorLoginId = author?.loginId, authorName = author?.name, authorDisplayName = author?.let { UserDisplay.of(it, language) },
                 createdTitle = helper.dateString(issue.createdDate), createdAgo = helper.agoOrDateString(issue.createdDate),
-                subtask = if (children.isNotEmpty()) SubtaskProgress(closed, children.size, helper.percent(closed, children.size)) else null,
+                subtask = if (states.isNotEmpty()) SubtaskProgress(closed, states.size, helper.percent(closed, states.size)) else null,
                 parent = issue.parent?.takeIf(readable)?.let { parent ->
                     val text = parent.title.orEmpty()
                     ParentLink(

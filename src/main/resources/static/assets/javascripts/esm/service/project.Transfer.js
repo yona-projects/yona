@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { releaseIfStayed } from "../util.js";
 
 const Transfer = function(htOptions){
             
@@ -70,6 +71,7 @@ const Transfer = function(htOptions){
             yona.http.ajax(htOptions.sTransferURL + "?owner=" + $("#owner").val(), {
                 "method" : "put",
                 "success": function(oRes, sStatus, oXHR){
+                    releaseIfStayed(() =>{ bSending = false; _syncExecButton(); });
                     // default action below:
                     const sLocation = oXHR.getResponseHeader("Location");
 

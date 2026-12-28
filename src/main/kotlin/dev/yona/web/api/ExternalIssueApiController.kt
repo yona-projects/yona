@@ -439,7 +439,7 @@ class ExternalIssueApiController(
     @ApiOperation(operationId = "replaceIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈 라벨 바꾸기(v1.6 호환)", description = "이슈의 라벨을 본문의 라벨 번호 배열(예: `[\"1\",\"2\"]`)로 통째로 바꾼다. v1.6처럼 변경 이벤트를 남기지 않고 알림과 웹훅도 보내지 않는다. 이슈를 고칠 수 있어야 한다. 하나씩 더하고 떼려면 `POST .../labels`와 `DELETE .../labels/{labelId}`를 쓴다.")
     @BodyDoc(description = "라벨 번호 배열(문자열이나 숫자)", required = true, content = [Content(array = ArraySchema(schema = Schema(type = "string", example = "1")))])
     @ApiResponse(responseCode = "200", description = "바뀐 라벨 수", content = [Content(schema = Schema(implementation = IssueLabelsChanged::class))])
-    @ApiResponse(responseCode = "400", description = "본문이 JSON이 아니다. 평문 `Expecting Json data`이다(v1.6 호환).", content = [Content(mediaType = "text/plain", schema = Schema(type = "string"))])
+    @ApiResponse(responseCode = "400", description = "본문이 JSON이 아니면 평문 `Expecting Json data`이다(v1.6 호환). 한 분류에서 하나만 고르는 분류의 라벨이 둘 이상이면 JSON의 `message`이다.", content = [Content(mediaType = "text/plain", schema = Schema(type = "string")), Content(mediaType = "application/json", schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issuelabel/{number}")
     @Transactional
@@ -450,6 +450,8 @@ class ExternalIssueApiController(
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         // 다른 프로젝트의 라벨과 고를 수 없는 라벨은 없는 번호처럼 무시한다(A-673)
         val found = issueService.choosableLabels(issue, viewer, json.toList().mapNotNull { it.asString("").toLongOrNull() }.toSet())
+        // 받으면 그 뒤로 웹의 이슈 수정이 저장되지 않는다. v1.6은 확인하지 않았다
+        if (issueService.violatesExclusiveCategory(requireNotNull(issue.project), found.mapNotNull { it.id }.toSet())) return requests.message(HttpStatus.BAD_REQUEST, "labels of an exclusive category cannot be combined")
         service.replaceLabels(issue, found)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to issue.project?.owner, "labels" to issue.labels.size))
     }
@@ -503,8 +505,9 @@ class ExternalIssueApiController(
         if (events.isNotEmpty()) {
             // 옮긴 이슈의 이벤트에는 볼 수 없는 프로젝트의 이름과 라벨과 커밋이 들어 있을 수 있다. 이 토큰의 범위가 닿지 않는 프로젝트의 것도 같다
             val places = eventPlaces.of(events, requireNotNull(issue.project), viewer) { scopeGuard.allows(it, dev.yona.security.ApiRequirement.RepoRead) }
+            val senderOf = users.lookupByLoginIds(events.map { it.senderLoginId })
             node["events"] = events.map { event ->
-                val sender = event.senderLoginId?.let { users.findByLoginId(it) }
+                val sender = senderOf(event.senderLoginId)
                 linkedMapOf(
                     "id" to event.id, "createdDate" to issueJson.iso(event.created), "eventType" to event.eventType?.name,
                     "eventDescription" to event.eventType?.let { messages.getMessage(it.descrKey, null, LocaleContextHolder.getLocale()) },

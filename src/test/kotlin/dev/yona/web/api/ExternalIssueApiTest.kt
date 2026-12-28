@@ -401,6 +401,10 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         entityManager.flush(); entityManager.clear()
         assertEquals(setOf(x.id), issues.findById(i.id!!).get().labels.map { it.id }.toSet())
         json(post(api(project, "issuelabel/1")), newUser("tkz").token, "[]").andExpect(status().isForbidden)
+        // 한 분류에서 하나만 고르는 분류의 라벨을 둘 달면 그 뒤로 웹에서 이슈를 고칠 수 없다
+        val single = categories.save(IssueLabelCategory(project = project, name = "one", isExclusive = true)); val pair = listOf("p", "q").map { labels.save(IssueLabel(project = project, category = single, name = it, color = "#fff")).id }
+        json(post(api(project, "issuelabel/1")), user.token, "[\"${pair[0]}\",\"${pair[1]}\"]").andExpect(status().isBadRequest)
+        entityManager.flush(); entityManager.clear(); assertEquals(setOf(x.id), issues.findById(i.id!!).get().labels.map { it.id }.toSet())
         mockMvc.perform(post(api(project, "issuelabel/1")).header("Authorization", "token ${user.token}").contentType(MediaType.TEXT_PLAIN).content("x")).andExpect(status().isBadRequest)
     }
 

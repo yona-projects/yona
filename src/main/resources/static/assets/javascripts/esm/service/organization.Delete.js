@@ -1,4 +1,5 @@
 import { register } from "../namespace.js";
+import { releaseIfStayed } from "../util.js";
 
 /**
  * 그룹(조직) 삭제 화면의 확인 절차이다. 프로젝트 삭제(`project.Delete`)와 같은 순서로, 확인 창의 그룹 이름 입력란에 이름을
@@ -57,6 +58,7 @@ const Delete = function(htOptions){
             type: "delete",
             url: htOptions.sDeleteURL,
             success: function(){
+                releaseIfStayed(() =>{ bSending = false; _syncExecButton(); });
                 location.href = htOptions.sHomeURL;
             },
             error: function(jqXHR){

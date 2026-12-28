@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { releaseIfStayed } from "../util.js";
 
 const Delete = function(htOptions){
 
@@ -71,6 +72,8 @@ const Delete = function(htOptions){
                     _syncExecButton();
                     bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertDeletion")).hide();
                     $yona.alert(Messages("project.delete.error"));
+                } else {
+                    releaseIfStayed(() =>{ bSending = false; _syncExecButton(); });
                 }
             });
         });

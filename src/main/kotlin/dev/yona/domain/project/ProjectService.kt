@@ -79,6 +79,9 @@ class ProjectService(
         /** 캐시에 두는 항목의 최대 개수이다. 넘으면 가장 오래 쓰지 않은 것부터 뺀다. */
         internal const val MAX_CACHED = 10_000
         private const val MILLIS_PER_SECOND = 1_000L
+
+        /** 이름을 다시 바꿔도 옛 위치를 새로 기록하지 않는 시간이다. */
+        private const val RENAME_WINDOW_SECONDS = 25 * 3_600L
     }
 
     /** 새 프로젝트를 만든 뒤 캐시에 넣는다. 같은 이름의 예전 항목이 있으면 덮어쓴다(v1.6 `ProjectApp.newProject`). */
@@ -107,7 +110,9 @@ class ProjectService(
 
     /**
      * [at]에 `[owner]/[name]`이던 프로젝트이다. 이름은 다시 쓰일 수 있으므로 지금 그 이름인 프로젝트가 그때도 그 이름이었는지 확인한다: [at] 뒤에 그 이름에서 옮겨 간 프로젝트가 있으면 그것이고, 없으면
-     * 지금 그 이름인 프로젝트 가운데 [at]보다 먼저 만들고 그 뒤로 이름이나 소유자를 바꾸지 않은 것이다. 옛 위치는 프로젝트마다 하나만 남으므로 알 수 없으면 `null`이다. 시각은 저장된 정밀도에 맞춰 초 단위로 견준다.
+     * 지금 그 이름인 프로젝트 가운데 [at]보다 먼저 만들고 그 뒤로 이름이나 소유자를 바꾸지 않은 것이다. 옛 위치는 프로젝트마다 하나만 남고
+     * 이름을 바꾼 지 25시간 안에 다시 바꾼 것은 남지 않으므로([Project.recordPreviousPlaceIfLastChangePassed24Hours]), 기록된 변경에서 25시간이 지나지 않은 때이면 알 수 없는 것으로 보고 `null`이다. 조직의 이름을 바꾼 것은
+     * 기록되지 않아 가릴 수 없다. 시각은 저장된 정밀도에 맞춰 초 단위로 견준다.
      */
     fun findByPlaceAt(owner: String, name: String, at: java.util.Date): Project? {
         val moment = at.time / MILLIS_PER_SECOND
@@ -115,7 +120,7 @@ class ProjectService(
         fun changed(project: Project) = project.previousNameChangedTime?.div(MILLIS_PER_SECOND)
         return projects.findByPreviousOwnerLoginIdIgnoreCaseAndPreviousNameIgnoreCaseOrderByPreviousNameChangedTimeDesc(owner, name)
             .filter { existed(it) && (changed(it) ?: Long.MIN_VALUE) >= moment }.minByOrNull { requireNotNull(changed(it)) }
-            ?: projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)?.takeIf { existed(it) && (changed(it) ?: Long.MIN_VALUE) <= moment }
+            ?: projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)?.takeIf { project -> existed(project) && changed(project).let { it == null || it + RENAME_WINDOW_SECONDS <= moment } }
     }
 
     /**

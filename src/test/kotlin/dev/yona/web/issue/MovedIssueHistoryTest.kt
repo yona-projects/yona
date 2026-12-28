@@ -190,6 +190,26 @@ class MovedIssueHistoryTest : AbstractIntegrationTest() {
         renamed.previousName = null; renamed.previousOwnerLoginId = null; projects.save(renamed)
         other.createdDate = Date(hourAgo.time - 7_200_000L); other.previousName = "딴이름"; other.previousOwnerLoginId = path.first; other.previousNameChangedTime = System.currentTimeMillis() + 120_000L; projects.save(other)
         assertHidden(i, "비밀라벨", commit); assertTrue("비밀라벨" !in timeline(i, member).text())
+        // 25시간 안에 다시 바꾼 이름은 기록이 없다. 옮긴 시각이 기록된 변경에서 25시간 안이면 그 이름이었는지 알 수 없어 가린다
+        other.previousNameChangedTime = System.currentTimeMillis() - 24 * 3_600_000L; projects.save(other)
+        assertHidden(i, "비밀라벨", commit)
+        other.previousNameChangedTime = System.currentTimeMillis() - 26 * 3_600_000L; projects.save(other)
+        assertTrue("비밀라벨" in timeline(i, null).text(), "변경이 충분히 앞서면 그때도 그 이름이었다")
+    }
+
+    @Test
+    fun `REST의 이벤트는 마일스톤과 풀 리퀘스트를 이벤트마다 조회하지 않는다`() {
+        val here = project(ProjectScope.PUBLIC); val member = join(user(), here)
+        fun statements(count: Int): Long {
+            val i = issue(here, member)
+            repeat(count) {
+                val milestone = milestones.save(Milestone(project = here, title = "m${i.number}-$it", state = State.OPEN)); val pull = PullRequest(title = "p$it", number = (i.number ?: 0) * 100 + it, state = State.OPEN, toProject = here, fromProject = here); entityManager.persist(pull)
+                event(i, member, EventType.ISSUE_MILESTONE_CHANGED, "-1", milestone.id.toString()); event(i, member, EventType.ISSUE_REFERRED_FROM_PULL_REQUEST, null, pull.id.toString())
+            }
+            entityManager.flush(); entityManager.clear(); rest(i, member)
+            return dev.yona.support.QueryCounter.count { rest(i, member) }
+        }
+        assertEquals(statements(2), statements(6))
     }
 
     @Test

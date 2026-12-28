@@ -867,10 +867,13 @@ class IssueViewTest : AbstractIntegrationTest() {
         val project = newProject(); val secret = newProject(ProjectScope.PRIVATE); val member = join(newUser(), secret)
         val parent = issue(project, 1); issue(secret, 5, title = "비밀 하위", parent = parent, state = State.CLOSED); issue(project, 2, title = "공개 하위", parent = parent)
         val hidden = issue(project, 3); issue(secret, 6, title = "비밀 하위 둘", parent = hidden, state = State.CLOSED)
-        fun ratios(session: MockHttpSession?) = Jsoup.parse(mockMvc.perform(get("${base(project)}/issues").apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
+        fun ratios(session: MockHttpSession?, filter: String = "") = Jsoup.parse(mockMvc.perform(get("${base(project)}/issues").param("filter", filter).apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
             .select(".completion-ratio").map { it.text().replace(" ", "") }.sorted()
         assertEquals(1, ratios(null).size, "${ratios(null)}"); assertTrue("0/1" in ratios(null).single(), "${ratios(null)}")
-        assertEquals(2, ratios(login(member)).size); assertTrue("1/2" in ratios(login(member)).joinToString(" "), "${ratios(login(member))}")
+        // v1.6에서 옮겨 온 자료에는 부모와 하위 이슈를 모두 가진 이슈가 있다. 펼친 목록은 형제를 보이지만 막대는 자기 하위 이슈를 센다
+        val top = issue(project, 7); val middle = issue(project, 8, title = "가운데", parent = top); issue(project, 9, title = "맨 아래", parent = middle, state = State.CLOSED)
+        assertEquals("1", ratios(null, "가운데").single(), "모두 닫혔으면 개수만 보인다")
+        assertEquals(3, ratios(login(member)).size); assertTrue("1/2" in ratios(login(member)).joinToString(" "), "${ratios(login(member))}")
     }
 
     @Test

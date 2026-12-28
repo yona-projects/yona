@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { releaseIfStayed } from "../util.js";
 
 const NO_CONTENT = 204;
 
@@ -88,6 +89,7 @@ const ChangeVCS = function(options){
         const ajaxOptions = {
             "method" : "post",
             "success": function(res, status, xhr){
+                releaseIfStayed(() =>{ isSending = false; syncExecButton(); });
                 // default action below:
                 const location = xhr.getResponseHeader("Location");
 

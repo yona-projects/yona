@@ -58,9 +58,10 @@ export const tests = [
       result.stays = await count('ok', false); result.leaves = await count('ok', true); result.gaveUp = await count('no', true); result.failed = await count('bad', true);
       result.cameBack = await count('ok', true, async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
       const ask = (prompt) => async () => { const e = document.createEvent('BeforeUnloadEvent'); e.initEvent('beforeunload', false, true); const stop = (evt) => { if (prompt) evt.preventDefault(); }; window.addEventListener('beforeunload', stop); window.dispatchEvent(e); window.removeEventListener('beforeunload', stop); await tick(1300); };
-      result.cancelled = await count('ok', true, ask(true)); result.notAsked = await count('ok', true, ask(false)); return result;
+      result.cancelled = await count('ok', true, ask(true)); result.notAsked = await count('ok', true, ask(false));
+      const real = window.setTimeout; window.setTimeout = (f, ms) => real(f, ms >= 10000 ? 30 : ms); result.stuck = await count('ok', true, ask(false)); return result;
     });
-    assert.deepEqual(r, { stays: [1, 2], leaves: [1, 1], gaveUp: [1, 2], failed: [1, 2], cameBack: [1, 2], cancelled: [1, 2], notAsked: [1, 1] });
+    assert.deepEqual(r, { stays: [1, 2], leaves: [1, 1], gaveUp: [1, 2], failed: [1, 2], cameBack: [1, 2], cancelled: [1, 2], notAsked: [1, 1], stuck: [1, 2] });
   } },
   { name: '이탈 취소: 요청 단추로 성공한 뒤 이탈 확인창에서 머무르면 다시 보낼 수 있고, 답을 기다리는 다른 요청은 그대로 잠겨 있다', run: async () => {
     const r = await inPage('<button id="a" data-request-method="post" data-request-uri="/a"></button><button id="b" data-request-method="post" data-request-uri="/b"></button>', ['esm/Request.js'], async () => {
@@ -69,13 +70,6 @@ export const tests = [
       click('a'); click('b'); return [locked, requests.map((q) => q.url)];
     });
     assert.deepEqual(r, [2, ['/a', '/b', '/a']]);
-  } },
-  { name: '떠날 때의 저장: 화면이 사라져도 끊기지 않게 keepalive로 보내고, 본문이 한도를 넘으면 보통 요청으로 보낸다', run: async () => {
-    const r = await inPage('', [], async () => {
-      const seen = []; const real = window.fetch; window.fetch = (url, init) => { seen.push(!!init.keepalive); return real(url, init); };
-      const post = (text) => yona.http.ajax('/s', { method: 'POST', data: text, processData: false }); post('x'); window.dispatchEvent(new PageTransitionEvent('pagehide')); post('x'); post('가'.repeat(30000)); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); post('x'); return seen;
-    });
-    assert.deepEqual(r, [false, true, false, false]);
   } },
   { name: '댓글 수정: 첨부를 지운 답이 와도 쓰던 자리에 커서가 있고, 본문에 링크가 없으면 글을 건드리지 않는다', run: async () => {
     for (const [body, typed, want] of [['ab [f.txt](/files/3) cd', 1, 'aX|b cd'], ['abcd', 2, 'abX|cd']]) {
@@ -94,30 +88,43 @@ export const tests = [
     assert.deepEqual(r, { late: ['40%', 0], mine: ['0%', 1], closed: [1, ['/files/9']] });
   } },
   { name: '코드 화면: 여러 단계 경로를 읽다가 다른 폴더를 누르거나 읽지 못해도 이미 읽은 상위 목록은 보인다', run: async () => {
-    for (const second of ['other', 'fail']) {
+    for (const second of ['other', 'fail', 'self']) {
       const page = await open(CODE_HTML, ['lib/xss.js', 'esm/service/code.Browser.js']);
       const r = await page.evaluate(async (second) => {
         new yona.code.Browser({ sProjectName: 'p', sMetaInfoURL: '/m', sBasePathURL: '/b', sInitialPath: '' }); await tick(); const files = (n) => ({ data: { [n]: { type: 'folder' } } }); const of = (p) => requests.find((q) => q.url.endsWith(p));
-        history.replaceState(null, '', '#a/b'); $(window).trigger('hashchange'); await of('/a').reply(200, files('b')); if (second === 'other') { history.replaceState(null, '', '#c'); $(window).trigger('hashchange'); await tick(); } else { await of('/a/b').reply(500, ''); }
+        history.replaceState(null, '', '#a/b'); $(window).trigger('hashchange'); await of('/a').reply(200, files('b')); if (second === 'other') { history.replaceState(null, '', '#c'); $(window).trigger('hashchange'); await tick(); } else if (second === 'self') { history.replaceState(null, '', '#a'); $(window).trigger('hashchange'); await tick(); if (NProgress.bar) return ['progress']; await of('/a/b').reply(200, files('z')); if (NProgress.bar) return ['progress']; } else { await of('/a/b').reply(500, ''); }
         return $('.list-wrap').map((i, e) => e.getAttribute('data-listPath') + ':' + e.style.display).get().filter((x) => x.startsWith('a:'));
       }, second);
       assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, ['a:block'], second);
     }
   } },
-  { name: '떠날 때의 저장: 같은 항목을 다시 바꾼 앞 요청은 보내지 않고, 앞 요청이 늦게 끝나도 저장된 값은 나중에 보낸 것이다', run: async () => {
+  { name: 'saveInOrder: 차례를 기다리는 저장이 있을 때만 이탈을 확인하고, 이탈을 취소해도 순서대로 보낸다', run: async () => {
     const r = await inPage('', [], async () => {
-      let shown; const sent = []; const done = {}; const save = yona.util.saveInOrder((key, saved) => { shown = saved; });
-      const choose = (value, before) => save([{ key: 'k', value, before }], (leaving) => { sent.push(value + leaving); return new Promise((ok, no) => { done[value] = { ok, no }; }); }).catch(() => {});
-      choose('b', 'a'); choose('c', 'b'); choose('d', 'c'); await tick(); window.dispatchEvent(new PageTransitionEvent('pagehide')); await tick(); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-      done.d.ok(); await tick(); done.b.ok(); await tick(); choose('e', 'd'); await tick(); done.e.no({}); await tick(); return [sent, shown];
+      const asks = () => { const e = document.createEvent('BeforeUnloadEvent'); e.initEvent('beforeunload', false, true); return !window.dispatchEvent(e); };
+      const sent = []; const done = {}; const save = yona.util.saveInOrder(() => {}); const go = (id) => save([], () => { sent.push(id); return new Promise((ok, no) => { done[id] = { ok, no }; }); }).catch(() => {});
+      const seen = [asks()]; go('a'); await tick(); seen.push(asks()); go('b'); go('c'); await tick(); seen.push(asks()); const kept = sent.slice(); done.a.no({}); await tick(); seen.push(asks()); done.b.ok(); await tick(); seen.push(asks()); return { seen, kept, sent };
     });
-    assert.deepEqual(r, [['bfalse', 'dtrue', 'efalse'], 'd']);
+    assert.deepEqual(r, { seen: [false, false, true, true, false], kept: ['a'], sent: ['a', 'b', 'c'] });
   } },
-  { name: '체크리스트: 저장을 기다리는 상자가 여럿일 때 떠나면 앞의 저장이 끝난 원문을 기준으로 한 번에 보낸다', run: async () => {
-    const row = (t) => `<li><input type="checkbox"><span>${t}</span></li>`;
-    const html = `<div><form action="/patch"><textarea>- [ ] one\n- [ ] two\n- [ ] three</textarea></form></div><div id="b"><div class="tasklist"></div><div class="markdown-wrap" data-allowed-update="true"><ul>${row('one')}${row('two')}${row('three')}</ul></div></div>`;
-    const r = await inPage(html, ['lib/marked.js', 'lib/marked-yona.js', 'esm/Tasklist.js'], async () => { await tick(); document.querySelectorAll('input').forEach((b) => b.click()); await tick(); window.dispatchEvent(new PageTransitionEvent('pagehide')); await tick(); return requests.map((q) => JSON.parse(q.body)); });
-    assert.deepEqual(r, [{ content: '- [x] one\n- [ ] two\n- [ ] three', original: '- [ ] one\n- [ ] two\n- [ ] three' }, { content: '- [x] one\n- [x] two\n- [x] three', original: '- [x] one\n- [ ] two\n- [ ] three' }]);
+  { name: 'rewriteText: 커서가 지우는 글의 안이나 앞뒤에 있어도 쓰던 자리에 남는다', run: async () => {
+    const r = await inPage('<textarea></textarea>', [], () => { const t = document.querySelector('textarea'); return [1, 3, 10, 20, 22].map((at) => { t.value = 'ab [f.txt](/files/3) cd'; t.setSelectionRange(at, at); yona.util.rewriteText(t, (x) => x.split('[f.txt](/files/3)').join('')); return t.value.slice(0, t.selectionStart) + '|' + t.value.slice(t.selectionStart); }); });
+    assert.deepEqual(r, ['a|b  cd', 'ab | cd', 'ab | cd', 'ab | cd', 'ab  c|d']);
+  } },
+  { name: '확인 창의 실행 단추: 성공해 떠났다가 되살아난 화면에서 다시 누를 수 있다(이관, 저장소 종류, 프로젝트와 조직 삭제)', run: async () => {
+    const html = (exec, name, modal) => `<input id="owner"><div id="${modal}"><input id="${name}"><button id="${exec}">예</button></div>`;
+    for (const [exec, name, modal, scripts, make] of [
+      ['btnTransferExec', 'transferConfirmName', 'alertTransfer', ['esm/service/project.Transfer.js'], () => new yona.project.Transfer({ sTransferURL: '/t', sProjectName: 'a/b' })],
+      ['btnChangeVCSExec', 'vcsConfirmName', 'alertChangeVCS', ['esm/service/project.ChangeVCS.js'], () => new yona.project.ChangeVCS({ sTransferURL: '/t', sProjectName: 'a/b' })],
+      ['btnDeleteExec', 'deleteConfirmName', 'alertDeletion', ['esm/Request.js', 'esm/service/project.Delete.js'], () => new yona.project.Delete({ sDeleteURL: '/t', sProjectName: 'a/b' })],
+      ['btnDeleteExec', 'deleteConfirmName', 'alertDeletion', ['esm/service/organization.Delete.js'], () => new yona.organization.Delete({ sDeleteURL: '/t', sOrgName: 'a/b', sHomeURL: '#home' })]
+    ]) {
+      const page = await open(html(exec, name, modal), scripts); await page.evaluate(make);
+      const r = await page.evaluate(async ([exec, name]) => {
+        if (yona.Request) yona.Request.navigation = { to: () => {}, reload: () => {} }; const button = document.getElementById(exec); $('#' + name).val('a/b').trigger('input'); button.click(); const locked = button.disabled;
+        await requests[0].reply(204, undefined, { Location: '#done' }); const still = button.disabled; window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); const again = button.disabled; button.click(); return [locked, still, again, requests.length];
+      }, [exec, name]);
+      assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, [true, true, false, 2], scripts.at(-1));
+    }
   } },
   { name: '이슈 타임라인: 0.5초 안에 두 번 읽으면 마지막 내용이 남고, 마지막이 지금과 같으면 바꾸지 않고 높이 고정을 푼다', run: async () => {
     const list = (t) => `<div class="timeline-list"><p>${t}</p></div>`;
@@ -129,22 +136,6 @@ export const tests = [
       assert.deepEqual(r, [want, ''], last);
     }
   } },
-  {
-    name: 'saveInOrder: 차례를 기다리던 저장은 화면을 떠날 때만 모두 보내고, 떠나지 않으면 순서를 지킨다',
-    async run() {
-      const page = await pageWith({ stubs: false });
-      const sent = await page.evaluate(async () => {
-        const sent = []; const never = () => new Promise(() => {}); const wait = () => new Promise((r) => setTimeout(r, 20));
-        const save = yona.util.saveInOrder(() => {}); const other = yona.util.saveInOrder(() => {});
-        save([], () => { sent.push('a1'); return never(); }); save([], () => { sent.push('a2'); return never(); }); save([], () => { sent.push('a3'); return never(); });
-        other([], () => { sent.push('b1'); return never(); }); other([], () => { sent.push('b2'); return never(); });
-        await wait(); const before = sent.slice(); window.dispatchEvent(new Event('beforeunload')); await wait(); const asked = sent.slice(); window.dispatchEvent(new PageTransitionEvent('pagehide')); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); const leaving = sent.slice(); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-        const third = yona.util.saveInOrder(() => {}); third([], () => { sent.push('c1'); return never(); }); third([], () => { sent.push('c2'); return never(); }); await wait();
-        return { before, asked, leaving: leaving.sort(), after: sent.slice(5) };
-      });
-      assert.deepEqual(sent, { before: ['a1', 'b1'], asked: ['a1', 'b1'], leaving: ['a1', 'a2', 'a3', 'b1', 'b2'], after: ['c1'] });
-    },
-  },
   { name: '저장 순서: 앞 요청이 끝난 뒤에 다음 요청을 보내고, 마지막으로 고른 것이 실패했을 때만 서버에 저장된 값으로 되돌린다', run: async () => {
     for (const [first, second, shown] of SAVE_CASES) {
       const r = await inPage('', [], async ([first, second]) => {

@@ -3,9 +3,7 @@ package dev.yona.web.issue
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.issue.IssueEvent
 import dev.yona.domain.issue.IssueLabelService
-import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.project.Project
-import dev.yona.domain.pullrequest.PullRequestRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserRepository
@@ -24,8 +22,6 @@ import org.springframework.web.util.HtmlUtils
 @Component
 class IssueEventHtml(
     private val users: UserRepository,
-    private val milestones: MilestoneRepository,
-    private val pullRequests: PullRequestRepository,
     private val labelService: IssueLabelService,
     private val avatars: AvatarService,
     private val helper: TemplateHelper,
@@ -34,20 +30,18 @@ class IssueEventHtml(
     private val eventPlaces: IssueEventPlaces
 ) {
 
-    /** 이벤트들이 가리키는 사용자, 마일스톤, 풀 리퀘스트, 라벨이다. 이벤트마다 따로 조회하지 않도록 한 번에 읽어 둔다. */
+    /** 이벤트들이 가리키는 사용자와 라벨이다. 이벤트마다 따로 조회하지 않도록 한 번에 읽어 둔다. 마일스톤과 풀 리퀘스트는 [places]가 읽어 둔다. */
     class Context internal constructor(
-        internal val project: Project, internal val viewer: User?, internal val users: Map<String, User>, internal val avatarUrls: Map<Long, String>, internal val milestones: Map<Long, dev.yona.domain.issue.Milestone>,
-        internal val pullRequests: Map<Long, dev.yona.domain.pullrequest.PullRequest>, internal val labels: List<dev.yona.domain.issue.IssueLabel>, internal val places: IssueEventPlaces.Places
+        internal val project: Project, internal val viewer: User?, internal val users: Map<String, User>, internal val avatarUrls: Map<Long, String>,
+        internal val labels: List<dev.yona.domain.issue.IssueLabel>, internal val places: IssueEventPlaces.Places
     )
 
     /** [project]로 옮겨 와 있는 이슈 하나의 [events](시간 순서)를 [viewer]에게 그릴 준비를 한다. */
     fun context(events: List<IssueEvent>, project: Project, viewer: User?): Context {
         val people = events.filter { it.eventType == EventType.ISSUE_ASSIGNEE_CHANGED || it.eventType == EventType.ISSUE_SHARER_CHANGED }.flatMap { listOf(it.oldValue, it.newValue) } + events.map { it.senderLoginId }
         val found = users.findAllByLoginIdIgnoreCase(people.filterNotNull())
-        fun numbers(type: EventType) = events.filter { it.eventType == type }.mapNotNull { it.newValue?.toLongOrNull() }.distinct().chunked(1000)
         return Context(
-            project, viewer, found, avatars.avatarUrls(found.values.toList(), AVATAR_SIZE), numbers(EventType.ISSUE_MILESTONE_CHANGED).flatMap { milestones.findAllById(it) }.associateBy { requireNotNull(it.id) },
-            numbers(EventType.ISSUE_REFERRED_FROM_PULL_REQUEST).flatMap { pullRequests.findAllById(it) }.associateBy { requireNotNull(it.id) },
+            project, viewer, found, avatars.avatarUrls(found.values.toList(), AVATAR_SIZE),
             if (events.none { it.eventType == EventType.ISSUE_LABEL_CHANGED }) emptyList() else labelService.labels(project), eventPlaces.of(events, project, viewer)
         )
     }
@@ -140,7 +134,7 @@ class IssueEventHtml(
 
     /** 마일스톤의 제목과 링크이다. 이슈를 옮겨 다른 프로젝트의 마일스톤이면 링크를 걸지 않고, 그 프로젝트를 읽을 수 없는 사람에게는 제목도 알리지 않는다. */
     private fun milestoneLink(value: String?, context: Context): String {
-        val milestone = value?.toLongOrNull()?.takeIf { it != NO_MILESTONE }?.let(context.milestones::get) ?: return "<span class=\"bold\">${message("common.none")}</span>"
+        val milestone = value?.toLongOrNull()?.takeIf { it != NO_MILESTONE }?.let(context.places.milestones::get) ?: return "<span class=\"bold\">${message("common.none")}</span>"
         val owner = milestone.project
         if (owner?.id != context.project.id) {
             val readable = owner != null && context.places.isReadable(owner)
@@ -162,7 +156,7 @@ class IssueEventHtml(
      * 풀 리퀘스트라는 것만 알린다. 풀 리퀘스트가 지워졌을 때도 같다.
      */
     private fun pullRequestLink(value: String?, context: Context): String {
-        val pull = value?.toLongOrNull()?.let(context.pullRequests::get)
+        val pull = value?.toLongOrNull()?.let(context.places.pullRequests::get)
         val target = pull?.toProject
         if (target == null || !context.places.isCodeReadable(target)) return message("pullRequest")
         return "${message("pullRequest")}\n-${pull.number} <a href=\"${path("/${esc(target.owner)}/${esc(target.name)}/pullRequest/${pull.number}")}\" class=\"link\">${esc(pull.title)}</a>"

@@ -171,6 +171,7 @@ const Browser = function(htOptions){
         let sCheckPath = "";
         htVar.fIsLatestPath = htVar.fBeginPath();
         htVar.aPathQueue = [];
+        const bWaiting = htVar.aWelList.some((welWaiting) => welWaiting.is(welList));
         _showFolderLists(); // 읽던 경로를 그만두어도 이미 읽은 목록은 보인다
 
         sTargetPath.split("/").forEach((sPath) =>{
@@ -180,8 +181,9 @@ const Browser = function(htOptions){
         _updateBreadcrumbs(htVar.aPathQueue);
 
         if(welList.length > 0){
-            // 앵커로 들어왔을 때 이미 그려진 목록은 접지 않는다
-            if(!bAnchor){
+            NProgress.done(); // 읽던 폴더의 답은 늦게 와도 진행 표시를 끝내지 않는다
+            // 앵커로 들어왔을 때 이미 그려진 목록과 방금 보이게 한 목록은 접지 않는다
+            if(!bAnchor && !bWaiting){
                 welList.toggle();
             }
             _setCurrentPathBold(sTargetPath);

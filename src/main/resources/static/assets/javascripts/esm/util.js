@@ -211,40 +211,13 @@ window.addEventListener("beforeunload", (event) => {
   }, 0);
 });
 
-/** 화면이 사라지는 중인지이다. */
-let hiding = false;
-/** 화면이 사라질 때 이행하는 약속과 이행시키는 함수이다. */
-let leaving;
-let leave;
-function awaitLeaving() {
-  hiding = false;
-  leaving = new Promise((resolve) => { leave = () => { resolve(LEAVING); }; });
-}
-const LEAVING = Symbol("leaving");
-awaitLeaving();
-
-// `beforeunload`는 내려받기, `mailto:`, 이탈 취소처럼 떠나지 않을 때도 나므로 정말 떠나는 `pagehide`를 쓴다
-window.addEventListener("pagehide", () => {
-  clearTimeout(stayCheck);
-  hiding = true;
-  leave();
-});
+window.addEventListener("pagehide", () => { clearTimeout(stayCheck); });
 // 뒤로 가기로 돌아오면 브라우저가 떠날 때의 화면을 되살린다
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) {
-    awaitLeaving();
     releaseHeld();
   }
 });
-
-/**
- * 화면이 사라지는 중인지 알려 준다. 이때 보내는 요청은 `keepalive`로 보내야 브라우저가 끊지 않는다.
- *
- * @returns {boolean}
- */
-export function isLeaving() {
-  return hiding;
-}
 
 /** 응답을 기다리고 있어 다시 보내지 않을 대상이다. */
 const pendingTargets = new WeakSet();
@@ -278,26 +251,33 @@ export function sendOnce(target, send, leaves = false) {
   });
 }
 
+/** 앞 요청이 끝나기를 기다리느라 아직 보내지 않은 저장의 수이다. */
+let waitingSaves = 0;
+
+// 아직 보내지 않은 저장은 화면을 떠나면 사라지므로 떠날지 묻는다. 머무르면 순서대로 이어서 보낸다
+window.addEventListener("beforeunload", (event) => {
+  if (waitingSaves > 0) {
+    event.preventDefault();
+    event.returnValue = true; // `preventDefault`만으로는 묻지 않는 브라우저가 있다
+  }
+});
+
 /**
  * 고르는 즉시 저장하는 입력의 요청을 고른 순서대로 하나씩 보낸다. 한꺼번에 보내면 서버가 처리하는 순서가 고른 순서와 달라질 수 있다.
- * 화면을 떠나면 차례를 기다리던 요청을 그때 보낸다. 기다리게 두면 고른 것이 저장되지 않고 사라진다. 이때는 순서를 지킬 수 없으므로,
- * 바뀐 항목을 모두 나중에 다시 바꾼 요청은 보내지 않는다.
+ * 차례를 기다리는 요청이 있을 때 화면을 떠나려 하면 브라우저의 확인창으로 묻는다.
  * 실패하면 서버에 저장된 값으로 되돌린다. 그 사이에 같은 항목을 다시 바꾸었으면 되돌리지 않고 나중 요청의 결과를 따른다.
  *
  * @param {function(*, *, *)} [restore] 되돌릴 항목의 `(키, 저장된 값, 저장하지 못한 값)`을 받아 화면을 고치는 함수
- * @returns {function(Array<{key: *, value: *, before: *}>, function(boolean): (Promise|object)): Promise} 저장 함수. 바뀐 항목(`before`는 바꾸기 전 값)과
- *   요청을 보내는 함수(화면을 떠나며 부르면 참을 받는다)를 받아 응답으로 이행하고, 실패하면 화면을 되돌린 뒤 실패한 응답으로 거부한다
+ * @returns {function(Array<{key: *, value: *, before: *}>, function(): (Promise|object)): Promise} 저장 함수. 바뀐 항목(`before`는 바꾸기 전 값)과
+ *   요청을 보내는 함수를 받아 응답으로 이행하고, 실패하면 화면을 되돌린 뒤 실패한 응답으로 거부한다
  */
 export function saveInOrder(restore) {
   const saved = new Map();
   const lastChange = new Map();
-  const savedBy = new Map();
-  let count = 0;
   let previous = null;
 
   return async function save(changes, send) {
     const mine = {};
-    const order = ++count;
     changes.forEach(({ key, before }) => {
       if (!saved.has(key)) {
         saved.set(key, before);
@@ -309,21 +289,13 @@ export function saveInOrder(restore) {
     let finish;
     const current = previous = new Promise((resolve) => { finish = resolve; });
     try {
-      const early = Boolean(waiting) && await Promise.race([waiting, leaving]) === LEAVING;
-      if (early && previous === current) {
-        previous = null; // 뒤로 가기로 돌아온 화면의 저장이 끊긴 요청을 기다리지 않게 한다
+      if (waiting) {
+        waitingSaves++;
+        await waiting; // 거부되지 않는다
+        waitingSaves--;
       }
-      if (early && changes.length > 0 && changes.every(({ key }) => lastChange.get(key) !== mine)) {
-        return new Promise(() => {}); // 떠나는 화면이므로 결과를 쓸 곳이 없다
-      }
-      const response = await send(early);
-      changes.forEach(({ key, value }) => {
-        // 떠나며 함께 보낸 요청은 끝나는 순서가 다를 수 있다. 나중에 보낸 것의 값을 남긴다
-        if (!(savedBy.get(key) > order)) {
-          savedBy.set(key, order);
-          saved.set(key, value);
-        }
-      });
+      const response = await send();
+      changes.forEach(({ key, value }) => saved.set(key, value));
       return response;
     } catch (failure) {
       changes.forEach(({ key, value }) => {
@@ -345,7 +317,7 @@ export function saveInOrder(restore) {
  * 입력란의 글을 바꾸고 커서를 쓰던 글자 옆에 그대로 둔다. 올리기와 삭제의 답은 글을 쓰는 중에 올 수 있다. 바뀐 것이 없으면 건드리지 않는다.
  *
  * @param {HTMLTextAreaElement} textarea
- * @param {function(string): string} rewrite 글을 받아 바꾼 글을 돌려주는 함수. 커서 앞의 글에도 따로 부른다
+ * @param {function(string): string} rewrite 글을 받아 바꾼 글을 돌려주는 함수. 커서 앞과 뒤의 글에도 따로 부른다
  */
 export function rewriteText(textarea, rewrite) {
   const text = textarea.value;
@@ -353,9 +325,17 @@ export function rewriteText(textarea, rewrite) {
   if (rewritten === text) {
     return;
   }
-  const cursor = rewrite(text.substring(0, textarea.selectionStart)).length;
+  const at = textarea.selectionStart;
+  const before = rewrite(text.substring(0, at));
+  let cursor = before.length;
+  if (before + rewrite(text.substring(at)) !== rewritten) { // 커서가 바뀌는 글의 안에 있다
+    cursor = 0;
+    while (cursor < at && text[cursor] === rewritten[cursor]) {
+      cursor++;
+    }
+  }
   textarea.value = rewritten;
   textarea.setSelectionRange(cursor, cursor);
 }
 
-register("yona.util", { releaseIfStayed, isLeaving, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });
+register("yona.util", { releaseIfStayed, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });
