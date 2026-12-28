@@ -106,7 +106,8 @@ class ExternalIssueService(
         issue.updatedDate = Date()
         issue.updatedByAuthorId = actor.id
         changeBody(issue, actor, body)
-        issue.milestone = milestoneTitle?.let { milestones.findFirstByProjectIdAndTitle(requireNotNull(project.id), it) }
+        // 제목이 같은 마일스톤이 여럿이면 지금 정해진 것을 그대로 둔다
+        issue.milestone = milestoneTitle?.let { given -> issue.milestone?.takeIf { it.title == given } ?: issueService.choosableMilestone(issue, actor, milestones.findFirstByProjectIdAndTitle(requireNotNull(project.id), given)) }
         changeState(issue, actor, state)
         val old = issue.assignee?.user
         if (old?.loginId.orEmpty() != assignee?.loginId.orEmpty()) event(issue, actor, EventType.ISSUE_ASSIGNEE_CHANGED, old?.loginId, assignee?.loginId)
@@ -143,12 +144,12 @@ class ExternalIssueService(
         }
         if (patch.milestoneSet) {
             val old = issue.milestone
-            val new = patch.milestoneId?.let { milestones.findById(it).orElse(null) }
+            val new = issueService.choosableMilestone(issue, actor, patch.milestoneId?.let { milestones.findById(it).orElse(null) })
             if (old?.id != new?.id) changed(EventType.ISSUE_MILESTONE_CHANGED, (old?.id ?: MassEdit.NONE).toString(), (new?.id ?: MassEdit.NONE).toString())
             issue.milestone = new
         }
         if (patch.labelsSet) {
-            val new = labelService.findByIds(project, patch.labelIds)
+            val new = issueService.choosableLabels(issue, actor, patch.labelIds)
             val removed = issue.labels.filter { old -> new.none { it.id == old.id } }
             val added = new.filter { label -> issue.labels.none { it.id == label.id } }
             if (removed.isNotEmpty() || added.isNotEmpty()) changed(EventType.ISSUE_LABEL_CHANGED, IssueMassUpdateService.describe(removed), IssueMassUpdateService.describe(added))

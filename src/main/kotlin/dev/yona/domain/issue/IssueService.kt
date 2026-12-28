@@ -84,7 +84,8 @@ class IssueService(
     private val labelService: IssueLabelService,
     private val projectUsers: dev.yona.domain.project.ProjectUserRepository,
     private val notificationReceivers: dev.yona.domain.notification.NotificationReceivers,
-    private val accessControl: dev.yona.access.AccessControl
+    private val accessControl: dev.yona.access.AccessControl,
+    private val notifications: dev.yona.domain.notification.NotificationEvents
 ) {
 
     /**
@@ -102,9 +103,8 @@ class IssueService(
             // 고른 이슈가 그사이 하위 이슈가 되었으면 받지 않는다. 두 단계가 되면 하위 이슈가 부모의 화면에 나오지 않고 옮길 때 남겨진다
             parent = if (makesNestedParent(null, input.parentIssueId)) null else parentIn(project, input.parentIssueId, author),
             assignee = findOrCreateAssignee(project, input.assigneeLoginId),
-            // 다른 프로젝트의 마일스톤 번호는 없는 것으로 본다. v1.6은 번호만 보고 붙였다(issue-F11)
-            milestone = input.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
-            labels = projectLabels(project, input.labelIds)
+            milestone = choosable(project, null, author, input.milestoneId?.let { milestones.findById(it).orElse(null) }),
+            labels = choosable(project, null, author, input.labelIds)
         )
         issue.number = nextIssueNumber(project)
         issues.save(issue)
@@ -143,9 +143,26 @@ class IssueService(
             ?: assignees.save(Assignee(user = user, project = project))
     }
 
-    /** 이 프로젝트의 라벨만 골라 모은다. 다른 프로젝트의 라벨이나 없는 번호는 건너뛴다. */
-    private fun projectLabels(project: Project, ids: Set<Long>): MutableSet<IssueLabel> =
-        labels.findAllById(ids).filter { it.project?.id == project.id }.toMutableSet()
+    /**
+     * [actor]가 [issue]에 정할 수 있는 라벨만 모은다. 다른 프로젝트의 라벨과 없는 번호는 건너뛴다. 프로젝트를 읽을 수 없는 사람(이슈만 공유받은 작성자)에게는 다른 라벨을 보이지 않으므로 이미 정해진 것만 받는다.
+     * 받으면 저장한 뒤에 이름이 보여 번호를 바꿔 가며 이름을 알아낼 수 있다. 정할 수 없는 번호는 없는 번호와 구별되지 않게 다뤄야 한다.
+     */
+    fun choosableLabels(issue: Issue, actor: User, ids: Set<Long>): Set<IssueLabel> = choosable(requireNotNull(issue.project), issue, actor, ids)
+
+    /** [milestone]을 [actor]가 [issue]에 정할 수 있으면 그대로, 아니면 `null`이다. [choosableLabels]와 같은 규칙이다. */
+    fun choosableMilestone(issue: Issue, actor: User, milestone: Milestone?): Milestone? = choosable(requireNotNull(issue.project), issue, actor, milestone)
+
+    /** 새 이슈이면 [issue]가 `null`이다. */
+    private fun choosable(project: Project, issue: Issue?, actor: User, ids: Set<Long>): MutableSet<IssueLabel> {
+        val found = labels.findAllById(ids).filter { it.project?.id == project.id }
+        return (if (found.isEmpty() || isReadable(project, actor)) found else found.filter { label -> issue?.labels.orEmpty().any { it.id == label.id } }).toMutableSet()
+    }
+
+    /** 다른 프로젝트의 마일스톤 번호는 없는 것으로 본다. v1.6은 번호만 보고 붙였다(issue-F11). */
+    private fun choosable(project: Project, issue: Issue?, actor: User, milestone: Milestone?): Milestone? =
+        milestone?.takeIf { it.project?.id == project.id && (it.id == issue?.milestone?.id || isReadable(project, actor)) }
+
+    private fun isReadable(project: Project, actor: User) = accessControl.isAllowed(actor, project.asResource(), dev.yona.domain.enumeration.Operation.READ)
 
     /**
      * 이슈를 다음 상태로 바꾸고 새 상태를 돌려준다 (v1.6 `IssueApp.nextState`, `Issue.toNextState`). 열림은 닫힘, 닫힘은 열림이다.
@@ -258,7 +275,8 @@ class IssueService(
      * 폼의 값으로 바꾸고 수정한 사람과 시각을 남긴다. 본문이 바뀌면 변경 이력을 앞에 쌓고, 제목 머리말 개수와 멘션을 맞춘다.
      *
      * - [target]이 이슈가 있는 프로젝트와 다르면 그 프로젝트로 옮긴다(새 번호, 하위 이슈도 함께, 마일스톤은 지움, 라벨은 [actor]가 대상
-     *   프로젝트의 구성원이면 옮기고 아니면 지움).
+     *   프로젝트의 구성원이면 옮기고 아니면 지움). 함께 옮기는 하위 이슈에도 이동 이벤트를 남기되 알리지 않는다. [actor]의 비공개 프로젝트에서 옮기면 이동 이벤트 대신 이력과 그 프로젝트의 내용을 담은
+     *   이벤트(라벨, 커밋, 옛 본문)를 지운다.
      * - 초안 게시는 새 번호와 지금 시각을 받고 이력을 비우며 [IssueCreatedActivity]를 발행한다.
      * - 초안이 아닐 때 [IssueEdit.notifyMail]이 켜져 있거나 [actor]가 작성자가 아니면 담당자, 상태, 본문 변경 이벤트를 남기고
      *   [IssueChangedActivity]를 발행한다. 다른 프로젝트로 옮기면 이동 이벤트와 [IssueCreatedActivity]를 남긴다.
@@ -279,7 +297,8 @@ class IssueService(
         val fromWatchers = if (moved) notificationReceivers.issueWatchers(issue) else null
 
         if (moved) {
-            moveToProject(issue, requireNotNull(target), actor)
+            // v1.6처럼 초안의 이동은 남기지 않는다. 남기지 않으면 그 전의 이벤트를 가릴 수 없을 때만 남긴다
+            moveToProject(issue, requireNotNull(target), actor, recorded = edit.publish || !edit.draft)
         } else if (edit.changeParent) {
             // 다른 프로젝트의 이슈는 부모로 삼지 않는다. v1.6은 번호만 보고 붙여 비공개 이슈의 제목이 화면에 실렸다(보안 점검 H-5)
             // 볼 수 없는 부모는 폼에 보이지 않아 비어 온다. 고친 사람이 뗀 것이 아니므로 그대로 둔다
@@ -297,8 +316,8 @@ class IssueService(
         issue.body = edit.body
         issue.dueDate = MilestoneService.lastSecondOfDay(edit.dueDate)
         issue.assignee = findOrCreateAssignee(project, edit.assigneeLoginId)
-        issue.milestone = if (moved) null else edit.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id }
-        if (!moved) issue.labels = projectLabels(project, edit.labelIds)
+        issue.milestone = if (moved) null else choosableMilestone(issue, actor, edit.milestoneId?.let { milestones.findById(it).orElse(null) })
+        if (!moved) issue.labels = choosable(project, issue, actor, edit.labelIds)
         // 게시와 초안 저장이 함께 오면 게시이다. 둘 다 받으면 새 이슈 알림까지 낸 뒤 초안으로 남는다
         val draft = edit.draft && !edit.publish
         issue.isDraft = draft
@@ -315,7 +334,9 @@ class IssueService(
             oldBody != edit.body -> IssueHistory.entry(oldBody, edit.body, actor, requireNotNull(issue.updatedDate)) + oldHistory.orEmpty()
             else -> oldHistory
         }
-        if (moved && previousProject.isPrivate() && previousProject.owner.equals(actor.loginId, ignoreCase = true)) issue.history = ""
+        // 내 비공개 프로젝트에서 옮기면 이력을 남기지 않는다. 그 전의 이벤트는 [moveToProject]가 지웠다
+        val forgets = moved && isOwnPrivate(previousProject, actor)
+        if (forgets) issue.history = ""
         issues.save(issue)
 
         // 새 제목을 먼저 더하고 옛 제목을 나중에 뺀다. v1.6 `editPosting`은 빼는 쪽 프로젝트도 이미 바뀐 새 프로젝트로 보아, 옮기면 옛 프로젝트의
@@ -325,7 +346,7 @@ class IssueService(
         if (!wasDraft) titleHeads.delete(previousProject, oldTitle)
         mentions.update(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString(), issue.body)
 
-        recordChanges(issue, actor, edit, moved, previousProject, oldState, oldAssignee, oldBody, fromWatchers)
+        recordChanges(issue, actor, edit, moved, previousProject, oldState, oldAssignee, oldBody.takeUnless { forgets }, fromWatchers)
         return issue
     }
 
@@ -378,22 +399,23 @@ class IssueService(
         resync(issue)
     }
 
-    /** 이슈 하나가 같은 분류에서 라벨을 둘 이상 갖지 않는지 확인한다. 어긋나면 `true`이다 (v1.6 `Issue.checkLabels`). */
-    fun violatesExclusiveCategory(labelIds: Set<Long>): Boolean =
-        labels.findAllById(labelIds).filter { it.category?.isExclusive == true }.groupBy { it.category?.id }.any { it.value.size > 1 }
+    /**
+     * [project]의 라벨 [labelIds]를 함께 달면 한 분류에서 하나만 고르는 분류의 라벨이 둘 이상이 되는지이다 (v1.6 `Issue.checkLabels`). 다른 프로젝트의 라벨은 달리지 않으므로 보지 않는다. 보면 볼 수 없는
+     * 프로젝트의 라벨이 한 분류에 속하는지 알 수 있다.
+     */
+    fun violatesExclusiveCategory(project: Project, labelIds: Set<Long>): Boolean =
+        labels.findAllById(labelIds).filter { it.project?.id == project.id && it.category?.isExclusive == true }.groupBy { it.category?.id }.any { it.value.size > 1 }
 
-    private fun recordChanges(issue: Issue, actor: User, edit: IssueEdit, moved: Boolean, previous: Project, oldState: State?, oldAssignee: User?, oldBody: String, fromWatchers: Set<User>?) {
+    /**
+     * 바뀐 것을 이벤트로 남기고 알린다. 이동 이벤트는 [moveToProject]가 이미 남겼으므로 알리기만 한다. [oldBody]가 `null`이면 본문의 변경을 남기지 않는다. 옛 본문을 남기지 않고 옮겼을 때이다.
+     */
+    private fun recordChanges(issue: Issue, actor: User, edit: IssueEdit, moved: Boolean, previous: Project, oldState: State?, oldAssignee: User?, oldBody: String?, fromWatchers: Set<User>?) {
         if (!edit.publish && edit.draft) return
-        if (moved) {
-            val ownPrivate = previous.isPrivate() && previous.owner.equals(actor.loginId, ignoreCase = true)
-            if (!ownPrivate) {
-                val project = requireNotNull(issue.project)
-                events.record(issue, EventType.ISSUE_MOVED, "${previous.owner}/${previous.name}", "${project.owner}/${project.name}", actor.loginId)
-                publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_MOVED, "${previous.owner}/${previous.name}", "${project.owner}/${project.name}", actor, fromWatchers))
-                // v1.6은 이동 알림 뒤에 새 이슈 알림(afterNewIssue)을 부르고, 게시를 함께 하면 게시 분기에서 한 번 더 부른다. 알림 이벤트는 같은 자원, 종류,
-                // 보낸 사람의 직전 이벤트를 지우고 새로 저장하므로 한 건으로 남지만 웹훅은 두 번 나간다.
-                publisher.publishEvent(IssueCreatedActivity(issue, actor))
-            }
+        if (moved && !isOwnPrivate(previous, actor)) {
+            publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_MOVED, placeOf(previous), placeOf(requireNotNull(issue.project)), actor, fromWatchers))
+            // v1.6은 이동 알림 뒤에 새 이슈 알림(afterNewIssue)을 부르고, 게시를 함께 하면 게시 분기에서 한 번 더 부른다. 알림 이벤트는 같은 자원, 종류,
+            // 보낸 사람의 직전 이벤트를 지우고 새로 저장하므로 한 건으로 남지만 웹훅은 두 번 나간다.
+            publisher.publishEvent(IssueCreatedActivity(issue, actor))
         }
         if (edit.publish) {
             publisher.publishEvent(IssueCreatedActivity(issue, actor))
@@ -409,7 +431,7 @@ class IssueService(
             events.record(issue, EventType.ISSUE_STATE_CHANGED, oldState?.state, issue.state?.state, actor.loginId)
             publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_STATE_CHANGED, oldState?.state, issue.state?.state, actor))
         }
-        if (oldBody != issue.body.orEmpty()) {
+        if (oldBody != null && oldBody != issue.body.orEmpty()) {
             events.record(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor.loginId)
             publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor))
         }
@@ -426,12 +448,31 @@ class IssueService(
         return entityManager.createQuery("select count(i) from Issue i where i.parent.id = :id", java.lang.Long::class.java).setParameter("id", issue.id).singleResult.toLong() > 0
     }
 
-    /** [actor]가 부모로 고를 수 있는 이슈이다. 같은 프로젝트의 이슈이고 남의 초안이 아니어야 한다. 부모의 제목은 하위 이슈의 화면에 보인다(A-711). */
+    /** [actor]가 부모로 고를 수 있는 이슈이다. 같은 프로젝트의 이슈이고 읽을 수 있어야 한다(남의 초안은 읽을 수 없다). 부모의 제목은 하위 이슈의 화면에 보인다(A-711). */
     private fun parentIn(project: Project, id: Long?, actor: User): Issue? =
-        id?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id && !it.asResource().isHiddenDraftFrom(actor) }
+        id?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id && accessControl.isAllowed(actor, it.asResource(), dev.yona.domain.enumeration.Operation.READ) }
 
-    /** 이슈와 그 하위 이슈를 [target] 프로젝트로 옮긴다 (v1.6 `IssueApp.moveIssueToOtherProject`). */
-    private fun moveToProject(issue: Issue, target: Project, actor: User) {
+    /** [actor]의 비공개 프로젝트인지이다. 여기서 옮긴 이슈에는 v1.6처럼 이력과 이동 이벤트를 남기지 않는다 (v1.6 `isFromMyOwnPrivateProject`). */
+    private fun isOwnPrivate(project: Project, actor: User): Boolean = project.isPrivate() && project.owner.equals(actor.loginId, ignoreCase = true)
+
+    private fun placeOf(project: Project) = "${project.owner}/${project.name}"
+
+    /**
+     * [moved]가 [source]를 떠나 [target]으로 간 것을 남긴다. 라벨과 커밋 이벤트에는 프로젝트가 적혀 있지 않으므로, 옮길 때마다 이동 이벤트를 남기거나 그 전의 내용을 지워야 나중에 읽는 사람이 볼 수 있는 것인지
+     * 알 수 있다. 하위 이슈의 이동은 v1.6이 남기지 않던 것이라 이벤트만 남기고 알리지 않는다. [recorded]가 거짓이면 가릴 이벤트가 있을 때만 남긴다.
+     */
+    private fun recordMove(moved: Issue, source: Project, target: Project, actor: User, recorded: Boolean) {
+        if (isOwnPrivate(source, actor)) {
+            events.forgetContents(moved)
+            moved.history = ""
+            notifications.forgetRecent(ResourceType.ISSUE_POST, requireNotNull(moved.id).toString(), EventType.ISSUE_BODY_CHANGED)
+        } else if (recorded || events.needsPlace(moved)) {
+            events.record(moved, EventType.ISSUE_MOVED, placeOf(source), placeOf(target), actor.loginId)
+        }
+    }
+
+    /** 이슈와 그 하위 이슈를 [target] 프로젝트로 옮긴다 (v1.6 `IssueApp.moveIssueToOtherProject`). [recorded]가 거짓이면 이슈 자신의 이동을 남기지 않는다([recordMove]). */
+    private fun moveToProject(issue: Issue, target: Project, actor: User, recorded: Boolean) {
         val subtasks = entityManager.createQuery("select i from Issue i where i.parent.id = :id", Issue::class.java).setParameter("id", issue.id).resultList
         // 부모가 다른 프로젝트에 남으면 끊는다. 이어 두면 옮긴 곳의 독자에게 원래 프로젝트의 부모와 형제 이슈의 제목이 보인다(A-689)
         if (issue.parent?.project?.id != target.id) issue.parent = null
@@ -454,6 +495,7 @@ class IssueService(
             }
             // 담당자 행은 프로젝트마다 따로이다. 옮기는 이슈 자신의 담당자는 [update]가 폼의 값으로 정한다
             if (moved !== issue) moved.assignee = findOrCreateAssignee(target, moved.assignee?.user?.loginId)
+            if (source.id != target.id) recordMove(moved, source, target, actor, if (moved === issue) recorded else moved.isDraft != true)
             issues.save(moved)
             // 제목 머리말은 프로젝트마다 센다. 옮기는 이슈 자신의 것은 [update]가 새 제목으로 옮긴다. 초안의 머리말은 센 적이 없다
             if (moved !== issue && moved.isDraft != true && source.id != target.id) {

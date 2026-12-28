@@ -69,7 +69,8 @@ class IssueMassUpdateController(
             return ErrorViews.badRequest("error.validation", views.of(project), "ISSUE")
         }
         // 같은 배타 분류의 라벨은 한꺼번에 둘 이상 붙일 수 없다. 화면이 막던 규칙을 서버도 지킨다(issue-F9)
-        val attaching = list(request, "attachingLabelIds").mapNotNull { labelRepository.findById(it).orElse(null) }
+        // 다른 프로젝트의 라벨은 붙지 않으므로 없는 번호와 같게 본다. 겹친다고 거절하면 볼 수 없는 라벨이 한 분류에 속하는지 알 수 있다
+        val attaching = list(request, "attachingLabelIds").mapNotNull { labelRepository.findById(it).orElse(null) }.filter { it.project?.id == project.id }
         if (attaching.filter { it.category?.isExclusive == true }.groupBy { it.category?.id }.any { it.value.size > 1 }) {
             return ErrorViews.badRequest("issue.massUpdate.exclusiveLabels", views.of(project), "ISSUE")
         }

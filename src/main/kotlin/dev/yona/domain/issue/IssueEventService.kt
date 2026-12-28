@@ -40,4 +40,19 @@ class IssueEventService(private val events: IssueEventRepository, private val pr
         }
         events.save(IssueEvent(created = Date(), senderLoginId = senderLoginId, issue = issue, eventType = type, oldValue = old, newValue = newValue))
     }
+
+    /** 그때 이슈가 있던 프로젝트를 알아야 가릴 수 있는 이벤트가 [issue]에 있는지이다. */
+    @Transactional(readOnly = true)
+    fun needsPlace(issue: Issue): Boolean = of(issue).any { it.eventType in NEEDS_PLACE }
+
+    /** 지금까지 [issue]가 있던 프로젝트의 내용(라벨, 커밋, 옛 본문)을 담은 이벤트를 지운다. 이력을 남기지 않고 옮길 때 쓴다. 상태나 담당자처럼 이슈 자신의 이벤트는 남긴다. */
+    @Transactional
+    fun forgetContents(issue: Issue) = events.deleteAll(of(issue).filter { it.eventType in NEEDS_PLACE || it.eventType == EventType.ISSUE_BODY_CHANGED })
+
+    private fun of(issue: Issue) = events.findByIssueIdOrderByCreatedAscIdAsc(requireNotNull(issue.id))
+
+    private companion object {
+        /** 값에 프로젝트가 적혀 있지 않은 이벤트이다. 마일스톤과 풀 리퀘스트는 번호로 프로젝트를 찾을 수 있다. */
+        val NEEDS_PLACE = setOf(EventType.ISSUE_LABEL_CHANGED, EventType.ISSUE_REFERRED_FROM_COMMIT)
+    }
 }

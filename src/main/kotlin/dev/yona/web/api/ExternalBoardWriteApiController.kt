@@ -223,7 +223,7 @@ class ExternalBoardWriteApiController(
         val found = labelService.findByIds(project, added)
         if (found.size != added.size) return requests.message(HttpStatus.BAD_REQUEST, "no label by request")
         val union = posting.labels.mapNotNull { it.id }.toSet() + added
-        if (issueService.violatesExclusiveCategory(union)) return requests.message(HttpStatus.BAD_REQUEST, "labels of an exclusive category cannot be combined")
+        if (issueService.violatesExclusiveCategory(project, union)) return requests.message(HttpStatus.BAD_REQUEST, "labels of an exclusive category cannot be combined")
         postingService.setLabels(posting, posting.labels.toSet() + found)
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }

@@ -90,7 +90,8 @@ class IssueEventHtml(
                 "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" + message("issue.event.referred", senderLink, "<strong>${commitLink(event, context)}</strong>")
             }
             EventType.ISSUE_MOVED -> {
-                val from = if (context.places.find(oldValue) == null) message("issue.event.otherProject") else "<a href=\"${path("/${esc(oldValue)}")}\" class=\"link\">${esc(oldValue)}</a>"
+                // 글자는 그때의 이름이고 링크는 그 프로젝트의 지금 주소이다. 이름이 바뀌고 다른 프로젝트가 옛 이름을 쓰면 옛 주소는 다른 곳을 연다
+                val from = context.places.find(oldValue, event.created)?.let { "<a href=\"${path("/${esc(it.owner)}/${esc(it.name)}")}\" class=\"link\">${esc(oldValue)}</a>" } ?: message("issue.event.otherProject")
                 "<span class=\"state changed\">${message("issue.event.moved.title")}</span>\n" + message("issue.event.moved", senderLink, "<strong>$from</strong>")
             }
             EventType.ISSUE_REFERRED_FROM_PULL_REQUEST -> {

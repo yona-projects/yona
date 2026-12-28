@@ -20,7 +20,7 @@ class IssueEventNode(
     @get:Schema(description = "발생 시각", example = "2026-10-30T10:15:30+0900") val createdDate: String,
     @get:Schema(description = "이벤트 종류", example = "ISSUE_STATE_CHANGED") val eventType: String?,
     @get:Schema(description = "이벤트 설명(서버 언어)") val eventDescription: String?,
-    @get:Schema(description = "이전 값. 옮긴 이슈에서 볼 수 없는 프로젝트의 이름(`ISSUE_MOVED`)과 라벨(`ISSUE_LABEL_CHANGED`)은 `null`이다") val oldValue: String?,
+    @get:Schema(description = "이전 값. 볼 수 없는 프로젝트의 이름(`ISSUE_MOVED`), 라벨(`ISSUE_LABEL_CHANGED`), 마일스톤 번호(`ISSUE_MILESTONE_CHANGED`)와 코드를 볼 수 없는 프로젝트의 커밋(`ISSUE_REFERRED_FROM_COMMIT`), 풀 리퀘스트(`ISSUE_REFERRED_FROM_PULL_REQUEST`) 번호는 `null`이다. 이슈를 옮기면 생긴다") val oldValue: String?,
     @get:Schema(description = "새 값. `oldValue`와 같은 경우에 `null`이다") val newValue: String?,
     @get:Schema(description = "일으킨 사람") val actor: EventActor
 )

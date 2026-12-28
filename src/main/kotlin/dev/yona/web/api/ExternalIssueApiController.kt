@@ -13,8 +13,6 @@ import dev.yona.domain.issue.ExternalIssueService
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueCommentService
 import dev.yona.domain.issue.IssueEventRepository
-import dev.yona.domain.issue.IssueLabelRepository
-import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssuePatch
 import dev.yona.domain.issue.IssueService
 import dev.yona.domain.issue.MilestoneRepository
@@ -69,8 +67,6 @@ class ExternalIssueApiController(
     private val issueEvents: IssueEventRepository,
     private val postings: PostingRepository,
     private val comments: IssueCommentRepository,
-    private val labels: IssueLabelRepository,
-    private val labelService: IssueLabelService,
     private val issueService: IssueService,
     private val milestones: MilestoneRepository,
     private val commentService: IssueCommentService,
@@ -83,7 +79,8 @@ class ExternalIssueApiController(
     private val currentUserProvider: CurrentUserProvider,
     private val attachments: PostAttachments,
     private val messages: MessageSource,
-    private val eventPlaces: dev.yona.web.issue.IssueEventPlaces
+    private val eventPlaces: dev.yona.web.issue.IssueEventPlaces,
+    private val scopeGuard: ApiScopeGuard
 ) {
 
     // --- 조회 ---
@@ -199,7 +196,7 @@ class ExternalIssueApiController(
             service.updateState(issue, user, state(json))
             return result(HttpStatus.OK, issue, user, request)
         }
-        val patch = when (val parsed = parsePatch(json, requireNotNull(issue.project))) {
+        val patch = when (val parsed = parsePatch(json, issue, user)) {
             is PatchParse.Bad -> return requests.message(HttpStatus.BAD_REQUEST, parsed.message)
             is PatchParse.Ok -> parsed.patch
         }
@@ -208,7 +205,7 @@ class ExternalIssueApiController(
     }
 
     /** 부분 수정의 본문을 검사해 [IssuePatch]로 만든다. 틀린 항목이 하나라도 있으면 그 이유를 돌려준다. */
-    private fun parsePatch(json: JsonNode, project: Project): PatchParse {
+    private fun parsePatch(json: JsonNode, issue: Issue, user: User): PatchParse {
         val title = if (json.has("title")) ApiTitles.of(json.get("title")) else null
         val body = if (json.has("body")) json.get("body").text("body").orEmpty() else null
         val state = if (json.has("state")) when (json.get("state").text("state")?.lowercase()) {
@@ -221,7 +218,7 @@ class ExternalIssueApiController(
             val node = json.get("milestone")
             if (!node.isNull) {
                 milestoneId = node.integer() ?: return PatchParse.Bad("milestone must be a number or null")
-                if (milestones.findById(milestoneId).orElse(null)?.project?.id != project.id) return PatchParse.Bad("no milestone by request")
+                if (issueService.choosableMilestone(issue, user, milestones.findById(milestoneId).orElse(null)) == null) return PatchParse.Bad("no milestone by request")
             }
         }
         var assignee: String? = null
@@ -236,8 +233,8 @@ class ExternalIssueApiController(
         var labelIds: Set<Long> = emptySet()
         if (json.has("labels")) {
             labelIds = json.get("labels").integers() ?: return PatchParse.Bad("labels must be a list of label numbers")
-            if (labelService.findByIds(project, labelIds).size != labelIds.size) return PatchParse.Bad("no label by request")
-            if (issueService.violatesExclusiveCategory(labelIds)) return PatchParse.Bad("labels of an exclusive category cannot be combined")
+            if (issueService.choosableLabels(issue, user, labelIds).size != labelIds.size) return PatchParse.Bad("no label by request")
+            if (issueService.violatesExclusiveCategory(requireNotNull(issue.project), labelIds)) return PatchParse.Bad("labels of an exclusive category cannot be combined")
         }
         return PatchParse.Ok(
             IssuePatch(
@@ -377,10 +374,9 @@ class ExternalIssueApiController(
         val issue = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val added = json.get("labels").integers()?.takeIf { it.isNotEmpty() } ?: return requests.message(HttpStatus.BAD_REQUEST, "labels must be a non-empty list of label numbers")
-        val project = requireNotNull(issue.project)
-        if (labelService.findByIds(project, added).size != added.size) return requests.message(HttpStatus.BAD_REQUEST, "no label by request")
+        if (issueService.choosableLabels(issue, user, added).size != added.size) return requests.message(HttpStatus.BAD_REQUEST, "no label by request")
         val union = issue.labels.mapNotNull { it.id }.toSet() + added
-        if (issueService.violatesExclusiveCategory(union)) return requests.message(HttpStatus.BAD_REQUEST, "labels of an exclusive category cannot be combined")
+        if (issueService.violatesExclusiveCategory(requireNotNull(issue.project), union)) return requests.message(HttpStatus.BAD_REQUEST, "labels of an exclusive category cannot be combined")
         service.patch(issue, user, IssuePatch(labelsSet = true, labelIds = union))
         return result(HttpStatus.OK, issue, user, request)
     }
@@ -452,8 +448,8 @@ class ExternalIssueApiController(
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val issue = find(owner, projectName, number, viewer) ?: return requests.notFound()
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val found = json.toList().mapNotNull { it.asString("").toLongOrNull()?.let { id -> labels.findById(id).orElse(null) } }
-            .filter { it.project?.id == issue.project?.id }.toSet() // 다른 프로젝트의 라벨은 없는 번호처럼 무시한다(A-673)
+        // 다른 프로젝트의 라벨과 고를 수 없는 라벨은 없는 번호처럼 무시한다(A-673)
+        val found = issueService.choosableLabels(issue, viewer, json.toList().mapNotNull { it.asString("").toLongOrNull() }.toSet())
         service.replaceLabels(issue, found)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to issue.project?.owner, "labels" to issue.labels.size))
     }
@@ -505,19 +501,14 @@ class ExternalIssueApiController(
         val node = LinkedHashMap(issueJson.of(issue, request))
         val events = issueEvents.findByIssueIdOrderByCreatedAscIdAsc(requireNotNull(issue.id))
         if (events.isNotEmpty()) {
-            // 옮긴 이슈의 이벤트에는 볼 수 없는 프로젝트의 이름과 라벨이 들어 있을 수 있다
-            val places = eventPlaces.of(events, requireNotNull(issue.project), viewer)
-            fun value(event: dev.yona.domain.issue.IssueEvent, value: String?): String? = when (event.eventType) {
-                dev.yona.domain.enumeration.EventType.ISSUE_MOVED -> value?.takeIf { places.find(it) != null }
-                dev.yona.domain.enumeration.EventType.ISSUE_LABEL_CHANGED -> value?.takeIf { places.of(event) != null }
-                else -> value
-            }
+            // 옮긴 이슈의 이벤트에는 볼 수 없는 프로젝트의 이름과 라벨과 커밋이 들어 있을 수 있다. 이 토큰의 범위가 닿지 않는 프로젝트의 것도 같다
+            val places = eventPlaces.of(events, requireNotNull(issue.project), viewer) { scopeGuard.allows(it, dev.yona.security.ApiRequirement.RepoRead) }
             node["events"] = events.map { event ->
                 val sender = event.senderLoginId?.let { users.findByLoginId(it) }
                 linkedMapOf(
                     "id" to event.id, "createdDate" to issueJson.iso(event.created), "eventType" to event.eventType?.name,
                     "eventDescription" to event.eventType?.let { messages.getMessage(it.descrKey, null, LocaleContextHolder.getLocale()) },
-                    "oldValue" to value(event, event.oldValue), "newValue" to value(event, event.newValue),
+                    "oldValue" to places.visibleValue(event, event.oldValue), "newValue" to places.visibleValue(event, event.newValue),
                     "actor" to linkedMapOf("name" to sender?.let { UserDisplay.pureName(it, viewer.lang) }, "loginId" to sender?.loginId, "englishName" to sender?.englishName)
                 )
             }

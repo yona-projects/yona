@@ -186,10 +186,10 @@ class ExternalIssueExtrasApiController(
     /**
      * 이슈를 다른 프로젝트로 옮긴다(로드맵 X-37d, `decisions.md` D-52). 본문 `{"targetOwner", "targetProject"}`이다. 웹의 이슈 수정(`targetProjectId`)과 같은 서비스를 쓴다: 이슈와
      * 하위 이슈가 대상 프로젝트의 다음 번호를 받고, 마일스톤은 지워지고, 댓글이 따라가며, 라벨은 옮기는 사람이 대상 프로젝트의 구성원이면 같은 분류와 이름으로 옮겨지고(없으면
-     * 만든다) 아니면 지워지며, 이동 이벤트(`ISSUE_MOVED`)가 남는다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 하며, 대상이 공개 프로젝트가 아니면 토큰에 `repo` 범위가 있어야 한다(403). 같은 프로젝트는 400, 없는 프로젝트는
+     * 만든다) 아니면 지워지며, 이동 이벤트(`ISSUE_MOVED`)가 하위 이슈에도 남는다. 자기 비공개 프로젝트에서 옮기면 이동 이벤트를 남기지 않고 이력과 옛 프로젝트의 라벨, 커밋, 본문 이벤트를 지운다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 하며, 대상이 공개 프로젝트가 아니면 토큰에 `repo` 범위가 있어야 한다(403). 같은 프로젝트는 400, 없는 프로젝트는
      * 404이다. 결과: `{"result": {...}}`(옮긴 뒤의 이슈).
      */
-    @ApiOperation(operationId = "transferIssue", tags = [ApiTags.ISSUE], summary = "이슈를 다른 프로젝트로 옮기기", description = "이슈와 하위 이슈가 대상 프로젝트의 다음 번호를 받고, 마일스톤은 지워지고, 댓글이 따라가며, 라벨은 옮기는 사람이 대상 프로젝트의 구성원이면 같은 분류와 이름으로 옮겨지고 아니면 지워진다. 이동 이벤트가 남는다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 한다. 웹의 이슈 수정에서 대상 프로젝트를 고르는 것과 같다.")
+    @ApiOperation(operationId = "transferIssue", tags = [ApiTags.ISSUE], summary = "이슈를 다른 프로젝트로 옮기기", description = "이슈와 하위 이슈가 대상 프로젝트의 다음 번호를 받고, 마일스톤은 지워지고, 댓글이 따라가며, 라벨은 옮기는 사람이 대상 프로젝트의 구성원이면 같은 분류와 이름으로 옮겨지고 아니면 지워진다. 이동 이벤트가 하위 이슈에도 남는다. 자기 비공개 프로젝트에서 옮기면 이동 이벤트를 남기지 않고 이력과 옛 프로젝트의 라벨, 커밋, 본문 이벤트를 지운다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 한다. 웹의 이슈 수정에서 대상 프로젝트를 고르는 것과 같다.")
     @BodyDoc(description = "옮길 프로젝트", required = true, content = [Content(schema = Schema(implementation = IssueTransferRequest::class))])
     @ApiResponse(responseCode = "200", description = "옮긴 뒤의 이슈(새 번호, 새 프로젝트)", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "대상이 없거나 같은 프로젝트이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

@@ -94,6 +94,15 @@ class NotificationEvents(
         return save(note, note.oldValue, receivers)
     }
 
+    /**
+     * 리소스에 걸린 [eventType] 이벤트 가운데 다음 알림과 합칠 수 있는 최근 것을 지운다. 합치면 이전 값이 다음 알림에 실리므로, 이전 값을 새로 받을 사람에게 알리면 안 될 때 쓴다.
+     */
+    @Transactional
+    fun forgetRecent(type: ResourceType, resourceId: String, eventType: EventType) {
+        val since = draftSince()
+        events.findByResourceTypeAndResourceId(type, resourceId).filter { it.eventType == eventType && it.created?.before(since) != true }.forEach { delete(it) }
+    }
+
     /** 리소스에 걸린 이벤트와 대기열을 모두 지운다. */
     @Transactional
     fun deleteBy(type: ResourceType, resourceId: String) {
@@ -101,7 +110,10 @@ class NotificationEvents(
     }
 
     private fun lastEvent(note: NewNotification): NotificationEvent? =
-        events.findFirstByResourceIdAndResourceTypeAndCreatedAfterOrderByIdDesc(note.resourceId, note.resourceType, Date(System.currentTimeMillis() - properties.notificationDraftTime.toMillis()))
+        events.findFirstByResourceIdAndResourceTypeAndCreatedAfterOrderByIdDesc(note.resourceId, note.resourceType, draftSince())
+
+    /** 이 시각 뒤의 이벤트는 다음 것과 합칠 수 있다. */
+    private fun draftSince() = Date(System.currentTimeMillis() - properties.notificationDraftTime.toMillis())
 
     private fun sameUserAndType(note: NewNotification, last: NotificationEvent) = last.eventType == note.eventType && last.senderId == note.sender.id
 
