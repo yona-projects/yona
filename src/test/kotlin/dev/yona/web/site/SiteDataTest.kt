@@ -53,7 +53,6 @@ class SiteDataTest : AbstractIntegrationTest() {
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var dataSource: javax.sql.DataSource
     @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
-    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
 
@@ -280,7 +279,7 @@ class SiteDataTest : AbstractIntegrationTest() {
     @Test
     fun `아바타가 없는 사용자 목록은 사용자가 늘어도 질의가 늘지 않는다`() {
         val me = admin()
-        fun statements() = dev.yona.support.QueryCounter.count(entityManagerFactory) { mockMvc.perform(get("/sites/noAvatarUsers").session(me)).andExpect(status().isOk) }
+        fun statements() = dev.yona.support.QueryCounter.count { mockMvc.perform(get("/sites/noAvatarUsers").session(me)).andExpect(status().isOk) }
         statements(); val before = statements()
         repeat(5) { newUser() }; users.flush()
         assertEquals(before, statements())

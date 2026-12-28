@@ -633,7 +633,7 @@ class MilestoneTest : AbstractIntegrationTest() {
     fun `목록과 완료율 정렬은 마일스톤과 이슈가 늘어도 질의가 늘지 않는다`() {
         fun build(count: Int): Project = newProject().also { p -> for (n in 1..count) { val m = newMilestone(p, "m$n"); for (k in 1..3) newIssue(p, m, if (k <= n % 3) State.CLOSED else State.OPEN, n * 10L + k) }; entityManager.flush() }
         val small = build(2); val large = build(8)
-        fun queries(p: Project, sort: String): Long { val path = "${base(p)}/milestones?state=all&orderBy=$sort"; page(path); entityManager.clear(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { page(path) } }
+        fun queries(p: Project, sort: String): Long { val path = "${base(p)}/milestones?state=all&orderBy=$sort"; page(path); entityManager.clear(); return dev.yona.support.QueryCounter.count { page(path) } }
         for (sort in listOf("dueDate", "completionRate")) assertEquals(queries(small, sort), queries(large, sort), sort)
         val doc = page("${base(large)}/milestones?state=all"); assertEquals(24, doc.select("a[href*=/issue/]").map { it.attr("href") }.toSet().size)
     }

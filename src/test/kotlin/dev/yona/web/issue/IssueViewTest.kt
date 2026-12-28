@@ -803,7 +803,7 @@ class IssueViewTest : AbstractIntegrationTest() {
         val category = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false)); labels.save(IssueLabel(project = project, category = category, name = "버그", color = "#f00"))
         fun more(count: Int) = repeat(count) { val by = newUser(); val c = comment(i, by, "댓글 $it"); comment(i, newUser(), "한 줄 $it", parent = c); event(i, by, EventType.ISSUE_LABEL_CHANGED, "", "종류 - 버그 #f00", 1_700_000_300_000L + it) }
         val session = login(me); var doc = view(project, session = session)
-        fun queries(): Long { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { doc = view(project, session = session) } }
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.count { doc = view(project, session = session) } }
         more(2); val few = queries(); more(8); val many = queries()
         assertEquals(10, doc.select(".span-left-pane #timeline li.comment").size); assertEquals(10, doc.select(".span-left-pane .one-line-comment p").count { it.text().startsWith("한 줄") }); assertEquals(10, doc.select("#timeline li.event .issue-label").size)
         // 구성원 여부는 요청 안에서도 기억하지 않는 규칙이라([SessionPermissions]) 댓글의 수정 권한을 볼 때 한 번씩 확인한다. 나머지는 모두 한 번에 읽는다

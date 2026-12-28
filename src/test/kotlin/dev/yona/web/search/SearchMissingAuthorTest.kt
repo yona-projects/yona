@@ -8,7 +8,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.QueryCounter
-import jakarta.persistence.EntityManagerFactory
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -27,14 +26,13 @@ class SearchMissingAuthorTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var issues: IssueRepository
-    @Autowired private lateinit var entityManagerFactory: EntityManagerFactory
 
     @Test
     fun `찾을 수 없는 작성자의 결과가 늘어도 조회 수가 늘지 않는다`() {
         val project = projects.save(Project(owner = "sma", name = "sma", vcs = "GIT", projectScope = ProjectScope.PUBLIC, createdDate = Date()))
         for (n in 1L..12L) issues.save(Issue(project = project, number = n, title = if (n <= 2) "smafew smamany" else "smamany", body = "b", state = State.OPEN, authorId = 987654L, authorLoginId = "gone-user", authorName = "떠난 이", createdDate = Date(), updatedDate = Date()))
         issues.flush()
-        fun queries(keyword: String) = QueryCounter.count(entityManagerFactory) { mockMvc.perform(get("/search").param("searchType", "issue").param("keyword", keyword)).andExpect(status().isOk) }
+        fun queries(keyword: String) = QueryCounter.count { mockMvc.perform(get("/search").param("searchType", "issue").param("keyword", keyword)).andExpect(status().isOk) }
         queries("smafew")
         assertEquals(queries("smafew"), queries("smamany"))
     }

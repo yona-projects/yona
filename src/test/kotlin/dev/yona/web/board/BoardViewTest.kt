@@ -368,8 +368,8 @@ class BoardViewTest : AbstractIntegrationTest() {
         assertEquals(listOf(p.id), recent.map { it.postingId }); assertEquals("${base(project)}/post/1", recent.single().url)
     }
 
-    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
     @Autowired private lateinit var attachments: AttachmentRepository
+    @Autowired private lateinit var recentVisits: dev.yona.domain.project.RecentVisitService
 
     @Test
     fun `댓글과 답글이 늘어도 조회 수가 늘지 않고 작성자와 첨부와 메일 표시가 그대로 나온다`() {
@@ -384,15 +384,17 @@ class BoardViewTest : AbstractIntegrationTest() {
             }
             return project
         }
-        fun queries(project: Project): Long {
+        fun queries(project: Project): List<String> {
             entityManager.flush(); entityManager.clear()
-            return dev.yona.support.QueryCounter.count(entityManagerFactory) { doc(project, session = session) }
+            // 글 번호가 프로젝트 번호와 우연히 같으면 최근 방문을 기록하지 않아(R-88) 질의 수가 달라지므로 언제나 기록하게 한다
+            recentVisits.markIssueOrPostingVisited(viewer, -1)
+            return dev.yona.support.QueryCounter.record { doc(project, session = session) }
         }
         val small = filled(1); val large = filled(6)
         // 시험이 만든 사용자는 처음 읽을 때 빈 값이 기본값으로 채워져 한 번 갱신된다. 그 갱신이 섞이지 않게 먼저 한 번씩 연다
         queries(small); queries(large)
-        // 집계는 서버 전체의 질의 수라 예약 작업의 질의가 섞일 수 있어 여러 번 가운데 가장 적은 값을 본다
-        assertEquals((1..3).minOf { queries(small) }, (1..3).minOf { queries(large) })
+        val before = queries(small); val after = queries(large)
+        assertEquals(before.size, after.size, "늘어난 질의: " + after.toMutableList().also { rest -> before.forEach(rest::remove) })
         val html = doc(large, session = session)
         for (i in 0 until 6) assertTrue("댓글 $i" in html.text() && "답글 $i-1" in html.text() && "답글 $i-2" in html.text(), html.text())
         assertTrue("f5.txt" in html.html())

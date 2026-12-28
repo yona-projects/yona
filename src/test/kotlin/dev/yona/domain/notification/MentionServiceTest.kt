@@ -40,7 +40,6 @@ class MentionServiceTest : AbstractIntegrationTest() {
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var organizationUsers: OrganizationUserRepository
     @Autowired private lateinit var mentions: MentionRepository
-    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
 
@@ -111,9 +110,9 @@ class MentionServiceTest : AbstractIntegrationTest() {
     @Test
     fun `같은 멘션을 되풀이하거나 여러 사람을 멘션해도 질의가 늘지 않는다`() {
         val names = List(20) { user("mq$it").loginId.orEmpty() }
-        val one = QueryCounter.count(entityManagerFactory) { assertEquals(setOf("mq0"), mentioned("@mq0")) }
-        assertEquals(one, QueryCounter.count(entityManagerFactory) { assertEquals(setOf("mq0"), mentioned("@mq0 ".repeat(200))) })
-        assertEquals(one, QueryCounter.count(entityManagerFactory) { assertEquals(names.toSet(), mentioned(names.joinToString(" ") { "@$it" })) })
+        val one = QueryCounter.count { assertEquals(setOf("mq0"), mentioned("@mq0")) }
+        assertEquals(one, QueryCounter.count { assertEquals(setOf("mq0"), mentioned("@mq0 ".repeat(200))) })
+        assertEquals(one, QueryCounter.count { assertEquals(names.toSet(), mentioned(names.joinToString(" ") { "@$it" })) })
     }
 
     @Test

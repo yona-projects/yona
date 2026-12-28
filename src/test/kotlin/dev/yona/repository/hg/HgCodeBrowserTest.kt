@@ -211,15 +211,14 @@ class HgCodeBrowserTest : AbstractIntegrationTest() {
         }
     }
 
-    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
 
     @Test
     fun `폴더 목록과 상위 폴더 목록은 같은 작성자를 한 번만 찾는다`() {
         val p = project()
         HgTestSupport.commit(dir(p), "처음", (1..4).associate { "f$it.txt" to "$it" } + mapOf("d/a.txt" to "a", "d/e/g.txt" to "g", "d/e/h.txt" to "h"), user = "남 <stranger@example.com>")
         // 등록하지 않은 이메일 하나를 찾는 데 질의 세 번이다
-        assertEquals(3L, dev.yona.support.QueryCounter.count(emf) { assertEquals(5, entries(service.metaData(p, null, "")).size) })
-        assertEquals(3L, dev.yona.support.QueryCounter.count(emf) { assertEquals(4, service.ancestors(p, null, "d/e/g.txt")!!.size) })
+        assertEquals(3L, dev.yona.support.QueryCounter.count { assertEquals(5, entries(service.metaData(p, null, "")).size) })
+        assertEquals(3L, dev.yona.support.QueryCounter.count { assertEquals(4, service.ancestors(p, null, "d/e/g.txt")!!.size) })
     }
 
     @Test

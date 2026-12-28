@@ -361,7 +361,7 @@ class PullRequestViewTest : AbstractIntegrationTest() {
             event(dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_SUBMITTED, by, "COMMENTED", review.id.toString())
         }
         var shown = emptyList<TimelineEvent>()
-        fun queries(): Long { entityManager.flush(); entityManager.clear(); val fresh = pullRequests.findById(pr.id!!).get(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { shown = assembler.timeline(fresh) } }
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); val fresh = pullRequests.findById(pr.id!!).get(); return dev.yona.support.QueryCounter.count { shown = assembler.timeline(fresh) } }
         more(2); val few = queries(); more(8); val many = queries()
         assertEquals(few, many, "이벤트마다 따로 읽는 질의가 있다"); assertEquals(10, shown.count { it.stateClass == "label-added" && "issue-label" in it.messageHtml }); assertEquals(10, shown.count { it.commits.singleOrNull()?.authorHref != null }); assertEquals(10, shown.count { it.bodyHtml?.contains("의견") == true })
     }

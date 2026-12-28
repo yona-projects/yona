@@ -202,7 +202,7 @@ class ExternalPullRequestMagpieApiTest : AbstractIntegrationTest() {
             for (day in listOf("2026-02-02", "2026-02-03", "2026-03-05")) em.persist(ReviewComment(contents = "인라인", createdDate = at("${day}T01:00:00Z"), authorId = by.id, authorLoginId = by.loginId, authorName = by.name, thread = thread))
         }
         var found = emptyList<dev.yona.domain.pullrequest.PullRequestDiscussionService.ReviewActivity>()
-        fun queries(): Long { em.flush(); em.clear(); return dev.yona.support.QueryCounter.count(em.entityManagerFactory) { found = discussions.reviewsGiven(f.project.id!!, null, at("2026-02-01T00:00:00Z"), at("2026-03-01T00:00:00Z")) } }
+        fun queries(): Long { em.flush(); em.clear(); return dev.yona.support.QueryCounter.count { found = discussions.reviewsGiven(f.project.id!!, null, at("2026-02-01T00:00:00Z"), at("2026-03-01T00:00:00Z")) } }
         more(2); val few = queries(); more(6); val many = queries()
         kotlin.test.assertEquals(8, found.size); kotlin.test.assertTrue(found.all { it.inlineCommentCount == 2 }); kotlin.test.assertTrue(many - few < 6, "사람마다 따로 센다: $few, $many")
     }

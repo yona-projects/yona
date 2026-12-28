@@ -4,7 +4,6 @@ import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.UserRepository
 import dev.yona.domain.user.User
 import dev.yona.support.QueryCounter
-import jakarta.persistence.EntityManagerFactory
 import jakarta.persistence.EntityManager
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.EventType
@@ -28,7 +27,6 @@ class NotificationCleanerTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mails: NotificationMailRepository
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var entityManager: EntityManager
-    @Autowired private lateinit var entityManagerFactory: EntityManagerFactory
     @Autowired private lateinit var transactions: org.springframework.transaction.support.TransactionTemplate
 
     private fun cleaner(days: Int) = NotificationCleaner(events, mails, YonaProperties(notificationKeepTime = days), dev.yona.observability.JobMetrics(io.micrometer.core.instrument.simple.SimpleMeterRegistry(), java.time.Clock.systemUTC()), transactions)
@@ -70,7 +68,7 @@ class NotificationCleanerTest : AbstractIntegrationTest() {
         fun statements(count: Int): Long {
             repeat(count) { val old = event(11); old.receivers.add(receiver); mails.save(NotificationMail(notificationEvent = old)) }
             events.flush(); entityManager.clear()
-            return QueryCounter.count(entityManagerFactory) { assertEquals(count, cleaner(10).deleteOld()) }
+            return QueryCounter.count { assertEquals(count, cleaner(10).deleteOld()) }
         }
         assertEquals(statements(1), statements(8))
         assertEquals(0L, events.count()); assertEquals(0L, mails.count())

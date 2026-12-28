@@ -52,7 +52,6 @@ class NotificationEventsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var unwatches: UnwatchRepository
     @Autowired private lateinit var projectNotifications: UserProjectNotificationRepository
     @Autowired private lateinit var entityManager: EntityManager
-    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
     @Autowired private lateinit var notificationReceivers: NotificationReceivers
 
     private var sequence = 0
@@ -212,10 +211,10 @@ class NotificationEventsTest : AbstractIntegrationTest() {
         projectNotifications.save(UserProjectNotification(user = many[0], project = p, notificationType = EventType.NEW_ISSUE, allowed = false))
         entityManager.flush()
         // 수신자 연결 행을 넣는 문장은 사람마다 하나이므로 그만큼은 늘어난다
-        val base = QueryCounter.count(entityManagerFactory) { events.add(note(sender, i, few, null, "b", EventType.NEW_ISSUE)); entityManager.flush() }
-        val grown = QueryCounter.count(entityManagerFactory) { assertEquals(11, events.add(note(sender, i, many, null, "b2", EventType.NEW_ISSUE))!!.receivers.size); entityManager.flush() }
+        val base = QueryCounter.count { events.add(note(sender, i, few, null, "b", EventType.NEW_ISSUE)); entityManager.flush() }
+        val grown = QueryCounter.count { assertEquals(11, events.add(note(sender, i, many, null, "b2", EventType.NEW_ISSUE))!!.receivers.size); entityManager.flush() }
         assertTrue(grown <= base + 9 + 4, "$base -> $grown")
-        val receivers = QueryCounter.count(entityManagerFactory) { assertEquals(14, notificationReceivers.actualWatchers(ResourceType.ISSUE_POST, i.id.toString(), emptyList()).size) }
+        val receivers = QueryCounter.count { assertEquals(14, notificationReceivers.actualWatchers(ResourceType.ISSUE_POST, i.id.toString(), emptyList()).size) }
         assertTrue(receivers < 14, "구독자 14명에 질의 ${receivers}번")
     }
 }

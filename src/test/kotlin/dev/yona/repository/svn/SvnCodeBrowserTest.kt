@@ -202,7 +202,6 @@ class SvnCodeBrowserTest : AbstractIntegrationTest() {
     }
 
     @Autowired private lateinit var history: dev.yona.repository.CommitHistoryService
-    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
 
     @Test
     fun `없는 리비전의 파일과 폴더는 null이고 1보다 작은 리비전은 커밋이 아니다`() {
@@ -259,7 +258,7 @@ class SvnCodeBrowserTest : AbstractIntegrationTest() {
         val p = project(); user("svonce")
         commit(p, "svonce", "처음", mapOf("a.txt" to "1", "b.txt" to "1", "c.txt" to "1", "d/e.txt" to "1", "d/f.txt" to "1"))
         // 사용자와 업로드한 아바타를 한 번씩 찾는다
-        assertEquals(2L, dev.yona.support.QueryCounter.count(emf) { assertEquals(4, entries(service.metaData(p, null, "")!!).size) })
-        assertEquals(2L, dev.yona.support.QueryCounter.count(emf) { assertEquals(3, service.ancestors(p, null, "d/e.txt")!!.size) })
+        assertEquals(2L, dev.yona.support.QueryCounter.count { assertEquals(4, entries(service.metaData(p, null, "")!!).size) })
+        assertEquals(2L, dev.yona.support.QueryCounter.count { assertEquals(3, service.ancestors(p, null, "d/e.txt")!!.size) })
     }
 }

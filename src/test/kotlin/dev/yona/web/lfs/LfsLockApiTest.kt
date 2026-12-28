@@ -148,7 +148,6 @@ class LfsLockApiTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
-    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     @Test
     fun `잠금이 늘어도 주인을 조회하는 질의가 늘지 않는다`() {
@@ -159,7 +158,7 @@ class LfsLockApiTest : AbstractIntegrationTest() {
         }
         fun queries(target: Pair<Project, String>): Long {
             entityManager.flush(); entityManager.clear()
-            return dev.yona.support.QueryCounter.count(entityManagerFactory) {
+            return dev.yona.support.QueryCounter.count {
                 mockMvc.perform(get("${base(target.first)}/locks").header(HttpHeaders.AUTHORIZATION, target.second)).andExpect(status().isOk).andExpect(jsonPath("$.locks[0].owner.name").isString)
                 mockMvc.perform(post("${base(target.first)}/locks/verify").contentType(lfsJson).content("{}").header(HttpHeaders.AUTHORIZATION, target.second)).andExpect(status().isOk).andExpect(jsonPath("$.theirs[0].owner.name").isString)
             }
@@ -167,7 +166,6 @@ class LfsLockApiTest : AbstractIntegrationTest() {
         val small = filled(1); val large = filled(6)
         // 시험이 만든 사용자는 처음 읽을 때 빈 값이 기본값으로 채워져 한 번 갱신된다. 그 갱신이 섞이지 않게 먼저 한 번씩 부른다
         queries(small); queries(large)
-        // 집계는 서버 전체의 질의 수라 예약 작업의 질의가 섞일 수 있어 여러 번 가운데 가장 적은 값을 본다
-        assertEquals((1..3).minOf { queries(small) }, (1..3).minOf { queries(large) })
+        assertEquals(queries(small), queries(large))
     }
 }

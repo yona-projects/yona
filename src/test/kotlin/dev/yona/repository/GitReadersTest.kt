@@ -12,7 +12,6 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import dev.yona.support.QueryCounter
 import jakarta.persistence.EntityManager
-import jakarta.persistence.EntityManagerFactory
 import org.eclipse.jgit.lib.Repository
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -38,7 +37,6 @@ class GitReadersTest : AbstractIntegrationTest() {
     @Autowired private lateinit var branches: BranchService
     @Autowired private lateinit var browser: CodeBrowserService
     @Autowired private lateinit var texts: GitTextReader
-    @Autowired private lateinit var emf: EntityManagerFactory
     @Autowired private lateinit var entityManager: EntityManager
 
     private var sequence = 0
@@ -156,18 +154,18 @@ class GitReadersTest : AbstractIntegrationTest() {
         request(1, "b1"); request(3, "b1"); request(2, "b2")
         entityManager.flush(); entityManager.clear()
         lateinit var list: List<BranchInfo>
-        val queries = QueryCounter.count(emf) { list = branches.branches(project) }
+        val queries = QueryCounter.count { list = branches.branches(project) }
         assertEquals(mapOf("b1" to 3L, "b2" to 2L, "b3" to null, "master" to null), list.associate { it.shortName to it.pullRequest?.number }.filterKeys { it in setOf("b1", "b2", "b3", "master") })
         (7..20).forEach { GitTestSupport.createRef(repositories, project, "refs/heads/b$it") }
         entityManager.clear()
-        assertEquals(queries, QueryCounter.count(emf) { assertEquals(21, branches.branches(project).size) })
+        assertEquals(queries, QueryCounter.count { assertEquals(21, branches.branches(project).size) })
     }
 
     @Test
     fun `폴더 목록과 상위 폴더 목록은 같은 작성자를 한 번만 찾는다`() {
         val project = project(*(1..5).map { "f$it.txt" to "$it" }.toTypedArray(), *(1..5).map { "d/f$it.txt" to "$it" }.toTypedArray(), "d/e/g.txt" to "g", "d/e/h.txt" to "h")
         // 등록하지 않은 이메일 하나를 찾는 데 질의 세 번이다
-        assertEquals(3L, QueryCounter.count(emf) { assertEquals(6, (browser.metaData(project, null, "")!!["data"] as Map<*, *>).size) })
-        assertEquals(3L, QueryCounter.count(emf) { assertEquals(4, browser.ancestors(project, null, "d/e/g.txt")!!.size) })
+        assertEquals(3L, QueryCounter.count { assertEquals(6, (browser.metaData(project, null, "")!!["data"] as Map<*, *>).size) })
+        assertEquals(3L, QueryCounter.count { assertEquals(4, browser.ancestors(project, null, "d/e/g.txt")!!.size) })
     }
 }

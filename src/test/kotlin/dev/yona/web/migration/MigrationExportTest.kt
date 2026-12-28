@@ -388,7 +388,7 @@ class MigrationExportTest : AbstractIntegrationTest() {
         fun queries(): Long {
             entityManager.flush(); entityManager.clear()
             val target = projects.findById(p.id!!).get()
-            return dev.yona.support.QueryCounter.count(entityManagerFactory) {
+            return dev.yona.support.QueryCounter.count {
                 for (body in listOf(migration.issues(target, manager, false).toString(), migration.posts(target, false).toString())) assertEquals(true, body.contains("attachments ---"), body)
             }
         }

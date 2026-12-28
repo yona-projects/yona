@@ -21,7 +21,6 @@ import dev.yona.repository.RepositoryService
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import jakarta.persistence.EntityManager
-import jakarta.persistence.EntityManagerFactory
 import org.jsoup.Jsoup
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -51,7 +50,6 @@ class AutoLinkContextPathTest : AbstractIntegrationTest() {
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var attachments: AttachmentRepository
     @Autowired private lateinit var entityManager: EntityManager
-    @Autowired private lateinit var entityManagerFactory: EntityManagerFactory
     @MockitoSpyBean private lateinit var repositories: RepositoryService
 
     @AfterEach
@@ -91,7 +89,7 @@ class AutoLinkContextPathTest : AbstractIntegrationTest() {
         val project = project(); val sha = commit(project)
         entityManager.flush()
         fun hashes(n: Int) = (1..n).joinToString(" ") { "%040x".format(0xabcdef0000L + it) } + " $sha"
-        fun queries(n: Int) = dev.yona.support.QueryCounter.count(entityManagerFactory) { assertTrue("/commit/$sha" in markdown.render(hashes(n), project)) }
+        fun queries(n: Int) = dev.yona.support.QueryCounter.count { assertTrue("/commit/$sha" in markdown.render(hashes(n), project)) }
         queries(1)
         clearInvocations(repositories)
         val few = queries(2)
