@@ -7,6 +7,7 @@ import dev.yona.domain.enumeration.WebhookType
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.Webhook
+import dev.yona.domain.webhook.WebhookAddress
 import dev.yona.domain.webhook.WebhookService
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
@@ -57,14 +58,14 @@ class ExternalWebhookApiController(
     }
 
     /**
-     * 웹훅을 만든다. 본문 `{"payloadUrl", "secret", "webhookType", "gitPush"}` 중 `payloadUrl`만 필수이다(2000자까지). `secret`은 250자까지이고 없으면 빈 문자열,
+     * 웹훅을 만든다. 본문 `{"payloadUrl", "secret", "webhookType", "gitPush"}` 중 `payloadUrl`만 필수이다(`http`나 `https`, 2000자까지). `secret`은 250자까지이고 없으면 빈 문자열,
      * `webhookType`은 `SIMPLE`(기본), `DETAIL_SLACK`, `DETAIL_HANGOUT_CHAT`, `JSON`, `gitPush`는 불리언이고 없으면 `JSON` 형식만 켠다(웹 화면이 `JSON`일 때
      * 켜 두는 것과 같다). 틀린 값은 400이다. 성공하면 201과 만든 웹훅이다.
      */
-    @ApiOperation(operationId = "createHook", tags = [ApiTags.WEBHOOK], summary = "웹훅 만들기", description = "웹훅을 만든다. `payloadUrl`만 필수이다. 틀린 값은 400이다. 프로젝트를 고칠 수 있는 사용자만 쓴다.")
+    @ApiOperation(operationId = "createHook", tags = [ApiTags.WEBHOOK], summary = "웹훅 만들기", description = "웹훅을 만든다. `payloadUrl`만 필수이고 `http`나 `https` 주소여야 한다. 틀린 값은 400이다. 프로젝트를 고칠 수 있는 사용자만 쓴다.")
     @BodyDoc(description = "만들 웹훅", required = true, content = [Content(schema = Schema(implementation = HookCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 웹훅", content = [Content(schema = Schema(implementation = HookResult::class))])
-    @ApiResponse(responseCode = "400", description = "주소가 없거나 길이, 형식, 불리언이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "주소가 없거나 `http`나 `https`가 아니거나, 길이, 형식, 불리언이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/hooks")
     @Transactional
@@ -73,6 +74,7 @@ class ExternalWebhookApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val payloadUrl = json.get("payloadUrl")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotEmpty() } ?: return requests.message(HttpStatus.BAD_REQUEST, "payloadUrl is required")
         if (payloadUrl.length > MAX_URL) return requests.message(HttpStatus.BAD_REQUEST, "payloadUrl must be at most $MAX_URL characters")
+        if (!WebhookAddress.isValid(payloadUrl)) return requests.message(HttpStatus.BAD_REQUEST, "payloadUrl must be an http or https URL")
         val secret = json.get("secret")?.takeIf { !it.isNull }?.let { node -> if (node.isString) node.asString("") else return requests.message(HttpStatus.BAD_REQUEST, "secret must be a string") }
         if (secret != null && secret.length > MAX_SECRET) return requests.message(HttpStatus.BAD_REQUEST, "secret must be at most $MAX_SECRET characters")
         val type = json.get("webhookType")?.takeIf { !it.isNull }?.let { node -> WebhookType.entries.firstOrNull { it.name == node.asString("") } ?: return requests.message(HttpStatus.BAD_REQUEST, "webhookType must be one of ${WebhookType.entries.joinToString(", ")}") }

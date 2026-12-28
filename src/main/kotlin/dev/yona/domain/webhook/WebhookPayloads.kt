@@ -5,14 +5,11 @@ import dev.yona.config.YonaProperties
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.board.PostingComment
 import dev.yona.domain.board.Posting
-import dev.yona.domain.comment.ReviewComment
 import dev.yona.domain.enumeration.EventType
-import dev.yona.domain.enumeration.PullRequestReviewAction
 import dev.yona.domain.enumeration.WebhookType
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.project.Project
 import dev.yona.domain.pullrequest.PullRequest
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.security.AvatarService
 import dev.yona.util.SiteUrls
@@ -22,7 +19,6 @@ import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**

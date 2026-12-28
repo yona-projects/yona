@@ -129,6 +129,7 @@ class ExternalWebhookApiTest : AbstractIntegrationTest() {
         json(post(api(project)), manager, """{"payloadUrl":""}""").andExpect(status().isBadRequest)
         json(post(api(project)), manager, """{"payloadUrl":"https://e.com/${"x".repeat(2000)}"}""").andExpect(status().isBadRequest)
         json(post(api(project)), manager, """{"payloadUrl":"https://e.com","secret":"${"s".repeat(251)}"}""").andExpect(status().isBadRequest)
+        for (url in listOf("ftp://e.com/x", "e.com", "https://")) json(post(api(project)), manager, """{"payloadUrl":"$url"}""").andExpect(status().isBadRequest)
         json(post(api(project)), manager, """{"payloadUrl":"https://e.com","webhookType":"FAX"}""").andExpect(status().isBadRequest)
         json(post(api(project)), manager, """{"payloadUrl":"https://e.com","gitPush":"yes"}""").andExpect(status().isBadRequest)
         json(post(api(project)), manager, null).andExpect(status().isBadRequest)

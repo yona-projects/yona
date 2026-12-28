@@ -189,4 +189,16 @@ class WebhookSettingsTest : AbstractIntegrationTest() {
         assertNull(webhooks.findById(mine.id!!).orElse(null)); assertNotNull(webhooks.findById(theirs.id!!).orElse(null))
         mockMvc.perform(delete("/${p.owner}/${p.name}/webhooks/99999").session(session)).andExpect(status().isNotFound)
     }
+
+    @Test
+    fun `http와 https가 아니거나 서버 이름이 없는 주소는 400이고 만들지 않는다 (07-29)`() {
+        val p = project(); val session = manager(p)
+        for (url in listOf("ftp://h/x", "file:///etc/passwd", "javascript:alert(1)", "hook", "http://", "http:///path", "http://h h/", "http://my_host/hook")) {
+            mockMvc.perform(post("/${p.owner}/${p.name}/webhooks").session(session).param("payloadUrl", url)).andExpect(status().isBadRequest)
+        }
+        assertTrue(webhooks.findByProjectId(p.id!!).isEmpty())
+        for (url in listOf("HTTPS://hooks.example.com/a?b=c", "http://10.0.0.5:8080/hook")) {
+            mockMvc.perform(post("/${p.owner}/${p.name}/webhooks").session(session).param("payloadUrl", url)).andExpect(status().isSeeOther)
+        }
+    }
 }

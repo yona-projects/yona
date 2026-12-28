@@ -4,13 +4,11 @@ import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingComment
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.enumeration.EventType
-import dev.yona.domain.enumeration.PullRequestReviewAction
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.WebhookType
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.Webhook
-import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Service
@@ -28,7 +26,6 @@ import java.util.Date
 class WebhookService(
     private val webhooks: WebhookRepository,
     private val threads: WebhookThreadRepository,
-    private val projects: ProjectRepository,
     private val payloads: WebhookPayloads,
     private val sender: WebhookSender,
     private val audit: dev.yona.domain.audit.AuditRecorder
