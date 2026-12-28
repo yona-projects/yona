@@ -69,7 +69,7 @@ class MigrationService(
         (created ?: updated)?.let { this["created_at"] = time(it) }
     }
 
-    /** [viewer]가 내보낼 수 있는 이슈의 번호이다(번호 순). 초안은 쓴 사람에게만 보이고 사이트 관리자에게도 숨긴다(A-688, A-711). 본문은 읽지 않는다. */
+    /** [viewer]가 내보낼 수 있는 이슈의 번호이다(번호 순). 초안은 내보내는 사람이 쓴 것만 담고 남의 초안은 뺀다(D-163). 본문은 읽지 않는다. */
     private fun exportableIssueIds(project: Project, viewer: User): List<Long> =
         issues.findExportableIds(requireNotNull(project.id), requireNotNull(viewer.id))
 

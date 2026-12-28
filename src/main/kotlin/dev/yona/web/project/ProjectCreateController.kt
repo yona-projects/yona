@@ -8,6 +8,7 @@ import dev.yona.domain.project.FormErrors
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectCreateService
 import dev.yona.domain.project.ProjectForm
+import dev.yona.domain.project.ProjectNameTakenException
 import dev.yona.domain.user.UserDisplay
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
@@ -71,7 +72,11 @@ class ProjectCreateController(
             return formView(form, errors).also { it.status = HttpStatus.BAD_REQUEST }
         }
 
-        val project = createService.create(form, requireNotNull(creator))
+        val project = try {
+            createService.create(form, requireNotNull(creator))
+        } catch (e: ProjectNameTakenException) {
+            return formView(form, FormErrors().apply { reject("name", "project.name.duplicate") }).also { it.status = HttpStatus.BAD_REQUEST }
+        }
         return RedirectSupport.see(request, response, dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
     }
 

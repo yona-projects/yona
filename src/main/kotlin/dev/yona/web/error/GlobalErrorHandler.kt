@@ -1,5 +1,6 @@
 package dev.yona.web.error
 
+import dev.yona.domain.project.ProjectNameTakenException
 import dev.yona.web.layout.LayoutModelFactory
 import jakarta.persistence.PersistenceException
 import dev.yona.web.RedirectSupport
@@ -49,6 +50,16 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     /** 외부 REST가 가리킨 프로젝트가 없거나 읽을 수 없다. 어느 쪽인지 알리지 않는다. */
     @ExceptionHandler(ApiHiddenProjectException::class)
     fun apiHiddenProject(): ResponseEntity<Map<String, String>> = apiError(HttpStatus.FORBIDDEN)
+
+    /**
+     * 확인한 뒤에 다른 요청이 같은 이름의 프로젝트를 만들어 이름을 쓸 수 없다. 외부 REST에는 미리 확인했을 때와 같은 409이고, 화면에는 이름이 겹친다는 400 화면이다. 만들기처럼
+     * 폼이나 다른 모양으로 답하는 곳은 직접 처리한다.
+     */
+    @ExceptionHandler(ProjectNameTakenException::class)
+    fun projectNameTaken(e: ProjectNameTakenException, request: HttpServletRequest): Any {
+        log.warn("{}", e.message)
+        return if (isApi(request)) apiError(HttpStatus.CONFLICT, "a project with the same name exists") else withLayout(ErrorViews.badRequest("project.name.duplicate"), request)
+    }
 
     /**
      * JSON 값이 읽으려는 형식이 아니다(문자열 자리의 객체, 범위를 넘는 수). 외부 REST는 본문의 값을 읽는 도중에 나므로 400이고, 그 밖에는 서버 오류이다.
@@ -108,11 +119,16 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         return withLayout(ErrorViews.badRequest(), request)
     }
 
+    /**
+     * 처리하지 못한 예외의 500 응답이다. 본문을 이미 보내기 시작했으면 상태를 바꿀 수 없으므로 예외를 그대로 넘긴다. 서블릿 컨테이너가 응답을 끝맺지 않고 연결을 끊어, 받는 쪽이 일부만 담긴
+     * 본문을 온전한 것으로 알지 않게 한다.
+     */
     @ExceptionHandler(Exception::class)
     fun internalServerError(e: Exception, request: HttpServletRequest, response: HttpServletResponse): Any {
+        if (response.isCommitted) throw e
         log.error("요청을 처리하지 못했습니다.", e)
         // v1.6 `Global.onError`는 기본 액션(Cache-Control: no-cache를 붙인다) 밖에서 오류 화면을 만든다. 이미 붙은 헤더를 없앤다.
-        if (!response.isCommitted) response.reset()
+        response.reset()
         if (isApi(request)) return apiError(HttpStatus.INTERNAL_SERVER_ERROR)
         // v1.6는 예외 자체의 메시지만 봤다. Play가 원인의 메시지를 감싸 전달했기 때문에, 여기서는 원인의 메시지도 함께 본다.
         val cause = e.cause

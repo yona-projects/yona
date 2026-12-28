@@ -43,14 +43,14 @@ class ForkService(
 ) {
 
     /**
-     * 포크가 놓일 소유자 이름이다. [forkOwner]가 사용자가 관리하는 조직 이름이면 그것이고, 아니면 사용자 자신의 로그인 ID이다
+     * 포크가 놓일 소유자 이름이다. [forkOwner]가 사용자가 관리하는 조직 이름이면(대소문자 무시) 등록된 조직 이름이고, 아니면 사용자 자신의 로그인 ID이다
      * (v1.6 `findDestination`).
      */
     @Transactional(readOnly = true)
     fun destination(forkOwner: String?, user: User): String {
         val organization = forkOwner?.let { organizations.findByNameIgnoreCase(it) }
         val admin = organization != null && permissions.organizationRole(user.id, organization.id, RoleType.ORG_ADMIN)
-        return if (admin) requireNotNull(forkOwner) else requireNotNull(user.loginId)
+        return if (admin) requireNotNull(organization?.name) else requireNotNull(user.loginId)
     }
 
     /** 사용자가 관리자(ORG_ADMIN)인 조직의 이름이다. 포크 폼의 소유자 선택지이다 (v1.6 `OrganizationUser.findByAdmin`). */
@@ -85,7 +85,7 @@ class ForkService(
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
         nameLocks.holdUntilCompletion(destination, name)
-        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)) { "같은 이름의 프로젝트가 있습니다: $destination/$name" }
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)) throw dev.yona.domain.project.ProjectNameTakenException(destination, name)
         val fork = Project(
             owner = destination, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organizations.findByNameIgnoreCase(destination), originalProject = original

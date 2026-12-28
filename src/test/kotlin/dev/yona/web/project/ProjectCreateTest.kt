@@ -192,6 +192,15 @@ class ProjectCreateTest : AbstractIntegrationTest() {
     // --- 생성 ---
 
     @Test
+    fun `소유자의 대소문자를 다르게 보내도 등록된 이름으로 저장한다`() {
+        val user = newUser(); val org = newOrganization(admin = user)
+        for (registered in listOf(user.loginId!!, org.name!!)) {
+            val result = submit(login(user), registered.uppercase(), "cased", "projectScope" to "PUBLIC", "vcs" to "GIT")
+            assertEquals("/$registered/cased", result.response.getHeader("Location"))
+        }
+    }
+
+    @Test
     fun `프로젝트를 만들면 홈으로 이동하고 모든 것이 갖춰진다`() {
         val user = newUser()
         val result = submit(

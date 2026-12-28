@@ -101,7 +101,7 @@ class ProjectTransferService(
         transfers.flush()
 
         nameLocks.holdUntilCompletion(destination, newName)
-        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, newName)) { "같은 이름의 프로젝트가 있습니다: $destination/$newName" }
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, newName)) throw ProjectNameTakenException(destination, newName)
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")
         }

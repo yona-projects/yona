@@ -198,7 +198,7 @@ class WatchersResponse(
 @Schema(description = "구독자")
 class WatcherRef(val name: String?, @get:Schema(description = "사용자 화면의 주소") val url: String)
 
-@Schema(description = "프로젝트 내보내기. 구성원, 라벨, 이슈, 글, 마일스톤을 모두 담는다. 날짜는 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`)이다")
+@Schema(description = "프로젝트 내보내기. 구성원, 라벨, 이슈, 글, 마일스톤을 모두 담는다. 다른 사람의 초안은 이슈와 개수와 작성자에서 빠진다. 날짜는 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`)이다")
 class ProjectExport(
     val owner: String, val projectName: String, val projectDescription: String?, val projectCreatedDate: String?, val projectVcs: String?, val projectScope: String?,
     @get:Schema(description = "담당자로 지정된 적 있는 사용자") val assignees: List<UserBrief>,
@@ -207,7 +207,7 @@ class ProjectExport(
     @get:Schema(description = "구성원") val members: List<ExportMember>,
     val issueCount: Int, val postCount: Int, val milestoneCount: Int,
     @get:Schema(description = "라벨") val labels: List<ExportLabel>,
-    @get:Schema(description = "이슈 전체(본문과 댓글 포함)") val issues: List<IssueDetail>,
+    @get:Schema(description = "이슈 전체(본문과 댓글 포함). 초안은 내보내는 사람이 쓴 것만 담는다") val issues: List<IssueDetail>,
     @get:Schema(description = "글 전체(본문과 댓글 포함)") val posts: List<PostDetail>,
     @get:Schema(description = "마일스톤") val milestones: List<ExportMilestone>
 )

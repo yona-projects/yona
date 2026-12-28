@@ -138,7 +138,7 @@ class ProjectImportService(
         }
 
         return Checked.Passed(Project(
-            owner = owner, name = name, overview = form.overview, vcs = vcs, projectScope = scope, organization = organization,
+            owner = organization?.name ?: ownerUser?.loginId, name = name, overview = form.overview, vcs = vcs, projectScope = scope, organization = organization,
             siteurl = "http://localhost:9000/$name", createdDate = Date()
         ))
     }

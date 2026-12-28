@@ -211,7 +211,7 @@ class ProjectSettingService(
         if (project.name != newName) {
             val owner = requireNotNull(project.owner)
             nameLocks.holdUntilCompletion(owner, newName)
-            check(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it == null || it.id == project.id }) { "같은 이름의 프로젝트가 있습니다: $owner/$newName" }
+            if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
             project.recordPreviousPlaceIfLastChangePassed24Hours()
             if (!repositories.renameRepository(project, newName)) {
                 throw IllegalStateException("fail repository rename to ${project.owner}/$newName")

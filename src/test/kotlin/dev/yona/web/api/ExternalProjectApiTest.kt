@@ -73,6 +73,7 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var organizations: OrganizationRepository
+    @Autowired private lateinit var organizationUsers: dev.yona.domain.project.OrganizationUserRepository
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var postings: PostingRepository
     @Autowired private lateinit var milestones: MilestoneRepository
@@ -161,6 +162,15 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
         val rows = (entityManager.createNativeQuery("select count(*) from project_user where project_id = :id and role_id = :role")
             .setParameter("id", project.id).setParameter("role", RoleType.SITEMANAGER.id).singleResult as Number).toInt()
         assertEquals(1, rows)
+    }
+
+    @Test
+    fun `소유자는 주소에 적힌 표기가 아니라 등록된 이름으로 저장한다`() {
+        val a = admin(); val user = owner("XpCased"); val group = organizations.save(dev.yona.domain.project.Organization(name = "XpGroup"))
+        organizationUsers.save(dev.yona.domain.project.OrganizationUser(user = a, organization = group, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
+        for ((written, registered) in listOf("XPCASED" to user.loginId, "xpgroup" to group.name)) {
+            json(post(api("owners/$written/projects")), a.token, """{"projectName":"cased"}""").andExpect(status().isCreated).andExpect(jsonPath("$.owner").value(registered))
+        }
     }
 
     @Test

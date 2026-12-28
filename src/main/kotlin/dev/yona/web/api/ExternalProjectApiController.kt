@@ -22,6 +22,7 @@ import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMemberService
+import dev.yona.domain.project.ProjectNameTakenException
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.User
@@ -45,6 +46,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
+import tools.jackson.core.StreamWriteFeature
 import tools.jackson.databind.JsonNode
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -119,16 +121,15 @@ class ExternalProjectApiController(
         val viewer = currentUserProvider.get().user
         if (viewer == null || !accessControl.isSiteManager(viewer)) return requests.message(HttpStatus.BAD_REQUEST, "User creation with api is allowed by Site admin only.")
         val name = json.findValue("projectName").text("projectName") ?: return requests.message(HttpStatus.BAD_REQUEST, "projectName is required")
-        projectService.findByOwnerAndProjectName(owner, name)?.let { existing ->
-            return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("status" to 409, "reason" to "Conflict", "project" to projectNode(existing)))
-        }
+        projectService.findByOwnerAndProjectName(owner, name)?.let { return conflict(it) }
         val organization = organizations.findByNameIgnoreCase(owner)
         if (organization != null && !organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(requireNotNull(organization.id), requireNotNull(viewer.id), RoleType.ORG_ADMIN.id)) {
             return requests.message(HttpStatus.FORBIDDEN, "'${viewer.name}' has no permission")
         }
         // 저장소를 만들 때 같은 위치의 디렉터리를 먼저 지우므로, 다른 저장소를 가리킬 수 있는 이름은 여기서 거절한다
         if (dev.yona.domain.project.ProjectNameRules.violations(name).isNotEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "invalid project name")
-        if (organization == null && users.findByLoginIdIgnoreCase(owner) == null) return requests.message(HttpStatus.BAD_REQUEST, "no owner by request")
+        // 주소에 적힌 표기가 아니라 등록된 이름으로 저장한다. 대소문자가 다르면 같은 사용자의 프로젝트가 두 소유자로 갈린다
+        val registeredOwner = organization?.name ?: users.findByLoginIdIgnoreCase(owner)?.loginId ?: return requests.message(HttpStatus.BAD_REQUEST, "no owner by request")
         val vcs = json.findValue("projectVcs").text("projectVcs") ?: dev.yona.domain.vcs.VcsType.GIT.columnValue
         if (dev.yona.domain.vcs.VcsType.of(vcs) == null) return requests.message(HttpStatus.BAD_REQUEST, "projectVcs must be GIT, Subversion or Mercurial")
         val members = json.findValue("members")?.takeIf { it.isArray }?.toList().orEmpty().mapNotNull { node ->
@@ -137,12 +138,18 @@ class ExternalProjectApiController(
         }
         val overview = json.findValue("projectDescription").text("projectDescription").orEmpty()
         if (DescriptionRules.isTooLong(overview)) return requests.message(HttpStatus.BAD_REQUEST, "projectDescription must be at most ${DescriptionRules.MAX_LENGTH} characters")
-        val project = externalProjects.create(
-            ExternalProject(owner, name, overview, vcs, scope(json), members, createdDate(json)),
-            viewer
-        )
+        val project = try {
+            externalProjects.create(ExternalProject(registeredOwner, name, overview, vcs, scope(json), members, createdDate(json)), viewer)
+        } catch (e: ProjectNameTakenException) {
+            // 위에서 확인한 뒤에 다른 요청이 먼저 만들었다
+            return conflict(projectService.findByOwnerAndProjectName(e.owner, e.name) ?: throw e)
+        }
         return created(projectNode(project))
     }
+
+    /** 같은 이름의 프로젝트가 이미 있다는 400 응답이다(v1.6의 모양). */
+    private fun conflict(existing: Project) =
+        ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("status" to 409, "reason" to "Conflict", "project" to projectNode(existing)))
 
     /** 요청의 `projectCreatedDate`이다. 이슈 가져오기와 같은 형식([ApiInstants.parseImported])을 받고, 없거나 형식이 틀리면 `null`이라 지금 시각을 쓴다. */
     private fun createdDate(json: JsonNode): java.util.Date? = ApiInstants.parseImported(json.findValue("projectCreatedDate").text("projectCreatedDate"))
@@ -245,9 +252,11 @@ class ExternalProjectApiController(
 
     /**
      * 프로젝트의 구성원, 라벨, 이슈, 글, 마일스톤을 모두 내보낸다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다. 이슈와 글은 [EXPORT_CHUNK]건씩 읽어 바로 응답에 쓰므로
-     * 큰 프로젝트도 전체를 메모리에 올리지 않는다. 쓰는 도중에 실패하면 응답이 중간에서 끊긴 JSON이 된다.
+     * 큰 프로젝트도 전체를 메모리에 올리지 않는다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 담지 않는다(D-163).
+     *
+     * 응답을 보내기 시작하기 전에 실패하면 500이고, 보내는 도중에 실패하면 응답을 끝맺지 않고 연결이 끊긴다. 받는 쪽은 연결이 정상으로 끝난 응답만 온전한 자료로 보아야 한다.
      */
-    @ApiOperation(operationId = "exportProject", tags = [ApiTags.PROJECT], summary = "프로젝트 내보내기", description = "프로젝트의 구성원, 라벨, 이슈(본문과 댓글 포함), 글, 마일스톤을 모두 내보낸다. 이슈 이전 도구가 쓴다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다.")
+    @ApiOperation(operationId = "exportProject", tags = [ApiTags.PROJECT], summary = "프로젝트 내보내기", description = "프로젝트의 구성원, 라벨, 이슈(본문과 댓글 포함), 글, 마일스톤을 모두 내보낸다. 초안은 내보내는 사람이 쓴 것만 담고 다른 사람의 초안은 뺀다. 이슈 이전 도구가 쓴다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다. 보내는 도중에 서버에서 실패하면 응답을 끝맺지 않고 연결을 끊는다.")
     @ApiResponse(responseCode = "200", description = "프로젝트 전체", content = [Content(schema = Schema(implementation = ProjectExport::class))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/exports")
@@ -275,7 +284,9 @@ class ExternalProjectApiController(
             linkedMapOf<String, Any?>("id" to m.id, "title" to m.title, "state" to m.state?.state, "description" to m.contents).also { n -> m.dueDate?.let { n["dueDate"] = issueJson.longDate(it) } }
         }
         response.contentType = MediaType.APPLICATION_JSON_VALUE
-        mapper.createGenerator(response.outputStream).use { json ->
+        // 예외가 나면 생성기를 닫을 때 열린 배열과 객체를 닫거나 스트림을 끝맺거나 비우지 않게 한다. 그러지 않으면 일부만 담긴 자료가 올바른 JSON과 200으로 끝난다
+        val writer = mapper.writer().without(StreamWriteFeature.AUTO_CLOSE_CONTENT).without(StreamWriteFeature.AUTO_CLOSE_TARGET).without(StreamWriteFeature.FLUSH_PASSED_TO_STREAM)
+        writer.createGenerator(response.outputStream).use { json ->
             json.writeStartObject()
             node.forEach { (name, value) -> json.writePOJOProperty(name, value) }
             json.writeArrayPropertyStart("issues")
@@ -290,7 +301,7 @@ class ExternalProjectApiController(
         return null
     }
 
-    /** 내보낼 [entity]의 조건이다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 뺀다(A-688). */
+    /** 내보낼 [entity]의 조건이다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 뺀다(D-163). */
     private fun exported(entity: String): String = "e.project.id = :id" + if (entity == "Issue") " and (e.isDraft is null or e.isDraft = false or e.authorId = :viewer)" else ""
 
     private fun <T : Any> exportQuery(jpql: String, type: Class<T>, projectId: Long, viewerId: Long) =

@@ -100,21 +100,25 @@ class ProjectCreateService(
      * 프로젝트를 만든다. 검증을 통과한 입력만 받는다.
      *
      * 프로젝트 저장, 사이트 관리자(SITEMANAGER)와 만든 사람(MANAGER)의 역할, 저장소, 메뉴 설정, 구독, 방문 기록을
-     * 한 트랜잭션에서 처리한다. 저장소 생성이 실패하면 모두 취소된다.
+     * 한 트랜잭션에서 처리한다. 저장소 생성이 실패하면 모두 취소된다. 소유자는 대소문자를 가리지 않고 찾으므로 입력한 표기가 아니라 등록된 이름으로 저장한다.
+     *
+     * @throws ProjectNameTakenException 검증한 뒤에 다른 요청이 같은 이름을 차지했다. 아무것도 바꾸기 전이므로 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다
      */
-    @Transactional
+    @Transactional(noRollbackFor = [ProjectNameTakenException::class])
     fun create(form: ProjectForm, creator: User): Project {
-        val owner = requireNotNull(form.owner)
+        val written = requireNotNull(form.owner)
+        val organization = organizations.findByNameIgnoreCase(written)
+        val owner = organization?.name ?: users.findByLoginIdIgnoreCase(written)?.loginId ?: written
         val name = requireNotNull(form.name)
         nameLocks.holdUntilCompletion(owner, name)
-        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) { "같은 이름의 프로젝트가 있습니다: $owner/$name" }
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw ProjectNameTakenException(owner, name)
         val project = Project(
             owner = owner,
             name = form.name,
             overview = form.overview,
             vcs = form.vcs,
             projectScope = form.scope(),
-            organization = organizations.findByNameIgnoreCase(owner)
+            organization = organization
         )
         // v1.6 `Project.create`: siteurl은 고정 주소로, 만든 날짜는 지금으로 정한다.
         project.siteurl = "http://localhost:9000/${project.name}"
