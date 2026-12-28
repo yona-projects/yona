@@ -130,10 +130,11 @@
         /** 입력란 값으로 후보를 찾는다. */
         lookup: function(){
             this.query = this.input.value || "";
+            // 글자를 지워 찾기를 그만둘 때도 번호를 올려, 앞서 보낸 요청의 후보가 나중에 와도 보이지 않게 한다
+            const lookupNumber = this.lookupNumber = (this.lookupNumber || 0) + 1;
             if (this.query.length < this.minLength) {
                 return this.shown ? this.hide() : this;
             }
-            const lookupNumber = this.lookupNumber = (this.lookupNumber || 0) + 1;
             // 나중에 온 후보는 그 사이 다시 찾았거나 입력란을 떠났으면 보이지 않는다
             const process = (aItems) =>{
                 if (lookupNumber === this.lookupNumber && document.activeElement === this.input) { this.process(aItems); }

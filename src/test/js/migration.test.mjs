@@ -226,4 +226,23 @@ export const tests = [
     assert.deepEqual(JSON.parse(post.body).issue, { title: 'p1', body: '-- no contents --', labels: ['게시글'] });
     assert.equal(await page.evaluate(() => $('.caution:contains("migration.postsWait")').length > 0), true); await page.close();
   } },
+  { name: '이슈와 게시글 이전: 읽는 동안 목록에서 다른 원본과 대상을 눌러도 확인한 프로젝트만 옮긴다', run: async () => {
+    const other = { ...SOURCE_DETAIL, projectName: 'two', full_name: 'alpha/two' };
+    for (const [button, first, list] of [['migration.moveIssues', '/labels', 'issues'], ['migration.movePosts', '/posts', 'posts']]) {
+      const page = await mount({ clock: true, routes: { ...ORG_ADMIN,
+        '/migration/alpha/projects/one/labels': { body: { labels: { 7: { name: 'bug', categoryName: 'Type' } } } }, '/migration/alpha/projects/one/issuelabel': { body: { issueLabelPairs: [{ issueId: 11, issueLabelId: 7 }] } },
+        '/migration/alpha/projects/one/issues': { body: { issues: [{ issue: { id: 11, title: 'a', body: 'b' }, comments: [] }] } }, '/migration/alpha/projects/one/posts': { body: { issues: [{ issue: { id: 3, title: 'p', body: 'b' }, comments: [] }] } },
+        '/migration/alpha/projects/two/issues': { body: { issues: [{ issue: { id: 99, title: '남의 이슈', body: 'b' }, comments: [] }] } },
+        'https://api.github.com/repos/myorg/repoA/import/issues': { status: 202, body: {} }, 'https://api.github.com/repos/myorg/repoB/import/issues': { status: 202, body: {} }, 'https://api.github.com/repos/yona-projects/yona-migration-log/issues': { status: 201, body: {} },
+        '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, '/migration/alpha/projects/two': { body: other }, ...NO_DATA, 'https://api.github.com/repos/myorg/repoB/': { body: [] } } });
+      await clickSource(page); await clickDestination(page, 0);
+      // 첫 요청(라벨이나 게시글)을 붙잡아 둔 사이에 목록에서 다른 것을 누른다
+      await page.evaluate((first) => { window.__calls.length = 0; const real = window.fetch; window.fetch = async (url, init) => { if (String(url).includes('/projects/one' + first)) await new Promise((r) => { window.__release = r; }); return real(url, init); }; }, first);
+      await page.getByRole('button').filter({ hasText: button }).click(); await page.waitForTimeout(100); await clickSource(page, 1); await clickDestination(page, 1);
+      await page.evaluate(() => window.__release()); await page.waitForTimeout(300); await page.clock.runFor(1500); await page.waitForTimeout(200);
+      const sent = (await calls(page)).filter((c) => /import\/issues$/.test(c.url)).map((c) => [c.url.split('/').slice(-3, -2)[0], JSON.parse(c.body).issue.title]);
+      const log = (await calls(page)).filter((c) => /yona-migration-log\/issues$/.test(c.url)).map((c) => c.body); assert.deepEqual(page.errors, []); await page.close();
+      assert.deepEqual(sent, [['repoA', list === 'issues' ? 'a' : 'p']], button); assert.equal(log.length, 1); assert.ok(log[0].includes('alpha/one') && !log[0].includes('alpha/two'), log[0]);
+    }
+  } },
 ];

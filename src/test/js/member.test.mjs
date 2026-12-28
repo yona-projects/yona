@@ -54,4 +54,22 @@ export const tests = [{
     assert.equal(r.alerts, 1, '안내가 없다');
     assert.equal(r.label, '관리자'); assert.equal(r.val, '1'); assert.equal(r.active, '1');
   }
+},
+{
+  name: '역할 변경: 요청이 겹치면 서버가 받은 역할을 저장된 것으로 적어, 뒤의 요청이 실패하면 그 역할로 되돌린다(프로젝트와 조직)',
+  async run() {
+    const item = (v, name, saved = '') => `<li data-value="${v}" ${saved}><a data-action="apply" data-href="/m/1/edit" data-loginId="u1" class="dropdown-item">${name}</a></li>`;
+    const html = `<ul class="members"><li><div class="btn-group" data-name="roleof-u1"><button><span class="d-label">관리자</span></button><ul class="dropdown-menu">${item(1, '관리자', 'class="active" data-selected="true"')}${item(2, '구성원')}${item(3, '손님')}</ul><input type="hidden" name="roleof-u1" value="1"></div></li></ul><div id="alertDeletion"></div>`;
+    for (const kind of ['project', 'organization']) {
+      const page = await pageWith({ html, scripts: [`esm/service/${kind}.Member.js`] });
+      const r = await page.evaluate((kind) => {
+        const requests = []; $yona.sendForm = (o) => { requests.push(o); };
+        new yona[kind].Member({ sActionURL: '/x', htData: {} });
+        const choose = (v) => { const $li = $(`li[data-value=${v}]`); $('.d-label').text($li.text()); $('input[name="roleof-u1"]').val(String(v)); $('li[data-value]').removeClass('active'); $li.addClass('active').find('a').trigger('click'); };
+        choose(2); choose(3); requests[0].fOnLoad('', '', { responseText: '' }); const between = $('.d-label').text(); requests[1].fOnError({ status: 500, responseText: '' });
+        return { sent: requests.map((o) => String(o.htData.id)), between, label: $('.d-label').text(), val: $('input[name="roleof-u1"]').val(), active: $('li.active').attr('data-value') };
+      }, kind);
+      assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, { sent: ['2', '3'], between: '손님', label: '구성원', val: '2', active: '2' }, kind);
+    }
+  }
 }];

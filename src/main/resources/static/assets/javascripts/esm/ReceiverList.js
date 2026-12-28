@@ -8,6 +8,9 @@
 import { register } from "./namespace.js";
 import { debounce, refreshMessage } from "./util.js";
 
+/** 입력란마다 마지막으로 보낸 조회의 번호이다. 초점이 들어올 때마다 처리기를 새로 걸므로 입력란을 기준으로 센다. */
+const lastRequests = new WeakMap();
+
 function findNotiReceiversHandler($textarea, url) {
     const MAX_DISPLAY = 10
     const DEBOUNCE_DURATION = 1000;
@@ -19,6 +22,10 @@ function findNotiReceiversHandler($textarea, url) {
 
     async function findNotiReceivers() {
         const parentCommentId = $textarea.closest("form").find(".parentCommentId").val()
+        // 늦게 온 앞 조회의 응답이 새 목록을 덮지 않도록 마지막 조회의 응답만 쓴다
+        const requestNumber = (lastRequests.get($textarea[0]) || 0) + 1;
+        lastRequests.set($textarea[0], requestNumber);
+        const isLast = () => lastRequests.get($textarea[0]) === requestNumber;
 
         let data;
         try {
@@ -29,12 +36,14 @@ function findNotiReceiversHandler($textarea, url) {
                 data: JSON.stringify({ comment: $textarea.val(), parentCommentId: parentCommentId || "" }),
             });
         } catch (jqXHR) {
-            $yona.showAlert(refreshMessage(jqXHR));
+            if (isLast()) {
+                $yona.showAlert(refreshMessage(jqXHR));
+            }
             return;
         }
         NProgress.done();
         // v1.6는 `&&`라 응답이 비어 있으면 오히려 오류가 났다(C009)
-        if (!data || !data.receivers) {
+        if (!isLast() || !data || !data.receivers) {
             return;
         }
 

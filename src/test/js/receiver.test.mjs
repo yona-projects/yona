@@ -45,4 +45,13 @@ export const tests = [
     const r = await run({ receivers: [{ name: 'b', loginId: 'b', pureNameOnly: 'B' }, { name: 'a', loginId: 'a', pureNameOnly: 'A' }] });
     assert.ok(r.out.indexOf('>A<') < r.out.indexOf('>B<'), r.out);
   } },
+  { name: '늦게 온 앞 조회의 응답과 실패는 버리고 마지막 조회의 수신자만 보인다', async run() {
+    const page = await pageWith({ html: HTML, scripts: [STUBS, 'esm/ReceiverList.js'] });
+    const r = await page.evaluate(async () => {
+      const replies = []; yona.http.ajax = () => new Promise((ok, bad) => replies.push({ ok, bad })); const user = (n) => ({ name: n, loginId: n, pureNameOnly: n }); const tick = () => new Promise((x) => setTimeout(x, 20)); const text = () => $('.notification-receiver-list').text(); const out = [];
+      for (let i = 0; i < 3; i++) findNotiReceiversHandler($('#t'), '/r');
+      replies[2].ok({ receivers: [user('kim'), user('lee')] }); await tick(); out.push(text()); replies[0].ok({ receivers: [user('kim')] }); replies[1].bad({ status: 500, statusText: 'e', responseText: '' }); await tick(); out.push(text(), (window.__alerts || []).length); return out;
+    });
+    assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, ['kimlee', 'kimlee', 0]);
+  } },
 ];

@@ -841,18 +841,18 @@ const MigrationApp = {
             this.filterTextTimeout = setTimeout(checkUserExisted, delay > defaultDelayMillis ? delay : defaultDelayMillis);
         },
 
-        "delegateAttachmentsMigration": function (force) {
+        "delegateAttachmentsMigration": function (force, source = this.source, destination = this.destination) {
             if (!this.isDestinationSelected()) {
                 return;
             }
-            const calledCheckKey = this.source.full_name + "/" + this.destination.full_name;
+            const calledCheckKey = source.full_name + "/" + destination.full_name;
             if (!this.delegateAttachmentsMigrationCalled[calledCheckKey]) {
                 this.delegateAttachmentsMigrationCalled[calledCheckKey] = true;
                 // v1.6은 값을 돌려주지 않는 서비스 함수에 `.then`을 걸어 TypeError가 났다(C101). 서비스는 아직 지원하지 않으므로 결과를 기다리지 않는다
-                migrationService.delegateAttachmentsMigration(this.source, this.destination);
+                migrationService.delegateAttachmentsMigration(source, destination);
             }
             if (force === true) {
-                migrationService.delegateAttachmentsMigration(this.source, this.destination);
+                migrationService.delegateAttachmentsMigration(source, destination);
             }
         },
 
@@ -923,17 +923,20 @@ const MigrationApp = {
             if (!this.lastConfirm(Messages("migration.milestone"), this.destination)) { return; }
 
             this.importBtnDisabled = true;
-            this.setExpectedResultCount(this.source.milestoneCount);
-            this.assertIsProjectSelected("Source", this.source);
-            this.assertIsProjectSelected("Destination", this.destination);
+            const source = this.source;
+            const destination = this.destination;
+
+            this.setExpectedResultCount(source.milestoneCount);
+            this.assertIsProjectSelected("Source", source);
+            this.assertIsProjectSelected("Destination", destination);
             this.systemMessage(Messages("migration.js.copyMilestones"));
 
-            migrationService.importMilestones(this.source, this.destination).then((result) => {
+            migrationService.importMilestones(source, destination).then((result) => {
                 vm.importResult = result;
-                vm.destination.milestones = vm.importResult;
+                destination.milestones = vm.importResult;
                 vm.endLoadingBar(1);
             }).catch(this.failImport);
-            migrationService.logToIssue(this.source, this.destination, "마일스톤", this.yobiUser, this.source.milestoneCount);
+            migrationService.logToIssue(source, destination, "마일스톤", this.yobiUser, source.milestoneCount);
         },
 
         "importIssues": function (source) {
@@ -944,28 +947,29 @@ const MigrationApp = {
             this.checkHardcodedDestinationForTest();
             if (!this.lastConfirm(Messages("migration.issue"), this.destination)) { return; }
             this.importBtnDisabled = true;
-            this.importProjectLabels(source);
+            // 라벨을 읽는 동안에도 목록에서 다른 것을 고를 수 있으므로 확인한 원본과 대상을 끝까지 넘긴다
+            this.importProjectLabels(source, this.destination);
         },
 
-        "importProjectLabels": function (source) {
+        "importProjectLabels": function (source, destination) {
             const vm = this;
             this.loadingBar.start();
             migrationService.importProjectLabels(source.owner, source.projectName).then((data) => {
                 vm.projectLabels = data.labels;
                 vm.systemMessage(Messages("migration.js.labelCount", Object.keys(vm.projectLabels).length));
                 vm.systemMessage(Messages("migration.js.arrangingLabels"));
-                vm.importIssueLabelMap(source);
+                vm.importIssueLabelMap(source, destination);
             }).catch(this.failImport);
         },
 
-        "importIssueLabelMap": function (source) {
+        "importIssueLabelMap": function (source, destination) {
             const vm = this;
             migrationService.importIssueLabelMap(source.owner, source.projectName).then((data) => {
                 vm.rawIssueLabelMap = data;
                 vm.systemMessage(Messages("migration.js.labeledIssues", Object.keys(vm.rawIssueLabelMap).length));
                 vm.systemMessage(Messages("migration.js.working"));
                 vm.flatLabelMap();
-                vm.executeIssueImports();
+                vm.executeIssueImports(source, destination);
             }).catch(this.failImport);
         },
 
@@ -984,10 +988,8 @@ const MigrationApp = {
             return this.issueLabelMap;
         },
 
-        "executeIssueImports": function () {
+        "executeIssueImports": function (source, destination) {
             const vm = this;
-            const source = this.source;
-            const destination = this.destination;
             const issueLabelMap = this.issueLabelMap;
 
             this.setExpectedResultCount(source.issueCount);
@@ -997,13 +999,13 @@ const MigrationApp = {
             this.systemMessage(Messages("migration.js.readingIssues"));
             migrationService.importIssues(source, destination, issueLabelMap).then((result) => {
                 vm.importResult = result;
-                vm.destination.issues = result;
+                destination.issues = result;
                 vm.endLoadingBar(1);
                 vm.systemMessage(Messages("migration.js.sendingIssues"));
                 vm.systemMessage(Messages("migration.js.delayNotice"));
                 vm.systemMessage(Messages("migration.js.closeBrowserOk"));
             }).catch(this.failImport);
-            migrationService.logToIssue(this.source, this.destination, "이슈", this.yobiUser, this.source.issueCount);
+            migrationService.logToIssue(source, destination, "이슈", this.yobiUser, source.issueCount);
         },
 
         "importPosts": function () {
@@ -1023,14 +1025,14 @@ const MigrationApp = {
             this.systemMessage(Messages("migration.js.readingPosts"));
             migrationService.importPosts(source, destination).then((result) => {
                 vm.importResult = result;
-                vm.destination.issues = result;
+                destination.issues = result;
                 vm.endLoadingBar(1);
                 vm.systemMessage(Messages("migration.js.sendingPosts"));
                 vm.systemMessage(Messages("migration.js.delayNotice"));
                 vm.systemMessage(Messages("migration.js.closeBrowserOk"));
-                vm.delegateAttachmentsMigration();
+                vm.delegateAttachmentsMigration(false, source, destination);
             }).catch(this.failImport);
-            migrationService.logToIssue(this.source, this.destination, "게시글", this.yobiUser, this.source.postCount);
+            migrationService.logToIssue(source, destination, "게시글", this.yobiUser, source.postCount);
         },
 
         /** 게시글 이전 단추: 안내 문구를 토글한 뒤 이전을 시작한다. */

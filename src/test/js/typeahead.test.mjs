@@ -175,4 +175,9 @@ export const tests = [
     const many = Array.from({ length: 15 }, (_, n) => 'cat' + n);
     const page = await open(`() => { new yona.ui.Typeahead('#i', { htData: { source: ${JSON.stringify(many)}, minLength: 1, maxItems: 8 } }); }`); await type(page, 'cat'); assert.equal((await snap(page)).items.length, 8); await page.close();
   } }]),
+  { name: '자동 완성: 응답이 오기 전에 글자를 지워 검색을 그만두면 늦게 온 후보를 보이지 않는다', run: async () => {
+    const page = await open(`() => { new yona.ui.Typeahead('#i', { htData: { minLength: 1, source: (q, process) => { window.__late = process; } } }); }`);
+    await type(page, 'a'); await page.keyboard.press('Backspace'); await page.waitForTimeout(50); await page.evaluate(() => { window.__late(['apple', 'avocado']); }); const s = await snap(page);
+    assert.deepEqual([s.shown, s.value], [false, '']); assert.deepEqual(page.errors, []); await page.close();
+  } },
 ];

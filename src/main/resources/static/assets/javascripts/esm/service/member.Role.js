@@ -22,11 +22,11 @@ export function restoreRole($apply) {
 
 /**
  * 바꾼 역할이 저장되었음을 적어 둔다. 다음에 실패하면 이 역할로 되돌린다.
+ * 응답이 오기 전에 다른 역할을 또 고를 수 있으므로 화면의 지금 값이 아니라 요청에 실어 보낸 항목을 적는다.
  *
- * @param {jQuery} $apply 눌렀던 역할 항목의 링크
+ * @param {jQuery} $apply 요청을 보낼 때 누른 역할 항목의 링크
  */
 export function confirmRole($apply) {
-  const $group = $apply.closest(".btn-group");
-  const role = $group.find("input[type='hidden']").val();
-  $group.find("li").removeAttr("data-selected").filter((i, el) => el.getAttribute("data-value") === role).attr("data-selected", "true");
+  $apply.closest(".btn-group").find("li").removeAttr("data-selected");
+  $apply.closest("li").attr("data-selected", "true");
 }
