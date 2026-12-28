@@ -45,8 +45,8 @@ class TrackerActivityService(private val issues: IssueRepository) {
             if (better) result[author] = candidate
         }
         // 옮겨 온 옛 데이터에는 시각이 비어 있는 행이 있을 수 있어 건너뛴다
-        em.createQuery("select i.authorId, i.createdDate, i.id from Issue i where i.project.id = :p and i.authorId in :ids and i.isDraft = false and i.createdDate is not null and i.createdDate = " +
-            "(select min(j.createdDate) from Issue j where j.project.id = :p and j.isDraft = false and j.authorId = i.authorId)", Array<Any>::class.java)
+        em.createQuery("select i.authorId, i.createdDate, i.id from Issue i where i.project.id = :p and i.authorId in :ids and (i.isDraft is null or i.isDraft = false) and i.createdDate is not null and i.createdDate = " +
+            "(select min(j.createdDate) from Issue j where j.project.id = :p and (j.isDraft is null or j.isDraft = false) and j.authorId = i.authorId)", Array<Any>::class.java)
             .setParameter("p", projectId).setParameter("ids", authorIds).resultList.forEach { offer(it[0] as Long, FirstContribution(it[1] as Date, false, it[2] as Long)) }
         em.createQuery("select p.contributor.id, p.created, p.id from PullRequest p where p.toProject.id = :p and p.contributor.id in :ids and p.created is not null and p.created = " +
             "(select min(q.created) from PullRequest q where q.toProject.id = :p and q.contributor.id = p.contributor.id)", Array<Any>::class.java)
@@ -61,7 +61,7 @@ class TrackerActivityService(private val issues: IssueRepository) {
      */
     fun commented(projectId: Long, login: String, since: Date, until: Date, triagedOnly: Boolean, maintainers: Set<String> = emptySet(), phrases: List<String> = emptyList(), includePullRequests: Boolean = true): List<ActivityThread> {
         val issueRows = em.createQuery(
-            "select c.issue.id, min(c.createdDate) from IssueComment c where c.projectId = :p and c.issue.isDraft = false and c.authorLoginId = :login and c.createdDate >= :since and c.createdDate < :until" +
+            "select c.issue.id, min(c.createdDate) from IssueComment c where c.projectId = :p and (c.issue.isDraft is null or c.issue.isDraft = false) and c.authorLoginId = :login and c.createdDate >= :since and c.createdDate < :until" +
                 (if (triagedOnly) " and (c.issue.authorLoginId is null or c.issue.authorLoginId <> :login)" else "") + " group by c.issue.id", Array<Any>::class.java
         ).setParameter("p", projectId).setParameter("login", login).setParameter("since", since).setParameter("until", until).resultList
         val pullRows = if (triagedOnly || !includePullRequests) emptyList() else em.createQuery(
@@ -74,7 +74,7 @@ class TrackerActivityService(private val issues: IssueRepository) {
         issueRows.forEach { row -> firstByIssue[row[0] as Long] = row[1] as Date }
         if (triagedOnly) {
             em.createQuery(
-                "select e.issue.id, min(e.created) from IssueEvent e where e.issue.project.id = :p and e.issue.isDraft = false and e.senderLoginId = :login and e.eventType in :types and e.created >= :since and e.created < :until " +
+                "select e.issue.id, min(e.created) from IssueEvent e where e.issue.project.id = :p and (e.issue.isDraft is null or e.issue.isDraft = false) and e.senderLoginId = :login and e.eventType in :types and e.created >= :since and e.created < :until " +
                     "and (e.issue.authorLoginId is null or e.issue.authorLoginId <> :login) group by e.issue.id", Array<Any>::class.java
             ).setParameter("p", projectId).setParameter("login", login).setParameter("since", since).setParameter("until", until).setParameter("types", TRIAGE_EVENTS).resultList.forEach { row ->
                 val id = row[0] as? Long ?: return@forEach; val date = row[1] as? Date ?: return@forEach

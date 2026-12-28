@@ -293,7 +293,7 @@ class ExternalProjectApiController(
     }
 
     /** 내보낼 [entity]의 조건이다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 뺀다(A-688). */
-    private fun exported(entity: String): String = "e.project.id = :id" + if (entity == "Issue") " and (e.isDraft = false or e.authorId = :viewer)" else ""
+    private fun exported(entity: String): String = "e.project.id = :id" + if (entity == "Issue") " and (e.isDraft is null or e.isDraft = false or e.authorId = :viewer)" else ""
 
     private fun <T : Any> exportQuery(jpql: String, type: Class<T>, projectId: Long, viewerId: Long) =
         entityManager.createQuery(jpql, type).setParameter("id", projectId).also { if (":viewer" in jpql) it.setParameter("viewer", viewerId) }

@@ -234,11 +234,14 @@ class ExternalTrackerActivityApiTest : AbstractIntegrationTest() {
     fun `활동과 첫 기여는 남의 초안을 드러내지 않는다`() {
         val f = project(); val t = token(user())
         val draft = issue(f, "초안", f.member, "2026-01-01T00:00:00Z", state = State.DRAFT).also { it.isDraft = true; em.flush() }
-        val open = issue(f, "공개", f.member, "2026-01-05T00:00:00Z")
+        // v1.6에서 옮긴 데이터에는 초안 표시가 비어 있을 수 있다
+        val open = issue(f, "공개", f.member, "2026-01-05T00:00:00Z").also { it.isDraft = null; em.flush() }
         comment(draft, f.member, "2026-02-02T00:00:00Z"); comment(open, f.member, "2026-02-03T00:00:00Z"); comment(draft, f.manager, "2026-02-04T00:00:00Z")
         call(get("${f.api}/activity").param("actor", f.member.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01"), t)
             .andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].number").value(open.number!!.toInt()))
         call(get("${f.api}/activity").param("actor", f.manager.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01").param("kind", "triaged"), t).andExpect(jsonPath("$.items.length()").value(0))
+        // 이슈 목록은 v1.6처럼 표시가 비어 있는 이슈를 빼므로 채워서 확인한다
+        open.isDraft = false; em.flush()
         call(get("${f.api}/issues").param("state", "all"), t).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].authorFirstTime").value(true))
     }
 

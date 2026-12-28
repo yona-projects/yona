@@ -300,6 +300,16 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `내보내기는 초안 표시가 비어 있는 이슈도 담고 한 묶음을 넘어도 빠뜨리거나 되풀이하지 않는다`() {
+        val project = newProject(); val manager = member(project, RoleType.MANAGER, "mgr-many-tk"); val other = newUser()
+        // v1.6에서 옮긴 데이터에는 초안 표시가 비어 있을 수 있다. 묶음(200건)의 경계를 하나 넘긴다
+        issues.saveAll((1L..201L).map { Issue(project = project, number = it, title = "i$it", body = "b", state = State.OPEN, isDraft = null, authorId = other.id, authorLoginId = other.loginId, authorName = other.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()) })
+        val body = json(get(api("owners/${project.owner}/projects/${project.name}/exports")), manager.token, null).andExpect(status().isOk)
+            .andExpect(jsonPath("$.issueCount").value(201)).andExpect(jsonPath("$.issues.length()").value(201)).andReturn().response.contentAsString
+        assertEquals((1L..201L).toSet(), Regex(""""title":"i(\d+)"""").findAll(body).map { it.groupValues[1].toLong() }.toSet())
+    }
+
+    @Test
     fun `내보내기는 프로젝트를 지울 수 있는 사용자만 한다`() {
         val project = newProject(); val m = member(project)
         json(get(api("owners/${project.owner}/projects/${project.name}/exports")), m.token, null).andExpect(status().isForbidden)
