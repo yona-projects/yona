@@ -61,8 +61,9 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
     /**
      * [input]을 [oid] 객체로 저장한다. 읽으면서 SHA-256과 길이를 세고, 길이가 [maxBytes]를 넘으면 곧바로 멈춘다([StoreResult.TooLarge]).
      * 해시가 [oid]와 다르면 [StoreResult.HashMismatch]이다. 어느 경우에도 임시 파일은 남기지 않는다. 이미 있는 객체는 다시 쓰지 않는다.
+     * [accepts]는 다 받은 크기를 객체로 옮겨도 되는지 마지막으로 묻는다. 거짓이면 [StoreResult.TooLarge]이다.
      */
-    fun store(project: Project, oid: String, input: InputStream, maxBytes: Long): StoreResult {
+    fun store(project: Project, oid: String, input: InputStream, maxBytes: Long, accepts: (Long) -> Boolean = { true }): StoreResult {
         val target = objectFile(project, oid)
         if (target.isFile) return StoreResult.Stored(target.length(), created = false)
         val temporary = File(directoryOf(project), "tmp/${UUID.randomUUID()}").also { it.parentFile.mkdirs() }
@@ -81,13 +82,26 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
                 }
             }
             if (digest.digest().joinToString("") { "%02x".format(it) } != oid) return StoreResult.HashMismatch
-            target.parentFile.mkdirs()
-            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            if (!commit(project, temporary, target, size, accepts)) return StoreResult.TooLarge
             return StoreResult.Stored(size, created = true)
         } finally {
             temporary.delete()
         }
     }
+
+    /**
+     * 다 받은 [file]을 객체 자리 [target]으로 옮긴다. 프로젝트마다 한 번에 하나씩 [accepts]를 묻고 옮기므로, 동시에 끝난 업로드들이 저마다 남은 용량을 보고 함께
+     * 한도를 넘지 못한다. 옮기지 않았으면 `false`이다.
+     */
+    private fun commit(project: Project, file: File, target: File, size: Long, accepts: (Long) -> Boolean): Boolean =
+        synchronized(commitLocks.computeIfAbsent(directoryOf(project).path) { Any() }) {
+            if (!target.isFile && !accepts(size)) return false
+            target.parentFile.mkdirs()
+            Files.move(file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            true
+        }
+
+    private val commitLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     /**
      * 프로젝트의 LFS 디렉터리를 새 소유자와 이름 위치로 옮긴다(개명, 이전). 옮길 것이 없으면 `true`이다. 새 위치에 이미 있으면 `false`이다.
@@ -143,19 +157,37 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         /** 다 받았는데 해시가 oid와 다르다. 받은 조각을 모두 버렸다. */
         data object HashMismatch : TusAppend
 
+        /** 다 받았는데 저장할 용량이 없다. 받은 조각을 모두 버렸다. */
+        data object OverQuota : TusAppend
+
         /** 만들지 않은 업로드이다. */
         data object NotFound : TusAppend
     }
 
     private val tusLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
+    private val reservationLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /** 남은 용량을 보고 업로드를 만드는 일을 프로젝트마다 한 번에 하나씩 한다. 동시에 온 요청이 같은 남은 용량을 나눠 쓰지 못하게 한다. */
+    fun <T> reserving(project: Project, block: () -> T): T = synchronized(reservationLocks.computeIfAbsent(directoryOf(project).path) { Any() }) { block() }
+
+    /** 받는 중인 업로드의 oid와 올리기로 한 전체 길이이다. 아직 객체가 아니어서 [usage]에는 들어가지 않는다. */
+    fun pendingUploads(project: Project): Map<String, Long> =
+        File(directoryOf(project), "tus").listFiles { file -> file.name.endsWith(LENGTH) }.orEmpty().mapNotNull { file ->
+            val oid = file.name.removeSuffix(LENGTH)
+            val length = runCatching { file.readText().trim().toLongOrNull() }.getOrNull()
+            if (length == null || !validOid(oid) || exists(project, oid)) null else oid to length
+        }.toMap()
+
     private fun tusFiles(project: Project, oid: String): Pair<File, File> {
         require(validOid(oid)) { "올바르지 않은 oid입니다" }
         val dir = File(directoryOf(project), "tus")
-        return File(dir, "$oid.part") to File(dir, "$oid.length")
+        return File(dir, "$oid$PART") to File(dir, "$oid$LENGTH")
     }
 
-    private fun <T> tusLocked(project: Project, oid: String, block: () -> T): T = synchronized(tusLocks.computeIfAbsent("${project.id}:${directoryOf(project).path}:$oid") { Any() }) { block() }
+    private fun <T> tusLocked(project: Project, oid: String, block: () -> T): T = tusLocked(directoryOf(project), oid, block)
+
+    private fun <T> tusLocked(directory: File, oid: String, block: () -> T): T = synchronized(tusLocks.computeIfAbsent("${directory.path}:$oid") { Any() }) { block() }
 
     /** 업로드의 상태이다. 객체가 이미 있으면 다 받은 것으로 본다. 만들지 않았으면 `null`이다. */
     fun tusState(project: Project, oid: String): TusState? = tusLocked(project, oid) {
@@ -175,8 +207,9 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
 
     /**
      * [offset]에서 이어 [input]을 붙인다. 위치가 지금까지 받은 위치와 같아야 하고, 길이를 넘으면 이번 조각을 받지 않는다. 다 받으면 SHA-256을 확인해 객체로 옮긴다.
+     * [accepts]는 [store]와 같이 다 받은 크기를 저장해도 되는지 마지막으로 묻는다. 거짓이면 조각을 버리고 [TusAppend.OverQuota]이다.
      */
-    fun tusAppend(project: Project, oid: String, offset: Long, input: InputStream): TusAppend = tusLocked(project, oid) {
+    fun tusAppend(project: Project, oid: String, offset: Long, input: InputStream, accepts: (Long) -> Boolean = { true }): TusAppend = tusLocked(project, oid) {
         val (part, lengthFile) = tusFiles(project, oid)
         if (!part.isFile || !lengthFile.isFile) return@tusLocked TusAppend.NotFound
         val length = lengthFile.readText().trim().toLongOrNull() ?: return@tusLocked TusAppend.NotFound
@@ -198,11 +231,27 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         val digest = MessageDigest.getInstance("SHA-256")
         part.inputStream().use { stream -> val buffer = ByteArray(BUFFER); while (true) { val read = stream.read(buffer); if (read < 0) break; digest.update(buffer, 0, read) } }
         if (digest.digest().joinToString("") { "%02x".format(it) } != oid) { part.delete(); lengthFile.delete(); return@tusLocked TusAppend.HashMismatch }
-        val target = objectFile(project, oid)
-        target.parentFile.mkdirs()
-        Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        if (!commit(project, part, objectFile(project, oid), total, accepts)) { part.delete(); lengthFile.delete(); return@tusLocked TusAppend.OverQuota }
         lengthFile.delete()
         TusAppend.Completed(total)
+    }
+
+    /**
+     * 모든 프로젝트에서 [UNFINISHED_KEEP] 동안 이어지지 않은 tus 업로드와 받다 만 임시 파일을 지우고 지운 개수를 돌려준다. 이어 받는 중인 업로드는 조각의
+     * 시각이 새로워 남는다.
+     */
+    fun purgeUnfinished(now: Long = System.currentTimeMillis()): Int {
+        val limit = now - UNFINISHED_KEEP.toMillis()
+        val projects = File(dataDirectory.root(), "repo/lfs").canonicalFile.listFiles().orEmpty().flatMap { it.listFiles().orEmpty().toList() }
+        return projects.sumOf { directory ->
+            val uploads = File(directory, "tus").listFiles().orEmpty().map { it.name.removeSuffix(PART).removeSuffix(LENGTH) }.distinct().count { oid ->
+                val part = File(directory, "tus/$oid$PART"); val length = File(directory, "tus/$oid$LENGTH")
+                fun stale() = (if (part.exists()) part else length).lastModified() < limit
+                // 이어 받는 요청이 잠금을 오래 쥘 수 있으므로 오래된 것만 잠그고 다시 본다
+                stale() && tusLocked(directory, oid) { stale() && (part.delete() or length.delete()) }
+            }
+            uploads + File(directory, "tmp").listFiles().orEmpty().count { it.lastModified() < limit && it.delete() }
+        }
     }
 
     /** 사이트 전체의 객체 수와 바이트이다(`repo/lfs` 아래 모든 프로젝트). */
@@ -223,6 +272,14 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
 
     companion object {
         private const val BUFFER = 64 * 1024
+
+        /** tus로 받는 중인 내용과 전체 길이를 적은 파일의 확장자이다. */
+        private const val PART = ".part"
+        private const val LENGTH = ".length"
+
+        /** 이어지지 않은 업로드를 남겨 두는 기간이다. */
+        val UNFINISHED_KEEP: java.time.Duration = java.time.Duration.ofDays(1)
+
         private val OID = Regex("^[0-9a-f]{64}$")
 
         /** [oid]가 SHA-256 소문자 16진수 64자이면 `true`이다. */

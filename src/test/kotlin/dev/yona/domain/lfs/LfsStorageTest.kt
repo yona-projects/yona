@@ -96,4 +96,24 @@ class LfsStorageTest : AbstractIntegrationTest() {
     fun `GIT 프로젝트만 LFS를 지원한다`() {
         assertTrue(LfsSupport.supports(Project(vcs = "GIT"))); assertFalse(LfsSupport.supports(Project(vcs = "Subversion"))); assertFalse(LfsSupport.supports(Project(vcs = null)))
     }
+
+    @Test
+    fun `오래 이어지지 않은 tus 조각과 임시 파일만 지운다`() {
+        val now = System.currentTimeMillis(); val old = now - java.time.Duration.ofHours(25).toMillis()
+        storage.tusCreate(project, "a".repeat(64), 10); storage.tusCreate(project, "b".repeat(64), 10)
+        val root = storage.directoryOf(project); val tmp = File(root, "tmp").also { it.mkdirs() }
+        val stale = listOf(File(root, "tus/${"a".repeat(64)}.part"), File(root, "tus/${"a".repeat(64)}.length"), File(root, "tus/${"c".repeat(64)}.length"), File(tmp, "old"))
+        File(root, "tus/${"c".repeat(64)}.length").writeText("3"); File(tmp, "old").writeText("x"); File(tmp, "new").writeText("x")
+        stale.forEach { assertTrue(it.setLastModified(old), it.path) }
+        // 조각을 이어 받는 동안에는 길이 파일의 시각이 오래돼도 지우지 않는다
+        assertTrue(File(root, "tus/${"b".repeat(64)}.length").setLastModified(old))
+        val data = "keep".toByteArray(); storage.store(project, oidOf(data), ByteArrayInputStream(data), Long.MAX_VALUE)
+        storage.objectFile(project, oidOf(data)).setLastModified(old)
+
+        assertEquals(3, storage.purgeUnfinished(now))
+
+        assertEquals(emptyList(), stale.filter { it.exists() })
+        assertNull(storage.tusState(project, "a".repeat(64))); assertEquals(LfsStorage.TusState(10, 0), storage.tusState(project, "b".repeat(64)))
+        assertTrue(File(tmp, "new").exists() && storage.exists(project, oidOf(data)))
+    }
 }

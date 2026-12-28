@@ -70,11 +70,12 @@ class LfsService(private val storage: LfsStorage, private val settings: SiteSett
         }
     }
 
-    /** [operation](`download` 또는 `upload`)의 [objects]를 판단한다. 같은 batch 안의 올리기는 용량 한도에 누적해서 센다. */
+    /** [operation](`download` 또는 `upload`)의 [objects]를 판단한다. 같은 batch 안의 올리기와 받는 중인 업로드는 용량 한도에 누적해서 센다. */
     fun plan(project: Project, operation: String, objects: List<LfsObjectRequest>): List<LfsPlan> {
         val maxObject = settings.lfsMaxObjectSize()
         val quota = settings.lfsProjectQuota()
-        var committed = if (operation == UPLOAD && quota > 0) storage.usage(project).bytes else 0L
+        val pending = if (operation == UPLOAD && quota > 0) HashMap(storage.pendingUploads(project)) else HashMap()
+        var committed = if (operation == UPLOAD && quota > 0) storage.usage(project).bytes + pending.values.sum() else 0L
         return objects.map { item ->
             when {
                 !LfsStorage.validOid(item.oid) -> LfsPlan.Failure(item, 422, "Invalid oid")
@@ -89,17 +90,37 @@ class LfsService(private val storage: LfsStorage, private val settings: SiteSett
                 }
                 locate(project, item.oid) != null -> LfsPlan.Present(item)
                 item.size > maxObject -> LfsPlan.Failure(item, 413, "Object exceeds the maximum size")
-                quota > 0 && committed + item.size > quota -> LfsPlan.Failure(item, 413, "Project exceeds the LFS storage quota")
-                else -> { committed += item.size; LfsPlan.Upload(item) }
+                quota > 0 && committed - (pending[item.oid] ?: 0L) + item.size > quota -> LfsPlan.Failure(item, 413, "Project exceeds the LFS storage quota")
+                else -> { committed += item.size - (pending.put(item.oid, item.size) ?: 0L); LfsPlan.Upload(item) }
             }
         }
     }
 
-    /** 올릴 수 있는 최대 바이트이다. 객체 크기 한도와 남은 프로젝트 용량 가운데 작은 값이다. */
-    fun maxUploadBytes(project: Project): Long {
+    /** 올리기 [objects]를 판단하고, 올릴 객체마다 이어올리기(tus) 업로드를 만들어 그 길이만큼 용량을 잡아 둔다. */
+    fun planResumable(project: Project, objects: List<LfsObjectRequest>): List<LfsPlan> = storage.reserving(project) {
+        plan(project, UPLOAD, objects).onEach { if (it is LfsPlan.Upload) storage.tusCreate(project, it.request.oid, it.request.size) }
+    }
+
+    /** [length] 바이트짜리 이어올리기(tus) 업로드를 만든다. 한도를 넘으면 만들지 않고 `false`이다. */
+    fun reserve(project: Project, oid: String, length: Long): Boolean = storage.reserving(project) {
+        (length <= maxUploadBytes(project, oid)).also { if (it) storage.tusCreate(project, oid, length) }
+    }
+
+    /**
+     * [oid]로 올릴 수 있는 최대 바이트이다. 객체 크기 한도와 남은 프로젝트 용량 가운데 작은 값이다. 남은 용량에서는 받는 중인 다른 업로드의 길이도 뺀다.
+     */
+    fun maxUploadBytes(project: Project, oid: String): Long {
         val quota = settings.lfsProjectQuota()
         val maxObject = settings.lfsMaxObjectSize()
-        return if (quota > 0) minOf(maxObject, (quota - storage.usage(project).bytes).coerceAtLeast(0)) else maxObject
+        if (quota <= 0) return maxObject
+        val pending = storage.pendingUploads(project).filterKeys { it != oid }.values.sum()
+        return minOf(maxObject, (quota - storage.usage(project).bytes - pending).coerceAtLeast(0))
+    }
+
+    /** 다 받은 [size] 바이트를 객체로 저장해도 한도를 넘지 않으면 `true`이다. 업로드를 만든 뒤 한도나 사용량이 바뀌었을 수 있어 저장하기 직전에 다시 본다. */
+    fun accepts(project: Project, size: Long): Boolean {
+        val quota = settings.lfsProjectQuota()
+        return size <= settings.lfsMaxObjectSize() && (quota <= 0 || storage.usage(project).bytes + size <= quota)
     }
 
     companion object {

@@ -64,9 +64,8 @@ class LfsController(
             // SSH의 git-lfs-authenticate가 준 토큰으로 온 요청이면 클라이언트가 객체 전송에는 그 헤더를 따로 붙이지 않으므로 동작마다 같은 헤더를 실어 준다
             val bearer = request.getHeader(HttpHeaders.AUTHORIZATION)?.takeIf { it.startsWith("Bearer ${dev.yona.domain.lfs.LfsTokens.PREFIX}") }
             val actionHeader = bearer?.let { mapOf(HttpHeaders.AUTHORIZATION to it) }.orEmpty()
-            val plans = lfs.plan(target, body.operation, body.objects)
             // 실제 클라이언트의 tus는 올리기를 만들지 않고 동작 주소에 곧바로 `HEAD`로 위치를 물으므로, batch가 올릴 객체마다 업로드를 미리 만든다
-            if (transfer == "tus") plans.filterIsInstance<LfsPlan.Upload>().forEach { storage.tusCreate(target, it.request.oid, it.request.size) }
+            val plans = if (transfer == "tus") lfs.planResumable(target, body.objects) else lfs.plan(target, body.operation, body.objects)
             val objects = plans.map { plan ->
                 val item = linkedMapOf<String, Any?>("oid" to plan.request.oid, "size" to plan.request.size)
                 when (plan) {
@@ -94,9 +93,9 @@ class LfsController(
             if (context.failure != null) return@measured context.failure
             val target = requireNotNull(context.project)
             if (!LfsStorage.validOid(oid)) return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid oid")
-            val limit = lfs.maxUploadBytes(target)
+            val limit = lfs.maxUploadBytes(target, oid)
             if (request.contentLengthLong > limit) return@measured support.error(HttpStatus.PAYLOAD_TOO_LARGE, "Object exceeds the maximum size")
-            when (storage.store(target, oid, metrics.countedInput("git_lfs", "lfs", request.inputStream), limit)) {
+            when (storage.store(target, oid, metrics.countedInput("git_lfs", "lfs", request.inputStream), limit) { lfs.accepts(target, it) }) {
                 is LfsStorage.StoreResult.Stored -> ResponseEntity.ok().build<Void>()
                 LfsStorage.StoreResult.HashMismatch -> support.error(HttpStatus.UNPROCESSABLE_ENTITY, "The content does not match the oid")
                 LfsStorage.StoreResult.TooLarge -> support.error(HttpStatus.PAYLOAD_TOO_LARGE, "Object exceeds the maximum size")

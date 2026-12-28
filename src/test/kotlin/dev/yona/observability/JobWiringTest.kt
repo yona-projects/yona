@@ -21,6 +21,7 @@ class JobWiringTest : AbstractIntegrationTest() {
     @Autowired private lateinit var registry: MeterRegistry
     @Autowired private lateinit var notificationCleaner: NotificationCleaner
     @Autowired private lateinit var temporaryFileCleaner: TemporaryFileCleaner
+    @Autowired private lateinit var lfsUploads: dev.yona.domain.lfs.LfsUploadCleaner
     @Autowired private lateinit var auditRetention: AuditRetentionScheduler
     @Autowired private lateinit var auditStream: AuditStreamScheduler
     @Autowired private lateinit var background: BackgroundJobRunner
@@ -40,6 +41,9 @@ class JobWiringTest : AbstractIntegrationTest() {
 
     @Test
     fun `임시 첨부 정리가 기록된다`() = assertRecorded("temporary_files_cleanup") { temporaryFileCleaner.scheduled() }
+
+    @Test
+    fun `끝나지 않은 LFS 업로드 정리가 기록된다`() = assertRecorded("lfs_uploads_cleanup") { lfsUploads.scheduled() }
 
     @Test
     fun `감사 보존이 기록된다`() = assertRecorded("audit_retention") { auditRetention.run() }

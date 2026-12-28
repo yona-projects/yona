@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -186,5 +187,30 @@ class LfsTusApiTest : AbstractIntegrationTest() {
         mockMvc.perform(create(p, oid, 5, basic(outsider))).andExpect(status().isForbidden)
         mockMvc.perform(create(p, oid, 5, basic(m, setOf("read:repo")))).andExpect(status().isForbidden)
         mockMvc.perform(send(p, oid, 0, byteArrayOf(1), basic(outsider))).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `받는 중인 업로드의 길이도 용량 한도에 센다`() {
+        val p = project(); val auth = basic(member(p)); settings.setLfsProjectQuota(150)
+        mockMvc.perform(create(p, "a".repeat(64), 100, auth)).andExpect(status().isCreated)
+        mockMvc.perform(create(p, "b".repeat(64), 60, auth)).andExpect(status().isPayloadTooLarge)
+        // 같은 업로드를 다시 만드는 것은 두 번 세지 않는다
+        mockMvc.perform(create(p, "a".repeat(64), 100, auth)).andExpect(status().isCreated)
+        mockMvc.perform(create(p, "b".repeat(64), 50, auth)).andExpect(status().isCreated)
+        // batch가 미리 만드는 업로드와 기본 전송도 같은 한도를 본다
+        mockMvc.perform(batch(p, "upload", """["basic","tus"]""", auth, "c".repeat(64))).andExpect(jsonPath("$.objects[0].error.code").value(413))
+        mockMvc.perform(batch(p, "upload", null, auth, "c".repeat(64))).andExpect(jsonPath("$.objects[0].error.code").value(413))
+        mockMvc.perform(batch(p, "upload", null, auth, "a".repeat(64))).andExpect(jsonPath("$.objects[0].error").doesNotExist())
+        mockMvc.perform(put("${lfs(p)}/objects/${"c".repeat(64)}").content(ByteArray(10)).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isPayloadTooLarge)
+    }
+
+    @Test
+    fun `만든 뒤 용량이 줄었으면 다 받아도 저장하지 않고 조각을 버린다`() {
+        val p = project(); val auth = basic(member(p)); val data = "0123456789".toByteArray(); val oid = oidOf(data)
+        mockMvc.perform(create(p, oid, 10, auth)).andExpect(status().isCreated)
+        settings.setLfsProjectQuota(5)
+        mockMvc.perform(send(p, oid, 0, data, auth)).andExpect(status().isPayloadTooLarge)
+        assertFalse(storage.exists(p, oid))
+        mockMvc.perform(head(tus(p, oid)).header("Tus-Resumable", "1.0.0").header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNotFound)
     }
 }
