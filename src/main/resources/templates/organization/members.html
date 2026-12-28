@@ -21,7 +21,7 @@
                 <input type="text" class="text uname form-control" id="loginId" name="loginId" required="required"
                 autocomplete="off"
                 th:placeholder="#{project.members.addMember}" th:attr="aria-label=#{project.members.addMember}"
-                pattern="^[a-zA-Z0-9가-힣-]+([_.][a-zA-Z0-9가-힣-]+)*$" th:title="#{user.wrongloginId.alert}" /><!--
+                pattern="^[a-zA-Z0-9가-힣\-]+([_.][a-zA-Z0-9가-힣\-]+)*$" th:title="#{user.wrongloginId.alert}" /><!--
             --><button type="submit" class="ybtn ybtn-success"><i class="yobicon-addfriend"></i> <th:block th:text="#{button.add}"></th:block></button>
             </form>
         </div>
@@ -29,7 +29,7 @@
         <ul class="members project row">
             <li th:each="member : ${rows}" class="member col-lg-6 span-hard-wrap">
                 <a th:href="@{/{user}(user=${member.loginId})}" class="avatar-wrap mlarge float-start mr10">
-                    <img th:src="@{${member.avatarUrl}}" width="64" height="64">
+                    <img th:src="@{${member.avatarUrl}}" width="64" height="64" th:alt="${member.displayName}">
                 </a>
                 <div class="member-name" th:text="${member.displayName}"></div>
                 <div class="member-id" th:text="'@' + ${member.loginId}"></div>
@@ -69,7 +69,7 @@
             <div th:each="user : ${applicants}" class="col-lg-2">
                 <div class="float-start mr10">
                     <a th:href="@{/{user}(user=${user.loginId})}">
-                        <img th:src="@{${user.avatarUrl}}" height="65" width="65" class="rounded-circle"/>
+                        <img th:src="@{${user.avatarUrl}}" height="65" width="65" class="rounded-circle" th:alt="${user.displayName}"/>
                     </a>
                 </div>
                 <div class="float-start" style="width: 60px;">

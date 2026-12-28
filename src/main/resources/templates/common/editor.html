@@ -59,7 +59,7 @@
                     th:tabindex="${additionalAttr != null and #strings.startsWith(additionalAttr, 'tabindex=')} ? ${#strings.substringAfter(additionalAttr, 'tabindex=')}"
                     th:style="${additionalAttr != null and #strings.startsWith(additionalAttr, 'style=')} ? ${#strings.substringAfter(additionalAttr, 'style=')}"
                     th:data-is-user-has-typed="${additionalAttr != null and #strings.startsWith(additionalAttr, 'data-is-user-has-typed=')} ? ${#strings.substringAfter(additionalAttr, 'data-is-user-has-typed=')}"
-                    th:text="${textValue}"></textarea>
+                    th:text="${textValue}" th:aria-label="#{common.editor.content}"></textarea>
             </div>
         </div>
 

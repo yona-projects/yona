@@ -48,7 +48,7 @@
             </div>
             <form id="merge-options" method="post" th:action="${header.accept.formAction}" class="card card-body" style="display:none; position:absolute; right:0; top:100%; z-index:1000; width:560px; max-width:calc(100vw - 32px); margin:4px 0 0; padding:16px; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.18);">
                 <input type="hidden" name="method" th:value="${header.accept.defaultMethod}">
-                <div id="merge-message-fields">
+                <div id="merge-message-fields" th:style="${header.accept.defaultMethod == 'rebase'} ? 'display:none'">
                     <label for="commitTitle" class="form-label d-block fw-bold mb-1" th:text="#{pullRequest.merge.commitTitle}"></label>
                     <input type="text" id="commitTitle" name="commitTitle" class="form-control w-100 mb-3" maxlength="255" th:value="${header.accept.defaultOption?.defaultTitle}">
                     <label for="commitMessage" class="form-label d-block fw-bold mb-1" th:text="#{pullRequest.merge.commitMessage}"></label>

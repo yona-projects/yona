@@ -5,8 +5,8 @@
   https://yona.io
 
   v1.6에서 따로 있던 이관(transfer.scala.html), 저장소 종류 변경(changeVCSForm.scala.html), 삭제(delete.scala.html) 화면을 한 화면의 세 구역으로 합쳤다(결정 A-535).
-  GitHub 설정의 "Danger Zone"과 같은 구성이다. 구역마다 동의 체크박스와 단추가 따로 있고, 단추가 부르는 요청(PUT transfer, POST changeVCS, DELETE delete)은 그대로이다.
-  모델: title, projectView, showVcs(코드 메뉴가 켜졌을 때만 저장소 종류 구역), targets(바꿀 수 있는 종류), texts(종류마다의 안내와 확인 문구)
+  GitHub 설정의 "Danger Zone"과 같은 구성이다. 구역마다 단추가 있고, 단추가 여는 확인 창이 확인 절차이다(동의 체크박스는 없다, A-537). 확인 창이 부르는 요청(PUT transfer, POST changeVCS, DELETE delete)은 그대로이다.
+  모델: title, projectView, showVcs(코드 메뉴가 켜졌을 때만 저장소 종류 구역), allTypes(저장소 종류 전부), targets(바꿀 수 있는 종류), hgState(Mercurial 저장소의 상태. 다른 종류나 코드 메뉴가 꺼진 프로젝트에서는 null), texts(종류마다의 안내와 확인 문구)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PROJECT_SETTING', ~{::dangerPage})}">

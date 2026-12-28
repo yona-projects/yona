@@ -28,7 +28,7 @@
     </div>
     <div class="form-field hide" id="project-list-wrap">
         <div class="project-picker">
-            <input id="input-project" type="text" class="form-control" autocomplete="off" th:placeholder="#{site.massMail.projectSearch}" />
+            <input id="input-project" type="text" class="form-control" autocomplete="off" th:placeholder="#{site.massMail.projectSearch}" th:aria-label="#{site.massMail.projectSearch}"/>
             <button id="select-project" type="submit" class="ybtn" th:attr="data-loading-text=#{site.massMail.loading}">
                 <strong th:text="#{button.add}"></strong>
             </button>

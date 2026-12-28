@@ -33,7 +33,7 @@
                 <li th:each="user : ${massUpdate.assignable}" th:attr="data-value=${user.id}">
                     <a class="dropdown-item usf-group">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${user.avatarUrl}}" width="20" height="20">
+                            <img th:src="@{${user.avatarUrl}}" width="20" height="20" alt="">
                         </span>
                         <strong class="name" th:text="${user.displayName}"></strong>
                         <span class="loginid"> <strong>@</strong><th:block th:text="${user.loginId}"></th:block></span>

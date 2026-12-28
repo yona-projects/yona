@@ -23,8 +23,8 @@
                     <table class="table table-sm align-middle">
                         <tbody>
                         <tr th:each="r, stat : ${revisions}" class="wiki-revision">
-                            <td><input type="radio" name="from" class="form-check-input" th:value="${r.id}" th:checked="${stat.index == 1}"></td>
-                            <td><input type="radio" name="to" class="form-check-input" th:value="${r.id}" th:checked="${stat.index == 0}"></td>
+                            <td><input type="radio" name="from" class="form-check-input" th:value="${r.id}" th:checked="${stat.index == 1}" th:aria-label="#{wiki.history.older} + ' ' + ${r.shortId}"></td>
+                            <td><input type="radio" name="to" class="form-check-input" th:value="${r.id}" th:checked="${stat.index == 0}" th:aria-label="#{wiki.history.newer} + ' ' + ${r.shortId}"></td>
                             <td><a th:href="${r.compareUrl}" class="wiki-revision-message" th:text="${r.message}">message</a></td>
                             <td class="text-body-secondary" th:text="${r.author}">author</td>
                             <td class="text-body-secondary" th:title="${r.dateTitle}" th:text="${r.date}">date</td>

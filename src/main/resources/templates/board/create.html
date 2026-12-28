@@ -35,7 +35,7 @@
               <span class="help help-droppable" th:text="#{issue.template.no.attachment.allow}"></span>
             </div>
             <div th:if="${hasPath}" class="file-path-wrap">
-              <span class="help file-path"><th:block th:text="${branch} + ': /' + ${path}"></th:block> <input th:unless="${isEdit}" type="text" name="new-file-name" class="new-file-name form-control" value="" placeholder="filename.." tabindex="2"></span>
+              <span class="help file-path"><th:block th:text="${branch} + ': /' + ${path}"></th:block> <input th:unless="${isEdit}" type="text" name="new-file-name" class="new-file-name form-control" value="" placeholder="filename.." tabindex="2" th:aria-label="#{code.filename}"></span>
             </div>
           </dd>
           <dd style="position: relative;">

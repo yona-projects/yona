@@ -27,12 +27,12 @@
             <div class="project-overview col-lg-9 span-hard-wrap">
                 <div class="project-description" data-toggle="project-description-tab">
                 <h3><span id="project-description" class="markdown-wrap"><th:block th:if="${overviewHtml == null}" th:text="#{project.description.placeholder}"></th:block><th:block th:if="${overviewHtml != null}" th:utext="${overviewHtml}"></th:block></span>
-                    <button th:if="${projectView.canUpdate}" type="button" class="ybtn ybtn-minimum" data-toggle="description-edit"><i class="yobicon-edit"></i></button>
+                    <button th:if="${projectView.canUpdate}" type="button" class="ybtn ybtn-minimum" data-toggle="description-edit" th:aria-label="#{project.description.placeholder}"><i class="yobicon-edit"></i></button>
                 </h3>
                 </div>
                 <div class="project-description-edit hidden" data-toggle="project-description-tab">
                     <form class="d-flex flex-wrap align-items-start" th:action="@{/{owner}/{name}(owner=${projectView.project.owner},name=${projectView.project.name})}" onsubmit="return false">
-                    <input type="text" id="project-description-input" maxlength="255" class="w-50 form-control" th:placeholder="#{project.description.placeholder}" th:value="${projectView.project.overview}"/>
+                    <input type="text" id="project-description-input" maxlength="255" class="w-50 form-control" th:placeholder="#{project.description.placeholder}" th:value="${projectView.project.overview}" th:aria-label="#{project.description.placeholder}"/>
                     <button type="button" class="ybtn ybtn-success" id="descriptionSaveBtn" th:text="#{button.save}"></button> <button type="button" class="ybtn" data-toggle="description-cancel" th:text="#{button.cancel}"></button>
                     </form>
                 </div>
@@ -44,7 +44,7 @@
                         <button type="button" class="btn btn-outline-secondary selected" th:attr="data-clone-url=${projectView.cloneUrl}">HTTP</button>
                         <button type="button" class="btn btn-outline-secondary" th:attr="data-clone-url=${projectView.sshCloneUrl}">SSH</button>
                     </div>
-                    <input type="text" class="project-clone-url form-control" id="cloneURL" readonly="readonly" th:value="${projectView.cloneUrl}">
+                    <input type="text" class="project-clone-url form-control" id="cloneURL" readonly="readonly" th:value="${projectView.cloneUrl}" th:aria-label="#{code.copyUrl}">
                     <button type="button" class="ybtn project-clone-button" id="cloneURLBtn" th:title="#{code.copyUrl}" th:aria-label="#{code.copyUrl}"><i class="yobicon-copy"></i></button>
                 </div>
                 <script th:if="${projectView.sshCloneUrl != null}">

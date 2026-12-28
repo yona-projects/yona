@@ -114,7 +114,7 @@
             </div>
         </form>
 
-        <form th:if="${!isNew}" id="rulesetDeleteForm" method="post" class="mt10" th:action="@{${base + '/setting/rulesets/' + ruleset.id + '/delete'}}">
+        <form th:if="${!isNew}" id="rulesetDeleteForm" method="post" class="mt10" th:attr="data-confirm=#{project.ruleset.delete.confirm(${ruleset.name})}" th:action="@{${base + '/setting/rulesets/' + ruleset.id + '/delete'}}">
             <button type="submit" class="ybtn ybtn-danger" th:text="#{project.ruleset.delete}"></button>
         </form>
     

@@ -24,7 +24,7 @@
             </ul>
 
             <div class="code-browse-header">
-                <select id="branches" data-toggle="select2" data-format="branch" data-dropdown-css-class="branches" data-width="220px" class="float-start form-select">
+                <select id="branches" data-toggle="select2" data-format="branch" data-dropdown-css-class="branches" data-width="220px" class="float-start form-select" th:aria-label="#{title.branches}">
                     <th:block th:each="g : ${page.branchGroups}">
                         <optgroup th:if="${g.titleKey != null}" th:label="#{${g.titleKey}}">
                             <option th:each="b : ${g.options}" th:value="${b.url}" th:selected="${b.selected}" th:text="${b.label}"></option>
@@ -66,7 +66,7 @@
                             </a>
                         </div>
                         <div class="col-lg-5 commitMsg">
-                            <a th:href="${e.userHref}" class="avatar-wrap smaller"><img th:src="@{${e.avatarUrl}}"></a>
+                            <a th:href="${e.userHref}" class="avatar-wrap smaller"><img th:src="@{${e.avatarUrl}}" th:alt="${e.author}"></a>
                             <span class="ml5"><a th:href="${e.commitUrl}" th:text="${e.msg}"></a></span>
                         </div>
                         <div class="col-lg-1 commitDate" th:text="${e.ago}"></div>
@@ -93,7 +93,7 @@
                     <div class="file-header nm">
                         <div id="fileInfo" class="file-info">
                             <span id="commiter" class="commiter">
-                                <a th:href="${f.userHref}" class="avatar-wrap smaller"><img th:src="@{${f.avatarUrl}}"></a>
+                                <a th:href="${f.userHref}" class="avatar-wrap smaller"><img th:src="@{${f.avatarUrl}}" th:alt="${f.author}"></a>
                                 <a th:href="${f.userHref}" class="ml5" th:text="${f.author}"></a>
                             </span>
                             <span id="commitDate" class="commitDate" th:text="${f.ago}"></span>
@@ -124,7 +124,7 @@
                         <a th:if="${f.lfs.downloadUrl != null}" th:href="${f.lfs.downloadUrl}" class="lfs-download ybtn ms-2" th:text="#{button.download}"></a>
                         <span th:if="${f.lfs.downloadUrl == null}" class="lfs-missing text-body-secondary ms-2" th:text="#{code.lfs.missing}"></span>
                     </div>
-                    <div id="showImage" class="image-wrap" th:if="${f.mode == 'image'}"><img th:src="${f.rawUrl}"></div>
+                    <div id="showImage" class="image-wrap" th:if="${f.mode == 'image'}"><img th:src="${f.rawUrl}" th:alt="${f.fileName}"></div>
                     <div id="showFile" class="file-wrap" th:if="${f.mode == 'binary'}">
                         <p>
                             <strong class="filename" th:text="${f.fileName}"></strong><br>

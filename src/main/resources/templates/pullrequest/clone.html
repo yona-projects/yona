@@ -28,16 +28,24 @@
         NProgress.start();
         setTimeout(function(){
             var cloneUrl = /*[[${cloneUrl}]]*/ "";
+            var listUrl = /*[[@{${#paths.project(originalOwner, originalName) + '/pullRequests'}}]]*/ "";
+            function fail(url){
+                NProgress.done();
+                $yona.alert('[(${helper.escapedMessage('fork.failed')})]', function(){
+                    location.replace(url);
+                });
+            }
             var cloneParam = {owner:"[(${helper.escape(forkOwner)})]", name:"[(${helper.escape(forkName)})]", projectScope:"[(${helper.escape(forkScope)})]"};
 
             yona.http.post(cloneUrl, cloneParam, function(data){
                 if(data.status === "failed") {
-                    $yona.alert('[(${helper.escapedMessage('fork.failed')})]', function(){
-                        location.replace(data.url);
-                    });
+                    fail(data.url);
                 } else {
                     location.replace(data.url);
                 }
+            }).fail(function(){
+                // 시간 초과, 세션 만료, 서버 오류이다. 진행 막대를 남겨 두고 멈추지 않는다
+                fail(listUrl);
             });
         }, 3000);
     });

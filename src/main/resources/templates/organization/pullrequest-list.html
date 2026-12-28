@@ -20,8 +20,8 @@
                 <form id="search" name="search" th:action="@{${searchAction}}" method="get">
                     <div class="search">
                         <div class="search-bar">
-                            <input name="filter" class="textbox full" type="text" th:value="${filter}">
-                            <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
+                            <input name="filter" class="textbox full" type="text" th:value="${filter}" th:aria-label="#{title.search}">
+                            <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search" aria-hidden="true"></i></button>
                         </div>
                     </div>
                 </form>

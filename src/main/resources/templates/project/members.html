@@ -20,7 +20,7 @@
                 <input type="text" class="text uname form-control" id="loginId" name="loginId" required="required"
                        autocomplete="off"
                        th:placeholder="#{project.members.addMember}"
-                       pattern="^[a-zA-Z0-9가-힣-]+([_.][a-zA-Z0-9가-힣-]+)*$" th:title="#{user.wrongloginId.alert}" /><!--
+                       pattern="^[a-zA-Z0-9가-힣\-]+([_.][a-zA-Z0-9가-힣\-]+)*$" th:title="#{user.wrongloginId.alert}" /><!--
              --><button type="submit" class="ybtn ybtn-success"><i class="yobicon-addfriend"></i> <th:block th:text="#{button.add}"></th:block></button>
             </form>
         </div>
@@ -28,7 +28,7 @@
         <ul class="members project row">
             <li th:each="member : ${memberItems}" class="member col-12 span-hard-wrap">
                 <a th:href="@{/{user}(user=${member.loginId})}" class="avatar-wrap mlarge float-start mr10">
-                    <img th:src="@{${member.avatarUrl}}" width="64" height="64">
+                    <img th:src="@{${member.avatarUrl}}" width="64" height="64" th:alt="${member.displayName}">
                 </a>
                 <div class="member-name" th:text="${member.displayName}"></div>
                 <div class="member-id"><th:block th:text="'@' + ${member.loginId}"></th:block> <span th:if="${member.guest}" class="guest">GUEST</span></div>
@@ -58,7 +58,7 @@
             <div th:each="user : ${enrolled}" class="col-lg-2">
                 <div class="float-start mr10">
                     <a th:href="@{/{user}(user=${user.loginId})}">
-                        <img th:src="@{${user.avatarUrl}}" height="65" width="65" class="rounded-circle"/>
+                        <img th:src="@{${user.avatarUrl}}" height="65" width="65" class="rounded-circle" th:alt="${user.displayName}"/>
                     </a>
                 </div>
                 <div class="float-start" style="width: 60px;">

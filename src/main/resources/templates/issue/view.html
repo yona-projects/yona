@@ -41,7 +41,7 @@
                 <div class="author-info">
                     <a th:if="${issue.author != null}" th:href="@{|/${issue.author.loginId}|}" class="usf-group">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${issue.author.avatarUrl}}" width="20" height="20">
+                            <img th:src="@{${issue.author.avatarUrl}}" width="20" height="20" alt="">
                         </span>
                         <strong class="name" th:text="${issue.author.displayName}"></strong>
                         <span class="loginid"> <strong>@</strong><th:block th:text="${issue.author.loginId}"></th:block></span>
@@ -69,7 +69,7 @@
                 <th:block th:unless="${issue.bodyHtml == null}">
                     <div th:id="'issue-' + ${issue.number}" class="hide">
                         <form th:action="@{${base + '/issue/' + issue.number + '/content'}}">
-                            <textarea class="form-control" th:text="${issue.body}"></textarea>
+                            <textarea class="form-control" th:text="${issue.body}" th:aria-label="#{common.editor.content}"></textarea>
                         </form>
                     </div>
                     <div th:id="'issue-body-' + ${issue.number}">
@@ -118,7 +118,7 @@
                                 <button type="button" class="icon btn-transparent-with-fontsize-lineheight ml6" data-bs-toggle='tooltip' th:title="#{button.delete}"><i class="yobicon-trash"></i></button></a>
                         </th:block>
                         <button th:unless="${issue.deletable}" type="button" class="icon disabled btn-transparent-with-fontsize-lineheight ml6" data-bs-toggle='popover' data-bs-trigger="hover" data-bs-placement="top"
-                                th:attr="data-bs-content=#{issue.can.not.be.deleted}"><i class="yobicon-trash"></i></button>
+                                th:attr="data-bs-content=#{issue.can.not.be.deleted}" th:aria-label="#{button.delete}"><i class="yobicon-trash"></i></button>
                     </span>
                 </div>
                 <dl class="sharer-list" th:classappend="${issue.sharers.isEmpty()} ? 'hideFromDisplayOnly'">
@@ -173,7 +173,7 @@
                                 <th:block th:unless="${issue.canUpdate}">
                                     <a th:if="${issue.assignee != null}" th:href="@{|/${issue.assignee.loginId}|}" class="usf-group">
                                         <span class="avatar-wrap smaller">
-                                            <img th:src="@{${issue.assignee.avatarUrl}}" width="20" height="20">
+                                            <img th:src="@{${issue.assignee.avatarUrl}}" width="20" height="20" alt="">
                                         </span>
                                         <strong class="name" th:text="${issue.assignee.displayName}"></strong>
                                         <span class="loginid"> <strong>@</strong><th:block th:text="${issue.assignee.loginId}"></th:block></span>
@@ -189,7 +189,7 @@
                             <dd>
                                 <a th:if="${!issue.hasMilestones}" th:href="@{${base + '/newMilestoneForm'}}" class="ybtn ybtn-small ybtn-fullsize" target="_blank" th:text="#{milestone.menu.new}"></a>
                                 <th:block th:if="${issue.hasMilestones}">
-                                    <select class="form-select" th:if="${issue.canUpdate}" id="milestone" name="milestone.id" data-toggle="select2" data-format="milestone" data-width="100%">
+                                    <select class="form-select" th:if="${issue.canUpdate}" id="milestone" name="milestone.id" data-toggle="select2" data-format="milestone" data-width="100%" th:aria-label="#{milestone}">
                                         <option value="-1" th:selected="${issue.milestoneId == null}" th:text="#{issue.noMilestone}"></option>
                                         <optgroup th:label="#{milestone.state.open}">
                                             <option th:each="m : ${issue.openMilestones}" th:value="${m.id}" th:attr="data-state=${m.state}" th:selected="${issue.milestoneId != null and issue.milestoneId == m.id}" th:text="${m.title}"></option>

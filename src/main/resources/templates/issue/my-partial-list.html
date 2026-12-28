@@ -84,7 +84,7 @@
                     <a th:href="@{${base + '/milestone/' + issue.milestoneId}}" data-bs-toggle="tooltip" data-bs-placement="bottom" th:title="#{milestone}" th:text="${issue.milestoneTitle}"></a>
                 </span>
 
-                <span th:if="${issue.due != null}" class="float-end" th:classappend="${row.overdue} ? 'overdue'" data-bs-toggle="tooltip" data-bs-placement="top" th:title="'Due date: ' + ${row.dueDateString}">
+                <span th:if="${issue.due != null}" class="float-end" th:classappend="${row.overdue} ? 'overdue'" data-bs-toggle="tooltip" data-bs-placement="top" th:title="#{label.dueDate} + ': ' + ${row.dueDateString}">
                     <i class="yobicon-clock2"></i>
                     <th:block th:text="${issue.due.text}"></th:block>
                 </span>

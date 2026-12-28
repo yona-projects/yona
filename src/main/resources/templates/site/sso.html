@@ -178,8 +178,8 @@
 <form id="sso-saml2-metadata-form" method="post" th:action="@{/sites/sso/saml2/metadata}" class="mb-3">
     <h5 class="sso-section" th:text="#{site.sso.saml2.metadata.title}"></h5>
     <div class="form-text mb-2" th:text="#{site.sso.saml2.metadata.help}"></div>
-    <input type="url" name="metadataUrl" class="form-control mb-2" placeholder="https://idp.example.com/metadata">
-    <textarea name="metadataXml" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.metadata.xml}"></textarea>
+    <input type="url" name="metadataUrl" class="form-control mb-2" placeholder="https://idp.example.com/metadata" th:aria-label="#{site.sso.saml2.metadata.title}">
+    <textarea name="metadataXml" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.metadata.xml}" th:aria-label="#{site.sso.saml2.metadata.xml}"></textarea>
     <button type="submit" class="btn btn-outline-secondary" th:text="#{site.sso.saml2.metadata.import}"></button>
 </form>
 
@@ -280,8 +280,8 @@
 </form>
 <form id="saml2-upload-keys" method="post" th:action="@{/sites/sso/saml2/keys/upload}" class="mb-3">
     <div class="form-text mb-2" th:text="#{site.sso.saml2.sp.upload.help}"></div>
-    <textarea name="privateKey" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.sp.upload.privateKey}" autocomplete="off"></textarea>
-    <textarea name="certificate" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.sp.upload.certificate}"></textarea>
+    <textarea name="privateKey" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.sp.upload.privateKey}" autocomplete="off" th:aria-label="#{site.sso.saml2.sp.upload.privateKey}"></textarea>
+    <textarea name="certificate" rows="4" class="form-control mb-2" th:placeholder="#{site.sso.saml2.sp.upload.certificate}" th:aria-label="#{site.sso.saml2.sp.upload.certificate}"></textarea>
     <button type="submit" class="btn btn-outline-secondary" th:text="#{site.sso.saml2.sp.upload}"></button>
 </form>
 </div>

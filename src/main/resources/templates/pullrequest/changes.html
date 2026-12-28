@@ -22,7 +22,7 @@
                 <div class="author-info right-txt" style="margin-top:20px;">
                     <a th:href="${contributor.href}" class="usf-group float-start">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${contributor.avatarUrl}}" width="32" height="32">
+                            <img th:src="@{${contributor.avatarUrl}}" width="32" height="32" alt="">
                         </span>
                         <strong class="name" th:text="${contributor.name}"></strong>
                         <span class="loginid"> <strong>@</strong><th:block th:text="${contributor.loginId}"></th:block></span>
@@ -83,7 +83,7 @@
                             <strong th:text="${commitInfo.authorName}"></strong>
                         </th:block>
                         <th:block th:unless="${commitInfo.known}">
-                            <span class="avatar-wrap smaller"><img th:src="@{${commitInfo.avatarUrl}}" width="32" height="32"></span>
+                            <span class="avatar-wrap smaller"><img th:src="@{${commitInfo.avatarUrl}}" width="32" height="32" alt=""></span>
                             <strong th:if="${commitInfo.authorName != null}" th:text="${commitInfo.authorName}"></strong>
                         </th:block>
                         <span class="ago" th:title="${commitInfo.agoTitle}" th:text="${commitInfo.ago}"></span>
@@ -95,7 +95,7 @@
                     <div class="diff-body diffs-wrap-scroll">
                         <th:block th:replace="~{pullrequest/partial-state :: state}"></th:block>
                         <th:block th:utext="${diffHtml}"></th:block>
-                        <div class="btnPop"><button type="button" class="ybtn ybtn-info ybtn-small"><i class="yobicon-post2"></i></button></div>
+                        <div class="btnPop"><button type="button" class="ybtn ybtn-info ybtn-small" th:aria-label="#{common.comment}"><i class="yobicon-post2" aria-hidden="true"></i></button></div>
                     </div>
 
                     <div class="board-comment-wrap">

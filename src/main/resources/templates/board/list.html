@@ -21,7 +21,7 @@
                 <input type="hidden" name="orderDir" th:value="${cond.orderDir}">
                 <div class="search-bar">
                     <input name="filter" class="textbox" type="text" th:placeholder="#{project.searchPlaceholder}" th:attr="aria-label=#{project.searchPlaceholder}" th:value="${cond.filter}">
-                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
+                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search" aria-hidden="true"></i></button>
                 </div>
                 <div th:if="${hasLabels}" class="board-labels">
                     <th:block th:replace="~{issue/partial-select-label :: selectLabel(${labelGroups}, ${selectedLabelIds}, '', null, ${projectView})}"></th:block>

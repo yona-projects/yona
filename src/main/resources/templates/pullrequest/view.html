@@ -23,7 +23,7 @@
                 <div class="author-info left-txt" style="margin-top:20px;">
                     <a th:href="${contributor.href}" class="usf-group float-start">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${contributor.avatarUrl}}" width="32" height="32">
+                            <img th:src="@{${contributor.avatarUrl}}" width="32" height="32" alt="">
                         </span>
                         <strong class="name" th:text="${contributor.name}"></strong>
                         <span class="loginid"> <strong>@</strong><th:block th:text="${contributor.loginId}"></th:block></span>
@@ -71,7 +71,7 @@
                     <!--/* 화면을 연 뒤 새 커밋이 올라왔으면 그 커밋에 판정을 남기지 않는다(A-714) */-->
                     <input type="hidden" name="checkedCommitId" th:if="${reviewArea.checkedCommitId != null}" th:value="${reviewArea.checkedCommitId}">
                     <h5 class="w-100 mt-0" th:text="#{pullRequest.review.form.title}"></h5>
-                    <textarea name="contents" rows="4" class="textbox w-100 form-control" th:placeholder="#{pullRequest.review.form.placeholder}"></textarea>
+                    <textarea name="contents" rows="4" class="textbox w-100 form-control" th:placeholder="#{pullRequest.review.form.placeholder}" th:aria-label="#{pullRequest.review.form.placeholder}"></textarea>
                     <div class="review-verdicts w-100">
                         <div th:each="v : ${reviewArea.verdictOptions}" class="form-check form-check-radio form-check-inline"><label class="form-check-label">
                             <input type="radio" name="verdict" th:value="${v}" th:checked="${v == 'COMMENTED'}" class="form-check-input">
@@ -93,7 +93,7 @@
                         <!--/* 리뷰 요청이 대기 중인 사람(추가 항목 X-27, decisions.md D-37). 편집 권한자에게는 취소 단추가 있다 */-->
                         <dd th:each="r : ${reviewArea.pending}" class="reviewer-row pending" th:attr="data-login-id=${r.loginId}">
                             <a th:href="${r.href}" class="usf-group">
-                                <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20"></span>
+                                <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20" alt=""></span>
                                 <strong class="name" th:text="${r.name}"></strong>
                             </a>
                             <span class="verdict verdict-pending" th:text="#{pullRequest.review.state.pending}"></span>
@@ -101,21 +101,21 @@
                         </dd>
                         <dd th:each="r : ${reviewArea.rows}" class="reviewer-row" th:attr="data-login-id=${r.loginId}, data-verdict=${r.verdict}">
                             <a th:href="${r.href}" class="usf-group">
-                                <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20"></span>
+                                <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20" alt=""></span>
                                 <strong class="name" th:text="${r.name}"></strong>
                             </a>
                             <span th:class="'verdict verdict-' + ${#strings.toLowerCase(r.verdict)}" th:text="#{'pullRequest.review.state.' + ${#strings.toLowerCase(r.verdict)}}" th:title="${r.agoTitle}"></span>
                             <span th:if="${r.dismissed}" class="dismissed" th:title="${r.systemDismissed} ? (${r.branchesChanged} ? #{pullRequest.review.dismissed.branches} : #{pullRequest.review.dismissed.stale}) : ${r.dismissedReason}" th:text="#{pullRequest.review.dismissed.label}"></span>
                             <button th:if="${r.rerequestUrl != null}" type="button" class="ybtn ybtn-mini review-rerequest" th:attr="data-url=${r.rerequestUrl}, data-reviewer=${r.loginId}" th:title="#{pullRequest.review.request.again}"><i class="yobicon-sync"></i></button>
                             <form th:if="${r.dismissUrl != null}" th:action="${r.dismissUrl}" method="post" class="review-dismiss d-flex flex-wrap align-items-start">
-                                <input type="text" name="message" class="text w-100 form-control" maxlength="255" th:placeholder="#{pullRequest.review.dismiss.reason}">
+                                <input type="text" name="message" class="text w-100 form-control" maxlength="255" th:placeholder="#{pullRequest.review.dismiss.reason}" th:aria-label="#{pullRequest.review.dismiss.reason}">
                                 <button type="submit" class="ybtn ybtn-mini" th:text="#{pullRequest.review.dismiss}"></button>
                             </form>
                         </dd>
                         <!--/* 리뷰 요청 선택 상자: 수정 권한이 있고 열린 풀 리퀘스트일 때만. 고르는 즉시 Ajax로 보낸다(yona.pullrequest.Reviewers.js) */-->
                         <dd th:if="${reviewArea.requestUrl != null}" class="review-request-box">
                             <select class="bigdrop form-select" id="review-request" style="width:100%"
-                                   th:attr="data-placeholder=#{pullRequest.review.request.placeholder}, data-request-url=${reviewArea.requestUrl}, data-candidates-url=${reviewArea.candidatesUrl}, data-timeline-url=${assigneeArea != null ? assigneeArea.timelineUrl : ''}">
+                                   th:attr="data-placeholder=#{pullRequest.review.request.placeholder}, data-request-url=${reviewArea.requestUrl}, data-candidates-url=${reviewArea.candidatesUrl}, data-timeline-url=${assigneeArea != null ? assigneeArea.timelineUrl : ''}" th:aria-label="#{pullRequest.review.request.placeholder}">
                                 <option value=""></option>
                             </select>
                         </dd>
@@ -134,7 +134,7 @@
                             </select>
                             <th:block th:unless="${assigneeArea.canEdit}">
                                 <a th:if="${assigneeArea.current != null}" th:href="${assigneeArea.current.href}" class="usf-group">
-                                    <span class="avatar-wrap smaller"><img th:src="@{${assigneeArea.current.avatarUrl}}" width="20" height="20"></span>
+                                    <span class="avatar-wrap smaller"><img th:src="@{${assigneeArea.current.avatarUrl}}" width="20" height="20" alt=""></span>
                                     <strong class="name" th:text="${assigneeArea.current.displayName}"></strong>
                                     <span class="loginid"> <strong>@</strong><th:block th:text="${assigneeArea.current.loginId}"></th:block></span>
                                 </a>
@@ -172,7 +172,7 @@
     <div class="modal-body">
         <div class="">
             <div class="float-start">
-                <img class="img-thumbnail" th:src="@{/assets/images/fork-pull/merge.jpg}"><br>
+                <img class="img-thumbnail" th:src="@{/assets/images/fork-pull/merge.jpg}" alt=""><br>
             </div>
             <div class="float-start help-messages mt10">
                 <p th:text="#{pullRequest.merge.help.2}"></p>
@@ -185,14 +185,16 @@
         <button type="button" class="ybtn ybtn-info ybtn-small" data-bs-dismiss="modal" th:text="#{button.confirm}"></button>
     </div>
 </div></div></div>
-<th:block th:if="${reviewArea.requestUrl != null or #lists.size(reviewArea.rows) > 0 or #lists.size(reviewArea.pending) > 0}">
-<th:block th:replace="~{common/select2 :: select2}"></th:block>
+<th:block th:with="hasReviewArea=${reviewArea.requestUrl != null or #lists.size(reviewArea.rows) > 0 or #lists.size(reviewArea.pending) > 0},
+                   canEditMeta=${assigneeArea != null and (assigneeArea.canEdit or labelArea.canEdit)}">
+<th:block th:if="${hasReviewArea or canEditMeta}"><th:block th:replace="~{common/select2 :: select2}"></th:block></th:block>
+<th:block th:if="${hasReviewArea}">
 <script type="module" th:src="@{/assets/javascripts/esm/service/pullrequest.Reviewers.js}"></script>
 </th:block>
-<th:block th:if="${assigneeArea != null and (assigneeArea.canEdit or labelArea.canEdit)}">
+<th:block th:if="${canEditMeta}">
 <link rel="stylesheet" type="text/css" media="screen" th:href="@{${#paths.project(project.owner, project.name) + '/issue/labels.css'}}">
-<th:block th:replace="~{common/select2 :: select2}"></th:block>
 <script type="module" th:src="@{/assets/javascripts/esm/service/pullrequest.Meta.js}"></script>
+</th:block>
 </th:block>
 <script type="module" th:src="@{/assets/javascripts/esm/service/pullrequest.Timeline.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/service/git.View.js}"></script>

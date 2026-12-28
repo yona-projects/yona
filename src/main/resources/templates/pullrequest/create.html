@@ -25,7 +25,7 @@
                             <option th:each="o : ${fromProjects}" th:value="${o.id}" th:selected="${o.selected}" th:text="${o.label}"></option>
                         </select>
                         <select class="form-select" id="fromBranch" name="fromBranch" data-toggle="select2" data-format="branch"
-                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}">
+                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}" th:aria-label="#{pullRequest.from} + ': ' + #{pullRequest.select.branch}">
                             <option></option>
                             <option th:each="b : ${fromBranches}" th:value="${b.name}" th:selected="${b.selected}" th:text="${b.name}"></option>
                         </select>
@@ -44,7 +44,7 @@
                             <option th:each="o : ${toProjects}" th:value="${o.id}" th:selected="${o.selected}" th:text="${o.label}"></option>
                         </select>
                         <select class="form-select" id="toBranch" name="toBranch" data-toggle="select2" data-format="branch"
-                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}">
+                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}" th:aria-label="#{pullRequest.to} + ': ' + #{pullRequest.select.branch}">
                             <option></option>
                             <option th:each="b : ${toBranches}" th:value="${b.name}" th:selected="${b.selected}" th:text="${b.name}"></option>
                         </select>
@@ -59,7 +59,7 @@
                      오른쪽 열은 받는 프로젝트에 수정 권한이 있을 때만 있고, 없으면 왼쪽이 전체 폭을 쓴다. 고른 값은 폼과 함께 보낸다 */-->
                 <div class="row">
                     <div class="span-left-pane" th:classappend="${assigneeArea != null} ? 'col-lg-9' : 'col-lg-12'">
-                        <input type="text" id="title" name="title" maxlength="255" class="text form-control w-100 pr-title" th:placeholder="#{title}">
+                        <input type="text" id="title" name="title" maxlength="255" class="text form-control w-100 pr-title" th:placeholder="#{title}" th:aria-label="#{title}">
                         <div style="position: relative;">
                             <th:block th:replace="~{common/editor :: editor('body', ${body}, '', 'content-body', false)}"></th:block>
                         </div>

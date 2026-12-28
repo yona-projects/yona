@@ -62,7 +62,7 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="nonRanged(thread)">
 <div th:id="'thread-' + ${thread.id}" th:class="'comment-thread-wrap ' + ${thread.state}">
     <div class="btn-thread-here btn-thread-minimize">
-        <button type="button" class="ybtn ybtn-default ybtn-small"><i class="yobicon-comments"></i></button>
+        <button type="button" class="ybtn ybtn-default ybtn-small" th:aria-label="#{commentThread.expand}"><i class="yobicon-comments"></i></button>
     </div>
     <ul class="comments">
         <li th:each="c : ${thread.comments}" th:id="'comment-' + ${c.id}" class="comment">
@@ -98,7 +98,7 @@
             <input type="hidden" name="thread.id" th:value="${f.threadId}">
             <div class="author-info-wrap float-start hide-in-mobile">
                 <div class="author-info">
-                    <a th:href="${f.userHref}" class="avatar-wrap medium" th:title="${f.userName}" data-bs-toggle="tooltip" data-bs-placement="top"><img th:src="@{${f.avatarUrl}}" width="32" height="32"></a>
+                    <a th:href="${f.userHref}" class="avatar-wrap medium" th:title="${f.userName}" data-bs-toggle="tooltip" data-bs-placement="top"><img th:src="@{${f.avatarUrl}}" width="32" height="32" alt=""></a>
                 </div>
             </div>
             <div class="write-comment-box">

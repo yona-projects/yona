@@ -48,8 +48,8 @@
                         </li>
                     </ul>
                     <div class="search search-bar milestone-search">
-                        <input name="filter" class="textbox" type="text" th:placeholder="#{milestone.searchPlaceholder}" value="" data-toggle="item-search" data-items="issue-item">
-                        <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
+                        <input name="filter" class="textbox" type="text" th:placeholder="#{milestone.searchPlaceholder}" value="" data-toggle="item-search" data-items="issue-item" th:aria-label="#{milestone.searchPlaceholder}">
+                        <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search" aria-hidden="true"></i></button>
                     </div>
                 </div>
 

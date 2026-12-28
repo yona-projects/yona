@@ -34,11 +34,12 @@ data class Crumb(val href: String, val text: String)
  * @property href 항목으로 이동할 주소(폴더는 `#cb-…` 앵커가 붙는다)
  * @property fileClass 아이콘 클래스(`dynatree-ico-cf` 폴더, `dynatree-ico-c` 파일)
  * @property userHref 작성자 링크. 알 수 없으면 `javascript:void();`
+ * @property author 작성자의 이름이다. 아바타의 대체 글자로 쓴다
  * @property commitUrl 마지막으로 바꾼 커밋의 주소. 모르면 `null`
  */
 data class FolderEntry(
     val id: String, val name: String, val folder: Boolean, val dataPath: String, val href: String, val fileClass: String,
-    val userHref: String, val avatarUrl: String?, val commitUrl: String?, val msg: String?, val ago: String
+    val userHref: String, val author: String, val avatarUrl: String?, val commitUrl: String?, val msg: String?, val ago: String
 )
 
 /** 한 폴더의 목록이다. [listPath]는 폴더 경로(루트는 빈 값)이고 폴더가 앞, 파일이 뒤에 온다. */

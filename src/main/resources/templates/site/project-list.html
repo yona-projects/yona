@@ -15,8 +15,8 @@
         <h2 class="float-start" th:text="#{site.sidebar.projectList}"></h2>
         <form class="float-end" th:action="@{/sites/projectList}">
             <div class="search-bar">
-                <input type="text" class="textbox" name="filter" th:placeholder="#{site.project.filter}" th:value="${filter}">
-                <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                <input type="text" class="textbox" name="filter" th:placeholder="#{site.project.filter}" th:value="${filter}" th:aria-label="#{site.project.filter}">
+                <button type="submit" class="search-btn" th:aria-label="#{title.search}"><i class="yobicon-search" aria-hidden="true"></i></button>
             </div>
         </form>
     </div>
@@ -75,8 +75,6 @@
             $('#projectDeleteBtn').prop('disabled', true);
 
             bootstrap.Modal.getOrCreateInstance(document.getElementById('alertDeletionWrap')).show();
-
-            console.log($(this).data('href'));
         });
 
         // 프로젝트 이름을 똑같이 다시 입력해야 삭제 단추가 켜진다(A-594, 프로젝트 오너가 삭제할 때와 같은 흐름)

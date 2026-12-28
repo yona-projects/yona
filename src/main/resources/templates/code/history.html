@@ -22,7 +22,7 @@
                 </div>
 
                 <th:block th:unless="${hasPath}">
-                <select id="branches" data-toggle="select2" data-format="branch" data-dropdown-css-class="branches" data-width="220px" class="float-end form-select">
+                <select id="branches" data-toggle="select2" data-format="branch" data-dropdown-css-class="branches" data-width="220px" class="float-end form-select" th:aria-label="#{title.branches}">
                     <th:block th:each="g : ${branchGroups}">
                         <optgroup th:if="${g.titleKey != null}" th:label="#{${g.titleKey}}">
                             <option th:each="b : ${g.options}" th:value="${b.url}" th:selected="${b.selected}" th:text="${b.label}"></option>
@@ -73,7 +73,7 @@
                                         <img th:unless="${helper.isDefaultAvatar(r.avatarUrl)}" th:src="@{${r.avatarUrl}}" th:alt="${r.authorName}" width="32" height="32"/>
                                     </a>
                                     <span th:if="${r.authorHref == null and r.authorEmail != null}" class="avatar-wrap" data-bs-toggle="tooltip" data-bs-placement="top" th:title="${r.authorEmail}">
-                                        <img th:src="@{${r.avatarUrl}}">
+                                        <img th:src="@{${r.avatarUrl}}" alt="">
                                     </span>
                                     <span th:if="${r.authorHref == null and r.authorEmail == null and r.authorName != null}" th:text="${r.authorName}"></span>
                                     <span th:if="${r.authorHref == null and r.authorEmail == null and r.authorName == null}" th:text="#{user.notExists.name}"></span>

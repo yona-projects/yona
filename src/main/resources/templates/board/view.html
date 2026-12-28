@@ -33,7 +33,7 @@
                 <div class="author-info">
                     <a th:if="${post.authorLoginId != null}" th:href="@{|/${post.authorLoginId}|}" class="usf-group">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${post.authorAvatarUrl}}" width="20" height="20">
+                            <img th:src="@{${post.authorAvatarUrl}}" width="20" height="20" alt="">
                         </span>
                         <strong class="name" th:text="${post.authorName}"></strong>
                         <span class="loginid"> <strong>@</strong><th:block th:text="${post.authorLoginId}"></th:block></span>
@@ -41,7 +41,7 @@
                     <!--/* 작성자의 로그인 ID가 없는 글(가져온 데이터)은 갈 사용자 페이지가 없다 */-->
                     <span th:unless="${post.authorLoginId != null}" class="usf-group">
                         <span class="avatar-wrap smaller">
-                            <img th:src="@{${post.authorAvatarUrl}}" width="20" height="20">
+                            <img th:src="@{${post.authorAvatarUrl}}" width="20" height="20" alt="">
                         </span>
                         <strong class="name" th:text="#{common.noAuthor}"></strong>
                     </span>
@@ -59,7 +59,7 @@
                 <th:block th:unless="${post.body.isEmpty()}">
                     <div th:id="'post-' + ${post.number}" class="hide">
                         <form th:action="@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/post/' + post.number + '/content'}}">
-                            <textarea class="form-control" th:text="${post.body}"></textarea>
+                            <textarea class="form-control" th:text="${post.body}" th:aria-label="#{common.editor.content}"></textarea>
                         </form>
                     </div>
                     <div th:id="'post-body-' + ${post.number}">

@@ -27,7 +27,7 @@
         <div th:if="${newToken != null}" class="alert alert-success">
             <p th:text="#{apiToken.created.once}"></p>
             <input id="new-token-value" type="text" readonly class="text form-control" size="60" style="width: 90%"
-                   onClick="this.setSelectionRange(0, this.value.length)" th:value="${newToken}">
+                   onClick="this.setSelectionRange(0, this.value.length)" th:value="${newToken}" th:aria-label="#{apiToken.title}">
             <span class="hide" th:text="${newToken}"></span>
         </div>
 

@@ -24,27 +24,27 @@
             <strong class="label-form-title" th:text="#{label.new}"></strong>
             <div class="form-wrap">
                 <div class="d-flex flex-wrap gap-2 align-items-start">
-                    <input type="text" name="category" class="input-label form-control" maxlength="250" autocomplete="off" th:placeholder="#{label.category}">
-                    <input type="text" name="name" class="input-label form-control" maxlength="250" autocomplete="off" th:placeholder="#{label.name}">
+                    <input type="text" name="category" class="input-label form-control" maxlength="250" autocomplete="off" th:placeholder="#{label.category}" th:aria-label="#{label.category}">
+                    <input type="text" name="name" class="input-label form-control" maxlength="250" autocomplete="off" th:placeholder="#{label.name}" th:aria-label="#{label.name}">
                 </div>
                 <div class="label-preset-colors">
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#f44336;"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#e91e63"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#9c27b0"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#3f51b5"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#2196f3"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#03a9f4"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#00bcd4"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#009688"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#4caf50"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#8bc34a"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#cddc39"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#ffeb3b"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#ffc107"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#ff9800"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#ff5722"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#795548"></button>
-            <button type="button" class="issue-label btn-preset-color" style="background-color:#9e9e9e"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#f44336;" th:aria-label="#{label.customColor} + ' #f44336'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#e91e63" th:aria-label="#{label.customColor} + ' #e91e63'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#9c27b0" th:aria-label="#{label.customColor} + ' #9c27b0'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#3f51b5" th:aria-label="#{label.customColor} + ' #3f51b5'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#2196f3" th:aria-label="#{label.customColor} + ' #2196f3'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#03a9f4" th:aria-label="#{label.customColor} + ' #03a9f4'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#00bcd4" th:aria-label="#{label.customColor} + ' #00bcd4'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#009688" th:aria-label="#{label.customColor} + ' #009688'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#4caf50" th:aria-label="#{label.customColor} + ' #4caf50'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#8bc34a" th:aria-label="#{label.customColor} + ' #8bc34a'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#cddc39" th:aria-label="#{label.customColor} + ' #cddc39'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#ffeb3b" th:aria-label="#{label.customColor} + ' #ffeb3b'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#ffc107" th:aria-label="#{label.customColor} + ' #ffc107'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#ff9800" th:aria-label="#{label.customColor} + ' #ff9800'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#ff5722" th:aria-label="#{label.customColor} + ' #ff5722'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#795548" th:aria-label="#{label.customColor} + ' #795548'"></button>
+            <button type="button" class="issue-label btn-preset-color" style="background-color:#9e9e9e" th:aria-label="#{label.customColor} + ' #9e9e9e'"></button>
                     <label class="label-color-pick"><span class="label-color-caption" th:text="#{label.color.pick}"></span><input type="color" name="color" value="#2196f3" class="input-label-color form-control form-control-color" th:title="#{label.customColor}"></label>
                 </div>
             </div>
@@ -61,8 +61,8 @@
             <summary th:text="#{label.copy.title}"></summary>
             <form id="copyLabel" th:action="@{${base + '/copyLabels'}}" method="post" class="new-label-wrap">
                 <div class="form-wrap d-flex flex-wrap gap-2 align-items-start">
-                    <input type="text" name="owner" class="input-label form-control" th:placeholder="#{project.owner}">
-                    <input type="text" name="projectName" class="input-label form-control" th:placeholder="#{project.name}">
+                    <input type="text" name="owner" class="input-label form-control" th:placeholder="#{project.owner}" th:aria-label="#{project.owner}">
+                    <input type="text" name="projectName" class="input-label form-control" th:placeholder="#{project.name}" th:aria-label="#{project.name}">
                     <button type="submit" class="ybtn ybtn-info btn-submit" th:text="#{label.copy}"></button>
                 </div>
                 <div class="form-text" th:text="#{label.copy.description}"></div>
@@ -88,15 +88,15 @@ await import([[@{/assets/javascripts/esm/service/issue.LabelEditor.js}]]);
 </div>
 
 <div id="editCategory" class="modal yobiDialog" tabindex="-1" role="dialog" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
-  <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal">&times;</button></div>
+  <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal" th:aria-label="#{button.close}">&times;</button></div>
   <div class="message edit-label-category-form">
     <div class="center-txt">
-      <input type="text" name="name" class="text category-name form-control" th:placeholder="#{label.category}">
+      <input type="text" name="name" class="text category-name form-control" th:placeholder="#{label.category}" th:aria-label="#{label.category}">
 
       <div class="desc">
         <th:block th:text="#{label.category.option}"></th:block>
 
-        <select class="form-select" name="isExclusive" data-toggle="select2" data-dropdown-css-class="select2-without-searchbox">
+        <select class="form-select" name="isExclusive" data-toggle="select2" data-dropdown-css-class="select2-without-searchbox" th:aria-label="#{label.category.option}">
           <option value="false" th:text="#{label.category.option.multiple}"></option>
           <option value="true" th:text="#{label.category.option.single}"></option>
         </select>
@@ -111,36 +111,36 @@ await import([[@{/assets/javascripts/esm/service/issue.LabelEditor.js}]]);
 </div></div></div>
 
 <div id="editLabel" class="modal yobiDialog" tabindex="-1" role="dialog" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
-  <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal">&times;</button></div>
+  <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal" th:aria-label="#{button.close}">&times;</button></div>
   <div class="message edit-label-form">
     <div class="edit-label-fields">
-      <select class="form-select" name="category.id" data-toggle="select2">
+      <select class="form-select" name="category.id" data-toggle="select2" th:aria-label="#{label.category}">
         <option th:each="category : ${editableCategories}" th:value="${category.id}" th:text="${category.name}"></option>
       </select>
 
       <div class="edit-label-name-row">
-        <input type="text" name="name" class="text input-label-name form-control" maxlength="250" th:placeholder="#{label.name}">
+        <input type="text" name="name" class="text input-label-name form-control" maxlength="250" th:placeholder="#{label.name}" th:aria-label="#{label.name}">
         <span class="edit-label-chip issue-label active" aria-hidden="true"></span>
       </div>
 
       <div class="label-preset-colors edit">
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#f44336"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#e91e63"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#9c27b0"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#3f51b5"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#2196f3"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#03a9f4"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#00bcd4"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#009688"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#4caf50"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#8bc34a"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#cddc39"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#ffeb3b"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#ffc107"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#ff9800"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#ff5722"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#795548"></button>
-        <button type="button" class="issue-label btn-preset-color" style="background-color:#9e9e9e"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#f44336" th:aria-label="#{label.customColor} + ' #f44336'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#e91e63" th:aria-label="#{label.customColor} + ' #e91e63'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#9c27b0" th:aria-label="#{label.customColor} + ' #9c27b0'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#3f51b5" th:aria-label="#{label.customColor} + ' #3f51b5'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#2196f3" th:aria-label="#{label.customColor} + ' #2196f3'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#03a9f4" th:aria-label="#{label.customColor} + ' #03a9f4'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#00bcd4" th:aria-label="#{label.customColor} + ' #00bcd4'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#009688" th:aria-label="#{label.customColor} + ' #009688'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#4caf50" th:aria-label="#{label.customColor} + ' #4caf50'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#8bc34a" th:aria-label="#{label.customColor} + ' #8bc34a'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#cddc39" th:aria-label="#{label.customColor} + ' #cddc39'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#ffeb3b" th:aria-label="#{label.customColor} + ' #ffeb3b'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#ffc107" th:aria-label="#{label.customColor} + ' #ffc107'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#ff9800" th:aria-label="#{label.customColor} + ' #ff9800'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#ff5722" th:aria-label="#{label.customColor} + ' #ff5722'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#795548" th:aria-label="#{label.customColor} + ' #795548'"></button>
+        <button type="button" class="issue-label btn-preset-color" style="background-color:#9e9e9e" th:aria-label="#{label.customColor} + ' #9e9e9e'"></button>
         <label class="label-color-pick"><span class="label-color-caption" th:text="#{label.color.pick}"></span><input type="color" name="color" value="#2196f3" class="input-label-color form-control form-control-color" th:title="#{label.customColor}"></label>
       </div>
     </div>

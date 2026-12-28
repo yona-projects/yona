@@ -25,10 +25,10 @@
       <th:block th:if="${localLogin}">
       <dl>
         <dd>
-          <input id="loginIdOrEmail" name="loginIdOrEmail" type="text" class="text email form-control" autocomplete="off" th:placeholder="${loginIdPlaceHolder}">
+          <input id="loginIdOrEmail" name="loginIdOrEmail" type="text" class="text email form-control" autocomplete="off" th:placeholder="${loginIdPlaceHolder}" th:aria-label="${loginIdPlaceHolder}">
         </dd>
         <dd>
-          <input id="password" name="password" type="password" class="text password form-control" autocomplete="off" th:placeholder="${passwordPlaceHolder}">
+          <input id="password" name="password" type="password" class="text password form-control" autocomplete="off" th:placeholder="${passwordPlaceHolder}" th:aria-label="${passwordPlaceHolder}">
         </dd>
       </dl>
 

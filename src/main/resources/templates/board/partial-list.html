@@ -12,7 +12,7 @@
         <img th:src="@{${post.authorAvatarUrl}}" th:alt="${post.authorName}" width="32" height="32"/>
     </a>
     <a th:unless="${post.authorLoginId != null}" th:href="@{/}" class="avatar-wrap mlarge hide-in-mobile" data-bs-toggle="tooltip" data-bs-placement="bottom">
-        <img th:src="@{${post.authorAvatarUrl}}" width="32" height="32"/>
+        <img th:src="@{${post.authorAvatarUrl}}" width="32" height="32" th:alt="#{common.noAuthor}"/>
     </a>
     <div class="title-wrap">
         <th:block th:if="${post.notice}"><span class="badge label-notice" th:text="#{post.notice}"></span>&nbsp;</th:block>

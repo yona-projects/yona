@@ -30,8 +30,8 @@
     			<form th:action="@{/projects}" method="get">
     				<input th:if="${tab != null}" type="hidden" name="tab" th:value="${tab}">
     				<div class="search-bar">
-                        <input name="filter" class="textbox" type="text" th:placeholder="#{site.project.filter}" th:value="${filter}" autofocus>
-                        <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                        <input name="filter" class="textbox" type="text" th:placeholder="#{site.project.filter}" th:value="${filter}" autofocus th:aria-label="#{site.project.filter}">
+                        <button type="submit" class="search-btn" th:aria-label="#{title.search}"><i class="yobicon-search" aria-hidden="true"></i></button>
                     </div>
     			</form>
              </div>
@@ -99,12 +99,6 @@
 <script type="text/javascript" th:inline="javascript">
 $(document).ready(function(){
     yona.Pagination.update($("#pagination"), [[${totalPages}]]);
-
-    /*
-	$(".btn-advanced").click(function(){
-		$(".inner").toggleClass("advanced");
-	});
-	*/
 });
 </script>
 </th:block>

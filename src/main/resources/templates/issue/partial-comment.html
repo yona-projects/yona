@@ -42,7 +42,7 @@
                     </th:block>
                     <th:block th:unless="${c.voters.size() > 5}">
                         <a th:each="voter : ${c.voters}" th:href="@{|/${voter.loginId}|}" class="avatar-wrap smaller" data-bs-toggle="tooltip" data-bs-placement="top" th:title="${voter.name}">
-                            <img th:src="@{${voter.avatarUrl}}">
+                            <img th:src="@{${voter.avatarUrl}}" alt="">
                         </a>
                     </th:block>
 

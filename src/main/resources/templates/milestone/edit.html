@@ -22,7 +22,7 @@
                     <div class="col-lg-12">
                         <dl>
                             <dd>
-                                <input type="text" id="title" name="title" th:value="${titleValue}" class="zen-mode text title form-control" th:classappend="${errors['title'] != null} ? 'error'" maxlength="250" tabindex="1" th:placeholder="#{title.text}">
+                                <input type="text" id="title" name="title" th:value="${titleValue}" class="zen-mode text title form-control" th:classappend="${errors['title'] != null} ? 'error'" maxlength="250" tabindex="1" th:placeholder="#{title.text}" th:aria-label="#{title.text}">
                                 <div th:if="${errors['title'] != null}" class="message">
                                     <div th:each="error : ${errors['title']}" th:text="#{${error}(255)}"></div>
                                 </div>

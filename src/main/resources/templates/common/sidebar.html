@@ -10,7 +10,7 @@
 <div class="user-menu-wrap">
     <span class="user-menu"><a th:href="@{|/${currentUser.loginId}|}" target="mainFrame">
         <span class="avatar-wrap smaller">
-            <img th:src="@{${currentUser.avatarUrl(32)}}" />
+            <img th:src="@{${currentUser.avatarUrl(32)}}" alt=""/>
         </span>
         <span class="caret-text hide-in-mobile" th:text="${currentUser.pureName}"></span>
     </a></span>

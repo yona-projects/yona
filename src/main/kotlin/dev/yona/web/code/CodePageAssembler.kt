@@ -95,7 +95,7 @@ class CodePageAssembler(
                 id = "cb-$listPath$fileName", name = fileName, folder = folder,
                 dataPath = if (listPath.isEmpty()) fileName else UrlPaths.join(listPath, fileName),
                 href = UrlPaths.join(filePath, fileName), fileClass = if (folder) "dynatree-ico-cf" else "dynatree-ico-c",
-                userHref = userLink(loginId), avatarUrl = file["avatar"] as? String ?: "", commitUrl = file["commitUrl"] as? String ?: "",
+                userHref = userLink(loginId), author = file["author"] as? String ?: loginId, avatarUrl = file["avatar"] as? String ?: "", commitUrl = file["commitUrl"] as? String ?: "",
                 msg = file["msg"] as? String ?: "", ago = (file["createdDate"] as? Long)?.let { helper.agoOrDateString(Date(it)) }.orEmpty()
             )
         }

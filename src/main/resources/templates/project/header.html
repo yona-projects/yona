@@ -9,7 +9,7 @@
     <div class="project-header-inner">
         <div class="project-header-wrap">
             <div class="project-header-avatar">
-                <img th:src="@{${view.logoUrl}}" />
+                <img th:src="@{${view.logoUrl}}" alt=""/>
             </div>
             <div class="project-breadcrumb-wrap" th:classappend="${view.original != null} ? 'fork'">
                 <div class="project-breadcrumb">
@@ -22,7 +22,7 @@
                     <span class="project-private" th:if="${view.project.isPrivate()}">
                         <i class="yobicon-lock"></i>
                     </span>
-                    <span class="project-protected" th:if="${view.project.isProtected()}" title="Group Project">
+                    <span class="project-protected" th:if="${view.project.isProtected()}" th:title="#{organization.label.groupProject}">
                         G
                     </span>
                 </div>
@@ -37,7 +37,7 @@
                 <ul class="project-util">
                     <li th:if="${view.guest}">
                         <th:block th:if="${view.enrolled}">
-                        <button class="ybtn ybtn-small ybtn-info dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        <button class="ybtn ybtn-small ybtn-info dropdown-toggle" type="button" data-bs-toggle="dropdown" th:aria-label="#{project.member.enrollment.request}">
                             <i class="yobicon-addfriend"></i>
                         </button>
                         <div class="dropdown-menu flat right title">

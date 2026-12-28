@@ -40,7 +40,7 @@
             <div class="row source-destination" >
                 <div class="source-project col-lg-4">
                     <div class="header">[[#{migration.sourceCount('{{sourceCount}}')}]]</div>
-                    <div class="search left-border"><input tabindex="1" type="text" class="search-query form-control" name="target-filter" v-model="sourceFilter" placeholder="Search.." autofocus></div>
+                    <div class="search left-border"><input tabindex="1" type="text" class="search-query form-control" name="target-filter" v-model="sourceFilter" placeholder="Search.." autofocus th:aria-label="#{title.search}"></div>
                     <div class="left-project-list">
                         <div class="project-list" v-for="item in sourceItems" :key="item.repo.full_name" v-on:click="onClickSource(item.repo)" :class="{'selected': item.repo.full_name == selectedSourceName }">
                             <div class="owner" v-if="item.newOwner">{{ item.repo.owner }}</div>
@@ -52,7 +52,7 @@
                 </div>
                 <div class="destination-project col-lg-4">
                     <div class="header">[[#{migration.destinationCount('{{destinationCount}}')}]]</div>
-                    <div class="search"><input type="text" tabindex="2" class="search-query form-control" name="target-filter" v-model="destinationFilter" placeholder="Search.."></div>
+                    <div class="search"><input type="text" tabindex="2" class="search-query form-control" name="target-filter" v-model="destinationFilter" placeholder="Search.." th:aria-label="#{title.search}"></div>
                     <div class="destination-project-list">
                         <div class="project-list" v-for="item in destinationItems" :key="item.repo.full_name" v-on:click="onClickDestination(item.repo)" :class="{'selected': item.repo.full_name == selectedDestinationName }">
                             <div class="owner" v-if="item.newOwner">{{ item.repo.owner.login }}</div>
@@ -135,7 +135,7 @@
                             <tr v-for="assignee in source.assignees" :key="assignee.login" class="assignee">
                                 <td>{{ assignee.name }}<br/>@{{ assignee.login }}</td>
                                 <td>
-                                    <input class="form-control" v-on:keyup="userExistAtDestinationProject(destination, assignee.login)" type="text" th:placeholder="#{migration.notAssigned}" :value="assigneeLogin(assignee.login)" v-on:input="setAssigneeLogin(assignee.login, $event.target.value)"><i class="yobicon-check-circle" v-if="assigneeLogin(assignee.login) && assigneeConfirmed(assignee.login)"></i><i class="yobicon-delete-circle-alt" v-if="assigneeLogin(assignee.login) && assigneeConfirmed(assignee.login) === false"></i></td>
+                                    <input class="form-control" v-on:keyup="userExistAtDestinationProject(destination, assignee.login)" type="text" th:placeholder="#{migration.notAssigned}" :value="assigneeLogin(assignee.login)" v-on:input="setAssigneeLogin(assignee.login, $event.target.value)" th:aria-label="#{migration.notAssigned}"><i class="yobicon-check-circle" v-if="assigneeLogin(assignee.login) && assigneeConfirmed(assignee.login)"></i><i class="yobicon-delete-circle-alt" v-if="assigneeLogin(assignee.login) && assigneeConfirmed(assignee.login) === false"></i></td>
                             </tr>
                         </table>
                     </div>

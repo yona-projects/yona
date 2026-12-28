@@ -10,7 +10,7 @@
 <ul th:if="${!search.rows.isEmpty()}" class="search-list-wrap">
     <li th:each="row : ${search.rows}" class="search-list-item project">
         <a th:href="@{/{o}/{n}(o=${row.owner},n=${row.name})}" class="avatar-wrap">
-            <img th:src="@{${row.logoUrl}}">
+            <img th:src="@{${row.logoUrl}}" th:alt="${row.owner} + '/' + ${row.name}">
         </a>
         <div class="title-wrap">
             <a th:href="@{/{o}/{n}(o=${row.owner},n=${row.name})}" class="title search-project-name" th:text="${row.owner} + '/' + ${row.name}"></a>

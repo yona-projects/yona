@@ -69,7 +69,7 @@
                     <div class="search-box-wrap">
                         <form class="search-form" id="searchInnerForm" method="get" th:action="@{${search.action}}">
                             <input type="hidden" name="searchType" th:value="${current}">
-                            <input type="text" id="searchKeyword" name="keyword" class="w-100 form-control" th:value="${search.keyword}">
+                            <input type="text" id="searchKeyword" name="keyword" class="w-100 form-control" th:value="${search.keyword}" th:aria-label="#{search.title}">
                             <button type="submit" class="ybtn ybtn-primary" th:text="#{title.search}"></button>
                         </form>
 
@@ -81,8 +81,8 @@
                         </h3>
                     </div>
                     <div class="search-result-wrap">
-                        <!-- searchType=auto로 들어왔으면 주소의 종류를 실제로 보인 종류로 바꾼다. 쪽 번호 링크는 현재 주소에서 만들어지므로
-                             그대로 두면 auto가 다음 쪽에서 다른 종류로 풀려 결과가 바뀐다(v1.6도 같았다, search-F6). -->
+                        <!--/* searchType=auto로 들어왔으면 주소의 종류를 실제로 보인 종류로 바꾼다. 쪽 번호 링크는 현재 주소에서 만들어지므로
+                             그대로 두면 auto가 다음 쪽에서 다른 종류로 풀려 결과가 바뀐다(v1.6도 같았다, search-F6). */-->
                         <script th:inline="javascript">
                             (function () {
                                 var params = new URLSearchParams(window.location.search);

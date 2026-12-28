@@ -25,8 +25,8 @@
     		<div id="search" class="float-start">
     			<form th:action="@{/orgs}" method="get">
     				<div class="search-bar">
-                        <input name="filter" class="textbox" type="text" th:placeholder="#{site.organization.filter}" th:value="${filter}" autofocus>
-                        <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                        <input name="filter" class="textbox" type="text" th:placeholder="#{site.organization.filter}" th:value="${filter}" autofocus th:aria-label="#{site.organization.filter}">
+                        <button type="submit" class="search-btn" th:aria-label="#{title.search}"><i class="yobicon-search" aria-hidden="true"></i></button>
                     </div>
     			</form>
              </div>

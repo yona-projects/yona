@@ -117,11 +117,11 @@
                                     <td th:text="#{'project.merge.' + ${m[1]}}"></td>
                                     <td>
                                         <input type="checkbox" th:name="${m[0]}" value="true" class="form-check-input"
-                                               th:checked="${m[0] == 'allowMergeCommit' ? project.allowMergeCommit != false : (m[0] == 'allowSquashMerge' ? project.allowSquashMerge == true : project.allowRebaseMerge == true)}">
+                                               th:checked="${m[0] == 'allowMergeCommit' ? project.allowMergeCommit != false : (m[0] == 'allowSquashMerge' ? project.allowSquashMerge == true : project.allowRebaseMerge == true)}" th:aria-label="#{'project.merge.' + ${m[0]}}">
                                         <!--/* 요청 파라미터는 첫 값을 읽으므로 체크하면 `true`가 앞서도록 숨은 값은 체크박스 뒤에 둔다 */-->
                                         <input type="hidden" th:name="${m[0]}" value="false">
                                     </td>
-                                    <td><input name="defaultMergeMethod" type="radio" class="form-check-input" th:id="'defaultMergeMethod-' + ${m[1]}" th:value="${m[1]}" th:checked="${project.defaultMergeMethodOrFirst().code == m[1]}"></td>
+                                    <td><input name="defaultMergeMethod" type="radio" class="form-check-input" th:id="'defaultMergeMethod-' + ${m[1]}" th:value="${m[1]}" th:checked="${project.defaultMergeMethodOrFirst().code == m[1]}" th:aria-label="#{project.merge.default} + ': ' + #{'project.merge.' + ${m[1]}}"></td>
                                 </tr>
                             </tbody>
                         </table>

@@ -16,9 +16,10 @@ import org.springframework.web.util.HtmlUtils
 /**
  * 이력 탭 한 줄이다. v1.6 `partial_history.scala.html`이 템플릿 안에서 만들던 HTML 조각을 미리 만들어 담는다.
  *
+ * @property userName 행동한 사람의 이름이다. 아바타의 대체 글자로 쓴다
  * @property headerHtml `project.history.item` 메시지에 사용자 링크, 종류 문구, 제목 링크를 넣은 HTML이다
  */
-data class HistoryRow(val userPageUrl: String, val avatarUrl: String, val headerHtml: String, val ago: String, val agoTitle: String)
+data class HistoryRow(val userPageUrl: String, val userName: String, val avatarUrl: String, val headerHtml: String, val ago: String, val agoTitle: String)
 
 /** 대시보드 풀 리퀘스트 영역 한 줄이다. */
 data class DashboardPullRequestRow(
@@ -60,7 +61,7 @@ class ProjectHomeTabsAssembler(
             val how = """<span class="whereis"><a href="${HtmlUtils.htmlEscape(item.url)}" class="where">${HtmlUtils.htmlEscape(item.shortTitle)}</a> """ +
                 """<a href="${HtmlUtils.htmlEscape(item.url)}" class="title">${HtmlUtils.htmlEscape(item.how.orEmpty())}</a></span> """
             HistoryRow(
-                userPageUrl = page, avatarUrl = item.userAvatarUrl ?: siteUrls.path("/assets/images/default-avatar-64.png"),
+                userPageUrl = page, userName = item.who.orEmpty(), avatarUrl = item.userAvatarUrl ?: siteUrls.path("/assets/images/default-avatar-64.png"),
                 headerHtml = java.text.MessageFormat(messages.getMessage("project.history.item", null, "{0} {1} {2}", locale) ?: "{0} {1} {2}", locale)
                     .format(arrayOf(who, text("project.history.type.${item.what}"), how)),
                 ago = helper.agoOrDateString(item.whenDate), agoTitle = helper.dateString(item.whenDate)

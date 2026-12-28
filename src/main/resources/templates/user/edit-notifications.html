@@ -22,7 +22,7 @@
 
     <div class="row align-items-start">
       <div class="col-lg-3 mr20">
-      <input id="notification-project-filter" type="search" class="form-control form-control-sm" autocomplete="off" th:placeholder="#{notification.project.filter}">
+      <input id="notification-project-filter" type="search" class="form-control form-control-sm" autocomplete="off" th:placeholder="#{notification.project.filter}" th:aria-label="#{notification.project.filter}">
       <ul id="notification-projects" role="tablist" class="list-unstyled lst-stacked">
         <li th:each="project, stat : ${notificationProjects}" th:class="${stat.first} ? 'active'">
           <a th:href="'#' + ${project.id}" th:classappend="${stat.first} ? 'active'" data-bs-toggle="tab"><th:block th:text="${project.owner}"></th:block> / <th:block th:text="${project.name}"></th:block></a>
@@ -39,7 +39,7 @@
               <th th:text="#{${row.descrKey}}"></th>
               <td>
                 <div class="switch" data-on-label="On" data-off-label="Off">
-                  <input class="notiUpdate form-check-input" th:attr="data-href=@{/noti/toggle/{id}/{type}(id=${project.id},type=${row.type})}" type="checkbox" data-toggle="switch" th:checked="${row.enabled}">
+                  <input class="notiUpdate form-check-input" th:attr="data-href=@{/noti/toggle/{id}/{type}(id=${project.id},type=${row.type})}" type="checkbox" data-toggle="switch" th:checked="${row.enabled}" th:aria-label="#{${row.descrKey}}">
                 </div>
               </td>
             </tr>

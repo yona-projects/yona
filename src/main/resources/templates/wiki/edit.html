@@ -19,7 +19,7 @@
                     <!--/* 편집을 시작한 커밋이다. 저장할 때 페이지가 그 뒤에 바뀌었으면 덮어쓰지 않는다 */-->
                     <input th:if="${editing and revision != null}" type="hidden" name="revision" th:value="${revision}">
                     <div class="mb-3">
-                        <input type="text" name="title" class="form-control w-100" maxlength="200" tabindex="1" required th:value="${titleValue}" th:placeholder="#{wiki.page.title}">
+                        <input type="text" name="title" class="form-control w-100" maxlength="200" tabindex="1" required th:value="${titleValue}" th:placeholder="#{wiki.page.title}" th:aria-label="#{wiki.page.title}">
                         <div class="form-text" th:text="#{wiki.page.title.help}">Spaces become hyphens in the page name.</div>
                     </div>
                     <div class="mb-3">
@@ -41,7 +41,7 @@
                         <div class="wiki-attach-error text-danger small d-none" th:attr="data-message=#{wiki.attach.failed}"></div>
                     </div>
                     <div class="mb-3">
-                        <input type="text" name="message" class="form-control w-100" maxlength="250" tabindex="3" th:value="${messageValue}" th:placeholder="#{wiki.page.message}">
+                        <input type="text" name="message" class="form-control w-100" maxlength="250" tabindex="3" th:value="${messageValue}" th:placeholder="#{wiki.page.message}" th:aria-label="#{wiki.page.message}">
                     </div>
                     <div class="actions">
                         <button type="submit" class="wiki-save ybtn ybtn-success" tabindex="4" th:text="#{wiki.page.save}">Save Page</button>
@@ -93,7 +93,8 @@
         // 저장하지 못해 돌아온 화면에는 아직 저장되지 않은 글이 들어 있다
         var form = box.closest("form"), dirty = [[${errorKey != null}]], submitting = false;
         [box, document.querySelector("input[name=title]")].forEach(function (el) { if (el) el.addEventListener("input", function () { dirty = true; }); });
-        form.addEventListener("submit", function () { submitting = true; });
+        // 저장과 삭제는 떠나기 경고 없이 보낸다. 삭제 확인을 취소하면 제출 처리기가 불리지 않는다
+        [form, document.querySelector(".wiki-delete-form")].forEach(function (el) { if (el) el.addEventListener("submit", function () { submitting = true; }); });
         window.addEventListener("beforeunload", function (e) { if (dirty && !submitting) { e.preventDefault(); e.returnValue = ""; return ""; } });
     })();
 </script>

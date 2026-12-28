@@ -32,7 +32,7 @@ class LegacyBootstrapLintTest {
         Legacy("form.append", Regex("""(?<![\w-])input-(?:append|prepend)(?![\w-])|(?<![\w-])add-on(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "input-group으로"),
         Legacy("form.horizontal", Regex("""(?<![\w-])control-group(?![\w-])|(?<![\w-])controls(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "form-group으로"),
         Legacy("visibility", Regex("""(?<![\w-])(?:hidden|visible)-(?:phone|tablet|desktop)(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "hidden-xs 등으로"),
-        Legacy("icon.i", Regex("""(?<![\w-])icon-[a-z]+(?:-[a-z]+)*(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "BS2 아이콘(glyph)"),
+        Legacy("icon.i", Regex("""(?<![\w-])icon-(?!button(?![\w-]))[a-z]+(?:-[a-z]+)*(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "BS2 아이콘(glyph)"),
         Legacy("nav.legacy", Regex("""(?<![\w-])nav-list(?![\w-])|(?<![\w-])navbar-inner(?![\w-])|(?<![\w-])img-polaroid(?![\w-])|(?<![\w-])hero-unit(?![\w-])|(?<![\w-])thumbnails(?![\w-])|(?<![\w-])tabbable(?![\w-])"""), Scope.TEMPLATE_CLASS, 3, "BS2에만 있는 컴포넌트"),
         // --- 4 단계(3→4)에서 사라진다: 패널과 float 도구 ---
         Legacy("panel", Regex("""(?<![\w-])panel(?:-[a-z]+)?(?![\w-])"""), Scope.TEMPLATE_CLASS, 4, "panel을 card로"),

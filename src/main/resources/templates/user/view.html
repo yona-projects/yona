@@ -44,7 +44,7 @@
             <div class="user-stream-box">
                 <th:block th:if="${showStream}">
                 <div class="float-end">
-                    <th:block th:text="#{userinfo.daysAgo.prefix}"></th:block><input id="daysAgoBtn" name="daysAgo" type="number" min="1" th:max="${maxDaysAgo}" class="input-mini-min form-control" th:value="${daysAgo}" style="margin:0px 5px; vertical-align:bottom;"><th:block th:text="#{userinfo.daysAgo.suffix}"></th:block>
+                    <th:block th:text="#{userinfo.daysAgo.prefix}"></th:block><input id="daysAgoBtn" name="daysAgo" type="number" min="1" th:max="${maxDaysAgo}" class="input-mini-min form-control" th:value="${daysAgo}" style="margin:0px 5px; vertical-align:bottom;" th:aria-label="#{userinfo.daysAgo.prefix} + ' ' + #{userinfo.daysAgo.suffix}"><th:block th:text="#{userinfo.daysAgo.suffix}"></th:block>
                 </div>
 
                 <!--/* 기간 입력란이 오른쪽에 떠 있어 그 아래로 내리고 간격을 둔다 */-->

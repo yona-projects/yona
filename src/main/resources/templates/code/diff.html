@@ -35,7 +35,7 @@
                             </th:block>
                             <th:block th:unless="${commit.known}">
                                 <th:block th:if="${commit.hasEmail}">
-                                    <span class="avatar-wrap smaller"><img th:src="@{${commit.avatarUrl}}" width="32" height="32"></span>
+                                    <span class="avatar-wrap smaller"><img th:src="@{${commit.avatarUrl}}" width="32" height="32" alt=""></span>
                                     <strong th:if="${commit.authorName != null}" th:text="${commit.authorName}"></strong>
                                 </th:block>
                                 <strong th:unless="${commit.hasEmail}" th:text="${commit.authorName}"></strong>
@@ -57,7 +57,7 @@
 
                     <div class="diff-body">
                         <th:block th:utext="${diffHtml}"></th:block>
-                        <div class="btnPop"><button type="button" class="ybtn ybtn-info ybtn-small"><i class="yobicon-post2"></i></button></div>
+                        <div class="btnPop"><button type="button" class="ybtn ybtn-info ybtn-small" th:aria-label="#{common.comment}"><i class="yobicon-post2" aria-hidden="true"></i></button></div>
                     </div>
 
                     <div class="board-comment-wrap">

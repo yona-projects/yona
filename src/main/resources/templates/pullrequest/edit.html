@@ -25,7 +25,7 @@
                             <option th:value="${fromProjectId}" selected th:text="${fromLabel}"></option>
                         </select>
                         <select class="form-select" id="fromBranch" name="fromBranch" data-toggle="select2" data-format="branch" disabled
-                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}">
+                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}" th:aria-label="#{pullRequest.from} + ': ' + #{pullRequest.select.branch}">
                             <option></option>
                             <option th:each="b : ${fromBranches}" th:value="${b.name}" th:selected="${b.selected}" th:text="${b.name}"></option>
                         </select>
@@ -46,7 +46,7 @@
                             <option th:value="${toProjectId}" selected th:text="${toLabel}"></option>
                         </select>
                         <select class="form-select" id="toBranch" name="toBranch" data-toggle="select2" data-format="branch" disabled
-                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}">
+                                data-dropdown-css-class="branches" th:attr="data-placeholder=#{pullRequest.select.branch}" th:aria-label="#{pullRequest.to} + ': ' + #{pullRequest.select.branch}">
                             <option></option>
                             <option th:each="b : ${toBranches}" th:value="${b.name}" th:selected="${b.selected}" th:text="${b.name}"></option>
                         </select>
@@ -61,7 +61,7 @@
                 <div th:if="${open}" id="status" class="alert mt20 mb20 alert-warning" th:text="#{pullRequest.is.merging}"></div>
 
                 <div>
-                    <input type="text" id="title" name="title" maxlength="255" class="text form-control w-100 pr-title" th:value="${prTitle}" th:placeholder="#{title}" data-is-user-has-typed="true">
+                    <input type="text" id="title" name="title" maxlength="255" class="text form-control w-100 pr-title" th:value="${prTitle}" th:placeholder="#{title}" data-is-user-has-typed="true" th:aria-label="#{title}">
                     <div style="position: relative;">
                         <th:block th:replace="~{common/editor :: editor('body', ${body}, 'data-is-user-has-typed=true', 'content-body', false)}"></th:block>
                     </div>

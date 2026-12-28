@@ -36,7 +36,7 @@
                     </ul>
 
                     <form id="search" name="search" th:action="@{/organizations/{name}/issues(name=${org.name})}" th:hx-get="@{/organizations/{name}/issues(name=${org.name})}" method="get">
-                        <select class="form-select" id="projects" name="projectNames[]" multiple th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%">
+                        <select class="form-select" id="projects" name="projectNames[]" multiple th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%" th:aria-label="#{organization.choose.projects}">
                             <option th:each="option : ${projectOptions}" th:value="${option.name}" th:selected="${option.selected}" th:attr="data-avatar-url=@{${option.logoUrl}}" th:text="${option.name}"></option>
                         </select>
                         <hr>
@@ -50,8 +50,8 @@
 
                         <div class="search">
                             <div class="search-bar">
-                                <input name="filter" class="textbox full" type="text" th:value="${cond.filter}">
-                                <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
+                                <input name="filter" class="textbox full" type="text" th:value="${cond.filter}" th:aria-label="#{title.search}">
+                                <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search" aria-hidden="true"></i></button>
                             </div>
                         </div>
                     </form>

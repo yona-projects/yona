@@ -20,13 +20,13 @@
                 <input type="hidden" name="orderBy" th:value="${orderBy}">
                 <input type="hidden" name="orderDir" th:value="${cond.orderDir}">
                 <div class="project-selects col-lg-7">
-                    <select class="form-select" id="projects" name="projectNames[]" data-format="projects" multiple th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%">
+                    <select class="form-select" id="projects" name="projectNames[]" data-format="projects" multiple th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%" th:aria-label="#{organization.choose.projects}">
                         <option th:each="option : ${projectOptions}" th:value="${option.name}" th:selected="${option.selected}" th:attr="data-avatar-url=@{${option.logoUrl}}" th:text="${option.name}"></option>
                     </select>
                 </div>
                 <div class="search-bar col-lg-4">
-                    <input name="filter" class="textbox group-board" type="text" th:placeholder="#{title.searchByKeyword}" th:value="${cond.filter}">
-                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
+                    <input name="filter" class="textbox group-board" type="text" th:placeholder="#{title.searchByKeyword}" th:value="${cond.filter}" th:aria-label="#{title.searchByKeyword}">
+                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search" aria-hidden="true"></i></button>
                 </div>
                 <th:block th:replace="~{common/two-column-mode-checkbox-area :: twoColumnModeCheckboxArea}"></th:block>
             </form>

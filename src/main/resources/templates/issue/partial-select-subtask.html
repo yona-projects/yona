@@ -11,7 +11,7 @@
 <div class="subtask-wrap w-100" th:classappend="${showOption} ? 'show'">
   <div class="row align-items-start">
     <div class="col-lg-3">
-        <select class="form-select" id="targetProjectId" name="targetProjectId" data-format="projects" th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}">
+        <select class="form-select" id="targetProjectId" name="targetProjectId" data-format="projects" th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}" th:aria-label="#{organization.choose.projects}">
             <!--/* 현재 프로젝트도 다른 선택지처럼 "소유자 / 프로젝트"로 보이도록 소유자와 로고를 넘긴다(A-567) */-->
             <option th:value="${project.id}" th:attr="data-owner=${project.owner} + ' /', data-avatar-url=@{${projectView.logoUrl}}" th:text="${project.name}"></option>
             <th:block th:each="movable : ${movableProjects}">
@@ -20,7 +20,7 @@
         </select>
     </div>
     <div class="col-lg-6">
-        <select class="form-select" id="parentId" name="parentIssueId" data-format="issues" th:attr="data-placeholder=${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}">
+        <select class="form-select" id="parentId" name="parentIssueId" data-format="issues" th:attr="data-placeholder=${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}" th:aria-label="#{issue.subtask.select}">
             <option value="" selected th:text="${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select}"></option>
             <option th:if="${selectedParent != null}" th:value="${selectedParent.id}" selected th:text="'#' + ${selectedParent.number} + '. ' + ${selectedParent.title}"></option>
             <th:block th:unless="${hasChildIssue}">
