@@ -462,11 +462,75 @@ class BoardWriteTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `경로가 있어도 구성원이 아니면 일반 글로 저장한다`() {
+    fun `경로가 있으면 커밋할 수 없는 사람의 저장은 글을 만들지 않고 403이다`() {
+        // v1.6은 구성원이 아니면 파일 내용을 일반 글로 올렸다
         val project = newProject()
         val outsider = newUser()
-        submit(project, "posts", login(outsider), "title" to "t", "body" to "b", "path" to "docs/a.md", "branch" to "master").andExpect(status().isSeeOther)
-        assertEquals(1, postings.findAll().size); assertTrue(headFiles(project).isEmpty())
+        submit(project, "posts", login(outsider), "title" to "t", "body" to "b", "path" to "docs/a.md", "branch" to "master").andExpect(status().isForbidden)
+        assertEquals(0, postings.findAll().size); assertTrue(headFiles(project).isEmpty())
+    }
+
+    @Test
+    fun `파일 편집 화면을 열 수 있는 조직 관리자와 사이트 관리자는 저장하면 커밋된다`() {
+        // 화면은 커밋 권한으로 열고 저장은 직접 구성원만 커밋해, 나머지는 파일 내용이 게시판의 글로 올라갔다
+        val org = organizations.save(Organization(name = "bworg${++sequence}"))
+        val project = projects.save(Project(owner = org.name, name = "fp$sequence", vcs = "GIT", projectScope = ProjectScope.PUBLIC, organization = org))
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+        repositories.createRepository(project)
+        val orgAdmin = newUser().also { organizationUsers.save(OrganizationUser(user = it, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get())) }
+        val siteAdmin = newUser().also { siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = it)) }
+        for ((user, body) in listOf(orgAdmin to "조직 관리자", siteAdmin to "사이트 관리자")) {
+            val session = login(user)
+            get(project, "postform?path=a.txt&branch=master", session).andExpect(status().isOk)
+            submit(project, "posts", session, "title" to "t", "body" to body, "path" to "a.txt", "branch" to "master").andExpect(status().isSeeOther).andExpect(redirectedUrl("${base(project)}/code/master/a.txt"))
+            assertEquals(body, headFiles(project)["a.txt"])
+        }
+        assertEquals(0, postings.findAll().size)
+    }
+
+    @Test
+    fun `새 파일의 이름을 적지 않으면 글로 올리지 않고 이름 칸을 다시 보인다`() {
+        // 저장소 최상위의 새 파일 화면은 이름을 적기 전까지 경로가 비어 있어, 저장하면 파일 내용이 게시판의 글이 되었다
+        val project = newProject(); val member = join(newUser(), project)
+        for (path in listOf("", "docs/")) {
+            val form = Jsoup.parse(submit(project, "posts", login(member), "title" to "커밋", "body" to "파일 내용", "path" to path, "branch" to "master").andExpect(status().isBadRequest).andReturn().response.contentAsString)
+            assertTrue("파일 내용" in form.html()); assertEquals(1, form.select("input.new-file-name").size); assertEquals(1, form.select(".commit-error").size)
+            assertEquals(path, form.selectFirst("input#path")!!.attr("value"))
+        }
+        assertEquals(0, postings.findAll().size); assertTrue(headFiles(project).isEmpty())
+    }
+
+    @Test
+    fun `README 편집 화면도 커밋할 수 있는 사람에게만 열린다`() {
+        val project = newProject()
+        get(project, "postform?readme=true", login(newUser())).andExpect(status().isForbidden)
+        get(project, "postform?readme=true", login(join(newUser(), project))).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `HEAD로 연 파일은 기본 브랜치에서 고치고 저장한다`() {
+        val project = newProject(); val member = join(newUser(), project); val session = login(member)
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/"); val online = dev.yona.repository.OnlineCommit(repositories)
+        online.commitTextFile(project, member, branch, "a.txt", "처음", "init")
+        val form = Jsoup.parse(get(project, "postform?path=a.txt&branch=HEAD&edit=true", session).andExpect(status().isOk).andReturn().response.contentAsString)
+        // 화면을 연 뒤 기본 브랜치가 바뀌어도 처음 연 브랜치에 저장하도록 이름을 정해서 보낸다
+        assertEquals(branch, form.selectFirst("input#branch")!!.attr("value")); assertEquals(online.baseOf(project), form.selectFirst("input[name=baseCommit]")!!.attr("value"))
+        submit(project, "posts", session, "title" to "t", "body" to "고침", "path" to "a.txt", "branch" to "HEAD").andExpect(status().isSeeOther).andExpect(redirectedUrl("${base(project)}/code/$branch/a.txt"))
+        assertEquals("고침", headFiles(project)["a.txt"])
+        // 이름을 바꿔 불러도 보호 규칙은 기본 브랜치의 것이다
+        protect(project) { pattern = branch; requirePullRequest = true }
+        submit(project, "posts", session, "title" to "t", "body" to "우회", "path" to "a.txt", "branch" to "HEAD").andExpect(status().isForbidden)
+        assertEquals("고침", headFiles(project)["a.txt"])
+    }
+
+    @Test
+    fun `브랜치와 이름이 같은 태그가 있어도 편집 화면은 브랜치의 내용을 연다`() {
+        val project = newProject(); val member = join(newUser(), project); val online = dev.yona.repository.OnlineCommit(repositories)
+        online.commitTextFile(project, member, "master", "a.txt", "태그의 내용", "init")
+        dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/tags/master")
+        online.commitTextFile(project, member, "master", "a.txt", "브랜치의 내용", "둘째")
+        val form = Jsoup.parse(get(project, "postform?path=a.txt&branch=master&edit=true", login(member)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertEquals("브랜치의 내용", form.selectFirst("textarea[name=body]")!!.text())
     }
 
     // --- 수정 폼 ---
@@ -652,7 +716,7 @@ class BoardWriteTest : AbstractIntegrationTest() {
         val form = Jsoup.parse(submit(project, "posts", login(member), "title" to "커밋 제목", "body" to "고친 내용", "path" to "a.txt", "branch" to branch).andExpect(status().isForbidden).andReturn().response.contentAsString)
         assertTrue("고친 내용" in form.html()); assertTrue(form.select(".commit-error").text().isNotBlank())
         // 폼이 함께 보내는 빈 숨은 값 때문에 다른 종류의 작성 화면이 되지 않는다
-        val redrawn = { path: String -> Jsoup.parse(submit(project, "posts", login(member), "title" to "", "body" to "b", "path" to path, "branch" to branch, "issueTemplate" to "").andExpect(status().isBadRequest).andReturn().response.contentAsString) }
+        val redrawn = { path: String -> Jsoup.parse(submit(project, "posts", login(member), "title" to "", "body" to "b", "path" to path, "branch" to if (path.isEmpty()) "" else branch, "issueTemplate" to "").andExpect(status().isBadRequest).andReturn().response.contentAsString) }
         assertEquals(0, redrawn("a.txt").select(".help-droppable").size); assertEquals(1, redrawn("a.txt").select(".file-path").size); assertEquals(0, redrawn("").select(".file-path").size)
         submit(project, "posts", login(member), "title" to "t", "body" to "소개", "readme" to "on").andExpect(status().isForbidden)
         assertEquals(mapOf("a.txt" to "처음"), headFiles(project)); assertEquals(0, postings.findAll().size)

@@ -126,6 +126,12 @@ class SvnCodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `Subversion 파일 화면에는 저장할 수 없는 편집 링크가 없다`() {
+        val p = filled()
+        assertTrue(page("/${p.owner}/${p.name}/code/HEAD/src/App.kt", login(member(p))).select("a[href*=postform]").isEmpty())
+    }
+
+    @Test
     fun `파일 화면은 리비전 번호를 Revision으로 보이고 원본 주소에 리비전을 쓴다`() {
         val p = filled()
         val doc = page("/${p.owner}/${p.name}/code/HEAD/src/App.kt")

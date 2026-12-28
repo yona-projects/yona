@@ -149,7 +149,8 @@ class OnlineCommit(private val repositories: RepositoryService) {
      */
     fun readTextFile(project: Project, branch: String, path: String): String? = try {
         repositories.openGitRepository(project).use { repository ->
-            val head = repository.resolve("$branch^{commit}") ?: return@use null
+            // 같은 이름의 태그가 있으면 `resolve`는 태그를 고른다. 저장은 브랜치에 하므로 브랜치를 먼저 찾는다
+            val head = repository.exactRef(Constants.R_HEADS + branch)?.objectId ?: repository.resolve("$branch^{commit}") ?: return@use null
             RevWalk(repository).use { walk ->
                 val treeWalk = TreeWalk.forPath(repository, path, walk.parseTree(head)) ?: return@use null
                 treeWalk.use {

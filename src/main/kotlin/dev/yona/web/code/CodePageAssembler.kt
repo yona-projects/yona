@@ -1,6 +1,5 @@
 package dev.yona.web.code
 
-import dev.yona.repository.hg.HgTopics
 import dev.yona.domain.project.Project
 import dev.yona.io.LineEnding
 import dev.yona.markdown.ProjectMarkdownRenderer
@@ -27,7 +26,8 @@ class CodePageAssembler(
     private val helper: TemplateHelper,
     private val siteUrls: SiteUrls,
     private val reviewThreads: dev.yona.domain.comment.ReviewThreadService,
-    private val lfs: dev.yona.domain.lfs.LfsService
+    private val lfs: dev.yona.domain.lfs.LfsService,
+    private val editableBranches: dev.yona.repository.EditableBranches
 ) {
 
     /**
@@ -59,11 +59,12 @@ class CodePageAssembler(
                 Crumb(UrlPaths.join(basePath, partial), part)
             }
         }
+        // 브랜치가 아닌 태그나 커밋을 보는 화면에는 저장할 곳이 없어 새 파일과 편집 링크를 보이지 않는다
+        val editBranch = if (loggedIn) editableBranches.of(project, branchItemName(branch)) else null
         val items = chain.map { info ->
             if (info["type"] == "folder") CodeItem(folder(project, info, branchSegment, base), null)
-            else CodeItem(null, file(project, info, branch, path, loggedIn, siteManager, maxFileSize, base))
+            else CodeItem(null, file(project, info, branch, path, editBranch, siteManager, maxFileSize, base))
         }
-        val itemName = branchItemName(branch)
         // v1.6 code/view.scala.html은 `project.isGit`일 때만 브랜치 탭, 내려받기, 새 파일 링크를 낸다
         val support = dev.yona.domain.vcs.VcsSupport(project.vcs)
         return CodePage(
@@ -73,7 +74,7 @@ class CodePageAssembler(
             branchesTabUrl = if (support.branches) "$base/branches" else null,
             branches = branches, rootUrl = basePath, projectName = name, crumbs = crumbs,
             downloadUrl = if (support.archiveDownload) "$base/code/$branchSegment/download" else null,
-            newFileUrl = if (support.onlineEditing && loggedIn && !HgTopics.isTopicBranch(project.vcs, itemName)) "$base/postform?path=${queryPath(dir)}&branch=${queryPath(itemName)}" else null,
+            newFileUrl = editBranch?.let { "$base/postform?path=${queryPath(dir)}&branch=${queryPath(it)}" },
             items = items, initialPath = path,
             metaInfoUrl = "$base/code/$branchSegment/!", basePathUrl = basePath
         )
@@ -101,7 +102,7 @@ class CodePageAssembler(
         return FolderView(listPath, rows.filter { it.folder } + rows.filter { !it.folder })
     }
 
-    private fun file(project: Project, info: Map<String, Any?>, branch: String, path: String, loggedIn: Boolean, siteManager: Boolean, maxFileSize: Long, base: String): FileView {
+    private fun file(project: Project, info: Map<String, Any?>, branch: String, path: String, editBranch: String?, siteManager: Boolean, maxFileSize: Long, base: String): FileView {
         val git = !dev.yona.domain.vcs.VcsSupport(project.vcs).numericRevisions
         // Git은 커밋 ID, Subversion은 리비전 번호가 파일의 리비전이다 (v1.6 `TemplateHelper.CodeBrowser.getFileRev`).
         val revId = (if (git) info["commitId"] else info["revisionNo"]) as? String ?: ""
@@ -117,7 +118,6 @@ class CodePageAssembler(
             MARKDOWN_EXTENSIONS.contains(path.substringAfterLast('.', "").lowercase()) -> "markdown"
             else -> "code"
         }
-        val itemName = branchItemName(branch)
         return FileView(
             fileName = path.substringAfterLast('/'), path = path, revId = revId,
             // 역방향 라우트의 `*path`는 인코딩하지 않는다(v1.6 `routes.CodeApp.showRawFile` 등)
@@ -129,7 +129,7 @@ class CodePageAssembler(
             ago = (info["createdDate"] as? Long)?.let { helper.agoOrDateString(Date(it)) }.orEmpty(), commitMessage = info["commitMessage"] as? String ?: "",
             lineEnding = if (binary) "" else LineEnding.find(data.orEmpty()).name, commentCount = if (dev.yona.domain.vcs.VcsSupport(project.vcs).lineCommentThreads) reviewThreads.countOnCommit(project, revId, path).toLong() else 0L, binary = binary, mode = mode, size = size, mimeType = mimeType,
             data = data, renderedMarkdown = if (mode == "markdown" && data != null) markdown.renderFileInCodeBrowser(data, project) else null,
-            editUrl = if (loggedIn && !binary && !HgTopics.isTopicBranch(project.vcs, itemName)) "$base/postform?path=${queryPath(path)}&branch=${queryPath(itemName)}&edit=true" else null, maxFileSize = maxFileSize, siteManager = siteManager, git = git,
+            editUrl = editBranch?.takeIf { !binary }?.let { "$base/postform?path=${queryPath(path)}&branch=${queryPath(it)}&edit=true" }, maxFileSize = maxFileSize, siteManager = siteManager, git = git,
             lfs = lfsView(project, mode, data, path, base),
             shortRevId = revId.take(dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: 7)
         )
@@ -152,7 +152,7 @@ class CodePageAssembler(
         return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
     }
 
-    private fun userLink(loginId: String): String = if (loginId.isNotEmpty()) "/$loginId" else "javascript:void(); return false;"
+    private fun userLink(loginId: String): String = if (loginId.isNotEmpty()) siteUrls.path("/$loginId") else "javascript:void(); return false;"
 
     companion object {
         private val MARKDOWN_EXTENSIONS = setOf("markdown", "mdown", "mkdn", "mkd", "md", "mdwn")

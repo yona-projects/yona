@@ -217,6 +217,21 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `편집과 새 파일 링크는 브랜치에서만 나오고 HEAD는 기본 브랜치로 보낸다`() {
+        val p = filled(); val session = login(member(p)); val base = "/${p.owner}/${p.name}"
+        GitTestSupport.createRef(repositories, p, "refs/tags/v1")
+        val commit = repositories.openGitRepository(p).use { it.resolve("HEAD").name }
+        assertEquals("$base/postform?path=src/&branch=master", page("$base/code/HEAD/src", session).selectFirst("#new-file-link")!!.attr("href"))
+        for (revision in listOf("HEAD", "master", "refs%252Fheads%252Fmaster")) {
+            assertEquals("$base/postform?path=src/App.kt&branch=master&edit=true", page("$base/code/$revision/src/App.kt", session).selectFirst("a.ybtn[href*='edit=true']")!!.attr("href"), revision)
+        }
+        // 태그와 커밋에는 커밋을 올릴 수 없다
+        for (revision in listOf("v1", commit)) for (path in listOf("src", "src/App.kt")) {
+            assertTrue(page("$base/code/$revision/$path", session).select("a[href*=postform]").isEmpty(), "$revision $path")
+        }
+    }
+
+    @Test
     fun `하위 폴더 화면은 상위 폴더 목록과 경로를 함께 보여 준다`() {
         val p = filled()
         val doc = page("/${p.owner}/${p.name}/code/master/src/util")
