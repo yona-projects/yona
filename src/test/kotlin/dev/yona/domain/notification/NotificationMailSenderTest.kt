@@ -165,6 +165,16 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `비공개 프로젝트의 메일은 그 프로젝트의 참조를 링크로 바꾸고 다른 비공개 프로젝트의 참조는 글자로 둔다`() {
+        val author = user(); val receiver = user(); val i = issue(author); val own = i.project!!.also { it.projectScope = ProjectScope.PRIVATE; projects.save(it) }
+        val other = issue(author).project!!.also { it.projectScope = ProjectScope.PRIVATE; projects.save(it) }
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "우리 @${own.owner}/${own.name} 와 남의 @${other.owner}/${other.name} 참조", receiver)))
+        val html = bodyParts(sent().single()).first { it.contains("<") }
+        assertTrue(html.contains(">@${own.owner}/${own.name}</span></a>"), html)
+        assertTrue(!html.contains(">@${other.owner}/${other.name}</span></a>") && html.contains("@${other.owner}/${other.name}"), html)
+    }
+
+    @Test
     fun `댓글 알림의 메시지 식별자는 댓글이고 참조 헤더는 이슈이다`() {
         val author = user(); val receiver = user(); val i = issue(author)
         val comment = IssueComment(contents = "댓글", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, issue = i, projectId = i.project!!.id!!).also { entityManager.persist(it); entityManager.flush() }

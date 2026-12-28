@@ -33,6 +33,9 @@ class ProjectMarkdownRenderer(
      */
     fun render(source: String, project: Project, lang: String? = null): String = autoLinks.render(highlight(source, project), project, lang)
 
+    /** [project]의 알림 메일 본문을 [lang] 언어로 렌더링한다. 로그인한 사용자가 없어도 그 프로젝트의 참조를 링크로 바꾼다([AutoLinkRenderer.render]의 `forMail`). */
+    fun renderForMail(source: String, project: Project, lang: String): String = autoLinks.render(highlight(source, project), project, lang, forMail = true)
+
     /** 프로젝트 홈에 보여 줄 README를 렌더링한다. 상대 경로 이미지와 링크를 저장소 주소로 바꾼다. */
     fun renderFileInReadme(source: String, project: Project): String =
         autoLinks.render(highlight(rewriter(project).forReadme(source), project), project, null)

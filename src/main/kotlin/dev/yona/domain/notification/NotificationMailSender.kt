@@ -163,7 +163,7 @@ class NotificationMailSender(
 
     private fun renderMarkdown(source: String, resource: Resource, lang: String): String {
         if (resource.type == ResourceType.ORGANIZATION || resource is GlobalResource) return markdown.render(source)
-        return projectMarkdown.render(source, requireNotNull(resource.project), lang)
+        return projectMarkdown.renderForMail(source, requireNotNull(resource.project), lang)
     }
 
     private fun wrap(lang: String, message: String, urlToView: String?, resource: Resource, acceptsReply: Boolean): String {

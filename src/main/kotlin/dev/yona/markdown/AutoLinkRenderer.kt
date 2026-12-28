@@ -71,8 +71,11 @@ class AutoLinkRenderer(
      *
      * @param project 글이 속한 프로젝트
      * @param lang 보는 사람의 언어 코드. 비어 있으면 현재 사용자의 언어를 쓴다
+     * @param forMail 알림 메일의 본문이면 `true`이다. 메일은 로그인한 사용자 없이 그리므로 읽기 권한을 물을 사람이 없다. 받는 사람은 [project]의 글을 읽을 수 있는 사람들이므로 그 프로젝트와
+     *   커밋의 참조는 링크로 바꾸고, 다른 프로젝트의 것은 누구나 읽을 수 있을 때만 바꾼다. 이슈는 공유받은 사람도 메일을 받으므로 같은 프로젝트의 것이라도 권한을 따른다
      */
-    fun render(body: String, project: Project, lang: String?): String {
+    fun render(body: String, project: Project, lang: String?, forMail: Boolean = false): String {
+        val readable = { target: Project -> (forMail && target.id == project.id) || accessControl.isAllowed(currentUserProvider.get().user, target.asResource(), dev.yona.domain.enumeration.Operation.READ) }
         var html = body
         html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE, AutoLinkPatterns.ISSUE_MARK) { m ->
             val path = m.group(1)
@@ -81,13 +84,13 @@ class AutoLinkRenderer(
         html = parse(html, AutoLinkPatterns.ISSUE_ONLY, AutoLinkPatterns.ISSUE_MARK) { m -> issueLink("", project, m.group(1)) }
         html = parse(html, AutoLinkPatterns.PATH_WITH_SHA, AutoLinkPatterns.SHA_MARK) { m ->
             val path = m.group(1)
-            shaLink(path, projectFromPath(path, project), m.group(2))
+            shaLink(path, projectFromPath(path, project), m.group(2), readable)
         }
-        html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> shaLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> shaLink("", project, m.group(1), readable) }
         html = parse(html, AutoLinkPatterns.LOGIN_ID) { m ->
             val path = m.group(1)
             val slash = path.indexOf('/')
-            if (slash > -1) projectLink(path.substring(0, slash), path.substring(slash + 1)) else userLink(path, lang)
+            if (slash > -1) projectLink(path.substring(0, slash), path.substring(slash + 1), readable) else userLink(path, lang)
         }
         return html
     }
@@ -146,10 +149,8 @@ class AutoLinkRenderer(
         return Link(issueUrl(issue.project ?: project, requireNotNull(issue.number)), "issueLink", prefix + linkText)
     }
 
-    /** 보는 사람이 [project]를 읽을 수 있으면 `true`이다. 읽을 수 없는 프로젝트와 그 커밋은 있는지도 드러내지 않게 링크로 바꾸지 않는다. */
-    private fun readable(project: Project): Boolean = accessControl.isAllowed(currentUserProvider.get().user, project.asResource(), dev.yona.domain.enumeration.Operation.READ)
-
-    private fun shaLink(prefix: String, project: Project?, sha: String): Link? {
+    /** 커밋의 링크이다. [readable]이 거짓인 프로젝트의 커밋은 있는지도 드러내지 않게 링크로 바꾸지 않는다. */
+    private fun shaLink(prefix: String, project: Project?, sha: String, readable: (Project) -> Boolean): Link? {
         if (project == null || !readable(project)) return null
         val codeAvailable = menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
         if (!codeAvailable) return null
@@ -214,7 +215,7 @@ class AutoLinkRenderer(
         )
     }
 
-    private fun projectLink(ownerName: String, projectName: String): Link? {
+    private fun projectLink(ownerName: String, projectName: String, readable: (Project) -> Boolean): Link? {
         val project = projectService.findByOwnerAndProjectName(ownerName, projectName)?.takeIf { readable(it) } ?: return null
         return Link(projectUrl(project), null, "<span class='project-link'>@${escapeText(project.owner)}/${escapeText(project.name)}</span>")
     }
