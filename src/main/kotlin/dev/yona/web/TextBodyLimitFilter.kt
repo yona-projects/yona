@@ -43,7 +43,7 @@ class TextBodyLimitFilter(private val properties: YonaProperties) : OncePerReque
 
     /** 길이를 알리지 않은 본문을 한도까지만 읽는다. 한도를 넘으면 나머지를 읽지 않고 빈 본문을 돌려준다. */
     private fun readWithinLimit(request: HttpServletRequest): ByteArray {
-        val limit = properties.parsersTextMaxLength.toInt()
+        val limit = properties.parsersTextMaxLength.coerceAtMost(Int.MAX_VALUE - 8L).toInt() // 배열 하나에 담을 수 있는 크기까지이다
         return request.inputStream.readNBytes(limit + 1).takeIf { it.size <= limit } ?: ByteArray(0)
     }
 

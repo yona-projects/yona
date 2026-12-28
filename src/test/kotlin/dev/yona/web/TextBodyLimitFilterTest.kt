@@ -61,6 +61,18 @@ class TextBodyLimitFilterTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `한도를 정수의 범위보다 크게 정해도 길이를 알리지 않은 폼을 읽는다`() {
+        val request = object : org.springframework.mock.web.MockHttpServletRequest("POST", "/") {
+            override fun getContentLengthLong(): Long = -1
+            override fun getContentLength(): Int = -1
+        }.also { it.contentType = "application/x-www-form-urlencoded"; it.setContent("a=1".toByteArray()) }
+        var value: String? = null
+        dev.yona.web.TextBodyLimitFilter(dev.yona.config.YonaProperties(parsersTextMaxLength = 3_000_000_000))
+            .doFilter(request, org.springframework.mock.web.MockHttpServletResponse()) { passed, _ -> value = passed.getParameter("a") }
+        assertEquals("1", value)
+    }
+
+    @Test
     fun `한도를 넘는 폼은 값이 비어 있는 것처럼 처리한다`() {
         val (project, session) = fixture()
         mockMvc.perform(
