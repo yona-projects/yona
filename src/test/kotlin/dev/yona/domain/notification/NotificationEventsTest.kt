@@ -181,4 +181,13 @@ class NotificationEventsTest : AbstractIntegrationTest() {
         assertEquals(listOf("COMMENTED" to "먼저 남긴 의견", "APPROVED" to "승인", "11" to "첫 해제", "22" to "둘째 해제"), eventRepository.findAll().sortedBy { it.id }.map { it.oldValue to it.newValue })
         assertEquals(4, mailRepository.count())
     }
+
+    @Test
+    fun `두 사람에게 연달아 보낸 리뷰 요청은 두 사람 모두에게 간다`() {
+        val p = project(); val requester = user(); val first = user(); val second = user(); val i = issue(p, requester)
+        events.add(note(requester, i, listOf(first), null, first.loginId, EventType.PULL_REQUEST_REVIEW_REQUESTED))
+        events.add(note(requester, i, listOf(second), null, second.loginId, EventType.PULL_REQUEST_REVIEW_REQUESTED))
+        entityManager.flush()
+        assertEquals(listOf(setOf(first.id), setOf(second.id)), eventRepository.findAll().sortedBy { it.id }.map { e -> e.receivers.map { it.id }.toSet() })
+    }
 }
