@@ -1,11 +1,15 @@
 package dev.yona.domain.project
 
+import dev.yona.access.AccessControl
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.notification.ProjectTransferRequestedEvent
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
+import dev.yona.security.isLockedOut
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,6 +32,7 @@ class ProjectTransferService(
     private val roles: RoleRepository,
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
+    private val accessControl: AccessControl,
     private val audit: dev.yona.domain.audit.AuditRecorder
 ) {
 
@@ -76,7 +81,8 @@ class ProjectTransferService(
     /**
      * 이전 요청을 수락한다. 하루 안의 아직 수락하지 않은 요청이어야 하고, 열쇠가 맞아야 하며, 받는 쪽이어야 한다.
      * 수락하면 프로젝트의 소유자, 이름, 조직을 바꾸고 저장소를 옮기며 역할을 조정한다.
-     * v1.6처럼 처리한 요청 행은 지운다.
+     * 보낸 사람이 더는 프로젝트를 이전할 권한이 없으면 만료된 요청과 같이 [AcceptResult.NotFound]이다.
+     * 처리한 요청과 같은 프로젝트의 나머지 요청은 모두 지운다. 소유자가 바뀐 뒤에는 이전 소유자 쪽이 보낸 요청이 유효하지 않다.
      */
     fun accept(id: Long, confirmKey: String, acceptor: User?, isAllowed: (ProjectTransfer) -> Boolean): AcceptResult {
         val transfer = findValid(id) ?: return AcceptResult.NotFound
@@ -85,14 +91,14 @@ class ProjectTransferService(
 
         val project = requireNotNull(transfer.project)
         val destination = requireNotNull(transfer.destination)
-        val senderId = transfer.sender?.id
+        val sender = transfer.sender?.takeIf { canTransfer(it, project) } ?: return AcceptResult.NotFound
+        val senderId = requireNotNull(sender.id)
         val oldOwner = requireNotNull(project.owner)
         val oldName = requireNotNull(project.name)
         val newName = projectService.newProjectName(destination, oldName)
 
-        // v1.6 `disableProjectTransferLink`: 같은 보낸 사람과 받는 곳의 요청을 지운다. 처리한 요청 자신도 여기서 지워진다.
-        transfers.findByProjectIdAndSenderIdAndDestination(requireNotNull(project.id), requireNotNull(senderId), destination)
-            .forEach { transfers.delete(it) }
+        // v1.6 `disableProjectTransferLink`는 같은 보낸 사람과 받는 곳의 요청만 지워, 먼저 보낸 다른 링크로 새 소유자의 동의 없이 다시 이전할 수 있었다
+        transfers.findByProjectId(requireNotNull(project.id)).forEach { transfers.delete(it) }
         transfers.flush()
 
         nameLocks.holdUntilCompletion(destination, newName)
@@ -111,7 +117,7 @@ class ProjectTransferService(
         projects.save(project)
 
         val projectId = requireNotNull(project.id)
-        if (senderId != null && projectUsers.existsByUserIdAndProjectIdAndRoleId(senderId, projectId, RoleType.MANAGER.id)) {
+        if (projectUsers.existsByUserIdAndProjectIdAndRoleId(senderId, projectId, RoleType.MANAGER.id)) {
             assignRole(senderId, project, RoleType.MEMBER)
         }
         if (newOwnerUser != null) assignRole(requireNotNull(newOwnerUser.id), project, RoleType.MANAGER)
@@ -119,6 +125,10 @@ class ProjectTransferService(
         audit.record(dev.yona.domain.audit.auditProject("project.transferred", project, mapOf("from" to oldOwner, "to" to destination, "oldName" to oldName, "newName" to newName)))
         return AcceptResult.Done(project)
     }
+
+    /** [sender]가 지금도 [project]를 이전할 수 있으면 `true`이다. 요청할 때와 같은 권한(프로젝트 삭제)을 보고, 잠기거나 삭제된 사용자는 할 수 없다. */
+    private fun canTransfer(sender: User, project: Project): Boolean =
+        !sender.state.isLockedOut() && accessControl.isAllowed(sender, project.asResource(), Operation.DELETE)
 
     private fun findValid(id: Long): ProjectTransfer? {
         val transfer = transfers.findById(id).orElse(null) ?: return null

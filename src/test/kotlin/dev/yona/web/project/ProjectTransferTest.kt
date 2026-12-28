@@ -355,4 +355,49 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val dest = newUser()
         accept(requested(project, manager(project), dest.loginId!!), null).andExpect(status().isSeeOther)
     }
+
+    @Test
+    fun `수락하면 같은 프로젝트의 나머지 이전 요청이 모두 무효가 된다 (07-6, v1_6은 같은 받는 곳의 요청만 지웠다)`() {
+        val project = newProject()
+        val oldName = project.name
+        val sender = manager(project)
+        val first = newUser()
+        val second = newUser()
+        val stale = requested(project, sender, first.loginId!!)
+        val fromOther = requested(project, manager(project), first.loginId!!)
+        val unrelated = requested(newProject(), sender, first.loginId!!)
+        accept(requested(project, sender, second.loginId!!), login(second)).andExpect(status().isSeeOther)
+        accept(stale, login(first)).andExpect(status().isNotFound)
+        accept(fromOther, login(first)).andExpect(status().isNotFound)
+        assertEquals(second.loginId, reload(project).owner)
+        assertEquals(oldName, reload(project).name)
+        assertEquals(listOf(unrelated.id), transfers.findAll().map { it.id }, "다른 프로젝트의 요청은 남는다")
+    }
+
+    @Test
+    fun `보낸 사람이 더는 이전할 권한이 없으면 수락할 수 없다 (07-6)`() {
+        val project = newProject()
+        val oldOwner = project.owner
+        val dest = newUser()
+        val demoted = manager(project)
+        val removed = manager(project)
+        val locked = manager(project)
+        val requests = listOf(demoted, removed, locked).map { requested(project, it, dest.loginId!!) }
+        projectUsers.save(projectUsers.findFirstByUserIdAndProjectId(demoted.id!!, project.id!!)!!.also { it.role = roles.findById(RoleType.MEMBER.id).get() })
+        projectUsers.delete(projectUsers.findFirstByUserIdAndProjectId(removed.id!!, project.id!!)!!)
+        users.save(locked.also { it.state = UserState.LOCKED })
+        val session = login(dest)
+        requests.forEach { accept(it, session).andExpect(status().isNotFound) }
+        assertEquals(oldOwner, reload(project).owner)
+    }
+
+    @Test
+    fun `프로젝트를 가진 조직의 관리자가 보낸 요청도 수락할 수 있다`() {
+        val sender = newUser()
+        val org = newOrganization(sender)
+        val project = newProject(owner = org.name).also { it.organization = org; projects.save(it) }
+        val dest = newUser()
+        accept(requested(project, sender, dest.loginId!!), login(dest)).andExpect(status().isSeeOther)
+        assertEquals(dest.loginId, reload(project).owner)
+    }
 }

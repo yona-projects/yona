@@ -52,6 +52,8 @@ class AuditProjectTest : AbstractIntegrationTest() {
     @Autowired private lateinit var webhooks: WebhookService
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var logs: AuditLogRepository
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
 
     private var sequence = 0
     private val stamp = System.nanoTime()
@@ -122,6 +124,7 @@ class AuditProjectTest : AbstractIntegrationTest() {
     @Test
     fun `이전을 수락하면 이전 소유자와 새 소유자를 남긴다`() {
         val owner = user(); val receiver = user(); val p = newProject(owner)
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = owner, project = p, role = roles.findById(dev.yona.domain.enumeration.RoleType.MANAGER.id).get()))
         val requested = transfers.request(p, owner, receiver.loginId) as ProjectTransferService.RequestResult.Requested
         val oldOwner = p.owner
         val done = transfers.accept(requireNotNull(requested.transfer.id), requireNotNull(requested.transfer.confirmKey), receiver) { true }

@@ -110,6 +110,9 @@ interface ProjectTransferRepository : JpaRepository<ProjectTransfer, Long> {
 
     /** 같은 프로젝트, 보낸 사람, 받는 곳의 이전 요청을 찾는다 (v1.6 `ProjectTransfer.deleteExisting`, `requestNewTransfer`). */
     fun findByProjectIdAndSenderIdAndDestination(projectId: Long, senderId: Long, destination: String): List<ProjectTransfer>
+
+    /** 프로젝트의 이전 요청을 보낸 사람과 받는 곳에 관계없이 모두 찾는다. */
+    fun findByProjectId(projectId: Long): List<ProjectTransfer>
 }
 
 /** 프로젝트 메뉴 설정 저장소이다. */
