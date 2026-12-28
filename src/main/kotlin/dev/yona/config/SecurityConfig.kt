@@ -43,7 +43,8 @@ class SecurityConfig {
         // svn 클라이언트는 파일 이름의 `;`를 `%3B`로 보내 커밋한다. 기본 방화벽은 세미콜론이 든 주소를 400으로 막아 이런 이름의 파일을 올릴 수 없다
         setAllowSemicolon(true)
         // Subversion 클라이언트가 보내는 WebDAV 메서드(`PROPFIND`, `MKACTIVITY` 등)를 허용한다. 기본 방화벽은 표준 메서드만 받는다.
-        setAllowedHttpMethods(listOf("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT") + dev.yona.web.svn.SvnDavService.WEBDAV_METHODS)
+        // v1.6 `SvnApp.isWebDavMethod`는 대소문자를 가리지 않으므로 소문자 메서드도 막지 않고 svn 필터로 보낸다
+        setAllowedHttpMethods(listOf("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT") + dev.yona.web.svn.SvnDavService.WEBDAV_METHODS.flatMap { listOf(it, it.lowercase()) })
     }
 
     @Bean

@@ -29,9 +29,10 @@ class MalformedRequestTest : AbstractIntegrationTest() {
     @Test
     fun `WebDAV 메서드는 어느 주소로 와도 svn 서비스가 받는다 (주소가 짧으면 403)`() {
         // v1.6 Global.onRouteRequest: 메서드가 WebDAV이면 경로와 상관없이 SvnApp.service. 구간이 3개 미만이면 403
+        // `SvnApp.isWebDavMethod`는 대소문자를 가리지 않으므로 소문자 메서드도 같다
         listOf("PROPFIND", "MKCOL", "REPORT", "LOCK", "propfind").forEach { method ->
             listOf("/", "/tester", "/tester/proj1", "/svn", "/svn/tester").forEach { path ->
-                mockMvc.perform(request(HttpMethod.valueOf(method.uppercase()), path)).andExpect(status().isForbidden)
+                mockMvc.perform(request(HttpMethod.valueOf(method), path)).andExpect(status().isForbidden)
             }
         }
         // 구간이 3개 이상이면 두 번째 구간을 소유자로 읽어 프로젝트를 찾는다. 없으면 404
