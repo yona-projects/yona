@@ -34,8 +34,8 @@
 
 <ul class="gnb-usermenu">
     <th:block th:if="${!currentUser.anonymous}">
-        <li class="gnb-usermenu-item" th:if="${!#strings.isEmpty(site.navbarCustomLinkName)}">
-            <a th:href="${site.navbarCustomLinkUrl}" class="user-item-btn loggged-in"><span class="item-text" th:text="${site.navbarCustomLinkName}"></span></a>
+        <li class="gnb-usermenu-item gnb-custom-link" th:if="${!#strings.isEmpty(site.navbarCustomLinkName)}">
+            <a th:href="${site.navbarCustomLinkUrl}" th:title="${site.navbarCustomLinkName}" class="user-item-btn loggged-in"><span class="item-text" th:text="${site.navbarCustomLinkName}"></span></a>
         </li>
        <li class="gnb-usermenu-item" data-bs-toggle="tooltip" data-bs-placement="bottom" th:title="#{title.shortcut} + ' (A)'">
            <a th:href="@{/user/issues}" class="user-item-btn loggged-in"><span class="item-text" th:text="#{issue.myIssue}"></span><span th:if="${currentUser.openIssueCount > 0}" class="counter-badge" th:text="${currentUser.openIssueCount}"></span></a>

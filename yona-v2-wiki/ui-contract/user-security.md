@@ -93,7 +93,7 @@ updated: 2026-12-28
 3. 필터는 비밀번호를 확인하기 전에 이 요청의 시도를 먼저 센다(예약). 키는 계정이 있으면 `login:u<사용자 번호>`이고 없으면 `login:<소문자로 바꾼 입력의 앞 200자>`이다(`LoginAttemptKey`). 그 키가 잠겨 있는지도 이때 본다(`PasswordLoginFilter.attemptAuthentication`, 2.6절). 잠겨 있으면 비밀번호 확인과 SSO 전용 검사보다 앞서 `TooManyAttempts`로 거절한다.
 4. 필터가 맡은 뒤의 응답은 `Accept`로 갈린다(`HttpPreference.isJsonPreferred`). JSON 우선이면 로그인 팝업(`common/login-dialog.html`, `esm/LoginDialog.js`)이 쓰는 JSON 계약이고, 아니면 폼 계약(303)이다.
 
-### 2.2 비밀번호 확인 순서 (`K/security/YonaPasswordAuthenticationProvider.kt:57-87`, 앞의 잠금 확인은 필터 `PasswordLoginFilter.kt:55-56`)
+### 2.2 비밀번호 확인 순서 (`K/security/YonaPasswordAuthenticationProvider.kt:57-87`, 앞의 잠금 확인은 필터 `PasswordLoginFilter.attemptAuthentication`)
 
 | 순서 | 조건 | 결과(`LoginResult`) |
 |---|---|---|
@@ -160,6 +160,8 @@ updated: 2026-12-28
 | 비밀번호 로그인 | 계정마다 5회 연속 실패 시 15분 잠금(아이디와 이메일로 번갈아 시도해도 함께 센다). 잠긴 동안은 맞는 비밀번호도 받지 않는다. 비밀번호가 맞으면 횟수를 지운다. 없는 계정과 삭제된 계정도 센다(계정이 있는지 드러나지 않게) | `K/security/TwoFactorAttempts.kt:41-42`(`LIMIT`=5, `LOCK`=15분) | DB 테이블 `attempt_record`(계정이 있으면 키 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`) | `TT/security/AttemptLimiterStoreTest.kt`, `TT/web/user/LoginControllerTest.kt` |
 | 2단계 코드(앱 코드, 백업 코드, 보안 키 공통 카운터) | 사용자별 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않고(`isLocked`가 먼저), 진행 중이던 로그인을 버린다. 실패 횟수는 잠금이 끝난 뒤 첫 실패에서 0으로 시작, 성공하면 지운다 | `K/security/TwoFactorAttempts.kt:41-42` | DB 테이블 `attempt_record`(키 `2fa:<사용자 번호>`). 재시작해도 잠금이 남고 여러 서버가 나눠 쓴다 | `TT/web/user/TwoFactorLoginTest.kt:131` |
 | 기기 승인 코드 입력([oauth.md](oauth.md) 4절) | 로그인한 사용자마다 5회 연속으로 없는 코드를 넣으면 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않는다. 맞는 코드를 찾아도 그 전에 틀린 횟수는 남는다(자기 코드를 조회해 횟수를 지우며 끝없이 추측하는 것을 막는다) | 같음 | DB 테이블 `attempt_record`(키 `device:<사용자 번호>`) | `TT/web/user/DeviceAuthorizationPageTest.kt` |
+| 비밀번호 변경의 현재 비밀번호 | 사용자별 5회 연속으로 틀리면 5번째에서 15분 잠근다. 잠긴 동안은 `429`와 `user.wrongPassword.tooMany`이다. 맞으면 횟수를 지운다 | 같음(`AccountController.resetPassword`) | DB 테이블 `attempt_record`(키 `password-change:u<사용자 번호>`) | `TT/web/user/SingleConnectionTest.kt` |
+| 비밀번호 재설정 메일 요청 | 계정마다 연달아 5번까지 보내고 여섯 번째 요청부터 15분 동안 `429`와 `site.resetPasswordEmail.tooMany`이다. 비밀번호를 재설정하면 횟수를 지운다 | 같음(`PasswordResetController.requestReset`) | DB 테이블 `attempt_record`(키 `password-reset:u<사용자 번호>`) | `TT/web/user/PasswordResetTest.kt` |
 | 진행 중인 2단계 로그인 | 비밀번호 통과 뒤 10분 안에 코드를 넣어야 한다. 넘으면 `Expired` | `K/security/TwoFactorAttempts.kt:45`, `K/security/TwoFactorLogin.kt:87-92` | 세션 속성 | `TwoFactorLoginTest.kt:144` |
 | 2단계 사이에 계정이 잠김 | `Expired`로 처리 | `K/security/TwoFactorLogin.kt:121` | | `TwoFactorLoginTest.kt:156` |
 | 외부 API와 Git/SVN 기본 인증 토큰 추측 | 주소별 5회 실패 시 15분 차단(`apiTokenFailureLimit`=5, `apiTokenBlockMinutes`=15). 차단 중 `429 {"message":"too many failed token attempts"}`(API) | `K/config/YonaProperties.kt:110-112`, `K/security/TokenFailureLimiter.kt` | 서버 메모리, 최대 10,000개 주소 | `TT/security/TokenFailureLimiterTest.kt` |
@@ -169,7 +171,7 @@ updated: 2026-12-28
 | 인증 앱 코드 | 6자리, 30초 구간, 앞뒤 한 구간 허용, 이미 쓴 구간 이하는 거절(재생 방지) | `K/domain/twofactor/Totp.kt:14-16, 30-44` | DB `lastUsedStep` | `TT/domain/twofactor/TwoFactorServiceTest.kt` |
 | 백업 코드 | 10개, 10자(`xxxxx-xxxxx` 꼴, 알파벳 `abcdefghjkmnpqrstuvwxyz23456789`), 한 번 쓰면 `usedDate`가 찬다. 해시만 저장 | `K/domain/twofactor/BackupCodes.kt:33-35` | DB | 같음 |
 
-비밀번호 로그인, 2단계 코드, 기기 승인 코드의 잠금은 한 가지 규칙(`TwoFactorAttempts`, `LIMIT`=5, `LOCK`=15분)을 키만 달리해 쓴다. 횟수와 잠금 만료 시각(에폭 밀리초)은 `attempt_record` 행(`attempt_key`, `failures`, `locked_until`)에 있고(`K/security/AttemptRecord.kt:20-27`), 읽고 쓰는 `AttemptStore`의 모든 메서드는 호출한 요청과 별개의 트랜잭션(`REQUIRES_NEW`)에서 돌아 요청이 되돌아가도 실패 기록이 남는다(`AttemptRecord.kt:38-59`). 풀린 잠금은 다음 실패에서 지우고 0부터 센다.
+비밀번호 로그인, 2단계 코드, 기기 승인 코드, 비밀번호 변경, 재설정 메일 요청의 잠금은 한 가지 규칙(`TwoFactorAttempts`, `LIMIT`=5, `LOCK`=15분)을 키만 달리해 쓴다. 횟수와 잠금 만료 시각(에폭 밀리초)은 `attempt_record` 행(`attempt_key`, `failures`, `locked_until`)에 있고(`K/security/AttemptRecord.kt:20-27`), 읽고 쓰는 `AttemptStore`의 모든 메서드는 호출한 요청과 별개의 트랜잭션(`REQUIRES_NEW`)에서 돌아 요청이 되돌아가도 실패 기록이 남는다(`AttemptRecord.kt:38-59`). 풀린 잠금은 다음 실패에서 지우고 0부터 센다.
 
 ### 2.7 2단계 로그인 흐름 (서버)
 

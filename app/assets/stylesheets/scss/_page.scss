@@ -179,6 +179,57 @@
     color:#788ba7;
     height:40px;
     width: 98%;
+    // 왼쪽 항목과 오른쪽 메뉴를 어느 폭에서나 한 줄에 둔다. 자리가 모자라면 글자 메뉴가 줄어들어 말줄임되고 이슈 숫자와 단추는 그대로 남는다.
+    // 사이트가 정한 링크의 이름이 먼저 줄고, 내 이슈와 로그인은 그다음에 준다. 어느 것도 두세 글자보다 좁아지지 않는다.
+    display: flex;
+    justify-content: space-between;
+
+    .gnb-nav { display: flex; flex: none; }
+    .gnb-usermenu { display: flex; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+
+    .gnb-usermenu > li { flex: none; }
+
+    .gnb-usermenu > .gnb-usermenu-item:has(> .user-item-btn) {
+        flex: 0 1 auto;
+        min-width: calc(2.5em + 20px); // 글자 두세 개와 좌우 여백
+
+        &:has(.counter-badge) { min-width: calc(2.5em + 20px + 30px); } // 이슈 숫자 세 자리
+        &.gnb-custom-link { flex-shrink: 1000; }
+
+        > .user-item-btn {
+            display: flex;
+            align-items: center;
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+
+        .item-text {
+            flex: 0 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .counter-badge { flex: none; }
+    }
+
+    // 없는 주소 화면은 로고가 목록 밖에 있고 글자 메뉴만 있다. 남은 항목이 한 줄에서 줄어들게 한다.
+    > .logo + .gnb-nav {
+        flex: 0 1000 auto;
+        min-width: calc(2em + 20px);
+
+        > li { min-width: 0; }
+
+        a {
+            display: block;
+            overflow: hidden;
+            padding-top: 0;
+            padding-bottom: 0;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
 }
 
 .gnb-inner {
@@ -217,12 +268,10 @@
     }
 
     .gnb-nav {
-        float: left;
         margin-left:15px;
         list-style: none;
         font-size: 0.875rem;
         color: #a2a2a2;
-        display:block;
 
         li {
             float:left;
@@ -275,7 +324,6 @@
     }
 
     .gnb-usermenu {
-        float:right;
         padding:0;
         list-style: none;
 

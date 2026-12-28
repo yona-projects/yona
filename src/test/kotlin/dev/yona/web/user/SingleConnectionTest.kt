@@ -111,6 +111,14 @@ class SingleConnectionTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `현재 비밀번호를 다섯 번 틀리면 맞는 비밀번호도 429이다`() {
+        val session = session()
+        fun change(old: String) = send(post("/user/resetPassword").param("oldPassword", old).param("password", "Xk9#mQ2v").param("retypedPassword", "Xk9#mQ2v"), session).status
+        assertEquals(List(5) { 400 }, List(5) { change("wrong") })
+        assertEquals(429, change("1234")); assertEquals("/", login("1234").getHeader("Location"), "비밀번호는 그대로이다")
+    }
+
+    @Test
     fun `비밀번호 재설정`() {
         assertEquals(200, send(post("/lostPassword").param("loginId", user.loginId!!).param("emailAddress", user.email!!)).status)
         val token = tokens.issue(user.loginId!!)

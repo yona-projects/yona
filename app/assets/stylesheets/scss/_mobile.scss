@@ -387,62 +387,19 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 오른쪽 메뉴가 아래 줄로 밀린다. 프로젝트 목록만 남긴다.
     .gnb-inner > .logo + .gnb-nav > li + li { display: none; }
 
-    // 상단 바: 왼쪽 항목과 오른쪽 메뉴를 한 줄에 둔다. 자리가 모자라면 오른쪽의 글자 메뉴(내 이슈, 사용자 지정 링크, 로그인)가 줄어들어 말줄임되고 이슈 숫자와 단추는 그대로 남는다.
-    // 로고 그림이 있던 때의 빈 칸(`:before`, `:after`)은 자리만 차지해 메뉴를 아래로 밀었다.
+    // 상단 바의 한 줄 배치는 `_page.scss`의 `.gnb-inner`가 정한다. 여기서는 좁은 폭에서 자리를 줄인다.
+    // 로고 그림이 있던 때의 빈 칸(`:before`, `:after`)과 없는 주소 화면의 글자 없는 로고는 자리만 차지하므로 뺀다.
     .gnb-inner {
-        display: flex;
-        justify-content: space-between;
-
-        .gnb-nav { display: flex; flex: none; }
-        .gnb-usermenu { display: flex; flex: 0 1 auto; min-width: 0; margin-left: auto; }
-
-        .gnb-usermenu > li { flex: none; }
-
-        .gnb-usermenu > .gnb-usermenu-item:has(> .user-item-btn) {
-            flex: 0 1 auto;
-            min-width: 0;
-
-            > .user-item-btn {
-                display: flex;
-                align-items: center;
-                padding-top: 0;
-                padding-bottom: 0;
-            }
-
-            .item-text {
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .counter-badge { flex: none; }
-        }
-
-        // 없는 주소 화면은 글자 없는 로고가 목록 밖에 있다. 보이지 않는 로고는 빼고 남은 항목이 한 줄에서 줄어들게 한다.
+        .logo:before,
+        .logo:after,
         > .logo { display: none; }
 
-        > .logo + .gnb-nav {
-            flex: 0 1 auto;
-            min-width: 0;
-
-            > li { min-width: 0; }
-
-            a {
-                display: block;
-                overflow: hidden;
-                padding-top: 0;
-                padding-bottom: 0;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-        }
-
-        .logo:before,
-        .logo:after { display: none; }
-
-        // 접은 폴드(344px)처럼 아주 좁으면 메뉴 사이의 여백도 줄인다.
+        // 접은 폴드(344px)처럼 아주 좁으면 메뉴 사이의 여백과 구분선도 줄인다.
         @media (max-width: 400px) {
-            .gnb-usermenu > li.gnb-usermenu-item a { padding-right: 6px; padding-left: 6px; }
+            .gnb-usermenu > .divider { display: none; }
+            .gnb-usermenu > li.gnb-usermenu-item a { padding-right: 5px; padding-left: 5px; }
+            .gnb-usermenu > .gnb-usermenu-item:has(> .user-item-btn) { min-width: calc(2em + 10px); }
+            .gnb-usermenu > .gnb-usermenu-item:has(> .user-item-btn):has(.counter-badge) { min-width: calc(2em + 10px + 30px); }
             .gnb-usermenu > li:last-child { margin-left: 4px; }
         }
     }
