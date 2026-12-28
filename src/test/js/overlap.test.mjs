@@ -114,7 +114,7 @@ export const tests = [
     });
     assert.deepEqual(r, [[0, 1], [0, 1], [0, 1], [0, 1], [1, 0]]);
   } },
-  { name: '댓글 등록: 기다리던 저장이 실패하거나 그 사이 글을 비우면 등록하지 않고 다시 쓸 수 있으며, 되살아난 화면에서도 다시 등록할 수 있다', run: async () => {
+  { name: '댓글 등록: 기다리던 저장이 실패하거나 그 사이 글을 비우면 등록하지 않고, 되살아난 화면이나 Esc로 그만둔 뒤에도 상태를 바꾸는 표시 없이 다시 등록할 수 있다', run: async () => {
     const html = '<form id="comment-form"><input name="withStateTransition" value="true"><textarea>댓글</textarea></form>'; const stub = { content: 'window.submits = 0; window.drafts = 1; window.watched = 0; window.states = []; HTMLFormElement.prototype.submit = function () { submits++; states.push(this.elements.withStateTransition.value); }; window.temporarySaveHandler = function () { watched++; }; window.removeCurrentPageTemprarySavedContent = function () { drafts = 0; };' };
     for (const how of ['failed', 'emptied', 'back', 'escape']) {
       const r = await inPage(html, [stub, 'esm/CommentForm.js'], async (how) => {
@@ -124,6 +124,13 @@ export const tests = [
       }, how);
       assert.deepEqual(r, how === 'back' || how === 'escape' ? [[1, false], 2, 2, '', []] : [[0, false], 1, 1, '', how === 'emptied' ? ['post.comment.empty'] : []], how);
     }
+  } },
+  { name: '댓글 쓰고 이슈 닫기: 올릴 때는 상태를 바꾸는 표시가 함께 가고, 공백뿐이라 막힌 뒤의 일반 등록에는 남지 않는다', run: async () => {
+    const r = await inPage('<form id="comment-form"><textarea></textarea></form>', [{ content: 'window.states = []; HTMLFormElement.prototype.submit = function () { states.push(this.elements.withStateTransition.value); };' }, 'esm/CommentForm.js'], async () => {
+      await tick(); $('#comment-form').prepend('<input type="hidden" name="withStateTransition">'); const close = (text) => { $('textarea').val(text); $('[name=withStateTransition]').val('true'); $('#comment-form').trigger('submit'); };
+      close('  '); $('textarea').val('댓글'); $('#comment-form').trigger('submit'); await tick(400); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); close('닫는 댓글'); await tick(400); return [states, notes.length];
+    });
+    assert.deepEqual(r, [['', 'true'], 1]);
   } },
   { name: 'rewriteText: 지우는 링크 뒤에 비슷한 링크가 이어져도 커서가 다음 링크 안으로 들어가지 않는다', run: async () => {
     const r = await inPage('<textarea></textarea>', [], () => { const t = document.querySelector('textarea'); return [['![a.png](/3)![b.png](/4)', 5], ['x![a.png](/3)y![a.png](/3)z', 18]].map(([text, at]) => { t.value = text; t.setSelectionRange(at, at); yona.util.rewriteText(t, (x) => x.split('![a.png](/3)').join('')); return t.value.slice(0, t.selectionStart) + '|' + t.value.slice(t.selectionStart); }); });

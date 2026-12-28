@@ -50,12 +50,13 @@ $(() =>{
         event.preventDefault();
         const that = this;
 
-        if(isCommentBodyEmpty()){
-            notifyEmptyBody();
+        if(isOnSubmit()){
             return false;
         }
 
-        if(isOnSubmit()){
+        if(isCommentBodyEmpty()){
+            stopSubmit(); // "댓글 쓰고 이슈 닫기"였으면 그 표시를 지운다
+            notifyEmptyBody();
             return false;
         }
 
