@@ -102,6 +102,13 @@ interface CodeReader : VcsPart {
     /** [revision]의 [path] 파일 내용이다. 폴더이거나 없으면 `null`이다. */
     fun rawFile(project: Project, revision: String, path: String): ByteArray?
 
+    /**
+     * [revision]의 [path] 파일 내용을 가리키는 값이다. 두 값이 같으면 내용이 같다. 폴더이거나 없으면 `null`이다. 내용을 견주기만 할 때 [rawFile] 대신 쓴다. 저장소가 내용마다 번호를
+     * 두지 않는 종류는 내용의 해시를 돌려준다.
+     */
+    fun fileId(project: Project, revision: String, path: String): String? =
+        rawFile(project, revision, path)?.let { java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(it)) }
+
     /** 메모리에 올리지 않고 흘려보내야 하는 큰 파일이면 그 정보를, 아니면 `null`이다. 지원하지 않는 종류는 항상 `null`이다. */
     fun largeRawFile(project: Project, revision: String, path: String): LargeRawFile? = null
 
@@ -155,6 +162,9 @@ interface RefReader : VcsPart {
 
     /** 브랜치를 지운다(병합 여부와 관계없이 강제로). */
     fun deleteBranch(project: Project, branchName: String)
+
+    /** 브랜치의 끝이 아직 [expected] 커밋일 때만 지우고 지웠으면 `true`이다. 그사이 움직였거나 없어졌으면 그대로 두고 `false`이다. */
+    fun deleteBranchAt(project: Project, branchName: String, expected: String): Boolean
 
     /** [startPoint](커밋 번호)에서 [branchName](`refs/heads/`를 뺀 짧은 이름) 브랜치를 만든다. 지운 풀 리퀘스트 브랜치를 되살릴 때 쓴다. */
     fun createBranch(project: Project, branchName: String, startPoint: String): Unit =

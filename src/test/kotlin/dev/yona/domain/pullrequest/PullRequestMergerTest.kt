@@ -197,4 +197,22 @@ class PullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals(checked, merger.fetchedSource(pr))
         merger.merge(pr, MergePerson("n", "e@example.com"))!!; assertEquals(merger.sourceTip(pr), merger.fetchedSource(pr))
     }
+
+    @Autowired private lateinit var backends: dev.yona.repository.VcsBackends
+
+    @Test
+    fun `지울 수 있는지 확인하는 사이 푸시된 커밋은 브랜치와 함께 지우지 않는다`() {
+        val (origin, fork) = originAndFork()
+        fun tip() = repositories.openGitRepository(fork).use { it.resolve("refs/heads/feature")?.name }
+        GitTestSupport.createRef(repositories, fork, "refs/heads/feature")
+        val pr = pullRequest(origin, fork, "refs/heads/feature")
+        val racing = dev.yona.support.racingBackends(backends, "GIT") { GitTestSupport.appendCommits(repositories, fork, TestCommit("끼어든 커밋", mapOf("late.txt" to "x\n".toByteArray())), branch = "feature") }
+        val before = tip()
+        assertNull(PullRequestBranchService(racing).delete(pr)); kotlin.test.assertNotEquals(before, tip()); assertNotNull(tip())
+        repositories.openGitRepository(fork).use { r -> r.updateRef("refs/heads/feature").apply { setNewObjectId(org.eclipse.jgit.lib.ObjectId.fromString(before)); isForceUpdate = true }.update() }
+        val gone = dev.yona.support.racingBackends(backends, "GIT") { backends.refs("GIT").deleteBranch(fork, "refs/heads/feature") }
+        assertNull(PullRequestBranchService(gone).delete(pr), "그사이 없어진 브랜치도 오류가 아니다")
+        GitTestSupport.createRef(repositories, fork, "refs/heads/feature")
+        assertEquals(before, PullRequestBranchService(backends).delete(pr)); assertNull(tip())
+    }
 }

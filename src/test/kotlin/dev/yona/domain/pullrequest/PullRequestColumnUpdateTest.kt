@@ -65,6 +65,7 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
         val id = pullRequests.save(PullRequest(title = "처음", number = 1, state = State.OPEN, contributor = user, toProject = project, fromProject = project, fromBranch = "refs/heads/a", toBranch = "refs/heads/master", checkedCommitId = checked)).id!!
         TransactionTemplate(transactions).executeWithoutResult {
             val stale = pullRequests.findById(id).get()
+            listOf(stale.reviewRequests, stale.assignees, stale.labels).forEach { it.size } // 다른 트랜잭션이 고치기 전에 읽었다
             TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
                 first(pullRequests.findById(id).get())
             }
@@ -178,4 +179,57 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
         assertEquals(listOf(second.id), saved.reviewers.map { it.id })
         assertEquals(PullRequestReviewService.STALE_REASON, reviews.findByPullRequestIdOrderByCreatedDateAscIdAsc(saved.id!!).first().dismissedReason)
     }
+
+    @Autowired private lateinit var requests: PullRequestReviewRequestService
+    @Autowired private lateinit var assignees: PullRequestAssigneeService
+    @Autowired private lateinit var labels: PullRequestLabelService
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
+    @Autowired private lateinit var issueLabels: dev.yona.domain.issue.IssueLabelRepository
+    @Autowired private lateinit var categories: dev.yona.domain.issue.IssueLabelCategoryRepository
+
+    private fun join(pr: PullRequest, vararg members: dev.yona.domain.user.User) = members.forEach {
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = it, project = pr.toProject, role = roles.findById(dev.yona.domain.enumeration.RoleType.MEMBER.id).get()))
+    }
+
+    private fun <T> loaded(id: Long, read: (PullRequest) -> T): T = TransactionTemplate(transactions).execute { read(pullRequests.findById(id).get()) }!!
+
+    @Test
+    fun `같은 사람에게 리뷰를 동시에 요청하거나 취소하면 나중 것은 바꾼 것이 없다`() {
+        val reviewer = reviewer("rq"); var result: ReviewRequestResult? = null
+        val saved = changedAfter({ join(it, reviewer); it.reviewRequests.add(reviewer) }) { pr, actor -> result = requests.request(pr, users.findById(reviewer.id!!).get(), actor) }
+        assertEquals(ReviewRequestResult.UNCHANGED, result); assertEquals(listOf(reviewer.id), loaded(saved.id!!) { pr -> pr.reviewRequests.map { it.id } })
+        val closed = changedAfter({ join(it, reviewer); it.state = State.CLOSED }) { pr, actor -> result = requests.request(pr, users.findById(reviewer.id!!).get(), actor) }
+        assertEquals(ReviewRequestResult.NOT_OPEN, result); assertEquals(0, loaded(closed.id!!) { it.reviewRequests.size })
+    }
+
+    @Test
+    fun `담당자를 서로 다른 사람으로 동시에 정해도 한 명만 남는다`() {
+        val first = reviewer("as"); val second = reviewer("at")
+        val saved = changedAfter({ join(it, first, second); it.assignees.add(first) }) { pr, actor -> assertEquals(AssignResult.CHANGED, assignees.set(pr, users.findById(second.id!!).get(), actor)) }
+        assertEquals(listOf(second.id), loaded(saved.id!!) { pr -> pr.assignees.map { it.id } })
+    }
+
+    @Test
+    fun `배타 분류의 라벨을 동시에 붙여도 하나만 남는다`() {
+        lateinit var second: dev.yona.domain.issue.IssueLabel
+        val saved = changedAfter({ pr ->
+            val category = categories.save(dev.yona.domain.issue.IssueLabelCategory(project = pr.toProject, name = "우선순위", isExclusive = true))
+            fun label(name: String) = issueLabels.save(dev.yona.domain.issue.IssueLabel(project = pr.toProject, category = category, name = name, color = "#fff"))
+            second = label("높음"); pr.labels.add(label("낮음"))
+        }) { pr, actor -> assertEquals(LabelResult.CHANGED, labels.add(pr, issueLabels.findById(second.id!!).get(), actor)) }
+        assertEquals(listOf("높음"), loaded(saved.id!!) { pr -> pr.labels.map { it.name } })
+    }
+
+    @Test
+    fun `제목과 본문은 줄을 나눠 이슈 번호를 찾는다`() {
+        val tag = System.nanoTime(); val author = reviewer("is")
+        val project = projects.save(dev.yona.domain.project.Project(owner = "is$tag", name = "p", vcs = "GIT", projectScope = dev.yona.domain.enumeration.ProjectScope.PUBLIC))
+        for (n in listOf(1L, 12L)) issues.save(dev.yona.domain.issue.Issue(project = project, number = n, title = "이슈 $n", state = State.OPEN, authorId = author.id, authorLoginId = author.loginId))
+        val pr = pullRequestService.create(PullRequestForm("버그 #1", "2차 수정", project, project, "refs/heads/a", "refs/heads/master"), author).pullRequest
+        assertEquals(listOf(1L), issueEvents.findByNewValueAndSenderLoginIdAndEventType(pr.id.toString(), author.loginId!!, dev.yona.domain.enumeration.EventType.ISSUE_REFERRED_FROM_PULL_REQUEST).map { it.issue?.number })
+    }
+
+    @Autowired private lateinit var issues: dev.yona.domain.issue.IssueRepository
+    @Autowired private lateinit var issueEvents: dev.yona.domain.issue.IssueEventRepository
 }

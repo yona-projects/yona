@@ -37,7 +37,8 @@ class PullRequestReviewRequestService(
     private val pullRequests: PullRequestRepository,
     private val events: PullRequestEventService,
     private val publisher: ApplicationEventPublisher,
-    private val listService: IssueListService
+    private val listService: IssueListService,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
 
     companion object {
@@ -48,6 +49,7 @@ class PullRequestReviewRequestService(
     /** [reviewer]에게 리뷰를 요청한다. */
     @Transactional
     fun request(pullRequest: PullRequest, reviewer: User, actor: User): ReviewRequestResult {
+        entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
         if (!isCandidate(pullRequest, reviewer)) return ReviewRequestResult.NOT_CANDIDATE
         if (pullRequest.reviewRequests.any { it.id == reviewer.id }) return ReviewRequestResult.UNCHANGED
@@ -61,13 +63,14 @@ class PullRequestReviewRequestService(
     /** 대기 중인 [reviewer]의 요청을 취소한다. 알림은 보내지 않고 타임라인에만 남긴다. */
     @Transactional
     fun cancel(pullRequest: PullRequest, reviewer: User, actor: User): ReviewRequestResult {
+        entityManager.lockLatest(pullRequest)
         if (!pullRequest.reviewRequests.removeIf { it.id == reviewer.id }) return ReviewRequestResult.UNCHANGED
         pullRequests.save(pullRequest)
         events.addReviewRequest(actor, pullRequest, requireNotNull(reviewer.loginId), requested = false)
         return ReviewRequestResult.CHANGED
     }
 
-    /** 리뷰를 제출한 [reviewer]의 대기 중인 요청을 말없이 지운다(리뷰 이벤트가 이미 타임라인에 있다). */
+    /** 리뷰를 제출한 [reviewer]의 대기 중인 요청을 말없이 지운다(리뷰 이벤트가 이미 타임라인에 있다). 요청의 행은 리뷰를 제출하는 쪽이 이미 잠갔다. */
     @Transactional
     fun fulfil(pullRequest: PullRequest, reviewer: User) {
         if (pullRequest.reviewRequests.removeIf { it.id == reviewer.id }) pullRequests.save(pullRequest)

@@ -46,4 +46,17 @@ class PullRequestNumberConcurrencyTest : AbstractIntegrationTest() {
         pool.shutdown()
         assertEquals(threads, numbers.toSet().size, "번호가 겹쳤다: $numbers")
     }
+
+    @Test
+    fun `같은 브랜치 사이의 요청을 동시에 만들면 하나만 생긴다`() {
+        val tag = System.nanoTime()
+        val user = users.save(User(loginId = "cd$tag", name = "cd$tag", email = "cd$tag@example.com", state = UserState.ACTIVE))
+        val to = projects.save(Project(owner = "cdo$tag", name = "to", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        val threads = 6; val barrier = CyclicBarrier(threads); val pool = Executors.newFixedThreadPool(threads)
+        val made = (0 until threads).map {
+            pool.submit<PullRequestCreation> { barrier.await(30, TimeUnit.SECONDS); service.create(PullRequestForm("요청", "본문", to, to, "refs/heads/b", "refs/heads/master"), user) }
+        }.map { it.get(60, TimeUnit.SECONDS) }
+        pool.shutdown()
+        assertEquals(1, made.count { it.created }); assertEquals(1, made.map { it.pullRequest.id }.toSet().size)
+    }
 }

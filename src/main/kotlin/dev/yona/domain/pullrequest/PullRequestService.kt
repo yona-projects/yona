@@ -85,6 +85,8 @@ class PullRequestService(
 
         // 받는 프로젝트 행을 잠가 번호를 매기는 순서를 맞춘다. v1.6은 잠그지 않아 동시에 만들면 번호가 겹칠 수 있었다(C081)
         projects.lockById(requireNotNull(form.toProject.id))
+        // 만들기를 두 번 누른 요청이 잠금을 기다렸으면 먼저 것이 만든 요청이 이제 보인다
+        findDuplicate(form)?.let { return PullRequestCreation(it, false) }
         val now = Date()
         val pullRequest = pullRequests.save(
             PullRequest(
@@ -105,7 +107,7 @@ class PullRequestService(
     @Transactional
     fun addIssueEvents(pullRequest: PullRequest) {
         val project = requireNotNull(pullRequest.toProject)
-        val text = pullRequest.title.orEmpty() + pullRequest.body.orEmpty()
+        val text = pullRequest.title.orEmpty() + "\n" + pullRequest.body.orEmpty()
         ISSUE_PATTERN.findAll(text).map { it.value.substring(1).toLongOrNull() }.filterNotNull().distinct()
             .mapNotNull { issues.findByProjectIdAndNumber(requireNotNull(project.id), it) }.distinctBy { it.id }
             .forEach {

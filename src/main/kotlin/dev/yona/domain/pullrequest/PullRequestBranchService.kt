@@ -26,28 +26,28 @@ class PullRequestBranchService(private val backends: VcsBackends) {
     }
 
     /** 보내는 브랜치를 지울 수 있으면 `true`이다. */
-    fun canDelete(pullRequest: PullRequest): Boolean {
+    fun canDelete(pullRequest: PullRequest): Boolean = deletableHead(pullRequest) != null
+
+    /** 지울 수 있는 보내는 브랜치의 머리 커밋 번호이다. 지울 수 없으면 `null`이다. */
+    private fun deletableHead(pullRequest: PullRequest): String? {
         val from = requireNotNull(pullRequest.fromProject)
         val to = requireNotNull(pullRequest.toProject)
         val branch = pullRequest.fromBranch
         // Mercurial topic은 지울 수 있는 ref가 아니다. 병합하면 public이 되어 저절로 사라진다(D-148)
-        if (HgTopics.isTopicBranch(from.vcs, branch)) return false
+        if (HgTopics.isTopicBranch(from.vcs, branch)) return null
         val refs = backends.refs(from.vcs)
-        val head = refs.branches(from).firstOrNull { it.name == branch } ?: return false
-        if (branch == refs.headBranch(from)?.name) return false
+        val head = refs.branches(from).firstOrNull { it.name == branch } ?: return null
+        if (branch == refs.headBranch(from)?.name) return null
         // 삭제를 막는 규칙 묶음이 있는 브랜치는 지우지 않는다(`decisions.md` D-46, A-251). 이 경로는 관리자 우회를 두지 않는다
-        if (from.rulesetsFor(branch).any { it.pushViolation(dev.yona.domain.vcs.RefUpdateType.DELETE) != null }) return false
-        return backends.commits(to.vcs).commit(to, head.headCommitId) != null
+        if (from.rulesetsFor(branch).any { it.pushViolation(dev.yona.domain.vcs.RefUpdateType.DELETE) != null }) return null
+        return head.headCommitId.takeIf { backends.commits(to.vcs).commit(to, it) != null }
     }
 
-    /** 보내는 브랜치를 지우고 지운 머리 커밋 번호를 돌려준다. 지울 수 없으면 `null`이다. */
+    /** 보내는 브랜치를 지우고 지운 머리 커밋 번호를 돌려준다. 지울 수 없거나, 확인한 뒤 다른 푸시로 브랜치가 움직이거나 없어졌으면 지우지 않고 `null`이다. */
     fun delete(pullRequest: PullRequest): String? {
-        if (!canDelete(pullRequest)) return null
+        val head = deletableHead(pullRequest) ?: return null
         val from = requireNotNull(pullRequest.fromProject)
-        val refs = backends.refs(from.vcs)
-        val last = refs.branches(from).first { it.name == pullRequest.fromBranch }.headCommitId
-        refs.deleteBranch(from, requireNotNull(pullRequest.fromBranch))
-        return last
+        return head.takeIf { backends.refs(from.vcs).deleteBranchAt(from, requireNotNull(pullRequest.fromBranch), it) }
     }
 
     /** 보내는 브랜치가 없고 지울 때 남긴 커밋 번호가 있으면 `true`이다. */

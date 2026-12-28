@@ -4,7 +4,9 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
 import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.lib.RefUpdate
 import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevTag
 import org.eclipse.jgit.revwalk.RevWalk
@@ -46,6 +48,20 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
         require(SafeGitRepository.isBranch(branchName)) { "올바른 브랜치 이름이 아닙니다: $branchName" }
         open(project).use { repository ->
             Git(repository).branchDelete().setBranchNames(branchName).setForce(true).call()
+        }
+    }
+
+    override fun deleteBranchAt(project: Project, branchName: String, expected: String): Boolean {
+        require(SafeGitRepository.isBranch(branchName)) { "올바른 브랜치 이름이 아닙니다: $branchName" }
+        return open(project).use { repository ->
+            val update = repository.updateRef(branchName)
+            update.setExpectedOldObjectId(ObjectId.fromString(expected))
+            update.isForceUpdate = true
+            when (val result = update.delete()) {
+                RefUpdate.Result.FORCED, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE -> true
+                RefUpdate.Result.LOCK_FAILURE, RefUpdate.Result.NEW -> false
+                else -> throw java.io.IOException("브랜치를 지우지 못했습니다: $branchName ($result)")
+            }
         }
     }
 

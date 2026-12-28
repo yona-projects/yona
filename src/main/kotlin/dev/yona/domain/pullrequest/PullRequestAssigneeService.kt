@@ -24,7 +24,8 @@ class PullRequestAssigneeService(
     private val events: PullRequestEventService,
     private val publisher: ApplicationEventPublisher,
     private val listService: IssueListService,
-    private val accessControl: AccessControl
+    private val accessControl: AccessControl,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
 
     companion object {
@@ -40,6 +41,7 @@ class PullRequestAssigneeService(
     fun set(pullRequest: PullRequest, assignee: User?, actor: User): AssignResult {
         val project = requireNotNull(pullRequest.toProject)
         if (assignee != null && candidates(pullRequest, actor).none { it.id == assignee.id }) return AssignResult.NOT_CANDIDATE
+        entityManager.lockLatest(pullRequest)
         val old = pullRequest.assignees.firstOrNull()
         if (old?.id == assignee?.id) return AssignResult.UNCHANGED
         pullRequest.assignees.clear()

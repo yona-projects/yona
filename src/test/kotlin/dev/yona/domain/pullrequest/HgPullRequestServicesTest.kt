@@ -143,4 +143,19 @@ class HgPullRequestServicesTest : AbstractIntegrationTest() {
         // 없는 커밋이 가리키면 어긋난 것으로 본다
         assertTrue(changes.isOutdated(thread("a.txt", base, "0".repeat(39) + "1")))
     }
+
+    @Autowired private lateinit var backends: dev.yona.repository.VcsBackends
+
+    @Test
+    fun `지울 수 있는지 확인하는 사이 푸시된 커밋은 브랜치와 함께 지우지 않는다`() {
+        val (origin, fork) = originAndFork()
+        val head = forkCommit(fork, "feature", "기능", mapOf("f.txt" to "f\n")); merged(origin, fork, head)
+        var pushed: String? = null
+        val racing = dev.yona.support.racingBackends(backends, "Mercurial") { pushed = forkCommit(fork, "feature", "끼어든 커밋", mapOf("g.txt" to "g\n")) }
+        assertNull(PullRequestBranchService(racing).delete(pullRequest(origin, fork, "feature")))
+        assertEquals(pushed, HgTestSupport.hg(dir(fork), "log", "-r", "feature", "--template", "{node}"))
+        val gone = dev.yona.support.racingBackends(backends, "Mercurial") { HgTestSupport.hg(dir(fork), "bookmark", "-d", "feature") }
+        merged(origin, fork, pushed!!)
+        assertNull(PullRequestBranchService(gone).delete(pullRequest(origin, fork, "feature")), "그사이 없어진 브랜치도 오류가 아니다")
+    }
 }

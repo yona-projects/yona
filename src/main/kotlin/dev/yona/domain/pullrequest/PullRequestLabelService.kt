@@ -17,12 +17,18 @@ enum class LabelResult { CHANGED, UNCHANGED, WRONG_PROJECT }
 @Service
 class PullRequestLabelService(
     private val pullRequests: PullRequestRepository,
-    private val events: PullRequestEventService
+    private val events: PullRequestEventService,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
 
     /** [label]을 붙인다. 다른 프로젝트의 라벨이면 [LabelResult.WRONG_PROJECT], 이미 붙어 있으면 [LabelResult.UNCHANGED]이다. */
     @Transactional
     fun add(pullRequest: PullRequest, label: IssueLabel, actor: User): LabelResult {
+        entityManager.lockLatest(pullRequest)
+        return attach(pullRequest, label, actor)
+    }
+
+    private fun attach(pullRequest: PullRequest, label: IssueLabel, actor: User): LabelResult {
         if (label.project?.id != pullRequest.toProject?.id) return LabelResult.WRONG_PROJECT
         if (pullRequest.labels.any { it.id == label.id }) return LabelResult.UNCHANGED
         val category = label.category
@@ -41,6 +47,11 @@ class PullRequestLabelService(
     /** [label]을 뗀다. 붙어 있지 않으면 [LabelResult.UNCHANGED]이다. */
     @Transactional
     fun remove(pullRequest: PullRequest, label: IssueLabel, actor: User): LabelResult {
+        entityManager.lockLatest(pullRequest)
+        return detach(pullRequest, label, actor)
+    }
+
+    private fun detach(pullRequest: PullRequest, label: IssueLabel, actor: User): LabelResult {
         if (!pullRequest.labels.removeIf { it.id == label.id }) return LabelResult.UNCHANGED
         pullRequests.save(pullRequest)
         events.addLabel(actor, pullRequest, describe(label), null)
@@ -55,9 +66,10 @@ class PullRequestLabelService(
     @Transactional
     fun change(pullRequest: PullRequest, attach: Collection<IssueLabel>, detach: Collection<IssueLabel>, actor: User): LabelResult {
         if (attach.any { it.project?.id != pullRequest.toProject?.id }) return LabelResult.WRONG_PROJECT
+        entityManager.lockLatest(pullRequest)
         var changed = false
-        detach.forEach { if (remove(pullRequest, it, actor) == LabelResult.CHANGED) changed = true }
-        attach.forEach { if (add(pullRequest, it, actor) == LabelResult.CHANGED) changed = true }
+        detach.forEach { if (detach(pullRequest, it, actor) == LabelResult.CHANGED) changed = true }
+        attach.forEach { if (attach(pullRequest, it, actor) == LabelResult.CHANGED) changed = true }
         return if (changed) LabelResult.CHANGED else LabelResult.UNCHANGED
     }
 

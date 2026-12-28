@@ -48,6 +48,21 @@ class HgRefReader(private val hg: HgRepositories, private val tagWriter: HgTagWr
         }
     }
 
+    override fun deleteBranchAt(project: Project, branchName: String, expected: String): Boolean {
+        val name = branchName.removePrefix(HgRepositories.HEADS)
+        return open(project).use { h ->
+            if (name !in HgRevisions.bookmarks(h)) return false
+            try {
+                h.includingSecret().bookmark().setName(name).setDelete(true).setExpectedTarget(io.github.search5.hg4j.NodeId.fromHex(expected)).call()
+                true
+            } catch (e: io.github.search5.hg4j.errors.HgRejectedException) {
+                // 확인한 뒤에 이름표가 움직였거나 지워졌다
+                if (e.kind() != io.github.search5.hg4j.errors.HgErrorKind.CONCURRENT && e.kind() != io.github.search5.hg4j.errors.HgErrorKind.BOOKMARK) throw e
+                false
+            }
+        }
+    }
+
     override fun createBranch(project: Project, branchName: String, startPoint: String) {
         open(project).use { h ->
             val node = requireNotNull(HgRevisions.resolve(h, startPoint)?.let { HgRevisions.nodeId(it) }) { "시작 위치가 없습니다: $startPoint" }

@@ -58,6 +58,13 @@ class GitCodeReader(
 
     override fun isIntermediateFolder(project: Project, path: String): Boolean = open(project).use { isIntermediateFolder(it, path) }
 
+    /** Git은 내용마다 정해진 blob 번호가 있어 파일을 읽지 않는다. */
+    override fun fileId(project: Project, revision: String, path: String): String? = open(project).use { repository ->
+        val id = repository.resolve(revision) ?: return null
+        val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null }
+        TreeWalk.forPath(repository, path, tree)?.takeUnless { it.isSubtree }?.getObjectId(0)?.name
+    }
+
     override fun rawFile(project: Project, revision: String, path: String): ByteArray? = open(project).use { repository ->
         val id = repository.resolve(revision) ?: return null
         val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null }
