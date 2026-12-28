@@ -51,13 +51,23 @@ object SchemaMetadata {
      * - X-3 SSH 공개키와 배포 키(D-66): `ssh_key`, `deploy_key`
      * - X-39 조직의 OAuth 앱 정책(D-78): `organization_oauth_policy`, `organization_oauth_approval`
      * - X-2 2단계 인증(D-69): `two_factor_credential`, `two_factor_backup_code`, `known_device`
+     * - X-2 화면에서 바꾸는 사이트 설정(D-69): `site_setting`
+     * - X-1 OAuth2 인증 서버(D-71): `oauth_client`, `oauth_authorization`, `oauth_consent`
+     * - 토큰 범위를 범위마다 한 행으로 저장(D-126): `api_token_scope`, `device_authorization_scope`
+     * - X-8 Git LFS의 파일 잠금(D-79): `lfs_lock`
+     * - X-16 엔터프라이즈 SSO(D-80): `oidc_sso_settings`, `saml2_sso_settings`
+     * - 관리자 화면의 LDAP 설정(D-82): `ldap_settings`
+     * - X-34 브랜치 보호 규칙 묶음(D-46): `ruleset`
+     * - X-9 감사 로그(D-62)와 외부 전송 위치(D-63): `audit_log`, `audit_chain_head`, `audit_stream_cursor`
+     * - 로그인과 기기 코드의 실패 횟수와 잠금(A-464): `attempt_record`
      */
     val INTENDED_ADDITIONS: Set<String> = setOf("pull_request_assignee", "pull_request_issue_label", "pull_request_review", "organization_oauth_policy", "organization_oauth_approval", "lfs_lock", "oidc_sso_settings", "saml2_sso_settings", "ldap_settings", "api_token", "pull_request_review_request", "ruleset", "device_authorization", "audit_log", "audit_chain_head", "audit_stream_cursor", "gpg_key", "ssh_key", "deploy_key", "two_factor_credential", "two_factor_backup_code", "known_device", "site_setting", "oauth_client", "oauth_authorization", "oauth_consent", "api_token_scope", "device_authorization_scope", "attempt_record")
 
     /**
      * v1.6 최종 스키마의 기존 테이블에 추가 개발 항목이 일부러 더한 컬럼이다(테이블 이름 -> 컬럼 이름들). 더할 때는 `decisions.md`에 근거를 적고 여기에 올린다.
      * - X-12 풀 리퀘스트 리뷰 판정(D-35 5번): `project.is_dismissing_stale_approvals`
-     * - X-28 병합 방식(D-41): `project.allow_merge_commit`, `allow_squash_merge`, `allow_rebase_merge`, `default_merge_method`
+     * - X-28 병합 방식(D-41): `project.allow_merge_commit`, `allow_squash_merge`, `allow_rebase_merge`, `default_merge_method`, `pull_request.rebase_blocked`(리베이스할 수 없는 이유, D-41 7번)
+     * - 병합 검사가 끝까지 본 커밋과 받는 브랜치(A-714): `pull_request.checked_commit_id`, `checked_to_branch`
      * - X-26 임시 저장 리뷰(D-38): `comment_thread.pending_date`, `review_comment.pending_date`, `review_comment.edited_date`(리뷰 댓글 고치기, D-38 7번)
      * - X-17 프로젝트 위키 켜기와 끄기(D-61): `project_menu_setting.wiki`
      */

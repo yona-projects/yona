@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
  *
  * - 테이블 집합
  * - 컬럼 이름, NULL 허용 여부, 타입 종류, `VARCHAR` 길이
- * - 인덱스(이름, 컬럼 순서, 유니크 여부)
+ * - 인덱스(이름, 컬럼 순서, 유니크 여부, 방향. MariaDB와 MySQL은 방향을 뺀다)
  * - 외래 키의 참조 대상과 삭제 규칙
  *
  * - 컬럼 기본값과 자동 증가 여부
@@ -70,13 +70,11 @@ class V16SchemaTest : AbstractIntegrationTest() {
 
     @Test
     fun `인덱스의 이름과 컬럼 순서와 유니크 여부가 v1_6과 같다`() {
-        // Cubrid 드라이버는 인덱스 방향을 알려 주지 않는다. MariaDB 10.7 이하는 DESC 인덱스 문법을 받아도 무시하고 오름차순으로 만든다. v1.6의 MariaDB도 같으므로 방향은 H2와 PostgreSQL에서만 비교한다.
-        val directional = dataSource.connection.use { !it.metaData.databaseProductName.contains("MariaDB", ignoreCase = true) && !it.metaData.databaseProductName.contains("MySQL", ignoreCase = true) && !it.metaData.databaseProductName.contains("CUBRID", ignoreCase = true) }
+        // MariaDB 10.7 이하는 DESC 인덱스 문법을 받아도 무시하고 오름차순으로 만든다. v1.6의 MariaDB도 같으므로 MariaDB와 MySQL에서는 방향을 비교하지 않는다.
+        val directional = dataSource.connection.use { !it.metaData.databaseProductName.contains("MariaDB", ignoreCase = true) && !it.metaData.databaseProductName.contains("MySQL", ignoreCase = true) }
         fun Map<String, Map<String, IndexInfo>>.normalized() = if (directional) this else mapValues { (_, v) -> v.mapValues { (_, i) -> i.copy(descending = emptySet()) } }
         val actual = SchemaMetadata.actualIndexes(dataSource).normalized()
         val expected = SchemaMetadata.v16Indexes().normalized()
-        // MSSQL은 자기 참조 `on delete set null` 외래 키를 만들 수 없어 트리거로 대신한다(X-46). 이 네 외래 키의 누락은 의도한 차이이다.
-        val triggered = if (TestDatabase.current == TestDatabase.MSSQL) SqlServerSelfReferenceTrigger.TARGETS.toSet() else emptySet()
         // Cubrid는 열 하나가 `NULL`인 짝도 같은 값으로 보므로 `CubridDdlAdjuster`가 `recent_issue`의 유니크 키 둘을 뺀다(X-46). 같은 열 구성의 일반 인덱스가 조회를 받친다.
         val merged = if (TestDatabase.current == TestDatabase.CUBRID) setOf("recent_issue" to "uq_recent_issue_user_id_issue_id_1", "recent_issue" to "uq_recent_issue_user_id_posting_id_1") else emptySet()
         val problems = ((expected.keys + actual.keys) - SchemaMetadata.INTENDED_ADDITIONS).sorted().flatMap { table ->
