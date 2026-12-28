@@ -106,7 +106,8 @@ class IssueService(
         )
         issue.number = nextIssueNumber(project)
         issues.save(issue)
-        titleHeads.save(project, issue.title)
+        // 초안의 제목은 남에게 보이지 않아야 하므로 제목 자동 완성에 쓰는 머리말은 게시할 때 더한다
+        if (!input.draft) titleHeads.save(project, issue.title)
         if (issue.body != null) mentions.update(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString(), issue.body)
         if (!input.draft) publisher.publishEvent(IssueCreatedActivity(issue, author))
         return issue
@@ -154,24 +155,24 @@ class IssueService(
         require(issue.isDraft != true) { "초안의 상태는 바꿀 수 없습니다" }
         val old = issue.state
         val next = if (old == State.CLOSED) State.OPEN else State.CLOSED
-        changeState(issue, next, actor, old)
+        changeState(issue, next, actor)
         val parent = issue.parent
         if (reopenParent && next == State.OPEN && parent != null && parent.state == State.CLOSED) {
-            changeState(parent, State.OPEN, null, State.CLOSED, record = false)
+            changeState(parent, State.OPEN, null)
         }
         return next
     }
 
-    private fun changeState(issue: Issue, next: State, actor: User?, old: State?, record: Boolean = true) {
+    /** 상태를 바꾸고 [actor]가 있으면 이벤트를 남기고 알린다. 하위 이슈와 함께 다시 여는 부모는 기록하지 않는다. */
+    private fun changeState(issue: Issue, next: State, actor: User?) {
         issue.state = next
         issue.updatedDate = Date()
         resync(issue)
-        if (!record || actor == null) return
+        if (actor == null) return
         // v1.6은 "이전 상태"를 현재 상태의 짝(열림↔닫힘)으로 정한다. 초안에서 닫을 때도 이전 상태는 열림이다.
         val previous = if (next == State.CLOSED) State.OPEN else State.CLOSED
         events.record(issue, EventType.ISSUE_STATE_CHANGED, previous.state, next.state, actor.loginId)
         publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_STATE_CHANGED, previous.state, next.state, actor))
-        @Suppress("UNUSED_VARIABLE") val unused = old
     }
 
     /**
@@ -208,7 +209,7 @@ class IssueService(
         }
         entityManager.createQuery("select e from IssueEvent e where e.issue.id = :id", IssueEvent::class.java).setParameter("id", id).resultList
             .forEach { entityManager.remove(it) }
-        titleHeads.delete(project, issue.title)
+        if (issue.isDraft != true) titleHeads.delete(project, issue.title)
         attachments.deleteAll(ResourceType.ISSUE_POST, id)
         deleteResourceRelations(ResourceType.ISSUE_POST, id.toString())
         // 멘션 기록도 지운다. v1.6은 남겨 고아 행이 되었다(R-24)
@@ -269,6 +270,7 @@ class IssueService(
         val oldTitle = issue.title
         val oldBody = issue.body.orEmpty()
         val oldState = issue.state
+        val wasDraft = issue.isDraft == true
         val oldAssignee = issue.assignee?.user
         val oldHistory = issue.history
         // 이동 알림은 옮기기 전 프로젝트에서의 구독자가 받는다(v1.6 `fromWatchers`).
@@ -278,7 +280,7 @@ class IssueService(
             moveToProject(issue, requireNotNull(target), actor)
         } else if (edit.changeParent) {
             // 다른 프로젝트의 이슈는 부모로 삼지 않는다. v1.6은 번호만 보고 붙여 비공개 이슈의 제목이 화면에 실렸다(보안 점검 H-5)
-            if (issue.parent?.id != edit.parentIssueId) issue.parent = parentIn(requireNotNull(issue.project), edit.parentIssueId, actor)
+            if (issue.parent?.id != edit.parentIssueId && !makesNestedParent(issue, edit.parentIssueId)) issue.parent = parentIn(requireNotNull(issue.project), edit.parentIssueId, actor)
         }
         if (edit.publish) {
             val number = nextIssueNumber(requireNotNull(issue.project))
@@ -314,22 +316,26 @@ class IssueService(
 
         // 새 제목을 먼저 더하고 옛 제목을 나중에 뺀다. v1.6 `editPosting`은 빼는 쪽 프로젝트도 이미 바뀐 새 프로젝트로 보아, 옮기면 옛 프로젝트의
         // 개수는 줄지 않고 새 프로젝트의 개수가 깎였다. 옛 제목은 원래 있던 프로젝트에서 뺀다(R-112)
-        titleHeads.save(project, issue.title)
-        titleHeads.delete(previousProject, oldTitle)
+        // 초안의 머리말은 세지 않는다. 게시하면 더하고, 초안으로 되돌리면 뺀다
+        if (!draft) titleHeads.save(project, issue.title)
+        if (!wasDraft) titleHeads.delete(previousProject, oldTitle)
         mentions.update(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString(), issue.body)
 
         recordChanges(issue, actor, edit, moved, previousProject, oldState, oldAssignee, oldBody, fromWatchers)
         return issue
     }
 
-    /** 이슈 하나가 같은 분류에서 라벨을 둘 이상 갖지 않는지 확인한다. 어긋나면 `true`이다 (v1.6 `Issue.checkLabels`). */
     /**
      * 이슈의 가중치를 [delta]만큼 바꾸고 새 값을 돌려준다 (v1.6 `IssueApi.upvoteWeight`, `downvoteWeight`). 수정 시각은 바꾸지 않는다.
+     * 가중치 열은 한 바이트라 [WEIGHT_RANGE]를 넘으면 끝 값에서 멈춘다. 여러 사람이 함께 눌러도 잃지 않게 저장된 값에 더한다.
      * v1.6의 `update()`처럼 댓글 수를 다시 세고 멘션 기록을 맞춘다.
      */
     @Transactional
     fun adjustWeight(issue: Issue, delta: Int): Int {
-        issue.weight = (issue.weight ?: 0) + delta
+        entityManager.flush()
+        // 행을 잠그고 다시 읽어, 읽어 둔 값이 아니라 지금 저장된 값에 더한다
+        entityManager.refresh(issue, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+        issue.weight = ((issue.weight ?: 0) + delta).coerceIn(WEIGHT_RANGE)
         resync(issue)
         return requireNotNull(issue.weight)
     }
@@ -368,6 +374,7 @@ class IssueService(
         resync(issue)
     }
 
+    /** 이슈 하나가 같은 분류에서 라벨을 둘 이상 갖지 않는지 확인한다. 어긋나면 `true`이다 (v1.6 `Issue.checkLabels`). */
     fun violatesExclusiveCategory(labelIds: Set<Long>): Boolean =
         labels.findAllById(labelIds).filter { it.category?.isExclusive == true }.groupBy { it.category?.id }.any { it.value.size > 1 }
 
@@ -402,6 +409,16 @@ class IssueService(
             events.record(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor.loginId)
             publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor))
         }
+    }
+
+    /**
+     * [parentId]를 부모로 삼으면 하위 이슈가 두 단계 이상이 되거나 서로를 부모로 삼게 되는지이다: 자기 자신이거나, 고른 부모가 이미 하위 이슈이거나, [issue]에 하위 이슈가 있을 때이다.
+     * 화면은 그런 이슈를 후보에 두지 않지만 두 탭에서 저장하면 생길 수 있다. 그러면 있던 부모를 그대로 둔다.
+     */
+    private fun makesNestedParent(issue: Issue, parentId: Long?): Boolean {
+        if (parentId == null) return false
+        if (parentId == issue.id || issues.findById(parentId).orElse(null)?.parent != null) return true
+        return entityManager.createQuery("select count(i) from Issue i where i.parent.id = :id", java.lang.Long::class.java).setParameter("id", issue.id).singleResult.toLong() > 0
     }
 
     /** [actor]가 부모로 고를 수 있는 이슈이다. 같은 프로젝트의 이슈이고 남의 초안이 아니어야 한다. 부모의 제목은 하위 이슈의 화면에 보인다(A-711). */
@@ -442,4 +459,9 @@ class IssueService(
                 ?: labelService.createCategory(target, categoryName, source.category?.isExclusive == true)!!
             labelService.findLabel(target, category, requireNotNull(source.name)) ?: labels.save(IssueLabel(project = target, category = category, name = source.name, color = source.color))
         }.toMutableSet()
+
+    private companion object {
+        /** 가중치 열(`TINYINT`)이 담을 수 있는 범위이다. */
+        val WEIGHT_RANGE = -128..127
+    }
 }

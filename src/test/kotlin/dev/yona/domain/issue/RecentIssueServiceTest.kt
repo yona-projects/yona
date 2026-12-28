@@ -73,4 +73,24 @@ class RecentIssueServiceTest : AbstractIntegrationTest() {
             recentIssues.deleteAllInBatch(rows()); issues.delete(issue); postings.delete(posting); projects.delete(project); users.delete(user)
         }
     }
+
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `백 개를 넘은 오래된 기록만 지우고 남길 기록의 이슈는 읽지 않는다`() {
+        val tag = System.nanoTime()
+        val user = users.save(User(loginId = "rl$tag", name = "rl", email = "rl$tag@example.com", state = UserState.ACTIVE)); val project = projects.save(Project(owner = "rl$tag", name = "p", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        val seen = (1L..104L).map { issues.save(Issue(project = project, number = it, title = "이슈 $it", state = State.OPEN)) }
+        seen.take(103).forEach { recentIssues.save(dev.yona.domain.misc.RecentIssue(user = user, issue = it, title = it.title, createdDate = java.util.Date())) }
+        val statistics = emf.unwrap(org.hibernate.SessionFactory::class.java).statistics; statistics.isStatisticsEnabled = true
+        try {
+            val before = statistics.entityLoadCount
+            request({ service.visits(user, seen.last()) })
+            kotlin.test.assertTrue(statistics.entityLoadCount - before < 20, "읽은 엔티티 ${statistics.entityLoadCount - before}개")
+            assertEquals(seen.takeLast(100).map { it.id }, recentIssues.findByUserIdOrderByIdAsc(user.id!!).map { it.issue?.id })
+        } finally {
+            statistics.isStatisticsEnabled = false
+            recentIssues.deleteAllInBatch(recentIssues.findByUserIdOrderByIdAsc(user.id!!)); issues.deleteAll(seen); projects.delete(project); users.delete(user)
+        }
+    }
 }

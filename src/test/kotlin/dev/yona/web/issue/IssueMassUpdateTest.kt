@@ -365,4 +365,25 @@ class IssueMassUpdateTest : AbstractIntegrationTest() {
         post(project, login(member), "issues[0].id" to kept.id.toString(), "delete" to "true").andExpect(status().isBadRequest)
         assertTrue(issues.findById(kept.id!!).isPresent)
     }
+
+    @Test
+    fun `배타 분류의 라벨을 붙이면 이미 달린 같은 분류의 라벨을 떼고 한 이벤트로 남긴다`() {
+        val project = newProject(); val member = join(newUser(), project)
+        val priority = categories.save(IssueLabelCategory(project = project, name = "우선순위", isExclusive = true)); val kind = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false))
+        fun label(category: IssueLabelCategory, name: String) = labels.save(IssueLabel(project = project, category = category, name = name, color = "#fff"))
+        val low = label(priority, "낮음"); val high = label(priority, "높음"); val bug = label(kind, "버그")
+        val a = issue(project, 1, issueLabels = setOf(low, bug))
+        post(project, login(member), "issues[0].id" to a.id.toString(), "attachingLabelIds" to high.id.toString()).andExpect(status().isOk)
+        assertEquals(setOf("높음", "버그"), reload(a).labels.map { it.name }.toSet())
+        val event = entityManager.createQuery("select e from IssueEvent e where e.issue.id = :id", dev.yona.domain.issue.IssueEvent::class.java).setParameter("id", a.id).singleResult
+        assertTrue("낮음" in event.oldValue!! && "높음" in event.newValue!!)
+    }
+
+    @Test
+    fun `그사이 없어진 사용자의 번호는 담당자를 지우지 않는다`() {
+        val project = newProject(); val member = join(newUser(), project); val assignee = newUser(); val a = issue(project, 1, assignee = assignee)
+        post(project, login(member), "issues[0].id" to a.id.toString(), "assignee.id" to "999999999").andExpect(status().isOk)
+        assertEquals(assignee.id, reload(a).assignee?.user?.id)
+        post(project, login(member), "issues[0].id" to a.id.toString(), "assignee.id" to "-1").andExpect(status().isOk); assertEquals(null, reload(a).assignee)
+    }
 }

@@ -505,4 +505,11 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         json(post(api(project, "issues")), user.token, """{"issues":[{"title":"a"},{"title":"b","author":{"email":"${victim.email}"}}]}""").andExpect(status().isForbidden)
         assertEquals(0, issues.findAll().count { it.project?.id == project.id })
     }
+
+    @Test
+    fun `REST로 초안의 제목을 고쳐도 제목 머리말을 알리지 않는다`() {
+        val (user, project) = member("t"); val i = issue(project, user); i.isDraft = true; i.state = State.DRAFT; i.title = "[처음] 초안"; issues.save(i); entityManager.flush()
+        json(patch(api(project, "issues/1")), user.token, """{"title":"[비밀] 초안"}""").andExpect(status().isOk); entityManager.flush(); entityManager.clear()
+        assertEquals("[비밀] 초안", issues.findById(i.id!!).get().title); assertEquals(null, titleHeads.findFirstByProjectIdAndHeadKeyword(project.id!!, "비밀"))
+    }
 }

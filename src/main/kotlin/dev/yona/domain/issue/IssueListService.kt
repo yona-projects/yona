@@ -16,13 +16,13 @@ import org.springframework.transaction.annotation.Transactional
 class IssueListService(private val entityManager: EntityManager) {
 
     /**
-     * 프로젝트에 이슈를 쓴 사람을 이름 순으로 돌려준다. [viewer]가 없으면 더하고 이름 순으로 다시 정렬한다
+     * 프로젝트에 이슈를 쓴 사람을 이름 순으로 돌려준다. 초안은 남에게 보이지 않으므로 초안만 쓴 사람은 담지 않는다. [viewer]가 없으면 더하고 이름 순으로 다시 정렬한다
      * (이름 순서는 v1.6 `UserComparator`처럼 문자열 값 비교이다).
      */
     @Transactional(readOnly = true)
     fun authors(project: Project, viewer: User?): List<User> = withViewer(
         entityManager.createQuery(
-            "select distinct u from User u, Issue i where i.authorId = u.id and i.project.id = :project order by u.name", User::class.java
+            "select distinct u from User u, Issue i where i.authorId = u.id and i.project.id = :project and (i.isDraft is null or i.isDraft = false) order by u.name", User::class.java
         ).setParameter("project", project.id).resultList,
         viewer
     )
@@ -57,7 +57,9 @@ class IssueListService(private val entityManager: EntityManager) {
         }
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()
-        return entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", ids).resultList
+        // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704). 나누지 않아도 되면 순서는 데이터베이스가 정한다
+        val chunks = ids.chunked(1000).map { entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", it).resultList }
+        return chunks.singleOrNull() ?: chunks.flatten().sortedBy { it.name.orEmpty() }
     }
 
     /** 이슈별 댓글 수이다. 댓글이 없는 이슈는 담지 않는다. */

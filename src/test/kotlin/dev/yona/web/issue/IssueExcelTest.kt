@@ -137,4 +137,19 @@ class IssueExcelTest : AbstractIntegrationTest() {
         val row = (1..3).single { sheet.getCell(10, it).contents == "시각 없는 댓글" }
         assertEquals("", sheet.getCell(12, row).contents)
     }
+
+    @Autowired private lateinit var exporter: dev.yona.domain.issue.IssueExcelExporter
+
+    @Test
+    fun `한 시트에 담을 수 있는 줄을 넘으면 다음 시트로 이어진다`() {
+        val (project, _, _) = fixture()
+        val issue = issues.save(Issue(project = project, number = 2, title = "댓글이 많은 이슈", state = State.OPEN, createdDate = Date(), updatedDate = Date()))
+        repeat(12) { entityManager.persist(IssueComment(contents = "댓글 $it", authorName = "갑", createdDate = Date(1_700_000_000_000L + it * 1000), issue = issue, projectId = project.id!!)) }; entityManager.flush()
+        exporter.rowsPerSheet = 6
+        try {
+            val book = Workbook.getWorkbook(ByteArrayInputStream(exporter.export(issues.findByProjectIdOrderByIdAsc(project.id!!))))
+            assertTrue(book.numberOfSheets >= 3); assertTrue(book.sheets.all { it.rows <= 6 && it.getCell(0, 0).contents == "No" })
+            val comments = book.sheets.flatMap { s -> (1 until s.rows).map { s.getCell(10, it).contents } }; assertEquals(listOf("첫 댓글", "둘째 댓글") + (0 until 12).map { "댓글 $it" }, comments)
+        } finally { exporter.rowsPerSheet = 65_536 }
+    }
 }

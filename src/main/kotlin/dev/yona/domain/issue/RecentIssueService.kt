@@ -51,7 +51,8 @@ class RecentIssueService(private val recentIssues: RecentIssueRepository, privat
         fun write() {
             recentIssues.deleteAllInBatch(previous())
             recentIssues.save(recent)
-            recentIssues.deleteAllInBatch(recentIssues.findByUserIdOrderByIdAsc(userId).dropLast(MAX_RECENT_ISSUES))
+            val overflow = recentIssues.findIdsByUserId(userId).drop(MAX_RECENT_ISSUES)
+            if (overflow.isNotEmpty()) recentIssues.deleteAllByIdInBatch(overflow)
         }
         if (!afterRequest.afterRequest("${javaClass.name}.$name", ::write)) write()
     }

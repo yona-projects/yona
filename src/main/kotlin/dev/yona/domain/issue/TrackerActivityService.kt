@@ -82,7 +82,8 @@ class TrackerActivityService(private val issues: IssueRepository) {
             }
         }
         val threads = ArrayList<ActivityThread>()
-        val issueById = issues.findAllById(firstByIssue.keys).associateBy { it.id }
+        // 초안은 작성자에게만 보이므로 번호와 라벨도 알리지 않는다
+        val issueById = firstByIssue.keys.chunked(1000).flatMap { issues.findAllById(it) }.filter { it.isDraft != true }.associateBy { it.id }
         firstByIssue.forEach { (id, date) ->
             val issue = issueById[id] ?: return@forEach
             threads += ActivityThread(requireNotNull(issue.number), false, date, issue.labels.map { it.name.orEmpty() }.sorted(), pushback(issue, maintainers, phrases))

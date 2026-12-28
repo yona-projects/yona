@@ -50,7 +50,8 @@ class IssueMassUpdateService(
     @Transactional
     fun apply(issue: Issue, actor: User, edit: MassEdit) {
         val project = requireNotNull(issue.project)
-        edit.assigneeId?.let { id ->
+        // 선택지를 띄운 사이 지워진 사용자의 번호이면 담당자를 그대로 둔다(마일스톤과 같다)
+        edit.assigneeId?.takeIf { it == MassEdit.NONE || users.existsById(it) }?.let { id ->
             val old = issue.assignee?.user
             val loginId = if (id == MassEdit.NONE) null else users.findById(id).orElse(null)?.loginId
             val new = issueService.findOrCreateAssignee(project, loginId)
@@ -79,7 +80,9 @@ class IssueMassUpdateService(
             // 다른 프로젝트의 라벨은 붙이지 않는다. v1.6은 검사 없이 붙여 다른 프로젝트 라벨로 검색되었다(issue-F9)
             val added = edit.attachingLabelIds.mapNotNull { labels.findById(it).orElse(null) }.filter { it.project?.id == issue.project?.id && issue.labels.none { attached -> attached.id == it.id } }
             // 붙어 있는 라벨만 뗀다. v1.6은 번호만 보고 이벤트에 이름을 적어 비공개 프로젝트의 라벨 이름을 읽을 수 있었다
-            val removed = (issue.labels + added).filter { it.id in edit.detachingLabelIds }
+            // 한 분류에서 하나만 고르는 분류이면 이미 달린 같은 분류의 라벨을 함께 뗀다
+            val exclusive = added.mapNotNull { it.category }.filter { it.isExclusive == true }.map { it.id }.toSet()
+            val removed = (issue.labels + added).filter { it.id in edit.detachingLabelIds || it !in added && it.category?.id in exclusive }
             issue.labels.addAll(added)
             issue.labels.removeAll(removed.toSet())
             // v1.6은 라벨을 이어 붙일 때 구분자를 넣지 않고, 중간 값을 합치지 않는 이벤트로 남긴다. 바뀐 라벨이 없으면 남기지 않는다

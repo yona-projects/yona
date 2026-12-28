@@ -156,7 +156,8 @@ class ExternalIssueService(
     private fun saveLikeV16(issue: Issue, oldTitle: String? = issue.title): Issue {
         issue.numOfComments = comments.countByIssueId(requireNotNull(issue.id)).toInt()
         val saved = issues.save(issue)
-        if (saved.title != oldTitle) {
+        // 초안의 머리말은 게시할 때 센다([IssueService.update])
+        if (saved.title != oldTitle && saved.isDraft != true) {
             titleHeads.delete(requireNotNull(saved.project), oldTitle)
             titleHeads.save(requireNotNull(saved.project), saved.title)
         }

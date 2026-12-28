@@ -13,7 +13,7 @@ import java.util.Locale
  *
  * 이력은 수정한 사람과 시각, 추가(+)와 삭제(-)된 조각 수를 적은 머리와 바뀐 본문의 차이(삭제는 `diff-deleted`, 추가는 `diff-added`,
  * 100자를 넘게 같은 부분은 앞뒤 50자만 남기고 `diff-ellipsis`)로 이루어지고 줄바꿈은 `</br>`로 바꾼다. 새 이력은 이전 이력 앞에 쌓인다.
- * 본문은 모두 이스케이프한다.
+ * 본문과 수정한 사람의 이름은 모두 이스케이프한다.
  */
 object IssueHistory {
 
@@ -31,7 +31,7 @@ object IssueHistory {
         val diffs = diffs(oldBody, newBody)
         val insertions = diffs.count { it.operation == diff_match_patch.Operation.INSERT }
         val deletions = diffs.count { it.operation == diff_match_patch.Operation.DELETE }
-        val madeBy = StringBuilder("<div class='history-made-by'>").append(editor.name).append("(").append(editor.loginId).append(") ")
+        val madeBy = StringBuilder("<div class='history-made-by'>").append(esc(editor.name.orEmpty())).append("(").append(esc(editor.loginId.orEmpty())).append(") ")
         if (insertions > 0) madeBy.append("<span class='added'> ").append(" + ").append(insertions).append(" </span>")
         if (deletions > 0) madeBy.append("<span class='deleted'> ").append(" - ").append(deletions).append(" </span>")
         madeBy.append(" at ").append(SimpleDateFormat("yyyy-MM-dd h:mm:ss a", Locale.getDefault()).format(at)).append("</div><hr/>\n")
