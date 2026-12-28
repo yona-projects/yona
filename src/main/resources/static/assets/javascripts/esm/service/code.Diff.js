@@ -84,6 +84,8 @@ const Diff = function(htOptions){
 
         // 지켜보기
         htElement.welBtnWatch = $('#watch-button');
+        // `data-bs-toggle="button"`이라 Bootstrap이 클릭 처리기보다 먼저 `active`를 뒤집는다. 그래서 처음에 읽은 상태를 기억해 쓴다
+        htVar.bWatched = htElement.welBtnWatch.hasClass("active");
 
         // 미니맵
         htElement.welMiniMap = $("#minimap"); // .minimap-outer
@@ -230,12 +232,15 @@ const Diff = function(htOptions){
      */
     function _onClickBtnWatchToggle(weEvt){
         const welTarget = $(weEvt.target);
-        const bWatched = welTarget.hasClass("active");
 
         $yona.sendForm({
-            "sURL": bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
+            "sURL": htVar.bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
             "fOnLoad": function(){
-                welTarget.toggleClass("active ybtn-watching");
+                htVar.bWatched = !htVar.bWatched;
+                welTarget.toggleClass("active ybtn-watching", htVar.bWatched);
+            },
+            "fOnError": function(){
+                welTarget.toggleClass("active ybtn-watching", htVar.bWatched);
             }
         });
     }

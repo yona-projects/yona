@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { pageWith, classicFromEsm } from './harness.mjs';
+import path from 'node:path';
+import { pageWith, classicFromEsm, JS } from './harness.mjs';
 
 const HEADER = 'Index: a.txt\n===================================================================\n--- a.txt\t(revision 1)\n+++ a.txt\t(revision 2)\n';
 const STUBS = { content: `
@@ -25,6 +26,26 @@ async function render(diff) {
 }
 
 export const tests = [
+  { name: '경로에 공백이 있는 파일도 따로 나뉘어 그려지고 내용의 Index: 줄은 파일 머리로 보지 않는다', async run() {
+    const page = await pageWith({ html: '<div class="diff-wrap"><div id="commit"></div><div class="diff-body"></div></div><ul class="comments"></ul>', scripts: [STUBS, 'esm/service/code.SvnDiff.js'] });
+    const files = await page.evaluate((d) => { $('#commit').text(d); new yona.code.SvnDiff({ sCodeURL: '/c', sCommitId: '2', sParentCommitId: '1' }); return $('.diff-partial-outer').map((i, e) => $(e).find('.filename').text() + ':' + $(e).find('tr.add, tr.remove').length).get(); },
+      HEADER + '@@ -1,1 +1,1 @@\n-a\n+Index: b c\n' + HEADER.replaceAll('a.txt', 'my file.txt') + '@@ -1,1 +1,1 @@\n-a\n+b\n');
+    assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(files, ['a.txt:2', 'my file.txt:2']);
+  } },
+  { name: '관심 단추: Bootstrap이 단추를 뒤집어도 등록한 뒤에는 켜져 있고 다시 누르면 해제 주소로 보낸다. 실패하면 원래대로 돌아간다(Subversion과 Git 차이 화면)', async run() {
+    for (const [file, make] of [['esm/service/code.SvnDiff.js', 'SvnDiff'], ['esm/service/code.Diff.js', 'Diff']]) {
+      const page = await pageWith({ html: '<div class="diff-wrap"><div id="commit"></div><div class="diff-body"></div></div><ul class="comments"></ul><button id="watch-button" type="button" class="ybtn" data-bs-toggle="button">관심</button>', scripts: [STUBS, { path: path.join(JS, '../bootstrap/js/bootstrap.bundle.min.js') }, file] });
+      const r = await page.evaluate(async (make) => {
+        yona.CodeCommentThread = { init() {} }; yona.CodeCommentBlock = { init() {}, block() {}, unblock() {} }; yona.CodeCommentBox = { init() {} };
+        window.__urls = []; window.__fail = false; $yona.sendForm = (o) => { window.__urls.push(o.sURL); setTimeout(() => (window.__fail ? o.fOnError && o.fOnError({ status: 500 }) : o.fOnLoad()), 0); };
+        new yona.code[make]({ sCodeURL: '/c', sCommitId: '2', sParentCommitId: '1', sWatchUrl: '/w', sUnwatchUrl: '/u' });
+        const states = []; const button = document.getElementById('watch-button');
+        for (const fail of [false, false, true]) { window.__fail = fail; button.click(); await new Promise((x) => setTimeout(x, 20)); states.push(button.classList.contains('active')); }
+        return { urls: window.__urls, states };
+      }, make);
+      assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, { urls: ['/w', '/u', '/w'], states: [true, false, false] }, file);
+    }
+  } },
   { name: '내용이 --나 ++로 시작하는 줄도 내용 줄로 그리고 줄 번호가 어긋나지 않는다 (C042)', async run() {
     const r = await render(HEADER + '@@ -1,3 +1,3 @@\n context\n--removed with dashes\n++added with pluses\n tail\n');
     assert.equal(r.error, undefined, r.error);

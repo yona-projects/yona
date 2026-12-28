@@ -47,7 +47,8 @@ const Write = function(htOptions){
         htElement.welTplFileItem = $('#tplAttachedFile');
 
         // Validate
-        htElement.welForm = $("form");
+        // 머리글의 검색 폼도 있으므로 본문 입력란이 든 폼만 고른다
+        htElement.welForm = htElement.welTextarea.closest("form");
         htElement.welInputTitle = $("#title");
     }
 

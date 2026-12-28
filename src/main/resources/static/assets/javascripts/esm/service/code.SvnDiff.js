@@ -97,14 +97,20 @@ const SvnDiff = function(htOptions){
      * attach event handler
      */
     function _attachEvent(){
+        // `data-bs-toggle="button"`이라 Bootstrap이 이 처리기보다 먼저 `active`를 뒤집는다. 그래서 누를 때의 클래스를 읽지 않고
+        // 처음에 읽은 상태를 기억하며, 요청의 결과에 맞춰 클래스를 정한다
+        let bWatched = htElement.welBtnWatch.hasClass("active");
         htElement.welBtnWatch.click((weEvt) => {
             const welTarget = $(weEvt.target);
-            const bWatched = welTarget.hasClass("active");
 
             $yona.sendForm({
                 "sURL": bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
                 "fOnLoad": function(){
-                    welTarget.toggleClass("active");
+                    bWatched = !bWatched;
+                    welTarget.toggleClass("active", bWatched);
+                },
+                "fOnError": function(){
+                    welTarget.toggleClass("active", bWatched);
                 }
             });
         });
@@ -307,7 +313,7 @@ const SvnDiff = function(htOptions){
      * @return {Object} 렌더링한 결과로 만들어진 HTML 테이블
      */
     function _renderDiff(sDiff) {
-        const rxDiff = /^Index: [\S]+\n[=]+\n/igm;
+        const rxDiff = /^Index: .+\n=+\n/gm;
         const aMatchDiff = sDiff.match(rxDiff);
         const aDiffPath = sDiff.split(rxDiff).slice(1);
         const rxHunkHeader = /@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@/;

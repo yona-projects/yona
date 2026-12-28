@@ -409,13 +409,14 @@ const CodeCommentBlock = (function(){
 
     /**
      * Unwrap each comment block
+     * 안쪽 노드를 제자리에 꺼내고 나뉜 글자 노드를 다시 합친다. 다음에 표시할 때 줄의 첫 글자 노드에서 열 위치를 세기 때문이다.
      * @private
      */
     function _unwrapCommentBlock(){
-        const parent = $(this).parents("pre");
-        const unwrappedHTML = parent.html().replace(this.outerHTML, this.innerHTML);
+        const parent = this.parentNode;
 
-        parent.html(unwrappedHTML);
+        this.replaceWith(...this.childNodes);
+        parent.normalize();
     }
 
     /**

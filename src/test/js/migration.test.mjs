@@ -76,6 +76,13 @@ const ORG_ADMIN = { 'https://api.github.com/orgs/myorg/memberships/me': { body: 
 const NO_DATA = { 'https://api.github.com/repos/myorg/repoA/milestones': { body: [] }, 'https://api.github.com/repos/myorg/repoA/issues': { body: [] } };
 
 export const tests = [
+  { name: '대상을 고른 채 오래 두어도 GitHub 조회는 간격이 늘어나 한 시간에 300건을 넘지 않고, 직후에는 곧 확인한다', run: async () => {
+    const page = await mount({ clock: true, routes: { ...ORG_ADMIN, '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, 'https://api.github.com/repos/myorg/repoA/': { body: [] } } });
+    await clickDestination(page, 0); await clickSource(page); await page.evaluate(() => { window.__calls = []; });
+    const count = async () => (await urls(page)).filter((u) => u.includes('api.github.com/repos/myorg/repoA/')).length;
+    await page.clock.runFor(3000); assert.equal(await count(), 3, '직후에 한 번 확인한다');
+    await page.clock.runFor(3600 * 1000); const n = await count(); assert.ok(n <= 300, `한 시간에 ${n}건`); assert.ok(n > 6, '간격을 늘려 계속 확인한다'); await page.close();
+  } },
   { name: '시작: 원본 목록과 GitHub 저장소 목록(Link의 다음 쪽까지)과 내 계정을 읽어 소유자가 바뀌는 첫 항목에만 소유자를 보인다', run: async () => {
     const page = await mount({ routes: {
       'https://api.github.com/user/repos?per_page=100&page=1': { body: [repo('myorg', 'Organization', 'repoA')], headers: { Link: '<https://api.github.com/user/repos?per_page=100&page=2>; rel="next", <x>; rel="last"' } },

@@ -5,14 +5,14 @@ import { pageWith, classicFromEsm } from './harness.mjs';
 
 const HTML = `<div id="main"><div class="main-stream col-lg-12"></div></div>
 <nav class="gnb-usermenu-dropdown"><button data-shell-switcher type="button">열기</button></nav>
-<div id="mySidenav" style="width:0"><ul class="nav-tabs"><li class="myOrganizationList"><a class="nav-link active" href="#myOrganizationList">f</a></li><li class="myProjectList"><a class="nav-link" href="#myProjectList">p</a></li><li class="myRecentIssueList"><a class="nav-link" href="#myRecentIssueList">r</a></li><li><i class="refresh-button"></i></li></ul><div class="sidebar-bottom">made</div><div id="usermenu-tab-content-list"></div>
+<div id="mySidenav" style="width:0"><div class="right-menu"><ul class="nav-tabs"><li class="myOrganizationList"><a class="nav-link active" href="#myOrganizationList">f</a></li><li class="myProjectList"><a class="nav-link" href="#myProjectList">p</a></li><li class="myRecentIssueList"><a class="nav-link" href="#myRecentIssueList">r</a></li><li><i class="refresh-button"></i></li></ul><div class="sidebar-bottom">made</div><div id="usermenu-tab-content-list"></div>
   <input class="search-input" type="text">
   <ul class="user-ul"><li class="user-li" data-location="/a/one">Alpha proj</li><li class="user-li" data-location="/a/two">Beta proj</li></ul>
   <ul class="org-ul"><li class="org-li"><span class="sub-project-counter"></span><span class="all-orgs">조직</span><ul class="project-ul"><li class="user-li">x</li><li class="user-li">y</li></ul>Gamma org</li></ul>
   <div class="project-list"><span class="star-project" data-project-id="7"><i></i></span><span class="star-project" data-project-id="8"><i></i></span></div>
   <div class="org-list"><span class="star-org" data-organization-id="3"><i></i></span></div>
   <span class="favorite-issue" data-issue-id="5"><i></i></span>
-</div>`;
+</div></div>`;
 
 async function open({ html = HTML, responses = {}, width = 1000, storage = {} } = {}) {
   const page = await pageWith({ stubs: false, html, scripts: [{ content: 'window.Messages = function (k) { return k + (arguments.length > 1 ? "|" + [].slice.call(arguments, 1).join(",") : ""); };' }, 'common/yona.Common.js'] });
@@ -36,6 +36,10 @@ const calls = (page) => page.evaluate(() => window.__calls.slice());
 const width = (page) => page.evaluate(() => document.getElementById('mySidenav').style.width);
 
 export const tests = [
+  { name: '사용자 메뉴: 기억한 탭을 되살릴 때 본문 화면의 탭은 건드리지 않는다', run: async () => {
+    const page = await open({ html: '<ul class="nav-tabs" id="body"><li class="myProjectList"><a class="x">다른 탭</a></li><li><a class="nav-link active" id="readme">README</a></li></ul>' + HTML, storage: { sidebarActiveMenu: 'myProjectList' }, responses: { '/um': { ok: true, data: '' } } });
+    assert.deepEqual(await page.evaluate(() => [$('#readme').hasClass('active'), $('#body .x').hasClass('active'), $('#mySidenav .myProjectList > a').hasClass('active'), $('#mySidenav .myOrganizationList > a').hasClass('active')]), [true, false, true, false]); await page.close();
+  } },
   { name: '사용자 메뉴: 드롭다운이 있으면 처음에 목록(UsermenuUrl)을 읽어 #usermenu-tab-content-list에 넣는다', run: async () => {
     const page = await open({ responses: { '/um': { ok: true, data: '<b class="loaded">목록</b>' } } });
     assert.equal((await calls(page))[0], 'GET /um'); assert.equal(await page.locator('#usermenu-tab-content-list .loaded').count(), 1); assert.deepEqual(page.errors, []); await page.close();

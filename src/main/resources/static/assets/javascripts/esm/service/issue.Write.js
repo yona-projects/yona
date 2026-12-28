@@ -59,7 +59,8 @@ const Write = function(htOptions){
      * attach event handler
      */
     function _attachEvent(){
-        $("form").submit(_onSubmitForm);
+        // 머리글의 검색 폼도 있으므로 본문 입력란이 든 폼에만 건다
+        htElement.welTextarea.closest("form").submit(_onSubmitForm);
 
         htElement.welTextarea.on({
             "focus": function(){

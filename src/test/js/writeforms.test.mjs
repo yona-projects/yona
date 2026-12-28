@@ -36,6 +36,13 @@ const common = (name, file, ctor, html, opts, titleSel) => [
 ];
 
 export const tests = [
+  ...[['이슈 작성', 'issue.Write', ISSUE], ['게시글 작성', 'board.Write', BOARD]].map(([name, module, html]) => ({ name: `${name}: 상단의 검색 폼은 글 저장으로 다루지 않는다(제목이 비어도 막지 않고, 쓰던 글의 초안과 이탈 경고를 지우지 않는다)`, run: async () => {
+    const page = await open('<form name="gnb-search-form" id="search"><input name="keyword"></form>' + html, `esm/service/${module}.js`, `yona.${module}`, {});
+    assert.equal(await submitResult(page, '#search'), true, '제목이 비어도 검색은 된다'); assert.deepEqual(await get(page, '__alerts'), []);
+    await page.evaluate(() => { $('#title').val('제목'); $('#body').trigger('focus').val('쓰던 글'); });
+    assert.equal(await submitResult(page, '#search'), true); assert.equal(await get(page, '__cleared'), 0, '초안을 지우면 안 된다');
+    assert.match(await page.evaluate(() => { const e = $.Event('beforeunload'); $(window).trigger(e); return String(e.result); }), /beforeunload/); await page.close();
+  } })),
   ...common('이슈 작성', 'esm/service/issue.Write.js', 'yona.issue.Write', ISSUE, {}),
   ...common('게시글 작성', 'esm/service/board.Write.js', 'yona.board.Write', BOARD, {}),
   ...common('마일스톤 작성', 'esm/service/milestone.Write.js', 'yona.milestone.Write', MILE, { elDatePicker: '#dp', elDueDate: '#due' }),

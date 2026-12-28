@@ -25,6 +25,12 @@ const select = (page, [fromRow, from], [toRow, to], downRow = fromRow) => page.e
 const data = (page) => page.evaluate(() => yona.CodeCommentBlock.getData());
 
 export const tests = [
+  { name: '표시: 코드에 $$, $&, $1 같은 글자가 있어도 표시를 풀면 원래 코드 그대로이고 글자 노드도 하나로 합쳐진다', run: async () => {
+    const page = await open(); const code = 'x$$y $&z $1 <b>&amp;';
+    const r = await page.evaluate((code) => { const pre = document.querySelector('#r1 pre'); pre.textContent = code; yona.CodeCommentBlock.block({ nStartLine: 1, sStartSide: 'B', nStartColumn: 0, nEndLine: 1, sEndSide: 'B', nEndColumn: 12, sPath: 'a.txt' });
+      const wrapped = $('[data-toggle=comment-block]').length; yona.CodeCommentBlock.unblock(); return [wrapped, pre.textContent, pre.childNodes.length]; }, code);
+    assert.deepEqual(r, [1, code, 1]); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '선택: 한 줄 안의 범위는 줄 번호, 면(추가는 B), 열, 표의 경로와 커밋 정보로 바뀌고 팝 단추가 보인다', run: async () => {
     const page = await open(); await select(page, ['r1', 0], ['r1', 5]);
     assert.deepEqual(await data(page), { bIsReversed: false, nStartLine: 1, sStartType: 'add', sStartSide: 'B', nStartColumn: 0, nEndLine: 1, sEndType: 'add', sEndSide: 'B', nEndColumn: 5, sPathA: 'pa', sPathB: 'pb', sPrevCommitId: 'c1', sCommitId: 'c2', sFilePath: 'a.txt', sPath: 'a.txt' });

@@ -593,8 +593,7 @@ const MigrationApp = {
                     }
                     vm.importBtnDisabled = false;
                     if (vm.destination.projectName) {
-                        clearInterval(vm.interval);
-                        vm.interval = setInterval(() => { vm.checkIfDestinationHaveDataAlready(); }, 2000);
+                        vm.watchDestination(2000);
                     }
                 }
             };
@@ -718,6 +717,20 @@ const MigrationApp = {
             migrationService.getOrgMembership(destination, this.currentGithubUser.login).then((response) => {
                 vm.showNotAdminWarning = destination.ownerType === "Organization" && response.data.role !== "admin";
             });
+        },
+
+        /**
+         * 대상에 들어온 자료의 수를 되풀이해 확인한다. GitHub는 가져오기 요청을 받은 뒤 나중에 처리하므로 이전이 끝난 직후에는 자주 보고,
+         * 간격을 두 배씩 1분까지 늘린다. 2초마다 계속 부르면 시간당 요청 한도(5,000건)를 넘어 가져오기까지 거부된다.
+         *
+         * @param {Number} delay 다음 확인까지의 시간(밀리초)
+         */
+        "watchDestination": function (delay) {
+            clearTimeout(this.destinationTimer);
+            this.destinationTimer = setTimeout(() => {
+                this.checkIfDestinationHaveDataAlready();
+                this.watchDestination(Math.min(delay * 2, 60000));
+            }, delay);
         },
 
         "checkIfDestinationHaveDataAlready": function () {

@@ -66,7 +66,7 @@ export const tests = [
     await page.evaluate(() => { const m = new Map(); Object.defineProperty(window, 'localStorage', { value: { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i], get length() { return m.size; } } }); window.__ls = m; window.NProgress = { start() {}, done() {} }; $yona.notify = function () {}; });
     await page.addScriptTag({ content: classicFromEsm('esm/service/temporarySaveHandler.js') });
     await page.addScriptTag({ content: classicFromEsm('esm/CommentForm.js') });
-    await page.evaluate(() => { temporarySaveHandler($('#e11'), false); $('#e11').val('수정 중').trigger('keyup'); $('#a').val('').closest('form').trigger('submit'); });
+    await page.evaluate(() => { HTMLFormElement.prototype.submit = () => {}; temporarySaveHandler($('#e11'), false); $('#e11').val('수정 중').trigger('keyup'); $('#a').val('올리는 글').closest('form').trigger('submit'); });
     await page.clock.runFor(6000); assert.deepEqual(await stored(page), {}, '제출 뒤에 초안이 저장되었다'); await page.close();
   } },
   { name: '만료: 마지막 저장 뒤 1시간이 지나도 제출되지 않은 초안은 지워진다(5분마다 점검)', run: async () => {

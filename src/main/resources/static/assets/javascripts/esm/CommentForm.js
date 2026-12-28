@@ -45,10 +45,6 @@ $(() =>{
      * @returns {boolean}
      */
     function onSubmitCommentForm(event){
-        removeCurrentPageTemprarySavedContent();
-        elements.textarea.off();
-        cancelAllDraftTimers();
-
         event.preventDefault();
         const that = this;
 
@@ -61,6 +57,11 @@ $(() =>{
         if(isOnSubmit()){
             return false;
         }
+
+        // 실제로 올릴 때만 초안을 지우고 입력란의 처리기를 뗀다. 빈 글이라 막힌 때는 계속 쓸 수 있어야 한다
+        removeCurrentPageTemprarySavedContent();
+        elements.textarea.off();
+        cancelAllDraftTimers();
 
         elements.commentForm.data("onsubmit", true);
 
