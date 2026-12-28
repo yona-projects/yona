@@ -12,8 +12,8 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(__file__))
 import harness  # noqa: E402
 
-WORK = "/home/jiho/yona-convert/yona-diff-work"
-KEEP_HEADERS = ("authorization", "content-type", "x-yona-event", "x-yobi-event", "user-agent", "x-hub-signature", "x-github-event", "x-gitHub-event")
+from diffenv import WORK  # noqa: E402
+KEEP_HEADERS = ("authorization", "content-type", "x-yona-event", "x-yobi-event", "user-agent", "x-hub-signature", "x-github-event")
 
 
 def load(path):

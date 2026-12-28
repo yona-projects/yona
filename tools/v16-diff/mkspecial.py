@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """특수 문자가 든 가지, 태그, 폴더, 파일 이름과 커밋 메시지를 가진 작은 저장소를 두 서버의 tester/sp1에 올린다."""
 import os, shutil, subprocess
-W = "/home/jiho/yona-convert/yona-diff-work/git-tester-sp1-special"
+from diffenv import WORK  # noqa: E402
+
+W = WORK + "/git-tester-sp1-special"
 shutil.rmtree(W, ignore_errors=True)
 os.makedirs(W)
 os.chdir(W)

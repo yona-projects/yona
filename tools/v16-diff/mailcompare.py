@@ -15,7 +15,7 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(__file__))
 import harness  # noqa: E402
 
-WORK = "/home/jiho/yona-convert/yona-diff-work"
+from diffenv import WORK  # noqa: E402
 
 
 def load(path):

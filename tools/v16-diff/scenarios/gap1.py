@@ -4,6 +4,7 @@
 pr1a와 pr1.sh를 먼저 돌린 data3 상태에서 실행한다."""
 import subprocess
 
+from diffenv import WORK
 from harness import Step
 from data1 import login, mp
 
@@ -11,7 +12,7 @@ B = "/tester/proj1"
 ACTORS = ["anon", "tester", "other", "third", "admin"]
 TOK = {"Authorization": "token <<tok>>"}
 TOK_OTHER = {"Authorization": "token <<tok_other>>"}
-H = subprocess.run(["git", "-C", "/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
+H = subprocess.run(["git", "-C", WORK + "/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
 
 
 def steps():
@@ -90,7 +91,6 @@ def steps():
         Step("tester", "POST", f"{B}/commit/{c}/comments", files=mp(contents="지울 코멘트 둘"), capture={"rc2": ("location", r"#comment-(\d+)")}, note="지울 커밋 코멘트 둘"),
     ]
     for rid in ("rc", "rc2", "99999"):
-        v = rid if rid.startswith("rc") else rid
         pid = f"<<{rid}>>" if rid.startswith("rc") else rid
         s += [Step(a, "DELETE", f"{B}/commit/{c}/comments/{pid}/delete", note=f"옛 주소로 코멘트 {rid} 지우기 [{a}]") for a in ("anon", "third", "tester", "other")]
     s += [Step(a, "GET", f"{B}/commit/{c}", note=f"지운 뒤 커밋 [{a}]") for a in ("anon", "tester")]

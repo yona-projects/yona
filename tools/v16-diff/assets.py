@@ -2,8 +2,9 @@
 """v1.6 배포본의 정적 자원(`*-assets.jar`의 `public/`)을 모두 두 서버에서 내려받아 본문과 주요 머리글(Content-Type, Cache-Control, ETag 존재, Content-Length)을 대조한다.
 사용: assets.py [jar 경로]"""
 import sys, zipfile, requests, hashlib, collections
+from diffenv import V16
 BASES = {"v1.6": "http://127.0.0.1:19200", "v2": "http://127.0.0.1:19300"}
-JAR = sys.argv[1] if len(sys.argv) > 1 else "/home/jiho/yona-convert/yona-v1.16-release/yona-1.16.0/lib/yona.yona-1.16.0-assets.jar"
+JAR = sys.argv[1] if len(sys.argv) > 1 else V16 + "/lib/yona.yona-1.16.0-assets.jar"
 names = [n for n in zipfile.ZipFile(JAR).namelist() if n.startswith("public/") and not n.endswith("/")]
 diff = collections.Counter(); samples = collections.defaultdict(list)
 for n in names:

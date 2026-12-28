@@ -10,7 +10,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import clients  # noqa: E402
-from clients import PORTS, ENV, run, record, results, W, make_project, norm  # noqa: E402
+from clients import PORTS, ENV, run, record, results, skipped, W, make_project, norm  # noqa: E402
 from probe import session, BASES  # noqa: E402
 
 SCOPES = ["PUBLIC", "PROTECTED", "PRIVATE"]
@@ -127,7 +127,7 @@ def git_extras():
         rec("푸시 옵션", run(["git", "push", "-o", "ci.skip", auth, "master:refs/heads/po"], cwd=src, env=env))
         rec("여러 삭제", run(["git", "push", auth, "--delete", "at1", "at2", "po"], cwd=src, env=env))
         rec("미러 푸시", run(["git", "push", "--mirror", auth], cwd=src, env=env))
-        rec("fetch --prune", run(["git", "fetch", "-q", "--prune", "origin"], cwd=d) if False else (0, ""))
+        rec("fetch --prune", run(["git", "fetch", "-q", "--prune", "origin"], cwd=d))
         rec("번들", run(["git", "bundle", "create", f"{W}/b-{port}.bundle", "--all"], cwd=f"{W}/gxm-{port}"))
         rec("저장소 이름 대소문자 클론", run(["git", "clone", "-q", f"http://127.0.0.1:{port}/Tester/{name}", f"{W}/gxu-{port}"]))
         rec("스마트 아닌 요청", run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", f"{base}/info/refs"]))
@@ -135,6 +135,17 @@ def git_extras():
         rec("objects/info/packs", run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", f"{base}/objects/info/packs"]))
         rec("git-upload-pack GET", run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", f"{base}/git-upload-pack"]))
         rec("v2 프로토콜 복제", run(["git", "-c", "protocol.version=2", "clone", "-q", base, f"{W}/gxv2-{port}"]))
+
+
+def bulk_tree():
+    """`svn import`로 한 번에 올릴 파일 200개의 폴더이다. 두 서버에 같은 내용을 올린다."""
+    tree = f"{W}/clientstree"
+    for i in range(200):
+        folder = f"{tree}/폴더{i % 10}"
+        os.makedirs(folder, exist_ok=True)
+        with open(f"{folder}/파일 {i:03d}.txt", "w", encoding="utf-8") as f:
+            f.write(f"내용 {i}\n" * (i % 7 + 1))
+    return tree
 
 
 def svn_extras():
@@ -175,9 +186,13 @@ def svn_extras():
         rec("다른 사용자 잠금", run(["svn", "--non-interactive", "--no-auth-cache", "--trust-server-cert", "--username", "other", "--password", "pass1234", "lock", f"{url}/trunk/f1.txt", "-m", "남"]))
         rec("강제 잠금", run(S + ["lock", "--force", f"{url}/trunk/f1.txt", "-m", "강제"]))
         rec("잠금 정보", run(S + ["info", f"{url}/trunk/f1.txt"]))
-        rec("rdump", run(["svnrdump", "--non-interactive", "--username", "tester", "--password", "pass1234", "dump", url, "-r", "1:3"]) if shutil.which("svnrdump") else (0, ""))
+        if shutil.which("svnrdump"):
+            rec("rdump", run(["svnrdump", "--non-interactive", "--username", "tester", "--password", "pass1234", "dump", url, "-r", "1:3"]))
+        else:
+            skipped.append(f"rdump [{server}]: svnrdump가 없다")
         rec("proplist -R", run(S + ["proplist", "-R", "-v", url]))
-        rec("다량 가져오기", run(S + ["import", f"{W}/clientstree", f"{url}/bulk", "-m", "다량"]) if os.path.isdir(f"{W}/clientstree") else (0, ""))
+        rec("다량 가져오기", run(S + ["import", bulk_tree(), f"{url}/bulk", "-m", "다량"]))
+        rec("다량 가져오기 결과", run(S + ["list", "-R", f"{url}/bulk"]))
 
 
 def main():
@@ -196,7 +211,9 @@ def main():
         print(f"## 다르다: {la} (종료 코드 v1.6={ra} v2={rb})")
         for l in difflib.unified_diff(ta.split("\n"), tb.split("\n"), "v1.6", "v2", lineterm="", n=0):
             print("   ", l[:200])
-    print(f"# 클라이언트2: 같음 {same}, 다름 {diff} (전체 {same + diff})")
+    print(f"# 클라이언트2: 같음 {same}, 다름 {diff} (전체 {same + diff}), 건너뜀 {len(skipped)}")
+    for reason in skipped:
+        print("  건너뜀:", reason)
 
 
 if __name__ == "__main__":

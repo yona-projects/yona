@@ -49,7 +49,7 @@ def steps():
     s.append(Step("tester", "DELETE", "/tester/burn1/delete", note="소진 프로젝트 삭제"))
     s.append(Step("tester", "GET", f"{B}/issue/labels", headers={"Accept": "application/json"}, capture={
         "lab_bug": ("jsonfind", "name=bug:id"), "lab_feature": ("jsonfind", "name=feature:id"), "lab_ui": ("jsonfind", "name=ui:id")}, note="라벨 번호 읽기"))
-    # 만들기: 이슈 4번부터 43번까지
+    # 만들기: 이슈 4번부터 303번까지
     for i in range(1, 301):
         s.append(issue_step(i))
     for i in range(1, 301):

@@ -2,10 +2,11 @@
 import subprocess
 import urllib.parse
 
+from diffenv import WORK
 from harness import Step
 from data1 import login
 
-W = "/home/jiho/yona-convert/yona-diff-work/svnrich-tester-svnrich-19200/wc"
+W = WORK + "/svnrich-tester-svnrich-19200/wc"
 B = "/tester/svnrich"
 
 
@@ -19,7 +20,7 @@ def sh(*a):
 
 def steps():
     s = [login("tester")]
-    head = int(sh("svn", "info", "--show-item", "last-changed-revision", "/home/jiho/yona-convert/yona-diff-work/svnrich-tester-svnrich-19200/wc").strip() or "1")
+    head = int(sh("svn", "info", "--show-item", "last-changed-revision", W).strip() or "1")
     listing = [l for l in sh("svn", "ls", "-R", "--depth", "infinity", "trunk").splitlines() if l and not l.endswith("/")]
     dirs = sorted({d for l in listing for d in ["/".join(l.split("/")[:i]) for i in range(1, len(l.split("/")))]})
     for a in ("anon", "tester"):

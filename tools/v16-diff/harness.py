@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 import requests
 from bs4 import BeautifulSoup, Comment
 
+from diffenv import WORK
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -96,7 +98,7 @@ class Server:
     def _from_mail(self, regex: str) -> str:
         import email
         import email.policy
-        path = os.path.join("/home/jiho/yona-convert/yona-diff-work", "mails-v16.jsonl" if self.name == "v1.6" else "mails-v2.jsonl")
+        path = os.path.join(WORK, "mails-v16.jsonl" if self.name == "v1.6" else "mails-v2.jsonl")
         if not os.path.exists(path):
             return "0"
         for line in reversed(open(path, encoding="utf-8").read().splitlines()):
@@ -150,7 +152,7 @@ VOLATILE = [
     (re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), "<uuid>"),
     (re.compile(r"\b[0-9a-f]{40}\b"), "<sha1>"),
     (re.compile(r"[?&](v|_|t|ts|version)=[\w.-]+"), ""),
-    (re.compile(r"(JSESSIONID|PLAY_SESSION|PLAY_FLASH|yobi\.token)=[^;\s\"']+"), r"\1=<값>"),
+    (re.compile(r"(JSESSIONID|PLAY_SESSION|PLAY_FLASH|yobi\.token|yona\.token)=[^;\s\"']+"), r"\1=<값>"),
     # Thymeleaf의 자바스크립트 이스케이프(\/)와 문자열 이어 붙이기(" + ")는 같은 문자열을 만든다
     (re.compile(r"\\/"), "/"),
     (re.compile(r'"\s*\+\s*"'), ""),
@@ -206,7 +208,8 @@ def norm_headers(resp: requests.Response, base: str) -> dict:
                       if c.split("=", 1)[0].strip().lower() not in ("expires", "path", "max-age", "domain", "samesite")})
     if cookies:
         # 세션 쿠키는 서버 종류마다 이름이 다르다(Play: PLAY_SESSION, 서블릿: JSESSIONID). 이름은 같은 것으로 본다.
-        names = sorted({c for c in cookies if c not in ("PLAY_SESSION", "JSESSIONID", "PLAY_FLASH")})
+        # 로그인 유지 쿠키도 v2에서 이름만 바뀌었다(yobi.token -> yona.token).
+        names = sorted({"yona.token" if c == "yobi.token" else c for c in cookies if c not in ("PLAY_SESSION", "JSESSIONID", "PLAY_FLASH")})
         if names:
             out["set-cookie-names"] = ",".join(names)
     return out

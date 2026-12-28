@@ -5,7 +5,9 @@
 import os, shutil, struct, subprocess, sys, zlib, zipfile, io
 
 OWNER, NAME, USER = (sys.argv[1:4] + ["tester", "rich1", "tester"])[:3] if len(sys.argv) >= 4 else ("tester", "rich1", "tester")
-W = f"/home/jiho/yona-convert/yona-diff-work/git-{OWNER}-{NAME}-rich"
+from diffenv import WORK  # noqa: E402
+
+W = f"{WORK}/git-{OWNER}-{NAME}-rich"
 shutil.rmtree(W, ignore_errors=True)
 os.makedirs(W)
 os.chdir(W)

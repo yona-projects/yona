@@ -3,21 +3,13 @@
 #   servers.sh start|stop|restart       두 서버 시작, 종료, 재시작
 #   servers.sh snapshot <이름>          두 서버의 데이터를 저장 (서버를 멈춘 뒤 저장하고 다시 시작한다)
 #   servers.sh restore <이름>           저장해 둔 상태로 되돌린다 (서버를 멈추고, 지금 데이터는 *.discard.* 로 옆에 치운다)
-#   servers.sh build                    v2를 다시 빌드한다
+#   servers.sh build                    v2를 다시 빌드한다 (실패하면 종료 코드가 0이 아니다)
+#   servers.sh redeploy-v2              v2를 다시 빌드하고, 성공하면 지금 데이터 그대로 v2만 다시 띄운다
 #   servers.sh start 는 SMTP 수신기(smtpsink.py, 포트 19225/19325)도 띄워 알림 메일을 yona-diff-work/mails-*.jsonl 에 쌓는다.
 # 프로세스는 pid 파일로만 다룬다(pgrep -f 로 찾으면 이 스크립트를 부른 셸까지 종료될 수 있다).
 set -u
-R=/home/jiho/yona-convert
-V16=$R/yona-v1.16-release/yona-1.16.0
-V16RUN=$R/yona-v1.16-release/run
-V2D=$R/yona-diff-v2
-SNAP=$R/yona-diff-snapshots
-JAR=$R/yona/build/libs/yona-2.0.0-SNAPSHOT.jar
-J8=/usr/lib/jvm/java-8-openjdk-amd64
-J25=/usr/lib/jvm/java-25-openjdk-amd64
-
-SINK=$R/yona/tools/v16-diff/smtpsink.py
-WORK=$R/yona-diff-work
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+SINK=$DIFF_HOME/smtpsink.py
 start_sinks() {
   mkdir -p "$WORK"
   for pair in "19225:mails-v16.jsonl" "19325:mails-v2.jsonl"; do
@@ -31,7 +23,7 @@ start_sinks() {
   for pair in "19226:hooks-v16.jsonl" "19326:hooks-v2.jsonl"; do
     port=${pair%%:*}; file=${pair#*:}
     if [ ! -f "$WORK/sink-$port.pid" ] || ! kill -0 "$(cat "$WORK/sink-$port.pid")" 2>/dev/null; then
-      nohup python3 "$R/yona/tools/v16-diff/httpsink.py" "$port" "$WORK/$file" > "$WORK/sink-$port.log" 2>&1 &
+      nohup python3 "$DIFF_HOME/httpsink.py" "$port" "$WORK/$file" > "$WORK/sink-$port.log" 2>&1 &
       echo $! > "$WORK/sink-$port.pid"
     fi
   done
@@ -78,13 +70,14 @@ start_v16() {
 # 같은 `--키=값`이 여러 번 나오면 스프링은 값을 쉼표로 이어 붙이므로, 설정 시험이 기본 옵션을 바꿀 수 있게 마지막 것만 남긴다
 dedupe_args() { tr ' ' '\n' | awk 'NF { split($0, a, "="); k = a[1]; last[k] = NR; line[NR] = $0 } END { for (i = 1; i <= NR; i++) if (line[i] != "") { split(line[i], a, "="); if (last[a[1]] == i) printf "%s ", line[i] } }'; }
 start_v2() {
+  local jar; jar=$(app_jar); [ -n "$jar" ] || { echo "v2의 jar가 없다. servers.sh build 를 먼저 실행한다." >&2; return 1; }
   mkdir -p "$V2D/data" "$V2D/db"; cd "$V2D"
   V2_ARGS=$(echo "--server.port=19300 --yona.data-dir=$V2D/data --spring.datasource.url=jdbc:h2:file:$V2D/db/yona;DB_CLOSE_DELAY=-1 \
     --yona.social.login-support=github,google --yona.social.github.client-id=id --yona.social.github.client-secret=secret \
     --yona.social.google.client-id=id --yona.social.google.client-secret=secret \
     --yona.update.check=$(upd_check) --yona.update.repository-url=$(upd_repo) --yona.update.init-delay=1s --yona.update.interval=6h --spring.mail.host=127.0.0.1 --spring.mail.port=19325 --spring.mail.username=yona.mail --spring.mail.password=pw --yona.smtp.user=yona.mail --yona.smtp.domain=example.com $(imap_flags_v2) \
     --yona.csrf-protection=false --yona.notification-mail-init-delay=1000 --yona.notification-mail-interval=2000 --yona.notification-mail-delay=3000 ${V2_EXTRA:-} $(cat "$WORK/cfg.v2" 2>/dev/null)" | dedupe_args)
-  JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" nohup $J25/bin/java -jar "$JAR" $V2_ARGS > "$V2D/boot.log" 2>&1 &
+  JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" nohup $J25/bin/java -jar "$jar" $V2_ARGS > "$V2D/boot.log" 2>&1 &
   echo $! > "$V2D/v2.pid"
   wait_http http://127.0.0.1:19300/ v2
 }
@@ -103,6 +96,15 @@ save_state() { # 이름
   (cd "$V16" && tar -czf "$SNAP/$1/v16.tgz" $(for i in $(state_items_v16); do [ -e "$i" ] && echo "$i"; done))
   (cd "$V2D" && tar -czf "$SNAP/$1/v2.tgz" $(state_items_v2))
 }
+# 저장한 상태가 온전한지 본다. 이름을 잘못 적었는데 지금 데이터를 먼저 치우면 두 서버가 빈 데이터로 뜬다.
+check_state() { # 이름
+  local side
+  for side in v16 v2; do
+    gzip -t "$SNAP/$1/$side.tgz" 2>/dev/null || { echo "저장 상태 '$1'의 $side.tgz 가 없거나 깨졌다. 있는 상태: $(ls "$SNAP" 2>/dev/null | tr '\n' ' ')" >&2; return 1; }
+  done
+}
+# v2의 실행 jar를 다시 만든다. 실패하면 옛 jar로 넘어가지 않게 실패를 돌려준다.
+build_v2() { (cd "$REPO" && ./gradlew bootJar -q); }
 restore_state() { # 이름
   local stamp; stamp=$(date +%s)
   for i in $(state_items_v16); do [ -e "$V16/$i" ] && mv "$V16/$i" "$V16/$i.discard.$stamp"; prune_discards "$V16/$i"; done
@@ -116,8 +118,9 @@ case "${1:-}" in
   start) start_sinks; start_v16; start_v2 ;;
   stop) stop_v16; stop_v2; stop_sinks ;;
   restart) stop_v16; stop_v2; start_sinks; start_v16; start_v2 ;;
-  build) cd $R/yona && ./gradlew bootJar -q 2>&1 | grep -E "FAIL|error:" || true ;;
+  build) build_v2 ;;
+  redeploy-v2) build_v2 && { stop_v2; start_sinks; start_v2; } ;;
   snapshot) stop_v16; stop_v2; save_state "$2"; start_sinks; start_v16; start_v2 ;;
-  restore) stop_v16; stop_v2; restore_state "$2"; start_sinks; : > "$WORK/mails-v16.jsonl"; : > "$WORK/mails-v2.jsonl"; : > "$WORK/hooks-v16.jsonl"; : > "$WORK/hooks-v2.jsonl"; start_v16; start_v2 ;;
-  *) echo "사용법: $0 start|stop|restart|build|snapshot <이름>|restore <이름>"; exit 1 ;;
+  restore) check_state "${2:-}" || exit 1; stop_v16; stop_v2; restore_state "$2"; start_sinks; : > "$WORK/mails-v16.jsonl"; : > "$WORK/mails-v2.jsonl"; : > "$WORK/hooks-v16.jsonl"; : > "$WORK/hooks-v2.jsonl"; start_v16; start_v2 ;;
+  *) echo "사용법: $0 start|stop|restart|build|redeploy-v2|snapshot <이름>|restore <이름>"; exit 1 ;;
 esac

@@ -5,12 +5,13 @@
 #   imap.sh stop    끄고 imap.on을 지운다.
 # 143번 포트는 일반 사용자가 열 수 없어서 도커(root)가 `--network host`로 전달한다.
 HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=/home/jiho/yona-convert/yona-diff-work
-J25=/usr/lib/jvm/java-25-openjdk-amd64
+. "$HERE/env.sh"
 case "${1:-}" in
   start)
     "$0" stop >/dev/null 2>&1
-    CP=$(cat "$HERE/imap/classpath.txt")
+    CP=""
+    while read -r name; do jar=$(gradle_jar "$name") || exit 1; CP="$CP:$jar"; done < "$HERE/imap/jars.txt"
+    CP=${CP#:}
     for P in 19143 19243; do
       nohup $J25/bin/java -cp "$CP" "$HERE/imap/Imapd.java" $P yona-in@example.com pw > "$WORK/imapd-$P.log" 2>&1 &
       echo $! > "$WORK/imapd-$P.pid"

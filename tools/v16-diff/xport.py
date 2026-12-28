@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """데이터 내보내기/가져오기 상호 시험. 1) data1 상태에서 두 서버의 내보내기 파일을 구조로 견준다(표, 열, 값 형식, 행 수).
 2) base 상태로 되돌린 두 서버에 서로의 파일을 가져오게 한다(v1.6에는 v2의 파일, v2에는 v1.6의 파일). 이어서 pages1을 돌려 가져온 데이터로 만든 화면이 원래와 같은지 본다.
-사용: xport.py export | cross | all   (상태를 되돌리는 일은 xport.sh가 한다)"""
+사용: xport.py export | cross   (cross는 상태를 되돌린 뒤에 해야 하므로 두 단계를 따로 부른다. 순서와 되돌리기는 xport.sh가 한다)"""
 import json, os, re, sys
 import requests
 
 BASES = {"v1.6": "http://127.0.0.1:19200", "v2": "http://127.0.0.1:19300"}
-OUT = "/home/jiho/yona-convert/yona-diff-work"
+from diffenv import WORK as OUT  # noqa: E402
 
 
 def admin(base):
@@ -89,8 +89,10 @@ def do_cross():
 
 
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    if mode in ("export", "all"):
+    mode = sys.argv[1] if len(sys.argv) > 1 else "export"
+    if mode == "export":
         do_export()
-    if mode == "cross":
+    elif mode == "cross":
         do_cross()
+    else:
+        sys.exit("사용: xport.py export | cross")

@@ -1,0 +1,6 @@
+greenmail-*.jar
+jakarta.activation-api-*.jar
+jakarta.mail-api-*.jar
+angus-activation-*.jar
+jakarta.mail-2*.jar
+slf4j-api-2*.jar

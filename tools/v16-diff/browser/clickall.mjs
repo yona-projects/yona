@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-const require = createRequire('/home/jiho/yona-convert/yona/e2e/');
+const require = createRequire(new URL('../../../e2e/', import.meta.url));
 const { chromium } = require('playwright');
 
 const BASES = { 'v1.6': 'http://127.0.0.1:19200', v2: 'http://127.0.0.1:19300' };

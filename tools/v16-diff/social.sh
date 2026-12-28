@@ -3,7 +3,7 @@
 #   social.sh [social.py 인자...]        서버 설정은 끝나면 되돌린다
 #   EXTRA16, EXTRA2 환경 변수로 설정을 더할 수 있다(예: 이름 동기화)
 cd "$(dirname "$0")" || exit 1
-WORK=/home/jiho/yona-convert/yona-diff-work
+. ./env.sh
 nohup python3 idp.py 19700 "$WORK/idp.jsonl" > "$WORK/idp.log" 2>&1 &
 IDPPID=$!
 echo $IDPPID > "$WORK/idp.pid"

@@ -1,13 +1,14 @@
 #!/bin/bash
 # 이전 경로 시험: v1.6의 내보내기 파일을 v2로 가져와, 가져온 v2의 화면이 원래 v1.6의 화면과 같은지 본다(v1.6 -> v2 이전).
 cd "$(dirname "$0")" || exit 1
-R=/home/jiho/yona-convert; V2D=$R/yona-diff-v2; SNAP=$R/yona-diff-snapshots; OUT=$R/yona-diff-v2
+. ./env.sh
 ./servers.sh restore data1 >/dev/null 2>&1
 python3 - <<'PY'
 import requests
+from diffenv import WORK
 b="http://127.0.0.1:19200"
 s=requests.Session(); s.post(b+"/users/login",data={"loginIdOrEmail":"admin","password":"admin1234"})
-open("/home/jiho/yona-convert/yona-diff-work/export-v1.6.json","wb").write(s.get(b+"/sites/export").content)
+open(WORK+"/export-v1.6.json","wb").write(s.get(b+"/sites/export").content)
 PY
 ./servers.sh stop >/dev/null 2>&1
 stamp=$(date +%s)
@@ -16,9 +17,10 @@ tar -xzf "$SNAP/base/v2.tgz" -C "$V2D"
 ./servers.sh start >/dev/null 2>&1
 python3 - <<'PY'
 import requests
+from diffenv import WORK
 b="http://127.0.0.1:19300"
 s=requests.Session(); r0=s.post(b+"/users/login",data={"loginIdOrEmail":"admin","password":"admin1234"},allow_redirects=False)
-data=open("/home/jiho/yona-convert/yona-diff-work/export-v1.6.json","rb").read()
+data=open(WORK+"/export-v1.6.json","rb").read()
 r=s.post(b+"/sites/import",files={"data":("d.json",data,"application/json")},allow_redirects=False)
 print("v1.6의 파일을 v2에 가져오기:", r.status_code, r.headers.get("Location"))
 PY

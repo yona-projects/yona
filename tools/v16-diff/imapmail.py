@@ -14,10 +14,12 @@ from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
+from diffenv import WORK
+
 DOMAIN = "example.com"
 SITE = f"yona-in@{DOMAIN}"
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
-HEAD = subprocess.run(["git", "-C", "/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+HEAD = subprocess.run(["git", "-C", WORK + "/git-tester-proj1-base", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 counter = [0]
 
 

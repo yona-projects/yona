@@ -13,11 +13,14 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from probe import session, BASES  # noqa: E402
 
-W = "/home/jiho/yona-convert/yona-diff-work/clients"
+from diffenv import WORK  # noqa: E402
+
+W = WORK + "/clients"
 PORTS = {"v1.6": 19200, "v2": 19300}
 ENV = dict(os.environ, GIT_AUTHOR_NAME="Tester", GIT_AUTHOR_EMAIL="tester@example.com", GIT_COMMITTER_NAME="Tester", GIT_COMMITTER_EMAIL="tester@example.com",
            GIT_TERMINAL_PROMPT="0", LC_ALL="C.UTF-8")
 results = {"v1.6": [], "v2": []}
+skipped = []  # 돌리지 못한 확인. 같음으로 세지 않고 따로 보인다
 
 
 def run(cmd, cwd=None, env=None, inp=None, timeout=600):
@@ -31,7 +34,7 @@ def norm(text, port):
     text = re.sub(r"!svn/act/[0-9a-f-]{36}", "!svn/act/<id>", text)
     text = re.sub(r"(Receiving|Resolving|remote: Counting|remote: Compressing|Counting|Compressing|Writing|Delta compression|Enumerating)[^\n]*\n?", "", text)
     text = re.sub(r"\d+(\.\d+)? (KiB|MiB|bytes)[^\n]*", "<크기>", text)
-    text = re.sub(r"/home/jiho/yona-convert/yona-diff-work/clients/[^/\s]+", "<작업>", text)
+    text = re.sub(re.escape(W) + r"/[^/\s]+", "<작업>", text)
     return "\n".join(l.rstrip() for l in text.split("\n") if l.strip())
 
 

@@ -13,10 +13,11 @@ for n, b in BASES.items():
     t.post(b + "/organizations/corp1/members", data={"loginId": "other"}, allow_redirects=False)
     t.post(b + "/projects", data={"owner": "corp1", "name": "한글저장소", "projectScope": "PUBLIC", "vcs": "GIT", "code": "true", "issue": "true", "pullRequest": "true", "review": "true", "milestone": "true", "board": "true"}, allow_redirects=False)
 PYEOF
-SRC=/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base
+. ./env.sh
+SRC=$WORK/git-tester-proj1-base
 for P in 19200 19300; do git -C "$SRC" push -q "http://tester:pass1234@127.0.0.1:$P/corp1/%ED%95%9C%EA%B8%80%EC%A0%80%EC%9E%A5%EC%86%8C" master 2>&1 | tail -1 || true; done
 PYTHONPATH=scenarios python3 harness.py run pr2a --out /dev/null >/dev/null 2>&1
-W=/home/jiho/yona-convert/yona-diff-work/pr2-clone
+W=$WORK/pr2-clone
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 export GIT_AUTHOR_NAME="Other" GIT_AUTHOR_EMAIL="other@example.com" GIT_COMMITTER_NAME="Other" GIT_COMMITTER_EMAIL="other@example.com"
 commit() { export GIT_AUTHOR_DATE="$1" GIT_COMMITTER_DATE="$1"; git add -A; git commit -q -m "$2"; }

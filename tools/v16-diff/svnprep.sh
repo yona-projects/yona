@@ -2,9 +2,10 @@
 # 같은 내용의 Subversion 이력을 두 서버(v1.6: 19200, v2: 19300)의 같은 프로젝트에 커밋한다. 리비전 번호는 서버마다 같게 나온다.
 #   svnprep.sh <프로젝트 소유자> <프로젝트 이름> <올리는 사용자>
 set -eu
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 OWNER=$1; NAME=$2; USER=$3
 for P in 19200 19300; do
-  W=/home/jiho/yona-convert/yona-diff-work/svn-$OWNER-$NAME-$P
+  W=$WORK/svn-$OWNER-$NAME-$P
   rm -rf "$W"; mkdir -p "$W"
   URL="http://127.0.0.1:$P/svn/$OWNER/$NAME"
   S="svn --non-interactive --no-auth-cache --username $USER --password pass1234 --trust-server-cert"

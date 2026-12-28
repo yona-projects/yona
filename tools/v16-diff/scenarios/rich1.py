@@ -3,10 +3,11 @@
 import subprocess
 import urllib.parse
 
+from diffenv import WORK
 from harness import Step
 from data1 import login
 
-W = "/home/jiho/yona-convert/yona-diff-work/git-tester-rich1-rich"
+W = WORK + "/git-tester-rich1-rich"
 B = "/tester/rich1"
 
 

@@ -8,6 +8,7 @@ ACTORS = ["anon", "tester", "other"]
 
 def steps():
     s = [login("tester"), login("other")]
+    s.append(Step("tester", "GET", "/tester/proj1/commits", capture={"head": ("body", r"/tester/proj1/commit/([0-9a-f]{40})")}, note="마지막 커밋 읽기"))
     paths = ["/tester/proj1/issues?state=all", "/tester/proj1/issues?state=all&pageNum=2", "/tester/proj1/posts", "/tester/priv1/issues?state=all", "/tester/prot1/issues?state=all",
              "/tester/한글프로젝트/issues?state=all", "/tester/proj1/issue/1", "/tester/proj1/post/1", "/tester/proj1/commit/<<head>>", "/tester/proj1/commits", "/notifications", "/tester/proj1"]
     paths += [f"/tester/proj1/issue/{n}" for n in range(4, 24)]

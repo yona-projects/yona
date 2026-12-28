@@ -3,8 +3,9 @@
 # 커밋 해시가 두 서버에서 같으므로 코드·커밋·비교 화면을 그대로 대조할 수 있다.
 #   gitprep.sh <프로젝트 소유자> <프로젝트 이름> <올리는 사용자> [변형]
 set -eu
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 OWNER=$1; NAME=$2; USER=$3; VARIANT=${4:-base}
-W=/home/jiho/yona-convert/yona-diff-work/git-$OWNER-$NAME-$VARIANT
+W=$WORK/git-$OWNER-$NAME-$VARIANT
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 export GIT_AUTHOR_NAME="Tester" GIT_AUTHOR_EMAIL="tester@example.com" GIT_COMMITTER_NAME="Tester" GIT_COMMITTER_EMAIL="tester@example.com"
 commit() { # 날짜 메시지
@@ -39,11 +40,9 @@ mkdir -p src/main docs "한글 폴더"
 printf 'public class Main {\n    public static void main(String[] args) {\n        System.out.println("hello");\n    }\n}\n' > src/main/Main.java
 printf '문서 내용\n두번째 줄\n' > "docs/설명.txt"
 printf '한글 폴더 안의 파일\n' > "한글 폴더/파일.txt"
-head -c 2048 /dev/urandom | od -An -tx1 > /dev/null
 python3 - <<'PY'
 import struct,zlib
 def png(w,h):
-    raw=b''.join(b'\x00'+bytes([(x*5)%256,(y*7)%256,128])*1 for y in range(h) for x in [0])  # 의미 없는 작은 데이터
     raw=b''.join(b'\x00'+b''.join(bytes([(x*5)%256,(y*7)%256,128]) for x in range(w)) for y in range(h))
     def chunk(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
     return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw,9))+chunk(b'IEND',b'')

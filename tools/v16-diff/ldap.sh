@@ -2,9 +2,8 @@
 # LDAP 로그인 대조: 인메모리 LDAP 서버(10389)를 띄우고 두 서버가 그것을 보게 해 설정 변형마다 ldap.py를 돌린다.
 #   ldap.sh [변형 ...]   변형: base, email, guest, confirm, down (기본 전부)
 cd "$(dirname "$0")" || exit 1
-WORK=/home/jiho/yona-convert/yona-diff-work
-J25=/usr/lib/jvm/java-25-openjdk-amd64
-JAR=$(find ~/.gradle/caches/modules-2 -name "unboundid-ldapsdk-7.0.3.jar" | head -1)
+. ./env.sh
+JAR=$(gradle_jar "unboundid-ldapsdk-*.jar") || exit 1
 nohup $J25/bin/java -cp "$JAR" ldap/LdapServer.java 10389 "$WORK/ldap.log" > "$WORK/ldapd.out" 2>&1 &
 LPID=$!
 sleep 6

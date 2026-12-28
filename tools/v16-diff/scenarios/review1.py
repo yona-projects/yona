@@ -2,6 +2,7 @@
 pr1a와 pr1.sh를 먼저 돌린 data2 상태에서 실행한다. 커밋 해시는 gitprep.sh가 만든 저장소에서 읽는다."""
 import subprocess
 
+from diffenv import WORK
 from harness import Step
 from data1 import login, mp
 
@@ -10,7 +11,7 @@ ACTORS = ["anon", "tester", "other", "third", "admin"]
 
 
 def _hashes():
-    return subprocess.run(["git", "-C", "/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
+    return subprocess.run(["git", "-C", WORK + "/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
 
 
 H = _hashes()

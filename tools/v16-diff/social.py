@@ -6,7 +6,9 @@ import json, re, sys, urllib.parse
 import requests
 
 IDP = "http://127.0.0.1:19700"
-IDP_LOG = "/home/jiho/yona-convert/yona-diff-work/idp.jsonl"
+from diffenv import WORK  # noqa: E402
+
+IDP_LOG = WORK + "/idp.jsonl"
 BASES = {"v1.6": "http://127.0.0.1:19200", "v2": "http://127.0.0.1:19300"}
 NOTIFY = re.compile(r'\$yobi\.notify\("((?:[^"\\]|\\.)*)"')
 
@@ -88,20 +90,6 @@ def login_admin(base):
     a = requests.Session()
     a.post(base + "/users/login", data={"loginIdOrEmail": "admin", "password": "admin1234"}, allow_redirects=False)
     return a
-
-
-def users_list(base):
-    a = login_admin(base)
-    t = a.get(base + "/sites/userList?pageNum=1").text
-    rows = re.findall(r'href="/([^"/]+)"[^>]*class="[^"]*username', t) or re.findall(r'data-login-id="([^"]+)"', t)
-    return sorted(set(re.findall(r'"/(?:[^"/?]+)"[^>]*>\s*\(?@?([\w.-]+)\)?', t)))[:0], t
-
-
-def user_rows(base):
-    a = login_admin(base)
-    t = a.get(base + "/sites/userList?pageNum=1&size=200").text
-    names = re.findall(r'<a href="/([^"/?]+)" class="[^"]*">\s*([^<]*)<', t)
-    return sorted({n for n, _ in names if n not in ("projects", "orgs", "sites", "users", "user", "assets", "search", "files", "migration", "notifications", "lostPassword", "restricted", "admin")})
 
 
 def social_flow(provider, base, ident, session=None, record=None, label="", callback_extra=None, start_path=None, direct_callback=None):

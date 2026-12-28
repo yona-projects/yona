@@ -5,7 +5,9 @@ import json, re, sys
 import requests
 
 BASES = {"v1.6": "http://127.0.0.1:19200", "v2": "http://127.0.0.1:19300"}
-LDAP_LOG = "/home/jiho/yona-convert/yona-diff-work/ldap.log"
+from diffenv import WORK  # noqa: E402
+
+LDAP_LOG = WORK + "/ldap.log"
 NOTIFY = re.compile(r'\$yobi\.notify\("((?:[^"\\]|\\.)*)"')
 
 

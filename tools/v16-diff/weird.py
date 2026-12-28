@@ -68,6 +68,9 @@ def login_cookie(base, user):
     return "; ".join(f"{k}={v}" for k, v in s.cookies.items())
 
 
+HOST = object()  # 머리글 값에 쓰면 요청하는 서버의 주소로 바꾼다
+
+
 def req(method, target, host, headers=None, body=b"", version="HTTP/1.1", cookie=""):
     h = [f"{method} {target} {version}"]
     hd = {"Host": host, "Accept": "text/html", "Accept-Language": "en-US", "Connection": "close"}
@@ -77,8 +80,10 @@ def req(method, target, host, headers=None, body=b"", version="HTTP/1.1", cookie
     if body and "Content-Length" not in hd and "Transfer-Encoding" not in hd:
         hd["Content-Length"] = str(len(body))
     for k, v in hd.items():
-        if v is not None:
-            h.append(f"{k}: {v}")
+        # 목록이면 같은 이름의 머리글을 여러 번 보낸다
+        for one in v if isinstance(v, list) else [v]:
+            if one is not None:
+                h.append(f"{k}: {host if one is HOST else one}")
     return ("\r\n".join(h) + "\r\n\r\n").encode("utf-8", "surrogateescape") + body
 
 
@@ -110,7 +115,7 @@ case("절대 URI 요청 줄", "GET", "http://127.0.0.1:19200/tester/proj1")
 case("HTTP/1.0 Host 없음", "GET", "/tester/proj1", version="HTTP/1.0", headers={"Host": None})
 case("HTTP/1.0 Host 있음", "GET", "/tester/proj1", version="HTTP/1.0")
 case("Host 다른 값", "GET", "/tester/proj1", headers={"Host": "yona.example.org:8443"})
-case("Host 두 번", "GET", "/tester/proj1", headers={"Host": "a.example.org"})
+case("Host 두 번", "GET", "/tester/proj1", headers={"Host": [HOST, "a.example.org"]})
 case("X-Forwarded-Host", "GET", "/tester/proj1", headers={"X-Forwarded-Host": "proxy.example.org", "X-Forwarded-Proto": "https", "X-Forwarded-For": "10.1.1.1", "X-Forwarded-Port": "443"})
 case("Forwarded", "GET", "/tester/proj1", headers={"Forwarded": "for=10.2.2.2;proto=https;host=fwd.example.org"})
 case("X-Forwarded-Proto만", "GET", "/tester/proj1", headers={"X-Forwarded-Proto": "https"})
@@ -172,7 +177,7 @@ case("쿠키 PLAY_SESSION 위조", "GET", "/user/editform", headers={"Cookie": "
 case("쿠키 이상한 값", "GET", "/", headers={"Cookie": "a=b; ; =; c"})
 case("쿠키 아주 큼", "GET", "/", headers={"Cookie": "big=" + "c" * 20000})
 case("쿠키 JSESSIONID 위조", "GET", "/user/editform", headers={"Cookie": "JSESSIONID=ABCDEF"})
-case("쿠키 yobi.token 위조", "GET", "/user/editform", headers={"Cookie": "yobi.token=1:forged"})
+case("로그인 유지 쿠키 위조", "GET", "/user/editform", headers={"Cookie": "yobi.token=1:forged; yona.token=1:forged"})  # v1.6은 yobi.token, v2는 yona.token을 읽는다
 case("쿠키 PLAY_FLASH 위조", "GET", "/", headers={"Cookie": "PLAY_FLASH=warning=user.login.alert&success=<script>"})
 
 

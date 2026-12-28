@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """설정을 바꿔 띄운 두 서버에서 그 설정의 효과가 실제로 화면에 나타나는지 확인한다(효과가 없으면 두 서버가 같게 보일 뿐이라 대조가 의미 없다).
 사용: cfgprobe.py <설정 이름>   효과가 나타나면 'ok', 아니면 어느 서버에서 안 나타났는지 적는다."""
-import sys, requests
+import re, sys, requests
 from probe import BASES, session
 
 CHECKS = {
@@ -11,7 +11,7 @@ CHECKS = {
     "social_only": [("anon", "/users/loginform", lambda t, c: 'name="password"' not in t)],
     "no_email": [("tester", "/tester", lambda t, c: "tester@example.com" not in t)],
     "noreferrer_off": [("anon", "/tester/proj1/issue/1", lambda t, c: "noreferrer" not in t)],
-    "scope_private": [("tester", "/projectform", lambda t, c: "PRIVATE" in t and 'value="PRIVATE" checked' in t.replace("\n", " ").replace('  ', ' ') or 'checked' in t)],
+    "scope_private": [("tester", "/projectform", lambda t, c: any('value="PRIVATE"' in tag and "checked" in tag for tag in re.findall(r"<input[^>]*>", t)))],
     "menus_two": [("tester", "/projectform", lambda t, c: t.count('checked') >= 1)],
     "navbar": [("tester", "/", lambda t, c: "Docs" in t and "example.com/docs" in t)],
     "placeholders": [("anon", "/users/loginform", lambda t, c: "아이디" in t and "비밀" in t)],

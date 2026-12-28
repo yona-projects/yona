@@ -4,7 +4,7 @@
 #   upd.sh on      태그 있는 저장소를 보게 하고 확인을 켠다(servers.sh restore 로 서버를 다시 띄워야 적용된다)
 #   upd.sh off     기본(태그 없는 저장소, 확인 끔)으로 되돌린다
 #   upd.sh tag <이름>  update-tags.git에 태그를 하나 더 만든다
-WORK=/home/jiho/yona-convert/yona-diff-work
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 case "${1:-}" in
   init)
     rm -rf "$WORK/update-src" "$WORK/update-none.git" "$WORK/update-tags.git"

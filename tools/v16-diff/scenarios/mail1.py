@@ -2,6 +2,7 @@
 data3 상태에서 실행하고 `mailcompare.py`로 메일을 대조한다."""
 import subprocess
 
+from diffenv import WORK
 from harness import Step
 from data1 import login, mp
 
@@ -9,7 +10,7 @@ B = "/tester/proj1"
 
 
 def _hashes():
-    return subprocess.run(["git", "-C", "/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
+    return subprocess.run(["git", "-C", WORK + "/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
 
 
 H = _hashes()
@@ -31,7 +32,9 @@ def steps():
         Step("anon", "POST", "/lostPassword", data={"loginId": "nobody", "emailAddress": "x@y.z"}, note="비밀번호 재설정 없는 사용자"),
         Step("admin", "POST", "/sites/mail", data={"to": "tester@example.com", "subject": "관리자 메일", "body": "본문입니다\n둘째 줄"}, note="사이트 메일"),
         Step("tester", "POST", "/sites/mail", data={"to": "tester@example.com", "subject": "권한 없음", "body": "x"}, note="사이트 메일 권한 없음"),
-        Step("tester", "POST", f"{B}/issues/latest", files=mp(title="구독 시험", body="본문 @third", isDraft="false"), note="이슈 만들기"),
+        Step("tester", "POST", f"{B}/issues/latest", files=mp(title="구독 시험", body="본문 @third", isDraft="false"), capture={"watch_no": ("location", r"/issue/(\d+)")}, note="이슈 만들기"),
+        # 구독은 이슈의 내부 번호로 하므로 보기 화면의 구독 주소에서 읽는다
+        Step("tester", "GET", f"{B}/issue/<<watch_no>>", capture={"issue_watch": ("body", r"resource\.type=issue_post(?:&amp;|&|\\u0026)resource\.id=(\d+)")}, note="이슈의 내부 번호 읽기"),
         Step("tester", "POST", "/watch?resource.type=issue_post&resource.id=<<issue_watch>>", note="이슈 구독"),
     ]
     return s

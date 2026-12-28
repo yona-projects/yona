@@ -1,7 +1,7 @@
 #!/bin/bash
 # 내보내기/가져오기 상호 시험을 처음부터 끝까지 돌린다.
 cd "$(dirname "$0")" || exit 1
-OUT=/home/jiho/yona-convert/yona-diff-v2
+. ./env.sh
 ./servers.sh restore data1 >/dev/null 2>&1
 python3 xport.py export
 ./servers.sh restore base >/dev/null 2>&1

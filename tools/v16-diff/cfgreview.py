@@ -2,7 +2,7 @@
 """cfg.sh가 만든 보고서에서 알림(flash) 표시 순서 차이(v1.6 자체가 실행마다 달라지는 것, G-21)만 있는 항목을 빼고 남은 차이를 보여 준다.
 사용: cfgreview.py [이름 ...]   이름이 없으면 report-cfg-*.md 전부"""
 import glob, os, re, sys
-OUT = "/home/jiho/yona-convert/yona-diff-v2"
+from diffenv import OUT  # noqa: E402
 NOTIFY = re.compile(r'\$yobi\.notify\("((?:[^"\\]|\\.)*)"')
 
 

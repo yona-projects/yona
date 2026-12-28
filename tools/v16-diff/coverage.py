@@ -39,9 +39,7 @@ for f in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "scenarios", "
         for i, (m, pat, act, r) in enumerate(compiled):
             if st.method.upper() == m and r.match(path):
                 hits[i].add(name)
-extra = os.path.join(os.path.dirname(__file__), "covered_by_clients.txt")
-manual = set(l.strip() for l in open(extra, encoding="utf-8")) if os.path.exists(extra) else set()
-missing = [(m, pat, act) for i, (m, pat, act, r) in enumerate(compiled) if not hits[i] and f"{m} {pat}" not in manual]
+missing = [(m, pat, act) for i, (m, pat, act, r) in enumerate(compiled) if not hits[i]]
 print(f"단계 {steps_seen}개, 라우트 {len(compiled)}개 중 요청한 적 없는 것 {len(missing)}개")
 for m, pat, act in missing:
     print(f"{m:7} {pat:80} {act}")

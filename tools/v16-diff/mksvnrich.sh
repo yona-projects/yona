@@ -2,9 +2,10 @@
 # 속성, 복사, 병합, 이름 바꾸기, 교체, 링크, 부호화, 큰 파일, 특수한 이름과 로그가 든 Subversion 이력을 두 서버의 같은 프로젝트에 커밋한다. 리비전 번호가 같게 나온다.
 #   mksvnrich.sh <소유자> <프로젝트> <올리는 사용자>   (프로젝트는 SVN으로 이미 만들어져 있어야 한다)
 set -u
+. "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 OWNER=$1; NAME=$2; USER=$3
 for P in 19200 19300; do
-  W=/home/jiho/yona-convert/yona-diff-work/svnrich-$OWNER-$NAME-$P
+  W=$WORK/svnrich-$OWNER-$NAME-$P
   rm -rf "$W"; mkdir -p "$W"
   URL="http://127.0.0.1:$P/svn/$OWNER/$NAME"
   S="svn --non-interactive --no-auth-cache --username $USER --password pass1234 --trust-server-cert"

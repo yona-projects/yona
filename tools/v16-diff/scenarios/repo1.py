@@ -1,13 +1,14 @@
 """git 저장소(gitprep.sh로 올린 tester/proj1)가 있는 상태에서 여러 사용자가 코드, 커밋, 비교, 브랜치 화면을 읽는다. 읽기만 한다."""
 import urllib.parse
 
+from diffenv import WORK
 from harness import Step
 
 ACTORS = ["anon", "admin", "tester", "other", "third"]
 def _hashes():
     """gitprep.sh가 만든 저장소의 커밋 해시를 오래된 순으로 읽는다."""
     import subprocess
-    out = subprocess.run(["git", "-C", "/home/jiho/yona-convert/yona-diff-work/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
+    out = subprocess.run(["git", "-C", WORK + "/git-tester-proj1-base", "log", "--reverse", "--format=%H"], capture_output=True, text=True, check=True).stdout.split()
     return out
 
 
