@@ -32,7 +32,7 @@ v1.6을 그대로 따른다는 원칙에 따라 결함도 같게 재현하고, �
 | R-25 | 이슈 보기의 추천자 대화상자 | 추천자 아바타를 그리면서 같은 집합에서 현재 사용자를 빼기 때문에, 대화상자 목록에서 내가 빠지고 나만 추천했으면 대화상자가 없다 | 같게 재현한다 | `partial_voters.scala.html`, `VoteApp.java:129-132` |
 | R-26 | 이슈 댓글 삭제 | 댓글을 지워도 멘션 기록(`mention`)이 남아 고아 행이 된다 | 같게 재현한다 | `Comment.java:94-99` |
 | R-27 | 줄바꿈 변환 | `LineEnding.changeLineEnding(…, DOS)`가 `\n`을 `\n`으로 바꾸는 코드라 DOS 변환이 아무것도 하지 않는다. 저장소 파일 온라인 편집에서 CRLF 파일을 고쳐도 LF로 저장된다 | 같게 재현한다 | `LineEnding.java:25-36` |
-| R-28 | 게시판 목록의 정렬 링크 | 라벨을 고른 채 정렬 링크를 누르면 링크의 `labelIds`에 배열 원소가 구분자 없이 붙는다(Twirl `BaseScalaTemplate`이 배열을 `fill`로 출력, 바이트코드 확인). 라벨 하나는 정상이고 둘 이상(3과 5)이면 `35` 한 값이 되어 다른 라벨을 가리킨다. 이전 서술(`[Ljava.lang.String;@…`로 `500`)은 틀렸다 | **v1.6대로 이어 붙인다**(2026-10-27 정정) | `board/list.scala.html:19-27`, `LabelApp.java:128-139` |
+| R-28 | 게시판 목록의 정렬 링크 | 라벨을 고른 채 정렬 링크를 누르면 링크의 `labelIds`에 배열 원소가 구분자 없이 붙는다(Twirl `BaseScalaTemplate`이 배열을 `fill`로 출력, 바이트코드 확인). 라벨 하나는 정상이고 둘 이상(3과 5)이면 `35` 한 값이 되어 다른 라벨을 가리킨다. 이전 서술(`[Ljava.lang.String;@…`로 `500`)은 틀렸다 | **[해결, A-50]** `labelIds=3&labelIds=5`로 하나씩 붙인다. 2쪽부터 물음표가 두 번 들어가던 것과 검색어를 인코딩하지 않던 것도 고쳤다(D-162) | `board/list.scala.html:19-27`, `LabelApp.java:128-139` |
 | R-29 | 게시판 라벨 변경 | 라벨을 바꿀 때마다 `posting.save()`가 불려 제목 머리말 개수(`TitleHead`)가 한 번씩 늘어난다 | 같게 재현한다 | `BoardApi.java:42-63`, `AbstractPosting.java:113-125`<br>**[해결, 2026-12-28]** 제목이 바뀌지 않으면 세지 않는다(A-731) |
 | R-30 | 게시판 보기의 라벨 변경 | 라벨을 고르면 요청은 성공하지만 `$.ajax(...).done(...).error(...)`의 `.error`가 jQuery 3에 없어 브라우저 콘솔에 `TypeError`가 난다 | 같게 재현한다 | `board/view.scala.html`(라벨 `change` 핸들러) |
 | R-31 | 사용자 메뉴의 즐겨찾기 탭 | 내 프로젝트도 조직도 없으면 즐겨찾기 프로젝트가 있어도 탭 전체가 "No results"이다(`etc-favorites`는 빈 `ul`이고 줄이 `ul` 바깥에 이어진다) | 같게 재현한다 | `index/myOrganizationList.scala.html:12` |
@@ -107,7 +107,7 @@ v1.6을 그대로 따른다는 원칙에 따라 결함도 같게 재현하고, �
 | R-100 | 최초 관리자 솔트 | 최초 관리자 설정의 솔트를 `Arrays.toString` 형식(`[12, -3, ...]`)으로 저장한다. 일반 가입은 Base64이다 | 같게 재현한다 | `SiteAdmin.java:41-53` |
 | R-101 | 구독 프로젝트 정렬 | 사이드바의 구독 프로젝트는 Ebean 메모리 정렬이라 대소문자를 구분한다(`Zeta`가 `alpha`보다 앞) | 같게 재현한다 | `User.getWatchingProjects` |
 | R-102 | 하위 이슈의 댓글, 공감 링크 | 하위 이슈가 다른 프로젝트에 있으면 링크가 부모 프로젝트의 같은 번호 이슈를 가리킨다(`commentAndVoterPairDisplay(child, parent.project)`) | 같게 재현한다 | `partial_view_child.scala.html:23` |
-| R-103 | 게시판 정렬 링크의 라벨 | 라벨 둘 이상을 고르면 `labelIds`에 번호가 구분 없이 붙는다(R-28 정정) | 같게 재현한다 | Twirl `BaseScalaTemplate` |
+| R-103 | 게시판 정렬 링크의 라벨 | 라벨 둘 이상을 고르면 `labelIds`에 번호가 구분 없이 붙는다(R-28 정정) | **[해결, A-50]** | Twirl `BaseScalaTemplate` |
 | R-104 | 최근 본 이슈의 이름표 | 컨텍스트 경로로 배포하면 주소 앞에 경로가 붙어 `프로젝트 #번호` 이름표가 어긋난다(`RecentIssue.getNumber`가 위치로 자른다) | 같게 재현한다 | `RecentIssue.java` |
 | R-105 | 이슈 참조 링크의 치환 문자열 | `appendReplacement`가 링크 HTML의 `$`, `\`를 치환 규칙으로 해석해 제목에 이 문자가 있으면 예외 | v2는 `quoteReplacement`로 오류 없이 처리 (A-125) | `AutoLinkRenderer.java:215` |
 | R-106 | 세션 사용자의 권한 판정 기억 | 사이트 관리자, 프로젝트 매니저, 조직 역할 판정이 로그인 동안 유지되어 승격과 해임이 반영되지 않는다. 항목이 최대 2000명을 넘어 밀려나면 세션이 무효가 된다 | v2는 같게 따른다 (A-127) | `User.java:564-577`, `UserApp.java:640-657`, `CacheStore.java:30`<br>**[해결, 2026-12-28]** 판정은 요청 하나 안에서만 기억하고 세션은 요청마다 계정의 상태로 확인한다 |

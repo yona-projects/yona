@@ -44,6 +44,9 @@ class AuditCoverageTest {
         "domain/lfs/LfsLock.kt" to listOf("create", "unlock"),
         "domain/oauth2server/OAuthOrgPolicy.kt" to listOf("setRestricted", "decide"),
         "domain/oauth2server/OAuthClientService.kt" to listOf("createFor", "updateFor", "regenerateSecretFor", "deleteFor", "deleteAsAdmin", "transfer"),
+        "web/site/SiteMailController.kt" to listOf("sendMail", "mailList"),
+        "web/site/SiteMaintenanceController.kt" to listOf("recordNotice"),
+        "domain/site/SiteAvatarService.kt" to listOf("assign"),
         "domain/oauth2server/OAuthAuthorizedAppsService.kt" to listOf("revoke")
     )
 

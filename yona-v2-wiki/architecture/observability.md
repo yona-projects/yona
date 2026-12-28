@@ -64,7 +64,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 | 지표 | 태그 | 설명 |
 |---|---|---|
 | `yona.job.duration` | `job`, `result`(success, failure) | 실행 시간과 횟수 |
-| `yona.job.last.success` | `job` | 마지막 성공 시각(에폭 초, 성공한 적이 없으면 0). **알림은 `time() - 이 값`이 커지면 "작업이 조용히 멈춤"으로 본다** |
+| `yona.job.last.success` | `job` | 마지막 성공 시각(에폭 초, 성공한 적이 없으면 0). **알림은 `time() - 이 값`이 커지면 "작업이 조용히 멈춤"으로 본다.** 한 번도 성공하지 못한 작업(0)은 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다(`JobMetrics.exclude`). 작업 이름에는 `oauth_authorization_purge`, `revoked_cookie_purge`, `import_uploads_cleanup`도 있다 |
 | `yona.job.active` | `job` | 지금 실행 중인 수 |
 
 작업 이름: `notification_mail`, `notification_cleanup`, `temporary_files_cleanup`, `audit_retention`, `audit_stream`, `update_check`. 알려진 작업은 시작할 때 값을 미리 만들어 한 번도 안 돌아도 알림이 잡을 수 있다.
@@ -97,15 +97,15 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 | `yona.signature.verifications` | `target`, `reason`, `format` | 서명 검증 판정(X-4, D-65, SSH 서명은 D-68). `format`은 서명 형식 `gpg`, `ssh`이다. `target`은 `commit`, `tag`이고 `reason`은 `valid`, `unsigned`, `unknown_key`, `expired_key`, `not_signing_key`, `malformed_signature`, `invalid`, `no_user`, `bad_email`, `unverified_email`. 로그인 ID, 키 ID, 이메일은 태그에 넣지 않는다. `unknown_key`나 `invalid`의 급증은 키 등록 누락이나 위조 시도의 신호이다 |
 | `yona.oauth.tokens` | `grant`, `client_type` | OAuth 토큰 발급 수(X-1, D-71). `grant`는 `authorization_code`, `refresh_token`이고 `client_type`은 `public`, `confidential`이다. 앱 이름과 사용자는 태그에 넣지 않는다. 갱신 토큰 재사용 탐지는 감사 기록 `oauth.refresh_reuse_detected`로 본다 |
 | `yona.mcp.tool_calls` | `tool`, `result` | MCP 도구 호출 수(X-6, D-72). `tool`은 도구 이름(`create_issue` 등), `result`는 `ok`, `error`이다. 사용자와 프로젝트는 태그에 넣지 않는다. 쓰기 도구는 감사 기록 `mcp.tool_called`도 남긴다 |
-| `yona.security.events` | `event`, `channel`, `via`, `denied` | 인증과 접근 거부. `event`는 `login_success`, `login_failure`, `logout`, `token_failure`, `basic_failure`, `blocked`, `access_denied`, `api_scope_denied`. 감사 경계 이벤트와 같은 지점에서 센다. **감사 기록은 같은 주소의 차단을 1분에 한 번만 남기지만 지표는 매번 센다.** 급증은 공격 신호이다 |
+| `yona.security.events` | `event`, `channel`, `via`, `denied` | 인증과 접근 거부. `event`는 `login_success`, `login_failure`, `logout`, `token_failure`, `basic_failure`, `blocked`, `access_denied`, `api_scope_denied`. `channel`은 `api`, `git_http`, `svn`, `web`, `ssh`, `mcp`, `oauth`이고 그 밖은 `other`이다. 감사 경계 이벤트와 같은 지점에서 센다. **감사 기록은 같은 주소의 차단을 1분에 한 번만 남기지만 지표는 매번 센다.** 급증은 공격 신호이다 |
 | `yona.entities.created` | `entity`(project, user, issue, issue_comment, post, post_comment, pull_request, review_comment, attachment) | **커밋된 삽입**을 하이버네이트 이벤트로 한 곳에서 센다(화면, API, 가져오기 모두 포함, 롤백은 제외). DB를 세는 gauge가 아니라 카운터라 DB 부하가 없다 |
 | `yona.pull_requests.merge` | `result`(merged, conflict, method_not_allowed, not_reviewed, updates_restricted) | 병합 시도 결과 |
 | `yona.mail.sent` | `result`(success, failure, skipped) | 알림 메일 발송(skipped는 메일 서버 미설정) |
 | `yona.notification.mail.queue` | 없음 | 발송을 기다리는 알림 메일 수. 내보내는 주기(60초)마다 `count` 한 번 |
-| `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable) | 프로젝트 웹훅 발송 결과. 주소는 태그에 넣지 않는다 |
+| `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable, blocked) | 프로젝트 웹훅 발송 결과. 주소는 태그에 넣지 않는다 |
 | `yona.ldap.authenticate` | `result`(success, not_found, auth_failure, unreachable, error) | LDAP 인증의 시간과 결과. **LDAP이 느리면 로그인이 멈춘다** |
 | `yona.search.duration` | `op`(counts, page), `result` | 통합 검색의 시간 |
-| `cache.gets`, `cache.size`, `cache.evictions` 등 | `cache`(markdown_render, session_user), `result`(hit, miss) | 렌더링 캐시와 세션 사용자 캐시. 적중률이 떨어지면 마크다운 렌더링과 권한 계산 비용이 는다 |
+| `cache.gets`, `cache.size`, `cache.evictions` 등 | `cache`(markdown_render), `result`(hit, miss) | 렌더링 캐시. 적중률이 떨어지면 마크다운 렌더링과 권한 계산 비용이 는다 |
 
 - 모든 태그는 고정된 낮은 카디널리티 값이며 로그인 ID, 주소, 경로, 프로젝트 이름은 들어가지 않는다(시험으로 고정). 알 수 없는 채널과 결과는 `other`이다. 보안 지표의 채널은 `api`, `git_http`, `svn`, `web`, `ssh`(X-3)이다. SSH 접속은 `yona.vcs.request`의 `service`가 `upload_pack`, `receive_pack`이고 결과에 `denied`, `not_found`가 더해진다(HTTP와 같은 지표).
 - **제외한 것**: 댓글의 종류별 생성 수는 `yona.entities.created`의 댓글 엔티티로 충분해 따로 두지 않았다. 이슈 목록 쿼리 지연은 `http.server.requests`의 이슈 목록 라우트와 `hikaricp` 지표로 본다. 첨부 업로드 크기와 실패는 후속이다.
@@ -128,7 +128,7 @@ HTTP 서버 span(자동) 아래에 요청의 단계가 자식 span으로 붙는�
 
 ## Grafana 스택에 연결 (C6)
 
-설정 파일은 `observability/`에 있다. 개발용 스택은 `docker compose -f observability/docker-compose.yml up -d`로 띄우고(Grafana `http://localhost:23000`, 계정 `admin`/`admin`, 첫 로그인의 비밀번호 변경은 Skip 가능), Yona는 `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:24318`만 설정하면 된다.
+설정 파일은 `observability/`에 있다. 개발용 스택은 `docker compose -f observability/docker-compose.yml up -d`로 띄우고(Grafana `http://localhost:23000`, 계정 `admin`/`admin`, 첫 로그인의 비밀번호 변경은 Skip 가능. 포트는 이 컴퓨터에만 열리고 `YONA_OBS_BIND`로 바꾼다), Yona는 `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:24318`만 설정하면 된다.
 
 | 파일 | 설명 |
 |---|---|

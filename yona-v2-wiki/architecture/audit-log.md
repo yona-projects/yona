@@ -101,7 +101,7 @@ server:
 
 | 조치 | 연결 지점 | 상세 |
 |---|---|---|
-| `project.created` | `ProjectCreateService`, `ExternalProjectService`(`via: api`), `ProjectImportService`(`via: import`, 가져온 주소는 질의와 계정 정보를 뗀 값) | 범위, VCS, 메뉴 |
+| `project.created` | `ProjectCreateService`, `ExternalProjectService`(`via: api`), `ProjectImportService`(`via: import`, 가져온 주소는 서버까지만) | 범위, VCS, 메뉴 |
 | `project.forked` | `ForkService` | 원본 |
 | `project.deleted` | `ProjectDeletionService`(지우기 전에 이름을 담아 남김) | 범위, VCS |
 | `project.settings_changed` | `ProjectSettingService.update` | 이름, 공개 범위, 코드 접근 제한, 병합 방식, 메뉴(위키 포함)의 전후. 설명과 로고는 바뀌었다는 표시만 |
@@ -114,7 +114,12 @@ server:
 | `org.member_added`, `member_role_changed`, `member_removed` | `OrganizationManagementService`(탈퇴는 `self: true`) | 역할 전후 |
 | `site.admin_granted`, `site.admin_revoked` | `SiteUserService.toggleSiteAdmin` | 대상 사용자 |
 | `site.user_state_changed`, `site.user_deleted`, `site.guest_mode_changed` | `SiteUserService` | 상태 전후, 삭제는 로그인 ID와 이전 상태만(이름과 이메일은 남기지 않음) |
-| `site.data_exported`, `site.data_imported` | `SiteDataController`, `ExternalSiteBackupApiController` | 방식(`web`, `api`), 가져온 테이블과 실패한 테이블. 내보내기는 스트림이 다른 스레드에서 쓰여 요청 문맥을 잃으므로 요청 스레드에서 먼저 남김 |
+| `site.data_exported`, `site.data_imported` | `SiteDataController`, `ExternalSiteBackupApiController` | 방식(`web`, `api`), 가져온 테이블과 실패한 테이블. 다 가져오지 못하면 결과가 실패이고 `aborted`가 남는다. 내보내기는 스트림이 다른 스레드에서 쓰여 요청 문맥을 잃으므로 요청 스레드에서 먼저 남김 |
+| `site.mail_sent` | `SiteMailController` | 보내는 주소, 제목, 성공 여부 |
+| `site.mail_list_exported` | `SiteMailController` | 범위(`all`, `projects`)와 개수. 주소는 남기지 않음 |
+| `site.update_notice_changed` | `SiteMaintenanceController` | 켬 여부 |
+| `site.user_avatar_changed` | `SiteAvatarService` | 대상 사용자와 첨부 번호 |
+| `site.webhook_block_internal_changed` | `SiteSettingService` | 내부 주소로 가는 웹훅을 막는지(`from`, `to`) |
 
 - 사이트 데이터 내보내기와 가져오기(`DataService`)에는 감사 테이블이 들어 있지 않다. 가져오기가 사용자와 프로젝트를 교체해도 기록은 그대로 남는다.
 - 시험: `AuditProjectTest` 10건, `AuditOrganizationSiteTest` 9건, `AuditSiteDataTest` 3건.

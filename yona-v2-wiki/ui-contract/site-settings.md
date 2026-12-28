@@ -7,7 +7,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/site/SiteSettingService.kt
   - src/main/kotlin/dev/yona/domain/sso/{SsoSettingsService,SsoSettings}.kt
   - src/main/kotlin/dev/yona/domain/ldap/LdapSettings.kt
-updated: 2026-11-11
+updated: 2026-12-28
 ---
 
 # UI 계약: 사이트 설정 화면 넷
@@ -115,6 +115,14 @@ updated: 2026-11-11
 | site-F18 **[검증: 결함 아님]** | OIDC 제공자(서명 키) 상태는 읽기 전용이고 키는 설정 파일에만 있어 바꾸면 재시작이 필요하다. 화면은 이를 알려 주는 문구만 있다(`site.security.oidc.howto`) | security.html:61-64; OidcSettings.kt:24-26 |
 | site-F19 **[검증: 수정함(A-464, 2026-11-11)]** | 보안 화면의 세 저장 폼이 서로 독립이라 두 영역의 변경을 한 번에 저장하는 방법이 없고, 영역마다 `303` 뒤 화면이 새로 그려져 미저장 변경은 사라진다. (2026-11-11 수정: 저장 단추 옆에 `site.security.saveScope` 안내를 붙여 그 영역만 저장된다고 알린다. 폼 구조와 동작은 그대로이다.) | security.html:14, 30, 67; 안내 26, 43, 80 |
 | site-F20 **[검증: 결함 아님]** | 메시지 키 검사에서 빠진 키는 없었다. 다만 `user.role.site_admin`, `site.oauthApps.registration.MANUAL`은 템플릿이 만들 수 있는 키가 아니다(등록 방식은 `USER`, `CIMD`). 새 UI가 등록 방식 값을 더하면 메시지 키도 더해야 한다 | oauth-apps.html:24; OAuthClient.kt:64-66 |
+
+## 6-1. 웹훅의 내부 주소 차단 (D-161, 2026-12-28)
+
+| 요청 | 값 | 응답 |
+|---|---|---|
+| `POST /sites/security/webhook` | `blockInternal`(체크 상자) | `303 /sites/security` |
+
+기본은 끔이다. 켜면 이름을 푼 주소가 모두 공인 주소일 때만 보낸다.
 
 ## 7. 시험 근거
 

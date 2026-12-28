@@ -2,7 +2,7 @@
 title: 외부 저장소 가져오기
 type: web
 sources: [app/controllers/ImportApp.java, app/views/project/importing.scala.html]
-updated: 2026-10-23
+updated: 2026-12-28
 ---
 
 # 외부 저장소 가져오기
@@ -40,4 +40,4 @@ updated: 2026-10-23
 
 ## 만들기
 
-저장소를 모든 브랜치와 함께 bare로 복제한 뒤 프로젝트를 저장한다. 사이트 관리자(1번)는 SITEMANAGER, 소유자가 사용자이면 만든 사람은 MANAGER이다. 소유자가 조직이면 조직에 연결하고 만든 사람에게 역할을 주지 않는다. 구독과 방문 기록은 남기지 않는다. 결함은 R-46, 차이는 A-83을 본다.
+저장소를 모든 브랜치와 함께 bare로 복제한 뒤 프로젝트를 저장한다. 사이트 관리자(1번)는 SITEMANAGER, 소유자가 사용자이면 만든 사람은 MANAGER이다. 소유자가 조직이면 조직에 연결하고 만든 사람에게 역할을 주지 않는다. 구독과 방문 기록은 남기지 않는다. 결함은 R-46, 차이는 A-83을 본다. 복제가 `yona.import-timeout`(기본 2시간)을 넘으면 그만두고 받던 것을 지운다.
