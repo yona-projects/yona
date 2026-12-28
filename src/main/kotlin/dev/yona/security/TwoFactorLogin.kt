@@ -16,7 +16,7 @@ import java.io.Serializable
 /**
  * 비밀번호는 맞았지만 2단계를 아직 마치지 않은 로그인이다(추가 개발 항목 X-2, `decisions.md` D-69). 세션에만 두며 인증 정보가 아니다.
  *
- * @property source 로그인을 시작한 입구(`password`, `social`, `email_link`)
+ * @property source 로그인을 시작한 입구(`password`, `email_link`)
  * @property rememberMe 2단계를 마친 뒤 로그인 유지 쿠키를 만들지이다
  * @property redirectUrl 2단계를 마친 뒤 이동할 주소(이미 인코딩한 값). 없으면 `/`이다
  * @property flash 마친 뒤 보일 안내(메시지 키)이다
@@ -60,7 +60,7 @@ sealed interface TwoFactorSubmission {
 }
 
 /**
- * 로그인 입구가 공통으로 쓰는 2단계 관문이다(추가 개발 항목 X-2, `decisions.md` D-69). 입구(웹 폼, AJAX 팝업, 소셜 로그인, 메일 링크)는 사용자를 확인한 뒤 [required]로 2단계가 필요한지 묻고, 필요하면
+ * 로그인 입구가 공통으로 쓰는 2단계 관문이다(추가 개발 항목 X-2, `decisions.md` D-69). 입구(웹 폼, AJAX 팝업, 메일 링크)는 사용자를 확인한 뒤 [required]로 2단계가 필요한지 묻고, 필요하면
  * [begin]으로 진행 중인 로그인을 세션에 두고 2단계 화면으로 보낸다. 코드를 제출하면 [submit]이 확인하고 맞으면 로그인을 끝낸다.
  */
 @Component

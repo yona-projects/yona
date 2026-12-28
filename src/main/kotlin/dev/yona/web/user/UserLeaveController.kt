@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.PathVariable
  * 사용자 페이지의 프로젝트 목록에서 누르는 프로젝트 탈퇴이다(POST). v1.6 `UserApp.leave`(`app/controllers/UserApp.java:992-996`)에 해당한다.
  *
  * v1.6은 `ProjectApp.deleteMember`를 불러 현재 사용자를 구성원에서 빼고, 그 결과(소유자라서 거부됨 등)는 보지 않은 채
- * 항상 내 사용자 페이지의 프로젝트 탭(`/<로그인 ID>?daysAgo=14&selected=projects`)으로 보낸다. 같은 동작이다.
- * 소유자는 구성원에서 빠지지 않는다.
+ * 항상 내 사용자 페이지의 프로젝트 탭(`/<로그인 ID>?daysAgo=14&selected=projects`)으로 보낸다. 여기서는 탈퇴한 경우에만 그 탭으로 보내고,
+ * 탈퇴할 수 없는 사용자(소유자, 구성원이 아닌 사용자)에게는 403을 돌려준다(C016).
  */
 @Controller
 class UserLeaveController(

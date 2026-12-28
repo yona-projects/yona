@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.ModelAndView
 
 /**
- * 로그인의 2단계 화면이다(추가 개발 항목 X-2, `decisions.md` D-69). 2단계 인증을 켠 사용자가 비밀번호(또는 소셜 로그인, 메일 링크)를 거친 뒤 인증 앱 코드나 백업 코드를 입력한다.
+ * 로그인의 2단계 화면이다(추가 개발 항목 X-2, `decisions.md` D-69). 2단계 인증을 켠 사용자가 비밀번호(또는 메일 링크)를 거친 뒤 인증 앱 코드나 백업 코드를 입력한다.
  * 웹 폼은 화면과 이동으로, AJAX 로그인 팝업은 JSON으로 같은 판정을 따른다(`Accept` 헤더로 구분한다). 진행 중인 로그인이 없으면 로그인 화면으로 보낸다.
  */
 @Controller

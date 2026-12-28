@@ -165,7 +165,7 @@ class ExternalWikiApiController(
         }
     }
 
-    @ApiOperation(operationId = "listWikiPageHistory", tags = [ApiTags.WIKI], summary = "위키 페이지 이력", description = "페이지 파일을 바꾼 커밋을 최신순으로 돌려준다. 지워진 페이지의 이력도 나온다. 이름을 바꾸기 전의 이력은 따라가지 않는다. `page`는 0부터, `size`는 기본 30이고 최대 100이다.")
+    @ApiOperation(operationId = "listWikiPageHistory", tags = [ApiTags.WIKI], summary = "위키 페이지 이력", description = "페이지 파일을 바꾼 커밋을 최신순으로 돌려준다. 지워진 페이지의 이력도 나온다. 이름을 바꾸기 전의 커밋까지 따라간다. `page`는 0부터, `size`는 기본 30이고 최대 100이다.")
     @ApiResponse(responseCode = "200", description = "커밋 목록", content = [Content(schema = Schema(implementation = WikiHistoryList::class))])
     @io.swagger.v3.oas.annotations.Parameter(name = "page", description = "쪽 번호(0부터)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "0")
     @io.swagger.v3.oas.annotations.Parameter(name = "size", description = "한 쪽의 개수(기본 30, 최대 100)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "30")
