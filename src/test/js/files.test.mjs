@@ -28,7 +28,39 @@ async function upload({ respond, file = { name: 'a.txt', content: 'x' }, namespa
   return r;
 }
 
+
+/** 글자, HTML, 이미지가 함께 든 클립보드(스프레드시트에서 복사한 것)를 본문에 붙인다. */
+async function pasteTable(text) {
+  const page = await pageWith({ html: '<div id="c"><input type="file"><textarea id="t"></textarea></div>', scripts: [STUBS, XHR, 'esm/Files.js'] });
+  const r = await page.evaluate((text) => {
+    yona.Files.init({ sUploadURL: '/up' }); yona.Files.getUploader($('#c'), $('#t'), 'ns');
+    let table = null; yona.Files.attach({ pasteMarkdownTable: (d) => { table = d.markdownTableText; } }, 'ns');
+    const items = [{ kind: 'string', type: 'text/plain' }, { kind: 'string', type: 'text/html' }, { kind: 'file', type: 'image/png', getAsFile: () => new File(['p'], 'image.png', { type: 'image/png' }) }];
+    const e = $.Event('paste', { originalEvent: { preventDefault() {}, clipboardData: { items, getData: () => text } } });
+    let error = []; try { $('#t').trigger(e); } catch (x) { error = [x.message]; }
+    return { errors: error, table, prevented: e.isDefaultPrevented() };
+  }, text);
+  await page.close(); return r;
+}
+
 export const tests = [
+  { name: '여러 파일을 한꺼번에 올려도 식별자가 모두 다르다', async run() {
+    const page = await pageWith({ html: '', scripts: [STUBS, XHR, 'esm/Files.js'] });
+    const ids = await page.evaluate(() => {
+      const seen = []; const now = Date.now; const RealDate = Date; window.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [1700000000000])); } };
+      yona.Files.init({ sUploadURL: '/up' }); yona.Files.attach({ beforeUpload: (d) => { seen.push(d.nSubmitId); } }, 'ns');
+      const dt = new DataTransfer(); ['a', 'b', 'c'].forEach((n) => dt.items.add(new File(['x'], n))); yona.Files.uploadFile(dt.files, 'ns'); return seen;
+    });
+    await page.close(); assert.equal(new Set(ids).size, 3, ids.join(', ')); ids.forEach((id) => assert.match(id, /^[\w-]+$/, '요소 id와 선택자로 쓸 수 있어야 한다'));
+  } },
+  { name: '표와 이미지를 함께 붙이면(글자가 이미지보다 앞) 오류 없이 마크다운 표가 들어간다. 한 칸짜리도 같다', async run() {
+    assert.deepEqual(await pasteTable('5'), { errors: [], table: '| 5 |\n|---|', prevented: true });
+    assert.deepEqual(await pasteTable('이름\t값\r\na\tb'), { errors: [], table: '| 이름 | 값 |\n|----|---|\n| a  | b |', prevented: true });
+  } },
+  { name: '첫 줄보다 칸이 많은 줄이 있는 표도 붙는다. 모자란 칸은 비운다', async run() {
+    const r = await pasteTable('h1\th2\r\na\tb\tccc'); assert.deepEqual(r.errors, []);
+    assert.equal(r.table, '| h1 | h2 |     |\n|----|----|-----|\n| a  | b  | ccc |');
+  } },
   { name: '응답 검증에 실패하면 이름 공간을 붙인 오류 처리기가 불린다 (C004)', async run() {
     const r = await upload({ respond: `x.finish(200, 'OK', 'application/json', '{}')` });
     assert.equal(r.seen.error.length, 1); assert.equal(r.seen.success.length, 0);

@@ -129,7 +129,8 @@ const LabelEditor = function(options){
      */
     function _buildCategoryList(){
         $("div[data-category-name]").each((i, item) =>{
-            const categoryName = $(item).data("categoryName");
+            // `.data()`는 숫자처럼 생긴 이름을 숫자로 바꾸므로 속성을 그대로 읽는다
+            const categoryName = $(item).attr("data-category-name");
 
             if(vars.categories.indexOf(categoryName) < 0){
                 vars.categories.push(categoryName);
@@ -235,7 +236,7 @@ const LabelEditor = function(options){
      * @private
      */
     function _submitFormAfterConfirmNewCategoryOption(categoryName){
-        $yona.confirm(Messages("label.category.new.confirm", categoryName), (evt) =>{
+        $yona.confirm(Messages("label.category.new.confirm", $yona.escapeHtml(categoryName)), (evt) =>{
                 vars.isNewCategoryExclusive = (evt.nButtonIndex === 1);
                 elements.form.submit();
             }, "", {
@@ -333,8 +334,7 @@ const LabelEditor = function(options){
      * @private
      */
     function _addCategoryIntoEditFormSelect(categoryId, categoryName){
-        const option = $('<option value="' + categoryId + '">' + categoryName + '</option>');
-        elements.editLabelCategory.append(option);
+        elements.editLabelCategory.append(new Option(categoryName, categoryId));
     }
 
     /**
@@ -567,7 +567,7 @@ const LabelEditor = function(options){
             _showError(failure, "button.delete");
             return;
         }
-        _removeLabel(targetButton.data("categoryName"), targetButton.data("labelId"));
+        _removeLabel(targetButton.attr("data-category-name"), targetButton.data("labelId"));
     }
 
     /**
@@ -630,7 +630,7 @@ const LabelEditor = function(options){
         const target = $(evt.currentTarget);
 
         elements.editCategoryForm.data(target.data());
-        elements.editCategoryName.val(target.data("categoryName"));
+        elements.editCategoryName.val(target.attr("data-category-name"));
         elements.editCategoryForm.find("[name=isExclusive]").val(target.data("categoryIsExclusive") + "").trigger("change.select2");
         bootstrap.Modal.getOrCreateInstance(elements.editCategoryForm[0]).show();
     }
@@ -695,8 +695,8 @@ const LabelEditor = function(options){
     function _onClickBtnEditLabel(evt){
         const target = $(evt.currentTarget);
 
-        elements.editLabelForm.data(target.data());
-        elements.editLabelName.val(target.data("labelName"));
+        elements.editLabelForm.data(target.data()).data("labelName", target.attr("data-label-name"));
+        elements.editLabelName.val(target.attr("data-label-name"));
         // 색상 선택기는 #rrggbb만 받으므로 저장된 색을 그 형식으로 맞춘다
         elements.editLabelColor.val(_getRefinedHexColor(target.data("labelColor")) || target.data("labelColor"));
         elements.editLabelCategory.val(target.data("categoryId")).trigger("change.select2");

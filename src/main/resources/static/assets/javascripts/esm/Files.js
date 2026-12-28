@@ -11,6 +11,7 @@ const Files = (function(){
     const htVar = {};
     const htElements = {};
     const htHandlers = {};
+    let nSubmitSequence = 0;
 
     /**
      * initialize fileUploader
@@ -533,104 +534,67 @@ const Files = (function(){
         }
 
         // v1.6은 인자 대신 전역 `window.event`를 읽었다(C010). 받은 이벤트를 쓴다
-        function getPlainText(data, weEvt) {
-            let text;
+        function getPlainText(items, weEvt) {
+            const hasPlainText = Array.from(items).some((item) => item.kind === 'string' && item.type.match('^text/plain'));
 
-            if (data && data.length > 1) {
-                for (let i = 0, nLength = data.length; i < nLength; i++) {
-                    if ((data[i].kind === 'string') &&
-                        (data[i].type.match('^text/plain'))) {
+            return hasPlainText ? toMarkdownTable(weEvt.originalEvent.clipboardData.getData('text/plain').trim()) : undefined;
+        }
 
-                        // The rest of this block codes are derived from
-                        // https://github.com/jonmagic/copy-excel-paste-markdown/blob/master/script.js
-                        const clipboard = weEvt.originalEvent.clipboardData
-                        var data = clipboard.getData('text/plain').trim()
+        /**
+         * 탭으로 칸을, 줄바꿈으로 줄을 나눈 글을 마크다운 표로 바꾼다. 첫 줄은 머리글이고, 머리글 앞의 `^l`, `^c`, `^r`은 정렬이다.
+         * 칸 수가 줄마다 다르면 가장 긴 줄에 맞추고 모자란 칸은 비운다.
+         *
+         * The rest of this block codes are derived from
+         * https://github.com/jonmagic/copy-excel-paste-markdown/blob/master/script.js
+         *
+         * @param {String} text
+         * @return {String}
+         */
+        function toMarkdownTable(text) {
+            const rows = text.split((/[\u0085\u2028\u2029]|\r\n?/g)).map((row) => row.replace('\n', ' ').split("\t"));
+            const columnCount = Math.max(...rows.map((row) => row.length));
 
-                        if(looksLikeTable(data)) {
-                            weEvt.preventDefault()
-                        }else{
-                            return
-                        }
-
-                        var rows = data.split((/[\u0085\u2028\u2029]|\r\n?/g)).map((row) => {
-                            row = row.replace('\n', ' ')
-                            return row.split("\t")
-                        })
-
-                        var colAlignments = []
-
-                        var columnWidths = rows[0].map((column, columnIndex) => {
-                            let alignment = "l"
-                            const re = /^(\^[lcr])/i
-                            const m = column.match(re)
-                            if (m) {
-                                const align = m[1][1].toLowerCase()
-                                if (align === "c") {
-                                    alignment = "c"
-                                } else if (align === "r") {
-                                    alignment = "r"
-                                }
-                            }
-                            colAlignments.push(alignment)
-                            column = column.replace(re, "")
-                            rows[0][columnIndex] = column
-                            return columnWidth(rows, columnIndex)
-                        })
-                        const markdownRows = rows.map((row, rowIndex) => {
-                            // | Name         | Title | Email Address  |
-                            // |--------------|-------|----------------|
-                            // | Jane Atler   | CEO   | jane@acme.com  |
-                            // | John Doherty | CTO   | john@acme.com  |
-                            // | Sally Smith  | CFO   | sally@acme.com |
-                            return "| " + row.map((column, index) => {
-                                return column + Array(columnWidths[index] - column.length + 1).join(" ")
-                            }).join(" | ") + " |"
-                            row.map
-
-                        })
-                        markdownRows.splice(1, 0, "|" + columnWidths.map((width, index) => {
-                            let prefix = ""
-                            let postfix = ""
-                            let adjust = 0
-                            const alignment = colAlignments[index]
-                            if (alignment === "r") {
-                                postfix = ":"
-                                adjust = 1
-                            } else if (alignment == "c") {
-                                prefix = ":"
-                                postfix = ":"
-                                adjust = 2
-                            }
-                            return prefix + Array(columnWidths[index] + 3 - adjust).join("-") + postfix
-                        }).join("|") + "|")
-
-                        text = markdownRows.join("\n");
-                    }
+            rows.forEach((row) => {
+                while (row.length < columnCount) {
+                    row.push("");
                 }
-            }
-            return text;
-        }
+            });
 
-        function columnWidth(rows, columnIndex) {
-            return Math.max.apply(null, rows.map((row) => {
-                return ('' + row[columnIndex]).length
-            }))
-        }
+            const colAlignments = [];
+            const columnWidths = rows[0].map((column, columnIndex) => {
+                const re = /^(\^[lcr])/i;
+                const m = column.match(re);
+                colAlignments.push(m ? m[1][1].toLowerCase() : "l");
+                rows[0][columnIndex] = column.replace(re, "");
+                return Math.max(...rows.map((row) => row[columnIndex].length));
+            });
 
-        function looksLikeTable(data) {
-            return true
+            // | Name         | Title | Email Address  |
+            // |--------------|-------|----------------|
+            // | Jane Atler   | CEO   | jane@acme.com  |
+            // | John Doherty | CTO   | john@acme.com  |
+            // | Sally Smith  | CFO   | sally@acme.com |
+            const markdownRows = rows.map((row) => "| " + row.map((column, index) => column.padEnd(columnWidths[index])).join(" | ") + " |");
+            markdownRows.splice(1, 0, "|" + columnWidths.map((width, index) => {
+                const prefix = colAlignments[index] === "c" ? ":" : "";
+                const postfix = colAlignments[index] === "l" ? "" : ":";
+                return prefix + "-".repeat(width + 2 - prefix.length - postfix.length) + postfix;
+            }).join("|") + "|");
+
+            return markdownRows.join("\n");
         }
     }
 
     /**
-     * Get submitId for each upload
+     * 올리는 파일마다 다른 식별자를 만든다. 요소의 `id`와 붙여넣은 이미지의 파일 이름으로 쓴다.
+     * 여러 파일을 한꺼번에 올리면 시각이 같을 수 있으므로 일련번호를 덧붙인다.
      *
-     * @return {Number}
+     * @return {String}
      */
     function _getSubmitId(){
       const now = new Date();
       return  now.getSeconds() + "" + now.getMilliseconds() + '-' + now.getFullYear() + '-' + (now.getMonth() + 1)
-          + '-' + now.getDate() + '-' + now.getHours() + '-' + now.getMinutes();
+          + '-' + now.getDate() + '-' + now.getHours() + '-' + now.getMinutes() + '-' + (++nSubmitSequence);
     }
 
     /**

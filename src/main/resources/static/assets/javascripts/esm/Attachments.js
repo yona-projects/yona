@@ -235,9 +235,9 @@ const Attachments = function(htOptions) {
             "data-mime": oRes.mimeType
         });
 
-        // for IE (uploadFileForm)
-        welItem.find(".name").html(oRes.name);
-        welItem.find(".size").html($yona.formatFileSize(oRes.size));
+        // 파일 이름은 올린 사람이 정한 글이므로 글자로만 넣는다
+        welItem.find(".name").text(oRes.name);
+        welItem.find(".size").text($yona.formatFileSize(oRes.size));
 
         welItem.click(_onClickListItem);
     }
@@ -443,14 +443,14 @@ const Attachments = function(htOptions) {
         if (sMimeType.substr(0,5) === "image") {
             return '!' + sLinkText;
         } else if (isHtml5Video(sMimeType)) {
-            return $('<div>').append(
-                $(`<video class="video-js" data-setup='{}'>`)
-                    .attr('controls', true)
-                    .append($('<source>')
-                        .attr('src', sFilePath)
-                        .attr('type', sMimeType))
-            ).append(sLinkText).html();
+            const elVideo = $(`<video class="video-js" data-setup='{}'>`)
+                .attr('controls', true)
+                .append($('<source>')
+                    .attr('src', sFilePath)
+                    .attr('type', sMimeType))[0];
 
+            // 파일 이름이 든 링크 글자를 DOM에 넣으면 이름의 HTML이 실행되므로 글자로 이어 붙인다
+            return elVideo.outerHTML + sLinkText;
         } else {
             return sLinkText;
         }

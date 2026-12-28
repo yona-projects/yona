@@ -17,6 +17,22 @@ async function run(response) {
 }
 
 export const tests = [
+  { name: '수신자의 이름과 아이디에 든 HTML은 실행되지 않고 글자로 보인다', async run() {
+    const bad = '<img src=x onerror=window.__xss=1>"';
+    const page = await pageWith({ html: HTML, scripts: [STUBS, 'esm/ReceiverList.js'] });
+    const r = await page.evaluate(async (bad) => { yona.http.ajax = () => Promise.resolve({ receivers: [{ name: bad, loginId: bad, pureNameOnly: bad }, ...Array.from({ length: 11 }, (_, i) => ({ name: 'z' + i, loginId: 'z' + i, pureNameOnly: 'z' + i }))] });
+      findNotiReceiversHandler($('#t'), '/r'); await new Promise((x) => setTimeout(x, 150));
+      const spans = $('.notification-receiver-list span'); return { xss: window.__xss === 1, imgs: $('.notification-receiver-list img').length, first: spans.first().text(), title: spans.first().attr('title'), count: spans.length, last: spans.last().text() }; }, bad);
+    assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, { xss: false, imgs: 0, first: bad, title: `${bad} @${bad}`, count: 11, last: '+2' });
+  } },
+  { name: '초점이 여러 번 드나들어도 입력을 멈추면 한 번만 조회하고, 전역 이름으로 뗄 수 있다', async run() {
+    const page = await pageWith({ html: HTML, scripts: [STUBS, 'esm/ReceiverList.js'] });
+    const r = await page.evaluate(async () => { let n = 0; yona.http.ajax = () => { n++; return Promise.resolve({}); };
+      for (let i = 0; i < 4; i++) findNotiReceiversHandler($('#t'), '/r');
+      n = 0; $('#t').trigger('keyup'); await new Promise((x) => setTimeout(x, 1200)); const once = n;
+      n = 0; unbindFindNotiReceiversHandler($('#t')); $('#t').trigger('keyup'); await new Promise((x) => setTimeout(x, 1200)); return [once, n]; });
+    await page.close(); assert.deepEqual(r, [1, 0]);
+  } },
   { name: '수신자가 없는 응답({})이어도 오류 없이 기존 표시를 유지한다 (C009)', async run() {
     const r = await run({});
     assert.deepEqual(r.errors, [], r.errors.join(' / ')); assert.equal(r.out, '기존');

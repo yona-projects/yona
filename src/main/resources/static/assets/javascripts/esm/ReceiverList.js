@@ -14,7 +14,8 @@ function findNotiReceiversHandler($textarea, url) {
 
     findNotiReceivers();
 
-    $textarea.on('keyup.receiverList', debounce(() => findNotiReceivers(), DEBOUNCE_DURATION));
+    // 초점이 들어올 때마다 부르므로 앞의 처리기를 떼고 건다
+    $textarea.off('keyup.receiverList').on('keyup.receiverList', debounce(() => findNotiReceivers(), DEBOUNCE_DURATION));
 
     async function findNotiReceivers() {
         const parentCommentId = $textarea.closest("form").find(".parentCommentId").val()
@@ -34,7 +35,6 @@ function findNotiReceiversHandler($textarea, url) {
             return;
         }
         NProgress.done();
-        let receivers = "";
         // v1.6는 `&&`라 응답이 비어 있으면 오히려 오류가 났다(C009)
         if (!data || !data.receivers) {
             return;
@@ -42,17 +42,15 @@ function findNotiReceiversHandler($textarea, url) {
 
         sortByName(data.receivers)
 
-        for (let i = 0; i < data.receivers.length; i++) {
-            if (i === MAX_DISPLAY) {
-                receivers += `<span>+${data.receivers.length - MAX_DISPLAY}</span>`
-                break;
-            }
-            const user = data.receivers[i];
-            receivers += `<span title="${user.name} @${user.loginId}">${user.pureNameOnly}</span>`
+        // 이름은 사용자가 정한 글이므로 글자로만 넣는다
+        const receivers = data.receivers.slice(0, MAX_DISPLAY).map((user) =>
+            $("<span>").attr("title", `${user.name} @${user.loginId}`).text(user.pureNameOnly));
+        if (data.receivers.length > MAX_DISPLAY) {
+            receivers.push($("<span>").text(`+${data.receivers.length - MAX_DISPLAY}`));
         }
 
         // Display notification receivers
-        $textarea.closest("form").find(".notification-receiver-list").html(receivers);
+        $textarea.closest("form").find(".notification-receiver-list").empty().append(receivers);
     }
 
     function sortByName(receivers) {
@@ -77,3 +75,4 @@ function unbindFindNotiReceiversHandler($textarea) {
 
 // 템플릿의 인라인 스크립트가 전역 이름으로 부른다
 register("findNotiReceiversHandler", findNotiReceiversHandler);
+register("unbindFindNotiReceiversHandler", unbindFindNotiReceiversHandler);

@@ -1,7 +1,7 @@
 // 라벨 편집 화면(`esm/service/issue.LabelEditor.js`): 라벨 추가 검증과 요청, 새 분류 확인, 중복 검사, 삭제, 분류와 라벨 수정 요청, 색 입력 처리를 고정한다(시험 채우기, D-123).
 // 서버 요청(`yona.http.ajax`)과 알림창, 확인창, Modal, NProgress는 가짜로 바꿔 호출을 기록한다.
 import assert from 'node:assert/strict';
-import { pageWith, classicFromEsm } from './harness.mjs';
+import { pageWith, classicFromEsm, sourceSnippet } from './harness.mjs';
 
 const HTML = `
 <form id="f" action="/labels"><input name="category" value=""><input name="name" value=""><input name="color" value="">
@@ -44,6 +44,23 @@ const submit = (page) => page.evaluate(() => { $('#f').trigger('submit'); });
 const get = (page, k) => page.evaluate((k) => window[k], k);
 
 export const tests = [
+  { name: '분류: 숫자처럼 생긴 이름도 글자로 다룬다(자동 완성 후보와 이미 있는 분류 확인)', run: async () => {
+    const page = await open({ html: HTML.replaceAll('data-category-name="Bug"', 'data-category-name="2024"').replaceAll('data-label-name="Crash"', 'data-label-name="7"') });
+    const source = await page.evaluate(() => { let s; yona.ui.Typeahead = function (el, o) { s = o.htData.source; }; new yona.issue.LabelEditor({ list: '#list', form: '#f', editCategoryForm: '#ecat', editLabelForm: '#elab', listURL: '/x' }); return s; });
+    assert.deepEqual(source, ['2024']);
+    await fill(page, '2024', '새 라벨', '#ff0000'); await submit(page); assert.deepEqual(await get(page, '__confirms'), [], '이미 있는 분류인데 새 분류 확인 창이 떴다');
+    await page.evaluate(() => { $('.upd').first().trigger('click'); }); assert.equal(await page.inputValue('#elab [name=name]'), '7');
+    await page.evaluate(() => { $('#elab .btnSubmit').trigger('click'); }); assert.deepEqual(await get(page, '__pop'), [], '이름을 바꾸지 않았는데 중복이라고 했다'); await page.close();
+  } },
+  { name: '분류: 새 분류의 이름에 든 HTML은 라벨 편집의 분류 목록과 확인 창에서 실행되지 않는다', run: async () => {
+    const bad = '</option></select><img src=x onerror=window.__xss=1>';
+    const page = await open({ resp: { ok: { category: bad, categoryId: 77 } } }); await fill(page, bad, 'n', '#ff0000'); await submit(page);
+    const message = (await get(page, '__confirms'))[0].m; assert.ok(!message.includes('<img'), message);
+    // 라벨을 더하면 곧바로 화면을 다시 열어 결과를 볼 수 없으므로, option을 더하는 함수만 떼어 시험한다
+    const code = sourceSnippet('esm/service/issue.LabelEditor.js', 'function _addCategoryIntoEditFormSelect(', '/**\n     * Refresh element.list');
+    const added = await page.evaluate(([code, bad]) => { new Function('elements', 'bad', code + '; _addCategoryIntoEditFormSelect(77, bad);')({ editLabelCategory: $('#elab select') }, bad); return [$('#elab option[value=77]').text(), $('#elab img').length]; }, [code, bad]);
+    assert.deepEqual(added, [bad, 0]); await page.close();
+  } },
   { name: '추가: 분류, 이름, 색 중 하나라도 비어 있으면 알림창을 띄우고 요청하지 않는다', run: async () => {
     const page = await open(); await fill(page, 'Bug', '', '#ff0000'); await submit(page);
     assert.deepEqual(await get(page, '__alerts'), ['label.failedTo|label.add\nlabel.error.empty']); assert.deepEqual(await get(page, '__ajax'), []); assert.deepEqual(page.errors, []); await page.close();
