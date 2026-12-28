@@ -143,4 +143,15 @@ class RaSvnWireTest {
         val big = "x".repeat(30 * 1024 * 1024)
         assertEquals(30 * 1024 * 1024, (RaSvnReader("31457280:$big ".toByteArray().inputStream()).read() as RaString).bytes.size)
     }
+
+    @Test
+    fun `끝없이 긴 단어와 숫자는 한도에서 멈춘다`() {
+        val endless = object : java.io.InputStream() {
+            var served = 0
+            override fun read(): Int { check(++served < 100_000) { "한도 없이 읽는다" }; return 'a'.code }
+        }
+        assertThrowsProtocol { RaSvnReader(endless).read() }
+        assertThrowsProtocol { read("1".repeat(100) + " ") }
+        assertEquals("a".repeat(1000), (read("a".repeat(1000) + " ").single() as RaWord).value)
+    }
 }

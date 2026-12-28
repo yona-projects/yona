@@ -515,4 +515,29 @@ class SshRelayServerTest {
         assertEquals("ssh", event.userAgent)
         assertEquals(before + 1, meters.find("yona.vcs.request").tags("vcs", "git", "service", "receive_pack", "target", "code", "result", "ok").timer()?.count() ?: 0L)
     }
+
+    @Test
+    fun `처리기가 알린 실패 사유도 클라이언트에 전한다`() {
+        val token = register(member).let { tokenOf(member) }
+        repositories.deleteRepository(project)
+        val missing = talk(token, "127.0.0.1", "git-upload-pack '/${project.owner}/${project.name}.git'")
+        assertTrue(missing.contains("ERR ") && missing.contains("Repository not found."), missing)
+        repositories.createRepository(project)
+        // 등록한 사용자가 없는 배포 키
+        val key = deploy(project, writable = true)
+        val refused = run(fakeSsh().path, "git@host", "git-lfs-authenticate '${project.owner}/${project.name}.git' upload", key = key).output
+        assertTrue(refused.contains("needs a user key") && !refused.contains("ERR"), refused)
+    }
+
+    @Test
+    fun `접속을 받지 못하면 쉬었다가 다시 시도한다`() {
+        val attempts = AtomicInteger(); val until = System.nanoTime() + 600_000_000L
+        val broken = org.mockito.Mockito.mock(java.nio.channels.ServerSocketChannel::class.java) {
+            attempts.incrementAndGet()
+            throw if (System.nanoTime() < until) java.io.IOException("Too many open files") else java.nio.channels.AsynchronousCloseException()
+        }
+        val loop = SshRelayServer::class.java.getDeclaredMethod("acceptLoop", java.nio.channels.ServerSocketChannel::class.java).also { it.isAccessible = true }
+        loop.invoke(relay, broken)
+        assertTrue(attempts.get() in 2..20, "시도 ${attempts.get()}번")
+    }
 }

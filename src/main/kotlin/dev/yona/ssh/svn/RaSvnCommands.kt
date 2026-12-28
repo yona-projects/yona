@@ -336,15 +336,18 @@ class RaSvnCommands(private val server: RaSvnServer) {
             if (reader.isAborted) { server.send(RaSvnServer.success(raList())); return }
             val located = locatedRepository()
             located.authenticationManager = BasicAuthenticationManager.newInstance(server.user, null)
-            val editor = located.getCommitEditor(message, lockTokens, keepLocks, revisionProperties, null)
             val info = try {
-                reader.replay(editor)
-            } catch (e: SVNException) {
-                runCatching { editor.abortEdit() }
+                val editor = located.getCommitEditor(message, lockTokens, keepLocks, revisionProperties, null)
+                try {
+                    reader.replay(editor)
+                } catch (e: Exception) {
+                    // 순서를 어긴 편집이나 SVNKit의 런타임 예외에서도 끝나지 않은 트랜잭션을 저장소에 남기지 않는다
+                    runCatching { editor.abortEdit() }
+                    throw e
+                }
+            } finally {
                 located.closeSession()
-                throw e
             }
-            located.closeSession()
             server.send(RaSvnServer.success(raList()))
             server.sendAuthOk()
             server.send(raList(RaNumber(info?.newRevision ?: -1), optional(dateString(info?.date)), optional(info?.author), raList()))
@@ -731,12 +734,6 @@ class RaSvnCommands(private val server: RaSvnServer) {
             located.closeSession()
         }
         server.send(RaSvnServer.success(raList()))
-    }
-
-    /** 아직 지원하지 않는 명령이다. 인증 확인 뒤에 "지원하지 않는 기능"으로 답한다(클라이언트가 읽을 수 있는 오류이다). */
-    private fun unsupported(name: String) {
-        server.sendAuthOk()
-        server.sendFailure(SVNErrorCode.UNSUPPORTED_FEATURE, "The '$name' command is not supported by this server")
     }
 
     // ---- 값 만들기 ----

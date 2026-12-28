@@ -85,15 +85,24 @@ class SshRelayServer(
     }
 
     private fun acceptLoop(server: ServerSocketChannel) {
+        var delay = MIN_RETRY_DELAY_MILLIS
+        var lastFailure: String? = null
         while (running) {
             val client = try {
                 server.accept()
             } catch (e: AsynchronousCloseException) {
                 return
             } catch (e: IOException) {
-                if (running) log.warn("SSH relay accept failed; continuing", e)
+                if (!running) return
+                // 열린 파일 수 한도처럼 이어지는 오류이면 곧바로 다시 실패한다. 점점 길게 쉬고 같은 오류는 한 번만 자세히 남긴다
+                if (e.message != lastFailure) log.warn("SSH relay accept failed; retrying", e) else log.debug("SSH relay accept failed again: {}", e.message)
+                lastFailure = e.message
+                Thread.sleep(delay)
+                delay = minOf(delay * 2, MAX_RETRY_DELAY_MILLIS)
                 continue
             }
+            delay = MIN_RETRY_DELAY_MILLIS
+            lastFailure = null
             // 연결마다 따로 처리해 연결 하나가 깨져도 받는 쪽은 계속 산다
             runCatching { checkNotNull(executor).execute { handle(client) } }.onFailure { runCatching { client.close() } }
         }
@@ -102,29 +111,38 @@ class SshRelayServer(
     private fun handle(client: SocketChannel) {
         client.use { socket ->
             val input = Channels.newInputStream(socket)
-            val output = Channels.newOutputStream(socket)
+            val output = StartedOutput(Channels.newOutputStream(socket))
+            var requested = ""
             try {
                 val tokenLine = readLine(input) ?: return
                 val address = readLine(input)
                 val command = readLine(input)
-                if (address == null || command == null) return reject(output, "Invalid handshake.")
-                val principal = tokens.verify(tokenLine) ?: return reject(output, "Invalid credentials.", svn = isSvn(command))
-                runner.run(principal, command, SshStreams(input, output, OutputStream.nullOutputStream()), address.takeIf { it.isNotBlank() }) { reject(output, it.removePrefix("ERROR: "), plain = command.startsWith("git-lfs-authenticate")) }
+                if (address == null || command == null) return reject(requested, input, output, "Invalid handshake.")
+                requested = command
+                val principal = tokens.verify(tokenLine) ?: return reject(command, input, output, "Invalid credentials.")
+                val errors = FailureText()
+                val exit = runner.run(principal, command, SshStreams(input, output, errors), address.takeIf { it.isNotBlank() }) { reject(command, input, output, it) }
+                // 중계에는 오류 채널이 따로 없다. 처리기가 프로토콜을 시작하지 못하고 오류 채널에 사유를 적었으면 거절과 같은 방식으로 알린다
+                if (exit != 0 && !output.started) errors.firstLine()?.let { reject(command, input, output, it) }
                 output.flush()
             } catch (e: Exception) {
                 log.warn("SSH relay connection failed", e)
-                runCatching { reject(output, "Internal error.") }
+                // 프로토콜 도중에 쓰면 응답 사이에 섞인다. Mercurial은 클라이언트의 인사를 이미 읽었을 수 있어 답을 기다리며 멈출 수 있으므로 닫기만 한다
+                if (!output.started && !isHg(requested)) runCatching { reject(requested, input, output, "Internal error.") }
             }
         }
     }
 
     /**
-     * git의 오류 줄(`ERR <사유>`)을 pkt-line으로 쓴다. 프로토콜이 시작되기 전에만 쓴다. [plain]이 참이면(`git-lfs-authenticate`) 사유를 그냥 한 줄 글로 쓴다:
-     * 그 명령의 클라이언트(git-lfs)는 JSON을 기다리므로 pkt-line 접두어 없이 읽을 수 있는 글이 오류 메시지에 그대로 보이는 편이 낫다(X-8).
+     * 요청한 명령 [command]의 클라이언트가 읽을 수 있게 거절 사유를 쓴다. 프로토콜이 시작되기 전에만 쓴다. 기본은 git의 오류 줄(`ERR <사유>`)을 담은 pkt-line이다.
+     * `git-lfs-authenticate`는 사유를 그냥 한 줄 글로 쓴다: 그 명령의 클라이언트(git-lfs)는 JSON을 기다리므로 pkt-line 접두어 없이 읽을 수 있는 글이 오류 메시지에
+     * 그대로 보이는 편이 낫다(X-8).
      */
-    private fun reject(output: OutputStream, message: String, plain: Boolean = false, svn: Boolean = false) {
-        if (plain) { output.write("$message\n".toByteArray()); output.flush(); return }
-        if (svn) {
+    private fun reject(command: String, input: InputStream, output: OutputStream, reason: String) {
+        val message = reason.removePrefix("ERROR: ")
+        if (command.startsWith("git-lfs-authenticate")) { output.write("$message\n".toByteArray()); output.flush(); return }
+        if (isHg(command)) { io.github.search5.hg4j.server.HgSshServer.reject(input, output, OutputStream.nullOutputStream(), message); output.flush(); return }
+        if (isSvn(command)) {
             // Subversion 클라이언트는 인사를 기다린다. git의 오류 줄은 읽지 못하므로 ra_svn의 실패 응답(`( failure ( ( 170001 사유 0: 0 ) ) )`)으로 알린다
             dev.yona.ssh.svn.RaSvnWriter(output).apply { write(dev.yona.ssh.svn.raList(dev.yona.ssh.svn.RaWord("failure"), dev.yona.ssh.svn.raList(dev.yona.ssh.svn.raList(dev.yona.ssh.svn.RaNumber(170001), dev.yona.ssh.svn.RaString(message), dev.yona.ssh.svn.RaString(""), dev.yona.ssh.svn.RaNumber(0))))); flush() }
             return
@@ -151,7 +169,27 @@ class SshRelayServer(
     }
 
     /** Subversion 클라이언트의 명령(`svnserve -t`)이면 `true`이다. */
-    private fun isSvn(command: String?): Boolean = command?.trim() == "svnserve -t"
+    private fun isSvn(command: String): Boolean = command.trim() == "svnserve -t"
+
+    /** Mercurial 클라이언트의 명령(`hg -R … serve --stdio`)이면 `true`이다. */
+    private fun isHg(command: String): Boolean = HgSshHandler.parse(command) != null
+
+    /** 한 바이트라도 썼는지 아는 출력이다. */
+    private class StartedOutput(output: OutputStream) : java.io.FilterOutputStream(output) {
+        @Volatile var started = false
+            private set
+
+        override fun write(b: Int) { started = true; out.write(b) }
+        override fun write(bytes: ByteArray, offset: Int, length: Int) { if (length > 0) started = true; out.write(bytes, offset, length) }
+    }
+
+    /** 처리기가 오류 채널에 쓴 글의 앞부분을 모은다. 나머지는 버린다. */
+    private class FailureText : OutputStream() {
+        private val text = ByteArrayOutputStream()
+
+        @Synchronized override fun write(b: Int) { if (text.size() < MAX_LINE) text.write(b) }
+        @Synchronized fun firstLine(): String? = text.toString(Charsets.UTF_8).lineSequence().firstOrNull { it.isNotBlank() }?.trim()
+    }
 
     private class NamedThreads(private val prefix: String) : java.util.concurrent.ThreadFactory {
         private val index = AtomicInteger()
@@ -160,5 +198,9 @@ class SshRelayServer(
 
     private companion object {
         const val MAX_LINE = 8192
+
+        /** 접속을 받지 못했을 때 쉬는 시간이다. 실패할 때마다 두 배로 늘린다. */
+        const val MIN_RETRY_DELAY_MILLIS = 100L
+        const val MAX_RETRY_DELAY_MILLIS = 5_000L
     }
 }

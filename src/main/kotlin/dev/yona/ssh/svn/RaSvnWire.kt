@@ -63,7 +63,7 @@ class RaSvnReader(private val input: InputStream) {
     private var bytesLeft = MAX_MESSAGE_BYTES
 
     /**
-     * 다음 항목이다. 항목이 시작하기 전에 입력이 끊겼으면 `null`이다. 항목 도중에 끊기거나 한도(중첩 [MAX_DEPTH], 항목 [MAX_NODES]개, 문자열 합계 64MB)를
+     * 다음 항목이다. 항목이 시작하기 전에 입력이 끊겼으면 `null`이다. 항목 도중에 끊기거나 한도(중첩 [MAX_DEPTH], 항목 [MAX_NODES]개, 문자열 합계 64MB, 단어 [MAX_WORD]자)를
      * 넘으면 [RaSvnProtocolException]이다. 인증한 사용자도 서버의 스택과 힙을 쓰지 못하게 하려는 한도이다.
      */
     fun read(): RaItem? {
@@ -72,9 +72,6 @@ class RaSvnReader(private val input: InputStream) {
         depth = 0; nodes = 0; bytesLeft = MAX_MESSAGE_BYTES
         return item(first)
     }
-
-    /** 다음 항목이 단어일 때만 읽는다. 아니면 [RaSvnProtocolException]이다. */
-    fun readWord(): String = (read() as? RaWord)?.value ?: throw RaSvnProtocolException("단어가 와야 한다")
 
     private fun item(first: Int): RaItem {
         if (++nodes > MAX_NODES) throw RaSvnProtocolException("메시지의 항목이 너무 많다")
@@ -103,10 +100,14 @@ class RaSvnReader(private val input: InputStream) {
 
     private fun numberOrString(first: Int): RaItem {
         var value = (first - '0'.code).toULong()
+        var digits = 1
         while (true) {
             val c = input.read()
             when {
-                c in '0'.code..'9'.code -> value = value * 10u + (c - '0'.code).toUInt()
+                c in '0'.code..'9'.code -> {
+                    if (++digits > MAX_DIGITS) throw RaSvnProtocolException("숫자가 너무 길다")
+                    value = value * 10u + (c - '0'.code).toUInt()
+                }
                 c == ':'.code -> return string(value)
                 c < 0 -> throw RaSvnProtocolException("숫자가 끝나기 전에 입력이 끊겼다")
                 isWhitespace(c) -> return RaNumber(value.toLong())
@@ -142,6 +143,7 @@ class RaSvnReader(private val input: InputStream) {
                 c < 0 -> return RaWord(builder.toString())
                 isWhitespace(c) -> return RaWord(builder.toString())
                 c == ')'.code -> { pushed = c; return RaWord(builder.toString()) }
+                builder.length >= MAX_WORD -> throw RaSvnProtocolException("단어가 너무 길다")
                 else -> builder.append(c.toChar())
             }
         }
@@ -185,6 +187,12 @@ class RaSvnReader(private val input: InputStream) {
         /** 한 메시지의 항목(숫자, 단어, 문자열, 목록) 수 상한이다. 한 번에 잠글 수 있는 경로 수 같은 정상 사용을 넉넉히 넘는다. */
         const val MAX_NODES = 1_000_000
 
+        /** 단어의 최대 글자 수이다. 명령과 기능 이름은 수십 자를 넘지 않는다. */
+        const val MAX_WORD = 1024
+
+        /** 숫자의 최대 자릿수이다. 부호 없는 64비트 정수의 자릿수이다. */
+        const val MAX_DIGITS = 20
+
         /** 처음 잡는 버퍼와 한 번에 읽는 크기이다. */
         const val FIRST_BLOCK = 8 * 1024
 
@@ -205,7 +213,4 @@ class RaSvnWriter(private val output: OutputStream) {
     }
 
     fun flush() = output.flush()
-
-    /** 항목을 이어 붙인 바이트이다(시험과 조각 만들기용). */
-    fun toBytes(item: RaItem): ByteArray = ByteArrayOutputStream().also { RaSvnWriter(it).write(item) }.toByteArray()
 }

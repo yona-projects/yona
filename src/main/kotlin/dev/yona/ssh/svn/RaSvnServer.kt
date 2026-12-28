@@ -176,8 +176,6 @@ class RaSvnServer(input: InputStream, private val output: OutputStream, val user
      */
     fun receive(): RaItem? { writer.flush(); return reader.read() }
 
-    fun flush() = writer.flush()
-
     fun current(): Session = checkNotNull(session) { "세션이 없다" }
 
     fun sendFailure(e: SVNException) = send(failure(e.errorMessage))
