@@ -1,19 +1,11 @@
 package dev.yona.web.lfs
 
-import dev.yona.access.AccessControl
-import dev.yona.access.ProjectResource
-import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.lfs.LfsObjectRequest
 import dev.yona.domain.lfs.LfsPlan
 import dev.yona.domain.lfs.LfsService
 import dev.yona.domain.lfs.LfsStorage
-import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.util.SiteUrls
 import dev.yona.web.access.BasicAuthResolver
-import dev.yona.web.access.BasicCredentials
-import dev.yona.web.access.BasicIdentity
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.core.io.FileSystemResource
@@ -29,13 +21,12 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 
 /**
  * Git LFS 서버의 batch와 객체 전송(basic) 경로이다(추가 개발 항목 X-8, `decisions.md` D-79). git-lfs 클라이언트는 저장소 주소가 `.git`으로 끝나지 않으면
  * `.git/info/lfs`를 붙여 찾으므로 `프로젝트.git`과 `프로젝트` 둘 다 같은 프로젝트로 받는다. 권한은 git HTTP와 같다: 인증은 [BasicAuthResolver](개인용 토큰만,
  * 비밀번호는 거부), 토큰 범위는 읽기 `repo`나 `read:repo`와 쓰기 `repo`, 프로젝트 권한은 코드 읽기와 푸시 권한이다. 공개 프로젝트는 익명도 내려받을 수 있다.
- * 응답의 미디어 타입은 `application/vnd.git-lfs+json`이고 오류는 `{"message": …}`이다.
+ * 응답의 미디어 타입은 `application/vnd.git-lfs+json`이고 오류는 `{"message": …}`이다. 본문이 4MB나 객체 1,000개를 넘는 요청은 413이다.
  */
 @Controller
 class LfsController(
@@ -46,8 +37,6 @@ class LfsController(
     private val metrics: dev.yona.observability.VcsMetrics
 ) {
 
-    private val mapper = JsonMapper.builder().build()
-
     /** 어떤 객체를 올리거나 내려받을지 묻고, 객체마다 할 일(동작)을 돌려준다. */
     @PostMapping(value = ["/{owner}/{project}/info/lfs/objects/batch", "/{owner}/{project}.git/info/lfs/objects/batch"])
     @ResponseBody
@@ -56,7 +45,10 @@ class LfsController(
             val context = support.resolve(owner, project, request, response, write = false)
             if (context.failure != null) return@measured context.failure
             val target = requireNotNull(context.project)
-            val body = parseBatch(request) ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid batch request")
+            val json = support.jsonBody(request)
+            if (json.tooLarge) return@measured support.tooLarge()
+            val body = parseBatch(json.node) ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid batch request")
+            if (body.objects.size > LfsRequestSupport.MAX_OBJECTS) return@measured support.tooLarge()
             // 클라이언트가 고를 수 있다고 한 전송 방식 가운데 앞에 있는 것부터 쓴다. `tus`(이어올리기)는 올리기에만 쓰고 내려받기는 `basic`이다
             val transfer = chooseTransfer(body.transfers, body.operation) ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "No supported transfer: use basic or tus")
             if (body.operation == LfsService.UPLOAD) support.authorize(context.identity, target, write = true)?.let { return@measured it }
@@ -125,7 +117,9 @@ class LfsController(
             val context = support.resolve(owner, project, request, response, write = true)
             if (context.failure != null) return@measured context.failure
             val target = requireNotNull(context.project)
-            val node = runCatching { mapper.readTree(request.inputStream) }.getOrNull()
+            val json = support.jsonBody(request)
+            if (json.tooLarge) return@measured support.tooLarge()
+            val node = json.node
             val oid = node?.get("oid")?.asString("").orEmpty(); val size = node?.get("size")?.takeIf { it.isNumber }?.asLong() ?: -1
             if (!LfsStorage.validOid(oid) || size < 0) return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid verify request")
             val stored = lfs.sizeOf(target, oid) ?: return@measured support.error(HttpStatus.NOT_FOUND, "Object does not exist")
@@ -148,8 +142,8 @@ class LfsController(
 
     private class BatchBody(val operation: String, val transfers: List<String>?, val objects: List<LfsObjectRequest>)
 
-    private fun parseBatch(request: HttpServletRequest): BatchBody? {
-        val node: JsonNode = runCatching { mapper.readTree(request.inputStream) }.getOrNull()?.takeIf { it.isObject } ?: return null
+    private fun parseBatch(node: JsonNode?): BatchBody? {
+        if (node == null) return null
         val operation = node.get("operation")?.asString("")?.takeIf { it == LfsService.DOWNLOAD || it == LfsService.UPLOAD } ?: return null
         val objects = node.get("objects")?.takeIf { it.isArray }?.toList() ?: return null
         val transfers = node.get("transfers")?.takeIf { it.isArray }?.toList()?.map { it.asString("") }

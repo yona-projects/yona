@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.util.Base64
+import kotlin.test.assertEquals
 
 /**
  * LFS 잠금 API(X-8 단계 3, `decisions.md` D-79 2번)를 검증한다. 규격의 `POST /locks`(201, 충돌은 409와 기존 잠금), `GET /locks`(거르기와 쪽 나누기),
@@ -143,5 +144,29 @@ class LfsLockApiTest : AbstractIntegrationTest() {
         for (id in listOf("abc", "0", "-1", "99999999999999999999")) mockMvc.perform(get("${base(p)}/locks").param("id", id)).andExpect(status().isOk).andExpect(jsonPath("$.locks.length()").value(0))
         mockMvc.perform(get("${base(p)}/locks").param("path", "dir\\a.txt")).andExpect(jsonPath("$.locks.length()").value(1))
         mockMvc.perform(get("${base(p)}/locks").param("path", "../a.txt")).andExpect(jsonPath("$.locks.length()").value(0))
+    }
+
+    @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `잠금이 늘어도 주인을 조회하는 질의가 늘지 않는다`() {
+        fun filled(count: Int): Pair<Project, String> {
+            val p = project(); val me = user(); join(p, me, RoleType.MEMBER)
+            repeat(count) { i -> val u = user(); join(p, u, RoleType.MEMBER); mockMvc.perform(lock(p, basic(u), "a$i.psd")).andExpect(status().isCreated) }
+            return p to basic(me)
+        }
+        fun queries(target: Pair<Project, String>): Long {
+            entityManager.flush(); entityManager.clear()
+            return dev.yona.support.QueryCounter.count(entityManagerFactory) {
+                mockMvc.perform(get("${base(target.first)}/locks").header(HttpHeaders.AUTHORIZATION, target.second)).andExpect(status().isOk).andExpect(jsonPath("$.locks[0].owner.name").isString)
+                mockMvc.perform(post("${base(target.first)}/locks/verify").contentType(lfsJson).content("{}").header(HttpHeaders.AUTHORIZATION, target.second)).andExpect(status().isOk).andExpect(jsonPath("$.theirs[0].owner.name").isString)
+            }
+        }
+        val small = filled(1); val large = filled(6)
+        // 시험이 만든 사용자는 처음 읽을 때 빈 값이 기본값으로 채워져 한 번 갱신된다. 그 갱신이 섞이지 않게 먼저 한 번씩 부른다
+        queries(small); queries(large)
+        assertEquals(queries(small), queries(large))
     }
 }

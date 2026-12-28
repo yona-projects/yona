@@ -249,4 +249,30 @@ class LfsApiTest : AbstractIntegrationTest() {
         mockMvc.perform(verify(oid, data.size.toLong())).andExpect(status().isOk)
         mockMvc.perform(verify(oid, data.size + 1L)).andExpect(status().isUnprocessableContent)
     }
+
+    // --- 요청의 크기 ---
+
+    @Test
+    fun `본문이나 객체 수가 한도를 넘으면 413이다`() {
+        val p = project(ProjectScope.PUBLIC); val member = user().also { projectUsers.save(ProjectUser(user = it, project = p, role = roles.findById(RoleType.MEMBER.id).get())) }; val auth = basic(member)
+        mockMvc.perform(batch(p, "download", List(1_001) { "a".repeat(64) to 1L })).andExpect(status().isPayloadTooLarge).andExpect(jsonPath("$.message").exists())
+        val huge = """{"operation":"download","objects":[],"pad":"${"x".repeat(5 * 1024 * 1024)}"}"""
+        mockMvc.perform(post("${base(p)}/objects/batch").contentType(lfsJson).content(huge)).andExpect(status().isPayloadTooLarge)
+        for (path in listOf("verify", "locks", "locks/verify", "locks/1/unlock"))
+            mockMvc.perform(post("${base(p)}/$path").contentType(lfsJson).content(huge).header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isPayloadTooLarge)
+        mockMvc.perform(batch(p, "download", List(1_000) { "a".repeat(64) to 1L })).andExpect(status().isOk)
+    }
+
+    @Autowired private lateinit var lfsTokens: dev.yona.domain.lfs.LfsTokens
+
+    @Test
+    fun `잠기거나 삭제된 사용자의 짧은 토큰은 401이다`() {
+        val u = user(); val p = project(member = u)
+        val bearer = "Bearer ${lfsTokens.issue(u, p, write = true)}"
+        mockMvc.perform(batch(p, "download", listOf("a".repeat(64) to 1L), auth = bearer)).andExpect(status().isOk)
+        for (state in listOf(UserState.LOCKED, UserState.DELETED)) {
+            u.state = state; users.save(u)
+            mockMvc.perform(batch(p, "download", listOf("a".repeat(64) to 1L), auth = bearer)).andExpect(status().isUnauthorized).andExpect(jsonPath("$.message").exists())
+        }
+    }
 }

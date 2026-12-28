@@ -1,11 +1,6 @@
 package dev.yona.web.access
 
-import dev.yona.access.AccessControl
-import dev.yona.access.ProjectResource
-import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.User
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -22,16 +17,14 @@ import java.util.Locale
  * (Mercurial 도입을 위한 공통화 4단계, D-86).
  *
  * 1. [enter]: HTTP Basic 자격을 읽고 사용자를 정한다. 형식이 틀리면 `400`, 같은 주소에서 인증에 연달아 실패해 막았으면 `429`이다.
- * 2. [admit]: 프로젝트를 찾은 뒤에 토큰 범위(`403`)와 권한(익명 `401`, 로그인한 사용자 `403`)을 확인한다. 복제와 가져오기는 읽기 권한, 푸시는 수정 권한이
- *    필요하고, 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 읽기도 수정 권한을 요구한다. 위키 저장소는 위키 페이지 권한을 보고 그 설정은 적용하지 않는다.
+ * 2. [admit]: 프로젝트를 찾은 뒤에 토큰 범위(`403`)와 권한(익명 `401`, 로그인한 사용자 `403`)을 확인한다. 규칙은 [RepositoryAccess]이다.
  *
  * 인증은 HTTP Basic(`loginId:토큰`)이다. 비밀번호 칸에는 개인용 API 토큰만 받는다(D-70).
  */
 @Component
 class VcsServingGate(
     private val basicAuth: BasicAuthResolver,
-    private val accessControl: AccessControl,
-    private val projectService: ProjectService,
+    private val repositoryAccess: RepositoryAccess,
     private val messages: MessageSource,
     private val metrics: dev.yona.observability.VcsMetrics
 ) {
@@ -77,24 +70,16 @@ class VcsServingGate(
         project: Project, identity: BasicIdentity, access: Access, vcsTag: String, request: HttpServletRequest, response: HttpServletResponse,
         ownerName: String = project.owner.orEmpty(), repositoryName: String = project.name.orEmpty(), charsetByUserAgent: Boolean = true
     ): ResponseEntity<*>? {
-        // 토큰으로 인증했으면 범위가 이 프로젝트의 저장소를 허용해야 한다(읽기는 `repo`나 `read:repo`, 공개 프로젝트는 `public_repo`, 푸시는 `repo`나 공개 프로젝트의 `public_repo`)
-        if (!basicAuth.allowsRepository(identity, project, write = access.write)) return text(HttpStatus.FORBIDDEN, "The token scope does not allow repository access")
-        val user = identity.user
         val tags = if (access.wiki) arrayOf("vcs" to vcsTag, "target" to "wiki") else arrayOf("vcs" to vcsTag)
-        if (metrics.span("vcs.authorize", *tags) { isAllowed(project, user, access) }) return null
-        if (user == null) {
-            response.setHeader("WWW-Authenticate", "Basic realm=\"Yona\"")
-            return text(HttpStatus.UNAUTHORIZED, unauthorizedMessage(identity))
+        return when (metrics.span("vcs.authorize", *tags) { repositoryAccess.decide(identity, project, access.write, access.wiki) }) {
+            RepositoryAccess.Decision.ALLOWED -> null
+            RepositoryAccess.Decision.TOKEN_SCOPE -> text(HttpStatus.FORBIDDEN, "The token scope does not allow repository access")
+            RepositoryAccess.Decision.AUTHENTICATION_REQUIRED -> {
+                response.setHeader("WWW-Authenticate", "Basic realm=\"Yona\"")
+                text(HttpStatus.UNAUTHORIZED, unauthorizedMessage(identity))
+            }
+            RepositoryAccess.Decision.FORBIDDEN -> forbidden(requireNotNull(identity.user), ownerName, repositoryName, request.getHeader("User-Agent"), charsetByUserAgent)
         }
-        return forbidden(user, ownerName, repositoryName, request.getHeader("User-Agent"), charsetByUserAgent)
-    }
-
-    /** 복제는 읽기, 푸시는 수정 권한이다. 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 수정 권한을 요구한다. 위키는 위키 페이지 권한이다. */
-    private fun isAllowed(project: Project, user: User?, access: Access): Boolean {
-        var operation = if (access.write) Operation.UPDATE else Operation.READ
-        if (access.wiki) return accessControl.isAllowed(user, ProjectResource(requireNotNull(project.id).toString(), ResourceType.WIKI_PAGE, project), operation)
-        if (project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, user)) operation = Operation.UPDATE
-        return accessControl.isAllowed(user, ProjectResource(requireNotNull(project.id).toString(), ResourceType.CODE, project), operation)
     }
 
     /** 401 본문이다. 비밀번호 칸에 토큰이 아닌 값을 보냈으면 토큰을 쓰라고 안내한다(D-70). */

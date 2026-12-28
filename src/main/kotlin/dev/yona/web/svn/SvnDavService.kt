@@ -1,14 +1,10 @@
 package dev.yona.web.svn
 
-import dev.yona.access.AccessControl
-import dev.yona.access.ProjectResource
-import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.RecentVisitService
-import dev.yona.domain.user.User
 import dev.yona.repository.svn.SvnRepositories
 import dev.yona.web.access.BasicCredentials
+import dev.yona.web.access.RepositoryAccess
 import java.io.File
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -20,13 +16,13 @@ import org.tmatesoft.svn.core.internal.server.dav.handlers.DAVHandlerFactory
  * Subversion 저장소의 HTTP(WebDAV) 접근이다. v1.6 `SvnApp.service`(`app/controllers/SvnApp.java:75-165`)에 해당한다.
  *
  * 주소는 `/svn/소유자/프로젝트/…`이다. 프로젝트가 없거나 Subversion이 아니면 `404`, 주소가 짧으면 `403`이다. 읽기(`OPTIONS`, `PROPFIND`, `GET`,
- * `REPORT`)는 읽기 권한이, 그 밖의 메서드는 수정 권한이 있어야 한다(`HEAD`도 수정이다). 권한이 없을 때 익명이면 Basic 인증을 요구하고(`401`),
+ * `HEAD`, `REPORT`)는 읽기 권한이, 그 밖의 메서드는 수정 권한이 있어야 한다(v1.6은 `HEAD`를 수정으로 보았다, C080). 규칙은 [RepositoryAccess]이다. 권한이 없을 때 익명이면 Basic 인증을 요구하고(`401`),
  * 인증한 사용자이면 `403`이다. 허락하면 SVNKit의 `DAVServlet`이 `<저장소 디렉터리>/<소유자>/`를 부모 경로로 요청을 처리한다.
  */
 @Component
 class SvnDavService(
     private val projectService: ProjectService,
-    private val accessControl: AccessControl,
+    private val repositoryAccess: RepositoryAccess,
     private val basicAuth: dev.yona.web.access.BasicAuthResolver,
     private val properties: dev.yona.config.YonaProperties,
     private val recentVisits: RecentVisitService,
@@ -71,16 +67,15 @@ class SvnDavService(
         val owner = canonicalOwner
         val pathInfo = canonicalName + (urlPathInfo.split("/", limit = 2).getOrNull(1)?.let { "/$it" }.orEmpty())
         // 토큰으로 인증했으면 범위가 이 프로젝트의 저장소를 허용해야 한다(`repo`, 공개 프로젝트는 `public_repo`)
-        var operation = if (request.method in READ_METHODS) Operation.READ else Operation.UPDATE
         // 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 수정 권한을 요구한다(Git과 같다). v1.6의 Subversion은 이 설정을 보지 않았다(R-62-5)
-        if (project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, user)) operation = Operation.UPDATE
-        if (!basicAuth.allowsRepository(identity, project, write = operation == Operation.UPDATE)) return text(response, 403, "The token scope does not allow repository access")
-        if (!metrics.span("vcs.authorize", "vcs" to "svn") { accessControl.isAllowed(user, ProjectResource(requireNotNull(project.id).toString(), ResourceType.CODE, project), operation) }) {
-            if (user == null) {
+        when (metrics.span("vcs.authorize", "vcs" to "svn") { repositoryAccess.decide(identity, project, write = request.method !in READ_METHODS) }) {
+            RepositoryAccess.Decision.ALLOWED -> Unit
+            RepositoryAccess.Decision.TOKEN_SCOPE -> return text(response, 403, "The token scope does not allow repository access")
+            RepositoryAccess.Decision.AUTHENTICATION_REQUIRED -> {
                 response.setHeader("WWW-Authenticate", "Basic realm=\"Yona\"")
                 return text(response, 401, if (identity.passwordRefused) dev.yona.web.access.BasicIdentity.PASSWORD_REFUSED_MESSAGE else "Invalid username or password")
             }
-            return text(response, 403, "You have no permission to access this repository.")
+            RepositoryAccess.Decision.FORBIDDEN -> return text(response, 403, "You have no permission to access this repository.")
         }
 
         val servlet = DAVServlet().apply { init(DavServletAdapter.config(File(svn.rootDirectory(), "$owner/").absolutePath, properties.server)) }

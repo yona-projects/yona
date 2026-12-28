@@ -66,7 +66,8 @@ class LfsTusController(private val support: LfsRequestSupport, private val lfs: 
             val context = support.resolve(owner, project, request, response, write = true)
             if (context.failure != null) return@measured context.failure
             if (!LfsStorage.validOid(oid)) return@measured support.error(HttpStatus.NOT_FOUND, "Upload does not exist")
-            if (MediaType.parseMediaType(request.contentType ?: "text/plain").let { it.type != "application" || it.subtype != "offset+octet-stream" }) return@measured support.error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/offset+octet-stream")
+            val contentType = runCatching { MediaType.parseMediaType(request.contentType.orEmpty()) }.getOrNull()
+            if (contentType?.type != "application" || contentType.subtype != "offset+octet-stream") return@measured support.error(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/offset+octet-stream")
             val offset = request.getHeader("Upload-Offset")?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return@measured support.error(HttpStatus.BAD_REQUEST, "Upload-Offset is required")
             val target = requireNotNull(context.project)
             when (val result = storage.tusAppend(target, oid, offset, request.inputStream) { lfs.accepts(target, it) }) {

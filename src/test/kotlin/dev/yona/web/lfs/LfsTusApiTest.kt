@@ -213,4 +213,11 @@ class LfsTusApiTest : AbstractIntegrationTest() {
         assertFalse(storage.exists(p, oid))
         mockMvc.perform(head(tus(p, oid)).header("Tus-Resumable", "1.0.0").header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isNotFound)
     }
+
+    @Test
+    fun `해석할 수 없는 Content-Type은 415이다`() {
+        val p = project(); val auth = basic(member(p)); val oid = oidOf("x".toByteArray())
+        mockMvc.perform(create(p, oid, 1, auth)).andExpect(status().isCreated)
+        mockMvc.perform(patch(tus(p, oid)).header("Tus-Resumable", "1.0.0").header("Upload-Offset", "0").header("Content-Type", "abc").content("x").header(HttpHeaders.AUTHORIZATION, auth)).andExpect(status().isUnsupportedMediaType)
+    }
 }

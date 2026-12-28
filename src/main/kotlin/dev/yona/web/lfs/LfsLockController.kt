@@ -13,9 +13,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
-import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -28,15 +25,15 @@ import java.time.temporal.ChronoUnit
 @Controller
 class LfsLockController(private val support: LfsRequestSupport, private val locks: LfsLockService, private val users: UserRepository) {
 
-    private val mapper = JsonMapper.builder().build()
-
     /** 파일을 잠근다. */
     @PostMapping(value = ["/{owner}/{project}/info/lfs/locks", "/{owner}/{project}.git/info/lfs/locks"])
     @ResponseBody
     fun create(@PathVariable owner: String, @PathVariable project: String, request: HttpServletRequest, response: HttpServletResponse): ResponseEntity<*> = support.measured("lock_create") {
         val context = support.resolve(owner, project, request, response, write = true)
         if (context.failure != null) return@measured context.failure
-        val node = body(request) ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid lock request")
+        val json = support.jsonBody(request)
+        if (json.tooLarge) return@measured support.tooLarge()
+        val node = json.node ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid lock request")
         val path = node.get("path")?.takeIf { it.isString }?.asString("") ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "path is required")
         val ref = node.get("ref")?.get("name")?.asString("")?.takeIf { it.isNotEmpty() }
         val target = requireNotNull(context.project)
@@ -64,7 +61,7 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
         val context = support.resolve(owner, project, request, response, write = false)
         if (context.failure != null) return@measured context.failure
         val page = locks.list(requireNotNull(context.project), path?.takeIf { it.isNotEmpty() }, id?.takeIf { it.isNotEmpty() }?.let { it.toLongOrNull() ?: NO_LOCK }, cursor, limit)
-        val body = linkedMapOf<String, Any?>("locks" to page.locks.map { lockJson(it) })
+        val body = linkedMapOf<String, Any?>("locks" to lockJsons(page.locks))
         page.nextCursor?.let { body["next_cursor"] = it }
         support.lfsJson(HttpStatus.OK, body)
     }
@@ -75,9 +72,12 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
     fun verify(@PathVariable owner: String, @PathVariable project: String, request: HttpServletRequest, response: HttpServletResponse): ResponseEntity<*> = support.measured("lock_verify") {
         val context = support.resolve(owner, project, request, response, write = true)
         if (context.failure != null) return@measured context.failure
-        val node = body(request)
+        val json = support.jsonBody(request)
+        if (json.tooLarge) return@measured support.tooLarge()
+        val node = json.node
         val result = locks.verify(requireNotNull(context.project), requireNotNull(context.identity.user), node?.get("cursor")?.asString("")?.takeIf { it.isNotEmpty() }, node?.get("limit")?.takeIf { it.isNumber }?.asInt() ?: 100)
-        val body = linkedMapOf<String, Any?>("ours" to result.ours.map { lockJson(it) }, "theirs" to result.theirs.map { lockJson(it) })
+        val names = ownerNames(result.ours + result.theirs)
+        val body = linkedMapOf<String, Any?>("ours" to result.ours.map { lockJson(it, names) }, "theirs" to result.theirs.map { lockJson(it, names) })
         result.nextCursor?.let { body["next_cursor"] = it }
         support.lfsJson(HttpStatus.OK, body)
     }
@@ -91,7 +91,9 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
             if (context.failure != null) return@measured context.failure
             val target = requireNotNull(context.project); val user = requireNotNull(context.identity.user)
             val lockId = id.toLongOrNull() ?: return@measured support.error(HttpStatus.NOT_FOUND, "Lock does not exist")
-            val force = body(request)?.get("force")?.asBoolean(false) == true
+            val json = support.jsonBody(request)
+            if (json.tooLarge) return@measured support.tooLarge()
+            val force = json.node?.get("force")?.asBoolean(false) == true
             when (val result = locks.unlock(target, user, lockId, force, support.isManager(user, target))) {
                 is LfsLockService.Released -> support.lfsJson(HttpStatus.OK, mapOf("lock" to lockJson(result.lock)))
                 LfsLockService.NotFound -> support.error(HttpStatus.NOT_FOUND, "Lock does not exist")
@@ -99,13 +101,17 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
             }
         }
 
-    private fun body(request: HttpServletRequest): JsonNode? = runCatching { mapper.readTree(request.inputStream) }.getOrNull()?.takeIf { it.isObject }
+    /** 잠금 주인의 로그인 ID이다. 잠금마다 조회하지 않도록 한 번에 읽는다. */
+    private fun ownerNames(locks: List<LfsLock>): Map<Long?, String?> =
+        users.findAllById(locks.mapNotNull { it.ownerUserId }.distinct()).associate { it.id to it.loginId }
+
+    private fun lockJsons(locks: List<LfsLock>): List<Map<String, Any?>> = ownerNames(locks).let { names -> locks.map { lockJson(it, names) } }
 
     /** 규격의 잠금 표현이다: `id`(문자열), `path`, `locked_at`(RFC 3339), `owner.name`. */
-    private fun lockJson(lock: LfsLock): Map<String, Any?> = linkedMapOf(
+    private fun lockJson(lock: LfsLock, names: Map<Long?, String?> = ownerNames(listOf(lock))): Map<String, Any?> = linkedMapOf(
         "id" to lock.id.toString(), "path" to lock.path,
         "locked_at" to lock.lockedDate?.toInstant()?.atOffset(ZoneOffset.UTC)?.truncatedTo(ChronoUnit.SECONDS)?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
-        "owner" to mapOf("name" to lock.ownerUserId?.let { users.findById(it).orElse(null)?.loginId })
+        "owner" to mapOf("name" to names[lock.ownerUserId])
     )
 
     private companion object {
