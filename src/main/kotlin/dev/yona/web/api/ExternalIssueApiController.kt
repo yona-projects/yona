@@ -162,7 +162,7 @@ class ExternalIssueApiController(
     // --- 수정 ---
 
     /** 이슈의 제목, 본문, 마일스톤, 상태, 담당자를 한꺼번에 바꾼다. 상태와 담당자가 바뀌면 이벤트를 남긴다. 토큰이 필요하다. */
-    @ApiOperation(operationId = "replaceIssue", tags = [ApiTags.ISSUE], summary = "이슈 수정(전체, v1.6 호환)", description = "제목, 본문, 마일스톤, 상태, 담당자를 한꺼번에 바꾼다. 네 항목 `title`, `body`, `state`, `assignees`가 모두 있어야 한다. 상태나 담당자가 바뀌면 이벤트를 남긴다. 일부만 바꾸려면 `PATCH`를 쓴다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "replaceIssue", tags = [ApiTags.ISSUE], summary = "이슈 수정(전체, v1.6 호환)", description = "제목, 본문, 마일스톤, 상태, 담당자를 한꺼번에 바꾼다. 네 항목 `title`, `body`, `state`, `assignees`가 모두 있어야 한다. 본문이 바뀌면 변경 이력이 쌓이고 상태나 담당자가 바뀌면 이벤트를 남긴다. 일부만 바꾸려면 `PATCH`를 쓴다. 이슈를 고칠 수 있어야 한다.")
     @BodyDoc(description = "바꿀 값", required = true, content = [Content(schema = Schema(implementation = IssueUpdateRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -187,7 +187,7 @@ class ExternalIssueApiController(
      * `labels`(라벨 번호 목록, 빈 목록이면 모두 뗌) 중 보낸 항목만 바꾼다(로드맵 X-29a, `decisions.md` D-47). `state`만 보내는 v1.6 호출은 그대로 동작한다(`state`가 `OPEN`이 아니면
      * 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다. 토큰이 필요하다.
      */
-    @ApiOperation(operationId = "patchIssue", tags = [ApiTags.ISSUE], summary = "이슈 부분 수정", description = "본문의 `title`, `body`, `state`, `milestone`, `assignees`, `labels` 중 보낸 항목만 바꾼다. `state`만 보내는 v1.6 호출도 그대로 동작한다(`state`가 `open`이 아니면 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다(구성원은 남의 이슈도 고친다).")
+    @ApiOperation(operationId = "patchIssue", tags = [ApiTags.ISSUE], summary = "이슈 부분 수정", description = "본문의 `title`, `body`, `state`, `milestone`, `assignees`, `labels` 중 보낸 항목만 바꾼다. `state`만 보내는 v1.6 호출도 그대로 동작한다(`state`가 `open`이 아니면 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 본문이 바뀌면 변경 이력이 쌓인다. 이슈를 고칠 수 있어야 한다(구성원은 남의 이슈도 고친다).")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = IssuePatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -282,12 +282,14 @@ class ExternalIssueApiController(
         if (json.has("comment")) {
             val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
             val text = json.findValue("comment")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "comment is required")
+            // 만들기 권한은 게스트를 거르지 않는데 응답에는 이슈 전체가 실리므로 읽기부터 확인한다
+            if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
             if (!accessControl.isResourceCreatable(user, issue.asResource(), ResourceType.ISSUE_COMMENT)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
             service.addComment(issue, user, text, null)
             return result(HttpStatus.CREATED, issue, user, request)
         }
         val viewer = currentUserProvider.get().user
-        if (!accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ) || !accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
         if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val comment = service.addComment(issue, author, json.findValue("body")?.asString().orEmpty(), parseDate(json.findValue("createdAt")))

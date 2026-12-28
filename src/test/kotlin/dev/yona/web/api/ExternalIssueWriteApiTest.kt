@@ -324,4 +324,26 @@ class ExternalIssueWriteApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(EventType.ISSUE_ASSIGNEE_CHANGED, EventType.ISSUE_ASSIGNEE_CHANGED), issueEvents.findByIssueIdOrderByCreatedAscIdAsc(i.id!!).map { it.eventType })
         json(post(api(project, "issues/1/assignees")), tokenOf(newUser("x")), """{"assignees":["${assignee.loginId}"]}""").andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `본문을 바꾸면 변경 이력과 고친 사람이 남고 본문이 그대로이면 이력을 쌓지 않는다 (PATCH와 PUT)`() {
+        val project = newProject(); val i = issue(project, newUser()); val (editor, token) = joined(project)
+        json(patch(api(project, "issues/1")), token, """{"body":"구성원이 바꾼 글"}""").andExpect(status().isOk)
+        val patched = reload(i)
+        kotlin.test.assertContains(patched.history.orEmpty(), editor.loginId!!); assertEquals(editor.id, patched.updatedByAuthorId)
+        json(put(api(project, "issues/1")), token, """{"title":"t","body":"다시 바꾼 글","state":"OPEN","assignees":[]}""").andExpect(status().isOk)
+        val replaced = reload(i).history.orEmpty()
+        assertEquals(2, replaced.split("history-made-by").size - 1)
+        json(patch(api(project, "issues/1")), token, """{"title":"제목만","body":"다시 바꾼 글"}""").andExpect(status().isOk)
+        assertEquals(replaced, reload(i).history)
+    }
+
+    @Test
+    fun `공개 프로젝트를 읽을 수 없는 게스트는 댓글을 달아 이슈 내용을 받아 볼 수 없다`() {
+        val project = newProject(); val i = issue(project, newUser()); val guest = newUser("g").also { it.isGuest = true; users.save(it) }
+        json(get(api(project, "issues/1")), tokenOf(guest), null).andExpect(status().isForbidden)
+        json(post(api(project, "issues/1/comments")), tokenOf(guest), """{"comment":"안녕하세요"}""").andExpect(status().isForbidden)
+        json(post(api(project, "issues/1/comments")), tokenOf(guest), """{"body":"안녕하세요"}""").andExpect(status().isForbidden)
+        assertEquals(0, comments.countByIssueId(i.id!!))
+    }
 }
