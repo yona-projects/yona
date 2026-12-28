@@ -17,12 +17,20 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
 
     /** 커밋한 행이 남으면 같은 데이터베이스를 쓰는 다른 시험(번호를 정해 넣거나 전체를 세는 시험)이 실패한다. */
     @org.junit.jupiter.api.AfterEach
-    fun removeCommittedRows() = TransactionTemplate(transactions).executeWithoutResult { pullRequests.findAll().filter { it.id !in existing }.forEach(pullRequestService::delete) }
+    fun removeCommittedRows() = TransactionTemplate(transactions).executeWithoutResult {
+        pullRequests.findAll().filter { it.id !in existing }.forEach(pullRequestService::delete)
+        val sent = notifications.findAll().filter { it.id !in existingNotifications }
+        sent.forEach { mails.deleteAll(mails.findByNotificationEventId(it.id!!)) }; notifications.deleteAll(sent)
+    }
 
+    @Autowired private lateinit var notifications: dev.yona.domain.notification.NotificationEventRepository
+    @Autowired private lateinit var mails: dev.yona.domain.notification.NotificationMailRepository
     private lateinit var existing: Set<Long?>
+    private lateinit var existingNotifications: Set<Long?>
 
     @org.junit.jupiter.api.BeforeEach
-    fun rememberExistingRows() { existing = pullRequests.findAll().map { it.id }.toSet() }
+    fun rememberExistingRows() { existing = pullRequests.findAll().map { it.id }.toSet(); existingNotifications = notifications.findAll().map { it.id }.toSet() }
+
     @Autowired private lateinit var processor: PullRequestMergeProcessor
     @Autowired private lateinit var transactions: PlatformTransactionManager
 

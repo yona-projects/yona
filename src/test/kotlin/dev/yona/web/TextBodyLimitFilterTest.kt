@@ -72,7 +72,8 @@ class TextBodyLimitFilterTest : AbstractIntegrationTest() {
     fun `쿼리 문자열의 값은 한도를 넘어도 읽는다`() {
         val (project, session) = fixture()
         mockMvc.perform(
-            post("/${project.owner}/${project.name}/issue/labels?labelName=a&labelColor=%23fff&categoryName=c").session(session)
+            // 문자열로 주면 `%23`이 한 번 더 인코딩된다
+            post(java.net.URI("/${project.owner}/${project.name}/issue/labels?labelName=a&labelColor=%23fff&categoryName=c")).session(session)
                 .contentType("application/x-www-form-urlencoded").content("padding=" + "p".repeat(102_400))
         ).andExpect(status().isCreated)
     }
