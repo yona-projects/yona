@@ -193,7 +193,7 @@ class WebhookPayloads(
         node.put("id", commit.id)
         node.put("message", commit.message)
         // v1.6의 시각 형식은 12시간제(`hh`)라 오후 시각이 구별되지 않았고 주소 끝에 공백이 붙었다. 24시간제로 쓰고 공백을 붙이지 않는다(R-45-2)
-        node.put("timestamp", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ").format(commit.commitTime))
+        node.put("timestamp", commit.commitTime?.let { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ").format(it) })
         node.put("url", "${baseUrl()}${siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))}/commit/${commit.id}")
         node.set("author", mapper.createObjectNode().also { it.put("name", commit.authorName); it.put("email", commit.authorEmail) })
         node.set("committer", mapper.createObjectNode().also { it.put("name", commit.committerName); it.put("email", commit.committerEmail) })

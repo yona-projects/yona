@@ -4,11 +4,10 @@ import dev.yona.domain.project.Project
 import dev.yona.repository.CommitInfo
 import dev.yona.repository.CommitReader
 import org.springframework.stereotype.Component
-import java.util.Date
 
 /**
  * Subversion 저장소의 커밋을 읽는 [CommitReader] 구현이다. Subversion 커밋을 Git 커밋과 같은 [CommitInfo] 모양으로 바꾼다. 이메일은 없고
- * 작성자는 로그인 ID이다(v1.6 `SvnCommit`).
+ * 작성자는 로그인 ID이다(v1.6 `SvnCommit`). `svn:date`가 없는 리비전은 날짜도 없다.
  */
 @Component
 class SvnCommitReader(private val svn: SvnRepositories) : CommitReader {
@@ -17,7 +16,7 @@ class SvnCommitReader(private val svn: SvnRepositories) : CommitReader {
 
     private fun info(commit: SvnCommit) = CommitInfo(
         id = commit.id, shortId = commit.shortId, shortMessage = commit.shortMessage, message = commit.message.orEmpty(), authorName = commit.authorName.orEmpty(),
-        authorEmail = "", authorDate = commit.date ?: Date(0), committerName = commit.authorName.orEmpty(), committerEmail = "", commitTime = commit.date ?: Date(0),
+        authorEmail = "", authorDate = commit.date, committerName = commit.authorName.orEmpty(), committerEmail = "", commitTime = commit.date,
         parentCount = commit.parentCount
     )
 

@@ -130,4 +130,16 @@ class SvnHistoryWebTest : AbstractIntegrationTest() {
         val doc = page("/${p.owner}/${p.name}/commits")
         assertEquals("No commit exists", doc.selectFirst("td.warning-none")!!.text())
     }
+
+    @Test
+    fun `커밋 날짜가 없는 리비전은 이력과 커밋 화면에서 날짜를 비운다`() {
+        val p = project(); user("nodate"); commit(p, "nodate", "날짜 없음", mapOf("a.txt" to "1"))
+        val directory = svn.directoryOf(p.owner!!, p.name!!)
+        java.io.File(directory, "hooks/pre-revprop-change").also { it.writeText("#!/bin/sh\nexit 0\n") }.setExecutable(true)
+        val repository = org.tmatesoft.svn.core.io.SVNRepositoryFactory.create(org.tmatesoft.svn.core.SVNURL.fromFile(directory))
+        try { repository.setRevisionPropertyValue(1, "svn:date", null) } finally { repository.closeSession() }
+        val history = page("/${p.owner}/${p.name}/commits")
+        assertEquals("", history.select("tbody td.date").last()!!.text()); assertTrue("1970" !in history.html())
+        assertTrue("1970" !in page("/${p.owner}/${p.name}/commit/1").html())
+    }
 }

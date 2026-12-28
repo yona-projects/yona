@@ -11,13 +11,15 @@ import java.util.Date
  * @property shortId 7자리 번호
  * @property shortMessage 메시지의 첫 문단(줄바꿈은 공백)
  * @property message 메시지 전체
+ * @property authorDate 작성 시각. 저장소에 시각이 없으면(`svn:date`가 없는 Subversion 리비전) `null`이다
+ * @property commitTime 커밋 시각. [authorDate]와 같은 때에 `null`이다
  * @property parentCount 부모 커밋 수. 0이면 첫 커밋이다
  * @property signature GPG 서명과 서명 대상 바이트(X-4). 서명이 없는 커밋과 Subversion은 `null`이다
  * @property signatureExempt 서명을 요구하는 규칙이 있어도 서명하지 않아도 되는 커밋이다. [CommitReader.commitsToVerify]만 채운다
  */
 data class CommitInfo(
-    val id: String, val shortId: String, val shortMessage: String, val message: String, val authorName: String, val authorEmail: String, val authorDate: Date,
-    val committerName: String, val committerEmail: String, val commitTime: Date, val parentCount: Int, val signature: dev.yona.domain.gpgkey.SignedPayload? = null,
+    val id: String, val shortId: String, val shortMessage: String, val message: String, val authorName: String, val authorEmail: String, val authorDate: Date?,
+    val committerName: String, val committerEmail: String, val commitTime: Date?, val parentCount: Int, val signature: dev.yona.domain.gpgkey.SignedPayload? = null,
     val signatureExempt: Boolean = false
 )
 

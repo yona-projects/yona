@@ -10,9 +10,9 @@ import java.util.Date
  * @property shortId 7자리 번호
  * @property shortMessage 메시지의 첫 문단(줄바꿈은 공백)
  * @property message 메시지 전체
- * @property commitTime 커밋 시각
+ * @property commitTime 커밋 시각. 저장소에 시각이 없으면 `null`이다
  */
 data class PushedCommit(
     val id: String, val shortId: String, val shortMessage: String, val message: String, val authorName: String, val authorEmail: String,
-    val committerName: String, val committerEmail: String, val commitTime: Date
+    val committerName: String, val committerEmail: String, val commitTime: Date?
 )
