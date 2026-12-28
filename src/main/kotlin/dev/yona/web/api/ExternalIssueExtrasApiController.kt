@@ -57,7 +57,8 @@ class ExternalIssueExtrasApiController(
     private val users: UserRepository,
     private val issueJson: IssueJson,
     private val requests: ApiRequests,
-    private val accessControl: AccessControl
+    private val accessControl: AccessControl,
+    private val scopeGuard: ApiScopeGuard
 ) {
 
     // --- 공유자 ---
@@ -77,7 +78,7 @@ class ExternalIssueExtrasApiController(
 
     /**
      * 공유자를 더한다. 본문 `{"sharers": [로그인 ID], "projects": [프로젝트 번호]}` 중 하나 이상이다. 프로젝트를 주면 그 구성원이 모두 공유자가 된다(웹의
-     * "프로젝트로 공유"와 같다). 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다.
+     * "프로젝트로 공유"와 같다). 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 공개가 아닌 프로젝트를 가리키려면 토큰에 `repo` 범위가 있어야 한다(403). 이슈를 고칠 수 있어야 한다.
      * 결과는 바뀐 뒤의 공유자 목록이다.
      */
     @ApiOperation(operationId = "addIssueSharers", tags = [ApiTags.ISSUE], summary = "이슈 공유자 더하기", description = "사용자(`sharers`)나 프로젝트(`projects`, 그 구성원이 모두)를 공유자로 더한다. 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다.")
@@ -108,8 +109,11 @@ class ExternalIssueExtrasApiController(
         val projectIds = list(json, "projects") { if (it.isNumber) it.asLong() else null } ?: return requests.message(HttpStatus.BAD_REQUEST, "projects must be a list of project numbers")
         if (loginIds.isEmpty() && projectIds.isEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "sharers or projects is required")
         loginIds.firstOrNull { users.findByLoginIdIgnoreCase(it) == null }?.let { return requests.message(HttpStatus.BAD_REQUEST, "no user by request: $it") }
-        projectIds.firstOrNull { id -> projects.findById(id).orElse(null)?.let { accessControl.isAllowed(user, it.asResource(), Operation.READ) } != true }
-            ?.let { return requests.message(HttpStatus.BAD_REQUEST, "no project by request: $it") }
+        projectIds.forEach { id ->
+            val shared = projects.findById(id).orElse(null)?.takeIf { accessControl.isAllowed(user, it.asResource(), Operation.READ) } ?: return requests.message(HttpStatus.BAD_REQUEST, "no project by request: $id")
+            // 응답에 그 프로젝트의 구성원이 실리므로 토큰의 범위도 그 프로젝트에 닿아야 한다
+            scopeGuard.deny(shared, request)?.let { return it }
+        }
         loginIds.forEach { sharerService.changeByUser(issue, user, it, add, user.lang) }
         projectIds.forEach { sharerService.changeByProject(issue, user, it, add) }
         return ok(linkedMapOf("result" to sharersOf(issue)))
@@ -181,7 +185,7 @@ class ExternalIssueExtrasApiController(
     /**
      * 이슈를 다른 프로젝트로 옮긴다(로드맵 X-37d, `decisions.md` D-52). 본문 `{"targetOwner", "targetProject"}`이다. 웹의 이슈 수정(`targetProjectId`)과 같은 서비스를 쓴다: 이슈와
      * 하위 이슈가 대상 프로젝트의 다음 번호를 받고, 마일스톤은 지워지고, 댓글이 따라가며, 라벨은 옮기는 사람이 대상 프로젝트의 구성원이면 같은 분류와 이름으로 옮겨지고(없으면
-     * 만든다) 아니면 지워지며, 이동 이벤트(`ISSUE_MOVED`)가 남는다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 한다(403). 같은 프로젝트는 400, 없는 프로젝트는
+     * 만든다) 아니면 지워지며, 이동 이벤트(`ISSUE_MOVED`)가 남는다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 하며, 대상이 공개 프로젝트가 아니면 토큰에 `repo` 범위가 있어야 한다(403). 같은 프로젝트는 400, 없는 프로젝트는
      * 404이다. 결과: `{"result": {...}}`(옮긴 뒤의 이슈).
      */
     @ApiOperation(operationId = "transferIssue", tags = [ApiTags.ISSUE], summary = "이슈를 다른 프로젝트로 옮기기", description = "이슈와 하위 이슈가 대상 프로젝트의 다음 번호를 받고, 마일스톤은 지워지고, 댓글이 따라가며, 라벨은 옮기는 사람이 대상 프로젝트의 구성원이면 같은 분류와 이름으로 옮겨지고 아니면 지워진다. 이동 이벤트가 남는다. 이슈를 고칠 수 있어야 하고 대상 프로젝트에 이슈를 만들 수 있어야 한다. 웹의 이슈 수정에서 대상 프로젝트를 고르는 것과 같다.")
@@ -200,7 +204,8 @@ class ExternalIssueExtrasApiController(
         val targetName = json.get("targetProject")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "targetProject is required")
         val target = projectService.findByOwnerAndProjectName(targetOwner, targetName) ?: return requests.message(HttpStatus.NOT_FOUND, "no project by request")
         if (target.id == issue.project?.id) return requests.message(HttpStatus.BAD_REQUEST, "the issue is already in the project")
-        if (!accessControl.isProjectResourceCreatable(user, target, ResourceType.ISSUE_POST)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(user, target.asResource(), Operation.READ) || !accessControl.isProjectResourceCreatable(user, target, ResourceType.ISSUE_POST)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        scopeGuard.deny(target, request, modifies = true)?.let { return it }
         val edit = IssueEdit(
             title = issue.title.orEmpty(), body = issue.body.orEmpty(), dueDate = issue.dueDate, state = issue.state, draft = issue.isDraft == true, publish = false, notifyMail = false,
             parentIssueId = issue.parent?.id, changeParent = false, assigneeLoginId = issue.assignee?.user?.loginId, milestoneId = issue.milestone?.id, labelIds = issue.labels.mapNotNull { it.id }.toSet()

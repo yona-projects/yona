@@ -1,6 +1,8 @@
 package dev.yona.web.api
 
 import dev.yona.access.AccessControl
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.ProjectNameRules
@@ -60,6 +62,8 @@ class ExternalForkApiController(
     fun fork(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val original = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        // 만들기 권한은 게스트를 거르지 않으므로 웹의 `@IsCreatable`처럼 읽기부터 확인한다
+        if (!accessControl.isAllowed(user, original.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!accessControl.isProjectResourceCreatable(user, original, ResourceType.FORK)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         // 코드를 구성원에게만 연 프로젝트는 포크로 저장소가 통째로 복제되므로 비구성원은 막는다. v1.6은 이 경로를 검사하지 않았다(보안 점검 H-6)
         if (original.isCodeAccessibleMemberOnly == true && !projectService.hasMember(original, user)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")

@@ -74,6 +74,7 @@ class ExternalPullRequestWriteApiController(
     private val checks: PullRequestCheckRunner,
     private val attachments: PostAttachments,
     private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository,
+    private val scopeGuard: ApiScopeGuard,
     transactions: org.springframework.transaction.PlatformTransactionManager
 ) {
 
@@ -115,6 +116,8 @@ class ExternalPullRequestWriteApiController(
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
         if (isCodeHidden(from, viewer)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
+        // 보내는 프로젝트의 커밋이 받는 프로젝트에 드러나므로 토큰의 범위도 보내는 프로젝트에 닿아야 한다
+        scopeGuard.deny(from, request)?.let { return it }
         val fromBranch = branchName(body.get("fromBranch")?.asString(), from) ?: return support.badRequest("no fromBranch by request")
         val toBranch = branchName(body.get("toBranch")?.asString(), to) ?: return support.badRequest("no toBranch by request")
         val triage = accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), Operation.UPDATE)
@@ -165,6 +168,7 @@ class ExternalPullRequestWriteApiController(
         if (listOf("title", "body", "fromBranch", "toBranch", "temporaryUploadFiles").none { body.has(it) }) return support.badRequest("nothing to update")
         val editor = requireNotNull(target.user)
         if (body.has("fromBranch") && (!accessControl.isAllowed(editor, from.asResource(), Operation.READ) || isCodeHidden(from, editor))) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
+        if (body.has("fromBranch")) scopeGuard.deny(from, request)?.let { return it }
         val title = if (body.has("title")) body.get("title").asString() else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").asString(), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
@@ -289,8 +293,9 @@ class ExternalPullRequestWriteApiController(
         }
     }
 
-    /** 병합된 풀 리퀘스트의 출발 브랜치를 지운다(화면의 "브랜치 삭제"). */
-    @ApiOperation(operationId = "deletePullRequestFromBranch", tags = [ApiTags.PULL_REQUEST], summary = "보내는 브랜치 지우기", description = "병합된 풀 리퀘스트의 보내는 브랜치를 지운다(화면의 \"브랜치 삭제\"). 규칙 묶음이 삭제를 막은 브랜치는 지울 수 없다.")
+    /** 병합된 풀 리퀘스트의 출발 브랜치를 지운다(화면의 "브랜치 삭제"). 병합하지 않았거나 지울 수 없는 브랜치이면 409이다. */
+    @ApiOperation(operationId = "deletePullRequestFromBranch", tags = [ApiTags.PULL_REQUEST], summary = "보내는 브랜치 지우기", description = "병합된 풀 리퀘스트의 보내는 브랜치를 지운다(화면의 \"브랜치 삭제\"). 병합하지 않은 풀 리퀘스트, 기본 브랜치, 규칙 묶음이 삭제를 막은 브랜치는 지울 수 없다.")
+    @ApiResponse(responseCode = "409", description = "병합하지 않았거나 지울 수 없는 브랜치이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$BASE/fromBranch")
@@ -299,12 +304,15 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
-        workflow.deleteFromBranch(pullRequest)
+        scopeGuard.deny(requireNotNull(pullRequest.fromProject), request, modifies = true)?.let { return it }
+        if (!pullRequest.merged) return support.conflict("pull request is not merged")
+        if (!workflow.deleteFromBranch(pullRequest)) return support.conflict("the source branch cannot be deleted")
         return support.ok(json.of(pullRequest))
     }
 
-    /** 지운 출발 브랜치를 되살린다. */
+    /** 지운 출발 브랜치를 되살린다. 브랜치가 그대로 있거나 되살릴 커밋을 모르면 409이다. */
     @ApiOperation(operationId = "restorePullRequestFromBranch", tags = [ApiTags.PULL_REQUEST], summary = "보내는 브랜치 되살리기", description = "지운 보내는 브랜치를 되살린다.")
+    @ApiResponse(responseCode = "409", description = "브랜치가 그대로 있거나 되살릴 커밋을 모른다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$BASE/fromBranch/restore")
@@ -313,7 +321,8 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
-        workflow.restoreFromBranch(pullRequest)
+        scopeGuard.deny(requireNotNull(pullRequest.fromProject), request, modifies = true)?.let { return it }
+        if (!workflow.restoreFromBranch(pullRequest)) return support.conflict("the source branch cannot be restored")
         return support.ok(json.of(pullRequest))
     }
 

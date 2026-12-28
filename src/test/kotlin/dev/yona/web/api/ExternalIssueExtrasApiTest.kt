@@ -139,6 +139,18 @@ class ExternalIssueExtrasApiTest : AbstractIntegrationTest() {
         json(post(api(pub, "issues/1/sharers")), outsider, """{"sharers":["${target.loginId}"]}""").andExpect(status().isForbidden)
     }
 
+    @Test
+    fun `공개 저장소 범위의 토큰은 비공개 프로젝트를 공유 대상으로 가리킬 수 없다`() {
+        val project = newProject(); val secret = newProject(ProjectScope.PRIVATE); val (member, token) = joined(project); val i = issue(project, member)
+        projectUsers.save(ProjectUser(user = member, project = secret, role = roles.findById(RoleType.MEMBER.id).get()))
+        val narrow = "narrow-${member.id}"; dev.yona.support.ApiTokenSupport.grant(apiTokenRepository, member, narrow, listOf("public_repo"))
+        json(post(api(project, "issues/1/sharers")), narrow, """{"projects":[${secret.id}]}""").andExpect(status().isForbidden)
+        json(delete(api(project, "issues/1/sharers")), narrow, """{"projects":[${secret.id}]}""").andExpect(status().isForbidden)
+        assertEquals(0, sharers.findByIssueId(i.id!!).size)
+        json(post(api(project, "issues/1/sharers")), narrow, """{"projects":[${project.id}]}""").andExpect(status().isOk)
+        json(post(api(project, "issues/1/sharers")), token, """{"projects":[${secret.id}]}""").andExpect(status().isOk)
+    }
+
     // --- 가중치 ---
 
     @Test

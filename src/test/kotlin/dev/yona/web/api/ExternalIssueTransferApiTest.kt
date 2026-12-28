@@ -143,4 +143,21 @@ class ExternalIssueTransferApiTest : AbstractIntegrationTest() {
         val i = issue(from, user); i.labels.add(label); issues.save(i)
         transfer(from, 1, tokenOf(user), target(to)).andExpect(status().isOk).andExpect(jsonPath("$.result.labels").doesNotExist())
     }
+
+    @Test
+    fun `공개 저장소 범위의 토큰은 비공개 프로젝트로 옮기지 못한다`() {
+        val from = newProject(); val to = newProject(); val secret = newProject(ProjectScope.PRIVATE); val user = newUser(); listOf(from, to, secret).forEach { roleOn(it, user) }
+        issue(from, user)
+        val narrow = "narrow-${user.id}"; dev.yona.support.ApiTokenSupport.grant(apiTokenRepository, user, narrow, listOf("public_repo"))
+        transfer(from, 1, narrow, target(secret)).andExpect(status().isForbidden)
+        assertNotNull(issues.findByProjectIdAndNumber(from.id!!, 1))
+        transfer(from, 1, narrow, target(to)).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `게스트는 읽을 수 없는 공개 프로젝트로 옮기지 못한다`() {
+        val from = newProject(); val to = newProject(); val guest = newUser().also { it.isGuest = true; users.save(it) }; roleOn(from, guest)
+        issue(from, guest)
+        transfer(from, 1, tokenOf(guest), target(to)).andExpect(status().isForbidden)
+    }
 }

@@ -129,6 +129,7 @@ class ExternalPullRequestReviewApiController(
     @ApiResponse(responseCode = "201", description = "만든 댓글과 스레드 번호", content = [Content(schema = Schema(implementation = ReviewCommentCreated::class))])
     @ApiResponse(responseCode = "400", description = "내용이 비었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트나 스레드가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "병합 검사가 끝나지 않았거나 충돌해 기준 커밋이 없다. `commitId`를 주면 달 수 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$BASE/comments")
     @Transactional
     fun comment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -144,11 +145,10 @@ class ExternalPullRequestReviewApiController(
         if (threadId != null && threads.findById(threadId).orElse(null)?.pullRequest?.id != pullRequest.id && pendingReader.thread(threadId, pullRequest, viewer) == null) {
             return requests.message(HttpStatus.NOT_FOUND, "no thread by request")
         }
-        val comment = try {
-            comments.commentOnPullRequest(project, pullRequest, body.get("commitId")?.asString()?.takeIf { it.isNotEmpty() }, viewer, text, threadId, range(body), pending = body.get("pending")?.asBoolean(false) == true)
-        } catch (e: IllegalArgumentException) {
-            return requests.message(HttpStatus.NOT_FOUND, "no thread by request")
-        }
+        val commitId = body.get("commitId")?.asString()?.takeIf { it.isNotEmpty() }
+        // 새 스레드는 커밋에 걸리는데 병합 검사가 끝나지 않았거나 처음부터 충돌한 요청에는 기준 커밋이 없다. 서비스가 던진 예외를 여기서 잡으면 트랜잭션이 이미 롤백 전용이라 500이 된다
+        if (threadId == null && commitId == null && pullRequest.mergedCommitIdTo == null) return support.conflict("the pull request has no merge result yet, commitId is required")
+        val comment = comments.commentOnPullRequest(project, pullRequest, commitId, viewer, text, threadId, range(body), pending = body.get("pending")?.asBoolean(false) == true)
         attachments.attachIds(viewer, body.get("temporaryUploadFiles")?.takeIf { it.isArray }?.toList().orEmpty().map { it.asString() }.filter { it.isNotBlank() }, ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("comment" to json.comment(comment), "threadId" to comment.thread?.id))
     }

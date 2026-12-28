@@ -168,4 +168,11 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         original.isCodeAccessibleMemberOnly = true; projects.save(original)
         fork(original, tokenOf(user), """{}""").andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `공개 프로젝트를 읽을 수 없는 게스트는 포크하지 못한다`() {
+        val original = newProject(); val guest = newUser().also { it.isGuest = true; users.save(it) }
+        fork(original, tokenOf(guest), """{}""").andExpect(status().isForbidden)
+        assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(guest.loginId!!).isEmpty())
+    }
 }

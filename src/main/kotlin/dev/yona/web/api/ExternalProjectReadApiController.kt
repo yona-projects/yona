@@ -3,7 +3,6 @@ package dev.yona.web.api
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueListService
@@ -14,12 +13,10 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMemberService
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.user.UserRepository
-import dev.yona.domain.apitoken.ApiScopes
-import dev.yona.security.YonaAuthentication
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.security.ApiRequirement
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
-import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -55,7 +52,8 @@ class ExternalProjectReadApiController(
     private val accessControl: AccessControl,
     private val requests: ApiRequests,
     private val orgPolicy: dev.yona.security.OAuthOrgPolicyGuard,
-    private val trackerActivity: dev.yona.domain.issue.TrackerActivityService
+    private val trackerActivity: dev.yona.domain.issue.TrackerActivityService,
+    private val scopeGuard: ApiScopeGuard
 ) {
 
     private companion object {
@@ -221,8 +219,5 @@ class ExternalProjectReadApiController(
     }
 
     /** 토큰의 범위로 이 프로젝트를 볼 수 있는지이다: `repo`와 `read:repo`는 모두, `public_repo`는 공개(`PUBLIC`) 프로젝트만이다. */
-    private fun visibleToToken(project: Project): Boolean {
-        val scopes = (SecurityContextHolder.getContext().authentication as? YonaAuthentication)?.scopes ?: return false
-        return ApiScopes.implies(scopes, ApiScopes.READ_REPO) || (ApiScopes.implies(scopes, ApiScopes.PUBLIC_REPO) && project.projectScope == ProjectScope.PUBLIC)
-    }
+    private fun visibleToToken(project: Project): Boolean = scopeGuard.allows(project, ApiRequirement.RepoRead)
 }

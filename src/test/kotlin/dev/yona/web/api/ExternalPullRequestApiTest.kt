@@ -347,10 +347,19 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `병합한 뒤 출발 브랜치를 지우고 되살릴 수 있다`() {
-        val s = setup(); val t = token(s.manager)
+        val s = setup(); val t = token(s.manager); topicBranch(s)
+        call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), t).andExpect(status().isOk)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
         call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isOk)
         call(post("${s.api}/${s.pr.number}/fromBranch/restore"), t).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `저장소의 기본 브랜치는 병합한 뒤에도 지울 수 없어 409이다`() {
+        val s = setup(); val t = token(s.manager)
+        call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isConflict)
+        assertTrue("refs/heads/master" in repositories.refNames(s.fork))
     }
 
     // --- 쓰기: 담당자, 라벨, 리뷰 요청 ---
@@ -646,5 +655,67 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         // 이미 만든 요청의 보내는 브랜치도 읽을 수 없는 프로젝트이면 바꾸지 못한다
         origin.isCodeAccessibleMemberOnly = false; fork.isCodeAccessibleMemberOnly = true; em.flush()
         call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"master"}"""), token(s.manager)).andExpect(status().isForbidden)
+    }
+
+    // --- 전수 리뷰에서 나온 결함 ---
+
+    @Test
+    fun `공개 저장소 범위의 토큰은 비공개 포크를 보내는 쪽으로 쓰지 못한다`() {
+        val s = setup(); topicBranch(s)
+        s.fork.projectScope = ProjectScope.PRIVATE; em.persist(s.fork); em.flush()
+        val narrow = token(s.contributor, "public_repo")
+        call(json(post(s.api), createBody(s)), narrow).andExpect(status().isForbidden)
+        call(json(post(s.api), createBody(s)), token(s.contributor)).andExpect(status().isCreated)
+        projectUsers.save(ProjectUser(user = s.manager, project = s.fork, role = roles.findById(RoleType.MEMBER.id).get())); em.flush()
+        val managerNarrow = token(s.manager, "public_repo")
+        call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), managerNarrow).andExpect(status().isForbidden)
+        call(json(patch("${s.api}/${s.pr.number}"), """{"title":"제목만"}"""), managerNarrow).andExpect(status().isOk)
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), managerNarrow).andExpect(status().isForbidden)
+        call(post("${s.api}/${s.pr.number}/fromBranch/restore"), managerNarrow).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `병합하지 않은 풀 리퀘스트의 보내는 브랜치는 지우지 않고 409이다`() {
+        val s = setup(); val t = token(s.manager)
+        GitTestSupport.appendCommits(repositories, s.origin, TestCommit("기능", mapOf("f.txt" to "f\n".toByteArray())), branch = "feature", baseBranch = "master")
+        val own = (call(json(post(s.api), """{"title":"같은 저장소","fromBranch":"feature","toBranch":"master"}"""), t).andExpect(status().isCreated).andExpect(jsonPath("$.state").value("open")).andReturn().response.contentAsString)
+        val number = Regex("\"number\":(\\d+)").find(own)!!.groupValues[1]
+        call(delete("${s.api}/$number/fromBranch"), t).andExpect(status().isConflict)
+        assertTrue("refs/heads/feature" in repositories.refNames(s.origin))
+        call(post("${s.api}/$number/fromBranch/restore"), t).andExpect(status().isConflict)
+    }
+
+    @Test
+    fun `지우지 못한 보내는 브랜치는 409이고 되살릴 커밋을 잃지 않는다`() {
+        val s = setup(); val t = token(s.manager); topicBranch(s)
+        call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), t).andExpect(status().isOk)
+        call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isOk)
+        assertTrue("refs/heads/topic" !in repositories.refNames(s.fork))
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isConflict)
+        call(post("${s.api}/${s.pr.number}/fromBranch/restore"), t).andExpect(status().isOk)
+        assertTrue("refs/heads/topic" in repositories.refNames(s.fork))
+        call(post("${s.api}/${s.pr.number}/fromBranch/restore"), t).andExpect(status().isConflict)
+    }
+
+    // 클래스의 시험 트랜잭션이 커밋 때의 롤백 전용 오류를 가리므로 데이터를 확정하고 트랜잭션 없이 부른다
+    @Test
+    fun `병합 기준 커밋이 없는 풀 리퀘스트에 다는 줄 댓글은 409이다`() {
+        val s = setup(); val t = token(s.manager)
+        s.pr.mergedCommitIdFrom = null; s.pr.mergedCommitIdTo = null; em.persist(s.pr)
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit()
+        org.springframework.test.context.transaction.TestTransaction.end()
+        call(json(post("${s.api}/${s.pr.number}/comments"), """{"body":"x"}"""), t).andExpect(status().isConflict).andExpect(jsonPath("$.message").exists())
+    }
+
+    @Test
+    fun `목록은 저장소를 열지 않고 상세만 연다`() {
+        val s = setup(); val t = token(s.manager)
+        org.mockito.Mockito.clearInvocations(mergerSpy)
+        call(get(s.api), t).andExpect(status().isOk).andExpect(jsonPath("$.items[0].mergeMethods.merge.available").value(true))
+        call(get("/-_-api/v1/search/pullrequests?keyword=요청"), t).andExpect(status().isOk)
+        org.mockito.Mockito.verifyNoInteractions(mergerSpy)
+        call(get("${s.api}/${s.pr.number}"), t).andExpect(status().isOk)
+        kotlin.test.assertTrue(org.mockito.Mockito.mockingDetails(mergerSpy).invocations.isNotEmpty())
     }
 }

@@ -506,4 +506,13 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     }
 
     @Autowired private lateinit var checks: dev.yona.domain.pullrequest.PullRequestCheckRunner
+
+    @Test
+    fun `병합하지 않은 요청의 보내는 브랜치는 화면의 주소로도 지우지 않는다`() {
+        val s = setup(); addChange(s, branch = "feature"); val pr = open(s, fromBranch = "refs/heads/feature")
+        // 받는 저장소가 머리 커밋을 이미 가지고 있어도(같은 저장소의 요청이 늘 그렇다) 병합하지 않았으면 지우지 않는다
+        repositories.openGitRepository(s.origin).use { r -> org.eclipse.jgit.api.Git(r).fetch().setRemote(repositories.openGitRepository(s.fork).use { it.directory.absolutePath }).setRefSpecs("refs/heads/feature:refs/heads/copied").call() }
+        mockMvc.perform(delete(url(s, pr, "/deletefrombranch")).session(login(s.manager))).andExpect(status().isSeeOther)
+        assertTrue("refs/heads/feature" in forkBranches(s))
+    }
 }

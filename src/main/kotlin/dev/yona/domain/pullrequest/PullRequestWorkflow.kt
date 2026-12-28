@@ -277,17 +277,25 @@ class PullRequestWorkflow(
         return true
     }
 
-    /** 병합된 요청의 보내는 브랜치를 지우고 마지막 커밋 번호를 요청에 남긴다. 지울 수 없으면 `lastCommitId`가 `null`이 된다(v1.6 그대로). */
+    /**
+     * 병합된 요청의 보내는 브랜치를 지우고 마지막 커밋 번호를 요청에 남긴다. 지웠으면 `true`이다. 병합하지 않은 요청이거나 지울 수 없는 브랜치이면 아무것도 바꾸지 않는다.
+     * 같은 저장소 안의 요청은 병합하기 전에도 받는 저장소에 머리 커밋이 있어 [PullRequestBranchService.canDelete]만으로는 걸러지지 않는다. v1.6은 지우지 못하면
+     * `lastCommitId`를 비웠는데, 이미 지운 브랜치를 다시 지우면 되살릴 커밋을 잃으므로 그대로 둔다.
+     */
     @Transactional
-    fun deleteFromBranch(pullRequest: PullRequest) {
-        pullRequest.lastCommitId = branches.delete(pullRequest)
+    fun deleteFromBranch(pullRequest: PullRequest): Boolean {
+        if (!pullRequest.merged) return false
+        pullRequest.lastCommitId = branches.delete(pullRequest) ?: return false
         pullRequests.save(pullRequest)
+        return true
     }
 
-    /** 지워진 보내는 브랜치를 마지막 커밋에서 되살린다. */
+    /** 지워진 보내는 브랜치를 마지막 커밋에서 되살린다. 되살렸으면 `true`이고, 브랜치가 그대로 있거나 마지막 커밋을 모르면 아무것도 하지 않는다. */
     @Transactional
-    fun restoreFromBranch(pullRequest: PullRequest) {
+    fun restoreFromBranch(pullRequest: PullRequest): Boolean {
+        if (!branches.canRestore(pullRequest)) return false
         branches.restore(pullRequest)
+        return true
     }
 
     private fun change(pullRequest: PullRequest, state: State, actor: User) {
