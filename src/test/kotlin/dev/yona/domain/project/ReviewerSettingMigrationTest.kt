@@ -8,9 +8,12 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.annotation.Transactional
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -21,6 +24,7 @@ import kotlin.test.assertTrue
  * 리뷰어 사용이 켜진 Git 프로젝트는 지금 있는 브랜치마다 그 브랜치 이름을 대상으로 하는 규칙 묶음을 하나씩 명시적으로 만들고, 이전했다는 표시로 사용 여부를 끈다.
  */
 @Transactional
+@TestPropertySource(properties = ["yona.data-dir=build/tmp/it-reviewer-setting"])
 class ReviewerSettingMigrationTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var migration: ReviewerSettingMigration
@@ -30,6 +34,9 @@ class ReviewerSettingMigrationTest : AbstractIntegrationTest() {
     @PersistenceContext private lateinit var em: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun removeRepositories() { File("build/tmp/it-reviewer-setting").deleteRecursively() }
 
     private fun project(using: Boolean?, count: Int?, vcs: String = "GIT") =
         Project(owner = "mo${++sequence}", name = "mp$sequence", vcs = vcs, projectScope = ProjectScope.PUBLIC).also { it.isUsingReviewerCount = using; it.defaultReviewerCount = count; em.persist(it) }
@@ -56,6 +63,36 @@ class ReviewerSettingMigrationTest : AbstractIntegrationTest() {
         }
         em.flush(); em.refresh(project)
         assertEquals(false, project.isUsingReviewerCount, "이전했다는 표시이다"); assertEquals(3, project.defaultReviewerCount, "값은 기록으로 남긴다")
+    }
+
+    @Test
+    fun `브랜치 이름이 길어 규칙 묶음 이름이 열을 넘으면 줄이고 해시로 구별한다`() {
+        val head = "a".repeat(200) + "/" + "b".repeat(42)
+        val branches = setOf("master", head + "x", head + "y")
+        val project = withBranches(project(true, 2), *branches.toTypedArray()); em.flush()
+        assertEquals(1, migration.migrate())
+        val created = migratedOf(project)
+        assertEquals(branches, created.map { it.pattern }.toSet(), "대상은 줄이지 않는다")
+        assertEquals(3, created.map { it.name }.toSet().size)
+        created.forEach { assertTrue(it.name!!.startsWith("이전된 리뷰어 설정 (") && it.name!!.endsWith(")") && it.name!!.length <= 255, it.name) }
+        assertTrue(created.any { it.name == "이전된 리뷰어 설정 (master)" })
+        em.flush(); em.refresh(project); assertEquals(false, project.isUsingReviewerCount)
+    }
+
+    @Test
+    fun `대상 패턴에 담을 수 없게 긴 브랜치만 건너뛰고 나머지는 옮긴다`() {
+        val project = withBranches(project(true, 2), "master", "c".repeat(200) + "/" + "d".repeat(56)); em.flush()
+        assertEquals(1, migration.migrate())
+        assertEquals(listOf("master"), migratedOf(project).map { it.pattern })
+        em.flush(); em.refresh(project); assertEquals(false, project.isUsingReviewerCount)
+    }
+
+    @Test
+    fun `대소문자만 다른 브랜치도 저마다 규칙 묶음을 얻는다`() {
+        val project = withBranches(project(true, 2), "Feature", "feature"); em.flush()
+        assertEquals(1, migration.migrate())
+        assertEquals(setOf("Feature", "feature"), migratedOf(project).map { it.pattern }.toSet())
+        em.flush()
     }
 
     @Test
