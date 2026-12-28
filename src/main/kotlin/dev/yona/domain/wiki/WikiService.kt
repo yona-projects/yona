@@ -232,7 +232,7 @@ class WikiService(
      * @throws WikiUnavailableException 위키를 쓸 수 없을 때
      */
     fun upload(project: Project, actor: User, fileName: String, bytes: ByteArray, message: String?): WikiAttachment {
-        if (bytes.size > maxUploadBytes) throw WikiFileTooLargeException(maxUploadBytes)
+        requireUploadSize(bytes.size.toLong())
         val name = fileNameOf(fileName)
         var chosen = name
         write(project, actor, createIfMissing = true) { files ->
@@ -241,6 +241,15 @@ class WikiService(
             Change(emptySet(), mapOf("$UPLOADS/$chosen" to bytes), messageOrDefault(message, "Upload $chosen"))
         }
         return WikiAttachment(chosen, "$UPLOADS/$chosen", bytes.size.toLong())
+    }
+
+    /**
+     * 올릴 파일의 크기를 확인한다. 큰 파일을 메모리에 올리기 전에 부른다.
+     *
+     * @throws WikiFileTooLargeException [size]가 한도(설정과 25MB 중 작은 값)를 넘을 때
+     */
+    fun requireUploadSize(size: Long) {
+        if (size > maxUploadBytes) throw WikiFileTooLargeException(maxUploadBytes)
     }
 
     /** `uploads/<이름>`의 첨부 파일이다. 없거나 이름이 폴더를 벗어나려 하면 `null`이다. 위키를 쓸 수 없어도 `null`이다. */

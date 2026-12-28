@@ -231,6 +231,7 @@ class ExternalWikiApiController(
         if (allowed !is Allowed) return allowed
         if (file == null || file.isEmpty) return requests.message(HttpStatus.BAD_REQUEST, "file is required")
         return try {
+            wikiService.requireUploadSize(file.size)
             val saved = wikiService.upload(allowed.project, allowed.user, file.originalFilename.orEmpty(), file.bytes, message)
             ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(
                 linkedMapOf("file" to linkedMapOf("name" to saved.name, "path" to saved.path, "size" to saved.size, "markdown" to WikiFileLinks.markdown(saved)))

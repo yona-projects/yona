@@ -226,7 +226,8 @@ class WikiViewController(
         } catch (e: WikiPageNotFoundException) {
             ErrorViews.notFound("wiki.page.notFound", views.of(project), null)
         } catch (e: WikiException) {
-            ErrorViews.badRequest("wiki.error.conflict", views.of(project), "WIKI")
+            val (key, status) = reasonOf(e)
+            ErrorViews.badRequest(key, views.of(project), "WIKI").also { it.status = status }
         }
     }
 
@@ -249,6 +250,7 @@ class WikiViewController(
         if (deny(project) != null) return json(HttpStatus.FORBIDDEN, mapOf("message" to "forbidden"))
         if (file == null || file.isEmpty) return json(HttpStatus.BAD_REQUEST, mapOf("message" to "file is required"))
         return try {
+            wikiService.requireUploadSize(file.size)
             val saved = wikiService.upload(project, requireNotNull(currentUserProvider.get().user), file.originalFilename.orEmpty(), file.bytes, message)
             json(HttpStatus.CREATED, linkedMapOf(
                 "name" to saved.name, "path" to saved.path,
@@ -305,10 +307,10 @@ class WikiViewController(
     /** 쓸 수 없으면 돌려줄 403 화면이다. 쓸 수 있으면 `null`이다. */
     private fun deny(project: Project): ModelAndView? = if (canWrite(project)) null else ErrorViews.forbidden("error.forbidden", views.of(project))
 
-    /** 모든 위키 화면의 공통 모델이다: 프로젝트 화면 정보, 사이드바 목록, 사이드바와 푸터 페이지. [pageList]는 이미 읽어 둔 페이지 목록이다. */
     /** 보는 사람의 언어로 만든 문서 제목 조각이다(한국어 화면에서도 영어 상수로 나오던 것을 고쳤다, wiki-F5). */
     private fun text(key: String): String = messages.getMessage(key, null, org.springframework.context.i18n.LocaleContextHolder.getLocale())
 
+    /** 모든 위키 화면의 공통 모델이다: 프로젝트 화면 정보, 사이드바 목록, 사이드바와 푸터 페이지. [pageList]는 이미 읽어 둔 페이지 목록이다. */
     private fun shell(project: Project, template: String, title: String, activeName: String?, pageList: List<dev.yona.domain.wiki.WikiPageSummary> = wikiService.pages(project)): ModelAndView {
         val base = wikiBase(project)
         val names = pageList.map { it.name }.toSet()
@@ -363,16 +365,19 @@ class WikiViewController(
     }
 
     private fun failure(project: Project, pageName: String?, title: String, content: String, message: String, e: WikiException, revision: String? = null): ModelAndView {
-        val (key, status) = when (e) {
-            is WikiTitleInvalidException -> "wiki.error.title" to HttpStatus.BAD_REQUEST
-            is WikiPageExistsException -> "wiki.error.exists" to HttpStatus.CONFLICT
-            is WikiUnavailableException -> "wiki.error.unavailable" to HttpStatus.CONFLICT
-            is WikiConflictException -> "wiki.error.conflict" to HttpStatus.CONFLICT
-            is WikiPageNotFoundException -> "wiki.page.notFound" to HttpStatus.NOT_FOUND
-            is WikiFileInvalidException -> "wiki.attach.invalid" to HttpStatus.BAD_REQUEST
-            is WikiFileTooLargeException -> "wiki.attach.tooLarge" to HttpStatus.PAYLOAD_TOO_LARGE
-        }
+        val (key, status) = reasonOf(e)
         return form(project, pageName, title, content, message, key, status, revision)
+    }
+
+    /** 실패한 까닭의 문구 키와 응답 상태이다. */
+    private fun reasonOf(e: WikiException): Pair<String, HttpStatus> = when (e) {
+        is WikiTitleInvalidException -> "wiki.error.title" to HttpStatus.BAD_REQUEST
+        is WikiPageExistsException -> "wiki.error.exists" to HttpStatus.CONFLICT
+        is WikiUnavailableException -> "wiki.error.unavailable" to HttpStatus.CONFLICT
+        is WikiConflictException -> "wiki.error.conflict" to HttpStatus.CONFLICT
+        is WikiPageNotFoundException -> "wiki.page.notFound" to HttpStatus.NOT_FOUND
+        is WikiFileInvalidException -> "wiki.attach.invalid" to HttpStatus.BAD_REQUEST
+        is WikiFileTooLargeException -> "wiki.attach.tooLarge" to HttpStatus.PAYLOAD_TOO_LARGE
     }
 
     private fun row(commit: CommitInfo, base: String, pageName: String) = WikiRevisionRow(

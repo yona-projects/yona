@@ -550,4 +550,24 @@ class WikiViewTest : AbstractIntegrationTest() {
         assertEquals(listOf("c2", "c1"), messages(1))
         assertEquals(emptyList(), messages(Int.MAX_VALUE))
     }
+
+    @Test
+    fun `쓸 수 없는 위키에서 삭제하면 저장과 같은 이유와 상태로 답한다`() {
+        val p = project(); val writer = member(p)
+        projects.save(Project(owner = p.owner, name = "${p.name}.wiki", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 0, lastPostingNumber = 0))
+        val saved = create(writer, p, "Home", "x").andExpect(status().isConflict).andReturn().response.contentAsString
+        val deleted = postForm(writer, "${base(p)}/Home/_delete", params = emptyMap()).andExpect(status().isConflict).andReturn().response.contentAsString
+        val reason = "This wiki cannot be used"
+        assertTrue(reason in saved && reason in deleted, deleted)
+    }
+
+    @Test
+    fun `한도를 넘는 첨부는 내용을 읽지 않고 413으로 거절한다`() {
+        val p = project(); val writer = member(p)
+        val huge = object : MockMultipartFile("file", "big.bin", "application/octet-stream", byteArrayOf(1)) {
+            override fun getSize() = 1L shl 30
+            override fun getBytes(): ByteArray = throw AssertionError("내용을 읽으면 안 된다")
+        }
+        mockMvc.perform(multipart("${base(p)}/_upload").file(huge).session(writer)).andExpect(status().isPayloadTooLarge)
+    }
 }
