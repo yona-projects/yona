@@ -113,6 +113,84 @@ public class diff_match_patch {
 
     //  DIFF FUNCTIONS
 
+    /** Yona: the highest line number that fits into a char, and the limit for the first text when both do not fit. */
+    private static final int MAX_LINES = 65535;
+    private static final int MAX_LINES_TEXT1 = 40000;
+
+    /**
+     * Yona: move surrogates that a diff boundary separated from their other half into the neighbouring edits, so that
+     * every diff holds whole characters.  Diffs without such a boundary are left untouched.
+     * @param diffs LinkedList of Diff objects.
+     */
+    private void diff_cleanupSurrogates(LinkedList<Diff> diffs) {
+        boolean split = false;
+        for (Diff diff : diffs) {
+            split |= startsInsidePair(diff.text) || endsInsidePair(diff.text);
+        }
+        if (!split) {
+            return;
+        }
+        LinkedList<Diff> result = new LinkedList<Diff>();
+        String deleted = "";
+        String inserted = "";
+        for (Diff diff : diffs) {
+            if (diff.operation == Operation.DELETE) {
+                deleted += diff.text;
+                continue;
+            }
+            if (diff.operation == Operation.INSERT) {
+                inserted += diff.text;
+                continue;
+            }
+            String equal = diff.text;
+            String carried = "";
+            if (deleted.length() + inserted.length() > 0 && startsInsidePair(equal)
+                    && (endsInsidePair(deleted) || endsInsidePair(inserted))) {
+                deleted += equal.charAt(0);
+                inserted += equal.charAt(0);
+                equal = equal.substring(1);
+            }
+            if (endsInsidePair(equal)) {
+                carried = equal.substring(equal.length() - 1);
+                equal = equal.substring(0, equal.length() - 1);
+            }
+            if (equal.length() > 0) {
+                addEdits(result, deleted, inserted);
+                result.add(new Diff(Operation.EQUAL, equal));
+                deleted = "";
+                inserted = "";
+            }
+            deleted += carried;
+            inserted += carried;
+        }
+        addEdits(result, deleted, inserted);
+        diffs.clear();
+        diffs.addAll(result);
+    }
+
+    private static void addEdits(List<Diff> diffs, String deleted, String inserted) {
+        if (deleted.equals(inserted)) {
+            if (deleted.length() > 0) {
+                diffs.add(new Diff(Operation.EQUAL, deleted));
+            }
+            return;
+        }
+        if (deleted.length() > 0) {
+            diffs.add(new Diff(Operation.DELETE, deleted));
+        }
+        if (inserted.length() > 0) {
+            diffs.add(new Diff(Operation.INSERT, inserted));
+        }
+    }
+
+    private static boolean startsInsidePair(String text) {
+        return text.length() > 0 && Character.isLowSurrogate(text.charAt(0));
+    }
+
+    private static boolean endsInsidePair(String text) {
+        return text.length() > 0 && Character.isHighSurrogate(text.charAt(text.length() - 1));
+    }
+
 
     /**
      * The data structure representing a diff is a Linked list of Diff objects:
@@ -135,7 +213,9 @@ public class diff_match_patch {
      * @return Linked List of Diff objects.
      */
     public LinkedList<Diff> diff_main(String text1, String text2) {
-        return diff_main(text1, text2, true);
+        LinkedList<Diff> diffs = diff_main(text1, text2, true);
+        diff_cleanupSurrogates(diffs);
+        return diffs;
     }
 
     /**
@@ -337,8 +417,17 @@ public class diff_match_patch {
         // So we'll insert a junk entry to avoid generating a null character.
         lineArray.add("");
 
-        String chars1 = diff_linesToCharsMunge(text1, lineArray, lineHash);
-        String chars2 = diff_linesToCharsMunge(text2, lineArray, lineHash);
+        String chars1 = diff_linesToCharsMunge(text1, lineArray, lineHash, Integer.MAX_VALUE);
+        String chars2 = diff_linesToCharsMunge(text2, lineArray, lineHash, Integer.MAX_VALUE);
+        if (lineArray.size() > MAX_LINES + 1) {
+            // Yona: a char cannot number more than 65535 lines.  As in the current upstream version, everything
+            // after the limit becomes a single line; the caller rediffs it character by character.
+            lineArray.clear();
+            lineArray.add("");
+            lineHash.clear();
+            chars1 = diff_linesToCharsMunge(text1, lineArray, lineHash, MAX_LINES_TEXT1);
+            chars2 = diff_linesToCharsMunge(text2, lineArray, lineHash, MAX_LINES);
+        }
         return new LinesToCharsResult(chars1, chars2, lineArray);
     }
 
@@ -349,10 +438,11 @@ public class diff_match_patch {
      * @param text String to encode.
      * @param lineArray List of unique strings.
      * @param lineHash Map of strings to indices.
+     * @param maxLines Highest line number to hand out.  The rest of the text becomes one line.
      * @return Encoded string.
      */
     private String diff_linesToCharsMunge(String text, List<String> lineArray,
-                                          Map<String, Integer> lineHash) {
+                                          Map<String, Integer> lineHash, int maxLines) {
         int lineStart = 0;
         int lineEnd = -1;
         String line;
@@ -371,6 +461,10 @@ public class diff_match_patch {
             if (lineHash.containsKey(line)) {
                 chars.append(String.valueOf((char) (int) lineHash.get(line)));
             } else {
+                if (lineArray.size() == maxLines) {
+                    line = line + text.substring(lineStart);
+                    lineEnd = text.length();
+                }
                 lineArray.add(line);
                 lineHash.put(line, lineArray.size() - 1);
                 chars.append(String.valueOf((char) (lineArray.size() - 1)));
@@ -1091,6 +1185,7 @@ public class diff_match_patch {
         if (changes) {
             diff_cleanupMerge(diffs);
         }
+        diff_cleanupSurrogates(diffs);
     }
 
 
