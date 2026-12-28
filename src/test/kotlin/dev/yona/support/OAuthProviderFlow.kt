@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Base64
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -68,7 +69,7 @@ class OAuthProviderFlow(private val mockMvc: MockMvc, private val users: UserRep
             .param("code_verifier", verifier).param("client_id", client.clientId!!)).andReturn().response.contentAsString
         @Suppress("UNCHECKED_CAST") val tokens = json.readValue(result, Map::class.java) as Map<String, Any?>
         val claims = SignedJWT.parse(tokens["id_token"] as String).jwtClaimsSet
-        assertEquals("wp-nonce", claims.getStringClaim("nonce"))
+        assertEquals("wp-nonce", claims.getStringClaim("nonce")); assertNotNull(tokens["access_token"])
         return claims
     }
 }

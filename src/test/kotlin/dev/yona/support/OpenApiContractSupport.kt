@@ -17,7 +17,7 @@ import java.util.Locale
  * 문서(명세)에 적힌 응답 모양과 맞는지 확인한다. 문서에 없는 키, 널이 아닌데 빠진 키, 값의 형식이 다른 것은 시험을 실패시킨다. 그래서 REST 시험이 늘수록 문서의 정확도가
  * 함께 검증되고, 응답을 바꾸면 문서를 고치게 된다.
  *
- * 문서에 없는 상태 코드의 응답, JSON이 아닌 응답, 시험 전용 경로는 건너뛴다. 값이 없을 수 있는 항목은 `null`이거나 키가 없는 것을 모두 허용한다.
+ * 문서에 없는 상태 코드의 응답, 내용 형식이 JSON이 아닌 응답, 시험 전용 경로는 건너뛴다. JSON이라고 알린 응답의 본문이 깨져 있으면 실패시킨다. 값이 없을 수 있는 항목은 `null`이거나 키가 없는 것을 모두 허용한다.
  */
 @Component
 class OpenApiContractSupport(private val resource: OpenApiWebMvcResource) : MockMvcBuilderCustomizer {
@@ -41,7 +41,9 @@ class OpenApiContractSupport(private val resource: OpenApiWebMvcResource) : Mock
             val method = request.method?.lowercase() ?: return@ResultHandler
             val operation = spec.get("paths")?.get(dev.yona.security.ApiScopeRules.plain(pattern))?.get(method) ?: return@ResultHandler
             val schema = operation.get("responses")?.get(response.status.toString())?.get("content")?.get("application/json")?.get("schema") ?: return@ResultHandler
-            val actual = try { mapper.readTree(body) } catch (e: Exception) { return@ResultHandler }
+            val actual = try { mapper.readTree(body) } catch (e: tools.jackson.core.JacksonException) {
+                throw IllegalStateException("JSON이라고 알린 응답을 읽을 수 없다: ${request.method} $pattern -> ${response.status}. 응답: ${body.take(400)}", e)
+            }
             val problems = mutableListOf<String>()
             validate(actual, schema, "$", problems)
             check(problems.isEmpty()) {
