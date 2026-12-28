@@ -80,4 +80,27 @@ class TranslationClientTest {
         assertEquals(listOf("${"a".repeat(4499)}\r\n", "b\r\n"), TranslationClient.merge(listOf("a".repeat(4499), "b")))
         assertEquals(listOf("\r\n"), TranslationClient.merge(listOf("")))
     }
+
+    @Test
+    fun `번역 서비스가 오류 상태나 JSON이 아닌 본문을 보내면 번역 실패로 알린다`() {
+        server.createContext("/broken") { exchange ->
+            exchange.requestBody.readAllBytes()
+            val bytes = """{"result":{"translatedText":"오류 본문"}}""".toByteArray()
+            exchange.sendResponseHeaders(502, bytes.size.toLong()); exchange.responseBody.use { it.write(bytes) }
+        }
+        val broken = TranslationClient(YonaProperties(translationApi = "http://127.0.0.1:${server.address.port}/broken"))
+        kotlin.test.assertFailsWith<TranslationFailedException> { broken.translate("x") }
+        response = "<html>점검 중</html>"
+        kotlin.test.assertFailsWith<TranslationFailedException> { client().translate("x") }
+    }
+
+    @Test
+    fun `번역 서비스가 답하지 않으면 정해진 시간 뒤에 실패한다`() {
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1")).use { silent ->
+            val client = TranslationClient(YonaProperties(translationApi = "http://127.0.0.1:${silent.localPort}/x")).also { it.requestTimeout = java.time.Duration.ofMillis(300) }
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5)) {
+                kotlin.test.assertFailsWith<TranslationFailedException> { client.translate("x") }
+            }
+        }
+    }
 }

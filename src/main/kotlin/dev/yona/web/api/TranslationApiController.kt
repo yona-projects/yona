@@ -12,13 +12,13 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.markdown.ProjectMarkdownRenderer
 import dev.yona.security.CurrentUserProvider
 import dev.yona.translation.TranslationClient
+import dev.yona.translation.TranslationFailedException
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.json.JsonMapper
@@ -27,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper
  * 이슈, 글, 댓글을 영어로 번역한다. v1.6 `IssueApi.translate`(`app/controllers/api/IssueApi.java:977-1004`)에 해당한다.
  *
  * 본문 `{owner, projectName, type, number}`의 `type`은 `issue`, `posting`(번호는 글 번호), `issue-comment`, `post-comment`(번호는 댓글 번호)이다.
- * 번역 API를 설정하지 않았으면 `412`이다. 응답은 `{"translated": 마크다운으로 그린 HTML}`이다. 로그인이 필요하다.
+ * 번역 API를 설정하지 않았으면 `412`이다. 번역 서비스가 답하지 않거나 오류로 답하면 `502`이다. 응답은 `{"translated": 마크다운으로 그린 HTML}`이다. 로그인이 필요하다.
  */
 @Controller
 @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -42,16 +42,40 @@ class TranslationApiController(
     private val postingComments: PostingCommentRepository,
     private val markdown: ProjectMarkdownRenderer,
     private val currentUserProvider: CurrentUserProvider,
-    private val accessControl: dev.yona.access.AccessControl
+    private val accessControl: dev.yona.access.AccessControl,
+    transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+    private val transaction = org.springframework.transaction.support.TransactionTemplate(transactionManager).also { it.isReadOnly = true }
     private val mapper = JsonMapper.builder().build()
 
+    /** 번역할 글을 읽는 것과 결과를 그리는 것만 트랜잭션에서 하고, 번역 서비스를 기다리는 동안에는 데이터베이스 연결을 잡지 않는다. */
     @PostMapping("/translation")
-    @Transactional(readOnly = true)
     fun translate(request: HttpServletRequest): ResponseEntity<Any> {
         if (!properties.translationApiConfigured) return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).body("Precondition Failed")
         val json = try { mapper.readTree(request.inputStream) } catch (e: Exception) { null } ?: return ResponseEntity.badRequest().build()
-        val project = projectService.findByOwnerAndProjectName(json.path("owner").asString(""), json.path("projectName").asString("")) ?: return ResponseEntity.notFound().build()
+        val source = transaction.execute { source(json) } ?: return ResponseEntity.notFound().build()
+        if (source.refused != null) return ResponseEntity.status(source.refused).build()
+        // v1.6 Java split은 끝의 빈 줄을 버린다
+        val lines = dev.yona.util.JavaStrings.split(source.text.replace("&", "%26"), TranslationClient.NEWLINE)
+        val translated = try {
+            client.translateLines(lines)
+        } catch (e: TranslationFailedException) {
+            log.warn("번역하지 못했습니다: {}", e.message, e)
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build()
+        }
+        val html = transaction.execute { project(json)?.let { markdown.render(translated, it, currentUserProvider.get().user?.lang) } } ?: return ResponseEntity.notFound().build()
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapOf("translated" to html))
+    }
+
+    /** 번역할 글이다. [refused]가 있으면 번역하지 않고 그 상태로 답한다. */
+    private class Source(val text: String, val refused: HttpStatus? = null)
+
+    private fun project(json: tools.jackson.databind.JsonNode) = projectService.findByOwnerAndProjectName(json.path("owner").asString(""), json.path("projectName").asString(""))
+
+    /** 요청이 가리키는 글을 읽는다. 프로젝트가 없으면 `null`이다. */
+    private fun source(json: tools.jackson.databind.JsonNode): Source? {
+        val project = project(json) ?: return null
         val viewer = currentUserProvider.get().user
         val number = json.path("number").asLong(0)
         val nl = TranslationClient.NEWLINE
@@ -68,12 +92,8 @@ class TranslationApiController(
         }
         if (found == null || !accessControl.isAllowed(viewer, found.first, Operation.READ)) {
             // 읽을 수 없는 프로젝트에서는 글이 없는 것과 읽을 수 없는 것을 구분하지 않고, 읽을 수 있는 프로젝트의 남의 초안은 없는 글과 같다
-            return ResponseEntity.status(if (accessControl.isAllowed(viewer, project.asResource(), Operation.READ)) HttpStatus.NOT_FOUND else HttpStatus.FORBIDDEN).build()
+            return Source("", if (accessControl.isAllowed(viewer, project.asResource(), Operation.READ)) HttpStatus.NOT_FOUND else HttpStatus.FORBIDDEN)
         }
-        val text = found.second
-        // v1.6 Java split은 끝의 빈 줄을 버린다
-        val translated = client.translateLines(dev.yona.util.JavaStrings.split(text.replace("&", "%26"), nl))
-        val lang = viewer?.lang
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapOf("translated" to markdown.render(translated, project, lang)))
+        return Source(found.second)
     }
 }
