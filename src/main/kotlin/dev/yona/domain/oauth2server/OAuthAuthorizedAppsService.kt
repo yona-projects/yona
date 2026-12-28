@@ -33,12 +33,21 @@ class OAuthAuthorizedAppsService(
     private val audit: AuditRecorder
 ) {
 
-    /** 사용자가 승인한 앱을 최근에 승인한 순서로 돌려준다. 지워진 앱의 승인은 건너뛴다. */
+    /**
+     * 사용자가 승인한 앱을 최근에 승인한 순서로 돌려준다. 지워진 앱의 승인은 건너뛴다. 승인 기록 없이 토큰만 가진 앱(전에 `openid` 범위만 요청해 승인 화면을 거치지 않은 앱)도
+     * 취소할 수 있도록 뒤에 붙인다.
+     */
     @Transactional(readOnly = true)
     fun list(user: User): List<AuthorizedApp> {
         val userId = requireNotNull(user.id)
-        val tokenOwners = authorizations.findByUserIdOrderByCreatedDateDescIdDesc(userId).filter { it.accessTokenHash != null }.mapNotNull { it.clientRowId }.toSet()
-        return consents.findByUserIdOrderByCreatedDateDescIdDesc(userId).mapNotNull { consent ->
+        val issued = authorizations.findByUserIdOrderByCreatedDateDescIdDesc(userId).filter { it.accessTokenHash != null && it.clientRowId != null }
+        val tokenOwners = issued.mapNotNull { it.clientRowId }.toSet()
+        val approved = consents.findByUserIdOrderByCreatedDateDescIdDesc(userId)
+        val approvedClients = approved.mapNotNull { it.clientRowId }.toSet()
+        val withoutConsent = issued.filter { it.clientRowId !in approvedClients }.groupBy { it.clientRowId }.map { (clientRowId, rows) ->
+            OAuthConsent(clientRowId = clientRowId, userId = userId, scopes = rows.flatMap { it.authorizedScopes.orEmpty().split(',') }.distinct().joinToString(","), createdDate = rows.first().createdDate)
+        }
+        return (approved + withoutConsent).mapNotNull { consent ->
             val client = consent.clientRowId?.let { clients.findById(it).orElse(null) } ?: return@mapNotNull null
             AuthorizedApp(
                 requireNotNull(client.id), requireNotNull(client.clientId), client.name.orEmpty(), client.ownerId?.takeIf { client.ownerType == OAuthClient.USER }?.let { users.findById(it).orElse(null)?.loginId },

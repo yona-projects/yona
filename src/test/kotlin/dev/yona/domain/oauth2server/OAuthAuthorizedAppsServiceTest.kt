@@ -94,4 +94,16 @@ class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
         clientService.deleteAsAdmin(other.id!!)
         assertTrue(events("oauth.client_deleted").any { it.details!!.contains("admin") })
     }
+
+    @Test
+    fun `승인 기록 없이 토큰만 가진 앱도 목록에 보이고 취소할 수 있다`() {
+        val owner = user(); val me = user(); val a = app(owner, "승인 화면을 거치지 않은 앱")
+        repeat(2) { authorizations.save(OAuthAuthorization(id = "n-${System.nanoTime()}", clientRowId = a.id, userId = me.id, grantType = "authorization_code", authorizedScopes = "openid", attributes = "{}", accessTokenHash = TokenHasher.sha256Hex("t${System.nanoTime()}"), createdDate = Date())) }
+        // 승인 도중에 끝난 요청은 토큰이 없으므로 승인한 앱이 아니다
+        val pending = app(owner, "승인하지 않은 앱")
+        authorizations.save(OAuthAuthorization(id = "p-${System.nanoTime()}", clientRowId = pending.id, userId = me.id, grantType = "authorization_code", attributes = "{}", createdDate = Date()))
+        val row = service.list(me).single()
+        assertEquals("승인 화면을 거치지 않은 앱", row.name); assertEquals(listOf("openid"), row.scopes); assertTrue(row.activeTokens)
+        assertTrue(service.revoke(me, a.id!!)); assertTrue(service.list(me).isEmpty())
+    }
 }

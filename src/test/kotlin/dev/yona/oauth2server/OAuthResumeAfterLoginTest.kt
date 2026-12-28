@@ -88,11 +88,23 @@ class OAuthResumeAfterLoginTest : AbstractIntegrationTest() {
         val page = flow.begin(session)
         val href = Jsoup.parse(mockMvc.perform(get(page).session(session)).andReturn().response.contentAsString).selectFirst(".page.full a.sso-login-btn[href*=saml2]")!!.attr("href")
         val first = mockMvc.perform(get(href).session(session)).andReturn().response.getHeader("Location")!!
-        val toIdp = if (first.startsWith(idp.ssoUrl)) first else mockMvc.perform(get(first).session(session)).andReturn().response.getHeader("Location")!!
+        // 보낸 요청은 전용 쿠키로 브라우저에 묶이므로 응답을 보낼 때 그 쿠키를 함께 싣는다
+        val sent = mockMvc.perform(get(first).session(session)).andReturn().response
+        val toIdp = sent.getHeader("Location")!!
         val acs = siteUrls.origin() + siteUrls.path("/sso/saml2/acs"); val spEntityId = siteUrls.origin() + siteUrls.path("/sso/saml2/metadata/saml2")
         val saml = idp.response(idp.requestId(toIdp), acs, spEntityId, "saml-subject", mapOf("email" to listOf("saml-$stamp@corp.example"), "name" to listOf("사내 사용자")))
-        val back = mockMvc.perform(post("/sso/saml2/acs").session(session).param("SAMLResponse", saml)).andReturn().response
+        val back = mockMvc.perform(post("/sso/saml2/acs").session(session).cookie(*sent.cookies).param("SAMLResponse", saml)).andReturn().response
         assertEquals("/oauth2/resume", back.getHeader("Location"))
         assertEquals(users.findByEmail("saml-$stamp@corp.example")!!.id.toString(), flow.finish(session).subject)
+    }
+
+    @Test
+    fun `하위 경로에 배포한 서버에서도 로그인한 뒤 승인 요청이 이어진다`() {
+        val user = local("c"); val session = MockHttpSession(); val context = "/yona"
+        val request = "$context/oauth2/authorize?response_type=code&client_id=${flow().client.clientId}&scope=openid&redirect_uri=https%3A%2F%2Fci.example.com%2Fauthorize%2Fcallback&code_challenge=${"a".repeat(43)}&code_challenge_method=S256"
+        val toLogin = mockMvc.perform(get(java.net.URI.create(request)).contextPath(context).session(session)).andReturn().response.getHeader("Location")
+        assertEquals("$context/users/loginform?redirectUrl=/oauth2/resume", toLogin)
+        mockMvc.perform(post("$context/users/login").contextPath(context).session(session).param("loginIdOrEmail", user.loginId!!).param("password", "1234").param("redirectUrl", "/oauth2/resume"))
+        assertEquals(request, mockMvc.perform(get("$context/oauth2/resume").contextPath(context).session(session)).andReturn().response.getHeader("Location"))
     }
 }

@@ -17,7 +17,7 @@ import java.util.Date
  * @property userId 승인한 사용자 번호(소유자 이름의 숫자 값)
  * @property attributes 인가 요청의 속성(JSON). PKCE 값과 요청 내용이 든다
  * @property state 요청의 `state`
- * @property previousRefreshTokenHash 바로 앞에 쓰던 갱신 토큰의 해시이다. 갱신 토큰은 쓸 때마다 바뀌므로, 이 값이 다시 오면 이미 쓴 토큰이 재사용된 것(탈취 의심)이라 인가 전체를 취소한다
+ * @property previousRefreshTokenHash 바로 앞에 쓰던 갱신 토큰의 해시이다. 갱신 토큰은 쓸 때마다 바뀌므로, 이 값이 다시 오면 이미 쓴 토큰이 재사용된 것(탈취 의심)이라 인가 전체를 취소한다. 더 앞의 토큰은 토큰에 든 인가 번호로 알아본다
  */
 @Entity
 @Table(

@@ -94,7 +94,13 @@ class AuthorizationServerConfig {
     fun authorizationServerSettings(): AuthorizationServerSettings = AuthorizationServerSettings.builder().build()
 
     private fun useRequestValidator(provider: AuthenticationProvider) {
-        if (provider is OAuth2AuthorizationCodeRequestAuthenticationProvider) provider.setAuthenticationValidator(authorizationRequestValidator())
+        if (provider !is OAuth2AuthorizationCodeRequestAuthenticationProvider) return
+        provider.setAuthenticationValidator(authorizationRequestValidator())
+        // 라이브러리의 기본 조건은 openid 하나만 요청하면 승인을 건너뛴다. 그러면 사용자가 모르는 사이에 앱이 사용자 번호와 토큰을 받으므로, 저장된 승인이 요청 범위를 모두 담을 때만 건너뛴다
+        provider.setAuthorizationConsentRequired { context ->
+            context.registeredClient.clientSettings.isRequireAuthorizationConsent &&
+                context.authorizationConsent?.scopes?.containsAll(requireNotNull(context.authorizationRequest).scopes) != true
+        }
     }
 
     /** 기밀 앱의 비밀 값은 SHA-256 해시로 저장하므로 같은 방식으로 비교한다(비밀 값이 충분히 무작위라 느린 해시가 필요 없다). */
@@ -150,7 +156,8 @@ class OAuthLoginEntryPoint : AuthenticationEntryPoint {
 
     override fun commence(request: HttpServletRequest, response: HttpServletResponse, authException: AuthenticationException) {
         val query = request.queryString?.let { "?$it" }.orEmpty()
-        request.getSession(true).setAttribute(SAVED_REQUEST, request.requestURI + query)
+        // 컨텍스트 경로를 뺀 주소를 보관한다. 이어 갈 때 응답이 다시 붙인다(LocationEncodingFilter)
+        request.getSession(true).setAttribute(SAVED_REQUEST, request.requestURI.removePrefix(request.contextPath.orEmpty()) + query)
         response.sendRedirect(request.contextPath + "/users/loginform?redirectUrl=" + RESUME_PATH)
     }
 

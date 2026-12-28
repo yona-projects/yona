@@ -96,7 +96,7 @@ class YonaOAuth2AuthorizationService(
         val hash = TokenHasher.sha256Hex(token)
         if (tokenType?.value == OAuth2ParameterNames.REFRESH_TOKEN || tokenType == null) {
             // 이미 쓴(바뀐) 갱신 토큰이 다시 오면 탈취를 의심해 그 인가 전체를 취소한다
-            authorizations.findByPreviousRefreshTokenHash(hash)?.let { reused ->
+            reusedBy(token, hash)?.let { reused ->
                 // 같은 토큰이 동시에 여러 번 올 수 있다. 실제로 지운 요청만 기록한다
                 if (authorizations.deleteRow(requireNotNull(reused.id)) > 0) recordReuse(reused)
                 return null
@@ -112,6 +112,13 @@ class YonaOAuth2AuthorizationService(
         }
         return found?.let { toObject(it, token) }
     }
+
+    /**
+     * [token]이 이미 쓴 갱신 토큰이면 그 인가이다. 토큰에 든 인가 번호로 찾아 지금 토큰과 다르면 몇 번 전의 것이든 재사용이다. 번호를 넣기 전에 발급한 토큰은 바로 앞 토큰의 해시로만 알아본다.
+     */
+    private fun reusedBy(token: String, hash: String): OAuthAuthorization? =
+        authorizations.findByPreviousRefreshTokenHash(hash)
+            ?: YonaTokenGenerator.authorizationIdOf(token)?.let { authorizations.findById(it).orElse(null) }?.takeIf { it.refreshTokenHash != null && it.refreshTokenHash != hash }
 
     private fun recordReuse(entity: OAuthAuthorization) {
         val user = entity.userId?.let { users.findById(it).orElse(null) }

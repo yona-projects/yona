@@ -278,4 +278,26 @@ class OAuth2AuthorizationFlowTest : AbstractIntegrationTest() {
         val left = authorizations.findAll().map { it.id }
         assertTrue(fresh.id in left && keep["access_token"] != null && left.size == 2 && oldRow.id !in left && pending.id !in left)
     }
+
+    @Test
+    fun `여러 번 돌린 뒤에 처음 갱신 토큰이 다시 와도 인가 전체를 취소하고 기록한다`() {
+        val owner = user(); val (client) = app(owner); val s = login(owner)
+        fun refresh(value: String) = mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token").param("refresh_token", value).param("client_id", client.clientId!!)).andReturn()
+        val first = body(exchange(client, approve(s, client)))["refresh_token"] as String
+        val second = body(refresh(first))["refresh_token"] as String
+        val third = body(refresh(second))["refresh_token"] as String
+        assertEquals(400, refresh(first).response.status)
+        assertEquals(0, authorizations.count(), "훔친 토큰으로 여러 번 돌렸어도 인가 전체를 지운다")
+        assertEquals(400, refresh(third).response.status)
+        assertEquals(1, events("oauth.refresh_reuse_detected").size)
+    }
+
+    @Test
+    fun `모르는 갱신 토큰은 다른 인가를 취소하지 않는다`() {
+        val owner = user(); val (client) = app(owner); val s = login(owner)
+        exchange(client, approve(s, client))
+        val unknown = "yona_ort_" + "A".repeat(70)
+        assertEquals(400, mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token").param("refresh_token", unknown).param("client_id", client.clientId!!)).andReturn().response.status)
+        assertEquals(1, authorizations.count())
+    }
 }

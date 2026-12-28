@@ -46,6 +46,7 @@ import kotlin.test.assertTrue
 class OidcProviderTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var authorizedApps: dev.yona.domain.oauth2server.OAuthAuthorizedAppsService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var clientService: OAuthClientService
     @Autowired private lateinit var admins: dev.yona.domain.user.SiteAdminRepository
@@ -228,5 +229,18 @@ class OidcProviderTest : AbstractIntegrationTest() {
         assertEquals("enabled", section.attr("data-state"))
         assertTrue(section.text().contains(publicKey().keyID), "서명 키 번호가 보여야 한다")
         assertTrue(section.text().contains("RS256") && section.text().contains("http://localhost/.well-known/openid-configuration"))
+    }
+
+    @Test
+    fun `openid 범위만 요청해도 처음에는 승인 화면을 거치고 승인한 앱 목록에 나온다`() {
+        val l = login()
+        fun authorize() = mockMvc.perform(
+            get("/oauth2/authorize").session(l.session).queryParam("response_type", "code").queryParam("client_id", l.client.clientId!!).queryParam("scope", "openid").queryParam("state", "st")
+                .queryParam("redirect_uri", redirect).queryParam("code_challenge", challenge()).queryParam("code_challenge_method", "S256")
+        ).andReturn().response.getHeader("Location")!!
+        assertTrue(authorize().contains("/oauth2/consent"), "사용자가 확인하기 전에 코드를 주면 안 된다")
+        assertNotNull(tokens(l, "openid")["id_token"])
+        assertEquals(listOf("openid"), authorizedApps.list(l.user).single().scopes)
+        assertTrue(authorize().startsWith(redirect), "이미 승인한 범위는 다시 묻지 않는다")
     }
 }
