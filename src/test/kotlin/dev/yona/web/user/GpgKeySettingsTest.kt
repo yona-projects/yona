@@ -51,6 +51,12 @@ class GpgKeySettingsTest : AbstractIntegrationTest() {
 
     private fun add(session: MockHttpSession, name: String, key: String) = post("/user/gpg").session(session).param("name", name).param("publicKey", key)
 
+    /** 목록 요소도 키의 카드도 없고 빈 목록 안내만 있는지 확인한다. */
+    private fun assertEmptyList(doc: Document) {
+        assertEquals(0, doc.select("#gpg-list, li.gpg-row").size)
+        assertNotNull(doc.selectFirst("p.empty"))
+    }
+
     @Test
     fun `로그인해야 목록과 추가 화면과 요청을 쓸 수 있다`() {
         mockMvc.perform(get("/user/editform/gpg")).andExpect(status().is3xxRedirection)
@@ -71,8 +77,7 @@ class GpgKeySettingsTest : AbstractIntegrationTest() {
     @Test
     fun `키가 없으면 빈 목록 안내와 추가 링크만 보인다`() {
         val list = page(login(user()))
-        assertNull(list.selectFirst("table#gpg-list"))
-        assertNotNull(list.selectFirst("p.empty"))
+        assertEmptyList(list)
         assertEquals("/user/editform/gpg/new", list.selectFirst("a#gpg-new")!!.attr("href"))
         assertNull(list.selectFirst("form#gpg-create"), "목록 화면에는 추가 폼이 없다")
     }
@@ -137,11 +142,12 @@ class GpgKeySettingsTest : AbstractIntegrationTest() {
         val ownerSession = login(owner)
         mockMvc.perform(add(ownerSession, "a", TestGpgKey.generate(signingSubkey = true).publicArmored))
         val id = service.list(owner).single().id!!
+        assertEquals(1, page(ownerSession).select("#gpg-list li.gpg-row").size, "지우기 전에는 목록에 보인다")
         mockMvc.perform(post("/user/gpg/$id/delete").session(login(other))).andExpect(status().isNotFound)
         assertEquals(2L, keys.count())
         mockMvc.perform(post("/user/gpg/$id/delete").session(ownerSession)).andExpect(status().is3xxRedirection)
         assertEquals(0L, keys.count())
-        assertNull(page(ownerSession).selectFirst("table#gpg-list"))
+        assertEmptyList(page(ownerSession))
     }
 
     @Test

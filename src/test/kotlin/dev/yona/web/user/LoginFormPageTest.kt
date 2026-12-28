@@ -168,8 +168,7 @@ class LoginFormPageTest : AbstractIntegrationTest() {
             "/assets/bootstrap/js/bootstrap-switch.js",
             "/assets/javascripts/esm/index.js", "/assets/javascripts/esm/Usermenu.js"
         )
-        expected.forEach { assertTrue(sources.contains(it), "$it 누락: $sources") }
-        assertTrue(sources.indexOf("/messages.js") < sources.indexOf("/assets/javascripts/yona-common.js"))
+        assertEquals(expected, sources.filter { it in expected }, "빠졌거나 순서가 바뀌었다: $sources")
     }
 
     /** 인라인 스크립트의 `var 이름 = "값";` 선언에서 값을 읽는다. JS 이스케이프(`\/`)는 풀어 준다. */

@@ -34,7 +34,6 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -347,7 +346,6 @@ class ProfileEditTest : AbstractIntegrationTest() {
             .andExpect(flash().attribute("info", "userinfo.reset.visited.project.list.done"))
         recentProjects.flush()
         assertTrue(recentProjects.findByUserIdOrderByIdDesc(user.id!!).isEmpty())
-        assertNull(null)
     }
 
     @Test

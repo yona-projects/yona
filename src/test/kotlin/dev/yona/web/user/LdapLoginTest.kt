@@ -7,9 +7,9 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -25,7 +25,7 @@ import kotlin.test.assertNotNull
 /**
  * LDAP을 켠 사이트의 로그인 화면 흐름이다. 원본: `UserApp.loginByFormRequest`, `loginByAjaxRequest`(`app/controllers/UserApp.java:197-345`).
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.ldap.enabled=true"])
+@TestPropertySource(properties = ["yona.ldap.enabled=true"])
 @AutoConfigureMockMvc
 @Transactional
 class LdapLoginTest : AbstractIntegrationTest() {

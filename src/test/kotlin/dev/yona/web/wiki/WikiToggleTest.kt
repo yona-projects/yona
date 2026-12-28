@@ -20,15 +20,19 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
+import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActions
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 
 /**
  * 프로젝트 설정의 위키 켜기와 끄기(로드맵 X-17, `decisions.md` D-61)를 검증한다. 끄면 메뉴, 화면, REST를 모두 막고 내용은 보존한다. 다시 켜면 그대로 돌아온다.
@@ -45,6 +49,8 @@ class WikiToggleTest : AbstractIntegrationTest() {
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var apiTokenRepository: dev.yona.domain.apitoken.ApiTokenRepository
+
+    @Autowired private lateinit var wikiService: dev.yona.domain.wiki.WikiService
 
     private var sequence = 0
     private val stamp = System.nanoTime()
@@ -90,26 +96,54 @@ class WikiToggleTest : AbstractIntegrationTest() {
         assertEquals(false, hasWikiTab(p, member(p).first))
     }
 
+    /** 켜진 위키에 Home 페이지를 만들고 그 커밋 번호를 돌려준다. 꺼짐 검사가 빠지면 드러나도록 내용이 있는 위키로 확인한다. */
+    private fun createHome(p: Project, session: MockHttpSession): String {
+        mockMvc.perform(post(base(p)).session(session).param("title", "Home").param("content", "보존할 내용")).andExpect(status().isSeeOther)
+        return wikiService.history(p, "Home", 0, 1).single().id
+    }
+
+    /** 다시 켠 위키에 Home이 그대로 있고 그 밖의 페이지는 만들어지지 않았는지 확인한다. */
+    private fun assertHomeKept(p: Project) {
+        setWiki(p, true)
+        assertEquals("보존할 내용", wikiService.page(p, "Home")?.content?.trim())
+        assertEquals(listOf("Home"), wikiService.pages(p).map { it.name })
+        assertEquals(1, wikiService.history(p, "Home", 0, 10).size, "꺼져 있는 동안 커밋이 생겼다")
+    }
+
     @Test
     fun `꺼진 위키는 화면을 모두 404로 막는다`() {
-        val p = newProject(false); val (session, _) = member(p)
-        for (path in listOf(base(p), "${base(p)}/Home", "${base(p)}/_new", "${base(p)}/Home/_edit", "${base(p)}/Home/_history", "${base(p)}/Home/_compare?commit=abc")) {
-            mockMvc.perform(get(path).session(session)).andExpect(status().isNotFound)
-        }
-        mockMvc.perform(post(base(p)).session(session).param("title", "Home").param("content", "x")).andExpect(status().isNotFound)
+        val p = newProject(true); val (session, _) = member(p)
+        val commit = createHome(p, session)
+        val pages = listOf(base(p), "${base(p)}/Home", "${base(p)}/_new", "${base(p)}/Home/_edit", "${base(p)}/Home/_history", "${base(p)}/Home/_compare?commit=$commit")
+        pages.forEach { mockMvc.perform(get(it).session(session)).andExpect(status().isOk) } // 켜져 있으면 모두 열린다
+
+        setWiki(p, false)
+        pages.forEach { mockMvc.perform(get(it).session(session)).andExpect(status().isNotFound) }
+        mockMvc.perform(post(base(p)).session(session).param("title", "Other").param("content", "x")).andExpect(status().isNotFound)
+        mockMvc.perform(post("${base(p)}/Home/_edit").session(session).param("title", "Home").param("content", "바뀐 내용")).andExpect(status().isNotFound)
+        mockMvc.perform(multipart("${base(p)}/_upload").file(MockMultipartFile("file", "a.txt", "text/plain", "a".toByteArray())).session(session)).andExpect(status().isNotFound)
         mockMvc.perform(post("${base(p)}/Home/_delete").session(session)).andExpect(status().isNotFound)
+        assertHomeKept(p)
     }
 
     @Test
     fun `꺼진 위키는 REST도 404로 막는다`() {
-        val p = newProject(false); val (_, token) = member(p)
+        val p = newProject(true); val (session, token) = member(p)
+        val commit = createHome(p, session)
         fun call(builder: org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) =
             mockMvc.perform(builder.header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON))
-        call(get(api(p))).andExpect(status().isNotFound).andExpect(jsonPath("$.message").value("wiki is disabled"))
-        call(get(api(p, "pages/Home"))).andExpect(status().isNotFound)
-        call(post(api(p)).content("""{"title":"Home","content":"x"}""")).andExpect(status().isNotFound)
-        call(get(api(p, "pages/Home/history"))).andExpect(status().isNotFound)
-        call(get(api(p, "pages/Home/diff?commit=abc"))).andExpect(status().isNotFound)
+        val reads = listOf(api(p), api(p, "pages/Home"), api(p, "pages/Home/history"), api(p, "pages/Home/diff?commit=$commit"))
+        reads.forEach { call(get(it)).andExpect(status().isOk) } // 켜져 있으면 모두 읽힌다
+
+        setWiki(p, false)
+        fun assertDisabled(result: ResultActions) = result.andExpect(status().isNotFound).andExpect(jsonPath("$.message").value("wiki is disabled"))
+        reads.forEach { assertDisabled(call(get(it))) }
+        assertDisabled(call(get(api(p, "files/a.txt"))))
+        assertDisabled(call(post(api(p)).content("""{"title":"Other","content":"x"}""")))
+        assertDisabled(call(patch(api(p, "pages/Home")).content("""{"content":"바뀐 내용"}""")))
+        assertDisabled(call(delete(api(p, "pages/Home"))))
+        assertDisabled(mockMvc.perform(multipart(api(p, "files")).file(MockMultipartFile("file", "a.txt", "text/plain", "a".toByteArray())).header("Authorization", "token $token").accept(MediaType.APPLICATION_JSON)))
+        assertHomeKept(p)
     }
 
     @Test
@@ -122,6 +156,5 @@ class WikiToggleTest : AbstractIntegrationTest() {
         val page = Jsoup.parse(mockMvc.perform(get("${base(p)}/Home").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
         assertNotNull(page.selectFirst(".wiki-body"))
         assertEquals(true, page.selectFirst(".wiki-body")!!.text().contains("보존할 내용"))
-        assertNull(null)
     }
 }

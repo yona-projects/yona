@@ -74,7 +74,7 @@ class UserApiTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이름에 태그가 들어 있어도 HTML 조각에는 이스케이프해서 담는다 (v1_6은 그대로 담았다, 고쳤다, project-F22)`() {
+    fun `이름에 태그가 들어 있어도 HTML 조각에는 이스케이프해서 담는다 (v1_6은 그대로 담아 굵은 글씨로 보였다, 고쳤다, project-F22, organization-F12)`() {
         newUser("tagname-user", "<i>zzbold</i>")
         val body = search("zzbold").andReturn().response.contentAsString
         assertEquals(false, body.contains("<i>zzbold</i>"), body)
@@ -114,14 +114,6 @@ class UserApiTest : AbstractIntegrationTest() {
         search("qs-user", referer = "http://localhost/organizations/o/members?x=1").andExpect(status().isOk)
         search("qs-user", referer = "http://localhost/organizations/o/members#top").andExpect(status().isOk)
         search("qs-user", referer = "http://localhost/o/p/other?next=members").andExpect(status().isNotAcceptable)
-    }
-
-    @Test
-    fun `이름의 HTML 글자는 이스케이프해서 담는다 (v1_6은 그대로 담아 굵은 글씨로 보였다, 고쳤다 organization-F12)`() {
-        newUser("esc-user", "q<b>i</b>")
-        val body = search("esc-user").andReturn().response.contentAsString
-        assertEquals(false, body.contains("<b>i</b>"))
-        assertEquals(true, body.contains("q&lt;b&gt;i&lt;/b&gt;"))
     }
 
     @Test
