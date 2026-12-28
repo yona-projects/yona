@@ -13,8 +13,10 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.context.request.RequestAttributes
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import java.util.UUID
 
 /**
  * 감사 기록을 남기는 곳이다(추가 개발 항목 X-9, `decisions.md` D-62). 호출하는 쪽은 조치와 대상만 주고, 행위자(사용자, 토큰, 시스템, 익명)와 요청 정보(IP, 사용자 에이전트, 요청 번호)는
@@ -67,8 +69,7 @@ class AuditRecorder(
     }
 
     /** 잠근 사슬의 끝 [head] 뒤에 [event]를 잇는다. */
-    private fun append(head: AuditChainHead, event: AuditEvent): AuditLog {
-        val request = requestInfo()
+    private fun append(head: AuditChainHead, event: AuditEvent, request: RequestInfo? = requestInfo()): AuditLog {
         val actor = event.actor ?: remote.get()?.actor ?: currentActor(request != null)
         val entry = AuditLog(
             id = head.lastId + 1, createdMillis = clock(), actorType = actor.type, actorId = actor.id, actorLogin = actor.login?.take(255),
@@ -88,23 +89,37 @@ class AuditRecorder(
     /**
      * 별도 트랜잭션에서 [event]를 기록한다. 기록하지 못해도 예외를 던지지 않는다(경계 이벤트는 요청을 막지 않는다).
      *
-     * 바깥 트랜잭션이 이미 같은 요청에서 [record]로 사슬의 끝을 잠갔다면 별도 트랜잭션이 그 잠금을 기다려 서로 멈춘다. 그때는 바깥 트랜잭션이 끝난 뒤(커밋이든 롤백이든)에
-     * 새 트랜잭션으로 기록한다. 어느 쪽이든 바깥이 롤백해도 이 이벤트는 남는다.
+     * **웹 요청의 트랜잭션 안에서 부르면 요청 처리가 끝난 뒤** 같은 스레드에서 기록한다. 바로 쓰면 요청 하나가 연결을 두 개 쥐어, 연결 풀의 크기만큼 동시에 오면 서로 기다리며
+     * 연결 제한 시간(30초)까지 멈춘다. 트랜잭션이 끝난 직후(`afterCompletion`)에도 연결은 아직 돌려주지 않은 상태이다. 행위자와 접속 정보는 부른 때의 것을 쓴다.
+     *
+     * 웹 요청이 아니고 바깥 트랜잭션이 이미 [record]로 사슬의 끝을 잠갔다면, 별도 트랜잭션이 그 잠금을 기다려 서로 멈추므로 바깥 트랜잭션이 끝난 뒤(커밋이든 롤백이든)에
+     * 기록한다. 어느 쪽이든 바깥이 롤백해도 이 이벤트는 남는다.
      */
     fun recordIndependent(event: AuditEvent) {
+        val attributes = RequestContextHolder.getRequestAttributes()
+        if (TransactionSynchronizationManager.isSynchronizationActive() && remote.get() == null && attributes != null) {
+            val request = requestInfo()
+            val resolved = event.copy(actor = event.actor ?: currentActor(request != null))
+            attributes.registerDestructionCallback("${javaClass.name}.${UUID.randomUUID()}", { writeOrDefer(resolved, request) }, RequestAttributes.SCOPE_REQUEST)
+            return
+        }
+        writeOrDefer(event, requestInfo())
+    }
+
+    /** 바로 기록한다. 이 스레드의 트랜잭션이 사슬의 끝을 잠그고 있으면 그 트랜잭션이 끝난 뒤로 미룬다. */
+    private fun writeOrDefer(event: AuditEvent, request: RequestInfo?) {
         if (TransactionSynchronizationManager.isSynchronizationActive() && TransactionSynchronizationManager.hasResource(HELD_KEY)) {
-            // 요청 문맥(행위자, IP)은 바깥이 끝나는 시점에도 같은 스레드에 있으므로 그대로 읽힌다
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-                override fun afterCompletion(status: Int) = writeIndependent(event)
+                override fun afterCompletion(status: Int) = writeIndependent(event, request)
             })
             return
         }
-        writeIndependent(event)
+        writeIndependent(event, request)
     }
 
-    private fun writeIndependent(event: AuditEvent) {
+    private fun writeIndependent(event: AuditEvent, request: RequestInfo?) {
         try {
-            TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult { record(event) }
+            TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult { append(lockedHead(), event, request) }
         } catch (e: Exception) {
             log.error("감사 로그를 기록하지 못했습니다: action={}", event.action, e)
         }

@@ -5,6 +5,7 @@ import dev.yona.domain.sso.SsoAccountService
 import dev.yona.domain.sso.SsoIdentity
 import dev.yona.domain.sso.SsoProtocol
 import dev.yona.domain.sso.SsoSettingsService
+import dev.yona.domain.sso.SsoRejection
 import dev.yona.domain.sso.SsoSignInResult
 import dev.yona.security.LoginSessionService
 import dev.yona.web.RedirectSupport
@@ -45,20 +46,23 @@ class SsoSignInCompleter(
         request.getSession(false)?.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
         val protocol = if (identity.protocol == SsoProtocol.SAML2) "saml2" else "oidc"
         when (val result = accounts.signIn(identity, policy)) {
-            is SsoSignInResult.Rejected -> {
-                metrics.login(protocol, "rejected", initiated(request))
-                SsoLoginFailures.redirect(request, response, audit, protocol, result.reason.name.lowercase(), identity.email, result.reason.messageKey)
-            }
+            is SsoSignInResult.Rejected -> reject(request, response, protocol, result.reason, identity)
             is SsoSignInResult.Success -> {
                 val initiated = initiated(request)
+                // 사용자를 정한 뒤에 계정이 잠겼으면 세션이 시작되지 않는다
+                if (!loginSession.start(request, response, result.user, twoFactorVerified = true, viaSso = true)) return reject(request, response, protocol, SsoRejection.LOCKED, identity)
                 metrics.login(protocol, "success", initiated)
-                loginSession.start(request, response, result.user, twoFactorVerified = true, viaSso = true)
                 val extra = mapOf("created" to result.created, "linked" to result.linked)
                 audit.loginSuccess(result.user, "sso-$protocol", if (initiated) extra + ("initiated" to "idp") else extra)
                 request.getSession(false)?.removeAttribute(SsoReturn.INITIATED)
                 response.sendRedirect(response.encodeRedirectURL(SsoReturn.withContext(request, SsoReturn.pop(request))))
             }
         }
+    }
+
+    private fun reject(request: HttpServletRequest, response: HttpServletResponse, protocol: String, reason: SsoRejection, identity: SsoIdentity) {
+        metrics.login(protocol, "rejected", initiated(request))
+        SsoLoginFailures.redirect(request, response, audit, protocol, reason.name.lowercase(), identity.email, reason.messageKey)
     }
 }
 

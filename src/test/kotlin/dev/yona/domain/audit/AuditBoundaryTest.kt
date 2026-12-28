@@ -57,6 +57,7 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
     @Autowired private lateinit var properties: YonaProperties
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
     @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var successHandler: dev.yona.web.user.PasswordLoginSuccessHandler
     @Autowired private lateinit var dataSource: javax.sql.DataSource
     @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
@@ -125,6 +126,19 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
         } finally {
             rows.deleteNew(); clearAudit()
         }
+    }
+
+    @Test
+    fun `비밀번호를 판정한 뒤에 계정이 잠기면 성공을 남기지 않고 잠김으로 거절한다`() {
+        val before = user()
+        val judged = User(loginId = before.loginId, name = before.name, email = before.email, state = UserState.ACTIVE).also { it.id = before.id }
+        before.state = UserState.LOCKED; users.saveAndFlush(before)
+        val request = org.springframework.mock.web.MockHttpServletRequest("POST", "/users/login").apply { addParameter("loginIdOrEmail", before.loginId!!); addParameter("rememberMe", "true") }
+        val response = org.springframework.mock.web.MockHttpServletResponse()
+        val authentication = dev.yona.security.YonaAuthentication.of(judged).also { it.details = dev.yona.security.PasswordLoginDetails(judged) }
+        val denied = kotlin.test.assertFailsWith<dev.yona.security.LoginDeniedException> { successHandler.onAuthenticationSuccess(request, response, authentication) }
+        assertEquals(dev.yona.security.LoginResult.LockedAfterAuthentication, denied.result)
+        assertEquals(emptyList(), eventsOf("auth.login_success")); assertEquals(0, response.cookies.size, "로그인 유지 쿠키도 만들지 않는다")
     }
 
     @Test

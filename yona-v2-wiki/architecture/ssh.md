@@ -92,7 +92,7 @@ OpenSSH 공개키 한 줄(`~/.ssh/id_*.pub`)을 MINA의 `PublicKeyEntry`로 읽�
 ## 운영
 
 - **인증 실패 한도**: HTTP 토큰 인증과 같은 `TokenFailureLimiter`(`yona.api-token-failure-limit`, `yona.api-token-block-minutes`)를 주소 기준으로 쓴다. 접속 하나에서 키를 여러 개 시도해도 실패는 한 번만 센다. 성공하면 횟수를 지운다. 막힌 주소는 등록한 키로도 접속하지 못한다.
-- **감사**: 웹 요청이 없는 스레드라 `AuditRecorder.withRemote(행위자, 주소, "ssh")`로 행위자, 접속 주소, 접속 종류(`userAgent` 열에 `ssh`)를 정한다. 사용자 키는 `USER`, 배포 키는 `DEPLOY_KEY`(번호와 키 이름)이다. 인증하지 못한 채 끝난 접속은 접속이 닫힐 때 `auth.basic_failure`(채널 `ssh`, 이유 `unknown_key`나 `invalid_user`)로 남기고, 차단은 접속마다 한 번 `auth.token_blocked`로 남긴다.
+- **감사**: 웹 요청이 없는 스레드라 `AuditRecorder.withRemote(행위자, 주소, "ssh")`로 행위자, 접속 주소, 접속 종류(`userAgent` 열에 `ssh`)를 정한다. 사용자 키는 `USER`, 배포 키는 `DEPLOY_KEY`(번호와 키 이름)이다. 인증하지 못한 채 끝난 접속은 접속이 닫힐 때 `auth.basic_failure`(채널 `ssh`, 이유 `unknown_key`, `invalid_user`, `unproven_key`)로 남기고, 차단은 접속마다 한 번 `auth.token_blocked`로 남긴다.
 - **지표**: `yona.vcs.request{vcs=git, service=upload_pack|receive_pack, target=code, result}`(결과는 `ok`, `denied`, `not_found`, `error`), `yona.vcs.transfer`, 푸시의 `yona.vcs.pushes`. HTTP와 달리 `info_refs`가 없다. 보안 지표의 채널 `ssh`.
 - **복제 주소**: 서버를 켠 사이트의 프로젝트 홈에 HTTP/SSH 선택 단추가 생긴다. 포트가 22이면 `git@호스트:소유자/이름.git`, 그 밖이면 `ssh://git@호스트:포트/소유자/이름.git`이다. 서버를 켜지 않으면 복제 상자는 v1.6과 같다.
 

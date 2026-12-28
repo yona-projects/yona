@@ -10,6 +10,7 @@ import dev.yona.domain.user.User
 import dev.yona.observability.SsoMetrics
 import dev.yona.security.LoginSessionService
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.`when`
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
@@ -22,13 +23,15 @@ class SsoSignInReturnTest {
     private val identity = SsoIdentity(SsoProtocol.OIDC, "https://idp.example", "sub", "a@example.com", true, "a")
     private val policy = SsoPolicy()
 
-    private fun landing(contextPath: String, returnTo: String?): String? {
+    private val audit = mock(AuditBoundary::class.java)
+
+    private fun landing(contextPath: String, returnTo: String?, started: Boolean = true): String? {
         val accounts = mock(SsoAccountService::class.java)
         `when`(accounts.signIn(identity, policy)).thenReturn(SsoSignInResult.Success(User(id = 1, loginId = "a"), created = false, linked = false))
         val request = MockHttpServletRequest().also { it.contextPath = contextPath }
         returnTo?.let { request.getSession(true)!!.setAttribute(SsoReturn.RETURN_TO, it) }
         val response = MockHttpServletResponse()
-        SsoSignInCompleter(accounts, mock(LoginSessionService::class.java), mock(AuditBoundary::class.java), mock(SsoMetrics::class.java)).complete(request, response, identity, policy)
+        SsoSignInCompleter(accounts, mock(LoginSessionService::class.java) { started }, audit, mock(SsoMetrics::class.java)).complete(request, response, identity, policy)
         return response.redirectedUrl
     }
 
@@ -49,5 +52,11 @@ class SsoSignInReturnTest {
     @Test
     fun `루트에 배포한 서버에서는 그대로이다`() {
         assertEquals("/owner/project", landing("", "/owner/project"))
+    }
+
+    @Test
+    fun `로그인시킬 사용자를 정한 뒤에 계정이 잠기면 성공을 남기지 않고 잠김으로 거절한다`() {
+        assertEquals("/users/loginform", landing("", "/owner/project", started = false))
+        assertEquals(listOf("ssoFailure" to "locked"), mockingDetails(audit).invocations.map { it.method.name to it.arguments[1] })
     }
 }

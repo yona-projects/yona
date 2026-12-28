@@ -32,15 +32,17 @@ class LoginCompletion(private val users: UserRepository, private val loginSessio
 
     /**
      * [user]를 로그인시킨다. [rememberMe]이면 로그인 유지 쿠키를 만든다. [twoFactorVerified]는 2단계를 마쳤음을 뜻하며, 2단계 인증을 켠 사용자는 이 값이 참이어야 한다([LoginSessionService.start]).
+     * 잠겼거나 지워진 사용자이면 아무것도 하지 않고 거짓을 돌려준다.
      */
-    fun complete(request: HttpServletRequest, response: HttpServletResponse, user: User, rememberMe: Boolean, twoFactorVerified: Boolean) {
+    fun complete(request: HttpServletRequest, response: HttpServletResponse, user: User, rememberMe: Boolean, twoFactorVerified: Boolean): Boolean {
+        if (!loginSession.start(request, response, user, twoFactorVerified)) return false
         if (rememberMe) {
             rememberMeServices.loginSuccess(request, response, YonaAuthentication.of(user))
         }
         val lang = LocaleContextHolder.getLocale().toLanguageTag()
         users.updateLanguage(requireNotNull(user.id), lang)
         user.lang = lang
-        loginSession.start(request, response, user, twoFactorVerified)
+        return true
     }
 }
 
@@ -135,13 +137,14 @@ class TwoFactorLogin(
         }
         attempts.clear(userId)
         forget(request)
+        // 코드를 확인하는 사이에 계정이 잠겼으면 로그인되지 않는다
+        if (!completion.complete(request, response, user, pending.rememberMe, twoFactorVerified = true)) return TwoFactorSubmission.Expired
         if (rememberDevice) {
             val token = devices.issue(user, deviceName(request), request.remoteAddr.orEmpty())
             response.addCookie(Cookie(dev.yona.domain.twofactor.KnownDeviceService.COOKIE, token).apply {
                 maxAge = (dev.yona.domain.twofactor.KnownDeviceService.VALID.seconds).toInt(); path = "/"; isHttpOnly = true; secure = request.isSecure
             })
         }
-        completion.complete(request, response, user, pending.rememberMe, twoFactorVerified = true)
         audit.loginSuccess(user, "${pending.source}+two_factor")
         return TwoFactorSubmission.Success(pending.redirectUrl, pending.flash)
     }

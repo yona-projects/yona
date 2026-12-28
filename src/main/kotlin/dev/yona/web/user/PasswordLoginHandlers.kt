@@ -82,8 +82,6 @@ class PasswordLoginSuccessHandler(
         val user = details.user.id?.let { users.findById(it).orElse(null) } ?: details.user
         attempts.clear(attemptKey.of(request))
         val twoFactor = twoFactorLogin.required(user, request)
-        // 2단계 인증을 켠 사용자의 로그인 성공은 2단계를 마친 뒤에 남긴다(X-2, D-69)
-        if (!twoFactor) audit.loginSuccess(user, "password")
         val rememberMe = PasswordLoginResponses.wantsRememberMe(request)
         if (PasswordLoginFilter.wantsJson(request)) {
             if (twoFactor) {
@@ -93,7 +91,7 @@ class PasswordLoginSuccessHandler(
                 PasswordLoginResponses.json(response, HttpStatus.OK, "{\"twoFactor\":true,\"securityKey\":${webAuthn.hasSecurityKey(user)}}")
                 return
             }
-            completion.complete(request, response, user, rememberMe, twoFactorVerified = false)
+            finish(request, response, user, rememberMe)
             // v1.6의 `ok("{}")`는 문자열이라 Content-Type이 text/plain이다.
             response.status = HttpStatus.OK.value()
             response.contentType = "text/plain;charset=UTF-8"
@@ -108,9 +106,18 @@ class PasswordLoginSuccessHandler(
             SecurityContextHolder.clearContext()
             PasswordLoginResponses.redirect(request, response, TwoFactorLogin.CHALLENGE_PATH)
         } else {
-            completion.complete(request, response, user, rememberMe, twoFactorVerified = false)
+            finish(request, response, user, rememberMe)
             PasswordLoginResponses.redirect(request, response, target, details.flash)
         }
+    }
+
+    /**
+     * 2단계 인증을 켜지 않은 사용자의 로그인을 끝내고 성공을 남긴다. 켠 사용자의 성공은 2단계를 마친 뒤에 남긴다(X-2, D-69).
+     * 비밀번호를 판정한 뒤에 계정이 잠겼으면 [LoginDeniedException]을 던져 [PasswordLoginFailureHandler]가 잠김으로 거절하게 한다(로그인 필터가 받아 넘긴다).
+     */
+    private fun finish(request: HttpServletRequest, response: HttpServletResponse, user: dev.yona.domain.user.User, rememberMe: Boolean) {
+        if (!completion.complete(request, response, user, rememberMe, twoFactorVerified = false)) throw LoginDeniedException(LoginResult.LockedAfterAuthentication)
+        audit.loginSuccess(user, "password")
     }
 }
 
@@ -132,7 +139,8 @@ class LoginAttemptKey(private val users: dev.yona.domain.user.UserRepository) {
 
 /**
  * 비밀번호 로그인이 거절된 뒤의 처리이다(로드맵 X-43 3단계, `decisions.md` D-129). [LoginDeniedException]의 [LoginResult]에 따라 v1.6의 안내와 응답을 그대로 만들고
- * 실패를 감사에 남긴다. 이유는 `invalid_credentials`(없는 사용자와 틀린 비밀번호를 같게 둔다), `locked`, `deleted`, `locked_after_authentication`, `sso_only`이다.
+ * 실패를 감사에 남긴다. 이유는 `invalid_credentials`(없는 사용자와 틀린 비밀번호를 같게 둔다), `locked`, `deleted`, `locked_after_authentication`, `sso_only`,
+ * `too_many_attempts`이다.
  * 비밀번호는 어디에도 남기지 않는다(X-9, D-62).
  *
  * | 결과 | 폼 | AJAX |

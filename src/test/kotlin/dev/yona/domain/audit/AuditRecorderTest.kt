@@ -225,6 +225,7 @@ class AuditRecorderTest : AbstractIntegrationTest() {
 
     @Test
     fun `경계 이벤트는 별도 트랜잭션이라 바깥이 롤백해도 남는다`() {
+        RequestContextHolder.resetRequestAttributes() // 웹 요청 밖이다. 요청 안이면 요청이 끝난 뒤에 남긴다
         transaction.execute { status -> recorder.recordIndependent(AuditEvent("auth.login_failure", AuditOutcome.FAILURE)); status.setRollbackOnly() }
         assertEquals(1L, logs.count())
         assertEquals("auth.login_failure", logs.findAll().single().action)
@@ -232,6 +233,7 @@ class AuditRecorderTest : AbstractIntegrationTest() {
 
     @Test
     fun `사슬을 쥔 트랜잭션 안에서 경계 이벤트를 남겨도 멈추지 않고 바깥이 끝난 뒤에 남는다`() {
+        RequestContextHolder.resetRequestAttributes() // 웹 요청 밖이다. 요청 안이면 요청이 끝난 뒤에 남긴다
         transaction.execute { status ->
             recorder.record(AuditEvent("project.changed"))
             // 같은 트랜잭션이 사슬의 끝을 잠그고 있으므로 별도 트랜잭션으로 바로 쓰면 서로 기다린다. 바깥이 끝난 뒤로 미룬다
@@ -245,6 +247,7 @@ class AuditRecorderTest : AbstractIntegrationTest() {
 
     @Test
     fun `사슬을 쥔 트랜잭션이 커밋되면 미룬 경계 이벤트도 뒤이어 남는다`() {
+        RequestContextHolder.resetRequestAttributes() // 웹 요청 밖이다. 요청 안이면 요청이 끝난 뒤에 남긴다
         transaction.executeWithoutResult {
             recorder.record(AuditEvent("project.changed"))
             recorder.recordIndependent(AuditEvent("access.denied", AuditOutcome.DENIED))
@@ -264,6 +267,36 @@ class AuditRecorderTest : AbstractIntegrationTest() {
         recorder.recordIndependent(AuditEvent("auth.login_failure"))
         assertEquals(1L, logs.count(), "실패한 뒤에도 다음 기록은 남는다")
         assertTrue(verifier.verify().ok)
+    }
+
+    @Test
+    fun `연결 풀을 가득 채운 웹 요청이 트랜잭션 안에서 경계 이벤트를 남겨도 연결을 더 기다리지 않는다`() {
+        record("test.warm")
+        val size = jdbc.dataSource!!.unwrap(com.zaxxer.hikari.HikariDataSource::class.java).maximumPoolSize
+        val barrier = java.util.concurrent.CyclicBarrier(size)
+        val threads = java.util.concurrent.Executors.newFixedThreadPool(size)
+        try {
+            (1..size).map { n ->
+                threads.submit {
+                    val attributes = ServletRequestAttributes(MockHttpServletRequest().also { it.remoteAddr = "203.0.113.$n" })
+                    RequestContextHolder.setRequestAttributes(attributes)
+                    try {
+                        transaction.executeWithoutResult {
+                            logs.count(); barrier.await(20, java.util.concurrent.TimeUnit.SECONDS)
+                            // 절반은 사슬의 끝을 먼저 잠그고, 절반은 잠그지 않은 채 경계 이벤트를 남긴다
+                            if (n % 2 == 0) recorder.record(AuditEvent("project.changed"))
+                            recorder.recordIndependent(AuditEvent("auth.login_success", actor = AuditActor(AuditActorType.USER, n.toLong(), "u$n")))
+                        }
+                    } finally {
+                        RequestContextHolder.resetRequestAttributes()
+                        attributes.requestCompleted()
+                    }
+                }
+            }.forEach { it.get(15, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally { threads.shutdownNow() }
+        val logins = logs.findAll().filter { it.action == "auth.login_success" }
+        assertEquals((1..size).map { "203.0.113.$it" }.toSet(), logins.map { it.ip }.toSet(), "요청 정보도 그대로 남는다")
+        assertTrue(logins.all { it.ip == "203.0.113.${it.actorId}" }); assertTrue(verifier.verify().ok)
     }
 
     // --- JSON 줄 파일 ---
