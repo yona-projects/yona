@@ -147,12 +147,11 @@ class ExternalPullRequestSearchApiTest : AbstractIntegrationTest() {
             entityManager.persist(dev.yona.domain.pullrequest.PullRequestEvent(created = Date(), senderLoginId = me.loginId, pullRequest = pr, eventType = dev.yona.domain.enumeration.EventType.PULL_REQUEST_STATE_CHANGED, oldValue = if (i == 0) "squash" else "open", newValue = "merged"))
         }
         fill(few, 2); fill(many, 12)
-        val statistics = entityManager.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
         fun eventReads(project: Project): Pair<Long, String> {
             entityManager.flush(); entityManager.clear()
-            val before = statistics.prepareStatementCount
-            val body = json("/-_-api/v1/owners/${project.owner}/projects/${project.name}/pullrequests?state=merged&pageSize=100", tokenOf(me)).andExpect(status().isOk).andReturn().response.contentAsString
-            return (statistics.prepareStatementCount - before) to body
+            var body = ""
+            val statements = dev.yona.support.QueryCounter.count { body = json("/-_-api/v1/owners/${project.owner}/projects/${project.name}/pullrequests?state=merged&pageSize=100", tokenOf(me)).andExpect(status().isOk).andReturn().response.contentAsString }
+            return statements to body
         }
         eventReads(few)
         val small = eventReads(few); val large = eventReads(many)

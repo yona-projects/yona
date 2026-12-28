@@ -18,7 +18,6 @@ import kotlin.test.assertTrue
 
 /** 승인한 앱 목록과 취소(X-1 6단계, `decisions.md` D-71), 앱 변경의 감사 기록을 검증한다. */
 @Transactional
-@org.springframework.test.context.TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: OAuthAuthorizedAppsService
@@ -111,12 +110,10 @@ class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
 
     @Test
     fun `승인한 앱 목록은 앱이 늘어도 질의가 늘지 않고 쓰지 않는 인가를 모두 읽지 않는다`() {
-        val statistics = em.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics
-        fun measure(user: User): Pair<Long, Long> {
+        fun measure(user: User): Pair<Long, Int> {
             em.flush(); em.clear()
-            val statements = statistics.prepareStatementCount; val loads = statistics.entityLoadCount
-            service.list(user)
-            return statistics.prepareStatementCount - statements to statistics.entityLoadCount - loads
+            // 시험과 서비스가 한 세션을 쓰므로, 비운 뒤에 남은 엔티티의 수가 읽은 수이다
+            return dev.yona.support.QueryCounter.count { service.list(user) } to em.unwrap(org.hibernate.Session::class.java).statistics.entityCount
         }
         val me = user(); approve(me, app(user())); val (oneStatements, _) = measure(me)
         repeat(4) { approve(me, app(user())) }

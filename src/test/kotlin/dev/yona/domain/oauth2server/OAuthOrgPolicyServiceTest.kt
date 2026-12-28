@@ -20,7 +20,6 @@ import kotlin.test.assertTrue
  * 관리자는 조직 구성원이 승인한 적이 있는 앱 목록에서 앱마다 승인과 거부를 정한다. 조직이나 앱을 지우면 정책 행도 지워진다.
  */
 @Transactional
-@org.springframework.test.context.TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 class OAuthOrgPolicyServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: OAuthOrgPolicyService
@@ -124,10 +123,7 @@ class OAuthOrgPolicyServiceTest : AbstractIntegrationTest() {
 
     private fun queries(action: () -> Unit): Long {
         em.flush(); em.clear()
-        val statistics = em.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics
-        val before = statistics.prepareStatementCount
-        action()
-        return statistics.prepareStatementCount - before
+        return dev.yona.support.QueryCounter.count(action)
     }
 
     @Test

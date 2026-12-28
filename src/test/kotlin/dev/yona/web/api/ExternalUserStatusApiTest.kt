@@ -219,12 +219,9 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
             repeat(count) { i -> issue(project, other, title = "이슈 $i", state = if (i % 2 == 0) State.OPEN else State.CLOSED).also { it.assignee = assignee; issues.save(it) }; pull(project, project, other, State.MERGED, assignee = user) }
         }
         fill(few, 4); fill(many, 40)
-        val statistics = entityManager.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
         fun statements(user: User): Long {
             entityManager.flush(); entityManager.clear()
-            val before = statistics.prepareStatementCount
-            json("/-_-api/v1/user/status?limit=2", tokenOf(user)).andExpect(status().isOk)
-            return statistics.prepareStatementCount - before
+            return dev.yona.support.QueryCounter.count { json("/-_-api/v1/user/status?limit=2", tokenOf(user)).andExpect(status().isOk) }
         }
         // 토큰의 마지막 사용 시각은 처음 쓸 때 갱신되므로 두 사용자가 한 번씩 먼저 부른다
         statements(few); statements(many)

@@ -26,14 +26,14 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.QueryCounter
 import jakarta.persistence.EntityManager
-import org.hibernate.SessionFactory
+import org.hibernate.Session
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -48,7 +48,6 @@ import kotlin.test.assertTrue
 /** API가 결과의 개수만큼 질의를 되풀이하거나 쓰지 않는 엔티티를 모두 읽지 않는지 검증한다. 요청마다 영속성 컨텍스트를 비우고 센다. */
 @AutoConfigureMockMvc
 @Transactional
-@TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 class ApiQueryCountTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
@@ -66,7 +65,9 @@ class ApiQueryCountTest : AbstractIntegrationTest() {
     @Autowired private lateinit var attachments: AttachmentRepository
 
     private var sequence = 0
-    private val statistics get() = em.entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+
+    /** 지금 영속성 컨텍스트에 있는 엔티티의 수이다. 시험과 요청이 한 세션을 쓰므로, 비운 뒤에 세면 요청이 읽은 엔티티의 수가 된다. */
+    private fun loadedEntities(): Int = em.unwrap(Session::class.java).statistics.entityCount
 
     private fun newUser(): User {
         val n = ++sequence
@@ -96,15 +97,15 @@ class ApiQueryCountTest : AbstractIntegrationTest() {
     }
 
     /** 요청 하나가 보낸 질의 수와 읽은 엔티티 수이다. */
-    private class Cost(val statements: Long, val entities: Long, val body: String)
+    private class Cost(val statements: Long, val entities: Int, val body: String)
 
     private fun cost(session: MockHttpSession? = null, token: String? = null, request: () -> MockHttpServletRequestBuilder): Cost {
         fun call() = mockMvc.perform(request().accept(MediaType.APPLICATION_JSON).apply { session?.let { session(it) }; token?.let { header("Authorization", "token $it") } }).andExpect(status().isOk).andReturn().response.contentAsString
         call() // 캐시를 채우는 첫 요청의 질의는 세지 않는다
         em.flush(); em.clear()
-        val statements = statistics.prepareStatementCount; val entities = statistics.entityLoadCount
-        val body = call()
-        return Cost(statistics.prepareStatementCount - statements, statistics.entityLoadCount - entities, body)
+        var body = ""
+        val statements = QueryCounter.count { body = call() }
+        return Cost(statements, loadedEntities(), body)
     }
 
     private fun login(user: User) = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
@@ -140,10 +141,10 @@ class ApiQueryCountTest : AbstractIntegrationTest() {
         val viewer = newUser(); val project = newProject(); issue(project, 1, viewer); val session = login(viewer)
         repeat(30) { newUser() }; repeat(20) { newProject() }
         fun entities(path: String, range: String) {
-            em.flush(); em.clear(); val before = statistics.entityLoadCount
+            em.flush(); em.clear()
             mockMvc.perform(get("/${project.owner}/${project.name}/$path").session(session).accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk)
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Range", range)).andExpect(jsonPath("$.length()").value(10))
-            val read = statistics.entityLoadCount - before
+            val read = loadedEntities()
             assertTrue(read < 25, "$path: 읽은 엔티티 ${read}개")
         }
         entities("issue/1/sharableUsers?query=aqc", "items 10/52")

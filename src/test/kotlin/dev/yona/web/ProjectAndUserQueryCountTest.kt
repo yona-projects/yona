@@ -24,15 +24,13 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.QueryCounter
 import jakarta.persistence.EntityManager
-import jakarta.persistence.EntityManagerFactory
-import org.hibernate.SessionFactory
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
-import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -47,11 +45,9 @@ import kotlin.test.assertTrue
  * 요청이 서로 다른 세션을 쓰는 운영과 같게 하려고 트랜잭션으로 감싸지 않고, 만든 것은 끝나면 지운다.
  */
 @AutoConfigureMockMvc
-@TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true", "spring.jpa.properties.hibernate.session_factory.statement_inspector=dev.yona.web.QueryCountTest\$Recorder"])
 class ProjectAndUserQueryCountTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
-    @Autowired private lateinit var emf: EntityManagerFactory
     @Autowired private lateinit var em: EntityManager
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var roles: RoleRepository
@@ -96,20 +92,15 @@ class ProjectAndUserQueryCountTest : AbstractIntegrationTest() {
 
     private fun <T : Any> prepare(action: () -> T): T = requireNotNull(transactions.execute { action() })
 
-    private fun statements(): Long = emf.unwrap(SessionFactory::class.java).statistics.prepareStatementCount
-
-    private fun counted(action: () -> Unit): Long { val before = statements(); action(); return statements() - before }
-
     /** 한 번 열어 예열한 뒤 다시 열 때의 질의 수이다. */
     private fun queries(path: String, session: MockHttpSession? = null): Long {
         val open = { mockMvc.perform(get(path).apply { session?.let { session(it) } }).andExpect(status().isOk); Unit }
         open()
-        return counted(open)
+        return QueryCounter.count(open)
     }
 
     private fun assertSame(few: Long, many: Long, what: String) {
-        println("QUERYCOUNT $what 적을 때=$few 많을 때=$many")
-        assertEquals(few, many, "$what 마다 따로 읽는 질의가 있다")
+        assertEquals(few, many, "$what 마다 따로 읽는 질의가 있다: 적을 때 $few, 많을 때 $many")
     }
 
     @Test
@@ -125,7 +116,7 @@ class ProjectAndUserQueryCountTest : AbstractIntegrationTest() {
                 }
                 p
             }
-            return counted { transactions.executeWithoutResult { deletion.delete(projects.findById(p.id!!).get()) } }
+            return QueryCounter.count { transactions.executeWithoutResult { deletion.delete(projects.findById(p.id!!).get()) } }
         }
         deleting(1)
         assertSame(deleting(3), deleting(12), "지울 것")
@@ -200,7 +191,6 @@ class ProjectAndUserQueryCountTest : AbstractIntegrationTest() {
             return queries("/user/usermenuTabContentList", login(me))
         }
         val few = menu(3); val many = menu(12)
-        println("QUERYCOUNT 사용자 메뉴 3개=$few 12개=$many")
         assertTrue(many - few <= 9 * 2, "같은 프로젝트가 여러 목록에 나와도 권한은 한 번만 본다: 3개 $few, 12개 $many")
     }
 
