@@ -63,6 +63,7 @@ import java.util.Date
 import dev.yona.domain.board.PostingComment
 import dev.yona.repository.RepositoryService
 import dev.yona.support.GitTestSupport
+import dev.yona.support.HgTestSupport
 import org.springframework.http.MediaType
 import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingRepository
@@ -83,6 +84,7 @@ import kotlin.test.assertTrue
 class BoardWriteTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var hgRepositories: dev.yona.repository.hg.HgRepositories
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var projects: ProjectRepository
@@ -825,5 +827,26 @@ class BoardWriteTest : AbstractIntegrationTest() {
         get(project, "postform?issueTemplate=true", session).andExpect(status().isBadRequest)
         submit(project, "posts", session, "title" to "t", "body" to "템플릿", "issueTemplate" to "true").andExpect(status().isBadRequest)
         assertEquals(0, postings.count())
+    }
+
+    @Test
+    fun `Mercurial의 옛 커밋에 단 이름표에 웹으로 커밋해 이슈 템플릿을 되돌리지 못한다`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(HgTestSupport.available, "hg가 설치되어 있어야 한다")
+        val n = ++sequence
+        val project = projects.save(Project(owner = "wo$n", name = "wp$n", vcs = "Mercurial", projectScope = ProjectScope.PUBLIC))
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+        repositories.createRepository(project)
+        val dir = hgRepositories.directoryOf(project.owner!!, project.name!!)
+        HgTestSupport.commit(dir, "처음", mapOf("README.md" to "처음\n", "ISSUE_TEMPLATE.md" to "옛 템플릿\n")); HgTestSupport.bookmark(dir, "old", "0")
+        HgTestSupport.commit(dir, "관리자의 템플릿", mapOf("ISSUE_TEMPLATE.md" to "새 템플릿\n"), "2026-11-02 10:00 +0900"); HgTestSupport.bookmark(dir, "same", "tip")
+        HgTestSupport.hg(dir, "phase", "-p", "-r", "all()")
+        fun template() = HgTestSupport.hg(dir, "cat", "-r", "default", "ISSUE_TEMPLATE.md")
+        fun save(who: User, branch: String) = submit(project, "posts", login(who), "title" to "고친다", "body" to "새 소개", "path" to "README.md", "branch" to branch)
+        val member = join(newUser(), project)
+        save(member, "old").andExpect(status().isForbidden); assertEquals("새 템플릿\n", template())
+        // 템플릿을 버리지 않는 커밋과 템플릿을 바꿀 수 있는 사람의 커밋은 받는다
+        save(member, "same").andExpect(status().isSeeOther); assertEquals("새 템플릿\n", template())
+        val manager = newUser().also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }
+        save(manager, "old").andExpect(status().isSeeOther); assertEquals("옛 템플릿\n", template())
     }
 }

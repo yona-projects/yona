@@ -5,5 +5,6 @@ package dev.yona.domain.vcs
  *
  * @property ref 브랜치의 전체 이름(`refs/heads/…`)
  * @property type 움직이는 방식이다. 지금 끝의 후손이 아니게 되면 [RefUpdateType.FORCE_UPDATE]이다
+ * @property revertsIssueTemplate 지금 끝에 있는 이슈 템플릿의 변경이 새 커밋에는 없어, 파일을 고치지 않고도 템플릿을 되돌리면 `true`이다
  */
-data class MovedRef(val ref: String, val type: RefUpdateType)
+data class MovedRef(val ref: String, val type: RefUpdateType, val revertsIssueTemplate: Boolean = false)

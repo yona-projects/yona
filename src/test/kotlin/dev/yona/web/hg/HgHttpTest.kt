@@ -1053,6 +1053,20 @@ class HgHttpTest {
     }
 
     @Test
+    fun `default의 머리가 여럿일 때 끝이 아닌 머리를 이어 이슈 템플릿을 되돌리지 못한다`() {
+        val developer = developer(); val dir = cloneBehindTemplate(developer)
+        // 관리자가 옛 커밋에서 갈라진 머리를 올린 뒤 템플릿이 든 머리를 다시 끝으로 만들었다
+        val manager = user("hm").also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }
+        val forced = hg(dir, "push", "-f", url(project, manager)); assertEquals(0, forced.first, forced.second)
+        HgTestSupport.hg(serverDir(project), "update", "-C", "-r", "desc('템플릿 4')")
+        HgTestSupport.commit(serverDir(project), "끝을 되찾는다", mapOf("top.txt" to "t\n"), "2026-11-07 10:00 +0900"); HgTestSupport.hg(serverDir(project), "phase", "-p", "-r", "tip")
+        val before = defaultHead()
+        HgTestSupport.commit(dir, "낮은 머리를 잇는다", mapOf("side.txt" to "s2\n"), "2026-11-08 10:00 +0900")
+        val pushed = hg(dir, "push", "-r", ".", url(project, developer))
+        assertTrue("ISSUE_TEMPLATE.md" in pushed.second, pushed.second); assertEquals(before, defaultHead())
+    }
+
+    @Test
     fun `한쪽의 이슈 템플릿 변경을 버리는 병합은 구성원이 올리지 못하고 변경을 받는 병합은 올린다`() {
         val developer = developer(); val dir = cloneBehindTemplate(developer); val before = defaultHead()
         HgTestSupport.hg(dir, "debugsetparents", "desc('옛 자리의 커밋')", "desc('템플릿 4')")

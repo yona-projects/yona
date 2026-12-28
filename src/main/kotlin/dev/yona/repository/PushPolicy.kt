@@ -80,10 +80,10 @@ class PushPolicy(
 
     /**
      * 웹 화면에서 [path] 파일 하나를 커밋해 [moved] 브랜치를 움직이는 것을 푸시와 같은 규칙으로 따진다(A-691). 막아야 하면 그 이유를 돌려주고, 아니면 `null`이다.
-     * 웹 커밋은 서명이 없으므로 서명 커밋을 요구하는 규칙에도 걸린다.
+     * 웹 커밋은 서명이 없으므로 서명 커밋을 요구하는 규칙에도 걸린다. 다른 파일을 고쳐도 이슈 템플릿을 옛 내용으로 되돌리는 커밋이면 템플릿을 바꾼 것으로 본다.
      */
     fun evaluateOnlineCommit(project: Project, actor: User, vcsTag: String, moved: dev.yona.domain.vcs.MovedRef, path: String): PushRejection? =
-        evaluate(project, actor, vcsTag, listOf(RefUpdate(moved.ref, RefUpdate.NULL_ID, RefUpdate.NULL_ID, moved.type)), { _, file -> file == path }) { listOf("web" to "unsigned") }.firstOrNull()
+        evaluate(project, actor, vcsTag, listOf(RefUpdate(moved.ref, RefUpdate.NULL_ID, RefUpdate.NULL_ID, moved.type)), { _, file -> file == path || (file == ISSUE_TEMPLATE && moved.revertsIssueTemplate) }) { listOf("web" to "unsigned") }.firstOrNull()
 
     /**
      * 이슈 템플릿을 바꾸는 푸시를 프로젝트 관리자와 사이트 관리자가 아닌 사람이 보냈으면 거절을 돌려준다(A-565). [changed]는 권한이 없을 때만 부른다.

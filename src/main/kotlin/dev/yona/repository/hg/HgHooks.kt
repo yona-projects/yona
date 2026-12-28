@@ -14,6 +14,7 @@ import dev.yona.domain.vcs.RefUpdate
 import dev.yona.domain.vcs.RefUpdateType
 import dev.yona.repository.PushEvents
 import dev.yona.repository.PushPolicy
+import dev.yona.repository.PushRejection
 import org.springframework.stereotype.Component
 
 /**
@@ -74,7 +75,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             if (changesets.values.none { it.topic != null }) return Decision.allow()
             return repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
                 val updates = defaultUpdates(view, committed, changesets.values)
-                val rejection = evaluate(view, updates).firstOrNull()
+                val rejection = evaluate(view, committed, updates).firstOrNull()
                 if (rejection != null) {
                     Decision.reject(rejection.message)
                 } else {
@@ -180,17 +181,21 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             val moved = HgChangesets.readAll(view, before).values.filter { !it.draft && !it.secret && it.branch == HgRepositories.DEFAULT_BRANCH }
             if (moved.isEmpty()) return
             val updates = defaultUpdates(view, committed, moved)
-            val rejection = evaluate(view, updates).firstOrNull()
+            val rejection = evaluate(view, committed, updates).firstOrNull()
             if (rejection != null) throw HgHookAbortException(rejection.message)
             publishing += updates.filter { it !in publishing }
         }
 
         /**
-         * `default`를 움직이는 [updates]의 규칙을 따진다. 옛 커밋에서 갈라진 새 머리는 끝이 되면 그사이 바뀐 이슈 템플릿을 되돌리므로 템플릿을 바꾼 것으로 본다(A-565).
+         * `default`를 움직이는 [updates]의 규칙을 따진다. 새 머리는 `default`의 끝이 되므로, 확정된 저장소([committed])의 끝에 있는 이슈 템플릿의 변경이 새 머리에 없으면 템플릿을 바꾼
+         * 것으로 본다(A-565). 옛 커밋에서 갈라진 머리와, 머리가 여럿일 때 끝이 아닌 머리를 이은 것이 그렇다.
          */
-        private fun evaluate(view: Hg, updates: List<RefUpdate>) = policy.evaluate(
-            project, sender, VCS_TAG, updates, { update, file -> update.type == RefUpdateType.FORCE_UPDATE && HgTemplateChanges.drops(view, update.new, update.old, file) }
-        ) { signed.unverified(project, view, it) }
+        private fun evaluate(view: Hg, committed: Hg, updates: List<RefUpdate>): List<PushRejection> {
+            val tip by lazy { HgTopics.plainHeads(committed, HgRepositories.DEFAULT_BRANCH).firstOrNull() }
+            return policy.evaluate(
+                project, sender, VCS_TAG, updates, { update, file -> tip?.let { HgTemplateChanges.drops(view, update.new, it, file) } == true }
+            ) { signed.unverified(project, view, it) }
+        }
 
         /** 이름표와 무관하게 이번에 들어온 체인지셋이 이슈 템플릿을 바꾸면 권한이 있는 사람만 받는다. */
         private fun checkIssueTemplate(view: Hg, nodes: List<String>) {
@@ -213,7 +218,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 frontier = HgChangesets.readAll(view, parents).values.filter { it.node in added || it.draftTopic != null }
             }
             val updates = defaultUpdates(view, committed, becoming.values.filter { it.branch == HgRepositories.DEFAULT_BRANCH })
-            val rejections = evaluate(view, updates)
+            val rejections = evaluate(view, committed, updates)
             if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
         }
 
