@@ -76,6 +76,17 @@ class LdapEmailLoginTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `앞 이메일의 사용자가 LDAP에 없다고 답했으면 다음 이메일에서 연결이 끊겨도 폴백하지 않는다`() {
+        val user = local("eve@old.test", "eve") // 로컬 비밀번호는 pw이다
+        Mockito.`when`(directory.authenticate("eve@old.test", "ldap-pw")).thenReturn(LdapUser("이브", "eve@old.test", "eve", "", ""))
+        assertEquals("eve", ldap.authenticate("eve", "ldap-pw").user?.loginId)
+        user.email = "eve@new.test"; users.saveAndFlush(user)
+        Mockito.`when`(directory.authenticate("eve@old.test", "pw")).thenReturn(null)
+        Mockito.`when`(directory.authenticate("eve@new.test", "pw")).thenThrow(javax.naming.CommunicationException("시간 초과"))
+        assertNull(ldap.authenticate("eve", "pw").user)
+    }
+
+    @Test
     fun `대표 이메일이 빈 사용자는 입력한 로그인 ID로 인증한다`() {
         local("", "blankmail")
         Mockito.`when`(directory.authenticate("blankmail", "pw")).thenReturn(LdapUser("빈메일", "blank@corp.test", "blankmail", "", ""))

@@ -112,7 +112,7 @@ v1.6은 설정 파일로만 정했다. v2는 사이트 설정(DB, 사이트 관�
 | `ldap.userNameProperty` | `yona.ldap.user-name-property` | `CN` | 주체 DN을 만들 때의 사용자 이름 속성 |
 | `ldap.emailProperty` | `yona.ldap.email-property` | `mail` | 이메일 속성(이메일로 로그인할 때의 검색 속성이기도 하다) |
 | `ldap.options.useEmailBaseLogin` | `yona.ldap.use-email-base-login` | `false` | 로그인 ID로 찾은 사용자의 이메일로 인증한다 |
-| `ldap.options.fallbackToLocalLogin` | `yona.ldap.fallback-to-local-login` | `false` | LDAP 서버에 접속하지 못하거나 인증에 실패하면 로컬 비밀번호로 로그인을 시도한다 |
+| `ldap.options.fallbackToLocalLogin` | `yona.ldap.fallback-to-local-login` | `false` | LDAP 서버에 접속하지 못하면 로컬 비밀번호로 로그인을 시도한다. v1.6은 LDAP이 인증을 거부해도 시도했다(A-665) |
 | `ldap.options.englishNameAttributeName` | `yona.ldap.english-name-attribute-name` | 빈 값 | 영문 이름 속성(비우면 쓰지 않는다) |
 
 ## 서버와 데이터베이스

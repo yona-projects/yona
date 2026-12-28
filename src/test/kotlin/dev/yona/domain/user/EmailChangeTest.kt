@@ -42,7 +42,7 @@ class EmailChangeTest : AbstractIntegrationTest() {
     @Autowired private lateinit var messages: MessageSource
     @MockitoSpyBean private lateinit var audit: AuditRecorder
     @Autowired private lateinit var users: UserRepository
-    @Autowired private lateinit var emails: EmailRepository
+    @MockitoSpyBean private lateinit var emails: EmailRepository
     @Autowired private lateinit var transactions: PlatformTransactionManager
     @Autowired private lateinit var dataSource: DataSource
     @Autowired private lateinit var entityManagerFactory: EntityManagerFactory
@@ -137,20 +137,27 @@ class EmailChangeTest : AbstractIntegrationTest() {
     @Test
     fun `두 사용자가 같은 주소를 겹쳐 적으면 늦은 쪽은 오류 화면이 아니라 중복 안내를 받는다`() {
         val other = newUser("both$stamp"); val session = session(user); val pool = Executors.newSingleThreadExecutor()
-        /** 다른 사용자가 [address]를 넣고 아직 커밋하지 않은 사이에 [path]로 같은 주소를 적은 결과이다. 유일 제약에서 기다리다 상대가 커밋하면 거부된다. */
+        /** 다른 사용자가 [address]를 넣고 아직 커밋하지 않은 사이에 [path]로 같은 주소를 적은 결과이다. 상대의 행이 보이지 않아 쓰이지 않는 주소로 본 뒤에 상대가 커밋한다. */
         fun late(path: String, address: String): MvcResult {
-            val inserted = CountDownLatch(1)
-            val first = pool.submit { TransactionTemplate(transactions).executeWithoutResult { emails.saveAndFlush(Email(user = other, email = address, valid = false)); inserted.countDown(); Thread.sleep(700) } }
+            val inserted = CountDownLatch(1); val looked = CountDownLatch(1)
+            Mockito.doAnswer { call -> call.callRealMethod().also { looked.countDown() } }.`when`(emails).deleteUnverified(address)
+            val first = pool.submit { TransactionTemplate(transactions).executeWithoutResult {
+                emails.saveAndFlush(Email(user = other, email = address, valid = false)); inserted.countDown()
+                check(looked.await(10, TimeUnit.SECONDS)) { "요청이 주소를 확인하지 않았다" }
+            } }
             assertTrue(inserted.await(10, TimeUnit.SECONDS), "상대가 주소를 넣지 못했다")
             return mockMvc.perform(post(path).session(session).param("name", "이름").param("email", address)).andReturn().also {
                 first.get(10, TimeUnit.SECONDS)
                 assertEquals(listOf(other.id), emails.findByEmailIgnoreCaseAndValid(address, false).map { row -> row.user?.id }, "먼저 넣은 쪽만 남는다")
             }
         }
+        val duplicate = messages.getMessage("user.email.duplicate", null, Locale.ENGLISH)
         try {
             val added = late("/user/email", "add-$stamp@example.com")
-            assertEquals(303, added.response.status); assertEquals(messages.getMessage("user.email.duplicate", null, Locale.ENGLISH), added.flashMap["warning"])
-            assertEquals(400, late("/user/edit", "edit-$stamp@example.com").response.status); assertEquals("변경", users.findById(user.id!!).get().name)
+            assertEquals(303, added.response.status); assertEquals(duplicate, added.flashMap["warning"])
+            val saved = late("/user/edit", "edit-$stamp@example.com")
+            assertEquals(400, saved.response.status); assertTrue(org.jsoup.Jsoup.parse(saved.response.contentAsString).toString().contains(duplicate), "중복이라고 안내한다")
+            assertEquals("변경", users.findById(user.id!!).get().name)
         } finally { pool.shutdownNow() }
     }
 
@@ -158,10 +165,11 @@ class EmailChangeTest : AbstractIntegrationTest() {
     fun `저장하다 이메일과 관계없는 제약에 걸리면 이메일 중복으로 안내하지 않는다`() {
         val session = session(user)
         Mockito.doThrow(DataIntegrityViolationException("감사 기록의 번호가 겹쳤다")).`when`(audit).record(anyEvent())
-        for ((path, address) in listOf("/user/edit" to user.email!!, "/user/email" to "other-$stamp@example.com")) {
+        val own = emails.save(Email(user = user, email = "own-$stamp@example.com", valid = true))
+        for ((path, address) in listOf("/user/edit" to user.email!!, "/user/edit" to own.email!!, "/user/email" to "other-$stamp@example.com")) {
             assertEquals(500, mockMvc.perform(post(path).session(session).param("name", "새 이름").param("email", address)).andReturn().response.status, path)
         }
-        assertEquals("변경", users.findById(user.id!!).get().name); assertEquals(0, emails.findByUserIdOrderById(user.id!!).size)
+        assertEquals("변경", users.findById(user.id!!).get().name); assertEquals(listOf(own.email), emails.findByUserIdOrderById(user.id!!).map { it.email })
     }
 
     private fun anyEvent(): AuditEvent { Mockito.any(AuditEvent::class.java); return AuditEvent("any") }

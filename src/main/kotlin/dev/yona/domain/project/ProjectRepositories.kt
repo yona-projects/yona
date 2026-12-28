@@ -45,6 +45,9 @@ interface ProjectRepository : JpaRepository<Project, Long>, JpaSpecificationExec
     /** 같은 소유자에 같은 이름의 프로젝트가 있는지 확인한다 (v1.6 `Project.exists`, `ieq` 두 번). */
     fun existsByOwnerIgnoreCaseAndNameIgnoreCase(owner: String, name: String): Boolean
 
+    /** [id]의 프로젝트가 아직 이 주인과 이름, 저장소 종류([vcs])이면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스를 본다. */
+    fun existsByIdAndOwnerAndNameAndVcs(id: Long, owner: String?, name: String?, vcs: String?): Boolean
+
     /** 소유자와 이름이 모두 일치하는 프로젝트를 대소문자 구별 없이 조회한다 (v1.6의 `ieq`). */
     fun findByOwnerIgnoreCaseAndNameIgnoreCase(owner: String, name: String): Project?
 

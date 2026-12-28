@@ -153,6 +153,8 @@ class RepositoryService @Autowired constructor(
     fun cloneRepository(original: Project, fork: Project) {
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(original.vcs, dev.yona.domain.vcs.VcsCapability.FORK)) throw unsupported(original)
         if (fork.vcs != original.vcs) throw unsupported(fork)
+        // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작한다([createRepository]와 같다)
+        deleteRepository(fork)
         deleteIfRolledBack(fork)
         backends.lifecycle(fork.vcs).cloneLocal(owner(original), name(original), owner(fork), name(fork))
     }

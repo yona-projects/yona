@@ -42,12 +42,12 @@ updated: 2026-10-22
 
 ## 화면 (`GET /:user/:project/changeVCS`)과 변경 (`POST /:user/:project/changeVCS`)
 
-프로젝트를 고칠 수 있는 사용자(관리자)만 쓴다. 화면은 `현재 종류 -> 다음 종류`(Git이면 Subversion, 아니면 Git)와 경고, 동의 체크박스, 변경 버튼(확인 대화상자)이다.
+프로젝트를 고칠 수 있는 사용자(관리자)만 쓴다. 화면은 `현재 종류 -> 다음 종류`(처음에는 Git이면 Subversion, 아니면 Git)와 종류 선택, 경고, 동의 체크박스, 변경 버튼(확인 대화상자)이다.
 
-변경은 README 게시글 표시를 끄고(저장소에 README 파일이 있을 때) -> 포크의 원본 연결을 끊고 -> 기존 저장소를 지우고 -> 종류를 바꿔 새 저장소를 만든다. 성공하면 `204`와 프로젝트 홈 `Location`, 실패하면 오류를 기록하고 본문 없는 `500`이다. 실패하면 DB 변경은 취소되지만 이미 지운 저장소 디렉터리는 돌아오지 않는다(v1.6도 같다).
+변경은 README 게시글 표시를 끄고(저장소에 README 파일이 있을 때) -> 포크의 원본 연결을 끊고 -> 종류를 바꿔 새 저장소를 만들고 -> 커밋한 뒤 기존 저장소를 지운다. 성공하면 `204`와 프로젝트 홈 `Location`, 실패하면 오류를 기록하고 본문 없는 `500`이다. 실패하면 DB 변경이 취소되고 기존 저장소는 그대로이며 새로 만든 저장소는 지운다(v1.6은 기존 저장소를 먼저 지워 돌아오지 않았다, R-74). 겹친 요청은 하나씩 처리하고, 그 사이 다른 요청이 먼저 바꿨으면 본문 없는 `400`이다(A-761).
 
-저장소 종류는 Git과 Subversion 사이에서 바꿀 수 있다. 기존 저장소 디렉터리를 지우고 새 종류의 저장소를 만든다([subversion.md](subversion.md)).
+저장소 종류는 Git, Subversion, Mercurial 사이에서 바꿀 수 있고 화면에서 고른다(D-86). 대상을 주지 않은 요청은 v1.6처럼 번갈아 바꾼다([subversion.md](subversion.md)).
 
 ## 검증
 
-`ProjectTransferTest` 20건, `ProjectChangeVcsTest` 7건.
+`ProjectTransferTest` 20건, `ProjectChangeVcsTest`, `ProjectVcsServiceTest`, `ProjectVcsConcurrencyTest`.

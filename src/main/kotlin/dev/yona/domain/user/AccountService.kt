@@ -121,10 +121,10 @@ class AccountService(
         return ProfileUpdate(confirmationSent = true)
     }
 
-    /** [address]를 다른 사용자가 대표 이메일로 쓰거나, 누구의 보조 이메일로든(인증 전이어도) 등록되어 있으면 `true`이다. */
+    /** [address]를 다른 사용자가 대표 이메일이나 보조 이메일(인증 전이어도)로 쓰고 있으면 `true`이다. */
     @Transactional(readOnly = true)
     fun isTaken(user: User, address: String): Boolean =
-        isMainOfOther(user, address) || emails.existsByEmailIgnoreCaseAndValid(address, true) || emails.existsByEmailIgnoreCaseAndValid(address, false)
+        isMainOfOther(user, address) || emails.existsByEmailIgnoreCaseAndUserIdNot(address, requireNotNull(user.id))
 
     /** 다른 사용자가 [address]를 대표 이메일로 쓰고 있으면 `true`이다. 둘이 되면 이메일로 사용자를 찾는 곳이 모두 실패한다. */
     private fun isMainOfOther(user: User, address: String): Boolean = users.existsByEmailIgnoreCaseAndIdNot(address, requireNotNull(user.id))

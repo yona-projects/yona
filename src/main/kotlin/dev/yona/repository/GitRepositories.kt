@@ -98,11 +98,9 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
      * 디렉터리에서 작업 트리가 없어 항상 `NoWorkTreeException`을 던진다. 그래서 모든 포크는 실제로는 폴백인 복제(`Git.cloneRepository()`,
      * bare, 모든 브랜치)로 만들어진다. 결과는 `remote.origin`(원본의 canonical 절대 경로)과 원본 HEAD 브랜치의 `branch.<이름>` 설정이 붙은
      * bare 저장소이고, `refs/heads/` 아래의 브랜치와 태그만 복사한다. `refs/yona/` 아래의 PR용 ref는 복사하지 않는다 (2026-10-27 P-10 결정 4, S1 명세 8번).
-     * 하드 링크 시도는 실행된 적이 없는 코드이므로 옮기지 않는다.
+     * 하드 링크 시도는 실행된 적이 없는 코드이므로 옮기지 않는다. 포크 자리에 남은 디렉터리는 부르는 쪽([RepositoryService.cloneRepository])이 먼저 지운다.
      */
     fun cloneLocal(owner: String, name: String, forkOwner: String, forkName: String) {
-        // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작한다 (`createRepository`와 같다).
-        delete(forkOwner, forkName)
         // v1.6 `getGitDirectoryURL`은 file: URI가 아니라 canonical 절대 경로 문자열이다
         cloneFrom(directoryOf(owner, name).canonicalPath, forkOwner, forkName, null, null)
         // 빈 원본을 복제하면 JGit 7.x는 init.defaultBranch를 따를 수 있다. 원본 HEAD가 가리키는 브랜치를 그대로 쓴다.

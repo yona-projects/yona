@@ -49,6 +49,15 @@ class RepositoryRollbackTest : AbstractIntegrationTest() {
         assertEquals(listOf("original"), left())
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["GIT", "Mercurial"])
+    fun `포크할 자리에 예전에 실패한 저장소가 남아 있으면 지우고 복제한다`(vcs: String) {
+        val original = project("original", vcs); repositories.createRepository(original)
+        repositories.createRepository(project("fork", vcs)) // 프로젝트 행은 없고 저장소만 있다
+        repositories.cloneRepository(original, project("fork", vcs))
+        assertEquals(listOf("fork", "original"), left())
+    }
+
     @Test
     fun `부른 뒤에 프로젝트의 종류를 되돌려도 만든 저장소만 지운다`() {
         val project = project("changed", "GIT"); repositories.createRepository(project)

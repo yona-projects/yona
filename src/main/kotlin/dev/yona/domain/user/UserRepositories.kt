@@ -8,6 +8,9 @@ interface EmailRepository : JpaRepository<Email, Long> {
     /** 이메일 주소와 인증 여부가 같은 행이 있는지 확인한다 (v1.6 `Email.exists`). */
     fun existsByEmailIgnoreCaseAndValid(email: String, valid: Boolean): Boolean
 
+    /** [userId]가 아닌 사용자의 보조 이메일인지 인증 여부와 관계없이 확인한다. */
+    fun existsByEmailIgnoreCaseAndUserIdNot(email: String, userId: Long): Boolean
+
     /** 이메일 주소와 인증 여부가 같은 행을 조회한다. */
     fun findByEmailIgnoreCaseAndValid(email: String, valid: Boolean): List<Email>
 

@@ -35,13 +35,16 @@ class ProjectVcsServiceTest {
     private val readme = mock(ProjectReadmeService::class.java)
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
-    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java))
+    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks())
 
     @BeforeEach
-    fun begin() = TransactionSynchronizationManager.initSynchronization()
+    fun begin() {
+        TransactionSynchronizationManager.initSynchronization()
+        listOf("GIT", "Subversion").forEach { `when`(projects.existsByIdAndOwnerAndNameAndVcs(1L, "o", "p", it)).thenReturn(true) }
+    }
 
     @AfterEach
-    fun end() { if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.clearSynchronization() }
+    fun end() = TransactionSynchronizationManager.clearSynchronization()
 
     /** 서비스가 등록한 동기화를 스프링이 부르는 순서로 부른다. */
     private fun complete(committed: Boolean) {

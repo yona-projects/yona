@@ -89,18 +89,22 @@ class LdapAuthService(
     private fun inTransaction(action: () -> LdapAuthResult): LdapAuthResult = requireNotNull(transactions.execute { action() })
 
     /**
-     * 후보 이름([bindNames])으로 차례로 인증한다. 앞 후보가 거부되거나 없는 사용자이면 다음 후보로 한다. 거부된 적이 있으면 다음 후보를 찾지 못하거나 그 사이 연결이 끊겨도 거부로 답한다.
-     * LDAP이 응답해 거부한 비밀번호를 로컬 비밀번호로 다시 확인하지 않기 위해서이다(A-665).
+     * 후보 이름([bindNames])으로 차례로 인증한다. 앞 후보가 거부되거나 없는 사용자이면 다음 후보로 한다. 모두 안 되면, 거부된 것이 있으면 그 예외를 던지고 없으면 `null`이다.
+     * LDAP이 한 번이라도 답했으면 다음 후보에서 연결이 끊겨도 그 답을 따른다. 연결 실패로 알리면 LDAP이 거부한 사용자나 해지된 사용자를 로컬 비밀번호로 다시 확인하게 된다(A-665).
      */
     private fun bind(loginIdOrEmail: String, password: String): LdapUser? {
+        var answered = false
         var rejected: AuthenticationException? = null
         for (name in bindNames(loginIdOrEmail)) {
             try {
                 directory.authenticate(name, password)?.let { return it }
+                answered = true
             } catch (e: AuthenticationException) {
+                answered = true
                 rejected = e
             } catch (e: CommunicationException) {
-                throw rejected ?: e
+                if (!answered) throw e
+                break
             }
         }
         rejected?.let { throw it }
