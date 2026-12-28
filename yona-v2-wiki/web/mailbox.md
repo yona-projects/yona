@@ -49,6 +49,7 @@ v1.6은 `From` 헤더를 그대로 믿었다. v2는 받는 서버가 붙인 `Aut
 |---|---|
 | 검사 켜짐 | `yona.mailbox-require-sender-authentication`(기본 켜짐). 켜져 있으면 `SenderAuthentication.verified`가 `true`일 때만 처리한다 |
 | 통과 조건 | 이름이 정확히 `Authentication-Results`인 줄 중 하나에(접미사가 붙은 이름과 따옴표, 괄호 안의 글은 보지 않는다, A-693) 보낸 사람 도메인과 맞는 `dkim=pass`(`header.d`), `spf=pass`(`smtp.mailfrom`), `dmarc=pass`(`header.from`)가 있다 |
+| 보지 않는 것 | DKIM의 서명자를 `header.i`로만 적는 받는 서버에서는 `dkim=pass`를 알아보지 못한다. SPF나 DMARC가 보낸 사람 도메인과 맞으면 통과한다. 코드는 바꾸지 않는다(A-666) |
 | 통과하지 못함 | 처리하지 않고 조용히 건너뛴다(회신하지 않는다, 위조된 주소로 되돌려 보내지 않기 위해서) |
 | 줄을 쓴 서버(authserv-id) | **구분하지 않는다.** 이것이 알려진 한계이다 |
 | 운영자의 책임 | 받는 서버가 메일 맨 위에 자기 결과를 붙이고 외부에서 온 `Authentication-Results`를 지우게 설정한다. 위 안내를 본다 |
