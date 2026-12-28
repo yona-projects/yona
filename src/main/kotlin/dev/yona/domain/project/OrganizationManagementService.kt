@@ -189,7 +189,7 @@ class OrganizationManagementService(
 
         if (organization.name != name) {
             val owned = projects.findByOrganizationId(orgId)
-            nameLocks.holdUntilCompletion(name, *owned.map { requireNotNull(it.name) }.toTypedArray())
+            nameLocks.holdMoving(owned, owned.map { name to requireNotNull(it.name) })
             owned.forEach { project ->
                 if (name != project.owner) {
                     if (!repositories.moveRepository(project, name, requireNotNull(project.name))) {

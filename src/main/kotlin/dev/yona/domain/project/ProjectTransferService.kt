@@ -100,7 +100,7 @@ class ProjectTransferService(
         transfers.findByProjectId(requireNotNull(project.id)).forEach { transfers.delete(it) }
         transfers.flush()
 
-        nameLocks.holdUntilCompletion(destination, newName)
+        nameLocks.holdMoving(listOf(project), listOf(destination to newName))
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, newName)) throw ProjectNameTakenException(destination, newName)
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")

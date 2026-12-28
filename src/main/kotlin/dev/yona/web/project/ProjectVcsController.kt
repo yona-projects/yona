@@ -2,8 +2,8 @@ package dev.yona.web.project
 
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.ProjectService
+import dev.yona.domain.project.ProjectChangedException
 import dev.yona.domain.project.ProjectVcsService
-import dev.yona.domain.project.VcsAlreadyChangedException
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
@@ -40,7 +40,7 @@ class ProjectVcsController(
         return try {
             vcsService.change(project, targetVcs)
             ResponseEntity.status(HttpStatus.NO_CONTENT).header(HttpHeaders.LOCATION, "/$ownerId/$projectName").build<Void>()
-        } catch (e: VcsAlreadyChangedException) {
+        } catch (e: ProjectChangedException) {
             // 두 번 눌렀거나 다른 관리자가 먼저 바꿨다. 이미 그 종류인 프로젝트에 요청한 것과 같게 답한다
             ResponseEntity.status(HttpStatus.BAD_REQUEST).build<Void>()
         } catch (e: Exception) {

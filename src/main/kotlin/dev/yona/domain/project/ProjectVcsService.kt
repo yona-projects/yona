@@ -8,9 +8,6 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
-/** 저장소의 종류를 바꾸려는 사이에 다른 요청이 먼저 바꿨거나 프로젝트의 이름이나 주인이 바뀌었다. 아무것도 바꾸지 않았다. */
-class VcsAlreadyChangedException(owner: String?, name: String?) : RuntimeException("다른 요청이 먼저 바꾼 프로젝트입니다: $owner/$name")
-
 /**
  * 프로젝트의 저장소 종류를 바꾼다. v1.6 `ProjectApp.changeVCS`와 `Project.changeVCS`에 해당한다.
  *
@@ -47,14 +44,13 @@ class ProjectVcsService(
      * [project]의 저장소 종류를 [target]으로 바꾼다. [target]을 주지 않으면 v1.6처럼 번갈아 바꾼다([Project.nextVcs]): Git이면 Subversion, 아니면 Git이다(v1.6 `changeVCS`).
      *
      * @throws IllegalArgumentException [target]이 지금 종류이거나 [targets]에 없을 때. 아무것도 바꾸지 않는다
-     * @throws VcsAlreadyChangedException [project]를 읽은 뒤에 다른 요청이 먼저 바꿨을 때. 겹친 요청이 서로의 저장소를 지우지 않도록 한 번에 하나씩 처리한다
+     * @throws ProjectChangedException [project]를 읽은 뒤에 다른 요청이 먼저 바꿨을 때. 겹친 요청이 서로의 저장소를 지우지 않도록 한 번에 하나씩 처리한다
      */
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun change(project: Project, target: String? = null) {
         val chosen = if (target == null) project.nextVcs() else target.also { require(it in targets(project)) { "바꿀 수 없는 저장소 종류입니다: $it" } }
         val projectId = requireNotNull(project.id)
-        nameLocks.holdUntilCompletion(requireNotNull(project.owner), requireNotNull(project.name))
-        if (!projects.existsByIdAndOwnerAndNameAndVcs(projectId, project.owner, project.name, project.vcs)) throw VcsAlreadyChangedException(project.owner, project.name)
+        nameLocks.holdMoving(listOf(project))
         if (readme.read(project) != null) {
             postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadmeOnVcsChange(it) }
         }

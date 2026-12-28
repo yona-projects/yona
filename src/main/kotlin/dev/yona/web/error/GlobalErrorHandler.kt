@@ -1,5 +1,6 @@
 package dev.yona.web.error
 
+import dev.yona.domain.project.ProjectChangedException
 import dev.yona.domain.project.ProjectNameTakenException
 import dev.yona.web.layout.LayoutModelFactory
 import jakarta.persistence.PersistenceException
@@ -59,6 +60,13 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     fun projectNameTaken(e: ProjectNameTakenException, request: HttpServletRequest): Any {
         log.warn("{}", e.message)
         return if (isApi(request)) apiError(HttpStatus.CONFLICT, "a project with the same name exists") else withLayout(ErrorViews.badRequest("project.name.duplicate"), request)
+    }
+
+    /** 읽은 뒤에 다른 요청이 프로젝트의 이름, 주인, 저장소 종류를 바꿨거나 지웠다. 외부 REST에는 409이고, 화면에는 다시 시도하라는 400 화면이다. */
+    @ExceptionHandler(ProjectChangedException::class)
+    fun projectChanged(e: ProjectChangedException, request: HttpServletRequest): Any {
+        log.warn("{}", e.message)
+        return if (isApi(request)) apiError(HttpStatus.CONFLICT, "the project was changed by another request") else withLayout(ErrorViews.badRequest("project.changedMeanwhile"), request)
     }
 
     /**

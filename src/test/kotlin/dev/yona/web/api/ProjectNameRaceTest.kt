@@ -33,6 +33,7 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
@@ -80,11 +81,14 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
         user = users.save(User(loginId = id, name = id, email = "$id@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
         token = "tk-$id"; ApiTokenSupport.grant(tokens, user, token)
         // 이름을 잠그는 순간 다른 요청이 먼저 끝난 것처럼 같은 이름의 프로젝트를 커밋한다
+        fun take(owner: String, name: String) = TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
+            projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        }
+        Mockito.doAnswer { call -> take(call.getArgument(0), call.getArgument(1)); call.callRealMethod() }.`when`(nameLocks).holdUntilCompletion(anyString(), anyString())
         Mockito.doAnswer { call ->
-            val owner = call.getArgument<String>(0); val name = call.getArgument<String>(1)
-            TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC)) }
+            call.getArgument<Collection<Pair<String, String>>>(1).forEach { (owner, name) -> take(owner, name) }
             call.callRealMethod()
-        }.`when`(nameLocks).holdUntilCompletion(anyString(), *arrayOf(anyString()))
+        }.`when`(nameLocks).holdMoving(Mockito.anyCollection(), Mockito.anyCollection())
     }
 
     @AfterEach
@@ -121,5 +125,23 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
             .andExpect(status().isBadRequest).andReturn().response.contentAsString
         assertTrue("적어 둔 설명" in html)
         assertEquals(1, countOf("same"))
+    }
+
+    @Test
+    fun `읽은 뒤에 다른 요청이 저장소 종류를 바꾼 프로젝트를 고치거나 지우면 API는 409이고 화면은 400이며 그대로 남는다`() {
+        val project = projects.save(Project(owner = user.loginId, name = "changed", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(project)
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
+        var next = "Subversion"
+        Mockito.doAnswer { call ->
+            TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { projects.findById(project.id!!).get().vcs = next }
+            next = if (next == "GIT") "Subversion" else "GIT"
+            call.callRealMethod()
+        }.`when`(nameLocks).holdMoving(Mockito.anyCollection(), Mockito.anyCollection())
+        val path = "/-_-api/v1/owners/${user.loginId}/projects/changed"
+        send(patch(path), """{"name":"renamed"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project was changed by another request"))
+        val session = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
+        val html = mockMvc.perform(delete("/${user.loginId}/changed/delete").session(session)).andExpect(status().isBadRequest).andReturn().response.contentAsString
+        assertTrue("Reload the page and try again" in html, html.take(500))
+        assertEquals(listOf(1, 0), listOf(countOf("changed"), countOf("renamed")))
     }
 }

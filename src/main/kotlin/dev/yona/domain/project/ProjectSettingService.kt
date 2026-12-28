@@ -198,6 +198,7 @@ class ProjectSettingService(
      * 즐겨찾기 갱신. 저장소 디렉터리를 옮기지 못하면 예외를 던지고 트랜잭션은 취소된다.
      *
      * @param ownerLoginId 로고를 올린 사용자의 로그인 ID
+     * @throws ProjectChangedException 이름을 바꾸려는데 [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꿨을 때
      */
     @Transactional
     fun update(project: Project, form: ProjectSettingForm, logo: LogoUpload?, ownerLoginId: String?) {
@@ -214,7 +215,7 @@ class ProjectSettingService(
         val newName = requireNotNull(form.name)
         if (project.name != newName) {
             val owner = requireNotNull(project.owner)
-            nameLocks.holdUntilCompletion(owner, newName)
+            nameLocks.holdMoving(listOf(project), listOf(owner to newName))
             if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
             project.recordPreviousPlaceIfLastChangePassed24Hours()
             if (!repositories.renameRepository(project, newName)) {

@@ -104,6 +104,7 @@ class LdapAuthService(
                 rejected = e
             } catch (e: CommunicationException) {
                 if (!answered) throw e
+                log.error("Cannot connect to ldap server while trying another name of the user: {}", e.message)
                 break
             }
         }

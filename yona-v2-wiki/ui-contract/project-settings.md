@@ -36,7 +36,7 @@ updated: 2026-11-11
 | `members.html` | `GET /members`, `POST /members`, `POST /member/{id}/edit`, `DELETE /member/{id}/delete` | `ProjectMemberController` `:53,81,112,132` | 목록, 추가, 역할 변경은 UPDATE. 삭제는 읽기 + (본인이거나 UPDATE) |
 | `transfer.html` | `GET /transfer`, `PUT /transfer`, `GET /project/transfer/{id}/{key}` | `ProjectTransferController` `:42,49,77` | DELETE(관리자). 수락은 받는 쪽 |
 | `delete.html` | `GET /deleteform`, `DELETE /delete` | `ProjectDeleteController` `:41,50` | DELETE |
-| `change-vcs.html` | `GET /changeVCS`, `POST /changeVCS` | `ProjectVcsController` `:34,57` | UPDATE |
+| `danger.html`의 저장소 종류 구역 | `GET /setting/danger`, `POST /changeVCS`(`GET /changeVCS`는 옮겨 간다) | `ProjectDangerController`, `ProjectVcsController` | UPDATE |
 | `webhooks.html` | `GET /webhooks`, `POST /webhooks`, `DELETE /webhooks/{id}` | `WebhookController` `:49,65,85` | UPDATE |
 | `issue-labels.html` + `partial-issue-labels-list.html` | `GET /issue/labelsform` 외 | `web/issue/IssueLabelController` `:88` 외 | 화면은 UPDATE |
 | `deploykeys.html`, `deploykey-new.html` | `GET/POST /setting/deploykeys`, `GET /setting/deploykeys/new`, `POST /setting/deploykeys/{id}/delete` | `DeployKeyController` `:45,53,62,78` | UPDATE, `@RequiresVcs(DEPLOY_KEYS)` |
@@ -142,7 +142,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 
 ## 6. 저장소 종류 변경 (`project/change-vcs.html`)
 
-`GET /changeVCS`(UPDATE). 모델 `targets`(저장소를 만들 수 있게 등록된 종류에서 지금 종류를 뺀 목록), `texts`(종류별 `description`, `requestion` 문구). 화면: `지금 종류 → 다음 종류`(`project.nextVcs()`), `targets`가 둘 이상일 때만 선택 `#targetVcs`(기본 선택은 번갈아 바꾸는 종류), 안내 두 줄, 동의 체크 `#acceptChangeVCS`, 단추 `#btnChangeVCS`(모달 `#alertChangeVCS`), "예" `#btnChangeVCSExec`. 스크립트 `project.ChangeVCS.js`: 선택을 바꾸면 `.next-vcs`, `.vcs-description`, `.vcs-requestion` 글자를 `oTexts`로 갈아 끼움(`:60-67`). `#btnChangeVCS`는 동의가 없으면 `$yona.alert(project.changeVCS.alert)`와 모달 차단. "예": `POST /changeVCS`(선택이 있으면 `targetVcs`). 서버(`ProjectVcsController.change`, `:57-74`): `targetVcs`가 목록에 없거나 그 사이 다른 요청이 먼저 바꿨으면 400(본문 없음), 성공 204 + `Location: /{u}/{p}`(스크립트가 이동), 예외는 본문 없는 500. 실패하면 모달을 닫고 `$yona.alert(project.changeVCS.error)`. README 게시글 표시를 지우고 포크의 원본 연결을 끊는다(`ProjectVcsService.change`). 시험: `ProjectChangeVcsTest`.
+`GET /changeVCS`(UPDATE)는 `/setting/danger`로 옮겨 간다(A-535). 화면은 `project/danger.html`의 `#danger-vcs` 구역이고 `showVcs`(코드 메뉴가 켜짐)일 때만 있다. 모델 `allTypes`(저장소 종류 전부), `targets`(지금 종류를 뺀 목록), `texts`(종류별 `description`, `requestion` 문구). 라디오 `targetVcs`(지금 종류는 막고 "현재"로 표시, 기본 선택은 `project.nextVcs()`), 안내 두 줄(`.vcs-description`), 단추 `#btnChangeVCS`(모달 `#alertChangeVCS`). 모달의 `#vcsConfirmName`에 `주인/이름`을 그대로 입력해야 `#btnChangeVCSExec`가 켜진다(동의 체크박스는 없다, A-537, A-538). 스크립트 `project.ChangeVCS.js`: 선택을 바꾸면 `.vcs-description`, `.vcs-requestion` 글자를 `texts`로 갈아 끼운다. 실행: `POST /changeVCS`(`targetVcs`). 서버(`ProjectVcsController.change`): `targetVcs`가 목록에 없거나 그 사이 다른 요청이 먼저 바꿨으면 400(본문 없음), 성공 204 + `Location: /{u}/{p}`(스크립트가 이동), 예외는 본문 없는 500. 실패하면 모달을 닫고 `$yona.alert(project.changeVCS.error)`. README 게시글 표시를 지우고 포크의 원본 연결을 끊는다(`ProjectVcsService.change`). 시험: `ProjectChangeVcsTest`.
 
 ## 7. 웹훅 (`project/webhooks.html`)
 

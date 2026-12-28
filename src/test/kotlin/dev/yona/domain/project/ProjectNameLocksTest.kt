@@ -1,6 +1,8 @@
 package dev.yona.domain.project
 
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.concurrent.CompletableFuture
@@ -12,7 +14,8 @@ import kotlin.test.assertFailsWith
 /** 이름 잠금이 트랜잭션이 끝날 때까지 유지되고, 저장소를 되돌리는 일보다 나중에 풀리는지 검증한다(A-708). */
 class ProjectNameLocksTest {
 
-    private val locks = ProjectNameLocks()
+    private val projects = mock(ProjectRepository::class.java)
+    private val locks = ProjectNameLocks(projects)
 
     private fun complete() {
         val registered = TransactionSynchronizationManager.getSynchronizations()
@@ -24,7 +27,7 @@ class ProjectNameLocksTest {
     fun `같은 이름은 앞의 트랜잭션이 되돌리기까지 마친 뒤에 잠긴다`() {
         val order = java.util.Collections.synchronizedList(mutableListOf<String>())
         TransactionSynchronizationManager.initSynchronization()
-        locks.holdUntilCompletion("alice", "app", "other")
+        locks.holdUntilCompletion("alice", "app")
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun getOrder() = 0
             override fun afterCompletion(status: Int) { Thread.sleep(100); order += "되돌림" }
@@ -36,6 +39,23 @@ class ProjectNameLocksTest {
         assertFailsWith<TimeoutException> { second.get(200, TimeUnit.MILLISECONDS) }
         complete(); second.get(5, TimeUnit.SECONDS)
         assertEquals(listOf("되돌림", "두 번째"), order)
+    }
+
+    @Test
+    fun `옮길 때는 지금 이름과 새 이름을 함께 잠그고, 읽은 뒤에 바뀌었으면 거절한다`() {
+        val project = Project(id = 1L, owner = "alice", name = "app", vcs = "GIT")
+        `when`(projects.existsByIdAndOwnerAndNameAndVcs(1L, "alice", "app", "GIT")).thenReturn(true)
+        TransactionSynchronizationManager.initSynchronization()
+        locks.holdMoving(listOf(project), listOf("bob" to "app2"))
+        val others = listOf("alice" to "app", "bob" to "app2").map { (owner, name) ->
+            CompletableFuture.runAsync { TransactionSynchronizationManager.initSynchronization(); locks.holdUntilCompletion(owner, name); complete() }
+        }
+        others.forEach { assertFailsWith<TimeoutException> { it.get(200, TimeUnit.MILLISECONDS) } }
+        complete(); others.forEach { it.get(5, TimeUnit.SECONDS) }
+
+        TransactionSynchronizationManager.initSynchronization()
+        assertFailsWith<ProjectChangedException> { locks.holdMoving(listOf(Project(id = 1L, owner = "alice", name = "app", vcs = "Subversion"))) }
+        complete()
     }
 
     @Test
