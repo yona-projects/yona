@@ -52,7 +52,8 @@ class LinkedAccountService(
     fun hasSso(user: User): Boolean = accountsOf(user).any { isSso(it) }
 
     private fun accountsOf(user: User): List<LinkedAccount> =
-        credentials.findByUserId(requireNotNull(user.id)).flatMap { linked.findByUserCredentialId(requireNotNull(it.id)) }
+        // LDAP 연결은 로그인할 때 계정을 찾는 기록이라 화면에 보이거나 해제하지 않는다. 해제하면 다음 로그인에 새 계정이 생긴다
+        credentials.findByUserId(requireNotNull(user.id)).flatMap { linked.findByUserCredentialId(requireNotNull(it.id)) }.filter { it.providerKey != "ldap" }
 
     private fun isSso(account: LinkedAccount) = account.providerKey?.startsWith("sso-") == true
 

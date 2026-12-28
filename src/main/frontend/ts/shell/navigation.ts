@@ -92,6 +92,28 @@ function bindWidgets(): void {
   document.querySelectorAll(".shell-main [data-toggle=\"calendar\"]").forEach((el) => ui["Calendar"]?.(el, jq ? jq(el).data() : undefined));
 }
 
+/** 요청 단추와 드롭다운 모듈의 모양이다. */
+interface ActionModules {
+  Request?: { bind?: (root: Element) => void };
+  ui?: { Dropdown?: new (options: { elContainer: Element }) => unknown };
+}
+
+/**
+ * 본문 교체로 들어온 요청 단추(`data-request-method`)와 드롭다운(`.btn-group[data-name]`)을 연결한다. 둘 다 문서가 준비될 때 한 번만 연결하므로 다시 하지 않으면 삭제 단추와
+ * 역할 선택이 반응하지 않는다. `data-activate="manual"`인 드롭다운은 화면의 스크립트가 직접 만든다.
+ */
+function bindActions(): void {
+  const yona = (window as unknown as { yona?: ActionModules }).yona;
+  const main = document.querySelector(".shell-main");
+  if (!yona || !main) return;
+  yona.Request?.bind?.(main);
+  const Dropdown = yona.ui?.Dropdown;
+  if (!Dropdown) return;
+  main.querySelectorAll<HTMLElement>(".btn-group[data-name]").forEach((el) => {
+    if (el.dataset["activate"] !== "manual") new Dropdown({ elContainer: el });
+  });
+}
+
 /** 사이드바 이동을 켜고 본문이 바뀔 때마다 다시 판정하며 문서 제목도 따라 바꾼다. */
 export function initNavigation(): void {
   let shellSwapped = false;
@@ -102,6 +124,7 @@ export function initNavigation(): void {
     shellSwapped = false;
     bindMarkdownViewer();
     bindWidgets();
+    bindActions();
   });
   document.addEventListener("htmx:beforeSwap", (event) => {
     const detail = (event as CustomEvent<{ shouldSwap?: boolean; serverResponse?: unknown; target?: Element }>).detail;

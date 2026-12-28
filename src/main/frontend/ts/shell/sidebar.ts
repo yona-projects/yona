@@ -75,7 +75,9 @@ export function initSidebar(root: Document = document): SidebarApi {
     if (event.target instanceof Element && event.target.closest(TOGGLE_SELECTOR)) toggle();
   });
   root.addEventListener("keydown", (event) => {
-    if (event.key !== "[" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || isEditing(event.target)) return;
+    if (event.key !== "[" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    // Shadow DOM 안의 입력란(제목 칸)에서 온 키는 대상이 바깥 요소로 바뀌어 보이므로 실제로 누른 요소로 판정한다
+    if (isEditing(event.composedPath()[0] ?? event.target)) return;
     event.preventDefault();
     toggle();
   });

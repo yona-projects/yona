@@ -4,7 +4,7 @@ import { buildTs, openTs } from './tsmodule.mjs';
 
 const LIBS = `<script src="/assets/javascripts/lib/htmx.js"></script><script>window.yona = window.yona || {};</script><script src="/assets/javascripts/common/yona.Htmx.js"></script>`;
 const NAV = (active) => `<nav class="shell-sidebar" id="shellSidebar" hx-target=".shell-main" hx-select=".shell-main" hx-select-oob="#shellSidebar" hx-swap="outerHTML show:window:top">`
-  + ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((k) => `<a class="nav-link${k === active ? ' active' : ''}" href="/${k}">${k.toUpperCase()}</a>`).join('') + `</nav>`;
+  + ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((k) => `<a class="nav-link${k === active ? ' active' : ''}" href="/${k}">${k.toUpperCase()}</a>`).join('') + `</nav>`;
 const MODULE = `<script type="module">import { initNavigation } from 'yona/shell/navigation.js'; initNavigation(); window.__same = true; window.__ready = true;</script>`;
 const page = (key, safe) => `<!doctype html><head><title>${key} 화면</title><script type="importmap">{"imports":{"yona/":"/assets/javascripts/esm/"}}</script>${LIBS}</head><body><div class="shell">${NAV(key)}<div class="shell-main">${safe ? '<span data-swap-safe hidden></span>' : ''}${key}본문</div></div>${MODULE}</body>`;
 const LEAVE = `<script type="module">import { onPageLeave } from 'yona/core/page.js'; window.__left = window.__left || 0; onPageLeave(() => { window.__left += 1; });</script>`;
@@ -12,7 +12,8 @@ const S2 = `<script src="/assets/javascripts/lib/select2/select2.js"></script><s
 const CAL = `<script src="/assets/javascripts/lib/vanilla-calendar-pro/index.js"></script>`;
 const MD = `<div class="markdown-wrap"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>`;
 const WID = `<select data-toggle="select2"></select><input data-toggle="calendar">`;
-const PAGES = { '/a': page('a', true), '/b': page('b', true), '/c': page('c', false), '/h': page('h', true).replace('h본문', 'h본문' + WID), '/g': page('g', true).replace('g본문', 'g본문' + MD), '/f': page('f', true).replace('f본문', 'f본문' + CAL), '/e': page('e', true).replace('e본문', 'e본문' + S2), '/d': page('d', true).replace('d본문', 'd본문' + LEAVE) };
+const ACT = `<button data-request-method="delete" data-request-uri="/x">삭제</button><div class="btn-group" data-name="role"></div>`;
+const PAGES = { '/i': page('i', true).replace('i본문', 'i본문' + ACT), '/a': page('a', true), '/b': page('b', true), '/c': page('c', false), '/h': page('h', true).replace('h본문', 'h본문' + WID), '/g': page('g', true).replace('g본문', 'g본문' + MD), '/f': page('f', true).replace('f본문', 'f본문' + CAL), '/e': page('e', true).replace('e본문', 'e본문' + S2), '/d': page('d', true).replace('d본문', 'd본문' + LEAVE) };
 
 async function open(start) {
   buildTs();
@@ -116,5 +117,11 @@ export const tests = [
     await p.click('nav.shell-sidebar a[href="/b"]'); await p.waitForFunction(() => document.querySelector('nav.shell-sidebar a.active').textContent === 'B', null, { timeout: 5000 });
     assert.deepEqual(await p.evaluate(() => window.__w), { select2: 1, calendar: 1 }, '위젯이 없는 화면으로 가도 다시 부르지 않는다');
     await ctx.close();
+  } },
+  { name: '교체로 들어온 요청 단추(data-request-method)와 드롭다운(.btn-group[data-name])을 다시 연결한다', run: async () => {
+    const { p, ctx } = await open('/a');
+    await p.evaluate(() => { window.__bound = []; window.yona.Request = { bind: (el) => window.__bound.push('request:' + el.querySelectorAll('[data-request-method]').length) }; window.yona.ui = { ...(window.yona.ui || {}), Dropdown: function (o) { window.__bound.push('dropdown:' + o.elContainer.dataset.name); } }; });
+    await p.click('nav.shell-sidebar a[href="/i"]'); await p.waitForFunction(() => document.querySelector('.shell-main').textContent.includes('i본문') && window.__bound.length > 0, null, { timeout: 5000 }).catch(() => {});
+    assert.deepEqual(await p.evaluate(() => window.__bound), ['request:1', 'dropdown:role']); await ctx.close();
   } },
 ];

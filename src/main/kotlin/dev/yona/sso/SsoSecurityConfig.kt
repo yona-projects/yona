@@ -39,7 +39,7 @@ class SsoSecurityConfig {
     @Order(2)
     fun ssoSecurityFilterChain(
         http: HttpSecurity, registrations: SsoClientRegistrations, success: SsoLoginSuccessHandler, failure: SsoLoginFailureHandler,
-        saml: SsoSaml2Registrations, samlSuccess: SsoSaml2SuccessHandler, settings: dev.yona.domain.sso.SsoSettingsService, replay: SsoReplayCache
+        saml: SsoSaml2Registrations, samlSuccess: SsoSaml2SuccessHandler, settings: dev.yona.domain.sso.SsoSettingsService, replay: SsoReplayCache, samlRequests: SsoSaml2RequestRepository
     ): SecurityFilterChain =
         http.securityMatcher("/sso/**")
             .csrf { it.disable() }
@@ -64,7 +64,7 @@ class SsoSecurityConfig {
                 login.authenticationRequestResolver(OpenSaml5AuthenticationRequestResolver(resolver).apply {
                     setRequestMatcher(PathPatternRequestMatcher.withDefaults().matcher(SsoSaml2Registrations.AUTHENTICATE_PATH))
                 })
-                login.authenticationConverter(Saml2AuthenticationTokenConverter(resolver))
+                login.authenticationConverter(Saml2AuthenticationTokenConverter(resolver).apply { setAuthenticationRequestRepository(samlRequests) })
                 login.loginProcessingUrl(SsoSaml2Registrations.ACS_PATH)
                 login.authenticationManager(ProviderManager(SsoSaml2Provider(settings, replay)))
                 login.successHandler(samlSuccess)

@@ -941,4 +941,19 @@ class HgHttpTest {
         hg(dir, "push", url(project, member))
         assertEquals("public", HgTestSupport.phase(serverDir(project), node)); assertEquals(node, defaultHead())
     }
+
+    @Test
+    fun `풀 리퀘스트가 미리 가져온 topic 커밋을 공개로 push해도 default의 보호 규칙을 따른다 (A-712)`() {
+        val dir = cloneWithTopic(); val before = defaultHead()!!
+        val bundle = File(dir, "t.hg"); assertEquals(0, hg(dir, "bundle", "-r", "tip", "--base", before, bundle.path).first)
+        HgTestSupport.hg(serverDir(project), "unbundle", bundle.path)
+        val node = serverNode("topic 커밋"); HgTestSupport.hg(serverDir(project), "phase", "-f", "-s", "-r", node)
+        protect("default") { requirePullRequest = true }
+        val args = HgTestSupport.topicArgs("feature")
+        val (_, output) = hg(dir, *args, "push", "--publish", url(project, member))
+        assertEquals("secret", HgTestSupport.phase(serverDir(project), node), output); assertEquals(before, defaultHead())
+        protectionRules.deleteAll(protectionRules.findAll().filter { it.project?.id == project.id })
+        val (_, allowed) = hg(dir, *args, "push", "--publish", url(project, member))
+        assertEquals("public", HgTestSupport.phase(serverDir(project), node), allowed)
+    }
 }

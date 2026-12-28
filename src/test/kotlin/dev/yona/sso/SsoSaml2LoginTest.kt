@@ -66,20 +66,21 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
     private fun local(email: String, state: UserState = UserState.ACTIVE) =
         users.save(User(loginId = "sa$n-$stamp".also { n++ }, name = "로컬", email = email, state = state, passwordSalt = "s", password = LegacyPasswordHasher.hash("pw", "s")))
 
-    private class Started(val session: MockHttpSession, val location: String, val requestId: String)
+    private class Started(val session: MockHttpSession, val location: String, val requestId: String, val cookies: Array<jakarta.servlet.http.Cookie>)
 
     private fun start(returnTo: String? = null): Started {
         val session = MockHttpSession()
         val first = mockMvc.perform(get("/sso/saml2/login").session(session).apply { returnTo?.let { param("returnTo", it) } }).andExpect(status().is3xxRedirection).andReturn().response.getHeader("Location")!!
-        val location = if (first.startsWith(idp.ssoUrl)) first else mockMvc.perform(get(first).session(session)).andExpect(status().is3xxRedirection).andReturn().response.getHeader("Location")!!
+        val sent = mockMvc.perform(get(first).session(session)).andExpect(status().is3xxRedirection).andReturn().response
+        val location = sent.getHeader("Location")!!
         assertTrue(location.startsWith(idp.ssoUrl), location)
-        return Started(session, location, idp.requestId(location))
+        return Started(session, location, idp.requestId(location), sent.cookies)
     }
 
     private fun attributes(email: String? = "kim-$stamp@corp.example", name: String? = "김사원", uid: String? = null) =
         listOfNotNull(email?.let { "email" to listOf(it) }, name?.let { "name" to listOf(it) }, uid?.let { "uid" to listOf(it) }).toMap()
 
-    private fun acsPost(s: Started, samlResponse: String) = mockMvc.perform(post("/sso/saml2/acs").session(s.session).param("SAMLResponse", samlResponse)).andReturn().response
+    private fun acsPost(s: Started, samlResponse: String) = mockMvc.perform(post("/sso/saml2/acs").session(s.session).apply { if (s.cookies.isNotEmpty()) cookie(*s.cookies) }.param("SAMLResponse", samlResponse)).andReturn().response
 
 
     private fun loggedIn(session: MockHttpSession) = mockMvc.perform(get("/user/editform").session(session)).andReturn().response.status == 200
@@ -231,7 +232,7 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
         val saml = idp.response(s.requestId, acs, spEntityId, "subject-once", attributes("once-$stamp@corp.example"))
         assertEquals(302, acsPost(s, saml).status)
         val second = MockHttpSession()
-        assertRejected(acsPost(Started(second, "", s.requestId), saml), second)
+        assertRejected(acsPost(Started(second, "", s.requestId, emptyArray()), saml), second)
     }
 
     @Test
@@ -325,5 +326,19 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
         val s = start(); acsPost(s, idp.response(s.requestId, acs, spEntityId, "subject-m", attributes("metric-$stamp@corp.example")))
         val f = start(); acsPost(f, idp.response(f.requestId, acs, spEntityId, "x", attributes(), wrongKey = true))
         assertEquals(ok + 1, count("success")); assertEquals(bad + 1, count("failed"))
+    }
+
+    @Test
+    fun `IdP가 다른 사이트에 있어 세션 쿠키 없이 응답이 와도 로그인되고 원래 가려던 주소로 돌아간다`() {
+        // 세션 쿠키는 SameSite=Lax라 다른 사이트가 보내는 POST에 실리지 않는다. SAML 요청을 묶는 전용 쿠키만 온다
+        configure(); val session = MockHttpSession(); val first = mockMvc.perform(get("/sso/saml2/login").session(session).param("returnTo", "/user/editform")).andReturn().response
+        val sent = mockMvc.perform(get(first.getHeader("Location")!!).session(session).secure(true)).andReturn().response
+        val cookie = sent.cookies.single { it.name.startsWith("YONA_SAML") }
+        assertTrue(cookie.isHttpOnly && cookie.secure); assertEquals("None", cookie.getAttribute("SameSite"))
+        val saml = idp.response(idp.requestId(sent.getHeader("Location")!!), acs, spEntityId, "subject-cross", attributes("cross-$stamp@corp.example"))
+        // 쿠키가 없는 다른 브라우저의 응답은 받지 않는다
+        val stranger = MockHttpSession(); assertRejected(mockMvc.perform(post("/sso/saml2/acs").session(stranger).param("SAMLResponse", saml)).andReturn().response, stranger)
+        val arrived = MockHttpSession(); val response = mockMvc.perform(post("/sso/saml2/acs").session(arrived).cookie(cookie).param("SAMLResponse", saml)).andReturn().response
+        assertEquals(302, response.status); assertEquals("/user/editform", response.getHeader("Location")); assertTrue(loggedIn(arrived))
     }
 }

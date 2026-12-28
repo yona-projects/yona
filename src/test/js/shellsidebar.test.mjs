@@ -36,6 +36,13 @@ export const tests = [
     await page.focus('#q'); await page.keyboard.press('['); assert.equal((await state(page))[0], null, '입력란에서는 키가 글자로 들어가야 한다');
     assert.equal(await page.inputValue('#q'), '['); await ctx.close();
   } },
+  { name: 'Shadow DOM 안의 입력란(제목 칸)에 [ 를 칠 수 있고 사이드바가 접히지 않는다', run: async () => {
+    const { page, ctx } = await open();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => { const h = document.createElement('title-input'); h.id = 'host'; h.attachShadow({ mode: 'open' }).innerHTML = '<input>'; document.body.append(h); h.shadowRoot.querySelector('input').focus(); });
+    await page.keyboard.press('['); assert.equal(await page.evaluate(() => document.getElementById('host').shadowRoot.querySelector('input').value), '[');
+    assert.equal((await state(page))[0], null); await ctx.close();
+  } },
   { name: '좁은 폭(992 미만, 서랍)에서는 숨김 상태를 바꾸거나 기억하지 않는다', run: async () => {
     const { page, ctx } = await open();
     await page.setViewportSize({ width: 390, height: 800 });

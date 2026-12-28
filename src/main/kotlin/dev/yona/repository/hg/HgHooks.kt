@@ -121,7 +121,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 checkIssueTemplate(view, all)
                 checkDefaultBranch(view, committed, all)
             }
-            checkPublished(view, committed)
+            checkPublished(view, committed, revealed)
             true
         }
 
@@ -146,11 +146,12 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
          * draft topic이 public이 되는 것을 확정하기 직전에 다시 따진다. [publishing]은 `hg push --publish`처럼 꾸러미로 온 요청에서만 불리고, `pushkey` 명령 하나로 phase만
          * 바꾸는 요청에서는 불리지 않는다.
          */
-        private fun checkPublished(view: Hg, committed: Hg) {
-            val before = HgTopics.drafts(committed).filter { it.branch == HgRepositories.DEFAULT_BRANCH }.map { it.node }
+        private fun checkPublished(view: Hg, committed: Hg, revealed: List<String>) {
+            // 풀 리퀘스트가 미리 가져와 secret이던 topic 커밋은 draft를 거치지 않고 바로 public이 될 수 있다
+            val before = (HgTopics.drafts(committed).filter { it.branch == HgRepositories.DEFAULT_BRANCH }.map { it.node } + revealed).distinct()
             if (before.isEmpty()) return
             val still = HgChangesets.unpublished(view, before).toSet()
-            val moved = HgChangesets.readAll(view, before.filter { it !in still }).values
+            val moved = HgChangesets.readAll(view, before.filter { it !in still }).values.filter { it.branch == HgRepositories.DEFAULT_BRANCH }
             if (moved.isEmpty()) return
             val updates = defaultUpdates(view, committed, moved)
             val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }.firstOrNull()

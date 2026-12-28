@@ -163,4 +163,16 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         assertEquals("taken-yona", created.loginId)
         assertEquals("taken", existing.loginId)
     }
+
+    @Test
+    fun `이메일이 없는 LDAP 사용자는 다시 로그인해도 같은 계정으로 들어간다`() {
+        val login = "nomail${System.nanoTime()}"
+        fun signIn(id: String = login) = ldap.also { Mockito.`when`(directory.authenticate(id, "pw")).thenReturn(ldapUser(login = login, email = "", name = "김")) }.authenticate(id, "pw").user!!
+        val first = signIn(); assertEquals(first.id, signIn().id); assertEquals(first.id, signIn(login.uppercase()).id)
+        // 로컬에서 먼저 만든 같은 로그인 ID의 계정에는 붙이지 않는다
+        val taken = local("taken-$login@example.com", "taken-$login")
+        Mockito.`when`(directory.authenticate("taken-$login", "pw")).thenReturn(ldapUser(login = "taken-$login", email = "", name = "이"))
+        val other = ldap.authenticate("taken-$login", "pw").user!!; kotlin.test.assertNotEquals(taken.id, other.id)
+        assertEquals(other.id, ldap.authenticate("taken-$login", "pw").user!!.id)
+    }
 }

@@ -39,7 +39,9 @@ class LdapAuthService(
     private val signup: SignupService,
     private val properties: YonaProperties,
     private val settings: LdapSettingsService,
-    private val passwords: dev.yona.security.UserPasswordService
+    private val passwords: dev.yona.security.UserPasswordService,
+    private val credentials: dev.yona.domain.user.UserCredentialRepository,
+    private val linkedAccounts: dev.yona.domain.user.LinkedAccountRepository
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -92,13 +94,30 @@ class LdapAuthService(
     }
 
     private fun synchronize(ldapUser: LdapUser, password: String): LdapAuthResult {
-        val local = lookup.findByEmail(ldapUser.email) ?: return create(ldapUser, password)
+        val local = lookup.findByEmail(ldapUser.email) ?: linked(ldapUser) ?: return create(ldapUser, password)
         // v1.6은 입력한 비밀번호가 로컬과 다르면 로컬 비밀번호를 LDAP 비밀번호로 바꿨다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
         // 이름은 LDAP 값이 다를 때만 쓴다. LDAP이 이름의 기준이라 로컬에서 고친 이름은 다음 LDAP 로그인에 LDAP 값으로 돌아온다
         if (local.name != ldapUser.displayNameWithDepartment) local.name = ldapUser.displayNameWithDepartment
         if (ldapUser.englishName.isNotBlank()) local.englishName = ldapUser.englishName
         local.isGuest = isGuestUser(ldapUser)
         return LdapAuthResult(users.save(local))
+    }
+
+    /**
+     * 앞서 이 LDAP 로그인 ID로 만든 로컬 사용자이다. 이메일이 없는 LDAP 사용자는 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다. 로그인 ID가 같다는 것만으로 붙이면 로컬에서 만든 남의
+     * 계정에 들어가므로, 계정을 만들 때 적어 둔 연결([LDAP_PROVIDER])만 믿는다.
+     */
+    private fun linked(ldapUser: LdapUser): User? =
+        ldapUser.loginId.takeIf { it.isNotBlank() }?.let { credentials.findActiveByProvider(LDAP_PROVIDER, it.lowercase()).firstOrNull()?.user }
+
+    private fun link(user: User, ldapUser: LdapUser) {
+        val credential = credentials.save(dev.yona.domain.user.UserCredential(user = user, loginId = user.loginId, name = user.name, active = true))
+        linkedAccounts.save(dev.yona.domain.user.LinkedAccount(userCredential = credential, providerKey = LDAP_PROVIDER, providerUserId = ldapUser.loginId.lowercase()))
+    }
+
+    private companion object {
+        /** LDAP에서 만든 계정의 연결을 나타내는 제공자 키이다. */
+        const val LDAP_PROVIDER = "ldap"
     }
 
     /** 새 로컬 사용자를 만든다. 가입 승인제 등으로 잠기면 안내만 남기고 로그인시키지 않는다. */
@@ -117,6 +136,7 @@ class LdapAuthService(
         // v1.6 createNewUser: 게스트 여부는 사용자를 만들 때 함께 저장한다. 잠긴 사용자(가입 승인 대기)도 마찬가지이다
         created.isGuest = isGuestUser(ldapUser)
         users.save(created)
+        if (ldapUser.email.isBlank()) link(created, ldapUser)
         if (created.state == UserState.LOCKED) return LdapAuthResult(null, mapOf("info" to "user.signup.requested"))
         return LdapAuthResult(created)
     }
