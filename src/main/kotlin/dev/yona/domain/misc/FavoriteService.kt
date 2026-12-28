@@ -70,7 +70,8 @@ class FavoriteService(
         val existing = favoriteProjects.findByUserIdAndProjectId(userId, projectId)
         if (existing.isNotEmpty()) {
             favoriteProjects.deleteAll(existing)
-            recentProjects.deleteAll(recentProjects.findByUserIdAndProjectId(userId, projectId))
+            // 프로젝트를 여는 다른 요청이 방문 기록을 먼저 지웠을 수 있다. 지운 행 수를 확인하지 않아야 그때에도 즐겨찾기가 꺼진다
+            recentProjects.deleteAllInBatch(recentProjects.findByUserIdAndProjectId(userId, projectId))
             return@toggle false
         }
         val project = projects.findById(projectId).orElseThrow()

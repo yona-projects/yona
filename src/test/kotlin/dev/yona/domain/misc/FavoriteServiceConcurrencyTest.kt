@@ -32,6 +32,7 @@ class FavoriteServiceConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var favoriteIssues: FavoriteIssueRepository
     @Autowired private lateinit var favoriteProjects: FavoriteProjectRepository
     @Autowired private lateinit var favoriteOrganizations: FavoriteOrganizationRepository
+    @Autowired private lateinit var recentProjects: dev.yona.domain.project.RecentProjectRepository
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
 
     private val cleanups = mutableListOf<() -> Unit>()
@@ -69,5 +70,20 @@ class FavoriteServiceConcurrencyTest : AbstractIntegrationTest() {
         assertEquals(1, favoriteProjects.findByUserIdAndProjectId(user.id!!, project.id!!).size)
         assertEquals(true, overlap({ favoriteOrganizations.saveAndFlush(FavoriteOrganization(user = user, organization = organization, organizationName = organization.name)) }) { service.toggleOrganization(user, organization.id!!) })
         assertEquals(1, favoriteOrganizations.findByUserIdAndOrganizationId(user.id!!, organization.id!!).size)
+    }
+
+    @Test
+    fun `최근 방문 기록만 먼저 지워졌을 때에도 프로젝트 즐겨찾기를 끈다`() {
+        val stamp = System.nanoTime()
+        val user = users.save(User(loginId = "fvr$stamp", name = "fvr", email = "fvr$stamp@example.com", state = UserState.ACTIVE)).also { u -> cleanups += { users.deleteById(u.id!!) } }
+        val project = projects.save(Project(owner = "fvro$stamp", name = "p", vcs = "GIT", projectScope = ProjectScope.PUBLIC)).also { p -> cleanups += { projects.deleteById(p.id!!) } }
+        favoriteProjects.save(FavoriteProject(user = user, project = project, owner = project.owner, projectName = project.name))
+        recentProjects.save(dev.yona.domain.project.RecentProject(userId = user.id, owner = project.owner, project = project, projectName = project.name))
+        cleanups += {
+            favoriteProjects.deleteAll(favoriteProjects.findByUserIdAndProjectId(user.id!!, project.id!!))
+            recentProjects.deleteAll(recentProjects.findByUserIdAndProjectId(user.id!!, project.id!!))
+        }
+        assertEquals(false, overlap({ recentProjects.deleteAllInBatch(recentProjects.findByUserIdAndProjectId(user.id!!, project.id!!)) }) { service.toggleProject(user, project.id!!) })
+        assertEquals(0, favoriteProjects.findByUserIdAndProjectId(user.id!!, project.id!!).size, "꺼졌다고 답했으면 즐겨찾기가 남지 않아야 한다")
     }
 }
