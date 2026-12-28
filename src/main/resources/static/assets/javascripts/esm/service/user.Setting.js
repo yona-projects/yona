@@ -121,6 +121,7 @@ const Setting = function(htOptions){
         htElement.welAvatarCropWrap.on("hidden.bs.modal", _clearCropper);
 
         yona.Files.attach({
+           "beforeUpload" : (htData) => { htVar.nCropSubmitId = htData.nSubmitId; },
            "successUpload": _onAvatarCroppedImageUploaded,
            "errorUpload"  : _onAvatarUploadError
         }, "avatarCropUpload");
@@ -136,6 +137,7 @@ const Setting = function(htOptions){
             _onAvatarUploadError(Messages("user.avatar.onlyImage"));
             return false;
         }
+        htVar.nAvatarSubmitId = htData.nSubmitId; // 올리는 동안 다른 그림을 고르면 마지막에 고른 것만 쓴다
     }
 
     /**
@@ -143,6 +145,11 @@ const Setting = function(htOptions){
      */
     function _onAvatarUploaded(htData){
         const oRes = htData.oRes;
+
+        if(htData.nSubmitId !== htVar.nAvatarSubmitId){
+            yona.Files.deleteFile({"sURL": serverUrl(oRes.url)});
+            return false;
+        }
 
         if(oRes.mimeType.indexOf("image/") !== 0){
             _onAvatarUploadError(Messages("user.avatar.onlyImage"));
@@ -252,6 +259,9 @@ const Setting = function(htOptions){
             htVar.oCropper.destroy();
             htVar.oCropper = null;
         }
+        // 창을 닫으면 올리고 있던 자른 그림도 쓰지 않는다
+        htVar.bCropSending = false;
+        htVar.nCropSubmitId = undefined;
 
         htElement.welAvatarCropImg.attr("src", "");
         htElement.welAvatarCropImg.css({"width":"auto", "height":"auto"});
@@ -279,16 +289,20 @@ const Setting = function(htOptions){
     }
 
     /**
-     * 선택 부분을 원본 화소로 잘라 128x128 PNG로 올린다(Cropper.js `$toCanvas`).
+     * 선택 부분을 원본 화소로 잘라 128x128 PNG로 올린다(Cropper.js `$toCanvas`). 올리는 동안 다시 누른 것은 받지 않는다.
      */
     function _onClickBtnSubmitCrop(){
-        if(!htVar.oCropper){
+        const oCropper = htVar.oCropper;
+        if(!oCropper || htVar.bCropSending){
             return;
         }
+        htVar.bCropSending = true;
 
-        htVar.oCropper.getCropperSelection().$toCanvas({"width": AVATAR_PREVIEW_SIZE, "height": AVATAR_PREVIEW_SIZE}).then((elCanvas) =>{
+        oCropper.getCropperSelection().$toCanvas({"width": AVATAR_PREVIEW_SIZE, "height": AVATAR_PREVIEW_SIZE}).then((elCanvas) =>{
             elCanvas.toBlob((oFile) =>{
-                yona.Files.uploadFile(oFile, "avatarCropUpload");
+                if(htVar.oCropper === oCropper){
+                    yona.Files.uploadFile(oFile, "avatarCropUpload");
+                }
             });
         });
     }
@@ -297,6 +311,9 @@ const Setting = function(htOptions){
      * @param {Hash Table} htData
      */
     function _onAvatarCroppedImageUploaded(htData){
+        if(htData.nSubmitId !== htVar.nCropSubmitId){
+            return; // 기다리는 동안 자르기 창을 닫았다
+        }
         // 설정 폼에 avatarId 설정하고 submit
         _setAvatarIdOnForm(htData.oRes.id);
         htElement.welFormAvatar.submit();
@@ -306,6 +323,7 @@ const Setting = function(htOptions){
         const sMessage = (vParam.oRes) ? Messages("user.avatar.uploadError") +
             "<br>(" + vParam.oRes.status + " " + vParam.oRes.statusText + ")" : vParam;
 
+        htVar.bCropSending = false;
         $yona.alert(sMessage);
         _setAvatarProgressBar(0);
     }
@@ -315,6 +333,9 @@ const Setting = function(htOptions){
      * @param {Number} htData.nPercentComplete 올린 비율(0~100)
      */
     function _onAvatarUploading(htData){
+        if(htData.nSubmitId !== htVar.nAvatarSubmitId){
+            return;
+        }
         _setAvatarProgressBar(htData.nPercentComplete);
         htElement.welAvatarProgress.css("opacity", 1);
     }
@@ -403,15 +424,19 @@ const Setting = function(htOptions){
         $yona.hidePopover(htElement.welFormPswd.find("input"));
     }
 
+    /**
+     * 프로젝트의 알림 하나를 켜고 끈다. 서버는 받을 때마다 상태를 뒤집으므로, 화면과 어긋나지 않게 답이 올 때까지 스위치를 잠근다.
+     */
     function _onChangeNotiSwitch(){
         const welTarget  = $(this);
         const bChecked   = welTarget.prop("checked");
         const url        = $(this).attr("data-href");
 
+        welTarget.prop("disabled", true);
         yona.http.ajax(url, {
             "method" : "post",
-            "success": function(data){
-                welTarget.prop("checked", bChecked);
+            "complete": function(){
+                welTarget.prop("disabled", false);
             },
             "error"  : function(oRes){
                 welTarget.prop("checked", !bChecked);

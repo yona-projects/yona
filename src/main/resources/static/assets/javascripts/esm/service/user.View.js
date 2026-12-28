@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const View = function(htOptions){
 
@@ -102,7 +103,7 @@ const View = function(htOptions){
         const welTarget = $(this);
         const sURL = welTarget.attr("href");
 
-        yona.http.ajax(sURL, {
+        sendOnce(this, () => yona.http.ajax(sURL, {
             "method" : "post",
             "success": function(){
                 document.location.reload();
@@ -113,7 +114,7 @@ const View = function(htOptions){
 
                 $yona.notify(Messages("error.failedTo", sActionMsg, oRes.status, oRes.statusText));
             }
-        });
+        }), true);
 
         weEvt.preventDefault();
         return false;

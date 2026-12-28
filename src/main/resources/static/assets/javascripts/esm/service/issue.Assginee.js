@@ -6,6 +6,7 @@
  **/
 
 import { register } from "../namespace.js";
+import { saveInOrder } from "../util.js";
 
 function yonaAssgineeModule(findAssignableUsersApiUrl, updateAssgineesApiUrl, message){
   function formatter(result){
@@ -63,32 +64,31 @@ function yonaAssgineeModule(findAssignableUsersApiUrl, updateAssgineesApiUrl, me
       } catch (failure) {
         return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
       }
-      if(data && data.length > 0) {
+      // 답을 기다리는 사이 다른 담당자를 골랐으면 그 선택을 지킨다
+      if(data && data.length > 0 && $assignee.val() === selectedLoginId) {
         yona.ui.Select2.selectUsers($assignee, [data[0]]);
       }
     })();
   }
 
-  let savedAssignee = $assignee.val();   // 서버에 저장된 담당자이다. 요청이 겹쳐도 저장된 적 없는 값으로 되돌리지 않는다
+  const initialAssignee = $assignee.val();
+  const save = saveInOrder((key, saved, failed) => { yona.ui.Select2.restoreValue($assignee, failed, saved); });
   $assignee.on("select2:selecting", async (selected) => {
     const data = { assignees: [selected.params.args.data.id] };
 
     if(updateAssgineesApiUrl){
         let response;
         try {
-            response = await yona.http.ajax(updateAssgineesApiUrl, {
+            response = await save([{ key: "assignee", value: data.assignees[0], before: initialAssignee }], () => yona.http.ajax(updateAssgineesApiUrl, {
                 method: "POST",
                 dataType: "json",
                 contentType: "application/json",
                 data: JSON.stringify(data)
-            });
+            }));
         } catch (failure) {
-            // 저장하지 못했으면 알리고 고르기 전으로 되돌린다. 그대로 두면 바뀐 것처럼 보인다
             $yona.notify(Messages("error.failedTo", message, failure.status, failure.statusText));
-            yona.ui.Select2.restoreValue($assignee, data.assignees[0], savedAssignee);
             return;
         }
-        savedAssignee = data.assignees[0];
         $yona.notify(message + ": " + $yona.escapeHtml(response.assignee.name), 3000);
     }
   });

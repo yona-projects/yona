@@ -17,6 +17,7 @@
  * 주소는 `#pr-meta`의 데이터 속성(`data-assignees-url`, `data-labels-url`, `data-timeline-url`, `data-candidates-url`)에 있다.
  */
 
+import { saveInOrder } from "../util.js";
 import { refreshTimeline } from "./pullrequest.Timeline.js";
 
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행된다. 아래 처리기는 문서 전체(`document`)나 준비 완료 시점에 단다.
@@ -76,30 +77,30 @@ $(() => {
             escapeMarkup: function (m) { return m; }
         });
 
-        let savedAssignee = $assignee.val();
+        const initialAssignee = $assignee.val();
+        const save = saveInOrder((key, saved, failed) => { yona.ui.Select2.restoreValue($assignee, failed, saved); });
         $assignee.on("change", async () => {
             if (formMode) { return; }
             const loginId = $assignee.val();
             let response;
             try {
-                response = await yona.http.ajax(urls.assignees, {
+                response = await save([{key: "assignee", value: loginId, before: initialAssignee}], () => yona.http.ajax(urls.assignees, {
                     method: "POST",
                     dataType: "json",
                     contentType: "application/json",
                     data: JSON.stringify({assignees: loginId ? [loginId] : []})
-                });
+                }));
             } catch (xhr) {
                 failed(Messages("issue.assignee"), xhr);
-                yona.ui.Select2.restoreValue($assignee, loginId, savedAssignee);
                 return;
             }
-            savedAssignee = loginId;
             $yona.notify(Messages("issue.assignee") + ": " + (response.assignee ? $yona.escapeHtml(response.assignee.name) : Messages("issue.noAssignee")), 3000);
             refreshTimeline(urls.timeline);
         });
     }
 
     // 라벨
+    const saveLabels = saveInOrder((id, attached) => { yona.ui.Select2.revertChanges("#labelIds", attached ? {added: [], removed: [{id}]} : {added: [{id}], removed: []}); });
     $("#labelIds").on("change", async (evt) => {
         if (formMode) { return; }
         const data = {};
@@ -109,10 +110,9 @@ $(() => {
         if (added) { data.attachingLabelIds = added; }
         if (removed) { data.detachingLabelIds = removed; }
         try {
-            await yona.http.ajax(urls.labels, {method: "POST", dataType: "json", traditional: true, data: data});
+            await saveLabels(yona.ui.Select2.changeEntries(changes), () => yona.http.ajax(urls.labels, {method: "POST", dataType: "json", traditional: true, data: data}));
         } catch (xhr) {
             failed(Messages("issue.update.labelIds"), xhr);
-            yona.ui.Select2.revertChanges(evt.target, changes);
             return;
         }
         $yona.notify(Messages("issue.update.labelIds"), 3000);

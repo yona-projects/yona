@@ -76,7 +76,7 @@
         var out = document.querySelector(".audit-verify-result");
         if (!button) return;
         button.addEventListener("click", function () {
-            fetch(button.getAttribute("data-url") || (window.location.pathname.replace(/\/$/, "") + "/verify"), { credentials: "same-origin", headers: { "Accept": "application/json" } })
+            yona.util.sendOnce(button, function () { return fetch(button.getAttribute("data-url") || (window.location.pathname.replace(/\/$/, "") + "/verify"), { credentials: "same-origin", headers: { "Accept": "application/json" } })
                 .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(function (v) {
                     var text = v.ok ? out.getAttribute("data-ok").replace("{0}", v.checked) : out.getAttribute("data-broken").replace("{0}", v.brokenId).replace("{1}", v.reason);
@@ -89,7 +89,7 @@
                 .catch(function () {
                     out.textContent = out.getAttribute("data-failed");
                     out.className = "audit-verify-result small mb-2 text-danger";
-                });
+                }); });
         });
     })();
 </script>

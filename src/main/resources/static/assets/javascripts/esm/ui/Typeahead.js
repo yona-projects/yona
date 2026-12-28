@@ -57,6 +57,8 @@
  * - 그 밖의 값은 서버에 보내는 질의에 붙는다(`context`, `limit` 등).
  */
 
+import { latestRequest } from "../util.js";
+
 (function(ns){
 
     const oNS = $yona.createNamespace(ns);
@@ -89,6 +91,7 @@
         this.query = "";
         this.composingKeydown = false;
         this.suppressKeyPressRepeat = false;
+        this.beginLookup = latestRequest();
         this.configure(htOptions);
         this._listen();
     }
@@ -130,14 +133,14 @@
         /** 입력란 값으로 후보를 찾는다. */
         lookup: function(){
             this.query = this.input.value || "";
-            // 글자를 지워 찾기를 그만둘 때도 번호를 올려, 앞서 보낸 요청의 후보가 나중에 와도 보이지 않게 한다
-            const lookupNumber = this.lookupNumber = (this.lookupNumber || 0) + 1;
+            const isLatest = this.beginLookup();
+            const query = this.query;
             if (this.query.length < this.minLength) {
                 return this.shown ? this.hide() : this;
             }
-            // 나중에 온 후보는 그 사이 다시 찾았거나 입력란을 떠났으면 보이지 않는다
+            // 나중에 온 후보는 그 사이 다시 찾았거나, 고르거나 닫았거나, 입력란의 값이 바뀌었거나, 입력란을 떠났으면 보이지 않는다
             const process = (aItems) =>{
-                if (lookupNumber === this.lookupNumber && document.activeElement === this.input) { this.process(aItems); }
+                if (isLatest() && this.input.value === query && document.activeElement === this.input) { this.process(aItems); }
             };
             const items = typeof this.source === "function" ? this.source(this.query, process) : this.source;
             return items ? this.process(items) : this;
@@ -207,7 +210,9 @@
             return this;
         },
 
+        /** 목록을 닫고, 기다리던 후보가 나중에 와도 다시 열리지 않게 한다. */
         hide: function(){
+            this.beginLookup();
             if (this.menu) { this.menu.style.display = "none"; }
             this.shown = false;
             this.input.setAttribute("aria-expanded", "false");
@@ -288,6 +293,7 @@
                     this.select();
                     break;
                 case "Escape":
+                    this.beginLookup(); // 목록이 아직 열리지 않았어도 기다리던 찾기를 그만둔다
                     if (!this.shown) { return; }
                     this.hide();
                     break;

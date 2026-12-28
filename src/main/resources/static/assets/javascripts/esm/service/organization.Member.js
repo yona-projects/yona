@@ -20,8 +20,8 @@
  */
 
 import { register } from "../namespace.js";
-import { confirmRole, restoreRole } from "./member.Role.js";
-import { serverUrl } from "../util.js";
+import { saveRole } from "./member.Role.js";
+import { sendOnce, serverUrl } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -105,7 +105,8 @@ const Member = function(htOptions){
                         userInfos.push(user.info);
                     });
 
-                    htVar.htUserData = userData;
+                    // 화면에 앞 검색의 후보가 남아 있는 동안에도 고를 수 있어야 하므로 앞의 것을 지우지 않는다
+                    htVar.htUserData = Object.assign(htVar.htUserData || {}, userData);
                     htVar.htCachedUsers = userInfos;
                     fProcess(userInfos);
                 },
@@ -170,13 +171,13 @@ const Member = function(htOptions){
         // DELETE 메소드로 AJAX 호출
         // v1.6은 삭제 링크를 누를 때마다 핸들러를 더해, 취소한 뒤 다른 구성원을 지우면 이전 구성원의 주소로도 DELETE가 나갔다(C024, C174, C113-3).
         // 같은 이름 공간의 핸들러를 떼고 다시 달아 마지막에 고른 구성원 하나만 지운다
-        $("#deleteBtn").off("click.deleteMember").on("click.deleteMember", () =>{
-            yona.http.ajax(sURL, {
+        $("#deleteBtn").off("click.deleteMember").on("click.deleteMember", function(){
+            sendOnce(this, () => yona.http.ajax(sURL, {
                 "method"  : "delete",
                 "dataType": "html",
                 "success" : _onSuccessDeleteMember,
                 "error"   : _onErrorDeleteMember
-            });
+            }), true);
         });
 
         _showConfirmDeleteMember(sURL);
@@ -244,16 +245,13 @@ const Member = function(htOptions){
 
         const welApply = $(this);
 
-        // send request
-        $yona.sendForm({
+        saveRole(welApply, {
             "sURL"   : sURL,
             "htData" : {"id": sRoleId},
             "fOnError": function(oXHR) {
                 $yona.alert(_errorMessage(oXHR));
-                restoreRole(welApply);
             },
             "fOnLoad" : function(oData, oStatus, oXHR) {
-                confirmRole(welApply);
                 if (oXHR.responseText != "") {
                     const htData = JSON.parse(oXHR.responseText);
                     document.location.replace(htData.location);

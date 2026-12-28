@@ -57,7 +57,7 @@ async function rememberedQuery(search, daysAgo) {
   page.on('pageerror', (e) => page.errors.push(String(e.message || e)));
   await page.route('http://uv.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body><input id="daysAgoBtn" value="' + daysAgo + '"></body>' }));
   await page.goto('http://uv.test/user/someone' + search);
-  const scripts = [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), ...(UV_OLD ? [path.join(OLD, 'parseuri.js'), path.join(OLD, 'yona.Common.js'), path.join(OLD, 'yona.user.View.js')] : [path.join(JS, 'common/yona.Common.js'), { content: classicFromEsm('esm/service/user.View.js') }])];
+  const scripts = [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), ...(UV_OLD ? [path.join(OLD, 'parseuri.js'), path.join(OLD, 'yona.Common.js'), path.join(OLD, 'yona.user.View.js')] : [path.join(JS, 'common/yona.Common.js'), { content: classicFromEsm('esm/util.js') }, { content: classicFromEsm('esm/service/user.View.js') }])];
   for (const f of scripts) await page.addScriptTag(typeof f === 'string' ? { path: f } : f);
   await page.evaluate(() => { const orig = history.replaceState.bind(history); history.replaceState = (st, t, url) => { sessionStorage.setItem('seen', JSON.stringify(JSON.parse(sessionStorage.getItem('seen') || '[]').concat(String(url)))); return orig(st, t, url); }; window.Messages = (k) => k; window._initTwoColumnMode = () => {}; new yona.user.View({ sTabSelected: 'issues' }); $('#daysAgoBtn').trigger($.Event('keypress', { key: 'Enter' })); });
   await page.waitForTimeout(500); const recorded = await page.evaluate(() => JSON.parse(sessionStorage.getItem('seen') || '[]')); await ctx.close(); return { seen: recorded, errors: page.errors };

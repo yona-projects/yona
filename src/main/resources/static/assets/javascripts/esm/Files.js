@@ -218,9 +218,10 @@ const Files = (function(){
      * @param {String} htOptions.sURL
      * @param {Function} htOptions.fOnLoad
      * @param {Function} htOptions.fOnError
+     * @return {Promise} 요청이 끝나면 이행한다
      */
     function _deleteFile(htOptions){
-        $yona.sendForm({
+        return $yona.sendForm({
             "sURL"     : htOptions.sURL,
             "fOnLoad"  : htOptions.fOnLoad,
             "fOnError" : htOptions.fOnError,

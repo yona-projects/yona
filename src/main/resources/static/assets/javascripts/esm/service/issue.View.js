@@ -8,6 +8,7 @@
 import { register } from "../namespace.js";
 import { isValidDate } from "../dates.js";
 import { contentReplaced } from "../content.js";
+import { saveInOrder, sendOnce } from "../util.js";
 
 const View = function(options){
 
@@ -62,10 +63,11 @@ const View = function(options){
         vars.nextState = options.nextState;
         vars.tplFileItem = $('#tplAttachedFile').text();
 
-        // 정보창에서 서버에 저장된 값이다. 요청이 실패하면 이 값으로 되돌린다
-        vars.savedValues = new Map();
+        // 정보창을 열 때의 값이다. 저장하지 못하면 서버에 저장된 값으로 되돌린다
+        vars.initialValues = new Map();
+        vars.save = saveInOrder(_restoreField);
         elements.issueInfoWrap.find("[data-toggle=select2], [data-toggle=calendar]").each((i, field) =>{
-            vars.savedValues.set(field, $(field).val());
+            vars.initialValues.set(field, $(field).val());
         });
 
         // for auto-update
@@ -101,7 +103,7 @@ const View = function(options){
     }
 
     function _onClickCommentVote(){
-        yona.http.ajax($(this).data("requestUri"), {
+        sendOnce(this, () => yona.http.ajax($(this).data("requestUri"), {
             "method"  : "post",
             "success" : function(){
                 location.reload();
@@ -114,7 +116,7 @@ const View = function(options){
                     _notifyFailure(Messages("common.comment.vote"), res);
                 }
             }
-        });
+        }), true);
     }
 
     /**
@@ -183,21 +185,21 @@ const View = function(options){
         const fieldName = field.data("fieldName") || field.prop("name");
         const fieldValue = field.val();
         const labelChanges = (fieldName === "labelIds") ? yona.ui.Select2.selectionChanges(evt.target) : null;
+        const changes = labelChanges ? yona.ui.Select2.changeEntries(labelChanges)
+            : [{"key": field[0], "value": fieldValue, "before": vars.initialValues.get(field[0])}];
 
         // Send request to update issueInfo
         let res;
         try {
-            res = await yona.http.ajax(vars.urls.massUpdate, {
+            res = await vars.save(changes, () => yona.http.ajax(vars.urls.massUpdate, {
                 "method"  : "post",
                 "dataType": "json",
                 "data"    : _getUpdateIssueRequestData(fieldName, fieldValue, labelChanges)
-            });
+            }));
         } catch (failure) {
             _notifyFailure(Messages("issue.update." + fieldName), failure);
-            _restoreField(field, fieldValue, labelChanges);
             return;
         }
-        vars.savedValues.set(field[0], fieldValue);
 
         _updateTimeline();
 
@@ -211,19 +213,21 @@ const View = function(options){
     /**
      * 저장하지 못한 변경을 정보창에서 되돌린다. 그대로 두면 저장된 것처럼 보이고, 라벨은 다음 변경 때에도 서버에 보내지지 않는다.
      *
-     * @param {jQuery} field
-     * @param fieldValue 저장하지 못한 값
-     * @param {{added: Array, removed: Array}|null} labelChanges 라벨이면 저장하지 못한 변경
+     * @param {HTMLElement|String} key 되돌릴 입력란. 라벨이면 라벨 번호이다
+     * @param savedValue 서버에 저장된 값. 라벨이면 붙어 있는지이다
+     * @param failedValue 저장하지 못한 값
      * @private
      */
-    function _restoreField(field, fieldValue, labelChanges){
-        const savedValue = vars.savedValues.get(field[0]);
+    function _restoreField(key, savedValue, failedValue){
+        if(typeof key === "string"){
+            yona.ui.Select2.revertChanges(elements.issueInfoWrap.find("[name=labelIds]"), savedValue ? {"added": [], "removed": [{"id": key}]} : {"added": [{"id": key}], "removed": []});
+            return;
+        }
 
-        if(labelChanges){
-            yona.ui.Select2.revertChanges(field, labelChanges);
-        } else if(field.is("select")){
-            yona.ui.Select2.restoreValue(field, fieldValue, savedValue);
-        } else if(field.val() === fieldValue){
+        const field = $(key);
+        if(field.is("select")){
+            yona.ui.Select2.restoreValue(field, failedValue, savedValue);
+        } else if(field.val() === failedValue){
             field.val(savedValue).data("oval", savedValue);
         }
     }
@@ -310,14 +314,14 @@ const View = function(options){
         const watching = button.data("watching");
         const url = watching ? vars.urls.unwatch : vars.urls.watch;
 
-        yona.http.post(url).then(() =>{
+        sendOnce(evt.currentTarget, () => yona.http.post(url).then(() =>{
             button.data("watching", !watching)
                 .toggleClass('ybtn-watching')
                 .html(Messages(!watching ? "issue.unwatch" : "issue.watch"))
                 .blur();
 
             $yona.notify(Messages(watching ? "issue.unwatch.start" : "issue.watch.start"), 3000);
-        }, (failure) =>{ _notifyFailure(Messages(watching ? "issue.unwatch" : "issue.watch"), failure); });
+        }, (failure) =>{ _notifyFailure(Messages(watching ? "issue.unwatch" : "issue.watch"), failure); }));
     }
 
     /**
@@ -389,7 +393,9 @@ const View = function(options){
      * @private
      */
     function _onLoadTimeline(resultHTML){
+        clearTimeout(vars.timelineTimer); // 앞서 읽어 바꾸려던 내용보다 지금 읽은 것이 새것이다
         if(resultHTML === vars.timelineHTML){ // update only HTML has changed
+            _unfixTimelineHeight();
             return;
         }
 
@@ -397,7 +403,7 @@ const View = function(options){
 
         const timelineList = _getRenderedTimeline(resultHTML);
 
-        setTimeout(() =>{
+        vars.timelineTimer = setTimeout(() =>{
             if(!_replaceTimeline(timelineList)){
                 _unfixTimelineHeight();
                 return;
@@ -544,15 +550,15 @@ const View = function(options){
 
         dynamicCommentBtn.removeClass("hidden");
         dynamicCommentBtn.html(Messages("button.nextState." + vars.nextState));
-        dynamicCommentBtn.on("click", () =>{
+        dynamicCommentBtn.on("click", (evt) =>{
             if(elements.textarea.val().length > 0){
                 withStateTransitionInput.val("true");
                 commentForm.submit();
             } else {
                 withStateTransitionInput.val("");
                 // 상태를 바꾸는 요청이라 GET 이동이 아니라 POST로 보낸다. 서버가 보기 화면으로 보내므로 끝나면 새로 고친다(issue-F7)
-                yona.http.post(vars.urls.nextState).then(() => { location.reload(); },
-                    (failure) => { _notifyFailure(Messages("button.nextState." + vars.nextState), failure); });
+                sendOnce(evt.currentTarget, () => yona.http.post(vars.urls.nextState).then(() => { location.reload(); },
+                    (failure) => { _notifyFailure(Messages("button.nextState." + vars.nextState), failure); return false; }), true);
             }
         });
 

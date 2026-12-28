@@ -158,13 +158,18 @@
         }
         document.getElementById('resetPasswordGo').addEventListener('click', function(){
             var goBtn = this;
+            // 답을 기다리는 사이 확인창을 닫고 다른 사용자를 고를 수 있으므로 요청한 사용자를 기억한다
+            var url = resetPasswordUrl, loginId = $('#resetPasswordTarget').text();
             goBtn.disabled = true;
-            var done = function(){ goBtn.disabled = false; bootstrap.Modal.getOrCreateInstance(document.getElementById('resetPasswordConfirm')).hide(); };
-            yona.http.post(resetPasswordUrl)
+            var done = function(){
+                goBtn.disabled = false;
+                if (resetPasswordUrl === url) { bootstrap.Modal.getOrCreateInstance(document.getElementById('resetPasswordConfirm')).hide(); }
+            };
+            yona.http.post(url)
                 .done(function(data){
                     done();
                     if(data && data.isSuccess === true){
-                        $('#resetPasswordResultTarget').text($('#resetPasswordTarget').text());
+                        $('#resetPasswordResultTarget').text(loginId);
                         $('#resetPasswordValue').text(data.newPassword);
                         bootstrap.Modal.getOrCreateInstance(document.getElementById('resetPasswordResult')).show();
                     } else {

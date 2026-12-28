@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const View = function(htOptions){
 
@@ -69,7 +70,7 @@ const View = function(htOptions){
             const welTarget = $(weEvt.target);
             const bWatched = (welTarget.attr("data-watching") === "true");
             
-            $yona.sendForm({
+            sendOnce(weEvt.currentTarget, () => $yona.sendForm({
                 "sURL": bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
                 "fOnLoad": function(){
                     welTarget
@@ -82,7 +83,7 @@ const View = function(htOptions){
                 "fOnError": function(oXHR){
                     $yona.notify(Messages("error.failedTo", Messages(bWatched ? "post.unwatch" : "post.watch"), oXHR.status, oXHR.statusText));
                 }
-            });
+            }));
         });
     }
 

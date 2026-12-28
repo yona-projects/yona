@@ -7,7 +7,7 @@
   모델: cond(IssueSearchCondition), items(UserIssueRow 목록), pageIndex, totalPageCount, openCount, closedCount, meId, quickCounts
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="mySearch">
-<div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-request='{"timeout":3000}' class="row issue-list-wrap">
+<div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-sync="body:replace" hx-request='{"timeout":3000}' class="row issue-list-wrap">
     <div class="left-menu col-lg-2 span-hard-wrap">
         <div class="inner advanced">
             <ul class="lst-stacked list-unstyled">

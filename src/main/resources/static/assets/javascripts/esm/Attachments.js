@@ -6,7 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
-import { serverUrl } from "./util.js";
+import { sendOnce, serverUrl } from "./util.js";
 
 const Attachments = function(htOptions) {
     const htVar = {};
@@ -380,7 +380,7 @@ const Attachments = function(htOptions) {
     function _deleteAttachedFile(welItem){
        const sURL = welItem.attr("data-href");
 
-        yona.Files.deleteFile({
+        sendOnce(welItem[0], () => yona.Files.deleteFile({
            "sURL"   : sURL,
            "fOnLoad": function(){
                 _removeDeletedFileIdFromListAndForm(welItem.data("id"))
@@ -395,7 +395,7 @@ const Attachments = function(htOptions) {
             "fOnError": function(oRes){
                 $yona.notify(Messages("common.attach.error.delete", oRes.status, oRes.statusText));
             }
-       });
+       }));
     }
 
     /**
@@ -479,9 +479,7 @@ const Attachments = function(htOptions) {
         }
 
         const sLink = (typeof vLink === "string") ? vLink : _getLinkText(vLink);
-        let sData = welTextarea.val().split(sLink).join('');
-        sData = sData.split(sLink.trim()).join('');
-        welTextarea.val(sData);
+        _rewriteText(welTextarea, (sText) => sText.split(sLink).join('').split(sLink.trim()).join(''));
     }
 
     /**
@@ -495,14 +493,25 @@ const Attachments = function(htOptions) {
             return false;
         }
 
-        const nCurPos = _getCursorPosition(welTextarea);
-        const nGap = (sLink2.length - sLink1.length - 1);
+        _rewriteText(welTextarea, (sText) => sText.split(sLink1).join(sLink2));
+    }
 
-        welTextarea.val(welTextarea.val().split(sLink1).join(sLink2));
-
-        if(nGap > 0){
-            _setCursorPosition(welTextarea, nCurPos + nGap);
+    /**
+     * 입력란의 글을 바꾸고 커서를 쓰던 글자 옆에 그대로 둔다. 올리기와 삭제의 답은 글을 쓰는 중에 올 수 있다.
+     *
+     * @param {Wrapped Element} welTextarea
+     * @param {function(String): String} fRewrite 글을 받아 바꾼 글을 돌려주는 함수
+     */
+    function _rewriteText(welTextarea, fRewrite){
+        const sText = welTextarea.val();
+        const sNewText = fRewrite(sText);
+        if(sNewText === sText){
+            return;
         }
+
+        const sBeforeCursor = fRewrite(sText.substring(0, _getCursorPosition(welTextarea)));
+        welTextarea.val(sNewText);
+        _setCursorPosition(welTextarea, sBeforeCursor.length);
     }
 
     /**

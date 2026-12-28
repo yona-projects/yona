@@ -6,7 +6,7 @@ const HTML = `
 <form id="addNewMember" action="/members"><input id="loginId" name="loginId" value=""></form>
 <button class="enrollAcceptBtn" data-loginId="newbie">수락</button>
 <div class="members">
-  <button data-action="apply" data-href="/role/1" data-loginId="kim">적용</button>
+  <div class="btn-group"><ul><li data-value="3"><button data-action="apply" data-href="/role/1" data-loginId="kim">적용</button></li></ul></div>
   <button data-action="apply" data-href="/role/2" data-loginId="park">적용</button>
   <input name="roleof-kim" value="3">
   <button data-action="delete" data-href="/del/1">삭제</button>

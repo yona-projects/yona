@@ -6,6 +6,7 @@
  **/
 
 import { register } from "../namespace.js";
+import { latestRequest } from "../util.js";
 
 const Write = function(options){
 
@@ -27,6 +28,8 @@ const Write = function(options){
      */
     function _initVar(options) {
         vars.mergeResult = {};
+        vars.isMerging = false;
+        vars.beginMerge = latestRequest();
         vars.mergeResultURL = options.mergeResultURL;
         vars.tplFileItem = $('#tplAttachedFile').text();
         vars.uploaderId = null;
@@ -109,15 +112,18 @@ const Write = function(options){
 
     /**
      * Request merge result with changed branch.
-     * 브랜치를 거듭 바꾸면 요청이 겹치므로 마지막 요청의 응답만 화면과 제출 검사에 쓴다.
+     * 브랜치를 거듭 바꾸면 요청이 겹치므로 마지막 요청의 응답만 화면과 제출 검사에 쓴다. 기다리는 동안에는 앞 브랜치의 결과로 제출하지 못한다.
      *
      * @private
      */
     async function _checkMergeResult(){
         const data = _getFormValue();
-        const requestNumber = vars.requestNumber = (vars.requestNumber || 0) + 1;
+        const isLatest = vars.beginMerge();
+        vars.mergeResult = {};
+        vars.isMerging = !!(data.fromBranch && data.toBranch);
 
-        if(!data.fromBranch || !data.toBranch){
+        if(!vars.isMerging){
+            NProgress.done();
             return;
         }
 
@@ -132,16 +138,17 @@ const Write = function(options){
                     "data": data
                 });
             } catch (failure) {
-                if(requestNumber === vars.requestNumber){
+                if(isLatest()){
                     _onErrorMergeResult(failure);
                 }
                 return;
             }
-            if(requestNumber === vars.requestNumber){
+            if(isLatest()){
                 _onSuccessMergeResult(resultHTML);
             }
         } finally {
-            if(requestNumber === vars.requestNumber){
+            if(isLatest()){
+                vars.isMerging = false;
                 NProgress.done();
             }
         }
@@ -256,6 +263,11 @@ const Write = function(options){
      * @private
      */
     function _validateForm(){
+        if(vars.isMerging){
+            $yona.alert(Messages("pullRequest.is.merging"));
+            return false;
+        }
+
         // Check whether is commit exists to send
         if(!vars.mergeResult.numOfCommits){
             $yona.alert(Messages("pullRequest.diff.noChanges"));

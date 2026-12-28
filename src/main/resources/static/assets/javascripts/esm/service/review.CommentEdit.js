@@ -40,11 +40,14 @@ $(document).on("click", ".comment-edit", function () {
             $yona.notify(Messages("post.comment.empty"), 3000);
             return;
         }
+        // 저장하는 동안 고치거나 닫으면 응답이 그 글을 지우므로 잠근다
+        const $controls = $form.find("textarea, button").prop("disabled", true);
         let response;
         try {
             response = await yona.http.ajax($button.data("url"), {method: "POST", dataType: "json", data: {contents: contents}});
         } catch (xhr) {
             $yona.notify(Messages("error.failedTo", Messages("common.comment.edit"), xhr.status, xhr.statusText));
+            $controls.prop("disabled", false);
             return;
         }
         $comment.find("textarea.comment-raw").val(contents);

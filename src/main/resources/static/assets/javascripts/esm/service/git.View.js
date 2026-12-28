@@ -21,6 +21,7 @@
 
 import { register } from "../namespace.js";
 import { contentReplaced } from "../content.js";
+import { sendOnce } from "../util.js";
 
 const View = function(htOptions){
 
@@ -74,12 +75,13 @@ const View = function(htOptions){
             const welTarget = $(weEvt.target);
             const bWatched = (welTarget.attr("data-watching") === "true");
 
-            $yona.sendForm({
+            sendOnce(weEvt.currentTarget, () => $yona.sendForm({
                 "sURL": bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
                 "fOnLoad": function(){
                     welTarget
                         .attr("data-watching", !bWatched)
                         .toggleClass('ybtn-watching')
+                        .removeClass("active") // 누른 횟수에 따라 Bootstrap의 눌린 모양이 남지 않게 한다
                         .html(Messages(!bWatched ? "project.unwatch" : "project.watch")).blur();
                         
                     $yona.notify(Messages(bWatched ? "pullRequest.unwatch.start" : "pullRequest.watch.start"), 3000);
@@ -88,7 +90,7 @@ const View = function(htOptions){
                     welTarget.removeClass("active"); // Bootstrap이 누를 때 켠 눌린 모양을 처음 상태로 되돌린다
                     $yona.notify(Messages("error.failedTo", Messages(bWatched ? "project.unwatch" : "project.watch"), oXHR.status, oXHR.statusText));
                 }
-            });
+            }));
         });
 
     }

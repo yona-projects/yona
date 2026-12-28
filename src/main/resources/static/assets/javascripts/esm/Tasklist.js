@@ -6,7 +6,7 @@
  **/
 
 import { onContent } from "./content.js";
-import { refreshMessage } from "./util.js";
+import { refreshMessage, saveInOrder } from "./util.js";
 
 /**
  * 원문에서 화면의 체크 상자마다 그 상자가 적힌 줄을 찾는다. 결과의 순서는 화면에 그려진 순서와 같다.
@@ -84,6 +84,9 @@ function markLine(line, order, checked) {
     return null;
 }
 
+/** 화면의 체크 상자와 원문의 체크리스트가 맞지 않아 저장하지 않았음을 알린다. */
+class TaskMismatch extends Error {}
+
 // 본문과 댓글의 체크리스트이다. 타임라인을 다시 읽으면 댓글이 새로 그려지므로 새 영역에도 건다
 onContent((root) => {
     const $markdownWrap = $(root).find(".markdown-wrap");
@@ -92,46 +95,49 @@ onContent((root) => {
     checkTasklistDoneCount($markdownWrap);
     disableCheckboxIfNeeds($markdownWrap);
 
+    // 앞의 저장이 끝난 원문을 기준으로 다음 저장을 보낸다. 저장하지 못하면 그 상자만 서버에 저장된 상태로 되돌린다
+    const save = saveInOrder((checkbox, checked) => { checkbox.checked = checked; });
+
     $markdownWrap.find(inputCheckBox).on("click", async function () {
         const $this = $(this);
         const $form = $this.closest("div[id]").prev().find("form");
-        const url = $form.attr("action");
         const $textarea = $form.find("textarea");
-        const originalText = $textarea.val();
         const isChecked = $this.prop("checked");
         const $changed = $this.add($this.next().find(inputCheckBox)); // 하위 항목도 함께 바꾼다
-        const text = markTasks(originalText, $this.closest(".markdown-wrap").find(inputCheckBox), $changed, isChecked);
-
-        if (text === null) {
-            // 원문이 화면과 다르면 어느 줄인지 알 수 없다. 다른 항목을 바꾸지 않도록 저장하지 않는다
-            $this.prop("checked", !isChecked);
-            $yona.showAlert(Messages("common.refreshPage"));
-            return;
-        }
-        // 하위 항목은 저마다 상태가 다를 수 있으므로 저장하지 못했을 때 되돌릴 값을 하나씩 기억한다
-        const before = $changed.get().map((checkbox) => (checkbox === this ? !isChecked : checkbox.checked));
+        // 하위 항목은 저마다 상태가 다를 수 있으므로 바꾸기 전 값을 하나씩 넘긴다
+        const changes = $changed.get().map((checkbox) => ({ key: checkbox, value: isChecked, before: checkbox === this ? !isChecked : checkbox.checked }));
         $changed.prop("checked", isChecked);
-        $textarea.val(text);
 
+        let text;
         try {
-            await yona.http.ajax({
-                method: "PATCH",
-                url: url,
-                contentType: "application/json",
-                data: JSON.stringify({ content: text, original: originalText }),
-                beforeSend: function() {
-                    NProgress.start();
+            await save(changes, async () => {
+                const originalText = $textarea.val();
+                text = markTasks(originalText, $this.closest(".markdown-wrap").find(inputCheckBox), $changed, isChecked);
+                if (text === null) {
+                    throw new TaskMismatch();
+                }
+                $textarea.val(text);
+                NProgress.start();
+                try {
+                    await yona.http.ajax({
+                        method: "PATCH",
+                        url: $form.attr("action"),
+                        contentType: "application/json",
+                        data: JSON.stringify({ content: text, original: originalText })
+                    });
+                } catch (failure) {
+                    if ($textarea.val() === text) { // 그 사이 쓴 글은 지우지 않는다
+                        $textarea.val(originalText);
+                    }
+                    throw failure;
+                } finally {
+                    NProgress.done();
                 }
             });
-        } catch (jqXHR) {
-            $changed.each((i, checkbox) => { checkbox.checked = before[i]; });
-            if ($textarea.val() === text) { // 그 사이 쓴 글은 지우지 않는다
-                $textarea.val(originalText);
-            }
-            $yona.showAlert(refreshMessage(jqXHR));
+        } catch (failure) {
+            // 원문이 화면과 다르면 어느 줄인지 알 수 없다. 다른 항목을 바꾸지 않도록 저장하지 않는다
+            $yona.showAlert(failure instanceof TaskMismatch ? Messages("common.refreshPage") : refreshMessage(failure));
             return;
-        } finally {
-            NProgress.done();
         }
         $textarea.prop("defaultValue", text); // 저장된 내용이므로 쓰던 글로 보지 않는다(타임라인 교체)
         checkTasklistDoneCount($markdownWrap);

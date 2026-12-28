@@ -188,8 +188,6 @@
                 "timer": null,
                 "waiting": []
             };
-            htContext.userSearch = _newSource((sQuery) =>{ return _searchUsers(htContext, sQuery); });
-            htContext.issueSearch = _newSource((sQuery) =>{ return _searchIssues(htContext, sQuery); });
             oContexts.set(elExpander, htContext);
         }
         return htContext;
@@ -250,24 +248,26 @@
         const sQuery = htDetail.text;
         const elTarget = elExpander.querySelector("textarea, input");
 
+        const htContext = _contextOf(elExpander);
         const nKeyPos = elTarget.selectionEnd - sQuery.length - sKey.length;
         const sBefore = nKeyPos > 0 ? elTarget.value.charAt(nKeyPos - 1) : "";
         if((sBefore && !/\s/.test(sBefore)) || sQuery.length > MAX_QUERY_LENGTH){
+            htContext.latest = Promise.resolve({"key": sKey, "query": sQuery, "items": []}); // 앞서 기다리던 후보도 열지 않는다
             return;
         }
 
-        const htContext = _contextOf(elExpander);
         let pSource;
         if(sKey === "@"){
-            pSource = htContext.userSearch(sQuery);
+            pSource = _searchUsers(htContext, sQuery);
         } else if(sKey === "#"){
-            pSource = htContext.issueSearch(sQuery);
+            pSource = _searchIssues(htContext, sQuery);
         } else {
             pSource = Promise.resolve({"query": sQuery, "items": _filterEmojis(sQuery)});
         }
-        htDetail.provide(pSource.then((htResult) =>{
+        const pMine = pSource.then((htResult) =>{ return Object.assign({"key": sKey}, htResult); });
+        htDetail.provide(_latestOf(htContext, pMine).then((htResult) =>{
             // 강조는 후보를 만든 질의로 한다(앞선 호출이 늦게 끝나도 가장 나중 질의의 후보를 가장 나중 질의로 그린다)
-            return _toMenu(htResult.items, htResult.query, sKey);
+            return _toMenu(htResult.items, htResult.query, htResult.key);
         }));
     }
 
@@ -283,22 +283,22 @@
     }
 
     /**
-     * 요청 하나를 순서가 어긋나지 않게 감싼다. 먼저 보낸 요청의 응답이 늦게 와도 가장 나중 요청의 결과를 쓴다.
+     * 후보를 기다리되, 그 사이에 질의나 기호가 바뀌었으면 마지막 질의의 후보를 기다린다.
+     * 요소는 부를 때마다 받은 후보를 그대로 띄우므로, 앞선 호출이 자기 후보를 돌려주면 늦게 온 것이 나중 것을 덮는다.
      *
-     * @param {Function} fSearch 질의를 받아 `{query, items}` Promise를 돌려주는 함수
-     * @return {Function} 같은 모양의 함수
+     * @param {Object} htContext
+     * @param {Promise<{key: String, query: String, items: Array}>} pMine
+     * @return {Promise<{key: String, query: String, items: Array}>}
      */
-    function _newSource(fSearch) {
-        let nSeq = 0;
-        let pLatest = null;
-        return function(sQuery){
-            const nMine = ++nSeq;
-            const pMine = fSearch(sQuery);
-            pLatest = pMine;
-            return pMine.then((htResult) =>{
-                return nMine === nSeq ? htResult : pLatest;
-            });
-        };
+    async function _latestOf(htContext, pMine) {
+        htContext.latest = pMine;
+        for(;;){
+            const pLatest = htContext.latest;
+            const htResult = await pLatest;
+            if(pLatest === htContext.latest){
+                return htResult;
+            }
+        }
     }
 
     /**

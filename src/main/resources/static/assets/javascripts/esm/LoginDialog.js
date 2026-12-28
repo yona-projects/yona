@@ -19,6 +19,8 @@
  * limitations under the License.
  */
 
+import { sendOnce } from "./util.js";
+
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행되며, 아래 준비 완료 처리기는 그때 등록되어 문서가 준비되면 돈다.
 $(() =>{
     "use strict";
@@ -56,7 +58,7 @@ $(() =>{
     function _attachEvent(){
         $(document.body).on('click', '[data-login="required"]', _showDialog);
         htElement.welForm.on('submit', _onSubmitForm);
-        htElement.welDialog.on('click', '.security-key-use', _useSecurityKey);
+        htElement.welDialog.on('click', '.security-key-use', function(){ sendOnce(this, _useSecurityKey, true); });
     }
 
     function _showDialog(weEvt){
@@ -103,7 +105,7 @@ $(() =>{
         }catch(htResult){
             const sKey = htResult && htResult.responseJSON && htResult.responseJSON.message;
             _showDialogError(Messages(sKey || "user.twoFactor.invalid"));
-            return;
+            return false;
         }
         document.location.reload();
     }
@@ -122,7 +124,7 @@ $(() =>{
 
     function _onSubmitForm(weEvt){
         // 핸들러가 false를 돌려줘야 기본 제출이 막히므로 요청은 안쪽 async 함수로 분리한다
-        _submitLogin();
+        sendOnce(weEvt.currentTarget, _submitLogin, true);
 
         weEvt.preventDefault();
         weEvt.stopPropagation();
@@ -159,11 +161,11 @@ $(() =>{
             }else{
                 _getErrorMessageByStatus(htFailure.status);
             }
-            return;
+            return false;
         }
         if(htResult && htResult.twoFactor){
             _showTwoFactorStep(htResult.securityKey);
-            return;
+            return false; // 화면을 떠나지 않고 같은 폼으로 코드를 받는다
         }
         document.location.reload();
     }

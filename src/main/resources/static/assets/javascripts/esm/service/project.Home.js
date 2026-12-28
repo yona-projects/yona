@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce, statusMessage } from "../util.js";
 
 const Home = function(htOptions){
 
@@ -81,37 +82,14 @@ const Home = function(htOptions){
                 $('#descriptionSaveBtn').trigger('click');
             }
         });
-        $('#descriptionSaveBtn').on('click', async () =>{
-            const overview = {"overview" : $("#project-description-input").val() };
-            let data;
-            try {
-                data = await yona.http.ajax({
-                    "url": htVar.sURLProject,
-                    "method": "put",
-                    "data": JSON.stringify(overview),
-                    "contentType":"application/json"
-                });
-            } catch (err) {
-                // v1.6은 콘솔에만 남겨 저장이 실패해도 아무 반응이 없었다(project-F14). 오류를 알리고 편집 상태를 유지한다.
-                const nStatus = err && err.status;
-                $yona.alert(Messages(nStatus === 403 ? "error.forbidden" : (nStatus === 404 ? "error.notfound" : "error.internalServerError")));
-                return;
-            }
-            const sDescription = (data.overview)
-                                ? data.overview
-                                : $("#project-description-input").attr('placeholder');
-
-            yona.Markdown.render($("#project-description"), sDescription);
-
-            $('[data-toggle="project-description-tab"]').toggleClass('hidden');
-        });
+        $('#descriptionSaveBtn').on('click', function(){ sendOnce(this, _saveDescription); });
         $('#projectLeaveBtn').on('click',function(){
             bootstrap.Modal.getOrCreateInstance(htElement.welAlertLeave[0]).show();
 
             const sURL = $(this).attr("data-href");
 
             // 탈퇴 단추를 누를 때마다 처리기가 겹쳐 쌓여 "아니오" 뒤 다시 "예"를 누르면 요청이 여러 번 나갔다(v1.6, project-F10). 이전 처리기를 떼고 단다.
-            $("#leaveBtn").off("click").on("click", async () =>{
+            $("#leaveBtn").off("click").on("click", function(){ sendOnce(this, async () =>{
                 let sResult;
                 try {
                     sResult = await yona.http.ajax(sURL, {
@@ -136,12 +114,40 @@ const Home = function(htOptions){
                     }
 
                     $yona.alert(sErrorMsg);
-                    return;
+                    return false;
                 }
                 const htData = JSON.parse(sResult);
                 document.location.replace(htData.location);
-            });
+            }, true); });
         });
+    }
+
+    /**
+     * 프로젝트 설명을 저장하고 보인다. 저장하는 동안 입력란을 더 고쳤으면 편집을 닫지 않는다.
+     */
+    async function _saveDescription(){
+        const welInput = $("#project-description-input");
+        const sOverview = welInput.val();
+        let data;
+        try {
+            data = await yona.http.ajax({
+                "url": htVar.sURLProject,
+                "method": "put",
+                "data": JSON.stringify({"overview" : sOverview}),
+                "contentType":"application/json"
+            });
+        } catch (err) {
+            // v1.6은 콘솔에만 남겨 저장이 실패해도 아무 반응이 없었다(project-F14). 오류를 알리고 편집 상태를 유지한다.
+            $yona.alert(statusMessage(err && err.status));
+            return;
+        }
+
+        yona.Markdown.render($("#project-description"), data.overview || welInput.attr('placeholder'));
+
+        // 답을 기다리는 사이 취소해 편집이 이미 닫혔으면 다시 열지 않는다
+        if(!$('.project-description-edit').hasClass('hidden') && welInput.val() === sOverview){
+            $('[data-toggle="project-description-tab"]').toggleClass('hidden');
+        }
     }
 
     _init(htOptions || {});

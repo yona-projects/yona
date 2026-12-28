@@ -426,22 +426,24 @@
             tooltips: true
         });
 
+        // 누를 때마다 1씩 바뀌므로 거듭 누른 것도 차례로 모두 보낸다. 한꺼번에 보내면 앞의 답이 나중에 와서 옛 값이 보인다
+        var changeWeight = yona.util.saveInOrder();
         $("#upvote-issue-weight").on("click", function () {
-            yona.http.ajax({
+            changeWeight([], function () { return yona.http.ajax({
                 url: /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/issue/' + issue.number + '/upvoteWeight'}}]]*/ "",
                 type: "POST",
-            }).done(function (data) {
+            }); }).then(function (data) {
                 $(".weight-number").html(data.weight);
-            });
+            }, function () { /* v1.6과 같이 실패를 알리지 않는다. 값은 그대로이다 */ });
         });
 
         $("#down-vote-issue-weight").on("click", function () {
-            yona.http.ajax({
+            changeWeight([], function () { return yona.http.ajax({
                 url: /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/issue/' + issue.number + '/downvoteWeight'}}]]*/ "",
                 type: "POST",
-            }).done(function (data) {
+            }); }).then(function (data) {
                 $(".weight-number").html(data.weight);
-            });
+            }, function () { /* v1.6과 같이 실패를 알리지 않는다. 값은 그대로이다 */ });
         });
 
         $(".index-comment").on("click", function(){

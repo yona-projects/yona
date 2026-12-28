@@ -24,6 +24,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const Global = function(htOptions){
     const htElement = {};
@@ -67,7 +68,7 @@ const Global = function(htOptions){
     function _onClickBtnWatch(weEvt){
         const sURL = $(this).attr('href');
 
-        yona.http.ajax(sURL, {
+        sendOnce(this, () => yona.http.ajax(sURL, {
             "method" : "post",
             "success": function(){
                 document.location.reload();
@@ -75,7 +76,7 @@ const Global = function(htOptions){
             "error": function(oXHR){
                 $yona.notify(Messages("error.failedTo", Messages("project.watch"), oXHR.status, oXHR.statusText));
             }
-        })
+        }), true);
 
         weEvt.preventDefault();
         return false;
@@ -87,7 +88,7 @@ const Global = function(htOptions){
     function _onClickBtnEnroll(weEvt){
         const sURL = $(this).attr('href');
 
-        yona.http.ajax(sURL, {
+        sendOnce(this, () => yona.http.ajax(sURL, {
             "method" : "post",
             "success": function(){
                 document.location.reload();
@@ -112,7 +113,7 @@ const Global = function(htOptions){
                     }
                 }
             }
-        })
+        }), true);
 
         weEvt.preventDefault();
         return false;

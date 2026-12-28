@@ -119,8 +119,10 @@
                     $(".project-list > .star-project").on("click", function toggleProjectFavorite(e) {
                         e.stopPropagation();
                         var that = $(this);
-                        yona.http.post("[(@{/user/favoriteProjects/})]" + that.data("projectId"))
+                        beginStars();
+                        yona.util.sendOnce(this, function () { return yona.http.post("[(@{/user/favoriteProjects/})]" + that.data("projectId"))
                                 .done(function (data) {
+                                    beginStars();
                                     if(data.favored){
                                         that.find('i').addClass("starred");
                                     } else {
@@ -129,13 +131,13 @@
                                 })
                                 .fail(function (data) {
                                     $yona.alert("Update failed: " + $yona.escapeHtml(JSON.parse(data.responseText).reason));
-                                });
+                                }); });
                     });
 
                     $(".org-list > .star-org").on("click", function toggleOrgFavorite(e) {
                         e.stopPropagation();
                         var that = $(this);
-                        yona.http.post("[(@{/user/favoriteOrganizations/})]" + that.data("organizationId"))
+                        yona.util.sendOnce(this, function () { return yona.http.post("[(@{/user/favoriteOrganizations/})]" + that.data("organizationId"))
                                 .done(function (data) {
                                     if(data.favored){
                                         that.find('i').addClass("starred");
@@ -145,13 +147,18 @@
                                 })
                                 .fail(function (data) {
                                     $yona.alert("Update failed: " + $yona.escapeHtml(JSON.parse(data.responseText).reason));
-                                });
+                                }); });
                     });
+
+                    // Discard a favorites list requested before the latest star change
+                    var beginStars = yona.util.latestRequest();
 
                     // This method intended to sync sub tab list of projects
                     function updateStar(){
+                        var isLatest = beginStars();
                         yona.http.get("[(@{/user/favoriteProjects})]")
                                 .done(function(data){
+                                    if (!isLatest()) { return; }
                                     $(".star-project").each(function () {
                                         var $this = $(this);
                                         if (data.projectIds.includes($this.data("projectId"))) {

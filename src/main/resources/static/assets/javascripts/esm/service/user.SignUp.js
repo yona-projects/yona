@@ -120,18 +120,24 @@ const SignUp = function(htOptions){
     }
 
     /**
+     * 이미 쓰고 있는 값인지 묻는다. 답이 왔을 때 입력란의 값이 물어본 값과 다르면 그 답은 쓰지 않는다.
+     *
      * @param {Wrapped Element} welInput
      * @param {String} sURL
      */
     async function doesExists(welInput, sURL){
+        const sValue = welInput.val();
         let htData;
         try {
             htData = await yona.http.ajax({
                 // usersec-F4: v1.6은 값을 그대로 이어 붙여 `+`가 공백으로 읽혔다. 인코딩해서 보낸다.
-                "url": sURL + encodeURIComponent(welInput.val())
+                "url": sURL + encodeURIComponent(sValue)
             });
         } catch (failure) {
             return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
+        }
+        if(welInput.val() !== sValue){
+            return;
         }
         if(htData.isExist === true){
             showErrorMessage(welInput, Messages("validation.duplicated"));

@@ -47,7 +47,7 @@
         $("#security-key-login").show();
         $("#security-key-use").on("click", function () {
             $("#security-key-error").hide();
-            yona.http.post(/*[[@{/users/login/2fa/webauthn/options}]]*/ "", null, null, "text").then(function (options) {
+            yona.util.sendOnce(this, function () { return yona.http.post(/*[[@{/users/login/2fa/webauthn/options}]]*/ "", null, null, "text").then(function (options) {
                 return YonaWebAuthn.authenticate(options);
             }).then(function (credential) {
                 return yona.http.post(/*[[@{/users/login/2fa/webauthn}]]*/ "", { credential: credential, rememberDevice: $("#remember-device").is(":checked") }, null, "json");
@@ -55,7 +55,8 @@
                 location.href = result.redirect;
             }).catch(function (e) {
                 $("#security-key-error").text(Messages(e && e.responseJSON && e.responseJSON.message ? e.responseJSON.message : "user.twoFactor.invalid")).show();
-            });
+                return false;
+            }); }, true);
         });
     });
 </script>

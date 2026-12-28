@@ -63,7 +63,7 @@ export const tests = [
     assert.equal(await translateDisables('issue/view.html', "$root.find('.comment-translate').one(", '$root.find(".editorSeries")', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
   } },
   { name: '게시판 라벨을 고르면 jQuery 3에 없는 .error 때문에 오류가 나지 않는다 (R-30)', async run() {
-    const snippet = templateSnippet('board/view.html', "$('.board-labels select').on('change'", '// detect comment');
+    const snippet = templateSnippet('board/view.html', "var $boardLabels", '// detect comment');
     const page = await pageWith({ html: '<div class="board-labels"><select><option>a</option></select></div>' });
     const out = await page.evaluate(async (code) => {
       ((window.yona = window.yona || {}).http = (window.yona.http || {})).ajax = function () { return $.Deferred().resolve({}).promise(); };

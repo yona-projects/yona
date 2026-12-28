@@ -20,8 +20,8 @@
  */
 
 import { register } from "../namespace.js";
-import { confirmRole, restoreRole } from "./member.Role.js";
-import { serverUrl, statusMessage } from "../util.js";
+import { saveRole } from "./member.Role.js";
+import { sendOnce, serverUrl, statusMessage } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -107,7 +107,8 @@ const Member = function(htOptions){
                         userInfos.push(user.info);
                     });
 
-                    htVar.htUserData = userData;
+                    // 화면에 앞 검색의 후보가 남아 있는 동안에도 고를 수 있어야 하므로 앞의 것을 지우지 않는다
+                    htVar.htUserData = Object.assign(htVar.htUserData || {}, userData);
                     htVar.htCachedUsers = userInfos;
                     fProcess(userInfos);
                 },
@@ -161,7 +162,7 @@ const Member = function(htOptions){
      */
     function _onSubmitAddNewMember(evt){
         // 핸들러가 false를 돌려줘야 기본 제출이 막히므로 요청은 안쪽 async 함수로 분리한다
-        _addNewMember();
+        sendOnce(htElement.formAddNewMember[0], _addNewMember, true);
 
         evt.preventDefault();
         return false;
@@ -178,7 +179,7 @@ const Member = function(htOptions){
             });
         } catch (res) {
             $yona.notify(_reasonOf(res), 3000);
-            return;
+            return false;
         }
         location.reload();
     }
@@ -272,16 +273,11 @@ const Member = function(htOptions){
 
         const welApply = $(this);
 
-        // send request
-        $yona.sendForm({
+        saveRole(welApply, {
             "sURL"   : sURL,
             "htData" : {"id": sRoleId},
-            "fOnLoad": function(){
-                confirmRole(welApply);
-            },
             "fOnError": function(oXHR){
                 $yona.notify(statusMessage(oXHR.status));
-                restoreRole(welApply);
             }
         });
     }

@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { rafThrottle } from "../util.js";
+import { rafThrottle, sendOnce } from "../util.js";
 
 const SvnDiff = function(htOptions){
 
@@ -99,7 +99,7 @@ const SvnDiff = function(htOptions){
         htElement.welBtnWatch.click((weEvt) => {
             const welTarget = $(weEvt.target);
 
-            $yona.sendForm({
+            sendOnce(weEvt.currentTarget, () => $yona.sendForm({
                 "sURL": bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
                 "fOnLoad": function(){
                     bWatched = !bWatched;
@@ -109,7 +109,7 @@ const SvnDiff = function(htOptions){
                     welTarget.toggleClass("active", bWatched);
                     $yona.notify(Messages("error.failedTo", Messages("notification.watch"), oXHR.status, oXHR.statusText));
                 }
-            });
+            }));
         });
 
         _attachMiniMapEvent();

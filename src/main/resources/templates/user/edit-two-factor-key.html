@@ -43,7 +43,7 @@
         if (!window.YonaWebAuthn || !YonaWebAuthn.supported()) { $("#security-key-add").prop("disabled", true); showError("twoFactor.securityKey.unsupported"); return; }
         $("#security-key-add").on("click", function () {
             $("#security-key-error").hide();
-            yona.http.post(/*[[@{/user/two-factor/webauthn/options}]]*/ "", null, null, "text").then(function (options) {
+            yona.util.sendOnce(this, function () { return yona.http.post(/*[[@{/user/two-factor/webauthn/options}]]*/ "", null, null, "text").then(function (options) {
                 return YonaWebAuthn.register(options);
             }).then(function (credential) {
                 return yona.http.post(/*[[@{/user/two-factor/webauthn/register}]]*/ "", { name: $("#security-key-name").val(), credential: credential }, null, "json");
@@ -51,7 +51,8 @@
                 location.href = /*[[@{/user/two-factor/webauthn/done}]]*/ "";
             }).catch(function (e) {
                 showError(e && e.responseJSON && e.responseJSON.message ? e.responseJSON.message : "twoFactor.securityKey.rejected");
-            });
+                return false;
+            }); }, true);
         });
     });
 </script>

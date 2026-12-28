@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const Global = function(htOptions){
     const htElement = {};
@@ -51,7 +52,7 @@ const Global = function(htOptions){
      */
     function _onClickBtnEnroll(weEvt){
         const sURL = $(this).attr('href');
-        yona.http.ajax(sURL, {
+        sendOnce(this, () => yona.http.ajax(sURL, {
             "method" : "post",
             "success": function(){
                 document.location.reload();
@@ -59,7 +60,7 @@ const Global = function(htOptions){
             "error": function(){
                 $yona.notify(Messages("error.internalServerError"));
             }
-        })
+        }), true);
 
         weEvt.preventDefault();
         return false;

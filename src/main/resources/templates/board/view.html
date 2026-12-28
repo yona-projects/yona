@@ -177,16 +177,21 @@
             "url"   : /*[[@{${base + '/mentionList?number=' + post.number + '&resourceType=board_post'}}]]*/ ""
         });
 
-        $('.board-labels select').on('change', function(e){
+        // 고른 순서대로 저장하고, 저장하지 못하면 알린 뒤 저장된 라벨로 되돌린다
+        var $boardLabels = $('.board-labels select');
+        var initialLabels = $boardLabels.val();
+        var saveLabels = yona.util.saveInOrder(function (key, saved) { $boardLabels.val(saved).trigger('change.select2'); });
+        $boardLabels.on('change', function(e){
+            var labels = $(this).val() || [];
             var url = /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/post/' + post.number + '/label'}}]]*/ "";
-            yona.http.ajax({
+            // v1.6은 jQuery 3에 없는 `.error`를 불러 라벨을 고를 때마다 콘솔에 TypeError가 났다(R-30)
+            saveLabels([{ key: "labels", value: labels, before: initialLabels }], function () { return yona.http.ajax({
                 url: url,
                 method: "POST",
-                data: JSON.stringify($(this).val() || []),
+                data: JSON.stringify(labels),
                 contentType: "application/json; charset=UTF-8"
-            }).done(function(response) {
-            // v1.6은 jQuery 3에 없는 `.error`를 불러 라벨을 고를 때마다 콘솔에 TypeError가 났다(R-30)
-            }).fail(function(response){
+            }); }).catch(function (failure) {
+                $yona.notify(Messages("error.failedTo", Messages("issue.update.labelIds"), failure.status, failure.statusText));
             });
         });
 

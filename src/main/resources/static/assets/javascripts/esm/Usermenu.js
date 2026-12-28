@@ -1,4 +1,4 @@
-
+import { latestRequest, sendOnce } from "./util.js";
 
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행되며, 아래 준비 완료 처리기는 그때 등록되어 문서가 준비되면 돈다.
 $(() => {
@@ -11,6 +11,9 @@ $(() => {
     const OPEN_STATE_KEY = "shallWeOpenLeftNavigation"; // v1.6와 같은 키이다(열림 "true", 닫힘 "false")
     const ACTIVE_TAB_KEY = "sidebarActiveMenu";         // v1.6와 같은 키이다(마지막에 고른 탭의 li 클래스)
     const TAB_NAMES = ["myOrganizationList", "myProjectList", "myRecentIssueList"]; // 처음에는 첫 번째 탭이 켜져 있다
+
+    /** 별을 바꾸면 그 앞에 읽기 시작한 즐겨찾기 목록은 낡은 것이 되므로 쓰지 않는다. */
+    const beginStars = latestRequest();
 
     if ($(".gnb-usermenu-dropdown").length !== 0) {
         (async () => {
@@ -121,36 +124,18 @@ $(() => {
 
         $(".project-list > .star-project, .project-breadcrumb > .user-project-list")
             .off("click.toggleProjectFavorite")
-            .on("click.toggleProjectFavorite", async function toggleProjectFavorite(e) {
+            .on("click.toggleProjectFavorite", function toggleProjectFavorite(e) {
                 e.stopPropagation();
-                const that = $(this);
-                let data;
-                try {
-                    data = await yona.http.post(UsermenuToggleFavoriteProjectUrl + that.data("projectId"));
-                } catch (failure) {
-                    $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
-                    return;
-                }
-                showStar(that, !!data.favored);
+                toggleStar($(this), UsermenuToggleFavoriteProjectUrl + $(this).data("projectId"));
             });
 
         // A-498(R-150 수정): 이슈 번호(data-issue-id)가 있는 별에만 연결한다. 내 이슈 화면의 "즐겨 찾는 이슈" 필터 라벨도 같은 클래스인데
         // 번호가 없어, 예전에는 눌러도 POST /user/favoriteIssues/undefined가 400이 되고 필터가 걸리지 않았다.
         $(".favorite-issue[data-issue-id]")
             .off("click.toggleProjectFavorite")
-            .on("click.toggleProjectFavorite", async function toggleProjectFavorite(e) {
+            .on("click.toggleProjectFavorite", function toggleProjectFavorite(e) {
                 e.stopPropagation();
-                const that = $(this);
-                let data;
-                try {
-                    data = await yona.http.post(UsermenuToggleFavoriteIssueUrl + that.data("issueId"));
-                } catch (failure) {
-                    $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
-                    return;
-                }
-                showStar(that, !!data.favored);
-                $yona.notify(Messages(data.message), 3000);
-
+                toggleStar($(this), UsermenuToggleFavoriteIssueUrl + $(this).data("issueId"), (data) => { $yona.notify(Messages(data.message), 3000); });
             });
 
         $(".user-ul > .user-li, .project-ul > .user-li")
@@ -180,17 +165,9 @@ $(() => {
 
         $(".org-list > .star-org")
             .off("click.org")
-            .on("click.org", async function toggleOrgFavorite(e) {
+            .on("click.org", function toggleOrgFavorite(e) {
                 e.stopPropagation();
-                const that = $(this);
-                let data;
-                try {
-                    data = await yona.http.post(UsermenuToggleFoveriteOrganizationUrl + that.data("organizationId"));
-                } catch (failure) {
-                    $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
-                    return;
-                }
-                showStar(that, !!data.favored);
+                toggleStar($(this), UsermenuToggleFoveriteOrganizationUrl + $(this).data("organizationId"));
             });
 
 
@@ -307,13 +284,40 @@ $(() => {
         $star.attr("aria-pressed", String(starred)).find("i").toggleClass("starred", starred);
     }
 
+    /**
+     * 즐겨찾기를 뒤집고 서버가 답한 상태를 별에 보인다. 답이 오기 전에 다시 누른 것은 보내지 않는다.
+     *
+     * @param {jQuery} $star 누른 별
+     * @param {string} url 뒤집기 주소
+     * @param {function(object)} [done] 성공했을 때 응답을 받아 할 일
+     */
+    function toggleStar($star, url, done) {
+        sendOnce($star[0], async () => {
+            beginStars();
+            let data;
+            try {
+                data = await yona.http.post(url);
+            } catch (failure) {
+                $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
+                return;
+            }
+            beginStars();
+            showStar($star, !!data.favored);
+            done?.(data);
+        });
+    }
+
     // This method intended to sync sub tab list of projects
     async function updateStar() {
+        const isLatest = beginStars();
         let data;
         try {
             data = await yona.http.get(UsermenuGetFoveriteProjectsUrl);
         } catch (failure) {
             return; // 실패하면 별 표시를 그대로 둔다(예전에도 .fail 처리기가 없었다)
+        }
+        if (!isLatest()) {
+            return;
         }
         $(".star-project").each(function () {
             showStar($(this), data.projectIds.includes($(this).data("projectId")));

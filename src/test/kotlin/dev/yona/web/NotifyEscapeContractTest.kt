@@ -25,7 +25,7 @@ class NotifyEscapeContractTest {
             "service/issue.Sharer.js" to "\$yona.escapeHtml(response.sharer)"
         )
         for ((file, expected) in sites) assertTrue(source(file).contains(expected), "$file: 사용자 값이 escapeHtml 없이 알림에 들어간다 ($expected)")
-        assertTrue(Regex("escapeHtml\\(failureReason\\(failure\\)\\)").findAll(source("Usermenu.js")).count() == 3, "Usermenu.js: 실패 이유는 서버 본문이라 escapeHtml로 감싼다")
+        assertTrue(Regex("escapeHtml\\(failureReason\\(failure\\)\\)").findAll(source("Usermenu.js")).count() == 1, "Usermenu.js: 실패 이유는 서버 본문이라 escapeHtml로 감싼다")
     }
 
     @Test

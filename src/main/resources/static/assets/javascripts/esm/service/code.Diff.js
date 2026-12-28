@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { decodeSafely, rafThrottle } from "../util.js";
+import { decodeSafely, rafThrottle, sendOnce } from "../util.js";
 
 const Diff = function(htOptions){
 
@@ -249,7 +249,7 @@ const Diff = function(htOptions){
     function _onClickBtnWatchToggle(weEvt){
         const welTarget = $(weEvt.target);
 
-        $yona.sendForm({
+        sendOnce(weEvt.currentTarget, () => $yona.sendForm({
             "sURL": htVar.bWatched ? htVar.sUnwatchUrl : htVar.sWatchUrl,
             "fOnLoad": function(){
                 htVar.bWatched = !htVar.bWatched;
@@ -259,7 +259,7 @@ const Diff = function(htOptions){
                 welTarget.toggleClass("active ybtn-watching", htVar.bWatched);
                 $yona.notify(Messages("error.failedTo", Messages("notification.watch"), oXHR.status, oXHR.statusText));
             }
-        });
+        }));
     }
 
 

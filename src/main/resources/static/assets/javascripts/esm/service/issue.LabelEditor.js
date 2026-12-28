@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const LabelEditor = function(options){
 
@@ -106,7 +107,7 @@ const LabelEditor = function(options){
         elements.list.on("click", "[data-category-update-uri]", _onClickBtnEditCategory);
 
         // edit category form
-        elements.editCategoryForm.on("click", ".btnSubmit", _onClickBtnSubmitEditCategory);
+        elements.editCategoryForm.on("click", ".btnSubmit", () => { sendOnce(elements.editCategoryForm[0], _onClickBtnSubmitEditCategory, true); });
 
         // edit label form
         elements.editLabelForm.on("click", ".btnSubmit", _onClickBtnSubmitEditLabel);
@@ -183,12 +184,13 @@ const LabelEditor = function(options){
         }
 
         // send request to add label
-        _requestAddLabel({
+        const requestData = {
             "labelName"   : (elements.inputName.val() || "").trim(),
             "labelColor"  : _getRefinedHexColor((elements.inputColor.val() || "").trim()),
             "categoryName": categoryName,
             "categoryIsExclusive": vars.isNewCategoryExclusive
-        });
+        };
+        sendOnce(elements.form[0], () => _requestAddLabel(requestData), true);
 
         // remove category option after each request
         delete vars.isNewCategoryExclusive;
@@ -270,6 +272,7 @@ const LabelEditor = function(options){
      * called from _onSubmitForm.
      *
      * @param requestData
+     * @returns {Promise<false|undefined>} 더하지 못했으면 false
      * @private
      */
     async function _requestAddLabel(requestData){
@@ -286,7 +289,7 @@ const LabelEditor = function(options){
             });
         } catch (failure) {
             _showError(failure, "label.add");
-            return;
+            return false;
         }
 
         if (res instanceof Object){
@@ -296,6 +299,7 @@ const LabelEditor = function(options){
         }
 
         $yona.alert(Messages("label.error.creationFailed"));
+        return false;
     }
 
     /**
@@ -532,7 +536,7 @@ const LabelEditor = function(options){
     function _onClickBtnDeleteLabel(evt){
         $yona.confirm(Messages("label.confirm.delete"), (data) =>{
             if(data.nButtonIndex === 1){
-                _requestRemoveLabel(evt.target);
+                sendOnce(evt.target, () => _requestRemoveLabel(evt.target));
             }
         });
     }
@@ -650,7 +654,7 @@ const LabelEditor = function(options){
                 });
             } catch (failure) {
                 _showError(failure, "label.category.edit");
-                return;
+                return false;
             }
             bootstrap.Modal.getOrCreateInstance(elements.editCategoryForm[0]).hide();
             _reloadLabelList();
@@ -727,7 +731,7 @@ const LabelEditor = function(options){
             return false;
         }
 
-        _updateLabel(requestData);
+        sendOnce(elements.editLabelForm[0], () => _updateLabel(requestData), true);
     }
 
     /**
@@ -748,7 +752,7 @@ const LabelEditor = function(options){
                 });
             } catch (failure) {
                 _showError(failure, "label.edit");
-                return;
+                return false;
             }
             bootstrap.Modal.getOrCreateInstance(elements.editLabelForm[0]).hide();
             _reloadLabelList();

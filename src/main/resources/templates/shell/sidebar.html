@@ -10,7 +10,7 @@
 <script type="text/javascript">/*[- 첫 그림 전에 기억한 숨김 상태를 적용한다(깜빡임 방지). 같은 키를 shell/sidebar.js가 쓴다 -]*/try{if(localStorage.getItem('shellSidebarCollapsed')==='true')document.documentElement.setAttribute('data-sidebar','collapsed')}catch(e){}</script>
 <script type="module">import { initSidebar } from 'yona/shell/sidebar.js'; import { initNavigation } from 'yona/shell/navigation.js'; import { initFill } from 'yona/shell/fill.js'; import { initShortcuts } from 'yona/shell/shortcuts.js'; initShortcuts(); initSidebar(); initNavigation(); initFill();</script>
 <th:block th:replace="~{shell/icons :: icons}"></th:block>
-<nav class="shell-sidebar offcanvas-lg offcanvas-start" tabindex="-1" data-shell-view="home" th:id="${id}" hx-target=".shell-main" hx-select=".shell-main" hx-select-oob="#shellSidebar, #pageTitle" hx-swap="outerHTML show:window:top" th:attr="aria-labelledby=${id} + '-label'">
+<nav class="shell-sidebar offcanvas-lg offcanvas-start" tabindex="-1" data-shell-view="home" th:id="${id}" hx-target=".shell-main" hx-select=".shell-main" hx-select-oob="#shellSidebar, #pageTitle" hx-swap="outerHTML show:window:top" hx-sync="body:replace" th:attr="aria-labelledby=${id} + '-label'">
     <div class="offcanvas-header d-lg-none">
         <h2 class="offcanvas-title h5" th:id="${id} + '-label'" th:text="${title}"></h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" th:attr="data-bs-target='#' + ${id}" th:aria-label="#{sidebar.close}"></button>

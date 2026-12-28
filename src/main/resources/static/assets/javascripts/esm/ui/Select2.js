@@ -152,6 +152,17 @@
     }
 
     /**
+     * {@link selectionChanges}가 돌려준 변경을 `yona.util.saveInOrder`의 저장 함수가 받는 항목으로 바꾼다. 키는 항목의 번호이고 값은 골랐는지이다.
+     *
+     * @param {{added: Array, removed: Array}} changes
+     * @return {Array<{key: String, value: Boolean, before: Boolean}>}
+     */
+    function changeEntries(changes){
+        const entry = (selected) => (item) => ({"key": String(item.id), "value": selected, "before": !selected});
+        return [].concat(changes.added || []).map(entry(true)).concat([].concat(changes.removed || []).map(entry(false)));
+    }
+
+    /**
      * {@link selectionChanges}가 돌려준 변경을 되돌린다. 변경을 서버에 저장하지 못했을 때 부른다.
      * 더해진 것은 빼고 빠진 것은 다시 고르며, 다음 비교의 기준도 함께 되돌린다. 그 사이에 바꾼 다른 선택은 건드리지 않는다.
      * 화면만 고치고 화면 스크립트의 change 처리기는 부르지 않는다.
@@ -502,6 +513,7 @@
     };
 
     oNS.container[oNS.name].selectionChanges = selectionChanges;
+    oNS.container[oNS.name].changeEntries = changeEntries;
     oNS.container[oNS.name].revertChanges = revertChanges;
     oNS.container[oNS.name].restoreValue = restoreValue;
     oNS.container[oNS.name].userOf = userOf;

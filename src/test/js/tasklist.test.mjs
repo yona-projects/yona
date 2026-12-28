@@ -67,14 +67,14 @@ export const tests = [
     await page.evaluate(() => { window.__ok = {}; }); await page.click('input[type=checkbox] >> nth=0'); await page.waitForTimeout(60);
     const o = (await get(page, '__ajax'))[0]; assert.deepEqual([o.method, o.url, o.contentType], ['PATCH', '/patch/1', 'application/json']);
     assert.deepEqual(JSON.parse(o.data), { content: '- [x] one\n- [x] two\n- [ ] three', original: '- [ ] one\n- [x] two\n- [ ] three' });
-    assert.deepEqual(await get(page, '__np'), ['done']); // beforeSend는 http가 부르지 않는 가짜라 start가 없다
+    assert.deepEqual(await get(page, '__np'), ['start', 'done']);
     assert.equal((await info(page))[0], '(2/3)'); await page.close();
   } },
   { name: '체크리스트: 체크를 해제하면 [ ]로 되돌리고, 실패하면 서버 메시지와 새로 고치라는 안내를 알림으로 띄운다', run: async () => {
     const page = await base(TASKS(true), 'esm/Tasklist.js');
     await page.evaluate(() => { window.__fail = { statusText: 'Conflict', responseText: '{"message":"changed"}' }; }); await page.click('input[type=checkbox] >> nth=1'); await page.waitForTimeout(60);
     assert.equal(JSON.parse((await get(page, '__ajax'))[0].data).content, '- [ ] one\n- [ ] two\n- [ ] three');
-    assert.deepEqual(await get(page, '__alerts'), ['[Conflict] changed\n\ncommon.refreshPage']); assert.deepEqual(await get(page, '__np'), ['done']); await page.close();
+    assert.deepEqual(await get(page, '__alerts'), ['[Conflict] changed\n\ncommon.refreshPage']); assert.deepEqual(await get(page, '__np'), ['start', 'done']); await page.close();
   } },
 
   { name: '댓글: 삭제 단추는 요청 주소를 기억하고 모달을 연다. 확인 단추는 그 주소로 delete 요청을 보낸다', run: async () => {

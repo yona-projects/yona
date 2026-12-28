@@ -7,7 +7,7 @@
   모델: projectView, cond, items, drafts, pageIndex, totalPageCount, openCount, closedCount, quick, excelUrl, search, canMassUpdate, massUpdate
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="listWrap" th:with="base=${#paths.project(projectView.project.owner, projectView.project.name)}">
-<div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-request='{"timeout":3000}' class="row issue-list-wrap">
+<div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-sync="body:replace" hx-request='{"timeout":3000}' class="row issue-list-wrap">
     <div class=" left-menu col-lg-2 span-hard-wrap">
         <th:block th:replace="~{issue/partial-list-quicksearch :: quicksearch}"></th:block>
         <th:block th:replace="~{issue/partial-searchform :: searchform}"></th:block>

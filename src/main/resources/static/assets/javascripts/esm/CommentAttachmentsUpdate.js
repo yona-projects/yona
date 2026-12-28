@@ -50,7 +50,6 @@ onContent((root) => {
         this.value = "";
         NProgress.start();
 
-        let caretPos = getCaretPos($attachmentInput);
         let doneCount = 0;
 
         for (let i = 0; i < files.length; i++) {
@@ -71,7 +70,7 @@ onContent((root) => {
                     const $parentForm = $attachmentInput.parent().closest("form");
 
                     buildTemporaryUploadedFileCards($parentForm, data);
-                    caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
+                    insertLinkIntoTextarea($parentForm.find("textarea")[0], data);
                 } catch (failure) {
                     notifyUploadFailure(failure);
                 } finally {
@@ -132,7 +131,6 @@ onContent((root) => {
         .on("paste", "textarea", function (event) {
             const items = (event.clipboardData || event.originalEvent.clipboardData).items;
             const $attachmentInput = $(this).parent().closest("form").find(".file-upload__input");
-            let caretPos = getCaretPos($attachmentInput);
 
             for (const index in items) {
                 const item = items[index];
@@ -154,7 +152,7 @@ onContent((root) => {
                             const $parentForm = $attachmentInput.parent().closest("form");
 
                             buildTemporaryUploadedFileCards($parentForm, data);
-                            caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
+                            insertLinkIntoTextarea($parentForm.find("textarea")[0], data);
                         } catch (failure) {
                             notifyUploadFailure(failure);
                         } finally {
@@ -172,10 +170,6 @@ onContent((root) => {
             console.error(failure);
         }
         $yona.notify(Messages("common.attach.error.upload", failure.status || 0, failure.statusText || "error"));
-    }
-
-    function getCaretPos($attachmentInput) {
-        return $attachmentInput.parent().closest("form").find("textarea")[0].selectionStart;
     }
 
     function buildTemporaryUploadedFileCards($parentForm, data) {
@@ -216,21 +210,16 @@ onContent((root) => {
             + '-' + now.getDate() + '-' + now.getHours() + '-' + now.getMinutes() + ".png";
     }
 
-    function insertLinkIntoTextarea($textarea, data, caretPos) {
-        const textAreaTxt = $textarea.val();
-        let txtToAdd = "[" + data.name + "](" + serverUrl(data.url) + ")";
-        if (data.mimeType.startsWith("image")) {
-            txtToAdd = "!" + txtToAdd;
-        }
+    /**
+     * 올린 파일의 링크를 지금 커서가 있는 자리에 넣고 커서를 링크 뒤에 둔다. 올리는 동안에도 글을 쓸 수 있으므로 고를 때의 자리를 쓰지 않는다.
+     * 커서가 맨 앞이면(아직 누르지 않은 입력란) 글의 끝에 넣는다.
+     */
+    function insertLinkIntoTextarea(textarea, data) {
+        const text = textarea.value;
+        const link = " " + (data.mimeType.startsWith("image") ? "!" : "") + "[" + data.name + "](" + serverUrl(data.url) + ")";
+        const at = textarea.selectionStart || text.length;
 
-        txtToAdd = " " + txtToAdd;
-
-        if (textAreaTxt.length > 0 && caretPos === 0) {
-            caretPos = textAreaTxt.length;
-        }
-
-        $textarea.val(textAreaTxt.substring(0, caretPos) + txtToAdd + textAreaTxt.substring(caretPos));
-
-        return caretPos + txtToAdd.length;
+        textarea.value = text.substring(0, at) + link + text.substring(at);
+        textarea.setSelectionRange(at + link.length, at + link.length);
     }
 });

@@ -30,14 +30,14 @@
 
           var $setDefaultLoginPage = $("#setDefaultLoginPage");
           $setDefaultLoginPage.on('click', function(){
-              yona.http.post([[@{/user/defultLoginPage}]] + "?path=" + $setDefaultLoginPage.data("url"))
+              yona.util.sendOnce(this, function () { return yona.http.post([[@{/user/defultLoginPage}]] + "?path=" + $setDefaultLoginPage.data("url"))
                       .done(function (data) {
                           $yona.notify(Messages("common.defaultPage.set", $yona.escapeHtml(data.defaultLoginPage)), 3000);
                           $setDefaultLoginPage.hide();
                       })
                       .fail(function (data) {
                           $yona.alert(Messages("common.defaultPage.failed", $yona.escapeHtml((data && (data.responseText || data.statusText)) || "")));
-                      });
+                      }); });
           });
 
           /// label text color adjustment

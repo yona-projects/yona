@@ -17,7 +17,7 @@
         <th:block th:replace="~{organization/menu :: sidebar(${org}, 'main')}"></th:block>
         <div class="shell-main"><span data-swap-safe hidden></span>
 <th:block th:fragment="listWrap" th:with="org=${orgView}">
-        <div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-request='{"timeout":3000}' class="row issue-list-wrap">
+        <div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-sync="body:replace" hx-request='{"timeout":3000}' class="row issue-list-wrap">
             <div class="left-menu col-lg-2 span-hard-wrap">
                 <div class="inner advanced">
                     <ul class="lst-stacked list-unstyled" th:with="names=${cond.projectNames.isEmpty() ? '' : cond.projectNames}">

@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 const View = function(){
 
@@ -57,12 +58,12 @@ const View = function(){
     function _onClickLeaveBtn(){
         const sURL = htElement.welGroupLeaveBtn.attr("data-href");
 
-        yona.http.ajax(sURL, {
+        sendOnce(this, () => yona.http.ajax(sURL, {
             "method"  : "delete",
             "dataType": "html",
             "success" : _onSuccessLeaveMember,
             "error"   : _onErrorLeaveMember
-        });
+        }), true);
     }
 
     function _onSuccessLeaveMember(oXHR){

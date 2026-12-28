@@ -11,7 +11,11 @@
 
 import { register } from "../namespace.js";
 import { contentReplaced } from "../content.js";
+import { latestRequest } from "../util.js";
 import "../EventLabel.js";
+
+/** 거듭 읽을 때 앞 요청의 늦은 응답이 새 타임라인을 덮지 않게 한다. */
+const beginTimeline = latestRequest();
 
 /**
  * 타임라인의 줄을 서버에서 다시 읽어 바꾼다. 이벤트가 하나도 없어 목록이 없으면 새로 만든다.
@@ -22,7 +26,11 @@ export function refreshTimeline(url) {
     if (!url) {
         return;
     }
+    const isLatest = beginTimeline();
     yona.http.get(url, (html) => {
+        if (!isLatest()) {
+            return;
+        }
         let $comments = $("#comments");
         if (!$comments.length) {
             $comments = $('<ul class="comments" id="comments"></ul>').appendTo(".board-comment-wrap");

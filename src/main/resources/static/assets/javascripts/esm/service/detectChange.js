@@ -6,6 +6,7 @@
  **/
 
 import { register } from "../namespace.js";
+import { sendOnce } from "../util.js";
 
 // 파비콘 배지 도우미는 ES 모듈(esm/ui/Favicon.js)이라 문서 분석 중에는 아직 없다. 처음 쓸 때 만든다.
 let favicon = null;
@@ -38,7 +39,7 @@ function detectPageChange(url){
             duration = duration * 1.2
         }
         setTimeout(() =>{
-            fn();
+            sendOnce(fn, fn); // 응답이 간격보다 늦으면 이번 차례는 건너뛴다. 겹치면 같은 변경을 두 번 알린다
             runIntervalAction(fn, duration);
         }, duration);
     }

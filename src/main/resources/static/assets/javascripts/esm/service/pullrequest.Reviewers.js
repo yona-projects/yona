@@ -16,6 +16,7 @@
  */
 
 import { contentReplaced } from "../content.js";
+import { latestRequest, sendOnce } from "../util.js";
 import { refreshTimeline } from "./pullrequest.Timeline.js";
 
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행된다. 아래 처리기는 문서 전체(`document`)나 준비 완료 시점에 단다.
@@ -34,9 +35,16 @@ function failed(xhr) {
     $yona.notify(Messages("error.failedTo", Messages("pullRequest.review.area.title"), xhr.status, xhr.statusText));
 }
 
+/** 거듭 읽을 때 앞 요청의 늦은 응답이 새 리뷰 영역을 덮지 않게 한다. */
+const beginReview = latestRequest();
+
 /** 변경 뒤 리뷰 영역과 타임라인만 다시 읽는다. */
 function refresh(timelineUrl) {
+    const isLatest = beginReview();
     yona.http.get(window.location.href, (html) => {
+        if (!isLatest()) {
+            return;
+        }
         // 읽어 온 문서는 DOMParser로 읽어 스크립트를 실행하지 않는다. `#review-area`가 없으면(로그인 화면 등) 바꾸지 않고, 선택 상자도 그대로이므로 다시 묶지 않는다
         const fresh = new DOMParser().parseFromString(html, "text/html").querySelector("#review-area");
         if (fresh) {
@@ -49,11 +57,13 @@ function refresh(timelineUrl) {
     refreshTimeline(timelineUrl);
 }
 
-async function send(url, data, done) {
+/** 요청을 보내고 성공하면 [done]을, 실패하면 알린 뒤 [undo]를 부른다. */
+async function send(url, data, done, undo) {
     try {
         await yona.http.ajax(url, {method: "POST", dataType: "json", contentType: "application/json", data: JSON.stringify(data || {})});
     } catch (xhr) {
         failed(xhr);
+        undo?.();
         return;
     }
     done();
@@ -84,7 +94,7 @@ function bindRequestBox() {
         send($box.data("request-url"), {reviewer: loginId}, () => {
             $yona.notify(Messages("pullRequest.review.request.done"), 3000);
             refresh(timelineUrl());
-        });
+        }, () => { yona.ui.Select2.restoreValue($box, loginId, null); }); // 비워야 같은 사람을 다시 고를 수 있다
     });
 }
 
@@ -96,15 +106,15 @@ $(() => {
 
     // 취소와 다시 요청 단추는 영역을 다시 읽어도 동작하도록 문서에 위임한다
     $(document).on("click", "#review-area .review-cancel", function () {
-        send($(this).data("url"), {}, () => {
+        sendOnce(this, () => send($(this).data("url"), {}, () => {
             $yona.notify(Messages("pullRequest.review.request.cancelled"), 3000);
             refresh(timelineUrl());
-        });
+        }));
     });
     $(document).on("click", "#review-area .review-rerequest", function () {
-        send($(this).data("url"), {reviewer: $(this).data("reviewer")}, () => {
+        sendOnce(this, () => send($(this).data("url"), {reviewer: $(this).data("reviewer")}, () => {
             $yona.notify(Messages("pullRequest.review.request.done"), 3000);
             refresh(timelineUrl());
-        });
+        }));
     });
 });

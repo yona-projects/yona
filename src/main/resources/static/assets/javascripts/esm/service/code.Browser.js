@@ -21,7 +21,7 @@
 
 import { register } from "../namespace.js";
 import { fromNow } from "../dates.js";
-import { decodeSafely, encodePath, opensNewTab, serverUrl, statusMessage } from "../util.js";
+import { decodeSafely, encodePath, latestRequest, opensNewTab, serverUrl, statusMessage } from "../util.js";
 
 const Browser = function(htOptions){
 
@@ -63,6 +63,7 @@ const Browser = function(htOptions){
         htVar.sPath = htOptions.sInitialPath;
         htVar.nFontSize = 12;
         htVar.aPathQueue = [];
+        htVar.fBeginPath = latestRequest();
         htVar.aMarkdownExtension = ['markdown', 'mdown', 'mkdn', 'mkd', 'md', 'mdwn'];
     }
 
@@ -167,6 +168,7 @@ const Browser = function(htOptions){
         const bAnchor = (sTargetPath !== decodeSafely(document.location.hash.substring(1)));
 
         let sCheckPath = "";
+        htVar.fIsLatestPath = htVar.fBeginPath();
         htVar.aPathQueue = [];
         htVar.aWelList = [];
 
@@ -208,10 +210,13 @@ const Browser = function(htOptions){
     }
 
     /**
+     * 폴더의 목록을 읽어 넣고 경로의 다음 폴더로 이어 간다. 답을 기다리는 사이 다른 폴더를 눌렀으면 목록만 넣는다.
+     *
      * @param {Wrapped Element} welTarget
      * @param {String} sTargetPath
      */
     function _appendFolderList(welTarget, sTargetPath){
+        const fIsLatestPath = htVar.fIsLatestPath;
         const sURL = _getCorrectedPath(htVar.sMetaInfoURL, encodePath(sTargetPath));
         const nParentDepth = welTarget.closest(".list-wrap").data("depth") || 0;
         const nNewDepth = nParentDepth + 1;
@@ -220,38 +225,53 @@ const Browser = function(htOptions){
         NProgress.start();
         yona.http.ajax(sURL, {
             "success": function(oRes){
-                if(_isListExistsByPath(sTargetPath)){
-                    NProgress.done();
-                    return;
+                if(!_isListExistsByPath(sTargetPath)){
+                    _insertFolderList(sTargetPath, nNewDepth, oRes.data, fIsLatestPath());
                 }
-
-                const aHTML = _getListHTML(oRes.data, sTargetPath);
-                const welTargetItem = _findByAttr("data-path", sTargetPath).filter(".listitem");
-                const welList = $('<div class="list-wrap"></div>').attr("data-listPath", sTargetPath);
-
-                welList.data("depth", nNewDepth);
-                welList.addClass("depth-" + nNewDepth);
-                welList.css("display", "none");
-                welList.html(aHTML);
-                welTargetItem.after(welList);
-                htVar.aWelList.push(welList);
+                if(!fIsLatestPath()){
+                    return; // 진행 표시는 지금 읽는 폴더가 끝낸다
+                }
 
                 if(htVar.aPathQueue.length > 0){
                     _requestFolderList();
-                } else {
-                    _setCurrentPathBold(sTargetPath);
-                    htVar.aWelList.forEach((welList) =>{
-                        welList.css("display", "block");
-                    });
+                    return;
                 }
 
+                _setCurrentPathBold(sTargetPath);
+                htVar.aWelList.forEach((welList) =>{
+                    welList.css("display", "block");
+                });
                 NProgress.done();
             },
             "error"  : function(oXHR){
-                NProgress.done();
+                if(fIsLatestPath()){
+                    NProgress.done();
+                }
                 $yona.notify(statusMessage(oXHR.status));
             }
         });
+    }
+
+    /**
+     * 읽은 목록을 폴더 줄 다음에 넣는다.
+     *
+     * @param {String} sTargetPath
+     * @param {Number} nDepth
+     * @param {Hash Table} htData 서버가 준 파일 목록
+     * @param {Boolean} bWaiting 경로의 폴더를 모두 읽을 때까지 숨겨 둘지
+     */
+    function _insertFolderList(sTargetPath, nDepth, htData, bWaiting){
+        const welList = $('<div class="list-wrap"></div>').attr("data-listPath", sTargetPath);
+
+        welList.data("depth", nDepth);
+        welList.addClass("depth-" + nDepth);
+        welList.css("display", bWaiting ? "none" : "block");
+        welList.html(_getListHTML(htData, sTargetPath));
+        _findByAttr("data-path", sTargetPath).filter(".listitem").after(welList);
+
+        if(bWaiting){
+            htVar.aWelList.push(welList);
+        }
     }
 
     /**

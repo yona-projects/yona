@@ -193,7 +193,7 @@ export const tests = [
     }
   } },
   { name: '라벨 편집: 이름과 분류에 따옴표가 있어도 추가 요청을 보내고, 이미 있는 이름은 알아본다', run: async () => {
-    const page = await openLabels(); await page.evaluate(() => { const add = (n) => { $('#f [name=category]').val('분"류'); $('#f [name=name]').val(n); $('#f').trigger('submit'); }; add('새"이름'); add('있"음'); }); await wait(page);
+    const page = await openLabels(); await page.evaluate(async () => { const add = (n) => { $('#f [name=category]').val('분"류'); $('#f [name=name]').val(n); $('#f').trigger('submit'); }; add('새"이름'); __sent[0].bad({ status: 500, statusText: 'x' }); await new Promise((x) => setTimeout(x, 20)); __notes.length = 0; add('있"음'); }); await wait(page);
     const r = [await page.evaluate(() => __sent.map((s) => s.o.data.labelName)), await notes(page)]; await finish(page); assert.deepEqual(r, [['새"이름'], ['label.error.duplicated']]);
   } },
   { name: '라벨 편집: 라벨과 분류의 수정이 실패하면 고치던 창을 닫지 않는다', run: async () => {
@@ -228,8 +228,8 @@ export const tests = [
   } },
   { name: '구성원 역할: 바꾸지 못하면 알리고 마지막으로 저장된 역할로 되돌린다', run: async () => {
     const page = await openMembers(); const role = () => page.evaluate(() => [$('.d-label').text(), $('input[name="roleof-kim"]').val(), $('li.active').attr('data-value')]);
-    await page.evaluate(() => { $('li[data-value=2] a').trigger('click'); __sent[0].fOnError({ status: 403, statusText: 'x' }); }); const reverted = await role();
-    await page.evaluate(() => { $('li[data-value=2] a').trigger('click'); __sent[1].fOnLoad('', 'success', { responseText: '' }); $('li[data-value=3] a').trigger('click'); __sent[2].fOnError({ status: 500, statusText: 'x' }); }); const kept = await role(); const n = await notes(page); await finish(page);
+    await page.evaluate(() => { $('li[data-value=2] a').trigger('click'); __sent[0].fOnError({ status: 403, statusText: 'x' }); }); await wait(page); const reverted = await role();
+    await page.evaluate(() => { $('li[data-value=2] a').trigger('click'); __sent[1].fOnLoad('', 'success', { responseText: '' }); }); await wait(page); await page.evaluate(() => { $('li[data-value=3] a').trigger('click'); __sent[2].fOnError({ status: 500, statusText: 'x' }); }); await wait(page); const kept = await role(); const n = await notes(page); await finish(page);
     assert.deepEqual([reverted, kept, n], [['관리자', '1', '1'], ['구성원', '2', '2'], ['error.forbidden', 'error.internalServerError']]);
   } },
   { name: '구성원 역할: 역할 메뉴를 열려고 단추의 라벨을 누르는 것은 역할 변경 요청이 아니다', run: async () => {
