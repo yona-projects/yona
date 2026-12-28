@@ -52,7 +52,8 @@ class OrganizationBoardController(
         // organization-F17: v1.6의 정렬 링크는 검색어와 고른 프로젝트를 버려 정렬하면 조건이 풀렸다. 이어 받는다.
         val carried = buildString {
             if (condition.filter.isNotEmpty()) append("filter=").append(UriUtils.encodeQueryParam(condition.filter, Charsets.UTF_8)).append('&')
-            names.forEach { append("projectNames[]=").append(UriUtils.encodeQueryParam(it, Charsets.UTF_8)).append('&') }
+            // 브라우저는 질의의 대괄호를 그대로 보내고 Tomcat은 그런 주소를 400으로 거절하므로 인코딩한다
+            names.forEach { append("projectNames%5B%5D=").append(UriUtils.encodeQueryParam(it, Charsets.UTF_8)).append('&') }
         }
         val sortLinks = listOf("updatedDate" to "common.order.updatedDate", "createdDate" to "common.order.date", "numOfComments" to "common.order.comments").map { (field, key) ->
             val current = condition.effectiveOrderBy == field

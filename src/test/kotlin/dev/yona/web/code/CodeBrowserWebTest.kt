@@ -365,4 +365,14 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
         val p = project(vcs = "Bazaar")
         mockMvc.perform(get("/${p.owner}/${p.name}/code")).andExpect(status().isNotImplemented)
     }
+
+    @Test
+    fun `편집과 새 파일 링크는 경로와 브랜치를 질의 값으로 인코딩한다`() {
+        val p = project(); val session = login(member(p))
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("c++/a&b#1%.txt" to "x".toByteArray())))
+        val edit = page("/${p.owner}/${p.name}/code/master/c++/a&b%231%25.txt", session).select("a[href*=edit=true]").first()!!.attr("href")
+        assertEquals("/${p.owner}/${p.name}/postform?path=c%2B%2B/a%26b%231%25.txt&branch=master&edit=true", edit)
+        val create = page("/${p.owner}/${p.name}/code/master/c++", session).selectFirst("#new-file-link")!!.attr("href")
+        assertEquals("/${p.owner}/${p.name}/postform?path=c%2B%2B/&branch=master", create)
+    }
 }
