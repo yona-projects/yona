@@ -43,7 +43,7 @@ class SignupService(
         if (loginId.isNullOrEmpty() || !LoginIdRules.isValidFormat(loginId) || LoginIdRules.isReserved(loginId)) return true
         val email = form.email
         // v1.6은 길이를 확인하지 않아 열보다 긴 값이면 저장에서 500이었다. 이름은 저장할 때 정화하며 길어질 수 있어 저장할 값으로 본다
-        if (HtmlSanitizer.defaultSanitize(form.name).length > MAX_LENGTH || (email?.length ?: 0) > MAX_LENGTH) return true
+        if (HtmlSanitizer.sanitizeName(form.name).length > MAX_LENGTH || (email?.length ?: 0) > MAX_LENGTH) return true
         if (!email.isNullOrEmpty() && !isValidEmailFormat(email)) return true
 
         // 폼 검증 단계
@@ -108,7 +108,7 @@ class SignupService(
         val credentials = passwords.newCredentials(requireNotNull(form.password))
         val user = users.save(
             User(
-                loginId = form.loginId, name = HtmlSanitizer.defaultSanitize(form.name), email = form.email,
+                loginId = form.loginId, name = HtmlSanitizer.sanitizeName(form.name), email = form.email,
                 passwordSalt = credentials.salt, password = credentials.hash,
                 state = if (requiresAdminConfirm() || usesEmailVerification()) UserState.LOCKED else UserState.ACTIVE,
                 createdDate = Date()

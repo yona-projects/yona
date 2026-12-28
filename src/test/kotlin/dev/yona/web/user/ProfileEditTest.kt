@@ -395,8 +395,8 @@ class ProfileEditTest : AbstractIntegrationTest() {
     @Test
     fun `열의 길이를 넘는 이름은 500이 아니라 400과 안내이고 바꾸지 않는다 (08-20)`() {
         val user = newUser(); val name = user.name
-        // 저장할 때 HTML을 정화하며 길어지므로 저장할 값의 길이로 본다
-        for (tooLong in listOf("가".repeat(256), "&".repeat(100))) {
+        // `<`가 있는 이름은 저장할 때 HTML을 정화하며 길어지므로 저장할 값의 길이로 본다
+        for (tooLong in listOf("가".repeat(256), "1 < 2 " + "&".repeat(100))) {
             val result = mockMvc.perform(post("/user/edit").session(login(user)).param("name", tooLong).param("email", user.email!!)).andReturn()
             assertEquals(400, result.response.status)
             assertTrue("The name must be 255 characters or fewer." in result.response.contentAsString)

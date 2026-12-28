@@ -58,7 +58,7 @@ class AccountService(
 
         val before = mapOf("name" to user.name, "email" to user.email)
         user.email = email
-        user.name = HtmlSanitizer.defaultSanitize(HtmlSanitizer.defaultSanitize(name))
+        user.name = HtmlSanitizer.sanitizeName(name)
 
         if (avatar != null) {
             attachments.deleteAll(ResourceType.USER_AVATAR, requireNotNull(user.id))

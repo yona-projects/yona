@@ -46,7 +46,7 @@ class SsoAccountService(
         credentials.findActiveByProvider(identity.protocol.providerKey, identity.providerUserId).firstOrNull()?.let { credential ->
             val user = credential.user ?: credential.loginId?.let { users.findByLoginId(it) } ?: return SsoSignInResult.Rejected(SsoRejection.USER_NOT_FOUND)
             if (user.state != UserState.ACTIVE) return SsoSignInResult.Rejected(SsoRejection.LOCKED)
-            if (policy.nameSync && !identity.name.isNullOrBlank()) { user.name = HtmlSanitizer.defaultSanitize(identity.name); users.save(user) }
+            if (policy.nameSync && !identity.name.isNullOrBlank()) { user.name = HtmlSanitizer.sanitizeName(identity.name); users.save(user) }
             return SsoSignInResult.Success(user, created = false, linked = false)
         }
         val email = identity.email?.trim()?.takeIf { it.isNotEmpty() } ?: return SsoSignInResult.Rejected(SsoRejection.EMAIL_MISSING)
@@ -79,7 +79,7 @@ class SsoAccountService(
         val credentials = passwords.newCredentials(randomPassword())
         val user = users.save(
             User(
-                loginId = newLoginId(identity, email), name = HtmlSanitizer.defaultSanitize(identity.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')), email = email,
+                loginId = newLoginId(identity, email), name = HtmlSanitizer.sanitizeName(identity.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')), email = email,
                 passwordSalt = credentials.salt, password = credentials.hash, state = UserState.ACTIVE, createdDate = Date()
             )
         )

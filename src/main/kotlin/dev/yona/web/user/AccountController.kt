@@ -123,7 +123,7 @@ class AccountController(
     fun edit(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = users.findById(requireNotNull(currentUserProvider.get().user?.id)).get()
         // 저장할 때 HTML을 정화하며 길어질 수 있어 저장할 값의 길이로 본다. v1.6은 확인하지 않아 열보다 길면 500이었다
-        if (HtmlSanitizer.defaultSanitize(HtmlSanitizer.defaultSanitize(request.getParameter("name"))).length > SignupService.MAX_LENGTH) {
+        if (HtmlSanitizer.sanitizeName(request.getParameter("name")).length > SignupService.MAX_LENGTH) {
             return profileView(user, "user.name.tooLong").also { it.status = HttpStatus.BAD_REQUEST }
         }
         val denied = account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId"))
@@ -269,7 +269,7 @@ class AccountController(
         .addObject("title", user.loginId)
         .addObject("tabId", tabId)
         .addObject("account", AccountView(
-            user.loginId.orEmpty(), HtmlSanitizer.defaultSanitize(user.name), user.name.orEmpty(), user.email.orEmpty(),
+            user.loginId.orEmpty(), HtmlSanitizer.sanitizeName(user.name), user.name.orEmpty(), user.email.orEmpty(),
             avatars.avatarUrl(user, 80), avatars.avatarUrl(user, 256)
         ))
 
