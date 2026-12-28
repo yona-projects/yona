@@ -91,7 +91,7 @@ updated: 2026-11-11
 | 임시 저장 지우기 `.editor-clear-temporary-button` | 단추(`common/editor` 안 `#button-clear-temporary`) | `localStorage[location.pathname]`이 있을 때만 `.editor-clear-temporary`를 보인다(`edit.html:171-173`) | 저장된 초안을 지우고 페이지 새로고침, 툴팁 `button.clear.temporary.description` | 없음 | | | `edit.html:171-184` |
 | "취소" | 링크 | 항상 | `history.back()` | | | | `edit.html:69` |
 
-수정 서버 검사 순서(`IssueEditController.kt:79-120`, 이슈 메뉴가 꺼진 프로젝트에서는 `@NullProjectCheck` 단계에서 404이다): 프로젝트 없음 404(`@NullProjectCheck`), 이슈 없음 404 프로젝트 오류 화면, 제목, 마감일 오류 400 폼(제목, 본문은 고치기 전 값), 수정 권한 없음 403, `targetProjectId`가 없는 프로젝트면 400 폼과 `error.notfound.project` 경고, 생성 권한 없음 403, `body` 없음 413, 하나만 고르는 분류의 라벨을 둘 이상 새로 고르면 400과 쓰던 내용을 채운 폼(이미 달린 것만으로 둘 이상이면 받는다, A-750). 수정 폼 열기: 이슈가 없으면 **404 상태에 403 모양**의 화면(`:73-74`), 읽기 권한 없음 403(75).
+수정 서버 검사 순서(`IssueEditController.kt:79-120`, 이슈 메뉴가 꺼진 프로젝트에서는 `@NullProjectCheck` 단계에서 404이다): 프로젝트 없음 404(`@NullProjectCheck`), 이슈 없음 404 프로젝트 오류 화면, 제목, 마감일 오류 400 폼(제목, 본문은 고치기 전 값), 수정 권한 없음 403, `targetProjectId`가 없는 프로젝트면 400 폼과 `error.notfound.project` 경고, 생성 권한 없음 403, `body` 없음 413, 새로 고른 라벨 때문에 하나만 고르는 분류의 라벨이 둘 이상이 되면 400과 쓰던 내용을 채운 폼(이미 달린 것만으로 둘 이상이면 받는다, A-750). 수정 폼 열기: 이슈가 없으면 **404 상태에 403 모양**의 화면(`:73-74`), 읽기 권한 없음 403(75).
 
 ### 3.3 `title-input`, 에디터 등 공통 부품
 

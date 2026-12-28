@@ -428,13 +428,15 @@
 
         // 누를 때마다 1씩 바뀌므로 거듭 누른 것도 차례로 모두 보낸다. 한꺼번에 보내면 앞의 답이 나중에 와서 옛 값이 보인다
         var changeWeight = yona.util.saveInOrder();
+        // v1.6은 알리지 않아 눌러도 반응이 없는 것처럼 보였다
+        function weightFailed(failure) { $yona.notify(Messages("error.failedTo", Messages("issue.weight"), failure.status, failure.statusText)); }
         $("#upvote-issue-weight").on("click", function () {
             changeWeight([], function () { return yona.http.ajax({
                 url: /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/issue/' + issue.number + '/upvoteWeight'}}]]*/ "",
                 type: "POST",
             }); }).then(function (data) {
                 $(".weight-number").html(data.weight);
-            }, function () { /* v1.6과 같이 실패를 알리지 않는다. 값은 그대로이다 */ });
+            }, weightFailed);
         });
 
         $("#down-vote-issue-weight").on("click", function () {
@@ -443,7 +445,7 @@
                 type: "POST",
             }); }).then(function (data) {
                 $(".weight-number").html(data.weight);
-            }, function () { /* v1.6과 같이 실패를 알리지 않는다. 값은 그대로이다 */ });
+            }, weightFailed);
         });
 
         $(".index-comment").on("click", function(){

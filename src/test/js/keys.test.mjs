@@ -100,10 +100,10 @@ tests.push(
   } },
 );
 
-tests.push({ name: '댓글 폼: 빈 채로 제출해 막힌 뒤에도 입력란의 처리기와 초안이 남고, 글이 있으면 그때 떼고 지운다', run: async () => {
+tests.push({ name: '댓글 폼: 빈 채로 제출해 막힌 뒤에도 입력란의 처리기와 초안이 남고, 글이 있으면 그때 지우고 초안의 처리기만 뗀다', run: async () => {
   const page = await commentForm();
   const r = await page.evaluate(async () => { let keys = 0; window.Messages = (k) => k; window.__removed = 0; window.removeCurrentPageTemprarySavedContent = () => { window.__removed++; }; window.cancelAllDraftTimers = () => { window.__removed++; }; $yona.notify = () => {}; HTMLFormElement.prototype.submit = () => {};
-    $('#ta').on('keyup', () => keys++); $('#comment-form').trigger('submit'); $('#ta').trigger('keyup'); const blocked = [keys, window.__removed];
-    $('#ta').val('글'); $('#comment-form').trigger('submit'); await new Promise((x) => setTimeout(x, 400)); $('#ta').trigger('keyup'); return { blocked, sent: [keys, window.__removed] }; });
-  assert.deepEqual(r, { blocked: [1, 0], sent: [1, 2] }); assert.deepEqual(page.errors, []); await page.close();
+    $('#ta').on('keyup.draft', () => keys++).on('keyup', () => { window.__others = (window.__others || 0) + 1; }); $('#comment-form').trigger('submit'); $('#ta').trigger('keyup'); const blocked = [keys, window.__removed];
+    $('#ta').val('글'); $('#comment-form').trigger('submit'); await new Promise((x) => setTimeout(x, 400)); $('#ta').trigger('keyup'); return { blocked, sent: [keys, window.__removed], others: window.__others }; });
+  assert.deepEqual(r, { blocked: [1, 0], sent: [1, 2], others: 2 }); assert.deepEqual(page.errors, []); await page.close();
 } });

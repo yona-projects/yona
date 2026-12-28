@@ -96,7 +96,7 @@ function draftKey($textarea) {
 
 /**
  * 입력란에 키를 칠 때마다 마지막 입력 5초 뒤에 초안을 localStorage에 저장한다. 타이머는 입력란마다 따로 둔다
- * (예전에는 페이지에 하나라서 5초 안에 다른 입력란에 치면 앞 입력란의 저장이 사라졌다, D-124).
+ * (예전에는 페이지에 하나라서 5초 안에 다른 입력란에 치면 앞 입력란의 저장이 사라졌다, D-124). 이 처리기만 떼려면 `.off("keyup.draft")`를 부른다.
  *
  * @param {jQuery} $textarea 입력란
  * @param {boolean} [contentInitialized=true] 참이면 저장된 초안으로 입력란을 채운다
@@ -105,7 +105,7 @@ function temporarySaveHandler($textarea, contentInitialized) {
     const noticePanel = $(".editor-notice-label");   // 화면 어딘가 임시저장 상태 표시할 곳
 
     // this 대신 editor 컨테이너. this 에 붙여두면 화면 전환 시 handler가 메모리에 중첩됨
-    $textarea.on('keyup', (event) => {
+    $textarea.on('keyup.draft', (event) => {
         const $input = $(event.currentTarget);
         const element = event.currentTarget;
         const key = draftKey($input);

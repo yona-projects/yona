@@ -92,7 +92,7 @@ class IssuePatchRequest(
     @get:Schema(description = "상태", allowableValues = ["open", "closed"]) val state: String? = null,
     @get:Schema(description = "마일스톤 번호. `null`이면 마일스톤을 지운다", nullable = true) val milestone: Long? = null,
     @get:Schema(description = "담당자의 로그인 ID 목록. 담당자는 한 명까지이고 빈 목록이면 지운다") val assignees: List<String>? = null,
-    @get:Schema(description = "라벨 번호 목록. 빈 목록이면 모두 뗀다. 하나만 고르는 분류의 라벨을 둘 이상 새로 고를 수 없다") val labels: List<Long>? = null
+    @get:Schema(description = "라벨 번호 목록. 빈 목록이면 모두 뗀다. 새로 고른 라벨 때문에 하나만 고르는 분류의 라벨이 둘 이상이 되면 400이다") val labels: List<Long>? = null
 )
 
 @Schema(description = "이슈 여러 개 만들기 요청(이슈 가져오기에도 쓴다)")

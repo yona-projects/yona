@@ -115,14 +115,14 @@ export const tests = [
     assert.deepEqual(r, [[0, 1], [0, 1], [0, 1], [0, 1], [1, 0]]);
   } },
   { name: '댓글 등록: 기다리던 저장이 실패하거나 그 사이 글을 비우면 등록하지 않고 다시 쓸 수 있으며, 되살아난 화면에서도 다시 등록할 수 있다', run: async () => {
-    const html = '<form id="comment-form"><textarea>댓글</textarea></form>'; const stub = { content: 'window.submits = 0; window.drafts = 1; window.watched = 0; HTMLFormElement.prototype.submit = function () { submits++; }; window.temporarySaveHandler = function () { watched++; }; window.removeCurrentPageTemprarySavedContent = function () { drafts = 0; };' };
-    for (const how of ['failed', 'emptied', 'back']) {
+    const html = '<form id="comment-form"><input name="withStateTransition" value="true"><textarea>댓글</textarea></form>'; const stub = { content: 'window.submits = 0; window.drafts = 1; window.watched = 0; window.states = []; HTMLFormElement.prototype.submit = function () { submits++; states.push(this.elements.withStateTransition.value); }; window.temporarySaveHandler = function () { watched++; }; window.removeCurrentPageTemprarySavedContent = function () { drafts = 0; };' };
+    for (const how of ['failed', 'emptied', 'back', 'escape']) {
       const r = await inPage(html, [stub, 'esm/CommentForm.js'], async (how) => {
-        await tick(); let end; const save = yona.util.saveInOrder(() => {}); const submit = () => $('#comment-form').trigger('submit'); if (how !== 'back') save([], () => new Promise((ok, no) => { end = how === 'failed' ? no : ok; })).catch(() => {});
-        submit(); await tick(400); if (how === 'emptied') $('textarea').val(''); if (end) end({}); if (how === 'back') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); await tick();
-        const first = [submits, NProgress.bar]; $('textarea').val('댓글'); submit(); await tick(400); return [first, submits, watched];
+        await tick(); let end; const save = yona.util.saveInOrder(() => {}); const submit = () => $('#comment-form').trigger('submit'); if (how === 'failed' || how === 'emptied') save([], () => new Promise((ok, no) => { end = how === 'failed' ? no : ok; })).catch(() => {});
+        submit(); await tick(400); if (how === 'emptied') $('textarea').val(''); if (end) end({}); if (how === 'back') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); if (how === 'escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })); await tick();
+        const first = [submits, NProgress.bar], told = notes.slice(); $('textarea').val('댓글'); submit(); if (how === 'escape') { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); } await tick(400); return [first, submits, watched, states.at(-1), told];
       }, how);
-      assert.deepEqual(r, how === 'back' ? [[1, false], 2, 2] : [[0, false], 1, 1], how);
+      assert.deepEqual(r, how === 'back' || how === 'escape' ? [[1, false], 2, 2, '', []] : [[0, false], 1, 1, '', how === 'emptied' ? ['post.comment.empty'] : []], how);
     }
   } },
   { name: 'rewriteText: 지우는 링크 뒤에 비슷한 링크가 이어져도 커서가 다음 링크 안으로 들어가지 않는다', run: async () => {
@@ -248,6 +248,8 @@ export const tests = [
       await tick(); $('#upvote-issue-weight').trigger('click'); $('#down-vote-issue-weight').trigger('click'); const together = requests.length; await requests[0].reply(200, { weight: 6 }); const between = $('.weight-number').text(); await requests[1].reply(200, { weight: 5 }); return [together, between, $('.weight-number').text()];
     });
     assert.deepEqual(r, [1, '6', '5']);
+    const failed = await inPage('<button id="upvote-issue-weight"></button><b class="weight-number">5</b>', [script], async () => { await tick(); $('#upvote-issue-weight').trigger('click'); await requests[0].reply(500); return [notes.length, $('.weight-number').text()]; });
+    assert.deepEqual(failed, [1, '5'], '저장하지 못하면 알린다');
   } },
   { name: '회원 가입: 중복 확인의 응답은 물어본 값이 아직 입력란에 있을 때만 쓴다(두 응답 순서)', run: async () => {
     for (const order of [[0, 1], [1, 0]]) for (const [answers, shown] of [[[true, false], null], [[false, true], 'validation.duplicated']]) {

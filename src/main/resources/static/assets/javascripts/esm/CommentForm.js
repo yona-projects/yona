@@ -51,8 +51,7 @@ $(() =>{
         const that = this;
 
         if(isCommentBodyEmpty()){
-            $yona.notify(Messages("post.comment.empty"), 3000);
-            elements.textarea.focus();
+            notifyEmptyBody();
             return false;
         }
 
@@ -70,28 +69,45 @@ $(() =>{
             if(elements.submitTimer !== timer){
                 return; // 기다리는 동안 Esc로 그만두었다
             }
-            if(!isSaved || isCommentBodyEmpty()){
+            if(!isSaved){
                 stopSubmit(); // 저장하지 못했다는 알림을 볼 수 있게 화면을 옮기지 않는다
+                return;
+            }
+            if(isCommentBodyEmpty()){
+                stopSubmit(); // 기다리는 동안 글을 지웠다
+                notifyEmptyBody();
                 return;
             }
             // 실제로 올릴 때만 초안을 지우고 저장하지 않게 한다. 빈 글이라 막히거나 Esc로 그만두었으면 계속 쓸 수 있어야 한다
             removeCurrentPageTemprarySavedContent();
-            elements.textarea.off("keyup");
+            elements.textarea.off("keyup.draft");
+            elements.isDraftOff = true;
             cancelAllDraftTimers();
             releaseIfStayed(() => {
-                stopSubmit();
-                temporarySaveHandler(elements.textarea, false);
+                if(elements.submitTimer === timer){ // Esc로 그만두고 다시 등록했으면 그 등록을 멈추지 않는다
+                    stopSubmit();
+                }
             });
             that.submit();
         }, 300);
     }
 
-    /** 제출을 그만두고 다시 등록할 수 있게 한다. */
+    function notifyEmptyBody(){
+        $yona.notify(Messages("post.comment.empty"), 3000);
+        elements.textarea.focus();
+    }
+
+    /** 제출을 그만두고 다시 쓰고 등록할 수 있게 한다. 이슈의 상태까지 바꾸려던 것이면 그 표시도 지워 다음 등록이 상태를 바꾸지 않게 한다. */
     function stopSubmit(){
         clearTimeout(elements.submitTimer);
         elements.submitTimer = null;
         NProgress.done();
         elements.commentForm.data("onsubmit", false);
+        elements.commentForm.find("[name=withStateTransition]").val("");
+        if(elements.isDraftOff){
+            elements.isDraftOff = false;
+            temporarySaveHandler(elements.textarea, false);
+        }
     }
 
     /**
