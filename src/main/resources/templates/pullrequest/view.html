@@ -147,7 +147,7 @@
                         <dt th:text="#{label}"></dt>
                         <dd>
                             <a th:each="l : ${labelArea.tags}" th:href="${labelArea.listUrl} + '?labelIds=' + ${l.id}" class="badge issue-label active static"
-                               th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
+                               th:attr="data-label-id=${l.id}" th:style="'background:' + ${#paths.labelColor(l.color)} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
                         </dd>
                     </dl>
                 </div>

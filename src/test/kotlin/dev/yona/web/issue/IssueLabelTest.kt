@@ -555,4 +555,22 @@ class IssueLabelTest : AbstractIntegrationTest() {
         newLabel(project, newCategory(project, "Area"), "web")
         mockMvc.perform(get("${base(project)}/issue/labels.css").header("If-None-Match", etag)).andExpect(status().isOk)
     }
+
+    @Test
+    fun `색이 아닌 값은 라벨의 색으로 받지 않고 이미 저장된 값은 스타일 시트에 쓰지 않는다`() {
+        val project = newProject(); val session = manager(project); val type = newCategory(project, "Type"); val label = newLabel(project, type, "기존")
+        val attack = "red} .shell-main{display:none} .x{color:red"
+        for (bad in listOf(attack, "url(https://example.com/x)", "#" + "f".repeat(300), "red;background:blue", "#ggg")) {
+            mockMvc.perform(post("${base(project)}/issue/labels").session(session).param("labelName", "n").param("labelColor", bad).param("categoryName", "Type")).andExpect(status().isBadRequest).andExpect(jsonPath("$.labelColor").exists())
+            mockMvc.perform(put("${base(project)}/issue/label/${label.id}").session(session).param("name", "n").param("color", bad).param("category.id", type.id.toString())).andExpect(status().isBadRequest).andExpect(jsonPath("$.color").exists())
+        }
+        for ((n, good) in listOf("#abc", "#AABBCC", "f44336", "rgb(1, 2, 3)", "red").withIndex()) {
+            mockMvc.perform(post("${base(project)}/issue/labels").session(session).param("labelName", "ok$n").param("labelColor", good).param("categoryName", "Type")).andExpect(status().isCreated)
+        }
+        label.color = attack; labels.save(label); entityManager.flush()
+        val css = mockMvc.perform(get("${base(project)}/issue/labels.css")).andReturn().response.contentAsString
+        assertTrue("shell-main" !in css, css); assertTrue("rgb(1, 2, 3)" in css)
+        val list = mockMvc.perform(get("${base(project)}/issue/labels").session(session).header("HX-Request", "true")).andReturn().response.contentAsString
+        assertTrue(Regex("style=\"[^\"]*shell-main").find(list) == null, list)
+    }
 }

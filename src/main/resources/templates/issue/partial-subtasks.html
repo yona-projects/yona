@@ -36,7 +36,7 @@
                 </span>
             </span>
             <a th:each="label : ${child.labels}" th:href="@{|/${child.owner}/${child.project}/issues?state=${child.state}&labelIds=${label.id}|}" class="badge issue-label list-label active twoColumeModeTarget"
-               th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:style="'background:' + ${label.color} + ';color:' + ${#paths.labelTextColor(label.color)}" th:text="${label.name}"></a>
+               th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:style="'background:' + ${#paths.labelColor(label.color)} + ';color:' + ${#paths.labelTextColor(label.color)}" th:text="${label.name}"></a>
             <span class="child-issue-date" th:title="${child.createdTitle}" th:text="${child.createdAgo}"></span>
         </div>
     </div>

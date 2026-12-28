@@ -165,7 +165,7 @@ class ExternalProjectApiController(
     @ApiOperation(operationId = "createLabels", tags = [ApiTags.LABEL], summary = "라벨 여러 개 만들기", description = "라벨을 한 번에 여러 개 만든다. 분류가 없으면 `isExclusive`(없으면 `false`)를 단일 선택 여부로 하여 만든다. 이미 있는 분류는 바꾸지 않는다. 항목마다 만들었으면 `status` 201, 이미 있으면 409를 모아 `201`로 답한다. 라벨을 만들 수 있어야 한다.")
     @BodyDoc(description = "만들 라벨", required = true, content = [Content(schema = Schema(implementation = LabelsCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 결과", content = [Content(array = ArraySchema(schema = Schema(implementation = LabelCreatedItem::class)))])
-    @ApiResponse(responseCode = "400", description = "`labels`가 배열이 아니거나 항목에 필수 값이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`labels`가 배열이 아니거나 항목에 필수 값이 없거나 `labelColor`가 색이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/labels")
     @IsCreatable(ResourceType.ISSUE_LABEL)
@@ -179,6 +179,7 @@ class ExternalProjectApiController(
         for (key in listOf("labelName", "labelColor", "category")) {
             if (labelsNode.toList().any { it.findValue(key)?.asString() == null }) return requests.message(HttpStatus.BAD_REQUEST, "$key is required")
         }
+        if (labelsNode.toList().any { !dev.yona.domain.issue.IssueLabelStyles.isColor(it.findValue("labelColor").asString()) }) return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be a HEX, RGB or named color")
         val result = labelsNode.toList().map { node ->
             val name = node.findValue("labelName")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName is required")
             val color = node.findValue("labelColor")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor is required")

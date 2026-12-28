@@ -98,7 +98,7 @@
                                     </span>
                                 </a>
                                 <a th:href="${pull.href}" th:text="${pull.title}"></a>
-                                <a th:each="l : ${pull.labels}" th:href="${pull.href}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
+                                <a th:each="l : ${pull.labels}" th:href="${pull.href}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${#paths.labelColor(l.color)} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
                                 <span th:if="${pull.assigneeLoginId != null}" class="avatar-wrap smaller assignee" data-bs-toggle="tooltip" th:title="#{issue.assignee} + ': ' + ${pull.assigneeName} + ' (@' + ${pull.assigneeLoginId} + ')'">
                                     <img th:src="@{${pull.assigneeAvatarUrl}}" width="20" height="20">
                                 </span>

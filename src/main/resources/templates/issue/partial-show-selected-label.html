@@ -11,7 +11,7 @@
     <dt th:text="#{label}"></dt>
     <dd>
         <a th:each="label : ${labels}" th:href="${listLink} + '&labelIds=' + ${label.id}" class="badge issue-label active static"
-           th:attr="data-label-id=${label.id}" th:style="'background:' + ${label.color} + ';color:' + ${#paths.labelTextColor(label.color)}" th:text="${label.name}"></a>
+           th:attr="data-label-id=${label.id}" th:style="'background:' + ${#paths.labelColor(label.color)} + ';color:' + ${#paths.labelTextColor(label.color)}" th:text="${label.name}"></a>
     </dd>
 </dl>
 </th:block>

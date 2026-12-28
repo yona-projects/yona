@@ -103,7 +103,7 @@
                                     <span class="post-id" th:text="${r.number}"></span>
                                     <th:block th:utext="${r.headerWordsHtml}"></th:block>
                                     <a th:href="${r.href}" th:class="'title' + (${r.conflict} ? ' conflict' : '')" th:text="${r.title}"></a>
-                                    <a th:each="l : ${r.labels}" th:href="${r.href}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
+                                    <a th:each="l : ${r.labels}" th:href="${r.href}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${#paths.labelColor(l.color)} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
                                 </div>
                                 <div class="infos">
                                     <th:block th:if="${r.contributor != null}">

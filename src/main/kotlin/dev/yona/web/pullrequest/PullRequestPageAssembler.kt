@@ -303,7 +303,7 @@ class PullRequestPageAssembler(
         val category = parts[0].trim()
         val name = parts[1].split(" #")[0].trim()
         val label = labelService.labels(project).firstOrNull { it.category?.name == category && it.name == name } ?: return HtmlUtils.htmlEscape(name)
-        return "<div class='label issue-label' style='background-color: ${HtmlUtils.htmlEscape(label.color.orEmpty())}'>${HtmlUtils.htmlEscape(name)}</div>"
+        return "<div class='label issue-label' style='background-color: ${dev.yona.domain.issue.IssueLabelStyles.safeColor(label.color)}'>${HtmlUtils.htmlEscape(name)}</div>"
     }
 
     private fun commitsOf(pullRequest: PullRequest, event: PullRequestEvent): List<TimelineCommit> {

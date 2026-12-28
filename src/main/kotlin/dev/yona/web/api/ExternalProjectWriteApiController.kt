@@ -59,9 +59,9 @@ class ExternalProjectWriteApiController(
 
     /**
      * 라벨을 고친다. 본문의 `labelName`, `labelColor`, `category`(분류 이름) 중 보낸 항목만 바꾼다. 분류가 없으면 단일 선택이 아닌 분류로 새로 만든다.
-     * 값이 비면 400, 이름이 255자를 넘으면 400, 같은 분류에 같은 이름의 다른 라벨이 있으면 409이다. 결과: `{"result": {...}}`.
+     * 값이 비거나 색이 아니면 400, 이름이 255자를 넘으면 400, 같은 분류에 같은 이름의 다른 라벨이 있으면 409이다. 결과: `{"result": {...}}`.
      */
-    @ApiOperation(operationId = "patchLabel", tags = [ApiTags.LABEL], summary = "라벨 고치기", description = "`labelName`, `labelColor`, `category` 중 보낸 항목만 바꾼다. 분류가 없으면 단일 선택이 아닌 분류로 새로 만든다. 값이 비면 400이고 같은 분류에 같은 이름의 다른 라벨이 있으면 409이다. 구성원이 고친다.")
+    @ApiOperation(operationId = "patchLabel", tags = [ApiTags.LABEL], summary = "라벨 고치기", description = "`labelName`, `labelColor`, `category` 중 보낸 항목만 바꾼다. 분류가 없으면 단일 선택이 아닌 분류로 새로 만든다. 값이 비거나 `labelColor`가 색이 아니면 400이고 같은 분류에 같은 이름의 다른 라벨이 있으면 409이다. 구성원이 고친다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = LabelPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 라벨", content = [Content(schema = Schema(implementation = LabelResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -77,6 +77,7 @@ class ExternalProjectWriteApiController(
         if (!json.has("labelName") && !json.has("labelColor") && !json.has("category")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: labelName, labelColor, category")
         val name = if (json.has("labelName")) text(json.get("labelName"), MAX_LENGTH) ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName must be 1 to $MAX_LENGTH characters") else label.name.orEmpty()
         val color = if (json.has("labelColor")) text(json.get("labelColor"), null) ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor must not be empty") else label.color.orEmpty()
+        if (json.has("labelColor") && !dev.yona.domain.issue.IssueLabelStyles.isColor(color)) return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be a HEX, RGB or named color")
         val categoryName = if (json.has("category")) text(json.get("category"), MAX_LENGTH) ?: return requests.message(HttpStatus.BAD_REQUEST, "category must be 1 to $MAX_LENGTH characters") else null
         val existing = categoryName?.let { labelService.findCategory(project, it) } ?: label.category.takeIf { categoryName == null }
         if (existing != null) {

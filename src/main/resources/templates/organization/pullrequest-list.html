@@ -49,7 +49,7 @@
                                         <span class="post-id" th:text="${req.number}"></span>
                                         <th:block th:utext="${req.headerWordsHtml}"></th:block>
                                         <a th:href="@{${req.href}}" class="title" th:classappend="${req.conflict} ? 'conflict'" th:text="${req.title}"></a>
-                                        <a th:each="l : ${req.labels}" th:href="@{${req.href}}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${l.color} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
+                                        <a th:each="l : ${req.labels}" th:href="@{${req.href}}" class="badge issue-label active list-label" th:attr="data-label-id=${l.id}" th:style="'background:' + ${#paths.labelColor(l.color)} + ';color:' + ${#paths.labelTextColor(l.color)}" th:text="${l.name}"></a>
                                     </div>
                                     <div class="infos">
                                         <a th:if="${req.contributor != null and req.contributor.name != null and !req.contributor.name.isEmpty()}" th:href="@{/{u}(u=${req.contributor.loginId})}" class="infos-item infos-link-item" data-bs-toggle="tooltip" data-bs-placement="top" th:title="${req.contributor.loginId}" th:text="${req.contributor.name}"></a>

@@ -1,7 +1,5 @@
 package dev.yona.domain.issue
 
-import org.springframework.web.util.HtmlUtils
-
 /**
  * 라벨 색을 CSS로 바꾼다. v1.6 `app/views/common/issueLabelColor.scala.html`에 해당한다.
  *
@@ -15,12 +13,21 @@ import org.springframework.web.util.HtmlUtils
 object IssueLabelStyles {
 
     private const val DARK_THRESHOLD = 192
+    /** 라벨의 색으로 받는 형식이다: 16진수(`#` 생략 가능), `rgb()`와 `rgba()`, CSS의 색 이름. */
+    private val COLOR = Regex("#?[0-9a-fA-F]{3}|#?[0-9a-fA-F]{6}|#?[0-9a-fA-F]{8}|rgba?\\([0-9.,% ]{1,40}\\)|[a-zA-Z]{1,30}")
+    private const val DEFAULT_COLOR = "#ffffff"
     private val HEX_LIKE = Regex("^[#]*[0-9a-z]+$")
+
+    /** [color]를 라벨의 색으로 저장할 수 있으면 `true`이다. 색은 스타일 시트와 `style` 속성에 그대로 쓰이므로 다른 선언이나 주소를 담은 값은 받지 않는다. */
+    fun isColor(color: String): Boolean = COLOR.matches(color)
+
+    /** 화면에 쓸 색이다. 검사하기 전에 저장된 값이 색이 아니면 흰색으로 바꾼다. */
+    fun safeColor(color: String?): String = color?.trim()?.takeIf(::isColor) ?: DEFAULT_COLOR
 
     /** 라벨 목록의 스타일 시트 본문이다. */
     fun css(labels: List<IssueLabel>): String = buildString {
         for (label in labels) {
-            val color = HtmlUtils.htmlEscape(label.color.orEmpty())
+            val color = safeColor(label.color)
             append(".issue-label[data-label-id=\"${label.id}\"]{\n")
             append("    box-shadow: inset 2px 0 0px $color;\n")
             append("    -webkit-box-shadow: inset 2px 0 0px $color;\n")

@@ -117,6 +117,7 @@ class IssueLabelController(
         if (labelName == null) errors.reject("labelName", "label.error.labelName.empty")
         else if (labelName.length > MAX_LENGTH) errors.reject("labelName", "label.error.labelName.tooLongSize")
         if (labelColor == null) errors.reject("labelColor", "label.error.color.empty")
+        else if (!IssueLabelStyles.isColor(labelColor)) errors.reject("labelColor", "label.error.color.invalid")
         if (categoryName == null) errors.reject("categoryName", "label.error.categoryName.empty")
         else if (categoryName.length > MAX_LENGTH) errors.reject("categoryName", "label.error.categoryName.tooLongSize")
         if (errors.isNotEmpty()) return errorsJson(errors)
@@ -162,6 +163,7 @@ class IssueLabelController(
         if (labelName == null) errors.reject("name", "label.error.labelName.empty")
         else if (labelName.length > MAX_LENGTH) errors.reject("name", "label.error.labelName.tooLongSize")
         if (color == null) errors.reject("color", "label.error.color.empty")
+        else if (!IssueLabelStyles.isColor(color)) errors.reject("color", "label.error.color.invalid")
         if (errors.isNotEmpty()) return errorsJson(errors)
 
         val label = labels.findById(id).orElse(null) ?: return ErrorViews.notFound()

@@ -130,7 +130,7 @@ class IssueEventHtml(
         val name = parts[1].split(" #")[0].trim()
         val label = labelService.labels(project).firstOrNull { it.category?.name == category && it.name == name }
             ?: return esc(name)
-        return "<div class='label issue-label' style='background-color: ${esc(label.color)}'>${esc(name)}</div>"
+        return "<div class='label issue-label' style='background-color: ${dev.yona.domain.issue.IssueLabelStyles.safeColor(label.color)}'>${esc(name)}</div>"
     }
 
     private fun milestoneLink(value: String?, project: Project): String {

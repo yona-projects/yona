@@ -31,6 +31,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
@@ -200,5 +201,13 @@ class ExternalProjectWriteApiTest : AbstractIntegrationTest() {
         json(delete(api(project, "milestones/${m.id}")), token, null).andExpect(status().isNotFound)
         json(delete(api(project, "milestones/${milestone(newProject()).id}")), token, null).andExpect(status().isNotFound)
         assertTrue(true)
+    }
+
+    @Test
+    fun `라벨의 색이 아닌 값은 만들 때와 고칠 때 400이다`() {
+        val project = newProject(); val (_, token) = joined(project); val l = label(project)
+        json(patch(api(project, "labels/${l.id}")), token, """{"labelColor":"red} .x{display:none"}""").andExpect(status().isBadRequest)
+        json(post(api(project, "labels")), token, """{"labels":[{"labelName":"ok","labelColor":"#fff","category":"c"},{"labelName":"b","labelColor":"red;}","category":"c"}]}""").andExpect(status().isBadRequest)
+        assertEquals("#ff0000", reload(l).color); assertTrue(labels.findAll().none { it.project?.id == project.id && it.name == "ok" })
     }
 }
