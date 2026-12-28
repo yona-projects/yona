@@ -136,6 +136,8 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
         val request = org.springframework.mock.web.MockHttpServletRequest("POST", "/users/login").apply { addParameter("loginIdOrEmail", before.loginId!!); addParameter("rememberMe", "true") }
         val response = org.springframework.mock.web.MockHttpServletResponse()
         val authentication = dev.yona.security.YonaAuthentication.of(judged).also { it.details = dev.yona.security.PasswordLoginDetails(judged) }
+        // 시험 도구가 넣은 요청 문맥이 있으면 기록이 끝나지 않는 요청 뒤로 미뤄져, 잘못 남겨도 보이지 않는다
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes()
         val denied = kotlin.test.assertFailsWith<dev.yona.security.LoginDeniedException> { successHandler.onAuthenticationSuccess(request, response, authentication) }
         assertEquals(dev.yona.security.LoginResult.LockedAfterAuthentication, denied.result)
         before.state = UserState.DELETED; users.saveAndFlush(before)

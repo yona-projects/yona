@@ -35,10 +35,10 @@
 <ul class="gnb-usermenu">
     <th:block th:if="${!currentUser.anonymous}">
         <li class="gnb-usermenu-item" th:if="${!#strings.isEmpty(site.navbarCustomLinkName)}">
-            <a th:href="${site.navbarCustomLinkUrl}" class="user-item-btn loggged-in" th:text="${site.navbarCustomLinkName}"></a>
+            <a th:href="${site.navbarCustomLinkUrl}" class="user-item-btn loggged-in"><span class="item-text" th:text="${site.navbarCustomLinkName}"></span></a>
         </li>
        <li class="gnb-usermenu-item" data-bs-toggle="tooltip" data-bs-placement="bottom" th:title="#{title.shortcut} + ' (A)'">
-           <a th:href="@{/user/issues}" class="user-item-btn loggged-in"><th:block th:text="#{issue.myIssue}"></th:block><span th:if="${currentUser.openIssueCount > 0}" class="counter-badge" th:text="${currentUser.openIssueCount}"></span></a>
+           <a th:href="@{/user/issues}" class="user-item-btn loggged-in"><span class="item-text" th:text="#{issue.myIssue}"></span><span th:if="${currentUser.openIssueCount > 0}" class="counter-badge" th:text="${currentUser.openIssueCount}"></span></a>
         </li>
         <li class="divider"></li>
         <th:block th:if="${currentUser.siteManager}">
@@ -93,8 +93,7 @@
     </th:block>
     <th:block th:if="${currentUser.anonymous}">
         <li class="gnb-usermenu-item" id="required-logged-in">
-          <a th:href="@{/users/loginform}" class="user-item-btn" data-login="required" th:text="#{title.login}">
-          </a>
+          <a th:href="@{/users/loginform}" class="user-item-btn" data-login="required"><span class="item-text" th:text="#{title.login}"></span></a>
         </li>
         <li class="divider" th:if="${ssoLogin.signupOpen}"></li>
         <li th:if="${ssoLogin.signupOpen}">

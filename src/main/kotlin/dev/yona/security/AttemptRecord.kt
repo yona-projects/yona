@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * 연속 실패 횟수와 잠금 만료 시각을 저장하는 행이다(v2 추가, usersec-F12). [key]는 `2fa:<사용자 번호>`, `device:<사용자 번호>`,
- * `login:<소문자 로그인 ID>`처럼 어디서 센 횟수인지를 나타낸다. `revoked:<지문>`은 로그아웃으로 폐기한 로그인 유지 쿠키이다([RememberMeCookies.revocationKey]). 서버를 다시 시작해도 잠금이 남게 DB에 둔다.
+ * `login:u<사용자 번호>`(계정이 없으면 `login:<소문자 입력>`)처럼 어디서 센 횟수인지를 나타낸다. `revoked:<지문>`은 로그아웃으로 폐기한 로그인 유지 쿠키이다([RememberMeCookies.revocationKey]). 서버를 다시 시작해도 잠금이 남게 DB에 둔다.
  *
  * @property key 기본 키
  * @property failures 잠금 전까지 연달아 틀린 횟수

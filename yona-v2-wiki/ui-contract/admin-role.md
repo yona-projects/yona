@@ -183,7 +183,7 @@ updated: 2026-11-11
 | `PasswordResetController.ssoBlocked`(`:145`) | SSO로 연결된 사용자의 비밀번호 재설정(메일 분실 흐름 `:69`, `:103`과 관리자 재설정 `:134`이 부른다) | 대상이 관리자이면 막지 않는다(SSO 전용 모드의 비상 로그인) |
 | `NoheadViews.of`(`web/code/NoheadViews.kt:39-40`) | 저장소가 비었을 때 안내 화면의 복제 주소 | 사이트 관리자이면 주소에 `로그인ID@`를 넣지 않는다(`!siteManager`일 때만 매니저와 구성원의 로그인 ID가 들어간다). 이 판정은 `site_admin` 표를 직접 조회한다 |
 | `TwoFactorEnforcementInterceptor`(`security/TwoFactorEnforcementInterceptor.kt:36`) | 2단계 인증 강제 | 강제 방식이 `ADMINS`이면 관리자만 대상(`SiteUserService.isSiteManager`로 직접 조회) |
-| `PasswordLoginFilter.attemptAuthentication`(`web/user/PasswordLoginFilter.kt:56`), `AttemptStore`(`security/AttemptRecord.kt`) | 로그인 잠금(usersec-F11): 같은 아이디(또는 이메일, 소문자) 키 `login:<값>`으로 5번 연달아 틀리면 15분 잠근다(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`). 횟수는 DB 표 `attempt_record`에 있어 재시작해도 남는다 | **관리자 예외가 없다.** 관리자 아이디도 같은 잠금을 받는다. 잠금 검사가 SSO 전용 모드 검사(관리자만 통과)보다 앞이라, 잠긴 동안은 맞는 비밀번호도 받지 않고 폼은 `user.login.tooMany`, AJAX는 429이다 |
+| `PasswordLoginFilter.attemptAuthentication`(`web/user/PasswordLoginFilter.kt:56`), `AttemptStore`(`security/AttemptRecord.kt`) | 로그인 잠금(usersec-F11): 같은 계정(아이디와 이메일을 함께 센다. 키 `login:u<사용자 번호>`, 계정이 없으면 `login:<소문자 입력>`)으로 5번 연달아 틀리면 그다음 시도부터 15분 잠근다(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`). 횟수는 DB 표 `attempt_record`에 있어 재시작해도 남는다 | **관리자 예외가 없다.** 관리자 아이디도 같은 잠금을 받는다. 잠금 검사가 SSO 전용 모드 검사(관리자만 통과)보다 앞이라, 잠긴 동안은 맞는 비밀번호도 받지 않고 폼은 `user.login.tooMany`, AJAX는 429이다 |
 
 ### 2-4. 사용자 상태가 관리자 판정에 주는 영향
 
@@ -236,11 +236,11 @@ updated: 2026-11-11
 | 세션 | 일반 로그인과 같다(`LoginSessionService`). 관리자 전용 세션 종류는 없다. 판정은 요청마다 DB에서 읽는다 |
 | 권한 부여와 해제가 세션에 미치는 영향 | 세션은 끊기지 않는다. 권한은 요청마다 다시 판정하므로(`SessionPermissions`) 바뀐 권한이 다음 요청부터 적용된다. 전에 쓰던 `SessionUserCache`는 지웠다(2026-12-28) |
 | 잠금과 삭제 | 상태가 LOCKED나 DELETED이면 다음 요청에서 세션이 무효이다(2-4) |
-| 로그인 잠금 | 관리자 예외가 없다. 같은 아이디(또는 이메일)로 5번 연달아 틀리면 15분 잠근다(키는 계정이 있으면 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`, DB 표 `attempt_record`). 잠겨 있으면 비밀번호를 확인하지 않고 거절하며, 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 먼저이다. 사이트 관리자가 계정을 잠그는 것(`UserState.LOCKED`)과는 별개이다 |
+| 로그인 잠금 | 관리자 예외가 없다. 같은 계정으로 5번 연달아 틀리면 그다음 시도부터 15분 잠근다(키는 계정이 있으면 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`, DB 표 `attempt_record`). 잠겨 있으면 비밀번호를 확인하지 않고 거절하며, 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 먼저이다. 사이트 관리자가 계정을 잠그는 것(`UserState.LOCKED`)과는 별개이다 |
 | 감사 기록 | 로그인 자체에 관리자 구분은 없다. 관리자 행위는 `AuditRecorder`로 남는다(4절 표의 "감사" 열, 7절) |
 | 2단계 인증 | 기본 `admin` 계정도 일반 사용자와 같은 2단계 인증 대상이다. 강제 방식 `ADMINS`이면 관리자(`site_admin` 행이 있는 사용자)가 2단계 인증을 켜지 않았을 때 로그인 직후부터 `/user/editform/two-factor`로 303 이동한다(`TwoFactorEnforcementInterceptor.kt:30-41`, 플래시 `twoFactor.enforced`). 이동하지 않는 경로: `/user/editform/two-factor`와 그 아래, **`/sites/security`**(강제를 되돌릴 수 있게), `/user/two-factor/**`, `/users/**`, `/assets/**`, `/messages.js`, `/favicon.ico`, `/-_-api/**`(`:44-49`). 그 밖의 `/sites/*`는 이동한다. 토큰 인증 요청은 대상이 아니다. 이동하지 않는 경로에는 `/user/editform/two-factor/` 아래 모든 주소(보안 키 추가 화면 등)도 들어간다(`isExempt`, `:46`) |
 | 관리자가 남의 2단계 인증을 푸는 것 | `POST /sites/resetTwoFactor`(4절). 감사 `two_factor.disabled`, 세부 `by=admin`(`TwoFactorService.kt:183-188`) |
-| SSO 전용 모드 | 관리자만 비밀번호 로그인(비상 경로). 비관리자는 아이디가 없거나 틀려도 비밀번호 확인 전에 `LoginResult.SsoOnly`(`YonaPasswordAuthenticationProvider.kt:62`)로 거절한다(폼은 `sso.error.ssoOnly`, AJAX는 403, 횟수에 세지 않는다). 로그인 화면에는 `user/login.html:44`, `common/login-dialog.html:57`의 작은 링크 `/users/loginform?local=true`(`sso.login.localLink`)가 있어 비밀번호 폼(`localLogin`)을 연다. 이 링크는 관리자 여부와 관계없이 누구에게나 보이고, 비관리자는 폼을 열어도 서버가 거절한다 |
+| SSO 전용 모드 | 관리자만 비밀번호 로그인(비상 경로). 비관리자는 아이디가 없거나 틀려도 비밀번호 확인 전에 `LoginResult.SsoOnly`(`YonaPasswordAuthenticationProvider.kt:62`)로 거절한다(폼은 `sso.error.ssoOnly`, AJAX는 403. 다른 거절과 같이 시도 한 번으로 센다). 로그인 화면에는 `user/login.html:44`, `common/login-dialog.html:57`의 작은 링크 `/users/loginform?local=true`(`sso.login.localLink`)가 있어 비밀번호 폼(`localLogin`)을 연다. 이 링크는 관리자 여부와 관계없이 누구에게나 보이고, 비관리자는 폼을 열어도 서버가 거절한다 |
 
 ## 4. 관리자 전용 엔드포인트 전체
 
@@ -457,7 +457,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 - **admin-role-F17. 관리자가 조직 구성원이 아닐 때 목록 숨김 검색.** `common/navbar.html:55-58`의 조직 범위 항목은 `memberOf or adminOf`(조직 역할 행)만 본다. 사이트 관리자는 포함되지 않아, 목록 숨김일 때 관리자도 조직 검색 항목이 없다. 서버 `web/search/SearchController.searchInAGroup`(`:63-72`)도 조직 역할만 보고 400을 낸다(관리자 분기 없음). 화면과 서버는 맞는다.
 - **admin-role-F18. 브리프 예시 설정이 없다.** "가입 허용", "프로젝트 만들기 허용", "비공개 허용", "첨부 최대 크기를 화면에서 바꾸기", "SSO 켜기"(SSO 켜기와 전용 모드는 `/sites/sso`에 있다) 중 앞의 셋은 코드에 없다. 첨부 최대 크기는 파일 설정 `maxFileSize`뿐이고 화면에서 바꿀 수 없다.
 - **admin-role-F19. 이 문서가 열어 보지 못했던 것을 확인했다.** `layout/site-layout.html:12`가 `layout/layout`을 감싸므로 `/sites/*` 화면에도 관리자 로그인 띠가 나온다(3-2). `noAvatarUsers`와 `setAttachmentToUserAvatar`를 부르는 템플릿과 스크립트는 없다. 외부 API `orgs/{org}/audit`의 줄은 `ExternalAuditApiController.kt:120`이다. (2026-11-11 수정: 열어 보지 못했다는 서술을 확인 결과로 바꿨다.)
-- **admin-role-F20. 로그인 잠금은 관리자에게도 같은 규칙으로 적용된다.** `PasswordLoginFilter.kt:56`이 입력한 아이디(또는 이메일)를 소문자로 맞춘 키 `login:<값>`으로 5번 연달아 틀린 요청을 15분 거절하며(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`, 표 `attempt_record`) `admin` 같은 관리자 아이디도 예외가 아니다. 키가 계정 존재 여부와 무관하므로 누구나 관리자 아이디로 5번 틀리면 그 아이디의 로그인이 15분 막힌다(추측: 서비스 거부로 이어질 수 있다. 시험하지 않았다). 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 앞에 있다. [재조사 2026-11-11]
+- **admin-role-F20. 로그인 잠금은 관리자에게도 같은 규칙으로 적용된다.** `PasswordLoginFilter.kt:56`이 계정마다(키 `login:u<사용자 번호>`) 5번 연달아 틀린 뒤의 요청을 15분 거절하며(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`, 표 `attempt_record`) `admin` 같은 관리자 아이디도 예외가 아니다. 비밀번호를 몰라도 시도를 셀 수 있으므로 누구나 관리자 아이디로 5번 틀리면 그 아이디의 로그인이 15분 막힌다(추측: 서비스 거부로 이어질 수 있다. 시험하지 않았다). 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 앞에 있다. [재조사 2026-11-11]
 - **admin-role-F21. 관리자가 주는 임시 비밀번호(6자)는 비밀번호 정책(8자 이상)을 거치지 않는다.** `PasswordResetController.kt:136`이 토큰 앞 6자를 임시 비밀번호로 쓰고 `passwords.set`만 부른다. 같은 컨트롤러의 메일 재설정(`:108`), 가입, 비밀번호 변경, 최초 관리자 설정(`SiteSecretInterceptor.kt:80`)은 `PasswordPolicy.check`를 거친다. 임시 비밀번호를 받은 사용자가 같은 값을 계속 쓰면 정책보다 짧은 비밀번호가 남는다(변경을 강제하는 흐름은 코드에 없다). [재조사 2026-11-11]
 - **admin-role-F22. 데이터 화면 `/sites/data`로 가는 사이드바 링크가 없다.** `layout/site-mng-layout.html:25-41`의 13개 링크에 `/sites/data`가 없고 템플릿 어디에도 `/sites/data` 링크가 없다. 화면과 `/sites/export`, `/sites/import`는 주소로만 열린다. [재조사 2026-11-11]
 - **admin-role-F23. 관리자 판정 경로가 둘이다.** `SessionPermissions.siteManager`는 요청 하나 안에서 판정을 기억하지만, `SiteUserService.isSiteManager`(`:62`), `YonaPasswordAuthenticationProvider.kt:62`, `NoheadViews.kt:39`, `UserPageAssembler.kt:63`은 `site_admin` 표를 매번 직접 조회한다. 같은 요청 안에서 권한이 바뀌는 경우가 아니면 결과가 같다. [재조사 2026-11-11]

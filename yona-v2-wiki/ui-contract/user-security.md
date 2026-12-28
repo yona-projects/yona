@@ -124,7 +124,7 @@ updated: 2026-12-28
 
 모든 실패는 감사 기록에 남는다(`audit.loginFailure(키, 이유, denied)`, `:149-158`, 이유: `sso_only`, `locked`, `deleted`, `too_many_attempts`, `locked_after_authentication`, `invalid_credentials`). 감사 이유는 `deleted`가 그대로 남지만 응답은 위 표처럼 일반 실패와 같다.
 
-실패 횟수 규칙(`PasswordLoginFilter`): 비밀번호를 확인하기 전에 시도를 하나 세고, 비밀번호가 맞아 성공 처리로 넘어갈 때만 지운다. 그래서 `SsoOnly`, `Locked`, `LockedAfterAuthentication`을 포함한 모든 거절이 한 번으로 세어진다. 이미 잠겨서 거절한 요청은 더 세지 않는다. 확인한 뒤에 세면 병렬 요청이 한도를 넘을 수 있기 때문이다. 5번째 실패에서 15분 잠금이 걸리고 그 응답은 아직 일반 실패이며, 다음 요청부터 `TooManyAttempts`이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
+실패 횟수 규칙(`PasswordLoginFilter`): 비밀번호를 확인하기 전에 시도를 하나 세고, 비밀번호가 맞아 성공 처리로 넘어갈 때만 지운다. 그래서 `SsoOnly`, `Locked`, `LockedAfterAuthentication`을 포함한 모든 거절이 한 번으로 세어진다. 이미 잠겨서 거절한 요청은 더 세지 않는다. 확인한 뒤에 세면 병렬 요청이 한도를 넘을 수 있기 때문이다. 5번 틀린 뒤의 다음 시도(여섯 번째)를 `TooManyAttempts`로 거절하며 그때부터 15분 잠근다. 5번째 실패의 응답은 일반 실패이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
 
 로그인 성공 처리(`LoginCompletion.complete`, `K/security/TwoFactorLogin.kt:36-43`): 세션 시작, `rememberMe`이면 쿠키 발급, 사용자 `lang`을 요청 로캘로 저장하는 순서이다. 비밀번호나 코드를 확인하는 사이에 계정이 잠기거나 지워졌으면 세션을 시작하지 않고 나머지도 하지 않는다. `rememberMe` 값은 `true`, `on`, `yes`, `1`을 받는다(`PasswordLoginHandlers.kt:28`). 로그인 화면의 체크박스는 `value` 속성이 없어 체크 시 `on`이 간다.
 

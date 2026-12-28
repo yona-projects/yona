@@ -384,7 +384,7 @@ $shell-gap: 14px;
 }
 
 // 좁은 폭의 상단 바: 왼쪽 항목(햄버거, 로고, 전환, 전체 목록, 문의하기)과 오른쪽 사용자 메뉴(약 222px)의 합계가 폭보다 크면 float된 사용자 메뉴가
-// 아래 줄로 밀려 머리 위에 겹친다. 덜 중요한 항목을 폭에 따라 숨기고 여백을 줄인다(문의하기는 992px 미만에서 `_mobile.scss`가 숨기고, 전체 목록은 480px 미만에서 숨긴다. 프로젝트 목록은 홈 사이드바에도 있다).
+// 아래 줄로 밀려 머리 위에 겹친다. 덜 중요한 항목을 폭에 따라 숨기고 여백을 줄인다(문의하기는 992px 미만에서 `_mobile.scss`가 숨기고, 전체 목록은 576px 미만에서 숨긴다. 프로젝트 목록은 홈 사이드바에도 있다).
 @media (max-width: 575.98px) {
     .gnb-inner .gnb-nav {
         margin-left: 4px;
@@ -394,9 +394,7 @@ $shell-gap: 14px;
         width: 30px;
         margin-right: 2px;
     }
-}
 
-@media (max-width: 479.98px) {
     .gnb-projects,
     .gnb-nav .divider {
         display: none;
