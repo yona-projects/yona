@@ -183,4 +183,20 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
             "/sites/audit", "/sites/data", "/sites/diagnostic", "/sites/issueList", "/sites/lfs", "/sites/mail", "/sites/massmail", "/sites/oauth-apps", "/sites/postList", "/sites/projectList", "/sites/security", "/sites/sso", "/sites/update", "/sites/userList"
         ), session)
     }
+
+    @Test
+    fun `소유자 이름이 하위 경로와 같아도 이동 주소에 접두어를 붙인다`() {
+        val (_, session) = fixture()
+        val user = users.findByLoginIdIgnoreCase("cp1")!!
+        users.save(User(loginId = "yona", name = "yona", email = "yona-owner@example.com", state = UserState.ACTIVE))
+        val project = projects.save(Project(owner = "yona", name = "proj", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 0))
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true, wiki = true))
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(RoleType.MANAGER.id).get())); repositories.createRepository(project)
+        entityManager.flush()
+        fun location(request: org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) = mockMvc.perform(request.contextPath(context).session(session)).andReturn().response.getHeader("Location")
+        val posted = location(post("$context/yona/proj/posts").param("title", "글").param("body", "본문"))
+        assertTrue(posted!!.startsWith("/yona/yona/proj/post/"), posted)
+        // 이미 접두어가 붙은 주소(로그인 뒤 돌아갈 곳, 로그아웃 전 화면)에는 다시 붙이지 않는다
+        kotlin.test.assertEquals("/yona/yona/proj", location(post("$context/users/login").param("loginIdOrEmail", "cp1").param("password", "1234").param("redirectUrl", "/yona/yona/proj")))
+    }
 }

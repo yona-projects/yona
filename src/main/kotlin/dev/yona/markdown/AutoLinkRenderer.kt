@@ -34,7 +34,7 @@ import java.util.regex.Pattern
  * | `@사용자`, `@조직` | 사용자 링크(소개 팝오버), 조직 링크 |
  * | `@소유자/프로젝트` | 프로젝트 링크 |
  *
- * 대상이 실제로 있을 때만 바꾸고, `code`와 `a` 요소 안의 글, 단어 문자에 붙어 있는 참조는 건드리지 않는다.
+ * 대상이 실제로 있고 보는 사람이 읽을 수 있을 때만 바꾸고, `code`와 `a` 요소 안의 글, 단어 문자에 붙어 있는 참조는 건드리지 않는다.
  * 변환은 위 표의 순서대로 차례로 수행하며 매번 HTML을 다시 해석한다.
  *
  * v1.6의 동작을 그대로 따른다. 다른 프로젝트의 이슈를 참조하면 링크 문구에 접두어가 두 번 붙고, 링크 문구에
@@ -146,8 +146,11 @@ class AutoLinkRenderer(
         return Link(issueUrl(issue.project ?: project, requireNotNull(issue.number)), "issueLink", prefix + linkText)
     }
 
+    /** 보는 사람이 [project]를 읽을 수 있으면 `true`이다. 읽을 수 없는 프로젝트와 그 커밋은 있는지도 드러내지 않게 링크로 바꾸지 않는다. */
+    private fun readable(project: Project): Boolean = accessControl.isAllowed(currentUserProvider.get().user, project.asResource(), dev.yona.domain.enumeration.Operation.READ)
+
     private fun shaLink(prefix: String, project: Project?, sha: String): Link? {
-        project ?: return null
+        if (project == null || !readable(project)) return null
         val codeAvailable = menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
         if (!codeAvailable) return null
         if (project.vcs == "Mercurial") return hgShaLink(prefix, project, sha)
@@ -212,7 +215,7 @@ class AutoLinkRenderer(
     }
 
     private fun projectLink(ownerName: String, projectName: String): Link? {
-        val project = projectService.findByOwnerAndProjectName(ownerName, projectName) ?: return null
+        val project = projectService.findByOwnerAndProjectName(ownerName, projectName)?.takeIf { readable(it) } ?: return null
         return Link(projectUrl(project), null, "<span class='project-link'>@${escapeText(project.owner)}/${escapeText(project.name)}</span>")
     }
 

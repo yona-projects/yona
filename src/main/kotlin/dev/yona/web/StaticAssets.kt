@@ -39,7 +39,8 @@ class StaticAssets {
         if (ifNoneMatch != null) {
             if (ifNoneMatch.split(",").any { it.trim() == etag }) return cacheHeaders(ResponseEntity.status(HttpStatus.NOT_MODIFIED)).build()
         } else {
-            val since = request.getDateHeader("If-Modified-Since")
+            // 읽을 수 없는 날짜는 없는 것으로 본다(HTTP 규격)
+            val since = try { request.getDateHeader("If-Modified-Since") } catch (e: IllegalArgumentException) { -1L }
             if (since != -1L && lastModifiedMillis / 1000 * 1000 <= since) return ResponseEntity.status(HttpStatus.NOT_MODIFIED).build()
         }
         return cacheHeaders(ResponseEntity.ok()).header("Content-Type", contentType(clean)).body(bytes)

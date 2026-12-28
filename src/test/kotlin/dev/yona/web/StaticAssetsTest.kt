@@ -139,4 +139,9 @@ class StaticAssetsTest : AbstractIntegrationTest() {
         assertEquals(asset.getHeader("Cache-Control"), icon.getHeader("Cache-Control")); assertEquals(asset.getHeader("ETag"), icon.getHeader("ETag"))
         assertEquals(asset.contentType, icon.contentType)
     }
+
+    @Test
+    fun `읽을 수 없는 If-Modified-Since는 없는 것으로 본다`() {
+        mockMvc.perform(get("/assets/images/favicon.ico").header("If-Modified-Since", "garbage")).andExpect(status().isOk)
+    }
 }

@@ -9,10 +9,13 @@ import kotlin.test.assertEquals
 /** 컨트롤러가 `Location` 헤더를 직접 설정해도 ASCII로 나가는지 검증한다 (v1.6 역방향 라우트는 경로 구간을 퍼센트 인코딩한다). */
 class LocationEncodingFilterTest {
 
+    /** 데이터 없이 글자만 보는 경우이다. 소유자 이름이 접두어와 같은 경우는 [ContextPathLinksTest]가 확인한다. */
+    private val noProjects = org.springframework.beans.factory.support.StaticListableBeanFactory().getBeanProvider(dev.yona.domain.project.ProjectService::class.java)
+
     private fun run(contextPath: String = "", block: (jakarta.servlet.http.HttpServletResponse) -> Unit): MockHttpServletResponse {
         val response = MockHttpServletResponse()
         val request = MockHttpServletRequest().also { it.contextPath = contextPath }
-        LocationEncodingFilter().doFilter(request, response, FilterChain { _, res -> block(res as jakarta.servlet.http.HttpServletResponse) })
+        LocationEncodingFilter(noProjects).doFilter(request, response, FilterChain { _, res -> block(res as jakarta.servlet.http.HttpServletResponse) })
         return response
     }
 

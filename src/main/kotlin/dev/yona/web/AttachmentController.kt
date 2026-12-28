@@ -81,9 +81,10 @@ class AttachmentController(
             return text(response, HttpStatus.FORBIDDEN, "You have no permission to get the file.")
         }
 
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, max-age=3600")
+        val cacheable = { response.setHeader(HttpHeaders.CACHE_CONTROL, "private, max-age=3600") }
 
         if (request.getHeader(HttpHeaders.IF_NONE_MATCH) == eTag) {
+            cacheable()
             response.setHeader(HttpHeaders.ETAG, eTag)
             response.status = HttpStatus.NOT_MODIFIED.value()
             return
@@ -94,6 +95,7 @@ class AttachmentController(
             return text(response, HttpStatus.INTERNAL_SERVER_ERROR, "The file does not exist")
         }
 
+        cacheable()
         if (request.getHeader("RANGE") != null) response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes")
         response.contentType = attachment.mimeType
         dev.yona.io.ActiveContentGuard.apply(response, attachment.mimeType)
@@ -168,7 +170,8 @@ class AttachmentController(
         request.setAttribute(JsonCharsetFilter.RAW_ATTRIBUTE, true) // v1.6는 문자 집합 없는 `application/json`을 직접 정한다
         val body = HashMap<String, Any>()
         if (!containerType.isNullOrEmpty() && !containerId.isNullOrEmpty()) {
-            body.putAll(listing.fileList(ResourceType.valueOf(containerType), containerId) ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).build()) // v1.6는 403에도 Content-Type: application/json
+            val type = ResourceType.entries.firstOrNull { it.name == containerType } ?: return ResponseEntity.badRequest().build()
+            body.putAll(listing.fileList(type, containerId) ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).build()) // v1.6는 403에도 Content-Type: application/json
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(json.writeValueAsString(body))
     }

@@ -89,18 +89,18 @@ class TemplateHelper(private val messages: MessageSource, private val clock: Clo
     }
 
     /**
+     * 기본 아바타 주소인지 본다. v1.6 템플릿은 `user.avatarUrl == UserApp.DEFAULT_AVATAR_URL`이면 `alt`, `width`, `height` 없이 `<img src>`만 그리고,
+     * 아니면 속성을 모두 붙인다. Gravatar에 접속할 수 없을 때 아바타 주소가 기본 아바타가 된다.
+     */
+    fun isDefaultAvatar(avatarUrl: String?): Boolean = avatarUrl == dev.yona.security.AvatarService.DEFAULT_AVATAR_URL
+
+    /**
      * 하루 안의 시각은 moment.js 2.4.0의 `fromNow`와 같은 상대 시간으로, 그보다 오래되었으면 `yyyy-MM-dd h:mm a`로 쓴다
      * (v1.6 `JodaDateUtil.socialDate`). 날짜가 없으면 빈 문자열이다.
      *
      * 하루의 기준은 Joda의 `DateTime.now().minusDays(1)`보다 엄격히 이전인지이다. 상대 시간은 [MomentRelativeTime]이 만들며 en, ko, ja, ru, uz의 문구와
      * 반올림 경계를 따른다. 언어는 요청 언어가 아니라 서버 JVM 기본 로캘의 언어이다(v1.6 `Locale.getDefault().getLanguage()`).
      */
-    /**
-     * 기본 아바타 주소인지 본다. v1.6 템플릿은 `user.avatarUrl == UserApp.DEFAULT_AVATAR_URL`이면 `alt`, `width`, `height` 없이 `<img src>`만 그리고,
-     * 아니면 속성을 모두 붙인다. Gravatar에 접속할 수 없을 때 아바타 주소가 기본 아바타가 된다.
-     */
-    fun isDefaultAvatar(avatarUrl: String?): Boolean = avatarUrl == dev.yona.security.AvatarService.DEFAULT_AVATAR_URL
-
     @JvmOverloads
     fun socialDate(date: Date?, locale: Locale = Locale.getDefault(Locale.Category.FORMAT)): String {
         if (date == null) return ""

@@ -15,11 +15,13 @@ import dev.yona.web.access.DefaultProjectCheck
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.ApplicationEventPublisher
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 
@@ -38,8 +40,19 @@ class EnrollController(
     private val permissions: SessionPermissions,
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
-    private val events: ApplicationEventPublisher
+    private val events: ApplicationEventPublisher,
+    private val transactions: TransactionTemplate
 ) {
+
+    /**
+     * 신청을 한 트랜잭션으로 처리한다. 단추를 빠르게 두 번 눌러 두 요청이 모두 신청 전을 보았으면 나중 요청은 중복 키로 실패한다. 그때는 다시 처리한다. 먼저 끝난 신청이
+     * 보이므로 이미 신청한 것으로 답하고 알림도 되풀이하지 않는다.
+     */
+    private fun enrolling(enroll: () -> Any): Any = try {
+        requireNotNull(transactions.execute { enroll() })
+    } catch (e: DataIntegrityViolationException) {
+        requireNotNull(transactions.execute { enroll() })
+    }
 
     // --- 프로젝트 ---
 
@@ -47,19 +60,19 @@ class EnrollController(
     // v1.6 EnrollProjectApp: 클래스의 @AnonymousCheck(requiresLogin)가 메서드의 @With(DefaultProjectCheckAction) 안쪽이다. 같은 순서로 맞춘다
     @DefaultProjectCheck
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
-    @Transactional
-    fun enrollProject(@PathVariable("user") ownerId: String, @PathVariable("project") projectName: String): Any {
-        val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound()
+    fun enrollProject(@PathVariable("user") ownerId: String, @PathVariable("project") projectName: String): Any = enrolling {
+        val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return@enrolling ErrorViews.notFound()
         val user = requireNotNull(currentUserProvider.get().user)
-        if (!projectService.isGuest(project, user)) return ResponseEntity.badRequest().build<Void>()
+        if (!projectService.isGuest(project, user)) return@enrolling ResponseEntity.badRequest().build<Void>()
 
         if (!users.hasEnrolled(requireNotNull(user.id), requireNotNull(project.id))) {
             val managed = users.findById(user.id!!).get()
             managed.enrolledProjects.add(project)
             users.save(managed)
+            users.flush()
             events.publishEvent(ProjectMemberRequestEvent(project, managed, RequestState.REQUEST, managed))
         }
-        return ResponseEntity.ok().build<Void>()
+        ResponseEntity.ok().build<Void>()
     }
 
     @PostMapping("/{user}/{project}/cancel/enroll")
@@ -84,20 +97,20 @@ class EnrollController(
     // --- 조직 ---
 
     @PostMapping("/organizations/{organizationName}/enroll")
-    @Transactional
-    fun enrollOrganization(@PathVariable organizationName: String, request: HttpServletRequest): Any {
-        val organization = organizationService.findByName(organizationName) ?: return ResponseEntity.badRequest().build<Void>()
+    fun enrollOrganization(@PathVariable organizationName: String, request: HttpServletRequest): Any = enrolling {
+        val organization = organizationService.findByName(organizationName) ?: return@enrolling ResponseEntity.badRequest().build<Void>()
         val user = currentUserProvider.get().user
-        if (!isOrganizationGuest(organization.id, user?.id)) return ResponseEntity.badRequest().build<Void>()
+        if (!isOrganizationGuest(organization.id, user?.id)) return@enrolling ResponseEntity.badRequest().build<Void>()
 
         val orgId = requireNotNull(organization.id)
         if (!users.hasEnrolledOrganization(requireNotNull(user?.id), orgId)) {
             val managed = users.findById(user!!.id!!).get()
             managed.enrolledOrganizations.add(organization)
             users.save(managed)
+            users.flush()
             events.publishEvent(OrganizationMemberRequestEvent(organization, managed, RequestState.REQUEST, managed))
         }
-        return accepted("You enrolled in $organizationName.", organizationName, request)
+        accepted("You enrolled in $organizationName.", organizationName, request)
     }
 
     @PostMapping("/organizations/{organizationName}/cancel/enroll")

@@ -203,4 +203,16 @@ class AttachmentControllerTest : AbstractIntegrationTest() {
             .andExpect(status().isOk)
             .andExpect(header().string("Accept-Ranges", "bytes"))
     }
+
+    @Test
+    fun `원본 파일이 없는 오류 응답은 보관하게 하지 않는다`() {
+        val attachment = attach(ResourceType.PROJECT, project().id!!)
+        attachments.fileOf(attachment).delete()
+        mockMvc.perform(get("/files/${attachment.id}")).andExpect(status().isInternalServerError).andExpect(header().string("Cache-Control", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("max-age=3600"))))
+    }
+
+    @Test
+    fun `모르는 종류의 첨부 목록은 400이다`() {
+        mockMvc.perform(get("/files").param("containerType", "foo").param("containerId", "1")).andExpect(status().isBadRequest)
+    }
 }
