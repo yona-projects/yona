@@ -9,7 +9,7 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
-import dev.yona.web.access.IsAllowed
+import dev.yona.web.access.NullProjectCheck
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -22,7 +22,8 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 
 /**
- * 이슈와 댓글의 추천이다. v1.6 `VoteApp`(`app/controllers/VoteApp.java`)에 해당한다. 로그인해야 하고 프로젝트를 읽을 수 있어야 한다.
+ * 이슈와 댓글의 추천이다. v1.6 `VoteApp`(`app/controllers/VoteApp.java`)에 해당한다. 로그인해야 하고 이슈를 읽을 수 있어야 한다. 비공개 프로젝트의 구성원이 아니어도
+ * 이슈를 공유받았거나 담당하면 읽을 수 있으므로 프로젝트가 아니라 이슈의 권한을 본다.
  */
 @Controller
 @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -31,23 +32,25 @@ class IssueVoteController(
     private val issues: IssueRepository,
     private val comments: IssueCommentRepository,
     private val commentService: IssueCommentService,
-    private val currentUserProvider: CurrentUserProvider
+    private val currentUserProvider: CurrentUserProvider,
+    private val accessControl: dev.yona.access.AccessControl,
+    private val views: dev.yona.web.project.ProjectViewFactory
 ) {
 
     @PostMapping("/{user}/{project}/issue/{number:[0-9]+}/vote")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional
     fun vote(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long, request: HttpServletRequest, response: HttpServletResponse): Any =
         voteIssue(owner, name, number, request, response, true)
 
     @PostMapping("/{user}/{project}/issue/{number:[0-9]+}/unvote")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional
     fun unvote(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long, request: HttpServletRequest, response: HttpServletResponse): Any =
         voteIssue(owner, name, number, request, response, false)
 
     @PostMapping("/{user}/{project}/issue/{number:[0-9]+}/comment/{commentId}/vote")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional
     fun voteComment(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long, @PathVariable("commentId") commentId: Long,
@@ -59,7 +62,7 @@ class IssueVoteController(
     }
 
     @PostMapping("/{user}/{project}/issue/{number:[0-9]+}/comment/{commentId}/unvote")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional
     fun unvoteComment(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long, @PathVariable("commentId") commentId: Long,
@@ -73,12 +76,13 @@ class IssueVoteController(
     }
 
     /**
-     * 댓글이 경로의 프로젝트와 이슈에 속하는지 본다. 경로의 프로젝트만 읽기 검사를 받으므로, 속하지 않는 댓글에 추천을 허용하면
-     * 읽을 수 있는 다른 프로젝트 경로로 비공개 댓글에 추천할 수 있다(v1.6은 번호로만 찾았다. 보안 보강, A-459).
+     * 댓글이 경로의 프로젝트와 이슈에 속하고 그 이슈를 읽을 수 있는지 본다. v1.6은 번호로만 찾아 읽을 수 있는 다른 프로젝트 경로로 비공개 댓글에 추천할 수 있었다(보안 보강, A-459).
      */
     private fun belongs(comment: dev.yona.domain.comment.IssueComment, owner: String, name: String, number: Long): Boolean {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return false
-        return comment.issue?.number == number && comment.issue?.project?.id == project.id && !comment.asResource().isHiddenDraftFrom(currentUserProvider.get().user)
+        val issue = comment.issue ?: return false
+        val viewer = currentUserProvider.get().user
+        return issue.number == number && issue.project?.id == project.id && !comment.asResource().isHiddenDraftFrom(viewer) && accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)
     }
 
     private fun voteIssue(owner: String, name: String, number: Long, request: HttpServletRequest, response: HttpServletResponse, vote: Boolean): Any {
@@ -86,6 +90,7 @@ class IssueVoteController(
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
         val viewer = requireNotNull(currentUserProvider.get().user)
         if (issue.asResource().isHiddenDraftFrom(viewer)) return ErrorViews.notFound() // 남의 초안은 없는 이슈와 같게 본다(A-711)
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         if (vote) commentService.vote(issue, viewer) else commentService.unvote(issue, viewer)
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/$number")
     }

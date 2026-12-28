@@ -43,7 +43,7 @@ class MyIssuesController(
     @Transactional(readOnly = true)
     fun userIssues(request: HttpServletRequest, response: HttpServletResponse): Any {
         val viewer = requireNotNull(currentUserProvider.get().user) { "로그인이 필요합니다." }
-        val pageNum = request.getParameter("pageNum")?.takeIf { it.isNotBlank() }?.toInt() ?: 1
+        val pageNum = request.getParameter("pageNum")?.toIntOrNull() ?: 1
         var condition = IssueConditionBinder.bind(request, maxOf(pageNum - 1, 0)) ?: return ErrorViews.badRequest()
         if (!condition.hasCondition()) condition = condition.copy(assigneeId = viewer.id)
         if (request.getParameter("orderBy").isNullOrBlank()) condition = condition.copy(orderBy = "updatedDate")
@@ -64,7 +64,7 @@ class MyIssuesController(
     }
 
     private fun itemsPerPage(request: HttpServletRequest): Int =
-        minOf(request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE, ITEMS_PER_PAGE_MAX)
+        (request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE).coerceIn(1, ITEMS_PER_PAGE_MAX)
 
     /** 프로젝트가 없으므로 이슈마다 주소(`link`)는 담지 않는다. */
     private fun json(page: IssuePage, exceptIdParam: String?): Any {

@@ -218,4 +218,32 @@ class IssueActionsTest : AbstractIntegrationTest() {
         mockMvc.perform(post("${base(project)}/issue/1/nextstate").session(login(author))).andExpect(status().isBadRequest)
         assertEquals(State.DRAFT, issues.findById(i.id!!).get().state)
     }
+
+    @Test
+    fun `비공개 프로젝트의 이슈를 공유받은 비구성원은 추천하고 타임라인을 다시 부르지만 상태는 바꾸지 못한다`() {
+        val project = newProject(ProjectScope.PRIVATE); val shared = newUser(); val i = issue(project)
+        entityManager.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = shared.loginId, user = shared, issue = i))
+        entityManager.flush()
+        login(shared).let { session ->
+            mockMvc.perform(get("${base(project)}/issue/1").session(session)).andExpect(status().isOk)
+            mockMvc.perform(post("${base(project)}/issue/1/vote").session(session)).andExpect(status().isSeeOther)
+            mockMvc.perform(post("${base(project)}/issue/1/unvote").session(session)).andExpect(status().isSeeOther)
+            mockMvc.perform(get("${base(project)}/issue/1/timeline").session(session)).andExpect(status().isOk)
+        }
+        mockMvc.perform(post("${base(project)}/issue/1/nextstate").session(login(shared))).andExpect(status().isForbidden); assertEquals(State.OPEN, issues.findById(i.id!!).get().state)
+        val stranger = login(newUser())
+        mockMvc.perform(post("${base(project)}/issue/1/vote").session(stranger)).andExpect(status().isForbidden); mockMvc.perform(get("${base(project)}/issue/1/timeline").session(stranger)).andExpect(status().isForbidden)
+        mockMvc.perform(post("${base(project)}/issue/1/nextstate").session(stranger)).andExpect(status().isForbidden); mockMvc.perform(get("${base(project)}/issue/1/timeline")).andExpect(status().is4xxClientError)
+    }
+
+    @Test
+    fun `비공개 프로젝트의 이슈를 공유받은 비구성원은 댓글도 추천한다`() {
+        val project = newProject(ProjectScope.PRIVATE); val shared = newUser(); val i = issue(project)
+        entityManager.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = shared.loginId, user = shared, issue = i))
+        val c = dev.yona.domain.comment.IssueComment(contents = "댓글", createdDate = Date(), issue = i, projectId = project.id!!); entityManager.persist(c); entityManager.flush()
+        val session = login(shared)
+        mockMvc.perform(post("${base(project)}/issue/1/comment/${c.id}/vote").session(session)).andExpect(status().isSeeOther)
+        mockMvc.perform(post("${base(project)}/issue/1/comment/${c.id}/unvote").session(session)).andExpect(status().isSeeOther)
+        mockMvc.perform(post("${base(project)}/issue/1/comment/${c.id}/vote").session(login(newUser()))).andExpect(status().is4xxClientError)
+    }
 }

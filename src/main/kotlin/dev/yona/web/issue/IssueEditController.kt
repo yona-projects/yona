@@ -102,7 +102,7 @@ class IssueEditController(
             try { dueDate = SimpleDateFormat("yyyy-MM-dd").apply { isLenient = false }.parse(it) } catch (e: ParseException) { errors.getOrPut("dueDate") { mutableListOf() } += "error.invalid.java.util.Date" }
         }
         if (errors.isNotEmpty()) {
-            return editView(project, issue, viewer, "error.validation", errors, null).also { it.status = HttpStatus.BAD_REQUEST }
+            return refill(request, editView(project, issue, viewer, "error.validation", errors, null)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
 
@@ -111,9 +111,11 @@ class IssueEditController(
         if (!targetId.isNullOrEmpty()) {
             target = targetId.toLongOrNull()?.let { projects.findById(it).orElse(null)}
             if (target == null) {
-                return editView(project, issue, viewer, "error.validation", emptyMap(), "error.notfound.project").also { it.status = HttpStatus.BAD_REQUEST }
+                return refill(request, editView(project, issue, viewer, "error.validation", emptyMap(), "error.notfound.project")).also { it.status = HttpStatus.BAD_REQUEST }
             }
             if (!accessControl.isProjectResourceCreatable(viewer, target, ResourceType.ISSUE_POST)) return ErrorViews.forbidden("error.forbidden", views.of(target))
+            // 이슈 메뉴를 끈 프로젝트로 옮기면 이슈를 볼 수 없게 된다
+            if (target.id != project.id && !formSupport.usesIssues(target)) return ErrorViews.notFound("error.notfound", views.of(target), null)
         }
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
 
@@ -134,6 +136,17 @@ class IssueEditController(
         val flash = postAttachments.attach(request, viewer, ResourceType.ISSUE_POST, requireNotNull(updated.id))
         val place = requireNotNull(updated.project)
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(place.owner, place.name)}/issue/${updated.number}", flash)
+    }
+
+    /** 입력이 틀려 수정 폼을 다시 그릴 때 저장된 값 대신 사용자가 고친 값을 채운다. */
+    private fun refill(request: HttpServletRequest, view: ModelAndView): ModelAndView {
+        request.getParameter("title")?.takeIf { it.isNotEmpty() }?.let { view.addObject("titleValue", it) }
+        request.getParameter("body")?.let { view.addObject("bodyValue", it) }
+        request.getParameter("dueDate")?.let { view.addObject("dueDateValue", it) }
+        request.getParameter("assigneeLoginId")?.let { view.addObject("assigneeLoginId", it) }
+        request.getParameter("milestoneId")?.let { view.addObject("milestoneId", it.toLongOrNull()) }
+        if (request.parameterMap.containsKey("labelIds")) view.addObject("selectedLabelIds", LinkedHashSet(request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }))
+        return view
     }
 
     private fun editView(project: Project, issue: Issue, viewer: User?, title: String, errors: Map<String, List<String>>, flashKey: String?): ModelAndView {

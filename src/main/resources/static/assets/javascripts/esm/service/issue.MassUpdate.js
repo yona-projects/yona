@@ -359,31 +359,24 @@ const MassUpdate = function(htOptions){
      */
     function _getLabelsByChecked(waChecked){
         const htLabels = {};
-        let welCheck, sIssueLabels, aIssueLabels, aLabel;
-        let sCategory, sLabelId, sLabelName, sCategoryId, bExclusiveCategory;
+        let welCheck, sIssueLabels;
+        let sCategory, sLabelId;
 
         waChecked.each((i, el) =>{
             welCheck = $(el);
-            sIssueLabels = welCheck.data("issueLabels");
+            // 이름에 구분 문자가 있어도 나뉘지 않게 서버가 JSON 배열로 준다
+            sIssueLabels = welCheck.attr("data-issue-labels");
 
             if(!sIssueLabels){
                 return;
             }
 
-            sIssueLabels.split("|").forEach((sLabel) =>{
-                if(sLabel === ""){
-                    return;
-                }
-
-                aLabel = sLabel.split(",");
-                sCategory  = aLabel[0];
-                sLabelId   = aLabel[1];
-                sLabelName = aLabel[2];
-                sCategoryId = aLabel[3];
-                bExclusiveCategory = (aLabel[4] === 'true');
+            JSON.parse(sIssueLabels).forEach((htLabel) =>{
+                sCategory = htLabel.category;
+                sLabelId  = String(htLabel.id);
 
                 htLabels[sCategory] = htLabels[sCategory] || {}; // category
-                htLabels[sCategory][sLabelId] = htLabels[sCategory][sLabelId] || {"id":sLabelId, "name":sLabelName, "category":sCategory, "categoryId":sCategoryId, "exclusive":bExclusiveCategory}; // label
+                htLabels[sCategory][sLabelId] = htLabels[sCategory][sLabelId] || {"id":sLabelId, "name":htLabel.name, "category":sCategory, "categoryId":String(htLabel.categoryId), "exclusive":htLabel.exclusive === true}; // label
                 htLabels[sCategory][sLabelId].issues = htLabels[sCategory][sLabelId].issues || []; // issues to count
                 htLabels[sCategory][sLabelId].issues.push(welCheck.data("issue-id"));
             });

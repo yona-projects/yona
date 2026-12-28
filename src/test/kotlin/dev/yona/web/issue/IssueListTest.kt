@@ -451,4 +451,21 @@ class IssueListTest : AbstractIntegrationTest() {
         assertEquals(1, recent.size)
         assertFalse(recent.isEmpty())
     }
+
+    @Test
+    fun `쪽 번호와 쪽 크기가 범위를 벗어나도 오류가 아니다`() {
+        val project = newProject(); issue(project, 1)
+        assertEquals(0, page(project, "?pageNum=2147483647").select("ul.post-list-wrap li.post-item").size)
+        for (size in listOf("-1", "0")) page(project, "?itemsPerPage=$size")
+    }
+
+    @Test
+    fun `일괄 변경이 읽는 라벨 정보는 이름에 쉼표와 세로줄이 있어도 나뉘지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project, RoleType.MEMBER)
+        val category = categories.save(IssueLabelCategory(project = project, name = "우선순위, 긴급도", isExclusive = true)); val label = labels.save(IssueLabel(project = project, category = category, name = "높음|\"1\"", color = "#fff"))
+        val i = issue(project, 1); i.labels.add(label); issues.save(i); entityManager.flush()
+        val data = page(project, session = login(me)).selectFirst("input[data-toggle=issue-checkbox]")!!.attr("data-issue-labels")
+        val read = tools.jackson.databind.json.JsonMapper.builder().build().readTree(data)
+        assertEquals(listOf("우선순위, 긴급도", label.id.toString(), "높음|\"1\"", category.id.toString(), "true"), listOf("category", "id", "name", "categoryId", "exclusive").map { read[0][it].asString() })
+    }
 }

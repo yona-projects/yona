@@ -38,6 +38,17 @@ class AttachmentListing(
         return HashMap<String, List<Map<String, String>>>().also { it["attachments"] = items }
     }
 
+    /** 같은 종류의 컨테이너 여러 개의 [fileList]를 한 번에 조회한다. 키는 컨테이너 번호이다. 첨부가 없으면 빈 목록이고 읽을 수 없는 첨부가 있으면 `null`이다. */
+    fun fileLists(containerType: ResourceType, containerIds: Collection<Long>): Map<Long, Map<String, List<Map<String, String>>>?> {
+        val viewer = currentUserProvider.get().user
+        val found = attachments.findByContainers(containerType, containerIds)
+        return containerIds.associateWith { id ->
+            val items = found[id].orEmpty()
+            if (items.any { !accessControl.isAllowed(viewer, resources.attachmentResource(it), Operation.READ) }) null
+            else HashMap<String, List<Map<String, String>>>().also { it["attachments"] = items.map(::info) }
+        }
+    }
+
     /**
      * 컨테이너의 첨부를 번호 순으로 모두 돌려주되, 읽을 수 없는 첨부는 이름과 주소를 숨기고 `unreadable=true`만 담는다.
      * [fileList]는 읽을 수 없는 첨부가 하나라도 있으면 목록 전체가 `null`이라 이전(migration)처럼 읽을 수 있는 첨부까지 빠졌다(R-58-6).
@@ -57,7 +68,10 @@ class AttachmentListing(
 
     /** [fileList]를 JSON 문자열로 돌려준다. 화면의 `data-attachments`에 쓴다. 읽을 수 없는 첨부가 있으면 오류이다. */
     fun fileListJson(containerType: ResourceType, containerId: Long): String =
-        json.writeValueAsString(fileList(containerType, containerId) ?: throw IllegalStateException("읽을 수 없는 첨부가 있습니다."))
+        toJson(fileList(containerType, containerId))
+
+    /** [fileList]나 [fileLists]가 돌려준 목록의 JSON 문자열이다. 읽을 수 없는 첨부가 있으면(`null`) 오류이다. */
+    fun toJson(files: Map<String, List<Map<String, String>>>?): String = json.writeValueAsString(files ?: throw IllegalStateException("읽을 수 없는 첨부가 있습니다."))
 
     /** v1.6은 `HashMap`이라 JSON 필드 순서가 해시 순서이다. */
     private fun info(attachment: Attachment): Map<String, String> = HashMap<String, String>().also {

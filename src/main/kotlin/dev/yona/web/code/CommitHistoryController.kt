@@ -93,8 +93,12 @@ class CommitHistoryController(
         val base = siteUrls.path(UrlPaths.projectPath(project.owner, project.name))
         val branchSegment = branch?.let { UrlPaths.routeSegment(it) }
         val historyUrl = if (branchSegment != null) "$base/commits/$branchSegment/" else "$base/commits"
-        val threadCounts = if (dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds) emptyMap() else reviewThreads.counts(commits.map { it.id }, path)
-        val rows = commits.map { row(project, it, branch, path, base, threadCounts) }
+        // 커밋마다 따로 조회하지 않게 댓글 수와 작성자를 한 번에 읽는다. Subversion은 코멘트와 작성자를 다르게 찾는다([row])
+        val subversion = dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds
+        val threadCounts = if (subversion) emptyMap() else reviewThreads.counts(commits.map { it.id }, path)
+        val authors = if (subversion) emptyMap() else userLookup.findAllByEmail(commits.map { it.authorEmail })
+        val avatarUrls = avatars.avatarUrls(authors.values)
+        val rows = commits.map { row(project, it, branch, path, base, threadCounts, authors, avatarUrls) }
         return ModelAndView("code/history")
             .addObject("title", "title.commitHistory")
             .addObject("projectView", views.of(project))
@@ -128,7 +132,7 @@ class CommitHistoryController(
         }
     }
 
-    private fun row(project: Project, commit: CommitInfo, branch: String?, path: String?, base: String, threadCounts: Map<String, Int>): HistoryRow {
+    private fun row(project: Project, commit: CommitInfo, branch: String?, path: String?, base: String, threadCounts: Map<String, Int>, authors: Map<String, dev.yona.domain.user.User>, avatarUrls: Map<Long, String>): HistoryRow {
         val showUrl = if (branch != null) {
             var url = "$base/commit/${UrlPaths.routeSegment(commit.id)}?branch=${URLEncoder.encode(branch, Charsets.UTF_8)}"
             if (path != null) url += "&path=$path#" + path.replace("/", "-").replace(".", "-")
@@ -136,7 +140,7 @@ class CommitHistoryController(
         } else "$base/commit/${UrlPaths.routeSegment(commit.id)}"
         val subversion = dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds
         // Subversion은 작성자의 로그인 ID로 사용자를 찾고 이메일이 없다 (v1.6 `SvnCommit.getAuthor`, `getAuthorEmail`).
-        val user = if (subversion) commit.authorName.takeIf { it.isNotEmpty() }?.let { users.findByLoginId(it) } else userLookup.findByEmail(commit.authorEmail)
+        val user = if (subversion) commit.authorName.takeIf { it.isNotEmpty() }?.let { users.findByLoginId(it) } else authors[commit.authorEmail]
         // v1.6 commitMsg.scala.html: 자동 링크를 건 전체 메시지를 줄로 나눈다(Java split은 뒤쪽 빈 줄을 버린다). 두 줄 이상이면 첫 줄과 그 줄바꿈을 모두 지운 나머지를 숨은 본문으로 보인다.
         val rendered = autoLinks.render(HtmlUtils.htmlEscape(commit.message), project, null)
         val lines = rendered.split("\n").dropLastWhile { it.isEmpty() }
@@ -147,7 +151,7 @@ class CommitHistoryController(
             browseUrl = path?.let { "$base/code/${UrlPaths.routeSegment(commit.shortId)}/$it" },
             commentCount = if (subversion) commentCount(project, commit.id, path) else threadCounts[commit.id] ?: 0, date = helper.agoOrDateString(commit.authorDate),
             authorHref = user?.let { siteUrls.path("/${it.loginId}") }, authorLoginId = user?.loginId, authorName = user?.name ?: commit.authorName.takeIf { it.isNotEmpty() },
-            avatarUrl = if (user != null) avatars.avatarUrl(user) else if (subversion) null else avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE),
+            avatarUrl = if (user != null) avatarUrls[user.id] ?: avatars.avatarUrl(user) else if (subversion) null else avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE),
             authorEmail = if (subversion) null else commit.authorEmail, signature = signatureBadges.of(commit)
         )
     }

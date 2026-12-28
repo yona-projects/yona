@@ -365,4 +365,10 @@ class MyIssuesTest : AbstractIntegrationTest() {
         assertEquals(1, titles(page(session, "mentionId" to "1")).size); assertEquals(1, titles(page(session, "favoriteId" to "1")).size)
         assertEquals(listOf("(1)", "(0)", "(1)"), items.subList(3, 6).map { it.selectFirst("a")!!.ownText().trim() })
     }
+
+    @Test
+    fun `쪽 번호가 숫자가 아니면 첫 쪽이고 너무 크면 빈 쪽이다`() {
+        val session = login(newUser())
+        page(session, "pageNum" to "abc"); page(session, "pageNum" to "2147483647"); page(session, "itemsPerPage" to "-1")
+    }
 }

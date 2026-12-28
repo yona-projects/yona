@@ -18,11 +18,9 @@ import dev.yona.domain.pullrequest.diffable
 import dev.yona.domain.pullrequest.merged
 import dev.yona.domain.pullrequest.open
 import dev.yona.domain.notification.NotificationReceivers
-import dev.yona.domain.user.User
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
 import dev.yona.web.FragmentRenderer
-import dev.yona.web.RedirectSupport
 import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
@@ -33,17 +31,13 @@ import dev.yona.web.code.ThreadHtmlRenderer
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
 import dev.yona.markdown.ProjectMarkdownRenderer
-import dev.yona.web.AttachmentJson
 import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.servlet.ModelAndView
 import tools.jackson.databind.json.JsonMapper
 

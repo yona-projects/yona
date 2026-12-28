@@ -17,7 +17,6 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.web.HttpPreference
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
-import dev.yona.web.access.IsAllowed
 import dev.yona.web.access.NullProjectCheck
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
@@ -113,7 +112,7 @@ class IssueViewController(
     }
 
     @GetMapping("/{user}/{project}/issue/{number:[0-9]+}/timeline")
-    @IsAllowed(Operation.READ, ResourceType.ISSUE_POST)
+    @NullProjectCheck
     @Transactional(readOnly = true)
     fun timeline(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
@@ -121,6 +120,8 @@ class IssueViewController(
         val viewer = currentUserProvider.get().user
         // 초안은 작성자만 본다. 열람 화면과 같은 규칙이다(보안 점검 M-15)
         if (issue.isDraft == true && issue.authorLoginId != viewer?.loginId) return ErrorViews.notFound("error.notfound").also { it.status = HttpStatus.FORBIDDEN }
+        // 보기 화면과 같이 이슈의 읽기 권한을 본다. 공유받았거나 담당한 비구성원도 볼 수 있다
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         return ModelAndView("issue/partial-comments :: timelineList")
             .addObject("projectView", views.of(project))
             .addObject("issue", assembler.assemble(project, issue, viewer))
@@ -131,7 +132,7 @@ class IssueViewController(
      * GET은 v1.6의 주소와 호환하려고 남겨 두었다. v1.6은 GET만 있어 링크를 미리 가져오거나 확인하는 것만으로도 상태가 바뀔 수 있었다.
      */
     @RequestMapping("/{user}/{project}/issue/{number:[0-9]+}/nextstate", method = [RequestMethod.GET, RequestMethod.POST])
-    @IsAllowed(Operation.UPDATE, ResourceType.ISSUE_POST)
+    @NullProjectCheck
     @Transactional
     fun nextState(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long,
@@ -140,6 +141,7 @@ class IssueViewController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
         val actor = currentUserProvider.get().user ?: return ErrorViews.forbidden()
+        if (!accessControl.isAllowed(actor, issue.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 초안에는 다음 상태가 없다. v1.6은 닫힘으로 바꾸어 초안이 남에게 드러났다
         if (issue.isDraft == true) return ErrorViews.badRequest()
         issueService.toNextState(issue, actor)

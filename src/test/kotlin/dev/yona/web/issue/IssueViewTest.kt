@@ -761,4 +761,49 @@ class IssueViewTest : AbstractIntegrationTest() {
         fun nextState(session: MockHttpSession) = Regex("\"nextState\": \"(\\w*)\"").find(view(project, session = session).select("script").joinToString("\n") { it.data() })!!.groupValues[1]
         assertEquals("closed", nextState(login(join(newUser(), project)))); assertEquals("", nextState(login(newUser())))
     }
+
+    private fun event(i: Issue, by: User, type: EventType, old: String?, new: String?, at: Long) { entityManager.persist(IssueEvent(created = Date(at), senderLoginId = by.loginId, issue = i, eventType = type, oldValue = old, newValue = new)); entityManager.flush() }
+
+    @Test
+    fun `라벨을 바꾼 이벤트는 붙인 것과 뗀 것을 모두 보이고 둘 다 비어 있으면 그리지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "우선순위", isExclusive = true))
+        for (name in listOf("낮음", "높음")) labels.save(IssueLabel(project = project, category = category, name = name, color = "#f00"))
+        val i = issue(project); event(i, me, EventType.ISSUE_LABEL_CHANGED, "우선순위 - 낮음 #f00", "우선순위 - 높음 #f00", 1_700_000_300_000L); event(i, me, EventType.ISSUE_LABEL_CHANGED, "", "", 1_700_000_400_000L)
+        val shown = view(project).select("#timeline li.event"); assertEquals(1, shown.size)
+        assertEquals(setOf("낮음", "높음"), shown.select(".issue-label").map { it.text() }.toSet()); assertEquals(1, shown.select(".label-added").size); assertEquals(1, shown.select(".label-deleted").size)
+    }
+
+    @Test
+    fun `옮긴 이슈의 타임라인은 옛 프로젝트의 마일스톤을 가리고 커밋은 원래 프로젝트를 가리킨다`() {
+        val old = newProject(ProjectScope.PRIVATE); val now = newProject(); val member = join(newUser(), old)
+        val secret = milestones.save(Milestone(project = old, title = "비밀 마일스톤", state = State.OPEN)); val i = issue(now); val commit = "a".repeat(40)
+        event(i, member, EventType.ISSUE_MILESTONE_CHANGED, "-1", secret.id.toString(), 1_700_000_300_000L); event(i, member, EventType.ISSUE_REFERRED_FROM_COMMIT, null, commit, 1_700_000_310_000L)
+        event(i, member, EventType.ISSUE_MOVED, "${old.owner}/${old.name}", "${now.owner}/${now.name}", 1_700_000_320_000L); event(i, member, EventType.ISSUE_REFERRED_FROM_COMMIT, null, "b".repeat(40), 1_700_000_330_000L)
+        val outside = view(now); assertTrue("비밀 마일스톤" !in outside.html()); assertTrue(outside.select("#timeline li.event a[href*=/milestone/]").isEmpty())
+        val inside = view(now, session = login(member)); assertTrue("비밀 마일스톤" in inside.selectFirst("#timeline")!!.text()); assertTrue(inside.select("#timeline li.event a[href*=/milestone/]").isEmpty())
+        assertEquals(listOf("${base(old)}/commit/$commit", "${base(now)}/commit/${"b".repeat(40)}"), outside.select("#timeline li.event a[href*=/commit/]").map { it.attr("href") })
+    }
+
+    @Test
+    fun `하위 이슈 하나만 읽을 수 있는 비구성원에게는 부모와 형제를 보이지 않고 구성원에게는 공유받았어도 보인다`() {
+        val project = newProject(ProjectScope.PRIVATE); val outsider = newUser(); val member = join(newUser(), project)
+        val parent = issue(project, 1, title = "비밀 부모"); issue(project, 2, title = "비밀 형제", parent = parent); issue(project, 3, title = "내 이슈", parent = parent)
+        fun share(who: User) { entityManager.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = who.loginId, user = who, issue = issues.findByProjectIdAndNumber(project.id!!, 3))); entityManager.flush() }
+        share(outsider); share(member)
+        val doc = view(project, 3, login(outsider)); assertTrue("비밀 부모" !in doc.html()); assertTrue("비밀 형제" !in doc.html())
+        val inside = view(project, 3, login(member)).html(); assertTrue("비밀 부모" in inside && "비밀 형제" in inside, "공유받았어도 구성원이면 보인다")
+    }
+
+    @Test
+    fun `댓글과 이벤트가 늘어도 보기의 질의가 늘지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project); val i = issue(project)
+        val category = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false)); labels.save(IssueLabel(project = project, category = category, name = "버그", color = "#f00"))
+        fun more(count: Int) = repeat(count) { val by = newUser(); val c = comment(i, by, "댓글 $it"); comment(i, newUser(), "한 줄 $it", parent = c); event(i, by, EventType.ISSUE_LABEL_CHANGED, "", "종류 - 버그 #f00", 1_700_000_300_000L + it) }
+        val session = login(me); var doc = view(project, session = session)
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { doc = view(project, session = session) } }
+        more(2); val few = queries(); more(8); val many = queries()
+        assertEquals(10, doc.select(".span-left-pane #timeline li.comment").size); assertEquals(10, doc.select(".span-left-pane .one-line-comment p").count { it.text().startsWith("한 줄") }); assertEquals(10, doc.select("#timeline li.event .issue-label").size)
+        // 구성원 여부는 요청 안에서도 기억하지 않는 규칙이라([SessionPermissions]) 댓글의 수정 권한을 볼 때 한 번씩 확인한다. 나머지는 모두 한 번에 읽는다
+        assertTrue(many - few <= 8, "댓글마다 따로 읽는 질의가 있다: $few, $many")
+    }
 }

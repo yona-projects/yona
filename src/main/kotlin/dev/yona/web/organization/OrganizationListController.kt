@@ -53,7 +53,7 @@ class OrganizationListController(
         val pageNum = request.getParameter("pageNum")?.takeIf { it.isNotBlank() }?.let { it.toIntOrNull() ?: return ErrorViews.badRequest() } ?: 1
         val names = projectNames(request)
         val condition = (IssueConditionBinder.bind(request, maxOf(pageNum - 1, 0)) ?: return ErrorViews.badRequest()).copy(projectNames = names)
-        val itemsPerPage = minOf(request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE, ITEMS_PER_PAGE_MAX)
+        val itemsPerPage = (request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE).coerceIn(1, ITEMS_PER_PAGE_MAX)
 
         val visible = organizationService.visibleProjects(organization, viewer)
         val targets = selected(visible, names)

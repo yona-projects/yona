@@ -573,4 +573,25 @@ class IssueLabelTest : AbstractIntegrationTest() {
         val list = mockMvc.perform(get("${base(project)}/issue/labels").session(session).header("HX-Request", "true")).andReturn().response.contentAsString
         assertTrue(Regex("style=\"[^\"]*shell-main").find(list) == null, list)
     }
+
+    @Test
+    fun `라벨은 대소문자가 다른 주소로도 지운다`() {
+        val project = newProject(); val label = newLabel(project, newCategory(project, "종류"), "버그")
+        mockMvc.perform(post("/${project.owner!!.uppercase()}/${project.name!!.uppercase()}/issue/label/${label.id}/delete").param("_method", "delete").session(manager(project))).andExpect(status().isOk)
+        assertTrue(labels.findById(label.id!!).isEmpty)
+    }
+
+    @Test
+    fun `분류는 자기 프로젝트의 주소로만 고치고 보고 지우며 라벨 이름을 같은 분류에서 겹치게 바꾸지 않는다`() {
+        val project = newProject(); val other = newProject(); val me = join(newUser(), project, RoleType.MANAGER); join(me, other, RoleType.MANAGER); val session = login(me)
+        val category = newCategory(other, "종류"); newCategory(other, "이미 있음")
+        fun put(path: String, vararg params: Pair<String, String>) = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(path).session(session).apply { params.forEach { (k, v) -> param(k, v) } })
+        put("${base(project)}/issue/label/category/${category.id}", "name" to "이미 있음", "project.id" to other.id.toString()).andExpect(status().isNotFound)
+        mockMvc.perform(get("${base(project)}/issue/label/category/${category.id}").session(session).header("Accept", "application/json")).andExpect(status().isNotFound)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("${base(project)}/issue/label/category/${category.id}").session(session)).andExpect(status().isNotFound)
+        assertEquals("종류", categories.findById(category.id!!).get().name)
+        val bug = newLabel(other, category, "버그"); newLabel(other, category, "기능")
+        fun rename(name: String) = put("${base(other)}/issue/label/${bug.id}", "name" to name, "color" to "#fff", "category.id" to category.id.toString())
+        rename("기능").andExpect(status().isBadRequest); assertEquals("버그", labels.findById(bug.id!!).get().name); rename("버그").andExpect(status().isOk); rename("결함").andExpect(status().isOk)
+    }
 }

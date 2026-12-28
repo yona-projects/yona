@@ -111,13 +111,13 @@ class IssueViewAssembler(
             dueOver = overdue, labels = labels, selectedLabelIds = LinkedHashSet(labels.map { it.id }),
             attachmentsJson = attachmentListing.fileListJson(ResourceType.ISSUE_POST, issueId), bodyChecksum = sha1Hex(body),
             numOfComments = allComments.size, nextStateName = if (issue.state == State.CLOSED) "open" else "closed",
-            subtasks = subtasks(issue, viewer, sharedWithMe), timeline = timeline, commentCount = allComments.size, index = indexComments(project, allComments, viewer),
+            subtasks = subtasks(project, issue, viewer), timeline = timeline, commentCount = allComments.size, index = indexComments(timeline.mapNotNull { it.comment }, allComments, viewer),
             hasCommentsOrEvents = allComments.size + allEvents.size > 0
         )
     }
 
-    private fun person(user: User, lang: String?) = PersonView(
-        user.loginId, user.name, UserDisplay.of(user, lang), UserDisplay.pureName(user, lang), avatars.avatarUrl(user), user.email
+    private fun person(user: User, lang: String?, avatarUrl: String? = null) = PersonView(
+        user.loginId, user.name, UserDisplay.of(user, lang), UserDisplay.pureName(user, lang), avatarUrl ?: avatars.avatarUrl(user), user.email
     )
 
     private fun isFavorite(viewer: User, issueId: Long): Boolean =
@@ -142,74 +142,97 @@ class IssueViewAssembler(
 
     /** 댓글과 이벤트를 시간 순서로 섞는다. 한 줄 댓글은 부모 댓글 아래에 보이므로 목록에서는 뺀다. */
     private fun timeline(project: Project, issue: Issue, allComments: List<IssueComment>, allEvents: List<IssueEvent>, viewer: User?): List<TimelineEntry> {
+        val views = commentViews(project, issue, allComments, viewer)
+        val context = eventHtml.context(allEvents, project, viewer)
         val items = (allComments.map { it.createdDate to it } + allEvents.map { it.created to it }).sortedBy { it.first?.time ?: 0L }
         val result = mutableListOf<TimelineEntry>()
         items.forEachIndexed { index, (_, item) ->
             when (item) {
-                is IssueComment -> if (item.parentComment == null) result += TimelineEntry(commentView(project, issue, item, viewer), null)
+                is IssueComment -> views[item.id]?.let { result += TimelineEntry(it, null) }
                 is IssueEvent -> {
                     val previous = items.getOrNull(index - 1)?.second as? IssueEvent
-                    eventHtml.render(item, project, previous, viewer)?.let { result += TimelineEntry(null, EventView(requireNotNull(item.id), it)) }
+                    eventHtml.render(item, previous, context)?.let { result += TimelineEntry(null, EventView(requireNotNull(item.id), it)) }
                 }
             }
         }
         return result
     }
 
-    private fun commentView(project: Project, issue: Issue, comment: IssueComment, viewer: User?): CommentView {
+    /**
+     * 한 줄 댓글을 뺀 댓글의 화면 모델이다. 키는 댓글 번호이다. 작성자, 한 줄 댓글, 추천자, 첨부, 원본 메일은 이슈 단위로 한 번에 읽는다. 댓글마다 읽으면 댓글이 많은 이슈를 열 때마다 수천 번
+     * 조회하게 된다.
+     */
+    private fun commentViews(project: Project, issue: Issue, all: List<IssueComment>, viewer: User?): Map<Long?, CommentView> {
+        if (all.isEmpty()) return emptyMap()
         val lang = viewer?.lang
-        val resource = comment.asResource()
-        val id = requireNotNull(comment.id)
-        val author = comment.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
-        val children = comments.findByParentCommentIdOrderByIdAsc(id)
-        val voters = comment.voters.sortedBy { it.id }
-        val originalEmail = entityManager.createQuery(
-            "select count(o) from OriginalEmail o where o.resourceType = :t and o.resourceId = :i", java.lang.Long::class.java
-        ).setParameter("t", ResourceType.ISSUE_COMMENT).setParameter("i", id.toString()).singleResult.toLong() > 0
-        return CommentView(
-            id = id, author = author?.let { person(it, lang) } ?: PersonView(comment.authorLoginId, comment.authorName, comment.authorName.orEmpty(), comment.authorName.orEmpty(), "", null),
-            createdTitle = helper.dateString(comment.createdDate), createdAgo = helper.agoOrDateString(comment.createdDate),
-            contents = comment.contents.orEmpty(), contentsHtml = markdown.render(comment.contents.orEmpty(), project, lang),
-            own = viewer != null && comment.authorLoginId == viewer.loginId,
-            canRead = accessControl.isAllowed(viewer, resource, Operation.READ), canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE),
-            canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
-            voters = voters.map { person(it, lang) }, votedByMe = viewer != null && voters.any { it.id == viewer.id }, viewerAnonymous = viewer == null,
-            attachmentsJson = attachmentListing.fileListJson(ResourceType.ISSUE_COMMENT, id),
-            attachments = attachmentListing.fileList(ResourceType.ISSUE_COMMENT, id)?.get("attachments").orEmpty(), viaEmail = originalEmail,
-            childAnchorIds = children.mapNotNull { it.id },
-            children = children.map { child ->
-                val childAuthor = child.authorId?.let { users.findById(it).orElse(null) }
-                ChildCommentView(
-                    requireNotNull(child.id), markdown.render(child.contents.orEmpty(), project, lang), childAuthor?.loginId, childAuthor?.let { UserDisplay.pureName(it, lang) }.orEmpty(),
-                    helper.dateString(child.createdDate), helper.agoOrDateString(child.createdDate), accessControl.isAllowed(viewer, child.asResource(), Operation.DELETE)
-                )
-            },
-            canReply = accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)
-        )
-    }
-
-    /** 오른쪽 창 아래의 댓글 색인이다. 한 줄 댓글을 뺀 댓글마다 본문 앞 60자와 작성자, 시각을 보인다. */
-    private fun indexComments(project: Project, allComments: List<IssueComment>, viewer: User?): List<IndexCommentView> {
-        val mention = viewer?.loginId?.let { "@$it " }
-        return allComments.filter { it.parentComment == null }.map { comment ->
-            val children = comments.findByParentCommentIdOrderByIdAsc(requireNotNull(comment.id))
-            val text = Jsoup.parse(markdown.render(comment.contents.orEmpty(), project, viewer?.lang)).text().trim()
-            val author = comment.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
-            IndexCommentView(
-                comment.id!!, if (text.length > ELLIPSIS_LENGTH) text.substring(0, ELLIPSIS_LENGTH) + "..." else text,
-                mention != null && comment.contents.orEmpty().contains(mention), mention != null && children.any { it.contents.orEmpty().contains(mention) },
-                children.size, comment.authorLoginId, author?.let { UserDisplay.pureName(it, viewer?.lang) }.orEmpty(),
-                helper.dateString(comment.createdDate), helper.agoOrDateString(comment.createdDate)
+        val (children, top) = all.partition { it.parentComment != null }
+        val childrenOf = children.sortedBy { it.id }.groupBy { it.parentComment?.id }
+        val topIds = top.map { requireNotNull(it.id) }
+        val votersOf = entityManager.createQuery("select c.id, u from IssueComment c join c.voters u where c.issue.id = :id order by u.id", Array<Any>::class.java)
+            .setParameter("id", issue.id).resultList.groupBy({ it[0] as Long }, { it[1] as User })
+        val authors = users.findAllByLoginIdIgnoreCase(top.mapNotNull { it.authorLoginId })
+        val childAuthors = children.mapNotNull { it.authorId }.distinct().chunked(1000).flatMap { users.findAllById(it) }.associateBy { it.id }
+        val avatarUrls = avatars.avatarUrls(authors.values + votersOf.values.flatten())
+        fun person(user: User) = person(user, lang, avatarUrls[user.id])
+        val files = attachmentListing.fileLists(ResourceType.ISSUE_COMMENT, topIds)
+        val byEmail = topIds.chunked(1000).flatMap { ids ->
+            entityManager.createQuery("select o.resourceId from OriginalEmail o where o.resourceType = :t and o.resourceId in :ids", String::class.java)
+                .setParameter("t", ResourceType.ISSUE_COMMENT).setParameter("ids", ids.map { it.toString() }).resultList
+        }.toSet()
+        val canReply = accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)
+        return top.associate { comment ->
+            val resource = comment.asResource()
+            val id = requireNotNull(comment.id)
+            val author = comment.authorLoginId?.let(authors::get)
+            val replies = childrenOf[id].orEmpty()
+            val voters = votersOf[id].orEmpty()
+            id to CommentView(
+                id = id, author = author?.let { person(it) } ?: PersonView(comment.authorLoginId, comment.authorName, comment.authorName.orEmpty(), comment.authorName.orEmpty(), "", null),
+                createdTitle = helper.dateString(comment.createdDate), createdAgo = helper.agoOrDateString(comment.createdDate),
+                contents = comment.contents.orEmpty(), contentsHtml = markdown.render(comment.contents.orEmpty(), project, lang),
+                own = viewer != null && comment.authorLoginId == viewer.loginId,
+                canRead = accessControl.isAllowed(viewer, resource, Operation.READ), canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE),
+                canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
+                voters = voters.map { person(it) }, votedByMe = viewer != null && voters.any { it.id == viewer.id }, viewerAnonymous = viewer == null,
+                attachmentsJson = attachmentListing.toJson(files[id]), attachments = files[id]?.get("attachments").orEmpty(), viaEmail = id.toString() in byEmail,
+                childAnchorIds = replies.mapNotNull { it.id },
+                children = replies.map { child ->
+                    val childAuthor = child.authorId?.let(childAuthors::get)
+                    ChildCommentView(
+                        requireNotNull(child.id), markdown.render(child.contents.orEmpty(), project, lang), childAuthor?.loginId, childAuthor?.let { UserDisplay.pureName(it, lang) }.orEmpty(),
+                        helper.dateString(child.createdDate), helper.agoOrDateString(child.createdDate), accessControl.isAllowed(viewer, child.asResource(), Operation.DELETE)
+                    )
+                },
+                canReply = canReply
             )
         }
     }
 
-    /** 부모 이슈와 하위 이슈 목록이다. 하위 이슈가 없으면 `null`이다 (v1.6 `partial_view_childIssueList`). 공유받은 하위 이슈에서는 보이지 않는다. */
-    private fun subtasks(issue: Issue, viewer: User?, sharedWithMe: Boolean): SubtaskView? {
-        if (sharedWithMe && issue.parent != null) return null
+    /** 오른쪽 창 아래의 댓글 색인이다. 한 줄 댓글을 뺀 댓글마다 본문 앞 60자와 작성자, 시각을 보인다. 본문은 타임라인이 그린 것([shown])을 다시 쓴다. */
+    private fun indexComments(shown: List<CommentView>, allComments: List<IssueComment>, viewer: User?): List<IndexCommentView> {
+        val mention = viewer?.loginId?.let { "@$it " }
+        val childrenOf = allComments.filter { it.parentComment != null }.groupBy { it.parentComment?.id }
+        return shown.map { comment ->
+            val children = childrenOf[comment.id].orEmpty()
+            val text = Jsoup.parse(comment.contentsHtml).text().trim()
+            IndexCommentView(
+                comment.id, if (text.length > ELLIPSIS_LENGTH) text.substring(0, ELLIPSIS_LENGTH) + "..." else text,
+                mention != null && comment.contents.contains(mention), mention != null && children.any { it.contents.orEmpty().contains(mention) },
+                children.size, comment.author.loginId, comment.author.takeIf { it.avatarUrl.isNotEmpty() }?.pureName.orEmpty(), comment.createdTitle, comment.createdAgo
+            )
+        }
+    }
+
+    /** 부모 이슈와 하위 이슈 목록이다. 하위 이슈가 없으면 `null`이다 (v1.6 `partial_view_childIssueList`). 이슈 하나만 공유받았거나 담당해 부모를 읽을 수 없는 사람에게는 보이지 않고,
+     * 읽을 수 없는 형제 이슈도 뺀다. */
+    private fun subtasks(project: Project, issue: Issue, viewer: User?): SubtaskView? {
+        // 프로젝트를 읽을 수 있으면 이슈도 모두 읽을 수 있으므로 하나씩 확인하지 않는다
+        val readsProject = accessControl.isAllowed(viewer, project.asResource(), Operation.READ)
+        fun readable(other: Issue) = readsProject || other.id == issue.id || accessControl.isAllowed(viewer, other.asResource(), Operation.READ)
+        if (issue.parent?.let { !readable(it) } == true) return null
         val parentId = issue.parent?.id ?: requireNotNull(issue.id)
-        val open = listService.children(parentId, State.OPEN)
-        val closed = listService.children(parentId, State.CLOSED)
+        val open = listService.children(parentId, State.OPEN).filter(::readable)
+        val closed = listService.children(parentId, State.CLOSED).filter(::readable)
         val draft = listService.children(parentId, State.DRAFT)
         val showDrafts = draft.isNotEmpty() && issue.isDraft == true && viewer != null && issue.authorLoginId == viewer.loginId
         if (open.isEmpty() && closed.isEmpty() && !showDrafts) return null

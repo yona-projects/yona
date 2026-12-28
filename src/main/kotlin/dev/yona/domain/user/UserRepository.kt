@@ -17,6 +17,17 @@ interface UserRepository : JpaRepository<User, Long> {
     /** 대소문자를 구별하지 않고 로그인 ID가 같은 사용자를 만든 순서로 모두 조회한다. */
     fun findAllByLoginIdIgnoreCaseOrderById(loginId: String): List<User>
 
+    /** 로그인 ID 여러 개를 [findByLoginIdIgnoreCase]와 같은 규칙으로 한꺼번에 찾는다. 키는 받은 로그인 ID이고 없는 것은 담지 않는다. */
+    fun findAllByLoginIdIgnoreCase(loginIds: Collection<String>): Map<String, User> {
+        val wanted = loginIds.distinct()
+        val found = wanted.map { it.lowercase() }.distinct().chunked(1000).flatMap { findAllByLowerLoginIdIn(it) }.sortedBy { it.id }.groupBy { it.loginId.orEmpty().lowercase() }
+        return wanted.mapNotNull { login -> found[login.lowercase()]?.let { same -> login to (same.firstOrNull { it.loginId == login } ?: same.first()) } }.toMap()
+    }
+
+    /** 소문자로 바꾼 로그인 ID가 [loginIds]에 있는 사용자를 조회한다. */
+    @Query("select u from User u where lower(u.loginId) in :loginIds")
+    fun findAllByLowerLoginIdIn(loginIds: Collection<String>): List<User>
+
     /** 같은 로그인 ID의 사용자가 있는지 확인한다 (v1.6 `User.isLoginIdExist`, `ieq`). */
     fun existsByLoginIdIgnoreCase(loginId: String): Boolean
 

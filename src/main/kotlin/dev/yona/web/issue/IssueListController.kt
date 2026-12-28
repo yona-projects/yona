@@ -101,9 +101,9 @@ class IssueListController(
         }
     }
 
-    /** 한 쪽의 이슈 수이다. `itemsPerPage`를 숫자로 받으면 쓰되 최대 45개이다. */
+    /** 한 쪽의 이슈 수이다. `itemsPerPage`를 숫자로 받으면 쓰되 1개부터 45개까지이다. */
     private fun itemsPerPage(request: HttpServletRequest): Int =
-        minOf(request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE, ITEMS_PER_PAGE_MAX)
+        (request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE).coerceIn(1, ITEMS_PER_PAGE_MAX)
 
     /** 조건에 맞는 모든 이슈를 쪽 나누기 없이 엑셀로 내려준다. */
     private fun excel(project: Project, condition: IssueSearchCondition, viewer: User?): Any {

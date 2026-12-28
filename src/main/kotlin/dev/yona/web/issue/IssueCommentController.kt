@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping
  * 이슈 댓글의 등록, 수정, 삭제이다. v1.6 `IssueApp.newComment`, `updateComment`, `deleteComment`
  * (`app/controllers/IssueApp.java:955-1140`)에 해당한다.
  *
- * 등록과 수정은 같은 처리이다. 폼에 `id`가 있으면 그 댓글을 고치고 없으면 새로 단다(v1.6은 `updateComment`가 `newComment`를 그대로 부른다).
+ * 등록과 수정은 같은 처리이다. 폼에 `id`가 있으면 이 이슈의 그 댓글을 고치고(없으면 404) `id`가 없으면 새로 단다(v1.6은 `updateComment`가 `newComment`를 그대로 부른다).
  * 댓글은 멀티파트 폼으로 보낸다.
  */
 @Controller
@@ -64,10 +64,13 @@ class IssueCommentController(
         val contents = request.getParameter("contents")
         if (contents.isNullOrEmpty()) return ErrorViews.badRequest("post.comment.empty", views.of(project), "PROJECT_HOME")
 
-        val existing = request.getParameter("id")?.toLongOrNull()?.let { comments.findById(it).orElse(null) }
+        // 고칠 댓글은 이 이슈의 것이어야 한다. 그사이 지워졌으면 새 댓글로 달지 않고 없다고 알린다
+        val editingId = request.getParameter("id")?.takeIf { it.isNotBlank() }
+        val existing = editingId?.toLongOrNull()?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
+        if (editingId != null && existing == null) return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.ISSUE_POST.resource)
         // 상태는 이슈를 고칠 수 있는 사람만 바꾼다. v1.6은 댓글을 쓸 수 있으면 남의 이슈도 닫았다. 권한이 없으면 댓글만 저장한다
         val withTransition = request.contentType?.startsWith("multipart/") == true && !request.getParameter("withStateTransition").isNullOrBlank() &&
-            accessControl.isAllowed(viewer, (existing?.issue ?: issue).asResource(), Operation.UPDATE)
+            accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)
         val saved = if (existing != null) {
             if (!accessControl.isAllowed(viewer, existing.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
             commentService.update(existing, viewer, contents, request.getParameter("notificationMail") == "yes", withTransition)
@@ -86,8 +89,9 @@ class IssueCommentController(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("number") number: Long, @PathVariable("commentId") commentId: Long,
         request: HttpServletRequest, response: HttpServletResponse
     ): Any {
-        val comment = comments.findById(commentId).orElse(null) ?: return ErrorViews.notFound()
-        val project = comment.issue?.project ?: return ErrorViews.notFound()
+        val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        // 메뉴를 끈 프로젝트인지는 경로의 프로젝트로 확인하므로 댓글도 경로의 이슈에 달린 것이어야 한다
+        val comment = comments.findById(commentId).orElse(null)?.takeIf { it.issue?.number == number && it.issue?.project?.id == project.id } ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         if (!accessControl.isAllowed(viewer, comment.asResource(), Operation.DELETE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         commentService.delete(comment)

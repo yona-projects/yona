@@ -2,7 +2,6 @@ package dev.yona.domain.comment
 
 import dev.yona.domain.enumeration.ThreadState
 import dev.yona.domain.project.Project
-import dev.yona.util.page
 import jakarta.persistence.EntityManager
 import jakarta.persistence.TypedQuery
 import org.springframework.stereotype.Service

@@ -23,6 +23,7 @@ import dev.yona.web.error.ErrorViews
 import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -75,7 +76,7 @@ class IssueCreateController(
     }
 
     /**
-     * 최근 방문한 프로젝트 가운데 지금 읽을 수 있는 가장 최근 것에 이슈를 만드는 폼이다. 그런 프로젝트가 없으면 안내와 함께 첫 화면으로 보낸다.
+     * 최근 방문한 프로젝트 가운데 지금 읽을 수 있고 이슈 메뉴를 켠 가장 최근 것에 이슈를 만드는 폼이다. 그런 프로젝트가 없으면 안내와 함께 첫 화면으로 보낸다.
      * v1.6은 권한을 보지 않아 방문 뒤 권한을 잃은 프로젝트의 이슈 제목, 라벨, 마일스톤이 폼에 실렸다(A-673).
      */
     @GetMapping("/user/issues/new")
@@ -87,23 +88,24 @@ class IssueCreateController(
     ): Any {
         val viewer = currentUserProvider.get().user
         val project = viewer?.let { recentProjects.findByUserIdOrderByIdDesc(requireNotNull(it.id)) }
-            ?.firstNotNullOfOrNull { recent -> recent.project?.takeIf { accessControl.isAllowed(viewer, it.asResource(), dev.yona.domain.enumeration.Operation.READ) } }
+            ?.firstNotNullOfOrNull { recent -> recent.project?.takeIf { accessControl.isAllowed(viewer, it.asResource(), dev.yona.domain.enumeration.Operation.READ) && formSupport.usesIssues(it) } }
             ?: return noProject(request, response)
         if (commentId != -1L) return formByComment(project, commentId, request)
         val template = fileReader.readText(project, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()
         return createView(project, "title.newIssue", template, null, null, emptyMap(), fromGlobalMenu = true)
     }
 
-    /** 내 프로젝트(`inbox`, `_private`, 최근 만든 비공개, 최근 만든 공개 순)에 이슈를 만드는 폼이다. */
+    /** 이슈 메뉴를 켠 내 프로젝트(`inbox`, `_private`, 최근 만든 비공개, 최근 만든 공개 순)에 이슈를 만드는 폼이다. */
     @GetMapping("/user/issues/new/mine")
     @Transactional(readOnly = true)
     fun newDirectMyIssueForm(request: HttpServletRequest, response: HttpServletResponse): Any {
         val viewer = currentUserProvider.get().user ?: return noProject(request, response)
         val login = viewer.loginId.orEmpty()
-        val project = projectService.findByOwnerAndProjectName(login, "inbox")
-            ?: projectService.findByOwnerAndProjectName(login, "_private")
-            ?: projects.findByOwnerIgnoreCaseAndProjectScopeOrderByCreatedDateDesc(login, ProjectScope.PRIVATE).firstOrNull()
-            ?: projects.findByOwnerIgnoreCaseAndProjectScopeOrderByCreatedDateDesc(login, ProjectScope.PUBLIC).firstOrNull()
+        fun usable(project: Project) = formSupport.usesIssues(project)
+        val project = projectService.findByOwnerAndProjectName(login, "inbox")?.takeIf(::usable)
+            ?: projectService.findByOwnerAndProjectName(login, "_private")?.takeIf(::usable)
+            ?: projects.findByOwnerIgnoreCaseAndProjectScopeOrderByCreatedDateDesc(login, ProjectScope.PRIVATE).firstOrNull(::usable)
+            ?: projects.findByOwnerIgnoreCaseAndProjectScopeOrderByCreatedDateDesc(login, ProjectScope.PUBLIC).firstOrNull(::usable)
             ?: return noProject(request, response)
         val template = fileReader.readText(project, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()
         return createView(project, "title.newIssue", template, null, null, emptyMap(), fromGlobalMenu = true)
@@ -126,8 +128,7 @@ class IssueCreateController(
         else if (title.length > MAX_TITLE) errors.getOrPut("title") { mutableListOf() } += "error.maxLength"
         val dueDate = parseDate(request.getParameter("dueDate")) { errors.getOrPut("dueDate") { mutableListOf() } += "error.invalid.java.util.Date" }
         if (errors.isNotEmpty()) {
-            val template = fileReader.readText(pathProject, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()
-            return createView(pathProject, "error.validation", template, null, null, errors, fromGlobalMenu = false).also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
+            return refill(pathProject, "error.validation", request, errors).also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
         }
 
         var project = pathProject
@@ -135,13 +136,15 @@ class IssueCreateController(
         if (!targetId.isNullOrEmpty()) {
             val target = targetId.toLongOrNull()?.let { projects.findById(it).orElse(null) }
             if (target == null) {
-                val mav = createView(pathProject, "title.newIssue", null, null, null, emptyMap(), fromGlobalMenu = false)
+                val mav = refill(pathProject, "title.newIssue", request, emptyMap())
                 mav.also { dev.yona.web.RedirectSupport.flashNow(mapOf(RedirectSupport.WARNING to "error.notfound.project")) }
                 return mav.also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
             }
             if (!accessControl.isProjectResourceCreatable(viewer, target, ResourceType.ISSUE_POST)) {
                 return ErrorViews.forbidden("error.forbidden", formSupport.projectView(target))
             }
+            // 이슈 메뉴를 끈 프로젝트의 이슈는 볼 수 없으므로 그 프로젝트의 주소로 연 것과 같이 404로 답한다
+            if (!formSupport.usesIssues(target)) return ErrorViews.notFound("error.notfound", formSupport.projectView(target), null)
             project = target
         }
 
@@ -149,6 +152,11 @@ class IssueCreateController(
         val labelIds = if (project.id == pathProject.id) {
             request.getParameterValues("labelIds").orEmpty().filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }.toSet()
         } else emptySet()
+        // 한 분류에서 하나만 고르는 분류의 라벨은 수정과 같이 둘 이상 받지 않는다. 받으면 그 뒤로 수정이 저장되지 않는다
+        if (issueService.violatesExclusiveCategory(labelIds)) {
+            return ResponseEntity.badRequest().contentType(org.springframework.http.MediaType("text", "plain", Charsets.UTF_8))
+                .body("This category does not allow an issue to have two or more labels of the category")
+        }
         val issue = issueService.create(
             project, viewer,
             NewIssue(
@@ -208,8 +216,16 @@ class IssueCreateController(
         return ModelAndView("forward:/")
     }
 
+    /** 입력이 틀려 등록 폼을 다시 그린다. 사용자가 쓴 값을 잃지 않도록 받은 값을 그대로 채운다. */
+    private fun refill(project: Project, title: String, request: HttpServletRequest, errors: Map<String, List<String>>): ModelAndView {
+        val labelIds = request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        val mav = createView(project, title, null, request.getParameter("parentIssueId")?.toLongOrNull(), request.getParameter("referCommentId"), errors, fromGlobalMenu = false, labelIds)
+        return mav.addObject("bodyValue", request.getParameter("body").orEmpty()).addObject("titleValue", request.getParameter("title")).addObject("dueDateValue", request.getParameter("dueDate"))
+            .addObject("assigneeLoginId", request.getParameter("assigneeLoginId")).addObject("milestoneId", request.getParameter("milestoneId")?.toLongOrNull())
+    }
+
     private fun createView(
-        project: Project, title: String, bodyValue: String?, parentIssueId: Long?, commentId: String?, errors: Map<String, List<String>>, fromGlobalMenu: Boolean
+        project: Project, title: String, bodyValue: String?, parentIssueId: Long?, commentId: String?, errors: Map<String, List<String>>, fromGlobalMenu: Boolean, selectedLabelIds: Set<Long> = emptySet()
     ): ModelAndView {
         val viewer = currentUserProvider.get().user
         val mav = ModelAndView("issue/create")
@@ -218,7 +234,7 @@ class IssueCreateController(
             .addObject("commentId", commentId)
             .addObject("errors", errors)
             .addObject("fromGlobalMenu", fromGlobalMenu)
-        return formSupport.fill(mav, project, viewer, null, parentIssueId)
+        return formSupport.fill(mav, project, viewer, null, parentIssueId, selectedLabelIds)
     }
 
     private fun parseDate(value: String?, onError: () -> Unit): Date? {

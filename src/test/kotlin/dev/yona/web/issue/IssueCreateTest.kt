@@ -480,4 +480,37 @@ class IssueCreateTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/user/issues/new").session(session)).andExpect(status().isOk).andExpect(forwardedUrl("/"))
         mockMvc.perform(get("/user/issues/new/mine").session(session)).andExpect(status().isOk).andExpect(forwardedUrl("/"))
     }
+
+    private fun withoutIssues(project: Project) = menuSettings.findFirstByProjectId(project.id!!)!!.also { it.issue = false; menuSettings.save(it) }
+
+    @Test
+    fun `배타 분류의 라벨을 둘 이상 골라 만들면 400이다`() {
+        val project = newProject(); val me = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "우선순위", isExclusive = true))
+        val ids = listOf("낮음", "높음").map { labels.save(IssueLabel(project = project, category = category, name = it, color = "#fff")).id.toString() }
+        submit(project, login(me), "title" to "t", "body" to "b", "labelIds" to ids[0], "labelIds" to ids[1]).andExpect(status().isBadRequest); assertEquals(0, issues.findByProjectIdOrderByIdAsc(project.id!!).size)
+        submit(project, login(me), "title" to "t", "body" to "b", "labelIds" to ids[0]).andExpect(status().isSeeOther)
+    }
+
+    @Test
+    fun `이슈 메뉴를 끈 프로젝트는 대상으로 고를 수 없고 선택지와 최근 프로젝트에서도 빠진다`() {
+        val project = newProject(); val off = newProject(); val me = newUser(); for (p in listOf(project, off)) join(me, p); withoutIssues(off); val session = login(me)
+        submit(project, session, "title" to "t", "body" to "b", "targetProjectId" to off.id.toString()).andExpect(status().isNotFound); assertEquals(0, issues.findByProjectIdOrderByIdAsc(off.id!!).size)
+        assertTrue(off.id.toString() !in form(project, session = session).select("#targetProjectId option, select[name=targetProjectId] option").map { it.attr("value") })
+        recent.save(dev.yona.domain.project.RecentProject(userId = me.id!!, project = project)); recent.save(dev.yona.domain.project.RecentProject(userId = me.id!!, project = off)); entityManager.flush()
+        val doc = Jsoup.parse(mockMvc.perform(get("/user/issues/new").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertEquals("${base(project)}/issues/latest", doc.selectFirst("#issue-form")!!.attr("action"))
+    }
+
+    @Autowired private lateinit var recent: dev.yona.domain.project.RecentProjectRepository
+
+    @Test
+    fun `입력 오류로 다시 그린 등록 폼에 쓴 내용과 이유가 남는다`() {
+        val project = newProject(); val me = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false)); val label = labels.save(IssueLabel(project = project, category = category, name = "버그", color = "#fff"))
+        val milestone = milestones.save(Milestone(project = project, title = "v1", state = State.OPEN))
+        fun refused(vararg params: Pair<String, String>) = Jsoup.parse(submit(project, login(me), "body" to "오래 쓴 <본문>", "labelIds" to label.id.toString(), "milestoneId" to milestone.id.toString(), *params).andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        val byDate = refused("title" to "쓴 제목", "dueDate" to "2026-13-40")
+        assertEquals("쓴 제목", byDate.selectFirst("title-input#title")!!.attr("value")); assertEquals("오래 쓴 <본문>", byDate.selectFirst("textarea[name=body]")!!.text()); assertEquals("2026-13-40", byDate.selectFirst("input[name=dueDate]")!!.attr("value"))
+        assertTrue(byDate.selectFirst("#issueDueDate")!!.closest("dd")!!.select(".message").text().isNotBlank()); assertTrue(byDate.selectFirst("select[name=milestoneId] option[value=${milestone.id}]")!!.hasAttr("selected")); assertTrue(byDate.selectFirst("select[name=labelIds] option[value=${label.id}]")!!.hasAttr("selected"))
+        assertEquals("오래 쓴 <본문>", refused("title" to "가".repeat(256)).selectFirst("textarea[name=body]")!!.text()); assertEquals("오래 쓴 <본문>", refused("title" to "제목", "targetProjectId" to "999999999").selectFirst("textarea[name=body]")!!.text())
+    }
 }

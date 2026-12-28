@@ -125,9 +125,11 @@ class IssueListAssembler(
         IssueLabelTag(requireNotNull(it.id), it.category?.id, it.category?.name.orEmpty(), it.category?.isExclusive == true, it.name.orEmpty(), it.color.orEmpty())
     }
 
-    /** 일괄 처리 화면이 읽는 라벨 정보 문자열이다. 라벨마다 `분류이름,라벨번호,라벨이름,분류번호,단일여부|`를 이어 붙인다. */
+    private val json = tools.jackson.databind.json.JsonMapper.builder().build()
+
+    /** 일괄 처리 화면(`issue.MassUpdate.js`)이 읽는 라벨 정보이다. 이름에 어떤 글자가 있어도 나뉘지 않게 JSON 배열로 내보낸다. */
     private fun labelsData(issue: Issue): String =
-        labelTags(issue).joinToString("") { "${it.categoryName},${it.id},${it.name},${it.categoryId},${it.categoryExclusive}|" }
+        json.writeValueAsString(labelTags(issue).map { linkedMapOf("category" to it.categoryName, "id" to it.id, "name" to it.name, "categoryId" to it.categoryId, "exclusive" to it.categoryExclusive) })
 
     /** 부모 이슈(없으면 이슈 자신)의 열린 하위 이슈, 닫힌 하위 이슈를 차례로 담는다 (v1.6 `partial_view_childIssueListOnly`). */
     private fun childItems(issue: Issue, comments: Map<Long, Int>, voters: Map<Long, Int>, viewerLang: String?): List<ChildIssueItem> {

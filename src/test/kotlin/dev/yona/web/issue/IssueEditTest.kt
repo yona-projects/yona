@@ -459,4 +459,18 @@ class IssueEditTest : AbstractIntegrationTest() {
         val saved = issues.findById(i.id!!).get()
         assertEquals(State.OPEN, saved.state); assertEquals(1L, saved.number); assertEquals("이력", saved.history)
     }
+
+    @Test
+    fun `이슈 메뉴를 끈 프로젝트로는 옮기지 않는다`() {
+        val project = newProject(); val off = newProject(); val me = newUser(); for (p in listOf(project, off)) join(me, p); menuSettings.findFirstByProjectId(off.id!!)!!.also { it.issue = false; menuSettings.save(it) }; val i = issue(project, author = me)
+        submit(project, login(me), 1, "title" to "t", "body" to "b", "targetProjectId" to off.id.toString()).andExpect(status().isNotFound); assertEquals(project.id, issues.findById(i.id!!).get().project?.id)
+    }
+
+    @Test
+    fun `입력 오류로 다시 그린 수정 폼에 고친 내용과 이유가 남는다`() {
+        val project = newProject(); val me = join(newUser(), project); issue(project, author = me)
+        val doc = Jsoup.parse(submit(project, login(me), 1, "title" to "고친 제목", "body" to "고친 본문", "dueDate" to "2026-13-40").andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        assertEquals("고친 제목", doc.selectFirst("title-input#title")!!.attr("value")); assertEquals("고친 본문", doc.selectFirst("textarea[name=body]")!!.text()); assertEquals("2026-13-40", doc.selectFirst("input[name=dueDate]")!!.attr("value"))
+        assertTrue(doc.selectFirst("#issueDueDate")!!.closest("dd")!!.select(".message").text().isNotBlank())
+    }
 }

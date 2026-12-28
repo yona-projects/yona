@@ -6,10 +6,10 @@ import { pageWith, classicFromEsm } from './harness.mjs';
 const TPL = `<script type="text/x-yona-template" id="labelListItem">
 <li data-value="\${id}" data-category="\${category}"><a><span class="issue-label active list-label" data-label-id="\${id}">\${name}</span></a></li>
 </script>`;
-const issueLabels = (category, id, name) => `${category},${id},${name},9,false`;
+const issueLabels = (category, id, name) => ({ category, id, name, categoryId: 9, exclusive: false });
 const HTML = (labelsOfIssue1, sticky = false, state = 'open') => `${TPL}
 ${sticky ? '<style>body{margin:0}.filter-wrap.mass-update-sticky{position:sticky;top:0;height:30px;background:#fff}</style><div style="height:300px">위 여백</div><div class="filter-wrap mass-update-sticky">막대</div><div style="height:3000px">긴 목록</div>' : ''}<div class="inner">
-<div class="mass-update-wrap"><form id="mass-form-bar"><input class="chk" type="checkbox" data-issue-id="1" data-issue-state="${state}" data-issue-labels="${labelsOfIssue1.replace(/"/g, '&quot;')}"><div class="mass-actions"><span class="mass-selected"><b class="mass-count">0</b>개 선택됨</span><button type="button" id="mass-close" data-mass-state="CLOSED" hidden>닫기</button><button type="button" id="mass-reopen" data-mass-state="OPEN" hidden>다시 열기</button><a href="#" id="mass-all" data-mass-select-all>모두 선택</a><a href="#" id="mass-clear" data-mass-clear>선택 해제</a></div></form></div><input class="chk" type="checkbox" data-issue-id="2" data-issue-state="open" data-issue-labels="">
+<div class="mass-update-wrap"><form id="mass-form-bar"><input class="chk" type="checkbox" data-issue-id="1" data-issue-state="${state}" data-issue-labels="${JSON.stringify([].concat(labelsOfIssue1)).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><div class="mass-actions"><span class="mass-selected"><b class="mass-count">0</b>개 선택됨</span><button type="button" id="mass-close" data-mass-state="CLOSED" hidden>닫기</button><button type="button" id="mass-reopen" data-mass-state="OPEN" hidden>다시 열기</button><a href="#" id="mass-all" data-mass-select-all>모두 선택</a><a href="#" id="mass-clear" data-mass-clear>선택 해제</a></div></form></div><input class="chk" type="checkbox" data-issue-id="2" data-issue-state="open" data-issue-labels="">
 <div id="st"></div><div id="as"></div><div id="ms"></div>
 <div id="al"><button>붙이기</button></div><div id="dl" data-name="detachingLabelIds"><button>떼기</button></div>
 <ul id="attach-label-list"><li data-category="Bug" data-value="1">Bug1</li></ul><ul id="delete-label-list"></ul>
@@ -46,9 +46,14 @@ export const tests = [
     assert.deepEqual(await page.evaluate(() => [window.__submits, Object.keys(window.__keys)]), [2, []], '다시 들어와도 같다'); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '일괄 수정: 체크한 이슈의 라벨로 "라벨 떼기" 목록을 분류, 라벨 순서로 만든다', run: async () => {
-    const page = await open(issueLabels('Bug', 1, 'Crash') + '|' + issueLabels('Bug', 2, 'UI'));
+    const page = await open([issueLabels('Bug', 1, 'Crash'), issueLabels('Bug', 2, 'UI')]);
     await check(page); const r = await list(page);
     assert.deepEqual(r.cats, [['Bug', 'Bug']]); assert.deepEqual(r.labels, [['1', 'Bug', 'Crash'], ['2', 'Bug', 'UI']]); assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: '일괄 수정: 분류와 라벨 이름에 쉼표와 세로줄이 있어도 나누지 않는다', run: async () => {
+    const page = await open([issueLabels('우선순위, 긴급도', 3, '높음|낮음'), issueLabels('Bug', 1, 'Crash')]);
+    await check(page); const r = await list(page);
+    assert.deepEqual(r.labels, [['3', '우선순위, 긴급도', '높음|낮음'], ['1', 'Bug', 'Crash']]); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '일괄 수정: 분류 이름의 HTML은 마크업으로 해석하지 않고 글자로 보인다(저장형 XSS)', run: async () => {
     const page = await open(issueLabels('<img src=x onerror=window.__xss=1>', 7, 'L'));

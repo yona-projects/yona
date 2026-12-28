@@ -37,6 +37,9 @@ class IssueFormSupport(
     /** 현재 요청의 사용자가 보는 [project]의 화면 정보이다. */
     fun projectView(project: Project) = views.of(project)
 
+    /** [project]가 이슈 메뉴를 켜 두었는지이다. 끈 프로젝트의 이슈 주소는 404이므로 이슈를 만들거나 옮길 곳으로 고르지 못하게 한다. */
+    fun usesIssues(project: Project): Boolean = views.of(project).menuSetting.issue == true
+
     /**
      * 폼 화면의 공통 모델을 채운다.
      *
@@ -48,6 +51,8 @@ class IssueFormSupport(
         mav: ModelAndView, project: Project, viewer: User?, currentIssueId: Long?, parentIssueId: Long?, selectedLabelIds: Set<Long> = emptySet()
     ): ModelAndView {
         val projectView = views.of(project)
+        val milestones = milestoneService.list(project, State.ALL, "dueDate", false)
+        fun milestoneOptions(state: State) = milestones.filter { it.state == state }.map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), state.name) }
         val parentOptions = listService.parentCandidates(project, PARENT_CANDIDATE_LIMIT)
             .filter { it.id != currentIssueId && it.id != parentIssueId }
             .map { ParentOption(requireNotNull(it.id), it.number ?: 0, it.title.orEmpty()) }
@@ -58,13 +63,13 @@ class IssueFormSupport(
             .addObject("projectView", projectView)
             .addObject("canAssign", accessControl.isProjectResourceCreatable(viewer, project, ResourceType.ISSUE_ASSIGNEE))
             .addObject("canMilestone", projectView.menuSetting.milestone == true && accessControl.isProjectResourceCreatable(viewer, project, ResourceType.ISSUE_MILESTONE))
-            .addObject("openMilestones", milestoneService.list(project, State.OPEN, "dueDate", false).map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), "OPEN") })
-            .addObject("closedMilestones", milestoneService.list(project, State.CLOSED, "dueDate", false).map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), "CLOSED") })
-            .addObject("hasMilestones", milestoneService.list(project, State.ALL, "dueDate", false).isNotEmpty())
+            .addObject("openMilestones", milestoneOptions(State.OPEN))
+            .addObject("closedMilestones", milestoneOptions(State.CLOSED))
+            .addObject("hasMilestones", milestones.isNotEmpty())
             .addObject("labelGroups", formOptions.labelGroups(labelService.labels(project)))
             .addObject("selectedLabelIds", java.util.LinkedHashSet(selectedLabelIds))
-            // 즐겨찾기와 최근 방문에 남아 있어도 지금 읽을 수 없는 프로젝트는 선택지에서 뺀다. v1.6은 권한을 보지 않았다(A-672)
-            .addObject("movableProjects", (viewer?.let { listService.movableProjects(it) } ?: emptyList()).filter { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) }.map {
+            // 즐겨찾기와 최근 방문에 남아 있어도 지금 읽을 수 없거나 이슈 메뉴를 끈 프로젝트는 선택지에서 뺀다. v1.6은 권한을 보지 않았다(A-672)
+            .addObject("movableProjects", (viewer?.let { listService.movableProjects(it) } ?: emptyList()).filter { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) && usesIssues(it) }.map {
                 ProjectOption(requireNotNull(it.id), it.owner.orEmpty(), it.name.orEmpty(), views.of(it).logoUrl)
             })
             .addObject("parentOptions", parentOptions)

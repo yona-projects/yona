@@ -284,4 +284,10 @@ class PullRequestListTest : AbstractIntegrationTest() {
         // Bootstrap 5는 data-bs-title을 읽는다
         assertEquals(setOf("&lt;img src=x&gt;", b.name), shown.attr("data-bs-title").split("<br>").toSet())
     }
+
+    @Test
+    fun `아주 큰 쪽 번호는 오류가 아니라 빈 쪽이다`() {
+        val p = project(); pr(p, number = 1)
+        for (number in listOf(200_000_000, Int.MAX_VALUE)) assertTrue(titles(page("/${p.owner}/${p.name}/pullRequests?pageNum=$number")).isEmpty())
+    }
 }

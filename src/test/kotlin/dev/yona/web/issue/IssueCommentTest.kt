@@ -423,4 +423,17 @@ class IssueCommentTest : AbstractIntegrationTest() {
         entityManager.flush(); entityManager.clear()
         assertEquals(State.DRAFT, issues.findById(i.id!!).get().state)
     }
+
+    @Test
+    fun `다른 이슈의 댓글은 이 이슈의 주소로 고치거나 지우지 못하고 없어진 댓글을 고치면 새로 달지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project); val session = login(me)
+        val first = issue(project, me); val second = issues.save(Issue(project = project, number = 77, title = "둘째", state = State.OPEN, authorId = me.id, authorLoginId = me.loginId, numOfComments = 0)); val c = comment(second, me, "원래 글")
+        post(project, session, "comments/${c.id}", "id" to c.id.toString(), "contents" to "고침").andExpect(status().isNotFound)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("${base(project)}/issue/${first.number}/comment/${c.id}/delete").session(session)).andExpect(status().isNotFound)
+        assertEquals("원래 글", comments.findById(c.id!!).get().contents)
+        fun onSecond(id: String, contents: String) = mockMvc.perform(multipart("${base(project)}/issue/77/comments/$id").session(session).param("id", id).param("contents", contents))
+        onSecond("999999", "지워진 댓글을 고침").andExpect(status().isNotFound)
+        assertEquals(1, comments.findAll().count { it.issue?.project?.id == project.id })
+        onSecond(c.id.toString(), "고침").andExpect(status().is3xxRedirection); assertEquals("고침", comments.findById(c.id!!).get().contents)
+    }
 }

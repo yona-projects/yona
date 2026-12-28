@@ -138,9 +138,10 @@ class IssueLabelController(
     @Transactional
     fun delete(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("id") id: Long, request: HttpServletRequest): Any {
         if (request.getParameter("_method")?.lowercase() != "delete") return ErrorViews.badRequest("_method must be 'delete'.")
+        val project = findProject(owner, name) ?: return ErrorViews.notFound()
         val label = labels.findById(id).orElse(null) ?: return ErrorViews.notFound()
         // 권한은 라벨이 속한 프로젝트로 판정하므로 경로의 프로젝트와 다르면 다른 프로젝트의 라벨을 지울 수 있었다(v1.6, project-F24). 경로의 프로젝트 라벨이 아니면 없는 것으로 본다.
-        if (label.project?.owner != owner || label.project?.name != name) return ErrorViews.notFound()
+        if (label.project?.id != project.id) return ErrorViews.notFound()
         issueService.deleteLabel(label)
         return ResponseEntity.ok().build<Void>()
     }
@@ -168,6 +169,9 @@ class IssueLabelController(
 
         val label = labels.findById(id).orElse(null) ?: return ErrorViews.notFound()
         if (label.project?.id != project.id) return ErrorViews.notFound() // 삭제와 같다(project-F24)
+        // 같은 분류에 같은 이름을 만들지 못하는 것과 같다. 이름이 겹치면 이동과 REST의 이름 찾기가 하나만 쓴다
+        val renamed = label.name != labelName || label.category?.id != category?.id
+        if (renamed && labels.existsByCategoryIdAndNameAndIdNot(requireNotNull(category?.id), requireNotNull(labelName), id)) return errorsJson(mapOf("name" to listOf("label.error.duplicated")))
         label.name = labelName
         label.color = color
         label.category = category
@@ -227,7 +231,7 @@ class IssueLabelController(
     @Transactional(readOnly = true)
     fun category(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("id") id: Long, request: HttpServletRequest): Any {
         if (!HttpPreference.acceptsType(request.getHeader(HttpHeaders.ACCEPT), "application/json")) return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build<Void>()
-        val category = categories.findById(id).orElse(null) ?: return ErrorViews.notFound()
+        val category = categoryIn(owner, name, id) ?: return ErrorViews.notFound()
         request.setAttribute(dev.yona.web.JsonCharsetFilter.RAW_ATTRIBUTE, true) // v1.6는 Content-Type을 직접 정해 문자 집합이 없다
         return json(HttpStatus.OK, categoryMap(category))
     }
@@ -238,12 +242,12 @@ class IssueLabelController(
     @Transactional
     fun updateCategory(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("id") id: Long, request: HttpServletRequest): Any {
         val project = findProject(owner, name) ?: return ErrorViews.notFound()
+        val category = categoryIn(owner, name, id) ?: return ErrorViews.notFound()
         val errors = categoryErrors(request)
         if (errors.isNotEmpty()) return errorsJson(errors)
         val categoryName = request.getParameter("name")
         if (labelService.categories(project).any { it.name == categoryName && it.id != id }) return errorsJson(emptyMap())
 
-        val category = categories.findById(id).orElse(null) ?: return ErrorViews.notFound()
         category.name = categoryName
         category.isExclusive = toBoolean(request.getParameter("isExclusive"))
         categories.save(category)
@@ -269,7 +273,7 @@ class IssueLabelController(
     @IsAllowed(Operation.DELETE, ResourceType.ISSUE_LABEL_CATEGORY)
     @Transactional
     fun deleteCategory(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable("id") id: Long): Any {
-        val category = categories.findById(id).orElse(null) ?: return ErrorViews.notFound()
+        val category = categoryIn(owner, name, id) ?: return ErrorViews.notFound()
         labelService.deleteCategory(category)
         return ResponseEntity.ok().build<Void>()
     }
@@ -277,6 +281,12 @@ class IssueLabelController(
     // --- 도우미 ---
 
     private fun findProject(owner: String, name: String): Project? = projectService.findByOwnerAndProjectName(owner, name)
+
+    /** 경로의 프로젝트에 속한 분류이다. 없거나 다른 프로젝트의 분류이면 `null`이다. */
+    private fun categoryIn(owner: String, name: String, id: Long): IssueLabelCategory? {
+        val project = findProject(owner, name) ?: return null
+        return categories.findById(id).orElse(null)?.takeIf { it.project?.id == project.id }
+    }
 
     /** 프로젝트의 라벨을 분류별로 묶고 각 항목에 현재 사용자의 수정, 삭제 권한을 더한다. */
     private fun groups(project: Project): List<LabelGroup> {

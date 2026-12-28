@@ -77,6 +77,11 @@ class AttachmentService(
     fun findByContainer(containerType: ResourceType, containerId: Long): List<Attachment> =
         attachments.findByContainerTypeAndContainerIdOrderById(containerType, containerId)
 
+    /** 같은 종류의 컨테이너 여러 개의 첨부를 컨테이너 번호별로 모은다. */
+    @Transactional(readOnly = true)
+    fun findByContainers(containerType: ResourceType, containerIds: Collection<Long>): Map<Long, List<Attachment>> =
+        containerIds.distinct().chunked(1000).flatMap { attachments.findByContainerTypeAndContainerIdInOrderById(containerType, it) }.groupBy { requireNotNull(it.containerId) }
+
     /** [fromType], [fromId] 컨테이너의 첨부를 모두 [toType], [toId]로 옮기고 옮긴 개수를 돌려준다 (v1.6 `Attachment.moveAll`). */
     @Transactional
     fun moveAll(fromType: ResourceType, fromId: Long, toType: ResourceType, toId: Long): Int {

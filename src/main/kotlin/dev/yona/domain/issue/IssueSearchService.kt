@@ -115,7 +115,7 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
      * 프로젝트를 가리지 않고 [viewer]와 관련된 이슈 한 쪽을 찾는다. 내 이슈(`/user/issues`)가 쓴다 (v1.6 `SearchCondition.asExpressionList()`).
      *
      * [viewer]가 읽을 수 있는 이슈만 찾는다. 프로젝트 목록과 달리 하위 이슈도 담으며, 라벨과 마일스톤 조건은 쓰지 않는다.
-     * 작성자, 담당자, 댓글, 멘션, 공유, 즐겨찾기 조건은 값에 관계없이 **현재 사용자** 기준이다.
+     * 작성자와 담당자는 받은 번호로 거르고, 댓글, 멘션, 공유, 즐겨찾기 조건은 값에 관계없이 **현재 사용자** 기준이다.
      */
     @Transactional(readOnly = true)
     fun searchAll(condition: IssueSearchCondition, viewer: User, pageSize: Int): IssuePage {
@@ -136,8 +136,8 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
     /**
      * [projectIds]에 속한 프로젝트의 이슈 한 쪽을 찾는다. 조직 이슈 목록이 쓴다 (v1.6 `SearchCondition.asExpressionList(Organization)`).
      *
-     * 내 이슈와 같이 하위 이슈를 담고 라벨, 마일스톤, 댓글 단 사람 조건은 쓰지 않으며 작성자, 담당자, 멘션, 공유, 즐겨찾기 조건은
-     * 값에 관계없이 현재 사용자 기준이다. 내 이슈와 달리 조건이 없어도 담당자 조건을 자동으로 걸지 않는다.
+     * 내 이슈와 같이 하위 이슈를 담고 라벨, 마일스톤, 댓글 단 사람 조건은 쓰지 않는다. 작성자와 담당자는 받은 번호로 거르고 멘션, 공유, 즐겨찾기 조건은
+     * 값에 관계없이 현재 사용자 기준이다. 읽기 권한은 따지지 않으므로 부르는 쪽이 읽을 수 있는 프로젝트만 넘겨야 한다.
      *
      * @param viewer 보는 사람. 없으면 익명이며 사용자 기준 조건은 걸리지 않는다
      */
@@ -300,8 +300,6 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
     }
 
     private fun nextDay(date: Date): Date = Calendar.getInstance().apply { time = date; add(Calendar.DAY_OF_MONTH, 1) }.time
-
-    /** `like`의 특수 문자(`%`, `_`)와 이스케이프 문자(`!`)를 그대로 찾도록 이스케이프한다. */
 
     companion object {
         /** 정렬 기준으로 쓸 수 있는 이슈 속성이다. 화면은 `dueDate`, `updatedDate`, `createdDate`, `numOfComments`를 보낸다. */
