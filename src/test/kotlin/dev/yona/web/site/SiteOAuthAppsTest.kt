@@ -15,6 +15,7 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -86,7 +87,9 @@ class SiteOAuthAppsTest : AbstractIntegrationTest() {
         val doc = Jsoup.parse(mockMvc.perform(get("/sites/oauth-apps").session(login(user(admin = true)))).andReturn().response.contentAsString)
         val rows = doc.select("ul#all-apps li.app-row")
         val mine = rows.first { it.text().contains("관리자가 볼 앱") }
-        assertTrue(mine.text().contains(owner.loginId!!) && mine.text().contains("2"), mine.text())
+        fun users(row: Element) = row.select("dt").single { it.text() == "Users" }.nextElementSibling()!!.text()
+        assertTrue(mine.text().contains(owner.loginId!!), mine.text())
+        assertEquals("2", users(mine)); assertEquals("0", users(rows.single { it.text().contains("다른 앱") }))
         assertTrue(rows.any { it.text().contains("다른 앱") } && rows.any { it.text().contains("문서 앱") && it.text().contains("claude.example") })
         assertNotNull(doc.selectFirst("nav.shell-sidebar a.nav-link.active[href\$=/sites/oauth-apps]"))
         assertNotNull(mine.selectFirst("form[action\$=/delete] button"))
@@ -96,7 +99,7 @@ class SiteOAuthAppsTest : AbstractIntegrationTest() {
     fun `관리자가 앱을 지우면 앱과 승인이 사라진다`() {
         val owner = user(); val a = app(owner, "지울 앱"); consents.save(OAuthConsent(clientRowId = a.id, userId = user().id, scopes = "read:user", createdDate = Date()))
         mockMvc.perform(post("/sites/oauth-apps/${a.id}/delete").session(login(user(admin = true)))).andExpect(status().is3xxRedirection)
-        assertNull(clients.findById(a.id!!).orElse(null)); assertTrue(consents.findAll().isEmpty())
+        assertNull(clients.findById(a.id!!).orElse(null)); assertEquals(0, consents.countByClientRowId(a.id!!))
         mockMvc.perform(post("/sites/oauth-apps/${a.id}/delete").session(login(user(admin = true)))).andExpect(status().isNotFound)
     }
 

@@ -25,6 +25,8 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -58,6 +60,9 @@ class ExternalProjectReadApiTest : AbstractIntegrationTest() {
     @PersistenceContext private lateinit var em: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-external-read").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence
@@ -142,10 +147,9 @@ class ExternalProjectReadApiTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.projects[?(@.name=='${priv.project.name}')].scope").value("PRIVATE"))
         call(get("/-_-api/v1/user/projects"), token(priv.manager, "read:repo")).andExpect(jsonPath("$.projects.length()").value(2))
         call(get("/-_-api/v1/user/projects"), token(priv.manager, "public_repo")).andExpect(jsonPath("$.projects.length()").value(1)).andExpect(jsonPath("$.projects[0].name").value(mine.project.name))
-        val sameOwnerPrivate = projects.save(Project(owner = other.project.owner, name = "secret${++sequence}", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
+        projects.save(Project(owner = other.project.owner, name = "secret${++sequence}", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
         call(get("/-_-api/v1/owners/${other.project.owner}/projects"), token(user())).andExpect(status().isOk).andExpect(jsonPath("$.projects.length()").value(1)).andExpect(jsonPath("$.projects[0].name").value(other.project.name))
         call(get("/-_-api/v1/owners/${other.project.owner}/projects"), token(other.manager)).andExpect(jsonPath("$.projects.length()").value(1))
-        assert(sameOwnerPrivate.id != null)
     }
 
     // --- 라벨과 마일스톤 ---

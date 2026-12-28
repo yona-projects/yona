@@ -34,7 +34,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -101,7 +100,7 @@ class LfsProjectSettingTest : AbstractIntegrationTest() {
         val path = "/${p.owner}/${p.name}/setting/lfs"
         mockMvc.perform(get(path).session(login(member))).andExpect(status().isForbidden)
         val doc = page(login(manager), path)
-        assertTrue(doc.selectFirst("#lfs-usage")!!.text().contains("2") && doc.selectFirst("#lfs-usage")!!.text().contains("8"), doc.selectFirst("#lfs-usage")!!.text())
+        assertEquals(listOf("2", "8 B"), doc.select("#lfs-usage .lfs-stat-value").take(2).map { it.text() }, "객체 수와 사용량")
         val row = doc.select("table#lfs-locks tr.lfs-lock-row").single()
         assertTrue(row.text().contains("assets/logo.psd") && row.text().contains(owner.loginId!!))
         assertNotNull(row.selectFirst("form[action\$=/setting/lfs/locks/${locks.list(p, null, null, null, 10).locks.single().id}/delete] button"))
@@ -121,7 +120,6 @@ class LfsProjectSettingTest : AbstractIntegrationTest() {
     @Test
     fun `Subversion 프로젝트에서는 열 수 없다`() {
         val p = project("Subversion"); val manager = user(); join(p, manager, RoleType.MANAGER)
-        val status = mockMvc.perform(get("/${p.owner}/${p.name}/setting/lfs").session(login(manager))).andReturn().response.status
-        assertTrue(status in setOf(400, 403, 404), "status=$status")
+        mockMvc.perform(get("/${p.owner}/${p.name}/setting/lfs").session(login(manager))).andExpect(status().isBadRequest)
     }
 }

@@ -85,8 +85,9 @@ class HgHttpCsrfTest {
     @AfterEach
     fun tearDown() {
         apiTokenRepository.deleteAll(); auditLogs.deleteAllInBatch()
-        deletion.delete(project)
-        users.delete(member)
+        // hg가 없어 준비를 건너뛰어도 이 정리는 실행된다
+        if (::project.isInitialized) deletion.delete(project)
+        if (::member.isInitialized) users.delete(member)
     }
 
     private fun hg(dir: File, vararg args: String): Pair<Int, String> {

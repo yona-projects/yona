@@ -1,11 +1,16 @@
 package dev.yona.web.layout
 
+import dev.yona.support.CommittedRows
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import jakarta.persistence.EntityManagerFactory
+import javax.sql.DataSource
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -28,6 +33,17 @@ class LayoutParityTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var dataSource: DataSource
+    @Autowired private lateinit var entityManagerFactory: EntityManagerFactory
+
+    private lateinit var rows: CommittedRows
+
+    @BeforeEach
+    fun rememberRows() { rows = CommittedRows(dataSource, entityManagerFactory) }
+
+    /** 화면을 운영처럼 트랜잭션 밖에서 그리므로 커밋한 사용자와 로그인이 남긴 행을 지운다. */
+    @AfterEach
+    fun deleteRows() = rows.deleteNew()
 
     private fun home(session: MockHttpSession? = null) =
         mockMvc.perform(get("/").apply { session?.let { session(it) } }).andReturn().response
@@ -77,7 +93,9 @@ class LayoutParityTest : AbstractIntegrationTest() {
         val redirect = mockMvc.perform(get("/projectform")).andReturn().response
         assertEquals(303, redirect.status)
         assertEquals(null, redirect.getHeader("Cache-Control"))
-        assertEquals(null, mockMvc.perform(get("/sites/userList")).andReturn().response.getHeader("Cache-Control"))
+        val forbidden = mockMvc.perform(get("/sites/userList")).andReturn().response
+        assertEquals(403, forbidden.status)
+        assertEquals(null, forbidden.getHeader("Cache-Control"))
     }
 
     @Test

@@ -96,8 +96,8 @@ class CommitViewTest : AbstractIntegrationTest() {
         t.authorName = author.name
         t.createdDate = Date()
         threads.save(t)
-        reviewComments.save(ReviewComment(contents = "리뷰 내용 ${t.id}", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = t))
-        t.reviewComments.add(reviewComments.findAll().last())
+        val comment = reviewComments.save(ReviewComment(contents = "리뷰 내용 ${t.id}", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = t))
+        t.reviewComments.add(comment)
         return requireNotNull(t.id)
     }
 

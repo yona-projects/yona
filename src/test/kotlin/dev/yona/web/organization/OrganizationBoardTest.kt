@@ -1,10 +1,8 @@
 package dev.yona.web.organization
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OrganizationUser
@@ -13,11 +11,7 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.domain.project.ProjectUser
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.RoleRepository
-import dev.yona.domain.user.SiteAdmin
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
@@ -42,7 +36,6 @@ import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -61,7 +54,6 @@ class OrganizationBoardTest : AbstractIntegrationTest() {
     @Autowired private lateinit var organizationUsers: OrganizationUserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
-    @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var postings: PostingRepository
 
@@ -135,7 +127,7 @@ class OrganizationBoardTest : AbstractIntegrationTest() {
         assertEquals("alpha", row.selectFirst("a.group-project-name")!!.text())
         assertEquals("#1", row.selectFirst(".post-id")!!.text())
         assertEquals(author.name, row.selectFirst("a.infos-link-item:not(.group-project-name)")!!.text())
-        assertTrue(row.select(".item-count-groups").isNotEmpty())
+        assertEquals("3", row.selectFirst(".item-count-groups .item-count")!!.text())
         assertEquals("/${author.loginId}", row.selectFirst("a.avatar-wrap")!!.attr("href"))
     }
 

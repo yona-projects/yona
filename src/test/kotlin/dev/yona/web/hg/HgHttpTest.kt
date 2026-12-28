@@ -152,7 +152,8 @@ class HgHttpTest {
         apiTokenRepository.deleteAll(); tokens.clear(); tokenFailures.clear(); auditLogs.deleteAllInBatch()
         // 알림은 받는 사용자를, 알림 메일은 알림을 참조하므로 순서대로 먼저 지운다
         notificationMails.deleteAllInBatch(); notificationEvents.deleteAll()
-        projects.findAll().filter { it.owner == member.loginId }.forEach { deletion.delete(it) }
+        // hg가 없어 준비를 건너뛰어도 이 정리는 실행된다
+        if (::member.isInitialized) projects.findAll().filter { it.owner == member.loginId }.forEach { deletion.delete(it) }
         users.deleteAll(created)
     }
 

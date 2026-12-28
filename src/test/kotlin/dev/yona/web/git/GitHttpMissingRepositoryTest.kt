@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 저장소 디렉터리가 없는 프로젝트(만들다 만 프로젝트 등)를 복제하려 하면 잘린 응답이 아니라 404를 돌려주는지 검증한다.
+ * 저장소 디렉터리가 없는 프로젝트(만들다 만 프로젝트 등)를 복제하려 하면 v1.6처럼 빈 저장소와 같은 200을 돌려주는지 검증한다.
  */
 @AutoConfigureMockMvc
 @Transactional

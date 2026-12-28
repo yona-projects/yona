@@ -172,7 +172,10 @@ class OrganizationViewTest : AbstractIntegrationTest() {
         val org = newOrg()
         val admin = join(org, newUser(), RoleType.ORG_ADMIN)
         val member = join(org, newUser(), RoleType.ORG_MEMBER)
-        assertEquals("/projectform?owner=${org.name}", page("/organizations/${org.name}", login(admin)).selectFirst(".project-search-wrap a.ybtn-primary")?.attr("href"))
+        val siteAdmin = newUser().also { siteAdmins.save(SiteAdmin(admin = it)) }
+        for (allowed in listOf(admin, siteAdmin)) {
+            assertEquals("/projectform?owner=${org.name}", page("/organizations/${org.name}", login(allowed)).selectFirst(".project-search-wrap a.ybtn-primary")?.attr("href"), allowed.loginId)
+        }
         assertNull(page("/organizations/${org.name}", login(member)).selectFirst(".project-search-wrap a.ybtn-primary"))
     }
 

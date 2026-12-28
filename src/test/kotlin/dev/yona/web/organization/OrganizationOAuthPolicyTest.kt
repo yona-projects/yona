@@ -3,6 +3,7 @@ package dev.yona.web.organization
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.oauth2server.ApprovalState
 import dev.yona.domain.oauth2server.ClientCreation
+import dev.yona.domain.oauth2server.OAuthClient
 import dev.yona.domain.oauth2server.OAuthClientService
 import dev.yona.domain.oauth2server.OAuthConsent
 import dev.yona.domain.oauth2server.OAuthConsentRepository
@@ -13,6 +14,7 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import kotlin.test.assertNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.junit.jupiter.api.Test
@@ -80,8 +82,8 @@ class OrganizationOAuthPolicyTest : AbstractIntegrationTest() {
     fun `설정 탭에 OAuth 앱 정책 탭이 있고 기본은 제한 없음이다`() {
         val x = Setup(); val s = login(x.admin); val doc = page(s, x.path)
         assertTrue(doc.select("nav.shell-sidebar a.nav-link[href\$=/oauth-policy]").single().hasClass("active"))
-        assertEquals("false", doc.selectFirst("form#oauth-policy-form input[name=restricted][checked]")?.attr("value") ?: "false")
-        assertNotNull(doc.selectFirst("form#oauth-policy-form input[name=restricted][value=true]")); assertNotNull(doc.selectFirst("form#oauth-policy-form input[name=restricted][value=false]"))
+        assertEquals(listOf("false"), doc.select("form#oauth-policy-form input[name=restricted][checked]").map { it.attr("value") })
+        assertNotNull(doc.selectFirst("form#oauth-policy-form input[name=restricted][value=true]"))
     }
 
     @Test
@@ -113,9 +115,26 @@ class OrganizationOAuthPolicyTest : AbstractIntegrationTest() {
     @Test
     fun `승인 화면은 제한한 조직의 승인이 필요하다는 경고를 보인다`() {
         val x = Setup(); policy.setRestricted(x.org, true, x.admin)
+        // 설정이 만든 구성원은 이미 승인해 승인 화면이 나오지 않으므로 아직 승인하지 않은 구성원으로 연다
+        val newcomer = user().also { management.addMember(x.org, x.admin, it.loginId!!) }; val s = login(newcomer)
+        assertTrue(warning(s, x.app)!!.contains(x.org.name!!))
+        assertNull(warning(login(x.outsider), x.app))
         assertEquals(listOf(x.org.name), policy.restrictedUnapprovedOrganizationNames(x.member, x.app.id!!))
         policy.decide(x.org, x.app.id!!, ApprovalState.APPROVED, x.admin)
+        assertNull(warning(s, x.app))
         assertEquals(emptyList(), policy.restrictedUnapprovedOrganizationNames(x.member, x.app.id!!))
         assertEquals(emptyList(), policy.restrictedUnapprovedOrganizationNames(x.outsider, x.app.id!!))
+    }
+
+    /** 앱의 승인 요청을 보내 승인 화면을 열고 조직 제한 경고의 글을 읽는다. 경고가 없으면 `null`이다. */
+    private fun warning(s: MockHttpSession, app: OAuthClient): String? {
+        val request = get("/oauth2/authorize").session(s).queryParam("response_type", "code").queryParam("client_id", app.clientId!!).queryParam("scope", "read:user").queryParam("state", "st")
+            .queryParam("redirect_uri", "https://a.example/cb").queryParam("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM").queryParam("code_challenge_method", "S256")
+        val location = mockMvc.perform(request).andReturn().response.getHeader("Location")!!
+        assertTrue(location.contains("/oauth2/consent"), "승인 화면으로 가지 않았다: $location")
+        val html = mockMvc.perform(get(java.net.URI.create(location)).session(s)).andExpect(status().isOk).andReturn().response.contentAsString
+        val doc = Jsoup.parse(html)
+        assertNotNull(doc.selectFirst("#oauth-scopes"), "승인 화면이다")
+        return doc.selectFirst("#org-policy-warning")?.text()
     }
 }

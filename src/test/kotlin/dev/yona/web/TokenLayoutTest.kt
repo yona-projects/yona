@@ -10,10 +10,12 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
@@ -40,7 +42,7 @@ class TokenLayoutTest : AbstractIntegrationTest() {
     fun `사이트 관리자 범위가 없는 토큰의 거절은 JSON이고 Cache-Control 없이 낸다`() {
         val u = user("c1"); val t = (tokens.create(u, "t", setOf("repo"), null) as TokenCreation.Created).value
         mockMvc.perform(get("/-_-api/v1/admin/users").header("Authorization", "token $t"))
-            .andExpect(status().isForbidden).andExpect(header().doesNotExist("Cache-Control"))
+            .andExpect(status().isForbidden).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andExpect(header().doesNotExist("Cache-Control"))
     }
 
     @Test
@@ -48,7 +50,8 @@ class TokenLayoutTest : AbstractIntegrationTest() {
         val u = user("b1")
         val session = MockHttpSession()
         mockMvc.perform(post("/users/login").session(session).param("loginIdOrEmail", u.loginId!!).param("password", "1234"))
-        val response = mockMvc.perform(get("/-_-api/v1/admin/users").session(session)).andExpect(status().isUnauthorized).andReturn().response
+        val response = mockMvc.perform(get("/-_-api/v1/admin/users").session(session)).andExpect(status().isUnauthorized)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andReturn().response
         assertFalse(response.contentAsString.contains("setKeymapLink"), "HTML 화면이 아니다")
     }
 }

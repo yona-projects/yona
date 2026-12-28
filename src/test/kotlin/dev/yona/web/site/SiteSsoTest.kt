@@ -64,11 +64,25 @@ class SiteSsoTest : AbstractIntegrationTest() {
 
     private fun page(session: MockHttpSession) = Jsoup.parse(mockMvc.perform(get("/sites/sso").session(session)).andReturn().response.contentAsString)
 
-    /** 저장 뒤 이동한 화면에 보이는 경고 또는 성공 메시지 키가 아닌 글을 읽는다. */
+    /** 요청을 보내고 이동 응답을 그대로 돌려준다. */
     private fun flashed(session: MockHttpSession, path: String, vararg params: Pair<String, String>): org.springframework.mock.web.MockHttpServletResponse {
         val request = post(path).session(session); params.forEach { (k, v) -> request.param(k, v) }
         return mockMvc.perform(request).andReturn().response
     }
+
+    /** 요청을 보내고, 이동한 화면을 같은 세션으로 열어 읽는다. 결과 안내는 이 화면에 한 번만 나온다. */
+    private fun followed(session: MockHttpSession, path: String, vararg params: Pair<String, String>): String {
+        val location = flashed(session, path, *params).getHeader("Location")!!
+        return mockMvc.perform(get(java.net.URI.create(location)).session(session)).andExpect(status().isOk).andReturn().response.contentAsString
+    }
+
+    private fun assertNotice(html: String, expected: String) {
+        val notices = listOf(CHECKED, IDP_UNREACHABLE, LDAP_UNREACHABLE).filter { html.contains(it) }
+        assertEquals(listOf(expected), notices)
+    }
+
+    /** 바로 연결을 거절하는 로컬 포트이다. */
+    private fun closedPort(): Int = java.net.ServerSocket(0).use { it.localPort }
 
     private fun oidcParams(enabled: Boolean = true, issuer: String = oidcIdp.issuer, secret: String = oidcIdp.clientSecret) = arrayOf(
         "enabled" to enabled.toString(), "displayName" to "회사 계정", "issuerUri" to issuer, "clientId" to oidcIdp.clientId, "clientSecret" to secret, "scopes" to "openid profile email",
@@ -181,9 +195,12 @@ class SiteSsoTest : AbstractIntegrationTest() {
     fun `LDAP 연결 확인은 결과를 알린다`() {
         val s = admin()
         java.net.ServerSocket(0).use { open ->
-            flashed(s, "/sites/sso/ldap", *ldapParams(host = "127.0.0.1", port = open.localPort.toString()))
-            assertEquals("/sites/sso?tab=ldap", flashed(s, "/sites/sso/ldap/check").getHeader("Location"))
+            followed(s, "/sites/sso/ldap", *ldapParams(host = "127.0.0.1", port = open.localPort.toString()))
+            assertNotice(followed(s, "/sites/sso/ldap/check"), CHECKED)
         }
+        followed(s, "/sites/sso/ldap", *ldapParams(host = "127.0.0.1", port = closedPort().toString()))
+        assertNotice(followed(s, "/sites/sso/ldap/check"), LDAP_UNREACHABLE)
+        assertEquals("/sites/sso?tab=ldap", flashed(s, "/sites/sso/ldap/check").getHeader("Location"))
     }
 
     @Test
@@ -211,17 +228,16 @@ class SiteSsoTest : AbstractIntegrationTest() {
     @Test
     fun `연결할 수 없는 발급자는 저장하지 않고 이유를 알린다`() {
         val s = admin()
-        val response = flashed(s, "/sites/sso/oidc", *oidcParams(issuer = "http://203.0.113.9/nothing"))
+        assertNotice(followed(s, "/sites/sso/oidc", *oidcParams(issuer = "http://127.0.0.1:${closedPort()}/nothing")), IDP_UNREACHABLE)
         assertTrue(settings.oidc().enabled != true)
-        assertEquals("/sites/sso?tab=oidc", response.getHeader("Location"))
     }
 
     @Test
     fun `OIDC 연결 확인은 결과를 알린다`() {
-        val s = admin(); flashed(s, "/sites/sso/oidc", *oidcParams())
-        assertTrue(flashed(s, "/sites/sso/oidc/check").status in 300..399)
+        val s = admin(); followed(s, "/sites/sso/oidc", *oidcParams())
+        assertNotice(followed(s, "/sites/sso/oidc/check"), CHECKED)
         oidcIdp.close()
-        assertTrue(flashed(s, "/sites/sso/oidc/check").status in 300..399)
+        assertNotice(followed(s, "/sites/sso/oidc/check"), IDP_UNREACHABLE)
     }
 
     @Test
@@ -256,7 +272,8 @@ class SiteSsoTest : AbstractIntegrationTest() {
         assertEquals(samlIdp.entityId, settings.saml2().idpEntityId); assertEquals(samlIdp.ssoUrl, settings.saml2().idpSsoUrl); assertEquals(1, settings.saml2IdpCertificates().size)
         assertTrue(settings.saml2().enabled != true)
         flashed(s, "/sites/sso/saml2/metadata", "metadataXml" to "<broken"); assertEquals(samlIdp.entityId, settings.saml2().idpEntityId)
-        flashed(s, "/sites/sso/saml2/metadata", "metadataUrl" to "http://203.0.113.9/metadata"); assertEquals(samlIdp.entityId, settings.saml2().idpEntityId)
+        page(s) // 앞의 안내를 읽어 비운다
+        assertNotice(followed(s, "/sites/sso/saml2/metadata", "metadataUrl" to "http://127.0.0.1:${closedPort()}/metadata"), IDP_UNREACHABLE); assertEquals(samlIdp.entityId, settings.saml2().idpEntityId)
     }
 
     @Test
@@ -296,5 +313,12 @@ class SiteSsoTest : AbstractIntegrationTest() {
         flashed(s, "/sites/sso/saml2", *samlParams(), "signRequests" to "true"); assertTrue(settings.saml2().signRequests != true)
         flashed(s, "/sites/sso/saml2/keys/generate")
         flashed(s, "/sites/sso/saml2", *samlParams(), "signRequests" to "true"); assertTrue(settings.saml2().signRequests == true)
+    }
+
+    private companion object {
+        /** 연결 확인의 결과로 화면에 나오는 안내이다(영어 문구). */
+        const val CHECKED = "The connection was verified."
+        const val IDP_UNREACHABLE = "The identity provider could not be reached."
+        const val LDAP_UNREACHABLE = "The LDAP server could not be reached."
     }
 }

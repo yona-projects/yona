@@ -19,6 +19,7 @@ import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -56,6 +57,9 @@ class HgLfsProjectSettingTest : AbstractIntegrationTest() {
 
     private var n = 0
     private val stamp = System.nanoTime() % 1_000_000
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-lfs-setting").deleteRecursively() }
 
     private fun user(): User {
         val k = ++n; val salt = LegacyPasswordHasher.generateSalt()
@@ -105,10 +109,12 @@ class HgLfsProjectSettingTest : AbstractIntegrationTest() {
         mockMvc.perform(get(path).session(login(member))).andExpect(status().isForbidden)
         val doc = page(login(manager), path)
         val usage = doc.selectFirst("#lfs-usage")!!.text()
-        assertTrue(usage.contains("1") && usage.contains("${body.toByteArray().size}".take(1)), usage)
+        assertEquals(720, body.toByteArray().size)
+        assertTrue(usage.startsWith("1 object, 720 B "), usage)
         val row = doc.select("table#lfs-files tr.lfs-file-row").single()
         assertTrue(row.text().contains("assets/logo.bin"), row.text())
-        assertTrue(doc.selectFirst("#lfs-guide")!!.text().contains("extensions") || doc.selectFirst("#lfs-guide")!!.text().contains("lfs"), "클라이언트 설정 안내")
+        val guide = doc.selectFirst("#lfs-guide")!!.text()
+        assertTrue(guide.contains("[extensions]") && guide.contains("track = size("), "클라이언트 설정 안내: $guide")
         // 용량 제한과 잠금은 Mercurial에 없다고 알린다. 잠금 표와 강제 풀기는 없다
         assertNotNull(doc.selectFirst("#lfs-limits"))
         assertNull(doc.selectFirst("table#lfs-locks"))

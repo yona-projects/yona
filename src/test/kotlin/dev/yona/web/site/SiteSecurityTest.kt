@@ -1,10 +1,19 @@
 package dev.yona.web.site
 
+import dev.yona.domain.apitoken.ApiTokenService
+import dev.yona.domain.apitoken.TokenCreation
+import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.Project
+import dev.yona.domain.project.ProjectRepository
+import dev.yona.domain.project.ProjectUser
+import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.site.SiteSettingService
 import dev.yona.domain.site.TwoFactorEnforcement
 import dev.yona.domain.twofactor.Base32
 import dev.yona.domain.twofactor.Totp
 import dev.yona.domain.twofactor.TwoFactorService
+import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.SiteAdmin
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
@@ -43,6 +52,10 @@ class SiteSecurityTest : AbstractIntegrationTest() {
     @Autowired private lateinit var admins: SiteAdminRepository
     @Autowired private lateinit var settings: SiteSettingService
     @Autowired private lateinit var twoFactor: TwoFactorService
+    @Autowired private lateinit var projects: ProjectRepository
+    @Autowired private lateinit var projectUsers: ProjectUserRepository
+    @Autowired private lateinit var roles: RoleRepository
+    @Autowired private lateinit var tokens: ApiTokenService
 
     private var sequence = 0
 
@@ -138,6 +151,15 @@ class SiteSecurityTest : AbstractIntegrationTest() {
         settings.setTwoFactorEnforcement(TwoFactorEnforcement.ALL)
         mockMvc.perform(get("/")).andExpect(status().isOk)
         mockMvc.perform(get("/users/loginform")).andExpect(status().isOk)
+        val owner = user(); val project = projects.save(Project(owner = owner.loginId, name = "enforced", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
+        projectUsers.save(ProjectUser(user = owner, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
+        val token = (tokens.create(owner, "t", setOf("repo", "read:user"), null) as TokenCreation.Created).value
+        val refs = "/${project.owner}/${project.name}/info/refs"
+        // 같은 사용자가 세션으로 부르면 강제에 걸리는 주소이다
+        mockMvc.perform(get(refs).param("service", "git-upload-pack").session(login(owner))).andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/editform/two-factor"))
+        val basic = "Basic " + java.util.Base64.getEncoder().encodeToString("${owner.loginId}:$token".toByteArray())
+        mockMvc.perform(get(refs).param("service", "git-upload-pack").header("Authorization", basic)).andExpect(status().isOk)
+        mockMvc.perform(get("/-_-api/v1/user").header("Authorization", "token $token")).andExpect(status().isOk)
     }
 
     @Test

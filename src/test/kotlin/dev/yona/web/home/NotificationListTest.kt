@@ -133,11 +133,13 @@ class NotificationListTest : AbstractIntegrationTest() {
 
     @Test
     fun `본문 변경과 댓글 수정은 Edit 표시를 쓴다`() {
-        val me = user(); val s = user(); val i = issue(s)
-        event(s, me, i, EventType.ISSUE_BODY_CHANGED, "a", "b")
-        val type = page("/notifications", login(me)).selectFirst("li.notification-stream .stream-type")!!
-        assertEquals("stream-type updated", type.className())
-        assertEquals("Edit", type.text())
+        for (event in listOf(EventType.ISSUE_BODY_CHANGED, EventType.COMMENT_UPDATED)) {
+            val me = user(); val s = user(); val i = issue(s)
+            event(s, me, i, event, "a", "b")
+            val type = page("/notifications", login(me)).select("li.notification-stream .stream-type").single()
+            assertEquals("stream-type updated", type.className(), event.name)
+            assertEquals("Edit", type.text(), event.name)
+        }
     }
 
     @Test

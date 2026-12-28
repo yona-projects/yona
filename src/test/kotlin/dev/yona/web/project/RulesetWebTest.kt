@@ -9,7 +9,6 @@ import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUser
 import dev.yona.domain.project.ProjectUserRepository
-import dev.yona.domain.project.Ruleset
 import dev.yona.domain.project.RulesetRepository
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
@@ -17,7 +16,9 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -52,6 +53,9 @@ class RulesetWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var rulesets: RulesetRepository
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-ruleset").deleteRecursively() }
 
     private fun newUser(): User {
         val n = ++sequence
@@ -187,8 +191,8 @@ class RulesetWebTest : AbstractIntegrationTest() {
         send(project, session, "", "name" to "signed", "enforcement" to "active", "pattern" to "master", "approvals" to "0", "requireSignedCommits" to "true")
         send(project, session, "", "name" to "plain", "enforcement" to "active", "pattern" to "release", "approvals" to "0")
         val rows = page(project, session).select("#rulesetList tr.ruleset-row").associateBy { it.selectFirst("td.ruleset-name a")!!.text() }
-        assertTrue(rows.getValue("signed").selectFirst("td.ruleset-rules")!!.text().contains("Signed commits") || rows.getValue("signed").selectFirst("td.ruleset-rules")!!.text().contains("서명"), rows.getValue("signed").text())
-        assertFalse(rows.getValue("plain").selectFirst("td.ruleset-rules")!!.text().contains("Signed commits"))
+        assertTrue(rows.getValue("signed").selectFirst("td.ruleset-rules")!!.text().contains("서명 커밋"), rows.getValue("signed").text())
+        assertFalse(rows.getValue("plain").selectFirst("td.ruleset-rules")!!.text().contains("서명 커밋"), rows.getValue("plain").text())
     }
 
     @Test

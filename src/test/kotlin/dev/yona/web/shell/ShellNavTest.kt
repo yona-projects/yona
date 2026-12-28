@@ -323,11 +323,9 @@ class ShellNavTest {
     }
 
     @Test
-    fun `같은 화면 안의 서로 다른 항목은 아이콘으로 구분된다(프로젝트 메인과 사이트 관리)`() {
-        listOf(ShellNav.project(project()), ShellNav.siteAdmin(updateAvailable = false)).forEach { menu ->
-            val icons = menu.items.map { it.icon }
-            val dup = icons.groupBy { it }.filterValues { it.size > 1 }.keys
-            assertTrue(dup.isEmpty() || menu.context == NavContext.SITE_ADMIN, "${menu.context}에서 아이콘이 겹친다: $dup")
-        }
+    fun `같은 화면 안의 서로 다른 항목은 아이콘으로 구분되고 사이트 관리에서 함께 쓰는 아이콘은 정해 둔 것뿐이다`() {
+        fun shared(menu: NavMenu) = menu.items.groupBy({ it.icon }, { it.key }).filterValues { it.size > 1 }
+        assertEquals(emptyMap(), shared(ShellNav.project(project())))
+        assertEquals(mapOf("mail" to listOf("mail", "massMail"), "database" to listOf("data", "lfs")), shared(ShellNav.siteAdmin(updateAvailable = true)))
     }
 }

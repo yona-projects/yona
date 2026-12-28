@@ -18,6 +18,8 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -52,6 +54,9 @@ class ExternalProjectApiAuthTest : AbstractIntegrationTest() {
 
     private var sequence = 0
 
+    @AfterEach
+    fun clean() { File("build/tmp/it-external-project-auth").deleteRecursively() }
+
     private fun user(state: UserState = UserState.ACTIVE): User {
         val n = ++sequence; val salt = LegacyPasswordHasher.generateSalt()
         return users.save(User(loginId = "pa$n", name = "pa$n", email = "pa$n@example.com", state = state, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
@@ -68,7 +73,7 @@ class ExternalProjectApiAuthTest : AbstractIntegrationTest() {
 
     private fun token(u: User, vararg scopes: String, expires: Date? = null) = (tokens.create(u, "t", scopes.toSet(), expires) as TokenCreation.Created).value
 
-    /** 점검 대상 엔드포인트 하나이다. [allowedRole]은 `repo` 범위 토큰이 통과하려면 필요한 프로젝트 역할이다. */
+    /** 점검 대상 엔드포인트 하나이다. [minimumRole]은 `repo` 범위 토큰이 통과하려면 필요한 프로젝트 역할이다. */
     private class Endpoint(val name: String, val request: (Project) -> MockHttpServletRequestBuilder, val minimumRole: RoleType, val readOnlyPublic: Boolean)
 
     private val endpoints = listOf(

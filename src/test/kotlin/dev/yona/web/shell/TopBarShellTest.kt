@@ -122,7 +122,7 @@ class TopBarShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `맥락 메뉴와 바로가기는 각각 하나의 구역이고, 바로가기 구역은 항목 목록과 접기 단추 사이에 있다(sidebar 브랜치)`() {
+    fun `맥락 메뉴와 바로가기는 각각 하나의 구역이고, 바로가기 구역이 사이드바 본문의 마지막이다`() {
         val doc = page("/user/issues", login())
         val body = doc.selectFirst("nav.shell-sidebar .offcanvas-body")!!
         val home = body.selectFirst("[data-shell-pane=home]")

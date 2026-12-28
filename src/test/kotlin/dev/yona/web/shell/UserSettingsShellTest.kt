@@ -73,13 +73,16 @@ class UserSettingsShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사용자 앱 사용 설정이 꺼지면 OAuth 앱 항목이 없다`() {
-        val hrefs = page("/user/editform").select("nav.shell-sidebar a.nav-link").map { it.attr("href") }
-        assertEquals(false, "/user/editform/oauth-apps" in hrefs && !appsEnabled())
+    fun `OAuth 앱 항목은 사용자 앱 사용 설정이 켜져 있을 때만 있다`() {
+        val session = login()
+        fun hrefs() = page("/user/editform", session).select("nav.shell-sidebar a.nav-link").map { it.attr("href") }
+        settings.setOauthUserAppsEnabled(true)
+        assertTrue("/user/editform/oauth-apps" in hrefs(), hrefs().toString())
+        settings.setOauthUserAppsEnabled(false)
+        assertTrue("/user/editform/oauth-apps" !in hrefs(), hrefs().toString())
     }
 
     @Autowired private lateinit var settings: dev.yona.domain.site.SiteSettingService
-    private fun appsEnabled() = settings.oauthUserAppsEnabled()
 
     @Test
     fun `스크립트가 없는 내 설정 화면만 swap-safe 표지를 갖고 제목 띠는 교체 대상이다(D-136)`() {

@@ -18,6 +18,8 @@ import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.ApiTokenSupport
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -53,6 +55,9 @@ class GitHttpTokenTest : AbstractIntegrationTest() {
 
     private var sequence = 0
 
+    @AfterEach
+    fun clean() { File("build/tmp/it-git-token").deleteRecursively() }
+
     private fun user(password: String = "1234"): User {
         val n = ++sequence
         val salt = LegacyPasswordHasher.generateSalt()
@@ -83,11 +88,12 @@ class GitHttpTokenTest : AbstractIntegrationTest() {
         )
 
     @Test
-    fun `새 토큰을 비밀번호 칸에 넣으면 푸시 권한이 있는 구성원으로 인증하고 세션 쿠키는 만들지 않는다`() {
+    fun `새 토큰을 비밀번호 칸에 넣으면 푸시 권한이 있는 구성원으로 인증하고 웹 세션과 쿠키는 만들지 않는다 (D-70)`() {
         val owner = user(); val p = project(owner, ProjectScope.PRIVATE); val t = newToken(owner, "repo")
         val result = refs(p, basic(owner.loginId!!, t)).andExpect(status().isOk).andReturn()
         assertNull(result.request.getSession(false), "토큰 인증은 세션을 만들지 않는다")
         assertNull(result.response.getHeader("Set-Cookie"))
+        assertEquals(0, result.response.cookies.size)
     }
 
     @Test
@@ -174,14 +180,6 @@ class GitHttpTokenTest : AbstractIntegrationTest() {
         val owner = user(); val p = project(owner, ProjectScope.PUBLIC)
         refs(p, basic(owner.loginId!!, "1234"), service = "git-upload-pack").andExpect(status().isOk)
         refs(p, basic(owner.loginId!!, "1234"), service = "git-receive-pack").andExpect(status().isUnauthorized)
-    }
-
-    @Test
-    fun `토큰 인증은 웹 세션을 만들지 않는다 (D-70)`() {
-        val owner = user(); val p = project(owner, ProjectScope.PRIVATE); val t = newToken(owner, "repo")
-        val result = refs(p, basic(owner.loginId!!, t)).andExpect(status().isOk).andReturn()
-        assertNull(result.request.getSession(false))
-        assertEquals(0, result.response.cookies.size)
     }
 
     @Test

@@ -17,8 +17,8 @@ class AccessLogFormatTest {
                 "127.0.0.1 - eungjun [16/Oct/2013:18:31:31 +0900] \"GET /messages.js HTTP/1.1\" 200 - \"http://yobi:9000/\" \"Mozilla/5.0 (X11; Linux x86_64)\" 18ms",
                 AccessLogFormat.format("127.0.0.1", "eungjun", Date(1381915891000), "GET", "/messages.js", "HTTP/1.1", 200, "http://yobi:9000/", "Mozilla/5.0 (X11; Linux x86_64)", 18))
             assertEquals(
-                "10.0.0.5 - - [16/Oct/2013:18:31:31 +0900] \"GET /nope HTTP/1.1\" 404 - - \"\\\\uD55C\\\\uAE00\\\"UA\" -".replace("\\\\u", "\\u"),
-                AccessLogFormat.format("10.0.0.5", "", Date(1381915891000), "GET", "/nope", "HTTP/1.1", 404, null, "한글\"UA", null).replace("\\uD55C\\uAE00", "\\uD55C\\uAE00"))
+                "10.0.0.5 - - [16/Oct/2013:18:31:31 +0900] \"GET /nope HTTP/1.1\" 404 - - \"\\uD55C\\uAE00\\\"UA\" -",
+                AccessLogFormat.format("10.0.0.5", "", Date(1381915891000), "GET", "/nope", "HTTP/1.1", 404, null, "한글\"UA", null))
         } finally { TimeZone.setDefault(old) }
     }
 

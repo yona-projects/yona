@@ -35,8 +35,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 프로젝트 머리를 GitHub, GitLab처럼 얇은 한 줄로 바꾼 것을 검증한다(A-483). 머리에는 배경 이미지를 깔지 않고,
- * 프로젝트에 올린 이미지(로고와 배경은 같은 첨부이다, v1.6)는 **프로젝트 홈의 본문 맨 위 표지**로만 보인다. 올린 이미지가 없으면 표지가 없다.
+ * 프로젝트 머리를 GitHub, GitLab처럼 얇은 한 줄로 바꾼 것을 검증한다(A-483). 프로젝트에 올린 이미지(로고와 배경은 같은 첨부이다, v1.6)는 홈과 하위 화면
+ * 모두에서 머리의 배경으로 깔린다(A-512, A-514). 올린 이미지가 없으면 기본 배경 이미지를 깔고, 홈의 본문에 표지를 따로 두지 않는다.
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -86,7 +86,7 @@ class ProjectHeaderShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `올린 이미지가 없으면 프로젝트 홈 표지는 원래 요나 기본 배경 이미지이고 로고는 기본 로고이다(A-486)`() {
+    fun `올린 이미지가 없으면 프로젝트 홈 머리의 배경은 기본 배경 이미지이고 로고는 기본 로고이다(A-486, A-512)`() {
         val owner = newUser(); val s = login(owner); val p = project(owner)
         val home = page(base(p), s)
         assertNull(home.selectFirst(".project-cover"), "본문 표지는 없앴다(머리 배경으로 대신한다, A-512)")
@@ -96,7 +96,7 @@ class ProjectHeaderShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `올린 이미지가 있으면 프로젝트 홈 본문 맨 위에만 표지로 보인다`() {
+    fun `올린 이미지가 있으면 홈과 하위 화면의 머리 배경과 로고로 보이고 본문 표지는 없다(A-512, A-514)`() {
         val owner = newUser(); val s = login(owner); val p = project(owner)
         val file = attachments.save(Attachment(containerType = ResourceType.PROJECT, containerId = p.id!!, name = "cover.png"))
         val home = page(base(p), s)

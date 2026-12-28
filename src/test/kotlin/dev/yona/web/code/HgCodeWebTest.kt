@@ -11,6 +11,7 @@ import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -57,6 +58,9 @@ class HgCodeWebTest : AbstractIntegrationTest() {
     private lateinit var dir: File
     private lateinit var c0: String
     private lateinit var c1: String
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-web").deleteRecursively() }
 
     @BeforeEach
     fun setUp() {
@@ -190,8 +194,8 @@ class HgCodeWebTest : AbstractIntegrationTest() {
         else NonRangedCodeCommentThread(commitId = commitId)
         t.project = project; t.state = ThreadState.OPEN; t.authorId = author.id; t.authorLoginId = author.loginId; t.authorName = author.name; t.createdDate = Date()
         threads.save(t)
-        reviewComments.save(ReviewComment(contents = "리뷰 내용 ${t.id}", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = t))
-        t.reviewComments.add(reviewComments.findAll().last())
+        val comment = reviewComments.save(ReviewComment(contents = "리뷰 내용 ${t.id}", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = t))
+        t.reviewComments.add(comment)
         return requireNotNull(t.id)
     }
 

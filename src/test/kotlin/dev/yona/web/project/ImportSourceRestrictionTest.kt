@@ -1,17 +1,9 @@
 package dev.yona.web.project
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.project.Organization
-import dev.yona.domain.project.OrganizationRepository
-import dev.yona.domain.project.OrganizationUser
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.domain.project.ProjectUserRepository
-import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
@@ -19,26 +11,23 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
-import org.jsoup.Jsoup
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import kotlin.test.assertFailsWith
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
-import java.util.Date
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 외부 Git 저장소 가져오기(`/_import`)를 검증한다. 가져올 저장소는 같은 서버의 다른 프로젝트 저장소를 `file:` 주소로 가리킨다.
+ * 외부 Git 저장소 가져오기(`/_import`)가 서버 안의 파일과 내부 주소를 가져올 곳으로 받지 않는지 검증한다.
  *
  * 원본: `app/controllers/ImportApp.java`, `app/views/project/importing.scala.html`.
  */
@@ -76,7 +65,26 @@ class ImportSourceRestrictionTest : AbstractIntegrationTest() {
         val directory = repositories.openGitRepository(source).use { it.directory }
         for (bad in listOf(directory.toURI().toString(), directory.absolutePath, "http://127.0.0.1:9/x.git", "http://localhost:9/x.git", "http://100.64.0.1/x.git", "http://[fd00::1]/x.git", "git@100.100.100.200:org/x.git")) {
             val html = mockMvc.perform(send(session, me.loginId!!, bad)).andExpect(status().isBadRequest).andReturn().response.contentAsString
-            org.junit.jupiter.api.Assertions.assertTrue(html.contains("\"url\""), "$bad -> ${html.take(200)}")
+            assertTrue(html.contains(WRONG_URL), "$bad -> ${html.substringAfter("htError").take(200)}")
         }
+    }
+
+    @Test
+    fun `서버 안의 주소에는 연결을 시도하지 않고 거절한다`() {
+        val me = user(); val session = login(me)
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 300
+            for (host in listOf("127.0.0.1", "localhost")) {
+                val html = mockMvc.perform(send(session, me.loginId!!, "http://$host:${server.localPort}/x.git")).andExpect(status().isBadRequest).andReturn().response.contentAsString
+                assertTrue(html.contains(WRONG_URL), "$host -> ${html.substringAfter("htError").take(200)}")
+            }
+            // 연결했다면 요청이 끝난 뒤에도 대기열에 남아 바로 받아진다
+            assertFailsWith<SocketTimeoutException>("서버 안의 주소에 연결했다") { server.accept() }
+        }
+    }
+
+    private companion object {
+        /** 가져올 주소를 연결하기 전에 거절했을 때 폼에 실리는 오류이다. 연결하다 실패하면 문구가 다르다(`project.import.error.transport`). */
+        const val WRONG_URL = "{\"url\":[\"Wrong Git repository URL.\"]}"
     }
 }

@@ -21,6 +21,9 @@ import dev.yona.repository.hg.HgRepositories
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
+import java.io.File
+import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -61,6 +64,9 @@ class HgPullRequestWebTest : AbstractIntegrationTest() {
 
     private var sequence = 0
     private val stamp = System.nanoTime()
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-pull-request-web").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence
@@ -111,7 +117,9 @@ class HgPullRequestWebTest : AbstractIntegrationTest() {
     @Test
     fun `새 풀 리퀘스트 화면이 열리고 이름표를 브랜치로 고를 수 있다`() {
         val s = setup(); forkCommit(s, "feature", "기능", mapOf("f.txt" to "f\n"))
-        mockMvc.perform(get("/${s.fork.owner}/${s.fork.name}/newPullRequestForm").session(login(s.contributor))).andExpect(status().isOk)
+        val html = mockMvc.perform(get("/${s.fork.owner}/${s.fork.name}/newPullRequestForm").session(login(s.contributor))).andExpect(status().isOk).andReturn().response.contentAsString
+        val branches = Jsoup.parse(html).select("select#fromBranch option").map { it.attr("value") }
+        assertTrue("refs/heads/feature" in branches && "refs/heads/main" in branches, branches.toString())
     }
 
     @Test
