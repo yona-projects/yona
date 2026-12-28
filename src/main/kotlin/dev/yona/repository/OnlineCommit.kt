@@ -41,7 +41,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
     /**
      * 저장소 `HEAD`의 최상위 [fileName] 파일을 [contents]로 바꾸는 커밋을 만들고 커밋 번호를 돌려준다.
      * 같은 이름의 폴더가 있으면 [IllegalStateException]이다. 내용은 기존 파일의 줄바꿈에 맞추고 끝에 줄바꿈을 붙인다. 다른 파일은 그대로 두고, 파일이 없으면 이름 순서에 맞게 끼워 넣는다.
-     * 브랜치를 갱신하지 못하면 [IllegalStateException]이다.
+     * 브랜치를 갱신하지 못하면 [IllegalStateException]이고, 그 까닭이 커밋하는 사이 움직인 브랜치이면 [ConcurrentEditException]이다.
      *
      * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
      */
@@ -73,7 +73,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
                 // 그사이 브랜치가 움직였거나 잠겨 있으면 커밋이 브랜치에 붙지 않는다. v1.6은 결과를 보지 않아 저장된 것처럼 보였다(A-692)
                 when (val result = update.update()) {
                     RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE -> commitId
-                    else -> throw IllegalStateException("$fileName 을 커밋하지 못했습니다: $result")
+                    else -> throw notMoved("$fileName 을 커밋하지 못했습니다", result)
                 }
             }
         }
@@ -81,8 +81,8 @@ class OnlineCommit(private val repositories: RepositoryService) {
 
     /**
      * [branch]의 [path] 파일을 [text]로 바꾸는 커밋을 만들고 그 브랜치를 새 커밋으로 옮긴다. 내용은 가공하지 않는다.
-     * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나, [path]가 이미 있는 폴더와 같거나 파일의 하위 경로이거나, 갱신에 실패하면 [IllegalStateException]이고,
-     * 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
+     * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나, [path]가 이미 있는 폴더와 같거나 파일의 하위 경로이거나, 갱신에 실패하면 [IllegalStateException]이고(커밋하는 사이 브랜치가 움직였으면
+     * [ConcurrentEditException]), 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
      *
      * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
      */
@@ -137,7 +137,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
                 }
                 when (val result = update.forceUpdate()) {
                     RefUpdate.Result.NEW, RefUpdate.Result.FORCED, RefUpdate.Result.FAST_FORWARD -> commitId
-                    else -> throw IllegalStateException("브랜치 $branch 를 갱신하지 못했습니다: $result")
+                    else -> throw notMoved("브랜치 $branch 를 갱신하지 못했습니다", result)
                 }
             }
         }
@@ -182,6 +182,10 @@ class OnlineCommit(private val repositories: RepositoryService) {
         }
         if (!same) throw ConcurrentEditException("편집하는 동안 $path 파일이 바뀌었습니다")
     }
+
+    /** 참조를 옮기지 못한 [result]의 예외이다. 읽은 뒤 다른 쪽이 옮겼거나 옮기는 중이면(잠금 실패와 거절) 정상적인 충돌이다. */
+    private fun notMoved(message: String, result: RefUpdate.Result): IllegalStateException =
+        if (result == RefUpdate.Result.LOCK_FAILURE || result == RefUpdate.Result.REJECTED) ConcurrentEditException("$message: $result") else IllegalStateException("$message: $result")
 
     private fun fileAt(repository: Repository, commit: ObjectId, path: String): ObjectId? {
         if (commit == ObjectId.zeroId()) return null

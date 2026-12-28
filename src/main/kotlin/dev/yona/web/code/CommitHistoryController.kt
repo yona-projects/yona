@@ -111,9 +111,6 @@ class CommitHistoryController(
             }.toGroups())
             // 역방향 라우트는 경로가 비면 끝에 `/`가 없다
             .addObject("filesTabUrl", "$base/code/${if (branchSegment != null) branchSegment else "HEAD"}")
-            .addObject("commitsTabUrl", if (path != null && branchSegment != null) "$base/commits/$branchSegment/${UrlPaths.encodeEach(path)}" else historyUrl)
-            .addObject("branchesTabUrl", "$base/branches")
-            .addObject("tagsTabUrl", "$base/tags")
             .addObject("newerUrl", if (page > 0) pageUrl(historyUrl, path, branchSegment, page - 1) else null)
             .addObject("olderUrl", if (commits.isNotEmpty() && commits.last().parentCount > 0) pageUrl(historyUrl, path, branchSegment, page + 1) else null)
     }

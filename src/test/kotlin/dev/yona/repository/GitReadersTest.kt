@@ -36,6 +36,7 @@ class GitReadersTest : AbstractIntegrationTest() {
     @Autowired private lateinit var tags: TagService
     @Autowired private lateinit var branches: BranchService
     @Autowired private lateinit var browser: CodeBrowserService
+    @Autowired private lateinit var gitCode: GitCodeReader
     @Autowired private lateinit var texts: GitTextReader
     @Autowired private lateinit var entityManager: EntityManager
 
@@ -86,7 +87,7 @@ class GitReadersTest : AbstractIntegrationTest() {
         assertNull(commits.commit(project, short)); assertNull(commits.parentOf(project, short)); assertNull(diffs.commitDiff(project, short))
         assertNull(commits.history(project, 0, 10, short, null))
         assertTrue(commits.commits(project, listOf(short)).isEmpty())
-        assertNull(browser.metaData(project, short, "")); assertNull(browser.rawFile(project, short, "a.txt")); assertNull(browser.largeRawFile(project, short, "a.txt"))
+        assertNull(browser.metaData(project, short, "")); assertNull(browser.rawFile(project, short, "a.txt")); assertNull(browser.largeRawFile(project, short, "a.txt")); assertNull(gitCode.fileId(project, short, "a.txt"))
     }
 
     @Test

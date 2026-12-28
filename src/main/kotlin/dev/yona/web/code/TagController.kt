@@ -73,7 +73,6 @@ class TagController(
             .addObject("title", "title.tags")
             .addObject("projectView", views.of(project))
             .addObject("filesTabUrl", "$base/code")
-            .addObject("commitsTabUrl", "$base/commits")
             .addObject("showActions", canDelete)
             .addObject("rows", tagService.tags(project).map { row(project, it, canDelete) })
     }

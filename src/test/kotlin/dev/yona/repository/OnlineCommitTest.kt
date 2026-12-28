@@ -154,7 +154,8 @@ class OnlineCommitTest {
         val before = head()
         val lock = repositories.openGitRepository(project).use { File(it.directory, it.exactRef(Constants.HEAD).target.name + ".lock") }
         lock.parentFile.mkdirs(); lock.createNewFile()
-        assertFailsWith<IllegalStateException> { online.commitRootFile(project, author, "README.md", "new", "msg") }
+        assertFailsWith<ConcurrentEditException> { online.commitRootFile(project, author, "README.md", "new", "msg") }
+        assertFailsWith<ConcurrentEditException> { online.commitTextFile(project, author, lock.name.removeSuffix(".lock"), "README.md", "new", "msg") }
         lock.delete()
         assertEquals(before, head())
     }

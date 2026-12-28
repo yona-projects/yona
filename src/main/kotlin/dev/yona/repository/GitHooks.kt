@@ -87,7 +87,7 @@ class GitHooks(
     private class RootFileHistory(private val repository: org.eclipse.jgit.lib.Repository, private val file: String) {
 
         private fun blobOf(commit: org.eclipse.jgit.revwalk.RevCommit): org.eclipse.jgit.lib.ObjectId? =
-            org.eclipse.jgit.treewalk.TreeWalk.forPath(repository, file, commit.tree)?.takeIf { !it.isSubtree }?.getObjectId(0)
+            org.eclipse.jgit.treewalk.TreeWalk.forPath(repository, file, commit.tree)?.use { if (it.isSubtree) null else it.getObjectId(0) }
 
         /** [commit]의 파일이 모든 부모와 다르면 `true`이다. 부모가 없으면 파일이 있을 때이다. */
         fun changed(walk: org.eclipse.jgit.revwalk.RevWalk, commit: org.eclipse.jgit.revwalk.RevCommit): Boolean {

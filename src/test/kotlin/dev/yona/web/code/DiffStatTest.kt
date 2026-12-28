@@ -49,4 +49,11 @@ class DiffStatTest {
         assertEquals(DiffStat(2, 3, 2), DiffStat.ofPatch(patch))
         assertEquals(DiffStat(0, 0, 0), DiffStat.ofPatch(null))
     }
+
+    @Test
+    fun `패치의 내용에 홀로 있는 CR은 줄 끝이 아니다`() {
+        val patch = "Index: a.txt\n@@ -0,0 +1,2 @@\n+a\rb\n+c\n"
+        assertEquals(DiffStat(1, 2, 0), DiffStat.ofPatch(patch))
+        assertEquals(DiffStat(1, 2, 0), DiffStat.ofPatch("Index: a.txt\r\n@@ -0,0 +1,2 @@\r\n+a\r\n+c\r\n"))
+    }
 }

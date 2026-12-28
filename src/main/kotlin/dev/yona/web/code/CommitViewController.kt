@@ -298,7 +298,8 @@ data class DiffStat(val files: Int, val added: Int, val deleted: Int) {
         fun ofPatch(patch: String?): DiffStat {
             var files = 0; var added = 0; var deleted = 0
             var oldLeft = 0; var newLeft = 0
-            for (line in patch.orEmpty().lineSequence()) {
+            // 본문에 홀로 있는 CR은 줄 끝이 아니므로 LF로만 나눈다. 다르게 나누면 조각의 줄 수와 어긋난다
+            for (line in patch.orEmpty().splitToSequence('\n')) {
                 if (oldLeft > 0 || newLeft > 0) {
                     when (line.firstOrNull()) {
                         '+' -> { added++; newLeft-- }

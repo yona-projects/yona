@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/code/history.scala.html, app/views/common/commitMsg.scala.html
-  모델: title, projectView, git(Git 프로젝트이면 true), rows(HistoryRow 목록), hasPath, rootUrl, crumbs, branchGroups, filesTabUrl, commitsTabUrl, branchesTabUrl, newerUrl, olderUrl
+  모델: title, projectView, git(Git 프로젝트이면 true), rows(HistoryRow 목록), hasPath, rootUrl, crumbs, branchGroups, filesTabUrl, newerUrl, olderUrl
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::historyPage})}">

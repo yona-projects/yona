@@ -5,7 +5,7 @@
   https://yona.io
 
   v1.6에 없는 추가 화면이다(로드맵 X-18, decisions.md D-30). 브랜치 화면(branches.html)을 바탕으로 한다.
-  모델: title, projectView, filesTabUrl, commitsTabUrl, showActions, rows(TagRow 목록. 태그 시각이 최근인 순서)
+  모델: title, projectView, filesTabUrl, showActions, rows(TagRow 목록. 태그 시각이 최근인 순서)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::tagsPage})}">
