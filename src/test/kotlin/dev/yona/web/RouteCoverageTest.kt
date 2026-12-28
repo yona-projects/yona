@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
  * 핸들러 매핑에 v1.6 요청을 넣어 어떤 핸들러가 받는지 본다. `{*path}`, 선택적 끝 슬래시, 정규식 제약 변수도 같은 방식으로 확인된다.
  *
  * `/{user}`와 `/{user}/{project}`는 한두 구간짜리 주소를 모두 받으므로, 이 포괄 매핑이 받은 라우트는 처리된 것으로 보지 않는다([CATCH_ALL]). 전용 핸들러가 없는
- * 라우트는 서블릿 필터가 받는 것([FILTER_HANDLED])과 의도해서 없앤 것([REMOVED])뿐이어야 한다. 필터가 실제로 그 요청을 받는지는 각 필터의 시험이 확인한다.
+ * 라우트는 서블릿 필터가 받는 것([FILTER_HANDLED]), 의도해서 없앤 것([REMOVED]), 핸들러 매핑으로 확인할 수 없는 것([UNMAPPABLE])뿐이어야 한다. 필터가 실제로 그 요청을 받는지는 각 필터의 시험이 확인한다.
  * 결과 표는 `build/route-coverage.tsv`에 쓴다(v1.6 메서드, 경로, v1.6 액션, v2 핸들러).
  *
  * 원본: `conf/routes` (`src/test/resources/v16/routes.tsv`).
@@ -63,7 +63,7 @@ class RouteCoverageTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `v1_6 라우트 306개는 전용 핸들러나 필터가 받고 나머지는 의도해서 없앤 것뿐이다`() {
+    fun `v1_6 라우트 306개는 전용 핸들러나 필터가 받고 나머지는 의도해서 없앴거나 매핑으로 확인할 수 없는 것뿐이다`() {
         val rows = File(javaClass.getResource("/v16/routes.tsv")!!.toURI()).readLines().filter { it.isNotBlank() }.map { it.split('\t') }
         assertEquals(306, rows.size)
         val unmatched = mutableListOf<String>()
@@ -138,13 +138,17 @@ class RouteCoverageTest : AbstractIntegrationTest() {
             "POST /-_-api/v1/user/defultLoginPage",
             "POST /-_-api/v1/translation",
             // 추가 개발 항목 X-12(D-35 14번)가 GitHub 방식의 리뷰 경로로 대체했다
-            "POST /:user/:project/pullRequest/:number/review", "POST /:user/:project/pullRequest/:number/unreview",
+            "POST /:user/:project/pullRequest/:number/review", "POST /:user/:project/pullRequest/:number/unreview"
+        )
+
+        /** 핸들러 매핑으로는 확인할 수 없는 v1.6 라우트이다. 없앤 것이 아니다. */
+        private val UNMAPPABLE: Set<String> = setOf(
             // 매핑이 없는 주소는 `GlobalErrorHandler.notFound`가 끝 슬래시를 떼어 이동하거나 404를 낸다(`TrailingSlashRedirectTest`)
             "GET /*paths",
             // Play 2.3 라우트의 `/?`는 물음표 글자 그대로라 요청으로는 닿지 않는다. `/files/N`은 핸들러가 받지만 `GET /files/N/`은 끝 슬래시 제거 이동(303), `POST /files/N/`은 404이다
             "GET /files/:id/?", "POST /files/:id/?"
         )
 
-        private val NOT_IMPLEMENTED = FILTER_HANDLED + REMOVED
+        private val NOT_IMPLEMENTED = FILTER_HANDLED + REMOVED + UNMAPPABLE
     }
 }

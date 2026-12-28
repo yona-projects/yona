@@ -1,9 +1,7 @@
 package dev.yona.domain.ldap
 
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
-import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -11,7 +9,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.annotation.Transactional
-import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 

@@ -1,16 +1,5 @@
 package dev.yona.web.search
 
-import org.springframework.boot.test.context.SpringBootTest
-import dev.yona.domain.board.Posting
-import dev.yona.domain.board.PostingComment
-import dev.yona.domain.board.PostingCommentRepository
-import dev.yona.domain.board.PostingRepository
-import dev.yona.domain.comment.CommentThreadRepository
-import dev.yona.domain.comment.IssueComment
-import dev.yona.domain.comment.IssueCommentRepository
-import dev.yona.domain.comment.NonRangedCodeCommentThread
-import dev.yona.domain.comment.ReviewComment
-import dev.yona.domain.comment.ReviewCommentRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
@@ -37,6 +26,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -49,7 +39,7 @@ import kotlin.test.assertEquals
  * 사이트가 프로젝트 목록을 숨기면(`yona.hide-project-listing`) 이슈 검색도 공개 프로젝트의 글을 구성원에게만 보인다(R-50-4).
  * v1.6은 프로젝트 검색만 목록 숨김을 따르고 이슈와 글 검색은 공개 프로젝트의 것을 그대로 찾았다.
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.hide-project-listing=true"])
+@TestPropertySource(properties = ["yona.hide-project-listing=true"])
 @AutoConfigureMockMvc
 @Transactional
 class SearchHiddenListingTest : AbstractIntegrationTest() {

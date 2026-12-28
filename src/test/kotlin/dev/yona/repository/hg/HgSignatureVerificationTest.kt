@@ -1,7 +1,6 @@
 package dev.yona.repository.hg
 
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.gpgkey.GpgKeyRepository
 import dev.yona.domain.gpgkey.GpgKeyService
 import dev.yona.domain.gpgkey.GpgReason
 import dev.yona.domain.gpgkey.GpgVerificationService

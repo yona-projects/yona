@@ -1,7 +1,6 @@
 package dev.yona.web.welcome
 
 import dev.yona.domain.user.UserRepository
-import dev.yona.security.LegacyPasswordHasher
 import dev.yona.security.SiteSecret
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
@@ -9,7 +8,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.TestPropertySource
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -31,7 +30,7 @@ import kotlin.test.assertTrue
  * 원본: `app/Global.java:73-79, 158, 238-240, 248-259, 281-370`, `app/views/welcome/secret.scala.html`, `restart.scala.html`,
  * `app/models/SiteAdmin.java:updateDefaultSiteAdmin`.
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret="])
+@TestPropertySource(properties = ["yona.secret="])
 @AutoConfigureMockMvc
 @Transactional
 class SiteSecretTest : AbstractIntegrationTest() {

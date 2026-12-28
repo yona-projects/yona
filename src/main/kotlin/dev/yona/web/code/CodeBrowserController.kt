@@ -14,6 +14,7 @@ import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -210,6 +211,6 @@ class CodeBrowserController(
     }
 
     /** 저장소 종류를 모르거나 지원하지 않는 프로젝트이면 v1.6의 지원하지 않는 VCS 응답(`501`)이다. */
-    private fun notSupported(project: Project): ResponseEntity<String>? =
-        if (dev.yona.domain.vcs.VcsType.of(project.vcs) != null) null else ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).contentType(MediaType("text", "plain", Charsets.UTF_8)).body("${project.vcs} is not supported!")
+    private fun notSupported(project: Project): ResponseEntity<Any>? =
+        if (dev.yona.domain.vcs.VcsType.of(project.vcs) != null) null else plainText(HttpStatus.NOT_IMPLEMENTED, "${project.vcs} is not supported!")
 }

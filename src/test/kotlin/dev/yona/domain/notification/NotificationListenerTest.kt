@@ -41,7 +41,6 @@ import java.time.LocalDate
 import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 /**
  * 애플리케이션 활동이 알림 이벤트로 바뀌는 규칙(제목, 값, 수신자)을 검증한다.

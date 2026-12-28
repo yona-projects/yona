@@ -14,6 +14,7 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.translation.TranslationClient
 import dev.yona.translation.TranslationFailedException
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -52,7 +53,7 @@ class TranslationApiController(
     /** 번역할 글을 읽는 것과 결과를 그리는 것만 트랜잭션에서 하고, 번역 서비스를 기다리는 동안에는 데이터베이스 연결을 잡지 않는다. */
     @PostMapping("/translation")
     fun translate(request: HttpServletRequest): ResponseEntity<Any> {
-        if (!properties.translationApiConfigured) return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Precondition Failed")
+        if (!properties.translationApiConfigured) return plainText(HttpStatus.PRECONDITION_FAILED, "Precondition Failed")
         val json = try { mapper.readTree(request.inputStream) } catch (e: Exception) { null } ?: return ResponseEntity.badRequest().build()
         val source = transaction.execute { source(json) } ?: return ResponseEntity.notFound().build()
         if (source.refused != null) return ResponseEntity.status(source.refused).build()

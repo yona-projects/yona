@@ -76,8 +76,11 @@ if (only && existsSync(join(out, 'report.json'))) {
   const previous = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')).results;
   const fresh = new Map(results.map((r) => [`${r.id}.${r.role}`, r]));
   merged = previous.map((r) => fresh.get(`${r.id}.${r.role}`) ?? r);
+  // 화면 목록에서 뺀 화면의 옛 결과는 남기지 않는다
+  const known = new Set(screens(fx).map((sc) => sc.id)); merged = merged.filter((r) => known.has(r.id));
   for (const r of results) if (!previous.some((p) => p.id === r.id && p.role === r.role)) merged.push(r);
 }
+const failedNow = results.some((r) => !r.ok); // 종료 코드는 이번에 연 화면으로 정한다
 results.splice(0, results.length, ...merged);
 writeFileSync(join(out, 'report.json'), JSON.stringify({ label, generatedAt: new Date().toISOString(), results }, null, 2));
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -86,4 +89,4 @@ writeFileSync(join(out, 'index.html'), `<!doctype html><meta charset="utf-8"><ti
 const bad = results.filter((r) => !r.ok);
 console.log(`${label}: ${results.length - bad.length}/${results.length} 통과`);
 for (const r of bad) console.log(`- ${r.id}.${r.role} 상태 ${r.status}(기대 ${r.expect}) ${[...r.console, ...r.pageerrors, ...r.failed, ...r.http, ...(r.interact ? [...r.interact.failed.map((f) => `[${f.type}] ${f.text}: ${f.reason}`), ...r.interact.errors] : []), ...(r.error ? [r.error] : [])].slice(0, 2).join(' | ')}`);
-if (bad.length) process.exitCode = 1;
+if (failedNow) process.exitCode = 1;

@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.springframework.transaction.TransactionDefinition
-import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.AbstractPlatformTransactionManager
 import org.springframework.transaction.support.DefaultTransactionStatus
 import java.util.concurrent.CountDownLatch

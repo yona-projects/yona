@@ -14,10 +14,10 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -78,8 +78,7 @@ class WatchProjectController(
             return ErrorViews.forbidden("error.forbidden", views.of(project))
         }
         if (!watches.existsByUserIdAndResourceTypeAndResourceId(requireNotNull(user.id), ResourceType.PROJECT, projectId.toString())) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType("text", "plain", Charsets.UTF_8))
-                .body(messages.getMessage("error.notfound.watch", null, LocaleContextHolder.getLocale()))
+            return plainText(HttpStatus.BAD_REQUEST, messages.getMessage("error.notfound.watch", null, LocaleContextHolder.getLocale()))
         }
         notificationService.toggle(user, project, type)
         return ResponseEntity.ok().build<Void>()

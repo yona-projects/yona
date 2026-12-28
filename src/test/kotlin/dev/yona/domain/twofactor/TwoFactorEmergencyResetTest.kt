@@ -1,6 +1,5 @@
 package dev.yona.domain.twofactor
 
-import dev.yona.config.YonaProperties
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.support.AbstractIntegrationTest

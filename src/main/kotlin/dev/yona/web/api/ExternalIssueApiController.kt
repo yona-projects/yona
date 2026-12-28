@@ -25,6 +25,7 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.web.PostAttachments
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsCreatable
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
@@ -264,7 +265,7 @@ class ExternalIssueApiController(
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/{number}/comments")
     @Transactional
     fun newIssueComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Expecting Json data")
+        val json = requests.json(request) ?: return plainText(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val viewer = currentUserProvider.get().user
         val issue = find(owner, projectName, number, viewer) ?: return requests.notFound()
         val project = requireNotNull(issue.project)
@@ -444,7 +445,7 @@ class ExternalIssueApiController(
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issuelabel/{number}")
     @Transactional
     fun updateIssueLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Expecting Json data")
+        val json = requests.json(request) ?: return plainText(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val issue = find(owner, projectName, number, viewer) ?: return requests.notFound()
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")

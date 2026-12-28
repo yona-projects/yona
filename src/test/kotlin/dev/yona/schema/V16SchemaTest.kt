@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
 
 /**
  * 엔티티가 만들어 내는 스키마가 Yona v1.6의 최종 스키마(evolutions 1~32 적용 결과)와 같은 구조인지
- * 검증한다. `-Dyona.it.db=h2|postgres|mariadb`로 DB를 바꿔 같은 검증을 반복한다.
+ * 검증한다. `-Dyona.it.db=h2|postgres|mariadb|mssql|cubrid`로 DB를 바꿔 같은 검증을 반복한다.
  *
  * 기준 파일은 v1.6 evolutions의 `Up` 구간을 MariaDB 10.11에 순서대로 적용한 뒤 `information_schema`에서
  * 추출한 것이다(`src/test/resources/schema/`). 비교 항목은 다음과 같다.

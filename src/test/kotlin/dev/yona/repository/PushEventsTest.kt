@@ -8,7 +8,6 @@ import dev.yona.domain.project.PushedBranchRepository
 import dev.yona.domain.vcs.RefUpdate
 import dev.yona.domain.vcs.RefUpdateType
 import dev.yona.support.AbstractIntegrationTest
-import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate

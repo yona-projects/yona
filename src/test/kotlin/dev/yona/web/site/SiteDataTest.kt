@@ -12,13 +12,13 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.context.transaction.AfterTransaction
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
@@ -64,7 +64,8 @@ class SiteDataTest : AbstractIntegrationTest() {
         c.createStatement().use { st -> st.executeQuery("select resource_id from mention order by resource_id").use { rs -> generateSequence { if (rs.next()) rs.getString(1) else null }.toList() } }
     }
 
-    @AfterEach
+    /** 가져오기가 다른 연결에서 커밋한 행을 지운다. 시험 트랜잭션 안에서 지우면 함께 되돌려지므로 끝난 뒤에 지운다. */
+    @AfterTransaction
     fun cleanUp() { jdbc.update("delete from label"); jdbc.update("delete from mention where resource_type = 'SD_TEST'") }
 
     private fun newUser(email: String? = null): User {

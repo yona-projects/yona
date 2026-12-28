@@ -30,7 +30,7 @@ cite {
 :root {
   --bs-body-line-height: 1.25rem;
 }
-// `h1`~`h4`, 목록, `form`의 바깥 여백은 `_common.scss`가 0으로 정한다.
+// `h1`~`h4`와 목록의 바깥 여백은 `_common.scss`가 0으로, `form`은 `_yobiUI.scss`가 아래 2px로 정한다.
 h5, h6 {
   margin-top: 10px;
 }

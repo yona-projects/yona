@@ -5,7 +5,6 @@ import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.oauth2server.ClientCreation
 import dev.yona.domain.oauth2server.OAuthAuthorization
 import dev.yona.domain.oauth2server.OAuthAuthorizationRepository
-import dev.yona.domain.oauth2server.OAuthClient
 import dev.yona.domain.oauth2server.OAuthClientRepository
 import dev.yona.domain.oauth2server.OAuthClientService
 import dev.yona.domain.oauth2server.OAuthConsent

@@ -11,10 +11,10 @@ import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.NullProjectCheck
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -97,6 +97,6 @@ class IssueVoteController(
 
     private fun commentUrl(owner: String?, name: String?, number: Long?, commentId: Long) = "${dev.yona.util.UrlPaths.projectPath(owner, name)}/issue/$number#comment-$commentId"
 
-    private fun plain(text: String): ResponseEntity<String> =
-        ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType("text", "plain", Charsets.UTF_8)).body(text)
+    private fun plain(text: String): ResponseEntity<Any> =
+        plainText(HttpStatus.NOT_FOUND, text)
 }

@@ -1,7 +1,6 @@
 package dev.yona.repository.hg
 
 import dev.yona.config.YonaProperties
-import dev.yona.domain.vcs.RefUpdate
 import dev.yona.repository.DataDirectory
 import dev.yona.support.HgTestSupport
 import org.assertj.core.api.Assertions.assertThat

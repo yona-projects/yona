@@ -11,6 +11,7 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.web.PostAttachments
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsCreatable
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -96,7 +97,7 @@ class ExternalBoardApiController(
     @IsCreatable(ResourceType.NONISSUE_COMMENT)
     @Transactional
     fun newPostingComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Expecting Json data")
+        val json = requests.json(request) ?: return plainText(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val viewer = currentUserProvider.get().user
         val project = apiProjects.readable(owner, projectName, viewer)
         val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return requests.notFound()

@@ -1,7 +1,6 @@
 package dev.yona.domain.audit
 
 import dev.yona.config.YonaProperties
-import dev.yona.repository.DataDirectory
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

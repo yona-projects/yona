@@ -99,6 +99,15 @@ export const tests = [
     }
     assert.deepEqual(out.filter(([y, stuck]) => stuck !== (y >= 256)), [], JSON.stringify(out)); await page.close();
   } },
+  { name: '붙는 막대: 폭이 바뀌어 붙는 자리가 0에서 44px가 되면 새 자리를 기준으로 stuck을 단다', run: async () => {
+    const page = await open(issueLabels('Bug', 1, 'x'), true); await page.setViewportSize({ width: 700, height: 500 });
+    await page.addStyleTag({ content: '@media (min-width: 721px) { .filter-wrap.mass-update-sticky { top: 44px !important; } }' }); await page.setViewportSize({ width: 900, height: 500 }); const out = [];
+    for (const y of [0, 250, 254, 258, 290, 1000, 0]) {
+      await page.evaluate((y) => window.scrollTo(0, y), y); await page.waitForTimeout(120);
+      out.push([y, await page.evaluate(() => document.querySelector('.filter-wrap.mass-update-sticky').classList.contains('stuck'))]);
+    }
+    assert.deepEqual(out.filter(([y, stuck]) => stuck !== (y >= 256)), [], JSON.stringify(out)); await page.close();
+  } },
   { name: '붙는 막대: 창 크기가 바뀌어 막대가 이미 위에 붙어 있게 되면 stuck을 단다', run: async () => {
     const page = await open(issueLabels('Bug', 1, 'x'), true);
     await page.evaluate(() => window.scrollTo(0, 1000)); await page.waitForTimeout(150);

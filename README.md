@@ -99,9 +99,9 @@ Google Analytics
 ---
 - 기본적으로는 Google Analytics 가 활성화 되어 함께 배포됩니다. 
 - 설치형으로 제공되는 Yona의 특성상 제품이 지속적으로 개발/유지되기 위해서는 사용자들이 현재 어느정도 내려받아서 사용하고 있는지에 대한 정보가 필요합니다.
-- 만약 이부분에 대해 도움을 주기 곤란한 경우 application.conf 에서 아래 항목을 false로 수정합니다.
+- 만약 이부분에 대해 도움을 주기 곤란한 경우 설정 파일(`application.properties`)에 아래 항목을 적습니다.
 ```
-application.send.yona.usage = true
+yona.send-yona-usage=false
 ```
 
 마이그레이션
@@ -199,9 +199,9 @@ Google Analytics
 ---
 - Distributed Yona includes Google Analytics
 - This data is used for making us to improve Yona
-- If you want to disable this for any reason, set the following option to false in conf/application.conf file.
+- If you want to disable this for any reason, add the following option to the configuration file (`application.properties`).
 ```
-application.send.yona.usage = true
+yona.send-yona-usage=false
 ```
 
 Contribution

@@ -40,8 +40,8 @@ export const tests = [
     const opacity = () => page.evaluate(() => document.querySelector('#box .toast').style.opacity);
     await page.clock.runFor(79); assert.equal(await count(page), 1, '아직 남아 있다'); assert.equal(await opacity(), '1', '아직 보인다');
     await page.evaluate(() => { window.__ended = 0; document.querySelector('#box').addEventListener('transitionend', () => { window.__ended++; }, true); });
-    // 나타나는 전환이 끝나기 전에 투명해지면 바뀔 값이 없어 전환이 일어나지 않을 수 있다. 다 나타난 뒤에 시간을 보낸다
-    for (let i = 0; i < 200 && await page.evaluate(() => getComputedStyle(document.querySelector('#box .toast')).opacity) !== '1'; i++) await page.waitForTimeout(25);
+    // 보이는 상태의 스타일을 브라우저가 한 번 계산해야 투명해질 때 전환이 일어난다. 느린 컴퓨터에서는 그 전에 시간이 지날 수 있으므로 여기서 읽어 계산시킨다
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#box .toast')).opacity), '1');
     await page.clock.runFor(1); await waitCount(page, 0); // 1초 뒤의 대비는 시계가 멈춰 있어 돌지 않는다
     assert.equal(await page.evaluate(() => window.__ended), 1, '전환이 끝나 지워졌다');
     assert.deepEqual(page.errors, []); await page.close();

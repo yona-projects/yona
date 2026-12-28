@@ -55,7 +55,7 @@ export const tests = [
       assert.equal(new Set(info.btns.map((b) => b.top)).size, 1, `단추가 여러 줄로 접혔다: ${JSON.stringify(info.btns.map((b) => b.top))}`);
       for (const [i, b] of info.btns.entries()) assert.ok(b.left >= info.sbLeft - 1 && b.right <= info.sbRight + 1, `단추 ${i}(${Math.round(b.left)}~${Math.round(b.right)})가 사이드바 밖으로 잘린다`);
       assert.ok(info.rowH <= 36, `줄 높이 ${info.rowH}px: 작은 단추 줄이다`);
-      assert.ok(info.btns.every((b) => b.h >= 22), '단추 높이가 눌러지는 크기이다(22px 이상)');
+      assert.ok(info.btns.every((b) => b.h >= 24), '단추 높이가 터치 권장 최소(24px) 이상이다');
       const sel = await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-switch=home]')).fontWeight);
       assert.ok(Number(sel) >= 600, `선택된 단추는 굵다(${sel})`);
     },

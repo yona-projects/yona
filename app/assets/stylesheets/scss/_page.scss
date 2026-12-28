@@ -6745,10 +6745,13 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
   background-color: #ad0000;
   text-align: center;
   font-weight: bold;
+
+  // 휴대폰에서는 글이 두 줄이 되어 화면을 많이 차지하고 아래에 붙는 줄을 가리므로 스크롤하면 함께 올라간다.
+  @media (max-width: 720px) { position: static; }
 }
 
 // 띠가 있으면 화면 위쪽에 붙는 다른 줄(일괄 변경 도구줄, 이슈 정보, 파일 목록, 리뷰 목록)을 띠의 높이만큼 내린다. 붙는 자리가 여럿이므로 한 곳에서 정한다.
-// 폭 조건은 각 요소가 붙어 다니는 폭이다. 도구줄이 붙었는지는 `issue.MassUpdate.js`가 `top`을 읽어 판정한다.
+// 폭 조건은 각 요소와 띠가 함께 붙어 다니는 폭이다. 도구줄이 붙었는지는 `issue.MassUpdate.js`가 `top`을 읽어 판정한다.
 .main:has(> .admin-logged-in-affix) {
   $band-height: 44px; // 글자 한 줄(24px)과 위아래 여백(10px씩)
 

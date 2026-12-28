@@ -2,7 +2,6 @@ package dev.yona.audit
 
 import org.junit.jupiter.api.Test
 import java.io.File
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**

@@ -34,7 +34,6 @@ import org.opensaml.xmlsec.signature.support.Signer
 import org.opensaml.xmlsec.signature.support.SignatureSupport
 import org.opensaml.xmlsec.SignatureSigningParameters
 import org.springframework.security.saml2.core.OpenSamlInitializationService
-import java.io.ByteArrayInputStream
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import java.time.Instant

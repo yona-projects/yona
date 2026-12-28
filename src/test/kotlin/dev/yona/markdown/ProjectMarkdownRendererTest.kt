@@ -21,7 +21,6 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import java.util.Locale
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**

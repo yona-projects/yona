@@ -8,12 +8,12 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.context.transaction.AfterTransaction
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
@@ -44,7 +44,8 @@ class ExternalSiteBackupApiTest : AbstractIntegrationTest() {
 
     private var sequence = 0
 
-    @AfterEach
+    /** 가져오기가 다른 연결에서 커밋한 행을 지운다. 시험 트랜잭션 안에서 지우면 함께 되돌려지므로 끝난 뒤에 지운다. */
+    @AfterTransaction
     fun cleanUp() { jdbc.update("delete from label") }
 
     /** 가져오기는 다른 연결에서 커밋하므로 시험 트랜잭션 밖의 새 연결로 읽는다. */

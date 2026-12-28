@@ -3,16 +3,12 @@ package dev.yona.web
 import dev.yona.domain.apitoken.ApiTokenRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.misc.TemporaryFileCleaner
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.domain.project.ProjectUser
-import dev.yona.domain.project.ProjectUserRepository
-import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
@@ -22,7 +18,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.context.TestPropertySource
@@ -58,8 +53,6 @@ class AttachmentUploadTest : AbstractIntegrationTest() {
     @Autowired private lateinit var attachmentRepository: AttachmentRepository
     @Autowired private lateinit var attachments: AttachmentService
     @Autowired private lateinit var projects: ProjectRepository
-    @Autowired private lateinit var projectUsers: ProjectUserRepository
-    @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var apiTokens: ApiTokenRepository
     @Autowired private lateinit var cleaner: TemporaryFileCleaner
 

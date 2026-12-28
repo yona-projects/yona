@@ -3,7 +3,6 @@ package dev.yona.web.pullrequest
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.issue.IssueLabel
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -104,19 +103,6 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
 
     private fun page(path: String, session: MockHttpSession? = null): Document =
         Jsoup.parse(mockMvc.perform(get(path).apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
-
-    /** 담당자 지정 요청이다(이슈 화면과 같은 JSON: `{"assignees":["로그인ID"]}`). 비우면 해제한다. */
-    private fun assign(s: Setup, who: User?, by: User) =
-        post("${s.url}/assignees").session(login(by)).contentType("application/json").content("""{"assignees":[${who?.let { "\"${it.loginId}\"" } ?: ""}]}""")
-
-    /** 라벨 요청이다(이슈 화면의 일괄 변경과 같은 `attachingLabelIds`, `detachingLabelIds`). */
-    private fun changeLabels(s: Setup, by: User, attach: List<IssueLabel> = emptyList(), detach: List<IssueLabel> = emptyList()) =
-        post("${s.url}/labels").session(login(by)).apply {
-            attach.forEach { param("attachingLabelIds", it.id.toString()) }
-            detach.forEach { param("detachingLabelIds", it.id.toString()) }
-        }
-
-
 
     /** 줄 댓글 요청이다. [pending]이면 "리뷰 시작/리뷰에 추가" 단추를 누른 것이다. */
     private fun lineComment(s: Setup, by: User, text: String, pending: Boolean, threadId: Long? = null) =

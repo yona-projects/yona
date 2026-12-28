@@ -27,7 +27,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Yona가 OIDC 제공자일 때(외부 앱이 Yona로 로그인을 요청) 사용자가 **어떤 방법으로 로그인하든** 보관해 둔 승인 요청이 이어지는지 검증한다: 비밀번호, 2단계 인증을 켠 비밀번호, SAML 2.

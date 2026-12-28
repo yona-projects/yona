@@ -2,7 +2,6 @@ package dev.yona.domain.webhook
 
 import com.sun.net.httpserver.HttpServer
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.PullRequestReviewAction
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
@@ -25,7 +24,6 @@ import dev.yona.domain.user.SiteAdmin
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
-import dev.yona.repository.PostReceiveJobs
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.AfterEach

@@ -8,6 +8,7 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.security.LoginSessionService
 import dev.yona.web.RedirectSupport
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
@@ -89,7 +90,7 @@ class SignupController(
     ): Any {
         if (!currentUserProvider.get().isAnonymous) return RedirectSupport.see(request, response, "/")
         val verified = signupService.verify(loginId, verificationCode)
-            ?: return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Invalid verification")
+            ?: return plainText(HttpStatus.NOT_FOUND, "Invalid verification")
         return ModelAndView("user/verified").addObject("title", "").addObject("loginId", verified)
     }
 

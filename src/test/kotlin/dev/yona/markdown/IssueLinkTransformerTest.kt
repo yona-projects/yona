@@ -1,9 +1,7 @@
 package dev.yona.markdown
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.Project

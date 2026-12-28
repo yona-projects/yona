@@ -2,7 +2,6 @@ package dev.yona.domain.sso
 
 import org.junit.jupiter.api.Test
 import java.security.interfaces.RSAPublicKey
-import java.security.cert.X509Certificate
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

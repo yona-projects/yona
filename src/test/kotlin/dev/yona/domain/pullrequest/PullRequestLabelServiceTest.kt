@@ -2,7 +2,6 @@ package dev.yona.domain.pullrequest
 
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.IssueLabel

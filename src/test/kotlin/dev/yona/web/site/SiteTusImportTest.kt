@@ -7,13 +7,13 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.TestDatabase
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.transaction.AfterTransaction
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
@@ -40,9 +40,9 @@ class SiteTusImportTest : AbstractIntegrationTest() {
 
     private var seq = 0
 
-    /** 가져오기는 별도 연결에서 커밋하므로 시험 트랜잭션을 되돌려도 남는다. 다음 시험을 위해 비운다. */
-    @AfterEach
-    fun cleanUp() { jdbc.update("delete from label") }
+    /** 가져오기는 별도 연결에서 커밋하므로 시험 트랜잭션을 되돌려도 남는다. 다음 시험을 위해 비운다. 트랜잭션 안에서 지우면 그것도 되돌려지므로 끝난 뒤에 지운다. */
+    @AfterTransaction
+    fun cleanUp() { jdbc.update("delete from label"); java.io.File("build/tmp/it-tus-import").deleteRecursively() }
 
     private fun newUser(): User = users.save(User().apply {
         loginId = "tus${System.nanoTime()}${seq++}"; name = "tus"; email = "$loginId@example.com"; state = dev.yona.domain.enumeration.UserState.ACTIVE

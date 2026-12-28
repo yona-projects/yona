@@ -16,7 +16,6 @@ import javax.naming.AuthenticationException
 import javax.naming.CommunicationException
 import javax.naming.NamingException
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue

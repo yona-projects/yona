@@ -253,6 +253,7 @@ $shell-gap: 14px;
     button {
         flex: 1 1 auto;
         min-width: 0;
+        min-height: 24px; // 터치로 누를 수 있는 최소 크기
         padding: 3px 4px;
         border: 0;
         border-radius: 4px;

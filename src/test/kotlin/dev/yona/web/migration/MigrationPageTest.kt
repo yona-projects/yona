@@ -10,10 +10,10 @@ import org.jsoup.Jsoup
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
  *
  * 원본: `app/controllers/MigrationApp.java:50-91`, `app/views/migration/home.scala.html`.
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.github.allow-migration=true"])
+@TestPropertySource(properties = ["yona.github.allow-migration=true"])
 @AutoConfigureMockMvc
 @Transactional
 class MigrationPageTest : AbstractIntegrationTest() {

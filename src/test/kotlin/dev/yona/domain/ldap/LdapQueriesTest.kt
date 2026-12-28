@@ -1,6 +1,5 @@
 package dev.yona.domain.ldap
 
-import dev.yona.config.YonaProperties
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 

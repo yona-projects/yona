@@ -15,7 +15,6 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -84,6 +83,6 @@ class WatchController(
         return messages.getMessage(key, null, key, LocaleContextHolder.getLocale())
     }
 
-    private fun text(status: HttpStatus, body: String): ResponseEntity<String> =
-        ResponseEntity.status(status).contentType(MediaType("text", "plain", Charsets.UTF_8)).body(body)
+    private fun text(status: HttpStatus, body: String): ResponseEntity<Any> =
+        plainText(status, body)
 }

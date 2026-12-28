@@ -3,7 +3,6 @@ package dev.yona.repository.hg
 import dev.yona.config.YonaProperties
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.DiffSource
-import dev.yona.domain.vcs.FileChange
 import dev.yona.domain.vcs.FileChangeType
 import dev.yona.repository.DataDirectory
 import dev.yona.support.HgTestSupport

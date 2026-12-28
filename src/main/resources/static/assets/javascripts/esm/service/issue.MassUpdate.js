@@ -64,12 +64,19 @@ const MassUpdate = function(htOptions){
         sentinel.setAttribute('aria-hidden', 'true');
         sentinel.style.cssText = 'height:0;margin:0;padding:0;border:0;';
         $row[0].parentNode.insertBefore(sentinel, $row[0]);
-        const nTop = parseFloat(window.getComputedStyle($row[0]).top) || 0;
-        const observer = new IntersectionObserver((entries) =>{
-            const entry = entries[entries.length - 1];
-            $row.toggleClass('stuck', !entry.isIntersecting && entry.boundingClientRect.top <= nTop);
-        }, {"rootMargin": `-${nTop + 1}px 0px 0px 0px`, "threshold": [0, 1]});
-        observer.observe(sentinel);
+        let observer = null;
+        const observe = () =>{
+            observer?.disconnect();
+            const nTop = parseFloat(window.getComputedStyle($row[0]).top) || 0;
+            observer = new IntersectionObserver((entries) =>{
+                const entry = entries[entries.length - 1];
+                $row.toggleClass('stuck', !entry.isIntersecting && entry.boundingClientRect.top <= nTop);
+            }, {"rootMargin": `-${nTop + 1}px 0px 0px 0px`, "threshold": [0, 1]});
+            observer.observe(sentinel);
+        };
+        observe();
+        // 띠는 720px 이하에서 붙지 않으므로 이 폭을 넘나들면 붙는 자리가 달라진다
+        window.matchMedia("(min-width: 721px)").addEventListener("change", observe);
     }
 
     /**

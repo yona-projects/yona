@@ -4,6 +4,7 @@ import dev.yona.security.TwoFactorLogin
 import dev.yona.security.TwoFactorSubmission
 import dev.yona.web.RedirectSupport
 import dev.yona.web.HttpPreference
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
@@ -64,7 +65,7 @@ class TwoFactorLoginController(private val twoFactorLogin: TwoFactorLogin, priva
     }
 
     private fun jsonResult(result: TwoFactorSubmission): ResponseEntity<*> = when (result) {
-        is TwoFactorSubmission.Success -> ResponseEntity.ok().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("{}")
+        is TwoFactorSubmission.Success -> plainText(HttpStatus.OK, "{}")
         TwoFactorSubmission.Invalid -> message("user.twoFactor.invalid")
         TwoFactorSubmission.Locked -> message("user.twoFactor.locked")
         TwoFactorSubmission.Expired -> message("user.twoFactor.expired")

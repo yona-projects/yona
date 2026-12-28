@@ -63,10 +63,7 @@ class LegacyBootstrapLintTest {
     private val mapper = JsonMapper.builder().build()
     private val baselineFile = File("src/test/resources/bs/legacy-baseline.json")
 
-    private fun files(root: String, vararg extensions: String): List<File> =
-        File(root).walkTopDown().filter { f -> f.isFile && extensions.any { f.name.endsWith(it) } }.toList()
-
-    private val templateFiles by lazy { files("src/main/resources/templates", ".html") }
+    private val templateFiles by lazy { dev.yona.support.AppSources.templateFiles() }
     private val jsFiles by lazy {
         dev.yona.support.AppSources.scripts()
     }

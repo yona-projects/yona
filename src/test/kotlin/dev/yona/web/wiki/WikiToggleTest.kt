@@ -15,12 +15,14 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
@@ -40,6 +42,7 @@ import kotlin.test.assertNotNull
  */
 @AutoConfigureMockMvc
 @Transactional
+@TestPropertySource(properties = ["yona.data-dir=build/tmp/it-wiki-toggle"])
 class WikiToggleTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
@@ -51,6 +54,9 @@ class WikiToggleTest : AbstractIntegrationTest() {
     @Autowired private lateinit var apiTokenRepository: dev.yona.domain.apitoken.ApiTokenRepository
 
     @Autowired private lateinit var wikiService: dev.yona.domain.wiki.WikiService
+
+    @AfterEach
+    fun removeRepositories() { java.io.File("build/tmp/it-wiki-toggle").deleteRecursively() }
 
     private var sequence = 0
     private val stamp = System.nanoTime()

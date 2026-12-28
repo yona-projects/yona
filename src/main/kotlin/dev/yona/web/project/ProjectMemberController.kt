@@ -15,6 +15,7 @@ import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.DefaultProjectCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
@@ -102,7 +103,7 @@ class ProjectMemberController(
         }
 
         if (json) {
-            return ResponseEntity.ok().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("{}")
+            return plainText(HttpStatus.OK, "{}")
         }
         memberService.watch(requireNotNull(result.newMember), project)
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/members")

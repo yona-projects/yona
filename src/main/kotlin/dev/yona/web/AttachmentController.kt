@@ -120,7 +120,7 @@ class AttachmentController(
     ): Any {
         file ?: return ResponseEntity.badRequest().build<Void>()
         // 설정한 최대 크기(`application.maxFileSize`)를 서버에서도 지킨다. v1.6은 화면 스크립트만 검사해 직접 요청은 크기와 상관없이 받았다(shell-F12)
-        if (file.size > properties.maxFileSize) return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).contentType(MediaType.TEXT_PLAIN).body("The file is too large.")
+        if (file.size > properties.maxFileSize) return plainText(HttpStatus.PAYLOAD_TOO_LARGE, "The file is too large.")
         val requester = currentUserProvider.get().user
         val uploader = findUploader(request, requester) ?: requester ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
         // Play 멀티파트는 IE가 보내는 `C:\dir\a.txt` 같은 경로만 역슬래시 기준으로 뗀다(슬래시는 그대로 둔다). 톰캣이 이미 슬래시 앞을 뗀 값이 아니라
@@ -216,8 +216,8 @@ class AttachmentController(
         it["url"] = url; it["size"] = attachment.size.toString()
     }
 
-    private fun text(status: HttpStatus, body: String): ResponseEntity<String> =
-        ResponseEntity.status(status).contentType(MediaType("text", "plain", Charsets.UTF_8)).body(body)
+    private fun text(status: HttpStatus, body: String): ResponseEntity<Any> =
+        plainText(status, body)
 
     private fun text(response: HttpServletResponse, status: HttpStatus, body: String) {
         response.status = status.value()
