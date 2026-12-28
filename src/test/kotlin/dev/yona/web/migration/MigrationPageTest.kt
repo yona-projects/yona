@@ -90,7 +90,7 @@ class MigrationPageTest : AbstractIntegrationTest() {
         // head: jquery, vue.global.prod.js(AngularJS vendor.js를 대체, D-120), esm/service/Migration.js (본문 안이 아니다). v1.6은 jQuery 1.9.0이었으나 JS 라이브러리 업그레이드(D-91)로 다른 화면과 같은 3.7.1을 쓴다
         val headScripts = doc.head().select("script[src]").map { it.attr("src") }
         assertTrue("/assets/javascripts/lib/jquery/jquery-3.7.1.js" in headScripts && "/assets/javascripts/lib/vue/vue.global.prod.js" in headScripts && "/assets/javascripts/lib/vendor.js" !in headScripts && "/assets/javascripts/esm/service/Migration.js" in headScripts, headScripts.toString())
-        // CSS 순서는 다른 레이아웃과 같다. usermenu.css가 뒤에 오면 좁은 폭에서 바로가기 패널의 안쪽 구역이 화면보다 넓어진다
+        // CSS 순서는 다른 레이아웃과 같다. usermenu.css가 뒤에 오면 우선순위가 같은 yobi.css의 규칙을 덮는다
         val css = doc.head().select("link[rel=stylesheet]").map { it.attr("href") }
         assertTrue(css.indexOf("/assets/stylesheets/usermenu.css") in 0 until css.indexOf("/assets/stylesheets/yobi.css"), css.toString())
         // 푸터가 없다

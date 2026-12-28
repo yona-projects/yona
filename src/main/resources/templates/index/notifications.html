@@ -130,10 +130,6 @@
                 }
             });
 
-            if ($(".admin-logged-in-affix").length === 1) {
-                $(".sidenav").css("top", "84px");
-            }
-
             var $setDefaultLoginPage = $("#setDefaultLoginPage");
             $setDefaultLoginPage.each(function(){ bootstrap.Popover.getOrCreateInstance(this); });
             $setDefaultLoginPage.on('click', function(){

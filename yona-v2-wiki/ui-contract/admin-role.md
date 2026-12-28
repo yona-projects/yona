@@ -86,7 +86,6 @@ updated: 2026-11-11
 | `layout/layout.html:60-62` | `updateNotice != null` | 가운데 정렬 안내: 새 버전 링크(`site.update.notification`)와 단추 "숨기기"(`site.update.notification.hide`, `POST /sites/unwatchUpdate`) |
 | `layout/migration-layout.html:48-51` | 위와 같다 | 이전(Migration) 화면 레이아웃의 같은 두 요소 |
 | `layout/site-mng-layout.html:33` | `versionToUpdate != null` | 관리 사이드바의 "업데이트" 항목에 배지 `1` |
-| `index/notifications.html:118-120` | 스크립트가 `.admin-logged-in-affix` 개수가 1인지 봄 | 사이드 단 `.sidenav`의 `top`을 `84px`로 내린다(띠 높이만큼) |
 
 ### 1-3. 관리자 판정이 간접으로 스며든 곳
 
@@ -226,7 +225,6 @@ updated: 2026-11-11
 | 모양 | 가로 100%, 글자 흰색 1.25rem 굵게, 배경 `#ad0000`, 가운데 정렬, `position: sticky; top: 0; z-index: 1000` | `app/assets/stylesheets/scss/_page.scss:6810-6823` |
 | 좁은 화면 | `width: auto !important` | `_responsive.scss:200-202` |
 | 글자 | `user.siteAdminLoggedInAffix` = "관리자로 로그인 하였습니다!", `.maxim` = "- 큰 힘에는 큰 책임이 따릅니다" | `messages_ko_KR.properties:1128-1129` |
-| 다른 요소와의 간섭 | 알림 화면(`index/notifications.html:118-120`)은 띠가 정확히 1개이면 `.sidenav`의 `top`을 `84px`로 내린다 | |
 | 시험 | `StickyPanelsTest`가 SCSS에 `position: sticky`가 있는지와 `data-affix-top`이 템플릿에 없는지만 본다. 판정(`loginId == "admin"`)을 직접 검사하는 시험은 없다 | `src/test/kotlin/dev/yona/audit/StickyPanelsTest.kt:38-45` |
 
 ### 3-3. 세션, 감사 기록, 2단계 인증과의 관계

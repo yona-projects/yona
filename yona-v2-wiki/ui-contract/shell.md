@@ -263,7 +263,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 |---|---|---|---|---|
 | 햄버거 `[data-shell-switcher]` 클릭 | 사이드바가 없는 화면. 목록 읽기가 **끝난 뒤**(성공이든 실패든) | 열려 있으면(`open` 클래스) 닫고, 아니면 연다(720px보다 넓으면 360px, 아니면 `100vw`, 테두리 `1px solid #ccc`). 패널은 본문 위에 덮인다(A-490). 넓은 화면이면 `.search-input`에 초점을 주고 별 표시를 다시 맞춘다. 열림 상태는 `shallWeOpenLeftNavigation`에 기억해 다음 화면에서 이어 연다(720px 이하는 이어 열지 않는다, A-491) | 열 때 `GET /user/favoriteProjects` | `Usermenu.js` |
 | 목록 읽기(`GET /user/usermenuTabContentList`) 실패 | `.gnb-usermenu-dropdown`이 있을 때 | 콘솔에 `Usermenu loading failed: ...`만 남기고 `iniNaviUserMenu()`는 그대로 부른다. 햄버거 단추, 바깥 클릭 닫기, `F` 키가 걸리고 패널 본문은 `Loading...`으로 남는다 | `GET /user/usermenuTabContentList` | `Usermenu.js:12-22` |
-| `#main` 클릭 | 패널이 열려 있고 클릭 대상이 `#mySidenav` 밖 | 패널 닫기 | 없음 | `Usermenu.js:40-44` |
+| `#main` 클릭 | 패널이 열려 있고 클릭 대상이 `#mySidenav` 안의 요소가 아님(패널 자신의 빈 곳을 눌러도 닫힌다. v1.6과 같다) | 패널 닫기 | 없음 | `Usermenu.js:40-44` |
 | `F`, `ㄹ` (`keypress`) | 포커스가 어디에도 없고(`$(':focus').length === 0`), `metaKey`가 없고, `key`가 소문자 `f` 또는 `ㄹ` | 패널 열기와 `preventDefault`. 사이드바가 있는 화면에서는 사이드바(좁으면 서랍)를 열고 마지막에 고른 바로가기 탭으로 바꾼 뒤 검색란에 초점을 준다 | `GET /user/favoriteProjects` | `Usermenu.js:32-38,214-218` |
 | 검색란 `.search-input` `input` | 글자가 바뀔 때마다(붙여 넣기와 지우기 포함) | `.user-li`와 `.org-li`를 값이 글자에 포함된(대소문자 무시, 앞뒤 공백 제외) 것만 보인다. 값이 비면 모두 보인다 | 없음 | `Usermenu.js:88-101` |
 | 검색란 `Esc` | | 프로젝트 검색란 blur, 패널 닫기 | 없음 | `Usermenu.js:102-107` |
@@ -336,7 +336,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 요소 | 조건 | 동작 | 요청 | 권한 | 근거 |
 |---|---|---|---|---|---|
-| 관리자 띠 "관리자로 로그인 하였습니다! - 큰 힘에는 큰 책임이 따릅니다" | 로그인 ID가 `admin` | 표시만. 스크롤해도 화면 위에 붙어 있다. 홈 화면 스크립트는 띠가 하나 있으면 `.sidenav`의 `top`을 `84px`로 내린다 | 없음 | 없음 | `layout.html:59`, `notifications.html:118-120` |
+| 관리자 띠 "관리자로 로그인 하였습니다! - 큰 힘에는 큰 책임이 따릅니다" | 로그인 ID가 `admin` | 표시만. 스크롤해도 화면 위에 붙어 있다. 바로가기 패널은 상단 바를 기준으로 놓이므로 띠가 있어도 그 바로 아래에서 시작한다 | 없음 | 없음 | `layout.html` |
 | "업데이트 알림: Yona {0} 버전이 나왔습니다" 링크 | 사이트 관리자이고 새 버전이 있고 알림을 끄지 않음 | 릴리스 페이지로 이동 | 없음 | | `layout.html:60-61`, `LayoutModelAdvice.kt:59-64` |
 | "숨기기" 단추 | 위와 같음 | `yona.Request`가 POST를 보내고 성공(200)이면 **화면을 새로 고친다**. 실패하면(2xx가 아님, 연결 실패) `request:error`를 막은 처리기가 없으므로 기본 알림창을 띄운다: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js:69-81,100-120`) | `POST /sites/unwatchUpdate`(바디 없음, CSRF 헤더 자동) | `@SiteManagerOnly`: 비관리자 403. 서버 전체에 적용되고 서버를 다시 시작해도 꺼진 채이다. 사이트 관리의 업데이트 화면이 `POST /sites/watchUpdate`(303, `/sites/update`)로 다시 켠다(site-F6) | `layout.html:62`, `Request.js`, `SiteMaintenanceController.kt:54-66`, 시험 `SiteUpdateAndDiagnosticTest.kt` |
 | 푸터 | project, organization, site 레이아웃만 | `footer.page-footer-outer > .page-footer > span.provider`: "Copyright [Yona authors](github AUTHORS) & © [NAVER Corp.] & [NAVER LABS] Supported by [NAVER CLOUD PLATFORM]". 모두 새 탭 외부 링크, 영문 고정(메시지 키 없음, v1.6 그대로) | 없음 | 없음 | `footer.html:8-15` |
