@@ -25,7 +25,7 @@
                         <dt th:text="#{sshKey.createdDate}"></dt><dd th:text="${a.createdText}"></dd>
                     </dl>
                     <div class="item-card-actions">
-                        <form method="post" th:action="@{${urls.delete(a.id)}}" th:attr="onsubmit='return confirm(\'' + #{oauth.apps.delete.confirm} + '\');'">
+                        <form method="post" th:action="@{${urls.delete(a.id)}}" th:attr="data-confirm=#{oauth.apps.delete.confirm}">
                             <button type="submit" class="btn btn-danger btn-sm" th:text="#{oauth.apps.delete}"></button>
                         </form>
                     </div>
@@ -97,7 +97,7 @@
         <section id="oauth-secret-regenerate" class="danger-section" th:if="${client != null and client.confidential}">
             <h3 class="danger-title cu-label" th:text="#{oauth.secret.title}"></h3>
             <div class="cu-desc"><p th:text="#{oauth.secret.regenerate.help}"></p></div>
-            <form method="post" th:action="@{${urls.secret(client.id)}}" th:attr="onsubmit='return confirm(\'' + #{oauth.secret.regenerate.confirm} + '\');'">
+            <form method="post" th:action="@{${urls.secret(client.id)}}" th:attr="data-confirm=#{oauth.secret.regenerate.confirm}">
                 <div class="danger-actions">
                     <button type="submit" class="btn btn-danger" th:text="#{oauth.secret.regenerate}"></button>
                 </div>

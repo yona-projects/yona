@@ -37,7 +37,7 @@
                         <dt th:text="#{oauth.apps.approvedDate}"></dt><dd th:text="${x.approvedText}"></dd>
                     </dl>
                     <div class="item-card-actions">
-                        <form method="post" th:action="@{/user/oauth-apps/authorized/{id}/revoke(id=${x.clientRowId})}" th:attr="onsubmit='return confirm(\'' + #{oauth.apps.authorized.revoke.confirm} + '\');'">
+                        <form method="post" th:action="@{/user/oauth-apps/authorized/{id}/revoke(id=${x.clientRowId})}" th:attr="data-confirm=#{oauth.apps.authorized.revoke.confirm}">
                             <button type="submit" class="btn btn-danger btn-sm" th:text="#{oauth.apps.authorized.revoke}"></button>
                         </form>
                     </div>

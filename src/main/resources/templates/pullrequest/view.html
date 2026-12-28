@@ -63,7 +63,7 @@
                 <div id="pending-review" class="alert alert-info mt20" th:if="${reviewArea.pendingCount > 0}" th:attr="data-count=${reviewArea.pendingCount}">
                     <th:block th:text="#{pullRequest.review.pending.bar(${reviewArea.pendingCount})}"></th:block>
                     <a th:href="${reviewArea.changesUrl}" class="ybtn ybtn-small" th:text="#{pullRequest.review.pending.view}"></a>
-                    <form id="pending-discard" th:action="${reviewArea.discardUrl}" method="post" style="display:inline;" th:attr="onsubmit='return confirm(\'' + #{pullRequest.review.pending.discard.confirm} + '\');'">
+                    <form id="pending-discard" th:action="${reviewArea.discardUrl}" method="post" style="display:inline;" th:attr="data-confirm=#{pullRequest.review.pending.discard.confirm}">
                         <button type="submit" class="ybtn ybtn-small" th:text="#{pullRequest.review.pending.discard}"></button>
                     </form>
                 </div>
@@ -128,7 +128,7 @@
                             <select th:if="${assigneeArea.canEdit}" class="bigdrop form-select" id="assignee" name="assigneeLoginId" th:attr="data-placeholder=#{issue.noAssignee}" style="width: 100%" title="">
                                 <option value=""></option>
                                 <option th:if="${assigneeArea.current != null}" th:value="${assigneeArea.current.loginId}" th:text="${assigneeArea.current.name}" selected
-                                        th:attr="data-name=${assigneeArea.current.name}, data-avatar-url=${assigneeArea.current.avatarUrl}"></option>
+                                        th:attr="data-name=${assigneeArea.current.name}, data-avatar-url=@{${assigneeArea.current.avatarUrl}}"></option>
                             </select>
                             <th:block th:unless="${assigneeArea.canEdit}">
                                 <a th:if="${assigneeArea.current != null}" th:href="${assigneeArea.current.href}" class="usf-group">

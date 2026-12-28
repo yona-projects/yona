@@ -19,6 +19,22 @@ async function translateDisables(template, from, to, buttonHtml, selector) {
 }
 
 export const tests = [
+  { name: 'data-confirm 폼은 문구를 그대로 물어 취소하면 보내지 않고 다른 제출 처리기도 부르지 않는다', async run() {
+    const snippet = templateSnippet('common/scripts.html', 'document.addEventListener("submit"', '</script>');
+    const page = await pageWith({ html: `<form id="f"><button>b</button></form><form id="g"><button>c</button></form>` });
+    const out = await page.evaluate((code) => {
+      const log = []; let answer = false;
+      window.confirm = (m) => { log.push(m); return answer; };
+      new Function(code)();
+      document.addEventListener('submit', (e) => { log.push('제출 ' + e.target.id); e.preventDefault(); });
+      document.getElementById('f').setAttribute('data-confirm', `'비밀번호 찾기'로 "먼저" \\ 정하십시오`);
+      const click = (id) => document.querySelector(`#${id} button`).click();
+      click('f'); answer = true; click('f'); click('g');
+      return log;
+    }, snippet);
+    const message = `'비밀번호 찾기'로 "먼저" \\ 정하십시오`;
+    assert.deepEqual(out, [message, message, '제출 f', '제출 g']); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 게시판)', async run() {
     assert.equal(await translateDisables('board/view.html', "$('#translate').one(", 'yona.ui.Elevator.init', '<button id="translate"></button>', '#translate'), true);
   } },

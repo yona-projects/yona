@@ -37,7 +37,7 @@
                     </dd>
                 </dl>
                 <div class="item-card-actions">
-                    <form method="post" th:action="@{/user/gpg/{id}/delete(id=${k.id})}" th:attr="onsubmit='return confirm(\'' + #{gpgKey.delete.confirm} + '\');'">
+                    <form method="post" th:action="@{/user/gpg/{id}/delete(id=${k.id})}" th:attr="data-confirm=#{gpgKey.delete.confirm}">
                         <button type="submit" class="btn btn-danger btn-sm" th:text="#{gpgKey.delete}"></button>
                     </form>
                 </div>

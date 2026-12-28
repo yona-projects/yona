@@ -97,11 +97,6 @@
         window.addEventListener("beforeunload", function (e) { if (dirty && !submitting) { e.preventDefault(); e.returnValue = ""; return ""; } });
     })();
 </script>
-<script type="text/javascript">
-    document.querySelectorAll("form.wiki-delete-form[data-confirm]").forEach(function (f) {
-        f.addEventListener("submit", function (e) { if (!window.confirm(f.getAttribute("data-confirm"))) e.preventDefault(); });
-    });
-</script>
 <th:block th:replace="~{common/markdown :: markdown(${projectView.project})}"></th:block>
 </th:block>
 </html>

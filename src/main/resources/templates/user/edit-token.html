@@ -53,7 +53,7 @@
                     </dd>
                 </dl>
                 <div class="item-card-actions">
-                    <form method="post" th:action="@{/user/token/{id}/delete(id=${t.id})}" th:attr="onsubmit='return confirm(\'' + #{apiToken.delete.confirm} + '\');'">
+                    <form method="post" th:action="@{/user/token/{id}/delete(id=${t.id})}" th:attr="data-confirm=#{apiToken.delete.confirm}">
                         <button type="submit" class="btn btn-danger btn-sm" th:text="#{apiToken.delete}"></button>
                     </form>
                 </div>

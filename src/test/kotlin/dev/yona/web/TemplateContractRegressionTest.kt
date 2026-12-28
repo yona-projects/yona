@@ -14,6 +14,15 @@ class TemplateContractRegressionTest {
 
     private fun template(path: String) = File("src/main/resources/templates/$path").readText()
 
+    private fun templates() = File("src/main/resources/templates").walkTopDown().filter { it.extension == "html" }.map { it.name to it.readText().replace(Regex("<!--/\\*.*?\\*/-->", RegexOption.DOT_MATCHES_ALL), "") }
+
+    @Test
+    fun `화면 문구를 이벤트 속성의 스크립트 문자열에 끼워 넣지 않는다 (문구의 작은따옴표 하나로 스크립트가 깨져 확인 없이 제출되었다)`() {
+        val inline = Regex("(?<![A-Za-z-])on[a-z]+\\s*=\\s*(?:\"[^\"]*|'[^\"]*)#\\{")
+        val offenders = templates().filter { (_, text) -> inline.containsMatchIn(text) }.map { it.first }.toList()
+        assertTrue(offenders.isEmpty(), "문구는 form의 data-confirm 속성에 둔다: $offenders")
+    }
+
     @Test
     fun `추천자 모달의 이메일 복사 단추는 id가 아니라 클래스이다 (issue-F20, 모달이 둘이면 id가 겹쳐 둘째 단추가 복사되지 않았다)`() {
         assertFalse(template("issue/partial-voter-list.html").contains("id=\"copyEmailBtn\""), "추천자 목록의 단추가 id를 쓴다")

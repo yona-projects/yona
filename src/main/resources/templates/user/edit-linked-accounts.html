@@ -32,7 +32,7 @@
                     <dt th:text="#{linked.identifier}"></dt><dd><code th:text="${row.subject}"></code></dd>
                 </dl>
                 <div class="item-card-actions">
-                    <form method="post" th:action="@{/user/linked-accounts/{id}/unlink(id=${row.id})}" th:attr="onsubmit='return confirm(\'' + #{linked.unlink.confirm} + '\');'">
+                    <form method="post" th:action="@{/user/linked-accounts/{id}/unlink(id=${row.id})}" th:attr="data-confirm=#{linked.unlink.confirm}">
                         <button type="submit" class="btn btn-danger btn-sm" th:text="#{linked.unlink}"></button>
                     </form>
                 </div>

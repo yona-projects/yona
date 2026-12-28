@@ -39,6 +39,17 @@
 </th:block>
 
 <script type="text/javascript" th:src="@{/assets/javascripts/common/yona.Csrf.js}"></script>
+<!--/* `data-confirm`이 있는 폼은 그 문구로 물어보고, 취소하면 보내지 않는다. 문구를 onsubmit의 스크립트 문자열에 끼워 넣으면 작은따옴표 하나로 스크립트가 깨져
+       확인 없이 제출된다. 다른 제출 처리기(단추 잠금 등)보다 먼저 묻도록 캡처 단계에서 받고, 모듈이 늦거나 실패해도 동작하도록 클래식 스크립트로 둔다 */-->
+<script type="text/javascript">
+    document.addEventListener("submit", function (event) {
+        var message = event.target.getAttribute("data-confirm");
+        if (message !== null && !window.confirm(message)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+</script>
 <!-- 서버를 하위 경로에 올린 배포에서 스크립트가 만드는 주소의 접두어이다. 루트 배포이면 빈 글자이다(shell-F16) -->
 <script type="text/javascript" th:inline="javascript">window.yonaContextPath = /*[[@{/}]]*/ "/"; window.yonaContextPath = window.yonaContextPath.replace(/\/$/, "");</script>
 <script type="text/javascript" th:src="@{/messages.js}"></script>

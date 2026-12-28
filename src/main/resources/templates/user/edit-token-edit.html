@@ -47,7 +47,7 @@
         </form>
 
         <form id="token-regenerate" method="post" th:action="@{/user/token/{id}/regenerate(id=${token.id})}"
-              th:attr="onsubmit='return confirm(\'' + #{apiToken.regenerate.confirm} + '\');'">
+              th:attr="data-confirm=#{apiToken.regenerate.confirm}">
             <div class="token-card">
                 <div class="token-card-head" th:text="#{apiToken.regenerate}"></div>
                 <div class="token-card-body">
@@ -60,7 +60,7 @@
             </div>
         </form>
 
-        <form method="post" th:action="@{/user/token/{id}/delete(id=${token.id})}" th:attr="onsubmit='return confirm(\'' + #{apiToken.delete.confirm} + '\');'">
+        <form method="post" th:action="@{/user/token/{id}/delete(id=${token.id})}" th:attr="data-confirm=#{apiToken.delete.confirm}">
             <div class="token-card danger">
                 <div class="token-card-head" th:text="#{apiToken.delete}"></div>
                 <div class="token-card-body">

@@ -48,7 +48,7 @@
                 <td th:text="${m.type == 'TOTP'} ? #{twoFactor.method.totp} : #{twoFactor.method.securityKey}"></td>
                 <td th:text="${m.name}"></td><td th:text="${m.createdText}"></td><td th:text="${#strings.isEmpty(m.lastUsedText)} ? #{apiToken.neverUsed} : ${m.lastUsedText}"></td>
                 <td class="text-end">
-                    <form method="post" th:action="@{/user/two-factor/credentials/{id}/delete(id=${m.id})}" th:attr="onsubmit='return confirm(\'' + #{twoFactor.delete.confirm} + '\');'">
+                    <form method="post" th:action="@{/user/two-factor/credentials/{id}/delete(id=${m.id})}" th:attr="data-confirm=#{twoFactor.delete.confirm}">
                         <button type="submit" class="btn btn-danger btn-sm" th:text="#{twoFactor.delete}"></button>
                     </form>
                 </td>
@@ -59,7 +59,7 @@
         <section class="tf-section" th:if="${enabled}">
             <h4 th:text="#{twoFactor.backup.title}"></h4>
             <p id="backup-remaining" th:text="#{twoFactor.backup.remaining(${backupRemaining})}"></p>
-            <form method="post" th:action="@{/user/two-factor/backup-codes}" th:attr="onsubmit='return confirm(\'' + #{twoFactor.backup.regenerate.confirm} + '\');'">
+            <form method="post" th:action="@{/user/two-factor/backup-codes}" th:attr="data-confirm=#{twoFactor.backup.regenerate.confirm}">
                 <button type="submit" class="btn btn-secondary" th:text="#{twoFactor.backup.regenerate}"></button>
             </form>
         </section>

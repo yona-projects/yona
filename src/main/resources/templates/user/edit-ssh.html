@@ -33,7 +33,7 @@
                     <dt th:text="#{sshKey.createdDate}"></dt><dd th:text="${k.createdText}"></dd>
                 </dl>
                 <div class="item-card-actions">
-                    <form method="post" th:action="@{/user/ssh/{id}/delete(id=${k.id})}" th:attr="onsubmit='return confirm(\'' + #{sshKey.delete.confirm} + '\');'">
+                    <form method="post" th:action="@{/user/ssh/{id}/delete(id=${k.id})}" th:attr="data-confirm=#{sshKey.delete.confirm}">
                         <button type="submit" class="btn btn-danger btn-sm" th:text="#{sshKey.delete}"></button>
                     </form>
                 </div>

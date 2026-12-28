@@ -25,7 +25,7 @@
             <dt th:text="#{site.oauthApps.users}"></dt><dd th:text="${r.users}"></dd>
         </dl>
         <div class="item-card-actions">
-            <form method="post" th:action="@{/sites/oauth-apps/{id}/delete(id=${r.id})}" th:attr="onsubmit='return confirm(\'' + #{site.oauthApps.delete.confirm} + '\');'">
+            <form method="post" th:action="@{/sites/oauth-apps/{id}/delete(id=${r.id})}" th:attr="data-confirm=#{site.oauthApps.delete.confirm}">
                 <button type="submit" class="btn btn-danger btn-sm" th:text="#{oauth.apps.delete}"></button>
             </form>
         </div>

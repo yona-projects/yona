@@ -35,7 +35,7 @@
             <div id="pending-review-bar" class="alert alert-info mt10" th:if="${pendingCount > 0}" th:attr="data-count=${pendingCount}">
                 <th:block th:text="#{pullRequest.review.pending.bar(${pendingCount})}"></th:block>
                 <a th:href="${overviewUrl} + '#pending-review'" class="ybtn ybtn-success ybtn-small" th:text="#{pullRequest.review.pending.submit}"></a>
-                <form th:action="${pendingDiscardUrl}" method="post" style="display:inline;" th:attr="onsubmit='return confirm(\'' + #{pullRequest.review.pending.discard.confirm} + '\');'">
+                <form th:action="${pendingDiscardUrl}" method="post" style="display:inline;" th:attr="data-confirm=#{pullRequest.review.pending.discard.confirm}">
                     <button type="submit" class="ybtn ybtn-small" th:text="#{pullRequest.review.pending.discard}"></button>
                 </form>
             </div>
