@@ -4,6 +4,7 @@ import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationManagementService
 import dev.yona.domain.project.OrganizationService
@@ -230,7 +231,7 @@ class ExternalOrganizationApiController(
 
     /** 본문의 설명이다. 없거나 `null`이면 `null`이고 열의 길이를 넘으면 400이다. */
     private fun description(json: JsonNode): String? = json.get("description").text("description")?.also {
-        if (it.length > MAX_DESCRIPTION) throw dev.yona.web.error.ApiBadRequestException("description must be at most $MAX_DESCRIPTION characters")
+        if (DescriptionRules.isTooLong(it)) throw dev.yona.web.error.ApiBadRequestException("description must be at most ${DescriptionRules.MAX_LENGTH} characters")
     }
 
     /** 서비스가 돌려주는 거부 이유(메시지 키)를 HTTP 응답으로 바꾼다. 성공(`null`)이면 `null`이다. */
@@ -274,6 +275,5 @@ class ExternalOrganizationApiController(
 
     private companion object {
         /** 조직 설명 열의 길이이다. */
-        const val MAX_DESCRIPTION = 255
     }
 }

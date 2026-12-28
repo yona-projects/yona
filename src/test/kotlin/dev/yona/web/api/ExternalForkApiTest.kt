@@ -99,7 +99,7 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.result.owner").value(user.loginId)).andExpect(jsonPath("$.result.name").value(original.name)).andExpect(jsonPath("$.result.scope").value("PUBLIC"))
             .andExpect(jsonPath("$.result.originalProject.owner").value(original.owner)).andExpect(jsonPath("$.result.originalProject.name").value(original.name)).andExpect(jsonPath("$.result.vcs").value("GIT"))
         entityManager.flush(); entityManager.clear()
-        val saved = projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(user.loginId!!).single()
+        val saved = projects.findAll().filter { it.owner == user.loginId }.single()
         assertEquals(original.id, saved.originalProject?.id); assertEquals("원본 설명", saved.overview); assertNull(saved.organization)
         assertTrue(projectUsers.findAll().any { it.project?.id == saved.id && it.user?.id == user.id && it.role?.id == RoleType.MANAGER.id })
         assertEquals(false, menuSettings.findFirstByProjectId(saved.id!!)?.pullRequest)
@@ -120,7 +120,7 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         val original = newProject(); val org = newOrg(); val admin = newUser(); val member = newUser(); joinOrg(org, admin, true); joinOrg(org, member, false)
         fork(original, tokenOf(admin), """{"owner":"${org.name}","projectScope":"PROTECTED"}""").andExpect(status().isCreated).andExpect(jsonPath("$.result.owner").value(org.name)).andExpect(jsonPath("$.result.scope").value("PROTECTED")).andExpect(jsonPath("$.result.organization").value(org.name))
         entityManager.flush(); entityManager.clear()
-        assertEquals(org.id, projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(org.name!!).single().organization?.id)
+        assertEquals(org.id, projects.findAll().filter { it.owner == org.name }.single().organization?.id)
         fork(original, tokenOf(member), """{"owner":"${org.name}"}""").andExpect(status().isForbidden)
         fork(original, tokenOf(newUser()), """{"owner":"${org.name}"}""").andExpect(status().isForbidden)
         fork(original, tokenOf(admin), """{"owner":"someone-else"}""").andExpect(status().isForbidden)
@@ -140,13 +140,13 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         fork(secret, token, """{}""").andExpect(status().isForbidden)
         fork(original, null, """{}""").andExpect(status().isUnauthorized)
         mockMvc.perform(post("/-_-api/v1/owners/${original.owner}/projects/none-$stamp/forks").header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden)
-        assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(user.loginId!!).isEmpty())
+        assertTrue(projects.findAll().filter { it.owner == user.loginId }.isEmpty())
         // 본문이 모두 선택이라 본문이 없어도 기본값으로 포크한다
         fork(original, token, null).andExpect(status().isCreated)
         // 비공개 프로젝트의 구성원은 포크할 수 있다
         val member = newUser(); projectUsers.save(ProjectUser(user = member, project = secret, role = roles.findById(RoleType.MEMBER.id).get()))
         fork(secret, tokenOf(member), """{"projectScope":"PRIVATE"}""").andExpect(status().isCreated).andExpect(jsonPath("$.result.scope").value("PRIVATE"))
-        assertNotNull(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(member.loginId!!).singleOrNull())
+        assertNotNull(projects.findAll().filter { it.owner == member.loginId }.singleOrNull())
     }
 
     // --- 범위 ---
@@ -173,7 +173,7 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
     fun `공개 프로젝트를 읽을 수 없는 게스트는 포크하지 못한다`() {
         val original = newProject(); val guest = newUser().also { it.isGuest = true; users.save(it) }
         fork(original, tokenOf(guest), """{}""").andExpect(status().isForbidden)
-        assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(guest.loginId!!).isEmpty())
+        assertTrue(projects.findAll().filter { it.owner == guest.loginId }.isEmpty())
     }
 
     @Test

@@ -6,6 +6,7 @@ import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.misc.FavoriteProjectRepository
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.ProjectCreateService
 import dev.yona.domain.project.ProjectDeletionService
@@ -101,7 +102,7 @@ class ExternalProjectManageApiController(
         if (createService.checkPermission(user, owner) != null) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val name = json.get("name")?.takeIf { it.isString }?.asString("") ?: return requests.message(HttpStatus.BAD_REQUEST, "name is required")
         val overview = optionalString(json, "description") { return it }
-        if (overview != null && overview.length > MAX_OVERVIEW) return requests.message(HttpStatus.BAD_REQUEST, "description must be at most $MAX_OVERVIEW characters")
+        if (DescriptionRules.isTooLong(overview)) return requests.message(HttpStatus.BAD_REQUEST, "description must be at most ${DescriptionRules.MAX_LENGTH} characters")
         val scope = scopeOf(json) { return it } ?: ProjectScope.entries.firstOrNull { it.name.equals(properties.projectDefaultScope, ignoreCase = true) } ?: ProjectScope.PUBLIC
         val vcs = optionalString(json, "vcs") { return it }?.also { if (dev.yona.domain.vcs.VcsType.of(it) == null) return requests.message(HttpStatus.BAD_REQUEST, "vcs must be GIT, Subversion or Mercurial") }
             ?: dev.yona.domain.vcs.VcsType.GIT.columnValue
@@ -140,7 +141,7 @@ class ExternalProjectManageApiController(
 
         val name = optionalString(json, "name") { return it }
         val overview = optionalString(json, "description") { return it }
-        if (overview != null && overview.length > MAX_OVERVIEW) return requests.message(HttpStatus.BAD_REQUEST, "description must be at most $MAX_OVERVIEW characters")
+        if (DescriptionRules.isTooLong(overview)) return requests.message(HttpStatus.BAD_REQUEST, "description must be at most ${DescriptionRules.MAX_LENGTH} characters")
         val scope = scopeOf(json) { return it }
         val codeMemberOnly = optionalBoolean(json, "isCodeAccessibleMemberOnly") { return it }
         val dismissing = optionalBoolean(json, "isDismissingStaleApprovals") { return it }
@@ -237,7 +238,6 @@ class ExternalProjectManageApiController(
 
     private companion object {
         /** 프로젝트 설명 열의 길이이다. */
-        const val MAX_OVERVIEW = 255
 
         val FIELDS = listOf(
             "name", "description", "scope", "isCodeAccessibleMemberOnly", "isDismissingStaleApprovals", "allowMergeCommit", "allowSquashMerge", "allowRebaseMerge",

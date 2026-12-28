@@ -104,7 +104,7 @@ class ExternalProjectManageApiTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.result.owner").value(user.loginId)).andExpect(jsonPath("$.result.name").value("mine-$stamp")).andExpect(jsonPath("$.result.scope").value("PRIVATE"))
             .andExpect(jsonPath("$.result.overview").value("설명")).andExpect(jsonPath("$.result.vcs").value("GIT")).andExpect(jsonPath("$.result.menus.issue").value(true))
         entityManager.flush(); entityManager.clear()
-        val saved = projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(user.loginId!!).single()
+        val saved = projects.findAll().filter { it.owner == user.loginId }.single()
         assertTrue(projectUsers.findAll().any { it.project?.id == saved.id && it.user?.id == user.id && it.role?.id == RoleType.MANAGER.id })
         // 기본값: 공개 범위는 사이트 설정(`yona.project-default-scope`), 메뉴는 기본 메뉴이다
         json(post("/-_-api/v1/user/projects"), token, """{"name":"defaults-$stamp"}""").andExpect(status().isCreated).andExpect(jsonPath("$.result.scope").value("PUBLIC")).andExpect(jsonPath("$.result.menus.board").value(true))

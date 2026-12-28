@@ -289,6 +289,6 @@ class ForkTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/${p.owner}/${p.name}/newFork").session(session)).andExpect(status().isForbidden)
         mockMvc.perform(post("/${p.owner}/${p.name}/fork").session(session).param("owner", me.loginId!!).param("name", "x").param("projectScope", "PUBLIC")).andExpect(status().isForbidden)
         mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(session).param("owner", me.loginId!!).param("name", "x").param("projectScope", "PUBLIC")).andExpect(status().isForbidden)
-        assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(me.loginId!!).isEmpty())
+        assertTrue(projects.findAll().filter { it.owner == me.loginId }.isEmpty())
     }
 }

@@ -202,7 +202,7 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
         val a = admin(); owner("xpkind")
         json(post(api("owners/xp-nobody/projects")), a.token, """{"projectName":"p"}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("no owner by request"))
         json(post(api("owners/xpkind/projects")), a.token, """{"projectName":"p","projectVcs":"CVS"}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("projectVcs must be GIT, Subversion or Mercurial"))
-        assertEquals(0, projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc("xpkind").size)
+        assertEquals(0, projects.findAll().filter { it.owner == "xpkind" }.size)
     }
 
     // --- 라벨 만들기 ---

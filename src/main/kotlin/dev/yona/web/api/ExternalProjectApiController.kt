@@ -15,6 +15,7 @@ import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.issue.MilestoneService
 import dev.yona.domain.notification.NotificationReceivers
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.ExternalProject
 import dev.yona.domain.project.ExternalProjectService
 import dev.yona.domain.project.OrganizationRepository
@@ -135,7 +136,7 @@ class ExternalProjectApiController(
             user to node.findValue("role").text("role").orEmpty()
         }
         val overview = json.findValue("projectDescription").text("projectDescription").orEmpty()
-        if (overview.length > MAX_LENGTH) return requests.message(HttpStatus.BAD_REQUEST, "projectDescription must be at most $MAX_LENGTH characters")
+        if (DescriptionRules.isTooLong(overview)) return requests.message(HttpStatus.BAD_REQUEST, "projectDescription must be at most ${DescriptionRules.MAX_LENGTH} characters")
         val project = externalProjects.create(
             ExternalProject(owner, name, overview, vcs, scope(json), members, createdDate(json)),
             viewer
