@@ -78,7 +78,7 @@ class PullRequestFileNode(
     val additions: Int, val deletions: Int,
     @get:Schema(description = "이진 파일인지") val binary: Boolean,
     @get:Schema(description = "헝크를 이은 통합 diff. 이진 파일이거나 너무 크면 `null`", nullable = true) val patch: String?,
-    @get:Schema(description = "diff가 너무 커서 잘렸는지") val truncated: Boolean
+    @get:Schema(description = "diff가 너무 크거나 파일을 읽지 못해 `patch`를 담지 못했는지. 참이면 추가와 삭제 줄 수가 0이어도 바뀐 내용이 있다") val truncated: Boolean
 )
 
 @Schema(description = "변경 파일 목록 응답")
@@ -206,7 +206,7 @@ class ReviewCommentCreateRequest(
     val startLine: Int? = null, val startColumn: Int? = null,
     @get:Schema(description = "끝 쪽", allowableValues = ["A", "B"]) val endSide: String? = null,
     val endLine: Int? = null, val endColumn: Int? = null,
-    @get:Schema(description = "댓글을 다는 커밋") val commitId: String? = null,
+    @get:Schema(description = "댓글을 다는 커밋. 이 풀 리퀘스트의 커밋이어야 한다. 생략하면 병합 결과의 커밋") val commitId: String? = null,
     @get:Schema(description = "이어 달 스레드 번호") val threadId: Long? = null,
     @get:Schema(description = "`true`이면 임시 댓글(리뷰 시작이나 리뷰에 추가)이다. 내 임시 스레드의 답글은 항상 임시이다") val pending: Boolean? = null,
     @get:Schema(description = "먼저 올린 첨부의 번호들") val temporaryUploadFiles: List<String>? = null

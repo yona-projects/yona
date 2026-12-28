@@ -121,7 +121,7 @@ class PullRequestJson(
             result.keyId?.let { node["keyId"] = it }
         }
 
-    /** 변경 파일 한 개이다. `patch`는 헝크를 이은 통합 diff이고 너무 크거나 이진 파일이면 `null`(`truncated`)이다. */
+    /** 변경 파일 한 개이다. `patch`는 헝크를 이은 통합 diff이다. 이진 파일이면 `null`이고, 너무 커서 담지 못했으면 `null`과 `truncated: true`이다. 그때 추가와 삭제 줄 수는 모르면 0이다. */
     fun file(diff: FileDiff): Map<String, Any?> {
         val binary = diff.isBinaryA || diff.isBinaryB
         val textA = diff.a?.takeUnless { binary }
@@ -133,14 +133,17 @@ class PullRequestJson(
         val additions = if (added) textB?.size() ?: 0 else edits?.sumOf { it.endB - it.beginB } ?: 0
         val deletions = if (removed) textA?.size() ?: 0 else edits?.sumOf { it.endA - it.beginA } ?: 0
         val hunks = if (binary || added || removed || edits == null) null else diff.hunks()
-        val tooLarge = hunks is dev.yona.repository.diff.SizeExceededHunks
+        // 내용을 읽지 못했거나(파일이나 전체의 한도) 담지 못한 파일이다. 추가와 삭제 0줄로만 알리면 바뀌지 않은 것으로 읽힌다
+        val tooLarge = !binary && diff.hasError()
         val patch = when {
             binary || tooLarge -> null
-            added && textB != null -> "@@ -0,0 +1,${textB.size()} @@\n" + (0 until textB.size()).joinToString("\n") { "+" + textB.getString(it) }
-            removed && textA != null -> "@@ -1,${textA.size()} +0,0 @@\n" + (0 until textA.size()).joinToString("\n") { "-" + textA.getString(it) }
+            added && textB != null -> if (textB.size() == 0) "" else "@@ -0,0 +1,${textB.size()} @@\n" + (0 until textB.size()).joinToString("\n") { "+" + textB.getString(it) }
+            removed && textA != null -> if (textA.size() == 0) "" else "@@ -1,${textA.size()} +0,0 @@\n" + (0 until textA.size()).joinToString("\n") { "-" + textA.getString(it) }
             hunks == null -> null
             else -> hunks.joinToString("\n") { hunk ->
-                val header = "@@ -${hunk.beginA + 1},${hunk.endA - hunk.beginA} +${hunk.beginB + 1},${hunk.endB - hunk.beginB} @@"
+                // 줄이 없는 쪽은 바로 앞 줄의 번호를 적는다(파일의 처음이면 0)
+                fun start(begin: Int, end: Int) = if (begin == end) begin else begin + 1
+                val header = "@@ -${start(hunk.beginA, hunk.endA)},${hunk.endA - hunk.beginA} +${start(hunk.beginB, hunk.endB)},${hunk.endB - hunk.beginB} @@"
                 header + "\n" + hunk.lines.joinToString("\n") { line ->
                     when (line.kind) {
                         dev.yona.repository.diff.DiffLineType.ADD -> "+" + line.content
