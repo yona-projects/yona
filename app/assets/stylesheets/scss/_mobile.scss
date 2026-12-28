@@ -406,6 +406,11 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         }
     }
 
+    // 이메일 설정: 긴 주소가 단추를 화면 밖으로 밀지 않게 주소 아래 줄에 단추를 둔다.
+    .email-list td { display: block; overflow-wrap: anywhere; }
+    .email-list td + td { padding-top: 0; border-top: 0; }
+    .email-list tr > td:first-child:not(:last-child) { border-bottom: 0; }
+
     // GitHub로 옮기기: 오른쪽에 뜬 제목이 알림판을 두세 글자 폭으로 누르므로 제목을 알림판 위에 둔다.
     .yobi-migration .comeback-text {
         float: none !important;

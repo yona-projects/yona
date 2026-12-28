@@ -223,7 +223,7 @@ updated: 2026-11-11
 | 사이트 화면 | `layout/site-layout.html:12`가 `layout/layout :: layout(...)`을 그대로 감싸므로 `/sites/*` 화면(`site-mng-layout` 경유)과 로그인 전 안내 화면(`site/lost-password`, 프로젝트 목록 등 `site-layout` 사용 화면)에서도 띠가 그려진다. 띠가 없는 곳은 `layout/layout`을 거치지 않는 `welcome/secret`, `welcome/restart` 등 독립 문서이다 | `layout/site-layout.html:12-13` |
 | 오류 화면 | `GlobalErrorHandler`도 같은 `LayoutModelFactory`를 부르므로 오류 화면에도 값이 들어간다 | `web/error/GlobalErrorHandler.kt:31`, `web/error/error-pages.md` |
 | 모양 | 가로 100%, 글자 흰색 1.25rem 굵게, 배경 `#ad0000`, 가운데 정렬, `position: sticky; top: 0; z-index: 1000` | `app/assets/stylesheets/scss/_page.scss:6810-6823` |
-| 좁은 화면 | `width: auto !important` | `_responsive.scss:200-202` |
+| 좁은 화면(720px 이하) | `position: static`(붙지 않고 함께 올라간다), `width: auto !important` | `_responsive.scss:200-202` |
 | 글자 | `user.siteAdminLoggedInAffix` = "관리자로 로그인 하였습니다!", `.maxim` = "- 큰 힘에는 큰 책임이 따릅니다" | `messages_ko_KR.properties:1128-1129` |
 | 시험 | `StickyPanelsTest`가 SCSS에 `position: sticky`가 있는지와 `data-affix-top`이 템플릿에 없는지만 본다. 판정(`loginId == "admin"`)을 직접 검사하는 시험은 없다 | `src/test/kotlin/dev/yona/audit/StickyPanelsTest.kt:38-45` |
 
@@ -470,7 +470,6 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 |---|---|
 | `common/usermenu.html`, `common/navbar.html` | 1-1, 1-3, 6-2 |
 | `layout/layout.html`, `layout/migration-layout.html`, `layout/site-mng-layout.html` | 1-2, 3, 7 |
-| `index/notifications.html` | 1-2, 3-2 |
 | `error/request-text-entity-too-large.html`, `code/view.html` | 1-1, 6-2 |
 | `user/view.html`, `user/signup.html`, `user/login.html`, `common/login-dialog.html` | 1-1, 1-4, 6 |
 | `project/menu.html`, `project/home.html`, `project/header.html`, `project/partial-readme.html`, `project/ruleset-form.html`, `project/partial-settingmenu.html`, `project/lfs.html` | 1-3, 6 |

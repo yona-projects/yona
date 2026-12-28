@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pageWith, ROOT } from './harness.mjs';
 
 // 맥락 사이드바 안의 선택 단추 줄(홈, 즐겨찾기, 프로젝트, 최근 읽은 이슈)과 바로가기 구역의 모양을 실제 CSS로 시험한다(sidebar 브랜치).
-// 보기(`data-shell-view`)가 home이면 맥락 메뉴, shortcuts이면 바로가기가 보인다. 옛 덮는 패널(#mySidenav)은 350px 폭을 전제로 했으므로 232px 사이드바 안에서 폭이 맞는지를 잰다. 접고 펴는 단추는 상단 바의 햄버거이며 사이드바 안에는 없다.
+// 보기(`data-shell-view`)가 home이면 맥락 메뉴, shortcuts이면 바로가기가 보인다. 덮는 패널(#mySidenav)은 350px까지 폭을 잡으므로 좁은 사이드바 안에서 폭이 맞는지를 잰다. 접고 펴는 단추는 상단 바의 햄버거이며 사이드바 안에는 없다.
 const CSS = path.join(ROOT, 'build/generated/sass/static/assets/stylesheets');
 const items = Array.from({ length: 12 }, (_, i) => `<li class="user-li" data-location="/a/${i}"><a href="#">owner${i}/아주-긴-프로젝트-이름-${i}</a></li>`).join('');
 const MENU = `<div class="col-lg-5 right-menu span-hard-wrap">

@@ -128,9 +128,10 @@ class AccountController(
         if (HtmlSanitizer.sanitizeName(request.getParameter("name")).length > SignupService.MAX_LENGTH) {
             return profileView(user, "user.name.tooLong").also { it.status = HttpStatus.BAD_REQUEST }
         }
-        val denied = account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId"))
-        if (denied != null) return profileView(user, denied).also { it.status = HttpStatus.BAD_REQUEST }
-        return RedirectSupport.see(request, response, "/${user.loginId}?daysAgo=14&selected=projects")
+        val saved = account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId"))
+        if (saved.denied != null) return profileView(user, saved.denied).also { it.status = HttpStatus.BAD_REQUEST }
+        val flash = if (saved.confirmationSent) mapOf(RedirectSupport.INFO to "user.email.changeRequested") else emptyMap()
+        return RedirectSupport.see(request, response, "/${user.loginId}?daysAgo=14&selected=projects", flash)
     }
 
     @PostMapping("/user/resetPassword")
@@ -225,10 +226,11 @@ class AccountController(
     @Transactional
     fun confirmEmail(@PathVariable emailId: Long, @PathVariable token: String, request: HttpServletRequest, response: HttpServletResponse): Any {
         val email = emails.findById(emailId).orElse(null) ?: return forbiddenNotFound()
-        if (!account.confirmEmail(email, token)) return forbiddenNotFound()
+        val user = email.user
+        // 프로필에서 바꾼 이메일이면 링크에 `main`이 있고, 확인한 뒤 대표 이메일로도 올린다(D-165)
+        if (!account.confirmEmail(email, token, thenMain = request.getParameter("main") == "true")) return forbiddenNotFound()
         // 확인 링크를 연 사람은 그 이메일의 사용자로 로그인된다 (v1.6 `addUserInfoToSession`).
         // 그 사용자가 2단계 인증을 켰을 때만 코드를 확인한 뒤에 로그인된다(X-2, D-69). 켜지 않았으면 v1.6 그대로이다
-        val user = email.user
         // SSO 전용 모드에서 IdP를 거치지 않고 로그인할 수 있는 사람은 비상 로그인을 하는 사이트 관리자뿐이다(D-80 12번). 이메일 확인은 그대로 되고 로그인 화면으로 보낸다
         if (siteSettings.ssoOnly() && !accessControl.isSiteManager(user)) return RedirectSupport.see(request, response, "/users/loginform")
         if (user != null && twoFactorLogin.required(user, request)) {

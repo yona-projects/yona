@@ -125,7 +125,7 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 | 좁은 화면 기준 | `max-width: 720px` 한 단계. `body`가 세로 배치, `.sidenav`와 `.sidemenu-width`가 `100vw`, `.main-stream` 100%, `#mainFrame`이 `100vh` | `_responsive.scss:1-30` |
 | `.hide-in-mobile` | 좁은 화면에서 `display:none !important`. 단 `.sidebar.hide-in-mobile`은 `display:block; position:absolute`로 되살린다 | `_responsive.scss:302-308` |
 | `.show-in-mobile-100vh` | 좁은 화면에서 `height:100vh` | `_responsive.scss:298` |
-| `.admin-logged-in-affix` | `position:sticky; top:0; z-index:1000`, 좁은 화면에서 `width:auto !important` | `_page.scss:6810-6822`, `_responsive.scss:200` |
+| `.admin-logged-in-affix` | `position:sticky; top:0; z-index:1000`. 좁은 화면(720px 이하)에서는 `position:static`이라 함께 올라가고 `width:auto !important` | `_page.scss:6810-6822`, `_responsive.scss:200` |
 | `.gnb-outer` | 높이 40px. 모든 화면에서 불투명한 단색이고 흐름 안에 놓인다(A-483) | `_page.scss:109-125` |
 | 핀 사이드바 폭 | `.sidebar .nav {width:270px}` + 오른쪽 테두리 1px = 271px, 어두운 배경 `rgb(51,51,51)`, `position:sticky` | `_page.scss:10-22` |
 | 사용자 패널 폭 | JS가 `360px`(좁으면 `100vw`)로 연다. CSS의 `.right-menu`는 350px이고 패널의 안쪽이 더 좁으면 그 폭이다. 초기 `#mySidenav{width:0; visibility:hidden; position:absolute; top:100%; left:0; z-index:999}`이고 열면 `open` 클래스가 붙어 보인다(A-490) | `Usermenu.js:10,225-234`, `_usermenu.scss:854-896` |
@@ -336,7 +336,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 요소 | 조건 | 동작 | 요청 | 권한 | 근거 |
 |---|---|---|---|---|---|
-| 관리자 띠 "관리자로 로그인 하였습니다! - 큰 힘에는 큰 책임이 따릅니다" | 로그인 ID가 `admin` | 표시만. 스크롤해도 화면 위에 붙어 있다. 바로가기 패널은 상단 바를 기준으로 놓이므로 띠가 있어도 그 바로 아래에서 시작한다 | 없음 | 없음 | `layout.html` |
+| 관리자 띠 "관리자로 로그인 하였습니다! - 큰 힘에는 큰 책임이 따릅니다" | 로그인 ID가 `admin` | 표시만. 스크롤해도 화면 위에 붙어 있다. 720px 이하에서는 붙지 않고 함께 올라간다. 바로가기 패널은 상단 바를 기준으로 놓이므로 띠가 있어도 그 바로 아래에서 시작한다 | 없음 | 없음 | `layout.html` |
 | "업데이트 알림: Yona {0} 버전이 나왔습니다" 링크 | 사이트 관리자이고 새 버전이 있고 알림을 끄지 않음 | 릴리스 페이지로 이동 | 없음 | | `layout.html:60-61`, `LayoutModelAdvice.kt:59-64` |
 | "숨기기" 단추 | 위와 같음 | `yona.Request`가 POST를 보내고 성공(200)이면 **화면을 새로 고친다**. 실패하면(2xx가 아님, 연결 실패) `request:error`를 막은 처리기가 없으므로 기본 알림창을 띄운다: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js:69-81,100-120`) | `POST /sites/unwatchUpdate`(바디 없음, CSRF 헤더 자동) | `@SiteManagerOnly`: 비관리자 403. 서버 전체에 적용되고 서버를 다시 시작해도 꺼진 채이다. 사이트 관리의 업데이트 화면이 `POST /sites/watchUpdate`(303, `/sites/update`)로 다시 켠다(site-F6) | `layout.html:62`, `Request.js`, `SiteMaintenanceController.kt:54-66`, 시험 `SiteUpdateAndDiagnosticTest.kt` |
 | 푸터 | project, organization, site 레이아웃만 | `footer.page-footer-outer > .page-footer > span.provider`: "Copyright [Yona authors](github AUTHORS) & © [NAVER Corp.] & [NAVER LABS] Supported by [NAVER CLOUD PLATFORM]". 모두 새 탭 외부 링크, 영문 고정(메시지 키 없음, v1.6 그대로) | 없음 | 없음 | `footer.html:8-15` |
@@ -361,7 +361,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답과 이어지는 동작 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 환영 표의 "새 프로젝트 만들기", "새 그룹 만들기", "전체 목록" | 링크 `.ybtn-success` | 로그인, 환영 표가 펼쳐진 때 | 이동 | `GET /projectform`, `/organizations/new`, `/projects` | | 4.1절과 같음. "전체 목록" 링크는 `hideProjectListing`이어도 그려진다(서버가 403) | `notifications.html:25-45` |
-| `#toggleIntro`(`yobicon-resizev`) | 단추 | 로그인 | `.site-guide-outer`의 `hide`를 토글하고 `localStorage["yobi-intro"]`에 "보이는지"(`true`/`false`)를 쓴다. 문서가 열릴 때 저장값이 `"false"`가 **아니면** 펼친다(처음에는 펼침) | 없음 | | 없음 | `notifications.html:47-49,66-75` |
+| `#toggleIntro`(`yobicon-resizev`) | 단추 | 로그인 | `.site-guide-outer`의 `hide`를 토글하고 `localStorage["yobi-intro"]`에 "보이는지"(`true`/`false`)를 쓴다. 문서가 열릴 때 저장값이 `"true"`일 때만 펼친다(처음에는 접혀 있다, A-493) | 없음 | | 없음 | `notifications.html:47-49,66-75` |
 | 내 활동 탭 3개(`common/my-series-menu-tab`) | 링크 | 로그인 | "알림"(`/notifications`, 활성), "내 이슈"(`/user/issues`), "내 파일"(`/user/files`) | `GET` | | `/user/files`는 클래스에 `@AnonymousCheck`(로그인을 요구하지 않는다). 익명은 오류 없이 빈 목록을 본다 | `my-series-menu-tab.html:10-12`, `UserFilesController.kt:23,40` |
 | `#setDefaultLoginPage` "기본 페이지로 지정" | 단추(`hide-in-mobile`), 팝오버 `button.setDefaultLoginPage.desc` | `viewType`이 알림 또는 내 이슈이고 `requestPath != '/'`이고 `requestPath.substring(1) != currentUser.loginDefaultPage` | 클릭하면 POST. 성공이면 알림 `common.defaultPage.set`(영어 "Set to default: {0}", 한국어 "기본 화면으로 설정했습니다: {0}", 3초)에 응답 `defaultLoginPage`를 `$yona.escapeHtml`로 감싸 넣고 단추를 숨긴다. 실패면 알림창 `common.defaultPage.failed`(영어 "Failed to set the default page: {0}", 한국어 "기본 화면을 설정하지 못했습니다: {0}")에 `responseText`(없으면 `statusText`, 없으면 빈 글자)를 `$yona.escapeHtml`로 감싸 넣는다(F10). `issue/my-list.html:29-37`의 같은 단추도 같다 | `POST /user/defultLoginPage?path=<경로, 앞 / 없음>`(주소의 `defult` 철자는 v1.6 그대로) | `{defaultLoginPage}` JSON | 로그인하지 않아도 200으로 받은 `path`를 되돌려 주고 **저장하지 않는다**. 값이 외부로 가는 주소(`RedirectSupport.isSafeRelativePath`가 아님)면 **400** + `{defaultLoginPage:null}`. `path`는 **쿼리 문자열에서만** 읽는다(폼 본문은 무시, 시험 `HomePageTest.kt:196-233`) | `my-series-menu-tab.html:13-17`, `notifications.html:122-133`, `HomeController.kt:58-70` |
 | 알림 항목 `li.notification-stream` | 목록 | 알림이 있을 때 | 아이콘(`noti.edit`이면 글자 `Edit`, 아니면 `yobicon-<iconClass>`), 제목 링크(`noti.url`이 있을 때만 링크), 본문(`messageHtml` 이스케이프 없이 출력), 보낸 사람(아바타(`@{${noti.avatarUrl}}`), 이름, `@로그인`), 상대 시각(`.ago.float-end`, 제목 속성에 절대 시각) | 링크 `GET {url}` | | 본인의 알림만 보인다(시험 `NotificationListTest.kt:184`) | `partial-notifications.html:11-39` |
@@ -558,7 +558,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 핀 사이드바 폭 271px, 아래 "Yona, made by"(42행) | `.sidebar .nav` 270px + 테두리 1px, `#sidebar-bottom` | 맞음 |
 | 사용자 패널과 핀 사이드바가 **같은 세 목록**을 중복(43, 56행) | 패널은 Ajax 조각, 핀은 서버 렌더. 같은 `my-*-list` 조각을 재사용 | 맞음 |
 | 핀 사이드바가 iframe, 켠 상태는 `shallWeOpenLeftNavigation`에 기억(57행) | 다름. 핀과 자동 이동은 A-474에서 지웠다. 저장값은 바로가기 패널의 열림 상태이다 | 6.2절 |
-| 소개 블록 접힘을 `yobi-intro`로 기억(40행) | 저장값은 "보이는지"(`true`/`false`)이고 `"false"`가 아니면 펼침. 처음은 펼침 | 맞음, 의미를 정확히 적음 |
+| 소개 블록 접힘을 `yobi-intro`로 기억(40행) | 저장값은 "보이는지"(`true`/`false`)이고 `"true"`일 때만 펼침. 처음은 접혀 있다(A-493) | 맞음, 의미를 정확히 적음 |
 | 알림 "More" 단추 영문 표기(178행) | 메시지 키 `notification.more`(`partial-notifications.html:42`). 영어는 "More", 한국어는 "더 보기" | 지금은 언어를 따른다(F10) |
 | 사이트 관리 사이드바 항목 13개(49행) | `site-mng-layout.html:25-39` 13개 | 맞음 |
 | "알림 아이콘"을 새로 둘 수 있다(104행) | 지금 상단 바에 알림 링크가 **없다**(홈의 탭으로만) | 현재 사실 확인(설계 제안과 충돌 없음) |

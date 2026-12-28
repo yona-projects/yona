@@ -144,7 +144,8 @@ class AuditAccountTest : AbstractIntegrationTest() {
         assertTrue(eventsOf("account.profile_changed").isEmpty(), "바뀐 것이 없으면 남기지 않는다")
         account.updateProfile(u, "새 이름", "changed$stamp@example.com", null)
         val e = eventsOf("account.profile_changed").single()
-        assertTrue(e.details!!.contains("\"name\"") && e.details!!.contains("\"email\"") && e.details!!.contains("changed$stamp@example.com"), e.details)
+        assertTrue(e.details!!.contains("\"name\"") && !e.details!!.contains("\"email\""), "이메일은 확인한 뒤에 바뀌므로 아직 남기지 않는다: ${e.details}")
+        assertEquals("changed$stamp@example.com", eventsOf("account.email_added").single().targetLabel)
     }
 
     // --- API 토큰 ---

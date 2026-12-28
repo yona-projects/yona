@@ -156,8 +156,8 @@ updated: 2026-11-11
 |---|---|---|---|---|---|---|---|
 | 로그인 ID | 읽기 전용 입력 | | 표시 | | | | `edit.html:26` |
 | 이름 `name` | 입력 | | | `POST /user/edit` 필드 `name` | | | `:30` |
-| 이메일 `email` | `type=email` | | | 필드 `email` | | | `:34` |
-| 프로필 수정 단추 | submit | | 제출 | `POST /user/edit` 필드 `name`, `email` | 성공 `303 /{loginId}?daysAgo=14&selected=projects`. 실패 `400`으로 이 화면에 flash 경고. 비로그인 `303` 로그인 | 본인(세션 사용자)만 수정, 대상 id 파라미터 없음 | `:37`, `AccountController.kt:119-129` |
+| 이메일 `email` | `type=email` | | 바꾸면 확인 메일을 보내고 링크를 연 뒤에 바뀐다(D-165) | 필드 `email` | | | `edit.html` |
+| 프로필 수정 단추 | submit | | 제출 | `POST /user/edit` 필드 `name`, `email` | 성공 `303 /{loginId}?daysAgo=14&selected=projects`. 새 이메일이면 flash 안내 `user.email.changeRequested`. 실패 `400`으로 이 화면에 flash 경고. 비로그인 `303` 로그인 | 본인(세션 사용자)만 수정, 대상 id 파라미터 없음 | `:37`, `AccountController.kt:119-129` |
 | 아바타 파일(`#avatarFile`) | 파일 입력 | | 선택하면 업로드 → 자르기 모달 | `POST /files`(파일 업로더, `T/common/scripts.html:106`) | 응답 `{id,url,mimeType,...}` | 로그인 | `:54`, `user.Setting.js:108-155` |
 | 자르기 모달 "저장"(`.btnSubmitCrop`) | 단추 | 모달 열림 | 선택 영역을 128x128 PNG로 만들어 업로드, 끝나면 `#frmAvatar`에 `avatarId` 숨은 입력을 더해 제출 | `POST /files`, 그다음 `POST /user/edit` 필드 `name`(raw), `email`, `avatarId` | 성공 `303 /{loginId}?daysAgo=14&selected=projects` | | `:77`, `user.Setting.js:282-301` |
 | 모달 "취소" | 단추 | | `data-bs-dismiss=modal`, 모달이 닫히면 자르기 상자 제거 | 없음 | | | `:76`, `user.Setting.js:120` |
@@ -191,7 +191,7 @@ updated: 2026-11-11
 | 삭제 | 단추 `data-request-method=delete` `data-request-uri=/user/email/delete/{id}` | 행마다 | `esm/Request.js`가 `fetch DELETE`(헤더 `X-Requested-With`, CSRF 헤더 포함, 확인창 없음) | `DELETE /user/email/delete/{emailId}` | 성공(2xx, 303을 따라간 `GET /user/editform`이 200)이면 페이지 새로고침. 실패(2xx가 아님, 네트워크 오류)는 `request:error`를 알린 뒤 취소되지 않았으면 `$yona.alert`로 오류 문구를 띄운다(403 `error.forbidden`, 404 `error.notfound`, 그 밖과 네트워크 오류 `error.internalServerError`, `Request.js:26-28`, `:70-82`, `:101-105`, `:116-120`) | 본인 이메일, 또는 사이트 관리자(`AccessControl.isAllowed`가 사이트 관리자에게 항상 참). 없으면 `403`+404 화면(`forbiddenNotFound`) | `:51`, `AccountController.kt:180-186, :226-234` |
 | 주 이메일로 | 단추 `data-request-method=put` `th:href=/user/email/setAsMain/{id}` | `mail.valid` | 주소를 `href`에서 읽어 `PUT` | `PUT /user/email/setAsMain/{emailId}` | 주 이메일과 보조 이메일을 맞바꾸고(옛 주 이메일은 확인됨 상태의 보조로) 새로고침. 감사 `account.email_main_changed` | 위와 같음 | `:53`, `AccountController.kt:188-196`, `AccountService.kt:145-153` |
 | 확인 메일 보내기 | 단추 `data-request-method=post` `th:href=/user/email/sendValidationEmail/{id}` | `!mail.valid` | `POST` | `POST /user/email/sendValidationEmail/{emailId}` | 50자리 숫자 토큰을 만들고 메일 이벤트 발행, flash 경고 `user.email.validationSent`("확인 메일을 전송했습니다.", 메시지 키라서 언어 설정대로 번역된다) 뒤 새로고침 | 위와 같음 | `:55-57`, `AccountController.kt:198-205`, `AccountService.kt:127-131` |
-| 메일 안의 확인 링크 | 링크(메일) | | 열기 | `GET /user/email/confirm/{emailId}/{token}` | 토큰이 맞으면 확인됨으로 바꾸고(같은 주소의 다른 미확인 행 삭제), **그 이메일의 사용자로 로그인**(2단계 사용자는 코드 화면 경유) 후 `303 /user/editform`. 틀리면 `403` 404 화면 | 링크를 가진 누구나(로그인 불필요) | `AccountController.kt:207-221`, `AccountService.kt:134-142` |
+| 메일 안의 확인 링크 | 링크(메일) | | 열기 | `GET /user/email/confirm/{emailId}/{token}`(프로필에서 바꾼 이메일이면 `?main=true`) | 토큰이 맞으면 확인됨으로 바꾸고, `main=true`이면 대표 이메일로도 올리고(같은 주소의 다른 미확인 행 삭제), **그 이메일의 사용자로 로그인**(2단계 사용자는 코드 화면 경유) 후 `303 /user/editform`. 틀리면 `403` 404 화면 | 링크를 가진 누구나(로그인 불필요) | `AccountController.kt:207-221`, `AccountService.kt:134-142` |
 
 `data-request-*` 단추는 `Request.js`가 문서 로딩 시 처리기를 달고 커서를 `pointer`로 바꾼다. Enter 키도 같은 동작이다(`:127-135`, `:156-158`). 이 화면의 세 단추(삭제, 주 이메일로, 확인 메일 보내기)는 `request:error`를 따로 듣지 않으므로 실패하면 모두 위 기본 오류 알림이 뜬다. 발견 사항 `user-F6`: 확인 링크(토큰만 알면 로그인되는 경로)는 v1.6 동작이다. 시험 `TT/web/user/EmailSettingsTest.kt`.
 

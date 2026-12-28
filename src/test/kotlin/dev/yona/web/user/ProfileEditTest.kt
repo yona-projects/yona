@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -43,6 +44,7 @@ import kotlin.test.assertTrue
  * `edit_token.scala.html`, `partial_edit_tabmenu.scala.html`.
  */
 @AutoConfigureMockMvc
+@org.springframework.test.context.event.RecordApplicationEvents
 @Transactional
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-profile"])
 class ProfileEditTest : AbstractIntegrationTest() {
@@ -50,6 +52,8 @@ class ProfileEditTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var lookup: dev.yona.domain.user.UserLookup
+    @Autowired private lateinit var events: org.springframework.test.context.event.ApplicationEvents
     @Autowired private lateinit var attachments: AttachmentService
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var recentProjects: RecentProjectRepository
@@ -129,16 +133,73 @@ class ProfileEditTest : AbstractIntegrationTest() {
                 .apply { avatarId?.let { param("avatarId", it) } }
         ).andReturn()
 
+    /** 저장된 확인 링크의 주소이다. 메일에 적힌 것과 같다. */
+    private fun confirmPath(address: String): String = events.stream(dev.yona.domain.notification.EmailValidationRequestedEvent::class.java).toList().last { it.email.email == address }.confirmPath
+
     @Test
-    fun `이름과 이메일을 저장하고 사용자 페이지로 간다`() {
-        val user = newUser()
+    fun `이름은 바로 저장하고 새 이메일은 확인 메일의 링크를 연 뒤에 대표 이메일이 된다 (08-2)`() {
+        val user = newUser(); val before = user.email
         val result = edit(login(user), "새 이름", "changed@example.com")
         assertEquals(303, result.response.status)
         assertEquals("/${user.loginId}?daysAgo=14&selected=projects", result.response.getHeader("Location"))
+        assertEquals("user.email.changeRequested", result.flashMap["info"])
         users.flush()
         val saved = users.findById(user.id!!).get()
-        assertEquals("새 이름", saved.name)
-        assertEquals("changed@example.com", saved.email)
+        assertEquals("새 이름", saved.name); assertEquals(before, saved.email, "확인하기 전에는 대표 이메일이 그대로이다")
+        assertEquals(listOf("changed@example.com" to false), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid })
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("changed@example.com")))).andExpect(status().isSeeOther)
+        users.flush(); emails.flush()
+        assertEquals("changed@example.com", users.findById(user.id!!).get().email)
+        assertEquals(listOf(before to false), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid }, "앞의 대표 이메일은 보조 이메일로 남는다")
+    }
+
+    @Test
+    fun `확인하지 않은 이메일로는 계정을 찾지 못한다 (08-2, 남의 회사 이메일을 먼저 적어 두는 계정 선점)`() {
+        val user = newUser()
+        edit(login(user), "x", "victim@corp.example.com"); users.flush(); emails.flush()
+        assertEquals(null, lookup.findByEmail("victim@corp.example.com"))
+        assertFalse(users.existsByEmailIgnoreCase("victim@corp.example.com"))
+    }
+
+    @Test
+    fun `이미 인증한 보조 이메일을 적으면 확인 메일 없이 바로 대표 이메일이 된다`() {
+        val user = newUser(); val before = user.email
+        emails.save(Email(user = user, email = "mine@example.com", valid = true))
+        val result = edit(login(user), "x", "MINE@example.com")
+        assertEquals(303, result.response.status); assertEquals(null, result.flashMap["info"])
+        users.flush(); emails.flush()
+        assertEquals("mine@example.com", users.findById(user.id!!).get().email)
+        assertEquals(listOf(before), emails.findByUserIdOrderById(user.id!!).map { it.email })
+        assertEquals(0, events.stream(dev.yona.domain.notification.EmailValidationRequestedEvent::class.java).count())
+    }
+
+    @Test
+    fun `확인을 기다리는 이메일을 다시 적으면 행을 늘리지 않고 확인 메일을 다시 보낸다`() {
+        val user = newUser(); val session = login(user)
+        edit(session, "x", "again@example.com"); val first = confirmPath("again@example.com")
+        edit(session, "x", "again@example.com"); emails.flush()
+        assertEquals(1, emails.findByUserIdOrderById(user.id!!).size)
+        assertEquals(2, events.stream(dev.yona.domain.notification.EmailValidationRequestedEvent::class.java).count())
+        assertTrue(first != confirmPath("again@example.com"), "앞의 링크는 쓸 수 없다")
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(first))).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `대소문자만 다른 자기 이메일은 바로 저장한다`() {
+        val user = newUser()
+        val result = edit(login(user), "x", user.email!!.uppercase()); users.flush()
+        assertEquals(303, result.response.status); assertEquals(null, result.flashMap["info"])
+        assertEquals("${user.loginId}@example.com".uppercase(), users.findById(user.id!!).get().email); assertEquals(0, emails.findByUserIdOrderById(user.id!!).size)
+    }
+
+    @Test
+    fun `링크를 열기 전에 다른 사용자가 그 주소를 대표 이메일로 쓰게 되면 대표로 올리지 않는다`() {
+        val user = newUser(); val before = user.email
+        edit(login(user), "x", "taken@example.com"); val path = confirmPath("taken@example.com")
+        newUser().let { it.email = "taken@example.com"; users.saveAndFlush(it) }
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(path))).andExpect(status().isSeeOther)
+        users.flush(); assertEquals(before, users.findById(user.id!!).get().email)
     }
 
     @Test
@@ -183,12 +244,12 @@ class ProfileEditTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이메일을 바꾸면 같은 주소의 인증 전 보조 이메일을 지운다`() {
+    fun `이메일을 바꾸면 다른 사용자가 인증하지 않은 같은 주소의 보조 이메일을 지운다`() {
         val other = newUser()
         val user = newUser()
         emails.save(Email(user = other, email = "fresh@example.com", valid = false, token = "t"))
-        edit(login(user), "x", "fresh@example.com")
-        assertTrue(emails.findAll().none { it.email == "fresh@example.com" && it.valid != true })
+        edit(login(user), "x", "fresh@example.com"); emails.flush()
+        assertEquals(listOf(user.id), emails.findAll().filter { it.email == "fresh@example.com" }.map { it.user?.id }, "다른 사용자가 적어만 둔 행은 지우고 자기 행만 남는다")
     }
 
     @Test
