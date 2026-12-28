@@ -6,7 +6,9 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 
 /**
  * 감사 로그의 조회 조건이다(로드맵 X-9 A6). 값이 `null`이면 그 조건은 걸지 않는다.
@@ -54,7 +56,9 @@ data class AuditPage(val items: List<AuditLog>, val total: Long, val page: Int, 
  * 감사 로그를 조건과 범위로 조회하고 내보낸다(로드맵 X-9 A6, `decisions.md` D-62). 조회는 최신순, 내보내기는 시간순이다(수집기가 이어 읽기 좋게).
  */
 @Service
-class AuditQueryService(private val logs: AuditLogRepository, private val entityManager: EntityManager) {
+class AuditQueryService(private val logs: AuditLogRepository, private val entityManager: EntityManager, transactionManager: PlatformTransactionManager) {
+
+    private val readOnly = TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
     private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
 
@@ -67,21 +71,22 @@ class AuditQueryService(private val logs: AuditLogRepository, private val entity
         return AuditPage(found.content.map { visible(it, scope) }, found.totalElements, safePage, safeSize)
     }
 
-    /** 조건에 맞는 기록을 시간순으로 최대 [limit]건 [consumer]에 넘긴다. 쪽으로 나눠 읽고, 넘긴 쪽은 영속성 컨텍스트에서 떼어 메모리에 쌓이지 않게 한다. */
-    @Transactional(readOnly = true)
+    /** 조건에 맞는 기록을 시간순으로 최대 [limit]건 [consumer]에 넘긴다. 쪽마다 짧은 트랜잭션으로 읽고 트랜잭션 밖에서 넘긴다. [consumer]가 응답에 느리게 써도 데이터베이스 연결을 쥐지 않는다.
+     * 부르는 쪽의 트랜잭션 안이어도 읽은 쪽은 영속성 컨텍스트에서 떼어 메모리에 쌓이지 않게 한다. */
     fun stream(filter: AuditFilter, scope: AuditScope, limit: Int, consumer: (AuditLog) -> Unit) {
         val spec = specification(filter, scope)
         var remaining = limit.coerceAtLeast(0)
         var lastId = 0L
         while (remaining > 0) {
-            val page = logs.findAll(spec.and { root, _, cb -> cb.greaterThan(root.get<Long>("id"), lastId) }, PageRequest.of(0, minOf(EXPORT_CHUNK, remaining), Sort.by(Sort.Direction.ASC, "id"))).content
+            val page = readOnly.execute {
+                logs.findAll(spec.and { root, _, cb -> cb.greaterThan(root.get<Long>("id"), lastId) }, PageRequest.of(0, minOf(EXPORT_CHUNK, remaining), Sort.by(Sort.Direction.ASC, "id"))).content.onEach(entityManager::detach)
+            }.orEmpty()
             if (page.isEmpty()) return
             for (entry in page) {
                 consumer(visible(entry, scope))
                 lastId = entry.id
                 remaining--
             }
-            page.forEach(entityManager::detach)
         }
     }
 

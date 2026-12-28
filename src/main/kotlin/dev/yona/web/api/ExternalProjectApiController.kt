@@ -90,8 +90,11 @@ class ExternalProjectApiController(
     private val siteUrls: SiteUrls,
     private val messages: MessageSource,
     private val entityManager: EntityManager,
-    private val mapper: tools.jackson.databind.json.JsonMapper
+    private val mapper: tools.jackson.databind.json.JsonMapper,
+    transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
+
+    private val readOnly = org.springframework.transaction.support.TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
     private fun created(body: Any) = ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(body)
 
@@ -252,7 +255,7 @@ class ExternalProjectApiController(
 
     /**
      * 프로젝트의 구성원, 라벨, 이슈, 글, 마일스톤을 모두 내보낸다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다. 이슈와 글은 [EXPORT_CHUNK]건씩 읽어 바로 응답에 쓰므로
-     * 큰 프로젝트도 전체를 메모리에 올리지 않는다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 담지 않는다(D-163).
+     * 큰 프로젝트도 전체를 메모리에 올리지 않는다. 묶음마다 짧은 트랜잭션에서 JSON 노드로 바꾸고 트랜잭션 밖에서 쓰므로 받는 쪽이 느려도 데이터베이스 연결을 쥐지 않는다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 담지 않는다(D-163).
      *
      * 응답을 보내기 시작하기 전에 실패하면 500이고, 보내는 도중에 실패하면 응답을 끝맺지 않고 연결이 끊긴다. 받는 쪽은 연결이 정상으로 끝난 응답만 온전한 자료로 보아야 한다.
      */
@@ -261,11 +264,32 @@ class ExternalProjectApiController(
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/exports")
     @IsAllowed(Operation.DELETE)
-    @Transactional(readOnly = true)
     fun exports(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest, response: jakarta.servlet.http.HttpServletResponse): Any? {
-        val project = apiProjects.readable(owner, projectName, currentUserProvider.get().user)
-        val projectId = requireNotNull(project.id)
         val viewerId = requireNotNull(currentUserProvider.get().user?.id)
+        val head = requireNotNull(readOnly.execute { exportHead(apiProjects.readable(owner, projectName, currentUserProvider.get().user), viewerId) })
+        response.contentType = MediaType.APPLICATION_JSON_VALUE
+        // 예외가 나면 생성기를 닫을 때 열린 배열과 객체를 닫거나 스트림을 끝맺거나 비우지 않게 한다. 그러지 않으면 일부만 담긴 자료가 올바른 JSON과 200으로 끝난다
+        val writer = mapper.writer().without(StreamWriteFeature.AUTO_CLOSE_CONTENT).without(StreamWriteFeature.AUTO_CLOSE_TARGET).without(StreamWriteFeature.FLUSH_PASSED_TO_STREAM)
+        writer.createGenerator(response.outputStream).use { json ->
+            json.writeStartObject()
+            head.node.forEach { (name, value) -> json.writePOJOProperty(name, value) }
+            json.writeArrayPropertyStart("issues")
+            inChunks("Issue", dev.yona.domain.issue.Issue::class.java, head.projectId, viewerId, { it.id }, { issueJson.of(it, request) }, json::writePOJO)
+            json.writeEndArray()
+            json.writeArrayPropertyStart("posts")
+            inChunks("Posting", dev.yona.domain.board.Posting::class.java, head.projectId, viewerId, { it.id }, { issueJson.ofPostings(it) }, json::writePOJO)
+            json.writeEndArray()
+            json.writePOJOProperty("milestones", head.milestones)
+            json.writeEndObject()
+        }
+        return null
+    }
+
+    /** 내보내기에서 이슈와 글을 뺀 나머지이다. 트랜잭션 밖에서 쓰므로 엔티티를 담지 않는다. */
+    private class ExportHead(val projectId: Long, val node: Map<String, Any?>, val milestones: List<Map<String, Any?>>)
+
+    private fun exportHead(project: Project, viewerId: Long): ExportHead {
+        val projectId = requireNotNull(project.id)
         val members = memberService.members(project)
         val allMilestones = milestones.findByProjectId(projectId, org.springframework.data.domain.Sort.by("id"))
         val node = linkedMapOf<String, Any?>(
@@ -283,22 +307,7 @@ class ExternalProjectApiController(
         val milestoneNodes = allMilestones.map { m ->
             linkedMapOf<String, Any?>("id" to m.id, "title" to m.title, "state" to m.state?.state, "description" to m.contents).also { n -> m.dueDate?.let { n["dueDate"] = issueJson.longDate(it) } }
         }
-        response.contentType = MediaType.APPLICATION_JSON_VALUE
-        // 예외가 나면 생성기를 닫을 때 열린 배열과 객체를 닫거나 스트림을 끝맺거나 비우지 않게 한다. 그러지 않으면 일부만 담긴 자료가 올바른 JSON과 200으로 끝난다
-        val writer = mapper.writer().without(StreamWriteFeature.AUTO_CLOSE_CONTENT).without(StreamWriteFeature.AUTO_CLOSE_TARGET).without(StreamWriteFeature.FLUSH_PASSED_TO_STREAM)
-        writer.createGenerator(response.outputStream).use { json ->
-            json.writeStartObject()
-            node.forEach { (name, value) -> json.writePOJOProperty(name, value) }
-            json.writeArrayPropertyStart("issues")
-            inChunks("Issue", dev.yona.domain.issue.Issue::class.java, projectId, viewerId, { it.id }) { chunk -> issueJson.of(chunk, request).forEach(json::writePOJO) }
-            json.writeEndArray()
-            json.writeArrayPropertyStart("posts")
-            inChunks("Posting", dev.yona.domain.board.Posting::class.java, projectId, viewerId, { it.id }) { chunk -> issueJson.ofPostings(chunk).forEach(json::writePOJO) }
-            json.writeEndArray()
-            json.writePOJOProperty("milestones", milestoneNodes)
-            json.writeEndObject()
-        }
-        return null
+        return ExportHead(projectId, node, milestoneNodes)
     }
 
     /** 내보낼 [entity]의 조건이다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 뺀다(D-163). */
@@ -310,13 +319,17 @@ class ExternalProjectApiController(
     private fun count(entity: String, projectId: Long, viewerId: Long): Long =
         exportQuery("select count(e) from $entity e where ${exported(entity)}", java.lang.Long::class.java, projectId, viewerId).singleResult.toLong()
 
-    /** 프로젝트의 [entity]를 번호 순서로 [EXPORT_CHUNK]건씩 읽어 [write]에 넘긴다. 다음 묶음을 읽기 전에 영속성 컨텍스트를 비워 읽은 것을 놓아 준다. */
-    private fun <T : Any> inChunks(entity: String, type: Class<T>, projectId: Long, viewerId: Long, id: (T) -> Long?, write: (List<T>) -> Unit) {
+    /** 프로젝트의 [entity]를 번호 순서로 [EXPORT_CHUNK]건씩 읽어 [write]에 하나씩 넘긴다. 읽고 [nodes]로 바꾸는 일은 묶음마다 읽기 전용 트랜잭션에서 하고, [write]는 트랜잭션 밖에서 부른다. */
+    private fun <T : Any> inChunks(entity: String, type: Class<T>, projectId: Long, viewerId: Long, id: (T) -> Long?, nodes: (List<T>) -> List<Map<String, Any?>>, write: (Any) -> Unit) {
         var last = 0L
         do {
-            val chunk = exportQuery("select e from $entity e where ${exported(entity)} and e.id > :last order by e.id", type, projectId, viewerId).setParameter("last", last).setMaxResults(EXPORT_CHUNK).resultList
-            if (chunk.isNotEmpty()) { write(chunk); last = requireNotNull(id(chunk.last())) }
-            entityManager.clear()
+            val chunk = readOnly.execute {
+                val found = exportQuery("select e from $entity e where ${exported(entity)} and e.id > :last order by e.id", type, projectId, viewerId).setParameter("last", last).setMaxResults(EXPORT_CHUNK).resultList
+                if (found.isNotEmpty()) last = requireNotNull(id(found.last()))
+                // 부르는 쪽의 트랜잭션에 합류했으면 읽은 것이 쌓이지 않게 비운다
+                (if (found.isEmpty()) emptyList() else nodes(found)).also { entityManager.clear() }
+            }.orEmpty()
+            chunk.forEach(write)
         } while (chunk.size == EXPORT_CHUNK)
     }
 

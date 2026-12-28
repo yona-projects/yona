@@ -23,7 +23,6 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Controller
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.ResponseBody
@@ -37,6 +36,8 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn
  * 감사 로그 REST이다(로드맵 X-9 A6, `decisions.md` D-62). 사이트 전체(`site_admin` 범위이면서 사이트 관리자), 조직(`admin:org` 범위이면서 조직 관리자), 사용자 본인(`read:user`)이 있다.
  * 같은 필터(`actor`, `action`, `outcome`, `targetType`, `target`, `ip`, `projectId`, `from`, `to`)와 쪽 나누기(`page`는 1부터, `size`는 최대 200)를 쓴다. `format`이 `csv`나 `jsonl`이면
  * 최대 `limit`건(기본 1만, 최대 10만)을 시간순 파일로 내려받고, 내려받은 일도 감사 로그에 남는다. 기본은 `{"total", "page", "size", "events"}` JSON이다.
+ *
+ * 내려받기는 감사 기록을 쓰고 응답을 오래 쓰므로 메서드에 트랜잭션을 걸지 않는다. 읽기 전용 트랜잭션이면 기록이 저장되지 않고, 받는 동안 데이터베이스 연결을 쥔다.
  */
 @Controller
 @AnonymousCheck
@@ -70,7 +71,6 @@ class ExternalAuditApiController(
     @ParamDoc(name = "format", description = "`csv`, `jsonl`, `json`이면 파일로 내려받는다. 없으면 목록 JSON", `in` = ParameterIn.QUERY)
     @ParamDoc(name = "limit", description = "내려받을 최대 건수(기본 10000, 최대 100000)", `in` = ParameterIn.QUERY)
     @GetMapping("/-_-api/v1/admin/audit")
-    @Transactional(readOnly = true)
     fun site(request: HttpServletRequest, response: HttpServletResponse): Any? {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         if (!accessControl.isSiteManager(user)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
@@ -118,7 +118,6 @@ class ExternalAuditApiController(
     @ParamDoc(name = "format", description = "`csv`, `jsonl`, `json`이면 파일로 내려받는다. 없으면 목록 JSON", `in` = ParameterIn.QUERY)
     @ParamDoc(name = "limit", description = "내려받을 최대 건수(기본 10000, 최대 100000)", `in` = ParameterIn.QUERY)
     @GetMapping("/-_-api/v1/orgs/{org}/audit")
-    @Transactional(readOnly = true)
     fun organization(@PathVariable org: String, request: HttpServletRequest, response: HttpServletResponse): Any? {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val organization = organizations.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "no organization by request")
@@ -142,7 +141,6 @@ class ExternalAuditApiController(
     @ParamDoc(name = "format", description = "`csv`, `jsonl`, `json`이면 파일로 내려받는다. 없으면 목록 JSON", `in` = ParameterIn.QUERY)
     @ParamDoc(name = "limit", description = "내려받을 최대 건수(기본 10000, 최대 100000)", `in` = ParameterIn.QUERY)
     @GetMapping("/-_-api/v1/user/audit")
-    @Transactional(readOnly = true)
     fun mine(request: HttpServletRequest, response: HttpServletResponse): Any? {
         val user: User = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         return respond(request, response, AuditScope.User(requireNotNull(user.id), user.loginId), "user")
