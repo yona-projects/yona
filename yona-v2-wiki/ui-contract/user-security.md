@@ -47,7 +47,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/resetPassword.js
   - src/main/resources/static/assets/javascripts/esm/webauthn.js
   - src/main/resources/static/assets/javascripts/common/yona.Csrf.js
-updated: 2026-11-11
+updated: 2026-12-28
 ---
 
 # 사용자 영역 화면 계약 2: 인증, 가입, 2단계 인증, 키와 토큰 설정
@@ -149,7 +149,7 @@ updated: 2026-11-11
 - 외부 API(`/-_-api`)는 토큰 전용, `/mcp`는 OAuth 토큰 전용이라 세션과 쿠키를 보지 않는다. 그 밖의 경로에서 세션 인증이 없을 때만 `yona.token` 쿠키를 본다.
 - 쿠키의 사용자가 없거나 잠김, 삭제 상태이거나 서명이 맞지 않으면 쿠키를 지우고 익명이다(`YonaRememberMeServices.kt:27-35`). 이 점은 `refactoring-backlog.md` R-107 표의 "v2는 같게 따른다"와 어긋난다(`usersec-F9`).
 - 2단계 인증을 켠 사용자는 `yona_device` 쿠키가 알려진 기기와 일치할 때만 `yona.token`을 인정한다. 아니면 쿠키는 지우지 않고 익명으로 둔다(`:36-37`).
-- 쿠키로 복원되면 세션에 보안 컨텍스트를 저장하고 서버 캐시(`SessionUserCache`)에 넣는다(`:115-123`).
+- 쿠키로 복원되면 세션에 보안 컨텍스트를 저장한다. 서버에 따로 두는 사용자 캐시는 없다.
 - 세션 보안 컨텍스트가 있어도 매 요청마다 사용자가 없거나 `LOCKED`, `DELETED`이면 컨텍스트를 비운다(`hasValidSession`, `:100-110`). 그래서 관리자가 계정을 잠그면 진행 중인 세션도 다음 요청에서 끊긴다.
 - 비밀번호를 바꾸면 쿠키 서명에 비밀번호 해시가 들어 있어 모든 기기의 `yona.token`이 무효가 되지만, 이미 만들어진 다른 세션(`JSESSIONID`)은 끊기지 않는다(`AccountController.resetPassword`는 현재 세션만 `loginSession.end`, `K/web/user/AccountController.kt:146-147`).
 
@@ -293,7 +293,7 @@ updated: 2026-11-11
 | 비밀번호, 확인 입력 | 입력 | 항상 | 포커스 아웃 때 검증(필수, 8자 이상, 일치) | `password`, `retypedPassword` | | | `:25, :28`, `resetPassword.js:51-77` |
 | 확인 단추 | submit | 항상 | 제출 | `POST /resetPassword` 필드 `hashString`, `password`, `retypedPassword` | 성공: **리다이렉트 없이 `200`으로 로그인 화면을 그린다**(URL은 `/resetPassword` 그대로) + flash 경고 `user.loginWithNewPassword`. 토큰 무효 `400` 오류 화면 `site.resetPasswordEmail.wrongUrl`. `retypedPassword`가 있고 `password`와 다르면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고 `user.confirmPassword.alert`. SSO 사용자(사이트 관리자 제외)면 토큰을 지우고 `400 site.resetPasswordEmail.ssoUser`. 비밀번호 정책(3.3절의 `PasswordPolicy`)을 어기면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고에 `validation.tooShortPassword`, `tooLongPassword`, `commonPassword`, `passwordSameAsId` 중 하나(아이디와 이메일은 토큰 사용자의 것과 비교) | 링크를 가진 누구나. 로그인 불필요 | `:33`, `PasswordResetController.kt:88-120` |
 
-검사 순서는 토큰 유효, 확인 입력 일치, SSO 사용자 차단, 비밀번호 정책이다(`PasswordResetController.kt:91-111`). `password` 파라미터가 없으면 정책이 길이 0으로 보고 `400`으로 폼을 다시 그린다(`validation.tooShortPassword`). 성공하면 비밀번호를 argon2id로 저장, `account.password_changed`(`via=reset_token`) 감사, 서버 캐시 갱신, 토큰 삭제. 자동 로그인은 하지 않는다.
+검사 순서는 토큰 유효, 확인 입력 일치, SSO 사용자 차단, 비밀번호 정책이다(`PasswordResetController.kt:91-111`). `password` 파라미터가 없으면 정책이 길이 0으로 보고 `400`으로 폼을 다시 그린다(`validation.tooShortPassword`). 성공하면 비밀번호를 argon2id로 저장, `account.password_changed`(`via=reset_token`) 감사, 토큰 삭제. 자동 로그인은 하지 않는다.
 
 **스크립트 동작.** `resetPassword.js`: 검증 오류를 입력란 왼쪽 팝오버로 보인다. 단축키 없음.
 

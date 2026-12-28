@@ -59,15 +59,16 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 
 ## 백그라운드 작업 지표 (C5b)
 
-모든 `@Scheduled` 작업은 공통 장치 `JobMetrics`로 실행한다(작업 이름은 고정된 값 6개).
+모든 `@Scheduled` 작업은 공통 장치 `JobMetrics`로 실행한다(작업 이름은 고정된 값이며 목록은 `JobMetrics.KNOWN`이다).
 
 | 지표 | 태그 | 설명 |
 |---|---|---|
-| `yona.job.duration` | `job`, `result`(success, failure) | 실행 시간과 횟수 |
-| `yona.job.last.success` | `job` | 마지막 성공 시각(에폭 초, 성공한 적이 없으면 0). **알림은 `time() - 이 값`이 커지면 "작업이 조용히 멈춤"으로 본다.** 한 번도 성공하지 못한 작업(0)은 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다(`JobMetrics.exclude`). 작업 이름에는 `oauth_authorization_purge`, `revoked_cookie_purge`, `import_uploads_cleanup`도 있다 |
-| `yona.job.active` | `job` | 지금 실행 중인 수 |
+| `yona.job.duration` | `task`, `result`(success, failure) | 실행 시간과 횟수 |
+| `yona.job.last.success` | `task` | 마지막 성공 시각(에폭 초, 성공한 적이 없으면 0). **알림은 `time() - 이 값`이 커지면 "작업이 조용히 멈춤"으로 본다.** 한 번도 성공하지 못한 작업(0)은 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다(`JobMetrics.exclude`). |
+| `yona.job.period` | `task` | 실행 주기(초). 주기를 설정으로 정하는 작업(`notification_mail`, `temporary_files_cleanup`)에만 있다. 알림은 이 값의 두 배를 뺀 나머지로 멈춤을 판단한다(고정된 기준이면 주기를 길게 정한 서버가 멈춘 것으로 보인다) |
+| `yona.job.active` | `task` | 지금 실행 중인 수 |
 
-작업 이름: `notification_mail`, `notification_cleanup`, `temporary_files_cleanup`, `audit_retention`, `audit_stream`, `update_check`. 알려진 작업은 시작할 때 값을 미리 만들어 한 번도 안 돌아도 알림이 잡을 수 있다.
+작업 이름: `notification_mail`, `notification_cleanup`, `temporary_files_cleanup`, `lfs_uploads_cleanup`, `audit_retention`, `audit_stream`, `update_check`, `storage_scan`, `oauth_authorization_purge`, `revoked_cookie_purge`, `import_uploads_cleanup`. 설정으로 끈 `notification_mail`, `update_check`, `storage_scan`은 지표를 내보내지 않는다. 알려진 작업은 시작할 때 값을 미리 만들어 한 번도 안 돌아도 알림이 잡을 수 있다.
 
 - **백그라운드 일**(푸시 뒤 작업과 풀 리퀘스트 병합, `BackgroundJobRunner`): `yona.background.duration{result}`와 `yona.background.active`. 스레드 풀에 상한이 없어 `active`가 쌓이면 서버가 밀린다는 신호이다. 일의 설명에는 이름이 들어갈 수 있어 태그로 쓰지 않는다(시험으로 고정).
 - **감사 스트리밍**: `yona.audit.stream.backlog{target}`(아직 보내지 않은 기록 수), `yona.audit.stream.failures{target}`(연속 실패), `yona.audit.stream.last.success{target}`(마지막으로 보낸 시각). 설정된 대상만 만든다.
@@ -105,7 +106,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 | `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable, blocked) | 프로젝트 웹훅 발송 결과. 주소는 태그에 넣지 않는다 |
 | `yona.ldap.authenticate` | `result`(success, not_found, auth_failure, unreachable, error) | LDAP 인증의 시간과 결과. **LDAP이 느리면 로그인이 멈춘다** |
 | `yona.search.duration` | `op`(counts, page), `result` | 통합 검색의 시간 |
-| `cache.gets`, `cache.size`, `cache.evictions` 등 | `cache`(markdown_render), `result`(hit, miss) | 렌더링 캐시. 적중률이 떨어지면 마크다운 렌더링과 권한 계산 비용이 는다 |
+| `cache.gets`, `cache.size`, `cache.evictions` 등 | `cache`(markdown_render), `result`(hit, miss) | 렌더링 캐시. 적중률이 떨어지면 마크다운 렌더링 비용이 는다 |
 
 - 모든 태그는 고정된 낮은 카디널리티 값이며 로그인 ID, 주소, 경로, 프로젝트 이름은 들어가지 않는다(시험으로 고정). 알 수 없는 채널과 결과는 `other`이다. 보안 지표의 채널은 `api`, `git_http`, `svn`, `web`, `ssh`(X-3)이다. SSH 접속은 `yona.vcs.request`의 `service`가 `upload_pack`, `receive_pack`이고 결과에 `denied`, `not_found`가 더해진다(HTTP와 같은 지표).
 - **제외한 것**: 댓글의 종류별 생성 수는 `yona.entities.created`의 댓글 엔티티로 충분해 따로 두지 않았다. 이슈 목록 쿼리 지연은 `http.server.requests`의 이슈 목록 라우트와 `hikaricp` 지표로 본다. 첨부 업로드 크기와 실패는 후속이다.
@@ -136,7 +137,7 @@ HTTP 서버 span(자동) 아래에 요청의 단계가 자식 span으로 붙는�
 | `prometheus/`, `tempo/`, `loki/` | 개발용 단일 프로세스 설정 |
 | `grafana/provisioning/datasources/` | 데이터 소스 3개와 서로 넘나드는 연결(추적에서 로그, 로그에서 추적, 지표 exemplar에서 추적) |
 | `grafana/dashboards/` | 대시보드 5개: 시스템, 저장소(git, svn), 협업과 외부 연동, 백그라운드 작업, 로그와 추적 |
-| `grafana/provisioning/alerting/alert-rules.yaml` | 알림 규칙 17개(앱 중단, 지표 끊김, 디스크, 힙, GC, 스레드 풀, DB 풀, 5xx, git 지연, 메일 대기열, 감사 스트리밍, 작업 정지 5종) |
+| `grafana/provisioning/alerting/alert-rules.yaml` | 알림 규칙(앱 중단, 지표 끊김, 디스크, 힙, GC, 스레드 풀, DB 풀, 5xx, git 지연, 메일 대기열, 감사 스트리밍, 작업 정지). 작업 정지를 보는 작업의 목록은 `tools/generate_grafana.py`의 `STALL`과 `STALL_BY_PERIOD`이다 |
 | `tools/generate_grafana.py` | 대시보드와 알림 규칙을 만든다(실제 지표 이름 기준). 임계값은 예시이므로 환경에 맞게 바꾼 뒤 다시 만든다 |
 
 **Mimir를 쓴다면** `alloy/config.alloy`의 지표 내보내기 주소를 `http://mimir:9009/otlp`로 바꾼다. **Grafana Cloud**는 수집기 없이 앱이 직접 보낼 수 있다: 엔드포인트를 클라우드의 OTLP 주소로 하고 `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Basic <인코딩된 인스턴스ID:토큰>`을 준다(세 신호의 헤더로 옮긴다).

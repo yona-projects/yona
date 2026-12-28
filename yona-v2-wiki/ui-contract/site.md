@@ -44,7 +44,7 @@ updated: 2026-11-11
 
 - 모든 `/sites/**` 컨트롤러(감사 포함)는 클래스에 `@SiteManagerOnly`, 그 다음 `@AnonymousCheck`를 이 순서로 단다. 접근 검사 체인은 **소스에 쓴 순서대로** 바깥에서 안쪽으로 실행하므로 사이트 관리자 검사가 먼저이다 (AccessChainInterceptor.kt:118-139; SiteMaintenanceController.kt:19-21).
 - `SiteManagerOnlyStage.run`: `accessControl.isSiteManager(현재 사용자)`가 거짓이면 `ViewResultException`으로 **403 화면**(`error/forbidden-default`, 문구 `error.auth.unauthorized.waringMessage`)을 낸다 (SiteManagerOnly.kt:32-35). 따라서 비로그인도 로그인 폼이 아니라 403을 받는다(사이트가 닫혀 있어도 같다. `ClosedSiteChainTest`).
-- 사이트 관리자 판정은 `SessionPermissions.siteManager(userId)`이고 현재 세션 사용자의 값은 처음 계산한 값이 유지된다. 관리자 권한을 주고 거두면 대상 사용자의 세션 캐시를 무효로 해(`sessionUsers.invalidate`) 대상은 다시 로그인해야 한다 (SiteUserService.kt:167-176).
+- 사이트 관리자 판정은 `SessionPermissions.siteManager(userId)`이고 요청마다 다시 판정한다. 관리자 권한을 주고 거두어도 대상 사용자의 세션은 유지되며, 바뀐 권한은 다음 요청부터 적용된다.
 - 예외: `GET /sites/sso/saml2/sp-certificate.pem`과 모든 `POST`도 같은 클래스 검사를 받는다. `/lostPassword`와 `POST /{loginId}?action=resetPassword`는 `/sites`가 아니라 `SiteManagerOnly`가 없고, 후자는 메서드 안에서 직접 사이트 관리자를 판정한다(2.5절, 12절).
 - 사이드바(아래)는 관리자만 볼 수 있는 화면 안에 있으므로 숨김 조건이 없다.
 
