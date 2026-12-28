@@ -31,26 +31,31 @@ start_sinks() {
 }
 stop_sinks() { for port in 19225 19325 19226 19326; do [ -f "$WORK/sink-$port.pid" ] && kill "$(cat "$WORK/sink-$port.pid")" 2>/dev/null; rm -f "$WORK/sink-$port.pid"; done; }
 
-wait_http() { # 주소 이름
+wait_http() { # 주소 이름 프로세스번호. 띄운 프로세스가 죽었으면 그 포트에서 다른 것이 답하더라도 뜬 것으로 보지 않는다
   for i in $(seq 1 80); do
     sleep 3
+    kill -0 "$3" 2>/dev/null || { echo "$2 did not start (process $3 ended)"; return 1; }
     c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 4 "$1" 2>/dev/null || true)
     if [ "$c" != "000" ] && [ -n "$c" ]; then echo "$2 up ($c)"; return 0; fi
   done
   echo "$2 did not start"; return 1
 }
 
+# 프로세스를 끝낸다. 8초 안에 끝나지 않으면 강제로 끝낸다. 남겨 두면 포트를 쥔 채 새 서버 대신 답한다.
+stop_process() { # 프로세스번호
+  kill "$1" 2>/dev/null || return 0
+  for i in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 "$1" 2>/dev/null || return 0; done
+  kill -9 "$1" 2>/dev/null; sleep 1
+}
 stop_v16() {
   if [ -f "$V16/RUNNING_PID" ]; then
-    P=$(cat "$V16/RUNNING_PID"); kill "$P" 2>/dev/null || true
-    for i in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 "$P" 2>/dev/null || break; done
+    stop_process "$(cat "$V16/RUNNING_PID")"
     rm -f "$V16/RUNNING_PID"
   fi
 }
 stop_v2() {
   if [ -f "$V2D/v2.pid" ]; then
-    P=$(cat "$V2D/v2.pid"); kill "$P" 2>/dev/null || true
-    for i in 1 2 3 4 5 6 7 8; do sleep 1; kill -0 "$P" 2>/dev/null || break; done
+    stop_process "$(cat "$V2D/v2.pid")"
     rm -f "$V2D/v2.pid"
   fi
 }
@@ -66,7 +71,7 @@ start_v16() {
   JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" JAVA_HOME=$J8 PATH=$J8/bin:$PATH nohup ../yona-1.16.0/bin/yona -Dhttp.port=19200 -Dhttp.address=127.0.0.1 -Dapplication.update.check.use=$(upd_check) -Dapplication.update.repositoryUrl=$(upd_repo) -Dapplication.update.notification.initdelay=1s -J-Xmx768m \
     -Dsmtp.host=127.0.0.1 -Dsmtp.port=19225 -Dsmtp.ssl=false -Dsmtp.tls=false -Dsmtp.mock=false -Dsmtp.user=yona.mail -Dsmtp.password=pw -Dsmtp.domain=example.com \
     -Dapplication.notification.bymail.initdelay=1s -Dapplication.notification.bymail.interval=2s -Dapplication.notification.bymail.delay=3s $(imap_flags_v16) ${V16_EXTRA:-} $(cat "$WORK/cfg.v16" 2>/dev/null) > "$V16RUN/run.log" 2>&1 &
-  wait_http http://127.0.0.1:19200/ v1.6
+  wait_http http://127.0.0.1:19200/ v1.6 $!
 }
 # 같은 `--키=값`이 여러 번 나오면 스프링은 값을 쉼표로 이어 붙이므로, 설정 시험이 기본 옵션을 바꿀 수 있게 마지막 것만 남긴다
 dedupe_args() { tr ' ' '\n' | awk 'NF { split($0, a, "="); k = a[1]; last[k] = NR; line[NR] = $0 } END { for (i = 1; i <= NR; i++) if (line[i] != "") { split(line[i], a, "="); if (last[a[1]] == i) printf "%s ", line[i] } }'; }
@@ -80,7 +85,7 @@ start_v2() {
     --yona.csrf-protection=false --yona.notification-mail-init-delay=1000 --yona.notification-mail-interval=2000 --yona.notification-mail-delay=3000 ${V2_EXTRA:-} $(cat "$WORK/cfg.v2" 2>/dev/null)" | dedupe_args)
   JAVA_TOOL_OPTIONS="$(cat "$WORK/cfg.jvm" 2>/dev/null)" nohup $J25/bin/java -jar "$jar" $V2_ARGS > "$V2D/boot.log" 2>&1 &
   echo $! > "$V2D/v2.pid"
-  wait_http http://127.0.0.1:19300/ v2
+  wait_http http://127.0.0.1:19300/ v2 "$(cat "$V2D/v2.pid")"
 }
 
 # 두 서버를 띄운다. 하나가 뜨지 않아도 다른 하나는 띄우고, 둘 다 떴을 때만 0을 돌려준다.

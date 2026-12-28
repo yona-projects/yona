@@ -29,8 +29,8 @@ if [ "$VARIANT" = "names" ]; then
   git branch "plus+branch"
   for P in "19200" "19300"; do
     URL="http://$USER:pass1234@127.0.0.1:$P/$OWNER/$NAME"
-    git push -q "$URL" --all 2>&1 | tail -1 || true
-    git push -q "$URL" --tags 2>&1 | tail -1 || true
+    git push -q "$URL" --all
+    git push -q "$URL" --tags
   done
   git log --format='%H %s' | head -3
   exit 0
@@ -66,6 +66,6 @@ git tag -a v1.0 -m "첫 릴리스" 2>/dev/null || true
 git tag light-tag
 for P in "19200" "19300"; do
   URL="http://$USER:pass1234@127.0.0.1:$P/$OWNER/$NAME"
-  git push -q "$URL" master dev --tags 2>&1 | tail -2 || true
+  git push -q "$URL" master dev --tags
 done
 git log --format='%H %s' | head -8

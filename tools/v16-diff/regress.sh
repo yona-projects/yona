@@ -5,6 +5,9 @@
 cd "$(dirname "$0")" || exit 1
 . ./env.sh
 failed=0
+# 비밀 키를 쓰지 못하게 막은 폴더(first3)도 되돌린다
+cleanup() { local rc=$?; chmod 755 "$V2D/data/config" 2>/dev/null; (exit "$rc"); finish_with_data2; }
+trap cleanup EXIT
 fail() { echo "$1: 실패($2)"; failed=1; }
 # 포크와 풀 리퀘스트에 쓰는 브랜치를 만든다
 prepare_pull_requests() { PYTHONPATH=scenarios python3 harness.py run pr1a --out /dev/null >/dev/null 2>&1 && ./pr1.sh >/dev/null 2>&1; }
@@ -72,5 +75,4 @@ if [ "$#" -eq 0 ] || wants first3; then
   if ./first3.sh >/dev/null 2>&1; then run_one first3; else fail first3 "비밀 키를 쓰지 못하는 두 서버를 띄우지 못했다"; fi
   chmod 755 "$V2D/data/config" 2>/dev/null
 fi
-./servers.sh restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다"; failed=1; }
 exit "$failed"

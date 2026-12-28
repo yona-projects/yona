@@ -6,6 +6,7 @@
 cd "$(dirname "$0")" || exit 1
 . ./env.sh
 failed=0
+trap finish_with_data2 EXIT
 want=" $* "
 titles() { python3 - "$1" <<'PY'
 import re, sys
@@ -31,6 +32,4 @@ while IFS=$'\t' read -r name f16 f2; do
     echo "$name: $(head -1 "$OUT/report-cfg-$name.md" | sed 's/.*: //') / 기준에 없던 차이 $extra / 설정 효과: $eff"
   fi
 done < cfgs.tsv
-: > "$WORK/cfg.v16"; : > "$WORK/cfg.v2"
-./servers.sh restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다"; failed=1; }
 exit "$failed"

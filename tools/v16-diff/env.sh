@@ -22,10 +22,10 @@ gradle_jar() {
   [ -n "$found" ] && echo "$found" || { echo "Gradle 캐시에 $1 이 없다. 저장소에서 ./gradlew testClasses 를 먼저 실행한다." >&2; return 1; }
 }
 
-# 두 서버를 data2로 되돌리고 바꾼 설정을 비운 뒤 끝낸다. 도중에 멈춰도 서버가 시험 상태로 남지 않게 `trap finish_with_data2 EXIT`로 건다.
+# 두 서버를 data2로 되돌리고 바꾼 설정(업데이트 확인 포함)을 비운 뒤 끝낸다. 도중에 멈춰도 서버가 시험 상태로 남지 않게 `trap finish_with_data2 EXIT`로 건다.
 finish_with_data2() {
   local rc=$?
-  : > "$WORK/cfg.v16"; : > "$WORK/cfg.v2"
+  : > "$WORK/cfg.v16"; : > "$WORK/cfg.v2"; rm -f "$WORK/upd.on"
   "$DIFF_HOME/servers.sh" restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다" >&2; rc=1; }
   exit "$rc"
 }
