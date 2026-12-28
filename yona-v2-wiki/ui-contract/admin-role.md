@@ -472,7 +472,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 | `layout/layout.html`, `layout/migration-layout.html`, `layout/site-mng-layout.html` | 1-2, 3, 7 |
 | `error/request-text-entity-too-large.html`, `code/view.html` | 1-1, 6-2 |
 | `user/view.html`, `user/signup.html`, `user/login.html`, `common/login-dialog.html` | 1-1, 1-4, 6 |
-| `project/menu.html`, `project/home.html`, `project/header.html`, `project/partial-readme.html`, `project/ruleset-form.html`, `project/partial-settingmenu.html`, `project/lfs.html` | 1-3, 6 |
+| `project/menu.html`, `project/home.html`, `project/header.html`, `project/partial-readme.html`, `project/ruleset-form.html`, `project/lfs.html` | 1-3, 6 |
 | `issue/partial-select-label.html`, `issue/partial-searchform.html`, `help/keymap.html` | 1-3, 2-5 |
 | `organization/menu.html`, `organization/view.html`, `organization/header.html`, `organization/oauth-apps.html` | 1-3, 6-1 |
 | `user/partial-projectlist.html`, `user/edit-oauth-apps.html`, `oauth/partial-apps.html` | 1-3, 6-1 |

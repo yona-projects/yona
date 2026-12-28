@@ -50,7 +50,7 @@ class ProjectDeletionService(
      * @throws ProjectChangedException [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꾸거나 먼저 지웠을 때
      */
     fun deleteWithDirectories(project: Project) {
-        nameLocks.holdMoving(listOf(project))
+        nameLocks.holdMoving(project)
         // 지운 뒤에는 엔티티를 쓸 수 없으므로 디렉터리를 찾는 데 필요한 값만 담아 둔다
         val target = Project(owner = project.owner, name = project.name, vcs = project.vcs)
         delete(project)

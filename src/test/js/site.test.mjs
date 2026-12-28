@@ -25,11 +25,12 @@ export const tests = [
         await page.evaluate((st) => { window.__nav = []; window.__alerts = []; window.__hidden = 0; window.__reply = { status: st }; }, status);
         await page.click('#projectDeleteBtn');
         await page.waitForTimeout(150);
-        return page.evaluate(() => ({ nav: window.__nav, alerts: window.__alerts.length, hidden: window.__hidden }));
+        return page.evaluate(() => ({ nav: window.__nav, alerts: window.__alerts.length, text: String(window.__alerts[0]), hidden: window.__hidden }));
       };
       const notFound = await run(404);
       const forbidden = await run(403);
       const serverError = await run(500);
+      const changed = await run(400);
       await page.close();
       assert.deepEqual(notFound.nav, [['reload']]);
       assert.equal(notFound.alerts, 0);
@@ -37,6 +38,8 @@ export const tests = [
       assert.deepEqual(forbidden, notFound, '403은 404와 같게 처리한다');
       assert.deepEqual(serverError.nav, []);
       assert.equal(serverError.alerts, 1, '서버 오류를 알리지 않았다');
+      assert.match(serverError.text, /internalServerError/);
+      assert.match(changed.text, /project\.changedMeanwhile/, '그 사이 바뀐 프로젝트를 서버 오류로 알렸다');
     }
   }
 ];

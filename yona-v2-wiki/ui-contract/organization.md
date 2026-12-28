@@ -2,7 +2,7 @@
 title: UI 계약 - 조직 (목록, 만들기, 홈, 설정, 구성원, 삭제, 감사, 공통 틀)
 type: ui-contract
 sources:
-  - src/main/resources/templates/organization/{list,create,view,header,menu,partial-settingmenu,setting,members,delete-form,audit}.html
+  - src/main/resources/templates/organization/{list,create,view,header,menu,setting,members,delete-form,audit}.html
   - src/main/resources/templates/layout/organization-layout.html
   - src/main/resources/templates/error/forbidden-organization.html
   - src/main/resources/templates/audit/list.html
@@ -39,7 +39,6 @@ updated: 2026-11-11
 | `organization/view.html` | `/organizations/{name}` (GET) | `OrganizationController.home` (OrganizationController.kt:46) | 조직 홈(프로젝트 목록, 구성원) |
 | `organization/header.html` | (조각) `header(view)` | 조직 화면 모두가 쓴다 | 로고 배경 머리글, 가입 신청 |
 | `organization/menu.html` | (조각) `menu(view, requestPath)` | 조직 화면 모두가 쓴다 | 홈, 이슈, 게시판, 풀 리퀘스트, 설정 아이콘 |
-| `organization/partial-settingmenu.html` | (조각) `settingmenu(view, requestPath)` | 설정 계열 화면 | 설정 탭 6개 |
 | `organization/setting.html` | `/organizations/{name}/settingform` (GET), `/setting` (POST) | `OrganizationSettingController` (OrganizationSettingController.kt:50, 56) | 이름, 설명, 로고 |
 | `organization/members.html` | `/organizations/{name}/members` (GET, POST) 외 | `OrganizationMemberController` (OrganizationMemberController.kt:53, 76) | 구성원 추가, 역할, 삭제, 가입 신청 수락 |
 | `organization/delete-form.html` | `/organizations/{name}/deleteForm` (GET), `/organizations/{name}` (DELETE) | `OrganizationSettingController` (OrganizationSettingController.kt:102, 110) | 조직 삭제 |
@@ -52,7 +51,7 @@ updated: 2026-11-11
 
 - 모든 조직 화면은 `layout/organization-layout`(홈, 이슈, 게시판, 풀 리퀘스트 목록, 403 화면) 또는 `layout/site-layout` 메뉴 `NONE`(설정 계열)을 쓴다. 두 틀 모두 본문 맨 위에 `organization/header`와 `organization/menu` 조각을 놓고, 그 아래 `div.page-wrap-outer > div.project-page-wrap`이 본문이다 (view.html:12-17, setting.html:12-17).
 - 조직 틀(`organization-layout`)만 상단 `navbar`에 조직을 넘긴다 (layout/organization-layout.html:10). 설정 계열 화면(`site-layout`)은 조직을 넘기지 않는다.
-- 설정 계열 화면(설정, 구성원, 삭제, 감사, OAuth 앱, OAuth 정책)은 본문 맨 위에 `partial-settingmenu`의 `ul.nav.nav-tabs.mb-3`를 둔다.
+- 설정 계열 화면(설정, 구성원, 삭제, 감사, OAuth 앱, OAuth 정책)은 설정 전용 사이드바(2.4)를 쓴다. v1.6의 가로 탭(`partial-settingmenu`)은 없앴다(D-141).
 - 반응형: `hide-in-mobile`은 화면 폭 720px 이하에서 `display:none !important`이다 (app/assets/stylesheets/scss/_responsive.scss:1, 302). 조직 화면에서는 홈의 프로젝트 아바타(view.html:39)와 이슈, 풀 리퀘스트, 게시판 줄의 아바타와 오른쪽 열, 두 단 보기 체크박스(`common/two-column-mode-checkbox-area`)가 이 클래스를 쓴다. 폭은 Bootstrap 5 격자(`col-lg-*`)가 정하고, `lg` 아래에서는 열이 세로로 쌓인다.
 
 ### 2.2 머리글 조각 `organization/header.html`
@@ -85,20 +84,18 @@ updated: 2026-11-11
 
 활성 표시는 `requestPath`(레이아웃이 모델에 넣는 현재 경로, layout/LayoutModelAdvice.kt:82)를 `#uris.unescapePath`로 퍼센트 인코딩을 풀고 소문자로 바꾼 값(`activePath`)과, 소문자로 바꾼 조직 이름(`activeName`)의 비교이다(menu.html:8-9). 그래서 주소를 다른 대소문자로 열거나 한글 이름이 인코딩돼도 활성 표시가 맞는다(F9). 설정 계열 화면에서는 위 네 탭 어느 것도 활성이 아니다. 홈 탭은 `endsWith`, 나머지 셋은 `이름/issues`, `이름/boards`, `이름/pullrequests`를 `contains`로 비교한다.
 
-### 2.4 설정 탭 조각 `organization/partial-settingmenu.html`
+### 2.4 설정 사이드바 (`ShellNav.organizationSettings`)
 
-`base = #paths.organization(이름)`. 링크는 모두 `@{${base + 경로}}`로 컨텍스트 경로를 붙인다. 활성은 `requestPath == base + 경로`이다(OAuth 앱 탭만 `startsWith`로 하위 화면까지 활성). 이 비교는 메뉴 조각과 달리 대소문자와 인코딩을 맞추지 않는다(F9).
+`organization/menu.html`이 `kind`가 `settings`일 때 그린다. 맨 위에 조직으로 돌아가는 단추(`sidebar.back.organization`)가 있다. 항목은 조건 없이 모두 보인다. 이 화면들은 설정 권한이 있는 사용자만 열 수 있기 때문이다.
 
-| 탭 (메시지) | 링크 | 활성 조건 | 근거 |
-|---|---|---|---|
-| 설정 (`organization.settingFrom`) | `{base}/settingform` | 같음 | partial-settingmenu.html:9 |
-| 구성원 (`organization.member`) | `{base}/members` | 같음 | :12 |
-| 감사 (`organization.audit`) | `{base}/audit` | 같음 | :15 |
-| OAuth 앱 (`organization.oauthApps`) | `{base}/oauth-apps` | `startsWith` | :18 |
-| OAuth 앱 정책 (`organization.oauthPolicy`) | `{base}/oauth-policy` | 같음 | :21 |
-| 삭제 (`organization.delete`) | `{base}/deleteForm` | 같음 | :24 |
-
-탭은 조건 없이 모두 보인다. 이 조각을 쓰는 화면은 설정 권한이 있는 사용자만 열 수 있으므로 별도 숨김 조건이 없다.
+| 항목 (키) | 메시지 | 링크 |
+|---|---|---|
+| 설정 (`general`) | `organization.settingFrom` | `{base}/settingform` |
+| 구성원 (`members`) | `organization.member` | `{base}/members` |
+| OAuth 앱 (`oauthApps`) | `organization.oauthApps` | `{base}/oauth-apps` |
+| OAuth 앱 정책 (`oauthPolicy`) | `organization.oauthPolicy` | `{base}/oauth-policy` |
+| 감사 (`audit`) | `organization.audit` | `{base}/audit` |
+| 삭제 (`delete`) | `organization.delete` | `{base}/deleteForm` |
 
 ### 2.5 요청과 응답 공통 계약
 
@@ -388,7 +385,7 @@ updated: 2026-11-11
 | `organization/oauth-app-secret.html` | [organization-oauth.md](organization-oauth.md) 4절 |
 | `organization/oauth-apps.html` | [organization-oauth.md](organization-oauth.md) 2절 |
 | `organization/oauth-policy.html` | [organization-oauth.md](organization-oauth.md) 5절 |
-| `organization/partial-settingmenu.html` | 이 파일 2.4절 |
+| 설정 사이드바(`organization/menu.html`) | 이 파일 2.4절 |
 | `organization/pullrequest-list.html` | [organization-lists.md](organization-lists.md) 4절 |
 | `organization/setting.html` | 이 파일 6절 |
 | `organization/view.html` | 이 파일 5절 |
@@ -397,7 +394,7 @@ updated: 2026-11-11
 
 ## 갱신 기록 (2026-11-11 재조사)
 
-- 다시 확인한 템플릿 10개(`organization/list`, `create`, `view`, `header`, `menu`, `partial-settingmenu`, `setting`, `members`, `delete-form`, `audit`)와 `layout/organization-layout`, `error/forbidden-organization`, `audit/list`의 인용. 컨트롤러 `OrganizationController`, `OrganizationCreateController`, `OrganizationSettingController`, `OrganizationMemberController`, `OrganizationViewContext`, `OrganizationManagementService`, `UserApiController`, `AuditControllers`, 스크립트 `organization.{Global,New,Setting,Member,View}.js`, `ItemSearch.js`.
+- 다시 확인한 템플릿(`organization/list`, `create`, `view`, `header`, `menu`, `setting`, `members`, `delete-form`, `audit`)와 `layout/organization-layout`, `error/forbidden-organization`, `audit/list`의 인용. 컨트롤러 `OrganizationController`, `OrganizationCreateController`, `OrganizationSettingController`, `OrganizationMemberController`, `OrganizationViewContext`, `OrganizationManagementService`, `UserApiController`, `AuditControllers`, 스크립트 `organization.{Global,New,Setting,Member,View}.js`, `ItemSearch.js`.
 - 고친 행과 문장(동작이 바뀐 것): 약 27곳(머리글 이름 링크와 안내 상자, 메뉴 활성 비교와 설명, 설정 탭 링크, 탈퇴 권한 행렬과 `leaveBlocked` 설명, 조직 만들기 권한 행렬과 접근 문장, 만들기 취소 링크, 목록과 홈의 메시지 키 문구, 홈 거르기 입력 행, `G` 표지 행, 설정 저장 규칙 3번과 6번, 구성원 `pattern`과 자동 완성 `info` 이스케이프, 역할 변경 실패 처리, 삭제와 이동 주소의 컨텍스트 경로, `/users` 판정 규칙, `sActionURL`).
 - 줄 번호만 고친 곳: 약 45곳(템플릿 header, menu, 컨트롤러 3개, `organization.*.js`, `OrganizationService`, `AccessControl`, `ErrorViews`, `LayoutModelAdvice` 경로 포함).
 - 발견 사항: F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F12, F15, F16의 설명을 현재 상태로 고쳤고 `(2026-11-11 수정: ...)`를 붙였다. F11은 줄 번호만. 새 발견 사항: organization-F26(조직 삭제 화면의 컨텍스트 경로), organization-F27(구성원 화면 `data-href`의 컨텍스트 경로). organization-lists.md의 F25는 그 파일에 있다.

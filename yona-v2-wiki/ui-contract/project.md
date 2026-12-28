@@ -43,7 +43,6 @@ updated: 2026-11-11
 | `project/importing.html` | `GET /_import`, `POST /_import` | `ImportController.form` (`:54`), `.create` (`:58`) | 저장소 가져와 프로젝트 만들기 |
 | `project/statistics.html` | `GET /{user}/{project}/statistics` | `web/help/StatisticsController.kt:27` | "Under Construction" 한 줄 |
 | `project/watchers.html` | `GET /{user}/{project}/watchers` | `ProjectWatchersController.watchers` (`:34`) | 구독자 목록 |
-| `project/partial-settingmenu.html` (조각) | 설정 계열 화면 | 각 화면이 끼움 | 설정 하위 탭 (project-settings.md) |
 | `project/setting.html` 외 설정 계열 14개 | project-settings.md 참조 | | |
 
 템플릿 없는 이동용 경로: `GET /{user}/{project}/go`(`ProjectGoController.kt:30`, 이슈 메뉴가 켜져 있으면 `forward:.../issues`, 아니면 게시판으로 303, 둘 다 꺼져 있으면 홈으로 303, 읽기 권한 필요).
@@ -316,7 +315,7 @@ updated: 2026-11-11
 | `project/importing.html` | 7 |
 | `project/statistics.html` | 8 |
 | `project/watchers.html` | 9 |
-| `project/partial-settingmenu.html` 외 설정 계열 | [project-settings.md](project-settings.md) |
+| 설정 계열 | [project-settings.md](project-settings.md) |
 
 ## 갱신 기록 (2026-11-11 재조사)
 

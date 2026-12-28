@@ -15,7 +15,8 @@ import kotlin.test.assertFailsWith
 class ProjectNameLocksTest {
 
     private val projects = mock(ProjectRepository::class.java)
-    private val locks = ProjectNameLocks(projects)
+    private val organizations = mock(OrganizationRepository::class.java)
+    private val locks = ProjectNameLocks(projects, organizations)
 
     private fun complete() {
         val registered = TransactionSynchronizationManager.getSynchronizations()
@@ -46,7 +47,7 @@ class ProjectNameLocksTest {
         val project = Project(id = 1L, owner = "alice", name = "app", vcs = "GIT")
         `when`(projects.findPlaces(listOf(1L))).thenReturn(listOf(ProjectPlace(1L, "alice", "app", "GIT")))
         TransactionSynchronizationManager.initSynchronization()
-        locks.holdMoving(listOf(project), listOf("bob" to "app2"))
+        locks.holdMoving(project, "bob" to "app2")
         val others = listOf("alice" to "app", "bob" to "app2").map { (owner, name) ->
             CompletableFuture.runAsync { TransactionSynchronizationManager.initSynchronization(); locks.holdUntilCompletion(owner, name); complete() }
         }
@@ -56,9 +57,31 @@ class ProjectNameLocksTest {
         // 대소문자만 바뀌어도 저장소의 자리가 다르다
         for (stale in listOf(Project(id = 1L, owner = "alice", name = "app", vcs = "Subversion"), Project(id = 1L, owner = "alice", name = "App", vcs = "GIT"), Project(id = 2L, owner = "alice", name = "app", vcs = "GIT"))) {
             TransactionSynchronizationManager.initSynchronization()
-            assertFailsWith<ProjectChangedException> { locks.holdMoving(listOf(stale)) }
+            assertFailsWith<ProjectChangedException> { locks.holdMoving(stale) }
             complete()
         }
+    }
+
+    @Test
+    fun `조직 이름을 바꾸면 그 주인의 다른 작업을 모두 막고, 같은 주인의 다른 작업끼리는 막지 않는다`() {
+        val organization = Organization(id = 7L, name = "team")
+        `when`(organizations.findNameById(7L)).thenReturn("team")
+        fun start(owner: String, name: String) = CompletableFuture.runAsync { TransactionSynchronizationManager.initSynchronization(); locks.holdUntilCompletion(owner, name); complete() }
+        TransactionSynchronizationManager.initSynchronization()
+        locks.holdUntilCompletion("team", "first")
+        start("team", "second").get(5, TimeUnit.SECONDS)
+        complete()
+
+        TransactionSynchronizationManager.initSynchronization()
+        assertEquals(emptyList(), locks.holdOrganization(organization, "crew"))
+        val waiting = listOf(start("team", "second"), start("crew", "third"))
+        waiting.forEach { assertFailsWith<TimeoutException> { it.get(200, TimeUnit.MILLISECONDS) } }
+        complete(); waiting.forEach { it.get(5, TimeUnit.SECONDS) }
+
+        `when`(organizations.findNameById(7L)).thenReturn("crew")
+        TransactionSynchronizationManager.initSynchronization()
+        assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("team", "second", organization) }
+        complete()
     }
 
     @Test

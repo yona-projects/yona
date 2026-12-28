@@ -33,7 +33,7 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/** 같은 프로젝트의 저장소 종류를 바꾸는 요청이 서로 겹치거나 이름 변경, 이전, 삭제와 겹칠 때를 실제로 커밋하며 검증한다. */
+/** 같은 프로젝트의 저장소 종류를 바꾸고, 이름을 바꾸고, 이전하고, 지우고, 만드는 요청이 겹칠 때를 실제로 커밋하며 검증한다. */
 @AutoConfigureMockMvc
 class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
 
@@ -48,6 +48,9 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var settings: ProjectSettingService
     @Autowired private lateinit var deletion: ProjectDeletionService
     @Autowired private lateinit var transferService: ProjectTransferService
+    @Autowired private lateinit var createService: ProjectCreateService
+    @Autowired private lateinit var externalService: ExternalProjectService
+    @Autowired private lateinit var forkService: dev.yona.domain.pullrequest.ForkService
     @Autowired private lateinit var transfers: ProjectTransferRepository
     @Autowired private lateinit var organizationService: OrganizationManagementService
     @Autowired private lateinit var organizations: OrganizationRepository
@@ -70,7 +73,7 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
 
     @AfterEach
     fun tearDown() {
-        for (place in listOf(owner to "race", owner to "renamed", "to$owner" to "race", "new$owner" to "race")) {
+        for (place in listOf(owner to "race", owner to "renamed", "to$owner" to "race", "new$owner" to "race", "org$owner" to "made", "org$owner" to "race")) {
             listOf("GIT", "Subversion").forEach { repositories.deleteRepository(Project(owner = place.first, name = place.second, vcs = it)) }
         }
         rows.deleteNew()
@@ -193,12 +196,83 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
         assertEquals(400, whileDeleting { mockMvc.perform(delete("/$owner/race/delete").session(session)).andReturn().response.status })
     }
 
+    /** 이름을 잠근 다른 요청이 있는 동안 [task]가 기다리는 것을 확인하고, 기다리는 채로 [meanwhile]을 한 뒤 놓는다. */
+    private fun <T> whileHeld(task: () -> T, meanwhile: () -> Unit): T {
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            return TransactionTemplate(transactionManager).execute {
+                nameLocks.holdUntilCompletion(owner, "race")
+                val waiting = pool.submit<T> { task() }
+                assertFailsWith<java.util.concurrent.TimeoutException>("이름을 기다린다") { waiting.get(1, TimeUnit.SECONDS) }
+                meanwhile()
+                waiting
+            }!!.get(30, TimeUnit.SECONDS)
+        } finally { pool.shutdownNow() }
+    }
+
     @Test
-    fun `먼저 이름이 바뀐 프로젝트의 설정 저장은 옮긴 저장소의 기본 브랜치를 바꾸지 않고 거절한다`() {
+    fun `이름을 기다리는 동안에는 기본 브랜치를 바꾸지 않는다`() {
+        repositories.openGitRepository(project).use { git -> git.newObjectInserter().use { inserter ->
+            val tree = inserter.insert(org.eclipse.jgit.lib.TreeFormatter()); val who = org.eclipse.jgit.lib.PersonIdent("시험", "t@example.com")
+            val commit = inserter.insert(org.eclipse.jgit.lib.CommitBuilder().apply { setTreeId(tree); author = who; committer = who; message = "처음" }); inserter.flush()
+            git.updateRef("refs/heads/other").apply { setNewObjectId(commit) }.update()
+        } }
+        val before = repositories.defaultBranch(project)
+        for (name in listOf("renamed", "race")) {
+            val read = projects.findById(project.id!!).get()
+            whileHeld({ settings.update(read, ProjectSettingForm(name = name, defaultBranch = "refs/heads/other"), null, null) }) { assertEquals(before, repositories.defaultBranch(project), name) }
+            val now = projects.findById(project.id!!).get(); assertEquals("refs/heads/other", repositories.defaultBranch(now), name)
+            settings.update(now, ProjectSettingForm(name = "race", defaultBranch = before), null, null)
+        }
+    }
+
+    @Test
+    fun `이름을 바꾸지 않는 설정 저장은 그 사이 바뀐 즐겨찾기의 이름을 되돌리지 않는다`() {
+        val user = member(); favorites.save(FavoriteProject(user = user, project = project, owner = owner, projectName = "race"))
         val stale = projects.findById(project.id!!).get()
-        TransactionTemplate(transactionManager).executeWithoutResult { settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), null, null) }
-        val moved = projects.findById(project.id!!).get(); val before = repositories.defaultBranch(moved)
-        assertFailsWith<ProjectChangedException> { settings.update(stale, ProjectSettingForm(name = "third", defaultBranch = "refs/heads/other"), null, null) }
-        assertEquals(before, repositories.defaultBranch(moved)); assertEquals("renamed", projects.findById(project.id!!).get().name)
+        settings.update(projects.findById(project.id!!).get(), ProjectSettingForm(name = "renamed"), null, null)
+        settings.update(stale, ProjectSettingForm(name = "race", overview = "설명"), null, null)
+        assertEquals("renamed", favorites.findByProjectId(project.id!!).single().projectName)
+    }
+
+    @Test
+    fun `이전 링크를 기다리는 사이 보낸 사람이 다시 보내 열쇠가 바뀌었으면 옛 링크로 수락하지 못한다`() {
+        val sender = member()
+        val transfer = transfers.save(ProjectTransfer(project = project, sender = sender, destination = "to$owner", requested = Date(), confirmKey = "old", newProjectName = "race"))
+        val result = whileHeld({ transferService.accept(transfer.id!!, "old", sender) { true } }) { transfers.findById(transfer.id!!).get().confirmKey = "new" }
+        assertEquals(ProjectTransferService.AcceptResult.NotFound, result); assertEquals(owner, projects.findById(project.id!!).get().owner)
+    }
+
+    /** 조직 이름을 바꾸는 요청이 커밋하기 전에 [task]가 옛 이름의 조직에 프로젝트를 넣으려 한 결과이다. 옛 이름 아래에 프로젝트가 남으면 그 이름을 새로 차지한 사람의 것이 된다. */
+    private fun whileRenamingOrganization(task: (Organization, User) -> Unit) {
+        val creator = member(); val organization = organizations.save(Organization(name = "org$owner")); val pool = Executors.newSingleThreadExecutor()
+        try {
+            val waiting = TransactionTemplate(transactionManager).execute {
+                organizationService.update(organizations.findById(organization.id!!).get(), "new$owner", null, null, null, null)
+                pool.submit<String> { try { task(organization, creator); "만듦" } catch (e: ProjectChangedException) { "거절" } }.also { future ->
+                    assertFailsWith<java.util.concurrent.TimeoutException>("조직 이름을 바꾸는 요청이 끝나기를 기다린다") { future.get(1, TimeUnit.SECONDS) }
+                }
+            }!!
+            assertEquals("거절", waiting.get(30, TimeUnit.SECONDS))
+            assertEquals(emptyList(), projects.findAll().filter { it.owner == "org$owner" || it.organization?.id == organization.id }.map { it.name })
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test
+    fun `조직 이름을 바꾸는 사이에는 옛 이름으로 프로젝트를 만들지 못한다`() =
+        whileRenamingOrganization { organization, creator -> createService.create(ProjectForm(owner = organization.name, name = "made", vcs = "GIT", projectScope = "PUBLIC"), creator) }
+
+    @Test
+    fun `조직 이름을 바꾸는 사이에는 옛 이름으로 API의 프로젝트를 만들지 못한다`() =
+        whileRenamingOrganization { organization, creator -> externalService.create(ExternalProject(owner = organization.name!!, name = "made", overview = "", vcs = "GIT", scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC, members = emptyList()), creator) }
+
+    @Test
+    fun `조직 이름을 바꾸는 사이에는 옛 이름으로 포크하지 못한다`() =
+        whileRenamingOrganization { organization, creator -> forkService.fork(projects.findById(project.id!!).get(), organization.name!!, "made", dev.yona.domain.enumeration.ProjectScope.PUBLIC, creator) }
+
+    @Test
+    fun `조직 이름을 바꾸는 사이에는 옛 이름으로 이전하지 못한다`() = whileRenamingOrganization { organization, creator ->
+        val transfer = transfers.save(ProjectTransfer(project = project, sender = creator, destination = organization.name, requested = Date(), confirmKey = "key", newProjectName = "race"))
+        transferService.accept(transfer.id!!, "key", creator) { true }
     }
 }

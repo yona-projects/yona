@@ -2,7 +2,7 @@
 title: 프로젝트 설정 계열 화면 계약
 type: ui-contract
 sources:
-  - src/main/resources/templates/project/partial-settingmenu.html
+  - src/main/kotlin/dev/yona/web/shell/ShellNav.kt
   - src/main/resources/templates/project/setting.html
   - src/main/resources/templates/project/members.html
   - src/main/resources/templates/project/danger.html
@@ -29,7 +29,6 @@ updated: 2026-11-11
 
 | 템플릿 | URL (메서드) | 컨트롤러 | 필요한 권한 |
 |---|---|---|---|
-| `partial-settingmenu.html` | (조각) | | |
 | `setting.html` | `GET /{u}/{p}/settingform`, `POST /{u}/{p}/setting` | `ProjectSettingController` `:47`, `:55` | 프로젝트 UPDATE |
 | `members.html` | `GET /members`, `POST /members`, `POST /member/{id}/edit`, `DELETE /member/{id}/delete` | `ProjectMemberController` `:53,81,112,132` | 목록, 추가, 역할 변경은 UPDATE. 삭제는 읽기 + (본인이거나 UPDATE) |
 | `danger.html`의 이관 구역 | `GET /setting/danger`, `PUT /transfer`, `GET /project/transfer/{id}/{key}`(`GET /transfer`는 옮겨 간다) | `ProjectDangerController`, `ProjectTransferController` | DELETE(관리자). 수락은 받는 쪽 |
@@ -41,26 +40,22 @@ updated: 2026-11-11
 | `lfs.html`, `lfs-hg.html` | `GET /setting/lfs`, `POST /setting/lfs/locks/{id}/delete` | `ProjectLfsController` `:53,78` | UPDATE, `@RequiresVcs(LFS_SCREEN)` (잠금 해제는 `LFS`) |
 | `rulesets.html`, `ruleset-form.html` | `GET /setting/rulesets`, `GET /setting/rulesets/new`, `POST /setting/rulesets`, `GET/POST /setting/rulesets/{id}`, `POST /setting/rulesets/{id}/delete` | `RulesetController` `:37-98` | UPDATE, `@RequiresVcs(PROTECTED_REFS)` |
 
-모든 화면은 `layout/project-layout`의 `PROJECT_SETTING`이고(마일스톤 제외) 맨 앞에 `project/menu`(톱니 활성)와 `partial-settingmenu`를 끼운다. 설정 화면에 들어가려면 프로젝트 관리자(`MANAGER` 역할), 그룹 관리자, 사이트 관리자여야 한다(`AccessControl.kt:159-170`). 일반 멤버는 403 `error.forbidden`(프로젝트 레이아웃), 익명은 403 로그인 화면이다. 이 영역에서 로그인이 필요한 요청은 모두 같은 규칙이므로 이후 표의 "권한" 칸에는 필요한 연산만 쓴다.
+모든 화면은 `layout/project-layout`의 `PROJECT_SETTING`이고(마일스톤 제외) 맨 앞에 `project/menu`(설정 전용 사이드바, D-141)를 끼운다. 설정 화면에 들어가려면 프로젝트 관리자(`MANAGER` 역할), 그룹 관리자, 사이트 관리자여야 한다(`AccessControl.kt:159-170`). 일반 멤버는 403 `error.forbidden`(프로젝트 레이아웃), 익명은 403 로그인 화면이다. 이 영역에서 로그인이 필요한 요청은 모두 같은 규칙이므로 이후 표의 "권한" 칸에는 필요한 연산만 쓴다.
 
-## 1. 설정 하위 탭 (`partial-settingmenu.html`)
+## 1. 설정 사이드바 (`ShellNav.projectSettings`)
 
-조각 `settingmenu(view, requestPath)`. `requestPath`가 탭의 주소와 같으면(또는 규칙 묶음, 배포 키, LFS는 앞부분이 같으면) `active`.
+설정에 들어가면 사이드바가 이 목록으로 바뀌고 맨 위에 프로젝트로 돌아가는 단추(`sidebar.back.project`)가 붙는다. v1.6의 가로 탭(`partial-settingmenu`)은 없앴다(D-141).
 
-| 탭 (`id`) | 보이는 조건 | 링크 | 근거 |
-|---|---|---|---|
-| 프로젝트 설정 (`subMenuProjectSetting`) | 항상 | `/settingform` | `partial-settingmenu.html:8-9` |
-| 구성원 (`subMenuProjectMember`) | 항상 | `/members`, 가입 신청 수 배지(`enrolledUserCount > 0`) | `:10-11` |
-| 규칙 묶음 (`subMenuRuleset`) | `vcs.protectedRefs`(Git, Mercurial) | `/setting/rulesets` | `:12-13` |
-| 배포 키 (`subMenuDeployKey`) | `vcs.deployKeys`(Git, Mercurial) | `/setting/deploykeys` | `:14-15` |
-| LFS (`subMenuLfs`) | `vcs.lfsScreen`. 글자는 Git이면 `project.lfs`, 아니면 `project.lfs.hg` | `/setting/lfs` | `:16-17` |
-| 이슈 라벨 (`subMenuIssueLabel`) | 항상 | `/issue/labelsform` | `:18-19` |
-| 웹훅 (`subMenuWebhook`) | 항상 | `/webhooks` | `:20-21` |
-| 이전 (`subMenuProjectTransfer`) | 항상 | `/transfer` | `:22-23` |
-| 삭제 (`subMenuProjectDelete`) | 항상 | `/deleteform` | `:24-25` |
-| 저장소 종류 변경 (`subMenuProjectChangeVCS`) | `menuSetting.code == true`일 때 보임(아니면 `display:none`). 설정 화면에서 코드 체크를 끄면 스크립트가 숨김 | `/changeVCS` | `:26-27` |
-
-탭 링크의 `href`는 모두 `@{${base + '...'}}`로 컨텍스트 경로를 가진다(`partial-settingmenu.html:9-27`). 탭 링크 `active`는 `requestPath`(모델)로 정한다. 배포 키 추가 화면은 `base + '/setting/deploykeys'`를 넘겨 "배포 키" 탭이 활성이다. 규칙 묶음 편집 화면도 같다.
+| 항목 (키) | 보이는 조건 | 링크 |
+|---|---|---|
+| 프로젝트 설정 (`general`) | 항상 | `/settingform` |
+| 구성원 (`members`) | 항상. 가입 신청이 있으면 수 배지 | `/members` |
+| 규칙 묶음 (`rulesets`) | `vcs.protectedRefs`(Git, Mercurial) | `/setting/rulesets` |
+| 배포 키 (`deployKeys`) | `vcs.deployKeys`(Git, Mercurial) | `/setting/deploykeys` |
+| LFS (`lfs`) | `vcs.lfsScreen`. 글자는 Git이면 `project.lfs`, 아니면 `project.lfs.hg` | `/setting/lfs` |
+| 이슈 라벨 (`labels`) | 항상 | `/issue/labelsform` |
+| 웹훅 (`webhooks`) | 항상 | `/webhooks` |
+| 위험 구역 (`danger`) | 항상. 이관, 저장소 종류 변경, 삭제를 한 화면으로 합쳤다(A-535) | `/setting/danger` |
 
 ## 2. 프로젝트 설정 (`project/setting.html`)
 
@@ -84,11 +79,11 @@ updated: 2026-11-11
 | 병합 방식 허용 | 체크박스 셋 + 숨은 `false` | `vcs.pullRequests` | 체크하지 않으면 뒤따르는 숨은 `false`가 간다(서버는 첫 값을 읽으므로 체크하면 `true`가 앞섬) | `:105-113` |
 | 기본 병합 방식 | 라디오 `merge`/`squash`/`rebase` | `vcs.pullRequests` | | `:116-120` |
 | 기본 브랜치 `#project-default-branch` | select2 | `vcs.pullRequests` 그리고 `vcs.defaultBranch`(`DEFAULT_BRANCH` 능력, Git과 Mercurial. Mercurial은 2026-11-11부터 지원하며 선택지는 북마크이고 저장하면 그 이름을 기본으로 기억한다). 지원하지 않는 종류(Subversion)는 패널 `#defaultBranceSettingPanel` 전체가 그려지지 않는다. 패널은 코드 메뉴가 꺼지면 숨김 | 이름은 `defaultBranch`, 값은 `refs/heads/...` 전체 이름 | `:125-137` |
-| 메뉴 설정 체크박스 일곱 | 체크박스 | PR 체크는 `vcs.pullRequests`일 때만 | 코드 끄면 코드, PR, 리뷰 체크를 끄고 `#reviewerCountSettingPanel`, `#defaultBranceSettingPanel`, 하위 탭 `#subMenuProjectChangeVCS`를 숨김. PR 켜면 코드도 켜고 승인 해제 패널을 보임, PR 끄면 그 패널을 숨김. 리뷰 켜면 코드도 켬 | `:140-172`, `project.Setting.js:104-136` |
+| 메뉴 설정 체크박스 일곱 | 체크박스 | PR 체크는 `vcs.pullRequests`일 때만 | 코드 끄면 코드, PR, 리뷰 체크를 끄고 `#reviewerCountSettingPanel`, `#defaultBranceSettingPanel`을 숨김. PR 켜면 코드도 켜고 승인 해제 패널을 보임, PR 끄면 그 패널을 숨김. 리뷰 켜면 코드도 켬 | `:140-172`, `project.Setting.js:104-136` |
 | 저장 `#save` | 제출 | 항상 | 클릭 처리기가 이름 형식(`/^[0-9A-Za-z-_\.가-힣]+$/`)과 예약어(`.`, `..`, `.git`)를 검사해 `$yona.showAlert(project.name.alert / project.name.reserved.alert)` 후 중단 | `:176`, `project.Setting.js:90-102`. 이 처리기는 `.wiki` 접미사와 대문자 예약어를 알지 못해 서버가 400으로 거절한다(project-F13) |
 
 ### 2.4 서버 검증과 응답
-`ProjectSettingService.validate`(`domain/project/ProjectSettingService.kt:87-124`): 이름 규칙(필수, 형식, 예약어, `.wiki` 접미사), 공개 범위 값, 불리언 값, 병합 방식(모르는 값 거절, 허용 방식이 하나 이상이고 기본 방식이 그 안이어야 함), 같은 소유자에 같은 이름(자기 제외), 로고(확장자 `jpg, jpeg, png, gif, bmp`, 크기 5,120,000바이트 `LOGO_FILE_LIMIT_SIZE`)을 본다. 실패하면 **400**으로 설정 화면을 **저장된 값으로** 다시 그리고(입력값이 아니라 DB 값) 경고 메시지(`project.name.duplicate`, `project.logo.alert`, `project.logo.fileSizeAlert`, `project.name.alert`, `project.name.reserved.alert`)를 일회성으로 보인다. 성공하면 **303 `/{u}/{p}/settingform`**(성공 안내 메시지 없음). 이름을 바꾸면 24시간이 지났을 때 이전 위치를 기록하고 저장소 디렉터리를 옮긴다(옮기지 못하면 예외, 트랜잭션 취소). 메뉴 설정은 체크된 것만 켜고 나머지는 끈다.
+`ProjectSettingService.validate`(`domain/project/ProjectSettingService.kt:87-124`): 이름 규칙(필수, 형식, 예약어, `.wiki` 접미사), 공개 범위 값, 불리언 값, 병합 방식(모르는 값 거절, 허용 방식이 하나 이상이고 기본 방식이 그 안이어야 함), 같은 소유자에 같은 이름(자기 제외), 로고(확장자 `jpg, jpeg, png, gif, bmp`, 크기 5,120,000바이트 `LOGO_FILE_LIMIT_SIZE`)을 본다. 실패하면 **400**으로 설정 화면을 **저장된 값으로** 다시 그리고(입력값이 아니라 DB 값) 경고 메시지(`project.name.duplicate`, `project.logo.alert`, `project.logo.fileSizeAlert`, `project.name.alert`, `project.name.reserved.alert`)를 일회성으로 보인다. 그 사이 다른 요청이 프로젝트의 이름, 주인, 저장소 종류를 바꿨으면 이름이나 기본 브랜치를 바꾸는 저장은 아무것도 바꾸지 않고 **400** 오류 화면(`project.changedMeanwhile`, A-761)이다. 성공하면 **303 `/{u}/{p}/settingform`**(성공 안내 메시지 없음). 이름을 바꾸면 24시간이 지났을 때 이전 위치를 기록하고 저장소 디렉터리를 옮긴다(옮기지 못하면 예외, 트랜잭션 취소). 메뉴 설정은 체크된 것만 켜고 나머지는 끈다.
 
 ### 2.5 권한, 시험
 UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
@@ -258,7 +253,7 @@ project.md의 project-F1~F15에 이어 번호를 붙인다.
 
 | 템플릿 | 다룬 절 |
 |---|---|
-| `project/partial-settingmenu.html` | 1 |
+| 설정 사이드바(`project/menu.html`, `ShellNav.projectSettings`) | 1 |
 | `project/setting.html` | 2 |
 | `project/members.html` | 3 |
 | `project/danger.html` | 4, 5, 6 |
@@ -274,7 +269,7 @@ project.md의 project-F1~F15에 이어 번호를 붙인다.
 
 ## 갱신 기록 (2026-11-11 재조사)
 
-- 다시 확인한 템플릿 15개: `partial-settingmenu.html`, `setting.html`, `members.html`, `transfer.html`, `delete.html`, `change-vcs.html`, `webhooks.html`, `issue-labels.html`, `partial-issue-labels-list.html`, `deploykeys.html`, `deploykey-new.html`, `lfs.html`, `lfs-hg.html`, `rulesets.html`, `ruleset-form.html`. 스크립트 `project.Setting.js`, `project.Member.js`, `project.Transfer.js`, `project.Webhook.js`, `issue.LabelEditor.js`, `Request.js`, 컨트롤러 `IssueLabelController`, `ProjectMemberController`, `ProjectCheckStage`도 대조했다.
+- 다시 확인한 템플릿: `setting.html`, `members.html`, `danger.html`, `webhooks.html`, `issue-labels.html`, `partial-issue-labels-list.html`, `deploykeys.html`, `deploykey-new.html`, `lfs.html`, `lfs-hg.html`, `rulesets.html`, `ruleset-form.html`. 스크립트 `project.Setting.js`, `project.Member.js`, `project.Transfer.js`, `project.Webhook.js`, `issue.LabelEditor.js`, `Request.js`, 컨트롤러 `IssueLabelController`, `ProjectMemberController`, `ProjectCheckStage`도 대조했다.
 - 내용을 고친 행: 약 25개(설정 탭, 설정 화면의 기본 브랜치 표시 조건과 로고, 구성원 입력 패턴(한글 허용)과 컨텍스트 경로, 구성원 삭제 응답의 `location`, 웹훅 형식 체크의 `prop`과 삭제 실패 알림, 라벨 복사의 메뉴 꺼짐 404, 라벨 삭제 실패 알림과 프로젝트 소속 확인, 배포 키, LFS, 삭제 스크립트 주소, 발견 사항 F16, F18, F19, F20, F22, F24).
 - 줄 번호만 고친 곳: 약 12개(`setting.html` 기본 브랜치 아래 +1, `IssueLabelController` 아래 +2에서 +3, `webhooks.html`).
 - 더한 행: 없음. 없앤 행: 없음. 새 발견 사항: 없음.

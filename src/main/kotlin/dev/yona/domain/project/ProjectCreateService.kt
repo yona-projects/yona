@@ -103,6 +103,7 @@ class ProjectCreateService(
      * 한 트랜잭션에서 처리한다. 저장소 생성이 실패하면 모두 취소된다. 소유자는 대소문자를 가리지 않고 찾으므로 입력한 표기가 아니라 등록된 이름으로 저장한다.
      *
      * @throws ProjectNameTakenException 검증한 뒤에 다른 요청이 같은 이름을 차지했다. 아무것도 바꾸기 전이므로 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다
+     * @throws ProjectChangedException 그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다
      */
     @Transactional(noRollbackFor = [ProjectNameTakenException::class])
     fun create(form: ProjectForm, creator: User): Project {
@@ -110,7 +111,7 @@ class ProjectCreateService(
         val organization = organizations.findByNameIgnoreCase(written)
         val owner = organization?.name ?: users.findByLoginIdIgnoreCase(written)?.loginId ?: written
         val name = requireNotNull(form.name)
-        nameLocks.holdUntilCompletion(owner, name)
+        nameLocks.holdUntilCompletion(owner, name, organization)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw ProjectNameTakenException(owner, name)
         val project = Project(
             owner = owner,

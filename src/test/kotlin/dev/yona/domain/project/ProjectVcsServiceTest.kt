@@ -35,7 +35,7 @@ class ProjectVcsServiceTest {
     private val readme = mock(ProjectReadmeService::class.java)
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
-    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects))
+    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects, mock(OrganizationRepository::class.java)))
 
     @BeforeEach
     fun begin() {

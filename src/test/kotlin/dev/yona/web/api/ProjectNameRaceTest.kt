@@ -4,6 +4,7 @@ import dev.yona.domain.apitoken.ApiTokenRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
+import dev.yona.domain.project.Organization
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectNameLocks
 import dev.yona.domain.project.ProjectRepository
@@ -74,6 +75,7 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
     @AfterEach
     fun clean() { File("build/tmp/it-name-race").deleteRecursively() }
 
+    @Suppress("UNCHECKED_CAST")
     @BeforeEach
     fun prepare() {
         rows = CommittedRows(dataSource, entityManagerFactory)
@@ -84,12 +86,14 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
         fun take(owner: String, name: String) = TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
             projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC))
         }
-        Mockito.doAnswer { call -> take(call.getArgument(0), call.getArgument(1)); call.callRealMethod() }.`when`(nameLocks).holdUntilCompletion(anyString(), anyString())
+        Mockito.doAnswer { call -> take(call.getArgument(0), call.getArgument(1)); call.callRealMethod() }.`when`(nameLocks).holdUntilCompletion(anyString(), anyString(), Mockito.nullable(Organization::class.java))
         Mockito.doAnswer { call ->
-            call.getArgument<Collection<Pair<String, String>>>(1).forEach { (owner, name) -> take(owner, name) }
+            call.getArgument<Pair<String, String>?>(1)?.let { (owner, name) -> take(owner, name) }
             call.callRealMethod()
-        }.`when`(nameLocks).holdMoving(Mockito.anyCollection(), Mockito.anyCollection())
+        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?, Mockito.nullable(Organization::class.java))
     }
+
+    private fun anyProject(): Project = Mockito.any(Project::class.java) ?: Project()
 
     @AfterEach
     fun cleanUp() = rows.deleteNew()
@@ -127,6 +131,7 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
         assertEquals(1, countOf("same"))
     }
 
+    @Suppress("UNCHECKED_CAST")
     @Test
     fun `읽은 뒤에 다른 요청이 저장소 종류를 바꾼 프로젝트를 고치거나 지우면 API는 409이고 화면은 400이며 그대로 남는다`() {
         val project = projects.save(Project(owner = user.loginId, name = "changed", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(project)
@@ -136,9 +141,9 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
             TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { projects.findById(project.id!!).get().vcs = next }
             next = if (next == "GIT") "Subversion" else "GIT"
             call.callRealMethod()
-        }.`when`(nameLocks).holdMoving(Mockito.anyCollection(), Mockito.anyCollection())
+        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?, Mockito.nullable(Organization::class.java))
         val path = "/-_-api/v1/owners/${user.loginId}/projects/changed"
-        send(patch(path), """{"name":"renamed"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project was changed by another request"))
+        send(patch(path), """{"name":"renamed"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project or its organization was changed by another request"))
         val session = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
         val html = mockMvc.perform(delete("/${user.loginId}/changed/delete").session(session)).andExpect(status().isBadRequest).andReturn().response.contentAsString
         assertTrue("Reload the page and try again" in html, html.take(500))

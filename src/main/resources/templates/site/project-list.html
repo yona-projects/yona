@@ -93,6 +93,9 @@
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('alertDeletionWrap')).hide();
                 if (result.status === 404 || result.status === 403) {
                     yona.Request.navigation.reload();
+                } else if (result.status === 400) {
+                    // 목록을 연 뒤에 다른 요청이 프로젝트를 바꿨다
+                    $yona.alert(Messages('project.changedMeanwhile'));
                 } else {
                     $yona.alert(Messages('error.internalServerError'));
                 }

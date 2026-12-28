@@ -194,21 +194,24 @@ class ProjectSettingService(
     /**
      * 설정을 저장한다. 검증을 통과한 입력만 받는다.
      *
-     * 순서는 v1.6과 같다. (이름이 바뀌면 이름 잠금과 중복 확인) -> 로고 교체 -> 기본 브랜치 -> 이름 변경(이전 위치 기록, 저장소 디렉터리 이동) -> 필드 저장 -> 메뉴 설정 ->
+     * 순서는 v1.6과 같다. (이름이나 기본 브랜치가 바뀌면 이름 잠금과 확인) -> 로고 교체 -> 기본 브랜치 -> 이름 변경(이전 위치 기록, 저장소 디렉터리 이동) -> 필드 저장 -> 메뉴 설정 ->
      * 즐겨찾기 갱신. 저장소 디렉터리를 옮기지 못하면 예외를 던지고 트랜잭션은 취소된다.
      *
      * @param ownerLoginId 로고를 올린 사용자의 로그인 ID
-     * @throws ProjectChangedException 이름을 바꾸려는데 [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꿨을 때
+     * @throws ProjectChangedException 이름이나 기본 브랜치를 바꾸려는데 [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꿨을 때
      */
     @Transactional
     fun update(project: Project, form: ProjectSettingForm, logo: LogoUpload?, ownerLoginId: String?) {
         val projectId = requireNotNull(project.id)
         val newName = requireNotNull(form.name)
-        // 로고의 행과 저장소의 HEAD를 바꾸기 전에 잠그고 확인한다
+        val defaultBranch = newDefaultBranch(project, form)
+        // 로고의 행과 저장소의 HEAD를 바꾸기 전에 잠그고 확인한다. 기본 브랜치만 바꿀 때도 읽어 둔 자리의 저장소를 고치므로 잠근다
         if (project.name != newName) {
             val owner = requireNotNull(project.owner)
-            nameLocks.holdMoving(listOf(project), listOf(owner to newName))
+            nameLocks.holdMoving(project, owner to newName)
             if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
+        } else if (defaultBranch != null) {
+            nameLocks.holdMoving(project)
         }
         val before = snapshot(project)
         val oldOverview = project.overview
@@ -217,9 +220,10 @@ class ProjectSettingService(
             attachments.store(logo.open(), logo.filename, ResourceType.PROJECT, projectId, ownerLoginId)
         }
 
-        newDefaultBranch(project, form)?.let { changeDefaultBranch(project, it) }
+        if (defaultBranch != null) changeDefaultBranch(project, defaultBranch)
 
-        if (project.name != newName) {
+        val renamed = project.name != newName
+        if (renamed) {
             project.recordPreviousPlaceIfLastChangePassed24Hours()
             if (!repositories.renameRepository(project, newName)) {
                 throw IllegalStateException("fail repository rename to ${project.owner}/$newName")
@@ -238,7 +242,8 @@ class ProjectSettingService(
         projects.save(project)
 
         saveMenuSetting(project, form.menus)
-        favorites.relocate(project)
+        // 이름이 그대로일 때 다시 쓰면 그 사이 다른 요청이 바꾼 이름을 되돌린다
+        if (renamed) favorites.relocate(project)
         // 바뀐 항목만 전후와 함께 남긴다. 아무것도 바뀌지 않았으면 남기지 않는다. 설명 본문과 로고는 값 대신 바뀌었다는 표시만 한다
         val changes = linkedMapOf<String, Any?>().apply {
             putAll(dev.yona.domain.audit.AuditDetails.diff(before, snapshot(project)))

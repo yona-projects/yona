@@ -84,11 +84,12 @@ class ForkService(
      */
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
-        nameLocks.holdUntilCompletion(destination, name)
+        val organization = organizations.findByNameIgnoreCase(destination)
+        nameLocks.holdUntilCompletion(destination, name, organization)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)) throw dev.yona.domain.project.ProjectNameTakenException(destination, name)
         val fork = Project(
             owner = destination, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
-            organization = organizations.findByNameIgnoreCase(destination), originalProject = original
+            organization = organization, originalProject = original
         )
         repositories.cloneRepository(original, fork)
         fork.siteurl = "http://localhost:9000/${fork.name}"

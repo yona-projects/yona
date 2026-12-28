@@ -51,13 +51,15 @@ class ExternalProjectService(
      * (v1.6 `cleanEnrolledUsers`가 현재 사용자를 쓴다).
      *
      * @throws ProjectNameTakenException 같은 이름의 프로젝트가 있다. 아무것도 바꾸기 전이므로 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다
+     * @throws ProjectChangedException 그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다
      */
     @Transactional(noRollbackFor = [ProjectNameTakenException::class])
     fun create(spec: ExternalProject, actor: User): Project {
         require(ProjectNameRules.violations(spec.name).isEmpty()) { "프로젝트 이름 규칙에 맞지 않습니다: ${spec.name}" }
-        nameLocks.holdUntilCompletion(spec.owner, spec.name)
+        val organization = organizations.findByNameIgnoreCase(spec.owner)
+        nameLocks.holdUntilCompletion(spec.owner, spec.name, organization)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(spec.owner, spec.name)) throw ProjectNameTakenException(spec.owner, spec.name)
-        val project = Project(owner = spec.owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organizations.findByNameIgnoreCase(spec.owner))
+        val project = Project(owner = spec.owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organization)
         project.siteurl = "http://localhost:9000/${project.name}"
         // v1.6은 요청의 `projectCreatedDate`를 읽어 두고도 `Project.create`가 만든 날짜를 지금으로 덮어썼다. 값이 있으면 생성일로 쓴다(R-36)
         project.createdDate = spec.createdDate ?: Date()

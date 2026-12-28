@@ -4,7 +4,6 @@ import dev.yona.web.AjaxRequests
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.ProjectDeletionService
 import dev.yona.domain.project.ProjectService
-import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
@@ -26,8 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable
 @AnonymousCheck
 class ProjectDeleteController(
     private val projectService: ProjectService,
-    private val deletion: ProjectDeletionService,
-    private val currentUserProvider: CurrentUserProvider
+    private val deletion: ProjectDeletionService
 ) {
 
     @DeleteMapping("/{user}/{project}/delete")

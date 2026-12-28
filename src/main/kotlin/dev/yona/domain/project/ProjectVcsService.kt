@@ -50,7 +50,7 @@ class ProjectVcsService(
     fun change(project: Project, target: String? = null) {
         val chosen = if (target == null) project.nextVcs() else target.also { require(it in targets(project)) { "바꿀 수 없는 저장소 종류입니다: $it" } }
         val projectId = requireNotNull(project.id)
-        nameLocks.holdMoving(listOf(project))
+        nameLocks.holdMoving(project)
         if (readme.read(project) != null) {
             postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadmeOnVcsChange(it) }
         }

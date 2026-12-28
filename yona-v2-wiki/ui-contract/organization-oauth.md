@@ -12,7 +12,7 @@ updated: 2026-11-11
 
 # UI 계약: 조직 설정의 OAuth 앱 화면 넷
 
-모두 v1.6에 없는 추가 화면이다(X-39, decisions.md D-78). 설정 탭 줄(`organization/partial-settingmenu`)의 링크는 컨텍스트 경로를 붙인 `th:href="@{...}"`이다(탭 줄 자체의 계약은 [organization.md](organization.md)). 공통 틀, 권한 용어, CSRF는 [organization.md](organization.md) 2절. OAuth 서버 자체는 [../architecture/oauth2-server.md](../architecture/oauth2-server.md). 사용자 설정의 같은 화면은 `oauth/partial-apps.html`을 공유하며 소유자만 다르다.
+모두 v1.6에 없는 추가 화면이다(X-39, decisions.md D-78). 설정 사이드바(`ShellNav.organizationSettings`)의 링크는 컨텍스트 경로를 붙인 `th:href="@{...}"`이다(탭 줄 자체의 계약은 [organization.md](organization.md)). 공통 틀, 권한 용어, CSRF는 [organization.md](organization.md) 2절. OAuth 서버 자체는 [../architecture/oauth2-server.md](../architecture/oauth2-server.md). 사용자 설정의 같은 화면은 `oauth/partial-apps.html`을 공유하며 소유자만 다르다.
 
 ## 1. 공통 규칙
 

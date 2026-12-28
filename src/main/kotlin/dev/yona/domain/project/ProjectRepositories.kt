@@ -113,6 +113,10 @@ interface OrganizationRepository : JpaRepository<Organization, Long> {
     @Query("select o from Organization o where lower(o.name) in :names")
     fun findAllByLowerNames(names: Collection<String>): List<Organization>
 
+    /** 조직의 지금 이름이다. 읽어 둔 엔티티가 아니라 데이터베이스의 값이고, 없는 조직이면 `null`이다. */
+    @Query("select o.name from Organization o where o.id = :id")
+    fun findNameById(id: Long): String?
+
     /** 같은 이름의 조직이 있는지 확인한다 (v1.6 `Organization.isNameExist`). */
     fun existsByNameIgnoreCase(name: String): Boolean
 
@@ -144,6 +148,9 @@ interface ProjectTransferRepository : JpaRepository<ProjectTransfer, Long> {
 
     /** 프로젝트의 이전 요청을 보낸 사람과 받는 곳에 관계없이 모두 찾는다. */
     fun findByProjectId(projectId: Long): List<ProjectTransfer>
+
+    /** [confirmKey]가 아직 이 요청의 열쇠이면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스를 본다. */
+    fun existsByIdAndConfirmKey(id: Long, confirmKey: String): Boolean
 }
 
 /** 프로젝트 메뉴 설정 저장소이다. */
