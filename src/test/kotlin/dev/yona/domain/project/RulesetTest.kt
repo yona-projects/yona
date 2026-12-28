@@ -50,6 +50,30 @@ class RulesetTest {
         assertTrue(rule("v1.*").matches("refs/heads/v1.2")); assertFalse(rule("v1.*").matches("refs/heads/v1x2"), "점은 글자 그대로이다")
     }
 
+    @Test
+    fun `별표가 많은 패턴도 맞지 않는 긴 이름에서 바로 끝난다 (07-8)`() {
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5)) {
+            assertFalse(rule("*a".repeat(7) + "*b").matches("a".repeat(120)))
+            assertFalse(rule("**a".repeat(80) + "**b").matches("a".repeat(250)))
+            assertTrue(rule("*a".repeat(100) + "*").matches("a".repeat(250)))
+        }
+    }
+
+    @Test
+    fun `대상 맞춤의 결과는 정규식으로 옮긴 규칙과 같다 (07-8)`() {
+        // 별표 하나는 슬래시를 뺀 모든 글자, 이중 별표는 줄을 끝내는 글자를 뺀 모든 글자이다. 역추적하는 정규식으로 옮긴 결과를 기준으로 쓴다
+        fun reference(pattern: String) = Regex(Regex("\\*\\*|\\*|[^*]").findAll(pattern).joinToString("") {
+            when (it.value) { "**" -> ".*"; "*" -> "[^/]*"; else -> Regex.escape(it.value) }
+        })
+        val random = kotlin.random.Random(20261228)
+        fun text(letters: String, max: Int) = (1..random.nextInt(max + 1)).map { letters[random.nextInt(letters.length)] }.joinToString("")
+        repeat(20_000) {
+            val pattern = text("ab/.*****", 8); val name = text("ab/.*\u2028", 8)
+            assertEquals(if ('*' in pattern) reference(pattern).matches(name) else name == pattern, rule(pattern).matches(name), "패턴=$pattern 이름=$name")
+        }
+        assertTrue(rule("기능/*").matches("refs/heads/기능/가")); assertFalse(rule("기능/*").matches("기능/가/나"))
+    }
+
     // --- 적용되는 규칙 묶음 ---
 
     @Test

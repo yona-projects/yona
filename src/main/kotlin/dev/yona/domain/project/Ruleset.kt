@@ -112,17 +112,32 @@ class Ruleset(
         val name = branch?.removePrefix("refs/heads/") ?: return false
         val rule = pattern ?: return false
         if (isExact) return name == rule
-        val regex = buildString {
-            var i = 0
-            while (i < rule.length) {
-                if (rule[i] == '*') {
-                    if (i + 1 < rule.length && rule[i + 1] == '*') { append(".*"); i += 2 } else { append("[^/]*"); i++ }
-                } else {
-                    append(Regex.escape(rule[i].toString())); i++
+        return matchesWildcard(rule, name)
+    }
+
+    /**
+     * 별표가 든 [rule]이 [name] 전체와 맞는지 비교한다. 별표 하나는 `/`를 뺀 글자, 이중 별표는 줄을 끝내는 글자를 뺀 모든 글자가 0개 이상 이어진 것이다.
+     * 규칙의 앞부분이 이름의 어느 위치까지 맞는지를 한 번에 갱신하므로 별표가 많아도 두 길이의 곱을 넘지 않는다. 역추적하는 정규식은 별표 수에 따라 시간이 지수로 늘었다.
+     */
+    private fun matchesWildcard(rule: String, name: String): Boolean {
+        // reached[j]는 지금까지 읽은 규칙이 이름의 앞 j글자와 맞는지이다
+        val reached = BooleanArray(name.length + 1).also { it[0] = true }
+        var i = 0
+        while (i < rule.length) {
+            if (rule[i] == '*') {
+                val crossesSlash = i + 1 < rule.length && rule[i + 1] == '*'
+                for (j in 1..name.length) {
+                    val passes = if (crossesSlash) name[j - 1] !in LINE_TERMINATORS else name[j - 1] != '/'
+                    if (reached[j - 1] && passes) reached[j] = true
                 }
+                i += if (crossesSlash) 2 else 1
+            } else {
+                for (j in name.length downTo 1) reached[j] = reached[j - 1] && name[j - 1] == rule[i]
+                reached[0] = false
+                i++
             }
         }
-        return Regex(regex).matches(name)
+        return reached[name.length]
     }
 
     companion object {
@@ -131,6 +146,9 @@ class Ruleset(
 
         /** 적용 상태: 적용하지 않는다(규칙 묶음은 남긴다). */
         const val DISABLED = "disabled"
+
+        /** 이중 별표가 넘지 않는, 줄을 끝내는 글자이다. */
+        private const val LINE_TERMINATORS = "\n\r\u0085\u2028\u2029"
     }
 }
 
