@@ -169,4 +169,16 @@ class NotificationEventsTest : AbstractIntegrationTest() {
         entityManager.flush()
         assertEquals(0, eventRepository.count()); assertTrue(mailRepository.findAll().isEmpty())
     }
+
+    @Test
+    fun `리뷰 판정과 해제 알림은 연달아 일어나도 합치지 않는다 (D-35 10번)`() {
+        val p = project(); val reviewer = user(); val receiver = user(); val i = issue(p, reviewer)
+        events.add(note(reviewer, i, listOf(receiver), "COMMENTED", "먼저 남긴 의견", EventType.PULL_REQUEST_REVIEW_SUBMITTED))
+        events.add(note(reviewer, i, listOf(receiver), "APPROVED", "승인", EventType.PULL_REQUEST_REVIEW_SUBMITTED))
+        events.add(note(reviewer, i, listOf(receiver), "11", "첫 해제", EventType.PULL_REQUEST_REVIEW_DISMISSED))
+        events.add(note(reviewer, i, listOf(receiver), "22", "둘째 해제", EventType.PULL_REQUEST_REVIEW_DISMISSED))
+        entityManager.flush()
+        assertEquals(listOf("COMMENTED" to "먼저 남긴 의견", "APPROVED" to "승인", "11" to "첫 해제", "22" to "둘째 해제"), eventRepository.findAll().sortedBy { it.id }.map { it.oldValue to it.newValue })
+        assertEquals(4, mailRepository.count())
+    }
 }
