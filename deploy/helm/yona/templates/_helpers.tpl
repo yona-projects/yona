@@ -2,6 +2,7 @@
 StatefulSet의 이름을 정한다. 인자: (list 최상위 문맥, 원래 이름, 줄인 이름).
 StatefulSet 컨트롤러는 파드 레이블에 <이름>-<해시 10자>를 넣는다. 레이블 값은 63자까지라서 이름이 52자를 넘으면 파드가 만들어지지 않는다.
 다만 원래 이름으로 이미 설치한 StatefulSet이 있으면 그 이름을 그대로 쓴다. 이름이 바뀌면 새 볼륨으로 시작해 데이터가 없는 것처럼 보인다.
+이름이 길어 파드가 만들어진 적이 없는 StatefulSet도 구별하지 않고 그대로 둔다. 파드가 잠시 없는 것과 가려낼 수 없어서이며, 그런 설치는 deploy/README.md의 방법으로 다시 설치한다.
 */}}
 {{- define "yona.statefulSetName" -}}
 {{- $root := index . 0 -}}{{- $full := index . 1 -}}{{- $name := index . 2 -}}
@@ -34,14 +35,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/*
 비밀번호가 든 Secret의 이름: 기존 Secret이 있으면 그것을, 아니면 차트가 만든 것을 쓴다.
-외부 데이터베이스인데 둘 다 주지 않으면 없는 Secret 때문에 파드가 시작하지 못하므로 렌더링에서 멈춘다. 같은 이름의 Secret을 직접 만들어 둔 설치는 그대로 받아들인다.
+외부 데이터베이스인데 둘 다 주지 않으면 없는 Secret 때문에 파드가 시작하지 못하므로 렌더링에서 멈춘다. 같은 이름의 Secret을 직접 만들어 둔 설치는 클러스터에서 찾으면 그대로 받아들인다.
+클러스터에 접속하지 않는 렌더링(helm template, Argo CD, --dry-run=client)에서는 찾을 수 없으므로 그런 설치는 database.existingSecret에 그 이름을 준다.
 */}}
 {{- define "yona.dbSecretName" -}}
 {{- if .Values.database.existingSecret -}}{{ .Values.database.existingSecret }}
 {{- else -}}
 {{- $name := printf "%s-db" (include "yona.fullname" .) -}}
 {{- if and (not .Values.database.password) (ne (include "yona.bundledPostgresql" .) "true") -}}
-{{- if not (lookup "v1" "Secret" .Release.Namespace $name) -}}{{- fail "database.existingSecret or database.password is required when an external database (database.url) is used" -}}{{- end -}}
+{{- if not (lookup "v1" "Secret" .Release.Namespace $name) -}}{{- fail (printf "database.existingSecret or database.password is required when an external database (database.url) is used. If you created the Secret %s yourself, set database.existingSecret=%s" $name $name) -}}{{- end -}}
 {{- end -}}
 {{ $name }}
 {{- end -}}

@@ -1,5 +1,6 @@
 # Yona v2 컨테이너 이미지: 서버만 담는다. 데이터베이스는 담지 않는다(compose나 Helm이 따로 띄우거나 외부 DB를 쓴다).
 # 빌드: docker build -f deploy/docker/Dockerfile --build-arg JAR=<빌드 컨텍스트 안의 jar 경로> -t yona:<버전> <컨텍스트>
+#   jar의 이름은 yona로 시작해야 한다. 나머지 파일은 Dockerfile.dockerignore가 컨텍스트에서 뺀다. 컨텍스트의 하위 폴더에 있어도 된다.
 #   릴리스에 올라간 jar를 그대로 복사한다(릴리스 jar와 이미지의 내용을 같게 한다).
 # 설정은 환경 변수로 준다(스프링의 규칙: 점은 밑줄로, 대문자). 예: YONA_DATA_DIR, SERVER_PORT, SPRING_DATASOURCE_URL.
 FROM eclipse-temurin:25-jre

@@ -12,6 +12,18 @@ Yona v2를 컨테이너와 쿠버네티스에 배포하는 파일입니다. 서�
 
 설치 순서는 위키의 [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) 3절과 4절에 있습니다. 저장소 최상위의 `docker-compose.yml`은 개발용입니다.
 
+## 배포 이름이 긴 Helm 설치
+
+StatefulSet의 이름이 52자를 넘으면 쿠버네티스가 파드를 만들지 못합니다. 새로 설치하면 차트가 이름을 줄이지만, 옛 차트로 만든 StatefulSet이 있으면 데이터를 잃지 않도록 그 이름을 그대로 씁니다. 옛 차트로 설치한 뒤 PostgreSQL이나 Yona의 파드가 한 번도 만들어지지 않았다면 업그레이드로는 고쳐지지 않으므로 지우고 다시 설치합니다.
+
+```bash
+kubectl get statefulset,pod,pvc -n <네임스페이스> -l app.kubernetes.io/instance=<배포 이름>   # 파드가 없는 StatefulSet이 있는지 확인
+helm uninstall <배포 이름> -n <네임스페이스>
+helm install <배포 이름> deploy/helm/yona -n <네임스페이스> -f <값 파일>
+```
+
+파드가 만들어진 적이 있으면 데이터가 볼륨에 있으므로 이 방법을 쓰지 않습니다.
+
 ## 이미지 직접 만들기
 
 jar가 있는 폴더를 빌드 컨텍스트로 줍니다. 저장소 최상위에서 실행합니다.
