@@ -8,6 +8,7 @@ import java.security.SecureRandom
  * v1.6은 `conf/initial-data.yml`의 고정 해시(비밀번호 `admin00`)로 계정을 만들고, 사이트 비밀 키가 기본값일 때 뜨는 설정 화면이 이 비밀번호를 바꾸게 했다.
  * 그러나 비밀 키를 설정 파일이나 환경 변수로 미리 준 배포에서는 이 화면이 뜨지 않아 공개된 초기 비밀번호가 그대로 남았다. v2는 이 경우에만
  * 지정한 비밀번호(`yona.initial-admin-password`)를 쓰고, 없으면 무작위 비밀번호를 만들어 기동 로그에 한 번 알린다(보안 점검 H-7).
+ * 비밀 키 없이 한 번 기동한 뒤에 비밀 키를 준 배포도 같다. 다음 기동에서 관리자가 아직 공개된 초기 비밀번호를 쓰면 같은 규칙으로 바꾼다([InitialDataLoader]).
  */
 object InitialAdminPassword {
     /** 정해진 비밀번호이다. [generated]가 `true`이면 운영자가 모르므로 로그로 알려야 한다. */
