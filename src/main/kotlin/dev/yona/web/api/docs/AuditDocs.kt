@@ -42,7 +42,8 @@ class AuditVerifyResult(
     @get:Schema(description = "사슬이 온전한지") val ok: Boolean,
     @get:Schema(description = "검증한 기록 수") val checked: Long,
     @get:Schema(description = "처음 어긋난 기록 번호", nullable = true) val brokenId: Long?,
-    @get:Schema(description = "어긋난 이유", allowableValues = ["content", "hash", "prev_hash", "head"], nullable = true) val reason: String?
+    @get:Schema(description = "어긋난 이유", allowableValues = ["content", "hash", "prev_hash", "head"], nullable = true) val reason: String?,
+    @get:Schema(description = "사슬의 끝 행이 사라져 남은 기록에서 다시 만든 마지막 기록의 번호. 있으면 사슬이 온전해도 그 앞의 끝 기록이 지워졌을 수 있다", nullable = true) val rebuiltId: Long?
 )
 
 @Schema(description = "외부 스트리밍 대상 하나의 상태")

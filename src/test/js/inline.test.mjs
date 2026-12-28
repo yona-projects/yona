@@ -35,6 +35,21 @@ export const tests = [
     const message = `'비밀번호 찾기'로 "먼저" \\ 정하십시오`;
     assert.deepEqual(out, [message, message, '제출 f', '제출 g']); assert.deepEqual(page.errors, []); await page.close();
   } },
+  { name: '감사 사슬의 끝을 다시 만든 적이 있으면 온전하다는 결과와 함께 경고한다', async run() {
+    const snippet = templateSnippet('audit/list.html', '(function () {', '</script>');
+    const html = '<button class="audit-verify" data-url="/verify"></button><div class="audit-verify-result" data-ok="온전 {0}" data-broken="깨짐 {0} {1}" data-rebuilt="다시 만듦 {0}" data-failed="실패"></div>';
+    const page = await pageWith({ html });
+    const out = await page.evaluate(async (code) => {
+      let answer; window.fetch = async () => ({ ok: true, json: async () => answer });
+      new Function(code)();
+      const verify = async (v) => {
+        answer = v; document.querySelector('.audit-verify').click(); await new Promise((r) => setTimeout(r, 10));
+        const box = document.querySelector('.audit-verify-result'); return [box.textContent, box.classList.contains('text-success'), box.classList.contains('text-danger')];
+      };
+      return [await verify({ ok: true, checked: 3, rebuiltId: null }), await verify({ ok: true, checked: 3, rebuiltId: 2 }), await verify({ ok: false, checked: 1, brokenId: 2, reason: 'hash', rebuiltId: null })];
+    }, snippet);
+    assert.deepEqual(out, [['온전 3', true, false], ['온전 3 다시 만듦 2', false, false], ['깨짐 2 hash', false, true]]); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 게시판)', async run() {
     assert.equal(await translateDisables('board/view.html', "$('#translate').one(", 'yona.ui.Elevator.init', '<button id="translate"></button>', '#translate'), true);
   } },

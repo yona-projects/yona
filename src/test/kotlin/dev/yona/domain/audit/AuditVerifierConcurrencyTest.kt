@@ -92,11 +92,11 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
         val last = logs.findAll().maxOf { it.id }
         tx.executeWithoutResult { heads.deleteAllInBatch() }
         record("third")
-        assertEquals(last + 1, logs.findAll().single { it.action == "third" }.id)
+        assertEquals(last + 2, logs.findAll().single { it.action == "third" }.id, "끝 행을 다시 만든 기록 다음이다")
         assertTrue(verifyWhile { }.ok)
         tx.executeWithoutResult { heads.deleteAllInBatch() }
         recorder.prepareHead()
-        assertEquals(last + 1, heads.findById(1L).get().lastId)
+        assertEquals(last + 3, heads.findById(1L).get().lastId)
         record("fourth"); assertTrue(verifyWhile { }.ok)
     }
 
@@ -107,7 +107,7 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
         tx.executeWithoutResult { heads.deleteAllInBatch() }
         record("next")
         val result = verifyWhile { }
-        assertTrue(result.ok, result.toString()); assertEquals(3, result.checked, "keep, audit.purged, next")
+        assertTrue(result.ok, result.toString()); assertEquals(4, result.checked, "keep, audit.purged, audit.chain_rebuilt, next")
     }
 
     @Test
@@ -118,5 +118,22 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
             query.stream(AuditFilter(), AuditScope.Site, 10) { }
             assertEquals(0, entityManager.unwrap(org.hibernate.Session::class.java).statistics.entityCount)
         }
+    }
+
+    @Test
+    fun `끝 기록과 끝 행을 함께 지우면 끝 행을 다시 만든 일이 기록과 검증 결과에 남는다`() {
+        for (restart in listOf(false, true)) {
+            record("first"); record("second"); record("erased")
+            val erased = logs.findAll().maxOf { it.id }; val first = logs.findAll().minOf { it.id }
+            tx.executeWithoutResult { logs.deleteById(erased); heads.deleteAllInBatch() }
+            if (restart) recorder.prepareHead() else record("login")
+            val rebuilt = logs.findAll().single { it.action == "audit.chain_rebuilt" }
+            assertEquals(erased, rebuilt.id); assertEquals(AuditActorType.SYSTEM, rebuilt.actorType)
+            assertTrue("\"fromId\":$first" in rebuilt.details!! && "\"toId\":${erased - 1}" in rebuilt.details!!, rebuilt.details)
+            record("later"); assertTrue(verifyWhile { }.ok)
+            tx.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
+        }
+        // 기록이 하나도 없는 새 사이트는 다시 만든 것이 아니다
+        recorder.prepareHead(); record("only"); assertEquals(listOf("only"), logs.findAll().map { it.action })
     }
 }

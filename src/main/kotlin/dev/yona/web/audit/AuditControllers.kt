@@ -72,7 +72,7 @@ class SiteAuditController(
     fun export(request: HttpServletRequest, response: HttpServletResponse): Any? =
         if (writeAuditExport(request, response, support, exporter, recorder, AuditScope.Site, "site")) null else ErrorViews.badRequest()
 
-    /** 해시 사슬을 처음부터 다시 계산한 결과이다(`{"ok", "checked", "brokenId", "reason"}`). */
+    /** 해시 사슬을 처음부터 다시 계산한 결과이다(`{"ok", "checked", "brokenId", "reason", "rebuiltId"}`). */
     @GetMapping("/sites/audit/verify")
     @ResponseBody
     fun verify(): AuditVerification = verifier.verify()

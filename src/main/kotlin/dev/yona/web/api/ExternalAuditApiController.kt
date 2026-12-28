@@ -77,7 +77,7 @@ class ExternalAuditApiController(
         return respond(request, response, AuditScope.Site, "site")
     }
 
-    @ApiOperation(operationId = "verifyAuditChain", tags = [ApiTags.AUDIT], summary = "감사 로그 무결성 검증(사이트 관리자)", description = "해시 사슬을 처음부터 다시 계산해 변조나 누락을 찾는다. 온전하면 `ok`가 `true`이고, 아니면 처음 어긋난 기록 번호와 이유가 있다.")
+    @ApiOperation(operationId = "verifyAuditChain", tags = [ApiTags.AUDIT], summary = "감사 로그 무결성 검증(사이트 관리자)", description = "해시 사슬을 처음부터 다시 계산해 변조나 누락을 찾는다. 온전하면 `ok`가 `true`이고, 아니면 처음 어긋난 기록 번호와 이유가 있다. 사슬의 끝 행이 사라져 다시 만든 적이 있으면 `rebuiltId`가 있다.")
     @ApiResponse(responseCode = "200", description = "검증 결과", content = [Content(schema = Schema(implementation = AuditVerifyResult::class))])
     @GetMapping("/-_-api/v1/admin/audit/verify")
     fun verify(request: HttpServletRequest): Any {
@@ -85,7 +85,7 @@ class ExternalAuditApiController(
         if (!accessControl.isSiteManager(user)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val result = verifier.verify()
         return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-            .body(linkedMapOf("ok" to result.ok, "checked" to result.checked, "brokenId" to result.brokenId, "reason" to result.reason))
+            .body(linkedMapOf("ok" to result.ok, "checked" to result.checked, "brokenId" to result.brokenId, "reason" to result.reason, "rebuiltId" to result.rebuiltId))
     }
 
     @ApiOperation(operationId = "getAuditStreams", tags = [ApiTags.AUDIT], summary = "감사 로그 외부 스트리밍 상태(사이트 관리자)", description = "설정된 대상(웹훅, syslog)별로 마지막으로 보낸 기록 번호, 밀린 건수, 마지막 오류를 알려 준다. 대상이 설정되지 않았으면 빈 목록이다.")

@@ -137,6 +137,18 @@ class AuditViewTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `사슬의 끝을 다시 만든 적이 있으면 검증 결과가 그 기록의 번호를 알린다`() {
+        rec("a"); val session = admin()
+        fun verified() = com.fasterxml.jackson.databind.ObjectMapper().readTree(mockMvc.perform(get("/sites/audit/verify").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertTrue(verified()["rebuiltId"].isNull)
+        entityManager.flush(); jdbc.update("delete from audit_chain_head"); entityManager.clear()
+        rec("b"); entityManager.flush()
+        val result = verified()
+        assertTrue(result["ok"].asBoolean(), "$result"); assertEquals(logs.findAll().single { it.action == "audit.chain_rebuilt" }.id, result["rebuiltId"].asLong())
+        assertNotNull(page("/sites/audit?action=$p.", session).selectFirst(".audit-verify-result[data-rebuilt]"))
+    }
+
+    @Test
     fun `사이트 관리 사이드바에 감사 로그 링크가 있다`() {
         assertNotNull(page("/sites/audit?action=$p.", admin()).selectFirst("a[href=/sites/audit]"))
     }

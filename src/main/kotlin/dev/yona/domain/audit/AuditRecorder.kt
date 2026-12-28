@@ -63,6 +63,11 @@ class AuditRecorder(
     @Transactional
     fun record(event: AuditEvent): AuditLog {
         val head = lockedHead()
+        return append(head, event)
+    }
+
+    /** 잠근 사슬의 끝 [head] 뒤에 [event]를 잇는다. */
+    private fun append(head: AuditChainHead, event: AuditEvent): AuditLog {
         val request = requestInfo()
         val actor = event.actor ?: remote.get()?.actor ?: currentActor(request != null)
         val entry = AuditLog(
@@ -116,7 +121,7 @@ class AuditRecorder(
         markHeld()
         if (!headReady) ensureHead()
         // 행이 있던 서버에서 행이 사라진 경우(사이트 데이터 가져오기 등)는 이 트랜잭션에서 만든다. 이미 이 자리를 잠갔으므로 별도 트랜잭션에서는 만들 수 없다
-        return heads.lockHead() ?: rebuiltHead().also { entityManager.persist(it) }
+        return heads.lockHead() ?: rebuildHead()
     }
 
     /**
@@ -133,7 +138,7 @@ class AuditRecorder(
     private fun ensureHead() {
         try {
             TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult {
-                if (heads.count() == 0L) entityManager.persist(rebuiltHead())
+                if (heads.count() == 0L) rebuildHead()
             }
             headReady = true
         } catch (e: Exception) {
@@ -142,14 +147,20 @@ class AuditRecorder(
     }
 
     /**
-     * 끝 행이 없을 때 새로 만들 값이다. 남아 있는 기록이 있으면 그 마지막 번호와 해시에서 잇는다. 0에서 시작하면 다음 기록의 번호가 남은 기록과 겹쳐 저장할 수 없고,
+     * 끝 행이 없을 때 새로 만든다. 남아 있는 기록이 있으면 그 마지막 번호와 해시에서 잇는다. 0에서 시작하면 다음 기록의 번호가 남은 기록과 겹쳐 저장할 수 없고,
      * 기록하지 못하면 함께 실패하는 설정과 구성원 변경이 모두 막힌다. 첫 기록이 1번이 아니면 보존 처리가 앞부분을 지운 것이므로 지운 끝도 첫 기록의 이전 해시로 되살린다.
+     *
+     * 남은 기록에서 이었으면 그 일을 사슬에 `audit.chain_rebuilt`로 남긴다. 끝 기록과 끝 행을 함께 지운 변조도 다시 만든 뒤에는 사슬이 이어져 보이므로, 남기지 않으면 지운 흔적이 어디에도 없다.
+     * 검증 결과([AuditVerification.rebuiltId])도 이 기록을 알린다.
      */
-    private fun rebuiltHead(): AuditChainHead {
-        val last = logs.findFirstByOrderByIdDesc() ?: return AuditChainHead()
+    private fun rebuildHead(): AuditChainHead {
+        val last = logs.findFirstByOrderByIdDesc() ?: return AuditChainHead().also { entityManager.persist(it) }
         val first = requireNotNull(logs.findFirstByOrderByIdAsc())
         log.warn("감사 사슬의 끝 행이 없어 남은 기록(번호 {}~{})에서 다시 만듭니다", first.id, last.id)
-        return AuditChainHead(lastId = last.id, lastHash = last.hash, prunedThroughId = first.id - 1, prunedHash = first.prevHash)
+        val head = AuditChainHead(lastId = last.id, lastHash = last.hash, prunedThroughId = first.id - 1, prunedHash = first.prevHash)
+        entityManager.persist(head)
+        append(head, AuditEvent(CHAIN_REBUILT, targetType = "audit", details = mapOf("fromId" to first.id, "toId" to last.id), actor = AuditActor(AuditActorType.SYSTEM, null, null)))
+        return head
     }
 
     /** 이 트랜잭션이 사슬의 끝을 잠갔음을 표시한다. 트랜잭션이 끝나면 표시도 지운다. */
@@ -202,8 +213,11 @@ class AuditRecorder(
         }
     }
 
-    private companion object {
+    companion object {
+        /** 사슬의 끝 행이 사라져 남은 기록에서 다시 만든 일의 조치 이름이다. */
+        const val CHAIN_REBUILT = "audit.chain_rebuilt"
+
         /** 이 트랜잭션이 사슬의 끝을 잠갔다는 표시의 자원 키이다. */
-        val HELD_KEY = Any()
+        private val HELD_KEY = Any()
     }
 }
