@@ -3,7 +3,8 @@ import path from 'node:path';
 import { pageWith, ROOT } from './harness.mjs';
 
 // 상단 바 배치 시험이다. 컴파일된 실제 CSS(`./gradlew compileSass`가 만드는 build/generated/sass)를 불러 요소의 위치와 세로 중심을 잰다.
-// 맨 왼쪽 햄버거는 v1.6의 사이드바(즐겨찾기, 프로젝트, 최근 이슈 패널)를 여는 단추이다(A-489, v1.6 `.pin`). 맥락 사이드바를 접고 펴는 일은 사이드바 맨 아래 단추가 한다.
+// 맨 왼쪽 햄버거는 맥락 사이드바가 있는 화면에서는 넓은 폭에서 사이드바를 접고 펴고 좁은 폭에서 서랍을 연다. 사이드바가 없는 화면에서는 v1.6의 패널(즐겨찾기, 프로젝트, 최근 이슈)을 덮어서 연다.
+// 사이드바 맨 아래의 접기 단추는 없다. 누를 때의 동작은 shellshortcuts.test.mjs가 시험한다.
 // 햄버거가 로고, 검색창과 같은 가운데 선에 놓이는지(A-480, 선생님 지적: 세로 정렬이 다른 항목과 달랐다), 로고보다 왼쪽인지,
 // 사이드바가 없는 화면에서도 보이는지, 폰 폭에서 사용자 메뉴가 같은 줄에 남는지 확인한다.
 const CSS = path.join(ROOT, 'build/generated/sass/static/assets/stylesheets');

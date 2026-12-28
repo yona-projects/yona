@@ -60,7 +60,7 @@ ${listBody(query)}
 </body></html>`;
 }
 
-/** 가짜 서버가 있는 새 페이지를 만든다. `page.xhr`에 htmx 요청(X-PJAX 헤더가 있는 요청)이 쌓인다. */
+/** 가짜 서버가 있는 새 페이지를 만든다. `page.xhr`에 htmx 요청(HX-Request 헤더가 있는 요청)이 쌓인다. */
 async function openList({ query = '' } = {}) {
   const b = await launch();
   const context = await b.newContext({ viewport: { width: 1000, height: 700 } });

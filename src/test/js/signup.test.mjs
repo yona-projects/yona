@@ -17,7 +17,7 @@ export const tests = [{
     const page = await pageWith({ html: HTML, scripts: [STUBS, 'esm/service/user.SignUp.js'] });
     const popovers = await page.evaluate(async () => {
       new yona.user.SignUp({ sLogindIdCheckUrl: '/x/', sEmailCheckUrl: '/y/' });
-      $('#password').val('ab').trigger('keyup');            // 4자 미만이라 오류가 나와야 한다
+      $('#password').val('ab').trigger('keyup');            // 8자 미만이라 오류가 나와야 한다
       $('#retypedPassword').val('zz').trigger('keyup');     // 곧바로 확인 칸을 입력한다
       await new Promise((r) => setTimeout(r, 700));
       return window.__popovers;
@@ -29,17 +29,17 @@ export const tests = [{
   name: '이메일과 로그인 ID는 인코딩해서 사용 여부를 묻는다 (v1_6은 +가 공백으로 읽혀 다른 값을 물었다, 고쳤다 usersec-F4)',
   async run() {
     const page = await pageWith({ html: HTML, scripts: [STUBS, 'esm/service/user.SignUp.js'] });
-    const urls = await page.evaluate(async () => {
-      const seen = [];
-      yona.http.ajax = async (o) => { seen.push(o.url); return { isExist: false }; };
+    await page.evaluate(() => {
+      window.__urls = [];
+      yona.http.ajax = async (o) => { window.__urls.push(o.url); return { isExist: false }; };
       new yona.user.SignUp({ sLogindIdCheckUrl: '/x/', sEmailCheckUrl: '/y/' });
-      $('#email').val('pl+us@example.com').trigger('blur');
-      $('#loginId').val('a b').trigger('blur');
-      await new Promise((r) => setTimeout(r, 100));
-      return seen;
     });
+    await page.fill('#email', 'pl+us@example.com');
+    await page.fill('#loginId', '홍길동');          // 이메일 칸을 떠나며 이메일을 묻는다
+    await page.locator('#loginId').blur();
+    const urls = await page.evaluate(() => window.__urls);
     await page.close();
-    assert.ok(urls.includes('/y/pl%2Bus%40example.com'), '이메일이 인코딩되지 않았다: ' + JSON.stringify(urls));
+    assert.deepEqual(urls, ['/y/pl%2Bus%40example.com', '/x/%ED%99%8D%EA%B8%B8%EB%8F%99']);
   }
 }
   , {

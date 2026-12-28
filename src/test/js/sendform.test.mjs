@@ -1,14 +1,10 @@
 // `$yona.sendForm`(common/yona.Common.js): 작은 폼 전송을 보낸다(관심 등록, 역할 변경, 파일 삭제, 후보 조회). v1.6은 숨은 폼을 만들어 jquery.form 3.09로 보냈고,
-// 지금은 `fetch`로 보낸다(B안). 같은 시험을 옛 구현(SF_IMPL=old: 옛 Common.js와 jquery.form을 임시 폴더에서 불러온다)에서 먼저 통과시키고 새 구현에서도 통과시킨다.
+// 지금은 `fetch`로 보낸다(B안). 옛 구현에서 먼저 통과시킨 시험이므로 두 구현의 동작이 같다.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { launch, JS } from './harness.mjs';
 
-const OLD = process.env.CLAUDE_JOB_DIR ? path.join(process.env.CLAUDE_JOB_DIR, 'tmp/old-sendform') : null;
-const IMPL = process.env.SF_IMPL === 'old' ? 'old' : 'new';
-const SCRIPTS = IMPL === 'old'
-  ? [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), path.join(JS, 'lib/mustache.js'), path.join(OLD, 'jquery.form.js'), path.join(OLD, 'yona.Common.js')]
-  : [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), path.join(JS, 'lib/mustache.js'), path.join(JS, 'common/yona.Common.js')];
+const SCRIPTS = ['lib/jquery/jquery-3.7.1.js', 'lib/mustache.js', 'common/yona.Common.js'].map((f) => path.join(JS, f));
 
 /** 서버를 흉내 내는 페이지를 연다. [responder](req)는 `{status, type, body}`를 돌려준다. 받은 요청은 `page.reqs`에 쌓인다. */
 async function open(responder = () => ({ status: 200, type: 'application/json', body: '{"ok":true}' })) {
@@ -114,8 +110,8 @@ export const tests = [
     const out = await page.evaluate(async () => { const got = []; $yona.sendForm({ sURL: '/a', htData: { n: 1 }, fOnLoad: (d) => got.push(['a', d]) }); $yona.sendForm({ sURL: '/b', htData: { n: 2 }, fOnLoad: (d) => got.push(['b', d]) }); await new Promise((r) => setTimeout(r, 500)); return got.sort(); });
     assert.deepEqual(out, [['a', 'rn=1'], ['b', 'rn=2']]); await ctx.close();
   } },
-  ...(IMPL === 'old' ? [] : [{ name: 'sendForm(결함 수정): 값에 따옴표나 꺾쇠가 있어도 그대로 보낸다(v1.6은 숨은 입력의 속성을 이어 붙여 값이 잘렸다)', run: async () => {
+  { name: 'sendForm(결함 수정): 값에 따옴표나 꺾쇠가 있어도 그대로 보낸다(v1.6은 숨은 입력의 속성을 이어 붙여 값이 잘렸다)', run: async () => {
     const { page, ctx } = await open(); await send(page, `{ sURL: '/users', htOptForm: { method: 'get' }, htData: { query: 'a"b<c>&d' } }`);
     assert.equal(page.reqs[0].query, '?query=a%22b%3Cc%3E%26d'); await ctx.close();
-  } }]),
+  } },
 ];

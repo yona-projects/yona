@@ -1,4 +1,4 @@
-// 일괄 변경 도구줄(A-523)의 배치: 선택하면 체크박스와 같은 줄에 나타나고, 아래 이슈 목록과 겹치지 않는다(컴파일된 실제 CSS 필요).
+// 일괄 변경 도구줄(A-523)의 배치: 선택하면 정렬 필터가 있던 줄에 정렬 대신 나타나고, 아래 이슈 목록과 겹치지 않는다. 전체 선택 체크박스는 없앴고 "모두 선택" 링크가 대신한다(컴파일된 실제 CSS 필요).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,14 +25,18 @@ async function open(selected, withSort = true) {
 const rect = (page, s) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, h: r.height }; }, s);
 
 export const tests = [
-  { name: '선택 전에는 도구줄이 없고(전체 선택 체크박스도 없다) 필터 줄에는 정렬만 오른쪽 끝에 남는다', run: async () => {
+  { name: '선택 전에는 도구줄이 없고 필터 줄에는 정렬만 오른쪽 끝에 남는다', run: async () => {
     const { page, ctx } = await open(false);
     assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.mass-update-wrap')).display), 'none', '선택 전에 도구줄 상자가 보인다');
-    assert.equal(await page.evaluate(() => document.querySelectorAll('#check-all').length), 0);
     const bar = await rect(page, '.filter-wrap'), sort = await rect(page, '.filters');
     assert.ok(bar.right - sort.right <= 1, `정렬이 줄의 오른쪽 끝에 있다: ${bar.right} / ${sort.right}`);
     assert.ok(bar.h <= 40, `필터 줄 높이 ${bar.h}px`);
     await ctx.close();
+  } },
+  { name: '이슈 화면의 템플릿에는 전체 선택 체크박스가 없고 도구줄에 "모두 선택" 링크가 있다', run: async () => {
+    const dir = path.join(ROOT, 'src/main/resources/templates/issue'); const files = fs.readdirSync(dir).filter((f) => f.endsWith('.html')).map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]);
+    assert.ok(files.find(([f]) => f === 'partial-massupdate.html')?.[1].includes('data-mass-select-all'), '도구줄 템플릿에 "모두 선택" 링크가 없다');
+    assert.deepEqual(files.filter(([, text]) => /id="check-all"/.test(text)).map(([f]) => f), []);
   } },
   { name: '선택하면 도구줄이 줄의 왼쪽 끝에서 시작해 한 줄에 들어가고 정렬 필터는 숨는다', run: async () => {
     const { page, ctx } = await open(true);

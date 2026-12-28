@@ -7,9 +7,8 @@ import { pageWith, JS, ROOT } from './harness.mjs';
 /** 비교 기준으로 쓰는 moment 2.31.0 공식 배포 파일. 앱에는 싣지 않고 시험에만 둔다(D-124). */
 const MOMENT = path.join(ROOT, 'src/test/js/vendor/moment-with-locales.min.js');
 
-async function open(timezoneId) {
+async function open() {
   const page = await pageWith({ stubs: false, scripts: [{ content: 'window.Messages = function (k) { return k; };' }, { path: MOMENT }, 'esm/dates.js'] });
-  if (timezoneId) await page.emulateTimezone?.(timezoneId);
   await page.evaluate(() => { moment.suppressDeprecationWarnings = true; });
   return page;
 }
@@ -34,7 +33,7 @@ export const tests = [
     const diff = await page.evaluate((samples) => samples.filter((s) => moment(s).isValid() !== yona.dates.isValidDate(s)).map((s) => [s, moment(s).isValid(), yona.dates.isValidDate(s)]), SAMPLES);
     assert.deepEqual(diff, []); assert.deepEqual(page.errors, []); await page.close();
   } },
-  { name: 'isValidDate: 날짜 조각을 섞은 입력 수만 개에서 moment(값).isValid()와 같다', run: async () => {
+  { name: 'isValidDate: 날짜 조각을 섞은 입력 1만여 개에서 moment(값).isValid()와 같다', run: async () => {
     const page = await open(); const all = [...generated()];
     const diff = await page.evaluate((samples) => { const bad = []; for (const s of samples) { const a = moment(s).isValid(); const b = yona.dates.isValidDate(s); if (a !== b && bad.length < 40) bad.push([s, a, b]); } return bad; }, all);
     assert.ok(all.length > 10000, `입력이 적다: ${all.length}`);

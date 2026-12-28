@@ -51,6 +51,12 @@ const CREATE_EDITOR = `
   window.session = editor.getSession();
 `;
 
+/** 구문 모드를 바꾸고 실제로 적용될 때까지 기다린다. `$modeId`는 모드를 내려받기 전에 바뀌므로 적용된 모드(`getMode().$id`)로 판정한다. 적용되지 않으면 `false`이다. */
+async function setMode(page, mode) {
+  await page.evaluate((m) => window.session.setMode(`ace/mode/${m}`), mode);
+  return page.waitForFunction((m) => window.session.getMode().$id === `ace/mode/${m}`, mode, { timeout: 8000 }).then(() => true, () => false);
+}
+
 export const tests = [
   {
     name: 'ace.js는 1.45.2이고 코드 보기와 같은 설정(테마 clouds, 읽기 전용)으로 편집기가 만들어진다',
@@ -89,9 +95,7 @@ export const tests = [
       await page.evaluate(CREATE_EDITOR);
       const notApplied = [];
       for (const mode of modes) {
-        await page.evaluate((m) => window.session.setMode(`ace/mode/${m}`), mode);
-        const ok = await page.waitForFunction((m) => window.session.$modeId === `ace/mode/${m}`, mode, { timeout: 8000 }).then(() => true, () => false);
-        if (!ok) notApplied.push(mode);
+        if (!(await setMode(page, mode))) notApplied.push(mode);
       }
       assert.deepEqual(notApplied, [], '적용되지 않은 모드');
       assert.deepEqual(page.missing, [], '내려 주지 못한 파일');
@@ -106,8 +110,8 @@ export const tests = [
       await page.evaluate(CREATE_EDITOR);
       const samples = { javascript: 'var a = 1; // note', python: 'def f(x):\n    return x', markdown: '# Title\n\n* item' };
       for (const [mode, code] of Object.entries(samples)) {
-        await page.evaluate(([m, c]) => { window.session.setMode(`ace/mode/${m}`); window.session.setValue(c); }, [mode, code]);
-        await page.waitForFunction((m) => window.session.$modeId === `ace/mode/${m}`, mode, { timeout: 8000 });
+        await page.evaluate((c) => window.session.setValue(c), code);
+        assert.ok(await setMode(page, mode), `${mode}: 모드가 적용되지 않았다`);
         // 구문 분석은 배경에서 이어서 하므로 토큰이 text가 아닌 것이 나올 때까지 기다린다.
         const colored = await page.waitForFunction(() => {
           for (let i = 0; i < window.session.getLength(); i++) if (window.session.getTokens(i).some((t) => t.type !== 'text')) return true;

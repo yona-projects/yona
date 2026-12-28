@@ -88,12 +88,17 @@ export const tests = [
     },
   },
   {
-    name: '본문이 길면 사이드바 패널도 본문 끝까지 이어진다',
+    name: '본문이 화면보다 길어도, 사이드바보다 짧아도 사이드바 패널은 본문 끝까지 이어진다',
     async run() {
-      const page = await open(1280);
-      const side = await box(page, '.shell-sidebar');
-      const main = await box(page, '.shell-main');
-      assert.ok(side.bottom >= main.bottom - 1, `사이드바 아래 ${side.bottom}, 본문 아래 ${main.bottom}`);
+      const heights = [];
+      for (const height of [40, 3000]) {
+        const page = await open(1280, SHELL.replace('height:900px', `height:${height}px`));
+        const side = await box(page, '.shell-sidebar');
+        const main = await box(page, '.shell-main');
+        heights.push(main.height);
+        assert.ok(side.bottom >= main.bottom - 1, `본문 ${height}px: 사이드바 아래 ${side.bottom}, 본문 아래 ${main.bottom}`);
+      }
+      assert.ok(heights[0] < 900 && heights[1] >= 3000, `본문 높이가 바뀌지 않았다: ${heights}`);
     },
   },
   {

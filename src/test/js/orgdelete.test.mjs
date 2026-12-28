@@ -4,7 +4,7 @@ import { pageWith, classicFromEsm } from './harness.mjs';
 
 const MSG = { content: 'window.Messages = function (k) { return k; };' };
 async function open() {
-  const page = await pageWith({ stubs: false, html: `<button id="btnDeleteExec" disabled></button><input id="deleteConfirmName"><div id="alertDeletion"></div>`, scripts: [MSG, 'common/yona.Common.js'] });
+  const page = await pageWith({ stubs: false, url: 'http://t.test/organizations/orgx/deleteForm', html: `<button id="btnDeleteExec" disabled></button><input id="deleteConfirmName"><div id="alertDeletion"></div>`, scripts: [MSG, 'common/yona.Common.js'] });
   await page.evaluate(() => {
     window.__ajax = []; window.__alerts = []; window.__hidden = [];
     $yona.alert = (m) => window.__alerts.push(m);
@@ -12,7 +12,7 @@ async function open() {
     yona.http = { ajax: (o) => { window.__ajax.push(o); return {}; } };
   });
   await page.addScriptTag({ content: classicFromEsm('esm/service/organization.Delete.js') });
-  await page.evaluate(() => { new yona.organization.Delete({ sDeleteURL: '/organizations/orgx', sOrgName: 'orgx', sHomeURL: '/' }); });
+  await page.evaluate(() => { new yona.organization.Delete({ sDeleteURL: '/organizations/orgx', sOrgName: 'orgx', sHomeURL: '/home' }); });
   return page;
 }
 
@@ -31,7 +31,10 @@ export const tests = [
     const page = await open();
     await page.evaluate(() => { $('#btnDeleteExec').prop('disabled', false).trigger('click'); }); assert.equal((await page.evaluate(() => window.__ajax)).length, 0, '이름을 입력하지 않으면 요청하지 않는다');
     await page.fill('#deleteConfirmName', 'orgx'); await page.evaluate(() => $('#btnDeleteExec').trigger('click'));
-    const req = (await page.evaluate(() => window.__ajax.map((o) => ({ type: o.type, url: o.url }))))[0]; assert.deepEqual(req, { type: 'delete', url: '/organizations/orgx' }); await page.close();
+    const req = (await page.evaluate(() => window.__ajax.map((o) => ({ type: o.type, url: o.url }))))[0]; assert.deepEqual(req, { type: 'delete', url: '/organizations/orgx' });
+    assert.equal(page.url(), 'http://t.test/organizations/orgx/deleteForm', '답이 오기 전에는 화면을 옮기지 않는다');
+    await Promise.all([page.waitForURL('http://t.test/home', { timeout: 5000 }), page.evaluate(() => { window.__ajax[0].success(); })]);
+    assert.deepEqual(page.documents.slice(1), ['http://t.test/home']); await page.close();
   } },
   { name: '그룹 삭제: 실패하면 모달을 닫고 서버의 오류 문구(없으면 기본 문구)를 알린다', run: async () => {
     const page = await open(); await page.fill('#deleteConfirmName', 'orgx'); await page.evaluate(() => $('#btnDeleteExec').trigger('click'));

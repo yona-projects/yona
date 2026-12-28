@@ -1,7 +1,6 @@
 // 로그인 대화상자(`esm/LoginDialog.js`), 임시 저장(`esm/service/temporarySaveHandler.js`), 이슈 변경 감지(`esm/service/detectChange.js`)를 고정한다(시험 채우기, D-123).
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { pageWith, classicFromEsm, JS } from './harness.mjs';
+import { pageWith, classicFromEsm } from './harness.mjs';
 
 const MSG = { content: 'window.Messages = function (k) { return k; };' };
 const get = (page, k) => page.evaluate((k) => window[k], k);
@@ -51,13 +50,14 @@ export const tests = [
     const out = []; for (const c of cases) { await page.evaluate((c) => { window.__fail = c; $('form').trigger('submit'); }, c); await page.waitForTimeout(40); out.push(await page.evaluate(() => [$('.error-message').text(), $('.error').css('display')])); }
     assert.deepEqual(out, [['user.login.failed.network', 'block'], ['user.login.bad', 'block'], ['user.login.failed.client', 'block'], ['user.login.failed.server', 'block'], ['user.login.failed', 'block']]); assert.equal(await get(page, '__shake'), 5); await page.close();
   } },
-  { name: '로그인 대화상자: 주소가 /users/ 아래이면 아무 처리기도 붙이지 않는다', run: async () => {
-    const page = await pageWith({ stubs: false, html: LOGIN, scripts: [MSG, 'common/yona.Common.js'] });
-    await page.route('http://t.test/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })); await page.goto('http://t.test/users/loginform');
-    await page.setContent(LOGIN); await page.addScriptTag({ path: path.join(JS, 'lib/jquery/jquery-3.7.1.js') });
-    await page.evaluate(() => { window.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => { window.__shown = true; } }) } }; });
-    await page.addScriptTag({ content: 'window.Messages = function(k){return k;};' }); await page.addScriptTag({ content: classicFromEsm('esm/LoginDialog.js') });
-    await page.evaluate(() => new Promise((r) => $(r))); await page.evaluate(() => { $('a[data-login]').trigger('click'); }); assert.equal(await get(page, '__shown'), undefined); await page.close();
+  { name: '로그인 대화상자: 주소가 /users/ 아래이면 아무 처리기도 붙이지 않고, 다른 주소이면 붙인다', run: async () => {
+    for (const [url, shown] of [['http://t.test/users/loginform', undefined], ['http://t.test/acme/web', true]]) {
+      const page = await pageWith({ stubs: false, html: LOGIN, url, scripts: [MSG, 'common/yona.Common.js'] });
+      await page.evaluate(() => { window.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => { window.__shown = true; } }) } }; });
+      await page.addScriptTag({ content: classicFromEsm('esm/LoginDialog.js') });
+      await page.evaluate(() => new Promise((r) => $(r))); await page.evaluate(() => { $('a[data-login]').trigger('click'); });
+      assert.deepEqual(page.errors, [], url); assert.equal(await get(page, '__shown'), shown, url); await page.close();
+    }
   } },
 
   { name: '임시 저장: 키를 치고 5초 뒤 현재 경로 키로 localStorage에 저장하고, 비우면 지운다', run: async () => {
@@ -100,6 +100,7 @@ export const tests = [
     await page.evaluate(() => detectPageChange('/detect')); await page.waitForTimeout(120);
     const ajax = await get(page, '__ajax'); assert.equal(ajax[0].url, '/detect'); assert.deepEqual(JSON.parse(ajax[0].data), { issueBodyChecksum: 'abc', numOfComments: '2', lastUpdateDate: 'D' });
     assert.deepEqual(JSON.parse(ajax[1].data).issueBodyChecksum, 'abc'); assert.deepEqual(JSON.parse(ajax[1].data).numOfComments, 3);
+    assert.deepEqual((await get(page, '__notes')).slice(0, 2), [[0, 'issue.changed.newComment'], [0, 'issue.changed.updated']], '새 댓글, 본문 변경 순서로 알린다');
     assert.deepEqual((await get(page, '__badge')).slice(0, 2), ['N', 'N']); assert.deepEqual((await get(page, '__delays')).slice(0, 3).map((d) => Math.round(d)), [3600, 4320, 5184]);
     await page.close();
   } },

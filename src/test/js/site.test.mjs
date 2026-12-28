@@ -7,7 +7,7 @@ import { pageWith, templateSnippet } from './harness.mjs';
 async function open(html) {
   const page = await pageWith({ html, scripts: ['esm/Request.js'] });
   await page.evaluate(() => {
-    window.__nav = []; window.__reply = { status: 403 };
+    window.__nav = []; window.__reply = null; // 시험이 응답 상태를 정한다
     window.fetch = function () { return Promise.resolve(new Response('', { status: window.__reply.status })); };
     yona.Request.navigation = { to: (u) => window.__nav.push(['to', u]), reload: () => window.__nav.push(['reload']) };
   });
@@ -22,17 +22,19 @@ export const tests = [
       const page = await open('<button id="projectDeleteBtn"></button><div id="alertDeletionWrap"></div>');
       await page.evaluate('window.__hidden = 0; bootstrap.Modal.getOrCreateInstance = function () { return { hide: function () { window.__hidden++; } }; };\nvar deleteUrl = "/sites/project/delete/9";\n' + code);
       const run = async (status) => {
-        await page.evaluate((st) => { window.__nav = []; window.__alerts = []; window.__reply = { status: st }; }, status);
+        await page.evaluate((st) => { window.__nav = []; window.__alerts = []; window.__hidden = 0; window.__reply = { status: st }; }, status);
         await page.click('#projectDeleteBtn');
         await page.waitForTimeout(150);
         return page.evaluate(() => ({ nav: window.__nav, alerts: window.__alerts.length, hidden: window.__hidden }));
       };
       const notFound = await run(404);
+      const forbidden = await run(403);
       const serverError = await run(500);
       await page.close();
       assert.deepEqual(notFound.nav, [['reload']]);
       assert.equal(notFound.alerts, 0);
       assert.equal(notFound.hidden, 1, '확인창이 닫히지 않았다');
+      assert.deepEqual(forbidden, notFound, '403은 404와 같게 처리한다');
       assert.deepEqual(serverError.nav, []);
       assert.equal(serverError.alerts, 1, '서버 오류를 알리지 않았다');
     }

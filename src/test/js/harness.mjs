@@ -11,6 +11,8 @@ export const JS = path.join(ROOT, 'src/main/resources/static/assets/javascripts'
 let browser;
 export async function launch() { browser ||= await chromium.launch(); return browser; }
 export async function close() { await browser?.close(); browser = null; }
+/** 열려 있는 페이지와 문맥을 모두 닫는다. `run.mjs`가 시험마다 불러, 단언이 실패해 스스로 닫지 못한 페이지도 남지 않는다. */
+export async function closePages() { await Promise.all((browser?.contexts() ?? []).map((ctx) => ctx.close())); }
 
 /** 모든 모듈이 쓰는 최소한의 공통 도우미이다(`$yona.createNamespace` 등). 실제 yona.Common.js는 쓰지 않는다. */
 export const COMMON_STUBS = `
@@ -91,13 +93,24 @@ const PAGE_LIFECYCLE = `
 /**
  * 새 페이지를 만든다. [html]을 본문으로 하고 [scripts](JS 디렉터리 기준 경로 또는 `{content}`)를 차례로 불러온다.
  * 페이지에서 난 스크립트 오류는 `page.errors`에 모인다.
+ * [url](`http://t.test/...`)을 주면 그 주소의 문서로 연다. 같은 출처의 어느 주소로 가도 같은 본문을 돌려주므로 화면 이동의 주소를 확인할 수 있고, 문서를 요청한 주소는 `page.documents`에 모인다.
  */
-export async function pageWith({ html = '', scripts = [], stubs = true, jq4 = true } = {}) {
+export async function pageWith({ html = '', scripts = [], stubs = true, jq4 = true, url = null } = {}) {
   const b = await launch();
   const page = await b.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e.message || e)));
-  await page.setContent(`<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`);
+  const body = `<!doctype html><html><head><meta charset="utf-8"></head><body>${html}</body></html>`;
+  if (url) {
+    page.documents = [];
+    await page.route(new URL(url).origin + '/**', (route) => {
+      const request = route.request();
+      if (!request.isNavigationRequest()) return route.fulfill({ status: 404, body: '' });
+      page.documents.push(request.url());
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body });
+    });
+    await page.goto(url);
+  } else await page.setContent(body);
   await page.addScriptTag({ path: path.join(JS, 'lib/jquery/jquery-3.7.1.js') });
   // jQuery 4처럼 지워지는 API를 없앤 환경에서 시험한다(`Jquery4ReadinessTest`, D-103). 앱 코드와 플러그인이 표준 JS만 쓰는지 실제로 실행해 확인한다.
   if (jq4) await page.evaluate(JQUERY4_REMOVALS);

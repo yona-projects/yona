@@ -13,6 +13,10 @@ async function open({ transition = true } = {}) {
   await page.evaluate((tpl) => { window.toasts = new yona.ui.Toast('#box', { sTplToast: tpl }); }, TPL);
   return page;
 }
+/** 페이지의 시계를 멈춘다. 이 뒤의 타이머는 `page.clock.runFor`로만 흐르므로 실행 환경이 느려도 결과가 같다. CSS 전환은 실제 시간으로 돈다. */
+async function stopClock(page) { await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000); }
+/** 알림 상자가 [n]개가 될 때까지 기다린다(전환이 끝나 지워지는 것은 실제 시간이다). */
+async function waitCount(page, n) { for (let i = 0; i < 150; i++) { if (await count(page) === n) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(`알림 상자가 ${n}개가 되지 않았다: ${await count(page)}개`); }
 const count = (page) => page.evaluate(() => document.querySelectorAll('#box .toast').length);
 
 export const tests = [
@@ -32,9 +36,18 @@ export const tests = [
     await page.click('#box .toast >> nth=0'); assert.equal(await count(page), 1); await page.close();
   } },
   { name: 'Toast: 시간(밀리초)을 주면 그 뒤 투명해지고 전환이 끝나면 지워진다', run: async () => {
-    const page = await open(); await page.evaluate(() => toasts.push('곧 사라짐', 80));
-    assert.equal(await count(page), 1); await page.waitForTimeout(30); assert.equal(await count(page), 1, '아직 남아 있다');
-    await page.waitForFunction(() => document.querySelectorAll('#box .toast').length === 0, null, { timeout: 3000 });
+    const page = await open(); await stopClock(page); await page.evaluate(() => toasts.push('곧 사라짐', 80));
+    const opacity = () => page.evaluate(() => document.querySelector('#box .toast').style.opacity);
+    await page.clock.runFor(79); assert.equal(await count(page), 1, '아직 남아 있다'); assert.equal(await opacity(), '1', '아직 보인다');
+    await page.evaluate(() => { window.__ended = 0; document.querySelector('#box').addEventListener('transitionend', () => { window.__ended++; }, true); });
+    await page.clock.runFor(1); await waitCount(page, 0); // 1초 뒤의 대비는 시계가 멈춰 있어 돌지 않는다
+    assert.equal(await page.evaluate(() => window.__ended), 1, '전환이 끝나 지워졌다');
+    assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: 'Toast: 전환이 일어나지 않아도(동작 줄이기 설정) 투명해진 뒤 1초가 지나면 지워진다', run: async () => {
+    const page = await open({ transition: false }); await stopClock(page); await page.evaluate(() => toasts.push('곧 사라짐', 80));
+    await page.clock.runFor(80); assert.equal(await page.evaluate(() => document.querySelector('#box .toast').style.opacity), '0');
+    await page.clock.runFor(999); assert.equal(await count(page), 1); await page.clock.runFor(1); assert.equal(await count(page), 0, '투명한 상자가 남아 클릭을 가린다');
     assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: 'Toast: 시간이 없거나 0 이면 그대로 남는다. clear 는 모두 지운다', run: async () => {
@@ -42,8 +55,10 @@ export const tests = [
     assert.equal(await count(page), 2); await page.evaluate(() => toasts.clear()); assert.equal(await count(page), 0); await page.close();
   } },
   { name: 'Toast: 사라지는 도중에 눌러 먼저 지워져도 오류가 없다', run: async () => {
-    const page = await open(); await page.evaluate(() => toasts.push('x', 30)); await page.waitForTimeout(20);
-    await page.evaluate(() => document.querySelector('#box .toast').click()); await page.waitForTimeout(300);
+    const page = await open(); await stopClock(page); await page.evaluate(() => toasts.push('x', 30)); await page.clock.runFor(29);
+    // 투명해지기 시작한 바로 그 순간에 누르도록 시간이 된 뒤의 첫 스타일 변경에서 누른다
+    await page.evaluate(() => { const el = document.querySelector('#box .toast'); new MutationObserver(() => { window.__opacity = el.style.opacity; el.click(); }).observe(el, { attributes: true, attributeFilter: ['style'] }); });
+    await page.clock.runFor(1); assert.equal(await page.evaluate(() => window.__opacity), '0', '사라지는 도중에 눌렀다'); await page.clock.runFor(1500); await page.waitForTimeout(100);
     assert.equal(await count(page), 0); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: 'Toast: 실제 $yona.notify 를 거쳐 #tplYobiToast 템플릿으로 만들어진다', run: async () => {

@@ -25,12 +25,12 @@ export const tests = [
     const page = await open(); assert.equal(await shown(page), false); await openAt(page, 2);
     assert.equal(await shown(page), true); assert.equal(await current(page), 'blue'); assert.equal(await page.locator('.viewer-list li').count(), 5); assert.deepEqual(page.errors, []); await page.close();
   } },
-  { name: '다음과 이전 단추로 옮겨 가고 끝에서는 돌아가지 않는다(loop 끔이 아니면 처음으로 돈다)', run: async () => {
+  { name: '다음과 이전 단추로 옮겨 가고 끝에서는 처음과 마지막이 이어진다', run: async () => {
     const page = await open(); await openAt(page, 0);
     await page.click('.viewer-toolbar [data-viewer-action="next"]'); await page.waitForTimeout(150); assert.equal(await current(page), 'green');
     await page.click('.viewer-toolbar [data-viewer-action="prev"]'); await page.waitForTimeout(150); assert.equal(await current(page), 'red');
-    await page.click('.viewer-toolbar [data-viewer-action="prev"]'); await page.waitForTimeout(150); const afterPrev = await current(page);
-    assert.ok(['purple', 'red'].includes(afterPrev), afterPrev); await page.close();
+    await page.click('.viewer-toolbar [data-viewer-action="prev"]'); await page.waitForTimeout(150); assert.equal(await current(page), 'purple', '첫 이미지의 이전은 마지막 이미지이다');
+    await page.click('.viewer-toolbar [data-viewer-action="next"]'); await page.waitForTimeout(150); assert.equal(await current(page), 'red', '마지막 이미지의 다음은 첫 이미지이다'); await page.close();
   } },
   { name: '키보드: 오른쪽, 왼쪽 화살표로 이동하고 Esc로 닫힌다', run: async () => {
     const page = await open(); await openAt(page, 1);
@@ -59,9 +59,9 @@ export const tests = [
     const page = await open(); await openAt(page, 2); await page.click('.viewer-close'); await page.waitForTimeout(300); assert.equal(await shown(page), false);
     await openAt(page, 4); assert.equal(await current(page), 'purple'); assert.deepEqual(page.errors, []); await page.close();
   } },
-  { name: '표시줄: 현재 순서와 제목(alt)이 보인다', run: async () => {
+  { name: '표시줄: 제목(alt)과 이미지 크기가 보인다', run: async () => {
     const page = await open(); await openAt(page, 2);
-    const t = await page.evaluate(() => document.querySelector('.viewer-title')?.textContent.replace(/\s+/g, ' ').trim()); assert.match(t, /그림 2/); assert.match(t, /\b5\b|3/); await page.close();
+    const t = await page.evaluate(() => document.querySelector('.viewer-title')?.textContent.replace(/\s+/g, ' ').trim()); assert.equal(t, '그림 2 (300 × 300)'); await page.close();
   } },
   { name: '썸네일 목록(Yona 패치가 막던 문제): 이미지가 많아도 처음 연 이미지의 활성 썸네일이 화면 안에 보인다', run: async () => {
     const page = await pageWith({ stubs: false, scripts: [{ path: path.join(DIR, 'viewer.js') }, { path: path.join(DIR, '../viewerjs/jquery-viewer.js') }],
