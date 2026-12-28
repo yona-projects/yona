@@ -29,7 +29,8 @@ class AccountService(
     private val signup: SignupService,
     private val events: ApplicationEventPublisher,
     private val audit: dev.yona.domain.audit.AuditRecorder,
-    private val passwords: dev.yona.security.UserPasswordService
+    private val passwords: dev.yona.security.UserPasswordService,
+    private val credentials: UserCredentialRepository
 ) {
 
     private val random = SecureRandom()
@@ -157,16 +158,24 @@ class AccountService(
         return age in -CLOCK_SKEW.seconds..TOKEN_VALID.seconds
     }
 
-    /** 보조 이메일을 대표 이메일로 바꾼다. 이전 대표 이메일은 인증된 보조 이메일이 된다. 인증된 주소만 올릴 수 있고 이는 호출하는 컨트롤러가 확인한다(보안 점검 M-1). */
+    /**
+     * 보조 이메일을 대표 이메일로 바꾼다. 인증된 주소만 올릴 수 있고 이는 호출하는 컨트롤러가 확인한다(보안 점검 M-1).
+     * 이전 대표 이메일은 보조 이메일이 된다. 대표 이메일은 확인하지 않고도 저장할 수 있으므로 SSO나 소셜 로그인이 확인한 주소일 때만 인증된 것으로 두고,
+     * 아니면 인증 전으로 두어 확인 메일을 거치게 한다. v1.6은 언제나 인증된 것으로 넣어 남의 주소를 확인 없이 차지할 수 있었다.
+     */
     fun setAsMainEmail(user: User, email: Email) {
         val oldMain = user.email
         user.email = email.email
         emails.delete(email)
         emails.flush()
         users.save(user)
-        emails.save(Email(user = user, email = oldMain, valid = true))
+        emails.save(Email(user = user, email = oldMain, valid = isVerifiedByProvider(user, oldMain)))
         audit.record(dev.yona.domain.audit.auditUser("account.email_main_changed", user, mapOf("from" to oldMain, "to" to user.email)))
     }
+
+    /** 연결된 SSO나 소셜 로그인 제공자가 [address]를 이 사용자의 것으로 확인했으면 `true`이다. */
+    private fun isVerifiedByProvider(user: User, address: String?): Boolean =
+        address != null && credentials.findByUserId(requireNotNull(user.id)).any { it.active == true && it.emailValidated == true && address.equals(it.email, ignoreCase = true) }
 
     private companion object {
         /** 아바타로 쓸 수 있는 이미지의 최대 크기(바이트)이다. v1.6 `UserApp.AVATAR_FILE_LIMIT_SIZE`는 `1024*1000*1`이라 1MB가 아니라 1,024,000바이트이다. */

@@ -57,6 +57,9 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var sessionUsers: dev.yona.security.SessionUserCache
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var credentials: dev.yona.domain.user.UserCredentialRepository
+    @Autowired private lateinit var signup: dev.yona.domain.user.SignupService
+    @Autowired private lateinit var lookup: dev.yona.domain.user.UserLookup
     @Autowired private lateinit var events: ApplicationEvents
 
     private var sequence = 0
@@ -174,7 +177,7 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     // --- 대표 이메일 ---
 
     @Test
-    fun `보조 이메일을 대표 이메일로 바꾸면 이전 대표 이메일이 인증된 보조 이메일이 된다`() {
+    fun `보조 이메일을 대표 이메일로 바꾸면 확인한 적이 없는 이전 대표 이메일은 인증 전 보조 이메일이 된다 (08-8, v1_6은 인증된 것으로 넣었다)`() {
         val user = newUser()
         val oldMain = user.email!!
         val email = sub(user, "next-main@example.com", true)
@@ -183,7 +186,26 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         assertEquals("next-main@example.com", users.findById(user.id!!).get().email)
         val remaining = emails.findAll().single()
         assertEquals(oldMain, remaining.email)
-        assertEquals(true, remaining.valid)
+        assertEquals(false, remaining.valid)
+        assertEquals(false, signup.isEmailExist(oldMain), "주소의 실제 주인이 쓸 수 있어야 한다")
+        assertEquals(null, lookup.findByEmail(oldMain))
+    }
+
+    @Test
+    fun `SSO가 확인한 이전 대표 이메일은 인증된 보조 이메일이 된다 (08-8)`() {
+        val user = newUser()
+        val oldMain = user.email!!
+        credentials.save(dev.yona.domain.user.UserCredential(user = user, loginId = user.loginId, email = oldMain.uppercase(), active = true, emailValidated = true))
+        val email = sub(user, "next-sso@example.com", true)
+        mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
+        assertEquals(true, emails.findAll().single().valid)
+        // 확인하지 않은 연결이나 다른 주소의 연결은 근거가 되지 않는다
+        val other = newUser()
+        credentials.save(dev.yona.domain.user.UserCredential(user = other, loginId = other.loginId, email = other.email, active = true, emailValidated = false))
+        credentials.save(dev.yona.domain.user.UserCredential(user = other, loginId = other.loginId, email = "else@example.com", active = true, emailValidated = true))
+        val next = sub(other, "next-other@example.com", true)
+        mockMvc.perform(put("/user/email/setAsMain/${next.id}").session(login(other))).andExpect(status().isSeeOther)
+        assertEquals(false, emails.findByUserIdOrderById(other.id!!).single().valid)
     }
 
     @Test
