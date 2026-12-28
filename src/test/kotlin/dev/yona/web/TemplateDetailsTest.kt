@@ -140,6 +140,9 @@ class TemplateDetailsTest : AbstractIntegrationTest() {
         val admin = user(); save(dev.yona.domain.user.SiteAdmin(admin = admin)); val doc = page("/sites/userList", login(admin))
         val actions = doc.select(".action-buttons > *"); assertTrue(actions.size >= 5); assertEquals(setOf("button:button"), actions.map { "${it.tagName()}:${it.attr("type")}" }.toSet())
         assertTrue(doc.select("[id=${admin.loginId}]").isEmpty()); assertEquals(admin.loginId, doc.select("[data-toggle=reset-password]").first { it.attr("data-login-id") == admin.loginId }.attr("data-login-id"))
+        // 인라인 표현 뒤의 자리 표시 식은 문장 끝까지 지워지므로 문구를 따로 받아 잇는다
+        val script = doc.select("script:not([src])").joinToString("\n") { it.data() }
+        assertTrue("var resetFailed = \"Failed to reset the password.\";" in script && "\$yona.alert(resetFailed + \"<br>\" + \$yona.escapeHtml(reason));" in script, script.substringAfter("resetPasswordUrl = null").take(700))
     }
 
     @Test
