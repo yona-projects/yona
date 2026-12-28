@@ -22,7 +22,7 @@
 <!--/* select2 4.x는 원본 요소의 클래스를 컨테이너에 복사하지 않는다. v1.6(3.x)의 복사는 yona.ui.Select2.js가 같은 규칙으로 한다(D-95). 라이브러리 본체는 레이아웃 head의 library 조각이 싣는다. */-->
 <script id="tplSelect2FormatUser" type="text/x-mustache">
 <div class="usf-group" title="{{name}} {{loginId}}">
-    <span class="avatar-wrap smaller"><img src="{{avatarURL}}" width="20" height="20"></span>
+    <span class="avatar-wrap smaller"><img src="{{avatarURL}}" width="20" height="20" alt=""></span>
     <strong class="name">{{name}}</strong>
     <span class="loginid">{{loginId}}</span>
 </div>
@@ -34,7 +34,7 @@
 </script>
 <script id="tplSelect2Projects" type="text/x-mustache">
 <div class="usf-group" title="{{name}}">
-    <span class="avatar-wrap smaller"><img src="{{avatarURL}}" width="16" height="16"></span>
+    <span class="avatar-wrap smaller"><img src="{{avatarURL}}" width="16" height="16" alt=""></span>
     <span class="loginid">{{owner}}</span>
     <span class="name">{{name}}</span>
 </div>

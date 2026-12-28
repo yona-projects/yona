@@ -132,7 +132,7 @@
     <script type="text/x-mustache" id="tplAttachedFile" th:inline="none"><!--
         --><li class="attached-file" data-name="{{fileName}}" data-href="{{fileHref}}" data-mime="{{mimeType}}" data-size="{{fileSize}}">
         <strong>{{fileName}}({{fileSizeReadable}}){{notice}}</strong><!--
-        --><a class="attached-delete"><i class="ico btn-delete"></i></a></li>
+        --><button type="button" class="btn-transparent btn-delete attached-delete" th:attr="aria-label=#{button.delete}">&times;</button></li>
     </script>
 
     <!--/* Confirm to delete post */-->

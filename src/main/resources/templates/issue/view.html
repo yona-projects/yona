@@ -228,7 +228,7 @@
                         <!--/* labels */-->
                         <th:block th:if="${!issue.projectLabels.isEmpty()}">
                             <th:block th:if="${issue.canUpdate}"><th:block th:replace="~{issue/partial-select-label :: selectLabel(${issue.projectLabels}, ${issue.selectedLabelIds}, '', null, ${projectView})}"></th:block></th:block>
-                            <th:block th:unless="${issue.canUpdate}"><th:block th:replace="~{issue/partial-show-selected-label :: showSelectedLabel(${issue.labels}, ${base + '/issues?state=' + issue.state})}"></th:block></th:block>
+                            <th:block th:unless="${issue.canUpdate}"><th:block th:replace="~{issue/partial-show-selected-label :: showSelectedLabel(${issue.labels}, @{${base + '/issues?state=' + issue.state}})}"></th:block></th:block>
                         </th:block>
                         <!--/* A-592: 편집과 삭제 아이콘은 본문 아래 행동 줄에만 둔다(v1.6은 오른쪽 열에도 같은 아이콘이 있었다. 선생님 결정으로 오른쪽 열의 것을 없앴다) */-->
                     </form>
@@ -258,7 +258,7 @@
     <script type="text/x-mustache" id="tplAttachedFile" th:inline="none"><!--
         --><li class="attached-file" data-name="{{fileName}}" data-href="{{fileHref}}" data-mime="{{mimeType}}" data-size="{{fileSize}}">
         <strong>{{fileName}}({{fileSizeReadable}}){{notice}}</strong><!--
-        --><a class="attached-delete"><i class="ico btn-delete"></i></a></li>
+        --><button type="button" class="btn-transparent btn-delete attached-delete" th:attr="aria-label=#{button.delete}">&times;</button></li>
     </script>
 
     <!--/* Confirm to delete post */-->
@@ -290,6 +290,7 @@
 <script type="module" th:src="@{/assets/javascripts/esm/service/detectChange.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/Tasklist.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/SubComment.js}"></script>
+<script type="module" th:src="@{/assets/javascripts/esm/EventLabel.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/CommentAttachmentsUpdate.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/ReceiverList.js}"></script>
 <script type="module" th:src="@{/assets/javascripts/esm/service/issue.View.js}"></script>
@@ -359,13 +360,6 @@
                 $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
                 $button.attr("disabled", true);
             });
-        });
-
-        // timeline label text color adjusting
-        $root.find(".event > .label").each(function() {
-            var $this = $(this);
-            $this.removeClass("dimgray white")
-                    .addClass($yona.getContrastColor($this.css('background-color')))
         });
 
         $root.find(".editorSeries")

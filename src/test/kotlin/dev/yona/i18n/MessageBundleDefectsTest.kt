@@ -59,4 +59,29 @@ class MessageBundleDefectsTest {
             assertTrue(rendered.contains("owner/project"), "$bundle: $rendered")
         }
     }
+
+    @Test
+    fun `메일 오류가 여럿일 때의 회신은 모든 언어에서 줄을 바꾸고 이유를 적는다`() {
+        for (bundle in bundles) {
+            val rendered = MessageFormat(load(bundle).getProperty("viaEmail.help.errorMultiLine")).format(arrayOf("kim", "이유"))
+            assertTrue("\n" in rendered && "\\" !in rendered, "$bundle: $rendered"); assertTrue(rendered.trimEnd().endsWith("이유"), "$bundle: $rendered")
+        }
+    }
+
+    @Test
+    fun `안내 문구는 v1_6의 설정 파일을 가리키지 않는다`() {
+        val old = Regex("application\\.conf|application-logger\\.xml|social-login\\.conf|conf/|conf /")
+        val found = bundles.flatMap { bundle -> load(bundle).entries.filter { old.containsMatchIn(it.value.toString()) }.map { "$bundle ${it.key}" } }
+        assertEquals(emptyList(), found)
+        for (bundle in bundles) assertTrue("application.yml" in load(bundle).getProperty("site.mail.notConfigured"), bundle)
+    }
+
+    @Test
+    fun `이슈를 가리키는 말은 번들마다 이슈 화면의 용어와 같다`() {
+        // v1.6에 있던 하위 이슈의 이름(подзадача, quyi vazifa)과 우즈베크어 문구 넷은 그대로 둔다. 우즈베크어 masalan은 '예를 들어'이다
+        val v16 = setOf("issue.unwatch.start", "site.features.issueTracker", "common.experimental.title", "issue.assignee")
+        val others = mapOf("messages_ja_JP.properties" to Regex("課題"), "messages_ru_RU.properties" to Regex("(?<!под)задач", RegexOption.IGNORE_CASE), "messages_uz_UZ.properties" to Regex("masala(?!n\\b)|(?<!quyi )vazifa", RegexOption.IGNORE_CASE))
+        val found = others.flatMap { (bundle, term) -> load(bundle).entries.filter { it.key !in v16 && term.containsMatchIn(it.value.toString()) }.map { "$bundle ${it.key}" } }
+        assertEquals(emptyList(), found)
+    }
 }

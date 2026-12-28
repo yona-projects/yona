@@ -350,6 +350,27 @@ export const tests = [
     buildTs(); const { page, ctx } = await openTs(`<button id="ham" class="shell-switcher-btn" data-shell-switcher>메뉴</button><nav class="shell-sidebar offcanvas-lg" id="side"></nav><script type="module">import { initShortcuts } from 'yona/shell/shortcuts.js'; import { initSidebar } from 'yona/shell/sidebar.js'; initShortcuts(); initSidebar(); window.__ready = true;</script>`); await page.setViewportSize({ width: 500, height: 800 }); await page.waitForFunction(() => window.__ready); await wait(page, 60);
     const expanded = () => page.getAttribute('#ham', 'aria-expanded'); const fire = (n) => page.evaluate((n) => { document.getElementById('side').dispatchEvent(new Event(n, { bubbles: true })); }, n); const seen = [await expanded()]; await fire('show.bs.offcanvas'); seen.push(await expanded()); await fire('hide.bs.offcanvas'); seen.push(await expanded()); await page.setViewportSize({ width: 1280, height: 800 }); await wait(page, 100); seen.push(await expanded()); assert.deepEqual(page.errors, []); await ctx.close(); assert.deepEqual(seen, ['false', 'true', 'false', 'true']);
   } },
+  { name: '사용자 메뉴: 사이드바가 있는 화면에서 F를 누르면 기억한 탭의 바로가기를 보이고 검색란에 초점을 준다. 접힌 사이드바는 펴고 좁은 화면에서는 서랍을 연다', run: async () => {
+    const html = `<style>[data-shell-view="home"] .right-menu, html[data-sidebar="collapsed"] .right-menu { display: none; }</style><button data-shell-sidebar-toggle>접기</button><nav class="gnb-usermenu-dropdown"></nav><nav class="shell-sidebar" data-shell-view="home"><button data-shell-switch="myOrganizationList">즐겨찾기</button><button data-shell-switch="myProjectList">프로젝트</button><div class="right-menu"><input class="search-input project-search"></div></nav>`;
+    for (const [tab, collapsed, width] of [[null, false, 1280], ['myProjectList', true, 1280], ['myProjectList', false, 800]]) {
+      const page = await open(html, [STORAGE, { content: `window.UsermenuUrl = "/um"; window.UsermenuGetFoveriteProjectsUrl = "/fl"; yona.http = { get: (u) => Promise.resolve(u === "/fl" ? { projectIds: [] } : "") }; ${tab ? `localStorage.setItem("sidebarActiveMenu", "${tab}");` : ''}
+        window.__pressed = []; window.bootstrap = { Offcanvas: { getOrCreateInstance: () => ({ show() { window.__pressed.push('drawer'); setTimeout(() => { const nav = document.querySelector('.shell-sidebar'); nav.tabIndex = -1; nav.focus(); nav.dispatchEvent(new Event('shown.bs.offcanvas')); }, 30); } }) } };
+        document.querySelectorAll('[data-shell-switch]').forEach((b) => b.addEventListener('click', () => { window.__pressed.push(b.dataset.shellSwitch); document.querySelector('.shell-sidebar').dataset.shellView = 'shortcuts'; }));
+        document.querySelector('[data-shell-sidebar-toggle]').addEventListener('click', () => { window.__pressed.push('expand'); document.documentElement.removeAttribute('data-sidebar'); });` }, 'esm/Usermenu.js']);
+      await page.setViewportSize({ width, height: 700 }); await wait(page); if (collapsed) await page.evaluate(() => document.documentElement.setAttribute('data-sidebar', 'collapsed'));
+      await page.keyboard.press('f'); await wait(page); const r = await page.evaluate(() => [window.__pressed, document.activeElement.className, document.querySelector('.search-input').value]);
+      await finish(page); assert.deepEqual(r, [[...(collapsed ? ['expand'] : []), ...(width < 992 ? ['drawer'] : []), tab || 'myOrganizationList'], 'search-input project-search', '']);
+    }
+  } },
+  { name: '댓글 수정: 단추가 나타나는 중에 수정을 누르면 답글 단추가 다시 나타나지 않고, 수정하는 동안에는 미리보기 탭에서도 나타나지 않는다', run: async () => {
+    const page = await open(`<style>.add-a-comment, .new-issue-by, .share-link, #comment-editform-1 { display: none; }</style><ul id="comments"><li class="comment"><p>글</p><button data-toggle="comment-edit" data-comment-id="1">수정</button><div id="comment-editform-1"><div class="textarea-box"><textarea></textarea></div><button type="button" class="ybtn-cancel" data-comment-id="1">취소</button></div><div id="comment-body-1">본문</div><span class="new-issue-by">이슈로</span><button class="add-a-comment">답글</button></li></ul><p id="out">밖</p>`,
+      [{ content: 'window.temporarySaveHandler = () => {}; window.autosize = { update() {} };' }, 'esm/SubComment.js', 'esm/Comment.js']); await page.evaluate(() => { yona.Comment.init({}); }); await wait(page);
+    const shown = () => page.evaluate(() => $('.add-a-comment').css('display') !== 'none'); const out = [];
+    await page.hover('.comment p'); await page.click('[data-toggle=comment-edit]'); await wait(page, 700); out.push(await shown());
+    await page.evaluate(() => { $('.textarea-box').hide(); }); await page.hover('#out'); await wait(page, 500); await page.hover('.comment p'); await wait(page, 500); out.push(await shown());
+    await page.evaluate(() => { $('.textarea-box').show(); $('.ybtn-cancel').trigger('click'); }); await wait(page, 500); out.push(await shown()); await page.hover('#out'); await wait(page, 500); out.push(await shown());
+    await finish(page); assert.deepEqual(out, [false, false, true, false]);
+  } },
 ];
 
 /** 풀 리퀘스트 작성 화면을 연다. [draft]가 있으면 임시 저장 처리기가 그 글을 되살린다. */

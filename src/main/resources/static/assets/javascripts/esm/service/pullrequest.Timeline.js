@@ -10,7 +10,8 @@
  */
 
 import { register } from "../namespace.js";
-import { onContent, contentReplaced } from "../content.js";
+import { contentReplaced } from "../content.js";
+import "../EventLabel.js";
 
 /**
  * 타임라인의 줄을 서버에서 다시 읽어 바꾼다. 이벤트가 하나도 없어 목록이 없으면 새로 만든다.
@@ -30,13 +31,5 @@ export function refreshTimeline(url) {
         contentReplaced($comments[0]);
     });
 }
-
-// 라벨 이벤트의 글자색을 배경색에 맞춘다. 밝은 라벨에서도 글자가 보이게 한다
-onContent((root) => {
-    $("#comments .event > .label").filter((i, label) => root.contains(label)).each((i, label) => {
-        const $label = $(label);
-        $label.removeClass("dimgray white").addClass($yona.getContrastColor($label.css("background-color")));
-    });
-});
 
 register("yona.pullrequest.Timeline", { refreshTimeline });

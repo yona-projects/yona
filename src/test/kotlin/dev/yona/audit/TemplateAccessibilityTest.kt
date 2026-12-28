@@ -18,14 +18,19 @@ class TemplateAccessibilityTest {
 
     private val root = File("src/main/resources/templates")
     private val comment = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
-    private val scriptOrStyle = Regex("<(script|style)\\b.*?</\\1>", RegexOption.DOT_MATCHES_ALL)
+
+    /** 자바스크립트와 스타일이다. 화면 스크립트가 요소로 만드는 틀(`type="text/x-mustache"` 등)은 화면에 나오므로 남겨 두고 본다. */
+    private val scriptOrStyle = Regex("<style\\b.*?</style>|<script\\b(?![^>]*type=\"text/x-)[^>]*>.*?</script>", RegexOption.DOT_MATCHES_ALL)
     private val voidTag = Regex("<(img|input|br|hr|meta|link)\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>")
 
     /** 마크다운으로 그려질 모양을 보이는 예시라 실제 입력란이 아니다. */
     private val samples = setOf("help/markdown.html")
 
+    /** 틀이 넣는 값(`{{name}}`)은 읽을 글자이므로 태그로 읽히지 않는 글자로 바꾼다. */
+    private val mustache = Regex("\\{\\{[{#/^&!]?[^}]*}}}?")
+
     private fun templates(): Map<String, Document> = root.walk().filter { it.extension == "html" }.associate { file ->
-        val source = voidTag.replace(scriptOrStyle.replace(comment.replace(file.readText(), ""), "")) { "<${it.groupValues[1]}${it.groupValues[2]}></${it.groupValues[1]}>" }
+        val source = voidTag.replace(mustache.replace(scriptOrStyle.replace(comment.replace(file.readText(), ""), ""), "값")) { "<${it.groupValues[1]}${it.groupValues[2]}></${it.groupValues[1]}>" }
         file.relativeTo(root).invariantSeparatorsPath to Jsoup.parse(source, "", Parser.xmlParser())
     }
 

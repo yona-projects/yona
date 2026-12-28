@@ -43,7 +43,7 @@ git push origin HEAD</code></pre>
                 <h5 th:text="#{code.nohead.remote(${siteName})}"></h5>
                 <pre><code>git remote add origin <span class="clone-url" th:text="${cloneUrl}"></span>
 git push origin HEAD</code></pre>
-                <h5 th:text="#{code.nohead.pull.push}"></h5>
+                <h5 th:text="#{code.nohead.pull.push(${siteName})}"></h5>
                 <pre><code>git pull origin HEAD
 git push origin HEAD</code></pre>
                 </th:block>

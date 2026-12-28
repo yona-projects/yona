@@ -129,6 +129,27 @@ class TemplateEdgesTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `없는 브랜치나 경로의 코드 화면은 기본 브랜치가 아니라 그 브랜치가 없다고 알린다`() {
+        val me = user(); val project = project(me); val session = login(me); repositories.createRepository(project)
+        dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("처음", mapOf("a.txt" to "x\n".toByteArray()), authorEmail = "te@example.com", authorName = "te"))
+        for ((path, branch) in listOf("/code/nobranch" to "nobranch", "/code/master/nope" to "master")) {
+            assertEquals("$branch branch does not exist. Check project default branch!", page(base(project) + path, session).selectFirst(".error-wrap p")!!.text(), path)
+        }
+    }
+
+    @Test
+    fun `이슈와 게시글 보기의 첨부 틀에서 지우기는 이름이 있는 단추이다`() {
+        val me = user(); val project = project(me); val session = login(me); issue(project, 1, me); posting(project, me)
+        for (path in listOf("/issue/1", "/post/1")) {
+            val templates = page(base(project) + path, session).select("script#tplAttachedFile"); assertTrue(templates.isNotEmpty(), path)
+            templates.forEach { t ->
+                val delete = Jsoup.parseBodyFragment(t.data()).selectFirst(".btn-delete")!!
+                assertEquals(listOf("button", "button", "Delete"), listOf(delete.tagName(), delete.attr("type"), delete.attr("aria-label")), "$path: ${t.data()}")
+            }
+        }
+    }
+
+    @Test
     fun `이슈 목록에서 다른 프로젝트에 있는 하위 이슈의 라벨은 그 프로젝트의 이슈 목록으로 간다`() {
         val me = user(); val project = project(me); val other = project(me); val bug = label(other)
         val parent = issue(project, 1, me); issue(other, 1, me, parent = parent, labels = setOf(bug))

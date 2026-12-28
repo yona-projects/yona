@@ -219,8 +219,13 @@
         // detect comment which contains mention at me
         var me = /*[[${currentUser.pureName}]]*/ "";
         function mentionsMe() { return me !== "" && this.textContent.indexOf(me) > -1; }
-        $(".comment-body").filter(mentionsMe).closest(".comment").addClass("mentioned");
-        $(".user-link").filter(mentionsMe).addClass("me");
+        function markMentions(root) {
+            $(root).find(".comment-body").filter(mentionsMe).closest(".comment").addClass("mentioned");
+            $(root).find(".user-link").filter(mentionsMe).addClass("me");
+        }
+        markMentions(document);
+        // 담당자나 라벨을 바꾸면 타임라인을 다시 읽어 댓글이 새로 그려진다. 새 댓글에도 표시한다(esm/content.js)
+        document.addEventListener("yona:content-replaced", function (evt) { markMentions(evt.detail.root); });
     });
 </script>
 </th:block>

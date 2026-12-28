@@ -10,6 +10,7 @@ $(() => {
     const SIDE_BAR_DEFAULT_WIDTH = "360px";
     const OPEN_STATE_KEY = "shallWeOpenLeftNavigation"; // v1.6와 같은 키이다(열림 "true", 닫힘 "false")
     const ACTIVE_TAB_KEY = "sidebarActiveMenu";         // v1.6와 같은 키이다(마지막에 고른 탭의 li 클래스)
+    const TAB_NAMES = ["myOrganizationList", "myProjectList", "myRecentIssueList"]; // 처음에는 첫 번째 탭이 켜져 있다
 
     if ($(".gnb-usermenu-dropdown").length !== 0) {
         (async () => {
@@ -67,7 +68,7 @@ $(() => {
 
         // 탭을 고르면 기억하고, 새로고침 아이콘은 화면을 다시 읽는다(v1.6 sidebar.scala.html)
         $(".nav-tabs .myOrganizationList, .nav-tabs .myProjectList, .nav-tabs .myRecentIssueList").off("click.rememberTab").on("click.rememberTab", function () {
-            const name = ["myOrganizationList", "myProjectList", "myRecentIssueList"].find((n) => this.classList.contains(n));
+            const name = TAB_NAMES.find((n) => this.classList.contains(n));
             if (name) remember(ACTIVE_TAB_KEY, name);
         });
         $(".refresh-button").off("click.refresh").on("click.refresh", () => window.location.reload());
@@ -251,7 +252,7 @@ $(() => {
 
     function openSidebar($sidebar, restoring = false) {
         if ($sidebar.length === 0) {
-            if (!restoring) $(".search-input").focus(); // 사이드바 안에 옮겨 둔 바로가기의 검색란이다
+            if (!restoring) openShortcuts();
             return;
         }
         // 720px is a criteria to distinguish small devices
@@ -265,10 +266,33 @@ $(() => {
         // A-490: 패널은 본문 위에 덮이므로 본문 열 너비(.main-stream)를 줄이지 않는다.
     }
 
+    /**
+     * 사이드바 안에 옮겨 둔 바로가기를 보이고 검색란에 초점을 준다. 바로가기는 사이드바의 선택 단추로 보기를 바꿔야 나타나고(shell/shortcuts.ts),
+     * 접힌 사이드바와 좁은 화면의 닫힌 서랍 안에서는 보이지 않으므로 먼저 연다.
+     */
+    function openShortcuts() {
+        const name = recall(ACTIVE_TAB_KEY);
+        const button = document.querySelector(`[data-shell-switch="${TAB_NAMES.includes(name) ? name : TAB_NAMES[0]}"]`);
+        if (!button) {
+            return;
+        }
+        if (document.documentElement.getAttribute("data-sidebar") === "collapsed" && window.matchMedia("(min-width: 992px)").matches) {
+            document.querySelector("[data-shell-sidebar-toggle]")?.click();
+        }
+        const sidebar = button.closest("nav.shell-sidebar");
+        if (sidebar && window.matchMedia("(max-width: 991.98px)").matches) {
+            // 서랍은 다 열리면 자신에게 초점을 옮기므로 그 뒤에 검색란으로 옮긴다
+            sidebar.addEventListener("shown.bs.offcanvas", () => { $(".search-input").focus(); }, { once: true });
+            bootstrap.Offcanvas.getOrCreateInstance(sidebar).show();
+        }
+        button.click();
+        $(".search-input").focus();
+    }
+
     /** 마지막에 고른 탭을 활성으로 만든다. 기억한 값이 없으면 서버가 그린 처음 상태(즐겨찾기)를 그대로 둔다. */
     function restoreActiveTab() {
         const name = recall(ACTIVE_TAB_KEY);
-        if (!["myOrganizationList", "myProjectList", "myRecentIssueList"].includes(name)) return;
+        if (!TAB_NAMES.includes(name)) return;
         // 본문 화면의 탭도 `.nav-tabs`이므로 바로가기 메뉴 안에서만 고른다
         const $tabs = $(".right-menu > .nav-tabs");
         $tabs.find("li > a.active").removeClass("active");

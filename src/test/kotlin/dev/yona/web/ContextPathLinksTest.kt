@@ -169,6 +169,23 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `고칠 권한이 없는 사람이 보는 라벨의 링크도 접두어를 잃지 않는다`() {
+        val (project, _) = fixture(); val base = "/${project.owner}/${project.name}"; val user = users.findByLoginIdIgnoreCase("cp1")!!; val now = java.util.Date()
+        val category = dev.yona.domain.issue.IssueLabelCategory(project = project, name = "분류").also { entityManager.persist(it) }
+        val label = dev.yona.domain.issue.IssueLabel(project = project, category = category, name = "라벨", color = "#fff").also { entityManager.persist(it) }
+        val issue = issues.findAll().single { it.project?.id == project.id }; issue.labels = mutableSetOf(label); issues.save(issue)
+        val post = postings.findAll().first { it.project?.id == project.id && it.number == 1L }; post.labels = mutableSetOf(label); postings.save(post)
+        repositories.createRepository(project)
+        val commit = { message: String, file: String -> dev.yona.support.GitTestSupport.TestCommit(message, mapOf(file to "x\n".toByteArray()), authorEmail = "cp1@example.com", authorName = "cp1") }
+        dev.yona.support.GitTestSupport.pushCommits(repositories, project, commit("처음", "a.txt")); dev.yona.support.GitTestSupport.appendCommits(repositories, project, commit("둘째", "b.txt"), branch = "topic")
+        entityManager.persist(dev.yona.domain.pullrequest.PullRequest(title = "요청", body = "본문", toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/topic", contributor = user, created = now, updated = now, state = State.OPEN, number = 1).also { it.labels.add(label); it.assignees.add(user) })
+        entityManager.flush()
+        val paths = listOf("$base/issue/1", "$base/post/1", "$base/pullRequest/1")
+        for (path in paths) assertTrue(Jsoup.parse(render(path, null)).select("a.issue-label.static[href]").isNotEmpty(), "$path 에 라벨 링크가 없어 확인하지 못했다")
+        check(paths, null)
+    }
+
+    @Test
     fun `계정과 사이트 관리 화면도 접두어를 잃지 않는다`() {
         val (_, session) = fixture(); val user = users.findByLoginIdIgnoreCase("cp1")!!; val now = java.util.Date()
         siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = user))

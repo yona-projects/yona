@@ -62,7 +62,8 @@ const Comment = (function(){
         $('#comment-body-' + commentId).toggle();
         $("[data-bs-toggle='popover']").each(function(){ bootstrap.Popover.getOrCreateInstance(this); });
         // 고치는 동안에는 그 댓글의 답글 단추를 숨긴다
-        $editForm.closest(".comment").find(".add-a-comment").toggle($editForm.css("display") === "none");
+        // 마우스를 올려 나타나던 중이거나 차례를 기다리는 효과가 남아 있으면 숨긴 뒤에 다시 나타나므로 먼저 비운다
+        $editForm.closest(".comment").find(".add-a-comment").stop(true, true).toggle($editForm.css("display") === "none");
         autosize.update($('textarea'));
     }
 

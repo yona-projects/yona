@@ -44,7 +44,7 @@ const STUBS = `
 
 async function open() {
   const page = await pageWith({ stubs: false, html: HTML, scripts: ['lib/mustache.js', 'common/yona.Common.js', 'lib/marked.js', 'lib/marked-yona.js', { content: STUBS },
-    'esm/Markdown.js', 'esm/Tasklist.js', 'esm/SubComment.js', 'esm/CommentAttachmentsUpdate.js', 'esm/Comment.js', 'esm/service/issue.View.js'] });
+    'esm/Markdown.js', 'esm/Tasklist.js', 'esm/SubComment.js', 'esm/EventLabel.js', 'esm/CommentAttachmentsUpdate.js', 'esm/Comment.js', 'esm/service/issue.View.js'] });
   await page.evaluate(() => { $yona.notify = () => {}; $yona.alert = () => {}; $yona.showAlert = (m) => { (window.__alerts = window.__alerts || []).push(m); }; window.yonaContextPath = '';
     window.initContent = undefined; $yona.loadModule = (name, o) => { new (name.split('.').reduce((n, k) => n[k], yona))(o); }; yona.Comment.init({ sContainer: '#comments' }); });
   await page.addScriptTag({ content: inline('common/scripts.html', '$(document).ready(function(){\n        // tooltip') });
@@ -112,5 +112,13 @@ export const tests = [
   { name: '타임라인 교체: 수정하던 댓글이 그 사이 지워졌으면 바꾸지 않고 쓰던 글을 남긴다', run: async () => {
     const page = await open(); await page.click('#comment-1 .edit'); await page.fill('#editor-contents-1', '고치던 글');
     await replace(page, list([2], EVENT), false); assert.equal(await page.inputValue('#editor-contents-1'), '고치던 글'); assert.equal(await visible(page, '#editor-contents-1'), true); await page.close();
+  } },
+  { name: '풀 리퀘스트의 타임라인 교체 뒤: 나를 부른 댓글과 링크를 다시 강조한다', run: async () => {
+    const code = plain(templateSnippet('pullrequest/view.html', '        // detect comment which contains mention at me', '    });\n</script>').replace(/\/\*\[\[\$\{currentUser\.pureName\}\]\]\*\/ ""/, '"kim"'));
+    const event = '<li class="comment"><div class="comment-body">안녕 <a class="user-link" href="/kim">kim</a> <a class="user-link" href="/lee">lee</a></div></li>';
+    const page = await pageWith({ stubs: false, html: `<ul id="comments">${event}</ul>`, scripts: ['lib/mustache.js', 'common/yona.Common.js', { content: code }] });
+    const marked = () => page.evaluate(() => [$('.mentioned').length, $('.user-link.me').map((i, e) => e.textContent).get()]);
+    const before = await marked(); await page.evaluate((html) => { const root = document.getElementById('comments'); root.innerHTML = html; yona.content.contentReplaced(root); }, event);
+    assert.deepEqual([before, await marked()], [[1, ['kim']], [1, ['kim']]]); assert.deepEqual(page.errors, []); await page.close();
   } },
 ];

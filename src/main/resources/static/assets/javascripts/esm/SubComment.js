@@ -6,13 +6,6 @@ import { onContent } from "./content.js";
 onContent((root) =>{
     const $root = $(root);
 
-    // timeline label text color adjusting
-    $root.find(".event > .badge").each(function() {
-        const $this = $(this);
-        $this.removeClass("dimgray white")
-            .addClass($yona.getContrastColor($this.css('background-color')))
-    });
-
     // Releated with one line sub-comment feature
     $root.find(".add-a-comment").on("click", function(e){
         const parent = $(this).parents(".comment");
@@ -41,7 +34,8 @@ onContent((root) =>{
     // 마우스를 올리거나 키보드의 초점이 들어오면 댓글의 단추를 보이고, 나가면 숨긴다
     $root.find(".comment").on("mouseenter focusin", function () {
         const $this = $(this);
-        if(!$this.find(".textarea-box > textarea").is(":visible")) {
+        // 고치거나 답글을 쓰는 중에는 단추가 입력란의 저장 단추를 가린다. 미리보기 탭에서는 입력란이 숨어 있으므로 수정 폼도 본다
+        if(!$this.find(".textarea-box > textarea, [id^='comment-editform-']").is(":visible")) {
             $this.find(".add-a-comment").fadeIn(300);
             $this.find(".new-issue-by").fadeIn(300);
             $this.find(".share-link").fadeIn(300);

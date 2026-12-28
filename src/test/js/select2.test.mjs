@@ -366,6 +366,16 @@ async function checkLabelRevert(page, sent, state) {
   await pick('L'); await page.waitForFunction(() => (window.__notes || []).length === 3); const again = decodeURIComponent(sent().at(-1)); assert.match(again, /attachingLabelIds(\[\])?=12/); assert.match(again, /detachingLabelIds(\[\])?=11/);
 }
 const revertTests = [
+  { name: '이슈 보기: 담당자 요청이 겹쳐 모두 실패하면 고르기 직전의 화면 값이 아니라 마지막으로 저장된 담당자로 돌아간다', async run() {
+    const { page } = await open2(`<select id="assignee" data-placeholder="없음" style="width:300px"><option value=""></option><option value="kim" selected>김철수</option></select>`, ['esm/service/issue.Assginee.js'], { '/users': (url) => (url.searchParams.get('type') === 'loginId' ? [KIM] : [LEE, KIM]) });
+    await page.evaluate((api) => { window.__replies = []; const real = yona.http.ajax; yona.http.ajax = (url, o) => (String(url).endsWith('/assign') ? new Promise((ok, bad) => window.__replies.push({ ok, bad })) : real(url, o)); yonaAssgineeModule(`${api}/users`, `${api}/assign`, '담당자'); }, API);
+    await page.waitForSelector('.select2-selection__rendered .usf-group .name');
+    const pick = async (id) => { const n = await page.evaluate(() => window.__replies.length); await page.evaluate((id) => { const $a = $('#assignee'); if (!$a.find(`option[value=${id}]`).length) $a.append(new Option(id, id)); $a.trigger($.Event('select2:selecting', { params: { args: { data: { id } } } })); $a.val(id).trigger('change'); }, id); await page.waitForFunction((n) => window.__replies.length > n, n); };
+    const answer = async (i, ok) => { const n = await page.evaluate(() => (window.__notes || []).length); await page.evaluate(([i, ok]) => { ok ? window.__replies[i].ok({ assignee: { name: 'x' } }) : window.__replies[i].bad({ status: 0, statusText: 'error' }); }, [i, ok]); await page.waitForFunction((n) => window.__notes.length > n, n); };
+    const value = () => page.evaluate(() => $('#assignee').val());
+    await pick('lee'); await pick('park'); await answer(0, false); assert.equal(await value(), 'park', '뒤의 요청을 기다린다'); await answer(1, false); assert.equal(await value(), 'kim');
+    await pick('lee'); await answer(2, true); await pick('park'); await answer(3, false); assert.equal(await value(), 'lee', '저장된 뒤에는 그 담당자로 돌아간다'); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '풀 리퀘스트: 라벨과 담당자 요청이 실패하면 고르기 전으로 돌아간다', async run() {
     const state = { fail: true };
     const { page, calls } = await open2(`<div id="pr-meta" data-assignees-url="${API}/assignees" data-labels-url="${API}/labels" data-timeline-url="${API}/timeline" data-candidates-url="${API}/cand">
@@ -399,7 +409,7 @@ const revertTests = [
   } },
 ];
 /** 리뷰를 요청하면 현재 화면은 [page]로, 타임라인은 라벨 줄로 답하는 풀 리퀘스트 보기를 연다. */
-async function reviewRefresh(pageHtml, comments, scripts = ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Reviewers.js']) {
+async function reviewRefresh(pageHtml, comments, scripts = ['esm/EventLabel.js', 'esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Reviewers.js']) {
   const { page, calls } = await open2(`<div id="review-area"><select id="review-request" style="width:300px" data-candidates-url="${API}/cand" data-request-url="${API}/req" data-timeline-url="/tl"><option value=""></option><option value="lee">lee</option></select></div><div class="board-comment-wrap">${comments}</div>`, scripts, { '/cand': () => [LEE], '/req': () => ({}) });
   await page.evaluate((html) => { yona.http.get = (url, cb) => cb(url === '/tl' ? '<li class="event" id="e2"><span class="label white" style="background:#ffff99">밝은 라벨</span></li>' : html); $yona.getContrastColor = (c) => (c === 'rgb(255, 255, 153)' ? 'dimgray' : 'white'); }, pageHtml);
   const pick = async () => { const n = calls.length; await page.evaluate(() => { $('#review-request').val('lee').trigger('change'); }); await page.waitForTimeout(150); return calls.length - n; };

@@ -234,5 +234,9 @@ class AuditViewTest : AbstractIntegrationTest() {
         assertEquals(1, doc.select("tr.audit-row").size)
         assertEquals("31", doc.selectFirst("form.audit-filter input[name=projectId]")?.attr("value"))
         assertEquals(null, page("/sites/audit?action=$p.", session).selectFirst("form.audit-filter input[name=projectId]"), "걸지 않았으면 입력란이 없다")
+        // 대상 종류도 주소로만 걸 수 있다
+        val typed = page("/sites/audit?action=$p.&targetType=project", session)
+        assertEquals("project", typed.selectFirst("form.audit-filter input[name=targetType]")?.attr("value"))
+        assertEquals(null, page("/sites/audit?action=$p.", session).selectFirst("form.audit-filter input[name=targetType]"), "걸지 않았으면 입력란이 없다")
     }
 }
