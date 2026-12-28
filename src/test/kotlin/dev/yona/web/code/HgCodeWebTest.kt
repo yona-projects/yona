@@ -228,6 +228,8 @@ class HgCodeWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
     @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
 
+    @Autowired private lateinit var pushedBranches: dev.yona.domain.project.PushedBranchRepository
+
     private fun memberSession(): org.springframework.mock.web.MockHttpSession {
         val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
         val id = "hwm${++sequence}-${System.nanoTime()}"
@@ -258,6 +260,8 @@ class HgCodeWebTest : AbstractIntegrationTest() {
 
         assertEquals("four\n", HgTestSupport.hg(dir, "cat", "-r", "main", "src/main.txt"))
         assertEquals("화면에서 고침", HgTestSupport.hg(dir, "log", "-r", "main", "--template", "{desc}"))
+        // 푸시와 같이 최근 푸시한 브랜치를 남긴다(D-160). 이름표가 `default` 위에 있으면 `default`의 끝도 함께 움직인다
+        assertEquals(setOf("refs/heads/main", "refs/heads/default"), pushedBranches.findByProjectIdOrderByPushedDateDesc(project.id!!).map { it.name }.toSet())
     }
 
     @Test

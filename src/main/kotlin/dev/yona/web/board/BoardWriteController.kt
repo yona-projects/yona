@@ -61,6 +61,8 @@ class BoardWriteController(
     private val onlineCommit: OnlineCommit,
     private val hgOnlineCommit: dev.yona.repository.hg.HgOnlineCommit,
     private val pushPolicy: dev.yona.repository.PushPolicy,
+    private val pushEvents: dev.yona.repository.PushEvents,
+    private val backends: dev.yona.repository.VcsBackends,
     private val repositories: dev.yona.repository.RepositoryService,
     private val editableBranches: dev.yona.repository.EditableBranches,
     private val postAttachments: PostAttachments,
@@ -271,25 +273,39 @@ class BoardWriteController(
     private fun commitTextFile(project: Project, viewer: User, branch: String, path: String, text: String, message: String, base: String?): CommitFailure? =
         commit(project, viewer, "refs/heads/$branch", path) {
             if (isMercurial(project)) hgOnlineCommit.commitTextFile(project, viewer, branch, path, text, message, base)
-            else onlineCommit.commitTextFile(project, viewer, branch, path, text, message, base)
+            else onlineCommit.commitTextFile(project, viewer, branch, path, text, message, base).name
         }
 
-    /** [ref]의 [path]를 [action]으로 커밋한다. 푸시와 같은 규칙([dev.yona.repository.PushPolicy])을 먼저 따진다(A-691). 커밋했으면 `null`이다. */
-    private fun commit(project: Project, viewer: User, ref: String, path: String, action: () -> Unit): CommitFailure? = try {
-        val blocked = if (isMercurial(project)) {
-            hgOnlineCommit.movedRefs(project, ref).any { pushPolicy.evaluateOnlineCommit(project, viewer, "hg", it, path) != null }
-        } else {
-            val type = if (onlineCommit.branchExists(project, ref)) dev.yona.domain.vcs.RefUpdateType.UPDATE else dev.yona.domain.vcs.RefUpdateType.CREATE
-            pushPolicy.evaluateOnlineCommit(project, viewer, "git", dev.yona.domain.vcs.MovedRef(ref, type), path) != null
+    /**
+     * [ref]의 [path]를 [action]으로 커밋한다. [action]은 새 커밋의 번호를 돌려준다. 푸시와 같은 규칙([dev.yona.repository.PushPolicy])을 먼저 따지고(A-691), 커밋한 뒤에는 푸시와 같은
+     * 뒤처리([dev.yona.repository.PushEvents])를 한다(D-160). 커밋했으면 `null`이다.
+     */
+    private fun commit(project: Project, viewer: User, ref: String, path: String, action: () -> String): CommitFailure? {
+        val moved: List<dev.yona.domain.vcs.MovedRef>
+        val vcsTag = if (isMercurial(project)) "hg" else "git"
+        val committed = try {
+            moved = if (isMercurial(project)) hgOnlineCommit.movedRefs(project, ref)
+            else listOf(dev.yona.domain.vcs.MovedRef(ref, if (onlineCommit.branchExists(project, ref)) dev.yona.domain.vcs.RefUpdateType.UPDATE else dev.yona.domain.vcs.RefUpdateType.CREATE))
+            if (moved.any { pushPolicy.evaluateOnlineCommit(project, viewer, vcsTag, it, path) != null }) return CommitFailure.PROTECTED
+            action()
+        } catch (e: dev.yona.repository.ConcurrentEditException) {
+            log.info("Online commit conflicted: {} {} ({})", project.name, path, e.message)
+            return CommitFailure.FAILED
+        } catch (e: Exception) {
+            log.error("Online commit failed: {} {}", project.name, path, e)
+            return CommitFailure.FAILED
         }
-        if (blocked) CommitFailure.PROTECTED
-        else { action(); null }
-    } catch (e: dev.yona.repository.ConcurrentEditException) {
-        log.info("Online commit conflicted: {} {} ({})", project.name, path, e.message)
-        CommitFailure.FAILED
-    } catch (e: Exception) {
-        log.error("Online commit failed: {} {}", project.name, path, e)
-        CommitFailure.FAILED
+        try {
+            // 커밋이 실제로 이은 부모를 옛 끝으로 쓴다. 미리 읽은 끝을 쓰면 그사이 들어온 푸시의 커밋까지 이 사람의 것으로 알린다
+            val parent = backends.commits(project.vcs).parentOf(project, committed)?.id
+            pushEvents.afterPush(project, viewer, vcsTag, moved.map {
+                dev.yona.domain.vcs.RefUpdate(it.ref, parent?.takeUnless { _ -> it.type == dev.yona.domain.vcs.RefUpdateType.CREATE } ?: dev.yona.domain.vcs.RefUpdate.NULL_ID, committed, it.type)
+            })
+        } catch (e: Exception) {
+            // 이미 커밋했으므로 뒤처리를 못 해도 저장은 성공이다
+            log.warn("Follow-up of an online commit failed: {} {}", project.name, path, e)
+        }
+        return null
     }
 
     private fun validate(request: HttpServletRequest): Map<String, List<String>> {
@@ -312,7 +328,7 @@ class BoardWriteController(
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) return null
         return commit(project, viewer, repositories.defaultBranch(project), fileName) {
             if (isMercurial(project)) hgOnlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty(), submittedBase(request))
-            else onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty(), submittedBase(request))
+            else onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty(), submittedBase(request)).name
         }
     }
 

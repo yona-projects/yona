@@ -462,6 +462,30 @@ class BoardWriteTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `웹에서 커밋하면 푸시와 같이 풀 리퀘스트를 다시 검사하고 이슈 언급과 새 커밋 알림을 남긴다 (D-160)`() {
+        val project = newProject(); val member = join(newUser(), project); val session = login(member)
+        dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("기반", mapOf("a.txt" to "a\n".toByteArray())))
+        dev.yona.support.GitTestSupport.appendCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("변경", mapOf("b.txt" to "b\n".toByteArray())), branch = "feature")
+        val issue = dev.yona.domain.issue.Issue(project = project, number = 7, title = "i", body = "b", state = dev.yona.domain.enumeration.State.OPEN, authorId = member.id, authorLoginId = member.loginId, createdDate = Date(), updatedDate = Date()).also { entityManager.persist(it) }
+        val pr = dev.yona.domain.pullrequest.PullRequest(title = "요청", number = 1, state = dev.yona.domain.enumeration.State.OPEN, contributor = member, toProject = project, fromProject = project, fromBranch = "refs/heads/feature", toBranch = "refs/heads/master").also { entityManager.persist(it); entityManager.flush() }
+        fun head(ref: String) = repositories.openGitRepository(project).use { it.exactRef(ref).objectId.name }
+        val before = head("refs/heads/feature")
+        submit(project, "posts", session, "title" to "고침 #7", "body" to "새 내용", "path" to "b.txt", "branch" to "feature").andExpect(status().isSeeOther)
+        val pushed = events.stream(dev.yona.domain.notification.CommitsPushedActivity::class.java).toList().single()
+        val commit = head("refs/heads/feature"); assertTrue(commit != before)
+        assertEquals(listOf("refs/heads/feature"), pushed.refNames); assertEquals(listOf(commit), pushed.commits.map { it.id }); assertEquals(member.id, pushed.sender.id)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(commit, entityManager.find(dev.yona.domain.pullrequest.PullRequest::class.java, pr.id).checkedCommitId)
+        assertEquals(listOf(commit), entityManager.createQuery("select e.newValue from IssueEvent e where e.issue.id = :id and e.eventType = dev.yona.domain.enumeration.EventType.ISSUE_REFERRED_FROM_COMMIT", String::class.java).setParameter("id", issue.id).resultList)
+        assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)
+        // README 글과 거절된 저장
+        submit(project, "posts", session, "title" to "README", "body" to "# 소개", "readme" to "on").andExpect(status().isSeeOther)
+        assertEquals(listOf("refs/heads/feature", "refs/heads/master"), events.stream(dev.yona.domain.notification.CommitsPushedActivity::class.java).toList().flatMap { it.refNames })
+        submit(project, "posts", session, "title" to "t", "body" to "x", "path" to "b.txt", "branch" to "feature", "baseCommit" to before).andExpect(status().isConflict)
+        assertEquals(2, events.stream(dev.yona.domain.notification.CommitsPushedActivity::class.java).count(), "커밋하지 않았으면 알리지 않는다")
+    }
+
+    @Test
     fun `경로가 있으면 커밋할 수 없는 사람의 저장은 글을 만들지 않고 403이다`() {
         // v1.6은 구성원이 아니면 파일 내용을 일반 글로 올렸다
         val project = newProject()
