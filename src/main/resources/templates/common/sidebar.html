@@ -16,7 +16,7 @@
     </a></span>
     <span class="user-menu"><a th:href="@{/user/editform}" target="mainFrame" th:text="#{userinfo.accountSetting}"></a></span>
     <a th:href="@{/users/logout}"><span class="user-menu logout badge bg-secondary" th:text="#{title.logout}"></span></a>
-    <button type="button" class="pin-in-sidebar icon-button" data-bs-toggle="tooltip" data-bs-placement="bottom" th:title="#{layout.sidebar.tooltip}" th:attr="aria-label=#{layout.sidebar.tooltip}"><i class="yobicon-arrow-left"></i></button>
+    <button type="button" class="pin-in-sidebar plain-button" data-bs-toggle="tooltip" data-bs-placement="bottom" th:title="#{layout.sidebar.tooltip}" th:attr="aria-label=#{layout.sidebar.tooltip}"><i class="yobicon-arrow-left"></i></button>
 </div>
 <ul class="nav nav-tabs nm mb-3">
     <li class="nav-item myOrganizationList">
@@ -29,7 +29,7 @@
         <a href="#myRecentIssueList" data-bs-toggle="tab" th:text="#{title.recently.visited.issue}" class="nav-link"></a>
     </li>
     <li>
-        <div class=""><button type="button" class="refresh-button icon-button" th:attr="aria-label=#{common.refresh}"><i class="yobicon-refresh"></i></button></div>
+        <div class=""><button type="button" class="refresh-button plain-button" th:attr="aria-label=#{common.refresh}"><i class="yobicon-refresh"></i></button></div>
     </li>
 </ul>
 <div class="tab-content tab-box">

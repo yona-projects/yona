@@ -53,14 +53,14 @@ class RouteParityTest : AbstractIntegrationTest() {
     companion object {
         /**
          * 의도해서 매핑하지 않는 항목이다.
-         * - `/assets/` 아래 모든 경로(GET): `AssetFilter`가 디스패처 앞에서 맡는다.
+         * - `/assets/` 아래 모든 경로와 `/favicon.ico`(GET): `AssetFilter`가 디스패처 앞에서 맡는다(`StaticAssetsTest`가 확인한다).
          * - `/svn/` 아래 모든 경로: 컨트롤러가 아니라 `SvnDavFilter`가 처리한다(WebDAV 메서드를 디스패처가 501로 거부한다, A-98).
          * - `/-_-api/v1` 아래의 웹 화면 AJAX 24개: X-5(D-36)가 일반 웹 경로 이름으로 옮겼다.
          * - `POST .../pullRequest/:number/review`, `.../unreview`: 추가 개발 항목 X-12(`decisions.md` D-35 14번)가 GitHub 방식의 리뷰 경로
          *   (`.../reviews`, `.../reviews/:reviewId/dismissals`)로 대체해 의도해서 없앴다.
          */
         private val INTENTIONAL = listOf(
-            "GET /assets/{}",
+            "GET /assets/{}", "GET /favicon.ico",
             // R-51-4: 개발자용 UI 견본 페이지는 로그인 검사가 없어 선생님이 페이지를 없애기로 하셨다
             "GET /_UIKit",
             // R-48-2: 프로젝트 탈퇴는 링크 한 번(GET)으로 상태가 바뀌어 요청 위조에 약해 POST로 옮겼다(의도해서 바꾼 v1.6 주소)
