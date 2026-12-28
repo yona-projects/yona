@@ -112,11 +112,11 @@ class ExternalWikiApiController(
         }
     }
 
-    @ApiOperation(operationId = "updateWikiPage", tags = [ApiTags.WIKI], summary = "위키 페이지 고치기와 이름 바꾸기", description = "`content`를 주면 본문을 바꾸고 `title`을 주면 이름을 바꾼다(둘 다 가능, 한 커밋). 하나도 없으면 400이다. 없는 페이지는 404, 바꾸려는 이름이 이미 있으면 409이다. 저장하는 사이 다른 커밋이 들어오면 409이다. 프로젝트 구성원만 한다.")
+    @ApiOperation(operationId = "updateWikiPage", tags = [ApiTags.WIKI], summary = "위키 페이지 고치기와 이름 바꾸기", description = "`content`를 주면 본문을 바꾸고 `title`을 주면 이름을 바꾼다(둘 다 가능, 한 커밋). 하나도 없으면 400이다. 없는 페이지는 404, 바꾸려는 이름이 이미 있으면 409이다. 저장하는 사이 다른 커밋이 들어오면 409이다. `revision`에 읽은 내용의 `lastCommit.id`를 주면 그 뒤에 페이지가 바뀌었을 때 덮어쓰지 않고 409이다. 생략하면 확인하지 않는다. 프로젝트 구성원만 한다.")
     @BodyDoc(description = "바꿀 내용", required = true, content = [Content(schema = Schema(implementation = WikiUpdateRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 페이지", content = [Content(schema = Schema(implementation = WikiPageRefResult::class))])
     @ApiResponse(responseCode = "404", description = "페이지가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "바꾸려는 이름이 있거나 저장하는 사이 위키가 바뀌었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "바꾸려는 이름이 있거나, 저장하는 사이 위키가 바뀌었거나, `revision` 뒤에 페이지가 바뀌었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/wiki/pages/{name}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, request: HttpServletRequest): Any {
@@ -128,10 +128,13 @@ class ExternalWikiApiController(
         val title = optionalString(body, "title") ?: return requests.message(HttpStatus.BAD_REQUEST, "title must be a string")
         val content = optionalString(body, "content") ?: return requests.message(HttpStatus.BAD_REQUEST, "content must be a string")
         val message = optionalString(body, "message") ?: return requests.message(HttpStatus.BAD_REQUEST, "message must be a string")
+        val revision = optionalString(body, "revision") ?: return requests.message(HttpStatus.BAD_REQUEST, "revision must be a string")
         if (title.value == null && content.value == null) return requests.message(HttpStatus.BAD_REQUEST, "title or content is required")
         return try {
-            val text = content.value ?: (wikiService.page(project, name)?.content ?: throw WikiPageNotFoundException("no wiki page by request"))
-            val page = wikiService.update(project, user, name, title.value, text, message.value)
+            // 이름만 바꿀 때는 지금 내용을 읽어 다시 쓰므로, 읽은 뒤에 바뀐 내용을 되돌리지 않게 읽은 커밋을 기준으로 삼는다
+            val current = if (content.value == null) wikiService.page(project, name) ?: throw WikiPageNotFoundException("no wiki page by request") else null
+            val base = revision.value?.takeIf { it.isNotBlank() } ?: current?.lastCommit?.id
+            val page = wikiService.update(project, user, name, title.value, content.value ?: current?.content.orEmpty(), message.value, base)
             support.ok(linkedMapOf("page" to linkedMapOf("name" to page.name, "title" to page.title)))
         } catch (e: WikiException) {
             failure(e)

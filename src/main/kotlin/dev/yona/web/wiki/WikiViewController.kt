@@ -106,7 +106,7 @@ class WikiViewController(
         val project = wikiProject(owner, name) ?: return ErrorViews.notFound()
         val pageName = wikiService.pageNameOrNull(page) ?: return ErrorViews.notFound("wiki.page.notFound", views.of(project), null)
         val current = number.coerceAtLeast(0)
-        val commits = wikiService.history(project, pageName, current, HISTORY_SIZE + 1)
+        val commits = wikiService.history(project, pageName, current, HISTORY_SIZE, extra = 1)
         val base = wikiBase(project)
         return shell(project, "wiki/history", "${WikiService.titleOf(pageName)} - ${text("wiki.history.title")}", pageName)
             .addObject("pageTitle", WikiService.titleOf(pageName))
@@ -182,9 +182,13 @@ class WikiViewController(
         val project = wikiProject(owner, name) ?: return ErrorViews.notFound()
         deny(project)?.let { return it }
         val found = wikiService.page(project, page) ?: return ErrorViews.notFound("wiki.page.notFound", views.of(project), null)
-        return form(project, found.name, found.title, found.content, "", null, HttpStatus.OK)
+        return form(project, found.name, found.title, found.content, "", null, HttpStatus.OK, found.lastCommit?.id)
     }
 
+    /**
+     * 페이지를 고친다. `revision`은 편집 화면이 열릴 때 읽은 커밋이다. 그 뒤에 페이지가 바뀌었으면 저장하지 않고 쓴 내용을 담은 편집 화면을 409로 돌려준다. 그 화면도 처음의 `revision`을
+     * 그대로 가지므로 다시 저장해도 남의 수정을 덮어쓰지 않는다. `revision`이 없으면 확인하지 않는다.
+     */
     @PostMapping("/{user}/{project}/wiki/{page}/_edit")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsAllowed(Operation.READ)
@@ -192,17 +196,18 @@ class WikiViewController(
     fun edit(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable page: String,
         @RequestParam(defaultValue = "") title: String, @RequestParam(defaultValue = "") content: String, @RequestParam(defaultValue = "") message: String,
+        @RequestParam(required = false) revision: String?,
         request: HttpServletRequest, response: HttpServletResponse
     ): Any {
         val project = wikiProject(owner, name) ?: return ErrorViews.notFound()
         deny(project)?.let { return it }
         return try {
-            val updated = wikiService.update(project, requireNotNull(currentUserProvider.get().user), page, title, content, message)
+            val updated = wikiService.update(project, requireNotNull(currentUserProvider.get().user), page, title, content, message, revision?.takeIf { it.isNotBlank() })
             RedirectSupport.see(request, response, pageUrl(wikiBase(project), updated.name))
         } catch (e: WikiPageNotFoundException) {
             ErrorViews.notFound("wiki.page.notFound", views.of(project), null)
         } catch (e: WikiException) {
-            failure(project, wikiService.pageNameOrNull(page), title, content, message, e)
+            failure(project, wikiService.pageNameOrNull(page), title, content, message, e, revision)
         }
     }
 
@@ -346,8 +351,8 @@ class WikiViewController(
             .addObject("lastDate", last?.let { helper.agoOrDateString(it.authorDate) })
     }
 
-    /** 만들기와 고치기 폼이다. [pageName]이 `null`이면 만들기이다. [error]가 있으면 그 문구 키를 보여 주고 입력은 그대로 둔다. */
-    private fun form(project: Project, pageName: String?, title: String, content: String, message: String, error: String?, status: HttpStatus): ModelAndView {
+    /** 만들기와 고치기 폼이다. [pageName]이 `null`이면 만들기이다. [error]가 있으면 그 문구 키를 보여 주고 입력은 그대로 둔다. [revision]은 편집을 시작한 커밋이다. */
+    private fun form(project: Project, pageName: String?, title: String, content: String, message: String, error: String?, status: HttpStatus, revision: String? = null): ModelAndView {
         val base = wikiBase(project)
         val action = if (pageName == null) base else "${pageUrl(base, pageName)}/_edit"
         return shell(project, "wiki/edit", if (pageName == null) text("wiki.page.new") else "${text("wiki.page.edit")} ${WikiService.titleOf(pageName)}", pageName)
@@ -360,10 +365,11 @@ class WikiViewController(
             .addObject("contentValue", content)
             .addObject("messageValue", message)
             .addObject("errorKey", error)
+            .addObject("revision", revision)
             .apply { setStatus(status) }
     }
 
-    private fun failure(project: Project, pageName: String?, title: String, content: String, message: String, e: WikiException): ModelAndView {
+    private fun failure(project: Project, pageName: String?, title: String, content: String, message: String, e: WikiException, revision: String? = null): ModelAndView {
         val (key, status) = when (e) {
             is WikiTitleInvalidException -> "wiki.error.title" to HttpStatus.BAD_REQUEST
             is WikiPageExistsException -> "wiki.error.exists" to HttpStatus.CONFLICT
@@ -373,7 +379,7 @@ class WikiViewController(
             is WikiFileInvalidException -> "wiki.attach.invalid" to HttpStatus.BAD_REQUEST
             is WikiFileTooLargeException -> "wiki.attach.tooLarge" to HttpStatus.PAYLOAD_TOO_LARGE
         }
-        return form(project, pageName, title, content, message, key, status)
+        return form(project, pageName, title, content, message, key, status, revision)
     }
 
     private fun row(commit: CommitInfo, base: String, pageName: String) = WikiRevisionRow(

@@ -146,13 +146,18 @@ class WikiService(
      * 페이지를 고친다. [newTitle]이 있고 이름이 달라지면 이름 바꾸기를 같은 커밋에 담는다. 기본 메시지는 `Update <이름>` 또는
      * `Rename <옛 이름> to <새 이름>`이다.
      *
-     * @throws WikiPageNotFoundException 고칠 페이지가 없을 때
+     * [baseRevision]은 고치는 사람이 읽은 내용의 커밋([WikiPage.lastCommit])이다. 주면 그 뒤에 페이지가 바뀌거나 지워지거나 이름이 바뀌었을 때 덮어쓰지 않고 거절한다. 다른 페이지만 바뀐 것은 상관없다.
+     * `null`이면 확인하지 않는다.
+     *
+     * @throws WikiPageNotFoundException 고칠 페이지가 없을 때([baseRevision]을 주지 않은 경우)
      * @throws WikiPageExistsException 바꾸려는 이름의 페이지가 이미 있을 때
+     * @throws WikiConflictException [baseRevision] 뒤에 페이지가 바뀌었거나 [baseRevision]에 이 페이지가 없을 때
      */
-    fun update(project: Project, actor: User, title: String, newTitle: String?, content: String, message: String?): WikiPageSummary {
+    fun update(project: Project, actor: User, title: String, newTitle: String?, content: String, message: String?, baseRevision: String? = null): WikiPageSummary {
         val oldName = nameOrNull(title) ?: throw WikiPageNotFoundException("위키 페이지를 찾을 수 없습니다: $title")
         val newName = if (newTitle.isNullOrBlank()) oldName else nameOf(newTitle)
         write(project, actor, createIfMissing = false) { files ->
+            if (baseRevision != null && !files.unchangedSince(baseRevision, oldName + EXTENSION)) throw WikiConflictException("고치는 사이에 위키 페이지가 바뀌었습니다: $oldName")
             if (!files.has(oldName)) throw WikiPageNotFoundException("위키 페이지를 찾을 수 없습니다: $oldName")
             if (newName != oldName && files.has(newName)) throw WikiPageExistsException(newName)
             if (newName == oldName) {
@@ -175,12 +180,13 @@ class WikiService(
 
     /**
      * 페이지 파일을 바꾼 커밋을 최신순으로 돌려준다. 지워진 페이지의 이력도 나오고, 이름을 바꾼 페이지는 바꾸기 전 이름의 커밋까지 따라간다
-     * (`git log --follow`, D-61). 예전 이름으로 부르면 그 이름이 가리키던 때까지의 이력이다. [page]는 0부터 센다.
+     * (`git log --follow`, D-61). 예전 이름으로 부르면 그 이름이 가리키던 때까지의 이력이다. [page]는 0부터 센다. [extra]는 [size]에 더해 읽을 개수이며, 다음 쪽이 있는지 알아볼 때 쓴다.
+     * 건너뛰는 개수는 [size]로만 센다.
      */
-    fun history(project: Project, title: String, page: Int, size: Int): List<CommitInfo> {
+    fun history(project: Project, title: String, page: Int, size: Int, extra: Int = 0): List<CommitInfo> {
         val name = nameOrNull(title) ?: return emptyList()
         return readRepository(project, emptyList()) { repo ->
-            followed(repo, name + EXTENSION).drop(page * size).take(size).map { it.info }
+            followed(repo, name + EXTENSION).drop((page.toLong() * size).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(size + extra).map { it.info }
         }
     }
 
@@ -323,7 +329,10 @@ class WikiService(
     )
 
     /** 쓰기 계획이 읽는 현재 위키 파일 목록이다. */
-    private class Files(private val names: Set<String>) {
+    private class Files(private val names: Set<String>, private val unchanged: (revision: String, path: String) -> Boolean = { _, _ -> false }) {
+        /** [revision] 시점부터 지금까지 [path]의 내용이 그대로인지이다. 리비전이나 파일이 없으면 `false`이다. */
+        fun unchangedSince(revision: String, path: String) = unchanged(revision, path)
+
         fun has(pageName: String) = (pageName + EXTENSION) in names
 
         /** 저장소에 그 경로의 파일이 있는지이다(첨부 파일처럼 페이지가 아닌 파일에 쓴다). */
@@ -352,7 +361,10 @@ class WikiService(
         wikis.open(owner, name).use { repo ->
             val head = repo.resolve(HEAD_COMMIT)
             val existing = rootFiles(repo, head)
-            val change = plan(Files(existing.keys))
+            val change = plan(Files(existing.keys) { revision, path ->
+                val current = existing[path]?.id
+                current != null && resolveCommit(repo, revision)?.let { blobAt(repo, it, path) } == current
+            })
             beforeCommit?.invoke()
             val identity = PersonIdent(actor.name?.takeIf { it.isNotBlank() } ?: actor.loginId.orEmpty(), actor.email.orEmpty())
             repo.newObjectInserter().use { inserter ->
@@ -393,6 +405,10 @@ class WikiService(
             }
         }
     }
+
+    /** [commit] 시점의 [path] 파일의 blob 번호이다. 없으면 `null`이다. */
+    private fun blobAt(repo: Repository, commit: ObjectId, path: String): ObjectId? =
+        RevWalk(repo).use { walk -> TreeWalk.forPath(repo, path, walk.parseCommit(commit).tree)?.use { it.getObjectId(0) } }
 
     private class Entry(val mode: FileMode, val id: ObjectId)
 

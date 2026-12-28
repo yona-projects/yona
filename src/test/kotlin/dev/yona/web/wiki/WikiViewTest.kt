@@ -500,4 +500,54 @@ class WikiViewTest : AbstractIntegrationTest() {
         projects.save(Project(owner = p.owner, name = "${p.name}.wiki", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 0, lastPostingNumber = 0))
         create(writer, p, "Home", "x").andExpect(status().isConflict)
     }
+
+    // --- 편집을 시작한 리비전 ---
+
+    private fun revisionOf(session: MockHttpSession, p: Project, page: String): String =
+        doc(getPage(session, "${base(p)}/$page/_edit").andExpect(status().isOk)).selectFirst("form.wiki-form input[type=hidden][name=revision]")?.attr("value") ?: "없음"
+
+    @Test
+    fun `편집하는 사이 다른 사람이 저장했으면 덮어쓰지 않고 쓴 내용을 돌려준다`() {
+        val p = project(); val first = member(p); val second = member(p)
+        create(first, p, "Home", "처음")
+        val stale = revisionOf(second, p, "Home")
+        postForm(first, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "갑의 수정", "revision" to revisionOf(first, p, "Home"))).andExpect(status().isSeeOther)
+        val rejected = postForm(second, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "을의 수정", "message" to "을의 메시지", "revision" to stale)).andExpect(status().isConflict)
+        val form = doc(rejected)
+        assertEquals("을의 수정", form.selectFirst("textarea[name=content]")!!.wholeText().trim())
+        assertEquals("을의 메시지", form.selectFirst("input[name=message]")!!.attr("value"))
+        assertEquals(stale, form.selectFirst("form.wiki-form input[name=revision]")!!.attr("value"), "다시 눌러도 조용히 덮어쓰지 않는다")
+        assertTrue(form.select(".wiki-error").isNotEmpty())
+        assertTrue(doc(getPage(first, "${base(p)}/Home")).selectFirst(".wiki-body")!!.text().contains("갑의 수정"))
+    }
+
+    @Test
+    fun `다른 페이지만 바뀌었거나 리비전을 보내지 않으면 저장한다`() {
+        val p = project(); val writer = member(p)
+        create(writer, p, "Home", "처음"); val revision = revisionOf(writer, p, "Home")
+        create(writer, p, "Other", "다른 페이지")
+        postForm(writer, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "둘째", "revision" to revision)).andExpect(status().isSeeOther)
+        postForm(writer, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "셋째")).andExpect(status().isSeeOther)
+    }
+
+    @Test
+    fun `편집하는 사이 페이지가 지워졌거나 이름이 바뀌어도 쓴 내용을 돌려준다`() {
+        val p = project(); val writer = member(p)
+        create(writer, p, "Home", "처음"); val revision = revisionOf(writer, p, "Home")
+        postForm(writer, "${base(p)}/Home/_delete", params = emptyMap()).andExpect(status().isSeeOther)
+        val form = doc(postForm(writer, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "긴 글", "revision" to revision)).andExpect(status().isConflict))
+        assertEquals("긴 글", form.selectFirst("textarea[name=content]")!!.wholeText().trim())
+        postForm(writer, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "긴 글")).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `이력은 쪽 사이에서 커밋을 빠뜨리지 않는다`() {
+        val p = project(); val writer = member(p)
+        create(writer, p, "Home", "0", "c1")
+        (2..32).forEach { postForm(writer, "${base(p)}/Home/_edit", params = mapOf("title" to "Home", "content" to "$it", "message" to "c$it")).andExpect(status().isSeeOther) }
+        fun messages(n: Int) = doc(getPage(writer, "${base(p)}/Home/_history?number=$n").andExpect(status().isOk)).select("tr.wiki-revision .wiki-revision-message").map { it.text() }
+        assertEquals((32 downTo 3).map { "c$it" }, messages(0))
+        assertEquals(listOf("c2", "c1"), messages(1))
+        assertEquals(emptyList(), messages(Int.MAX_VALUE))
+    }
 }

@@ -54,9 +54,10 @@ class McpWriteTools(private val bridge: McpRestBridge) {
     fun updateWikiPage(
         @ToolParam(description = "Owner / 소유자") owner: String, @ToolParam(description = "Project name / 프로젝트 이름") project: String,
         @ToolParam(description = "Current page name / 현재 페이지 이름") name: String, @ToolParam(description = "New title for renaming (optional) / 새 제목(이름 변경)", required = false) title: String?,
-        @ToolParam(description = "New content (optional) / 새 내용", required = false) content: String?, @ToolParam(description = "Commit message (optional) / 커밋 메시지", required = false) message: String?
+        @ToolParam(description = "New content (optional) / 새 내용", required = false) content: String?, @ToolParam(description = "Commit message (optional) / 커밋 메시지", required = false) message: String?,
+        @ToolParam(description = "lastCommit.id returned by get_wiki_page. If the page changed after it, the update fails with 409 instead of overwriting (optional) / get_wiki_page가 준 lastCommit.id. 그 뒤에 페이지가 바뀌었으면 덮어쓰지 않고 409로 실패한다", required = false) revision: String?
     ): Any? = bridge.call(
-        "update_wiki_page", "PATCH", "${project(owner, project)}/wiki/pages/${seg(name)}", body = mapOf("title" to title, "content" to content, "message" to message).filterValues { it != null }, target = "$owner/$project"
+        "update_wiki_page", "PATCH", "${project(owner, project)}/wiki/pages/${seg(name)}", body = mapOf("title" to title, "content" to content, "message" to message, "revision" to revision).filterValues { it != null }, target = "$owner/$project"
     )
 
     @Tool(

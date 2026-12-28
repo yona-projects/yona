@@ -53,7 +53,8 @@ class WikiCreateRequest(
 class WikiUpdateRequest(
     @get:Schema(description = "새 제목. 이름이 달라지면 같은 커밋에서 이름이 바뀐다") val title: String? = null,
     @get:Schema(description = "새 본문. 없으면 본문은 그대로") val content: String? = null,
-    @get:Schema(description = "커밋 메시지. 없으면 `Update <이름>` 또는 `Rename <옛 이름> to <새 이름>`") val message: String? = null
+    @get:Schema(description = "커밋 메시지. 없으면 `Update <이름>` 또는 `Rename <옛 이름> to <새 이름>`") val message: String? = null,
+    @get:Schema(description = "읽은 내용의 커밋 번호(`lastCommit.id`). 그 뒤에 페이지가 바뀌었으면 409이다. 없으면 확인하지 않는다") val revision: String? = null
 )
 
 @Schema(description = "위키 첨부 파일 올리기 요청(멀티파트)")

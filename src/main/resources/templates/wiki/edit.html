@@ -3,7 +3,7 @@
   Yona, 21st Century Project Hosting SW
 
   v1.6에 없는 추가 화면이다(로드맵 X-17, decisions.md D-60). 위키 페이지 만들기와 고치기 폼이다. GitHub 위키 모양이다.
-  모델: title, projectView, base, pages, canWrite, sidebarHtml, editing, formAction, deleteAction, cancelUrl, titleValue, contentValue, messageValue, errorKey
+  모델: title, projectView, base, pages, canWrite, sidebarHtml, editing, formAction, deleteAction, cancelUrl, titleValue, contentValue, messageValue, errorKey, revision
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'WIKI', ~{::wikiPage})}">
@@ -16,6 +16,8 @@
             <div class="col-lg-9">
                 <div th:if="${errorKey != null}" class="wiki-error alert alert-danger" th:text="#{${errorKey}}">Error</div>
                 <form th:action="${formAction}" method="post" class="wiki-form">
+                    <!--/* 편집을 시작한 커밋이다. 저장할 때 페이지가 그 뒤에 바뀌었으면 덮어쓰지 않는다 */-->
+                    <input th:if="${editing and revision != null}" type="hidden" name="revision" th:value="${revision}">
                     <div class="mb-3">
                         <input type="text" name="title" class="form-control w-100" maxlength="200" tabindex="1" required th:value="${titleValue}" th:placeholder="#{wiki.page.title}">
                         <div class="form-text" th:text="#{wiki.page.title.help}">Spaces become hyphens in the page name.</div>
@@ -88,7 +90,8 @@
     (function () {
         var box = document.querySelector("textarea[name=content]");
         if (!box) return;
-        var form = box.closest("form"), dirty = false, submitting = false;
+        // 저장하지 못해 돌아온 화면에는 아직 저장되지 않은 글이 들어 있다
+        var form = box.closest("form"), dirty = [[${errorKey != null}]], submitting = false;
         [box, document.querySelector("input[name=title]")].forEach(function (el) { if (el) el.addEventListener("input", function () { dirty = true; }); });
         form.addEventListener("submit", function () { submitting = true; });
         window.addEventListener("beforeunload", function (e) { if (dirty && !submitting) { e.preventDefault(); e.returnValue = ""; return ""; } });

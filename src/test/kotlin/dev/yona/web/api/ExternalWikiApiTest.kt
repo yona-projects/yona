@@ -296,4 +296,20 @@ class ExternalWikiApiTest : AbstractIntegrationTest() {
         json(get(api(project)), token, null).andExpect(status().isOk).andExpect(jsonPath("$.pages.length()").value(0))
         json(post(api(project)), token, """{"title":"Home","content":"x"}""").andExpect(status().isConflict)
     }
+
+    // --- 읽은 리비전 ---
+
+    @Test
+    fun `읽은 리비전을 보내면 그 뒤에 바뀐 페이지를 덮어쓰지 않는다`() {
+        val project = newProject(); val token = memberOf(project)
+        json(post(api(project)), token, """{"title":"Home","content":"1"}""").andExpect(status().isCreated)
+        val read = json(get(api(project, "pages/Home")), token, null).andReturn().response.contentAsString
+        val revision = com.jayway.jsonpath.JsonPath.read<String>(read, "$.page.lastCommit.id")
+        json(patch(api(project, "pages/Home")), token, """{"content":"2","revision":"$revision"}""").andExpect(status().isOk)
+        json(patch(api(project, "pages/Home")), token, """{"content":"3","revision":"$revision"}""").andExpect(status().isConflict)
+        json(patch(api(project, "pages/Home")), token, """{"content":"3","revision":"${"0".repeat(40)}"}""").andExpect(status().isConflict)
+        json(patch(api(project, "pages/Home")), token, """{"content":"3","revision":5}""").andExpect(status().isBadRequest)
+        json(get(api(project, "pages/Home")), token, null).andExpect(jsonPath("$.page.content").value("2"))
+        json(patch(api(project, "pages/Home")), token, """{"content":"3"}""").andExpect(status().isOk)
+    }
 }
