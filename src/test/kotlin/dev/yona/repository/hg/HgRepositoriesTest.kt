@@ -171,4 +171,17 @@ class HgRepositoriesTest {
         HgRepositories(DataDirectory(permissive), permissive).cloneRemote("tester", "imported", source.canonicalPath, null, null)
         assertThat(HgTestSupport.hg(File(dataDir, "repo/hg/tester/imported"), "log", "-r", "tip", "--template", "{node}")).isEqualTo(node)
     }
+
+    @Test
+    fun `non-publishing 원격에서 가져온 topic 없는 커밋은 public이 되고 topic은 draft로 남는다`() {
+        val source = File(dataDir, "nonpublishing"); HgTestSupport.init(source)
+        File(source, ".hg/hgrc").writeText("[phases]\npublish = false\n")
+        val plain = HgTestSupport.commit(source, "일반", mapOf("a.txt" to "a\n"))
+        val topic = HgTestSupport.commitTopic(source, "work", "작업", mapOf("t.txt" to "t\n"))
+        val permissive = YonaProperties(dataDir = dataDir.path, importAllowLocalSources = true)
+        HgRepositories(DataDirectory(permissive), permissive).cloneRemote("tester", "drafts", source.canonicalPath, null, null)
+        val imported = File(dataDir, "repo/hg/tester/drafts")
+        assertThat(HgTestSupport.phase(imported, plain)).isEqualTo("public")
+        assertThat(HgTestSupport.phase(imported, topic)).isEqualTo("draft")
+    }
 }

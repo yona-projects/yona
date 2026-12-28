@@ -79,6 +79,9 @@ class BoardWriteController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         var prepared = ""
+        // 저장할 때 그사이의 변경을 알아보려고 내용보다 먼저 기준 커밋을 읽어 폼에 담는다
+        var base: String? = null
+        if (request.getParameter("readme") != null || request.getParameter("issueTemplate") != null) base = baseCommit(project, null)
         // v1.6 projectHasReadme는 README.md/readme.md만 확인하고, 읽을 때는 네 가지 이름 중 처음 찾은 파일을 읽는다
         if (request.getParameter("readme") != null && readmeService.fileName(project) != null) prepared = readmeService.readFirstFound(project).orEmpty()
         // 이슈 템플릿은 프로젝트 프로젝트 관리자와 사이트 관리자만 편집한다(A-565, R-167)
@@ -86,9 +89,10 @@ class BoardWriteController(
         if (request.getParameter("issueTemplate") != null) prepared = fileReader.readText(project, "ISSUE_TEMPLATE.md")?.ifBlank { null }.orEmpty()
         if (request.getParameter("path") != null) {
             if (!accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+            base = baseCommit(project, request.getParameter("branch").orEmpty())
             prepared = readTextFile(project, request.getParameter("branch").orEmpty(), request.getParameter("path")).orEmpty()
         }
-        return createView(project, viewer, "post.new", prepared, emptyMap(), request)
+        return createView(project, viewer, "post.new", prepared, emptyMap(), request).addObject("baseCommit", base.orEmpty())
     }
 
     @PostMapping("/{user}/{project}/posts")
@@ -112,16 +116,16 @@ class BoardWriteController(
         if (form.readme) {
             val existing = postings.findFirstByProjectIdAndReadmeTrue(requireNotNull(project.id))
             if (existing != null) return edit(project, existing, viewer, request, response, rejected)
-            commitRootFile(project, viewer, "README.md", form)?.let { return rejected(it) }
+            commitRootFile(project, viewer, "README.md", form, request)?.let { return rejected(it) }
         }
         if (request.getParameter("issueTemplate") == "true") {
-            commitRootFile(project, viewer, "ISSUE_TEMPLATE.md", form)?.let { return rejected(it) }
+            commitRootFile(project, viewer, "ISSUE_TEMPLATE.md", form, request)?.let { return rejected(it) }
             return RedirectSupport.see(request, response, dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
         }
         val path = request.getParameter("path")
         if (!path.isNullOrEmpty() && projectUsers.existsByUserIdAndProjectId(requireNotNull(viewer.id), requireNotNull(project.id))) {
             val branch = request.getParameter("branch").orEmpty()
-            commitTextFile(project, viewer, branch, path, LineEnding.change(body, request.getParameter("lineEnding")), title)?.let { return rejected(it) }
+            commitTextFile(project, viewer, branch, path, LineEnding.change(body, request.getParameter("lineEnding")), title, submittedBase(request))?.let { return rejected(it) }
             return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/code/${UriUtils.encodePathSegment(branch, Charsets.UTF_8)}/${dev.yona.util.UrlPaths.encodeEach(path)}")
         }
 
@@ -142,8 +146,9 @@ class BoardWriteController(
         val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        val base = if (mayCommit(viewer, project)) baseCommit(project, null) else null
         val body = if (posting.readme == true && dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) readmeService.readFirstFound(project) else posting.body
-        return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), body.orEmpty(), posting.title.orEmpty())
+        return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), body.orEmpty(), posting.title.orEmpty()).addObject("baseCommit", base.orEmpty())
     }
 
     @PostMapping("/{user}/{project}/post/{number:[0-9]+}/edit")
@@ -163,13 +168,13 @@ class BoardWriteController(
         if (errors.isNotEmpty()) {
             val noticeAllowed = accessControl.isProjectResourceCreatable(viewer, project, ResourceType.BOARD_NOTICE)
             // 제출한 값을 되돌려 준다(v1.6은 저장된 제목과 본문으로 되돌려 입력을 잃었다, board-F5)
-            return editView(project, viewer, posting, "error.validation", errors, noticeAllowed, request.getParameter("body") ?: posting.body.orEmpty(), request.getParameter("title") ?: posting.title.orEmpty()).also { it.status = HttpStatus.BAD_REQUEST }
+            return editView(project, viewer, posting, "error.validation", errors, noticeAllowed, request.getParameter("body") ?: posting.body.orEmpty(), request.getParameter("title") ?: posting.title.orEmpty()).addObject("baseCommit", submittedBase(request).orEmpty()).also { it.status = HttpStatus.BAD_REQUEST }
         }
         if (viewer == null || !accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         return edit(project, posting, viewer, request, response) { failure ->
             editView(project, viewer, posting, "error.validation", failure.errors, allowedToNotice(viewer, project), request.getParameter("body").orEmpty(), request.getParameter("title").orEmpty())
                 // 고른 값을 유지한다. 저장된 값으로 되돌리면 다시 저장할 때 README를 커밋하지 않는데도 알 수 없다
-                .addObject("readme", checked(request, "readme")).addObject("notice", checked(request, "notice")).also { it.status = failure.status }
+                .addObject("readme", checked(request, "readme")).addObject("notice", checked(request, "notice")).addObject("baseCommit", submittedBase(request).orEmpty()).also { it.status = failure.status }
         }
     }
 
@@ -185,7 +190,7 @@ class BoardWriteController(
         val form = PostForm(request.getParameter("title"), body, notice, checked(request, "readme"))
         if (form.readme) {
             if (!mayCommit(viewer, project)) return ErrorViews.forbidden("error.forbidden", views.of(project))
-            commitRootFile(project, viewer, "README.md", form)?.let { return rejected(it) }
+            commitRootFile(project, viewer, "README.md", form, request)?.let { return rejected(it) }
             postingService.unmarkOtherReadme(project, requireNotNull(posting.number))
         }
         postingService.update(posting, viewer, form, request.getParameter("notificationMail") == "yes")
@@ -219,6 +224,23 @@ class BoardWriteController(
     private fun readTextFile(project: Project, branch: String, path: String): String? =
         if (isMercurial(project)) hgOnlineCommit.readTextFile(project, branch, path) else onlineCommit.readTextFile(project, branch, path)
 
+    /**
+     * 지금 [branch](`null`이면 기본 브랜치)를 편집하기 시작할 때의 커밋이다. 저장할 때 폼이 되돌려 준다. 최상위 파일을 커밋하지 않는 종류(Subversion)이거나 읽지
+     * 못하면 `null`이고, 그러면 저장할 때 그사이의 변경을 확인하지 않는다.
+     */
+    private fun baseCommit(project: Project, branch: String?): String? {
+        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) return null
+        return try {
+            if (isMercurial(project)) hgOnlineCommit.baseOf(project, branch) else onlineCommit.baseOf(project, branch)
+        } catch (e: Exception) {
+            log.warn("편집 기준 커밋을 읽지 못했다: {} {}", project.name, branch, e)
+            null
+        }
+    }
+
+    /** 폼이 되돌려 준 기준 커밋이다. 이 값을 보내지 않는 옛 요청이면 `null`이다. */
+    private fun submittedBase(request: HttpServletRequest): String? = request.getParameter("baseCommit")?.takeIf { it.isNotEmpty() }
+
     /** 웹에서 커밋하지 못한 까닭이다. 화면은 [messageKey]의 문구를 보이고 [status]로 답한다. */
     private enum class CommitFailure(val messageKey: String, val status: HttpStatus) {
         /** 브랜치 보호 규칙이나 이슈 템플릿 규칙이 막았다. */
@@ -233,12 +255,12 @@ class BoardWriteController(
     /** 저장소에 커밋할 수 있는지이다. 공개 프로젝트의 비구성원은 글은 써도 커밋은 못 한다. v1.6은 README에서 이것을 보지 않았다(R-167, A-690). */
     private fun mayCommit(viewer: User?, project: Project): Boolean = accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT)
 
-    private fun commitTextFile(project: Project, viewer: User, branch: String, path: String, text: String, message: String): CommitFailure? {
+    private fun commitTextFile(project: Project, viewer: User, branch: String, path: String, text: String, message: String, base: String?): CommitFailure? {
         // Mercurial의 `HEAD`는 기본 위치(`default`)이다([dev.yona.repository.hg.HgOnlineCommit.commitTextFile])
         val name = if (isMercurial(project) && branch == "HEAD") dev.yona.repository.hg.HgRepositories.DEFAULT_BRANCH else branch
         return commit(project, viewer, "refs/heads/$name", path) {
-            if (isMercurial(project)) hgOnlineCommit.commitTextFile(project, viewer, branch, path, text, message)
-            else onlineCommit.commitTextFile(project, viewer, branch, path, text, message)
+            if (isMercurial(project)) hgOnlineCommit.commitTextFile(project, viewer, branch, path, text, message, base)
+            else onlineCommit.commitTextFile(project, viewer, branch, path, text, message, base)
         }
     }
 
@@ -252,6 +274,9 @@ class BoardWriteController(
         }
         if (blocked) CommitFailure.PROTECTED
         else { action(); null }
+    } catch (e: dev.yona.repository.ConcurrentEditException) {
+        log.info("Online commit conflicted: {} {} ({})", project.name, path, e.message)
+        CommitFailure.FAILED
     } catch (e: Exception) {
         log.error("Online commit failed: {} {}", project.name, path, e)
         CommitFailure.FAILED
@@ -273,11 +298,11 @@ class BoardWriteController(
      * 저장소 `HEAD` 최상위 파일을 커밋한다 (v1.6 `commitReadmeFile`, `commitIssueTemplateFile`). 커밋했으면 `null`이다.
      * v1.6은 실패를 로그에만 남겨 저장된 것처럼 보였다(A-692). 최상위 파일을 지원하지 않는 종류(Subversion)는 커밋 없이 글만 저장한다.
      */
-    private fun commitRootFile(project: Project, viewer: User, fileName: String, form: PostForm): CommitFailure? {
+    private fun commitRootFile(project: Project, viewer: User, fileName: String, form: PostForm, request: HttpServletRequest): CommitFailure? {
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) return null
         return commit(project, viewer, repositories.defaultBranch(project), fileName) {
-            if (isMercurial(project)) hgOnlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty())
-            else onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty())
+            if (isMercurial(project)) hgOnlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty(), submittedBase(request))
+            else onlineCommit.commitRootFile(project, viewer, fileName, form.body, form.title.orEmpty(), submittedBase(request))
         }
     }
 
@@ -305,6 +330,7 @@ class BoardWriteController(
             .addObject("hasIssueTemplate", issueTemplate != null)
             .addObject("branch", query("branch").orEmpty())
             .addObject("path", path.orEmpty())
+            .addObject("baseCommit", request?.let { submittedBase(it) }.orEmpty())
             .addObject("hasPath", path != null)
             // 파일 이름까지 정해진 경로로 다시 그릴 때는 이름 칸을 보이지 않는다. 보이면 적은 이름이 경로 뒤에 한 번 더 붙는다
             .addObject("isEdit", query("edit") != null || (request?.method == "POST" && !path.isNullOrEmpty() && !path.endsWith("/")))

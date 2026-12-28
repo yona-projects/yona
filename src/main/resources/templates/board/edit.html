@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/board/edit.scala.html
-  모델: title, projectView, errors, number, postId, titleValue, bodyValue, notice, readme, allowedToNotice, canCommit, isGit, canUpdate, authoredByViewer
+  모델: title, projectView, errors, number, postId, titleValue, bodyValue, notice, readme, allowedToNotice, canCommit, isGit, canUpdate, authoredByViewer, baseCommit
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${#messages.msg(title)}, ${projectView}, 'BOARD', ~{::editPage})}">
@@ -44,6 +44,7 @@
             <th:block th:text="#{post.notice.label}"></th:block>
           </label></div>
 
+          <input th:if="${isGit and canCommit}" type="hidden" name="baseCommit" th:value="${baseCommit}">
           <div th:if="${isGit and canCommit}" class="form-check"><label class="form-check-label">
             <input type="checkbox" id="readme" name="readme" th:checked="${readme}" class="form-check-input">
             <th:block th:text="#{post.readmefy}"></th:block>

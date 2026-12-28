@@ -104,6 +104,8 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
                     pull.setCredentials(Credentials.password(authId.orEmpty(), authPw.orEmpty().toCharArray()))
                 }
                 pull.call()
+                // 원격이 non-publishing이면 topic 없는 커밋도 draft로 온다. 이 서버에 draft로 남는 것은 topic뿐이어야 한다(D-148)
+                HgTopics.publishAllPlain(hg)
             }
         } catch (e: Exception) {
             delete(owner, name)
@@ -142,6 +144,14 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         if (!File(directory, ".hg").isDirectory) throw IOException("Mercurial 저장소가 없습니다: ${directory.path}")
         return Hg.open(directory.toPath(), options(owner, name))
     }
+
+    /**
+     * 커밋을 확정하기 직전에 [unchanged]를 확인하는 훅이다. 저장소 잠금 안에서 확정된 상태를 새로 읽어 넘기므로, 기준을 읽은 뒤 다른 push가 끝났으면 알 수 있다.
+     * 거짓이면 커밋을 만들지 않고 [io.github.search5.hg4j.errors.HgErrorKind.HOOK]으로 거절한다. 이름표는 hg4j가 기대 값을 견주지만 이름 붙은 브랜치에는 그런
+     * 검사가 없어 쓴다.
+     */
+    fun committingIf(owner: String, name: String, unchanged: (Hg) -> Boolean): io.github.search5.hg4j.hooks.HgHooks =
+        io.github.search5.hg4j.hooks.HgHooks.builder().onPreCommitChangeset { open(owner, name).use(unchanged) }.build()
 
     /** 브랜치(`default`와 이름표, `refs/heads/<이름>`)와 태그(`refs/tags/<이름>`)를 이름순으로 모은다. 가상 태그 `tip`은 뺀다. */
     fun refNames(owner: String, name: String): List<String> = open(owner, name).use { hg ->

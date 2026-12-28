@@ -83,4 +83,60 @@ class HgTopicsTest {
         }.isInstanceOf(IllegalStateException::class.java)
         assertThat(HgTestSupport.phase(dir, topic)).isEqualTo("draft")
     }
+
+    private val tagger = dev.yona.repository.TagAuthor("태그", "tag@example.com")
+
+    @Test
+    fun `default의 끝 위에 topic이 있어도 태그를 만들고 지운다`() {
+        val topic = HgTestSupport.commitTopic(dir, "feature", "작업", mapOf("t.txt" to "1\n"))
+        val writer = HgTagWriter(repos)
+
+        assertThat(writer.create("tester", "proj", "v1", null, null, tagger)).isNull()
+        assertThat(repos.open("tester", "proj").use { HgRevisions.tags(it) }).containsEntry("v1", base)
+        val tagged = resolve("default")!!
+        assertThat(HgTestSupport.hg(dir, "log", "-r", tagged, "--template", "{p1node}|{phase}")).isEqualTo("$base|public")
+        assertThat(writer.create("tester", "proj", "v1", topic, null, tagger)).isEqualTo(dev.yona.repository.TagCreateError.ALREADY_EXISTS)
+        assertThat(writer.delete("tester", "proj", "v1", tagger)).isTrue()
+        assertThat(repos.open("tester", "proj").use { HgRevisions.tags(it) }).doesNotContainKey("v1")
+        assertThat(HgTestSupport.phase(dir, topic)).isEqualTo("draft")
+        assertThat(HgTestSupport.verifies(dir)).isTrue()
+    }
+
+    @Test
+    fun `default에 topic 커밋만 있으면 그 위에 최상위 파일을 커밋하거나 태그를 만들지 않는다`() {
+        repos.create("tester", "only"); val only = repos.directoryOf("tester", "only"); val other = Project(owner = "tester", name = "only", vcs = "Mercurial")
+        val topic = HgTestSupport.commitTopic(only, "feature", "작업", mapOf("t.txt" to "1\n"))
+
+        assertThatThrownBy { HgOnlineCommit(repos).commitRootFile(other, User(loginId = "w", name = "w", email = "w@example.com"), "README.md", "x", "README") }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(HgTagWriter(repos).create("tester", "only", "v1", null, null, tagger)).isEqualTo(dev.yona.repository.TagCreateError.EMPTY_REPOSITORY)
+        assertThat(HgTestSupport.phase(only, topic)).isEqualTo("draft")
+        assertThat(HgTestSupport.hg(only, "log", "--template", "{node}\n").trim()).isEqualTo(topic)
+    }
+
+    /** 이름을 읽을 때(기준을 읽은 뒤, 커밋하기 전) 다른 사람의 커밋이 끼어드는 사용자이다. */
+    private fun <T : Any> interrupted(type: Class<T>, name: (T) -> String?, email: (T) -> String?): T {
+        val actor = org.mockito.Mockito.mock(type); var done = false
+        org.mockito.Mockito.`when`(name(actor)).thenAnswer { if (!done) { done = true; HgTestSupport.commit(dir, "끼어든 커밋", mapOf("other.txt" to "o\n"), "2026-11-03 10:00 +0900") }; "w" }
+        org.mockito.Mockito.`when`(email(actor)).thenReturn("w@example.com")
+        return actor
+    }
+
+    private fun defaultHeads() = HgTestSupport.hg(dir, "heads", "default", "--template", "{desc|firstline}\n").trim().lines()
+
+    @Test
+    fun `기준을 읽은 뒤 default가 움직였으면 화면의 커밋을 만들지 않는다`() {
+        val online = HgOnlineCommit(repos)
+        assertThatThrownBy { online.commitTextFile(project, interrupted(User::class.java, { it.name }, { it.email }), "default", "a.txt", "b\n", "화면 수정") }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(defaultHeads()).containsExactly("끼어든 커밋")
+        assertThatThrownBy { online.commitRootFile(project, interrupted(User::class.java, { it.name }, { it.email }), "README.md", "b\n", "화면 수정") }.isInstanceOf(IllegalStateException::class.java)
+        assertThat(defaultHeads()).hasSize(1)
+        assertThat(HgTestSupport.verifies(dir)).isTrue()
+    }
+
+    @Test
+    fun `기준을 읽은 뒤 default가 움직였으면 태그는 새 끝에서 다시 만든다`() {
+        assertThat(HgTagWriter(repos).create("tester", "proj", "v1", base, "태그 커밋", interrupted(dev.yona.repository.TagAuthor::class.java, { it.name }, { it.email }))).isNull()
+        assertThat(defaultHeads()).containsExactly("태그 커밋")
+        assertThat(HgTestSupport.hg(dir, "log", "-r", "default^", "--template", "{desc}")).isEqualTo("끼어든 커밋")
+    }
 }

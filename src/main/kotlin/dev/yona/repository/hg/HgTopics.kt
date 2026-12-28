@@ -21,14 +21,17 @@ object HgTopics {
         vcs == "Mercurial" && branch != null && branch.removePrefix(HgRepositories.HEADS).startsWith(PREFIX)
 
     /** draft인 topic 체인지셋 전부이다. 머리에서 draft인 부모만 따라 내려가므로 비용은 draft와 머리의 수에 비례한다. secret은 뺀다. */
-    fun drafts(hg: Hg): List<HgChangeset> {
+    fun drafts(hg: Hg): List<HgChangeset> = allDrafts(hg, heads(hg)).filter { it.draftTopic != null }
+
+    /** [heads]에서 이어진 draft 체인지셋 전부이다. */
+    private fun allDrafts(hg: Hg, heads: List<String>): Collection<HgChangeset> {
         val found = LinkedHashMap<String, HgChangeset>()
-        var frontier = heads(hg)
+        var frontier = heads
         while (frontier.isNotEmpty()) {
             val draft = HgChangesets.readAll(hg, frontier).values.filter { it.draft && found.put(it.node, it) == null }
             frontier = draft.flatMap { it.parents }.filter { it !in found }.distinct()
         }
-        return found.values.filter { it.draftTopic != null }
+        return found.values
     }
 
     /** topic 브랜치 이름과 그 머리이다. 머리가 여럿이면 가장 늦게 커밋한 것이다. */
@@ -59,14 +62,30 @@ object HgTopics {
         publish(hg, plain)
     }
 
+    /** 저장소에 있는 topic 없는 draft를 모두 public으로 바꾼다. 그 조상인 topic도 함께 public이 된다. 저장소를 가져온 직후에 쓴다. */
+    fun publishAllPlain(hg: Hg) = publish(hg, allDrafts(hg, heads(hg, closed = true)).filter { it.draftTopic == null }.map { it.node })
+
+    /**
+     * 저장소에 남아 있던 topic 없는 draft를 public으로 바꾼다. 전에 가져왔거나 push 뒤처리를 하지 못한 저장소를 바로잡는다. 리뷰 전인 topic 위에 있는 것은 그
+     * topic까지 public이 되므로 그대로 둔다.
+     */
+    fun publishLeftovers(hg: Hg) {
+        val drafts = allDrafts(hg, heads(hg, closed = true))
+        val children = drafts.flatMap { child -> child.parents.map { it to child.node } }.groupBy({ it.first }, { it.second })
+        val onTopic = HashSet<String>()
+        var frontier = drafts.filter { it.draftTopic != null }.map { it.node }
+        while (frontier.isNotEmpty()) frontier = frontier.filter { onTopic.add(it) }.flatMap { children[it].orEmpty() }
+        publish(hg, drafts.map { it.node }.filter { it !in onTopic })
+    }
+
     /** [nodes]와 그 조상을 public으로 바꾼다. 비어 있으면 아무 일도 하지 않는다. */
     fun publish(hg: Hg, nodes: Collection<String>) {
         if (nodes.isEmpty()) return
         hg.includingSecret().phase().setRevisions(nodes.map { NodeId.fromHex(it) }).setPhase(Phase.PUBLIC).call()
     }
 
-    /** 모든 이름 붙은 브랜치의 열린 머리이다. */
-    private fun heads(hg: Hg): List<String> = hg.branches().call().flatMap { branch ->
-        hg.branches().setBranch(branch.branch).call().map { it.node.toHex() }
+    /** 모든 이름 붙은 브랜치의 머리이다. [closed]이면 닫은 머리도 넣는다. */
+    private fun heads(hg: Hg, closed: Boolean = false): List<String> = hg.branches().setIncludeClosed(closed).call().flatMap { branch ->
+        hg.branches().setBranch(branch.branch).setIncludeClosed(closed).call().map { it.node.toHex() }
     }
 }

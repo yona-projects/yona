@@ -21,6 +21,9 @@ import org.eclipse.jgit.treewalk.CanonicalTreeParser
 import org.eclipse.jgit.treewalk.TreeWalk
 import org.springframework.stereotype.Component
 
+/** 편집을 시작한 뒤 다른 사람이 같은 파일을 바꾸었거나, 커밋하는 사이에 브랜치가 움직여 커밋하지 않았다. */
+class ConcurrentEditException(message: String) : IllegalStateException(message)
+
 /**
  * 작업 디렉터리 없이 bare 저장소에 텍스트 파일을 직접 커밋한다("온라인 커밋"). v1.6 `playRepository.BareCommit`과
  * `utils.GitUtil`(`app/playRepository/BareCommit.java`, `app/utils/GitUtil.java`)에 해당한다.
@@ -39,13 +42,16 @@ class OnlineCommit(private val repositories: RepositoryService) {
      * 저장소 `HEAD`의 최상위 [fileName] 파일을 [contents]로 바꾸는 커밋을 만들고 커밋 번호를 돌려준다.
      * 내용은 기존 파일의 줄바꿈에 맞추고 끝에 줄바꿈을 붙인다. 다른 파일은 그대로 두고, 파일이 없으면 이름 순서에 맞게 끼워 넣는다.
      * 브랜치를 갱신하지 못하면 [IllegalStateException]이다.
+     *
+     * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
      */
-    fun commitRootFile(project: Project, actor: User, fileName: String, contents: String, message: String): ObjectId {
+    fun commitRootFile(project: Project, actor: User, fileName: String, contents: String, message: String, base: String? = null): ObjectId {
         val identity = PersonIdent(actor.name.orEmpty(), actor.email.orEmpty())
         return repositories.openGitRepository(project).use { repository ->
             repository.newObjectInserter().use { inserter ->
                 val text = LineEnding.addEol(LineEnding.change(contents, fileLineEnding(repository, fileName)))!!
                 val head = headObject(repository, Constants.HEAD)
+                requireUnchanged(repository, base, head, fileName)
                 val blob = inserter.insert(Constants.OBJ_BLOB, text.toByteArray(Charsets.UTF_8))
                 val tree = inserter.insert(treeWith(repository, head, fileName, blob))
                 val commit = CommitBuilder().apply {
@@ -77,14 +83,17 @@ class OnlineCommit(private val repositories: RepositoryService) {
      * [branch]의 [path] 파일을 [text]로 바꾸는 커밋을 만들고 그 브랜치를 새 커밋으로 옮긴다. 내용은 가공하지 않는다.
      * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나 갱신에 실패하면 [IllegalStateException]이고,
      * 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
+     *
+     * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
      */
-    fun commitTextFile(project: Project, actor: User, branch: String, path: String, text: String, message: String): ObjectId {
+    fun commitTextFile(project: Project, actor: User, branch: String, path: String, text: String, message: String, base: String? = null): ObjectId {
         val identity = PersonIdent(actor.name.orEmpty(), actor.email.orEmpty())
         return repositories.openGitRepository(project).use { repository ->
             repository.newObjectInserter().use { inserter ->
                 val ref = branchRef(branch)
                 val head = repository.exactRef(ref)?.objectId
                 check(head != null || repository.refDatabase.getRefsByPrefix(Constants.R_HEADS).isEmpty()) { "브랜치 $branch 가 없습니다" }
+                requireUnchanged(repository, base, head ?: ObjectId.zeroId(), path)
                 val index = DirCache.newInCore()
                 val builder: DirCacheBuilder = index.builder()
                 val entry = DirCacheEntry(path).apply {
@@ -152,6 +161,30 @@ class OnlineCommit(private val repositories: RepositoryService) {
         }
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * 지금 편집을 시작하면 기준이 되는 [branch](`null`이면 `HEAD`)의 커밋 번호이다. 커밋이 없으면 영 번호이다. 편집할 내용보다 먼저 읽어야 그사이의 변경을
+     * 놓치지 않는다. 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
+     */
+    fun baseOf(project: Project, branch: String? = null): String = repositories.openGitRepository(project).use { repository ->
+        (if (branch == null) headObject(repository, Constants.HEAD) else repository.exactRef(branchRef(branch))?.objectId ?: ObjectId.zeroId()).name
+    }
+
+    /** [base]에서 [head]까지 [path] 파일이 그대로인지 확인한다. 다른 파일만 바뀐 것은 막지 않는다. */
+    private fun requireUnchanged(repository: Repository, base: String?, head: ObjectId, path: String) {
+        if (base == null || base == head.name) return
+        val same = try {
+            fileAt(repository, ObjectId.fromString(base), path) == fileAt(repository, head, path)
+        } catch (e: org.eclipse.jgit.errors.MissingObjectException) {
+            false
+        }
+        if (!same) throw ConcurrentEditException("편집하는 동안 $path 파일이 바뀌었습니다")
+    }
+
+    private fun fileAt(repository: Repository, commit: ObjectId, path: String): ObjectId? {
+        if (commit == ObjectId.zeroId()) return null
+        return RevWalk(repository).use { walk -> TreeWalk.forPath(repository, path, walk.parseCommit(commit).tree)?.use { it.getObjectId(0) } }
     }
 
     /** [ref] 브랜치(`refs/heads/…`)가 이미 있으면 `true`이다. 이름이 올바르지 않으면 [IllegalArgumentException]이다. */

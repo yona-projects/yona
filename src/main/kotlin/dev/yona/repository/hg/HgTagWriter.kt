@@ -36,11 +36,11 @@ class HgTagWriter(private val repositories: HgRepositories) {
         if (tag.isBlank() || tag != tag.trim()) return TagCreateError.INVALID_NAME
         return retryOnConcurrentChange {
             repositories.open(owner, name).use { hg ->
-                val base = HgRevisions.head(hg) ?: return@retryOnConcurrentChange TagCreateError.EMPTY_REPOSITORY
+                val base = base(hg) ?: return@retryOnConcurrentChange TagCreateError.EMPTY_REPOSITORY
                 if (tag in HgRevisions.tags(hg)) return@retryOnConcurrentChange TagCreateError.ALREADY_EXISTS
                 val node = (if (target == null) base else resolveCommit(hg, target)) ?: return@retryOnConcurrentChange TagCreateError.NO_TARGET
                 try {
-                    commitTag(hg, base, tag, node, message ?: "Added tag $tag for changeset ${node.take(SHORT_ID)}", author)
+                    commitTag(hg, owner, name, base, tag, node, message ?: "Added tag $tag for changeset ${node.take(SHORT_ID)}", author)
                     null
                 } catch (e: HgRejectedException) {
                     when (e.kind()) {
@@ -53,36 +53,48 @@ class HgTagWriter(private val repositories: HgRepositories) {
         }
     }
 
-    /** 태그를 지운다. 그런 태그가 없으면 `false`이다. */
+    /** 태그를 지운다. 그런 태그가 없거나 커밋할 자리가 없으면 `false`이다. */
     fun delete(owner: String, name: String, tag: String, author: TagAuthor): Boolean = retryOnConcurrentChange {
         repositories.open(owner, name).use { hg ->
             if (tag !in HgRevisions.tags(hg)) return@retryOnConcurrentChange false
-            val base = HgRevisions.head(hg) ?: return@retryOnConcurrentChange false
-            commitTag(hg, base, tag, null, "Removed tag $tag", author)
+            val base = base(hg) ?: return@retryOnConcurrentChange false
+            commitTag(hg, owner, name, base, tag, null, "Removed tag $tag", author)
             true
         }
     }
 
     private fun resolveCommit(hg: Hg, target: String): String? = HgRevisions.resolve(hg, target)?.takeIf { HgChangesets.exists(hg, it) }
 
-    /** 태그를 더하거나([node]) 지우는([node]가 `null`) 커밋을 [base] 위에 만든다. 이름표는 옮기지 않는다. */
-    private fun commitTag(hg: Hg, base: String, tag: String, node: String?, message: String, author: TagAuthor) {
+    /**
+     * 태그 커밋을 올릴 기본 위치이다. 커밋이 없거나 리뷰 전인 topic뿐이면 `null`이다. topic 위에 topic 없는 커밋을 만들어 공개하면 그 topic까지 public이
+     * 된다(push와 같은 규칙, D-148).
+     */
+    private fun base(hg: Hg): String? = HgRevisions.head(hg)?.takeIf { HgChangesets.read(hg, it)?.draftTopic == null }
+
+    /**
+     * 태그를 더하거나([node]) 지우는([node]가 `null`) 커밋을 [base] 위에 만든다. 이름표는 옮기지 않는다.
+     *
+     * hg4j는 부모가 브랜치의 열린 머리가 아니면 거절하는데, `default`의 끝 위에 draft topic이 있어도 머리가 아닌 것으로 본다. 그래서 강제로 만들되 [base]가 아직
+     * 기본 위치이고 같은 이름의 태그가 새로 생기지 않았는지는 확정하기 직전에 직접 확인한다.
+     */
+    private fun commitTag(hg: Hg, owner: String, name: String, base: String, tag: String, node: String?, message: String, author: TagAuthor) {
         val parent = NodeId.fromHex(base)
         val command = hg.tag().setNames(listOf(tag)).setParent(ParentSpec.Node(parent)).setExpectedParent(parent)
             .setUser(HgUser("${author.name} <${author.email}>")).setMessage(message).setDate(OffsetDateTime.now())
+            .setForce(true).setHooks(repositories.committingIf(owner, name) { HgRevisions.head(it) == base && (node == null || tag !in HgRevisions.tags(it)) })
         if (node == null) command.setRemove(true) else command.setTarget(NodeId.fromHex(node))
         // 태그 커밋은 topic이 없으므로 바로 public이다(D-148)
         HgTopics.publish(hg, listOf(command.call().node().toHex()))
     }
 
-    /** 읽은 뒤 저장소가 움직여 거절되면([HgErrorKind.CONCURRENT]) 처음부터 다시 읽어 시도한다. */
+    /** 읽은 뒤 저장소가 움직여 거절되면([HgErrorKind.CONCURRENT], [commitTag]의 확인은 [HgErrorKind.HOOK]) 처음부터 다시 읽어 시도한다. */
     private inline fun <T> retryOnConcurrentChange(action: () -> T): T {
         var attempt = 1
         while (true) {
             try {
                 return action()
             } catch (e: HgRejectedException) {
-                if (e.kind() != HgErrorKind.CONCURRENT || attempt++ >= MAX_ATTEMPTS) throw e
+                if ((e.kind() != HgErrorKind.CONCURRENT && e.kind() != HgErrorKind.HOOK) || attempt++ >= MAX_ATTEMPTS) throw e
             }
         }
     }

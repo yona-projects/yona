@@ -111,4 +111,20 @@ class HgOnlineCommitTest {
         assertThat(online.movedRefs(project, "refs/heads/old").last().type).isEqualTo(dev.yona.domain.vcs.RefUpdateType.FORCE_UPDATE)
         assertThat(online.movedRefs(project, "refs/heads/default").map { it.ref }).containsExactly("refs/heads/default")
     }
+
+    @Test
+    fun `편집을 시작한 뒤 같은 파일이 바뀌었으면 거절하고 다른 파일만 바뀌었으면 받는다`() {
+        val empty = online.baseOf(project)
+        HgTestSupport.commit(dir, "처음", mapOf("README.md" to "처음\n", "a.txt" to "a\n")); HgTestSupport.bookmark(dir, "main")
+        for (branch in listOf("default", "main")) {
+            val base = online.baseOf(project, branch)
+            online.commitTextFile(project, actor, branch, "README.md", "$branch 을\n", "을")
+            assertThatThrownBy { online.commitTextFile(project, actor, branch, "README.md", "갑", "갑", base) }.isInstanceOf(dev.yona.repository.ConcurrentEditException::class.java)
+            online.commitTextFile(project, actor, branch, "a.txt", "$branch\n", "갑", base)
+            assertThat(content(branch, "README.md")).isEqualTo("$branch 을\n"); assertThat(content(branch, "a.txt")).isEqualTo("$branch\n")
+        }
+        assertThatThrownBy { online.commitRootFile(project, actor, "README.md", "갑", "갑", empty) }.isInstanceOf(dev.yona.repository.ConcurrentEditException::class.java)
+        online.commitRootFile(project, actor, "README.md", "갑", "갑", online.baseOf(project))
+        assertThat(content("default", "README.md")).isEqualTo("갑\n")
+    }
 }

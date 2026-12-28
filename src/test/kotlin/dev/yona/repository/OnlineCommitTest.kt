@@ -204,4 +204,38 @@ class OnlineCommitTest {
         online.commitTextFile(project, author, branch, "b.txt", "b", "m")
         assertEquals(setOf("a.txt", "b.txt"), files("refs/heads/$branch").keys)
     }
+
+    // --- 편집하는 동안 들어온 변경 ---
+
+    @Test
+    fun `편집을 시작한 뒤 같은 파일이 바뀌었으면 거절하고 다른 파일만 바뀌었으면 받는다`() {
+        GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "처음\n".toByteArray(), "a.txt" to "a".toByteArray()))
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        val base = online.baseOf(project, branch); val rootBase = online.baseOf(project)
+        assertEquals(head()!!.name, base); assertEquals(base, rootBase)
+        // 다른 사람이 README.md를 고친다
+        online.commitTextFile(project, author, branch, "README.md", "을의 변경\n", "을")
+        val before = head()
+        assertFailsWith<ConcurrentEditException> { online.commitTextFile(project, author, branch, "README.md", "갑의 옛 본문", "갑", base) }
+        assertFailsWith<ConcurrentEditException> { online.commitRootFile(project, author, "README.md", "갑의 옛 본문", "갑", rootBase) }
+        assertFailsWith<ConcurrentEditException> { online.commitTextFile(project, author, branch, "README.md", "x", "갑", "1".repeat(40)) }
+        assertEquals(before, head())
+        online.commitTextFile(project, author, branch, "a.txt", "A", "갑", base)
+        assertEquals(mapOf("README.md" to "을의 변경\n", "a.txt" to "A"), files())
+        // 지금 내용을 보고 고친 것은 받고, 기준을 보내지 않는 요청은 전과 같이 받는다
+        online.commitRootFile(project, author, "README.md", "갑", "갑", online.baseOf(project))
+        online.commitRootFile(project, author, "README.md", "기준 없음", "갑")
+        assertEquals("기준 없음\n", files()["README.md"])
+    }
+
+    @Test
+    fun `없던 파일을 만드는 동안 같은 파일이 생기거나 고치던 파일이 지워졌으면 거절한다`() {
+        val empty = online.baseOf(project)
+        online.commitRootFile(project, author, "README.md", "먼저", "을")
+        assertFailsWith<ConcurrentEditException> { online.commitRootFile(project, author, "README.md", "나중", "갑", empty) }
+        val base = online.baseOf(project)
+        GitTestSupport.commitFiles(repositories, project, mapOf("other.txt" to "o".toByteArray()))
+        assertFailsWith<ConcurrentEditException> { online.commitRootFile(project, author, "README.md", "나중", "갑", base) }
+        assertEquals(mapOf("other.txt" to "o"), files())
+    }
 }

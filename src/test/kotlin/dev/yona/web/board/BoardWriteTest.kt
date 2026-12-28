@@ -709,4 +709,25 @@ class BoardWriteTest : AbstractIntegrationTest() {
         lock.delete()
         assertTrue(edit.selectFirst("input#readme")!!.hasAttr("checked")); assertTrue(edit.selectFirst("input#notice")!!.hasAttr("checked"))
     }
+
+    @Test
+    fun `편집 화면을 연 뒤 같은 파일이 바뀌었으면 저장하지 않고 쓴 내용과 기준을 유지한다`() {
+        val project = newProject(); val member = join(newUser(), project); val session = login(member)
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/"); val online = dev.yona.repository.OnlineCommit(repositories)
+        online.commitTextFile(project, member, branch, "README.md", "처음", "init"); online.commitTextFile(project, member, branch, "a.txt", "처음", "init")
+        post(project, member, readme = true)
+        fun base(path: String) = Jsoup.parse(get(project, path, session).andExpect(status().isOk).andReturn().response.contentAsString).selectFirst("input[name=baseCommit]")!!.attr("value")
+        val opened = base("postform?path=a.txt&branch=$branch&edit=true"); val readme = base("postform?readme=true"); val edited = base("post/1/editform")
+        assertEquals(setOf(online.baseOf(project)), setOf(opened, readme, edited))
+        online.commitTextFile(project, member, branch, "a.txt", "을의 변경", "을"); online.commitTextFile(project, member, branch, "README.md", "을의 변경", "을")
+        val rejected = Jsoup.parse(submit(project, "posts", session, "title" to "t", "body" to "갑의 본문", "path" to "a.txt", "branch" to branch, "baseCommit" to opened).andExpect(status().isConflict).andReturn().response.contentAsString)
+        assertTrue("갑의 본문" in rejected.html()); assertEquals(opened, rejected.selectFirst("input[name=baseCommit]")!!.attr("value"))
+        submit(project, "posts", session, "title" to "t", "body" to "갑의 본문", "readme" to "on", "baseCommit" to readme).andExpect(status().isConflict)
+        val again = Jsoup.parse(submit(project, "post/1/edit", session, "title" to "t", "body" to "갑의 본문", "readme" to "on", "baseCommit" to edited).andExpect(status().isConflict).andReturn().response.contentAsString)
+        assertEquals(edited, again.selectFirst("input[name=baseCommit]")!!.attr("value"))
+        assertEquals(mapOf("README.md" to "을의 변경", "a.txt" to "을의 변경"), headFiles(project))
+        // 기준을 보내지 않거나 비워 보내는 옛 요청은 전과 같이 받는다
+        submit(project, "posts", session, "title" to "t", "body" to "갑", "path" to "a.txt", "branch" to branch, "baseCommit" to "").andExpect(status().isSeeOther)
+        assertEquals("갑", headFiles(project)["a.txt"])
+    }
 }
