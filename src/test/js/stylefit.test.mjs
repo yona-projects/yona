@@ -111,15 +111,18 @@ const CASES = [
     html: topbar(m, { ...o, below: `<div class="project-header-outer has-banner"><div class="project-header-inner"><div class="project-header-wrap"><div class="project-header-avatar"></div><div class="project-breadcrumb-wrap"><div class="project-breadcrumb"><span class="project-author"><span class="group-title-head">group</span><a href="#">acme</a></span></div></div></div></div></div>` }),
     check: async (t) => { await oneLine(t); const h = await t.box('.project-header-outer'); assert.ok(h.h <= 80, `조직 머리의 높이 ${h.h}`); } })),
   ...[['이슈 숫자', { badge: true }], ['프로젝트 화면의 이슈 숫자', { badge: true, project: true }], ['이슈 숫자와 사용자 지정 링크', { badge: true, link: true }], ['프로젝트 화면의 이슈 숫자와 사용자 지정 링크', { badge: true, link: true, project: true }], ['방문자', { visitor: true }], ['없는 주소 화면의 방문자', { visitor: true, plain: true }], ['없는 주소 화면의 관리자', { badge: true, link: true, plain: true }]]
-    .flatMap(([what, o]) => LANGUAGES.map(([lang, m]) => ({ id: '상단 바', name: `${what}(${lang}): 모든 폭에서 항목이 한 줄에 있고 글자를 알아볼 수 있으며 화면이 옆으로 밀리지 않는다`, at: [320, 344, 390, 480, 576, 700, 721, 768, 832, 992, 1100, 1360], html: topbar(m, o),
+    .flatMap(([what, o]) => LANGUAGES.map(([lang, m]) => ({ id: '상단 바', name: `${what}(${lang}): 모든 폭에서 항목이 한 줄에 있고 글자를 알아볼 수 있으며 화면이 옆으로 밀리지 않는다`, keep: true, at: [320, 344, 390, 480, 576, 700, 721, 768, 832, 992, 1100, 1360], html: '<style>* { transition: none !important; }</style>' + topbar(m, o),
       check: async (t, w) => { assert.ok(await t.docWidth() <= w, `문서 폭 ${await t.docWidth()}`); await oneLine(t);
         // 검색란은 초점을 받으면 넓어진다. 그래도 화면이 밀리지 않고 다른 항목은 제자리에 있다
         if (o.plain || w <= 720) return;
-        const before = await t.box('.gnb-usermenu'); await t.page.focus('.search-box input'); await t.page.waitForTimeout(400);
+        const before = await t.box('.gnb-usermenu'); await t.page.focus('.search-box input');
         assert.ok((await t.box('.search-box input')).w >= 200, '검색란이 넓어진다'); assert.ok(await t.docWidth() <= w, `검색란에 초점이 있을 때의 문서 폭 ${await t.docWidth()}`);
         assert.deepEqual(await t.box('.gnb-usermenu'), before); within(await t.box('.search-box'), await t.box('.gnb-outer'), '검색란'); } }))),
-  { id: '상단 바', name: '검색어를 넣고 돋보기 단추를 천천히 눌러도 검색된다', at: [721, 1360], html: topbar(RU, { badge: true, project: true }), check: async (t) => { await t.page.evaluate(() => { window.__submits = 0; document.querySelector('.gnb-search-form').addEventListener('submit', (e) => { e.preventDefault(); window.__submits++; }); }); await t.page.focus('.search-box input'); await t.page.waitForTimeout(400);
-    const b = await t.box('.search-box button'); await t.page.mouse.move((b.left + b.right) / 2, (b.top + b.bottom) / 2); await t.page.mouse.down(); await t.page.waitForTimeout(200); await t.page.mouse.up(); assert.equal(await t.page.evaluate(() => window.__submits), 1); } },
+  ...[[true, '검색어를 넣고'], [false, '검색란을 누르지 않고 바로']].map(([typed, what]) => ({ id: '상단 바', name: `${what} 돋보기 단추를 천천히 눌러도 검색된다`, at: [721, 1360], html: topbar(RU, { badge: true, project: true }), check: async (t) => {
+    await t.page.evaluate((code) => { new Function(code)(); window.__submits = 0; document.querySelector('.gnb-search-form').addEventListener('submit', (e) => { e.preventDefault(); window.__submits++; }); }, templateSnippet('common/scripts.html', "document.querySelector('.gnb-search-form [type=\"submit\"]')", '\n\n'));
+    if (typed) { await t.page.focus('.search-box input'); await t.page.waitForTimeout(400); }
+    const b = await t.box('.search-box button'); await t.page.mouse.move((b.left + b.right) / 2, (b.top + b.bottom) / 2); await t.page.mouse.down(); await t.page.waitForTimeout(400);
+    assert.deepEqual(await t.box('.search-box button'), b, '누르는 동안 단추가 옮겨 가지 않는다'); await t.page.mouse.up(); assert.equal(await t.page.evaluate(() => window.__submits), 1); } })),
   { id: '첫 화면', name: '"주요 기능" 제목은 두 줄이 되어도 글자가 잘리지 않는다', at: [344, 390, 1360], html: '<div id="main" class="main"><div class="feature"><h2><span>Ключевая особенность</span></h2><div class="feature-wrap"></div></div></div>',
     check: async (t, w) => { const [gap, size, lines] = await t.page.evaluate(() => { const r = [...document.querySelector('.feature h2 span').getClientRects()]; return [r.length > 1 ? r[1].top - r[0].top : null, r[0].height, r.length]; }); if (w < 400) assert.equal(lines, 2); if (gap !== null) assert.ok(gap >= size - 1, `줄 사이 ${gap}, 글자 상자 ${size}`); const h = await t.box('.feature h2'); if (w > 720) assert.ok(Math.abs(h.h - 40) <= 1, `한 줄일 때의 높이 ${h.h}`); } },
   { id: '1-10', name: '파일 화면의 커밋 메시지는 좁은 폭에서 줄을 바꿔 모두 보인다', at: [390, 1360], html: shell('<div class="code-browse-wrap"><div class="file-header"><div class="file-info"><span>Александр Владимировский</span> <span>2026-12-20 10:30</span> <span class="commitMsg">Исправить порядок загрузки файлов конфигурации</span> <span>LF</span></div><div class="float-end"><a class="ybtn">Raw</a><a class="ybtn">Edit</a></div></div></div>'),
@@ -194,15 +197,17 @@ const CASES = [
 
 export const tests = [
   ...CASES.map((c) => ({ name: `${c.id} ${c.name}`, run: async () => {
-    const b = await launch();
-    for (const w of c.at) {
-      const ctx = await b.newContext({ viewport: { width: w, height: 800 }, ...(c.touch ? { hasTouch: true, isMobile: true } : {}) });
-      try {
-        const page = await ctx.newPage();
-        await page.setContent(`<!doctype html><html lang="ru" ${c.root || ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${STYLES}</head><body>${c.html}</body></html>`);
+    const ctx = await (await launch()).newContext(c.touch ? { hasTouch: true, isMobile: true } : {});
+    try {
+      // 폭마다 창을 새로 열지 않고 같은 창의 크기를 바꿔 문서만 다시 넣는다. `keep`이면 문서도 그대로 두고 크기만 바꾼다(폭이 많은 시험)
+      const page = await ctx.newPage();
+      for (const w of c.at) {
+        await page.setViewportSize({ width: w, height: 800 });
+        if (c.keep && w !== c.at[0]) await page.evaluate(() => document.activeElement?.blur());
+        else await page.setContent(`<!doctype html><html lang="ru" ${c.root || ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${STYLES}</head><body>${c.html}</body></html>`);
         try { await c.check(tools(page), w); } catch (e) { e.message = `${w}px: ${e.message}`; throw e; }
-      } finally { await ctx.close(); }
-    }
+      }
+    } finally { await ctx.close(); }
   } })),
   { name: '3-22, 3-23 잘릴 수 있는 이름에는 전체를 알리는 title이 있다', run: async () => {
     const buttons = templateSnippet('shell/sidebar.html', '<button type="button" role="tab" data-shell-switch="home"', '<!--/* v1.6 핀').match(/<button[^>]*>/g);

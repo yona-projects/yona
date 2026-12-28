@@ -136,6 +136,9 @@
             $('#gnb-search-scope-title').text($(this).text());
         });
 
+        /*[- 단추가 초점을 가져가면 검색란의 폭이 바뀌어 단추가 옮겨 가고, 천천히 누른 클릭이 사라진다 -]*/
+        document.querySelector('.gnb-search-form [type="submit"]')?.addEventListener('mousedown', (event) => event.preventDefault());
+
         window.addEventListener('pageshow', (event) => {
             if (event.persisted) {
                 NProgress.done();

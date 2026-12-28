@@ -245,7 +245,7 @@ updated: 2026-11-11
 |---|---|---|---|---|---|---|---|
 | `loginId` | 입력 (`required`) | 값은 로그인한 사용자이면 본인 `loginId` | | 바디 `loginId` | | 누구나 | lost-password.html:35 |
 | `emailAddress` | 입력 (`required=""`) | 값은 로그인한 사용자이면 본인 이메일 | | 바디 `emailAddress` | | | :38 |
-| 확인 (`button.confirm`) | 제출 | 항상 | | `POST /lostPassword` | 로그인 ID가 없거나 이메일이 대소문자까지 같지 않으면 `site.resetPasswordEmail.invalidRequest`(이유는 하나로 합쳐 존재 여부를 숨긴다). SSO로 연결된 일반 사용자는 `site.resetPasswordEmail.ssoUser`. 맞으면 토큰을 만들어 메일 발송 이벤트를 내고 `isSent`는 발송 성공 여부. 모든 경우 상태 200으로 같은 화면. 메일을 보내지 못하면 알림 없이 폼만 다시 보인다. 감사 `account.password_reset_requested`(실패 포함) | | :43; PasswordResetController.kt |
+| 확인 (`button.confirm`) | 제출 | 항상 | | `POST /lostPassword` | 로그인 ID가 없거나 이메일이 대소문자까지 같지 않으면 `site.resetPasswordEmail.invalidRequest`(이유는 하나로 합쳐 존재 여부를 숨긴다). SSO로 연결된 일반 사용자는 `site.resetPasswordEmail.ssoUser`. 맞으면 토큰을 만들어 메일 발송 이벤트를 내고 `isSent`는 발송 성공 여부. 연달아 다섯 번 보낸 뒤의 요청은 `429`와 `site.resetPasswordEmail.tooMany`이고 나머지는 모두 상태 200으로 같은 화면이다. 메일을 보내지 못하면 알림 없이 폼만 다시 보인다. 감사 `account.password_reset_requested`(실패 포함) | | :43; PasswordResetController.kt |
 | 알림 닫기 | 단추 | 알림이 있을 때 | `data-bs-dismiss=alert` | | | | :22, 27 |
 
 메일의 링크가 여는 `GET /resetPassword?s=`와 `POST /resetPassword`는 `user/reset-password` 화면이며 이 영역 밖이다. 스크립트 없음.

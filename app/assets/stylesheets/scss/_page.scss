@@ -8205,15 +8205,13 @@ text-expander {
     padding: 5px 10px;
     margin-bottom: 3px;
     width: 50px;
+    &:focus { width: 200px; }
   }
-  // 돋보기 단추를 누르는 동안에도 넓은 채로 둔다. 초점이 입력란을 떠날 때 줄이면 단추가 옮겨 가 천천히 누른 클릭이 사라진다.
-  &:focus-within input { width: 200px; }
-
-  // 초점을 받아 넓어진 만큼 바깥 여백을 줄여 옆의 항목을 밀지 않는다. 자리가 모자라면 오른쪽 메뉴 위에 겹쳐 보이고, 초점이 떠나면 돌아온다.
+  // 입력란이 초점을 받아 넓어진 만큼 바깥 여백을 줄여 옆의 항목을 밀지 않는다. 돋보기 단추는 눌러도 초점을 가져가지 않는다(`common/scripts.html`). 자리가 모자라면 오른쪽 메뉴 위에 겹쳐 보이고, 초점이 떠나면 돌아온다.
   position: relative;
   transition: margin-right .3s ease;
 
-  &:focus-within {
+  &:has(input:focus) {
     z-index: 2;
     margin-right: -150px;
   }

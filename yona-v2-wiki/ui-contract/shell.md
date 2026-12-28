@@ -193,7 +193,7 @@ v1.6 메뉴는 앞 8개이다(`app/views/site/siteMngLayout.scala.html:44-68`). 
 
 ## 3. 상단 바 (`common/navbar.html`)
 
-`navbar(menu, project, org)`: `menu`는 MenuType 이름, `project`와 `org`는 맥락이다. 둘 중 하나가 있으면 `header.gnb-outer.project-header`(반투명, 프로젝트 머리 위에 겹침)가 된다(`navbar.html:19`). 검색 주소 `searchLink`는 프로젝트 맥락이면 `/{owner}/{project}/search`, 조직이면 `/organizations/{name}/search`, 아니면 `/search`이다(`navbar.html:10-11`).
+`navbar(menu, project, org)`: `menu`는 MenuType 이름, `project`와 `org`는 맥락이다. 둘 중 하나가 있으면 `header.gnb-outer.project-header`가 된다. 다른 화면처럼 불투명한 단색이고 흐름 안에 놓인다(A-483). 검색 주소 `searchLink`는 프로젝트 맥락이면 `/{owner}/{project}/search`, 조직이면 `/organizations/{name}/search`, 아니면 `/search`이다.
 
 IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석이 처리되어 있고, `common/scripts`가 `MSIE` 문자열을 만나면 `.unsupported`를 보인다(`navbar.html:12-18`, `scripts.html:127-129`).
 
@@ -201,7 +201,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답과 이어지는 동작 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
-| `.pin`(파란 화살표, 툴팁 `layout.sidebar.tooltip`: 영어 "Sidebar", 한국어 "사이드바") | 단추(div) | 항상 그려지나 화살표 아이콘은 CSS로 숨김. 최상위 창에서만 JS가 **오른쪽 화살표**를 보인다 | 누르면 핀 켜기(6절) | 없음(주소 이동만) | `GET /user/sidebar?path=<현재 경로와 쿼리 문자열을 encodeURIComponent로 인코딩한 값>&hash=<해시>`로 이동 | 로그인(익명이면 서버가 프레임만 그림) | `navbar.html:21`, `layout.html:99-111` |
+| 햄버거 `.shell-switcher-btn`(툴팁 `layout.sidebar.tooltip` (F)) | 단추 | 항상. 로그인하지 않은 방문자에게는 사이드바가 있는 화면에서만 보인다(A-682) | 사이드바가 없는 화면: 패널 `#mySidenav`를 열고 닫는다(5절). 사이드바가 있는 화면: 992px 이상이면 사이드바를 접고 펴고, 좁으면 사이드바 서랍을 연다(A-505). 이때 툴팁은 `sidebar.toggle` ([)로 바뀐다 | 패널을 열 때 `GET /user/favoriteProjects` | | 없음 | `navbar.html`, `Usermenu.js`, `shell/shortcuts.ts` |
 | 로고 `Y` | 링크 | 항상 | `/` 이동. 진행 막대 시작 | `GET /` | 홈(로그인 기본 페이지가 있으면 303) | 없음 | `navbar.html:24`, `scripts.html:147-150` |
 | "전체 목록" | 링크 `.show-progress-bar` | `!site.hideProjectListing and !currentUser.guest`. 활성은 `menu == 'PROJECTS'`. 576px 미만에서 숨긴다(사용자 정의 링크가 있으면 992px 미만, A-757) | `/projects` 이동 | `GET /projects` | 목록 화면 | 서버는 `hideProjectListing`이면 **누구에게나 403**(사이트 관리자 포함), 게스트는 홈으로(`@GuestProhibit`) | `navbar.html:26-31`, `ProjectListController.kt:47-56` |
 | "개발팀에게 문의하기" | 링크(새 탭) | `site.feedbackUrl`이 비어 있지 않을 때. 기본값 `https://github.com/yona-projects/yona/issues`. 992px 미만에서 숨긴다(A-757) | 외부 이동 | 없음 | | 없음 | `navbar.html:32-34`, `YonaProperties.kt:80` |
@@ -209,7 +209,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 범위 항목 | 링크 `[data-toggle=search-scope][data-action]` | 아래 표 | 누르면 폼 `action`을 `data-action`으로 바꾸고 단추 글자를 항목 글자로 바꾼다. 이동은 하지 않는다 | 없음 | 폼 제출 때 그 주소로 간다 | 없음 | `navbar.html:43-66`, `scripts.html:140-143` |
 | 검색 폼 `form[name=gnb-search-form]` | 폼(GET) | 항상 | 제출하면 `action?searchType=auto&keyword=` | `GET {searchLink}?searchType=auto&keyword=` | 검색 결과 화면 | `/search`와 `/{owner}/{project}/search`, `/organizations/{org}/search` 모두 `@AnonymousCheck`(`SearchController.kt:35,48,61,81`). 조직 검색은 `hideProjectListing`이면 조직 구성원이나 관리자만(`SearchController.kt:69`) | `navbar.html:36-72` |
 | 검색 입력 `input[name=keyword]` | 입력 | 항상 | `accesskey="S"`: 브라우저 단축키(Windows와 Linux의 `ALT+S`, Mac은 `CTRL+ALT+S`)로 초점. JS가 아니다. 초점을 받으면 50px에서 200px로 넓어지고, 자리가 모자라면 오른쪽 메뉴를 밀지 않고 그 위에 겹쳐 보인다(A-757). 720px 이하에서는 검색란이 없다 | 없음 | | 없음 | `navbar.html:69`, [`ui-shortcuts.md`](../architecture/ui-shortcuts.md) 10절 |
-| 검색 단추 | 제출 | 항상 | 폼 제출 | 위와 같음 | | 없음 | `navbar.html:70` |
+| 검색 단추 | 제출 | 항상 | 폼 제출. 눌러도 초점을 가져가지 않는다(검색란의 폭이 바뀌면 단추가 옮겨 가 클릭이 사라진다) | 위와 같음 | | 없음 | `navbar.html`, `scripts.html` |
 
 **범위 항목 표시 조건**(`navbar.html:44-65`)
 
@@ -223,7 +223,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 ## 4. 사용자 영역 (`common/usermenu.html`)
 
-`usermenu`는 **두 덩어리**를 그린다: 오른쪽 사용자 패널 `#mySidenav`(5절)와 상단 바 오른쪽 `ul.gnb-usermenu`(`usermenu.html:9-36,38-102`). `error/notfound-default`도 이 조각을 쓴다.
+`usermenu`는 **두 덩어리**를 그린다: 바로가기 패널 `#mySidenav`(5절)와 상단 바 오른쪽 `ul.gnb-usermenu`. `error/notfound-default`도 이 조각을 쓴다.
 
 ### 4.1 `ul.gnb-usermenu` 동작 요소 표
 
@@ -232,7 +232,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 사용자 정의 링크 | 링크. `li.gnb-custom-link`, `title`은 링크 이름 전체 | 로그인, `site.navbarCustomLinkName`이 비어 있지 않음(공백뿐이면 안 그림) | `site.navbarCustomLinkUrl`로 이동. 자리가 모자라면 이름이 다른 항목보다 먼저 말줄임된다(A-757) | 없음 | | 없음 | `usermenu.html`, 시험 `NavbarCustomLinkBlankTest.kt:33` |
 | "내 이슈"(+ 열린 이슈 수 배지) | 링크, 툴팁 `title.shortcut (A)` | 로그인. 배지는 `openIssueCount > 0` | `/user/issues` 이동 | `GET /user/issues` | 내 이슈 화면 | `@AnonymousCheck(requiresLogin=true)`: 익명이면 로그인 폼으로 | `usermenu.html`, `MyIssuesController.kt:34,46` |
 | 사이트 관리 렌치 | 링크 `.usermenu-icon-button.show-progress-bar`, 툴팁 `menu.siteAdmin` | `currentUser.siteManager` | `/sites/userList` 이동 | `GET /sites/userList` | 사이트 관리 | `@SiteManagerOnly`: 아니면 403 화면 | `usermenu.html`, `SiteUserController.kt:58` |
-| 아바타 `.shell-user-dropdown` | 드롭다운(`li.gnb-usermenu-dropdown`), 툴팁 `user.menu` | 로그인 | 메뉴 열기: 프로필(`/{로그인ID}`), 계정 설정(`/user/editform`), 로그아웃(`/users/logout`). 즐겨찾기와 프로젝트 패널은 왼쪽 햄버거 단추로 연다(A-474, A-489) | 없음 | | 없음 | `usermenu.html` |
+| 아바타 `.shell-user-dropdown` | 드롭다운(`li.gnb-usermenu-dropdown`), 툴팁 `user.menu` | 로그인 | 메뉴 열기: 프로필(`/{로그인ID}`), 계정 설정(`/user/editform`), 로그아웃(`/users/logout`). 즐겨찾기와 프로젝트 목록은 여기에 없다(5절, A-474) | 없음 | | 없음 | `usermenu.html` |
 | `+` 드롭다운 `.dropdwon-box-btn` | 드롭다운 | 로그인 | 메뉴 열기(Bootstrap `data-bs-toggle=dropdown`, 위치는 정적 배치) | 없음 | | 없음 | `usermenu.html`, `scripts.html:47` |
 | `+` 안 "새 이슈" | 링크 | 로그인 | 이동 | `GET /user/issues/new` | 최근 방문 프로젝트에 새 이슈 폼. 방문한 프로젝트가 없으면 안내와 함께 첫 화면 | `@AnonymousCheck`(클래스) | `usermenu.html`, `IssueCreateController.kt:78` |
 | `+` 안 "새 이슈 - 개인 inbox" | 링크 | 로그인 | 이동 | `GET /user/issues/new/mine` | 내 `inbox`, 없으면 `_private` 등 | 위와 같음 | `usermenu.html`, `IssueCreateController.kt:94` |
@@ -246,25 +246,27 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 **게스트(`isGuest`)**: 상단 "전체 목록"이 숨고 `+`의 "새 그룹 만들기"가 숨는다. 렌치와 아바타는 일반 로그인 사용자와 같다.
 
-## 5. 사용자 팝업 패널 `#mySidenav` (+ 최근 읽은 이슈 등 목록)
+## 5. 바로가기 패널 `#mySidenav` (즐겨찾기, 프로젝트, 최근 읽은 이슈)
 
 ### 5.1 구성
 
-`div#mySidenav.sidenav.row` 안에 `.right-menu`가 있고(`usermenu.html:9-10`) 위에서 아래로:
+`div#mySidenav.sidenav.row` 안에 `.right-menu`가 있고 위에서 아래로:
 
-1. `.user-menu-wrap`: "프로필 페이지"(`/` + 로그인 ID, 익명이면 `/`), "사용자 설정"(`/user/editform`), "로그아웃"(`/users/logout`, 배지 `bg-secondary`)(`usermenu.html:11-15`).
-2. 탭 `ul.nav.nav-tabs`: "즐겨찾기"(`#myOrganizationList`, 기본 활성), "프로젝트"(`#myProjectList`), "최근 읽은 이슈"(`#myRecentIssueList`)(`:16-29`).
-3. `#usermenu-tab-content-list`: 처음에는 글자 `Loading...`. 스크립트가 `GET /user/usermenuTabContentList`를 읽어 통째로 바꾼다(`:30-34`, `Usermenu.js:12-27`). 읽지 못하면 `Loading...`이 그대로 남는다.
+1. 탭 `ul.nav.nav-tabs`: "즐겨찾기"(`#myOrganizationList`, 기본 활성), "프로젝트"(`#myProjectList`), "최근 읽은 이슈"(`#myRecentIssueList`), 화면을 다시 읽는 새로고침 단추(`.refresh-button`). 마지막에 고른 탭은 `localStorage`의 `sidebarActiveMenu`에 기억한다.
+2. `#usermenu-tab-content-list`: 처음에는 글자 `Loading...`. 로그인했으면 스크립트가 `GET /user/usermenuTabContentList`를 읽어 통째로 바꾼다. 읽지 못하면 `Loading...`이 그대로 남는다.
+3. `.sidebar-bottom`: 하단 문구(`layout.madeBy`).
+
+맥락 사이드바가 있는 화면에서는 `shell/shortcuts.ts`가 이 내용을 사이드바 안으로 옮기므로 덮는 패널이 없다. 사이드바 맨 위의 선택 단추 줄(홈, 즐겨찾기, 프로젝트, 최근 읽은 이슈)로 바꿔 본다. 예전의 프로필, 설정, 로그아웃 줄(`.user-menu-wrap`)은 아바타 드롭다운으로 옮겼다(A-474).
 
 ### 5.2 열고 닫기와 동작
 
 | 요소/이벤트 | 조건 | 동작 | 요청 | 근거 |
 |---|---|---|---|---|
-| `#sidebar-open-btn` 클릭 | 목록 읽기가 **끝난 뒤**(성공이든 실패든) | 폭이 0이 아니면 닫고, 0이면 연다(`viewSize > 720`이면 360px, 아니면 `100vw`, 테두리 `1px solid #ccc`). 열 때 `.main-stream`을 `col-lg-12 -> col-lg-8`로 바꾸고 `.search-input`에 초점을 주고 별 표시를 다시 맞춘다 | 열 때 `GET /user/favoriteProjects` | `Usermenu.js:46-54,220-248` |
-| 목록 읽기(`GET /user/usermenuTabContentList`) 실패 | `.gnb-usermenu-dropdown`이 있을 때 | 콘솔에 `Usermenu loading failed: ...`만 남기고 `iniNaviUserMenu()`는 그대로 부른다. 아바타 단추, 바깥 클릭 닫기, `F` 키가 걸리고 패널 본문은 `Loading...`으로 남는다 | `GET /user/usermenuTabContentList` | `Usermenu.js:12-22` |
+| 햄버거 `[data-shell-switcher]` 클릭 | 사이드바가 없는 화면. 목록 읽기가 **끝난 뒤**(성공이든 실패든) | 폭이 0이 아니면 닫고, 0이면 연다(720px보다 넓으면 360px, 아니면 `100vw`, 테두리 `1px solid #ccc`). 패널은 본문 위에 덮인다(A-490). 넓은 화면이면 `.search-input`에 초점을 주고 별 표시를 다시 맞춘다. 열림 상태는 `shallWeOpenLeftNavigation`에 기억해 다음 화면에서 이어 연다(720px 이하는 이어 열지 않는다, A-491) | 열 때 `GET /user/favoriteProjects` | `Usermenu.js` |
+| 목록 읽기(`GET /user/usermenuTabContentList`) 실패 | `.gnb-usermenu-dropdown`이 있을 때 | 콘솔에 `Usermenu loading failed: ...`만 남기고 `iniNaviUserMenu()`는 그대로 부른다. 햄버거 단추, 바깥 클릭 닫기, `F` 키가 걸리고 패널 본문은 `Loading...`으로 남는다 | `GET /user/usermenuTabContentList` | `Usermenu.js:12-22` |
 | `#main` 클릭 | 패널 폭이 0이 아니고 클릭 대상이 `#mySidenav` 밖 | 패널 닫기 | 없음 | `Usermenu.js:40-44` |
-| `F`, `ㄹ` (`keypress`) | 포커스가 어디에도 없고(`$(':focus').length === 0`), `metaKey`가 없고, `key`가 소문자 `f` 또는 `ㄹ` | 패널 열기와 `preventDefault` | `GET /user/favoriteProjects` | `Usermenu.js:32-38,214-218` |
-| 검색란 `.search-input` `keyup` | 값이 비지 않았거나 Backspace | `.user-li`와 `.org-li`를 값이 글자에 포함된(대소문자 무시) 것만 보인다 | 없음 | `Usermenu.js:88-101` |
+| `F`, `ㄹ` (`keypress`) | 포커스가 어디에도 없고(`$(':focus').length === 0`), `metaKey`가 없고, `key`가 소문자 `f` 또는 `ㄹ` | 패널 열기와 `preventDefault`. 사이드바가 있는 화면에서는 사이드바(좁으면 서랍)를 열고 마지막에 고른 바로가기 탭으로 바꾼 뒤 검색란에 초점을 준다 | `GET /user/favoriteProjects` | `Usermenu.js:32-38,214-218` |
+| 검색란 `.search-input` `input` | 글자가 바뀔 때마다(붙여 넣기와 지우기 포함) | `.user-li`와 `.org-li`를 값이 글자에 포함된(대소문자 무시, 앞뒤 공백 제외) 것만 보인다. 값이 비면 모두 보인다 | 없음 | `Usermenu.js:88-101` |
 | 검색란 `Esc` | | 프로젝트 검색란 blur, 패널 닫기 | 없음 | `Usermenu.js:102-107` |
 | 즐겨찾기 탭 클릭 | | 200ms 뒤 조직 검색란에 초점(넓은 화면), 프로젝트 검색란 값을 조직 검색란으로 옮기고 비운다 | 없음 | `Usermenu.js:75-85` |
 | 프로젝트 탭과 하위 탭(`#recentlyVisited`, `#createdByMe`, `#watching`, `#joinmember`) 클릭 | | 별 표시 다시 맞춤, 200ms 뒤 프로젝트 검색란에 초점, 조직 검색란 값을 옮긴다 | `GET /user/favoriteProjects` | `Usermenu.js:59-73` |
