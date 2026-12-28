@@ -143,7 +143,7 @@ class LinkedAccountsTest : AbstractIntegrationTest() {
     fun `관리자 사용자 목록은 SSO 연결이 있는 사용자에게만 해제 단추를 보인다`() {
         val u = user(); link(u, "sso-oidc", "https://idp|subject-6666666"); val other = user()
         val doc = Jsoup.parse(mockMvc.perform(get("/sites/userList").session(login(user(admin = true)))).andReturn().response.contentAsString)
-        val withButton = doc.select("a[data-request-uri*=unlinkSso]").map { it.attr("data-request-uri") }
+        val withButton = doc.select("[data-request-uri*=unlinkSso]").map { it.attr("data-request-uri") }
         assertTrue(withButton.any { it.contains(u.loginId!!) }); assertFalse(withButton.any { it.contains(other.loginId!!) })
     }
 }

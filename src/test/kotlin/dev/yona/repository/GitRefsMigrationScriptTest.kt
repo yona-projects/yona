@@ -116,6 +116,17 @@ class GitRefsMigrationScriptTest {
     }
 
     @Test
+    fun `dry-run도 새 참조가 이미 있어 지우기만 할 참조를 알리고 옮긴 수와 지운 수를 따로 센다`() {
+        repo("alice", "k", "refs/yobi/pull/1/head", "refs/yona/pull/1/head", "refs/yobi/pull/2/head")
+        val (code, preview) = run("--dry-run", data.path)
+        assertEquals(0, code, preview)
+        assertTrue("refs/yobi/pull/1/head -> " !in preview && "refs/yobi/pull/2/head -> refs/yona/pull/2/head" in preview, preview)
+        assertTrue("refs/yona/pull/1/head 가 이미 있어 지키고 refs/yobi/pull/1/head 만 지운다" in preview, preview)
+        assertEquals(2, refs("alice", "k", "refs/yobi/").size)
+        for (out in listOf(preview, run(data.path).second)) assertTrue("옮긴 참조 1개, 지우기만 한 옛 참조 1개" in out, out)
+    }
+
+    @Test
     fun `데이터 디렉터리가 없거나 인자가 없으면 실패한다`() {
         assertTrue(run().first != 0)
         assertTrue(run(File(data, "none").path).first != 0)
