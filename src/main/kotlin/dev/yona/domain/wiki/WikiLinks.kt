@@ -13,7 +13,7 @@ import dev.yona.util.UrlPaths
  */
 object WikiLinks {
 
-    private val WIKI_LINK = Regex("""\[\[([^\n]+?)]]""")
+    private val FENCE = Regex("^(?:`{3,}|~{3,})")
     private val CODE_SPAN = Regex("""(`+).+?\1""")
     private val IMAGE_EXTENSIONS = setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "bmp")
     private val SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
@@ -23,13 +23,16 @@ object WikiLinks {
 
     /** [text]의 `[[...]]`를 마크다운 링크로 푼다. [base]는 위키 주소(`/소유자/이름/wiki`), [exists]는 그 이름의 페이지가 있는지이다. */
     fun expand(text: String, base: String, exists: (String) -> Boolean): String {
+        // 열린 코드 블록의 울타리이다. 같은 문자가 그 길이 이상이고 뒤에 글이 없는 줄에서만 닫힌다
         var fence: String? = null
         return text.split("\n").joinToString("\n") { line ->
             val trimmed = line.trimStart()
-            val marker = if (trimmed.startsWith("```")) "```" else if (trimmed.startsWith("~~~")) "~~~" else null
+            val marker = FENCE.find(trimmed)?.value
+            val open = fence
             when {
-                fence != null -> { if (marker == fence) fence = null; line }
-                marker != null -> { fence = marker; line }
+                open != null -> { if (marker != null && marker.startsWith(open) && trimmed.substring(marker.length).isBlank()) fence = null; line }
+                // 백틱 울타리의 줄에 백틱이 더 있으면 한 줄짜리 인라인 코드이다
+                marker != null && !(marker[0] == '`' && trimmed.indexOf('`', marker.length) >= 0) -> { fence = marker; line }
                 else -> expandLine(line, base, exists)
             }
         }
@@ -46,8 +49,18 @@ object WikiLinks {
         return result.append(replaceLinks(line.substring(last), base, exists)).toString()
     }
 
-    private fun replaceLinks(text: String, base: String, exists: (String) -> Boolean): String =
-        WIKI_LINK.replace(text) { match -> convert(match.groupValues[1], base, exists) ?: match.value }
+    /** `[[`부터 가장 가까운 `]]`까지를 바꾼다. 닫는 괄호가 없으면 거기서 멈추므로 줄의 길이에 비례하는 시간만 쓴다. */
+    private fun replaceLinks(text: String, base: String, exists: (String) -> Boolean): String {
+        val result = StringBuilder()
+        var last = 0
+        while (true) {
+            val start = text.indexOf("[[", last)
+            val end = if (start < 0) -1 else text.indexOf("]]", start + 3)
+            if (end < 0) return result.append(text, last, text.length).toString()
+            result.append(text, last, start).append(convert(text.substring(start + 2, end), base, exists) ?: text.substring(start, end + 2))
+            last = end + 2
+        }
+    }
 
     /** `[[...]]` 안쪽 글을 마크다운 링크로 바꾼다. 올바르지 않으면 `null`이다(원문을 그대로 둔다). */
     private fun convert(inner: String, base: String, exists: (String) -> Boolean): String? {

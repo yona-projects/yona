@@ -134,7 +134,7 @@ class WikiService(
      * @throws WikiUnavailableException 위키를 쓸 수 없을 때
      */
     fun create(project: Project, actor: User, title: String, content: String, message: String?): WikiPageSummary {
-        val name = nameOf(title)
+        val name = newNameOf(title)
         write(project, actor, createIfMissing = true) { files ->
             if (files.has(name)) throw WikiPageExistsException(name)
             Change(emptySet(), mapOf(name + EXTENSION to content.toByteArray(Charsets.UTF_8)), messageOrDefault(message, "Create $name"))
@@ -155,7 +155,7 @@ class WikiService(
      */
     fun update(project: Project, actor: User, title: String, newTitle: String?, content: String, message: String?, baseRevision: String? = null): WikiPageSummary {
         val oldName = nameOrNull(title) ?: throw WikiPageNotFoundException("위키 페이지를 찾을 수 없습니다: $title")
-        val newName = if (newTitle.isNullOrBlank()) oldName else nameOf(newTitle)
+        val newName = if (newTitle.isNullOrBlank()) oldName else nameOf(newTitle).let { if (it == oldName) it else newNameOf(newTitle) }
         write(project, actor, createIfMissing = false) { files ->
             if (baseRevision != null && !files.unchangedSince(baseRevision, oldName + EXTENSION)) throw WikiConflictException("고치는 사이에 위키 페이지가 바뀌었습니다: $oldName")
             if (!files.has(oldName)) throw WikiPageNotFoundException("위키 페이지를 찾을 수 없습니다: $oldName")
@@ -227,7 +227,7 @@ class WikiService(
      * 첨부 파일을 위키 저장소의 `uploads/<이름>`에 커밋 한 개로 올린다(D-61). 위키 저장소가 없으면 만든다. 이름은 경로와 금지 문자(`\ / : * ? " < > |`, 제어 문자)를 정리하고,
      * 같은 이름이 있으면 `-1`, `-2`를 붙여 덮어쓰지 않는다. 기본 커밋 메시지는 `Upload <이름>`이다.
      *
-     * @throws WikiFileInvalidException 정리한 이름이 비어 있거나 `.`으로 시작하거나 200자를 넘을 때
+     * @throws WikiFileInvalidException 정리한 이름이 비어 있거나 `.`으로 시작하거나 200자나 [MAX_NAME_BYTES]바이트를 넘을 때
      * @throws WikiFileTooLargeException 크기가 한도(설정과 25MB 중 작은 값)를 넘을 때
      * @throws WikiUnavailableException 위키를 쓸 수 없을 때
      */
@@ -443,13 +443,22 @@ class WikiService(
         private val FORBIDDEN = Regex("[\\\\/:*?\"<>|]")
         private const val MAX_TITLE = 200
 
+        /**
+         * 새로 만드는 파일 이름의 최대 UTF-8 바이트 수이다. 파일 시스템의 한도(255바이트)를 넘는 이름은 위키를 clone한 사람이 체크아웃하지 못한다.
+         * 확장자(`.md`)와 같은 이름의 첨부에 붙이는 번호의 자리를 남긴다.
+         */
+        const val MAX_NAME_BYTES = 240
+
+        private fun tooManyBytes(name: String) = name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES
+
         private val FILE_FORBIDDEN = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
 
-        /** 첨부 파일 이름을 정리한다: 경로를 떼고 금지 문자를 `_`로 바꾼다. 비었거나 `.`으로 시작하거나 200자를 넘으면 예외이다. */
+        /** 첨부 파일 이름을 정리한다: 경로를 떼고 금지 문자를 `_`로 바꾼다. 비었거나 `.`으로 시작하거나 200자나 [MAX_NAME_BYTES]바이트를 넘으면 예외이다. */
         fun fileNameOf(raw: String): String {
             val name = FILE_FORBIDDEN.replace(raw.substringAfterLast('/').substringAfterLast('\\').trim(), "_").trim()
             if (name.isEmpty() || name.startsWith(".")) throw WikiFileInvalidException("올릴 수 없는 파일 이름입니다.")
             if (name.length > MAX_TITLE) throw WikiFileInvalidException("파일 이름은 ${MAX_TITLE}자를 넘을 수 없습니다.")
+            if (tooManyBytes(name)) throw WikiFileInvalidException("파일 이름이 너무 깁니다. 한글은 ${MAX_NAME_BYTES / 3}자까지 쓸 수 있습니다.")
             return name
         }
 
@@ -477,6 +486,15 @@ class WikiService(
             if (name.all { it == '.' }) throw WikiTitleInvalidException("제목이 올바르지 않습니다.")
             if (name.startsWith("_") && name !in SPECIAL_NAMES) throw WikiTitleInvalidException("밑줄로 시작하는 제목은 예약되어 있습니다.")
             return name
+        }
+
+        /**
+         * 새 페이지의 이름이다. [nameOf]의 규칙에 더해 [MAX_NAME_BYTES]바이트를 넘으면 거절한다. 이미 있는 페이지는 이 한도를 넘어도 읽고 고칠 수 있다.
+         *
+         * @throws WikiTitleInvalidException 제목이 규칙을 어기거나 너무 길 때
+         */
+        private fun newNameOf(title: String): String = nameOf(title).also {
+            if (tooManyBytes(it)) throw WikiTitleInvalidException("제목이 너무 깁니다. 한글은 ${MAX_NAME_BYTES / 3}자까지 쓸 수 있습니다.")
         }
 
         private fun nameOrNull(title: String): String? = try {

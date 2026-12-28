@@ -103,4 +103,17 @@ class WikiLinksTest {
             """<a href="mailto:a@b.c">x</a>""", """<a href="?q=1">x</a>""", """<img src="https://example.com/x.png">""", """<img src="logo.png">"""
         )) assertEquals(html, rewrite(html), html)
     }
+
+    @Test
+    fun `안쪽에 더 짧은 울타리가 있는 코드 블록은 같은 길이 이상에서만 닫힌다`() {
+        for (text in listOf("````\n```\n[[Home]]\n```\n[[Home]]\n````", "~~~~\n~~~\n[[Home]]\n~~~~~", "```\n```kotlin\n[[Home]]\n```")) assertEquals(text, expand(text))
+        assertEquals("```\n코드\n````\n[Home](/o/p/wiki/Home)", expand("```\n코드\n````\n[[Home]]"))
+        assertEquals("```인라인``` [Home](/o/p/wiki/Home)\n[Home](/o/p/wiki/Home)", expand("```인라인``` [[Home]]\n[[Home]]"), "한 줄에 열고 닫은 것은 코드 블록이 아니다")
+    }
+
+    @Test
+    fun `닫히지 않은 대괄호가 아무리 많아도 바로 끝난다`() {
+        val text = "[[".repeat(100_000)
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2)) { assertEquals(text, expand(text)) }
+    }
 }

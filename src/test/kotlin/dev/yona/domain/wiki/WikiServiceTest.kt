@@ -432,4 +432,24 @@ class WikiServiceTest {
         assertEquals("carol", service.page(project, "Home")?.content)
         assertNotNull(service.page(project, "Home"))
     }
+
+    // --- 이름의 바이트 길이 ---
+
+    @Test
+    fun `파일 이름이 파일 시스템의 한도를 넘는 제목과 첨부는 거절한다`() {
+        service.create(project, bob, "가".repeat(80), "x", null)
+        assertFailsWith<WikiTitleInvalidException> { service.create(project, bob, "가".repeat(100), "x", null) }
+        assertFailsWith<WikiTitleInvalidException> { service.update(project, bob, "가".repeat(80), "나".repeat(100), "x", null) }
+        assertFailsWith<WikiFileInvalidException> { service.upload(project, bob, "가".repeat(100) + ".png", byteArrayOf(1), null) }
+    }
+
+    @Test
+    fun `이미 있는 긴 이름의 페이지는 계속 읽고 고칠 수 있다`() {
+        service.create(project, bob, "Home", "x", null)
+        val name = "가".repeat(83) + "aaa"
+        pushRaw("$name.md" to "옛 내용")
+        assertEquals("옛 내용", service.page(project, name)?.content)
+        service.update(project, bob, name, name, "새 내용", null)
+        assertEquals("새 내용", service.page(project, name)?.content)
+    }
 }
