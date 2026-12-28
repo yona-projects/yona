@@ -9,8 +9,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.PushedBranchRepository
 import dev.yona.domain.user.User
 import org.springframework.context.ApplicationEventPublisher
-import org.springframework.data.domain.PageRequest
-import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -59,13 +57,7 @@ class PullRequestService(
 
     /** 받는 프로젝트의 다음 풀 리퀘스트 번호이다. 가장 큰 번호에 1을 더하고 없으면 1이다 (v1.6 `nextPullRequestNumber`). */
     @Transactional(readOnly = true)
-    fun nextNumber(toProject: Project): Long {
-        val max = pullRequests.findAll(
-            { root, _, cb -> cb.equal(root.get<Project>("toProject").get<Long>("id"), toProject.id) },
-            PageRequest.of(0, 1, Sort.by(Sort.Order.desc("number")))
-        ).content.firstOrNull()?.number
-        return if (max == null) 1 else max + 1
-    }
+    fun nextNumber(toProject: Project): Long = (pullRequests.findMaxNumber(requireNotNull(toProject.id)) ?: 0L) + 1
 
     /** 같은 두 프로젝트의 같은 두 브랜치 사이에 열려 있는 요청이다 (v1.6 `findDuplicatedPullRequest`). */
     @Transactional(readOnly = true)

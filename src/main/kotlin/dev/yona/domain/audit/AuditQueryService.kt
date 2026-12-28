@@ -1,5 +1,6 @@
 package dev.yona.domain.audit
 
+import dev.yona.util.findFirst
 import jakarta.persistence.EntityManager
 import jakarta.persistence.criteria.Predicate
 import org.springframework.data.domain.PageRequest
@@ -79,7 +80,7 @@ class AuditQueryService(private val logs: AuditLogRepository, private val entity
         var lastId = 0L
         while (remaining > 0) {
             val page = readOnly.execute {
-                logs.findAll(spec.and { root, _, cb -> cb.greaterThan(root.get<Long>("id"), lastId) }, PageRequest.of(0, minOf(EXPORT_CHUNK, remaining), Sort.by(Sort.Direction.ASC, "id"))).content.onEach(entityManager::detach)
+                logs.findFirst(spec.and { root, _, cb -> cb.greaterThan(root.get<Long>("id"), lastId) }, Sort.by(Sort.Direction.ASC, "id"), minOf(EXPORT_CHUNK, remaining)).onEach(entityManager::detach)
             }.orEmpty()
             if (page.isEmpty()) return
             for (entry in page) {

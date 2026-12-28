@@ -8,6 +8,7 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.util.findFirst
 import jakarta.persistence.criteria.JoinType
 import jakarta.persistence.criteria.Predicate
 import org.springframework.data.domain.Page
@@ -95,7 +96,7 @@ class ProjectListService(
     fun names(query: String?, canSeeAll: Boolean): Pair<List<String>, Long> {
         val specification = specification(query, emptySet(), canSeeAll)
         val total = projects.count(specification)
-        val found = projects.findAll(specification, PageRequest.of(0, MAX_FETCH_PROJECTS, NEWEST)).content
+        val found = projects.findFirst(specification, NEWEST, MAX_FETCH_PROJECTS)
         return found.map { "${it.owner}/${it.name}" } to total
     }
 

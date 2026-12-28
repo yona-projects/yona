@@ -28,6 +28,10 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     @Query("update PullRequest p set p.isMerging = false where p.isMerging = true")
     fun clearMerging(): Int
 
+    /** [projectId]번 프로젝트가 받은 풀 리퀘스트의 가장 큰 번호이다. 하나도 없으면 `null`이다. */
+    @Query("select max(p.number) from PullRequest p where p.toProject.id = :projectId")
+    fun findMaxNumber(projectId: Long): Long?
+
     /** 받는 프로젝트와 번호로 풀 리퀘스트를 조회한다 (v1.6 `PullRequest.findOne`). */
     fun findByToProjectIdAndNumber(projectId: Long, number: Long): PullRequest?
 
