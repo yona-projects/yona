@@ -528,5 +528,29 @@ class SshServerTest {
         assertEquals(0, push(project, good, branch = "feature").exit, "성공이 횟수를 지웠으므로 4번 더 실패해도 막히지 않는다")
     }
 
+    /** 등록한 키의 공개키만 가지고 접속한다. 서버에 써도 되는지 물어 볼 수는 있지만 서명하지 못해 인증은 끝나지 않는다. */
+    private fun probe(key: Key) {
+        val publicOnly = File(work, "probe-${counter.incrementAndGet()}.pub").also { it.writeText(key.publicLine + "\n") }
+        val result = run("ssh", *sshCommand(null).split(" ").drop(1).toTypedArray(), "-i", publicOnly.path, "git@127.0.0.1", "git-upload-pack '/x/y.git'")
+        assertTrue(result.output.contains("Permission denied"), result.output)
+    }
+
+    @Test
+    fun `서명하지 않고 공개키만 물어 본 접속은 실패 횟수를 지우지 못한다`() {
+        val good = register(member)
+        repeat(4) { assertNotEquals(0, push(project, newKey()).exit) }
+        probe(good)
+        assertNotEquals(0, push(project, newKey()).exit)
+        assertNotEquals(0, push(project, good).exit)
+        assertTrue(tokenFailures.isBlocked("127.0.0.1"), "다섯 번 실패했으므로 막혀 있어야 한다")
+    }
+
+    @Test
+    fun `서명하지 않고 공개키만 물어 본 접속도 인증 실패로 기록한다`() {
+        probe(register(member))
+        val event = awaitEvents("auth.basic_failure").single()
+        assertTrue(event.details!!.contains("unproven_key"), event.details)
+    }
+
     private fun assertNotEquals(unexpected: Int, actual: Int) = assertTrue(unexpected != actual, "종료 코드가 $unexpected 이면 안 된다")
 }

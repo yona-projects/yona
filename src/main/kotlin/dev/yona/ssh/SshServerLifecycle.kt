@@ -77,6 +77,10 @@ class SshServerLifecycle(
             commandFactory = CommandFactory { channel, line -> RepositoryCommand(line, channel) }
             forwardingFilter = RejectAllForwardingFilter.INSTANCE
             addSessionListener(object : SessionListener {
+                override fun sessionEvent(session: Session, event: SessionListener.Event) {
+                    if (event == SessionListener.Event.Authenticated) failures.recordSuccess(addressOf(session))
+                }
+
                 override fun sessionClosed(session: Session) = reportFailedAuthentication(session)
             })
         }
@@ -110,6 +114,9 @@ class SshServerLifecycle(
     /**
      * 공개키 인증이다. 같은 주소가 인증에 연달아 실패해 막혀 있으면 거부한다([dev.yona.security.TokenFailureLimiter], HTTP 토큰 인증과 같은 한도). 접속 하나에서 키를 여러 개 시도해도
      * 실패는 한 번만 센다. 접속이 인증 없이 끝나면 인증 실패로 기록한다([reportFailedAuthentication]).
+     *
+     * 이 함수는 클라이언트가 서명 없이 공개키를 써도 되는지 묻기만 할 때도 불린다. 공개키는 누구나 알 수 있으므로 여기서 `true`를 돌려주어도 아직 인증된 것이
+     * 아니다. 실패 횟수는 서명까지 확인된 뒤(`Authenticated` 이벤트)에 지운다.
      */
     private fun authenticate(acceptedUsers: Set<String>, username: String, key: java.security.PublicKey, session: ServerSession): Boolean {
         val address = addressOf(session)
@@ -124,15 +131,18 @@ class SshServerLifecycle(
             if (session.setAttribute(FAILURE_COUNTED, true) == null) failures.recordFailure(address)
             return false
         }
-        failures.recordSuccess(address)
         session.setAttribute(PRINCIPAL, principal)
+        if (session.getAttribute(FAILURE_REASON) == null) {
+            session.setAttribute(FAILURE_REASON, "unproven_key")
+            session.setAttribute(FAILURE_USER, username.take(255))
+        }
         return true
     }
 
     /** 인증하지 못한 채 끝난 접속을 `auth.basic_failure`(채널 `ssh`)로 기록하고 센다. 나중에 다른 키로 인증에 성공한 접속과 막힌 접속은 기록하지 않는다. */
     private fun reportFailedAuthentication(session: Session) {
         val server = session as? ServerSession ?: return
-        if (server.getAttribute(PRINCIPAL) != null) return
+        if (server.isAuthenticated) return
         val reason = server.getAttribute(FAILURE_REASON) ?: return
         remoteContext(server, null) { boundary.basicFailure(server.getAttribute(FAILURE_USER), CHANNEL, reason) }
     }
