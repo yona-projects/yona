@@ -938,13 +938,17 @@
         font-weight:normal;
         margin-top: 30px;
         display:block;
-        padding:10px 20px;
-        line-height:1.25rem;
+        // 줄 높이가 글자보다 작으면 두 줄일 때 둘째 줄의 흰 바탕이 첫 줄을 가린다. 한 줄일 때의 전체 높이는 40px 그대로이다.
+        padding:2px 20px;
+        line-height:2.25rem;
         z-index:2;
 
         span {
             padding:0 20px;
             background-color:#FFF;
+            // 두 줄이면 줄마다 양쪽 여백을 주어 가운데를 맞춘다.
+            -webkit-box-decoration-break:clone;
+            box-decoration-break:clone;
         }
     }
 
@@ -9120,6 +9124,10 @@ form#newProjectForm, form#importGit {
                 display: flex;
                 align-items: baseline;
                 gap: 4px;
+
+                // 번호는 그대로 두고 제목과 담당자를 줄여 말줄임표를 보인다.
+                > .subtask-number { flex: none; }
+                > span:not(.subtask-number) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
             }
 
             > a:not(.badge) {

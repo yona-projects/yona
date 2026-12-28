@@ -387,6 +387,34 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 오른쪽 메뉴가 아래 줄로 밀린다. 프로젝트 목록만 남긴다.
     .gnb-inner > .logo + .gnb-nav > li + li { display: none; }
 
+    // 상단 바: 왼쪽 항목과 오른쪽 메뉴를 한 줄에 둔다. 로고 그림이 있던 때의 빈 칸(`:before`, `:after`)은 자리만 차지해 메뉴를 아래로 밀었다.
+    .gnb-inner {
+        display: flex;
+        justify-content: space-between;
+
+        .gnb-nav { flex: 0 1 auto; min-width: 0; }
+        .gnb-usermenu { display: flex; flex: none; margin-left: auto; }
+        .logo:before,
+        .logo:after { display: none; }
+
+        // 접은 폴드(344px)처럼 아주 좁으면 메뉴 사이의 여백도 줄인다.
+        @media (max-width: 400px) {
+            .gnb-usermenu > li.gnb-usermenu-item a { padding-right: 6px; padding-left: 6px; }
+            .gnb-usermenu > li:last-child { margin-left: 4px; }
+        }
+    }
+
+    // GitHub로 옮기기: 오른쪽에 뜬 제목이 알림판을 두세 글자 폭으로 누르므로 제목을 알림판 위에 둔다.
+    .yobi-migration .comeback-text {
+        float: none !important;
+        margin: 0;
+        padding: 8px 12px;
+        font-size: 1.25rem;
+        text-align: left;
+    }
+
+    .yobi-migration .header-pannel .board { padding: 8px 12px; }
+
     .page-footer-outer .page-footer { line-height: 1.5; }
 
     // 제목 줄 안의 떠 있는(float) 시각과 상태 배지가 줄 밖으로 나오면 아래 본문이 그것을 피해 좁아진다. 제목 줄이 배지까지 감싸게 한다.

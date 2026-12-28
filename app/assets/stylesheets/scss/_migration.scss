@@ -1,4 +1,5 @@
 .yobi-migration {
+  overflow-x: clip; // 컨테이너 밖에 놓인 `.row`의 음수 여백(10px)이 가로 스크롤을 만들지 않게 한다
   .title-text-bg{
     background: #333333;
     border-top: 1px solid rgba(85, 85, 85, 0.53);
