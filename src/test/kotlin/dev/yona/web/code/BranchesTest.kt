@@ -222,4 +222,15 @@ class BranchesTest : AbstractIntegrationTest() {
         mockMvc.perform(delete("/${p.owner}/${p.name}/code/refs%2Fheads%2Fmaster/").session(login(m))).andExpect(status().isBadRequest)
         assertEquals(setOf("refs/heads/master", "refs/heads/feature"), repositories.refNames(p).toSet())
     }
+
+    @Test
+    fun `기본 브랜치 이름에 슬래시가 있어도 파일 탭이 그 브랜치로 간다`() {
+        val p = project()
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a.txt" to "a".toByteArray())), branch = "release/2.0")
+        repositories.setDefaultBranch(p, "refs/heads/release/2.0")
+        val links = page("/${p.owner}/${p.name}/branches").select("a[href]").map { it.attr("href") }
+        val link = "/${p.owner}/${p.name}/code/release%252F2.0"
+        assertTrue(link in links, "$link: $links")
+        mockMvc.perform(get(java.net.URI.create(link))).andExpect(status().isOk)
+    }
 }

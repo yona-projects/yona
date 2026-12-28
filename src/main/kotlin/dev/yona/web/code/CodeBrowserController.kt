@@ -135,7 +135,8 @@ class CodeBrowserController(
         if (service.ancestors(project, target, "") == null) return ErrorViews.notFound()
         response.contentType = "application/octet-stream"
         // v1.6은 이름을 그대로 헤더에 넣는다. ASCII이면 같고, 한글 이름은 Tomcat이 헤더를 지워 파일 이름이 사라지므로 RFC 5987 형태로 보낸다(A-147)
-        val fileName = "${project.name}-$branch.zip"
+        // 이름의 슬래시는 파일 이름에 둘 수 없으므로 하이픈으로 바꾼다
+        val fileName = "${project.name}-${target.replace('/', '-')}.zip"
         response.setHeader(
             "Content-Disposition",
             if (fileName.all { it.code in 0x20..0x7E }) "attachment; filename=$fileName" else "attachment; " + dev.yona.web.ContentDispositions.encodeFilename(fileName)

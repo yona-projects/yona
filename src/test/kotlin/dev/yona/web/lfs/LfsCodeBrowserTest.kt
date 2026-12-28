@@ -119,4 +119,14 @@ class LfsCodeBrowserTest : AbstractIntegrationTest() {
         val result = mockMvc.perform(get("/${p.owner}/${p.name}/lfs/$oid")).andReturn().response.status
         assertTrue(result in setOf(302, 303, 401, 403), "status=$result")
     }
+
+    @Test
+    fun `마크다운 확장자의 포인터 파일도 안내와 내려받기 링크를 보인다`() {
+        val p = project(); val data = "큰 문서".toByteArray(); val oid = oidOf(data); storage.store(p, oid, data.inputStream(), Long.MAX_VALUE)
+        GitTestSupport.pushCommits(repositories, p, TestCommit("lfs", mapOf("docs/big.md" to pointer(oid, data.size.toLong()).toByteArray(), "docs/plain.md" to "# 제목".toByteArray())))
+        val doc = page("/${p.owner}/${p.name}/code/master/docs/big.md")
+        assertEquals("/${p.owner}/${p.name}/lfs/$oid?name=big.md", assertNotNull(doc.selectFirst("#lfs-pointer")).selectFirst("a.lfs-download")!!.attr("href"))
+        assertTrue(doc.selectFirst("#codeVal")!!.text().contains("oid sha256:$oid"))
+        assertNull(page("/${p.owner}/${p.name}/code/master/docs/plain.md").selectFirst("#lfs-pointer"))
+    }
 }

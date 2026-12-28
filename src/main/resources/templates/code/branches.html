@@ -6,7 +6,7 @@
 
   이식 원본: app/views/code/branches.scala.html, partial_branchrow.scala.html
   추가: 삭제 단추의 확인창(decisions.md D-31)
-  모델: title, projectView, filesTabUrl, commitsTabUrl, showActions, rows(BranchRow 목록. 첫 줄이 기본 브랜치)
+  모델: title, projectView, filesTabUrl, showActions, rows(BranchRow 목록. 첫 줄이 기본 브랜치)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::branchesPage})}">

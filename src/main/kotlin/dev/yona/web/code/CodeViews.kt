@@ -16,11 +16,13 @@ data class BranchOption(val url: String, val label: String, val selected: Boolea
 data class BranchGroup(val titleKey: String?, val options: List<BranchOption>)
 
 /** 선택 상자 항목을 [BranchOption.group]이 이어지는 구간별로 묶는다. 입력 순서를 지킨다. 브랜치가 앞, 태그가 뒤에 오는 이름순 목록을 받는다. */
-fun List<BranchOption>.toGroups(): List<BranchGroup> = fold(mutableListOf<BranchGroup>()) { groups, option ->
-    val last = groups.lastOrNull()
-    if (last != null && last.titleKey == option.group) groups[groups.lastIndex] = last.copy(options = last.options + option)
-    else groups += BranchGroup(option.group, listOf(option))
-    groups
+fun List<BranchOption>.toGroups(): List<BranchGroup> {
+    val groups = mutableListOf<Pair<String?, MutableList<BranchOption>>>()
+    for (option in this) {
+        if (groups.lastOrNull()?.first != option.group || groups.isEmpty()) groups += option.group to mutableListOf()
+        groups.last().second += option
+    }
+    return groups.map { (titleKey, options) -> BranchGroup(titleKey, options) }
 }
 
 /** 위쪽 이동 경로(breadcrumb)의 한 칸이다. */
@@ -31,11 +33,11 @@ data class Crumb(val href: String, val text: String)
  *
  * @property id `cb-경로이름` 형태의 요소 식별자
  * @property dataPath 코드 브라우저 JS가 쓰는 `data-path`(이 항목의 전체 경로). 목록의 경로([FolderView.listPath])와 비교하므로 인코딩하지 않는다
- * @property href 항목으로 이동할 주소(폴더는 `#cb-…` 앵커가 붙는다)
+ * @property href 항목으로 이동할 주소. 폴더에도 `#cb-…` 앵커는 붙지 않는다([CodePageAssembler])
  * @property fileClass 아이콘 클래스(`dynatree-ico-cf` 폴더, `dynatree-ico-c` 파일)
  * @property userHref 작성자 링크. 알 수 없으면 `null`
  * @property author 작성자의 이름이다. 아바타의 대체 글자로 쓴다
- * @property commitUrl 마지막으로 바꾼 커밋의 주소. 모르면 `null`
+ * @property commitUrl 마지막으로 바꾼 커밋의 주소. 모르면 빈 글자이다
  */
 data class FolderEntry(
     val id: String, val name: String, val folder: Boolean, val dataPath: String, val href: String, val fileClass: String,
@@ -49,7 +51,8 @@ data class FolderView(val listPath: String, val entries: List<FolderEntry>)
  * 파일 보기이다.
  *
  * @property revId 파일 정보의 커밋 번호(브랜치 머리 커밋)
- * @property revIdString 원본과 열기 주소에 쓰는 리비전(브랜치 이름)
+ * @property rawUrl 원본 주소. 리비전 자리는 [revId]이다
+ * @property openUrl 브라우저에서 여는 주소. 리비전 자리는 브랜치 이름이고 Subversion은 리비전 번호이다
  * @property lineEnding 줄바꿈 종류 이름(`DOS`, `UNIX`, `UNDEFINED`). 이진 파일이면 빈 값
  * @property commentCount 이 파일에 달린 코드 리뷰 스레드 수
  * @property mode 본문 표시 방식: `image`, `binary`, `tooBig`, `markdown`, `code`

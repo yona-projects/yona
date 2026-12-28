@@ -112,10 +112,13 @@ class CodePageAssembler(
         val data = info["data"] as? String
         val size = (info["size"] as? Number)?.toLong() ?: 0L
         val mimeType = info["mimeType"] as? String ?: ""
+        val markdownFile = MARKDOWN_EXTENSIONS.contains(path.substringAfterLast('.', "").lowercase())
+        val lfsView = if (binary || data == null) null else lfsView(project, data, path, base)
         val mode = when {
             binary -> if (mimeType.startsWith("image/")) "image" else "binary"
             data == null && size > 0 -> "tooBig"
-            MARKDOWN_EXTENSIONS.contains(path.substringAfterLast('.', "").lowercase()) -> "markdown"
+            // LFS 포인터이면 확장자와 상관없이 포인터 글자를 그대로 보인다
+            markdownFile && lfsView == null -> "markdown"
             else -> "code"
         }
         return FileView(
@@ -130,14 +133,14 @@ class CodePageAssembler(
             lineEnding = if (binary) "" else LineEnding.find(data.orEmpty()).name, commentCount = if (dev.yona.domain.vcs.VcsSupport(project.vcs).lineCommentThreads) reviewThreads.countOnCommit(project, revId, path).toLong() else 0L, binary = binary, mode = mode, size = size, mimeType = mimeType,
             data = data, renderedMarkdown = if (mode == "markdown" && data != null) markdown.renderFileInCodeBrowser(data, project) else null,
             editUrl = editBranch?.takeIf { !binary }?.let { "$base/postform?path=${queryPath(path)}&branch=${queryPath(it)}&edit=true" }, maxFileSize = maxFileSize, siteManager = siteManager, git = git,
-            lfs = lfsView(project, mode, data, path, base),
+            lfs = lfsView,
             shortRevId = revId.take(dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: 7)
         )
     }
 
     /** Git LFS 포인터 파일이면 안내를 만든다(X-8). LFS를 쓰지 않는 프로젝트이거나 포인터가 아니면 `null`이다. 원래 내용(포인터 텍스트)은 그대로 보인다. */
-    private fun lfsView(project: Project, mode: String, data: String?, path: String, base: String): LfsFileView? {
-        if (mode != "code" || data == null || !lfs.available(project)) return null
+    private fun lfsView(project: Project, data: String, path: String, base: String): LfsFileView? {
+        if (!lfs.available(project)) return null
         val pointer = dev.yona.domain.lfs.LfsPointer.parse(data) ?: return null
         val present = lfs.locate(project, pointer.oid) != null
         val name = URLEncoder.encode(path.substringAfterLast('/'), Charsets.UTF_8).replace("+", "%20")

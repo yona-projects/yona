@@ -203,7 +203,7 @@ class CommitViewController(
         val commitB = history.commit(project, revB)
         if (commitA == null || commitB == null) return ErrorViews.notFound("error.notfound.commit")
         if (project.vcs == "Subversion") {
-            val patch = svn.patch(owner, name, commitA.id.toLong(), commitB.id.toLong())
+            val patch = svn.patch(project.owner.orEmpty(), project.name.orEmpty(), commitA.id.toLong(), commitB.id.toLong())
             return ModelAndView("code/compare-svn")
                 .addObject("title", "${commitA.id}..${commitB.id}")
                 .addObject("projectView", views.of(project))
@@ -293,17 +293,30 @@ data class DiffStat(val files: Int, val added: Int, val deleted: Int) {
             if (actual == expected && !binary) text?.size() ?: 0 else 0
 
         /**
-         * Subversion이 만든 통합 diff 본문에서 센다. 파일 수는 `Index:` 줄 수이고, 추가와 삭제는 `+`와 `-`로 시작하는 줄 가운데
-         * 파일 머리(`+++`, `---`)가 아닌 것이다.
+         * Subversion이 만든 통합 diff 본문에서 센다. 파일 수는 `Index:` 줄 수이고, 추가와 삭제는 조각(`@@ -시작,줄 수 +시작,줄 수 @@`, 속성은 `##`)의 줄 수만큼을
+         * 본문으로 읽어 센다. 조각 밖의 파일 머리(`+++`, `---`)와 `++`나 `--`로 시작하는 본문 줄이 섞이지 않는다.
          */
         fun ofPatch(patch: String?): DiffStat {
-            val lines = patch.orEmpty().lines()
-            return DiffStat(
-                lines.count { it.startsWith("Index: ") },
-                lines.count { it.startsWith("+") && !it.startsWith("+++") },
-                lines.count { it.startsWith("-") && !it.startsWith("---") }
-            )
+            var files = 0; var added = 0; var deleted = 0
+            var oldLeft = 0; var newLeft = 0
+            for (line in patch.orEmpty().lineSequence()) {
+                if (oldLeft > 0 || newLeft > 0) {
+                    when (line.firstOrNull()) {
+                        '+' -> { added++; newLeft-- }
+                        '-' -> { deleted++; oldLeft-- }
+                        '\\' -> Unit // `\ No newline at end of file`은 줄 수에 들지 않는다
+                        else -> { oldLeft--; newLeft-- }
+                    }
+                    continue
+                }
+                if (line.startsWith("Index: ")) files++
+                HUNK.find(line)?.let { oldLeft = it.groupValues[1].toIntOrNull() ?: 1; newLeft = it.groupValues[2].toIntOrNull() ?: 1 }
+            }
+            return DiffStat(files, added, deleted)
         }
+
+        /** 조각의 머리이다. 줄 수를 생략하면 1이다. */
+        private val HUNK = Regex("""^(?:@@|##) -\d+(?:,(\d+))? \+\d+(?:,(\d+))? (?:@@|##)""")
     }
 }
 

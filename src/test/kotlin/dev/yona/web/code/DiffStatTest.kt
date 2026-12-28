@@ -25,4 +25,28 @@ class DiffStatTest {
 
         assertEquals(DiffStat(1, 0, 0), DiffStat.of(listOf(binary)))
     }
+
+    @Test
+    fun `패치에서 내용이 더하기나 빼기로 시작하는 줄도 센다`() {
+        val patch = """
+            Index: a.sql
+            ===================================================================
+            --- a.sql	(revision 1)
+            +++ a.sql	(revision 2)
+            @@ -1,3 +1,3 @@
+             select 1;
+            --- 지운 설명
+            --- 지운 설명 2
+            +++ 더한 줄
+            +Index: 본문
+            Index: b.txt
+            ===================================================================
+            --- b.txt	(revision 1)
+            +++ b.txt	(revision 2)
+            @@ -0,0 +1 @@
+            +한 줄
+        """.trimIndent()
+        assertEquals(DiffStat(2, 3, 2), DiffStat.ofPatch(patch))
+        assertEquals(DiffStat(0, 0, 0), DiffStat.ofPatch(null))
+    }
 }

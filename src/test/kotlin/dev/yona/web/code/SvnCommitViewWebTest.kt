@@ -401,4 +401,12 @@ class SvnCommitViewWebTest : AbstractIntegrationTest() {
         assertEquals(listOf("mncommenter", "mnauthor", "mnviewer"), order.distinct(), body)
         assertNotNull(author.id)
     }
+
+    @Test
+    fun `대소문자가 다른 주소로 열어도 비교 화면이 나온다`() {
+        val p = project()
+        commit(p, "dev", "a", mapOf("a.txt" to "1\n"))
+        commit(p, "dev", "b", mapOf("a.txt" to "1\n2\n"))
+        assertEquals("+1", page("/${p.owner!!.uppercase()}/${p.name!!.uppercase()}/compare/1..2").selectFirst(".compare-summary .summary-added")!!.text())
+    }
 }

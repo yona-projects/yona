@@ -79,13 +79,12 @@ class BranchController(
         val resource = project.asResource()
         val canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE)
         val canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE)
-        val shortDefault = head.name.let { if (it.lastIndexOf('/') > 0) it.substring(it.lastIndexOf('/') + 1) else it }
+        val defaultSegment = UrlPaths.routeSegment(head.name.removePrefix("refs/heads/"))
         val base = siteUrls.path(UrlPaths.projectPath(owner, name))
         return ModelAndView("code/branches")
             .addObject("title", "title.branches")
             .addObject("projectView", views.of(project))
-            .addObject("filesTabUrl", "$base/code/${UrlPaths.encode(shortDefault)}")
-            .addObject("commitsTabUrl", "$base/commits/${UrlPaths.encode(shortDefault)}/")
+            .addObject("filesTabUrl", "$base/code/$defaultSegment")
             .addObject("showActions", canDelete || canUpdate)
             .addObject("rows", (listOf(head to true) + others.map { it to false }).map { (b, isHead) -> row(project, b, isHead, head.name, canUpdate, canDelete) })
     }

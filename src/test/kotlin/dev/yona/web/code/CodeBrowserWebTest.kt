@@ -410,4 +410,21 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
         val create = page("/${p.owner}/${p.name}/code/master/c++", session).selectFirst("#new-file-link")!!.attr("href")
         assertEquals("/${p.owner}/${p.name}/postform?path=c%2B%2B/&branch=master", create)
     }
+
+    @Test
+    fun `압축 파일의 이름은 실제 브랜치 이름이고 슬래시는 하이픈으로 바꾼다`() {
+        val p = project()
+        for (branch in listOf("feature/x", "한글/가지")) GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a.txt" to "x".toByteArray())), branch = branch)
+        fun name(branch: String) = mockMvc.perform(get(java.net.URI.create("/${p.owner}/${p.name}/code/${dev.yona.util.UrlPaths.routeSegment(branch)}/download"))).andExpect(status().isOk).andReturn().response.getHeader("Content-Disposition").orEmpty()
+        assertEquals("attachment; filename=${p.name}-feature-x.zip", name("feature/x"))
+        assertTrue(name("한글/가지").endsWith("-%ED%95%9C%EA%B8%80-%EA%B0%80%EC%A7%80.zip"), name("한글/가지"))
+    }
+
+    @Test
+    fun `참조가 아주 많아도 선택 상자의 구역을 바로 묶는다`() {
+        val options = (0 until 200_000).map { BranchOption("u$it", "r$it", false, if (it < 120_000) "title.branches" else "title.tags") }
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2)) {
+            assertEquals(listOf("title.branches" to 120_000, "title.tags" to 80_000), options.toGroups().map { it.titleKey to it.options.size })
+        }
+    }
 }
