@@ -2,6 +2,7 @@ package dev.yona.markdown
 
 import dev.yona.access.asResource
 import dev.yona.util.LegacyText
+import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.Project
@@ -85,12 +86,12 @@ class AutoLinkRenderer(
     /**
      * 글 하나를 그리는 동안 커밋 조회에 다시 쓰는 것들이다. 빌드 로그처럼 해시로 보이는 글자가 많은 글에서 글자마다 메뉴 설정을 조회하고 저장소를 여는 것을 막는다.
      *
-     * @property readable 보는 사람이 프로젝트를 읽을 수 있는지
+     * @property readable 보는 사람이 프로젝트를 읽을 수 있는지. 코드를 구성원에게만 연 프로젝트는 구성원인지도 본다
      */
     private inner class CommitLinks(private val readable: (Project) -> Boolean) : AutoCloseable {
 
         private inner class Source(project: Project) {
-            val available = readable(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
+            val available = readable(project) && codeAccessible(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
             val git by lazy { try { repositories.openGitRepository(project).also { opened += it } } catch (e: java.io.IOException) { null } }
             val hg by lazy { openHg(project)?.also { opened += it } }
             val commits = HashMap<String, Pair<String, String>?>()
@@ -104,17 +105,41 @@ class AutoLinkRenderer(
             if (project == null) return null
             val source = sources.getOrPut(requireNotNull(project.id)) { Source(project) }
             if (!source.available) return null
-            val (node, shortId) = source.commits.getOrPut(sha) {
-                when (project.vcs) {
+            // `getOrPut`은 값이 `null`이면 다시 계산하므로 찾지 못한 해시의 결과도 남도록 직접 확인한다
+            if (sha !in source.commits) {
+                source.commits[sha] = when (project.vcs) {
                     RepositoryService.VCS_GIT -> source.git?.let { gitCommit(it, sha) }
                     "Mercurial" -> source.hg?.let { hgCommit(it, sha) }
                     else -> null
                 }
-            } ?: return null
+            }
+            val (node, shortId) = source.commits[sha] ?: return null
             return Link("${projectUrl(project)}/commit/$node", null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")
         }
 
         override fun close() = opened.forEach { it.close() }
+    }
+
+    /**
+     * 글 하나를 그리는 동안 이슈와 `@` 참조의 조회 결과를 다시 쓴다. 자동 링크는 렌더링 캐시에 들지 않아 글을 볼 때마다 만들므로, 같은 참조가 되풀이된 글에서 나온 수만큼 질의하는 것을 막는다.
+     * 찾지 못한 것(`null`)도 담는다.
+     */
+    private inner class References(private val lang: String?, private val readable: (Project) -> Boolean, private val paths: ProjectPaths) {
+        private val issues = HashMap<Pair<Long, Long>, Issue?>()
+        private val names = HashMap<String, Link?>()
+
+        /** [project]의 [number]번 이슈이다. 없거나 보는 사람이 읽을 수 없으면 `null`이다. */
+        fun issue(project: Project, number: Long): Issue? {
+            val key = requireNotNull(project.id) to number
+            if (key !in issues) issues[key] = readableIssue(key.first, number)
+            return issues[key]
+        }
+
+        /** `@` 뒤의 [path]가 가리키는 사용자, 조직, 프로젝트의 링크이다. */
+        fun name(path: String): Link? {
+            if (path !in names) names[path] = if ('/' in path) projectLink(paths.find(path), readable) else userLink(path, lang)
+            return names[path]
+        }
     }
 
     /**
@@ -132,22 +157,19 @@ class AutoLinkRenderer(
 
     private fun render(body: String, project: Project, lang: String?, readable: (Project) -> Boolean, commits: CommitLinks): String {
         val paths = ProjectPaths(project)
+        val references = References(lang, readable, paths)
         var html = body
         html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE, AutoLinkPatterns.ISSUE_MARK) { m ->
             val path = m.group(1)
-            issueLink(path, paths.find(path), m.group(2))
+            issueLink(path, paths.find(path), m.group(2), references)
         }
-        html = parse(html, AutoLinkPatterns.ISSUE_ONLY, AutoLinkPatterns.ISSUE_MARK) { m -> issueLink("", project, m.group(1)) }
+        html = parse(html, AutoLinkPatterns.ISSUE_ONLY, AutoLinkPatterns.ISSUE_MARK) { m -> issueLink("", project, m.group(1), references) }
         html = parse(html, AutoLinkPatterns.PATH_WITH_SHA, AutoLinkPatterns.SHA_MARK) { m ->
             val path = m.group(1)
             commits.link(path, paths.find(path), m.group(2))
         }
         html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> commits.link("", project, m.group(1)) }
-        html = parse(html, AutoLinkPatterns.LOGIN_ID) { m ->
-            val path = m.group(1)
-            val slash = path.indexOf('/')
-            if (slash > -1) projectLink(path.substring(0, slash), path.substring(slash + 1), readable) else userLink(path, lang)
-        }
+        html = parse(html, AutoLinkPatterns.LOGIN_ID) { m -> references.name(m.group(1)) }
         return html
     }
 
@@ -190,13 +212,11 @@ class AutoLinkRenderer(
         else projectService.findByOwnerAndProjectName(path, project.name.orEmpty())
     }
 
-    private fun issueLink(prefix: String, project: Project?, issueNumber: String): Link? {
+    private fun issueLink(prefix: String, project: Project?, issueNumber: String, references: References): Link? {
         project ?: return null
         // 번호가 Long 범위를 넘으면 링크로 바꾸지 않는다. v1.6은 변환 예외가 올라가 그 글을 보는 요청이 500이었다(R-15-4)
         val number = issueNumber.toLongOrNull() ?: return null
-        val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return null
-        // 읽을 수 없는 이슈의 번호와 제목, 상태를 링크로 그리지 않는다. v1.6은 읽기 권한을 보지 않아 비로그인도 비공개 이슈의 제목을 볼 수 있었다(C091)
-        if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), dev.yona.domain.enumeration.Operation.READ)) return null
+        val issue = references.issue(project, number) ?: return null
         var linkText = "#$issueNumber.${org.springframework.web.util.HtmlUtils.htmlEscape(issue.title.orEmpty())}"
         // v1.6는 접두어가 있을 때 링크 문구에 접두어와 문구를 한 번 더 붙여 문구가 두 번 나왔다(R-15-1). 접두어는 반환할 때 한 번만 붙인다
         val state = issue.state
@@ -204,6 +224,16 @@ class AutoLinkRenderer(
         linkText += "<span class='issue-state ${state?.state?.lowercase()}'>${escapeText(label)}</span>"
         return Link(issueUrl(issue.project ?: project, requireNotNull(issue.number)), "issueLink", prefix + linkText)
     }
+
+    /** 읽을 수 없는 이슈의 번호와 제목, 상태를 링크로 그리지 않는다. v1.6은 읽기 권한을 보지 않아 비로그인도 비공개 이슈의 제목을 볼 수 있었다(C091). */
+    private fun readableIssue(projectId: Long, number: Long): Issue? =
+        issues.findByProjectIdAndNumber(projectId, number)?.takeIf { accessControl.isAllowed(currentUserProvider.get().user, it.asResource(), dev.yona.domain.enumeration.Operation.READ) }
+
+    /**
+     * 보는 사람이 [project]의 코드를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트의 커밋은 커밋 화면과 같이 구성원에게만 드러낸다. 메일은 로그인한 사용자 없이 그리고 받는 사람이
+     * 구성원인지 알 수 없으므로 링크로 바꾸지 않는다.
+     */
+    private fun codeAccessible(project: Project): Boolean = project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, currentUserProvider.get().user)
 
     /** Git 저장소에서 [sha]가 가리키는 커밋의 전체 번호와 짧은 번호이다. 없거나 여럿에 맞으면 `null`이다. */
     private fun gitCommit(repository: Repository, sha: String): Pair<String, String>? = try {
@@ -265,8 +295,8 @@ class AutoLinkRenderer(
         )
     }
 
-    private fun projectLink(ownerName: String, projectName: String, readable: (Project) -> Boolean): Link? {
-        val project = projectService.findByOwnerAndProjectName(ownerName, projectName)?.takeIf { readable(it) } ?: return null
+    private fun projectLink(found: Project?, readable: (Project) -> Boolean): Link? {
+        val project = found?.takeIf { readable(it) } ?: return null
         return Link(projectUrl(project), null, "<span class='project-link'>@${escapeText(project.owner)}/${escapeText(project.name)}</span>")
     }
 

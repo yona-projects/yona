@@ -47,6 +47,9 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var hgRepositories: dev.yona.repository.hg.HgRepositories
 
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
+
     private var sequence = 0
 
     @BeforeEach
@@ -58,6 +61,7 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
     fun cleanRepositories() {
         File("build/tmp/it-autolink").deleteRecursively()
         LocaleContextHolder.resetLocaleContext()
+        org.springframework.security.core.context.SecurityContextHolder.clearContext()
     }
 
     private fun project(owner: String = "al${++sequence}", name: String = "pj$sequence", code: Boolean = true, vcs: String = "GIT"): Project {
@@ -344,5 +348,31 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
         val sha = repositories.openGitRepository(hidden).use { it.resolve("HEAD").name }
         hidden.projectScope = ProjectScope.PRIVATE; projects.save(hidden)
         for (text in listOf("@${hidden.owner}/${hidden.name}", "${hidden.owner}/${hidden.name}@$sha")) assertEquals("<p>$text</p>", render("<p>$text</p>", project))
+    }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 커밋은 구성원에게만 링크로 바꾸고 메일에서는 바꾸지 않는다`() {
+        val project = project(); val other = project()
+        GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "x".toByteArray()))
+        val sha = repositories.openGitRepository(project).use { it.resolve("HEAD").name }
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val outsider = user("coutsider"); val member = user("cmember")
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = member, project = project, role = roles.findById(dev.yona.domain.enumeration.RoleType.MEMBER.id).get()))
+        val short = sha.substring(0, 7); val path = "${project.owner}/${project.name}@$short"
+        fun check(expected: Boolean, viewer: User?) {
+            signIn(viewer)
+            assertEquals(expected, "/commit/$sha" in render("<p>$short</p>", project), "${viewer?.loginId}: 같은 프로젝트")
+            assertEquals(expected, "/commit/$sha" in render("<p>$path</p>", other), "${viewer?.loginId}: 다른 프로젝트")
+        }
+        check(false, null); check(false, outsider); check(true, member)
+        signIn(null)
+        assertFalse("/commit/$sha" in renderer.render("<p>$short</p>", project, null, forMail = true), "메일은 받는 사람이 구성원인지 알 수 없다")
+    }
+
+    private fun signIn(user: User?) {
+        // 현재 사용자는 요청 하나 동안 기억되므로 다른 요청이 되게 한다
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes()
+        if (user == null) org.springframework.security.core.context.SecurityContextHolder.clearContext()
+        else org.springframework.security.core.context.SecurityContextHolder.setContext(org.springframework.security.core.context.SecurityContextImpl(dev.yona.security.YonaAuthentication.of(user)))
     }
 }

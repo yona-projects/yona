@@ -98,4 +98,28 @@ class AutoLinkContextPathTest : AbstractIntegrationTest() {
         assertEquals(few, queries(60))
         verify(repositories, times(1)).openGitRepository(project)
     }
+
+    @Test
+    fun `없는 해시가 되풀이되어도 저장소를 한 번만 찾는다`() {
+        val project = project(); commit(project)
+        val missing = "abcdef0123456789abcdef0123456789abcdef01"
+        val opened = mutableListOf<org.eclipse.jgit.lib.Repository>()
+        org.mockito.Mockito.doAnswer { call -> org.mockito.Mockito.spy(call.callRealMethod() as org.eclipse.jgit.lib.Repository).also { opened += it } }.`when`(repositories).openGitRepository(project)
+        markdown.render((1..20).joinToString(" ") { missing }, project)
+        verify(opened.single(), times(1)).resolve(missing)
+    }
+
+    @Test
+    fun `같은 사용자와 이슈와 프로젝트가 되풀이되어도 질의가 늘지 않는다`() {
+        val project = project()
+        issues.save(Issue(project = project, number = 3, title = "제목", state = State.OPEN))
+        users.save(User(loginId = "alcmany", name = "이름", email = "alcmany@example.com", state = UserState.ACTIVE))
+        entityManager.flush()
+        fun queries(n: Int) = dev.yona.support.QueryCounter.count {
+            val html = Jsoup.parse(markdown.render((1..n).joinToString(" ") { "@alcmany @alcnobody #3 #99 @alc/${project.name} @alc/none" }, project))
+            assertEquals(3 * n, html.select("a").size)
+        }
+        queries(1)
+        assertEquals(queries(1), queries(30))
+    }
 }
