@@ -32,16 +32,16 @@ class OpenApiConfig {
         .info(
             Info().title("Yona 외부 REST API").version("v1").description(
                 """
-                Yona의 외부 도구(명령줄 도구, 자동화, AI 에이전트, 이슈 이전 도구)가 쓰는 REST API이다. 모든 경로는 `/-_-api/v1` 아래에 있고 **개인용 API 토큰으로만** 인증한다(세션과 쿠키는 무시한다).
+                Yona의 외부 도구(명령줄 도구, 자동화, AI 에이전트, 이슈 이전 도구)가 쓰는 REST API이다. 모든 경로는 `/-_-api/v1` 아래에 있고 **토큰으로만** 인증한다(세션과 쿠키는 무시한다). 개인용 API 토큰과, OAuth 앱이 사용자의 승인을 받아 얻은 액세스 토큰을 받는다.
 
                 ## 인증
-                설정 화면에서 만든 토큰을 `Authorization: token <토큰>` 헤더로 보낸다(`Bearer <토큰>`과 `Yona-Token: <토큰>`도 받는다). 이 화면의 **Authorize** 단추에 `token <토큰>`을 넣으면 `Try it out`으로 바로 호출해 볼 수 있다.
+                설정 화면에서 만든 토큰을 `Authorization: token <토큰>` 헤더로 보낸다(`Bearer <토큰>`과 `Yona-Token: <토큰>`도 받는다). OAuth 앱은 액세스 토큰을 `Authorization: Bearer <토큰>`으로 보낸다. 이 화면의 **Authorize** 단추에 `token <토큰>`을 넣으면 `Try it out`으로 바로 호출해 볼 수 있다.
 
                 ## 범위와 권한
                 토큰이 할 수 있는 일은 **범위가 허용하는 일과 토큰 주인의 실제 권한의 교집합**이다. 동작마다 필요한 범위가 설명에 있다. 범위는 GitHub의 Classic 범위와 같은 이름과 포함 관계를 쓴다(`repo`는 `public_repo`와 웹훅 범위를, `admin:org`는 `write:org`와 `read:org`를 포함한다). 범위가 있어도 사용자에게 그 일을 할 권한이 없으면 `403`이다.
 
                 ## 오류
-                실패하면 상태 코드와 함께 `{"message": "..."}`를 돌려준다. `401`은 토큰이 없거나 틀림, `403`은 범위나 권한 부족, `404`는 없는 자원, `400`은 요청 본문이나 값이 틀림, `409`는 이미 있는 이름 같은 충돌이다. 같은 주소에서 토큰 인증이 5번 실패하면 일정 시간 `429`로 막는다.
+                실패하면 상태 코드와 함께 `{"message": "..."}`를 돌려준다. `401`은 토큰이 없거나 틀림, `403`은 범위나 권한 부족, `404`는 없는 자원, `400`은 요청 본문이나 값이 틀림, `409`는 이미 있는 이름 같은 충돌이다. 같은 주소에서 토큰 인증이 연달아 여러 번 실패하면 일정 시간 `429`로 막는다(횟수와 시간은 사이트 설정에 따르고, 막지 않는 사이트도 있다).
 
                 ## 시각과 경로
                 시각은 `yyyy-MM-dd'T'HH:mm:ssZ` 문자열이다. 프로젝트는 `{owner}/{projectName}`로 가리키고, 소유자는 사용자 로그인 ID나 조직 이름이다.
@@ -52,7 +52,7 @@ class OpenApiConfig {
             Components().addSecuritySchemes(
                 TOKEN_AUTH,
                 SecurityScheme().type(SecurityScheme.Type.APIKEY).`in`(SecurityScheme.In.HEADER).name("Authorization")
-                    .description("개인용 API 토큰. 값은 `token <토큰>` 형식이다(예: `token yona_pat_...`).")
+                    .description("개인용 API 토큰이나 OAuth 액세스 토큰. 값은 `token <토큰>` 형식이다(예: `token yona_pat_...`, `Bearer yona_oat_...`).")
             )
         )
         .tags(ApiTags.ALL)

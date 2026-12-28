@@ -43,15 +43,20 @@ class CubridCollationProbe(private val dataSource: DataSource, private val envir
         val url = environment.getProperty("spring.datasource.url").orEmpty().trim().lowercase()
         if (!url.startsWith("jdbc:cubrid:")) return
         val jdbc = JdbcTemplate(dataSource)
-        CubridCaseInsensitiveCollation.enabled = runCatching {
-            val charset = jdbc.queryForObject("select charset from db_root", Int::class.java)
-            val listed = jdbc.queryForObject("select count(*) from db_collation where coll_name = ?", Int::class.java, CubridCaseInsensitiveCollation.NAME) ?: 0
-            charset == CubridCaseInsensitiveCollation.UTF8_CHARSET && listed > 0
-        }.getOrElse { e ->
+        val name = CubridCaseInsensitiveCollation.NAME
+        val (charset, listed) = try {
+            jdbc.queryForObject("select charset from db_root", Int::class.java) to (jdbc.queryForObject("select count(*) from db_collation where coll_name = ?", Int::class.java, name) ?: 0)
+        } catch (e: Exception) {
+            CubridCaseInsensitiveCollation.enabled = false
             log.warn("Cubrid의 문자 집합과 정렬 규칙을 읽지 못해 대소문자 무시 비교를 lower()로 한다: {}", e.message)
-            false
+            return
         }
-        if (CubridCaseInsensitiveCollation.enabled) log.info("Cubrid 대소문자 무시 비교에 정렬 규칙 {}을 쓴다", CubridCaseInsensitiveCollation.NAME)
-        else log.warn("Cubrid DB가 UTF-8이 아니어서 대소문자 무시 비교를 lower()로 한다(검색이 느리고 한글도 깨진다). 데이터베이스를 UTF-8 로케일(en_US.utf8 등)로 만들어야 한다")
+        val utf8 = charset == CubridCaseInsensitiveCollation.UTF8_CHARSET
+        CubridCaseInsensitiveCollation.enabled = utf8 && listed > 0
+        when {
+            CubridCaseInsensitiveCollation.enabled -> log.info("Cubrid 대소문자 무시 비교에 정렬 규칙 {}을 쓴다", name)
+            !utf8 -> log.warn("Cubrid DB가 UTF-8이 아니어서 대소문자 무시 비교를 lower()로 한다(검색이 느리고 한글도 깨진다). 데이터베이스를 UTF-8 로케일(en_US.utf8 등)로 만들어야 한다")
+            else -> log.warn("Cubrid DB에 정렬 규칙 {}이 없어 대소문자 무시 비교를 lower()로 한다(검색이 느리다)", name)
+        }
     }
 }

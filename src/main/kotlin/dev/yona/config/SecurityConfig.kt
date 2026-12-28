@@ -21,8 +21,8 @@ import org.springframework.security.web.context.SecurityContextHolderFilter
  * 세션, 쿠키, 토큰으로 사용자를 식별하는 일([YonaAuthenticationFilter])과 응답 보안 헤더만 맡는다.
  *
  * v1.6과 달라지는 점:
- * - CSRF 보호를 끈다. v1.6의 폼과 JS는 CSRF 토큰을 보내지 않으므로 켜면 요청 계약이 달라진다
- *   ([refactoring-backlog.md] R-02).
+ * - CSRF 보호를 켠다(`yona.csrf-protection`, 기본 `true`). v1.6에는 없던 보호이다([refactoring-backlog.md] R-02). 화면이 보내는 상태 변경 요청에는 토큰이 있어야 하고, 새 폼도 토큰을 실어야 한다.
+ *   검사할 요청은 [dev.yona.security.YonaCsrfMatcher]가 고른다. `yona.csrf-protection=false`로 끌 수 있다.
  * - `X-Frame-Options`는 `SAMEORIGIN`이다. 레이아웃의 사이드바(`sidebar.scala.html`)가 같은 출처의 iframe을 쓴다.
  * - 캐시 방지 헤더는 켜지 않는다. 켜면 `/assets/` 정적 자원까지 캐시되지 않는다. 캐시를 막아야 하는
  *   응답(로그인 등)은 v1.6처럼 컨트롤러가 직접 헤더를 붙인다.

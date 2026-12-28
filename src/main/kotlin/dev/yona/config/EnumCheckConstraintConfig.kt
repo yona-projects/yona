@@ -118,7 +118,7 @@ class CubridDdlAdjuster : Integrator {
     }
 }
 
-/** [EnumCheckConstraintRemover]와 [BooleanDefaultIntegrator]를 Hibernate에 등록한다. */
+/** [EnumCheckConstraintRemover], [BooleanDefaultIntegrator], [CubridDdlAdjuster](Cubrid의 외래 키와 인덱스 조정)를 Hibernate에 등록한다. */
 @Configuration(proxyBeanMethods = false)
 class EnumCheckConstraintConfig {
 
