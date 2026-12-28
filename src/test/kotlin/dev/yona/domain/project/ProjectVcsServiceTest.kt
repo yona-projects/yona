@@ -119,7 +119,7 @@ class ProjectVcsServiceTest {
     }
 
     @Test
-    fun `커밋하지 못하면 기존 저장소는 두고 새로 만든 저장소를 지운다 (07-21)`() {
+    fun `커밋하지 못하면 기존 저장소를 지우지 않는다, 새로 만든 저장소는 만드는 쪽이 지운다 (07-21, RepositoryRollbackTest)`() {
         val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
         `when`(readme.read(project)).thenReturn(null)
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
@@ -127,7 +127,7 @@ class ProjectVcsServiceTest {
         doAnswer { call -> deleted += call.getArgument<Project>(0).vcs; null }.`when`(repositories).deleteRepository(anyProject())
         service.change(project, "Subversion")
         complete(committed = false)
-        assertEquals(listOf<String?>("Subversion"), deleted)
+        assertEquals(emptyList(), deleted)
     }
 
     @Test

@@ -55,7 +55,7 @@ class AccountService(
     /**
      * 프로필을 저장한 결과이다.
      *
-     * @property denied 거부했으면 안내 문구의 키이다. 이때는 아무것도 저장하지 않는다
+     * @property denied 거부했으면 안내 문구의 키이다. 이때 이름, 아바타, 대표 이메일은 저장하지 않는다
      * @property confirmationSent 새 이메일로 확인 메일을 보냈으면 `true`이다. 대표 이메일은 그 메일의 링크를 연 뒤에 바뀐다
      */
     data class ProfileUpdate(val denied: String? = null, val confirmationSent: Boolean = false)
@@ -120,6 +120,11 @@ class AccountService(
         requestValidationEmail(email, main = true)
         return ProfileUpdate(confirmationSent = true)
     }
+
+    /** [address]를 다른 사용자가 대표 이메일로 쓰거나, 누구의 보조 이메일로든(인증 전이어도) 등록되어 있으면 `true`이다. */
+    @Transactional(readOnly = true)
+    fun isTaken(user: User, address: String): Boolean =
+        isMainOfOther(user, address) || emails.existsByEmailIgnoreCaseAndValid(address, true) || emails.existsByEmailIgnoreCaseAndValid(address, false)
 
     /** 다른 사용자가 [address]를 대표 이메일로 쓰고 있으면 `true`이다. 둘이 되면 이메일로 사용자를 찾는 곳이 모두 실패한다. */
     private fun isMainOfOther(user: User, address: String): Boolean = users.existsByEmailIgnoreCaseAndIdNot(address, requireNotNull(user.id))

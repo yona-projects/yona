@@ -235,11 +235,11 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사슬을 쥔 트랜잭션 안에서 경계 이벤트를 남겨도 멈추지 않고 바깥이 끝난 뒤에 남는다`() {
+    fun `모은 기록이 있는 트랜잭션 안에서 경계 이벤트를 남기면 바깥이 끝난 뒤에 남는다`() {
         RequestContextHolder.resetRequestAttributes() // 웹 요청 밖이다. 요청 안이면 요청이 끝난 뒤에 남긴다
         transaction.execute { status ->
             recorder.record(AuditEvent("project.changed"))
-            // 같은 트랜잭션이 사슬의 끝을 잠그고 있으므로 별도 트랜잭션으로 바로 쓰면 서로 기다린다. 바깥이 끝난 뒤로 미룬다
+            // 바깥이 모은 기록을 이미 써서 사슬의 끝을 쥐었을 수도 있으므로 바깥이 끝난 뒤로 미룬다
             recorder.recordIndependent(AuditEvent("access.denied", AuditOutcome.DENIED))
             assertEquals(0L, jdbc.queryForObject("select count(*) from audit_log", Long::class.java), "바깥이 끝나기 전에는 둘 다 보이지 않는다")
             status.setRollbackOnly()
@@ -249,10 +249,11 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사슬을 쥔 트랜잭션이 커밋되면 미룬 경계 이벤트도 뒤이어 남는다`() {
+    fun `사슬의 끝을 쥔 트랜잭션 안에서 경계 이벤트를 남겨도 멈추지 않고 커밋된 뒤에 남는다`() {
         RequestContextHolder.resetRequestAttributes() // 웹 요청 밖이다. 요청 안이면 요청이 끝난 뒤에 남긴다
         transaction.executeWithoutResult {
             recorder.record(AuditEvent("project.changed"))
+            recorder.writePending() // 이제 사슬의 끝을 잠갔다. 별도 트랜잭션으로 바로 쓰면 서로 기다린다
             recorder.recordIndependent(AuditEvent("access.denied", AuditOutcome.DENIED))
         }
         assertEquals(listOf("project.changed", "access.denied"), logs.findAll().sortedBy { it.id }.map { it.action })

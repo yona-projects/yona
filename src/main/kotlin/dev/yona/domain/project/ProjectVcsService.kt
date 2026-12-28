@@ -63,7 +63,6 @@ class ProjectVcsService(
         project.vcs = chosen
         // 커밋한 뒤에는 되돌릴 수 없으므로 지우지 못해도 로그만 남긴다. 지울 저장소는 종류와 위치로 찾는다
         val old = Project(owner = project.owner, name = project.name, vcs = previous)
-        val created = Project(owner = project.owner, name = project.name, vcs = chosen)
         try {
             repositories.createRepository(project)
         } catch (e: Exception) {
@@ -73,7 +72,8 @@ class ProjectVcsService(
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun afterCompletion(status: Int) = when (status) {
                 TransactionSynchronization.STATUS_COMMITTED -> remove(old)
-                TransactionSynchronization.STATUS_ROLLED_BACK -> remove(created)
+                // 새로 만든 저장소는 [RepositoryService.createRepository]가 지운다
+                TransactionSynchronization.STATUS_ROLLED_BACK -> Unit
                 else -> log.error("Unknown outcome of changing the repository type of {}/{} from {} to {}. Both repositories are kept", project.owner, project.name, previous, chosen)
             }
         })

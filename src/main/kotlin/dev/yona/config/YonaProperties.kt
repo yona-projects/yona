@@ -319,7 +319,7 @@ data class YonaProperties(
      * @property userNameProperty 바인드 DN의 첫 속성 이름
      * @property emailProperty 이메일 속성
      * @property useEmailBaseLogin 이메일로 인증한다. 로그인 ID를 입력하면 그 사용자의 이메일로 바꿔 인증하고, 새 사용자의 로그인 ID는 이메일의 앞부분으로 만든다 (`ldap.options.useEmailBaseLogin`)
-     * @property fallbackToLocalLogin LDAP 서버에 연결하지 못하거나 인증에 실패하면 로컬 비밀번호로 다시 시도한다 (`ldap.options.fallbackToLocalLogin`)
+     * @property fallbackToLocalLogin LDAP 서버에 연결하지 못하면 로컬 비밀번호로 다시 시도한다 (`ldap.options.fallbackToLocalLogin`). v1.6과 달리 LDAP이 인증을 거부했을 때는 시도하지 않는다
      * @property englishNameAttributeName 영문 이름 속성. 비우면 읽지 않는다 (`ldap.options.englishNameAttributeName`)
      */
     data class Ldap(

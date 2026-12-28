@@ -333,4 +333,16 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         assertEquals(created.id, ldap.authenticate(login, "pw").user?.id); users.flush()
         assertEquals(null, credentials.findByUserId(created.id!!).single().email)
     }
+
+    @Test
+    fun `이메일로 찾은 계정이 이메일 없이 남긴 연결의 주인이면 그 연결에 이메일을 적어 물려받은 사람을 막는다`() {
+        val login = "fill${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = ""))
+        val mine = assertNotNull(ldap.authenticate(login, "pw").user); mine.email = "$login@corp.test"; users.saveAndFlush(mine)
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        assertEquals(mine.id, ldap.authenticate(login, "pw").user?.id)
+        assertEquals(listOf("$login@corp.test"), credentials.findActiveByProvider(LdapAuthService.LDAP_PROVIDER, login).map { it.email })
+        Mockito.`when`(directory.authenticate(login, "heir")).thenReturn(ldapUser(login = login, email = "$login.heir@corp.test"))
+        assertTrue(mine.id != assertNotNull(ldap.authenticate(login, "heir").user).id)
+    }
 }

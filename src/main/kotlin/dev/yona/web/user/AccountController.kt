@@ -128,7 +128,7 @@ class AccountController(
         // 저장할 때 HTML을 정화하며 길어질 수 있어 저장할 값의 길이로 본다. v1.6은 확인하지 않아 열보다 길면 500이었다
         if (HtmlSanitizer.sanitizeName(request.getParameter("name")).length > SignupService.MAX_LENGTH) return refused("user.name.tooLong")
         val user = users.findById(userId).get()
-        val saved = unlessTaken({ AccountService.ProfileUpdate(it) }) { account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId")) }
+        val saved = unlessTaken(user, request.getParameter("email"), { AccountService.ProfileUpdate(it) }) { account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId")) }
         if (saved.denied != null) return refused(saved.denied)
         val flash = if (saved.confirmationSent) mapOf(RedirectSupport.INFO to "user.email.changeRequested") else emptyMap()
         return RedirectSupport.see(request, response, "/${user.loginId}?daysAgo=14&selected=projects", flash)
@@ -136,10 +136,14 @@ class AccountController(
 
     /**
      * [save]를 실행한다. 다른 사용자가 같은 이메일을 거의 동시에 적으면 두 요청 모두 쓰이지 않는 주소로 보고 저장하다 늦은 쪽이 유일 제약에 걸린다. 그때는 [taken]에 중복 안내의 키를 넘긴다.
+     * [address]가 실제로 쓰이고 있지 않으면 감사 기록 같은 다른 제약에 걸린 것이므로 예외를 그대로 던진다.
      * 제약에 걸린 트랜잭션은 더 쓸 수 없으므로 부르는 메서드는 바깥 트랜잭션을 열지 않는다.
      */
-    private fun <T> unlessTaken(taken: (String) -> T, save: () -> T): T =
-        try { save() } catch (e: org.springframework.dao.DataIntegrityViolationException) { taken("user.email.duplicate") }
+    private fun <T> unlessTaken(user: User, address: String?, taken: (String) -> T, save: () -> T): T =
+        try { save() } catch (e: org.springframework.dao.DataIntegrityViolationException) {
+            if (address == null || !account.isTaken(user, address)) throw e
+            taken("user.email.duplicate")
+        }
 
     @PostMapping("/user/resetPassword")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -192,7 +196,7 @@ class AccountController(
         if (formError != null) return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to formError))
         val user = currentUserProvider.get().user ?: return ErrorViews.notFound().also { it.status = HttpStatus.FORBIDDEN }
 
-        val denied = unlessTaken({ it }) { account.addEmail(users.findById(requireNotNull(user.id)).get(), address) }
+        val denied = unlessTaken(user, address, { it }) { account.addEmail(users.findById(requireNotNull(user.id)).get(), address) }
         return RedirectSupport.see(
             request, response, "/user/editform",
             if (denied != null) mapOf(RedirectSupport.WARNING to messageText(denied)) else emptyMap()

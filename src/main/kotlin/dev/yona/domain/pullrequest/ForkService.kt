@@ -80,7 +80,7 @@ class ForkService(
      * v1.6처럼 구독과 방문 기록은 남기지 않는다.
      *
      * 저장소 복제가 실패하면 예외가 나가고 트랜잭션이 취소되어 프로젝트가 남지 않는다. v1.6은 복제 뒤에 프로젝트를 저장했으므로
-     * 같은 결과이다. 복제하다 만 저장소 디렉터리는 지운다.
+     * 같은 결과이다. 복제한 저장소는 트랜잭션이 취소될 때 [RepositoryService.cloneRepository]가 지운다.
      */
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
@@ -90,20 +90,15 @@ class ForkService(
             owner = destination, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organizations.findByNameIgnoreCase(destination), originalProject = original
         )
-        try {
-            repositories.cloneRepository(original, fork)
-            fork.siteurl = "http://localhost:9000/${fork.name}"
-            fork.createdDate = Date()
-            projects.save(fork)
-            copyMenuSetting(original, fork)
-            assignRole(SITE_MANAGER_ID, fork, RoleType.SITEMANAGER)
-            assignRole(requireNotNull(creator.id), fork, RoleType.MANAGER)
-            audit.record(dev.yona.domain.audit.auditProject("project.forked", fork, mapOf("original" to "${original.owner}/${original.name}", "originalId" to original.id)))
-            return fork
-        } catch (e: Exception) {
-            repositories.deleteRepository(fork)
-            throw e
-        }
+        repositories.cloneRepository(original, fork)
+        fork.siteurl = "http://localhost:9000/${fork.name}"
+        fork.createdDate = Date()
+        projects.save(fork)
+        copyMenuSetting(original, fork)
+        assignRole(SITE_MANAGER_ID, fork, RoleType.SITEMANAGER)
+        assignRole(requireNotNull(creator.id), fork, RoleType.MANAGER)
+        audit.record(dev.yona.domain.audit.auditProject("project.forked", fork, mapOf("original" to "${original.owner}/${original.name}", "originalId" to original.id)))
+        return fork
     }
 
     private fun copyMenuSetting(original: Project, fork: Project) {

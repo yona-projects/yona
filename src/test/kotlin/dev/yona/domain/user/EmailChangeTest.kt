@@ -1,5 +1,7 @@
 package dev.yona.domain.user
 
+import dev.yona.domain.audit.AuditEvent
+import dev.yona.domain.audit.AuditRecorder
 import dev.yona.domain.enumeration.UserState
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
@@ -8,14 +10,21 @@ import jakarta.persistence.EntityManagerFactory
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.MessageSource
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.MvcResult
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.util.Locale
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -30,6 +39,8 @@ class EmailChangeTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var account: AccountService
+    @Autowired private lateinit var messages: MessageSource
+    @MockitoSpyBean private lateinit var audit: AuditRecorder
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
     @Autowired private lateinit var transactions: PlatformTransactionManager
@@ -121,17 +132,53 @@ class EmailChangeTest : AbstractIntegrationTest() {
         assertEquals(user.email, users.findById(user.id!!).get().email); assertEquals(true, emails.findById(row.id!!).get().valid)
     }
 
+    private fun session(who: User) = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", who.loginId!!).param("password", "1234")) }
+
     @Test
-    fun `두 사용자가 같은 주소를 겹쳐 적어도 오류 화면이 아니라 중복 안내를 받는다`() = repeat(5) { n ->
-        val other = newUser("both$n-$stamp")
-        val barrier = CyclicBarrier(2); val pool = Executors.newFixedThreadPool(2)
-        val sessions = listOf(user, other).map { u -> MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", u.loginId!!).param("password", "1234")) } }
-        fun both(path: String, address: String) = sessions.map { session ->
-            pool.submit<Int> { barrier.await(10, TimeUnit.SECONDS); mockMvc.perform(post(path).session(session).param("name", "이름").param("email", address)).andReturn().response.status }
-        }.map { it.get(30, TimeUnit.SECONDS) }
+    fun `두 사용자가 같은 주소를 겹쳐 적으면 늦은 쪽은 오류 화면이 아니라 중복 안내를 받는다`() {
+        val other = newUser("both$stamp"); val session = session(user); val pool = Executors.newSingleThreadExecutor()
+        /** 다른 사용자가 [address]를 넣고 아직 커밋하지 않은 사이에 [path]로 같은 주소를 적은 결과이다. 유일 제약에서 기다리다 상대가 커밋하면 거부된다. */
+        fun late(path: String, address: String): MvcResult {
+            val inserted = CountDownLatch(1)
+            val first = pool.submit { TransactionTemplate(transactions).executeWithoutResult { emails.saveAndFlush(Email(user = other, email = address, valid = false)); inserted.countDown(); Thread.sleep(700) } }
+            assertTrue(inserted.await(10, TimeUnit.SECONDS), "상대가 주소를 넣지 못했다")
+            return mockMvc.perform(post(path).session(session).param("name", "이름").param("email", address)).andReturn().also {
+                first.get(10, TimeUnit.SECONDS)
+                assertEquals(listOf(other.id), emails.findByEmailIgnoreCaseAndValid(address, false).map { row -> row.user?.id }, "먼저 넣은 쪽만 남는다")
+            }
+        }
         try {
-            assertEquals(listOf(303, 303), both("/user/email", "both$n-$stamp@example.com"))
-            assertTrue(both("/user/edit", "edit$n-$stamp@example.com").all { it == 303 || it == 400 })
+            val added = late("/user/email", "add-$stamp@example.com")
+            assertEquals(303, added.response.status); assertEquals(messages.getMessage("user.email.duplicate", null, Locale.ENGLISH), added.flashMap["warning"])
+            assertEquals(400, late("/user/edit", "edit-$stamp@example.com").response.status); assertEquals("변경", users.findById(user.id!!).get().name)
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test
+    fun `저장하다 이메일과 관계없는 제약에 걸리면 이메일 중복으로 안내하지 않는다`() {
+        val session = session(user)
+        Mockito.doThrow(DataIntegrityViolationException("감사 기록의 번호가 겹쳤다")).`when`(audit).record(anyEvent())
+        for ((path, address) in listOf("/user/edit" to user.email!!, "/user/email" to "other-$stamp@example.com")) {
+            assertEquals(500, mockMvc.perform(post(path).session(session).param("name", "새 이름").param("email", address)).andReturn().response.status, path)
+        }
+        assertEquals("변경", users.findById(user.id!!).get().name); assertEquals(0, emails.findByUserIdOrderById(user.id!!).size)
+    }
+
+    private fun anyEvent(): AuditEvent { Mockito.any(AuditEvent::class.java); return AuditEvent("any") }
+
+    @Test
+    fun `서로 다른 사용자가 동시에 확인하거나 대표 이메일을 바꿔도 교착되지 않는다`() = repeat(5) { n ->
+        val people = listOf(user, newUser("pair$n-$stamp")); val barrier = CyclicBarrier(2); val pool = Executors.newFixedThreadPool(2)
+        val rows = people.mapIndexed { i, u -> emails.save(Email(user = u, email = "pair$n-$i-$stamp@example.com", valid = false)).also { account.requestValidationEmail(it) } }
+        fun both(task: (Int) -> Boolean) = (0..1).map { i -> pool.submit<Boolean> {
+            TransactionTemplate(transactions).execute {
+                // 자기 행을 쥔 채 만난다. 그 뒤 남의 행까지 훑으며 잠그면 서로 기다린다
+                users.lockById(people[i].id!!); emails.lockById(rows[i].id!!); barrier.await(10, TimeUnit.SECONDS); task(i)
+            }!!
+        } }.map { it.get(30, TimeUnit.SECONDS) }
+        try {
+            assertEquals(listOf(true, true), both { i -> emails.findById(rows[i].id!!).get().let { account.confirmEmail(it, it.token!!) } })
+            assertEquals(listOf(true, true), both { i -> account.setAsMainEmail(users.findById(people[i].id!!).get(), emails.findById(rows[i].id!!).get()) == null })
         } finally { pool.shutdownNow() }
     }
 

@@ -21,12 +21,22 @@ interface EmailRepository : JpaRepository<Email, Long> {
     fun lockById(id: Long): Email?
 
     /**
-     * [address]를 추가만 하고 인증하지 않은 행을 누구의 것이든 지운다(대소문자 무시). 바꾼 것을 먼저 쓰고 지운다. 읽어서 하나씩 지우면 그 사이 다른 요청이 먼저 지운 행에서 실패하므로 한
-     * 번에 지운다.
+     * [address]를 추가만 하고 인증하지 않은 행을 누구의 것이든 지운다(대소문자 무시). 읽어서 엔티티로 지우면 그 사이 다른 요청이 먼저 지운 행에서 실패하므로 삭제문으로 지운다.
+     * 번호는 잠그지 않는 조회로 먼저 찾는다. 주소를 삭제문의 조건으로 쓰면 색인을 쓰지 못해 MariaDB, MySQL, MSSQL이 관계없는 행까지 잠그며 훑고, 자기 행을 쥔 두 요청이 교착된다.
      */
+    fun deleteUnverified(address: String) {
+        val ids = findUnverifiedIds(address)
+        if (ids.isNotEmpty()) deleteUnverifiedByIds(ids)
+    }
+
+    /** [deleteUnverified]가 지울 행의 번호이다. */
+    @org.springframework.data.jpa.repository.Query("select e.id from Email e where lower(e.email) = lower(:address) and e.valid = false")
+    fun findUnverifiedIds(address: String): List<Long>
+
+    /** [ids] 가운데 아직 인증하지 않은 행을 지운다. 바꾼 것을 먼저 쓰고 지운다. */
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
-    @org.springframework.data.jpa.repository.Query("delete from Email e where lower(e.email) = lower(:address) and e.valid = false")
-    fun deleteUnverified(address: String): Int
+    @org.springframework.data.jpa.repository.Query("delete from Email e where e.id in :ids and e.valid = false")
+    fun deleteUnverifiedByIds(ids: Collection<Long>): Int
 
     /** 사용자의 보조 이메일을 조회한다. */
     fun findByUserIdOrderById(userId: Long): List<Email>

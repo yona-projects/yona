@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 /**
  * 이메일 기반 LDAP 로그인과 가입 승인제의 규칙이다. 원본: `LdapService.guessedUser`, `UserApp.createUserDelegate`, `createNewUser(String, LdapUser)`.
  */
-@TestPropertySource(properties = ["yona.ldap.enabled=true", "yona.ldap.use-email-base-login=true", "yona.signup.require-admin-confirm=true"])
+@TestPropertySource(properties = ["yona.ldap.enabled=true", "yona.ldap.use-email-base-login=true", "yona.ldap.fallback-to-local-login=true", "yona.signup.require-admin-confirm=true"])
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Transactional
 class LdapEmailLoginTest : AbstractIntegrationTest() {
@@ -61,6 +61,18 @@ class LdapEmailLoginTest : AbstractIntegrationTest() {
         assertEquals("alice", ldap.authenticate("alice", "pw").user?.loginId)
         // 새 이메일도 이어져 다음부터는 바로 찾는다
         assertEquals("alice", ldap.authenticate("alice", "pw").user?.loginId)
+    }
+
+    @Test
+    fun `앞 이메일을 LDAP이 거부했으면 다음 이메일에서 연결이 끊겨도 로컬 비밀번호로 폴백하지 않는다`() {
+        val user = local("bob@old.test", "bob") // 로컬 비밀번호는 pw이다
+        Mockito.`when`(directory.authenticate("bob@old.test", "ldap-pw")).thenReturn(LdapUser("밥", "bob@old.test", "bob", "", ""))
+        assertEquals("bob", ldap.authenticate("bob", "ldap-pw").user?.loginId)
+        user.email = "bob@new.test"; users.saveAndFlush(user)
+        Mockito.`when`(directory.authenticate("bob@old.test", "pw")).thenThrow(javax.naming.AuthenticationException("틀린 비밀번호"))
+        Mockito.`when`(directory.authenticate("bob@new.test", "pw")).thenThrow(javax.naming.CommunicationException("시간 초과"))
+        val result = ldap.authenticate("bob", "pw")
+        assertNull(result.user); assertEquals(mapOf("warning" to "user.login.invalid"), result.flash)
     }
 
     @Test

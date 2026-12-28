@@ -32,13 +32,32 @@ class RepositoryService @Autowired constructor(
         )
 
     /**
-     * 프로젝트의 저장소를 새로 만든다. 같은 위치에 이미 있으면 먼저 지운다 (v1.6 `createRepository`).
+     * 프로젝트의 저장소를 새로 만든다. 같은 위치에 이미 있으면 먼저 지운다 (v1.6 `createRepository`). 트랜잭션 안에서 부르면
+     * 그 트랜잭션이 취소될 때 만든 저장소도 지운다.
      *
      * @throws UnsupportedOperationException 지원하지 않는 VCS일 때
      */
     fun createRepository(project: Project) {
         deleteRepository(project)
+        deleteIfRolledBack(project)
         backends.lifecycle(project.vcs).create(owner(project), name(project))
+    }
+
+    /**
+     * 지금 트랜잭션이 취소되면 [project]의 자리에 만든 저장소를 지우게 한다. 만들다 실패한 때뿐 아니라, 만든 뒤 커밋하며 감사 기록이나 제약에서 실패해도 디스크에 남지 않는다.
+     * 부르는 쪽이 나중에 [project]의 종류를 되돌리기도 하므로 지울 저장소는 부른 때의 값으로 정한다. 트랜잭션이 없으면 아무 일도 하지 않는다.
+     */
+    private fun deleteIfRolledBack(project: Project) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return
+        val lifecycle = backends.lifecycle(project.vcs); val owner = owner(project); val name = name(project)
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            // 이름 잠금([dev.yona.domain.project.ProjectNameLocks])을 풀기 전에 지운다
+            override fun getOrder(): Int = 0
+            override fun afterCompletion(status: Int) {
+                if (status != TransactionSynchronization.STATUS_ROLLED_BACK) return
+                try { lifecycle.delete(owner, name) } catch (e: Exception) { log.error("Could not delete the repository of {}/{} after its creation was rolled back", owner, name, e) }
+            }
+        })
     }
 
     /** 프로젝트의 저장소 디렉터리를 지운다. 없으면 아무 일도 하지 않는다. */
@@ -127,13 +146,14 @@ class RepositoryService @Autowired constructor(
 
     /**
      * [original]의 저장소를 [fork]의 위치로 복제한다 (v1.6 `GitRepository.cloneLocalRepository`). 포크를 지원하는 종류(Git, Mercurial)이고 두
-     * 프로젝트의 종류가 같아야 한다.
+     * 프로젝트의 종류가 같아야 한다. 트랜잭션 안에서 부르면 그 트랜잭션이 취소될 때 복제한 저장소도 지운다.
      *
      * @throws UnsupportedOperationException 포크를 지원하지 않는 종류(Subversion)이거나 두 종류가 다를 때
      */
     fun cloneRepository(original: Project, fork: Project) {
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(original.vcs, dev.yona.domain.vcs.VcsCapability.FORK)) throw unsupported(original)
         if (fork.vcs != original.vcs) throw unsupported(fork)
+        deleteIfRolledBack(fork)
         backends.lifecycle(fork.vcs).cloneLocal(owner(original), name(original), owner(fork), name(fork))
     }
 

@@ -88,13 +88,23 @@ class LdapAuthService(
 
     private fun inTransaction(action: () -> LdapAuthResult): LdapAuthResult = requireNotNull(transactions.execute { action() })
 
-    /** 후보 이름([bindNames])으로 차례로 인증한다. 앞 후보가 거부되거나 없는 사용자이면 다음 후보로 하고, 마지막 후보의 결과나 예외가 전체의 결과이다. */
+    /**
+     * 후보 이름([bindNames])으로 차례로 인증한다. 앞 후보가 거부되거나 없는 사용자이면 다음 후보로 한다. 거부된 적이 있으면 다음 후보를 찾지 못하거나 그 사이 연결이 끊겨도 거부로 답한다.
+     * LDAP이 응답해 거부한 비밀번호를 로컬 비밀번호로 다시 확인하지 않기 위해서이다(A-665).
+     */
     private fun bind(loginIdOrEmail: String, password: String): LdapUser? {
-        val names = bindNames(loginIdOrEmail)
-        for (name in names.dropLast(1)) {
-            try { directory.authenticate(name, password)?.let { return it } } catch (e: AuthenticationException) { log.debug("적어 둔 LDAP 이메일로는 인증하지 못했다: {}", e.message) }
+        var rejected: AuthenticationException? = null
+        for (name in bindNames(loginIdOrEmail)) {
+            try {
+                directory.authenticate(name, password)?.let { return it }
+            } catch (e: AuthenticationException) {
+                rejected = e
+            } catch (e: CommunicationException) {
+                throw rejected ?: e
+            }
         }
-        return directory.authenticate(names.last(), password)
+        rejected?.let { throw it }
+        return null
     }
 
     /**
@@ -122,7 +132,8 @@ class LdapAuthService(
         val links = links(ldapUser)
         val sameEmail = links.firstOrNull { it.email.orEmpty().equals(ldapUser.email, ignoreCase = true) }
         val byEmail = if (sameEmail == null) lookup.findByEmail(ldapUser.email) else null
-        val link = sameEmail ?: if (byEmail == null) links.firstOrNull { it.email.isNullOrBlank() } else null
+        // 이메일로 찾은 계정이 있으면 그 계정의 것만 쓴다. 이메일을 적어 두어야 로그인 ID를 물려받은 사람이 이 연결로 들어오지 못한다
+        val link = sameEmail ?: links.firstOrNull { it.email.isNullOrBlank() && (byEmail == null || it.user?.id == byEmail.id) }
         if (link == null && byEmail == null && ldapUser.email.isBlank() && links.isNotEmpty()) {
             // 이 로그인 ID로 이은 계정이 있는데 견줄 이메일이 없다. 같은 사람인지 알 수 없으므로 들여보내지도, 빈 계정을 새로 만들지도 않는다. 이메일 속성의 설정이나 읽기 권한이 틀린 경우가 많다
             log.warn("LDAP이 이메일을 주지 않아 이미 이은 계정과 견줄 수 없습니다. 이메일 속성의 설정과 읽기 권한을 확인하세요: {}", ldapUser.loginId)
