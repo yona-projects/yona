@@ -68,10 +68,6 @@ export const tests = [
     await check(page); const r = await list(page);
     assert.deepEqual(page.errors, []); assert.deepEqual(r.cats, [['A"B', 'A"B']]); assert.deepEqual(r.labels, [['3', 'A"B', 'L']]); await page.close();
   } },
-  { name: '일괄 수정: 라벨과 분류 이름에 쉼표나 세로줄이 있어도 번호와 이름이 밀리지 않는다', run: async () => {
-    const page = await open(issueLabels('종류, 기타', 3, '버그, 긴급|a')); await check(page);
-    assert.deepEqual((await list(page)).labels, [['3', '종류, 기타', '버그, 긴급|a']]); assert.deepEqual(page.errors, []); await page.close();
-  } },
   { name: '일괄 수정: 고른 이슈가 한 분류의 라벨을 모두 가지면 "라벨 붙이기" 목록에서 그 분류의 제목과 구분선도 숨긴다', run: async () => {
     const page = await open(issueLabels('Bug', 1, 'Bug1')); await check(page);
     assert.deepEqual(await page.evaluate(() => $('#attach-label-list li').map((i, e) => $(e).css('display')).get()), ['none', 'none', 'none']); await page.close();

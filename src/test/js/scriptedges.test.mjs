@@ -42,12 +42,15 @@ export const tests = [
     const page = await pageWith({ html: '<form id="f"><div id="c"><ul class="attached-files"></ul><textarea id="t"></textarea></div></form>', scripts: [{ content: FAKE_XHR }, { content: '$yona.formatFileSize = String; $yona.notify = function (m) { (window.__n = window.__n || []).push(m); }; $yona.sendForm = function (o) { o.fOnLoad(); };' }, 'esm/Files.js', 'esm/Attachments.js'] });
     const r = await page.evaluate(() => {
       yona.Files.init({ sUploadURL: '/up' }); const make = () => new yona.Attachments({ elContainer: $('#c')[0], elTextarea: $('#t')[0], sUploaderId: 'ns', sTplFileItem: '<li class="attached-file"><b class="name"></b><i class="btn-delete">x</i><div class="progress"><div class="bar"></div></div></li>' });
-      const attachments = make(); const up = (i, id) => { yona.Files.uploadFile(new File(['x'], 'a.txt'), 'ns'); if (id) window.__xhrs[i].finish(200, 'OK', 'application/json', JSON.stringify({ id, name: 'a.txt', url: '/files/' + id, mimeType: 'text/plain', size: 1 })); };
+      yona.Files.getUploader($('#c'), $('#t'), 'ns'); const attachments = make(); const up = (i, id) => { yona.Files.uploadFile(new File(['x'], 'a.txt'), 'ns'); if (id) window.__xhrs[i].finish(200, 'OK', 'application/json', JSON.stringify({ id, name: 'a.txt', url: '/files/' + id, mimeType: 'text/plain', size: 1 })); };
       up(0, 7); up(1, 8); $('.attached-file[data-id=7] .btn-delete').trigger('click'); const ids = $('[name=temporaryUploadFiles]').val();
       up(2); attachments.destroy(); let error = null; try { window.__xhrs[2].finish(200, 'OK', 'application/json', JSON.stringify({ id: 9, name: 'b', url: '/files/9', mimeType: 'text/plain', size: 1 })); } catch (e) { error = e.message; }
-      return { ids, error };
+      const items = [{ kind: 'string', type: 'text/plain' }, { kind: 'file', type: 'image/png', getAsFile: () => new File(['p'], 'image.png', { type: 'image/png' }) }];
+      const paste = () => { const before = $('#t').val(); $('#t').trigger($.Event('paste', { originalEvent: { preventDefault() {}, clipboardData: { items, getData: () => 'a\tb' } } })); return $('#t').val() !== before; };
+      const pasted = [paste()]; make(); pasted.push(paste());
+      return { ids, error, pasted };
     });
-    assert.deepEqual(r, { ids: '8', error: null }); await done(page);
+    assert.deepEqual(r, { ids: '8', error: null, pasted: [false, true] }, '없앤 업로더는 표를 붙이지 않고 다시 만든 업로더는 붙인다'); await done(page);
   } },
   { name: 'Subversion 차이: 끝 줄바꿈 안내 줄은 번호를 올리지 않고 댓글을 달 수 없는 줄로 그린다', async run() {
     const page = await svn(svnDiff('a.txt', '@@ -1 +1 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n'), { bCommentable: true }, SVN_HTML + '<div id="comment-form">폼</div>');
