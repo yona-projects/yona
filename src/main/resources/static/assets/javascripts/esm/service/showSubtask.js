@@ -15,7 +15,8 @@ function _initShowSubtasks(){
         $toggleShowSubtasks.prop('checked', true);
         $(".child-issue-list").show();
     }
-    $toggleShowSubtasks.on('click', function () {
+    // 목록에 다시 들어오거나 목록을 거를 때마다 부르므로 앞의 처리기를 떼고 건다
+    $toggleShowSubtasks.off('click.showSubtasks').on('click.showSubtasks', function () {
         if(this.checked){
             localStorage.setItem('showSubtasksAlways', true);
             $(".child-issue-list").show();

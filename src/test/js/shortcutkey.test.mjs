@@ -22,6 +22,12 @@ async function setup() {
 const hash = (page) => page.evaluate(() => location.hash);
 
 export const tests = [
+  { name: '첨부 내려받기처럼 문서를 떠나지 않는 이동이나 이탈 취소 뒤에도 단축키가 동작하고 새로 등록할 수 있다(R-149)', run: async () => {
+    const page = await setup(); await page.evaluate(() => { $(window).trigger('beforeunload'); });
+    await page.locator('#free').focus(); await page.keyboard.press('b'); assert.equal(await hash(page), '#board');
+    await page.evaluate(() => { yona.ShortcutKey.setKeymapLink({ N: '#new' }); }); await page.keyboard.press('n'); assert.equal(await hash(page), '#new');
+    assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '입력란이 아닌 곳에서 B를 누르면 단축키가 동작한다(대조군)', run: async () => {
     const page = await setup();
     await page.locator('#free').focus(); await page.keyboard.press('b');

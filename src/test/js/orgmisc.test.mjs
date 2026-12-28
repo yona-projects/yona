@@ -26,6 +26,16 @@ const get = (page, k) => page.evaluate((k) => window[k], k);
 const ORG_FORM = (name) => `<form name="${name}" id="${name}"><input id="name" name="name" value=""><span class="warning">w</span><span class="msg" style="display:none"></span><button type="submit">저장</button></form>`;
 
 export const tests = [
+  { name: '하위 작업 보기: 이슈 목록에 다시 들어오거나 목록을 거르면 저장된 값을 다시 적용하고, 체크 상자 처리기는 하나만 있다', run: async () => {
+    const LIST = '<input type="checkbox" id="toggle-show-subtasks"><div class="child-issue-list" style="display:none"></div><div id="pagination" data-total="1"></div>';
+    const page = await pageWith({ stubs: false, html: `<main>${LIST}</main>`, scripts: [MSG, 'common/yona.Common.js'] });
+    await page.evaluate(() => { const m = new Map([['showSubtasksAlways', 'true']]); window.__sets = 0; Object.defineProperty(window, 'localStorage', { value: { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { window.__sets++; m.set(k, String(v)); } } });
+      window._initTwoColumnMode = () => {}; yona.Pagination = { update() {} }; });
+    await page.addScriptTag({ content: classicFromEsm('esm/service/showSubtask.js') }); await page.addScriptTag({ content: classicFromEsm('esm/service/issue.List.js') });
+    await page.evaluate((html) => { new yona.issue.List({}); document.querySelector('main').innerHTML = html; new yona.issue.List({}); }, LIST);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('toggle-show-subtasks').checked, $('.child-issue-list').css('display')]), [true, 'block']);
+    await page.evaluate(() => { _initShowSubtasks(); }); await page.click('#toggle-show-subtasks'); assert.deepEqual(await page.evaluate(() => [window.__sets, $('.child-issue-list').css('display')]), [1, 'none']); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '조직 만들기: 시작하면 이름 칸에 포커스한다. 이름 규칙에 어긋나면 첫 오류 문구를 .msg에 보이고 제출을 막는다', run: async () => {
     const page = await base(ORG_FORM('new-org'), 'esm/service/organization.New.js', 'yona.organization.New');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'name');

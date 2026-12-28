@@ -47,6 +47,10 @@ const List = function(htOptions){
         _listHoverEffect();
         _initTwoColumnMode();
         _initShowChildList();
+        // showSubtask.js는 처음 불러올 때만 스스로 시작하므로, 본문 교체로 목록에 다시 들어온 때는 여기서 적용한다
+        if (typeof _initShowSubtasks === "function") {
+            _initShowSubtasks();
+        }
 
         htInitialOptions = htOptions || {};
     }

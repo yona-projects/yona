@@ -23,8 +23,8 @@ import { register } from "./namespace.js";
 
 const ShortcutKey = (function(htOptions){
 
-    let htVar = {};
-    let htHandlers = {};
+    const htVar = {};
+    const htHandlers = {};
 
     /**
      * initialize
@@ -57,17 +57,8 @@ const ShortcutKey = (function(htOptions){
      * add event listener
      */
     function _attachEvent(){
-        $(window).on({
-            "keydown"     : _onKeyDown,
-            "beforeunload": destroy // free memory
-        });
-    }
-
-    function _detachEvent(){
-        $(window).off({
-            "keydown"     : _onKeyDown,
-            "beforeunload": destroy // free memory
-        });
+        // `beforeunload`에서 정리하지 않는다. 내려받기나 `mailto:`, 이탈 취소처럼 문서를 떠나지 않을 때도 나는 이벤트라 단축키가 모두 죽는다(R-149)
+        $(window).on("keydown", _onKeyDown);
     }
 
     /**
@@ -268,14 +259,6 @@ const ShortcutKey = (function(htOptions){
                 detachHandler(sKey);
             }
         }
-    }
-
-    /**
-     * destroy this
-     */
-    function destroy(){
-        _detachEvent();
-        htHandlers = htVar = null;
     }
 
     _init(htOptions);

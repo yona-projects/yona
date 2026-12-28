@@ -34,6 +34,17 @@ const list = (page) => page.evaluate(() => ({
 }));
 
 export const tests = [
+  { name: '일괄 수정: 목록을 걸러 다시 시작해도 문서 처리기는 한 벌이고, 화면을 떠나면 처리기와 Ctrl+A를 모두 뗀다', run: async () => {
+    const page = await open(issueLabels('Bug', 1, 'L'));
+    await page.evaluate(() => { window.__keys = {}; yona.ShortcutKey = { attach: (k, f) => { window.__keys[k] = f; }, detach: (k) => { delete window.__keys[k]; } }; window.__submits = 0; $('#mf').on('submit', (e) => { e.preventDefault(); window.__submits++; });
+      window.__start = () => new yona.issue.MassUpdate({ sIssueCheckBoxesSelector: '.chk', welState: '#st', welAssignee: '#as', welMilestone: '#ms', welAttachingLabel: $('#al'), welDetachingLabel: $('#dl'), welMassUpdateForm: $('#mf'), welMassUpdateButtons: $('#btns button'), sURL: '/x', nTotalPages: 1 }); window.__start(); window.__start(); });
+    await page.evaluate(() => { $('.chk').prop('checked', true); $('#mass-close').trigger('click'); });
+    assert.equal(await page.evaluate(() => window.__submits), 1, '한 번 눌러 한 번만 제출한다'); assert.equal(await page.evaluate(() => typeof window.__keys['CTRL+A']), 'function');
+    await page.evaluate(() => { window.__pageLifecycle.runPageLeave(); $('#mass-close').trigger('click'); });
+    assert.deepEqual(await page.evaluate(() => [window.__submits, Object.keys(window.__keys)]), [1, []], '떠난 뒤에는 남지 않는다');
+    await page.evaluate(() => { window.__start(); $('#mass-close').trigger('click'); window.__pageLifecycle.runPageLeave(); });
+    assert.deepEqual(await page.evaluate(() => [window.__submits, Object.keys(window.__keys)]), [2, []], '다시 들어와도 같다'); assert.deepEqual(page.errors, []); await page.close();
+  } },
   { name: '일괄 수정: 체크한 이슈의 라벨로 "라벨 떼기" 목록을 분류, 라벨 순서로 만든다', run: async () => {
     const page = await open(issueLabels('Bug', 1, 'Crash') + '|' + issueLabels('Bug', 2, 'UI'));
     await check(page); const r = await list(page);

@@ -20,6 +20,17 @@
  */
 
 import { register } from "../namespace.js";
+import { onPageLeave } from "../core/page.js";
+
+/** 문서에 거는 처리기의 이름 공간이다. 목록을 거를 때마다 이 모듈이 다시 시작하므로 앞의 것을 떼고 건다. */
+const DOCUMENT_CLICK = "click.massUpdate";
+let leaveRegistered = false;
+
+/** 문서와 전역 단축키에 건 것을 모두 뗀다. 사이드바로 다른 화면에 가도 문서는 그대로이므로 남기면 안 된다. */
+function detachGlobalHandlers(){
+    $(document).off(DOCUMENT_CLICK);
+    yona.ShortcutKey.detach("CTRL+A");
+}
 
 const MassUpdate = function(htOptions){
 
@@ -110,14 +121,23 @@ const MassUpdate = function(htOptions){
         htVar.oAttachingLabel.onChange(_onChangeAttachingLabelField);
         htVar.oDetachingLabel.onChange(_onChangeUpdateField);
 
+        $(document).off(DOCUMENT_CLICK);
+        if(!leaveRegistered){
+            leaveRegistered = true;
+            onPageLeave(() =>{
+                leaveRegistered = false;
+                detachGlobalHandlers();
+            });
+        }
+
         // 상태 단추: 누르면 state 값을 담아 선택한 이슈 모두를 제출한다
-        $(document).on('click', '[data-mass-state]', function(){
+        $(document).on(DOCUMENT_CLICK, '[data-mass-state]', function(){
             _addFormField(htElement.welMassUpdateForm, 'state', $(this).data('mass-state'));
             _onChangeUpdateField();
         });
 
         // 선택 해제
-        $(document).on('click', '[data-mass-clear]', function(weEvt){
+        $(document).on(DOCUMENT_CLICK, '[data-mass-clear]', function(weEvt){
             weEvt.preventDefault();
             $(htVar.sIssueCheckBoxesSelector).prop('checked', false);
             _onCheckIssue();
@@ -130,7 +150,7 @@ const MassUpdate = function(htOptions){
         }
 
         // 전체 선택 체크박스는 없앴다(A-526). 이슈를 하나 이상 고르면 도구줄의 "모두 선택" 링크로, 또는 Ctrl+A로 모든 이슈를 고른다.
-        $(document).on('click', '[data-mass-select-all]', function(weEvt){
+        $(document).on(DOCUMENT_CLICK, '[data-mass-select-all]', function(weEvt){
             weEvt.preventDefault();
             _selectAll();
         });
