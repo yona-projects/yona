@@ -190,7 +190,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 핸들러에 주는 정보 | `{weEvt, welTarget, sTagName, sKeyInput, bFormInput}`. 대상은 `composedPath()[0]`(Shadow DOM 안 `<title-input>`의 실제 입력란) | `:85-115` |
 | 입력란 제외 | `INPUT`, `TEXTAREA`만(`bFormInput`). **`setKeymapLink` 핸들러만** 이 값을 보고 제외한다. `attach`로 단 핸들러는 직접 `bFormInput`을 검사해야 한다. `SELECT`, `contenteditable`은 제외되지 않는다 | `:42,99-115,256-262` |
 | 예외 | 핸들러의 예외는 삼킨다 | `:110-114` |
-| 수명 | `beforeunload`에서 스스로 `destroy`(처리기 해제, 표 null). 이탈 확인을 취소해도 되살아나지 않는다(F3) | `:59-71,273-279` |
+| 수명 | 문서와 같다. `beforeunload`는 이탈을 취소하거나 내려받을 때도 나므로 정리하지 않는다(F3은 고쳤다, A-728) | `ShortcutKey.js` |
 
 ### 5.2 전역과 맥락과 화면 키
 
