@@ -1,6 +1,5 @@
 package dev.yona.web.project
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.enumeration.ProjectScope

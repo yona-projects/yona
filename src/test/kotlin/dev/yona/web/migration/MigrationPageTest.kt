@@ -1,6 +1,5 @@
 package dev.yona.web.migration
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.migration.GithubTokenClient
 import dev.yona.domain.user.User

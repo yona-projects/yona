@@ -17,7 +17,6 @@ import dev.yona.repository.hg.HgRepositories
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
-import dev.yona.support.selectFirst
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.junit.jupiter.api.Assumptions.assumeTrue

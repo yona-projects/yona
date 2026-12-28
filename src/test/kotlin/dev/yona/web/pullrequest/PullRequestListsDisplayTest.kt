@@ -12,7 +12,6 @@ import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.support.AbstractIntegrationTest
-import dev.yona.support.selectFirst
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
 import org.jsoup.Jsoup

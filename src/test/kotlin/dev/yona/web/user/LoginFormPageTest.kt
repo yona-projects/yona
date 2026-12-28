@@ -1,6 +1,5 @@
 package dev.yona.web.user
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository

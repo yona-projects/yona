@@ -1,6 +1,5 @@
 package dev.yona.web.user
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.UserState

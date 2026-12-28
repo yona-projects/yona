@@ -1,7 +1,5 @@
 package dev.yona.web.issue
 
-import dev.yona.support.selectFirst
-import dev.yona.support.wholeText
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope

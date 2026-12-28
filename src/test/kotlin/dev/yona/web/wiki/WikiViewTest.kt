@@ -13,7 +13,6 @@ import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
-import dev.yona.support.selectFirst
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document

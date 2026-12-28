@@ -22,7 +22,6 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
-import dev.yona.support.selectFirst
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
 import org.jsoup.Jsoup

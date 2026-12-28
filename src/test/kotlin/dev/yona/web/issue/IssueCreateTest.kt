@@ -1,7 +1,5 @@
 package dev.yona.web.issue
 
-import dev.yona.support.selectFirst
-import dev.yona.support.wholeText
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType

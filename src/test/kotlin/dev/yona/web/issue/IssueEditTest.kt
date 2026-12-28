@@ -1,6 +1,5 @@
 package dev.yona.web.issue
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType

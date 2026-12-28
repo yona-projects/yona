@@ -1,6 +1,5 @@
 package dev.yona.web.code
 
-import dev.yona.support.selectFirst
 import dev.yona.domain.comment.CodeCommentThread
 import dev.yona.domain.comment.CommentThreadRepository
 import dev.yona.domain.comment.NonRangedCodeCommentThread
