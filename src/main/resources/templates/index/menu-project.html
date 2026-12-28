@@ -18,9 +18,9 @@
                 <div class="project-name flex-item"><th:block th:text="${project.name}"></th:block> <i th:if="${project.priv}" class="yobicon-lock yobicon-small"></i></div>
             </div>
         </div>
-        <div class="star-project flex-item" th:attr="data-project-id=${project.id}">
-            <i class="star material-icons" th:classappend="${project.favored} ? 'starred'">star</i>
-        </div>
+        <button type="button" class="star-project star-toggle flex-item" th:attr="data-project-id=${project.id}, aria-pressed=${project.favored}, aria-label=#{title.favorite}">
+            <i class="star material-icons" aria-hidden="true" th:classappend="${project.favored} ? 'starred'">star</i>
+        </button>
     </div>
 </li>
 </th:block>
@@ -38,9 +38,9 @@
                 <div class="project-owner flex-item"><a th:href="@{|/${project.owner}|}" th:text="${project.owner}"></a></div>
             </div>
         </div>
-        <div class="star-project flex-item" th:attr="data-project-id=${project.id}">
-            <i class="star material-icons" th:classappend="${project.favored} ? 'starred'">star</i>
-        </div>
+        <button type="button" class="star-project star-toggle flex-item" th:attr="data-project-id=${project.id}, aria-pressed=${project.favored}, aria-label=#{title.favorite}">
+            <i class="star material-icons" aria-hidden="true" th:classappend="${project.favored} ? 'starred'">star</i>
+        </button>
     </div>
 </li>
 </th:block>

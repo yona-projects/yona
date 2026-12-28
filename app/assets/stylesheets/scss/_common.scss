@@ -28,6 +28,17 @@ input[type=number]::-webkit-outer-spin-button {
 }
 
 .btn-transparent { border: 0; padding: 0; background: transparent; }
+/* 아이콘 하나만 든 단추(즐겨찾기 별, 새로고침, 사이드바 닫기)이다. 단추의 기본 모양만 없애 원래 아이콘처럼 보이게 하고, 자리와 색은 각 화면의 규칙을 따른다. */
+:where(.star-toggle, .icon-button) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: inherit;
+}
+/* 글줄 안의 별은 단추로 바꾸기 전과 같은 높이에 둔다 */
+.favorite-issue.star-toggle, .user-project-list.star-toggle { display: inline-flex; vertical-align: text-top; }
+.star-toggle:focus-visible, .icon-button:focus-visible { outline: 2px solid #0d6efd; }
 .nm { margin: 0 !important; }
 .hidden {
     display: none !important;

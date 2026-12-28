@@ -41,7 +41,7 @@
             </div>
 
             <div th:class="'codediff-wrap mt10' + (${hasThreads} ? '' : ' diffs-only')">
-                <button th:if="${hasThreads}" type="button" class="ybtn ybtn-default btn-show-reviewcards">
+                <button th:if="${hasThreads}" type="button" class="ybtn ybtn-default btn-show-reviewcards" th:attr="aria-label=#{code.reviewcards.show}">
                     <i class="yobicon-restore"></i>
                 </button>
                 <div id="changes" class="diffs-wrap">
@@ -109,7 +109,7 @@
                 </div>
                 <div th:if="${hasThreads}" class="review-wrap">
                     <div class="review-container">
-                        <button type="button" class="ybtn ybtn-default btn-hide-reviewcards">
+                        <button type="button" class="ybtn ybtn-default btn-hide-reviewcards" th:attr="aria-label=#{code.reviewcards.hide}">
                             <i class="yobicon-maximize"></i>
                         </button>
 

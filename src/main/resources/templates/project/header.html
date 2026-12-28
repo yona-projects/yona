@@ -16,9 +16,9 @@
                     <span class="project-author hide-in-mobile"><a th:href="@{/{owner}(owner=${view.project.owner})}" th:text="${view.project.owner}"></a></span>
                     <span class="project-separator hide-in-mobile">/</span>
                     <span class="project-name"><a th:href="@{/{owner}/{name}(owner=${view.project.owner},name=${view.project.name})}" th:text="${view.project.name}"></a></span>
-                    <span class="user-project-list" th:data-project-id="${view.project.id}">
-                        <i class="star material-icons va-text-top" th:classappend="${view.favorite} ? 'starred'">star</i>
-                    </span>
+                    <button type="button" class="user-project-list star-toggle" th:data-project-id="${view.project.id}" th:attr="aria-pressed=${view.favorite}, aria-label=#{title.favorite}">
+                        <i class="star material-icons va-text-top" aria-hidden="true" th:classappend="${view.favorite} ? 'starred'">star</i>
+                    </button>
                     <span class="project-private" th:if="${view.project.isPrivate()}">
                         <i class="yobicon-lock"></i>
                     </span>

@@ -21,7 +21,7 @@
                 <a href="#myRecentIssueList" data-bs-toggle="tab" th:text="#{title.recently.visited.issue}" class="nav-link">
                 </a>
             </li>
-            <li class="nav-item"><div><i class="yobicon-refresh refresh-button" role="button" tabindex="0"></i></div></li>
+            <li class="nav-item"><div><button type="button" class="refresh-button icon-button" th:attr="aria-label=#{common.refresh}"><i class="yobicon-refresh"></i></button></div></li>
         </ul>
         <div class="tab-content tab-box">
             <div id="usermenu-tab-content-list" class="tab-content">
@@ -64,7 +64,7 @@
             </ul>
         </li>
       <li class="gnb-usermenu-dropdown">
-          <a href="javascript:void(0);" class="gnb-dropdown-toggle dropdwon-box-btn" data-bs-toggle="dropdown">
+          <a href="javascript:void(0);" class="gnb-dropdown-toggle dropdwon-box-btn" data-bs-toggle="dropdown" th:attr="aria-label=#{common.createNew}">
               <i class="yobicon-plus"></i>
               <span class="caret"></span>
           </a>

@@ -10,13 +10,13 @@
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:with="titleText=${#messages.msgOrNull(title) ?: title}, titleArray=${titleText.split(' [|]:[|] ')}"
-      th:lang="${currentUser.preferredLanguage}">
+      th:lang="${#locale.language}">
 <head>
 <meta charset="utf-8">
 <th:block th:replace="~{common/importmap :: importmap}"></th:block>
 <title th:text="${titleArray[0]}">Yona</title>
 <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 <meta property="og:title" th:content="${titleArray[0]}" />
 <meta property="og:url" th:content="${requestPath}" />
@@ -35,7 +35,6 @@
 <link rel="stylesheet" type="text/css" media="all" th:href="@{/assets/stylesheets/usermenu.css}">
 <link rel="stylesheet" type="text/css" media="all" th:href="@{/assets/stylesheets/yobi.css}">
 <link rel='stylesheet' th:href="@{/assets/javascripts/lib/nprogress/nprogress.css}"/>
-<script type="text/javascript" th:src="@{/assets/javascripts/common/yona.Csrf.js}"></script>
 <script type="text/javascript" th:src="@{/assets/javascripts/yona-layout.js}"></script>
 <th:block th:replace="~{common/select2 :: library}"></th:block>
 <th:block th:replace="~{common/calendar :: library}"></th:block>

@@ -20,7 +20,7 @@
             <form class="nm d-flex gap-2 align-items-start" th:action="@{/organizations/{name}/members(name=${org.name})}" method="post" id="addNewMember">
                 <input type="text" class="text uname form-control" id="loginId" name="loginId" required="required"
                 autocomplete="off"
-                th:placeholder="#{project.members.addMember}"
+                th:placeholder="#{project.members.addMember}" th:attr="aria-label=#{project.members.addMember}"
                 pattern="^[a-zA-Z0-9가-힣-]+([_.][a-zA-Z0-9가-힣-]+)*$" th:title="#{user.wrongloginId.alert}" /><!--
             --><button type="submit" class="ybtn ybtn-success"><i class="yobicon-addfriend"></i> <th:block th:text="#{button.add}"></th:block></button>
             </form>

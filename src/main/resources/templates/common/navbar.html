@@ -72,8 +72,8 @@
                         </ul>
                     </div>
                     <div class="search-box" th:classappend="${project != null or org != null} ? 'select'">
-                        <input type="text" name="keyword" autocomplete="off" accesskey="S">
-                        <button type="submit"><i class="yobicon-search"></i></button>
+                        <input type="text" name="keyword" autocomplete="off" accesskey="S" th:attr="aria-label=#{search.title}">
+                        <button type="submit" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
                     </div>
                 </form>
             </li>

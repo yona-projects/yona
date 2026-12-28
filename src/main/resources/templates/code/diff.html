@@ -20,7 +20,7 @@
             <div class="mb-3"><a class="code-back-link" th:href="${commitsUrl}">&larr; <th:block th:text="#{code.back.history}"></th:block></a></div>
 
             <div class="codediff-wrap">
-                <button type="button" class="ybtn ybtn-default btn-show-reviewcards"><i class="yobicon-restore"></i></button>
+                <button type="button" class="ybtn ybtn-default btn-show-reviewcards" th:attr="aria-label=#{code.reviewcards.show}"><i class="yobicon-restore"></i></button>
                 <div class="diffs-wrap">
                     <!--/* 추가 항목 D-149: amend나 rebase로 다시 쓴 옛 커밋이면 새 커밋으로 가는 링크를 보인다 */-->
                     <div class="alert alert-warning rewritten-commit" th:if="${!#lists.isEmpty(rewrittenTo)}">
@@ -72,7 +72,7 @@
 
                 <div class="review-wrap span-hard-wrap">
                     <div class="review-container">
-                        <button type="button" class="ybtn ybtn-default btn-hide-reviewcards"><i class="yobicon-maximize"></i></button>
+                        <button type="button" class="ybtn ybtn-default btn-hide-reviewcards" th:attr="aria-label=#{code.reviewcards.hide}"><i class="yobicon-maximize"></i></button>
                         <ul class="nav nav-tabs" style="margin-bottom:10px;">
                             <li class="nav-item"><a href="#reviewcards-open" data-bs-toggle="tab" class="nav-link active"><th:block th:text="#{issue.state.open}"></th:block> <th:block th:text="${openCount}"></th:block></a></li>
                             <li class="nav-item"><a href="#reviewcards-closed" data-bs-toggle="tab" class="nav-link"><th:block th:text="#{issue.state.closed}"></th:block> <th:block th:text="${closedCount}"></th:block></a></li>

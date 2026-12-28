@@ -11,6 +11,6 @@
     <i class="mimetype"></i>
     <strong class="name" th:text="${file.get('name')}"></strong>
     <span class="size" th:text="${helper.binaryPrefix(T(java.lang.Double).parseDouble(file.get('size')))}"></span>
-    <button type="button" class="btn-transparent btn-delete" th:attr="data-id=${file.get('id')}">&times;</button>
+    <button type="button" class="btn-transparent btn-delete" th:attr="data-id=${file.get('id')}, aria-label=#{button.delete}">&times;</button>
 </div>
 </th:block>

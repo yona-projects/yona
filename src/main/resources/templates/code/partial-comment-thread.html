@@ -12,13 +12,13 @@
               data-range-startSide=${thread.range?.get('startSide')}, data-range-startLine=${thread.range?.get('startLine')}, data-range-startColumn=${thread.range?.get('startColumn')},
               data-range-endSide=${thread.range?.get('endSide')}, data-range-endLine=${thread.range?.get('endLine')}, data-range-endColumn=${thread.range?.get('endColumn')}">
     <div class="btn-thread-here btn-thread-minimize">
-        <button type="button" class="ybtn ybtn-default ybtn-small"><i class="yobicon-post2"></i></button>
+        <button type="button" class="ybtn ybtn-default ybtn-small" th:attr="aria-label=#{commentThread.expand}"><i class="yobicon-post2"></i></button>
     </div>
 
     <div class="thread-header">
         <span th:class="'badge rounded-pill state ' + ${thread.state}" th:text="#{'issue.state.' + ${thread.state}}"></span>
         <span th:if="${thread.pending}" class="badge text-bg-warning pending-badge" th:text="#{pullRequest.review.pending.badge}"></span>
-        <button type="button" class="ybtn ybtn-default ybtn-small btn-thread-minimize"><i class="yobicon-maximize"></i></button>
+        <button type="button" class="ybtn ybtn-default ybtn-small btn-thread-minimize" th:attr="aria-label=#{commentThread.collapse}"><i class="yobicon-maximize"></i></button>
     </div>
 
     <ul class="comments">
@@ -78,7 +78,7 @@
                     </span>
                     <span class="ago"><a th:href="'#comment-' + ${c.id}" th:title="${c.agoTitle}" th:text="${c.ago}"></a></span>
                     <span class="edit float-end" th:if="${c.deleteUrl != null}">
-                        <button class="btn-transparent float-end btn-icon-close" data-request-method="delete" th:attr="data-request-uri=${c.deleteUrl}"><i class="yobicon-trash"></i></button>
+                        <button class="btn-transparent float-end btn-icon-close" data-request-method="delete" th:attr="data-request-uri=${c.deleteUrl}, aria-label=#{common.comment.delete}"><i class="yobicon-trash"></i></button>
                     </span>
                 </div>
                 <div class="comment-body markdown-wrap" th:attr="data-via-email=${c.viaEmail}" th:utext="${c.bodyHtml}"></div>

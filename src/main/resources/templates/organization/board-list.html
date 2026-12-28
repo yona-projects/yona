@@ -26,7 +26,7 @@
                 </div>
                 <div class="search-bar col-lg-4">
                     <input name="filter" class="textbox group-board" type="text" th:placeholder="#{title.searchByKeyword}" th:value="${cond.filter}">
-                    <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
                 </div>
                 <th:block th:replace="~{common/two-column-mode-checkbox-area :: twoColumnModeCheckboxArea}"></th:block>
             </form>

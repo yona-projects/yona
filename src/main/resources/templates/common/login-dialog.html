@@ -13,7 +13,7 @@
         <p th:text="#{user.twoFactor.help}"></p>
         <dl>
           <dd>
-            <input id="two-factor-codeD" name="code" type="text" class="text form-control" autocomplete="one-time-code" th:placeholder="#{user.twoFactor.code}">
+            <input id="two-factor-codeD" name="code" type="text" class="text form-control" autocomplete="one-time-code" th:placeholder="#{user.twoFactor.code}" th:attr="aria-label=#{user.twoFactor.code}">
           </dd>
         </dl>
         <label class="tf-remember" for="remember-deviceD">
@@ -30,10 +30,10 @@
       <th:block th:unless="${ssoLogin.only}">
       <dl>
         <dd>
-          <input id="loginIdOrEmailD" name="loginIdOrEmail" type="text" class="text email form-control" autocomplete="off" th:placeholder="#{user.login.key}">
+          <input id="loginIdOrEmailD" name="loginIdOrEmail" type="text" class="text email form-control" autocomplete="off" th:placeholder="#{user.login.key}" th:attr="aria-label=#{user.login.key}">
         </dd>
         <dd>
-          <input id="passwordD" name="password" type="password" class="text password form-control" autocomplete="off" th:placeholder="#{user.password}">
+          <input id="passwordD" name="password" type="password" class="text password form-control" autocomplete="off" th:placeholder="#{user.password}" th:attr="aria-label=#{user.password}">
         </dd>
       </dl>
 

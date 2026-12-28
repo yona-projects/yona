@@ -11,7 +11,6 @@ import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserSettingRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUser
-import java.util.Locale
 
 /**
  * 템플릿에서 `currentUser`로 쓰는 현재 사용자 뷰이다. v1.6 템플릿이 `UserApp.currentUser()`로 부르던
@@ -59,12 +58,6 @@ class ViewerContext(
 
     /** 사이트 관리자이면 `true`이다 (v1.6 `User.isSiteManager`). */
     val siteManager: Boolean by lazy { permissions.siteManager(current.user?.id) }
-
-    /**
-     * 사용자가 선호하는 언어이다. 저장된 언어가 없으면 서버의 기본 언어를 쓴다
-     * (v1.6 `User.getPreferredLanguage`, 익명 사용자도 같다).
-     */
-    val preferredLanguage: String get() = current.user?.lang ?: Locale.getDefault().language
 
     /** 담당자로 지정된 열린 이슈의 개수이다 (v1.6 `Issue.countOpenIssuesByUser`). */
     val openIssueCount: Long by lazy {
