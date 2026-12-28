@@ -54,7 +54,7 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 
 | 템플릿 | URL, 메서드 | 그리는 곳 | 용도 |
 |---|---|---|---|
-| `layout/layout.html` | 모든 일반 화면의 뼈대 | 다른 레이아웃 4개와 `error/notfound-default.html`이 포함 | `<html>` 문서 틀, 관리자 띠, 업데이트 알림, 사용자 패널 스크립트, 핀 로직 |
+| `layout/layout.html` | 모든 일반 화면의 뼈대 | 다른 레이아웃 4개와 `error/notfound-default.html`이 포함 | `<html>` 문서 틀, 관리자 띠, 업데이트 알림, 바로가기 패널 스크립트 |
 | `layout/project-layout.html` | - | `project/`, `issue/`, `board/`, `code/`, `pullrequest/`, `milestone/`, `wiki/`, `reviewthread/`, `search/`, `error/`의 프로젝트 안 화면(56개 파일) | 상단 바 + 프로젝트 머리(`project/header`) + 본문 + 푸터 |
 | `layout/organization-layout.html` | - | `organization/` 4, `error/forbidden-organization`, `search/` 1 | 상단 바(조직 맥락) + 본문 + 푸터 |
 | `layout/site-layout.html` | - | `user/` 28, `organization/` 10, `project/` 3, `site/` 1, `oauth2/` 1, `help/toc`, `index/notifications`, `error/` 4, `issue/` 1, `search/` 1 | 상단 바 + 본문 + 푸터 |
@@ -62,7 +62,8 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 | `layout/layout-framed.html` | `GET /user/sidebar` | `UserMenuController.kt:32-47` | 핀 사이드바(왼쪽) + 본문 iframe |
 | `layout/migration-layout.html` | 마이그레이션 화면 1개 | `migration/` | 푸터 없는 별도 문서 틀(관리자 띠, 업데이트 알림, 상단 바, `common/scripts`는 가진다) |
 | `common/navbar.html` | - | 위 레이아웃들 | 상단 바 |
-| `common/usermenu.html` | - | `navbar`, `error/notfound-default` | 사용자 영역(내 이슈, 관리자 렌치, 아바타, `+` 메뉴, 로그인, 가입)과 오른쪽 사용자 패널 |
+| `common/usermenu.html` | - | `navbar`, `error/notfound-default` | 사용자 영역(내 이슈, 관리자 렌치, 아바타, `+` 메뉴, 로그인, 가입)과 왼쪽에서 열리는 바로가기 패널 `#mySidenav` |
+| `common/usermenu-script.html` | - | `layout`, `layout-framed`, `migration-layout` | `esm/Usermenu.js`와 그 스크립트가 읽는 주소 6개 |
 | `common/sidebar.html` | - | `layout-framed` | 핀 사이드바 내용 |
 | `common/footer.html` | - | project, organization, site 레이아웃 | 푸터 |
 | `common/scripts.html` | - | `layout`, `layout-framed`, `migration-layout` | 대화상자와 알림 틀, 스크립트 로드, 문서 준비 때 도는 공통 초기화 |
@@ -104,20 +105,18 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 | `<html lang>` | `currentUser.preferredLanguage`(저장 언어가 없으면 서버 기본 언어, 익명도 같다) | `layout.html:15`, `ViewerContext.kt:67` |
 | 제목 | `#messages.msgOrNull(title) ?: title`(키가 없으면 문자열 그대로). 구분자 `" \|:\| "`(정규식 `' [|]:[|] '`)로 쪼개 `titleArray[0]`이 `<title>`, `og:title`, `twitter:title`이고 마지막 원소가 `og:description`, `twitter:description` | `layout.html:14,19,23-30` |
 | `og:url`, `twitter:url` | `requestPath` | `layout.html:24,29` |
-| `<head>` 순서 | import map(`common/importmap`)이 모듈 태그보다 앞에 있어야 한다(Firefox는 모듈 뒤의 import map을 무시) -> CSS 9개(bootstrap, yobicon, select2 2개, vanilla-calendar-pro, usermenu, yobi, nprogress, viewerjs) -> `yona-layout.js` -> 인라인 스크립트(핀 로직) | `layout.html:18,32-41`, `importmap.html:8-9` |
+| `<head>` 순서 | import map(`common/importmap`)이 모듈 태그보다 앞에 있어야 한다(Firefox는 모듈 뒤의 import map을 무시) -> CSS 9개(bootstrap, yobicon, select2 2개, vanilla-calendar-pro, usermenu, yobi, nprogress, viewerjs) -> `yona-layout.js` -> 인라인 스크립트(프레임 안이면 부모의 제목과 주소를 맞춘다, 6.2절) | `layout.html:18,32-41`, `importmap.html:8-9` |
 | `<body class>` | 테마 인자. 프로젝트 화면은 `prj`, 그 밖은 빈 문자열 | `layout.html:57`, `project-layout.html:12` |
 | `div#main.main` | 본문 래퍼. 관리자 띠, 업데이트 알림, 본문, `common/scripts`를 담는다. 사용자 패널은 `#main` 바깥 클릭으로 닫으므로 이 id에 의존한다 | `layout.html:58-66`, `Usermenu.js:40-44` |
 | 관리자 띠 | `siteAdminLoggedIn`이면 `.admin-logged-in-affix`에 `user.siteAdminLoggedInAffix` + `.small-font`에 `.maxim`. **로그인 ID가 `admin`이면 보이고 사이트 관리자 권한과는 별개** | `layout.html:59`, `LayoutModelAdvice.kt:76` |
 | 업데이트 알림 | `updateNotice != null`이면 `p.center-txt`에 릴리스 링크(`site.update.notification`)와 `button.ybtn.ybtn-small[data-request-method=post][data-request-uri=/sites/unwatchUpdate]`("숨기기") | `layout.html:60-63` |
-| 하단 스크립트 | `common/scripts` -> NProgress 최소 0.7 -> 사용자 패널 전역값 6개 -> `esm/Usermenu.js`(모듈) -> viewerjs 2개 -> 인라인(이미지 확대, 핀) -> `common/analytics :: gtag('normal')` | `layout.html:65-119` |
+| 하단 스크립트 | `common/scripts` -> NProgress 최소 0.7 -> 사용자 패널 전역값 6개 -> `esm/Usermenu.js`(모듈) -> viewerjs 2개 -> 인라인(이미지 확대) -> `common/analytics :: gtag('normal')` | `layout.html:65-119` |
 
 **컨텍스트 경로 전역값**: `common/scripts.html:43`이 `window.yonaContextPath`를 심는다. `@{/}`의 끝 `/`를 뗀 값이라 루트 배포이면 빈 글자이고 `https://서버/yona/` 배포이면 `/yona`이다. 스크립트가 주소를 직접 만들 때 앞에 붙이는 값이다(`Typeahead.js:326`, `CommentAttachmentsUpdate.js:54,122`, `Migration.js:20`). `yona.http`나 `fetch`가 알아서 붙이지는 않는다. 템플릿은 링크마다 `@{...}`나 `@{|/${값}|}`로 접두어를 붙이고, 서버가 만드는 주소(아바타, 로고)도 접두어를 가진다(남은 예외는 F28).
 
-**사용자 패널 전역값 6개**(`layout.html:75-80`, `layout-framed.html:71-76`)는 `Usermenu.js`와 화면 스크립트가 읽는다: `UsermenuToggleFavoriteProjectUrl=/user/favoriteProjects/`, `UsermenuToggleFoveriteOrganizationUrl=/user/favoriteOrganizations/`, `UsermenuGetFoveriteProjectsUrl=/user/favoriteProjects`, `UsermenuToggleFavoriteIssueUrl=/user/favoriteIssues/`, `UsermenuGetFoveriteIssuesUrl=/user/favoriteIssues`(`Usermenu.js`가 부르지 않는다, F19), `UsermenuUrl=/user/usermenuTabContentList`. 이름의 `Foverite` 철자는 v1.6 그대로이다.
+**바로가기 패널 전역값 6개**(`common/usermenu-script.html`. 세 레이아웃이 포함한다)는 `Usermenu.js`와 화면 스크립트가 읽는다: `UsermenuToggleFavoriteProjectUrl=/user/favoriteProjects/`, `UsermenuToggleFoveriteOrganizationUrl=/user/favoriteOrganizations/`, `UsermenuGetFoveriteProjectsUrl=/user/favoriteProjects`, `UsermenuToggleFavoriteIssueUrl=/user/favoriteIssues/`, `UsermenuGetFoveriteIssuesUrl=/user/favoriteIssues`(`Usermenu.js`가 부르지 않는다, F19), `UsermenuUrl=/user/usermenuTabContentList`. 이름의 `Foverite` 철자는 v1.6 그대로이다.
 
 **이미지 확대**(`layout.html:86-97`): `.markdown-wrap`마다 `Viewer.setDefaults({transition:false})` 뒤 `$(wrap).viewer()`를 붙이고 `img` 마우스 오버에 `cursor:pointer`를 준다. 마크다운이 문서가 열린 뒤에 그려진 영역은 이 시점 뒤라 대상이 아닐 수 있다(추측, 순서만 읽음).
-
-**핀 로직**은 6절에서 상태표로 정리한다.
 
 #### 2.1.1 반응형과 폭
 
@@ -127,9 +126,9 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 | `.hide-in-mobile` | 좁은 화면에서 `display:none !important`. 단 `.sidebar.hide-in-mobile`은 `display:block; position:absolute`로 되살린다 | `_responsive.scss:302-308` |
 | `.show-in-mobile-100vh` | 좁은 화면에서 `height:100vh` | `_responsive.scss:298` |
 | `.admin-logged-in-affix` | `position:sticky; top:0; z-index:1000`, 좁은 화면에서 `width:auto !important` | `_page.scss:6810-6822`, `_responsive.scss:200` |
-| `.gnb-outer` | 높이 40px. 프로젝트와 조직 화면(`project-header`)은 `position:absolute`, 반투명 검정, `z-index:1000` | `_page.scss:109-125` |
+| `.gnb-outer` | 높이 40px. 모든 화면에서 불투명한 단색이고 흐름 안에 놓인다(A-483) | `_page.scss:109-125` |
 | 핀 사이드바 폭 | `.sidebar .nav {width:270px}` + 오른쪽 테두리 1px = 271px, 어두운 배경 `rgb(51,51,51)`, `position:sticky` | `_page.scss:10-22` |
-| 사용자 패널 폭 | JS가 `360px`(좁으면 `100vw`)로 연다. CSS의 `.right-menu`는 `flex:0 0 350px`. 초기 `#mySidenav{width:0; position:absolute; top:40px; right:0; z-index:999}` | `Usermenu.js:10,225-234`, `_usermenu.scss:854-896` |
+| 사용자 패널 폭 | JS가 `360px`(좁으면 `100vw`)로 연다. CSS의 `.right-menu`는 `flex:0 0 350px`. 초기 `#mySidenav{width:0; visibility:hidden; position:absolute; top:100%; left:0; z-index:999}`이고 열면 `open` 클래스가 붙어 보인다(A-490) | `Usermenu.js:10,225-234`, `_usermenu.scss:854-896` |
 
 ### 2.2 래퍼 레이아웃 4개
 
@@ -185,7 +184,7 @@ v1.6 메뉴는 앞 8개이다(`app/views/site/siteMngLayout.scala.html:44-68`). 
 - **구글 글꼴 3종**(Montserrat, Indie Flower, Muli)을 외부 주소에서 불러온다(`:21-23`). 폐쇄망에서는 실패해도 화면은 열린다(추측).
 - 머리 주석(`:7`)은 "jquery 1.9.0"이라 하지만 실제로는 `jquery-3.7.1.js`를 불러온다(`:39`). `vue.global.prod.js`와 `esm/service/Migration.js`(모듈)를 head에서 불러온다(`:41-42`).
 - `yona-layout.js` 번들을 쓰지 않고 NProgress, jQuery, `yona.Common.js`를 낱개로 불러온다(`:33-40`). `yona.Htmx.js`와 htmx는 없다.
-- **`Usermenu.js`와 전역값 6개가 없다.** 대신 인라인 스크립트(`:60-186`)가 패널 열기와 닫기, 별 토글을 자체 구현한다(패널 폭 **420px**, `Usermenu.js`는 360px). 사용자 패널 본문(`#usermenu-tab-content-list`)을 채우는 코드가 없어 **패널은 항상 "Loading..."**이다(F9). 별 토글 실패 알림은 `"Update failed: " + $yona.escapeHtml(JSON.parse(data.responseText).reason)`로 영문 고정이고 `JSON.parse`를 감싸지 않는다(`:151,167`, `Usermenu.js`의 `failureReason`과 다르다). v1.6도 `Usermenu.js`를 이 화면에서 부르지 않았다(`app/views/migration/migrationPageLayout.scala.html` 전체에 `Usermenu` 없음).
+- 다른 레이아웃과 같이 `common/usermenu-script`를 포함하므로 햄버거 단추, `F` 키, 별이 똑같이 동작한다(A-758). v1.6은 이 화면에만 패널 코드를 따로 두고 목록을 읽지 않아 패널이 늘 "Loading..."이었다(F9).
 
 ### 2.6 레이아웃을 쓰지 않는 문서
 
@@ -240,7 +239,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | `+` 안 "새 프로젝트 만들기" | 링크 | 로그인 | 이동 | `GET /projectform` | 프로젝트 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)` | `usermenu.html`, `ProjectCreateController.kt:53-54` |
 | `+` 안 "새 그룹 만들기" | 링크 | 로그인 and `!guest` | 이동 | `GET /organizations/new` | 그룹 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`와 `@GuestProhibit`(폼 화면부터 막는다. POST도 같다. v1.6은 POST만 막았다, organization-F7) | `usermenu.html`, `OrganizationCreateController.kt:33-36` |
 | "로그인" `#required-logged-in a[data-login=required]` | 링크 | 익명 | 로그인 대화상자를 연다(기본 이동은 막는다). 대화상자 스크립트가 없는 화면(`/users/` 아래)에서는 링크 그대로 `/users/loginform` 이동 | `GET /users/loginform` | 대화상자 또는 로그인 폼 | 없음 | `usermenu.html`, `LoginDialog.js:33-35,62-78` |
-| "멤버 가입" | 링크 `.ybtn.ybtn-success` | 익명 | 이동 | `GET /users/signupform` | 가입 폼 | 없음 | `usermenu.html`, `SignupController.kt:38` |
+| "멤버 가입" | 링크 `.ybtn.ybtn-success` | 익명이고 `ssoLogin.signupOpen`(가입을 열어 두었고 SSO 전용이 아님). 앞의 구분선도 같다 | 이동 | `GET /users/signupform` | 가입 폼. 가입을 닫았으면 403 `user.signup.closed`(D-157) | 없음 | `usermenu.html`, `SignupController.kt` |
 
 **익명에게 보이지 않는 것**: 내 이슈, 렌치, 아바타, `+`. `+` 메뉴 항목 4개는 `th:if`가 `!anonymous`인 블록 안에 있어 익명에게는 통째로 없다(`usermenu.html`). 서버도 같은 주소를 익명에게 로그인 폼으로 보낸다.
 
@@ -323,21 +322,15 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 핀 사이드바 안의 목록 클릭, 별, 검색 필터는 **같은 `Usermenu.js`**(5.2절)가 처리한다. 이 문서에는 `#mySidenav`가 없어 사용자 패널 코드는 목록을 읽지 않고(`.gnb-usermenu-dropdown`이 없음, `Usermenu.js:12`) 처리기만 한 번 붙는다(`Usermenu.js:29`). 항목 클릭은 `#mainFrame`이 있으므로 `window.open(location, 'mainFrame')`이다.
 
-### 6.2 핀 상태 전이
+### 6.2 프레임과 주소 맞추기
 
-`localStorage.shallWeOpenLeftNavigation`(문자열 `"true"` 또는 `"false"`)과 창 구조(`window.parent === window`)가 상태이다. 근거는 `layout.html:42-55,86-117`.
+일반 화면에서 `/user/sidebar`로 옮겨 가는 길은 없다. v1.6의 `.pin` 화살표와 저장값에 따른 자동 이동은 A-474에서 지웠고, 지금의 `localStorage.shallWeOpenLeftNavigation`은 바로가기 패널을 다음 화면에서 이어 열지 정하는 데만 쓴다(5.2절). `/user/sidebar` 주소를 직접 열면 다음이 동작한다.
 
-| 현재 | 사건 | 결과 |
+| 상태 | 사건 | 결과 |
 |---|---|---|
-| 최상위 창(핀 없음), 저장값이 `"true"`, 로그인 | 일반 화면을 열 때(`<head>` 인라인 스크립트) | 곧바로 `/user/sidebar?path=<pathname + 쿼리 문자열을 encodeURIComponent로 인코딩한 값>&hash=<해시>`로 이동한다. **모든 화면 이동이 이중 로드**가 된다(F6) |
-| 최상위 창, `.pin`이 보임 | `.pin` 클릭 | 저장값 `"true"`, 같은 이동 |
-| 프레임 안의 화면 | `window.parent.document.title`과 `history.replaceState`로 부모 제목과 주소를 현재 화면에 맞춘다 | 주소 표시줄이 프레임 안 주소를 따라간다 |
-| 프레임 안의 화면 | `.pin` 클릭(프레임 안에서는 `.pin`이 CSS로 숨어 있어 사용자가 누를 수 없음) | 저장값 `"false"`, `window.parent.location = window.location.href`(프레임을 풀어 일반 화면으로) |
-| 핀 사이드바 문서 | `.pin-in-sidebar` 클릭 | 저장값 `"false"` 후 `/user/sidebar?...`를 다시 연다. 다음 일반 화면부터 핀이 풀리지만 이 문서는 그대로 남는다 |
-| 프레임 안의 화면 | 부모의 `#sidebar` 표시가 `block`이면 | `.pin > i`의 화살표 클래스를 right에서 left로 바꾼다(그러나 CSS가 두 화살표를 숨겨 보이지 않는다) |
-| 프레임 안의 화면 | `a.ago`, `.head-anchor`, `.share-link` 클릭 | 부모 `history`에 `pushState`나 `replaceState`로 이 링크 주소를 남겨 주소를 맞춘다(`scripts.html:194-204`) |
-
-`pin` 이동 주소의 `path`는 `window.location.pathname + window.location.search`를 `encodeURIComponent`로 인코딩한 값이라 **쿼리 문자열이 유지된다**(`layout.html:50,106`; v1.6은 `pathname`만 써서 쿼리가 사라졌다 `layout.scala.html:47,102`, F6). `hash`는 `#`만 뗀 값이다. 로그인하지 않은 사용자는 자동 이동을 하지 않는다(`![(${currentUser.anonymous})]`, 시험 `LayoutParityTest.kt:57`).
+| 프레임 안의 화면 | 화면을 열 때(`layout.html`의 `<head>`) | `window.parent.document.title`과 `history.replaceState`로 부모의 제목과 주소를 현재 화면에 맞춘다. 프레임이 아니면 `window.parent`가 자신이라 아무것도 달라지지 않는다 |
+| 핀 사이드바 문서 | `.pin-in-sidebar` 클릭 | 저장값을 `"false"`로 두고 `/user/sidebar?...`를 다시 연다 |
+| 프레임 안의 화면 | `a.ago`, `.head-anchor`, `.share-link` 클릭 | 부모 `history`에 `pushState`나 `replaceState`로 이 링크 주소를 남겨 주소를 맞춘다(`scripts.html`) |
 
 ## 7. 관리자 띠, 업데이트 알림, 푸터
 
@@ -432,7 +425,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 시험: `ErrorPagesTest.kt`(404, 403, 400, 500), `ProjectErrorPagesTest.kt`(프로젝트 안 403, 404, 400), `TrailingSlashRedirectTest.kt`. 413 화면의 단위 시험은 확인하지 못했다(`requestTextEntityTooLarge`를 부르는 컨트롤러 시험에서 간접 확인 가능성, 추측).
 
-`notfound-default`의 자체 상단 바는 다음과 같다(`notfound-default.html:10-26`): `a.logo`(`h1.blind`에 사이트 이름), "프로젝트 목록"(`/projects`, 키 `title.projectList`), "도움말"(`/_help`), 피드백(**`https://github.com/nforge/yobi/issues?state=open` 하드코딩**, `site.feedbackUrl`을 쓰지 않음), `common/usermenu`. 푸터는 "Copyright © NAVER Corp. Supported by D2 Program"(`:36-40`). 일반 상단 바와 달리 `hideProjectListing`, 게스트 조건, 검색 폼, `.pin`이 없다(F17).
+`notfound-default`의 자체 상단 바는 다음과 같다(`notfound-default.html:10-26`): `a.logo`(`h1.blind`에 사이트 이름), "프로젝트 목록"(`/projects`, 키 `title.projectList`), "도움말"(`/_help`), 피드백(**`https://github.com/nforge/yobi/issues?state=open` 하드코딩**, `site.feedbackUrl`을 쓰지 않음), `common/usermenu`. 푸터는 "Copyright © NAVER Corp. Supported by D2 Program"(`:36-40`). 일반 상단 바와 달리 `hideProjectListing`, 게스트 조건, 검색 폼, 햄버거 단추가 없다(F17).
 
 ## 10. 도움말 (`help/*`)
 
@@ -598,7 +591,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | shell-F6 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 핀 켜기와 자동 이동의 `path`가 `window.location.pathname`만이라 **쿼리 문자열이 사라진다**(예: `?state=closed&pageNum=2`). 저장값이 `"true"`이면 로그인 사용자의 일반 화면은 열릴 때마다 `/user/sidebar`로 한 번 더 이동한다 (2026-11-11 수정: 이동 주소의 `path`가 `window.location.pathname + window.location.search`를 `encodeURIComponent`로 인코딩한 값이라 쿼리 문자열이 유지된다 `layout.html:50,106`. 이중 로드는 그대로이다.) | `layout.html:50,106` | 같음(`layout.scala.html:47,102`) |
 | shell-F7 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 사용자 패널은 `GET /user/usermenuTabContentList`가 **실패하면 `iniNaviUserMenu()`가 불리지 않아** 아바타 단추, 바깥 클릭 닫기, `F`키가 모두 안 걸린다(콘솔 로그만). `F`는 소문자 `f`와 `ㄹ`만 받고(Shift나 CapsLock이면 안 열림), 사용하는 `keypress`는 폐기 예정 이벤트이다 (2026-11-11 수정: 목록 읽기가 실패해도 `iniNaviUserMenu()`를 불러 아바타 단추와 바깥 클릭 닫기와 `F`키를 건다 `Usermenu.js:15-22`. `F`는 소문자 `f`와 `ㄹ`만 받고 `keypress`를 쓰는 것은 그대로이다.) | `Usermenu.js:12-27,31-55,214-218` | 같음(`yona.Usermenu.js:24`) |
 | shell-F8 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 핀을 켜지 않은 화면에서 패널의 프로젝트와 이슈를 누르면 **새 탭**으로 열린다(`ctrl`, `meta`, `shift`가 눌릴 때만 같은 창). 핀 사이드바에서는 iframe에 열린다 | `Usermenu.js:147-160` | 같음 |
-| shell-F9 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 마이그레이션 레이아웃의 사용자 패널은 `Usermenu.js`를 불러오지 않아 **항상 "Loading..."**이고 패널 코드를 자체 인라인으로 따로 가진다(폭 420px). 머리 주석의 "jquery 1.9.0"은 실제 3.7.1과 다르다. 구글 글꼴 3종을 외부에서 불러온다 별 토글 실패 알림도 `"Update failed: " + $yona.escapeHtml(JSON.parse(data.responseText).reason)`로 영문 고정이고 `JSON.parse`를 감싸지 않는다(`migration-layout.html:151,167`). | `migration-layout.html:7,21-23,39,60-186` | 패널 결함은 v1.6도 같음(`migrationPageLayout.scala.html`에 `Usermenu` 없음) |
+| shell-F9 **[검증: 수정함(A-758, 2026-12-29). 아래는 고치기 전의 서술이다]** | 마이그레이션 레이아웃의 사용자 패널은 `Usermenu.js`를 불러오지 않아 **항상 "Loading..."**이고 패널 코드를 자체 인라인으로 따로 가진다(폭 420px). 머리 주석의 "jquery 1.9.0"은 실제 3.7.1과 다르다. 구글 글꼴 3종을 외부에서 불러온다 별 토글 실패 알림도 `"Update failed: " + $yona.escapeHtml(JSON.parse(data.responseText).reason)`로 영문 고정이고 `JSON.parse`를 감싸지 않는다(`migration-layout.html:151,167`). | `migration-layout.html:7,21-23,39,60-186` | 패널 결함은 v1.6도 같음(`migrationPageLayout.scala.html`에 `Usermenu` 없음) |
 | shell-F10 **[검증: 수정함(A-464, 2026-11-11)]** | 번역 키가 아닌 하드코딩 글자: "More"(`partial-notifications.html:42`), "Set to default: "(`notifications.html:127`), "set Default page failed: " + `data`(객체라 `[object Object]`가 된다, `notifications.html:131`, `issue/my-list.html`도 같음), "Update failed: "(`Usermenu.js:116,125,173`), `.pin`의 툴팁 "Sidebar"(`navbar.html:21`, `sidebar.html:19`), "Yona, made by"(`layout-framed.html:52`), `Draft saved`(`temporarySaveHandler.js`), 소개 문구(`partial-intro.html:9,11`), 푸터, 도움말 목차와 마크다운 도움말 본문. 모두 언어와 상관없이 고정이다 (2026-11-11 수정(A-464): 메시지 키로 바꿨다. `notification.more`, `common.defaultPage.set`, `common.defaultPage.failed`, `common.updateFailed`, `layout.sidebar.tooltip`, `layout.madeBy`("Yona, made with love"), `draft.saved`, `intro.heading`, `intro.tagline`이 `messages*.properties`에 있다. 지금도 고정인 곳은 푸터(`footer.html`, `notfound-default`의 푸터), 도움말 목차와 마크다운 도움말 본문, 알림 항목의 `Edit` 글자(`partial-notifications.html:13`), 마이그레이션 레이아웃의 `Update failed:`이다. 알림에 값을 넣는 호출부는 `$yona.escapeHtml`로 감싼다(F27).) | 위 | 대부분 v1.6도 같을 것(추측, `notifications.scala.html`은 대조하지 않음) |
 | shell-F11 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 중복 `id`: `comment-update-form`의 입력 `upload-{id}`와 영역 `upload-{id}`(`comment-update-form.html:24,43`), `my-project-list`와 `my-recent-issue-list`의 `id="query"`(`:21`, `:14`), `two-column-mode-checkbox-area`와 `show-subtasks-checkbox`의 `id="two-column-mode-checkbox"`가 **한 화면에 함께 그려진다**(`issue/partial-list-wrap.html:30-31`, `issue/my-partial-search.html:80-81`, `user/view.html:66,84`) | 위 | `showSubtasksCheckbox`와 `twoColumnModeCheckboxArea`의 id 중복은 v1.6 템플릿에서 확인하지 않음 |
 | shell-F12 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | `site.maxFileSize`는 화면 스크립트(`Files.init`의 `maxFileSize`)만 검사한다. `POST /files`는 크기를 보지 않고 서버 멀티파트 한도도 `-1`(무제한)이다 (2026-11-11 수정: 서버도 `POST /files`에서 `file.size > properties.maxFileSize`이면 413 `text/plain` "The file is too large."로 거절한다 `AttachmentController.kt:118-120`. 서버 멀티파트 한도는 `-1` 그대로이다.) | `scripts.html:109`, `AttachmentController.kt:111-141`, `application.yml:76-79` | 같음(v1.6도 화면만 사용, `scripts.scala.html:105`) |

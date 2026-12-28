@@ -67,16 +67,7 @@
             $('[data-bs-toggle="popover"]').each(function(){ bootstrap.Popover.getOrCreateInstance(this); });
         });
     </script>
-    <script type="text/javascript" th:inline="javascript">
-        //Following values are used for common/yona.Usermenu.js
-        var UsermenuToggleFavoriteProjectUrl = [[@{/user/favoriteProjects/}]];
-        var UsermenuToggleFoveriteOrganizationUrl = [[@{/user/favoriteOrganizations/}]];
-        var UsermenuGetFoveriteProjectsUrl = [[@{/user/favoriteProjects}]];
-        var UsermenuToggleFavoriteIssueUrl = [[@{/user/favoriteIssues/}]];
-        var UsermenuGetFoveriteIssuesUrl = [[@{/user/favoriteIssues}]];
-        var UsermenuUrl = [[@{/user/usermenuTabContentList}]];
-    </script>
-    <script type="module" th:src="@{/assets/javascripts/esm/Usermenu.js}"></script>
+    <th:block th:replace="~{common/usermenu-script :: usermenuScript}"></th:block>
 
     <th:block th:replace="~{common/analytics :: gtag('left_sidebar')}"></th:block>
 </body>

@@ -101,6 +101,17 @@ class MigrationPageTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `햄버거 단추가 바로가기 패널을 열도록 다른 화면과 같은 스크립트와 주소를 쓴다`() {
+        val (_, session) = login()
+        val html = mockMvc.perform(get("/migration").session(session)).andExpect(status().isOk).andReturn().response.contentAsString
+        val doc = Jsoup.parse(html)
+        assertEquals(1, doc.select("[data-shell-switcher]").size); assertEquals(1, doc.select("#mySidenav").size)
+        assertEquals(1, doc.select("script[type=module][src$=/esm/Usermenu.js]").size)
+        assertTrue(html.contains("var UsermenuUrl = \"\\/user\\/usermenuTabContentList\"") || html.contains("var UsermenuUrl = \"/user/usermenuTabContentList\""))
+        assertEquals(0, Regex("closeSidebar|toggleProjectFavorite").findAll(html).count(), "패널 처리기를 따로 두지 않는다")
+    }
+
+    @Test
     fun `코드가 없으면 토큰 없이 화면을 연다`() {
         val (_, session) = login()
         val doc = Jsoup.parse(mockMvc.perform(get("/migration").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
@@ -156,12 +167,9 @@ class MigrationPageTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `즐겨찾기 호출 주소는 v1_6처럼 문자열 뒤에 번호를 이어 붙인다`() {
+    fun `파비콘 주소를 가진다`() {
         val (_, session) = login()
         val html = mockMvc.perform(get("/migration").session(session)).andReturn().response.contentAsString
-        assertTrue(html.contains("""yona.http.post("/user/favoriteProjects/" + that.data("projectId"))"""), "프로젝트 즐겨찾기")
-        assertTrue(html.contains("""yona.http.post("/user/favoriteOrganizations/" + that.data("organizationId"))"""), "조직 즐겨찾기")
-        assertTrue(html.contains("""yona.http.get("/user/favoriteProjects")"""), "즐겨찾기 목록")
         assertEquals("/favicon.ico", Jsoup.parse(html).selectFirst("link[rel=shortcut icon]")!!.attr("href"))
     }
 }

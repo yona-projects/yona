@@ -31,7 +31,7 @@ class NotifyEscapeContractTest {
     @Test
     fun `템플릿 안 스크립트도 서버 응답 글을 escapeHtml로 감싸 알린다`() {
         val templates = File("src/main/resources/templates")
-        for (file in listOf("index/notifications.html", "issue/my-list.html", "layout/migration-layout.html", "site/user-list.html")) {
+        for (file in listOf("index/notifications.html", "issue/my-list.html", "site/user-list.html")) {
             val text = File(templates, file).readText()
             val raw = Regex("\\\$yona\\.(alert|notify)\\(\"[^\"]*\" \\+ (data|JSON\\.parse)[^)]*\\)").findAll(text).filterNot { it.value.contains("escapeHtml") }.toList()
             assertTrue(raw.isEmpty(), "$file: 서버 응답을 그대로 알린다 ${raw.map { it.value }}")

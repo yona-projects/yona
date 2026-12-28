@@ -64,6 +64,7 @@ updated: 2026-11-11
 | 127-129 | `MSIE`면 `.unsupported` 보임 |
 | 131-138 | flash: `flashMessages.notices` 각각 `$yona.notify("[(글)]", 5000)`, `alertTitle`이 있으면 `$yona.alert("[(제목)]", null, "[(설명)]")`(2.5절) |
 | 140-143 | `[data-toggle=search-scope]` 클릭: 검색 폼 `action`과 범위 단추 글자 바꾸기(`shell.md` 3.1절) |
+| | `.gnb-search-form [type=submit]`의 `mousedown` 기본 동작을 막는다. 단추가 초점을 가져가면 검색란의 폭이 바뀌어 클릭이 사라진다(`shell.md` 3.1절) |
 | 145 | `yona.OriginalMessage.hide($("[data-via-email]"))`: 메일 회신 본문에서 `---Original Message---` 구분선 이후를 접고 `...` 단추를 둔다 |
 | 147-150 | `.logo, .title > a, .project-menu-nav > li > a, .show-progress-bar, .project-breadcrumb > span > a, .project-name > a, a[class="title"]` 클릭 때 `NProgress.set(0.7); start()` |
 | 152-156 | `pageshow`가 `persisted`(뒤로 가기 복원)면 `NProgress.done()` |

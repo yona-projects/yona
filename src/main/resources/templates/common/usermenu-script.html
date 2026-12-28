@@ -1,0 +1,15 @@
+<!--/*
+  바로가기 패널과 별을 다루는 esm/Usermenu.js와 그 스크립트가 읽는 주소이다. 상단 바(common/navbar)를 그리는 레이아웃이 문서 끝에서 포함한다.
+  빠뜨리면 햄버거 단추와 F 키가 아무 일도 하지 않는다. 이름의 `Foverite` 철자는 v1.6 그대로이다.
+*/-->
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="usermenuScript">
+    <script type="text/javascript" th:inline="javascript">
+        var UsermenuToggleFavoriteProjectUrl = [[@{/user/favoriteProjects/}]];
+        var UsermenuToggleFoveriteOrganizationUrl = [[@{/user/favoriteOrganizations/}]];
+        var UsermenuGetFoveriteProjectsUrl = [[@{/user/favoriteProjects}]];
+        var UsermenuToggleFavoriteIssueUrl = [[@{/user/favoriteIssues/}]];
+        var UsermenuGetFoveriteIssuesUrl = [[@{/user/favoriteIssues}]];
+        var UsermenuUrl = [[@{/user/usermenuTabContentList}]];
+    </script>
+    <script type="module" th:src="@{/assets/javascripts/esm/Usermenu.js}"></script>
+</th:block>
