@@ -142,12 +142,12 @@ class ExternalIssueWriteApiTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `PATCH는 제목과 본문과 상태를 함께 바꾸고 상태 변경 이벤트를 남긴다`() {
+    fun `PATCH는 제목과 본문과 상태를 함께 바꾸고 상태와 본문의 변경 이벤트를 남긴다`() {
         val project = newProject(); val i = issue(project, newUser()); val (_, token) = joined(project)
         json(patch(api(project, "issues/1")), token, """{"title":"t2","body":"b2","state":"closed"}""").andExpect(status().isOk).andExpect(jsonPath("$.result.state").value("CLOSED"))
         val saved = reload(i)
         assertEquals(State.CLOSED, saved.state); assertEquals("t2", saved.title); assertEquals("b2", saved.body)
-        assertEquals(listOf(EventType.ISSUE_STATE_CHANGED), issueEvents.findByIssueIdOrderByCreatedAscIdAsc(saved.id!!).map { it.eventType })
+        assertEquals(listOf(EventType.ISSUE_STATE_CHANGED, EventType.ISSUE_BODY_CHANGED), issueEvents.findByIssueIdOrderByCreatedAscIdAsc(saved.id!!).map { it.eventType })
     }
 
     @Test

@@ -96,7 +96,7 @@ class ExternalIssueService(
 
     /**
      * 이슈의 제목, 본문, 마일스톤, 상태, 담당자를 한꺼번에 바꾼다(v1.6 `updateIssueNode`). 마일스톤 제목이 없으면 마일스톤을 지운다.
-     * 본문이 바뀌면 변경 이력을 쌓고, 상태와 담당자가 바뀌면 이벤트를 합치지 않고 그대로 남긴다.
+     * 본문이 바뀌면 변경 이력을 쌓고, 상태와 담당자가 바뀌면 이벤트를 합치지 않고 그대로 남긴다. 활동은 발행하지 않는다.
      */
     @Transactional
     fun update(issue: Issue, actor: User, title: String, body: String, milestoneTitle: String?, state: State, assignee: User?): Issue {
@@ -115,32 +115,63 @@ class ExternalIssueService(
     }
 
     /**
-     * 이슈를 부분 수정한다(`PATCH`, 로드맵 X-29a). [patch]가 정한 항목만 바꾸고, 본문이 바뀌면 변경 이력을 쌓으며, 상태와 담당자가 바뀌면 [update]처럼 이벤트를 남긴다. 값의 올바름(마일스톤과 라벨이 이
+     * 이슈를 부분 수정한다(`PATCH`와 라벨, 담당자 경로, 로드맵 X-29a). [patch]가 정한 항목만 바꾸고, 본문이 바뀌면 변경 이력을 쌓는다. 값의 올바름(마일스톤과 라벨이 이
      * 프로젝트의 것인지 등)은 호출하는 쪽이 먼저 확인한다. 저장할 때는 v1.6 `save()`의 부수 효과(댓글 수, 제목 머리말 개수, 멘션)를 [update]와 같게 낸다.
+     *
+     * v1.6에 없던 경로이므로 웹에서 고친 것과 같이 바뀐 항목(담당자, 상태, 마일스톤, 라벨, 본문)마다 타임라인 이벤트를 하나씩 남기고 [IssueChangedActivity]를 발행해 알림과 웹훅이
+     * 나가게 한다. 바뀌지 않은 항목과 제목, 그리고 초안은 알리지 않는다. 활동은 모두 바꾼 뒤에 발행해, 받을 사람과 웹훅의 내용이 바뀐 이슈를 따르게 한다.
      */
     @Transactional
     fun patch(issue: Issue, actor: User, patch: IssuePatch): Issue {
         val project = requireNotNull(issue.project)
         val oldTitle = issue.title
+        val changes = mutableListOf<Change>()
+        fun changed(type: EventType, old: String?, new: String?) { changes += Change(type, old, new) }
         patch.title?.let { issue.title = it }
         issue.updatedDate = Date()
         issue.updatedByAuthorId = actor.id
-        patch.body?.let { changeBody(issue, actor, it) }
-        if (patch.milestoneSet) issue.milestone = patch.milestoneId?.let { milestones.findById(it).orElse(null) }
-        patch.state?.let { changeState(issue, actor, it) }
         if (patch.assigneeSet) {
             val old = issue.assignee?.user
-            if (old?.loginId.orEmpty() != patch.assigneeLoginId.orEmpty()) event(issue, actor, EventType.ISSUE_ASSIGNEE_CHANGED, old?.loginId, patch.assigneeLoginId)
-            issue.assignee = patch.assigneeLoginId?.let { issueService.findOrCreateAssignee(project, it) }
+            val new = patch.assigneeLoginId?.let { issueService.findOrCreateAssignee(project, it) }
+            if (old?.id != new?.user?.id) changed(EventType.ISSUE_ASSIGNEE_CHANGED, old?.loginId, new?.user?.loginId)
+            issue.assignee = new
+        }
+        // 초안의 상태는 바꾸지 않는다([changeState])
+        patch.state?.takeIf { issue.isDraft != true && it != issue.state }?.let {
+            changed(EventType.ISSUE_STATE_CHANGED, issue.state?.state, it.state)
+            issue.state = it
+        }
+        if (patch.milestoneSet) {
+            val old = issue.milestone
+            val new = patch.milestoneId?.let { milestones.findById(it).orElse(null) }
+            if (old?.id != new?.id) changed(EventType.ISSUE_MILESTONE_CHANGED, (old?.id ?: MassEdit.NONE).toString(), (new?.id ?: MassEdit.NONE).toString())
+            issue.milestone = new
         }
         if (patch.labelsSet) {
-            issue.labels.clear()
-            issue.labels.addAll(labelService.findByIds(project, patch.labelIds))
+            val new = labelService.findByIds(project, patch.labelIds)
+            val removed = issue.labels.filter { old -> new.none { it.id == old.id } }
+            val added = new.filter { label -> issue.labels.none { it.id == label.id } }
+            if (removed.isNotEmpty() || added.isNotEmpty()) changed(EventType.ISSUE_LABEL_CHANGED, IssueMassUpdateService.describe(removed), IssueMassUpdateService.describe(added))
+            issue.labels.removeAll(removed.toSet())
+            issue.labels.addAll(added)
         }
-        return saveLikeV16(issue, oldTitle)
+        patch.body?.let {
+            val old = issue.body.orEmpty()
+            if (old != it) changed(EventType.ISSUE_BODY_CHANGED, old, it)
+            changeBody(issue, actor, it)
+        }
+        val saved = saveLikeV16(issue, oldTitle)
+        if (saved.isDraft != true) changes.forEach {
+            event(saved, actor, it.type, it.old, it.new)
+            publisher.publishEvent(IssueChangedActivity(saved, it.type, it.old, it.new, actor))
+        }
+        return saved
     }
 
-    /** 상태만 바꾼다. 바뀌면 이벤트를 남긴다(v1.6 `updateIssueState`). 수정 시각은 건드리지 않는다. */
+    /** [patch]가 바꾼 항목 하나이다. */
+    private class Change(val type: EventType, val old: String?, val new: String?)
+
+    /** 상태만 바꾼다. 바뀌면 이벤트를 남기고 활동은 발행하지 않는다(v1.6 `updateIssueState`). 수정 시각은 건드리지 않는다. */
     @Transactional
     fun updateState(issue: Issue, actor: User, state: State): Issue {
         changeState(issue, actor, state)

@@ -86,17 +86,20 @@ class IssueMassUpdateService(
             issue.labels.addAll(added)
             issue.labels.removeAll(removed.toSet())
             // v1.6은 라벨을 이어 붙일 때 구분자를 넣지 않고, 중간 값을 합치지 않는 이벤트로 남긴다. 바뀐 라벨이 없으면 남기지 않는다
-            if (added.isNotEmpty() || removed.isNotEmpty()) record(issue, actor, EventType.ISSUE_LABEL_CHANGED, removed.joinToString("") { describe(it) }, added.joinToString("") { describe(it) }, skipWaypoints = false)
+            if (added.isNotEmpty() || removed.isNotEmpty()) record(issue, actor, EventType.ISSUE_LABEL_CHANGED, describe(removed), describe(added), skipWaypoints = false)
         }
         if (edit.dueDateChanged) issue.dueDate = MilestoneService.lastSecondOfDay(edit.dueDate)
         issue.updatedDate = Date()
         issueService.resync(issue)
     }
 
-    private fun describe(label: IssueLabel) = "${label.category?.name} - ${label.name} ${label.color}"
-
     private fun record(issue: Issue, actor: User, type: EventType, old: String?, new: String?, skipWaypoints: Boolean = true) {
         events.record(issue, type, old, new, actor.loginId, skipWaypoints)
         publisher.publishEvent(IssueChangedActivity(issue, type, old, new, actor))
+    }
+
+    companion object {
+        /** 라벨 변경 이벤트에 적는 값이다. `분류 - 이름 색`을 구분자 없이 이어 붙인다(v1.6). */
+        fun describe(labels: Collection<IssueLabel>): String = labels.joinToString("") { "${it.category?.name} - ${it.name} ${it.color}" }
     }
 }

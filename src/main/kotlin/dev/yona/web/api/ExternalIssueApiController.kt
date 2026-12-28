@@ -180,9 +180,9 @@ class ExternalIssueApiController(
     /**
      * 이슈를 부분 수정한다. 본문의 `title`, `body`, `state`(`open`/`closed`), `milestone`(번호, `null`이면 지움), `assignees`(로그인 ID 목록, 담당자는 한 명까지이고 빈 목록이면 지움),
      * `labels`(라벨 번호 목록, 빈 목록이면 모두 뗌) 중 보낸 항목만 바꾼다(로드맵 X-29a, `decisions.md` D-47). `state`만 보내는 v1.6 호출은 그대로 동작한다(`state`가 `OPEN`이 아니면
-     * 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 초안의 `state`는 바꿀 수 없어 409이다. 이슈를 고칠 수 있어야 한다. 토큰이 필요하다.
+     * 닫힘). `state`만 보내면 v1.6처럼 활동을 발행하지 않고, 다른 항목이 하나라도 있으면 함께 보낸 `state`까지 웹과 같이 알린다([ExternalIssueService.patch]). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 초안의 `state`는 바꿀 수 없어 409이다. 이슈를 고칠 수 있어야 한다. 토큰이 필요하다.
      */
-    @ApiOperation(operationId = "patchIssue", tags = [ApiTags.ISSUE], summary = "이슈 부분 수정", description = "본문의 `title`, `body`, `state`, `milestone`, `assignees`, `labels` 중 보낸 항목만 바꾼다. `state`만 보내는 v1.6 호출도 그대로 동작한다(`state`가 `open`이 아니면 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 본문이 바뀌면 변경 이력이 쌓인다. 이슈를 고칠 수 있어야 한다(구성원은 남의 이슈도 고친다). 알림과 웹훅은 보내지 않는다.")
+    @ApiOperation(operationId = "patchIssue", tags = [ApiTags.ISSUE], summary = "이슈 부분 수정", description = "본문의 `title`, `body`, `state`, `milestone`, `assignees`, `labels` 중 보낸 항목만 바꾼다. `state`만 보내는 v1.6 호출도 그대로 동작한다(`state`가 `open`이 아니면 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 본문이 바뀌면 변경 이력이 쌓인다. 이슈를 고칠 수 있어야 한다(구성원은 남의 이슈도 고친다).\n\n**알림**: `state`만 보내면 v1.6처럼 이벤트만 남기고 알림과 웹훅은 보내지 않는다. 다른 항목이 하나라도 있으면 함께 보낸 `state`를 포함해 담당자, 상태, 마일스톤, 라벨, 본문 중 바뀐 항목마다 웹에서 고친 것과 같이 이벤트를 남기고 알림과 웹훅을 보낸다. 제목만 바꾸거나 값이 그대로이거나 초안이면 보내지 않는다. 라벨 변경은 웹과 같이 이벤트만 남고 알림을 받는 사람과 웹훅은 없다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = IssuePatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -369,7 +369,7 @@ class ExternalIssueApiController(
      * 이슈에 라벨을 더한다. 본문 `{"labels": [라벨 번호]}`이다. 이미 붙은 라벨은 그대로 두고, 이 프로젝트의 것이 아니거나 같은 분류(배타)의 라벨이 겹치면 400이다.
      * 이슈를 고칠 수 있어야 한다. 결과는 이슈 JSON이다.
      */
-    @ApiOperation(operationId = "addIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈에 라벨 더하기", description = "본문의 라벨 번호를 이미 붙은 라벨에 더한다. 이 프로젝트의 라벨이 아니거나 같은 배타 분류의 라벨이 겹치면 400이다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "addIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈에 라벨 더하기", description = "본문의 라벨 번호를 이미 붙은 라벨에 더한다. 이 프로젝트의 라벨이 아니거나 같은 배타 분류의 라벨이 겹치면 400이다. 새로 붙은 라벨이 있으면 변경 이벤트를 남긴다. 웹과 같이 라벨 변경의 알림을 받는 사람과 웹훅은 없다. 이슈를 고칠 수 있어야 한다.")
     @BodyDoc(description = "더할 라벨 번호", required = true, content = [Content(schema = Schema(implementation = LabelIdsRequest::class))])
     @ApiResponse(responseCode = "200", description = "라벨이 붙은 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "라벨 번호가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -391,7 +391,7 @@ class ExternalIssueApiController(
     }
 
     /** 이슈에서 라벨 하나를 뗀다. 붙어 있지 않아도 그대로 성공한다. 이슈를 고칠 수 있어야 한다. 결과는 이슈 JSON이다. */
-    @ApiOperation(operationId = "removeIssueLabel", tags = [ApiTags.ISSUE], summary = "이슈에서 라벨 떼기", description = "라벨 하나를 뗀다. 붙어 있지 않아도 성공한다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "removeIssueLabel", tags = [ApiTags.ISSUE], summary = "이슈에서 라벨 떼기", description = "라벨 하나를 뗀다. 붙어 있지 않아도 성공한다. 붙어 있던 라벨을 떼면 변경 이벤트를 남긴다. 웹과 같이 라벨 변경의 알림을 받는 사람과 웹훅은 없다. 이슈를 고칠 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "라벨을 뗀 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/{number}/labels/{labelId}")
@@ -406,9 +406,9 @@ class ExternalIssueApiController(
 
     /**
      * 담당자를 정한다. 본문 `{"assignees": [로그인 ID]}`이다. Yona의 이슈는 담당자가 한 명이라 정확히 한 명을 받고(아니면 400), 이미 담당자가 있으면 바꾼다. 없는 사용자는 400이다.
-     * 바뀌면 변경 이벤트를 남긴다. 이슈를 고칠 수 있어야 한다. 결과는 이슈 JSON이다.
+     * 바뀌면 변경 이벤트를 남기고 웹과 같이 알린다. 이슈를 고칠 수 있어야 한다. 결과는 이슈 JSON이다.
      */
-    @ApiOperation(operationId = "setIssueAssignee", tags = [ApiTags.ISSUE], summary = "이슈 담당자 정하기", description = "담당자를 정한다. Yona의 이슈는 담당자가 한 명이라 정확히 한 명을 받고, 이미 담당자가 있으면 바꾼다. 없는 사용자는 400이다. 바뀌면 변경 이벤트를 남기지만 알림과 웹훅은 보내지 않는다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "setIssueAssignee", tags = [ApiTags.ISSUE], summary = "이슈 담당자 정하기", description = "담당자를 정한다. Yona의 이슈는 담당자가 한 명이라 정확히 한 명을 받고, 이미 담당자가 있으면 바꾼다. 없는 사용자는 400이다. 바뀌면 웹에서 정한 것과 같이 변경 이벤트를 남기고 알림과 웹훅을 보낸다(초안이면 보내지 않는다). 이슈를 고칠 수 있어야 한다.")
     @BodyDoc(description = "담당자", required = true, content = [Content(schema = Schema(implementation = AssigneesRequest::class))])
     @ApiResponse(responseCode = "200", description = "담당자가 바뀐 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "담당자가 한 명이 아니거나 없는 사용자이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -429,7 +429,7 @@ class ExternalIssueApiController(
     }
 
     /** 담당자를 뺀다. 담당자가 없어도 성공한다. 이슈를 고칠 수 있어야 한다. 결과는 이슈 JSON이다. */
-    @ApiOperation(operationId = "clearIssueAssignee", tags = [ApiTags.ISSUE], summary = "이슈 담당자 빼기", description = "담당자를 뺀다. 담당자가 없어도 성공한다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "clearIssueAssignee", tags = [ApiTags.ISSUE], summary = "이슈 담당자 빼기", description = "담당자를 뺀다. 담당자가 없어도 성공한다. 있던 담당자를 빼면 변경 이벤트를 남기고 알림과 웹훅을 보낸다(초안이면 보내지 않는다). 이슈를 고칠 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "담당자를 뺀 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/{number}/assignees")
@@ -445,7 +445,7 @@ class ExternalIssueApiController(
     // --- 라벨 ---
 
     /** 이슈의 라벨을 본문의 라벨 번호 배열로 바꾼다. 이슈를 고칠 수 있어야 한다. 결과: `{"id": 소유자, "labels": 개수}`. */
-    @ApiOperation(operationId = "replaceIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈 라벨 바꾸기(v1.6 호환)", description = "이슈의 라벨을 본문의 라벨 번호 배열(예: `[\"1\",\"2\"]`)로 통째로 바꾼다. 이슈를 고칠 수 있어야 한다. 하나씩 더하고 떼려면 `POST .../labels`와 `DELETE .../labels/{labelId}`를 쓴다.")
+    @ApiOperation(operationId = "replaceIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈 라벨 바꾸기(v1.6 호환)", description = "이슈의 라벨을 본문의 라벨 번호 배열(예: `[\"1\",\"2\"]`)로 통째로 바꾼다. v1.6처럼 변경 이벤트를 남기지 않고 알림과 웹훅도 보내지 않는다. 이슈를 고칠 수 있어야 한다. 하나씩 더하고 떼려면 `POST .../labels`와 `DELETE .../labels/{labelId}`를 쓴다.")
     @BodyDoc(description = "라벨 번호 배열(문자열이나 숫자)", required = true, content = [Content(array = ArraySchema(schema = Schema(type = "string", example = "1")))])
     @ApiResponse(responseCode = "200", description = "바뀐 라벨 수", content = [Content(schema = Schema(implementation = IssueLabelsChanged::class))])
     @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
