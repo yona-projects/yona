@@ -40,4 +40,9 @@ class DavServletAdapterTest : AbstractIntegrationTest() {
     fun `설정하지 않으면 서버 이름은 Play 2_3이다`() {
         assertEquals("Play/2.3", properties.server)
     }
+
+    @Test
+    fun `응답 헤더의 이모지도 물음표가 되지 않고 UTF-8로 인코딩한다`() {
+        assertEquals("1//%F0%9F%98%80.txt", DavServletAdapter.headerValue("1//\uD83D\uDE00.txt"))
+    }
 }

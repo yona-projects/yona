@@ -37,7 +37,10 @@ object DavServletAdapter {
      */
     internal fun headerValue(value: String?): String? =
         if (value == null || value.all { it.code in 0x20..0x7E || it == '\t' }) value
-        else buildString { value.forEach { c -> if (c.code in 0x20..0x7E || c == '\t') append(c) else c.toString().toByteArray(Charsets.UTF_8).forEach { append('%').append("%02X".format(it)) } } }
+        else buildString {
+            // 두 글자로 이어진 이모지를 반쪽씩 바꾸면 물음표가 되므로 값 전체를 바이트로 바꾼 뒤 인코딩한다
+            value.toByteArray(Charsets.UTF_8).forEach { b -> if (b in 0x20..0x7E || b == '\t'.code.toByte()) append(b.toInt().toChar()) else append("%%%02X".format(b)) }
+        }
 
     /**
      * 서블릿이 보는 요청이다.

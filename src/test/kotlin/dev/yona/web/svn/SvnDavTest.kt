@@ -443,4 +443,39 @@ class SvnDavTest {
         assertTrue(cookie(raw("GET", "/svn/${member.loginId}", member)) == null)
         assertTrue(cookie(raw("GET", "/svn/${member.loginId}/none")) == null)
     }
+
+    @Test
+    fun `퍼센트와 샵과 물음표가 든 이름도 목록의 주소가 올바르고 읽을 수 있다`() {
+        val names = listOf("50% 할인.txt", "a#b.txt", "c?d.txt", "e%20f.txt", "g&h.txt")
+        val committer = client(publicProject, member)
+        val editor = committer.getCommitEditor("특수 문자", null)
+        editor.openRoot(-1)
+        fun add(path: String) {
+            editor.addFile(path, null, -1); editor.applyTextDelta(path, null)
+            editor.closeFile(path, SVNDeltaGenerator().sendDelta(path, ByteArrayInputStream(path.toByteArray()), editor, true))
+        }
+        names.forEach(::add)
+        editor.addDir("가격#50%", null, -1)
+        names.forEach { add("가격#50%/$it") }
+        editor.closeDir(); editor.closeDir(); editor.closeEdit()
+
+        val reader = client(publicProject)
+        for (directory in listOf("", "가격#50%")) {
+            val entries = mutableListOf<org.tmatesoft.svn.core.SVNDirEntry>()
+            reader.getDir(directory, -1, null, 0, entries)
+            assertEquals(names.toSet(), entries.map { it.name }.toSet() - "가격#50%", directory)
+            for (name in names) {
+                val path = if (directory.isEmpty()) name else "$directory/$name"
+                val out = ByteArrayOutputStream(); reader.getFile(path, -1, null, out)
+                assertEquals(path, out.toString(Charsets.UTF_8))
+            }
+            val encoded = directory.split('/').filter { it.isNotEmpty() }.joinToString("") { dev.yona.util.UrlPaths.encode(it) + "/" }
+            val request = HttpRequest.newBuilder(URI.create(url(publicProject) + "/!svn/bc/1/$encoded")).method("PROPFIND", HttpRequest.BodyPublishers.noBody()).header("Depth", "1").build()
+            val body = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).body()
+            val hrefs = Regex("<D:href>([^<]*)</D:href>").findAll(body).map { it.groupValues[1].replace("&amp;", "&") }.toList()
+            val root = "/svn/${publicProject.owner}/${publicProject.name}/!svn/bc/1/"
+            val expected = names.map { "$root${if (directory.isEmpty()) "" else "$directory/"}$it" }.toSet()
+            assertTrue(hrefs.map { URI(it).also { uri -> assertEquals(null, uri.rawFragment, it.toString()); assertEquals(null, uri.rawQuery, it.toString()) }.path }.toSet().containsAll(expected), hrefs.joinToString("\n"))
+        }
+    }
 }
