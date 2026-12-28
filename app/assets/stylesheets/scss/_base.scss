@@ -13,14 +13,6 @@
 // 위젯을 border-box를 아는 버전으로 올리면 이 규칙을 지운다.
 :where(.jq-elevator), :where(.jq-elevator) * { box-sizing: content-box; }
 
-a:focus {
-  outline: thin dotted #333;
-  outline: 5px auto -webkit-focus-ring-color;
-  outline-offset: -2px;
-}
-a:hover, a:active {
-  outline: 0;
-}
 img {
   height: auto;
   max-width: 100%;
@@ -38,9 +30,9 @@ cite {
 :root {
   --bs-body-line-height: 1.25rem;
 }
-h1, h2, h3, h4, h5, h6 {
+// `h1`~`h4`, 목록, `form`의 바깥 여백은 `_common.scss`가 0으로 정한다.
+h5, h6 {
   margin-top: 10px;
-  text-rendering: optimizelegibility;
 }
 h1, h2, h3 {
   line-height: 2.5rem;
@@ -62,21 +54,8 @@ h3 small {
 h4 small {
   font-size: 0.875rem;
 }
-ul, ol {
-  padding: 0;
-  margin: 0 0 10px 25px;
-}
-ul ul, ul ol, ol ol, ol ul {
-  margin-bottom: 0;
-}
 li {
   line-height: 1.25rem;
-}
-dl {
-  margin-bottom: 20px;
-}
-dd {
-  margin-left: 10px;
 }
 hr {
   margin: 20px 0;
@@ -116,7 +95,6 @@ code, pre {
 code {
   padding: 2px 4px;
   color: #d14;
-  white-space: nowrap;
   background-color: #f7f7f9;
   border: 1px solid #e1e1e8;
 }
@@ -140,9 +118,6 @@ pre code {
   white-space: pre-wrap;
   background-color: transparent;
   border: 0;
-}
-form {
-  margin: 0 0 20px;
 }
 fieldset {
   padding: 0;

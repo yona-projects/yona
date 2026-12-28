@@ -1,5 +1,5 @@
 // Bootstrap 5 변수 재정의(로드맵 X-38d, decisions.md D-53). `bootstrap.scss`가 Bootstrap의 변수보다 먼저 가져온다(Bootstrap의 변수는 `!default`).
-// 목표는 v1.6(Bootstrap 2.3.1) 화면과 같은 모양이다. 색, 여백, 글자 크기처럼 변수로 표현되는 것은 여기서 값을 맞추고, 변수로 되지 않는 BS2 모양은 영역별 자체 SCSS(`_base`, `_buttons`, `_tables`, `_grid`, `_alerts`, `_search-form`, `_bs-overrides`)가 입힌다.
+// 목표는 v1.6(Bootstrap 2.3.1) 화면과 같은 모양이다. 색, 여백, 글자 크기처럼 변수로 표현되는 것은 여기서 값을 맞추고, 변수로 되지 않는 BS2 모양은 영역별 자체 SCSS(`_base`, `_search-form`, `_bs-overrides`)가 입힌다.
 
 // 기본 글꼴과 색
 $font-family-sans-serif: "Helvetica Neue", Helvetica, Arial, sans-serif;

@@ -1,3 +1,5 @@
+// `url()`은 이 파일을 묶는 `filetype.css`(`/assets/stylesheets/`)를 기준으로 적었다. 따로 컴파일되는 `scss/font/fonts.css`에서는 기준 폴더가 달라
+// 글꼴을 찾지 못한다. 이 주소는 v1.6이 내려 주던 것이라 남겨 두었고 화면은 쓰지 않는다.
 @font-face {
 	font-family: FontAwesome;
 	font-weight: normal;
