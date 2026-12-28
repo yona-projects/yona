@@ -68,8 +68,8 @@ class ExternalProjectService(
         if (spec.members.isNotEmpty()) {
             spec.members.forEach { (user, role) ->
                 when (role.lowercase()) {
-                    "member" -> assignRole(user, project, RoleType.MEMBER)
-                    "manager" -> assignRole(user, project, RoleType.MANAGER)
+                    "member" -> memberService.assignRole(project, requireNotNull(user.id), RoleType.MEMBER)
+                    "manager" -> memberService.assignRole(project, requireNotNull(user.id), RoleType.MANAGER)
                     else -> log.warn("알 수 없는 역할이다: {} ({})", role, user.loginId)
                 }
             }
@@ -77,17 +77,6 @@ class ExternalProjectService(
             memberService.cleanEnrolledUsers(project, actor)
         }
         return project
-    }
-
-    /** 구성원의 역할을 정한다. 사이트 관리자 역할이 아닌 기존 행이 있으면 역할만 바꾼다 (v1.6 `ProjectUser.assignRole`). */
-    private fun assignRole(user: User, project: Project, role: RoleType) {
-        val existing = projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(requireNotNull(user.id), requireNotNull(project.id), RoleType.SITEMANAGER.id)
-        if (existing == null) {
-            projectUsers.save(ProjectUser(user = user, project = project, role = roles.getReferenceById(role.id)))
-        } else {
-            existing.role = roles.getReferenceById(role.id)
-            projectUsers.save(existing)
-        }
     }
 
     private companion object {

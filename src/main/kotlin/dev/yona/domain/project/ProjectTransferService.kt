@@ -5,7 +5,6 @@ import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.notification.ProjectTransferRequestedEvent
-import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
@@ -27,10 +26,9 @@ class ProjectTransferService(
     private val favorites: dev.yona.domain.misc.FavoriteProjectRepository,
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
-    private val projectUsers: ProjectUserRepository,
+    private val members: ProjectMemberService,
     private val users: UserRepository,
     private val organizations: OrganizationRepository,
-    private val roles: RoleRepository,
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
     private val accessControl: AccessControl,
@@ -118,11 +116,8 @@ class ProjectTransferService(
         projects.save(project)
         favorites.relocate(project)
 
-        val projectId = requireNotNull(project.id)
-        if (projectUsers.existsByUserIdAndProjectIdAndRoleId(senderId, projectId, RoleType.MANAGER.id)) {
-            assignRole(senderId, project, RoleType.MEMBER)
-        }
-        if (newOwnerUser != null) assignRole(requireNotNull(newOwnerUser.id), project, RoleType.MANAGER)
+        members.assignRole(project, senderId, RoleType.MEMBER, onlyIf = RoleType.MANAGER)
+        if (newOwnerUser != null) members.assignRole(project, requireNotNull(newOwnerUser.id), RoleType.MANAGER)
         check(oldOwner.isNotEmpty() && oldName.isNotEmpty())
         audit.record(dev.yona.domain.audit.auditProject("project.transferred", project, mapOf("from" to oldOwner, "to" to destination, "oldName" to oldName, "newName" to newName)))
         return AcceptResult.Done(project)
@@ -152,13 +147,6 @@ class ProjectTransferService(
                 newProjectName = projectService.newProjectName(destination, requireNotNull(project.name))
             )
         )
-    }
-
-    private fun assignRole(userId: Long, project: Project, roleType: RoleType) {
-        val role = roles.getReferenceById(roleType.id)
-        val existing = projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), RoleType.SITEMANAGER.id)
-        if (existing == null) projectUsers.save(ProjectUser(user = users.getReferenceById(userId), project = project, role = role))
-        else projectUsers.save(existing.also { it.role = role })
     }
 
     private fun randomKey(): String = (1..KEY_LENGTH).map { ALPHANUMERIC[random.nextInt(ALPHANUMERIC.length)] }.joinToString("")

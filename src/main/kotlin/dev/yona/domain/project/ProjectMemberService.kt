@@ -110,6 +110,18 @@ class ProjectMemberService(
         }
     }
 
+    /**
+     * 사용자의 역할을 [role]로 정한다. 구성원이 아니면 새로 만들고, 옛 데이터에 겹친 행이 있으면 하나만 남긴다. 프로젝트를 만들거나 이전하는 일의 일부로 부르며
+     * 감사 기록은 부르는 쪽이 남긴다.
+     *
+     * @param onlyIf 정하면 지금 이 역할의 행이 있을 때만 바꾼다
+     */
+    fun assignRole(project: Project, userId: Long, role: RoleType, onlyIf: RoleType? = null) {
+        projects.lockById(requireNotNull(project.id))
+        if (onlyIf != null && memberRows(project, userId).none { it.role?.id == onlyIf.id }) return
+        assignRole(userId, project, roles.getReferenceById(role.id))
+    }
+
     private fun roleName(id: Long?): String? = id?.let { value -> RoleType.entries.firstOrNull { it.id == value }?.name ?: value.toString() }
 
     /** 구성원에서 뺀다. 사이트 관리자 행을 뺀 그 사용자의 행을 모두 지운다. 구성원이 아니면 아무것도 하지 않는다 (v1.6 `ProjectUser.delete`). */

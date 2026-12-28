@@ -437,4 +437,16 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val saved = favorites.findById(favorite.id!!).get()
         assertEquals(dest.loginId to reload(project).name, saved.owner to saved.projectName)
     }
+
+    @Test
+    fun `구성원 행이 겹친 사람도 이전한 뒤에는 역할이 하나이고 관리자가 아니다`() {
+        val project = newProject(); val sender = manager(project); val dest = newUser()
+        // 유일 제약이 없는 옛 데이터처럼 보낸 사람과 받는 사람의 행을 겹쳐 둔다
+        projectUsers.save(ProjectUser(user = sender, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
+        repeat(2) { projectUsers.save(ProjectUser(user = dest, project = project, role = roles.findById(RoleType.MEMBER.id).get())) }
+        accept(requested(project, sender, dest.loginId!!), login(dest)).andExpect(status().isSeeOther)
+        fun rolesOf(user: User) = projectUsers.findAll().filter { it.project?.id == project.id && it.user?.id == user.id }.map { it.role?.id }
+        assertEquals(listOf<Long?>(RoleType.MEMBER.id), rolesOf(sender))
+        assertEquals(listOf<Long?>(RoleType.MANAGER.id), rolesOf(dest))
+    }
 }
