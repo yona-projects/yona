@@ -138,10 +138,10 @@ class TemplateEdgesTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이슈와 게시글 보기의 첨부 틀에서 지우기는 이름이 있는 단추이다`() {
+    fun `이슈와 게시글 보기의 첨부 틀은 하나뿐이고 지우기는 이름이 있는 단추이다`() {
         val me = user(); val project = project(me); val session = login(me); issue(project, 1, me); posting(project, me)
         for (path in listOf("/issue/1", "/post/1")) {
-            val templates = page(base(project) + path, session).select("script#tplAttachedFile"); assertTrue(templates.isNotEmpty(), path)
+            val templates = page(base(project) + path, session).select("script#tplAttachedFile"); assertEquals(1, templates.size, path)
             templates.forEach { t ->
                 val delete = Jsoup.parseBodyFragment(t.data()).selectFirst(".btn-delete")!!
                 assertEquals(listOf("button", "button", "Delete"), listOf(delete.tagName(), delete.attr("type"), delete.attr("aria-label")), "$path: ${t.data()}")

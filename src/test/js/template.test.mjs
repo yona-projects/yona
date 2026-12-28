@@ -93,7 +93,7 @@ function block(file, id) {
 const FILE = { fileId: 7, fileName: 'a<b>.png', fileHref: '/files/7', fileSize: 10, fileSizeReadable: '10 B', mimeType: 'image/png' };
 
 export const blockTests = [
-  ...['common/file-uploader.html', 'issue/view.html', 'board/view.html'].map((file) => ({
+  ...['common/file-uploader.html'].map((file) => ({
     name: `${file}의 tplAttachedFile은 파일 항목을 그린다`,
     async run() {
       const page = await open();

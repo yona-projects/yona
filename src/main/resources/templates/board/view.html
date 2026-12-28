@@ -129,12 +129,6 @@
         </div><!--/* .shell-main */-->
     </div>
 
-    <script type="text/x-mustache" id="tplAttachedFile" th:inline="none"><!--
-        --><li class="attached-file" data-name="{{fileName}}" data-href="{{fileHref}}" data-mime="{{mimeType}}" data-size="{{fileSize}}">
-        <strong>{{fileName}}({{fileSizeReadable}}){{notice}}</strong><!--
-        --><button type="button" class="btn-transparent btn-delete attached-delete" th:attr="aria-label=#{button.delete}">&times;</button></li>
-    </script>
-
     <!--/* Confirm to delete post */-->
     <div id="deleteConfirm" class="modal fade"><div class="modal-dialog"><div class="modal-content">
         <div class="modal-header">
