@@ -39,6 +39,9 @@ class ExternalSiteBackupApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var dataSource: javax.sql.DataSource
 
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private lateinit var data: dev.yona.domain.site.DataService
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
+
     private var sequence = 0
 
     @AfterEach
@@ -104,5 +107,13 @@ class ExternalSiteBackupApiTest : AbstractIntegrationTest() {
         upload(noScope, "{}").andExpect(status().isForbidden)
         mockMvc.perform(get("/-_-api/v1/admin/export")).andExpect(status().isUnauthorized)
         upload(null, "{}").andExpect(status().isUnauthorized)
+    }
+
+    @Test
+    fun `가져오는 도중의 서버 오류는 파일 형식 오류로 답하지 않고 실패를 감사 기록에 남긴다`() {
+        val (_, token) = newUser(siteAdmin = true)
+        org.mockito.Mockito.doThrow(IllegalStateException("외래 키를 되살리지 못했습니다.")).`when`(data).import(org.mockito.ArgumentMatchers.any(java.io.InputStream::class.java) ?: java.io.InputStream.nullInputStream())
+        upload(token, "{}").andExpect(status().isInternalServerError).andExpect(jsonPath("$.message").value("failed to import the data"))
+        assertTrue(auditLogs.findAll().any { it.action == "site.data_imported" && it.outcome == dev.yona.domain.audit.AuditOutcome.FAILURE })
     }
 }

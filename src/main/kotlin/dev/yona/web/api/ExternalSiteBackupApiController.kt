@@ -18,11 +18,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
  * 사이트 백업 REST이다(로드맵 X-37g, `decisions.md` D-52). 웹 `SiteDataController`의 내려받기와 올리기를 토큰으로 쓰게 한 것으로, 같은 [DataService]를 쓴다. 사이트 관리자이면서
@@ -62,12 +60,13 @@ class ExternalSiteBackupApiController(
     }
 
     /**
-     * `data` 파트로 올린 파일로 DB를 교체한다. 결과는 `{"imported": [테이블], "failed": [되돌린 테이블]}`이다. 파트가 없거나 첫 토큰부터 JSON이 아니면 400이다.
+     * `data` 파트로 올린 파일로 DB를 교체한다. 결과는 `{"imported": [테이블], "failed": [되돌린 테이블]}`이다. 파트가 없거나 첫 토큰부터 JSON이 아니면 400이고, 그 밖의 실패는 500이다. 실패도 감사 기록(`site.data_imported`, 결과는 실패)에 남는다.
      * 기존 데이터를 교체하므로 [DataService.import]의 설명을 본다.
      */
     @ApiOperation(operationId = "importSiteData", tags = [ApiTags.USER], summary = "사이트 데이터 올리기(사이트 관리자)", description = "`data` 파트(multipart)로 올린 파일로 DB를 교체한다. 기존 데이터가 지워지므로 되돌릴 수 없다. 테이블마다 따로 확정하거나 되돌리며, 결과를 가져온 테이블과 되돌린 테이블로 알려 준다. 웹 `/sites/import`와 같은 서비스이다.")
     @ApiResponse(responseCode = "200", description = "가져오기 결과", content = [Content(schema = Schema(implementation = SiteImportResult::class))])
     @ApiResponse(responseCode = "400", description = "`data` 파트가 없거나 첫 토큰부터 JSON이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "500", description = "가져오는 도중 서버에서 실패했다. 일부 테이블은 이미 바뀌었을 수 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/admin/import")
     fun import(@RequestParam(name = "data", required = false) file: MultipartFile?): Any {
         if (file == null) return requests.message(HttpStatus.BAD_REQUEST, "data file is required")
@@ -77,7 +76,10 @@ class ExternalSiteBackupApiController(
             ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(linkedMapOf("imported" to result.imported, "failed" to result.failed))
         } catch (e: Exception) {
             log.error("Failed to import data", e)
-            requests.message(HttpStatus.BAD_REQUEST, "data file is not valid json")
+            // 테이블을 이미 바꾼 뒤에 실패했을 수 있으므로 실패도 남긴다
+            audit.record(dev.yona.domain.audit.AuditEvent("site.data_imported", dev.yona.domain.audit.AuditOutcome.FAILURE, targetType = "site", details = mapOf("via" to "api", "error" to e.javaClass.simpleName)))
+            if (e is tools.jackson.core.JacksonException) requests.message(HttpStatus.BAD_REQUEST, "data file is not valid json")
+            else requests.message(HttpStatus.INTERNAL_SERVER_ERROR, "failed to import the data")
         }
     }
 }
