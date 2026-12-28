@@ -90,9 +90,9 @@ class MigrationPageTest : AbstractIntegrationTest() {
         // head: jquery, vue.global.prod.js(AngularJS vendor.js를 대체, D-120), yona.Migration.js (본문 안이 아니다). v1.6은 jQuery 1.9.0이었으나 JS 라이브러리 업그레이드(D-91)로 다른 화면과 같은 3.7.1을 쓴다
         val headScripts = doc.head().select("script[src]").map { it.attr("src") }
         assertTrue("/assets/javascripts/lib/jquery/jquery-3.7.1.js" in headScripts && "/assets/javascripts/lib/vue/vue.global.prod.js" in headScripts && "/assets/javascripts/lib/vendor.js" !in headScripts && "/assets/javascripts/esm/service/Migration.js" in headScripts, headScripts.toString())
-        // CSS 순서: yobi.css 다음에 usermenu.css
+        // CSS 순서는 다른 레이아웃과 같다. usermenu.css가 뒤에 오면 좁은 폭에서 바로가기 패널의 안쪽 구역이 화면보다 넓어진다
         val css = doc.head().select("link[rel=stylesheet]").map { it.attr("href") }
-        assertTrue(css.indexOf("/assets/stylesheets/yobi.css") < css.indexOf("/assets/stylesheets/usermenu.css"), css.toString())
+        assertTrue(css.indexOf("/assets/stylesheets/usermenu.css") in 0 until css.indexOf("/assets/stylesheets/yobi.css"), css.toString())
         // 푸터가 없다
         assertTrue(doc.select("footer, #footer, .footer").isEmpty())
         // 본문 전체를 #main으로 감싼다. yobi.css의 `body { display: flex }` 아래에서 관리자 띠, 업데이트 알림, 메뉴, 본문이 가로로 나란히 놓이지 않게 하고, 사이드바 닫기 스크립트가 찾는 #main이 있게 한다

@@ -124,7 +124,7 @@ GitHub 저장소 목록 100개씩 100쪽까지, 이슈 전송 0.5초 간격(분�
 | migration-F4 **[검증: 수정함(A-464, 2026-11-11)]** | 작업 시작 때마다 외부 저장소 `yona-projects/yona-migration-log`에 원본과 대상 이름, 개수가 이슈로 올라가려 하는데 사용자에게 알리는 문구가 없었다. (2026-11-11 수정: 시작 확인창에 `migration.js.confirmLog`를 덧붙인다) | `Migration.js:logToIssue`, `:844-847`, `CONFIG.LOGGING_PROJECT_FULLNAME` |
 | migration-F5 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 템플릿의 열 합계(`col-lg-4`+`col-lg-4`+`col-lg-6` = 14)가 12를 넘는다. 상태 열은 다음 줄로 내려간다 | `home.html:41`, `:53`, `:74` |
 | migration-F6 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | `delegateAttachmentsMigration`은 호출만 되고 "Not Yet Support" 로그만 남긴다 | `Migration.js:delegateAttachmentsMigration` |
-| migration-F7 **[검증: 문서 문제]** | `migration-layout.html`의 설명 주석은 "jquery 1.9.0을 head에서 불러온다"고 적지만 실제로는 `jquery-3.7.1.js`이다 | `layout/migration-layout.html` 머리 주석, `:38-40` |
+| migration-F7 **[검증: 수정함]** | `migration-layout.html`의 설명 주석이 "jquery 1.9.0을 head에서 불러온다"고 적었으나 실제로는 `jquery-3.7.1.js`였다. 주석을 고쳤다 | `layout/migration-layout.html` 머리 주석, `:38-40` |
 | migration-F8 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 이슈, 마일스톤 전송 실패는 사용자에게 `#system-msg`의 JSON 덩어리로만 보이고(별도 오류 문구 없음), 서버 JSON 요청이 403, 404이어도 화면은 아무 안내가 없었다(호출 쪽 `error`는 콘솔만 기록). (2026-11-11 수정: 거절된 응답이면 `#system-msg`에 `<상태> <주소>` 줄을 더한다. 전송 실패의 JSON 덩어리 표시는 그대로이다) | `Migration.js:101-116`, `home.html:22` |
 
 ---

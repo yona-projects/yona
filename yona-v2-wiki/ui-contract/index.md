@@ -60,7 +60,7 @@ updated: 2026-12-28
 - **CSRF**: `POST /oauth2/authorize`(OAuth 동의 폼 제출)는 이제 토큰이 필요하다(A-464). 읽기 요청과 토큰 전용 API 경로(`/-_-api`, `/mcp`, `/svn`, git, lfs, 사내 SSH 인증)와 `Authorization` 또는 `Yona-Token` 헤더 요청은 검사하지 않는다. 그 밖의 쓰기 요청은 쿠키 `XSRF-TOKEN`과 같은 값을 헤더 `X-XSRF-TOKEN`이나 인자 `_csrf`로 보내야 하고, 없거나 틀리면 `Accept`와 상관없이 `403`과 Spring 기본 오류 JSON(`{"timestamp","status","error","path"}`)이다(`YonaCsrfMatcher`, 2026-11-11 브라우저로 확인). 화면의 `yona.Csrf.js`가 `fetch`와 XHR에 헤더를 자동으로 붙이므로 스크립트를 거치는 요청은 신경 쓰지 않아도 된다(`shell-scripts.md`).
 - **응답 형태**: 화면 요청은 HTML, 스크립트 요청은 JSON이며, 오류는 영역마다 다르다(상태 코드와 본문 모양은 영역별 "요청과 응답" 절). `HX-Request`가 오면 목록 영역만 돌려주는 곳이 있다(D-96, D-98).
 - **전역 단축키**: `ShortcutKey`가 `window`의 `keydown`에 하나의 표로 등록하며 같은 키는 나중에 등록한 쪽이 이긴다. 본문 다음에 전역 스크립트가 로드되므로 **전역이 화면 키를 덮어쓴다**(코드 이력의 `A`, R-147). 표는 `shell-scripts.md`와 [ui-shortcuts.md](../architecture/ui-shortcuts.md)에 있다.
-- **브라우저 저장소 키**: `shallWeOpenLeftNavigation`(핀 사이드바) 등 `localStorage` 키 목록은 `shell-scripts.md`에 있다.
+- **브라우저 저장소 키**: `shallWeOpenLeftNavigation`(바로가기 패널의 열림 상태) 등 `localStorage` 키 목록은 `shell-scripts.md`에 있다.
 - **인증**: 쿠키 `JSESSIONID`, `yona.token`(30일, HMAC 서명), `yona_device`, `XSRF-TOKEN`, `daysAgo`. 같은 아이디로 비밀번호를 5번 틀리면 15분 잠금(429 `user.login.tooMany`), 2단계 코드와 기기 코드는 사용자별 5회 실패에 15분 잠금, 토큰 추측은 주소별 5회 실패에 15분 차단이다. 잠금 횟수는 DB `attempt_record`에 저장해 재시작으로 풀리지 않는다(`user-security.md` 2절, A-464). 새 비밀번호는 8자 이상 128자 이하이고 흔한 비밀번호와 아이디, 이메일과 같은 값은 거절한다(A-465).
 - **사이트 설정**: DB 설정은 요청마다 읽어 즉시 반영되고, 파일 설정(`yona.*`, OIDC 서명 키, 메일 서버, 업데이트 확인)은 재시작이 필요하다(`site.md`, `admin-role.md`).
 
