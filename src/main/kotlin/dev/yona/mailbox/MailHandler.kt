@@ -4,6 +4,7 @@ import dev.yona.access.AccessControl
 import dev.yona.access.ResourceLookup
 import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
+import dev.yona.security.isLockedOut
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.notification.MailDispatcher
@@ -108,6 +109,11 @@ class MailHandler(
         val startTime = System.currentTimeMillis()
         for (sender in senders) {
             val author = userLookup.findByEmail(sender.address) ?: continue
+            // 잠기거나 삭제된 사용자는 웹, API, SSH에서 막히므로 메일로도 글을 올리지 못한다. 회신하면 계정의 상태를 알려 주게 되므로 조용히 건너뛴다
+            if (author.state.isLockedOut()) {
+                log.warn("This email '{}' is ignored because its sender {} is locked or deleted", message, author.loginId)
+                continue
+            }
             // 받는 서버가 인증하지 못한 보낸 사람은 처리하지 않는다. 회신하면 위조된 주소로 되돌려 보내게 되므로 조용히 건너뛴다(R-61-10)
             if (properties.mailboxRequireSenderAuthentication && !SenderAuthentication.verified(message, sender.address)) {
                 log.warn("This email '{}' is ignored because its sender {} is not authenticated (Authentication-Results)", message, sender.address)

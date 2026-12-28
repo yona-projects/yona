@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  *
  * 폴더를 열지 못하면 로그를 남기고, 서버에 연결하지 못한 경우(일시 장애일 수 있다)에는 `yona.mailbox-polling-interval`(기본 5분)마다 최대 [MAX_START_RETRIES]번
  * 다시 시도한다. v1.6은 다시 시도하지 않아 서버를 다시 시작할 때까지 수신이 멈췄다(R-61-8). 설정이 비었거나 인증에 실패한 경우는 설정 오류이거나 계정이
- * 잠길 수 있어 다시 시도하지 않는다. 수신 대기 스레드가 죽으면 진단 화면이 알린다.
+ * 잠길 수 있어 다시 시도하지 않는다. 서버의 응답을 기다리는 시간에는 제한이 있고, 지나면 연결이 끊긴 것으로 보고 다시 연결한다. 수신 대기 스레드가 죽으면 진단 화면이 알린다.
  */
 @Service
 class MailboxService(
@@ -66,11 +66,27 @@ class MailboxService(
     /** 서버가 IDLE을 지원해도 쓰지 않고 폴링한다. 테스트가 폴링 경로를 확인하는 데 쓴다. */
     @Volatile var useIdle: Boolean = true
 
+    /** 서버의 응답을 기다리는 최대 시간(밀리초)이다. IDLE로 새 메일을 기다리는 동안에도 적용되어, 이 시간 동안 조용하면 다시 연결한다. 시험이 줄여 쓴다. */
+    @Volatile internal var readTimeoutMillis: Int = READ_TIMEOUT_MILLIS
+
+    /**
+     * IMAP 세션의 설정이다. Jakarta Mail은 제한 시간을 주지 않으면 끝없이 기다려, 서버가 멈추거나 방화벽이 연결을 조용히 버리면 수신이 알림 없이 멈춘다. 속성의 접두어는 프로토콜을 따른다.
+     */
+    internal fun sessionProperties(ssl: Boolean): Properties {
+        val protocol = if (ssl) "imaps" else "imap"
+        return Properties().apply {
+            setProperty("mail.store.protocol", protocol)
+            setProperty("mail.$protocol.connectiontimeout", CONNECT_TIMEOUT_MILLIS.toString())
+            setProperty("mail.$protocol.timeout", readTimeoutMillis.toString())
+            setProperty("mail.$protocol.writetimeout", WRITE_TIMEOUT_MILLIS.toString())
+        }
+    }
+
     /** 설정한 서버에 연결한다. 호스트, 사용자, 비밀번호가 하나라도 없으면 연결하지 못한다. */
     private fun connect(): IMAPStore {
         val missing = listOf("imap.host" to imap.host, "imap.user" to imap.user, "imap.password" to imap.password).filter { it.second.isEmpty() }.map { it.first }
         check(missing.isEmpty()) { "Cannot connect to the IMAP server because these are not configured: $missing" }
-        val session = Session.getInstance(Properties().apply { setProperty("mail.store.protocol", if (imap.ssl) "imaps" else "imap") })
+        val session = Session.getInstance(sessionProperties(imap.ssl))
         val connected = session.getStore() as IMAPStore
         val port = imap.port
         if (port != null) connected.connect(imap.host, port, imap.user, imap.password) else connected.connect(imap.host, imap.user, imap.password)
@@ -331,5 +347,11 @@ class MailboxService(
     companion object {
         /** 서버에 연결하지 못했을 때 시작을 다시 시도하는 최대 횟수이다(기본 간격 5분이면 한 시간). */
         const val MAX_START_RETRIES = 12
+
+        private const val CONNECT_TIMEOUT_MILLIS = 10_000
+        private const val WRITE_TIMEOUT_MILLIS = 60_000
+
+        /** 5분이다. 끊긴 것을 모르는 채 메일을 받지 못하는 시간이 폴링 간격의 기본값을 넘지 않는다. */
+        private const val READ_TIMEOUT_MILLIS = 300_000
     }
 }

@@ -391,4 +391,43 @@ class MailboxServiceTest : AbstractIntegrationTest() {
             awaitTitles(listOf("다음 메일", "실패할 메일"))
         } finally { service.stop() }
     }
+
+    private fun service(port: Int, readTimeoutMillis: Int) = MailboxService(
+        dev.yona.config.YonaProperties(
+            backgroundAsync = false, mailboxPollingInterval = java.time.Duration.ofHours(1),
+            imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = port, ssl = false)
+        ),
+        properties, handler, users
+    ).also { it.readTimeoutMillis = readTimeoutMillis }
+
+    @Test
+    fun `응답하지 않는 서버를 끝없이 기다리지 않고 다시 시도한다`() {
+        java.net.ServerSocket(0).use { silent ->
+            val service = service(silent.localPort, readTimeoutMillis = 300)
+            val starting = Thread.ofVirtual().start { service.start() }
+            starting.join(5_000)
+            val finished = !starting.isAlive
+            try { assertTrue(finished, "서버가 연결만 받고 응답하지 않으면 시작하는 스레드가 영원히 멈춘다"); assertTrue(service.pendingRetries > 0) } finally { starting.interrupt(); service.stop() }
+        }
+    }
+
+    @Test
+    fun `IDLE로 기다리다 제한 시간이 지나면 다시 연결해 계속 받는다`() {
+        mailbox = service(greenMail.imap.port, readTimeoutMillis = 700)
+        mailbox.start()
+        Thread.sleep(2_500)
+        assertEquals(emptyList(), mailbox.diagnose(), "조용한 동안에도 수신 스레드가 살아 있어야 한다")
+        deliver("after-timeout", "조용한 뒤의 메일")
+        awaitTitles(listOf("조용한 뒤의 메일"))
+    }
+
+    @Test
+    fun `연결과 읽기와 쓰기의 제한 시간을 쓰는 프로토콜의 이름으로 준다`() {
+        for ((ssl, protocol) in listOf(true to "imaps", false to "imap")) {
+            val settings = service(1, readTimeoutMillis = 1234).sessionProperties(ssl)
+            assertEquals(protocol, settings.getProperty("mail.store.protocol"))
+            assertEquals("1234", settings.getProperty("mail.$protocol.timeout"))
+            for (key in listOf("connectiontimeout", "writetimeout")) assertTrue(settings.getProperty("mail.$protocol.$key").toInt() > 0, "$protocol.$key")
+        }
+    }
 }

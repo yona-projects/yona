@@ -340,4 +340,17 @@ class MailHandlerTest : AbstractIntegrationTest() {
         handle(MailFixtures.mail("<h-draft2@m>", author.email!!, listOf(yona("${p.owner}/${p.name}/issue_post/${draft.id}")), "Re: 초안"))
         assertEquals(1, issueComments.findAll().count { it.issue?.id == draft.id })
     }
+
+    @Test
+    fun `잠긴 사용자와 삭제된 사용자의 메일은 처리하지 않고 회신하지도 않는다`() {
+        for (state in listOf(UserState.LOCKED, UserState.DELETED)) {
+            val sender = user(); val p = project(sender, ProjectScope.PUBLIC); member(sender, p); val i = issue(p, sender)
+            sender.state = state; users.saveAndFlush(sender)
+            assertEquals(1, handle(MailFixtures.mail("<h-state-new-$state@m>", sender.email!!, listOf(toProject(p)), "새 이슈")), "처리한 것으로 넘긴다")
+            assertEquals(1, handle(MailFixtures.mail("<h-state-reply-$state@m>", sender.email!!, listOf(yona("${p.owner}/${p.name}/issue/${i.number}")), "댓글")))
+            assertEquals(listOf("기존"), issues.findAll().filter { it.project?.id == p.id }.map { it.title }, "$state")
+            assertEquals(0, issueComments.findAll().count { it.issue?.id == i.id }, "$state")
+        }
+        assertEquals(emptyList(), replies())
+    }
 }
