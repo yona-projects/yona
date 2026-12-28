@@ -365,4 +365,22 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         assertNotNull(page(url(s, pr), login(s.manager)).selectFirst("form[action=${url(s, pr, "/reviews/${review.id}/dismissals")}]"))
         assertNull(page(url(s, pr), login(user())).selectFirst("form[action$=/dismissals]"))
     }
+
+    @Test
+    fun `받는 브랜치를 바꾸면 프로젝트 설정과 상관없이 승인을 해제하고 제목만 바꾸면 그대로이다 (A-713)`() {
+        val s = setup(usingReviewers = true); val pr = open(s); val session = login(s.manager)
+        s.origin.isDismissingStaleApprovals = false; projects.save(s.origin)
+        GitTestSupport.appendCommits(repositories, s.origin, TestCommit("다른 줄기", mapOf("s.txt" to "s\n".toByteArray())), branch = "stable")
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        mockMvc.perform(submit(s, pr, session, "CHANGES_REQUESTED", "고쳐 주세요")).andExpect(status().isSeeOther)
+        fun edit(to: String) = mockMvc.perform(post(url(s, pr, "/edit")).session(session).param("title", "새 제목").param("body", "본문").param("fromBranch", "refs/heads/master").param("toBranch", to)).andExpect(status().isSeeOther)
+        fun current() = pullRequests.findById(pr.id!!).get()
+        edit("refs/heads/master"); assertEquals(listOf(s.member.id), current().reviewers.map { it.id })
+        edit("refs/heads/stable"); assertTrue(current().reviewers.isEmpty())
+        val approval = reviewsOf(pr).single { it.verdict == ReviewVerdict.APPROVED }
+        assertEquals(PullRequestReviewService.NEW_TARGET_REASON, approval.dismissedReason); assertEquals(null, approval.dismissedByLoginId)
+        assertEquals(null, reviewsOf(pr).single { it.verdict == ReviewVerdict.CHANGES_REQUESTED }.dismissedDate)
+        val html = page(url(s, pr), session)
+        assertTrue("was dismissed because the target branch was changed" in html.text(), html.text()); assertTrue(html.select(".dismissed").any { "target branch" in it.attr("title") })
+    }
 }

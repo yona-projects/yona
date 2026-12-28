@@ -155,11 +155,11 @@ class MailHandler(
                 if (thread.projectId.getOrThrow() != project.id) continue
                 when (thread.type) {
                     ResourceType.COMMENT_THREAD -> {
-                        val comment = transactions.execute { creator.saveReviewComment(message, resources.get(thread.type, thread.id)) }
+                        val comment = transactions.execute { creator.saveReviewComment(message, sender, resources.get(thread.type, thread.id)) }
                         remember(message, ResourceType.REVIEW_COMMENT, requireNotNull(comment?.id))
                     }
                     else -> {
-                        val comment = requireNotNull(transactions.execute { creator.saveComment(message, resources.get(thread.type, thread.id)) })
+                        val comment = requireNotNull(transactions.execute { creator.saveComment(message, sender, resources.get(thread.type, thread.id)) })
                         remember(message, comment.type, requireNotNull(comment.id))
                     }
                 }
@@ -167,7 +167,7 @@ class MailHandler(
             }
             // 이어 달 대상이 없으면 새 이슈로 만든다.
             if (!commented) {
-                val issue = transactions.execute { creator.saveIssue(message, requireNotNull(projectService.findByOwnerAndProjectName(project.owner.orEmpty(), project.name.orEmpty()))) }
+                val issue = transactions.execute { creator.saveIssue(message, sender, requireNotNull(projectService.findByOwnerAndProjectName(project.owner.orEmpty(), project.name.orEmpty()))) }
                 remember(message, ResourceType.ISSUE_POST, requireNotNull(issue?.id))
             }
         }

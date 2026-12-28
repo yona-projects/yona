@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -143,5 +144,64 @@ class OnlineCommitTest {
         assertEquals("읽기", online.readTextFile(project, "master", "docs/a.md"))
         assertNull(online.readTextFile(project, "master", "none.md"))
         assertNull(online.readTextFile(project, "nobranch", "docs/a.md"))
+    }
+
+    // --- 갱신 실패와 파일 모드 ---
+
+    @Test
+    fun `브랜치를 갱신하지 못하면 최상위 파일 커밋도 오류이다`() {
+        GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "old".toByteArray()))
+        val before = head()
+        val lock = repositories.openGitRepository(project).use { File(it.directory, it.exactRef(Constants.HEAD).target.name + ".lock") }
+        lock.parentFile.mkdirs(); lock.createNewFile()
+        assertFailsWith<IllegalStateException> { online.commitRootFile(project, author, "README.md", "new", "msg") }
+        lock.delete()
+        assertEquals(before, head())
+    }
+
+    @Test
+    fun `실행 권한이 있는 파일을 고쳐도 실행 권한이 남는다`() {
+        val branch = repositories.openGitRepository(project).use { it.exactRef(Constants.HEAD).target.name.removePrefix("refs/heads/") }
+        online.commitTextFile(project, author, branch, "gradlew", "old", "m")
+        repositories.openGitRepository(project).use { repository ->
+            repository.newObjectInserter().use { inserter ->
+                val blob = inserter.insert(Constants.OBJ_BLOB, "#!/bin/sh".toByteArray())
+                val tree = inserter.insert(org.eclipse.jgit.lib.TreeFormatter().apply { append("README.md", org.eclipse.jgit.lib.FileMode.EXECUTABLE_FILE, blob); append("gradlew", org.eclipse.jgit.lib.FileMode.EXECUTABLE_FILE, blob) })
+                val commit = inserter.insert(org.eclipse.jgit.lib.CommitBuilder().apply { setTreeId(tree); author = org.eclipse.jgit.lib.PersonIdent("a", "a@example.com"); committer = author; message = "x" })
+                inserter.flush()
+                repository.updateRef("refs/heads/$branch").apply { setNewObjectId(commit); isForceUpdate = true }.update()
+            }
+        }
+        online.commitTextFile(project, author, branch, "gradlew", "#!/bin/bash", "m")
+        online.commitTextFile(project, author, branch, "new.txt", "새 파일", "m")
+        online.commitRootFile(project, author, "README.md", "x", "m")
+        repositories.openGitRepository(project).use { repository ->
+            val tree = RevWalk(repository).use { it.parseCommit(repository.resolve(Constants.HEAD)).tree }
+            fun mode(path: String) = TreeWalk.forPath(repository, path, tree).getFileMode(0)
+            assertEquals(org.eclipse.jgit.lib.FileMode.EXECUTABLE_FILE, mode("gradlew"))
+            assertEquals(org.eclipse.jgit.lib.FileMode.EXECUTABLE_FILE, mode("README.md"))
+            assertEquals(org.eclipse.jgit.lib.FileMode.REGULAR_FILE, mode("new.txt"))
+        }
+    }
+
+    // --- 브랜치 이름 (A-709) ---
+
+    @Test
+    fun `올바르지 않은 브랜치 이름으로 보호된 브랜치나 다른 프로젝트의 저장소에 쓰지 못한다`() {
+        val victim = Project(owner = "victim", name = "secret", vcs = "GIT"); repositories.createRepository(victim)
+        for (p in listOf(project, victim)) GitTestSupport.commitFiles(repositories, p, mapOf("a.txt" to "a".toByteArray()))
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        // 가져오거나 포크한 저장소처럼 브랜치를 packed-refs에만 둔다. 파일이 없으면 JGit이 다른 이름의 갱신을 막지 못한다
+        fun state(p: Project) = repositories.openGitRepository(p).use { r -> r.exactRef("refs/heads/$branch").objectId.name to File(r.directory, "refs").walkTopDown().filter { it.isFile }.map { it.name }.toList() }
+        for (p in listOf(project, victim)) repositories.openGitRepository(p).use { org.eclipse.jgit.api.Git(it).packRefs().setAll(true).call() }
+        val before = state(project); val victimBefore = state(victim)
+        for (bad in listOf("./$branch", "/$branch", "../heads/$branch", "x/../$branch", "../../../../victim/secret.git/refs/heads/$branch", "../../../../victim/secret.git/refs/heads/new", "", "a.lock")) {
+            assertFailsWith<IllegalArgumentException>(bad) { online.commitTextFile(project, author, bad, "evil.txt", "evil", "m") }
+            assertFailsWith<IllegalArgumentException>(bad) { online.branchExists(project, "refs/heads/$bad") }
+        }
+        assertFailsWith<IllegalStateException> { online.commitTextFile(project, author, "nobranch", "evil.txt", "evil", "m") }
+        assertEquals(before, state(project)); assertEquals(victimBefore, state(victim))
+        online.commitTextFile(project, author, branch, "b.txt", "b", "m")
+        assertEquals(setOf("a.txt", "b.txt"), files("refs/heads/$branch").keys)
     }
 }

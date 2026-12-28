@@ -119,6 +119,8 @@ class BranchController(
     fun deleteBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val branchName = UrlPaths.decodeSegmentOrSelf(branch)
+        // 목록에 있는 이름 그대로여야 한다. `heads/main`처럼 다르게 적으면 삭제를 막는 규칙에 걸리지 않는다(A-709)
+        if (branchService.branches(project).none { it.name == branchName }) return ErrorViews.notFound()
         if (!deletable(project, branchName)) return ErrorViews.forbidden()
         branchService.delete(project, branchName)
         return RedirectView(siteUrls.path("${UrlPaths.projectPath(owner, name)}/branches"), false, true, false).also { it.setStatusCode(org.springframework.http.HttpStatus.SEE_OTHER) }

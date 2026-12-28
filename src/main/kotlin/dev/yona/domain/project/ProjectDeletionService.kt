@@ -92,8 +92,8 @@ class ProjectDeletionService(
             Array<Any>::class.java
         ).setParameter("ids", projectIds).resultList
         if (rows.isEmpty()) return
-        val prIds = rows.map { it[0] as Long }
-        prIds.forEach { issueService.deleteWatchRows(ResourceType.PULL_REQUEST, it.toString()) }
+        val allIds = rows.map { it[0] as Long }
+        allIds.forEach { issueService.deleteWatchRows(ResourceType.PULL_REQUEST, it.toString()) }
 
         // 풀 리퀘스트를 가리키는 이슈 이벤트
         rows.forEach { (id, loginId) ->
@@ -103,6 +103,10 @@ class ProjectDeletionService(
                 .setParameter("value", id.toString()).setParameter("login", loginId).executeUpdate()
         }
 
+        for (prIds in allIds.chunked(MAX_IDS)) deletePullRequestRows(prIds)
+    }
+
+    private fun deletePullRequestRows(prIds: List<Long>) {
         deleteThreads(threadIds("pull_request_id in (:id)", prIds))
         em.createQuery("delete from PullRequestCommit c where c.pullRequest.id in :ids").setParameter("ids", prIds).executeUpdate()
         em.createQuery("delete from PullRequestEvent e where e.pullRequest.id in :ids").setParameter("ids", prIds).executeUpdate()
@@ -117,8 +121,7 @@ class ProjectDeletionService(
     }
 
     /** 코멘트 스레드와 그 리뷰 코멘트, 코드 작성자 연결을 지운다 (v1.6 `CommentThread.delete`). */
-    private fun deleteThreads(threadIds: List<Long>) {
-        if (threadIds.isEmpty()) return
+    private fun deleteThreads(all: List<Long>) = all.chunked(MAX_IDS).forEach { threadIds ->
         em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id in (:ids)").setParameter("ids", threadIds).executeUpdate()
         // 엔티티의 숨김 조건(`pending_date is null`)이 붙으면 임시 행이 남으므로 SQL로 지운다
         em.createNativeQuery("delete from review_comment where thread_id in (:ids)").setParameter("ids", threadIds).executeUpdate()
@@ -133,9 +136,13 @@ class ProjectDeletionService(
         val issueIds = ids("select i.id from Issue i where i.project.id = :id", projectId)
         if (issueIds.isEmpty()) return
         // v1.6 `issue.delete()`는 댓글과 이슈의 첨부, 알림 이벤트를 지운다 (`Comment.delete`, `AbstractPosting.delete`).
-        em.createQuery("select c.id from IssueComment c where c.issue.id in :ids", Long::class.javaObjectType).setParameter("ids", issueIds).resultList
-            .forEach { removeAttachmentsAndEvents(ResourceType.ISSUE_COMMENT, it) }
+        ids("select c.id from IssueComment c where c.issue.project.id = :id", projectId).forEach { removeAttachmentsAndEvents(ResourceType.ISSUE_COMMENT, it) }
         issueIds.forEach { removeAttachmentsAndEvents(ResourceType.ISSUE_POST, it) }
+        issueIds.chunked(MAX_IDS).forEach { deleteIssueRows(it) }
+        em.createQuery("delete from Issue i where i.project.id = :id").setParameter("id", projectId).executeUpdate()
+    }
+
+    private fun deleteIssueRows(issueIds: List<Long>) {
         em.createNativeQuery(
             "delete from issue_comment_voter where issue_comment_id in (select id from issue_comment where issue_id in (:ids))"
         ).setParameter("ids", issueIds).executeUpdate()
@@ -146,7 +153,6 @@ class ProjectDeletionService(
         em.createQuery("delete from IssueSharer s where s.issue.id in :ids").setParameter("ids", issueIds).executeUpdate()
         em.createQuery("delete from FavoriteIssue f where f.issue.id in :ids").setParameter("ids", issueIds).executeUpdate()
         em.createQuery("delete from RecentIssue r where r.issue.id in :ids").setParameter("ids", issueIds).executeUpdate()
-        em.createQuery("delete from Issue i where i.project.id = :id").setParameter("id", projectId).executeUpdate()
     }
 
     private fun deletePostings(projectId: Long) {
@@ -176,6 +182,9 @@ class ProjectDeletionService(
     }
 
     companion object {
+        /** 한 질의에 넣는 번호의 최대 개수이다. SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절한다(A-704). */
+        private const val MAX_IDS = 1000
+
         /**
          * 이 서비스가 직접 지우는 테이블이다. v1.6 외래 키 그래프에서 프로젝트로부터 닿는 모든 테이블이 여기에 있어야 하며
          * 테스트가 이를 확인한다. 새 테이블이 프로젝트를 참조하게 되면 목록과 [delete]를 함께 고친다.

@@ -67,12 +67,12 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
         return saved
     }
 
-    private fun member(scope: ProjectScope = ProjectScope.PUBLIC): Pair<User, Project> {
+    private fun member(scope: ProjectScope = ProjectScope.PUBLIC, role: RoleType = RoleType.MEMBER): Pair<User, Project> {
         val n = ++sequence
         val user = newUser("xbtk$n")
         val project = projects.save(Project(owner = "xbo$n", name = "xbp$n", vcs = "GIT", projectScope = scope, lastIssueNumber = 0, lastPostingNumber = 0))
         menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
-        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(RoleType.MEMBER.id).get()))
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(role.id).get()))
         return user to project
     }
 
@@ -85,7 +85,7 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `글 여러 개를 번호와 작성자, 시각과 함께 등록한다`() {
-        val (user, project) = member()
+        val (user, project) = member(role = RoleType.MANAGER)
         val author = newUser()
         val created = dateFormat.format(Date(1_600_000_000_000L))
         val body = """{"posts":[{"title":"가져온 글","body":"내용 @${user.loginId}","author":{"email":"${author.email}"},"createdAt":"$created","updatedAt":"$created","number":5},{"title":"다음 글"}]}"""
@@ -115,7 +115,7 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `댓글을 달면 작성자와 시각을 정하고 글의 댓글 수가 맞는다`() {
-        val (user, project) = member()
+        val (user, project) = member(role = RoleType.MANAGER)
         val author = newUser()
         json(post(api(project, "posts")), user.token, """{"posts":[{"title":"글"}]}""").andExpect(status().isCreated)
         val created = dateFormat.format(Date(1_600_000_000_000L))
@@ -137,5 +137,22 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
         json(post(api(secret, "posts")), owner.token, """{"posts":[{"title":"비밀"}]}""").andExpect(status().isCreated)
         json(post(api(secret, "posts/1/comments")), user.token, """{"body":"x"}""").andExpect(status().isForbidden)
         assertTrue(true)
+    }
+
+    @Test
+    fun `남의 이름이나 번호를 지정하는 가져오기는 프로젝트 관리자만 한다 (이슈의 M-13과 같다)`() {
+        val (user, project) = member(); val victim = newUser()
+        json(post(api(project, "posts")), user.token, """{"posts":[{"title":"위조","author":{"email":"${victim.email}"}}]}""").andExpect(status().isForbidden)
+        json(post(api(project, "posts")), user.token, """{"posts":[{"title":"번호","number":9}]}""").andExpect(status().isForbidden)
+        json(post(api(project, "posts")), user.token, """{"posts":[{"title":"내 글"}]}""").andExpect(status().isCreated)
+        json(post(api(project, "posts/1/comments")), user.token, """{"body":"위조","author":{"email":"${victim.email}"}}""").andExpect(status().isForbidden)
+        assertEquals(1, postings.findAll().count { it.project?.id == project.id }); assertEquals(0, comments.findAll().size)
+    }
+
+    @Test
+    fun `하나라도 잘못된 글이 있으면 아무것도 만들지 않는다`() {
+        val (user, project) = member()
+        json(post(api(project, "posts")), user.token, """{"posts":[{"title":"a"},{"body":"제목 없음"}]}""").andExpect(status().isBadRequest)
+        assertEquals(0, postings.findAll().count { it.project?.id == project.id })
     }
 }

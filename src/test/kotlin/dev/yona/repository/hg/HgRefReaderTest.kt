@@ -146,4 +146,22 @@ class HgRefReaderTest {
         assertThat(reader.deleteTag(project, "없는태그")).isFalse()
         assertThat(HgTestSupport.verifies(dir)).isTrue()
     }
+
+    @Test
+    fun `default나 topic의 이름을 가리는 이름표는 브랜치로 보지 않는다 (A-712)`() {
+        val hidden = File(dir, ".hg/bookmarks"); hidden.writeText("$c0 default\n$c0 topic/default/x\n$c0 ok\n")
+        assertThat(reader.branches(project).associate { it.name to it.headCommitId }).isEqualTo(mapOf("refs/heads/default" to c1, "refs/heads/ok" to c0))
+        repos.open("tester", "proj").use { hg ->
+            assertThat(HgRevisions.resolve(hg, "refs/heads/topic/default/x")).isNull()
+            assertThat(HgRevisions.resolve(hg, "default")).isEqualTo(c1)
+        }
+    }
+
+    @Test
+    fun `브랜치를 되살릴 때 이미 있는 이름표를 옮기지 않는다`() {
+        HgTestSupport.bookmark(dir, "release", "0")
+        org.assertj.core.api.Assertions.assertThatThrownBy { reader.createBranch(project, "release", c1) }.isInstanceOf(Exception::class.java)
+        org.assertj.core.api.Assertions.assertThatThrownBy { reader.createBranch(project, "default", c0) }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(reader.branches(project).first { it.name == "refs/heads/release" }.headCommitId).isEqualTo(c0)
+    }
 }

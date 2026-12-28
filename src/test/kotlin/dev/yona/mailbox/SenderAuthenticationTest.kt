@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 class SenderAuthenticationTest {
 
     private fun mail(vararg results: String) =
-        MailFixtures.mail("<a@x>", "alice@corp.test", listOf("yona@corp.test"), "제목", headers = results.withIndex().associate { (i, v) -> (if (i == 0) "Authentication-Results" else "Authentication-Results-$i") to v })
+        MailFixtures.mail("<a@x>", "alice@corp.test", listOf("yona@corp.test"), "제목", headers = emptyMap()).apply { results.forEach { addHeader("Authentication-Results", it) } }
 
     @Test
     fun `헤더가 없으면 인증되지 않은 메일이다`() {
@@ -27,5 +27,19 @@ class SenderAuthenticationTest {
         assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; dkim=pass header.d=evil.test"), "alice@corp.test"))
         assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; dkim=fail header.d=corp.test; spf=softfail smtp.mailfrom=alice@corp.test"), "alice@corp.test"))
         assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; spf=pass smtp.mailfrom=bob@evil.test"), "alice@corp.test"))
+    }
+
+    @Test
+    fun `접미사가 붙은 이름은 받는 서버의 헤더가 아니므로 보지 않는다`() {
+        val forged = MailFixtures.mail("<c@x>", "alice@corp.test", listOf("yona@corp.test"), "제목", headers = mapOf("Authentication-Results-1" to "mx.corp.test; dkim=pass header.d=corp.test"))
+        assertEquals(false, SenderAuthentication.verified(forged, "alice@corp.test"))
+    }
+
+    @Test
+    fun `따옴표나 괄호 안에 적힌 통과는 결과로 읽지 않는다`() {
+        assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; spf=pass smtp.mailfrom=\"; dkim=pass header.d=corp.test \"@evil.test"), "alice@corp.test"))
+        assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; spf=fail (sender ; dkim=pass header.d=corp.test) smtp.mailfrom=a@evil.test"), "alice@corp.test"))
+        assertEquals(false, SenderAuthentication.verified(mail("mx.corp.test; dkim=pass header.s=header.d=corp.test header.d=evil.test"), "alice@corp.test"), "속성 이름은 낱말의 처음에서만 읽는다")
+        assertEquals(true, SenderAuthentication.verified(mail("mx.corp.test; dkim=pass (2048-bit key; unprotected) header.d=corp.test"), "alice@corp.test"))
     }
 }

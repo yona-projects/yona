@@ -53,10 +53,21 @@ class LfsService(private val storage: LfsStorage, private val settings: SiteSett
     /** [oid] 객체의 크기이다. 자기 저장소나 원본 쪽에서 찾고 없으면 `null`이다. */
     fun sizeOf(project: Project, oid: String): Long? = locate(project, oid)?.let { storage.sizeOf(it, oid) }
 
-    /** 원본 프로젝트를 지우기 전에 부른다. 이 프로젝트를 원본으로 둔 포크마다 이 프로젝트의 객체를 포크로 가져가게 한다(D-79 4번). */
+    /**
+     * 포크와의 연결을 끊기 전(원본 프로젝트를 지우거나 저장소 종류를 바꿀 때)에 부른다. 이 프로젝트를 원본으로 둔 포크마다 이 프로젝트의 객체를 포크로 가져가게 한다(D-79 4번).
+     * 이 프로젝트도 포크이면 그 원본들에서 빌려 쓰던 객체까지 가져간다. 연결이 끊기면 포크가 거기까지 올라가 찾을 수 없다(A-703).
+     */
     fun adoptForForks(project: Project) {
         val id = project.id ?: return
-        projects.findByOriginalProjectId(id).forEach { storage.adopt(project, it) }
+        val forks = projects.findByOriginalProjectId(id)
+        if (forks.isEmpty()) return
+        var source: Project? = project
+        var depth = 0
+        while (source != null && depth <= MAX_FORK_DEPTH) {
+            for (fork in forks) if (fork.id != source.id) storage.adopt(source, fork)
+            source = source.originalProject
+            depth++
+        }
     }
 
     /** [operation](`download` 또는 `upload`)의 [objects]를 판단한다. 같은 batch 안의 올리기는 용량 한도에 누적해서 센다. */

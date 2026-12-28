@@ -48,6 +48,7 @@ class WebhookListener(
     @EventListener
     fun onIssueChanged(activity: IssueChangedActivity) = safely("이슈 변경 ${activity.type}") {
         val actor = activity.actor ?: return@safely
+        if (activity.issue.isDraft == true) return@safely
         when (activity.type) {
             EventType.ISSUE_STATE_CHANGED, EventType.ISSUE_ASSIGNEE_CHANGED, EventType.ISSUE_BODY_CHANGED, EventType.ISSUE_MILESTONE_CHANGED ->
                 service.issue(activity.type, actor, activity.issue)
@@ -66,6 +67,8 @@ class WebhookListener(
 
     @EventListener
     fun onIssueComment(activity: IssueCommentActivity) = safely("이슈 댓글") {
+        // 초안은 작성자만 보므로 거기 단 댓글도 밖으로 보내지 않는다(A-711)
+        if (activity.comment.issue?.isDraft == true) return@safely
         service.issueComment(if (activity.created) EventType.NEW_COMMENT else EventType.COMMENT_UPDATED, activity.actor, activity.comment)
     }
 

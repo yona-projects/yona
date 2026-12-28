@@ -134,12 +134,16 @@ class ExternalIssueApiController(
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
 
-        val created = issuesNode.toList().map { node ->
+        // 하나라도 잘못되면 아무것도 만들지 않도록 먼저 모두 확인한다. 만들면서 확인하면 오류로 답해도 앞의 이슈가 남아, 고쳐 다시 보낼 때 중복된다(A-700)
+        val checked = issuesNode.toList().map { node ->
             val title = node.findValue("title")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "title is required")
             val author = findAuthor(node.findValue("author"), viewer)
             // 다른 사람 명의나 번호를 지정하는 가져오기는 프로젝트 관리자만 한다. v1.6은 이슈를 만들 수 있으면 누구나 가능해 관리자 명의의 글을 위조할 수 있었다(보안 점검 M-13)
             val numberGiven = node.findValue("number")?.asLong(0)?.takeIf { it > 0 } != null
             if (!mayImport(viewer, project, author, numberGiven)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+            Triple(node, title, author)
+        }
+        val created = checked.map { (node, title, author) ->
             val issue = service.create(
                 project, author,
                 ExternalIssue(

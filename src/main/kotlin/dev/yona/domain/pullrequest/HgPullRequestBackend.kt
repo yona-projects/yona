@@ -71,27 +71,75 @@ class HgPullRequestBackend(
         if (method == MergeMethod.MERGE && publishesIntoTopic(pullRequest, merged)) return@locked null
         val to = requireNotNull(pullRequest.toProject)
         val attempt = MergeAttempt(false, merged.commits, merged.left, merged.right)
-        val node = when (method) {
-            MergeMethod.MERGE -> createMerge(pullRequest, merged, user(sender), mergeMessage(pullRequest, merged, commitTitle, commitMessage, MergeMethod.MERGE))
+        // 이름표가 없는 `default`는 옮길 것이 없어 갱신할 때 견줄 수 없으므로 새 커밋을 만들기 직전에 본다(움직였어도 커밋은 남고 끝이 둘이 될 뿐이다)
+        repositories.open(owner(to), name(to)).use { hg -> if (HgRevisions.resolve(hg, pullRequest.toBranch) != merged.left) throw TargetMovedException(pullRequest.toBranch.orEmpty()) }
+        val created = when (method) {
+            MergeMethod.MERGE -> listOf(createMerge(pullRequest, merged, user(sender), mergeMessage(pullRequest, merged, commitTitle, commitMessage, MergeMethod.MERGE)))
             // 스쿼시: 같은 병합 결과 트리에 부모가 받는 머리 하나뿐인 커밋이다. 작성자는 풀 리퀘스트 작성자이다(Mercurial에는 커미터가 따로 없다)
-            MergeMethod.SQUASH -> createSquash(pullRequest, merged, contributorUser(pullRequest, sender), mergeMessage(pullRequest, merged, commitTitle, commitMessage, MergeMethod.SQUASH))
+            MergeMethod.SQUASH -> listOf(createSquash(pullRequest, merged, contributorUser(pullRequest, sender), mergeMessage(pullRequest, merged, commitTitle, commitMessage, MergeMethod.SQUASH)))
             MergeMethod.REBASE -> rebase(pullRequest, merged) ?: return@locked null
         }
+        val node = created.last()
+        // 병합을 끝내지 못하면 새로 만든 커밋을 모두 숨긴다. 같은 프로젝트의 브랜치끼리면 부모가 secret이 아니라 그대로 두면 `clone`에 나타난다
+        val abandon = { created.filter { it != merged.left }.forEach { refs.hide(owner(to), name(to), it) } }
         if (intoTopic(pullRequest)) {
             // topic으로 병합한 결과는 리뷰 전이므로 draft로 올려 `clone`, `pull`에 보이게만 한다(D-150). 이름표는 만들지 않는다
             refs.expose(owner(to), name(to), node)
             return@locked MergeUpdate(attempt, node)
         }
-        // 새 커밋과 가져온 체인지셋을 공개로 올려 `clone`, `pull`에 보이게 하고 받는 이름표를 옮긴다
-        refs.publish(owner(to), name(to), node)
-        repositories.open(owner(to), name(to)).use { hg ->
-            val branch = MergeMessages.shortName(pullRequest.toBranch)
-            // `default`는 이름 붙은 브랜치라 공개된 새 커밋이 곧 그 끝이다. 이름표를 만들지 않는다
-            if (branch != HgRepositories.DEFAULT_BRANCH || branch in HgRevisions.bookmarks(hg)) {
-                hg.includingSecret().bookmark().setName(branch).setTarget(NodeId.fromHex(node)).setForce(true).call()
-            }
+        // 받는 이름표를 옮긴 뒤 새 커밋과 가져온 체인지셋을 공개로 올려 `clone`, `pull`에 보이게 한다. 병합을 계산하는 사이에 받는 쪽이 움직였으면 덮어쓰지 않는다(A-695)
+        val branch = MergeMessages.shortName(pullRequest.toBranch)
+        // `default`는 이름 붙은 브랜치라 공개된 새 커밋이 곧 그 끝이다. 이름표를 만들지 않는다
+        val moved = repositories.open(owner(to), name(to)).use { hg ->
+            (branch != HgRepositories.DEFAULT_BRANCH || branch in HgRevisions.bookmarks(hg)).also { if (it) moveBookmark(hg, branch, merged.left, node, abandon) }
+        }
+        try {
+            refs.publish(owner(to), name(to), node)
+        } catch (e: Exception) {
+            // 이름표만 옮겨 두면 공개되지 않은 커밋을 가리킨 채 요청은 열려 있게 된다. 이름표를 되돌린다
+            if (moved) runCatching { repositories.open(owner(to), name(to)).use { hg -> moveBookmark(hg, branch, node, merged.left) {} } }.onFailure { e.addSuppressed(it) }
+            runCatching(abandon).onFailure { e.addSuppressed(it) }
+            throw e
         }
         MergeUpdate(attempt, node)
+    }
+
+    /** 이름표 [branch]를 [from]에서 [target]으로 옮긴다. 그사이 다른 곳으로 움직였으면 옮기지 않고 [rejected]를 부른 뒤 [TargetMovedException]이다. */
+    private fun moveBookmark(hg: Hg, branch: String, from: String, target: String, rejected: () -> Unit) {
+        try {
+            hg.includingSecret().bookmark().setName(branch).setTarget(NodeId.fromHex(target)).setExpectedTarget(NodeId.fromHex(from)).setForce(true).call()
+        } catch (e: io.github.search5.hg4j.errors.HgRejectedException) {
+            rejected()
+            throw TargetMovedException(branch, e)
+        }
+    }
+
+    /**
+     * 이름표로 병합해도 새 커밋은 받는 머리의 이름 붙은 브랜치를 잇고, 병합 커밋 방식이면 보내는 쪽의 `default` 커밋도 공개된다. 어느 쪽이든 `default`의 끝이 움직인다.
+     */
+    override fun alsoMoves(pullRequest: PullRequest, method: MergeMethod): List<dev.yona.domain.vcs.MovedRef> {
+        if (intoTopic(pullRequest) || targetMissing(pullRequest) || MergeMessages.shortName(pullRequest.toBranch) == HgRepositories.DEFAULT_BRANCH) return emptyList()
+        val to = requireNotNull(pullRequest.toProject); val from = requireNotNull(pullRequest.fromProject)
+        return repositories.open(owner(to), name(to)).use { target ->
+            val left = HgRevisions.resolve(target, pullRequest.toBranch) ?: return emptyList()
+            if (HgChangesets.read(target, left)?.branch == HgRepositories.DEFAULT_BRANCH) return listOf(dev.yona.repository.hg.HgMovedRefs.default(target, left))
+            // 스쿼시와 리베이스는 보내는 쪽의 커밋을 공개하지 않고 받는 브랜치에 새 커밋만 만든다
+            if (method != MergeMethod.MERGE) return emptyList()
+            repositories.open(owner(from), name(from)).use { source ->
+                val right = HgRevisions.resolve(source, pullRequest.fromBranch) ?: return emptyList()
+                val sent = HgChangesets.range(source, right, listOf(left)).filter { it.branch == HgRepositories.DEFAULT_BRANCH }
+                val nodes = sent.map { it.node }
+                val known = HgChangesets.readAll(target, nodes).keys
+                val unpublished = HgChangesets.unpublished(target, known).toSet()
+                // 받는 저장소에 이미 공개된 커밋은 이미 `default`에 있다. 병합 검사가 미리 가져온 커밋은 있어도 secret이다
+                if (nodes.all { it in known && it !in unpublished }) emptyList()
+                else {
+                    val heads = dev.yona.repository.hg.HgTopics.plainHeads(target, HgRepositories.DEFAULT_BRANCH)
+                    val follows = heads.isEmpty() || heads.any { head -> HgChangesets.exists(source, head) && HgChangesets.isAncestor(source, head, right) }
+                    listOf(dev.yona.repository.hg.HgMovedRefs.default(follows))
+                }
+            }
+        }
     }
 
     /** 병합 커밋과 스쿼시 커밋의 메시지이다. 제목과 본문을 직접 정하지 않았으면 기본 글이다([MergeMessages]). */
@@ -115,9 +163,9 @@ class HgPullRequestBackend(
 
     /**
      * 원래 체인지셋을 오래된 것부터 받는 쪽 머리 위에 하나씩 다시 적용한다(hg4j `GraftInMemory`, 작업 파일 없이). 작성자, 날짜, 메시지는 그대로이고, 받는 쪽이
-     * topic이면 새 체인지셋마다 그 topic을 적는다. 새 마지막 체인지셋의 노드를 돌려주고, 충돌하거나 병합 체인지셋이 섞여 있으면 아무것도 바꾸지 않고 `null`이다.
+     * topic이면 새 체인지셋마다 그 topic을 적는다. 새 체인지셋의 노드를 만든 순서대로 돌려주고(만든 것이 없으면 받는 머리 하나), 충돌하거나 병합 체인지셋이 섞여 있으면 아무것도 바꾸지 않고 `null`이다.
      */
-    private fun rebase(pullRequest: PullRequest, merged: Merged): String? {
+    private fun rebase(pullRequest: PullRequest, merged: Merged): List<String>? {
         if (merged.commits.any { it.parentCount != 1 }) return null
         val to = requireNotNull(pullRequest.toProject)
         return repositories.open(owner(to), name(to)).use { hg ->
@@ -126,8 +174,8 @@ class HgPullRequestBackend(
             topicOf(hg, pullRequest, merged.left)?.let { command.addExtra(TOPIC, it.toByteArray()) }
             when (val outcome = command.call()) {
                 // 모두 건너뛰면 받는 쪽이 이미 다 가지고 있는 것이라 받는 머리를 그대로 둔다
-                is GraftOutcome.Applied -> outcome.steps().mapNotNull { it.result()?.toHex() }.lastOrNull() ?: merged.left
-                is GraftOutcome.NoChange -> merged.left
+                is GraftOutcome.Applied -> outcome.steps().mapNotNull { it.result()?.toHex() }.ifEmpty { listOf(merged.left) }
+                is GraftOutcome.NoChange -> listOf(merged.left)
                 is GraftOutcome.Conflicted -> null
             }
         }

@@ -376,6 +376,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     @Test
     fun `브랜치가 바뀌면 병합 검사를 다시 시작하고 제목만 바뀌면 하지 않는다 (R-43-3, v1_6은 하지 않았다)`() {
         val s = setup(); addChange(s); val pr = open(s)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("다른", mapOf("d.txt" to "d\n".toByteArray())), branch = "other")
         reload(pr).also { it.isMerging = true; pullRequests.save(it) }
         fun edit(title: String, fromBranch: String) = mockMvc.perform(
             post(url(s, pr, "/edit")).session(s.managerSession).param("title", title).param("body", "본문").param("fromBranch", fromBranch).param("toBranch", "refs/heads/master")
@@ -408,5 +409,49 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         assertNotNull(reload(pr).lastCommitId); assertTrue("refs/heads/feature" !in forkBranches())
         mockMvc.perform(post(url(s, pr, "/restorefrombranch")).session(login(s.manager))).andExpect(status().isSeeOther)
         assertTrue("refs/heads/feature" in forkBranches())
+    }
+
+    @Autowired private lateinit var workflow: dev.yona.domain.pullrequest.PullRequestWorkflow
+
+    @Test
+    fun `같은 요청을 거의 함께 두 번 받아들여도 한 번만 병합한다`() {
+        val s = setup(); addChange(s)
+        val pr = open(s)
+        // 두 번째 요청이 첫 병합이 끝나기 전에 온 경우와, 열려 있다고 읽어 둔 뒤 첫 병합이 끝난 경우이다
+        var during: dev.yona.domain.pullrequest.AcceptResult? = null
+        val first = org.mockito.Mockito.spy(pr)
+        org.mockito.Mockito.doAnswer { if (during == null) during = workflow.accept(pr, s.manager); it.callRealMethod() }.`when`(first).contributor
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(first, s.manager, method = dev.yona.domain.pullrequest.MergeMethod.SQUASH))
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, during)
+        entityManager.flush(); entityManager.clear()
+        val head = masterHead(s.origin)
+        val stale = org.mockito.Mockito.spy(reload(pr)); org.mockito.Mockito.doReturn(State.OPEN).`when`(stale).state
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.NOT_OPEN, workflow.accept(stale, s.manager))
+        assertEquals(head, masterHead(s.origin))
+        assertEquals(1, pullRequestEvents.findByPullRequestIdOrderByCreatedAscIdAsc(pr.id!!).count { it.newValue == "merged" })
+    }
+
+    @Test
+    fun `받는 브랜치를 HEAD로 적어 병합 규칙을 피하지 못한다`() {
+        val s = setup(); addChange(s); addChange(s, file = "c.txt", branch = "feature")
+        val rule = branchProtections.save(ruleset(s.origin)); s.origin.rulesets.add(rule)
+        fun send(to: String) = mockMvc.perform(
+            post("/${s.fork.owner}/${s.fork.name}/pullRequests").session(login(s.contributor)).param("fromProjectId", s.fork.id.toString()).param("toProjectId", s.origin.id.toString())
+                .param("fromBranch", "refs/heads/feature").param("toBranch", to).param("title", "t").param("body", "b")
+        )
+        // `HEAD`라는 이름의 브랜치가 있어도 기본 브랜치가 아니라 그 브랜치로 저장한다
+        repositories.openGitRepository(s.origin).use { r -> r.updateRef("refs/heads/HEAD").apply { setNewObjectId(r.resolve("refs/heads/master")) }.update() }
+        send("HEAD").andExpect(status().isSeeOther)
+        val aliased = pullRequests.findAll().maxByOrNull { it.id!! }!!; assertEquals("refs/heads/HEAD", aliased.toBranch)
+        val master = masterHead(s.origin)
+        workflow.accept(aliased, s.manager); assertEquals(master, masterHead(s.origin))
+        repositories.openGitRepository(s.origin).use { r -> r.updateRef("refs/heads/HEAD").apply { isForceUpdate = true }.delete() }
+        for (bad in listOf("HEAD", "refs/heads/none", "refs/heads/./master", "refs/heads/../heads/master")) send(bad).andExpect(status().isBadRequest)
+        val pr = open(s); val before = masterHead(s.origin)
+        mockMvc.perform(post(url(s, pr, "/edit")).session(s.managerSession).param("title", "t").param("body", "b").param("fromBranch", pr.fromBranch!!).param("toBranch", "HEAD")).andExpect(status().isBadRequest)
+        // 이미 그렇게 저장된 요청도 받아들이지 않는다
+        pr.toBranch = "HEAD"; pullRequests.save(pr); entityManager.flush()
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.CONFLICT, workflow.accept(pr, s.manager))
+        assertEquals(before, masterHead(s.origin))
     }
 }

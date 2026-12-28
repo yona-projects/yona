@@ -103,7 +103,7 @@
                                 <strong class="name" th:text="${r.name}"></strong>
                             </a>
                             <span th:class="'verdict verdict-' + ${#strings.toLowerCase(r.verdict)}" th:text="#{'pullRequest.review.state.' + ${#strings.toLowerCase(r.verdict)}}" th:title="${r.agoTitle}"></span>
-                            <span th:if="${r.dismissed}" class="dismissed" th:title="${r.systemDismissed} ? #{pullRequest.review.dismissed.stale} : ${r.dismissedReason}" th:text="#{pullRequest.review.dismissed.label}"></span>
+                            <span th:if="${r.dismissed}" class="dismissed" th:title="${r.systemDismissed} ? (${r.targetChanged} ? #{pullRequest.review.dismissed.target} : #{pullRequest.review.dismissed.stale}) : ${r.dismissedReason}" th:text="#{pullRequest.review.dismissed.label}"></span>
                             <button th:if="${r.rerequestUrl != null}" type="button" class="ybtn ybtn-mini review-rerequest" th:attr="data-url=${r.rerequestUrl}, data-reviewer=${r.loginId}" th:title="#{pullRequest.review.request.again}"><i class="yobicon-sync"></i></button>
                             <form th:if="${r.dismissUrl != null}" th:action="${r.dismissUrl}" method="post" class="review-dismiss d-flex flex-wrap align-items-start">
                                 <input type="text" name="message" class="text w-100 form-control" maxlength="255" th:placeholder="#{pullRequest.review.dismiss.reason}">

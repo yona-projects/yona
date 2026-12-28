@@ -130,8 +130,8 @@ class MailboxService(
     private fun handleNewMessagesAndListen() {
         try {
             handleNewMessages(requireNotNull(folder))
-        } catch (e: MessagingException) {
-            log.error("Failed to handle new messages")
+        } catch (e: Exception) {
+            log.error("Failed to handle new messages", e)
         }
         try {
             startListener()
@@ -141,13 +141,14 @@ class MailboxService(
     }
 
     /** 이전에 쓰던 폴더와 같으면 마지막으로 본 UID 뒤의 메일을 처리하고, UID 유효값을 기록한다. */
+    @Synchronized
     private fun handleNewMessages(target: IMAPFolder) {
         val lastValidity = propertyService.getLong(PropertyName.MAILBOX_LAST_UID_VALIDITY)
         val lastSeen = propertyService.getLong(PropertyName.MAILBOX_LAST_SEEN_UID)
         val validity = target.uidValidity
         if (lastValidity != null && lastValidity == validity && lastSeen != null) {
-            // 폴더의 마지막 UID가 아니라 다음 UID를 쓴다. 마지막 UID는 lastSeen + 1보다 작을 수 있다.
-            handleMessages(target, target.getMessagesByUID(lastSeen + 1, target.uidNext).filterNotNull())
+            // `uidNext`는 폴더를 열 때 받은 값이라 그 뒤에 온 메일을 빠뜨린다. 끝을 정하지 않으면 새 메일이 없어도 마지막 메일이 오지만 [handleMessages]가 이미 본 것을 거른다
+            handleMessages(target, target.getMessagesByUID(lastSeen + 1, jakarta.mail.UIDFolder.LASTUID).filterNotNull())
         } else {
             // 처음 연결했거나 폴더가 바뀌었으면 지난 메일은 처리하지 않고 지금까지의 마지막 UID를 기록한다. v1.6은 마지막 UID를 기록하지 않아, 기록이 있어야
             // 처리하는 폴링은 기록이 메일을 처리해야 생기는 탓에 영원히 하나도 처리하지 못했다(R-61-5)
@@ -158,7 +159,9 @@ class MailboxService(
 
     /**
      * 메일을 UID 순서로 처리한다. 순서대로 처리하지 않으면 UID 1, 3, 2를 받아 3까지 처리한 뒤 비정상 종료했을 때 2를 영영 처리하지 못한다.
+     * 다시 연결한 직후에는 밀린 메일을 가져오는 일과 새 메일 알림이 같은 메일을 함께 넘길 수 있어, 하나씩 처리하고 이미 본 UID는 건너뛴다.
      */
+    @Synchronized
     private fun handleMessages(target: IMAPFolder, messages: List<Message>) {
         val sorted = messages.sortedBy {
             try {
@@ -168,7 +171,11 @@ class MailboxService(
                 0L
             }
         }
-        for (message in sorted) handler.handle(message as MimeMessage) { updateLastSeenUid(target.getUID(message)) }
+        for (message in sorted) {
+            val uid = target.getUID(message)
+            if (uid <= (propertyService.getLong(PropertyName.MAILBOX_LAST_SEEN_UID) ?: 0L)) continue
+            handler.handle(message as MimeMessage) { updateLastSeenUid(uid) }
+        }
     }
 
     /** 처리한 메일의 UID가 지금까지의 마지막 UID보다 클 때만 기록한다. */
@@ -187,15 +194,7 @@ class MailboxService(
     private fun startListener() {
         val target = requireNotNull(folder)
         if (!useIdle || !(target.store as IMAPStore).hasCapability("IDLE")) throw UnsupportedOperationException("The imap server does not support IDLE command")
-        target.addMessageCountListener(object : MessageCountAdapter() {
-            override fun messagesAdded(e: MessageCountEvent) {
-                try {
-                    handleMessages(target, e.messages.toList())
-                } catch (e1: Exception) {
-                    log.error("Unexpected error occurs while handling messages", e1)
-                }
-            }
-        })
+        listen(target)
         idleThread = Thread({
             log.info("Start the Email Receiving Thread")
             while (!stopping) {
@@ -205,12 +204,7 @@ class MailboxService(
                 } catch (e: FolderClosedException) {
                     if (stopping) break
                     log.info("Reopen the imap folder")
-                    try {
-                        folder = reopenFolder()
-                    } catch (e1: MessagingException) {
-                        log.warn("Failed to reopen the imap folder; abort", e1)
-                        break
-                    }
+                    if (!resume()) break
                 } catch (e: Exception) {
                     log.warn("Failed to run IDLE command; abort", e)
                     break
@@ -218,6 +212,48 @@ class MailboxService(
             }
             log.info("Stop the Email Receiving Thread")
         }, "mailbox-idle").apply { isDaemon = true; start() }
+    }
+
+    /**
+     * [target]에 새 메일이 오면 처리한다. 알림에 실린 메일만 처리하지 않고 마지막으로 본 UID 뒤를 모두 가져온다. 알림의 것만 처리하면, 아직 처리하지 못한 앞의 메일을
+     * 본 것으로 넘겨 잃는다. 리스너는 폴더 객체에 붙으므로 폴더를 다시 열 때마다 새로 붙여야 한다.
+     */
+    private fun listen(target: IMAPFolder) = target.addMessageCountListener(object : MessageCountAdapter() {
+        override fun messagesAdded(e: MessageCountEvent) {
+            try {
+                handleNewMessages(target)
+            } catch (e1: Exception) {
+                log.error("Unexpected error occurs while handling messages", e1)
+            }
+        }
+    })
+
+    /**
+     * 끊긴 폴더를 다시 열어 리스너를 붙이고 끊긴 사이에 온 메일을 처리한다. v1.6은 리스너를 붙이지 않아 한 번 끊기면 서버를 다시 시작할 때까지 메일을 받지 못했다(A-694).
+     * 서버가 잠시 내려가 있으면 폴링 간격으로 최대 [MAX_START_RETRIES]번 다시 시도한다. 끝내 열지 못하거나 멈추는 중이면 `false`이다.
+     */
+    private fun resume(): Boolean {
+        for (attempt in 1..MAX_START_RETRIES) {
+            var opened: IMAPFolder? = null
+            try {
+                val reopened = reopenFolder().also { opened = it }
+                listen(reopened)
+                handleNewMessages(reopened)
+                folder = reopened
+                return true
+            } catch (e: Exception) {
+                // 폴더를 열었어도 밀린 메일을 처리하지 못했으면 다시 시도한다. 그대로 기다리면 다음 메일이 올 때까지 처리되지 않는다
+                log.warn("Failed to resume receiving emails ({}/{})", attempt, MAX_START_RETRIES, e)
+                runCatching { opened?.takeIf { it.isOpen }?.close(false) }
+            }
+            try {
+                Thread.sleep(properties.mailboxPollingInterval.toMillis())
+            } catch (e: InterruptedException) {
+                return false
+            }
+            if (stopping) return false
+        }
+        return false
     }
 
     private fun reopenFolder(): IMAPFolder {
@@ -243,13 +279,14 @@ class MailboxService(
                 folder = target
             }
             handleNewMessages(target)
-        } catch (e: MessagingException) {
+        } catch (e: Exception) {
+            // 예약 실행기는 예외가 나온 일을 다시 실행하지 않는다. 데이터베이스가 잠시 끊긴 것만으로 수신이 멈추지 않게 모두 잡는다(A-694)
             log.error("Failed to poll emails", e)
             return
         }
         try {
             folder?.close(true)
-        } catch (e: MessagingException) {
+        } catch (e: Exception) {
             log.error("Failed to close the IMAP folder", e)
         }
     }
@@ -272,6 +309,7 @@ class MailboxService(
             log.error("Error occurred while stop the email receiver", e)
         }
         polling?.shutdownNow()
+        idleThread?.interrupt()
         idleThread?.join(3000)
     }
 

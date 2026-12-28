@@ -196,6 +196,9 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
         json(post(path), m.token, """{"nope":1}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("No issues key exists or value wasn't array!"))
         mockMvc.perform(post(path).header("Authorization", "token ${m.token}").contentType(MediaType.TEXT_PLAIN).content("x")).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("Expecting Json data"))
         json(post(path), newUser("outsider-tk").token, """{"labels":[]}""").andExpect(status().isForbidden)
+        // 하나라도 필수 값이 없으면 앞의 라벨도 만들지 않는다
+        json(post(path), m.token, """{"labels":[{"labelName":"a","labelColor":"#fff","category":"새 분류"},{"labelName":"b","labelColor":"#fff"}]}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("category is required"))
+        assertEquals(0, categories.findAll().count { it.project?.id == project.id })
     }
 
     // --- 마일스톤 만들기 ---

@@ -58,7 +58,7 @@ class ProjectCreateController(
     }
 
     @PostMapping("/projects")
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun create(request: HttpServletRequest, response: HttpServletResponse): Any {
         val form = bind(request)
         val creator = currentUserProvider.get().user

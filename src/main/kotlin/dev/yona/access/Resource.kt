@@ -14,18 +14,23 @@ import dev.yona.domain.user.User
  * @property type 리소스 종류
  * @property container 이 리소스를 담고 있는 리소스. 첨부는 글이나 사용자를 컨테이너로 가진다
  * @property authorId 작성자 번호. 작성자 개념이 없으면 `null`이다
+ * @property draft 아직 게시하지 않은 이슈 초안이면 `true`이다. 초안과 거기 딸린 리소스는 작성자만 본다([isHiddenDraftFrom])
  */
 sealed class Resource(
     val id: String,
     val type: ResourceType,
     val container: Resource? = null,
-    val authorId: Long? = null
+    val authorId: Long? = null,
+    val draft: Boolean = false
 ) {
     /** 이 리소스가 속한 프로젝트이다. 전역 리소스는 프로젝트가 없다. */
     abstract val project: Project?
 
     /** [user]가 작성자이면 `true`이다 (v1.6 `Resource.isAuthoredBy`). */
     fun isAuthoredBy(user: User?): Boolean = authorId != null && authorId == user?.id
+
+    /** 이 리소스나 그것을 담은 리소스가 [user]가 쓰지 않은 초안이면 `true`이다. 초안의 상태, 댓글, 첨부도 초안을 따른다. */
+    fun isHiddenDraftFrom(user: User?): Boolean = (draft && !isAuthoredBy(user)) || container?.isHiddenDraftFrom(user) == true
 }
 
 /**
@@ -53,5 +58,6 @@ class ProjectResource(
     type: ResourceType,
     override val project: Project?,
     container: Resource? = null,
-    authorId: Long? = null
-) : Resource(id, type, container, authorId)
+    authorId: Long? = null,
+    draft: Boolean = false
+) : Resource(id, type, container, authorId, draft)

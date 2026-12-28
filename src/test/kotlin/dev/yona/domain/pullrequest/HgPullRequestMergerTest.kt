@@ -488,4 +488,42 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals("draft", phase(origin, rebased))
         assertEquals(defaultBefore, hgRevisionDefault(origin))
     }
+
+    @Test
+    fun `병합하는 사이에 받는 이름표에 푸시한 커밋은 사라지지 않는다`() {
+        val (origin, fork) = originAndFork()
+        commit(fork, "새 파일", mapOf("b.txt" to "b\n"))
+        var pushed: String? = null
+        val pr = org.mockito.Mockito.spy(pullRequest(origin, fork))
+        org.mockito.Mockito.doAnswer { if (pushed == null) pushed = commit(origin, "그사이 푸시", mapOf("c.txt" to "c\n"), date = "2026-11-04 10:00 +0900"); it.callRealMethod() }.`when`(pr).contributor
+        val result = merger.merge(pr, MergePerson("받는 사람", "r@example.com"), MergeMethod.SQUASH)!!
+        assertEquals(result.mergeCommitId, node(origin, "main"))
+        assertTrue("그사이 푸시" in hg(origin, "log", "-r", "::main", "--template", "{desc}\n"))
+        assertEquals("", hg(origin, "log", "-r", "not secret() and not ::main", "--template", "{node}\n").trim(), "쓰지 않은 병합 커밋은 드러나지 않는다")
+        assertTrue(HgTestSupport.verifies(dir(origin)))
+    }
+
+    @Test
+    fun `이름표로 병합해도 default의 끝이 움직이면 그 규칙을 따지고 옛 커밋에서 갈라지면 강제 갱신이다`() {
+        val (origin, fork) = originAndFork()
+        commit(fork, "새 파일", mapOf("b.txt" to "b\n"))
+        val old = node(origin, "main")
+        assertEquals(listOf("refs/heads/default" to dev.yona.domain.vcs.RefUpdateType.UPDATE), merger.alsoMoves(pullRequest(origin, fork), MergeMethod.MERGE).map { it.ref to it.type })
+        commit(origin, "앞으로", mapOf("c.txt" to "c\n"))
+        hg(origin, "bookmark", "-r", old, "side")
+        val side = pullRequest(origin, fork).also { it.toBranch = "refs/heads/side" }
+        assertEquals(listOf(dev.yona.domain.vcs.RefUpdateType.FORCE_UPDATE), merger.alsoMoves(side, MergeMethod.SQUASH).map { it.type })
+        assertEquals(emptyList(), merger.alsoMoves(pullRequest(origin, fork).also { it.toBranch = "refs/heads/default" }, MergeMethod.MERGE))
+    }
+
+    @Test
+    fun `다른 이름 붙은 브랜치로 병합할 때는 병합 커밋 방식만 보내는 쪽의 default 커밋을 공개한다`() {
+        val (origin, fork) = originAndFork()
+        hg(origin, "branch", "stable"); HgTestSupport.commit(dir(origin), "안정 줄기", mapOf("s.txt" to "s\n")); hg(origin, "bookmark", "-f", "-r", "tip", "-i", "rel")
+        commit(fork, "default의 새 커밋", mapOf("b.txt" to "b\n"))
+        val pr = pullRequest(origin, fork).also { it.toBranch = "refs/heads/rel" }
+        merger.update(pr) // 병합 검사가 보내는 쪽의 커밋을 secret으로 가져다 둔다
+        assertEquals(listOf("refs/heads/default"), merger.alsoMoves(pr, MergeMethod.MERGE).map { it.ref })
+        assertEquals(emptyList(), merger.alsoMoves(pr, MergeMethod.SQUASH)); assertEquals(emptyList(), merger.alsoMoves(pr, MergeMethod.REBASE))
+    }
 }

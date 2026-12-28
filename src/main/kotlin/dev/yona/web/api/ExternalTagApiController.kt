@@ -38,6 +38,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalTagApiController(
+    private val hgTagPolicy: dev.yona.repository.hg.HgTagPolicy,
     private val tagService: TagService,
     private val support: PullRequestApiSupport,
     private val requests: ApiRequests,
@@ -84,6 +85,7 @@ class ExternalTagApiController(
         val revision = body.get("target")?.takeIf { !it.isNull }?.let { if (it.isString) it.asString("") else return requests.message(HttpStatus.BAD_REQUEST, "target must be a string") }
         val message = body.get("message")?.takeIf { !it.isNull }?.let { if (it.isString) it.asString("") else return requests.message(HttpStatus.BAD_REQUEST, "message must be a string") }
         val tagger = dev.yona.repository.TagAuthor(user.name.orEmpty().ifBlank { user.loginId.orEmpty() }, user.email.orEmpty().ifBlank { "${user.loginId}@localhost" })
+        if (hgTagPolicy.blocks(project, user)) return requests.message(HttpStatus.FORBIDDEN, PROTECTED)
         val result = tagService.create(project, name, revision, message, tagger)
         result.error?.let { error ->
             return when (error) {
@@ -109,6 +111,7 @@ class ExternalTagApiController(
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git projects can delete tags")
         if (!accessControl.isAllowed(requireNotNull(target.user), project.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val remover = requireNotNull(target.user).let { u -> dev.yona.repository.TagAuthor(u.name.orEmpty().ifBlank { u.loginId.orEmpty() }, u.email.orEmpty().ifBlank { "${u.loginId}@localhost" }) }
+        if (hgTagPolicy.blocks(project, requireNotNull(target.user))) return requests.message(HttpStatus.FORBIDDEN, PROTECTED)
         if (!tagService.delete(project, name.removePrefix("/"), remover)) return requests.message(HttpStatus.NOT_FOUND, "no tag by request")
         return ResponseEntity.noContent().build<Void>()
     }
@@ -125,6 +128,9 @@ class ExternalTagApiController(
     }
 
     private companion object {
+        /** Mercurial의 태그는 `default`에 커밋을 만들므로 보호 규칙이 막을 수 있다. */
+        const val PROTECTED = "protected branch: tagging a Mercurial project commits to 'default', which a ruleset does not allow"
+
         const val PROJECT = "/-_-api/v1/owners/{owner}/projects/{projectName}"
     }
 }

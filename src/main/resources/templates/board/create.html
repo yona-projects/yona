@@ -26,6 +26,9 @@
             <div th:if="${errors['title'] != null}" class="message">
               <div th:each="error : ${errors['title']}" th:text="#{${error}(255)}"></div>
             </div>
+            <div th:if="${errors['commit'] != null}" class="message commit-error" role="alert">
+              <div th:each="error : ${errors['commit']}" th:text="#{${error}}"></div>
+            </div>
           </dd>
           <dd>
             <div th:if="${hasIssueTemplate}" class="attach-wrap">

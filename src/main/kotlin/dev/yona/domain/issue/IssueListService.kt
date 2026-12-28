@@ -94,7 +94,7 @@ class IssueListService(private val entityManager: EntityManager) {
     /** 부모 이슈의 하위 이슈를 상태별로 번호 순으로 돌려준다 (v1.6 `Issue.findByParentIssueIdAndState`). */
     @Transactional(readOnly = true)
     fun children(parentId: Long, state: State): List<Issue> =
-        entityManager.createQuery("select i from Issue i where i.parent.id = :parent and i.state = :state order by i.number", Issue::class.java)
+        entityManager.createQuery("select i from Issue i where i.parent.id = :parent and i.state = :state ${if (state == State.DRAFT) "" else "and (i.isDraft is null or i.isDraft = false) "}order by i.number", Issue::class.java)
             .setParameter("parent", parentId).setParameter("state", state).resultList
 
     /** 현재 사용자가 쓴 초안 이슈를 번호 내림차순으로 돌려준다 (v1.6 `IssueApp.findDraftIssues`). */

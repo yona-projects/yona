@@ -15,6 +15,16 @@ import org.springframework.stereotype.Service
 @Service
 class PullRequestBranchService(private val backends: VcsBackends) {
 
+    /**
+     * [branch]가 [project]에 있는 브랜치이면 그 전체 이름(`refs/heads/…`)이고, 없으면 `null`이다. 저장하고 병합할 때는 받은 값이 아니라 이 이름을 써야 한다. `HEAD`처럼 짧은
+     * 이름을 그대로 쓰면 JGit은 기본 브랜치로 읽는데 병합 규칙에는 걸리지 않는다(A-710).
+     */
+    fun canonical(project: dev.yona.domain.project.Project, branch: String?): String? {
+        if (branch.isNullOrEmpty()) return null
+        val full = if (branch.startsWith("refs/")) branch else "refs/heads/$branch"
+        return backends.refs(project.vcs).branches(project).firstOrNull { it.name == full }?.name
+    }
+
     /** 보내는 브랜치를 지울 수 있으면 `true`이다. */
     fun canDelete(pullRequest: PullRequest): Boolean {
         val from = requireNotNull(pullRequest.fromProject)
@@ -50,6 +60,6 @@ class PullRequestBranchService(private val backends: VcsBackends) {
     fun restore(pullRequest: PullRequest) {
         if (!canRestore(pullRequest)) return
         val from = requireNotNull(pullRequest.fromProject)
-        backends.refs(from.vcs).createBranch(from, pullRequest.fromBranch.orEmpty().replace("refs/heads/", ""), requireNotNull(pullRequest.lastCommitId))
+        backends.refs(from.vcs).createBranch(from, pullRequest.fromBranch.orEmpty().removePrefix("refs/heads/"), requireNotNull(pullRequest.lastCommitId))
     }
 }

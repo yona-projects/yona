@@ -54,7 +54,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 .named(HgRepositories.CLOSE_HOOK) { context -> closable(context.repository()) }
                 .onPrePushkey { context -> allowed(context) }
                 .onPostPushkey { context -> if (isBookmark(context)) moves += update(context) }
-                .onPostChangegroup { context -> nodes += context.nodes().map(NodeId::toHex) }
+                .onPostChangegroup { context -> nodes += (context.revealedNodes() + context.nodes()).map(NodeId::toHex) }
                 .build()
         ).build()
 
@@ -112,8 +112,50 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
          */
         private fun closable(view: Hg): Boolean = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
             if (topicsBefore == null) topicsBefore = HgTopics.branches(committed)
-            checkUnreviewedTopic(view, incoming(view, committed))
+            val arrived = incoming(view, committed)
+            val revealed = revealed(view, committed)
+            checkUnreviewedTopic(view, arrived + revealed)
+            if (revealed.isNotEmpty()) {
+                // 새로 받은 체인지셋이 아니라 [receivable]이 불리지 않거나, 불려도 이 체인지셋을 새것으로 보지 않는다
+                val all = (arrived + revealed).distinct()
+                checkIssueTemplate(view, all)
+                checkDefaultBranch(view, committed, all)
+            }
+            checkPublished(view, committed)
             true
+        }
+
+        /**
+         * 풀 리퀘스트가 미리 가져와 secret으로 둔 체인지셋 가운데 이번 요청으로 드러난 것이다(오래된 것부터). 같은 커밋을 push하면 hg4j가 새로 받지 않고 드러내기만 한다.
+         */
+        private fun revealed(view: Hg, committed: Hg): List<String> {
+            val all = committed.includingSecret()
+            val hidden = LinkedHashSet<String>()
+            var frontier = all.branches().setIncludeClosed(true).call().flatMap { branch ->
+                all.branches().setBranch(branch.branch).setIncludeClosed(true).call().map { it.node.toHex() }
+            }
+            while (frontier.isNotEmpty()) {
+                val secret = HgChangesets.secret(committed, frontier).filter { hidden.add(it) }
+                frontier = HgChangesets.readAll(committed, secret).values.flatMap { it.parents }.filter { it !in hidden }.distinct()
+            }
+            val still = HgChangesets.secret(view, hidden).toSet()
+            return hidden.filter { it !in still }.asReversed()
+        }
+
+        /**
+         * draft topic이 public이 되는 것을 확정하기 직전에 다시 따진다. [publishing]은 `hg push --publish`처럼 꾸러미로 온 요청에서만 불리고, `pushkey` 명령 하나로 phase만
+         * 바꾸는 요청에서는 불리지 않는다.
+         */
+        private fun checkPublished(view: Hg, committed: Hg) {
+            val before = HgTopics.drafts(committed).filter { it.branch == HgRepositories.DEFAULT_BRANCH }.map { it.node }
+            if (before.isEmpty()) return
+            val still = HgChangesets.unpublished(view, before).toSet()
+            val moved = HgChangesets.readAll(view, before.filter { it !in still }).values
+            if (moved.isEmpty()) return
+            val updates = defaultUpdates(view, committed, moved)
+            val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }.firstOrNull()
+            if (rejection != null) throw HgHookAbortException(rejection.message)
+            published += updates.filter { it !in published }
         }
 
         /** 이름표와 무관하게 이번에 들어온 체인지셋이 이슈 템플릿을 바꾸면 권한이 있는 사람만 받는다. */
@@ -183,6 +225,10 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
 
         private fun allowed(context: PushkeyContext): Boolean {
             if (!isBookmark(context)) return true
+            // `default`나 `topic/…`이라는 이름표는 진짜 브랜치를 가려 그 브랜치의 규칙을 피하게 한다. 지우는 것은 받는다
+            if (HgRevisions.shadowsBranch(context.key()) && context.newValue().isNotEmpty()) {
+                throw HgHookAbortException("bookmark name '${context.key()}' is reserved: it would hide the branch or topic of the same name")
+            }
             val update = update(context)
             val rejections = policy.evaluate(project, sender, VCS_TAG, listOf(update)) { signed.unverified(context.repository(), it) }
             if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)

@@ -87,6 +87,26 @@ class AccessControlTest : AbstractIntegrationTest() {
 
     private fun allowed(user: User?, resource: Resource, operation: Operation) = accessControl.isAllowed(user, resource, operation)
 
+    // --- 이슈 초안 ---
+
+    @Test
+    fun `초안과 거기 딸린 자원은 작성자만 보고 고친다`() {
+        val author = user(); val manager = user(); val admin = user("admin")
+        siteAdmins.save(SiteAdmin(admin = admin))
+        val project = project(ProjectScope.PUBLIC, manager)
+        join(author, project, RoleType.MEMBER); join(manager, project, RoleType.MANAGER)
+        val draft = issues.save(Issue(project = project, number = 1, title = "초안", isDraft = true, state = State.DRAFT, authorId = author.id, authorLoginId = author.loginId))
+        val attachment = projectResource(project, ResourceType.ATTACHMENT, container = draft.asResource())
+        for (resource in listOf(draft.asResource(), draft.stateAsResource(), attachment)) {
+            for (operation in listOf(Operation.READ, Operation.UPDATE)) {
+                assertTrue(allowed(author, resource, operation), "${resource.type} $operation 작성자")
+                for (other in listOf(manager, admin, user(), null)) assertFalse(allowed(other, resource, operation), "${resource.type} $operation ${other?.loginId}")
+            }
+        }
+        assertFalse(accessControl.isResourceCreatable(manager, draft.asResource(), ResourceType.ISSUE_COMMENT))
+        assertTrue(accessControl.isResourceCreatable(author, draft.asResource(), ResourceType.ISSUE_COMMENT))
+    }
+
     // --- 최상위 규칙 ---
 
     @Test

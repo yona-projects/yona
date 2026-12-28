@@ -29,6 +29,7 @@ data class ExternalProject(val owner: String, val name: String, val overview: St
  */
 @Service
 class ExternalProjectService(
+    private val nameLocks: ProjectNameLocks,
     private val projects: ProjectRepository,
     private val organizations: OrganizationRepository,
     private val projectUsers: ProjectUserRepository,
@@ -50,6 +51,8 @@ class ExternalProjectService(
      */
     @Transactional
     fun create(spec: ExternalProject, actor: User): Project {
+        nameLocks.holdUntilCompletion(spec.owner, spec.name)
+        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(spec.owner, spec.name)) { "같은 이름의 프로젝트가 있습니다: ${spec.owner}/${spec.name}" }
         val project = Project(owner = spec.owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organizations.findByNameIgnoreCase(spec.owner))
         project.siteurl = "http://localhost:9000/${project.name}"
         // v1.6은 요청의 `projectCreatedDate`를 읽어 두고도 `Project.create`가 만든 날짜를 지금으로 덮어썼다. 값이 있으면 생성일로 쓴다(R-36)

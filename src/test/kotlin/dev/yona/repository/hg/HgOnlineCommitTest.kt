@@ -101,4 +101,14 @@ class HgOnlineCommitTest {
         assertThatThrownBy { online.commitTextFile(project, actor, "nothing", "a.txt", "x", "m") }.isInstanceOf(IllegalStateException::class.java)
         assertThat(hg("log", "-r", "tip", "--template", "{node}")).isEqualTo(head)
     }
+
+    @Test
+    fun `이름표에 커밋하면 default도 움직이고 옛 커밋의 이름표이면 강제 갱신이다`() {
+        assertThat(online.movedRefs(project, "refs/heads/work").map { it.ref }).containsExactly("refs/heads/work", "refs/heads/default") // 빈 저장소의 첫 커밋은 default의 첫 커밋이다
+        HgTestSupport.commit(dir, "처음", mapOf("a.txt" to "a\n")); hg("bookmark", "-r", "tip", "-i", "old")
+        assertThat(online.movedRefs(project, "refs/heads/old").map { it.ref to it.type }).containsExactly("refs/heads/old" to dev.yona.domain.vcs.RefUpdateType.UPDATE, "refs/heads/default" to dev.yona.domain.vcs.RefUpdateType.UPDATE)
+        HgTestSupport.commit(dir, "다음", mapOf("a.txt" to "b\n"))
+        assertThat(online.movedRefs(project, "refs/heads/old").last().type).isEqualTo(dev.yona.domain.vcs.RefUpdateType.FORCE_UPDATE)
+        assertThat(online.movedRefs(project, "refs/heads/default").map { it.ref }).containsExactly("refs/heads/default")
+    }
 }

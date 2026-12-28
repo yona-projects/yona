@@ -7,6 +7,8 @@ import dev.yona.domain.project.WebhookThread
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -43,15 +45,31 @@ class WebhookSender(
     /** `Authorization` 머리글 값이다. v1.6은 끝에 공백이 붙어 서버가 잘라 내야 했다(R-45-3). */
     internal fun authorizationValue(secret: String): String = "token $secret"
 
-    /** [webhook]에 [payload]를 보낸다. [target]이 있으면 응답에서 스레드를 저장한다. */
+    /**
+     * [webhook]에 [payload]를 보낸다. [target]이 있으면 응답에서 스레드를 저장한다.
+     *
+     * 호출한 트랜잭션이 있으면 커밋된 뒤에 보내고, 되돌리면 보내지 않는다. 먼저 보내면 받는 쪽이 아직 없는 이슈를 조회하거나 생기지 않은 일을 알리게 된다(A-697).
+     * `yona.background-async=false`(시험용)이면 바로 보낸다.
+     */
     fun send(webhook: Webhook, payload: String, target: ThreadTarget? = null) {
-        log.info(payload)
         val url = webhook.payloadUrl.orEmpty()
+        val secret = webhook.secret
         val webhookId = requireNotNull(webhook.id)
+        if (properties.backgroundAsync && TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                override fun afterCommit() = dispatch(webhookId, url, secret, payload, target)
+            })
+        } else {
+            dispatch(webhookId, url, secret, payload, target)
+        }
+    }
+
+    private fun dispatch(webhookId: Long, url: String, secret: String?, payload: String, target: ThreadTarget?) {
+        log.info(payload)
         try {
             val builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS))
                 .header("Content-Type", "application/json; charset=utf-8").header("User-Agent", "Yona-Hookshot").POST(HttpRequest.BodyPublishers.ofString(payload))
-            if (!webhook.secret.isNullOrBlank()) builder.header("Authorization", authorizationValue(webhook.secret.orEmpty()))
+            if (!secret.isNullOrBlank()) builder.header("Authorization", authorizationValue(secret))
             val request = builder.build()
             if (properties.backgroundAsync) {
                 client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete { response, error ->

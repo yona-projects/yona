@@ -5,6 +5,8 @@ import dev.yona.repository.svn.SvnRepositories
 import org.eclipse.jgit.lib.Repository
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 프로젝트의 저장소를 만들고 지우고 여는 진입점이다. v1.6 `playRepository.RepositoryService`에 해당한다.
@@ -19,6 +21,8 @@ class RepositoryService @Autowired constructor(
     private val wiki: WikiRepositories,
     private val lfs: dev.yona.domain.lfs.LfsStorage
 ) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     /** 단위 시험용이다. Git과 Subversion 구현으로 등록부를 만든다. */
     constructor(git: GitRepositories, svn: SvnRepositories, wiki: WikiRepositories, lfs: dev.yona.domain.lfs.LfsStorage) :
@@ -43,11 +47,49 @@ class RepositoryService @Autowired constructor(
     /**
      * 프로젝트 저장소 디렉터리를 다른 소유자나 이름의 위치로 옮긴다. 옮기지 못하면 `false`이다
      * (v1.6 `PlayRepository.move`).
+     *
+     * 위키 저장소와 LFS 객체도 따라간다. 도중에 하나라도 옮기지 못하면 이미 옮긴 것을 되돌린다. 호출한 트랜잭션이 되돌려질 때도 원래 위치로 되돌린다. 그러지 않으면
+     * 데이터베이스는 옛 이름인데 디렉터리는 새 이름에 있어 저장소가 빈 것처럼 보인다(A-698).
      */
     fun moveRepository(project: Project, newOwner: String, newName: String): Boolean {
-        val moved = backends.lifecycle(project.vcs).move(owner(project), name(project), newOwner, newName)
+        val oldOwner = owner(project)
+        val oldName = name(project)
+        val lifecycle = backends.lifecycle(project.vcs)
         // 위키 저장소는 프로젝트의 VCS와 무관하게 항상 따라간다 (X-17, D-60). LFS 객체도 따라간다(X-8, D-79).
-        return moved && wiki.move(owner(project), name(project), newOwner, newName) && lfs.move(owner(project), name(project), newOwner, newName)
+        // 원래 없던 것은 옮긴 것이 아니다. 되돌릴 때 함께 옮기면 새 위치에 이미 있던 다른 프로젝트의 디렉터리를 가져온다
+        val moves = listOf<Pair<Boolean, (String, String, String, String) -> Boolean>>(
+            lifecycle.exists(oldOwner, oldName) to lifecycle::move, wiki.directoryOf(oldOwner, oldName).isDirectory to wiki::move, lfs.directoryOf(oldOwner, oldName).isDirectory to lfs::move
+        )
+        val done = mutableListOf<(String, String, String, String) -> Boolean>()
+        val undo = {
+            for (move in done.asReversed()) {
+                val restored = runCatching { move(newOwner, newName, oldOwner, oldName) }.getOrDefault(false)
+                if (!restored) log.error("Could not move a repository back from {}/{} to {}/{}", newOwner, newName, oldOwner, oldName)
+            }
+        }
+        for ((present, move) in moves) {
+            val moved = try {
+                move(oldOwner, oldName, newOwner, newName)
+            } catch (e: java.io.IOException) {
+                log.warn("Could not move a repository from {}/{} to {}/{}", oldOwner, oldName, newOwner, newName, e)
+                false
+            }
+            if (!moved) {
+                undo()
+                return false
+            }
+            if (present) done += move
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+                // 이름 잠금([dev.yona.domain.project.ProjectNameLocks])을 풀기 전에 되돌린다
+                override fun getOrder(): Int = 0
+                override fun afterCompletion(status: Int) {
+                    if (status == TransactionSynchronization.STATUS_ROLLED_BACK) undo()
+                }
+            })
+        }
+        return true
     }
 
     /**
@@ -100,6 +142,9 @@ class RepositoryService @Autowired constructor(
         backends.lifecycle(project.vcs).cloneRemote(owner(project), name(project), url, authId, authPw)
     }
 
+    /** 가져오는 동안 [project]의 저장소를 둘 임시 프로젝트이다. 데이터베이스에는 저장하지 않는다. 다 가져온 뒤 [moveRepository]로 제자리에 옮긴다. */
+    fun importing(project: Project): Project = Project(owner = IMPORTING, name = java.util.UUID.randomUUID().toString(), vcs = project.vcs)
+
     /** 프로젝트 저장소 디렉터리를 새 이름으로 옮긴다. 옮기지 못하면 `false`이다 (v1.6 `PlayRepository.renameTo`). */
     fun renameRepository(project: Project, newName: String): Boolean = moveRepository(project, owner(project), newName)
 
@@ -132,5 +177,8 @@ class RepositoryService @Autowired constructor(
 
         /** `project.vcs`의 Subversion 값이다 (v1.6 `RepositoryService.VCS_SUBVERSION`). */
         const val VCS_SUBVERSION = "Subversion"
+
+        /** 가져오는 중인 저장소를 두는 소유자 자리이다. 점으로 시작해 사용자나 조직의 이름과 겹치지 않는다. */
+        private const val IMPORTING = ".importing"
     }
 }

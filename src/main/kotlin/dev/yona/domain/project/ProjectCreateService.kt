@@ -27,6 +27,7 @@ enum class ProjectCreateDenied {
  */
 @Service
 class ProjectCreateService(
+    private val nameLocks: ProjectNameLocks,
     private val accessControl: AccessControl,
     private val users: UserRepository,
     private val projects: ProjectRepository,
@@ -100,6 +101,9 @@ class ProjectCreateService(
     @Transactional
     fun create(form: ProjectForm, creator: User): Project {
         val owner = requireNotNull(form.owner)
+        val name = requireNotNull(form.name)
+        nameLocks.holdUntilCompletion(owner, name)
+        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) { "같은 이름의 프로젝트가 있습니다: $owner/$name" }
         val project = Project(
             owner = owner,
             name = form.name,

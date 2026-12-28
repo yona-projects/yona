@@ -114,7 +114,7 @@ class ExternalProjectApiController(
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectCreated::class))])
     @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects")
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun newProject(@PathVariable owner: String, request: HttpServletRequest): Any {
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val viewer = currentUserProvider.get().user
@@ -169,6 +169,10 @@ class ExternalProjectApiController(
         val labelsNode = json.findValue("labels")
         if (labelsNode == null || !labelsNode.isArray) return requests.message(HttpStatus.BAD_REQUEST, "No issues key exists or value wasn't array!")
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
+        // 하나라도 필수 값이 없으면 아무것도 만들지 않는다(이슈의 일괄 등록과 같다, A-700)
+        for (key in listOf("labelName", "labelColor", "category")) {
+            if (labelsNode.toList().any { it.findValue(key)?.asString() == null }) return requests.message(HttpStatus.BAD_REQUEST, "$key is required")
+        }
         val result = labelsNode.toList().map { node ->
             val name = node.findValue("labelName")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName is required")
             val color = node.findValue("labelColor")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor is required")

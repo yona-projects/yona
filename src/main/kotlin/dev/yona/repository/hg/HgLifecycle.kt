@@ -16,6 +16,8 @@ class HgLifecycle(private val hg: HgRepositories) : RepositoryLifecycle {
 
     override fun delete(owner: String, name: String) = hg.delete(owner, name)
 
+    override fun exists(owner: String, name: String): Boolean = hg.directoryOf(owner, name).isDirectory
+
     override fun move(owner: String, name: String, newOwner: String, newName: String): Boolean = hg.move(owner, name, newOwner, newName)
 
     override fun refNames(owner: String, name: String): List<String> = hg.refNames(owner, name)

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.transaction.TestTransaction
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import java.security.MessageDigest
@@ -123,7 +124,27 @@ class AttachmentServiceTest : AbstractIntegrationTest() {
         val stored = service.store(file("a.txt", "only".toByteArray()), "a.txt", ResourceType.PROJECT, 7L, "a").attachment
         service.delete(stored)
         assertTrue(attachments.findAll().isEmpty())
+        assertTrue(File(uploads, stored.hash!!).isFile, "커밋하기 전에는 파일을 지우지 않는다")
+        TestTransaction.flagForCommit(); TestTransaction.end()
         assertFalse(File(uploads, stored.hash!!).exists())
+    }
+
+    @Test
+    fun `삭제를 되돌리면 파일이 남아 있다`() {
+        val stored = service.store(file("a.txt", "되돌림".toByteArray()), "a.txt", ResourceType.PROJECT, 7L, "a").attachment
+        TestTransaction.flagForCommit(); TestTransaction.end()
+        TestTransaction.start(); service.delete(attachments.findById(stored.id!!).get()); TestTransaction.flagForRollback(); TestTransaction.end()
+        assertTrue(File(uploads, stored.hash!!).isFile); assertTrue(attachments.existsById(stored.id!!))
+        attachments.deleteById(stored.id!!)
+    }
+
+    @Test
+    fun `감지에 쓰는 한도보다 큰 파일도 해시와 크기와 문자 집합이 맞다`() {
+        val line = "한글로 된 긴 줄입니다\n".toByteArray(java.nio.charset.Charset.forName("EUC-KR"))
+        val big = File(work, "big.txt").apply { outputStream().buffered().use { out -> repeat(17 * 1024 * 1024 / line.size + 1) { _ -> out.write(line) } } }
+        val length = big.length(); val hash = sha256(big.readBytes())
+        val saved = service.store(big, "big.txt", ResourceType.PROJECT, 7L, "a").attachment
+        assertEquals(hash, saved.hash); assertEquals(length, saved.size); assertEquals("text/plain; charset=EUC-KR", saved.mimeType)
     }
 
     @Test

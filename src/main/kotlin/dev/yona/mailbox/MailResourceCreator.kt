@@ -47,7 +47,7 @@ data class MailComment(val type: ResourceType, val id: Long?, val contents: Stri
 /**
  * 받은 메일에서 이슈, 댓글, 리뷰 댓글을 만든다. v1.6 `mailbox.CreationViaEmail`(`app/mailbox/CreationViaEmail.java`)에 해당한다.
  *
- * 보낸 사람이 그 프로젝트에 리소스를 만들 권한이 있어야 한다. 메일 본문이 HTML이면 `cid:` 주소를 첨부 주소로 바꾸고(이슈와 댓글은 태그 사이의
+ * 작성자는 호출한 쪽이 인증을 확인해 넘긴다. 작성자가 그 프로젝트에 리소스를 만들 권한이 있어야 한다. 메일 본문이 HTML이면 `cid:` 주소를 첨부 주소로 바꾸고(이슈와 댓글은 태그 사이의
  * 개행도 없앤다) 알림 본문도 같은 내용으로 맞춘다. 만든 리소스는 원본 메일의 메시지 ID와 함께 기록해(원본 메일 기록은 만든 뒤 [MailHandler]가 따로 남긴다) 그 메일에 대한
  * 답장을 같은 리소스에 이어 달고 같은 메일을 두 번 처리하지 않는다. 원본 메일 기록은 만든 뒤 [MailHandler]가 따로 남긴다. 메일을 이미 받은 사람(보낸 사람, 받는 사람, 참조)에게는 알림 메일을 또 보내지 않는다.
  *
@@ -68,14 +68,15 @@ class MailResourceCreator(
     private val exclusions: NotificationExclusions,
     private val accessControl: AccessControl,
     private val userLookup: UserLookup,
+    private val users: dev.yona.domain.user.UserRepository,
     private val messages: MessageSource,
     private val siteUrls: SiteUrls
 ) {
 
     /** 메일로 [project]에 이슈를 만든다. 제목은 메일 제목, 본문은 메일 본문이다. */
     @Transactional
-    fun saveIssue(message: MimeMessage, project: Project): Issue {
-        val sender = senderOf(message)
+    fun saveIssue(message: MimeMessage, author: User, project: Project): Issue {
+        val sender = managed(author)
         if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, ResourceType.ISSUE_POST)) {
             throw PermissionDenied(cannotCreate(sender, project, ResourceType.ISSUE_POST))
         }
@@ -95,10 +96,10 @@ class MailResourceCreator(
 
     /** 메일로 [target](이슈 또는 게시글)에 댓글을 단다. */
     @Transactional
-    fun saveComment(message: MimeMessage, target: Resource): MailComment {
-        val sender = senderOf(message)
+    fun saveComment(message: MimeMessage, author: User, target: Resource): MailComment {
+        val sender = managed(author)
         val project = requireNotNull(target.project)
-        if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, target.type)) {
+        if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, target.type) || target.isHiddenDraftFrom(sender)) {
             throw PermissionDenied(cannotCreate(sender, project, target.type))
         }
         val content = MailContent.extract(message)
@@ -135,8 +136,8 @@ class MailResourceCreator(
 
     /** 메일로 [target](리뷰 스레드)에 리뷰 댓글을 단다. */
     @Transactional
-    fun saveReviewComment(message: MimeMessage, target: Resource): ReviewComment {
-        val sender = senderOf(message)
+    fun saveReviewComment(message: MimeMessage, author: User, target: Resource): ReviewComment {
+        val sender = managed(author)
         val project = requireNotNull(target.project)
         if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, ResourceType.REVIEW_COMMENT)) {
             throw PermissionDenied(cannotCreate(sender, project, target.type))
@@ -155,9 +156,11 @@ class MailResourceCreator(
         return comment
     }
 
-    /** 보낸 사람 중 사용자인 첫 사람이다 (v1.6 `IMAPMessageUtil.extractSender`). */
-    private fun senderOf(message: MimeMessage): User? =
-        message.from?.firstNotNullOfOrNull { userLookup.findByEmail((it as InternetAddress).address) }
+    /**
+     * 이 트랜잭션에서 다시 읽은 [author]이다. 작성자는 [MailHandler]가 인증을 확인한 사람이어야 한다. v1.6 `IMAPMessageUtil.extractSender`처럼 메일에서 다시 찾으면,
+     * 보낸 사람이 여럿일 때 인증하지 못한 첫 사람의 이름으로 글이 올라간다(A-693).
+     */
+    private fun managed(author: User): User? = author.id?.let { users.findById(it).orElse(null) }
 
     /** 이미 메일을 받은 사람들이다: 보낸 사람과 받는 사람, 참조 (v1.6 `addEvent`). */
     private fun recipientIds(message: MimeMessage, sender: User): Set<Long> {

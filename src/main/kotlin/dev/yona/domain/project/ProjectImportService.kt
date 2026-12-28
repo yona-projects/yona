@@ -13,7 +13,6 @@ import org.eclipse.jgit.api.errors.JGitInternalException
 import org.eclipse.jgit.api.errors.TransportException
 import org.eclipse.jgit.internal.JGitText
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
 import java.text.MessageFormat
 import java.util.Date
 
@@ -66,11 +65,49 @@ class ProjectImportService(
     private val repositories: RepositoryService,
     private val messages: org.springframework.context.MessageSource,
     private val audit: dev.yona.domain.audit.AuditRecorder,
-    private val properties: dev.yona.config.YonaProperties
+    private val properties: dev.yona.config.YonaProperties,
+    private val nameLocks: ProjectNameLocks,
+    transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
 
-    @Transactional
+    private val transactions = org.springframework.transaction.support.TransactionTemplate(transactionManager)
+
+    /** 지금 가져오고 있는 프로젝트(`소유자/이름`, 소문자)이다. */
+    private val importing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * 입력을 검증하고, 저장소를 임시 위치에 복제하고, 프로젝트를 만들며 저장소를 제자리로 옮긴다.
+     *
+     * 복제는 오래 걸릴 수 있어 트랜잭션 밖에서 한다. 안에서 하면 응답하지 않는 서버를 가리킨 가져오기 몇 개가 데이터베이스 연결을 모두 붙들어 사이트가 멈춘다(A-699).
+     * 이 메서드를 부르는 쪽도 트랜잭션을 열지 않아야 한다. 같은 이름을 동시에 가져오면 나중 요청은 이름 중복으로 거절한다. 임시 위치를 쓰므로 실패해도 다른 요청이 만든
+     * 저장소를 지우지 않는다.
+     */
     fun import(form: ProjectImportForm, creator: User): ImportResult {
+        val project = when (val checked = requireNotNull(transactions.execute { check(form, creator) })) {
+            is Checked.Failed -> return checked.result
+            is Checked.Passed -> checked.project
+        }
+        val key = "${project.owner}/${project.name}".lowercase()
+        if (!importing.add(key)) return duplicated()
+        val temporary = repositories.importing(project)
+        try {
+            fetch(form, temporary)?.let { return ImportResult.Rejected(it) }
+            return requireNotNull(transactions.execute { save(form, creator, project, temporary) })
+        } finally {
+            repositories.deleteRepository(temporary)
+            importing.remove(key)
+        }
+    }
+
+    private sealed interface Checked {
+        data class Passed(val project: Project) : Checked
+        data class Failed(val result: ImportResult) : Checked
+    }
+
+    private fun duplicated() = ImportResult.Rejected(FormErrors().apply { reject("name", "project.name.duplicate") })
+
+    /** 입력을 검증한다. 통과하면 아직 저장하지 않은 프로젝트를 돌려준다. */
+    private fun check(form: ProjectImportForm, creator: User): Checked {
         val errors = FormErrors()
         val owner = form.owner
         val name = form.name
@@ -90,7 +127,7 @@ class ProjectImportService(
         if (!ownerIsUser && organization == null) errors.reject("owner", "project.owner.invalidate")
         if (ownerIsUser && ownerUser?.id != creator.id) errors.reject("owner", "project.owner.invalidate")
         if (organization != null && !organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(requireNotNull(organization.id), requireNotNull(creator.id), RoleType.ORG_ADMIN.id)) {
-            return ImportResult.Forbidden
+            return Checked.Failed(ImportResult.Forbidden)
         }
         if (owner != null && name != null && projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) errors.reject("name", "project.name.duplicate")
         if (LegacyText.isBlank(form.url)) errors.reject("url", key("project.import.error.empty.url", vcs))
@@ -98,27 +135,47 @@ class ProjectImportService(
         if (errors.hasErrors()) {
             // v1.6은 어떤 오류가 있어도 이름 규칙 안내를 더 붙였다(R-46-5). 이름 규칙을 어긴 경우에만 붙인다
             if (ProjectNameRules.violations(name).isNotEmpty()) errors.reject("name", "project.name.alert")
-            return ImportResult.Rejected(errors)
+            return Checked.Failed(ImportResult.Rejected(errors))
         }
 
-        val project = Project(
+        return Checked.Passed(Project(
             owner = owner, name = name, overview = form.overview, vcs = vcs, projectScope = scope, organization = organization,
             siteurl = "http://localhost:9000/$name", createdDate = Date()
+        ))
+    }
+
+    /** 복제한 [temporary] 저장소를 [project]의 자리로 옮기고 프로젝트를 저장한다. 복제하는 사이에 같은 이름의 프로젝트가 생겼으면 거절한다. */
+    private fun save(form: ProjectImportForm, creator: User, project: Project, temporary: Project): ImportResult {
+        val owner = requireNotNull(project.owner)
+        val name = requireNotNull(project.name)
+        nameLocks.holdUntilCompletion(owner, name)
+        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) return duplicated()
+        // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지운다(새 프로젝트를 만들 때와 같다)
+        repositories.deleteRepository(project)
+        check(repositories.moveRepository(temporary, owner, name)) { "가져온 저장소를 $owner/$name 으로 옮기지 못했습니다" }
+        projects.save(project)
+        projectUsers.save(ProjectUser(user = users.getReferenceById(SITE_MANAGER_ID), project = project, role = roles.getReferenceById(RoleType.SITEMANAGER.id)))
+        menuSettings.save(
+            ProjectMenuSetting(
+                project = project, code = "code" in form.menus, issue = "issue" in form.menus, pullRequest = "pullRequest" in form.menus,
+                review = "review" in form.menus, milestone = "milestone" in form.menus, board = "board" in form.menus, wiki = "wiki" in form.menus
+            )
         )
+        if (users.existsByLoginIdIgnoreCase(owner)) {
+            projectUsers.save(ProjectUser(user = users.getReferenceById(requireNotNull(creator.id)), project = project, role = roles.getReferenceById(RoleType.MANAGER.id)))
+        }
+        audit.record(dev.yona.domain.audit.auditProject("project.created", project, mapOf("via" to "import", "source" to dev.yona.domain.audit.AuditDetails.safeUrl(form.url), "scope" to project.projectScope?.name)))
+        return ImportResult.Created(project)
+    }
+
+    /** [form]의 주소를 [temporary] 저장소로 복제한다. 가져오지 못하면 폼에 되돌려 줄 오류이다. */
+    private fun fetch(form: ProjectImportForm, temporary: Project): FormErrors? {
+        val errors = FormErrors()
+        val vcs = temporary.vcs
         try {
             // 검증에 쓴 것과 같게 앞뒤 공백을 뗀 주소로 복제한다. v1.6은 검증만 trim하고 원문을 복제에 넘겼다(C072)
-            repositories.importRepository(project, requireNotNull(form.url).trim(), form.authId, form.authPw)
-            projects.save(project)
-            projectUsers.save(ProjectUser(user = users.getReferenceById(SITE_MANAGER_ID), project = project, role = roles.getReferenceById(RoleType.SITEMANAGER.id)))
-            menuSettings.save(
-                ProjectMenuSetting(
-                    project = project, code = "code" in form.menus, issue = "issue" in form.menus, pullRequest = "pullRequest" in form.menus,
-                    review = "review" in form.menus, milestone = "milestone" in form.menus, board = "board" in form.menus, wiki = "wiki" in form.menus
-                )
-            )
-            if (ownerIsUser) projectUsers.save(ProjectUser(user = creator, project = project, role = roles.getReferenceById(RoleType.MANAGER.id)))
-            audit.record(dev.yona.domain.audit.auditProject("project.created", project, mapOf("via" to "import", "source" to dev.yona.domain.audit.AuditDetails.safeUrl(form.url), "scope" to project.projectScope?.name)))
-            return ImportResult.Created(project)
+            repositories.importRepository(temporary, requireNotNull(form.url).trim(), form.authId, form.authPw)
+            return null
         } catch (e: InvalidRemoteException) {
             errors.reject("url", key("project.import.error.wrong.url", vcs))
         } catch (e: JGitInternalException) {
@@ -141,8 +198,7 @@ class ProjectImportService(
         } catch (e: IllegalArgumentException) {
             errors.reject("url", key("project.import.error.wrong.url", vcs))
         }
-        repositories.deleteRepository(project)
-        return ImportResult.Rejected(errors)
+        return errors
     }
 
     /**

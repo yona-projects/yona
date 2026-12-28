@@ -42,6 +42,8 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
     }
 
     override fun deleteBranch(project: Project, branchName: String) {
+        // 짧은 이름은 JGit이 태그나 `HEAD`로도 읽으므로 전체 이름만 받는다
+        require(SafeGitRepository.isBranch(branchName)) { "올바른 브랜치 이름이 아닙니다: $branchName" }
         open(project).use { repository ->
             Git(repository).branchDelete().setBranchNames(branchName).setForce(true).call()
         }
@@ -62,6 +64,7 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
     }
 
     override fun findTag(project: Project, shortName: String): TagInfo? = open(project).use { repository ->
+        if (!SafeGitRepository.isTag(Constants.R_TAGS + shortName)) return null
         val ref = repository.exactRef(Constants.R_TAGS + shortName) ?: return null
         val id = ref.objectId ?: return null
         RevWalk(repository).use { walk -> runCatching { info(walk, ref.name, id) }.getOrNull() }
@@ -78,7 +81,7 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
     }
 
     override fun deleteTag(project: Project, shortName: String, remover: TagAuthor?): Boolean = open(project).use { repository ->
-        if (repository.exactRef(Constants.R_TAGS + shortName) == null) return false
+        if (!SafeGitRepository.isTag(Constants.R_TAGS + shortName) || repository.exactRef(Constants.R_TAGS + shortName) == null) return false
         Git(repository).tagDelete().setTags(Constants.R_TAGS + shortName).call()
         true
     }

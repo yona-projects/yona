@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service
  * 사용자 매개변수가 `null`이면 로그인하지 않은 익명 사용자이다(v1.6의 `User.anonymous`).
  *
  * 평가 순서(`isAllowed`)
- * 1. 익명 접근을 막는 사이트에서 익명이면 거부한다.
+ * 1. 익명 접근을 막는 사이트에서 익명이면 거부한다. 남이 쓴 이슈 초안과 거기 딸린 리소스도 거부한다(삭제 제외).
  * 2. 사이트 관리자이면 허용한다.
  * 3. 프로젝트에 속하지 않는 리소스는 [isGlobalResourceAllowed]로, 그 외에는 [isProjectResourceAllowed]로 판단한다.
  *
@@ -79,6 +79,7 @@ class AccessControl(
     /** [container] 아래에 [resourceType] 리소스를 만들 권한이 있는지 판단한다. */
     fun isResourceCreatable(user: User?, container: Resource, resourceType: ResourceType): Boolean {
         if (isAnonymousNotAllowed() && user == null) return false
+        if (container.isHiddenDraftFrom(user)) return false
 
         if (isAllowedIfAuthor(user, container) || isAllowedIfAssignee(user, container) || isAllowedIfSharer(user, container)) {
             return true
@@ -107,6 +108,8 @@ class AccessControl(
         // 조직의 OAuth 앱 정책(X-39, D-78): 제한한 조직이 승인하지 않은 앱의 요청이면 그 조직의 자원에서는 익명과 같게 본다
         val user = if (orgPolicy.masks(resource)) null else requester
         if (isAnonymousNotAllowed() && user == null) return false
+        // 초안은 사이트 관리자에게도 보이지 않는다(보안 점검 M-15). 화면마다 따로 검사하면 빠지는 곳이 생기므로 여기서 막는다(A-688). 삭제는 내용을 드러내지 않아 그대로 둔다
+        if (operation != Operation.DELETE && resource.isHiddenDraftFrom(user)) return false
 
         if (isSiteManager(user)) return true
 

@@ -22,7 +22,8 @@ class ProjectVcsService(
     private val readme: ProjectReadmeService,
     private val repositories: RepositoryService,
     private val audit: dev.yona.domain.audit.AuditRecorder,
-    private val backends: dev.yona.repository.VcsBackends
+    private val backends: dev.yona.repository.VcsBackends,
+    private val lfs: dev.yona.domain.lfs.LfsService
 ) {
 
     /** 저장소를 만들 수 있는 종류 전부이다. 화면은 이 전부를 보여 주고 지금 종류는 "현재"로 막는다. */
@@ -47,6 +48,8 @@ class ProjectVcsService(
             postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadmeOnVcsChange(it) }
         }
 
+        // 포크가 이 프로젝트를 거쳐 빌려 쓰던 LFS 객체를 갖게 한 뒤 연결을 끊는다
+        lfs.adoptForForks(project)
         projects.findByOriginalProjectId(projectId).forEach {
             it.originalProject = null
             projects.save(it)

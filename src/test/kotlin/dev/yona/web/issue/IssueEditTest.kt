@@ -392,4 +392,60 @@ class IssueEditTest : AbstractIntegrationTest() {
         entityManager.flush(); entityManager.clear()
         assertNull(issues.findById(child.id!!).get().parent)
     }
+
+    @Test
+    fun `남의 초안은 잘못된 입력으로 저장해도 제목과 본문이 오류 화면에 나오지 않는다`() {
+        val project = newProject()
+        val author = join(newUser(), project); val other = join(newUser(), project)
+        issue(project, author = author, draft = true)
+        val html = submit(project, login(other), 1, "title" to "").andExpect(status().isForbidden).andReturn().response.contentAsString
+        assertFalse("제목 1" in html); assertFalse("본문 1" in html)
+    }
+
+    @Test
+    fun `하위 이슈만 다른 프로젝트로 옮기면 부모와 끊기고 부모를 옮기면 하위 이슈와의 연결은 남는다`() {
+        val project = newProject(ProjectScope.PRIVATE); val target = newProject()
+        val user = join(join(newUser(), project), target)
+        val parent = issue(project, 1, author = user); val child = issue(project, 2, author = user, parent = parent); val sibling = issue(project, 3, author = user, parent = parent)
+        submit(project, login(user), 2, "title" to "t", "body" to "b", "targetProjectId" to target.id.toString()).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertNull(issues.findById(child.id!!).get().parent)
+        assertEquals(parent.id, issues.findById(sibling.id!!).get().parent?.id)
+        submit(project, login(user), 1, "title" to "t", "body" to "b", "targetProjectId" to target.id.toString()).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(parent.id, issues.findById(sibling.id!!).get().parent?.id)
+        assertEquals(target.id, issues.findById(sibling.id!!).get().project?.id)
+    }
+
+    @Test
+    fun `남의 초안을 부모로 골라 제목을 볼 수 없고 이미 연결된 부모 초안도 보이지 않는다`() {
+        val project = newProject()
+        val author = join(newUser(), project); val other = join(newUser(), project); val session = login(other)
+        val draft = issue(project, 1, author = author, draft = true); val mine = issue(project, 2, author = other)
+        submit(project, session, 2, "title" to "t", "body" to "b", "parentIssueId" to draft.id.toString()).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertNull(issues.findById(mine.id!!).get().parent)
+        val linked = issue(project, 3, author = other, parent = issues.findById(draft.id!!).get())
+        entityManager.flush(); entityManager.clear()
+        for (path in listOf("/issue/${linked.number}", "/issues")) assertFalse("제목 1" in mockMvc.perform(get(base(project) + path).session(session)).andExpect(status().isOk).andReturn().response.contentAsString, path)
+    }
+
+    @Test
+    fun `남의 이슈를 초안으로 되돌려 감출 수 없다`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project)
+        val i = issue(project, 1, author = author)
+        submit(project, login(other), 1, "title" to "t", "body" to "b", "isDraft" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(false, issues.findById(i.id!!).get().isDraft)
+    }
+
+    @Test
+    fun `게시된 이슈는 초안 상태로 만들거나 다시 게시해 번호와 이력을 바꿀 수 없다`() {
+        val project = newProject(); val author = join(newUser(), project)
+        val i = issue(project, 1, author = author).also { it.history = "이력"; issues.save(it) }
+        submit(project, login(author), 1, "title" to "t", "body" to "본문 1", "state" to "DRAFT", "isPublish" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        val saved = issues.findById(i.id!!).get()
+        assertEquals(State.OPEN, saved.state); assertEquals(1L, saved.number); assertEquals("이력", saved.history)
+    }
 }

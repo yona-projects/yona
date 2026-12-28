@@ -28,6 +28,7 @@ import java.util.Date
  */
 @Service
 class ForkService(
+    private val nameLocks: dev.yona.domain.project.ProjectNameLocks,
     private val projects: ProjectRepository,
     private val projectService: ProjectService,
     private val projectUsers: ProjectUserRepository,
@@ -83,6 +84,8 @@ class ForkService(
      */
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
+        nameLocks.holdUntilCompletion(destination, name)
+        check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)) { "같은 이름의 프로젝트가 있습니다: $destination/$name" }
         val fork = Project(
             owner = destination, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organizations.findByNameIgnoreCase(destination), originalProject = original

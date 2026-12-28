@@ -62,6 +62,12 @@ interface PullRequestBackend : VcsPart {
      */
     fun targetMissing(pullRequest: PullRequest): Boolean = false
 
+    /**
+     * [method] 방식으로 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다. 그 브랜치의 규칙도 병합을 막을 수 있어야 한다(A-712). Git은 없고, Mercurial은 이름표로 병합해도 새 커밋이
+     * 이름 붙은 브랜치 `default`의 끝이 될 수 있다.
+     */
+    fun alsoMoves(pullRequest: PullRequest, method: MergeMethod): List<dev.yona.domain.vcs.MovedRef> = emptyList()
+
     /** 받는 저장소에서 [from]부터 [to]까지의 범위에 있는 커밋을 최근 것이 앞이 되게 돌려준다 (v1.6 `GitRepository.diffCommits`). */
     fun commitsBetween(pullRequest: PullRequest, from: String, to: String): List<CommitInfo>
 

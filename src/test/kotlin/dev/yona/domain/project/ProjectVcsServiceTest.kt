@@ -29,12 +29,13 @@ class ProjectVcsServiceTest {
     private val readme = mock(ProjectReadmeService::class.java)
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
-    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends)
+    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java))
 
     /** 등록부에 어떤 종류가 있는지만 보는 자리 표시 구현이다. */
     private class FakeLifecycle(override val type: dev.yona.domain.vcs.VcsType) : dev.yona.repository.RepositoryLifecycle {
         override fun create(owner: String, name: String) = Unit
         override fun delete(owner: String, name: String) = Unit
+        override fun exists(owner: String, name: String) = true
         override fun move(owner: String, name: String, newOwner: String, newName: String) = true
         override fun refNames(owner: String, name: String) = emptyList<String>()
         override fun defaultBranch(owner: String, name: String) = "HEAD"

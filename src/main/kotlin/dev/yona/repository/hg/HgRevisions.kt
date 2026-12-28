@@ -14,8 +14,14 @@ import io.github.search5.hg4j.errors.HgLookupException
  */
 object HgRevisions {
 
-    /** 예약 이름표를 뺀 이름표와 가리키는 노드이다. */
-    fun bookmarks(hg: Hg): Map<String, String> = allBookmarks(hg).filterKeys { !it.startsWith(HgRepositories.RESERVED_BOOKMARK_PREFIX) }
+    /**
+     * 화면과 API가 브랜치로 다루는 이름표와 가리키는 노드이다. 예약 이름표(풀 리퀘스트의 숨은 참조)와, 이름 붙은 브랜치 `default`나 topic(`topic/…`)과 이름이 같은
+     * 이름표는 뺀다. 그런 이름표를 브랜치로 보이면 진짜 `default`나 topic으로 여겨져 보호 규칙을 피한다(A-712). push도 거절한다([HgHooks]).
+     */
+    fun bookmarks(hg: Hg): Map<String, String> = allBookmarks(hg).filterKeys { !it.startsWith(HgRepositories.RESERVED_BOOKMARK_PREFIX) && !shadowsBranch(it) }
+
+    /** 이름표 [name]이 이름 붙은 브랜치 `default`나 topic 브랜치의 이름을 가리면 `true`이다. */
+    fun shadowsBranch(name: String): Boolean = name == HgRepositories.DEFAULT_BRANCH || name.startsWith(HgTopics.PREFIX)
 
     /** 예약 이름표까지 든 모든 이름표이다. 예약 이름표는 비공개(secret) 풀 리퀘스트 head를 가리킬 수 있어 secret을 포함해 읽는다. */
     fun allBookmarks(hg: Hg): Map<String, String> = hg.includingSecret().bookmarks().call().associate { it.name to it.node.toHex() }
@@ -23,7 +29,7 @@ object HgRevisions {
     /** 이름 붙은 브랜치 `default`의 끝(secret과 draft topic 제외)이며 그런 커밋이 없으면 `null`이다. */
     fun defaultTip(hg: Hg): String? = branchTip(hg, HgRepositories.DEFAULT_BRANCH)
 
-    /** Yona가 브랜치로 보이는 이름과 가리키는 노드이다. 기본 브랜치 `default`, draft topic([HgTopics]), 이름표이며 이름이 겹치면 이름표가 이긴다. */
+    /** Yona가 브랜치로 보이는 이름과 가리키는 노드이다. 기본 브랜치 `default`, draft topic([HgTopics]), 이름표이다. `default`와 topic의 이름을 가리는 이름표는 [bookmarks]가 뺀다. */
     fun branchHeads(hg: Hg): Map<String, String> {
         val drafts = HgTopics.drafts(hg)
         val default = HgTopics.plainHeads(hg, HgRepositories.DEFAULT_BRANCH, drafts).firstOrNull()

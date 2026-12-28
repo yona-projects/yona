@@ -75,9 +75,14 @@ class ExternalBoardApiController(
         if (postsNode == null || !postsNode.isArray) return requests.message(HttpStatus.BAD_REQUEST, "No posts key exists or value wasn't array!")
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val created = postsNode.toList().map { node ->
+        // 하나라도 잘못되면 아무것도 만들지 않도록 먼저 모두 확인한다(이슈의 일괄 등록과 같다, A-700)
+        val checked = postsNode.toList().map { node ->
             val title = node.findValue("title")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "title is required")
             val author = findAuthor(node.findValue("author"), viewer)
+            if (!mayImport(viewer, project, author, node.findValue("number")?.asLong(0)?.takeIf { it > 0 } != null)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+            Triple(node, title, author)
+        }
+        val created = checked.map { (node, title, author) ->
             val posting = service.create(
                 project, author,
                 ExternalPosting(title, node.findValue("body")?.asString().orEmpty(), parseDate(node.findValue("createdAt")), parseDate(node.findValue("updatedAt")), node.findValue("number")?.asLong(0)?.takeIf { it > 0 })
@@ -105,11 +110,19 @@ class ExternalBoardApiController(
         val viewer = currentUserProvider.get().user
         if (!accessControl.isResourceCreatable(viewer, posting.asResource(), ResourceType.NONISSUE_COMMENT)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
+        if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val comment = service.addComment(posting, author, json.findValue("body")?.asString().orEmpty(), parseDate(json.findValue("createdAt")))
         attachments.attachIds(viewer, ids(json.findValue("temporaryUploadFiles")), ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
             .body(linkedMapOf("status" to 201, "location" to dev.yona.util.UrlPaths.withContext(request.contextPath, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}#comment-${comment.id}")))
     }
+
+    /**
+     * 가져오는 글을 그대로 받을 수 있는지이다. 다른 사람(익명 포함)의 이름으로 만들거나 번호를 지정하려면 프로젝트 관리 권한이 있어야 한다. 이슈의 가져오기와 같은
+     * 규칙이다(보안 점검 M-13). 게시글 쪽은 빠져 있어 글을 쓸 수 있으면 누구나 남의 이름으로 올릴 수 있었다(A-706).
+     */
+    private fun mayImport(viewer: User, project: dev.yona.domain.project.Project, author: User, numberGiven: Boolean): Boolean =
+        (author.id == viewer.id && !numberGiven) || accessControl.isAllowed(viewer, project.asResource(), dev.yona.domain.enumeration.Operation.UPDATE)
 
     private fun parseDate(node: JsonNode?): Date? {
         if (node == null) return null

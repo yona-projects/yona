@@ -301,4 +301,14 @@ class ProjectDeletionServiceTest : AbstractIntegrationTest() {
         visit("project")
         return seen
     }
+
+    @Test
+    fun `한 문장의 매개변수 한도보다 이슈가 많아도 지운다 (SQL Server는 2,100개)`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("yona.it.db") == "mssql", "한도가 있는 SQL Server에서만 본다")
+        val p = project(); em.flush()
+        (1..2_200L).forEach { persist(Issue(project = p, number = it, title = "t$it", state = State.OPEN)); if (it % 200 == 0L) { em.flush() } }
+        em.flush(); em.clear()
+        service.delete(em.find(Project::class.java, p.id))
+        assertEquals(0, count("issue", "project_id = ${p.id}")); assertEquals(0, count("project", "id = ${p.id}"))
+    }
 }

@@ -39,7 +39,15 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
         val node = body(request) ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid lock request")
         val path = node.get("path")?.takeIf { it.isString }?.asString("") ?: return@measured support.error(HttpStatus.UNPROCESSABLE_ENTITY, "path is required")
         val ref = node.get("ref")?.get("name")?.asString("")?.takeIf { it.isNotEmpty() }
-        when (val result = locks.create(requireNotNull(context.project), requireNotNull(context.identity.user), path, ref)) {
+        val target = requireNotNull(context.project)
+        val user = requireNotNull(context.identity.user)
+        val result = try {
+            locks.create(target, user, path, ref)
+        } catch (e: org.springframework.dao.DataIntegrityViolationException) {
+            // 두 사람이 같은 파일을 동시에 잠갔고 상대가 먼저 저장했다. 다시 부르면 그 잠금을 찾아 규격대로 409로 답한다(A-705)
+            locks.create(target, user, path, ref)
+        }
+        when (result) {
             is LfsLockService.Created -> support.lfsJson(HttpStatus.CREATED, mapOf("lock" to lockJson(result.lock)))
             is LfsLockService.Conflict -> support.lfsJson(HttpStatus.CONFLICT, mapOf("lock" to lockJson(result.existing), "message" to "already created lock"))
             is LfsLockService.Invalid -> support.error(HttpStatus.UNPROCESSABLE_ENTITY, result.message)

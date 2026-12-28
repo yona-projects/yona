@@ -18,6 +18,7 @@ import java.util.Date
 @Service
 @Transactional
 class ProjectTransferService(
+    private val nameLocks: ProjectNameLocks,
     private val transfers: ProjectTransferRepository,
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
@@ -94,6 +95,8 @@ class ProjectTransferService(
             .forEach { transfers.delete(it) }
         transfers.flush()
 
+        nameLocks.holdUntilCompletion(destination, newName)
+        check(projectService.findByOwnerAndProjectName(destination, newName) == null) { "같은 이름의 프로젝트가 있습니다: $destination/$newName" }
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")
         }

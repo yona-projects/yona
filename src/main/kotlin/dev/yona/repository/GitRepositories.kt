@@ -4,7 +4,6 @@ import dev.yona.config.YonaProperties
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.RefUpdate
 import org.eclipse.jgit.lib.Repository
-import org.eclipse.jgit.lib.RepositoryBuilder
 import org.eclipse.jgit.storage.file.WindowCacheConfig
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
@@ -31,7 +30,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
      * `HEAD`는 설정 `yona.git-default-branch`(기본 `main`)를 가리킨다. v1.6은 JGit 기본값인 `master`였다 (X-22, `decisions.md` A-187).
      */
     fun create(owner: String, name: String) {
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).setBare().build().use {
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false, bare = true).use {
             it.create(true)
             it.updateRef(Constants.HEAD).link(Constants.R_HEADS + properties.gitDefaultBranch)
         }
@@ -50,7 +49,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
 
     /** 저장소를 연다. 호출한 쪽이 닫아야 한다. 저장소가 없으면 예외이다. */
     fun open(owner: String, name: String): Repository =
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).setMustExist(true).build()
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = true)
 
     /**
      * 화면에서 읽으려고 저장소를 연다. 호출한 쪽이 닫아야 한다. 디렉터리가 없어도 예외 없이 **빈 저장소처럼** 열리고 디렉터리를 만들지도 않는다.
@@ -58,7 +57,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
      * 이슈 트래커로만 쓰는 프로젝트도 코드 화면은 "저장소가 비어 있다"는 안내로, 커밋과 태그는 404로 보여 준다. 쓰기 경로는 [open]을 쓴다.
      */
     fun openForRead(owner: String, name: String): Repository =
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).build()
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false)
 
     /**
      * Git 스마트 HTTP용으로 저장소를 연다. 디렉터리가 없어도 예외 없이 저장소를 돌려주고 디렉터리를 만들지도 않는다.
@@ -66,7 +65,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
      * 빈 저장소와 같은 광고를 200으로 돌려주기 때문이다.
      */
     fun openForHttp(owner: String, name: String): Repository =
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).build()
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false)
 
     /**
      * 저장소 디렉터리를 다른 소유자나 이름의 위치로 옮긴다 (v1.6 `GitRepository.move`). 원래 디렉터리가 없으면 옮길 것이 없다고
@@ -103,12 +102,10 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작한다 (`createRepository`와 같다).
         delete(forkOwner, forkName)
         // v1.6 `getGitDirectoryURL`은 file: URI가 아니라 canonical 절대 경로 문자열이다
-        org.eclipse.jgit.api.Git.cloneRepository()
-            .setURI(directoryOf(owner, name).canonicalPath).setDirectory(directoryOf(forkOwner, forkName))
-            .setCloneAllBranches(true).setBare(true).call().close()
+        cloneFrom(directoryOf(owner, name).canonicalPath, forkOwner, forkName, null)
         // 빈 원본을 복제하면 JGit 7.x는 init.defaultBranch를 따를 수 있다. 원본 HEAD가 가리키는 브랜치를 그대로 쓴다.
         open(owner, name).use { origin ->
-            val target = origin.exactRef("HEAD")?.takeIf { it.isSymbolic }?.target?.name ?: return
+            val target = origin.exactRef("HEAD")?.takeIf { it.isSymbolic }?.target?.name?.takeIf { SafeGitRepository.isBranch(it) } ?: return
             open(forkOwner, forkName).use { forked ->
                 if (forked.exactRef("HEAD")?.target?.name != target) forked.updateRef("HEAD").link(target)
             }
@@ -122,11 +119,49 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
     fun cloneRemote(owner: String, name: String, url: String, authId: String?, authPw: String?) {
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작한다 (`createRepository`와 같다).
         delete(owner, name)
-        val command = org.eclipse.jgit.api.Git.cloneRepository().setURI(url).setDirectory(directoryOf(owner, name)).setCloneAllBranches(true).setBare(true)
-        if (!authId.isNullOrEmpty() || !authPw.isNullOrEmpty()) {
-            command.setCredentialsProvider(org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider(authId.orEmpty(), authPw.orEmpty()))
+        val credentials = if (authId.isNullOrEmpty() && authPw.isNullOrEmpty()) null
+        else org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider(authId.orEmpty(), authPw.orEmpty())
+        cloneFrom(url, owner, name, credentials)
+    }
+
+    /**
+     * [url]의 브랜치와 태그를 새 bare 저장소로 가져온다. JGit의 `CloneCommand`와 결과(원격 설정, 기본 브랜치)가 같다.
+     *
+     * `CloneCommand`는 원격이 알린 참조 이름과 `HEAD`의 대상을 검사 없이 파일 경로로 써서, 악의적인 서버가 이 서버의 다른 저장소를 고칠 수 있다(A-709). 그래서 이름을 먼저 받아
+     * 올바른 것만 고르고, 쓸 이름을 하나씩 정해 가져온다. 원격이 두 번째에 다른 이름을 보내도 정한 이름에만 쓴다.
+     */
+    private fun cloneFrom(url: String, owner: String, name: String, credentials: org.eclipse.jgit.transport.CredentialsProvider?) {
+        val advertised = try {
+            org.eclipse.jgit.api.Git.lsRemoteRepository().setRemote(url).setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials).call()
+        } catch (e: org.eclipse.jgit.api.errors.TransportException) {
+            // 저장소가 없는 주소를 `CloneCommand`는 잘못된 주소로 알리는데 `LsRemoteCommand`는 전송 오류로 알린다. 안내 문구가 갈리므로 맞춘다
+            if (generateSequence<Throwable>(e) { it.cause }.any { it is org.eclipse.jgit.errors.NoRemoteRepositoryException }) throw org.eclipse.jgit.api.errors.InvalidRemoteException(e.message, e)
+            throw e
         }
-        command.call().close()
+        val refs = advertised.filter { (SafeGitRepository.isBranch(it.name) || SafeGitRepository.isTag(it.name)) && it.objectId != null }
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false, bare = true).use { repository ->
+            repository.create(true)
+            repository.config.setString("remote", "origin", "url", url)
+            repository.config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/heads/*")
+            repository.config.save()
+            if (refs.isNotEmpty()) {
+                org.eclipse.jgit.api.Git(repository).fetch().setRemote("origin").setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials)
+                    .setTagOpt(org.eclipse.jgit.transport.TagOpt.NO_TAGS)
+                    .setRefSpecs(refs.map { org.eclipse.jgit.transport.RefSpec().setSourceDestination(it.name, it.name).setForceUpdate(true) }).call()
+            }
+            val branches = refs.map { it.name }.filter { it.startsWith(Constants.R_HEADS) }
+            val head = advertised.firstOrNull { it.name == Constants.HEAD }
+            val target = head?.takeIf { it.isSymbolic }?.target?.name?.takeIf { it in branches }
+                // 옛 서버는 `HEAD`의 대상을 알리지 않는다. 같은 커밋을 가리키는 브랜치를 찾는다
+                ?: head?.objectId?.let { id -> refs.filter { it.name in branches && it.objectId == id }.map { it.name }.sortedBy { it != Constants.R_HEADS + Constants.MASTER }.firstOrNull() }
+                ?: (Constants.R_HEADS + properties.gitDefaultBranch)
+            repository.updateRef(Constants.HEAD).link(target)
+            if (target in branches) {
+                repository.config.setString("branch", target.removePrefix(Constants.R_HEADS), "remote", "origin")
+                repository.config.setString("branch", target.removePrefix(Constants.R_HEADS), "merge", target)
+                repository.config.save()
+            }
+        }
     }
 
     /** 저장소의 브랜치, 태그, 원격 참조 이름을 이름순으로 돌려준다 (v1.6 `GitRepository.getRefNames`). */
@@ -143,6 +178,8 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
 
     /** 저장소의 기본 브랜치를 [target]으로 바꾼다. 바꾸지 못하면 [java.io.IOException]이다. */
     fun setDefaultBranch(owner: String, name: String, target: String) {
+        // JGit은 이름을 검사하지 않고 `HEAD`에 적는다. 다른 저장소의 파일을 가리키지 못하게 브랜치 이름만 받는다(A-709)
+        require(SafeGitRepository.isBranch(target)) { "올바른 브랜치 이름이 아닙니다: $target" }
         open(owner, name).use { repository ->
             val result = repository.updateRef(Constants.HEAD).link(target)
             if (result != RefUpdate.Result.NEW && result != RefUpdate.Result.FORCED && result != RefUpdate.Result.NO_CHANGE) {
@@ -157,5 +194,8 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
 
         /** 데이터 디렉터리 아래의 Git 저장소 위치이다 (v1.6 `GitRepository.repoPrefix`). */
         const val REPO_PREFIX = "repo/git"
+
+        /** 다른 서버에서 복제할 때 응답을 기다리는 시간(초)이다. 데이터가 이만큼 오지 않으면 실패로 끝낸다. v1.6은 끝없이 기다렸다(A-699). */
+        const val REMOTE_TIMEOUT_SECONDS = 60
     }
 }

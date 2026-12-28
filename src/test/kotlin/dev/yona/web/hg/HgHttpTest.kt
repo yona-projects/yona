@@ -869,4 +869,43 @@ class HgHttpTest {
         assertEventually(listOf("고친 topic 커밋")) { current() }
         assertEquals(listOf(new), commitReader.pushedCommits(project, old, new).map { it.id })
     }
+
+    @Test
+    fun `default나 topic의 이름을 가리는 이름표는 push로 만들 수 없다 (A-712)`() {
+        val (dir, _) = clone(project, member)
+        for (name in listOf("default", "topic/default/x")) {
+            hg(dir, "bookmark", "-f", name)
+            if (name !in HgTestSupport.hg(dir, "bookmarks")) File(dir, ".hg/bookmarks").appendText("${HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")} $name\n")
+            val (_, output) = hg(dir, "push", "-B", name, url(project, member))
+            assertTrue("is reserved" in output, output); assertFalse(name in serverBookmarks(), serverBookmarks())
+        }
+    }
+
+    @Test
+    fun `pushkey 명령으로 topic을 공개해도 default의 보호 규칙을 따른다 (A-712)`() {
+        protect("default") { requirePullRequest = true }
+        val before = defaultHead()
+        assertEquals(0, hg(cloneWithTopic(), "push", url(project, member)).first)
+        val topic = serverNode("topic 커밋")
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), topic))
+        val (_, output) = hg(work, "debugpushkey", url(project, member), "phases", topic, "1", "0")
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), topic), output); assertEquals(before, defaultHead())
+    }
+
+    @Test
+    fun `풀 리퀘스트가 미리 가져온 커밋을 다시 push해도 default의 보호 규칙을 따르고 규칙이 없으면 공개된다 (A-712)`() {
+        val (dir, _) = clone(project, member); val before = defaultHead()!!
+        File(dir, "again.txt").writeText("again\n"); hg(dir, "add", "."); assertEquals(0, hg(dir, "commit", "-m", "미리 가져온 커밋").first)
+        // 풀 리퀘스트의 병합 검사처럼 서버에 secret으로 넣어 둔다
+        val bundle = File(dir, "x.hg"); assertEquals(0, hg(dir, "bundle", "-r", "tip", "--base", before, bundle.path).first)
+        HgTestSupport.hg(serverDir(project), "unbundle", bundle.path)
+        val node = serverNode("미리 가져온 커밋"); HgTestSupport.hg(serverDir(project), "phase", "-f", "-s", "-r", node)
+        assertEquals(before, defaultHead())
+        protect("default") { requirePullRequest = true }
+        val (_, output) = hg(dir, "push", url(project, member))
+        assertEquals("secret", HgTestSupport.phase(serverDir(project), node), output); assertEquals(before, defaultHead())
+        protectionRules.deleteAll(protectionRules.findAll().filter { it.project?.id == project.id })
+        hg(dir, "push", url(project, member))
+        assertEquals("public", HgTestSupport.phase(serverDir(project), node)); assertEquals(node, defaultHead())
+    }
 }

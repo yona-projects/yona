@@ -52,7 +52,9 @@ fun PullRequest.isReviewedBy(user: User?): Boolean = user != null && reviewers.a
  * 대화 해결을 요구했는데 열린 스레드가 [openConversations]개 있으면, 서명 커밋을 요구했는데 Verified가 아닌 커밋이 [unverifiedCommits]개 있으면 그 규칙 묶음이 막는 것이다
  * (추가 개발 항목 X-4, X-12, X-32, X-33, X-34, `decisions.md` D-35, D-46, D-65).
  */
-fun PullRequest.blockingRulesets(openConversations: Int = 0, unverifiedCommits: Int = 0): List<dev.yona.domain.project.Ruleset> = rulesets.filter { rule ->
+fun PullRequest.blockingRulesets(
+    openConversations: Int = 0, unverifiedCommits: Int = 0, rules: List<dev.yona.domain.project.Ruleset> = rulesets
+): List<dev.yona.domain.project.Ruleset> = rules.filter { rule ->
     rule.restrictUpdates == true ||
         countedApprovals < (rule.requiredApprovals ?: 0) ||
         (rule.requireNoChangesRequested == true && changesRequestedBy.isNotEmpty()) ||
@@ -74,14 +76,14 @@ fun PullRequest.acceptable(openConversations: Int = 0, unverifiedCommits: Int = 
 /**
  * 이 풀 리퀘스트에 쓸 수 있는 병합 방식이다. 프로젝트가 허용한 방식에서, 받는 브랜치에 맞는 규칙 묶음 중 하나라도 선형 이력을 요구하면 병합 커밋을 뺀다(X-34, D-46).
  */
-fun PullRequest.allowedMergeMethods(): Set<MergeMethod> {
+fun PullRequest.allowedMergeMethods(rules: List<dev.yona.domain.project.Ruleset> = rulesets): Set<MergeMethod> {
     val allowed = toProject?.allowedMergeMethods().orEmpty()
-    return if (rulesets.any { it.requireLinearHistory == true }) allowed - MergeMethod.MERGE else allowed
+    return if (rules.any { it.requireLinearHistory == true }) allowed - MergeMethod.MERGE else allowed
 }
 
 /** 병합 화면이 처음 고르는 방식이다. 프로젝트의 기본 방식이 쓸 수 있으면 그것이고, 아니면 쓸 수 있는 방식 중 병합 커밋, 스쿼시, 리베이스 순서로 첫 번째이다. 쓸 방식이 없으면 병합 커밋이다. */
-fun PullRequest.defaultMergeMethodOrFirst(): MergeMethod {
-    val allowed = allowedMergeMethods()
+fun PullRequest.defaultMergeMethodOrFirst(rules: List<dev.yona.domain.project.Ruleset> = rulesets): MergeMethod {
+    val allowed = allowedMergeMethods(rules)
     return MergeMethod.of(toProject?.defaultMergeMethod)?.takeIf { it in allowed } ?: allowed.firstOrNull() ?: MergeMethod.MERGE
 }
 

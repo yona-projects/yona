@@ -82,10 +82,12 @@ class IssueExcelExporter(private val messages: MessageSource, private val entity
     }
 
     private fun comments(issueIds: List<Long>): Map<Long, List<IssueComment>> {
-        if (issueIds.isEmpty()) return emptyMap()
-        return entityManager.createQuery(
-            "select c from IssueComment c where c.issue.id in :ids order by c.createdDate, c.id", IssueComment::class.java
-        ).setParameter("ids", issueIds).resultList.groupBy { requireNotNull(it.issue?.id) }
+        // 이슈 수에 제한이 없으므로 나누어 조회한다. SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절한다(A-704)
+        return issueIds.chunked(1000).flatMap { ids ->
+            entityManager.createQuery(
+                "select c from IssueComment c where c.issue.id in :ids order by c.createdDate, c.id", IssueComment::class.java
+            ).setParameter("ids", ids).resultList
+        }.groupBy { requireNotNull(it.issue?.id) }
     }
 
     private fun message(key: String): String = messages.getMessage(key, null, key, LocaleContextHolder.getLocale()) ?: key

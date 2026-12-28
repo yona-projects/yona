@@ -309,4 +309,35 @@ class MailHandlerTest : AbstractIntegrationTest() {
         assertEquals(0, issues.findAll().count { it.project?.id == p.id })
         assertTrue(textOf(replies().single()).contains("cannot comment on"))
     }
+
+    @Test
+    fun `보낸 사람이 둘이면 인증된 사람의 이름으로만 만든다`() {
+        val victim = user(); val attacker = user(); val p = project(victim); member(victim, p); member(attacker, p)
+        val mail = MailFixtures.mail("<h-two@m>", victim.email!!, listOf(toProject(p)), "두 사람").apply {
+            addFrom(arrayOf(jakarta.mail.internet.InternetAddress("attacker@evil.test")))
+            addHeader("Authentication-Results", "mx.mail.test; dkim=pass header.d=evil.test")
+        }
+        attacker.email = "attacker@evil.test"; users.saveAndFlush(attacker)
+        val strict = MailHandler::class.java.constructors.single().let { constructor ->
+            val real = org.springframework.test.util.AopTestUtils.getUltimateTargetObject<MailHandler>(handler)
+            val values = constructor.parameters.map { parameter ->
+                val field = MailHandler::class.java.declaredFields.first { parameter.type.isAssignableFrom(it.type) && it.type == parameter.type }.apply { isAccessible = true }
+                val value = field.get(real)
+                if (value is dev.yona.config.YonaProperties) value.copy(mailboxRequireSenderAuthentication = true) else value
+            }
+            constructor.newInstance(*values.toTypedArray()) as MailHandler
+        }
+        strict.handle(mail) { }
+        assertEquals(listOf(attacker.loginId), issues.findAll().filter { it.project?.id == p.id }.map { it.authorLoginId })
+    }
+
+    @Test
+    fun `메일로도 남의 이슈 초안에 댓글을 달 수 없다`() {
+        val author = user(); val other = user(); val p = project(author); member(author, p); member(other, p)
+        val draft = issue(p, author).also { it.isDraft = true; issues.save(it) }
+        handle(MailFixtures.mail("<h-draft@m>", other.email!!, listOf(yona("${p.owner}/${p.name}/issue_post/${draft.id}")), "Re: 초안"))
+        assertEquals(0, issueComments.findAll().count { it.issue?.id == draft.id })
+        handle(MailFixtures.mail("<h-draft2@m>", author.email!!, listOf(yona("${p.owner}/${p.name}/issue_post/${draft.id}")), "Re: 초안"))
+        assertEquals(1, issueComments.findAll().count { it.issue?.id == draft.id })
+    }
 }

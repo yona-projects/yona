@@ -45,6 +45,7 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 @AnonymousCheck
 class PullRequestActionController(
+    private val pullRequestBranches: dev.yona.domain.pullrequest.PullRequestBranchService,
     private val projectService: ProjectService,
     private val pullRequestService: PullRequestService,
     private val workflow: PullRequestWorkflow,
@@ -76,6 +77,7 @@ class PullRequestActionController(
         if (result == AcceptResult.NOT_REVIEWED) return ErrorViews.badRequest("pullRequest.not.enough.review.point")
         if (result == AcceptResult.UPDATES_RESTRICTED) return ErrorViews.badRequest("pullRequest.not.acceptable.because.updates.restricted")
         if (result == AcceptResult.METHOD_NOT_ALLOWED) return ErrorViews.badRequest()
+        // 병합 중이거나(IN_PROGRESS) 그사이 병합되었으면(NOT_OPEN) 요청 화면에서 결과를 보게 한다
         return redirect(request, response, project, pullRequest)
     }
 
@@ -139,14 +141,17 @@ class PullRequestActionController(
     fun edit(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
         val title = request.getParameter("title")
-        val fromBranch = request.getParameter("fromBranch")
-        val toBranch = request.getParameter("toBranch")
-        if (title.isNullOrEmpty() || fromBranch.isNullOrEmpty() || toBranch.isNullOrEmpty() || title.length > MAX_TITLE) {
+        val sentFrom = request.getParameter("fromBranch")
+        val sentTo = request.getParameter("toBranch")
+        if (title.isNullOrEmpty() || sentFrom.isNullOrEmpty() || sentTo.isNullOrEmpty() || title.length > MAX_TITLE) {
             return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         }
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
         val from = requireNotNull(pullRequest.fromProject)
 
+        // 이미 지운 브랜치의 요청도 제목은 고칠 수 있어야 하므로 바꾼 브랜치만 확인한다
+        val fromBranch = if (sentFrom == pullRequest.fromBranch) sentFrom else pullRequestBranches.canonical(from, sentFrom) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        val toBranch = if (sentTo == pullRequest.toBranch) sentTo else pullRequestBranches.canonical(project, sentTo) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         if (fromBranch != pullRequest.fromBranch || toBranch != pullRequest.toBranch) {
             val duplicate = pullRequestService.findDuplicate(PullRequestForm(title, body, from, project, fromBranch, toBranch))
             if (duplicate != null) {

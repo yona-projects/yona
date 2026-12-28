@@ -10,6 +10,8 @@ import org.apache.tika.mime.MimeTypeException
 import org.apache.tika.mime.MimeTypes
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.io.File
 import java.io.InputStream
 import java.nio.file.Files
@@ -33,6 +35,8 @@ class AttachmentService(
     private val dataDirectory: DataDirectory
 ) {
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     /**
      * 저장한 결과이다.
      *
@@ -53,7 +57,7 @@ class AttachmentService(
      * @param ownerLoginId 올린 사용자의 로그인 ID
      */
     fun store(file: File, name: String?, containerType: ResourceType, containerId: Long, ownerLoginId: String?): Stored {
-        val hash = sha256(file.readBytes())
+        val hash = sha256(file)
         return save(moveIntoUploadDirectory(file, hash), name, containerType, containerId, ownerLoginId)
     }
 
@@ -98,12 +102,24 @@ class AttachmentService(
 
     /**
      * 첨부를 지운다. 같은 해시를 쓰는 다른 첨부가 없으면 업로드 디렉터리의 파일도 지운다.
+     *
+     * 파일은 트랜잭션이 커밋된 뒤에 지운다. 먼저 지우면 이슈나 프로젝트를 지우다 실패해 되돌릴 때 첨부 정보만 살아나고 파일은 되살릴 수 없다(A-701).
      */
     fun delete(attachment: Attachment) {
         attachments.delete(attachment)
         attachments.flush()
         val hash = attachment.hash ?: return
-        if (!attachments.existsByHash(hash)) Files.deleteIfExists(File(uploadDirectory(), hash).toPath())
+        if (attachments.existsByHash(hash)) return
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() {
+                // 그사이 같은 내용을 다시 올렸으면 남긴다. 파일을 지우지 못해도 이미 커밋한 삭제를 실패로 만들지 않는다
+                try {
+                    if (!attachments.existsByHash(hash)) Files.deleteIfExists(File(uploadDirectory(), hash).toPath())
+                } catch (e: Exception) {
+                    log.warn("Could not delete the uploaded file {}", hash, e)
+                }
+            }
+        })
     }
 
     /** 첨부를 다른 컨테이너로 옮긴다 (v1.6 `Attachment.moveTo`). */
@@ -169,12 +185,32 @@ class AttachmentService(
         return target
     }
 
-    private fun detectMediaType(file: File, name: String?): String = MediaTypes.detect(file.readBytes(), name)
+    /**
+     * 내용과 이름으로 종류를 감지한다. 큰 파일을 통째로 메모리에 올리지 않도록 앞의 [DETECT_BYTES]까지만 본다(A-702). 그보다 큰 텍스트는 여러 바이트 글자의 중간에서
+     * 잘리지 않게 마지막 줄바꿈까지로 문자 집합을 감지한다.
+     */
+    private fun detectMediaType(file: File, name: String?): String {
+        val head = file.inputStream().use { it.readNBytes(DETECT_BYTES) }
+        val end = if (file.length() > head.size) head.lastIndexOf('\n'.code.toByte()) + 1 else head.size
+        return MediaTypes.detect(if (end in 1 until head.size) head.copyOf(end) else head, name)
+    }
 
-    private fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     private companion object {
+        /** 종류를 감지할 때 읽는 최대 바이트이다. */
+        const val DETECT_BYTES = 16 * 1024 * 1024
         const val UPLOAD_DIRECTORY = "uploads"
     }
 }

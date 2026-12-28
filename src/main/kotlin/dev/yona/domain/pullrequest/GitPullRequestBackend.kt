@@ -22,7 +22,7 @@ import java.util.concurrent.locks.ReentrantLock
  * `fetchSourceBranch`(`app/models/PullRequest.java:356-570,872-950`)에 해당한다.
  *
  * 병합은 모두 받는 프로젝트의 저장소 안에서 일어난다. 보내는 프로젝트의 브랜치를 가져온(fetch) 뒤 JGit의 RECURSIVE 전략으로 작업 트리 없이 병합한다.
- * - 새 요청의 충돌 확인: 임시 참조 `refs/yona/pull-check/<소유자>/<이름>/<브랜치>`로 가져와 확인한 뒤 지운다
+ * - 새 요청의 충돌 확인: 임시 참조 `refs/yona/pull-check/<프로젝트 번호>/<브랜치>`(소유자와 이름에는 참조 이름에 쓸 수 없는 글자가 있을 수 있다)로 가져와 확인한 뒤 지운다
  * - 요청이 있는 동안의 병합 결과: 보내는 브랜치를 `refs/yona/pull/<번호>/head`, 병합 커밋을 `refs/yona/pull/<번호>/merged`에 둔다
  *
  * 가져오기와 참조 갱신은 저장소 단위로 한 번에 하나씩만 실행한다(v1.6 주석 "locking this repository is required because of fetch and update").
@@ -36,7 +36,7 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
 
     /** [pullRequest]의 보내는 브랜치를 받는 브랜치에 병합할 수 있는지 시험한다. 저장소를 바꾸지 않는다(임시 참조는 지운다). */
     override fun attempt(pullRequest: PullRequest): MergeAttempt = locked(pullRequest) { repository ->
-        val temp = "refs/yona/pull-check/${pullRequest.fromProject?.owner}/${pullRequest.fromProject?.name}/${pullRequest.fromBranch}"
+        val temp = "refs/yona/pull-check/${pullRequest.fromProject?.id}/${pullRequest.fromBranch}"
         fetch(repository, pullRequest, temp)
         try {
             merge(repository, requireNotNull(pullRequest.toBranch), temp).first
@@ -85,7 +85,7 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
             MergeMethod.SQUASH -> createSquash(repository, pullRequest, attempt, treeId!!, who, commitTitle, commitMessage)
             MergeMethod.REBASE -> (replay(repository, attempt, who) as? Replay.Done)?.tip ?: return@locked null
         }
-        updateRef(repository, toBranch, commitId, who)
+        moveTarget(repository, toBranch, attempt.left, commitId, who)
         MergeUpdate(attempt, commitId.name)
     }
 
@@ -95,7 +95,7 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
      * (`decisions.md` D-41 7번).
      */
     override fun rebaseBlocked(pullRequest: PullRequest): String? = locked(pullRequest) { repository ->
-        val temp = "refs/yona/pull-check/${pullRequest.fromProject?.owner}/${pullRequest.fromProject?.name}/${pullRequest.fromBranch}"
+        val temp = "refs/yona/pull-check/${pullRequest.fromProject?.id}/${pullRequest.fromBranch}"
         fetch(repository, pullRequest, temp)
         try {
             val (attempt, _) = merge(repository, requireNotNull(pullRequest.toBranch), temp)
@@ -193,7 +193,8 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
 
     private fun fetch(repository: Repository, pullRequest: PullRequest, destination: String) {
         val source = repositories.openGitRepository(requireNotNull(pullRequest.fromProject)).use { it.directory }
-        Git(repository).fetch().setRemote(source.toURI().toString())
+        // 포크의 태그가 받는 저장소에 따라 들어오지 않게 한다
+        Git(repository).fetch().setRemote(source.toURI().toString()).setTagOpt(org.eclipse.jgit.transport.TagOpt.NO_TAGS)
             .setRefSpecs(RefSpec().setSource(pullRequest.fromBranch).setDestination(destination).setForceUpdate(true)).call()
     }
 
@@ -249,6 +250,23 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
         }
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * 받는 브랜치 [ref]를 병합을 시작할 때의 끝 [expected]에서 [id]로 옮긴다. 병합을 계산하는 사이에 푸시나 웹 편집이 브랜치를 옮겼으면 덮어쓰지 않고
+     * [TargetMovedException]이다. v1.6은 강제로 갱신해 그 커밋이 브랜치에서 사라졌다(A-695).
+     */
+    private fun moveTarget(repository: Repository, ref: String, expected: ObjectId, id: ObjectId, who: PersonIdent) {
+        val update = repository.updateRef(ref)
+        update.setNewObjectId(id)
+        update.setExpectedOldObjectId(expected)
+        update.setRefLogIdent(who)
+        update.setRefLogMessage("merged", true)
+        when (val result = update.update()) {
+            RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE -> Unit
+            RefUpdate.Result.LOCK_FAILURE, RefUpdate.Result.REJECTED -> throw TargetMovedException(ref)
+            else -> throw IllegalStateException("참조 $ref 를 갱신하지 못했다: $result")
+        }
     }
 
     private fun updateRef(repository: Repository, ref: String, id: ObjectId, who: PersonIdent) {

@@ -123,9 +123,10 @@ class IssueEditController(
                 .body("This category does not allow an issue to have two or more labels of the category")
         }
 
+        // 초안으로 되돌리는 것은 작성자만 한다. 초안은 작성자에게만 보이므로 남이 바꾸면 모두에게서 사라진다(A-711)
         val edit = IssueEdit(
-            title = requireNotNull(title), body = body, dueDate = dueDate, state = request.getParameter("state")?.let { v -> State.entries.firstOrNull { it.name == v } },
-            draft = request.getParameter("isDraft").yes(), publish = request.getParameter("isPublish").yes(), notifyMail = request.getParameter("notificationMail") == "yes",
+            title = requireNotNull(title), body = body, dueDate = dueDate, state = request.getParameter("state")?.let { v -> listOf(State.OPEN, State.CLOSED).firstOrNull { it.name == v } },
+            draft = request.getParameter("isDraft").yes() && issue.asResource().isAuthoredBy(viewer), publish = request.getParameter("isPublish").yes() && issue.isDraft == true, notifyMail = request.getParameter("notificationMail") == "yes",
             parentIssueId = request.getParameter("parentIssueId")?.toLongOrNull(), changeParent = !targetId.isNullOrEmpty(),
             assigneeLoginId = request.getParameter("assigneeLoginId"), milestoneId = request.getParameter("milestoneId")?.toLongOrNull(), labelIds = labelIds
         )

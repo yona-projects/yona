@@ -92,6 +92,7 @@ class BoardWriteTest : AbstractIntegrationTest() {
     @Autowired private lateinit var postings: PostingRepository
     @Autowired private lateinit var attachments: AttachmentRepository
     @Autowired private lateinit var repositories: RepositoryService
+    @Autowired private lateinit var rulesets: dev.yona.domain.project.RulesetRepository
     @Autowired private lateinit var organizations: dev.yona.domain.project.OrganizationRepository
     @Autowired private lateinit var organizationUsers: dev.yona.domain.project.OrganizationUserRepository
     @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelRepository
@@ -624,5 +625,88 @@ class BoardWriteTest : AbstractIntegrationTest() {
         mockMvc.perform(delete("${base(project)}/post/1/delete").session(login(newUser()))).andExpect(status().isForbidden)
         mockMvc.perform(delete("${base(project)}/post/9/delete").session(login(author))).andExpect(status().isNotFound)
         assertEquals(1, postings.findAll().size)
+    }
+
+    // --- 온라인 커밋의 권한과 브랜치 보호 (A-690, A-691) ---
+
+    private fun protect(project: Project, change: dev.yona.domain.project.Ruleset.() -> Unit) {
+        val rule = rulesets.save(dev.yona.domain.project.Ruleset(project = project, name = "규칙", pattern = "*", createdDate = Date()).apply { blockForcePushes = false }.apply(change))
+        project.rulesets.add(rule)
+    }
+
+    @Test
+    fun `README는 코드를 바꿀 수 있는 사람만 새 글이나 수정으로 커밋한다 (R-167)`() {
+        val project = newProject(); val outsider = newUser()
+        submit(project, "posts", login(outsider), "title" to "t", "body" to "외부인", "readme" to "on").andExpect(status().isForbidden)
+        val own = post(project, outsider)
+        submit(project, "post/1/edit", login(outsider), "title" to "t", "body" to "외부인", "readme" to "on").andExpect(status().isForbidden)
+        assertTrue(headFiles(project).isEmpty()); assertEquals("본문", reload(own).body); assertEquals(1, postings.findAll().size)
+    }
+
+    @Test
+    fun `풀 리퀘스트를 요구하는 브랜치에는 웹에서 바로 커밋하지 못하고 쓴 내용은 남는다`() {
+        val project = newProject(); val member = join(newUser(), project)
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        dev.yona.repository.OnlineCommit(repositories).commitTextFile(project, member, branch, "a.txt", "처음", "init")
+        protect(project) { requirePullRequest = true; bypassAdmins = true }
+        val form = Jsoup.parse(submit(project, "posts", login(member), "title" to "커밋 제목", "body" to "고친 내용", "path" to "a.txt", "branch" to branch).andExpect(status().isForbidden).andReturn().response.contentAsString)
+        assertTrue("고친 내용" in form.html()); assertTrue(form.select(".commit-error").text().isNotBlank())
+        // 폼이 함께 보내는 빈 숨은 값 때문에 다른 종류의 작성 화면이 되지 않는다
+        val redrawn = { path: String -> Jsoup.parse(submit(project, "posts", login(member), "title" to "", "body" to "b", "path" to path, "branch" to branch, "issueTemplate" to "").andExpect(status().isBadRequest).andReturn().response.contentAsString) }
+        assertEquals(0, redrawn("a.txt").select(".help-droppable").size); assertEquals(1, redrawn("a.txt").select(".file-path").size); assertEquals(0, redrawn("").select(".file-path").size)
+        submit(project, "posts", login(member), "title" to "t", "body" to "소개", "readme" to "on").andExpect(status().isForbidden)
+        assertEquals(mapOf("a.txt" to "처음"), headFiles(project)); assertEquals(0, postings.findAll().size)
+        // 바이패스를 허용한 규칙은 프로젝트 관리자가 푸시와 같이 우회한다
+        val manager = newUser().also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }
+        submit(project, "posts", login(manager), "title" to "t", "body" to "관리자", "path" to "a.txt", "branch" to branch).andExpect(status().isSeeOther)
+        assertEquals("관리자", headFiles(project)["a.txt"])
+    }
+
+    @Test
+    fun `서명 커밋을 요구하는 브랜치와 이슈 템플릿 경로도 구성원의 웹 커밋을 막는다`() {
+        val project = newProject(); val member = join(newUser(), project)
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        submit(project, "posts", login(member), "title" to "t", "body" to "x", "path" to "ISSUE_TEMPLATE.md", "branch" to branch).andExpect(status().isForbidden)
+        assertTrue(headFiles(project).isEmpty())
+        protect(project) { requireSignedCommits = true }
+        submit(project, "posts", login(member), "title" to "t", "body" to "x", "path" to "a.txt", "branch" to branch).andExpect(status().isForbidden)
+        assertTrue(headFiles(project).isEmpty())
+    }
+
+    @Test
+    fun `커밋하지 못하면 글을 저장하지 않고 쓴 내용과 함께 알린다`() {
+        val project = newProject(); val member = join(newUser(), project)
+        val lock = repositories.openGitRepository(project).use { java.io.File(it.directory, repositories.defaultBranch(project) + ".lock") }
+        lock.parentFile.mkdirs(); lock.createNewFile()
+        val html = submit(project, "posts", login(member), "title" to "t", "body" to "잃으면 안 되는 글", "readme" to "on").andExpect(status().isConflict).andReturn().response.contentAsString
+        lock.delete()
+        assertTrue("잃으면 안 되는 글" in html); assertEquals(0, postings.findAll().size)
+    }
+
+    @Test
+    fun `브랜치 이름을 돌려 써도 보호 규칙을 피하지 못한다`() {
+        val project = newProject(); val member = join(newUser(), project)
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        dev.yona.repository.OnlineCommit(repositories).commitTextFile(project, member, branch, "a.txt", "처음", "init")
+        repositories.openGitRepository(project).use { org.eclipse.jgit.api.Git(it).packRefs().setAll(true).call() }
+        protect(project) { pattern = branch; requirePullRequest = true }
+        for (bad in listOf("./$branch", "/$branch", "x/../$branch")) {
+            submit(project, "posts", login(member), "title" to "t", "body" to "evil", "path" to "a.txt", "branch" to bad).andExpect(status().isConflict)
+        }
+        assertEquals(mapOf("a.txt" to "처음"), headFiles(project))
+    }
+
+    @Test
+    fun `저장하지 못해 다시 그린 화면은 줄바꿈과 경로와 선택을 유지한다`() {
+        val project = newProject(); val member = join(newUser(), project); val session = login(member)
+        val lock = repositories.openGitRepository(project).use { java.io.File(it.directory, repositories.defaultBranch(project) + ".lock") }
+        lock.parentFile.mkdirs(); lock.createNewFile()
+        val branch = repositories.defaultBranch(project).removePrefix("refs/heads/")
+        val form = Jsoup.parse(submit(project, "posts", session, "title" to "t", "body" to "a\r\nb", "path" to "src/Main.kt", "branch" to branch, "lineEnding" to "UNIX").andExpect(status().isConflict).andReturn().response.contentAsString)
+        assertEquals("UNIX", form.selectFirst("input#lineEnding")!!.attr("value")); assertEquals("src/Main.kt", form.selectFirst("input#path")!!.attr("value")); assertTrue(form.select(".new-file-name").isEmpty())
+        post(project, member)
+        val edit = Jsoup.parse(submit(project, "post/1/edit", session, "title" to "t", "body" to "b", "readme" to "on", "notice" to "on").andExpect(status().isConflict).andReturn().response.contentAsString)
+        lock.delete()
+        assertTrue(edit.selectFirst("input#readme")!!.hasAttr("checked")); assertTrue(edit.selectFirst("input#notice")!!.hasAttr("checked"))
     }
 }

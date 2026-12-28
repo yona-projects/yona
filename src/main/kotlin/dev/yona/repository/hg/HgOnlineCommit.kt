@@ -57,6 +57,27 @@ class HgOnlineCommit(private val repositories: HgRepositories) {
         commit(hg, parent, bookmark, actor, path, text, message)
     }
 
+    /** [ref](`refs/heads/이름`) 이름표가 있거나, `default`이면 커밋이 하나라도 있으면 `true`이다. */
+    fun branchExists(project: Project, ref: String): Boolean = open(project).use { hg ->
+        val name = ref.removePrefix("refs/heads/")
+        name in HgRevisions.bookmarks(hg) || (name == HgRepositories.DEFAULT_BRANCH && HgRevisions.head(hg) != null)
+    }
+
+    /**
+     * [ref]에 웹에서 커밋하면 움직이는 브랜치이다. 이름표에 커밋해도 부모가 이름 붙은 브랜치 `default`의 것이면 새 커밋이 `default`의 끝이 되므로 `default`의 규칙도
+     * 따져야 한다([HgMovedRefs]).
+     */
+    fun movedRefs(project: Project, ref: String): List<dev.yona.domain.vcs.MovedRef> {
+        val own = dev.yona.domain.vcs.MovedRef(ref, if (branchExists(project, ref)) dev.yona.domain.vcs.RefUpdateType.UPDATE else dev.yona.domain.vcs.RefUpdateType.CREATE)
+        return open(project).use { hg ->
+            val parent = HgRevisions.bookmarks(hg)[ref.removePrefix("refs/heads/")]
+            // 빈 저장소의 첫 커밋은 이름표에 올려도 `default`의 첫 커밋이다
+            val default = HgPushUpdates.refOf(HgRepositories.DEFAULT_BRANCH)
+            if (HgRevisions.head(hg) == null && ref != default) return@use listOf(own, dev.yona.domain.vcs.MovedRef(default, dev.yona.domain.vcs.RefUpdateType.CREATE))
+            if (parent != null && HgChangesets.read(hg, parent)?.branch == HgRepositories.DEFAULT_BRANCH) listOf(own, HgMovedRefs.default(hg, parent)) else listOf(own)
+        }
+    }
+
     /** [branch](이름표, 태그, 커밋 번호)의 [path] 파일을 문자열로 읽는다. 읽을 수 없으면 `null`이다(Git과 같이 모든 오류를 `null`로 돌려준다). */
     fun readTextFile(project: Project, branch: String, path: String): String? = try {
         open(project).use { hg ->

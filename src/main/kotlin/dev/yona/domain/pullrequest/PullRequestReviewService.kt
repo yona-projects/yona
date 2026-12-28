@@ -46,6 +46,9 @@ class PullRequestReviewService(
     companion object {
         /** 새 커밋으로 시스템이 승인을 해제할 때 쓰는 사유이다. 화면은 해제한 사람이 없으면 이 값 대신 현지화한 문구를 보인다. */
         const val STALE_REASON = "New commits were pushed"
+
+        /** 받는 브랜치가 바뀌어 시스템이 해제한 사유이다. 화면은 이 값이면 사용자 언어의 문구로 바꿔 보인다. */
+        const val NEW_TARGET_REASON = "The target branch was changed"
     }
 
     /**
@@ -101,10 +104,19 @@ class PullRequestReviewService(
      * 변경 요청과 댓글은 해제하지 않는다. 해제한 승인 수를 돌려준다.
      */
     @Transactional
-    fun dismissStaleApprovals(pullRequest: PullRequest): Int {
+    fun dismissStaleApprovals(pullRequest: PullRequest): Int = dismissApprovals(pullRequest, STALE_REASON)
+
+    /**
+     * 받는 브랜치가 바뀌어 현재 승인을 모두 해제한다(A-713). 새 커밋과 달리 프로젝트 설정과 상관없이 해제한다. 해제한 사람은 비우고 사유는 [NEW_TARGET_REASON]이다.
+     * 변경 요청과 댓글은 해제하지 않는다. 해제한 승인 수를 돌려준다.
+     */
+    @Transactional
+    fun dismissApprovalsForNewTarget(pullRequest: PullRequest): Int = dismissApprovals(pullRequest, NEW_TARGET_REASON)
+
+    private fun dismissApprovals(pullRequest: PullRequest, reason: String): Int {
         val approvals = pullRequest.latestReviews.values.filter { it.effectiveVerdict == ReviewVerdict.APPROVED }
         approvals.forEach {
-            it.dismissedDate = Date(); it.dismissedByLoginId = null; it.dismissedReason = STALE_REASON
+            it.dismissedDate = Date(); it.dismissedByLoginId = null; it.dismissedReason = reason
             reviews.save(it)
             events.addReviewDismissed(null, pullRequest, it)
         }

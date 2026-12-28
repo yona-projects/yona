@@ -214,6 +214,7 @@ class IssueViewAssembler(
         val showDrafts = draft.isNotEmpty() && issue.isDraft == true && viewer != null && issue.authorLoginId == viewer.loginId
         if (open.isEmpty() && closed.isEmpty() && !showDrafts) return null
         val parent = issue.parent?.let { entityManager.find(Issue::class.java, it.id) } ?: issue
+        if (parent.isDraft == true && parent.authorLoginId != viewer?.loginId) return null
         val rows = (draft.map { "draft" to it } + open.map { "open" to it } + closed.map { "closed" to it })
             .filter { (_, child) -> child.isDraft != true || child.authorLoginId == viewer?.loginId }
         val ids = rows.map { requireNotNull(it.second.id) }

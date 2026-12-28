@@ -163,4 +163,25 @@ class PullRequestMergerTest : AbstractIntegrationTest() {
         val pr = PullRequest(toProject = origin, fromProject = origin, toBranch = "refs/heads/dev", fromBranch = "refs/heads/topic", number = 7)
         assertEquals("Merge branch 'topic' into 'dev'\n\nfrom pull-request 7\n\n* topic:\n\n", merger.message(pr, emptyList()))
     }
+
+    /** 병합 결과를 계산한 뒤, 받는 브랜치를 갱신하기 전에 [push]를 한 번 실행하는 풀 리퀘스트이다. 스쿼시 커밋은 그 사이에 작성자를 읽는다. */
+    private fun pushedWhileMerging(pr: PullRequest, push: () -> Unit): PullRequest {
+        var pushed = false
+        val spied = org.mockito.Mockito.spy(pr)
+        org.mockito.Mockito.doAnswer { if (!pushed) { pushed = true; push() }; it.callRealMethod() }.`when`(spied).contributor
+        return spied
+    }
+
+    @Test
+    fun `병합하는 사이에 받는 브랜치에 푸시한 커밋은 사라지지 않는다`() {
+        val (origin, fork) = originAndFork()
+        GitTestSupport.appendCommits(repositories, fork, TestCommit("새 파일", mapOf("b.txt" to "b\n".toByteArray())))
+        val pr = pushedWhileMerging(pullRequest(origin, fork)) { GitTestSupport.appendCommits(repositories, origin, TestCommit("그사이 푸시", mapOf("c.txt" to "c\n".toByteArray()))) }
+        val result = merger.merge(pr, MergePerson("받는 사람", "r@example.com"), MergeMethod.SQUASH)!!
+        repositories.openGitRepository(origin).use { repository ->
+            assertEquals(result.mergeCommitId, repository.resolve("refs/heads/master").name)
+            val messages = org.eclipse.jgit.api.Git(repository).log().add(repository.resolve("refs/heads/master")).call().map { it.shortMessage }
+            assertTrue("그사이 푸시" in messages, messages.toString())
+        }
+    }
 }

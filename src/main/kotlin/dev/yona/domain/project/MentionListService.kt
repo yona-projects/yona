@@ -1,5 +1,7 @@
 package dev.yona.domain.project
 
+import dev.yona.domain.enumeration.Operation
+import dev.yona.access.asResource
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.enumeration.ResourceType
@@ -22,7 +24,8 @@ class MentionListService(
     private val users: UserRepository,
     private val userLookup: dev.yona.domain.user.UserLookup,
     private val issues: IssueRepository,
-    private val postings: PostingRepository
+    private val postings: PostingRepository,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /**
@@ -143,17 +146,22 @@ class MentionListService(
         return ordered
     }
 
-    /** 최근 이슈를 [limit]개까지 돌려준다. [query]가 있으면 제목에 들어 있거나 번호가 그 문자열로 시작하는 이슈만이다. */
+    /**
+     * 최근 이슈를 [limit]개까지 돌려준다. [query]가 있으면 제목에 들어 있거나 번호가 그 문자열로 시작하는 이슈만이다. 포크이면 원본의 이슈를 찾되, [viewer]가 원본을 읽을 수
+     * 없으면 포크의 이슈를 찾는다. 남의 초안은 넣지 않는다(A-711).
+     */
     @Transactional(readOnly = true)
-    fun issues(project: Project, query: String, limit: Int): List<Issue> {
-        val projectId = requireNotNull(if (project.originalProject != null) project.originalProject?.id else project.id)
+    fun issues(project: Project, query: String, limit: Int, viewer: User?): List<Issue> {
+        val original = project.originalProject?.takeIf { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) }
+        val projectId = requireNotNull((original ?: project).id)
+        val visible = "(i.isDraft is null or i.isDraft = false or i.authorId = :viewer)"
         val jpql = if (query.isEmpty()) {
-            "select i from Issue i where i.project.id = :project order by i.createdDate desc, i.id desc"
+            "select i from Issue i where i.project.id = :project and $visible order by i.createdDate desc, i.id desc"
         } else {
-            "select i from Issue i where i.project.id = :project and (lower(i.title) like lower(concat('%', :query, '%')) escape '\\' " +
+            "select i from Issue i where i.project.id = :project and $visible and (lower(i.title) like lower(concat('%', :query, '%')) escape '\\' " +
                 "or cast(i.number as string) like concat(:query, '%') escape '\\') order by i.createdDate desc, i.id desc"
         }
-        val typed = entityManager.createQuery(jpql, Issue::class.java).setParameter("project", projectId)
+        val typed = entityManager.createQuery(jpql, Issue::class.java).setParameter("project", projectId).setParameter("viewer", viewer?.id ?: 0L)
         // 제목은 `LIKE`라 이스케이프하고, 번호 쪽 `LIKE`도 같은 값을 쓴다(R-96)
         if (query.isNotEmpty()) typed.setParameter("query", dev.yona.util.LikeEscape.escape(query))
         return typed.setMaxResults(limit).resultList

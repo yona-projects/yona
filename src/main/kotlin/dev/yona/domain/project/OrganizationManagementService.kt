@@ -30,6 +30,7 @@ import java.io.InputStream
 @Service
 @Transactional
 class OrganizationManagementService(
+    private val nameLocks: ProjectNameLocks,
     private val organizations: OrganizationRepository,
     private val organizationUsers: OrganizationUserRepository,
     private val projects: ProjectRepository,
@@ -192,7 +193,9 @@ class OrganizationManagementService(
         }
 
         if (organization.name != name) {
-            projects.findByOrganizationId(orgId).forEach { project ->
+            val owned = projects.findByOrganizationId(orgId)
+            nameLocks.holdUntilCompletion(name, *owned.map { requireNotNull(it.name) }.toTypedArray())
+            owned.forEach { project ->
                 if (name != project.owner) {
                     if (!repositories.moveRepository(project, name, requireNotNull(project.name))) {
                         throw IllegalStateException("fail repository move to $name/${project.name}")

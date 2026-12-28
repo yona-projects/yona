@@ -38,8 +38,9 @@ class OnlineCommit(private val repositories: RepositoryService) {
     /**
      * 저장소 `HEAD`의 최상위 [fileName] 파일을 [contents]로 바꾸는 커밋을 만들고 커밋 번호를 돌려준다.
      * 내용은 기존 파일의 줄바꿈에 맞추고 끝에 줄바꿈을 붙인다. 다른 파일은 그대로 두고, 파일이 없으면 이름 순서에 맞게 끼워 넣는다.
+     * 브랜치를 갱신하지 못하면 [IllegalStateException]이다.
      */
-    fun commitRootFile(project: Project, actor: User, fileName: String, contents: String, message: String): ObjectId? {
+    fun commitRootFile(project: Project, actor: User, fileName: String, contents: String, message: String): ObjectId {
         val identity = PersonIdent(actor.name.orEmpty(), actor.email.orEmpty())
         return repositories.openGitRepository(project).use { repository ->
             repository.newObjectInserter().use { inserter ->
@@ -56,37 +57,43 @@ class OnlineCommit(private val repositories: RepositoryService) {
                 }
                 val commitId = inserter.insert(commit)
                 inserter.flush()
-                repository.updateRef(Constants.HEAD).apply {
+                val update = repository.updateRef(Constants.HEAD).apply {
                     isForceUpdate = false
                     setRefLogIdent(identity)
                     setNewObjectId(commitId)
-                    if (head != ObjectId.zeroId()) setExpectedOldObjectId(head)
+                    setExpectedOldObjectId(head)
                     setRefLogMessage(message, true)
-                }.update()
-                commitId
+                }
+                // 그사이 브랜치가 움직였거나 잠겨 있으면 커밋이 브랜치에 붙지 않는다. v1.6은 결과를 보지 않아 저장된 것처럼 보였다(A-692)
+                when (val result = update.update()) {
+                    RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE -> commitId
+                    else -> throw IllegalStateException("$fileName 을 커밋하지 못했습니다: $result")
+                }
             }
         }
     }
 
     /**
      * [branch]의 [path] 파일을 [text]로 바꾸는 커밋을 만들고 그 브랜치를 새 커밋으로 옮긴다. 내용은 가공하지 않는다.
-     * 브랜치가 없으면 부모 없는 첫 커밋으로 만든다. 갱신에 실패하면 [IllegalStateException]이다.
+     * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나 갱신에 실패하면 [IllegalStateException]이고,
+     * 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
      */
     fun commitTextFile(project: Project, actor: User, branch: String, path: String, text: String, message: String): ObjectId {
         val identity = PersonIdent(actor.name.orEmpty(), actor.email.orEmpty())
         return repositories.openGitRepository(project).use { repository ->
             repository.newObjectInserter().use { inserter ->
-                val head = repository.resolve("$branch^{commit}")
+                val ref = branchRef(branch)
+                val head = repository.exactRef(ref)?.objectId
+                check(head != null || repository.refDatabase.getRefsByPrefix(Constants.R_HEADS).isEmpty()) { "브랜치 $branch 가 없습니다" }
                 val index = DirCache.newInCore()
                 val builder: DirCacheBuilder = index.builder()
                 val entry = DirCacheEntry(path).apply {
                     val bytes = text.toByteArray(Charsets.UTF_8)
                     setLength(bytes.size.toLong())
                     setLastModified(java.time.Instant.now())
-                    fileMode = FileMode.REGULAR_FILE
                     setObjectId(inserter.insert(Constants.OBJ_BLOB, bytes))
                 }
-                builder.add(entry)
+                var modeOf = FileMode.REGULAR_FILE
                 if (head != null) {
                     RevWalk(repository).use { walk ->
                         TreeWalk(repository).use { treeWalk ->
@@ -94,13 +101,15 @@ class OnlineCommit(private val repositories: RepositoryService) {
                             treeWalk.isRecursive = true
                             while (treeWalk.next()) {
                                 val walkPath = treeWalk.pathString
-                                if (walkPath == path) continue
                                 val tree = treeWalk.getTree(index0, CanonicalTreeParser::class.java)
+                                if (walkPath == path) { modeOf = keptMode(tree.entryFileMode); continue }
                                 builder.add(DirCacheEntry(walkPath).apply { setObjectId(tree.entryObjectId); fileMode = tree.entryFileMode })
                             }
                         }
                     }
                 }
+                entry.fileMode = modeOf
+                builder.add(entry)
                 builder.finish()
                 val commit = CommitBuilder().apply {
                     author = identity
@@ -112,7 +121,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
                 }
                 val commitId = inserter.insert(commit)
                 inserter.flush()
-                val update = repository.updateRef("refs/heads/$branch").apply {
+                val update = repository.updateRef(ref).apply {
                     setExpectedOldObjectId(head ?: ObjectId.zeroId())
                     setNewObjectId(commitId)
                     setRefLogMessage("commit: ${message.lineSequence().firstOrNull().orEmpty()}", false)
@@ -144,6 +153,25 @@ class OnlineCommit(private val repositories: RepositoryService) {
     } catch (e: Exception) {
         null
     }
+
+    /** [ref] 브랜치(`refs/heads/…`)가 이미 있으면 `true`이다. 이름이 올바르지 않으면 [IllegalArgumentException]이다. */
+    fun branchExists(project: Project, ref: String): Boolean {
+        val checked = branchRef(ref.removePrefix(Constants.R_HEADS))
+        return repositories.openGitRepository(project).use { it.exactRef(checked) != null }
+    }
+
+    /**
+     * 브랜치 이름의 참조 이름이다. JGit은 참조를 쓸 때 이름을 검사하지 않고 파일 경로로 쓴다. 그래서 `./main`은 보호 규칙에는 다른 이름으로 보이면서 `main`을 덮어쓰고,
+     * `../`는 다른 프로젝트의 저장소에 쓴다. 푸시와 같이 올바른 이름만 받는다(A-709).
+     */
+    private fun branchRef(branch: String): String {
+        val ref = Constants.R_HEADS + branch
+        require(Repository.isValidRefName(ref)) { "올바른 브랜치 이름이 아닙니다: $branch" }
+        return ref
+    }
+
+    /** 고치는 파일에 남길 모드이다. 실행 권한은 유지하고, 심볼릭 링크처럼 일반 파일이 아니던 것은 일반 파일이 된다(A-692). */
+    private fun keptMode(current: FileMode): FileMode = if (current == FileMode.EXECUTABLE_FILE) FileMode.EXECUTABLE_FILE else FileMode.REGULAR_FILE
 
     /** [ref]가 가리키는 커밋이다. 아직 커밋이 없으면 영 번호이다. */
     private fun headObject(repository: Repository, ref: String): ObjectId {
@@ -185,7 +213,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
             val entryName = String(parser.entryPathBuffer, 0, parser.entryPathLength, Charsets.UTF_8)
             val comparison = if (parser.entryFileMode == FileMode.TREE) "$entryName/" else entryName
             when {
-                comparison == fileName && !inserted -> { formatter.append(fileName, FileMode.REGULAR_FILE, blob); inserted = true }
+                comparison == fileName && !inserted -> { formatter.append(fileName, keptMode(parser.entryFileMode), blob); inserted = true }
                 comparison > fileName && !inserted -> {
                     formatter.append(fileName, FileMode.REGULAR_FILE, blob)
                     formatter.append(entryName.toByteArray(Charsets.UTF_8), parser.entryFileMode, parser.entryObjectId)

@@ -216,7 +216,7 @@ class ExternalIssueService(
         }
         all.filter { it.parentComment != null }.forEach { child ->
             val parent = comments.findById(idMap.getValue(requireNotNull(child.parentComment?.id))).orElseThrow()
-            copyComment(child, issue, parent)
+            idMap[requireNotNull(child.id)] = requireNotNull(copyComment(child, issue, parent).id)
         }
         issue.numOfComments = comments.countByIssueId(requireNotNull(issue.id)).toInt()
         issues.save(issue)

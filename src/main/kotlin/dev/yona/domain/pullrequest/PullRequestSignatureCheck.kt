@@ -18,8 +18,8 @@ class PullRequestSignatureCheck(
 ) {
 
     @Transactional(readOnly = true)
-    fun unverifiedCount(pullRequest: PullRequest): Int {
-        if (pullRequest.rulesets.none { it.requireSignedCommits == true }) return 0
+    fun unverifiedCount(pullRequest: PullRequest, rules: List<dev.yona.domain.project.Ruleset> = pullRequest.rulesets): Int {
+        if (rules.none { it.requireSignedCommits == true }) return 0
         val project = pullRequest.toProject ?: return 0
         val ids = commits.findByPullRequestIdAndStateOrderByCreatedDesc(requireNotNull(pullRequest.id), PullRequestCommitState.CURRENT).mapNotNull { it.commitId }
         val infos = history.commits(project, ids)

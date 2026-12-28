@@ -151,6 +151,11 @@ class ProjectListTest : AbstractIntegrationTest() {
         entityManager.persist(dev.yona.domain.misc.FavoriteProject(user = me, project = lost, owner = "team", projectName = "lost"))
         val doc = page("/projects?tab=favorites", login(me))
         assertTrue(names(doc).isEmpty()); assertFalse("lost" in doc.selectFirst(".shell-main")!!.text())
+        // 개수로도, 검색어를 바꿔 가며도 그 프로젝트가 있는지 알 수 없다
+        val session = login(me)
+        val main = { path: String -> page(path, session).selectFirst(".shell-main")!!.text() }
+        assertEquals(main("/projects?tab=favorites&filter=zzz"), main("/projects?tab=favorites&filter=lost"))
+        assertFalse(tabs(doc).any { "1" in it }, tabs(doc).toString())
     }
 
     @Test

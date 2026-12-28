@@ -13,6 +13,8 @@ class GitLifecycle(private val git: GitRepositories) : RepositoryLifecycle {
 
     override fun delete(owner: String, name: String) = git.delete(owner, name)
 
+    override fun exists(owner: String, name: String): Boolean = git.directoryOf(owner, name).isDirectory
+
     override fun move(owner: String, name: String, newOwner: String, newName: String): Boolean = git.move(owner, name, newOwner, newName)
 
     override fun refNames(owner: String, name: String): List<String> = git.refNames(owner, name)

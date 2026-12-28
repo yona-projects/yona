@@ -162,9 +162,10 @@ class IssueSearchService(private val entityManager: EntityManager) {
     @Transactional(readOnly = true)
     fun countMentionedOpenIssues(userId: Long): Long {
         val ids = mentioningIssueIds(userId)
-        if (ids.isEmpty()) return 0
-        return entityManager.createQuery("select count(i) from Issue i where i.id in :ids and i.state = :state", java.lang.Long::class.java)
-            .setParameter("ids", ids).setParameter("state", State.OPEN).singleResult.toLong()
+        return ids.chunked(1000).sumOf { chunk ->
+            entityManager.createQuery("select count(i) from Issue i where i.id in :ids and i.state = :state", java.lang.Long::class.java)
+                .setParameter("ids", chunk).setParameter("state", State.OPEN).singleResult.toLong()
+        }
     }
 
     /**
@@ -178,9 +179,9 @@ class IssueSearchService(private val entityManager: EntityManager) {
                 val id = mention.resourceId?.toLongOrNull() ?: return@forEach
                 if (mention.resourceType == ResourceType.ISSUE_POST) ids += id else commentIds += id
             }
-        if (commentIds.isNotEmpty()) {
+        for (chunk in commentIds.chunked(1000)) {
             ids += entityManager.createQuery("select c.issue.id from IssueComment c where c.id in :ids", java.lang.Long::class.java)
-                .setParameter("ids", commentIds).resultList.map { it.toLong() }
+                .setParameter("ids", chunk).resultList.map { it.toLong() }
         }
         return ids
     }

@@ -1,5 +1,7 @@
 package dev.yona.domain.project
 
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.util.LegacyText
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.ProjectScope
@@ -29,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional
 class ProjectListService(
     private val projects: ProjectRepository,
     private val users: UserRepository,
-    private val properties: YonaProperties
+    private val properties: YonaProperties,
+    private val favorites: dev.yona.domain.misc.FavoriteProjectRepository,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /** 쪽 번호는 1부터이다. 한 쪽에 [PAGE_SIZE]개씩 돌려준다. [mine]이 있으면 그 사용자의 [ProjectListTab] 목록이고 비공개 프로젝트도 나온다. */
@@ -47,7 +51,7 @@ class ProjectListService(
     fun count(mine: MyProjects): Long = projects.count(belongsTo(mine))
 
     /**
-     * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것이다. 앞의 둘은 사용자 페이지의
+     * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것 중 지금 읽을 수 있는 것이다. 앞의 둘은 사용자 페이지의
      * 프로젝트 탭과 사이드바의 프로젝트 목록과 기준이 같다.
      * `in (하위 질의)`는 괄호가 두 겹인 SQL이 되어 CUBRID가 값 하나로 읽고 실패하므로 `exists`를 쓴다.
      */
@@ -67,10 +71,9 @@ class ProjectListService(
                 cb.and(cb.exists(sub), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
             }
             ProjectListTab.FAVORITES -> {
-                val sub = requireNotNull(criteriaQuery).subquery(Long::class.java)
-                val favorite = sub.from(dev.yona.domain.misc.FavoriteProject::class.java)
-                sub.select(cb.literal(1L)).where(cb.equal(favorite.get<Any>("project"), root), cb.equal(favorite.get<User>("user").get<Long>("id"), userId))
-                cb.exists(sub)
+                // 구성원에서 빠져 읽을 수 없게 된 프로젝트는 개수와 검색에서도 뺀다. 넣으면 검색어를 바꿔 가며 지금의 이름과 설명을 짐작할 수 있다(A-707)
+                val readable = favorites.findByUserIdOrderByIdAsc(userId).mapNotNull { it.project }.filter { accessControl.isAllowed(mine.user, it.asResource(), Operation.READ) }.mapNotNull { it.id }
+                if (readable.isEmpty()) cb.disjunction() else root.get<Long>("id").`in`(readable)
             }
         }
     }

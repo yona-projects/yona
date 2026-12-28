@@ -276,4 +276,16 @@ class MentionListTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/nobody/nothing/mentionList").param("mentionType", "user")).andExpect(status().isForbidden)
         mockMvc.perform(get("/nobody/nothing/mentionList").param("mentionType", "issue")).andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `이슈 후보에 남의 초안과 읽을 수 없는 원본의 이슈는 나오지 않는다`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project)
+        newIssue(project, author, 1, "공개 이슈"); newIssue(project, author, 2, "비밀 초안").also { it.isDraft = true; issues.save(it) }
+        fun titles(p: Project, session: MockHttpSession?, query: String = "") = Regex("\"title\":\"([^\"]*)\"").findAll(mockMvc.perform(get("/${p.owner}/${p.name}/mentionList").apply { session?.let { session(it) } }.param("mentionType", "issue").param("query", query)).andReturn().response.contentAsString).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("공개 이슈"), titles(project, login(other))); assertEquals(emptyList(), titles(project, login(other), "비밀")); assertEquals(emptyList(), titles(project, null, "비밀"))
+        assertEquals(setOf("공개 이슈", "비밀 초안"), titles(project, login(author)).toSet())
+        val secret = newProject(ProjectScope.PRIVATE); newIssue(secret, author, 1, "비공개 원본의 이슈")
+        val fork = newProject().also { it.originalProject = secret; projects.save(it) }; newIssue(fork, author, 1, "포크의 이슈")
+        assertEquals(listOf("포크의 이슈"), titles(fork, login(other)))
+    }
 }

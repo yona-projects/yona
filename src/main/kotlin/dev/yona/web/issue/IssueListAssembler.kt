@@ -96,7 +96,7 @@ class IssueListAssembler(
                 authorLoginId = author?.loginId, authorName = author?.name, authorDisplayName = author?.let { UserDisplay.of(it, language) },
                 createdTitle = helper.dateString(issue.createdDate), createdAgo = helper.agoOrDateString(issue.createdDate),
                 subtask = if (id in withChildren) SubtaskProgress(closed, open + closed, helper.percent(closed, open + closed)) else null,
-                parent = issue.parent?.let { parent ->
+                parent = issue.parent?.takeUnless { it.isDraft == true && it.authorLoginId != viewer?.loginId }?.let { parent ->
                     val text = parent.title.orEmpty()
                     ParentLink(
                         parent.project?.owner.orEmpty(), parent.project?.name.orEmpty(), parent.number ?: 0,

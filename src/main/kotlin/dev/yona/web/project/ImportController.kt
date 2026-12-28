@@ -23,7 +23,6 @@ import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
-import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.servlet.ModelAndView
@@ -46,8 +45,11 @@ class ImportController(
     private val accessControl: AccessControl,
     private val properties: YonaProperties,
     private val messages: MessageSource,
-    private val currentUserProvider: CurrentUserProvider
+    private val currentUserProvider: CurrentUserProvider,
+    transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
+
+    private val readOnly = org.springframework.transaction.support.TransactionTemplate(transactionManager).apply { isReadOnly = true }
 
     private val json = JsonMapper.builder().build()
 
@@ -55,8 +57,8 @@ class ImportController(
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     fun form(request: HttpServletRequest): ModelAndView = formView(ProjectImportForm(request.getParameter("owner"), null, null, null, null, null, null, DEFAULT_MENUS), FormErrors())
 
+    // 트랜잭션을 걸지 않는다: 복제하는 동안 데이터베이스 연결을 붙들지 않아야 한다([ProjectImportService.import])
     @PostMapping("/_import")
-    @Transactional
     fun create(request: HttpServletRequest, response: HttpServletResponse): Any {
         val creator = currentUserProvider.get().user
         if (!accessControl.isGlobalResourceCreatable(creator)) {
@@ -74,7 +76,9 @@ class ImportController(
         }
     }
 
-    private fun formView(form: ProjectImportForm, errors: FormErrors): ModelAndView {
+    private fun formView(form: ProjectImportForm, errors: FormErrors): ModelAndView = requireNotNull(readOnly.execute { buildForm(form, errors) })
+
+    private fun buildForm(form: ProjectImportForm, errors: FormErrors): ModelAndView {
         val user = currentUserProvider.get().user
         val adminOrganizations = user?.id?.let { organizationUsers.findByUserIdAndRoleId(it, RoleType.ORG_ADMIN.id) }.orEmpty()
             .mapNotNull { it.organization }.map { OrganizationOption(it.name.orEmpty(), organizationLogoUrl(it.id)) }

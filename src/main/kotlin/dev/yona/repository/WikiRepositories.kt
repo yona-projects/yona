@@ -3,7 +3,6 @@ package dev.yona.repository
 import dev.yona.config.YonaProperties
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.Repository
-import org.eclipse.jgit.lib.RepositoryBuilder
 import org.eclipse.jgit.storage.file.WindowCacheConfig
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
@@ -38,7 +37,7 @@ class WikiRepositories @Autowired constructor(private val dataDirectory: DataDir
      */
     fun create(owner: String, name: String) {
         if (exists(owner, name)) return
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).setBare().build().use {
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false, bare = true).use {
             it.create(true)
             it.updateRef(Constants.HEAD).link(Constants.R_HEADS + properties.gitDefaultBranch)
         }
@@ -46,14 +45,14 @@ class WikiRepositories @Autowired constructor(private val dataDirectory: DataDir
 
     /** 위키 저장소를 연다. 호출한 쪽이 닫아야 한다. 저장소가 없으면 예외이다. */
     fun open(owner: String, name: String): Repository =
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).setMustExist(true).build()
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = true)
 
     /**
      * Git 스마트 HTTP용으로 위키 저장소를 연다. 디렉터리가 없어도 예외 없이 저장소를 돌려주고 디렉터리를 만들지도 않는다. 위키를 한 번도 쓰지 않은
      * 프로젝트의 `info/refs`가 빈 저장소와 같은 광고를 내도록 하려는 것이며 코드 저장소의 `openForHttp`와 같다.
      */
     fun openForHttp(owner: String, name: String): Repository =
-        RepositoryBuilder().setGitDir(directoryOf(owner, name)).build()
+        SafeGitRepository.open(directoryOf(owner, name), mustExist = false)
 
     /**
      * 위키 저장소 디렉터리를 지운다. 없으면 아무 일도 하지 않는다. 이미 열었던 저장소가 pack 파일을 붙들고 있을 수 있으므로

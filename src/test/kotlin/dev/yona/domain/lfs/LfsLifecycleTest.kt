@@ -94,4 +94,14 @@ class LfsLifecycleTest : AbstractIntegrationTest() {
         assertFalse(storage.exists(origin, oid)); assertTrue(storage.exists(fork, oid)); assertEquals("물려줄 내용".toByteArray().size.toLong(), storage.sizeOf(fork, oid))
         assertTrue(storage.exists(other, unrelated)); assertNotNull(lfs.locate(fork, oid))
     }
+
+    @Test
+    fun `포크 사슬의 가운데를 지워도 마지막 포크가 맨 앞 원본의 객체를 쓸 수 있다`() {
+        val origin = project(); val middle = project(origin); val last = project(middle)
+        val fromOrigin = put(origin, "맨 앞에만 있는 내용"); val fromMiddle = put(middle, "가운데에만 있는 내용")
+        deletion.delete(middle); repositories.deleteLfs(middle)
+        val reloaded = projects.findById(last.id!!).get()
+        assertNotNull(lfs.locate(reloaded, fromOrigin)); assertNotNull(lfs.locate(reloaded, fromMiddle))
+        assertTrue(storage.exists(origin, fromOrigin))
+    }
 }

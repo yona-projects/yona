@@ -306,4 +306,89 @@ class MailboxServiceTest : AbstractIntegrationTest() {
         // 서버가 준비될 때 자동으로 시작한 서비스를 setUp에서 멈췄다.
         assertTrue(diagnostics.checkAll().contains("The Email Receiver is not running"), diagnostics.checkAll().toString())
     }
+
+    // --- 끊김과 일시 오류 ---
+
+    /** 받은 연결을 메일 서버로 이어 주다가 [drop]으로 한꺼번에 끊는 중계기이다. */
+    private class Relay(private val target: Int) : AutoCloseable {
+        private val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        private val sockets = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
+        val port: Int = server.localPort
+
+        init {
+            Thread.ofVirtual().start {
+                runCatching {
+                    while (true) {
+                        val client = server.accept(); val upstream = java.net.Socket("127.0.0.1", target)
+                        sockets += client; sockets += upstream
+                        for ((from, to) in listOf(client to upstream, upstream to client)) Thread.ofVirtual().start { runCatching { from.getInputStream().transferTo(to.getOutputStream()) }; from.close(); to.close() }
+                    }
+                }
+            }
+        }
+
+        fun drop() { sockets.forEach { it.close() }; sockets.clear() }
+
+        override fun close() { server.close(); drop() }
+    }
+
+    @Test
+    fun `연결이 끊겼다 이어져도 그사이와 그 뒤에 온 메일을 처리한다`() {
+        Relay(greenMail.imap.port).use { relay ->
+            val dropped = MailboxService(
+                dev.yona.config.YonaProperties(
+                    backgroundAsync = false, mailboxPollingInterval = java.time.Duration.ofMillis(200),
+                    imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = relay.port, ssl = false)
+                ),
+                properties, handler, users
+            )
+            try {
+                dropped.start()
+                deliver("d1", "끊기기 전"); awaitTitles(listOf("끊기기 전"))
+                relay.drop(); deliver("d2", "끊긴 사이")
+                awaitTitles(listOf("끊기기 전", "끊긴 사이").sorted())
+                deliver("d3", "이어진 뒤")
+                awaitTitles(listOf("끊기기 전", "끊긴 사이", "이어진 뒤").sorted())
+            } finally {
+                dropped.stop()
+            }
+        }
+    }
+
+    @Test
+    fun `폴링 중 데이터베이스 오류가 나도 다음 폴링을 이어 간다`() {
+        val failing = org.mockito.Mockito.mock(PropertyService::class.java) { throw org.springframework.dao.TransientDataAccessResourceException("잠깐 끊김") }
+        val service = MailboxService(
+            dev.yona.config.YonaProperties(
+                backgroundAsync = false,
+                imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = greenMail.imap.port, ssl = false)
+            ),
+            failing, handler, users
+        )
+        // 예외가 밖으로 나가면 예약 실행기가 이 일을 다시 실행하지 않는다
+        try { service.pollOnce() } finally { service.stop() }
+    }
+
+    @Test
+    fun `앞의 메일을 처리하지 못했으면 다음 메일이 올 때 함께 처리한다`() {
+        val real = org.springframework.test.util.AopTestUtils.getUltimateTargetObject<MailHandler>(handler)
+        var failures = 0
+        val flaky = org.mockito.Mockito.mock(MailHandler::class.java) { call ->
+            val message = call.arguments[0] as jakarta.mail.internet.MimeMessage
+            if (message.subject == "실패할 메일" && failures++ == 0) throw org.springframework.dao.TransientDataAccessResourceException("잠깐 끊김")
+            @Suppress("UNCHECKED_CAST") real.handle(message, call.arguments[1] as () -> Unit)
+            null
+        }
+        val service = MailboxService(
+            dev.yona.config.YonaProperties(backgroundAsync = false, imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = greenMail.imap.port, ssl = false)),
+            properties, flaky, users
+        )
+        try {
+            service.start()
+            deliver("f1", "실패할 메일")
+            val end = System.currentTimeMillis() + 10_000; while (failures == 0 && System.currentTimeMillis() < end) Thread.sleep(50)
+            deliver("f2", "다음 메일")
+            awaitTitles(listOf("다음 메일", "실패할 메일"))
+        } finally { service.stop() }
+    }
 }

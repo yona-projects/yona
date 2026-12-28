@@ -1,5 +1,6 @@
 package dev.yona.domain.issue
 
+import dev.yona.access.asResource
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
@@ -97,7 +98,7 @@ class IssueService(
             createdDate = now, updatedDate = now, numOfComments = 0, isDraft = input.draft, weight = 0,
             authorId = author.id, authorLoginId = author.loginId, authorName = author.name,
             dueDate = MilestoneService.lastSecondOfDay(input.dueDate),
-            parent = input.parentIssueId?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
+            parent = parentIn(project, input.parentIssueId, author),
             assignee = findOrCreateAssignee(project, input.assigneeLoginId),
             // 다른 프로젝트의 마일스톤 번호는 없는 것으로 본다. v1.6은 번호만 보고 붙였다(issue-F11)
             milestone = input.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
@@ -275,7 +276,7 @@ class IssueService(
             moveToProject(issue, requireNotNull(target), actor)
         } else if (edit.changeParent) {
             // 다른 프로젝트의 이슈는 부모로 삼지 않는다. v1.6은 번호만 보고 붙여 비공개 이슈의 제목이 화면에 실렸다(보안 점검 H-5)
-            issue.parent = edit.parentIssueId?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == issue.project?.id }
+            if (issue.parent?.id != edit.parentIssueId) issue.parent = parentIn(requireNotNull(issue.project), edit.parentIssueId, actor)
         }
         if (edit.publish) {
             val number = nextIssueNumber(requireNotNull(issue.project))
@@ -399,9 +400,15 @@ class IssueService(
         }
     }
 
+    /** [actor]가 부모로 고를 수 있는 이슈이다. 같은 프로젝트의 이슈이고 남의 초안이 아니어야 한다. 부모의 제목은 하위 이슈의 화면에 보인다(A-711). */
+    private fun parentIn(project: Project, id: Long?, actor: User): Issue? =
+        id?.let { issues.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id && !it.asResource().isHiddenDraftFrom(actor) }
+
     /** 이슈와 그 하위 이슈를 [target] 프로젝트로 옮긴다 (v1.6 `IssueApp.moveIssueToOtherProject`). */
     private fun moveToProject(issue: Issue, target: Project, actor: User) {
         val subtasks = entityManager.createQuery("select i from Issue i where i.parent.id = :id", Issue::class.java).setParameter("id", issue.id).resultList
+        // 부모가 다른 프로젝트에 남으면 끊는다. 이어 두면 옮긴 곳의 독자에게 원래 프로젝트의 부모와 형제 이슈의 제목이 보인다(A-689)
+        if (issue.parent?.project?.id != target.id) issue.parent = null
         (listOf(issue) + subtasks).forEach { moved ->
             // 번호를 먼저 받아야 한다. 번호를 올리는 중에 일어나는 flush가 (대상 프로젝트, 옛 번호)를 쓰면 번호가 겹친다.
             val number = nextIssueNumber(target)

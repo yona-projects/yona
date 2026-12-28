@@ -51,7 +51,9 @@ class HgRefReader(private val hg: HgRepositories, private val tagWriter: HgTagWr
     override fun createBranch(project: Project, branchName: String, startPoint: String) {
         open(project).use { h ->
             val node = requireNotNull(HgRevisions.resolve(h, startPoint)?.let { HgRevisions.nodeId(it) }) { "시작 위치가 없습니다: $startPoint" }
-            h.includingSecret().bookmark().setName(branchName).setTarget(node).call()
+            // 이미 있는 이름표를 옮기지 않는다. hg4j는 후손으로 옮기는 것을 강제로 보지 않아 그냥 두면 보호 규칙 없이 움직인다
+            require(!HgRevisions.shadowsBranch(branchName)) { "브랜치나 topic의 이름은 이름표로 쓸 수 없습니다: $branchName" }
+            h.includingSecret().bookmark().setName(branchName).setTarget(node).setExpectedAbsent(true).call()
         }
     }
 

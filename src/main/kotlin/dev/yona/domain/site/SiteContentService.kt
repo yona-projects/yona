@@ -36,11 +36,14 @@ class SiteContentService(private val entityManager: EntityManager) {
 
     /** [state]인 이슈를 만든 최근 순으로 한 쪽(30개) 찾는다. [State.ALL]이면 모든 상태의 이슈이다(v1.6은 상태가 `ALL`인 이슈를 찾아 항상 비었다, R-53-4). */
     fun issues(state: State, pageIndex: Int): ContentPage<Issue> =
-        if (state == State.ALL) page("from Issue i order by i.createdDate desc, i.id desc", "select count(i) from Issue i", emptyMap(), PAGE_SIZE, pageIndex, Issue::class.java)
+        if (state == State.ALL) page("from Issue i where $published order by i.createdDate desc, i.id desc", "select count(i) from Issue i where $published", emptyMap(), PAGE_SIZE, pageIndex, Issue::class.java)
         else page(
-            "from Issue i where i.state = :state order by i.createdDate desc, i.id desc", "select count(i) from Issue i where i.state = :state",
+            "from Issue i where i.state = :state and $published order by i.createdDate desc, i.id desc", "select count(i) from Issue i where i.state = :state and $published",
             mapOf("state" to state), PAGE_SIZE, pageIndex, Issue::class.java
         )
+
+    /** 초안은 사이트 관리자에게도 보이지 않는다(보안 점검 M-15). */
+    private val published = "(i.isDraft is null or i.isDraft = false)"
 
     private fun <T> page(select: String, count: String, params: Map<String, Any>, size: Int, pageIndex: Int, type: Class<T>): ContentPage<T> {
         val total = entityManager.createQuery(count, java.lang.Long::class.java).also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong()

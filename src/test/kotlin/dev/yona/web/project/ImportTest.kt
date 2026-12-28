@@ -280,4 +280,15 @@ class ImportTest : AbstractIntegrationTest() {
         val git = Jsoup.parse(mockMvc.perform(get("/_import").session(login(me))).andReturn().response.contentAsString)
         assertTrue(git.selectFirst("form#importGit legend")!!.text().contains("Git"))
     }
+
+    @Test
+    fun `저장소가 없는 주소는 전송 오류가 아니라 잘못된 주소라고 알린다`() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { it.sendResponseHeaders(404, -1); it.close() }; server.start()
+        try {
+            val me = user()
+            val html = mockMvc.perform(send(login(me), me.loginId!!, "none", "http://127.0.0.1:${server.address.port}/none.git")).andExpect(status().isBadRequest).andReturn().response.contentAsString
+            assertTrue("Wrong" in html, Jsoup.parse(html).text())
+        } finally { server.stop(0) }
+    }
 }

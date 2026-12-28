@@ -48,13 +48,15 @@ v1.6은 `From` 헤더를 그대로 믿었다. v2는 받는 서버가 붙인 `Aut
 | 항목 | 명세 |
 |---|---|
 | 검사 켜짐 | `yona.mailbox-require-sender-authentication`(기본 켜짐). 켜져 있으면 `SenderAuthentication.verified`가 `true`일 때만 처리한다 |
-| 통과 조건 | `Authentication-Results`(접미사가 붙은 이름 포함) 줄 중 하나에 보낸 사람 도메인과 맞는 `dkim=pass`(`header.d`), `spf=pass`(`smtp.mailfrom`), `dmarc=pass`(`header.from`)가 있다 |
+| 통과 조건 | 이름이 정확히 `Authentication-Results`인 줄 중 하나에(접미사가 붙은 이름과 따옴표, 괄호 안의 글은 보지 않는다, A-693) 보낸 사람 도메인과 맞는 `dkim=pass`(`header.d`), `spf=pass`(`smtp.mailfrom`), `dmarc=pass`(`header.from`)가 있다 |
 | 통과하지 못함 | 처리하지 않고 조용히 건너뛴다(회신하지 않는다, 위조된 주소로 되돌려 보내지 않기 위해서) |
 | 줄을 쓴 서버(authserv-id) | **구분하지 않는다.** 이것이 알려진 한계이다 |
 | 운영자의 책임 | 받는 서버가 메일 맨 위에 자기 결과를 붙이고 외부에서 온 `Authentication-Results`를 지우게 설정한다. 위 안내를 본다 |
 | 만들지 않는 것 | authserv-id 설정, 맨 위 줄만 읽기, 사이트 전체 토큰, 사용자별 토큰(X-63) |
 
 시험은 `SenderAuthentication` 관련 기존 시험이 고정한다. 이번 결정으로 바뀐 코드와 시험은 없다.
+
+2026-12-28에 이 결정을 바꾸지 않는 범위에서 두 가지를 고쳤다(A-693). 받는 서버가 `Authentication-Results`를 올바로 지워도 접미사가 붙은 이름이나 따옴표 안의 글로 통과할 수 있던 것을 막았고, `From`이 여럿이면 인증을 통과한 사람의 이름으로만 글을 만든다.
 
 서버 설정을 보장할 수 없는 환경에서는 `yona.mailbox-require-sender-authentication`을 켜 두더라도 위조를 막지 못한다. 서버 설정과 무관한 근본 해결은 사용자별 토큰 주소이며 로드맵 X-63으로 대기한다.
 

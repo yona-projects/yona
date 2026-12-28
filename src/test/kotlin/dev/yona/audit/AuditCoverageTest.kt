@@ -22,7 +22,7 @@ class AuditCoverageTest {
         "domain/project/ProjectTransferService.kt" to listOf("accept"),
         "domain/project/ProjectVcsService.kt" to listOf("change"),
         "domain/pullrequest/ForkService.kt" to listOf("fork"),
-        "domain/project/ProjectImportService.kt" to listOf("import"),
+        "domain/project/ProjectImportService.kt" to listOf("save"),
         "domain/project/ExternalProjectService.kt" to listOf("create"),
         "domain/project/RulesetService.kt" to listOf("create", "update", "delete"),
         "domain/webhook/WebhookService.kt" to listOf("create", "delete"),

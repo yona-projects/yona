@@ -23,7 +23,7 @@ import dev.yona.domain.user.User
 
 /** 이슈 (`ISSUE_POST`). 작성자 권한이 있다. */
 fun Issue.asResource(): ProjectResource =
-    ProjectResource(requireNotNull(id).toString(), ResourceType.ISSUE_POST, project, authorId = authorId)
+    ProjectResource(requireNotNull(id).toString(), ResourceType.ISSUE_POST, project, authorId = authorId, draft = isDraft == true)
 
 /** 이슈의 상태 (`ISSUE_STATE`). 권한은 이슈를 따른다 (v1.6 `Issue.stateAsResource`). */
 fun Issue.stateAsResource(): ProjectResource = fieldAsResource(ResourceType.ISSUE_STATE)

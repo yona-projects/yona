@@ -24,6 +24,9 @@ interface RepositoryLifecycle : VcsPart {
     /** 저장소 디렉터리를 지운다. 없으면 아무 일도 하지 않는다. */
     fun delete(owner: String, name: String)
 
+    /** 저장소 디렉터리가 있으면 `true`이다. */
+    fun exists(owner: String, name: String): Boolean
+
     /** 저장소를 다른 소유자나 이름의 위치로 옮긴다. 원래 위치에 없으면 성공이고, 옮기지 못하면 `false`이다. */
     fun move(owner: String, name: String, newOwner: String, newName: String): Boolean
 

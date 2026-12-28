@@ -49,6 +49,7 @@ data class TagRow(
 @RequiresVcs(VcsCapability.TAGS)
 @AnonymousCheck
 class TagController(
+    private val hgTagPolicy: dev.yona.repository.hg.HgTagPolicy,
     private val projectService: ProjectService,
     private val tagService: TagService,
     private val views: ProjectViewFactory,
@@ -97,6 +98,8 @@ class TagController(
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return ErrorViews.badRequest("error.badrequest.only.available.for.git")
         val user = requireNotNull(currentUserProvider.get().user) { "삭제 권한 검사를 통과했으면 사용자가 있다" }
         val remover = dev.yona.repository.TagAuthor(user.name.orEmpty().ifBlank { user.loginId.orEmpty() }, user.email.orEmpty().ifBlank { "${user.loginId}@localhost" })
+        // Mercurial의 태그를 지우면 `default`에 커밋이 쌓이므로 보호 규칙을 따른다
+        if (hgTagPolicy.blocks(project, user)) return ErrorViews.forbidden()
         if (!tagService.delete(project, UrlPaths.decodeSegmentOrSelf(tag), remover)) return ErrorViews.notFound()
         return RedirectView(siteUrls.path("${UrlPaths.projectPath(owner, name)}/tags"), false, true, false).also { it.setStatusCode(org.springframework.http.HttpStatus.SEE_OTHER) }
     }

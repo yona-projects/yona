@@ -111,4 +111,52 @@ class GitRepositoryServiceTest {
         service().createRepository(project(vcs = "Subversion"))
         assertTrue(File(dataDir, "repo/svn/alice/demo/format").isFile)
     }
+
+    // --- 옮기기 (A-698) ---
+
+    @Test
+    fun `위키나 LFS를 옮기지 못하면 먼저 옮긴 코드 저장소를 되돌린다`() {
+        val service = service(); val project = project()
+        service.createRepository(project); service.createWiki(project)
+        val lfs = dev.yona.domain.lfs.LfsStorage(DataDirectory(YonaProperties(dataDir = dataDir.path)))
+        lfs.directoryOf("alice", "demo").mkdirs(); lfs.directoryOf("alice", "renamed").mkdirs()
+        assertEquals(false, service.renameRepository(project, "renamed"))
+        assertTrue(File(dataDir, "repo/git/alice/demo.git/HEAD").isFile); assertEquals(false, File(dataDir, "repo/git/alice/renamed.git").exists())
+        assertTrue(lfs.directoryOf("alice", "demo").isDirectory)
+        service.openWikiHead(project)
+    }
+
+    private fun RepositoryService.openWikiHead(project: Project) =
+        WikiRepositories(DataDirectory(YonaProperties(dataDir = dataDir.path))).open(project.owner!!, project.name!!).close()
+
+    @Test
+    fun `트랜잭션이 되돌려지면 옮긴 저장소도 되돌리고 커밋되면 그대로 둔다`() {
+        val service = service(); val project = project(); service.createRepository(project)
+        fun finish(status: Int) {
+            val registered = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization()
+            registered.forEach { it.afterCompletion(status) }
+        }
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        assertTrue(service.moveRepository(project, "bob", "demo")); project.owner = "bob"
+        finish(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK); project.owner = "alice"
+        assertTrue(File(dataDir, "repo/git/alice/demo.git").isDirectory); assertEquals(false, File(dataDir, "repo/git/bob/demo.git").exists())
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        assertTrue(service.moveRepository(project, "bob", "demo"))
+        finish(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED)
+        assertTrue(File(dataDir, "repo/git/bob/demo.git").isDirectory)
+    }
+
+    @Test
+    fun `되돌릴 때 옮긴 적이 없는 위키는 건드리지 않는다`() {
+        val service = service(); val imported = project("tmp", "x"); val live = project("bob", "x")
+        service.createRepository(imported); service.createWiki(live)
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        assertTrue(service.moveRepository(imported, "bob", "x"))
+        val registered = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+        org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization()
+        registered.forEach { it.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK) }
+        service.openWikiHead(live)
+        assertTrue(File(dataDir, "repo/git/tmp/x.git").isDirectory)
+    }
 }

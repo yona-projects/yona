@@ -23,6 +23,9 @@
             <div th:if="${errors['title'] != null}" class="message">
               <div th:each="error : ${errors['title']}" th:text="#{${error}(255)}"></div>
             </div>
+            <div th:if="${errors['commit'] != null}" class="message commit-error" role="alert">
+              <div th:each="error : ${errors['commit']}" th:text="#{${error}}"></div>
+            </div>
           </dd>
           <dd style="position: relative;">
             <th:block th:replace="~{common/editor :: editor('body', ${bodyValue}, 'tabindex=2', 'content-body', false)}"></th:block>

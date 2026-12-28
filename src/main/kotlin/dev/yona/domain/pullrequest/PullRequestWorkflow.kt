@@ -23,7 +23,13 @@ enum class AcceptResult {
     UPDATES_RESTRICTED,
 
     /** 리뷰어가 모자란다. 요청은 그대로이다. */
-    NOT_REVIEWED
+    NOT_REVIEWED,
+
+    /** 같은 요청을 이미 병합하고 있다(단추를 두 번 누른 경우 등). 아무것도 바꾸지 않았다. */
+    IN_PROGRESS,
+
+    /** 그사이 병합되었거나 닫혔다. 아무것도 바꾸지 않았다. */
+    NOT_OPEN
 }
 
 /**
@@ -60,7 +66,29 @@ class PullRequestWorkflow(
      */
     fun accept(
         pullRequest: PullRequest, accepter: User, canBypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean = { false }, method: MergeMethod? = null, commitTitle: String? = null, commitMessage: String? = null
-    ): AcceptResult = acceptInternal(pullRequest, accepter, canBypass, method, commitTitle, commitMessage).also { metrics.merge(it.name) }
+    ): AcceptResult {
+        // 병합 중 표시는 저장만 하고 아무도 확인하지 않아, 두 번 누르면 두 번 병합하고 알림도 두 번 보냈다(A-696). 표시는 병합 검사도 켜고 끄므로 여기서 따로 막는다
+        val id = requireNotNull(pullRequest.id)
+        val result = if (!accepting.add(id)) AcceptResult.IN_PROGRESS else try {
+            // 넘겨받은 요청은 앞선 병합이 끝나기 전에 읽은 것일 수 있어 상태를 다시 읽는다
+            if (pullRequests.findStateById(id) != State.OPEN) AcceptResult.NOT_OPEN
+            else if (!useFullTargetName(pullRequest)) AcceptResult.CONFLICT
+            else acceptInternal(pullRequest, accepter, canBypass, method, commitTitle, commitMessage)
+        } finally {
+            accepting.remove(id)
+        }
+        return result.also { metrics.merge(it.name) }
+    }
+
+    /** 받는 브랜치를 전체 이름으로 바꿔 둔다. 옛 데이터에는 짧은 이름이 있을 수 있다. 받는 브랜치가 없으면 `false`이다. */
+    private fun useFullTargetName(pullRequest: PullRequest): Boolean {
+        val full = branches.canonical(requireNotNull(pullRequest.toProject), pullRequest.toBranch) ?: return false
+        if (pullRequest.toBranch != full) pullRequest.toBranch = full
+        return true
+    }
+
+    /** 지금 받아들이고 있는 요청의 번호이다. */
+    private val accepting = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private fun acceptInternal(
         pullRequest: PullRequest, accepter: User, canBypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean, method: MergeMethod?, commitTitle: String?, commitMessage: String?
@@ -68,14 +96,24 @@ class PullRequestWorkflow(
         val toProject = requireNotNull(pullRequest.toProject)
         // 추가 항목(X-28, D-41): 방식을 정하지 않으면 프로젝트의 기본 방식이다. 허용하지 않은 방식은 아무것도 바꾸기 전에 거절한다
         // 받는 브랜치의 규칙이 선형 이력을 요구하면 병합 커밋은 빠진다(X-33, D-45)
-        val chosen = method ?: pullRequest.defaultMergeMethodOrFirst()
-        if (chosen !in pullRequest.allowedMergeMethods()) return AcceptResult.METHOD_NOT_ALLOWED
+        fun rulesWith(moves: List<dev.yona.domain.vcs.MovedRef>) = (pullRequest.rulesets + moves.flatMap { toProject.rulesetsFor(it.ref) }).distinct()
+        var chosen = method ?: pullRequest.defaultMergeMethodOrFirst()
+        var moves = merger.alsoMoves(pullRequest, chosen)
+        if (method == null && chosen !in pullRequest.allowedMergeMethods(rulesWith(moves))) {
+            // 방식을 고르지 않았으면 함께 움직이는 브랜치의 규칙까지 지키는 방식을 고른다. 함께 움직이는 브랜치는 방식에 따라 다르다
+            chosen = pullRequest.defaultMergeMethodOrFirst(rulesWith(moves))
+            moves = merger.alsoMoves(pullRequest, chosen)
+        }
+        val rules = rulesWith(moves)
+        if (chosen !in pullRequest.allowedMergeMethods(rules)) return AcceptResult.METHOD_NOT_ALLOWED
         // 추가 항목(X-12, D-35 11번): 프로젝트 관리자와 사이트 관리자는 리뷰어 수와 변경 요청에 막혀도 병합할 수 있다(`canBypass`)
         // 추가 항목(X-32, D-42): 받는 브랜치에 보호 규칙이 있을 때만 승인 수와 변경 요청으로 막는다
         // 추가 항목(X-34, D-46): 규칙 묶음이 켠 조건(승인 수, 변경 요청, 열린 대화)이 남아 있으면 막는다. 막고 있는 규칙 묶음을 모두 우회할 수 있는 사용자만 통과한다
         val openConversations = threads.countByPullRequestIdAndState(requireNotNull(pullRequest.id), dev.yona.domain.enumeration.ThreadState.OPEN).toInt()
-        val blocking = pullRequest.blockingRulesets(openConversations, signatureCheck.unverifiedCount(pullRequest))
-        if (blocking.isNotEmpty() && !canBypass(blocking)) return if (blocking.any { it.restrictUpdates == true }) AcceptResult.UPDATES_RESTRICTED else AcceptResult.NOT_REVIEWED
+        // 함께 움직이는 브랜치가 지금 끝의 후손이 아니게 되면 강제 푸시와 같으므로 강제 푸시를 막는 규칙도 따진다
+        val forced = moves.filter { it.type == dev.yona.domain.vcs.RefUpdateType.FORCE_UPDATE }.flatMap { move -> toProject.rulesetsFor(move.ref).filter { it.blockForcePushes == true } }
+        val blocking = (pullRequest.blockingRulesets(openConversations, signatureCheck.unverifiedCount(pullRequest, rules), rules) + forced).distinct()
+        if (blocking.isNotEmpty() && !canBypass(blocking)) return if (blocking.any { it.restrictUpdates == true || it in forced }) AcceptResult.UPDATES_RESTRICTED else AcceptResult.NOT_REVIEWED
 
         // 병합 조건을 모두 확인한 뒤에 병합 중 표시를 먼저 저장한다(v1.6처럼 병합하는 동안 표시가 보이게 한다). v1.6은 표시를 먼저 저장해 조건에 막혀 돌아가거나 병합 중 예외가 나면 표시가 남아
         // 요청이 병합 중으로 굳었다. 선생님이 개선을 승인했다(`refactoring-backlog.md` R-76, 2026-11-02): 조건에 막힌 경로는 표시를 저장하지 않고, 병합기가 예외를 던지면 표시를 거둔다
@@ -146,6 +184,11 @@ class PullRequestWorkflow(
     @Transactional
     fun update(pullRequest: PullRequest, title: String, body: String, fromBranch: String, toBranch: String, actor: User) {
         val branchChanged = pullRequest.fromBranch != fromBranch || pullRequest.toBranch != toBranch
+        // 받는 브랜치마다 요구하는 승인이 다르므로 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
+        if (pullRequest.toBranch.orEmpty().removePrefix("refs/heads/") != toBranch.removePrefix("refs/heads/")) {
+            reviewService.dismissApprovalsForNewTarget(pullRequest)
+            pullRequest.reviewers.clear()
+        }
         service.deleteIssueEvents(pullRequest)
         pullRequest.toBranch = toBranch
         pullRequest.fromBranch = fromBranch

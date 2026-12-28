@@ -69,6 +69,7 @@ data class MergeCommitRow(
 @Controller
 @AnonymousCheck
 class PullRequestCreateController(
+    private val pullRequestBranches: dev.yona.domain.pullrequest.PullRequestBranchService,
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
     private val menuSettings: ProjectMenuSettingRepository,
@@ -182,6 +183,8 @@ class PullRequestCreateController(
         val to = request.getParameter("toProjectId")?.toLongOrNull()?.let { projects.findById(it).orElse(null) }
         if (from == null || to == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        val fromRef = pullRequestBranches.canonical(from, fromBranch) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        val toRef = pullRequestBranches.canonical(to, toBranch) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
 
         // 담당자와 라벨은 받는 프로젝트에 수정 권한이 있는 사람만 고를 수 있다(추가 항목 X-14, D-34 20번). 권한이 없으면 보낸 값은 무시한다
@@ -196,7 +199,7 @@ class PullRequestCreateController(
             }
         }
 
-        val creation = pullRequestService.create(PullRequestForm(title, body, from, to, fromBranch, toBranch), viewer)
+        val creation = pullRequestService.create(PullRequestForm(title, body, from, to, fromRef, toRef), viewer)
         val pullRequest = creation.pullRequest
         val location = "${dev.yona.util.UrlPaths.projectPath(pullRequest.toProject?.owner, pullRequest.toProject?.name)}/pullRequest/${pullRequest.number}"
         if (!creation.created) return RedirectSupport.see(request, response, siteUrls.path(location))

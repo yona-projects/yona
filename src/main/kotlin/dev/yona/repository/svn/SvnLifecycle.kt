@@ -17,6 +17,8 @@ class SvnLifecycle(private val svn: SvnRepositories) : RepositoryLifecycle {
 
     override fun delete(owner: String, name: String) = svn.delete(owner, name)
 
+    override fun exists(owner: String, name: String): Boolean = svn.directoryOf(owner, name).isDirectory
+
     override fun move(owner: String, name: String, newOwner: String, newName: String): Boolean = svn.move(owner, name, newOwner, newName)
 
     override fun refNames(owner: String, name: String): List<String> = svn.refNames()

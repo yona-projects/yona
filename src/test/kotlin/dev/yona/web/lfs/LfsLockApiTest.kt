@@ -119,4 +119,20 @@ class LfsLockApiTest : AbstractIntegrationTest() {
         val id2 = idOf(mockMvc.perform(lock(p, basic(owner), "y.bin")).andReturn().response.contentAsString)
         mockMvc.perform(unlock(p, basic(owner), id2)).andExpect(status().isOk)
     }
+
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private lateinit var service: dev.yona.domain.lfs.LfsLockService
+
+    @Test
+    fun `두 사람이 동시에 잠가 저장이 겹치면 409와 먼저 잠근 사람의 잠금이다`() {
+        val p = project(); val first = user(); val second = user(); join(p, first, RoleType.MEMBER); join(p, second, RoleType.MEMBER)
+        var raced = false
+        // 없는 것을 확인한 뒤 저장하기 전에 다른 사람이 먼저 저장한 경우이다
+        org.mockito.Mockito.doAnswer {
+            if (raced) it.callRealMethod() else { raced = true; service.create(p, first, "art/logo.psd", null); throw org.springframework.dao.DataIntegrityViolationException("uq_lfs_lock_path") }
+        }.`when`(service).create(anyArg(), anyArg(), anyArg(), org.mockito.ArgumentMatchers.any())
+        mockMvc.perform(lock(p, basic(second), "art/logo.psd")).andExpect(status().isConflict).andExpect(jsonPath("$.lock.owner.name").value(first.loginId))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> anyArg(): T { org.mockito.ArgumentMatchers.any<T>(); return null as T }
 }

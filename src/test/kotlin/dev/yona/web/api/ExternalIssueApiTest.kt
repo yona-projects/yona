@@ -38,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
@@ -411,7 +412,9 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         val post = postings.save(Posting(project = project, number = 1, title = "글", body = "본문", authorId = user.id, authorLoginId = user.loginId, authorName = user.name, notice = false, readme = false, numOfComments = 2, history = "이력", createdDate = Date(1_700_000_000_000L), updatedDate = Date(1_700_000_000_000L)))
         val parent = PostingComment(contents = "부모", createdDate = Date(1_700_000_001_000L), authorId = user.id, authorLoginId = user.loginId, authorName = user.name, posting = post, projectId = project.id!!)
         entityManager.persist(parent); entityManager.flush()
-        entityManager.persist(PostingComment(contents = "자식", createdDate = Date(1_700_000_002_000L), authorId = user.id, authorLoginId = user.loginId, authorName = user.name, posting = post, projectId = project.id!!, parentComment = parent))
+        val child = PostingComment(contents = "자식", createdDate = Date(1_700_000_002_000L), authorId = user.id, authorLoginId = user.loginId, authorName = user.name, posting = post, projectId = project.id!!, parentComment = parent)
+        entityManager.persist(child); entityManager.flush()
+        attachments.save(Attachment(name = "b.png", hash = "hash-import-reply", containerType = ResourceType.NONISSUE_COMMENT, containerId = child.id!!, mimeType = "image/png", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
         val file = attachments.save(Attachment(name = "a.txt", hash = "hash-import", containerType = ResourceType.BOARD_POST, containerId = post.id!!, mimeType = "text/plain", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
         entityManager.persist(dev.yona.domain.notification.NotificationEvent(title = "t", senderId = user.id, created = Date(), resourceType = ResourceType.BOARD_POST, resourceId = post.id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_POSTING))
         entityManager.flush(); entityManager.clear()
@@ -424,6 +427,8 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         assertNull(postings.findById(post.id!!).orElse(null))
         // v1.6 `posting.deleteOnly()`는 구독 기록만 지우고 알림 이벤트는 지우지 않는다
         assertEquals(1, notificationEvents.findAll().count { it.resourceType == ResourceType.BOARD_POST && it.resourceId == post.id.toString() })
+        val replyFile = attachments.findAll().single { it.hash == "hash-import-reply" }
+        assertEquals(ResourceType.ISSUE_COMMENT, replyFile.containerType); assertEquals(copied[1].id, replyFile.containerId)
         val moved = attachments.findAll().single { it.hash == "hash-import" }
         assertEquals(ResourceType.ISSUE_POST, moved.containerType); assertEquals(imported.id, moved.containerId); assertNotNull(file.id)
     }
@@ -480,5 +485,24 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         val author = newUser()
         val draft = issue(project, author, 3); draft.isDraft = true; draft.state = State.DRAFT; issues.save(draft)
         json(get(api(project, "issues/3")), user.token, null).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `남의 초안은 고치거나 댓글을 읽는 요청으로도 내용을 볼 수 없다`() {
+        val (user, project) = member("draftapi")
+        val author = newUser()
+        val draft = issue(project, author, 3); draft.isDraft = true; draft.state = State.DRAFT; issues.save(draft)
+        json(delete(api(project, "issues/3/labels/0")), user.token, null).andExpect(status().isForbidden)
+        json(get(api(project, "issues/3/comments")), user.token, null).andExpect(status().isForbidden)
+        json(patch(api(project, "issues/3")), user.token, """{"title":"바꿈"}""").andExpect(status().isForbidden)
+        json(post(api(project, "issues/3/assignees")), user.token, """{"assignees":["${user.loginId}"]}""").andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `하나라도 잘못된 이슈가 있으면 아무것도 만들지 않는다`() {
+        val (user, project) = member("bulk"); val victim = newUser()
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"a"},{"title":"b"},{"body":"제목 없음"}]}""").andExpect(status().isBadRequest)
+        json(post(api(project, "issues")), user.token, """{"issues":[{"title":"a"},{"title":"b","author":{"email":"${victim.email}"}}]}""").andExpect(status().isForbidden)
+        assertEquals(0, issues.findAll().count { it.project?.id == project.id })
     }
 }

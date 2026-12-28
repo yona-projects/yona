@@ -116,4 +116,18 @@ class ExternalMercurialApiTest : AbstractIntegrationTest() {
         json(get("$base/activity/commits").param("author", user.loginId!!), tokenOf(user)).andExpect(status().isOk)
             .andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.items[0].authorEmail").value(user.email))
     }
+
+    @Autowired private lateinit var rulesets: dev.yona.domain.project.RulesetRepository
+
+    @Test
+    fun `태그는 default에 커밋을 만들므로 보호 규칙이 막으면 구성원은 만들 수 없다 (A-712)`() {
+        val manager = newUser(); val project = hgProject(manager); val member = newUser()
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = member, project = project, role = roles.findById(dev.yona.domain.enumeration.RoleType.MEMBER.id).get()))
+        val rule = rulesets.save(dev.yona.domain.project.Ruleset(project = project, name = "default", pattern = "default", createdDate = java.util.Date()).apply { requirePullRequest = true; bypassAdmins = true })
+        project.rulesets.add(rule)
+        val base = "/-_-api/v1/owners/${project.owner}/projects/${project.name}/tags"
+        json(post(base), tokenOf(member), """{"name":"blocked"}""").andExpect(status().isForbidden)
+        json(post(base), tokenOf(manager), """{"name":"allowed"}""").andExpect(status().isCreated)
+        assertEquals(setOf("refs/tags/v1", "refs/tags/allowed"), repositories.refNames(project).filter { it.startsWith("refs/tags/") }.toSet())
+    }
 }

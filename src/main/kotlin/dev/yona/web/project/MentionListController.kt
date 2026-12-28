@@ -60,7 +60,7 @@ class MentionListController(
             result["result"] = userList(project, candidates, viewer)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
-            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT).map {
+            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
                 mapOf("name" to "${it.number}${it.title}", "issueNo" to it.number.toString(), "title" to it.title.orEmpty())
             }
         }
@@ -96,7 +96,7 @@ class MentionListController(
             result["result"] = userList(project, mentionService.usersAtCommitDiff(project, fromProject, commit.authorEmail, commit.id, query, viewer, if (dev.yona.domain.vcs.VcsCapabilities.supports(fromProject.vcs, dev.yona.domain.vcs.VcsCapability.AUTHOR_LOGIN_IDS)) commit.authorName else null), viewer)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
-            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT).map {
+            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
                 mapOf("name" to "${it.number}${it.title}", "issueNo" to it.number.toString(), "title" to it.title.orEmpty())
             }
         }
@@ -126,7 +126,7 @@ class MentionListController(
             result["result"] = userList(project, mentionService.usersAtPullRequest(project, pullRequest, commit?.authorEmail, query, viewer), viewer)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
-            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT).map {
+            result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
                 mapOf("name" to "${it.number}${it.title}", "issueNo" to it.number.toString(), "title" to it.title.orEmpty())
             }
         }
