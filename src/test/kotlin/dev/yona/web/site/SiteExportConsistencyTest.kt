@@ -46,6 +46,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var properties: YonaProperties
     @Autowired private lateinit var backfill: PullRequestReviewBackfill
     @Autowired private lateinit var migration: ReviewerSettingMigration
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @MockitoSpyBean private lateinit var data: DataService
 
     /** 연결 설정 호출을 기록하는 데이터 소스이다. */
@@ -94,5 +95,62 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
         // 오류는 예외로 올라오거나 오류 상태로 응답된다. 정상(200)으로 끝나면 잘린 파일이 성공으로 내려간 것이다
         val outcome = runCatching { mockMvc.perform(asyncDispatch(started)).andReturn().response.status }
         assertTrue(outcome.isFailure || outcome.getOrThrow() >= 500, "정상 응답으로 끝났다: $outcome")
+    }
+
+    /** 문장의 [record]에 맞는 호출을 [calls]에 적는 연결을 주는 데이터 소스이다. [brokenColumns]이면 컬럼 정보를 읽을 때 실패한다. */
+    private fun statementSource(calls: MutableList<String>, brokenColumns: Boolean = false) = object : DataSource by dataSource {
+        private fun <T> proxy(type: Class<T>, real: Any, handle: (java.lang.reflect.Method, Array<Any?>) -> Any?): T = type.cast(
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(type)) { _, method, args -> handle(method, args ?: emptyArray()) ?: try { method.invoke(real, *(args ?: emptyArray())) } catch (e: java.lang.reflect.InvocationTargetException) { throw e.targetException } }
+        )
+
+        override fun getConnection(): Connection {
+            val real = dataSource.connection
+            return proxy(Connection::class.java, real) { method, _ ->
+                when (method.name) {
+                    "createStatement" -> real.createStatement().let { statement ->
+                        proxy(java.sql.Statement::class.java, statement) { m, args ->
+                            if (m.name == "setFetchSize") calls += "fetchSize:${args[0]}"
+                            if (m.name == "executeQuery") calls += "query"
+                            // 참조 무결성을 바꾸는 문장은 적기만 하고 실행하지 않는다. 되살리지 않는 결함이 있으면 다른 시험이 깨진다
+                            if (m.name == "execute" && args[0].toString().contains("REFERENTIAL_INTEGRITY")) { calls += args[0].toString(); false } else null
+                        }
+                    }
+                    "getMetaData" -> if (!brokenColumns) null else real.metaData.let { meta ->
+                        proxy(java.sql.DatabaseMetaData::class.java, meta) { m, _ -> if (m.name == "getColumns") throw java.sql.SQLException("컬럼을 읽지 못했다") else null }
+                    }
+                    else -> null
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `가져오기가 준비하다 실패해도 외래 키 검사를 끈 채로 연결을 돌려주지 않는다`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(dataSource.connection.use { it.metaData.databaseProductName } == "H2")
+        val calls = mutableListOf<String>()
+        val service = DataService(statementSource(calls, brokenColumns = true), properties, backfill, migration)
+        assertTrue(runCatching { service.import("{}".byteInputStream()) }.isFailure)
+        assertEquals(calls.count { it.endsWith("FALSE") }, calls.count { it.endsWith("TRUE") }, calls.toString())
+    }
+
+    @Test
+    fun `내보내기는 테이블의 모든 행을 한꺼번에 메모리에 올리지 않게 가져올 행 수를 정한다`() {
+        val calls = mutableListOf<String>()
+        DataService(statementSource(calls), properties, backfill, migration).export(ByteArrayOutputStream())
+        val sizes = calls.filter { it.startsWith("fetchSize:") }.map { it.substringAfter(':').toInt() }
+        assertEquals(dev.yona.domain.site.DataTables.all.size, sizes.size); assertTrue(sizes.all { it > 0 }, sizes.toString())
+    }
+
+    @Test
+    fun `가져오기가 예외로 끝나면 400으로 답하고 실패를 감사 기록에 남긴다`() {
+        val salt = LegacyPasswordHasher.generateSalt()
+        val admin = users.save(User(loginId = "ex2", name = "ex2", email = "ex2@example.com", state = UserState.ACTIVE, createdDate = Date(), passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
+        siteAdmins.save(SiteAdmin(admin = admin))
+        val session = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", "ex2").param("password", "1234")) }
+        Mockito.doThrow(IllegalStateException("외래 키를 되살리지 못했다")).`when`(data).import(Mockito.any(java.io.InputStream::class.java) ?: java.io.InputStream.nullInputStream())
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/sites/import").file(org.springframework.mock.web.MockMultipartFile("data", "d.json", "application/json", "{}".toByteArray())).session(session))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest)
+        val entry = auditLogs.findAll().single { it.action == "site.data_imported" && it.actorLogin == "ex2" }
+        assertEquals(dev.yona.domain.audit.AuditOutcome.FAILURE, entry.outcome); assertTrue(entry.details!!.contains("IllegalStateException"), entry.details)
     }
 }

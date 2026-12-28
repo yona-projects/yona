@@ -80,10 +80,12 @@ class DataTable(val name: String, val hasSequence: Boolean, vararg columns: Data
 }
 
 /**
- * 내보내고 가져오는 69개 테이블이다(2026-11-03에 `LFS_LOCK`, `ORGANIZATION_OAUTH_APPROVAL`, `ORGANIZATION_OAUTH_POLICY`, `LDAP_SETTINGS`, `OIDC_SSO_SETTINGS`, `SAML2_SSO_SETTINGS` 6개를 더했다). v1.6 `DataService`의 Exchanger 47개에 추가 개발 항목 X-14(D-34)의 연결 테이블 2개(`PULL_REQUEST_ASSIGNEE`, `PULL_REQUEST_ISSUE_LABEL`)와 X-12(D-35)의 리뷰 테이블 `PULL_REQUEST_REVIEW`, X-5(D-36)의 토큰 테이블 `API_TOKEN`, X-4(D-65)의 GPG 공개키 테이블 `GPG_KEY`, X-3(D-66)의 `SSH_KEY`와 `DEPLOY_KEY`, X-2(D-69)의 `TWO_FACTOR_CREDENTIAL`, `TWO_FACTOR_BACKUP_CODE`, `KNOWN_DEVICE`, `SITE_SETTING`, X-1(D-71)의 `OAUTH_CLIENT`, `OAUTH_AUTHORIZATION`, `OAUTH_CONSENT` 등을 더했고 테이블 이름 순서(문자열 비교)로 정렬되어 있다.
+ * 내보내고 가져오는 테이블이다. v1.6 `DataService`의 Exchanger가 다루던 테이블에 추가 개발 항목의 테이블을 더했고 테이블 이름 순서(문자열 비교)로 정렬되어 있다.
  *
- * 엔티티에 있는 컬럼이어도 v1.6 Exchanger가 다루지 않는 것(예: `N4USER.is_guest`, `ISSUE.weight`)은 내보내지 않고 가져올 때 기본값이 된다.
- * 이 목록에 없는 테이블(즐겨찾기, 웹훅, 소셜 로그인 등 14개)은 내보내기와 가져오기에서 빠진다.
+ * 비밀 값도 들어 있다: 비밀번호 해시(`N4USER`), API 토큰의 해시(`API_TOKEN`), 웹훅의 비밀 값(`WEBHOOK`), 2단계 인증의 비밀 값(`TWO_FACTOR_CREDENTIAL`), 사내 로그인 설정.
+ * 그래서 내보낸 파일은 데이터베이스 백업과 같게 다뤄야 한다.
+ *
+ * 다루지 않는 테이블은 이어 붙일 필요가 없는 것뿐이다: 사용자 번호가 바뀌면 비우는 계정 연결과 일회성 값([CLEARED_WITH_USERS])과 연속 실패 횟수(`attempt_record`).
  */
 object DataTables {
 
@@ -131,7 +133,6 @@ object DataTables {
             // v1.6 교환기가 다루지 않던 컬럼이다(R-56-2)
             DataColumn("owner_login_id", STRING, absentNull = true)
         ),
-        // 추가 개발 항목 X-34(D-46)의 규칙 묶음이다. v1.6 파일에는 없고, 없는 파일을 가져와도 된다.
         DataTable(
             "AUDIT_CHAIN_HEAD", true,
             DataColumn("id", LONG),
@@ -227,6 +228,7 @@ object DataTables {
             DataColumn("owner", STRING),
             DataColumn("project_name", STRING)
         ),
+        // 추가 개발 항목 X-34(D-46)의 규칙 묶음이다. v1.6 파일에는 없고, 없는 파일을 가져와도 된다.
         DataTable(
             "RULESET", true,
             DataColumn("id", LONG),
@@ -300,7 +302,6 @@ object DataTables {
             DataColumn("setting_key", STRING),
             DataColumn("setting_value", STRING)
         ),
-        // 추가 개발 항목 X-2(D-69)의 2단계 인증이다. v1.6 파일에는 없고, 없는 파일을 가져와도 된다. 비밀 값은 암호화되어 있으나 사이트 비밀 키(`yona.secret`)가 다르면 읽을 수 없다.
         DataTable(
             "TITLE_HEAD", true,
             DataColumn("id", LONG),
@@ -308,6 +309,7 @@ object DataTables {
             DataColumn("project_id", LONG, nullableLong = true),
             DataColumn("head_keyword", STRING)
         ),
+        // 추가 개발 항목 X-2(D-69)의 2단계 인증이다. v1.6 파일에는 없고, 없는 파일을 가져와도 된다. 비밀 값은 암호화되어 있으나 사이트 비밀 키(`yona.secret`)가 다르면 읽을 수 없다.
         DataTable(
             "TWO_FACTOR_CREDENTIAL", true,
             DataColumn("id", LONG),

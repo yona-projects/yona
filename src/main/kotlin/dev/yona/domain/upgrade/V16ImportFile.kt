@@ -28,6 +28,7 @@ class V16ImportFile(private val data: DataService) {
         if (result.failed.isNotEmpty()) {
             throw V16ImportException("가져오지 못한 테이블이 있습니다: ${result.failed.joinToString(", ")}", result.failed)
         }
+        if (result.aborted) throw V16ImportException("가져오기 파일이 도중에 깨졌거나 JSON 객체가 아니어서 끝까지 가져오지 못했습니다: $path")
         // v2가 모르는 테이블(옛 DB의 스키마 변경 기록, 쓰이지 않는 연결 테이블 등)은 가져오지 않는다. 행이 있는 것은 조용히 버리지 않고 알린다
         val known = result.imported.map { it.uppercase() }.toSet()
         val ignored = tableRowCounts(file).filter { (name, rows) -> rows > 0 && name.uppercase() !in known }

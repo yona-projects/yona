@@ -36,7 +36,7 @@ class AuditCoverageTest {
         "web/user/PasswordResetController.kt" to listOf("requestReset", "reset", "resetBySiteManager"),
         "web/user/LoginController.kt" to listOf("processLogout"),
         "web/user/PasswordLoginHandlers.kt" to listOf("onAuthenticationSuccess", "onAuthenticationFailure"),
-        "web/site/SiteDataController.kt" to listOf("export", "import"),
+        "web/site/SiteDataController.kt" to listOf("export", "imported", "importFailed"),
         "web/api/ExternalSiteBackupApiController.kt" to listOf("export", "import"),
         "security/YonaAuthenticationFilter.kt" to listOf("authenticateApi"),
         "web/access/BasicAuthResolver.kt" to listOf("identify"),

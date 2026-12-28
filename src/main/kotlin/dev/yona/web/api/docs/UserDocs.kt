@@ -98,7 +98,8 @@ class UserStatusResponse(
 @Schema(description = "사이트 데이터 가져오기 결과")
 class SiteImportResult(
     @get:Schema(description = "가져온 테이블 이름") val imported: List<String>,
-    @get:Schema(description = "오류가 나서 되돌린 테이블 이름. 되돌린 테이블은 비어 있다") val failed: List<String>
+    @get:Schema(description = "오류가 나서 되돌린 테이블 이름. 되돌린 테이블은 비어 있다") val failed: List<String>,
+    @get:Schema(description = "파일이 도중에 깨졌거나 JSON 객체가 아니어서 끝까지 읽지 못했는지. `true`이면 읽지 못한 테이블은 옛 데이터 그대로이다") val aborted: Boolean
 )
 
 @Schema(description = "기기 코드 요청(폼 `application/x-www-form-urlencoded`)")

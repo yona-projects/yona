@@ -52,6 +52,7 @@ class SiteDataTest : AbstractIntegrationTest() {
     @Autowired private lateinit var attachments: AttachmentRepository
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var dataSource: javax.sql.DataSource
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
 
@@ -137,15 +138,18 @@ class SiteDataTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `data 파트가 없으면 데이터 화면으로 돌아가고 빈 파일은 처음 화면으로 간다`() {
+    fun `data 파트가 없으면 데이터 화면으로 돌아간다`() {
         upload(admin(), null).andExpect(status().isSeeOther).andExpect(redirectedUrl("/sites/data"))
-        // v1.6: getFile("data")가 null일 때만 /sites/data이다. 0바이트 파일은 첫 토큰이 없어 아무것도 하지 않고 302 /이다.
-        upload(admin(), "").andExpect(status().isSeeOther).andExpect(redirectedUrl("/"))
     }
 
     @Test
-    fun `객체가 아닌 파일도 오류 없이 처음 화면으로 이동한다`() {
-        upload(admin(), "[1,2]").andExpect(status().isSeeOther).andExpect(redirectedUrl("/"))
+    fun `객체가 아니거나 비었거나 테이블 사이에서 잘린 파일은 가져오다 멈췄음을 안내한다`() {
+        TestDatabase.assumeOtherConnectionsIgnoreUncommittedRows()
+        for (content in listOf("[1,2]", "", """{"LABEL": [{"id": 1, "name": "cut", "category": "c"}],""")) {
+            val result = upload(admin(), content).andExpect(status().isSeeOther).andExpect(redirectedUrl("/sites/data")).andReturn()
+            assertEquals("site.data.import.aborted", result.flashMap["warning"], content)
+        }
+        assertEquals(listOf("cut"), labelNames())
     }
 
     @Test
@@ -251,5 +255,32 @@ class SiteDataTest : AbstractIntegrationTest() {
     fun `JSON이 아닌 본문은 400이다`() {
         mockMvc.perform(post("/sites/setAttachmentToUserAvatar").session(admin()).contentType(MediaType.TEXT_PLAIN).content("not json"))
             .andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("Expecting Json data"))
+    }
+
+    @Test
+    fun `이미 그 사용자의 아바타인 첨부를 다시 지정해도 그대로 두고 성공으로 답한다`() {
+        val me = admin(); val target = newUser(email = "again-avatar@example.com")
+        val avatar = attachments.save(Attachment(name = "me.png", hash = "again-h", containerType = ResourceType.USER_AVATAR, containerId = target.id!!, mimeType = "image/png", size = 1, createdDate = Date(), ownerLoginId = target.loginId))
+        val stale = attachments.save(Attachment(name = "old.png", hash = "stale-h", containerType = ResourceType.USER_AVATAR, containerId = target.id!!, mimeType = "image/png", size = 1, createdDate = Date(), ownerLoginId = target.loginId))
+        mockMvc.perform(post("/sites/setAttachmentToUserAvatar").session(me).contentType(MediaType.APPLICATION_JSON).content("""{"avatarFileId": ${avatar.id}, "email": "again-avatar@example.com"}""")).andExpect(status().isOk)
+        attachments.flush()
+        assertTrue(attachments.existsById(avatar.id!!)); assertTrue(!attachments.existsById(stale.id!!))
+    }
+
+    @Test
+    fun `아바타 지정에 빠진 값이 있으면 400이고 없는 첨부이면 404이다`() {
+        val me = admin()
+        fun send(content: String) = mockMvc.perform(post("/sites/setAttachmentToUserAvatar").session(me).contentType(MediaType.APPLICATION_JSON).content(content)).andReturn().response.status
+        for (content in listOf("""{"email": "a@b.c"}""", """{"avatarFileId": 1}""", """{"avatarFileId": "x", "email": "a@b.c"}""", """{"avatarFileId": null, "email": null}""")) assertEquals(400, send(content), content)
+        assertEquals(404, send("""{"avatarFileId": 987654321, "email": "a@b.c"}"""))
+    }
+
+    @Test
+    fun `아바타가 없는 사용자 목록은 사용자가 늘어도 질의가 늘지 않는다`() {
+        val me = admin()
+        fun statements() = dev.yona.support.QueryCounter.count(entityManagerFactory) { mockMvc.perform(get("/sites/noAvatarUsers").session(me)).andExpect(status().isOk) }
+        statements(); val before = statements()
+        repeat(5) { newUser() }; users.flush()
+        assertEquals(before, statements())
     }
 }

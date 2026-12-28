@@ -101,6 +101,11 @@ class YonaAuthenticationFilter(
             SecurityContextHolder.clearContext()
             return false
         }
+        // 데이터 가져오기로 사용자 테이블을 바꾸면 같은 번호가 다른 사람이 될 수 있다. 비밀번호가 없는 계정끼리는 아래의 비밀번호 확인으로 가려지지 않는다
+        if (authentication.principal.loginId != user.loginId) {
+            SecurityContextHolder.clearContext()
+            return false
+        }
         // 로그인한 뒤 비밀번호가 바뀌었으면 그 세션은 쓰지 못한다(보안 점검 M-3)
         if (authentication.principal.passwordStamp != PasswordStamp.of(user.password)) {
             SecurityContextHolder.clearContext()

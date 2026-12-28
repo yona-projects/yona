@@ -52,6 +52,10 @@ interface UserRepository : JpaRepository<User, Long> {
     @Query("select u from User u where lower(u.loginId) in :loginIds")
     fun findAllByLowerLoginIdIn(loginIds: Collection<String>): List<User>
 
+    /** [state]인 사용자 가운데 자기에게 붙은 [containerType] 첨부가 없는 사용자를 만든 순서로 조회한다. 아바타가 없는 사용자를 찾는 데 쓴다. */
+    @Query("select u from User u where u.state = :state and not exists (select 1 from Attachment a where a.containerType = :containerType and a.containerId = u.id) order by u.id")
+    fun findWithoutAttachment(state: dev.yona.domain.enumeration.UserState, containerType: dev.yona.domain.enumeration.ResourceType): List<User>
+
     /** 같은 로그인 ID의 사용자가 있는지 확인한다 (v1.6 `User.isLoginIdExist`, `ieq`). */
     fun existsByLoginIdIgnoreCase(loginId: String): Boolean
 

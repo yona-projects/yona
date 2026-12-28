@@ -146,4 +146,14 @@ class RememberMeAuthenticationTest : AbstractIntegrationTest() {
             assertTrue(cleared(response)); assertTrue(!records.existsById(cookies.revocationKey(value)), value)
         }
     }
+
+    @Test
+    fun `데이터 가져오기로 번호의 주인이 바뀌면 비밀번호가 없는 계정끼리라도 앞 사람의 세션을 쓰지 못한다`() {
+        val u = user(); u.password = ""; users.saveAndFlush(u)
+        val session = MockHttpSession()
+        assertEquals(200, open(cookies.create(u, secure = false), session).status)
+        assertEquals(200, open(null, session).status, "바뀌기 전에는 세션이 유효하다")
+        u.loginId = u.loginId + "other"; users.saveAndFlush(u)
+        assertTrue(open(null, session).status != 200)
+    }
 }

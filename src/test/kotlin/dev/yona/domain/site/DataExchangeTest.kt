@@ -727,4 +727,48 @@ class DataExchangeTest : AbstractIntegrationTest() {
         import("""{"N4USER": [{$row}]}""")
         for (table in listOf("linked_account", "user_credential", "user_verification", "device_authorization_scope", "device_authorization")) assertEquals(0, count(table), "$table: 옛 사용자의 연결로 다른 사람에게 로그인되면 안 된다")
     }
+
+    @Test
+    fun `파일이 테이블 사이에서 깨지거나 객체가 아니면 도중에 멈췄음을 알린다`() {
+        val label = """"LABEL": [{"id": 71, "name": "new", "category": "k"}]"""
+        for (broken in listOf("{$label,", "{$label, \"PROPERTY\"", "{$label, ##", "[1, 2]", "")) {
+            val result = import(broken)
+            assertTrue(result.aborted, "멈췄음을 알려야 한다: $broken")
+            assertEquals(emptyList(), result.failed)
+        }
+        assertFalse(import("{$label}").aborted)
+        assertTrue(import("""{"LABEL": [{"id": 71, "name": "a" """).let { it.aborted && it.failed == listOf("LABEL") })
+    }
+
+    @Test
+    fun `토큰은 있고 범위 테이블이 없는 파일을 가져오면 이 서버에 남아 있던 범위를 새 토큰에 붙이지 않는다`() {
+        insertWithId("insert into n4user(id, login_id, name) values (?, ?, ?)", 881401L, "tkleft", "남은")
+        insertWithId("insert into api_token(id, user_id, name, token_hash, token_prefix, is_legacy, created_date) values (?, ?, ?, ?, ?, ?, current_timestamp)", 881402L, 881401L, "옛 토큰", "hl", "pl", false)
+        jdbc.update("insert into api_token_scope(api_token_id, scope) values (?, ?)", 881402L, "site_admin")
+        import("""{"API_TOKEN": [{"id": 881402, "user_id": 881401, "name": "새 토큰", "token_hash": "abc", "token_prefix": "yona", "scopes": "read:user", "is_legacy": false, "created_date": 1700000000000, "expires_date": null, "last_used_date": null}]}""")
+        assertEquals("새 토큰", jdbc.queryForObject("select name from api_token where id = 881402", String::class.java))
+        assertEquals(0, count("api_token_scope"))
+    }
+
+    @Test
+    fun `풀 리퀘스트는 있고 연결 테이블이 없는 옛 파일을 가져오면 같은 번호의 담당자와 리뷰 요청과 라벨을 비운다 (X-14, X-27)`() {
+        insertWithId("insert into n4user(id, login_id, name) values (?, ?, ?)", 881501L, "prlink", "연결")
+        insertWithId("insert into issue_label(id, name) values (?, ?)", 881503L, "라벨")
+        insertWithId("insert into pull_request(id, title) values (?, ?)", 881502L, "옛")
+        jdbc.update("insert into pull_request_assignee(pull_request_id, user_id) values (881502, 881501)")
+        jdbc.update("insert into pull_request_review_request(pull_request_id, user_id) values (881502, 881501)")
+        jdbc.update("insert into pull_request_issue_label(pull_request_id, issue_label_id) values (881502, 881503)")
+        val exported = exported()
+        val row = mapper.writeValueAsString(exported["PULL_REQUEST"].first { it["id"].asLong() == 881502L })
+        val result = import("""{"PULL_REQUEST": [$row]}""")
+        assertEquals(listOf("PULL_REQUEST"), result.imported)
+        for (table in listOf("pull_request_assignee", "pull_request_review_request", "pull_request_issue_label")) assertEquals(0, count(table), table)
+    }
+
+    @Test
+    fun `파일의 다음 번호가 가져온 가장 큰 번호보다 작아도 새 행의 번호가 겹치지 않는다`() {
+        import("""{"LABEL": [{"id": 1200, "name": "big", "category": "c"}], "LABEL_SEQ": 1000}""")
+        jdbc.update("insert into label(name, category) values ('next', 'c')")
+        assertTrue(jdbc.queryForObject("select id from label where name = 'next'", Long::class.java)!! > 1200L)
+    }
 }

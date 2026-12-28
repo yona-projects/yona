@@ -60,10 +60,10 @@ class ExternalSiteBackupApiController(
     }
 
     /**
-     * `data` 파트로 올린 파일로 DB를 교체한다. 결과는 `{"imported": [테이블], "failed": [되돌린 테이블]}`이다. 파트가 없거나 첫 토큰부터 JSON이 아니면 400이고, 그 밖의 실패는 500이다. 실패도 감사 기록(`site.data_imported`, 결과는 실패)에 남는다.
+     * `data` 파트로 올린 파일로 DB를 교체한다. 결과는 `{"imported": [테이블], "failed": [되돌린 테이블], "aborted": 도중에 멈췄는지}`이다. 파트가 없거나 첫 토큰부터 JSON이 아니면 400이고, 그 밖의 실패는 500이다. 실패도 감사 기록(`site.data_imported`, 결과는 실패)에 남는다.
      * 기존 데이터를 교체하므로 [DataService.import]의 설명을 본다.
      */
-    @ApiOperation(operationId = "importSiteData", tags = [ApiTags.USER], summary = "사이트 데이터 올리기(사이트 관리자)", description = "`data` 파트(multipart)로 올린 파일로 DB를 교체한다. 기존 데이터가 지워지므로 되돌릴 수 없다. 테이블마다 따로 확정하거나 되돌리며, 결과를 가져온 테이블과 되돌린 테이블로 알려 준다. 웹 `/sites/import`와 같은 서비스이다.")
+    @ApiOperation(operationId = "importSiteData", tags = [ApiTags.USER], summary = "사이트 데이터 올리기(사이트 관리자)", description = "`data` 파트(multipart)로 올린 파일로 DB를 교체한다. 기존 데이터가 지워지므로 되돌릴 수 없다. 테이블마다 따로 확정하거나 되돌리며, 결과를 가져온 테이블과 되돌린 테이블로 알려 준다. 파일이 도중에 깨졌으면 `aborted`가 `true`이고 그 뒤의 테이블은 바꾸지 않는다. 웹 `/sites/import`와 같은 서비스이다.")
     @ApiResponse(responseCode = "200", description = "가져오기 결과", content = [Content(schema = Schema(implementation = SiteImportResult::class))])
     @ApiResponse(responseCode = "400", description = "`data` 파트가 없거나 첫 토큰부터 JSON이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "500", description = "가져오는 도중 서버에서 실패했다. 일부 테이블은 이미 바뀌었을 수 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -72,8 +72,8 @@ class ExternalSiteBackupApiController(
         if (file == null) return requests.message(HttpStatus.BAD_REQUEST, "data file is required")
         return try {
             val result = file.inputStream.use { data.import(it) }
-            audit.record(dev.yona.domain.audit.AuditEvent("site.data_imported", targetType = "site", details = mapOf("via" to "api", "imported" to result.imported, "failed" to result.failed)))
-            ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(linkedMapOf("imported" to result.imported, "failed" to result.failed))
+            audit.record(result.auditEvent("api"))
+            ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(linkedMapOf("imported" to result.imported, "failed" to result.failed, "aborted" to result.aborted))
         } catch (e: Exception) {
             log.error("Failed to import data", e)
             // 테이블을 이미 바꾼 뒤에 실패했을 수 있으므로 실패도 남긴다

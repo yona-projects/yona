@@ -116,4 +116,14 @@ class ExternalSiteBackupApiTest : AbstractIntegrationTest() {
         upload(token, "{}").andExpect(status().isInternalServerError).andExpect(jsonPath("$.message").value("failed to import the data"))
         assertTrue(auditLogs.findAll().any { it.action == "site.data_imported" && it.outcome == dev.yona.domain.audit.AuditOutcome.FAILURE })
     }
+
+    @Test
+    fun `테이블 사이에서 잘린 파일은 멈췄음을 응답과 감사 기록에 남긴다`() {
+        TestDatabase.assumeOtherConnectionsIgnoreUncommittedRows()
+        val (user, token) = newUser(siteAdmin = true)
+        upload(token, """{"LABEL": [{"id": 1, "name": "cut", "category": "c"}],""").andExpect(status().isOk).andExpect(jsonPath("$.failed.length()").value(0)).andExpect(jsonPath("$.aborted").value(true))
+        val entry = auditLogs.findAll().single { it.action == "site.data_imported" && it.actorLogin == user.loginId }
+        assertEquals(dev.yona.domain.audit.AuditOutcome.FAILURE, entry.outcome); assertTrue(entry.details!!.contains("\"aborted\":true"), entry.details)
+        upload(token, "{}").andExpect(status().isOk).andExpect(jsonPath("$.aborted").value(false))
+    }
 }

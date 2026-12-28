@@ -1,5 +1,7 @@
 package dev.yona.domain.site
 
+import dev.yona.domain.audit.AuditEvent
+import dev.yona.domain.audit.AuditOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import tools.jackson.core.JsonToken
@@ -18,14 +20,25 @@ import javax.sql.DataSource
  *
  * @property imported 비우고 다시 채운 테이블 이름
  * @property failed 오류가 나서 되돌린 테이블 이름
+ * @property aborted 파일이 도중에 깨졌거나 객체가 아니어서 끝까지 읽지 못했으면 `true`이다. 읽지 못한 뒤쪽 테이블은 옛 데이터 그대로이고 [failed]에도 없다
  */
-data class DataImportResult(val imported: List<String>, val failed: List<String>)
+data class DataImportResult(val imported: List<String>, val failed: List<String>, val aborted: Boolean = false) {
+
+    /** 파일을 끝까지 읽어 모든 테이블을 가져왔으면 `true`이다. */
+    val complete: Boolean get() = failed.isEmpty() && !aborted
+
+    /** 가져오기를 남기는 감사 이벤트이다. 다 가져오지 못했으면 결과는 실패이다. [via]는 요청이 들어온 경로이다. */
+    fun auditEvent(via: String): AuditEvent = AuditEvent(
+        "site.data_imported", if (complete) AuditOutcome.SUCCESS else AuditOutcome.FAILURE, targetType = "site",
+        details = mapOf("via" to via, "imported" to imported, "failed" to failed, "aborted" to aborted)
+    )
+}
 
 /**
  * DB 전체를 JSON 파일 하나로 내보내고 같은 형식의 파일로 교체한다. v1.6 `DataService`와 `DefaultExchanger`
  * (`app/data/DataService.java`, `DefaultExchanger.java`)에 해당한다.
  *
- * 대상은 [DataTables]의 52개 테이블뿐이고 Git 저장소 디렉터리와 첨부 파일 본문은 다루지 않는다. 파일은 테이블 이름(대문자)마다 행의 배열이고,
+ * 대상은 [DataTables]의 테이블뿐이고 Git 저장소 디렉터리와 첨부 파일 본문은 다루지 않는다. 파일은 테이블 이름(대문자)마다 행의 배열이고,
  * 시퀀스가 있는 테이블은 그 뒤에 `<이름>_SEQ`로 다음 번호가 따른다. 시각은 에폭 밀리초이다.
  *
  * 가져오기는 병합이 아니라 **교체**이다. 파일에 있는 테이블만 비우고 파일의 행을 넣는다. 파일에 없는 테이블은 그대로이다. 외래 키 검사를 끄고
@@ -56,6 +69,7 @@ class DataService(
             val product = connection.metaData.databaseProductName
             val ids = Identifiers(connection, product)
             val previous = beginConsistentRead(connection, product)
+            refreshTableStatistics(connection, product)
             writer.write("{")
             var firstTable = true
             for (table in DataTables.all) {
@@ -71,6 +85,16 @@ class DataService(
             endConsistentRead(connection, previous)
         }
         log.info("Exported all data in {} ms", System.currentTimeMillis() - started)
+    }
+
+    /** MySQL 8은 `information_schema`의 다음 번호를 하루 동안 기억해 옛 값을 준다. 이 연결에서는 지금 값을 읽게 한다. MariaDB에는 이 설정이 없다. */
+    private fun refreshTableStatistics(connection: Connection, product: String) {
+        if (!product.equals("MySQL", ignoreCase = true)) return
+        try {
+            connection.createStatement().use { it.execute("set session information_schema_stats_expiry = 0") }
+        } catch (e: java.sql.SQLException) {
+            log.debug("The server does not cache the next ids", e)
+        }
     }
 
     /** 연결 설정을 내보내기 앞의 상태로 되돌릴 때 쓰는 값이다. */
@@ -112,6 +136,8 @@ class DataService(
         val columns = table.columns.filter { it.derivedFrom == null }
         val sql = "select " + columns.joinToString(", ") { ids.column(table, it.name) } + " from " + ids.table(table) + where
         connection.createStatement().use { statement ->
+            // 정하지 않으면 PostgreSQL과 MariaDB의 드라이버가 테이블의 모든 행을 메모리에 올린다
+            statement.fetchSize = FETCH_SIZE
             statement.executeQuery(sql).use { rs ->
                 var first = true
                 while (rs.next()) {
@@ -159,25 +185,27 @@ class DataService(
      *
      * 테이블마다 따로 확정하거나 되돌린다(v1.6 `DefaultExchanger.importData`는 테이블마다 트랜잭션을 잡고 모든 예외를 삼킨다). 파일이 도중에
      * 잘렸거나 구문이 틀리면 그 테이블을 되돌리고, 파서를 더 믿을 수 없으므로 남은 테이블은 건드리지 않고 멈춘다. 앞서 끝낸 테이블은 그대로 남는다.
-     * 이 경우도 예외를 밖으로 던지지 않는다(v1.6은 302 `/`). 밖으로 나가는 구문 오류는 **첫 토큰**의 것뿐이다(v1.6은 400).
+     * 이 경우도 예외를 밖으로 던지지 않고 [DataImportResult.aborted]로 알린다. 밖으로 나가는 구문 오류는 **첫 토큰**의 것뿐이다(v1.6은 400).
      */
     fun import(input: InputStream): DataImportResult {
         val started = System.currentTimeMillis()
         val imported = mutableListOf<String>()
         val failed = mutableListOf<String>()
+        var aborted = false
         mapper.createParser(input).use { parser ->
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 log.info("The data file is not a JSON object; nothing was imported")
-                return DataImportResult(imported, failed)
+                return DataImportResult(imported, failed, aborted = true)
             }
             dataSource.connection.use { connection ->
                 val product = connection.metaData.databaseProductName
-                val detachedKeys = suspendReferentialIntegrity(connection, product)
                 val ids = Identifiers(connection, product)
+                val detachedKeys = mutableListOf<DetachedKey>()
                 try {
+                    // 검사를 끈 뒤에는 무엇이 실패해도 finally가 되살린다. 끈 채로 연결 풀에 돌려주면 다음 요청이 외래 키 검사 없이 쓴다
+                    suspendReferentialIntegrity(connection, product, detachedKeys)
                     connection.autoCommit = false
-                    readTables(connection, product, ids, parser, imported, failed)
-                    cleanOrphanLinks(connection)
+                    aborted = !readTables(connection, product, ids, parser, imported, failed)
                     cleanReviews(connection, imported)
                     cleanTokens(connection, imported)
                     cleanGpgKeys(connection, imported)
@@ -191,7 +219,7 @@ class DataService(
                 } finally {
                     // 자동 커밋으로 바꾸면 진행 중인 트랜잭션이 확정되므로, 남은 변경은 먼저 되돌린다.
                     try { connection.rollback() } catch (e: Exception) { log.warn("Failed to roll back the import", e) }
-                    connection.autoCommit = true
+                    try { connection.autoCommit = true } catch (e: Exception) { log.warn("Failed to restore the auto commit mode after the import", e) }
                     restoreReferentialIntegrity(connection, product, detachedKeys)
                 }
             }
@@ -199,13 +227,9 @@ class DataService(
         // 추가 항목(X-12, D-35 13번): 이관한 데이터도 승인 집합에서 리뷰를 다시 만들어 서버 시작 때의 보정과 같은 결과가 되게 한다
         if (imported.isNotEmpty() || failed.isEmpty()) runCatching { reviewerMigration.migrate(); reviewBackfill.backfill(); reviewBackfill.noticeIgnoredAuthorApprovals() }.onFailure { log.warn("Failed to backfill pull request reviews after the import", it) }
         log.info("Imported data in {} ms", System.currentTimeMillis() - started)
-        return DataImportResult(imported, failed)
+        return DataImportResult(imported, failed, aborted)
     }
 
-    /**
-     * 가져온 뒤 없는 풀 리퀘스트, 사용자, 이슈 라벨을 가리키는 담당자와 라벨 연결 행을 지운다(추가 개발 항목 X-14, `decisions.md` D-34).
-     * v1.6 파일에는 이 두 테이블이 없어서 풀 리퀘스트를 바꿔 가져오면 파일에 없는 옛 연결 행이 엉뚱한 번호를 가리킬 수 있다.
-     */
     /**
      * 리뷰 판정 테이블(추가 개발 항목 X-12, `decisions.md` D-35)을 가져온 뒤 바로잡는다. 파일에 풀 리퀘스트가 있는데 리뷰 테이블이 없으면(v1.6 파일) 남아 있던
      * 리뷰는 바뀐 풀 리퀘스트 번호에 엉뚱하게 붙을 수 있으므로 비우고, 없는 풀 리퀘스트를 가리키는 행은 지운다. 리뷰는 승인 집합에서 다시 만든다(서버 시작 때의 보정).
@@ -236,6 +260,8 @@ class DataService(
                     statement.executeUpdate("delete from api_token_scope")
                     statement.executeUpdate("delete from api_token")
                 }
+                // 이전 빌드의 파일에는 토큰만 있고 범위 테이블이 없다. 남아 있던 범위 행이 번호가 같은 새 토큰에 붙지 않게 비운다. 범위가 없는 일반 토큰은 아무것도 하지 못한다(A-440)
+                if ("API_TOKEN" in imported && "API_TOKEN_SCOPE" !in imported) statement.executeUpdate("delete from api_token_scope")
                 statement.executeUpdate("delete from api_token_scope where api_token_id in (select id from api_token where user_id not in (select id from n4user))")
                 statement.executeUpdate("delete from api_token where user_id not in (select id from n4user)")
             }
@@ -287,10 +313,7 @@ class DataService(
         }
     }
 
-    /**
-     * OAuth 앱 테이블(추가 개발 항목 X-1, `decisions.md` D-71)을 가져온 뒤 바로잡는다. [cleanTwoFactor]와 같은 이유로, 파일에 사용자가 있는데 이 테이블이 없으면(v1.6 파일) 남아 있던 행을 비우고,
-     * 소유자가 사용자인데 그 사용자가 없는 행은 지운다.
-     */
+    /** LFS 잠금 테이블(추가 개발 항목 X-8)을 가져온 뒤 바로잡는다. 파일에 프로젝트가 있는데 이 테이블이 없으면 비우고, 없는 프로젝트나 사용자를 가리키는 행은 지운다. */
     private fun cleanLfsLocks(connection: Connection, imported: List<String>) {
         try {
             connection.createStatement().use { statement ->
@@ -305,6 +328,10 @@ class DataService(
         }
     }
 
+    /**
+     * OAuth 앱 테이블(추가 개발 항목 X-1, `decisions.md` D-71)을 가져온 뒤 바로잡는다. [cleanTwoFactor]와 같은 이유로, 파일에 사용자가 있는데 이 테이블이 없으면(v1.6 파일) 남아 있던 행을 비우고,
+     * 소유자가 사용자인데 그 사용자가 없는 행은 지운다.
+     */
     private fun cleanOAuthClients(connection: Connection, imported: List<String>) {
         try {
             connection.createStatement().use { statement ->
@@ -320,7 +347,7 @@ class DataService(
                 }
                 for (table in listOf("oauth_authorization", "oauth_consent")) {
                     statement.executeUpdate("delete from $table where user_id not in (select id from n4user)")
-                    statement.executeUpdate("delete from $table where " + (if (table == "oauth_authorization") "client_row_id" else "client_row_id") + " not in (select id from oauth_client)")
+                    statement.executeUpdate("delete from $table where client_row_id not in (select id from oauth_client)")
                 }
             }
             connection.commit()
@@ -364,7 +391,7 @@ class DataService(
     }
 
     /**
-     * 즐겨찾기, 최근 방문, 이슈 공유자, 제목 머리말, 웹훅 같은 사용자 데이터 테이블(R-56-2)을 가져온 뒤 바로잡는다. 파일에 부모 테이블(프로젝트, 이슈, 사용자 등)은 있는데
+     * 즐겨찾기, 최근 방문, 이슈 공유자, 제목 머리말, 웹훅 같은 사용자 데이터 테이블(R-56-2)과 풀 리퀘스트의 담당자, 리뷰 요청, 라벨 연결(X-14, X-27)을 가져온 뒤 바로잡는다. 파일에 부모 테이블(프로젝트, 이슈, 사용자 등)은 있는데
      * 이 테이블이 없으면(v1.6 파일) 남아 있던 행은 바뀐 번호에 엉뚱하게 붙을 수 있으므로 비우고, 없는 부모를 가리키는 행은 지운다.
      */
     private fun cleanUserDataTables(connection: Connection, imported: List<String>) {
@@ -401,22 +428,8 @@ class DataService(
         }
     }
 
-    private fun cleanOrphanLinks(connection: Connection) {
-        try {
-            connection.createStatement().use { statement ->
-                statement.executeUpdate("delete from pull_request_assignee where pull_request_id not in (select id from pull_request) or user_id not in (select id from n4user)")
-                statement.executeUpdate("delete from pull_request_review_request where pull_request_id not in (select id from pull_request) or user_id not in (select id from n4user)")
-                statement.executeUpdate("delete from pull_request_issue_label where pull_request_id not in (select id from pull_request) or issue_label_id not in (select id from issue_label)")
-            }
-            connection.commit()
-        } catch (e: Exception) {
-            log.warn("Failed to clean orphan pull request links after the import", e)
-            try { connection.rollback() } catch (ignored: Exception) { }
-        }
-    }
-
-    /** 파일의 필드를 차례로 읽어 테이블과 시퀀스를 처리한다. 파서가 깨지면 그 자리에서 멈춘다. */
-    private fun readTables(connection: Connection, product: String, ids: Identifiers, parser: tools.jackson.core.JsonParser, imported: MutableList<String>, failed: MutableList<String>) {
+    /** 파일의 필드를 차례로 읽어 테이블과 시퀀스를 처리한다. 파서가 깨지면 그 자리에서 멈춘다. 끝까지 읽었으면 `true`이다. */
+    private fun readTables(connection: Connection, product: String, ids: Identifiers, parser: tools.jackson.core.JsonParser, imported: MutableList<String>, failed: MutableList<String>): Boolean {
         try {
             while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
                 val name = parser.currentName()
@@ -427,7 +440,7 @@ class DataService(
                     table != null && value == JsonToken.START_ARRAY -> when (importTable(connection, ids, table, parser)) {
                         TableOutcome.IMPORTED -> imported += table.name
                         TableOutcome.FAILED -> failed += table.name
-                        TableOutcome.ABORTED -> { failed += table.name; return }
+                        TableOutcome.ABORTED -> { failed += table.name; return false }
                     }
                     // v1.6은 테이블 이름이 맞으면 먼저 TRUNCATE하고, 값이 배열이 아니면 건너뛰어 테이블만 비워졌다. 값이 배열이 아니면 비우지 않고 건너뛴다(R-84)
                     table != null -> parser.skipChildren()
@@ -435,8 +448,10 @@ class DataService(
                     else -> parser.skipChildren()
                 }
             }
+            return true
         } catch (e: Exception) {
             log.error("The data file is broken; the remaining tables were not imported", e)
+            return false
         }
     }
 
@@ -570,11 +585,16 @@ class DataService(
         }
     }
 
-    /** 시퀀스(다음 번호)를 복원한다. 실패해도 가져오기는 계속한다. */
-    private fun restoreSequence(connection: Connection, product: String, ids: Identifiers, table: DataTable, value: Long) {
-        if (value < 1) return
+    /**
+     * 시퀀스(다음 번호)를 복원한다. 파일의 값([requested])이 가져온 가장 큰 번호보다 작으면 그 다음 번호로 맞춘다. 그대로 쓰면 새 행의 저장이 기본 키 중복으로 계속 실패한다.
+     * 실패해도 가져오기는 계속한다.
+     */
+    private fun restoreSequence(connection: Connection, product: String, ids: Identifiers, table: DataTable, requested: Long) {
+        if (requested < 1) return
         try {
             connection.createStatement().use { statement ->
+                val largest = statement.executeQuery("select coalesce(max(${ids.column(table, "id")}), 0) from ${ids.table(table)}").use { rs -> rs.next(); rs.getLong(1) }
+                val value = maxOf(requested, largest + 1)
                 when {
                     isMySql(product) || ids.isCubrid -> statement.execute("alter table ${ids.table(table)} auto_increment = $value")
                     product == "PostgreSQL" -> statement.execute("select setval(pg_get_serial_sequence('${table.sqlName}', 'id'), $value, false)")
@@ -603,18 +623,16 @@ class DataService(
     private data class DetachedKey(val name: String, val table: String, val columns: List<String>, val parentTable: String, val parentColumns: List<String>, val deleteRule: Int)
 
     /**
-     * 외래 키 검사를 멈춘다. H2, PostgreSQL, MySQL/MariaDB, MSSQL은 검사를 끄는 방법이 있다. Cubrid는 없어서 외래 키를 모두 떼어 두고 정의를 돌려준다([restoreReferentialIntegrity]가 다시 붙인다).
+     * 외래 키 검사를 멈춘다. H2, PostgreSQL, MySQL/MariaDB, MSSQL은 검사를 끄는 방법이 있다. Cubrid는 없어서 외래 키를 모두 떼어 두고 정의를 [dropped]에 담는다([restoreReferentialIntegrity]가 다시 붙인다).
      */
-    private fun suspendReferentialIntegrity(connection: Connection, product: String): List<DetachedKey> {
-        if (!product.contains("CUBRID", ignoreCase = true)) { suspendByFlag(connection, product); return emptyList() }
-        val dropped = mutableListOf<DetachedKey>()
+    private fun suspendReferentialIntegrity(connection: Connection, product: String, dropped: MutableList<DetachedKey>) {
+        if (!product.contains("CUBRID", ignoreCase = true)) return suspendByFlag(connection, product)
         connection.createStatement().use { st ->
             for (key in readForeignKeys(connection)) {
                 try { st.execute("alter table [${key.table}] drop foreign key [${key.name}]"); dropped += key }
                 catch (e: Exception) { log.warn("Could not detach the foreign key {} on {}; the import continues with it in place", key.name, key.table, e) }
             }
         }
-        return dropped
     }
 
     private fun readForeignKeys(connection: Connection): List<DetachedKey> {
@@ -786,10 +804,14 @@ class DataService(
         /** 반복 읽기가 읽은 행의 공유 잠금을 끝까지 쥐는 DB의 제품 이름이다. 내보내기가 쓰는 쪽과 서로 막으므로 반복 읽기를 쓰지 않는다. */
         val LOCK_BASED_REPEATABLE_READ = listOf("Microsoft SQL Server", "CUBRID")
 
-        /** 배치로 묶어 넣는 행 수이다 (v1.6 `data.batch.size` 기본값). */
+        /** 내보내기가 한 번에 받아 오는 행 수이다. */
+        const val FETCH_SIZE = 500
 
-        /** 사용자 데이터 테이블과 부모를 가리키는 컬럼이다(R-56-2). 감사 테이블은 부모가 없다. */
+        /** 사용자 데이터 테이블(R-56-2)과 풀 리퀘스트의 연결 테이블(X-14, X-27), 그 부모를 가리키는 컬럼이다. 감사 테이블은 부모가 없다. */
         val USER_DATA_LINKS: Map<String, List<ParentLink>> = linkedMapOf(
+            "pull_request_assignee" to listOf(ParentLink("pull_request_id", "pull_request"), ParentLink("user_id", "n4user")),
+            "pull_request_review_request" to listOf(ParentLink("pull_request_id", "pull_request"), ParentLink("user_id", "n4user")),
+            "pull_request_issue_label" to listOf(ParentLink("pull_request_id", "pull_request"), ParentLink("issue_label_id", "issue_label")),
             "favorite_project" to listOf(ParentLink("project_id", "project"), ParentLink("user_id", "n4user")),
             "favorite_issue" to listOf(ParentLink("issue_id", "issue"), ParentLink("user_id", "n4user")),
             "favorite_organization" to listOf(ParentLink("organization_id", "organization"), ParentLink("user_id", "n4user")),

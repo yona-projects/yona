@@ -83,4 +83,10 @@ class V16ImportFileTest : AbstractIntegrationTest() {
         assertTrue(error.message!!.contains("PROJECT"), error.message)
         assertEquals(listOf("PROJECT"), error.failed.map { it.uppercase() })
     }
+
+    @Test
+    fun `테이블 사이에서 잘린 파일은 성공으로 끝내지 않는다`() {
+        val file = File(work, "cut.json").also { it.writeText("""{"LABEL":[{"id":1,"name":"a","category":"c"}],""") }
+        assertFailsWith<V16ImportException> { importFile.import(file.path) }
+    }
 }
