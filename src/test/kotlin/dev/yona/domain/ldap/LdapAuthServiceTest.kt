@@ -274,4 +274,33 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         existing.email = "$login@home.test"; users.saveAndFlush(existing)
         assertEquals(existing.id, assertNotNull(ldap.authenticate(login, "pw").user).id)
     }
+
+    @Test
+    fun `로그인 ID를 물려받은 다른 사람은 앞사람의 계정에 들어가지 않는다`() {
+        val login = "reused${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "old")).thenReturn(ldapUser(login = login, email = "$login.old@corp.test"))
+        Mockito.`when`(directory.authenticate(login, "new")).thenReturn(ldapUser(login = login, email = "$login.new@corp.test"))
+        val before = assertNotNull(ldap.authenticate(login, "old").user); val after = assertNotNull(ldap.authenticate(login, "new").user)
+        assertTrue(before.id != after.id); assertEquals("$login.new@corp.test", after.email)
+        assertEquals(before.id to after.id, ldap.authenticate(login, "old").user?.id to ldap.authenticate(login, "new").user?.id, "그 뒤에도 각자의 계정이다")
+    }
+
+    @Test
+    fun `대표 이메일을 바꾼 뒤 다른 사람이 앞의 회사 주소로 가입해도 자기 계정으로 로그인한다`() {
+        val login = "kept${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        val mine = assertNotNull(ldap.authenticate(login, "pw").user); mine.email = "$login@home.test"; users.saveAndFlush(mine)
+        local("$login@corp.test", "other$login")
+        assertEquals(mine.id, ldap.authenticate(login, "pw").user?.id)
+    }
+
+    @Test
+    fun `이메일 없이 만든 계정에 나중에 디렉터리의 이메일이 생기면 같은 계정에 그 이메일을 적는다`() {
+        val login = "later${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = ""))
+        val created = assertNotNull(ldap.authenticate(login, "pw").user)
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        assertEquals(created.id, ldap.authenticate(login, "pw").user?.id)
+        assertEquals("$login@corp.test", credentials.findActiveByProvider(LdapAuthService.LDAP_PROVIDER, login).single().email)
+    }
 }

@@ -42,6 +42,15 @@ class LdapEmailLoginTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `대표 이메일을 바꾼 사용자도 로그인 ID로 입력하면 LDAP의 이메일로 인증한다`() {
+        val user = local("moved@corp.test", "moved")
+        Mockito.`when`(directory.authenticate("moved@corp.test", "pw")).thenReturn(LdapUser("이동", "moved@corp.test", "moved", "", ""))
+        assertEquals("moved", ldap.authenticate("moved", "pw").user?.loginId)
+        user.email = "moved@home.test"; users.saveAndFlush(user)
+        assertEquals("moved", ldap.authenticate("moved", "pw").user?.loginId)
+    }
+
+    @Test
     fun `로컬에 없으면 입력한 값 그대로 인증하고 로그인 ID는 이메일의 앞부분으로 만든다`() {
         Mockito.`when`(directory.authenticate("someone", "pw")).thenReturn(LdapUser("누군가", "different.name@corp.test", "ldaplogin", "", ""))
         val result = ldap.authenticate("someone", "pw")

@@ -33,7 +33,7 @@ class AuditCoverageTest {
         "domain/user/SignupService.kt" to listOf("create"),
         "domain/apitoken/ApiTokenService.kt" to listOf("create", "update", "regenerate", "delete"),
         "domain/deviceauth/DeviceAuthorizationService.kt" to listOf("approve", "deny"),
-        "web/user/PasswordResetController.kt" to listOf("requestReset", "reset", "resetBySiteManager"),
+        "web/user/PasswordResetController.kt" to listOf("requestReset", "change", "resetBySiteManager"),
         "web/user/LoginController.kt" to listOf("processLogout"),
         "web/user/PasswordLoginHandlers.kt" to listOf("finish", "onAuthenticationFailure"),
         "web/site/SiteDataController.kt" to listOf("export", "imported", "importFailed"),

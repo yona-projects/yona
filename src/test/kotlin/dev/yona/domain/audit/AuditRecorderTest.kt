@@ -299,6 +299,20 @@ class AuditRecorderTest : AbstractIntegrationTest() {
         assertTrue(logins.all { it.ip == "203.0.113.${it.actorId}" }); assertTrue(verifier.verify().ok)
     }
 
+    @Test
+    fun `사슬의 끝을 잠그기 전에 바꾼 행을 먼저 쓴다(잠그는 순서가 늘 같아 교착되지 않는다)`() {
+        val u = user(); val locked = java.util.concurrent.CountDownLatch(1); val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            // 앞 트랜잭션은 사용자 행을 잠근 채 사슬의 끝을 기다리게 될 것이다
+            val first = pool.submit { transaction.executeWithoutResult { users.lockById(u.id!!); locked.countDown(); Thread.sleep(700); recorder.record(AuditEvent("test.first")) } }
+            locked.await()
+            // 뒤 트랜잭션은 엔티티만 고치고 기록한다. 기록이 먼저 사슬을 잠그면 서로 기다린다
+            transaction.executeWithoutResult { users.findById(u.id!!).get().name = "바뀜"; recorder.record(AuditEvent("test.second")) }
+            first.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        } finally { pool.shutdownNow() }
+        assertEquals(listOf("test.first", "test.second"), logs.findAll().sortedBy { it.id }.map { it.action }); assertEquals("바뀜", users.findById(u.id!!).get().name)
+    }
+
     // --- JSON 줄 파일 ---
 
     @Test

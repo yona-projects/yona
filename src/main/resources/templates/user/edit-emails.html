@@ -20,7 +20,7 @@
     <th:block th:replace="~{user/partial-edit-tabmenu :: tabmenu('emails')}"></th:block>
         <div class="shell-main"><span data-swap-safe hidden></span>
 
-    <form th:action="@{/user/email}" method="post" class="form-inline inner-bubble">
+    <form data-submit-once th:action="@{/user/email}" method="post" class="form-inline inner-bubble">
       <input type="text" th:placeholder="#{user.email.new}" name="email" class="text uname form-control" th:aria-label="#{user.email.new}">
       <button type="submit" class="ybtn ybtn-success" th:text="#{button.add}"></button>
     </form>

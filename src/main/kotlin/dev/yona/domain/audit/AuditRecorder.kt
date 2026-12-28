@@ -64,6 +64,8 @@ class AuditRecorder(
     /** 호출한 트랜잭션에서 [event]를 기록한다. 트랜잭션이 없으면 새로 만든다. */
     @Transactional
     fun record(event: AuditEvent): AuditLog {
+        // 바꾼 행을 먼저 쓴 뒤 사슬의 끝을 잠근다. 순서가 반대인 요청이 있으면 서로의 행을 기다리며 교착된다
+        entityManager.flush()
         val head = lockedHead()
         return append(head, event)
     }

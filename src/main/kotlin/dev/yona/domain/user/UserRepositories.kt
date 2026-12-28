@@ -15,9 +15,9 @@ interface EmailRepository : JpaRepository<Email, Long> {
     @org.springframework.data.jpa.repository.Query("select e from Email e where lower(e.email) in :addresses and e.valid = true order by e.id")
     fun findValidByLowerEmailIn(addresses: Collection<String>): List<Email>
 
-    /** 이 토큰의 확인을 아직 기다리는 행이면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스의 지금 값을 본다. */
-    @org.springframework.data.jpa.repository.Query("select count(e) > 0 from Email e where e.id = :id and e.token = :token and (e.valid is null or e.valid = false)")
-    fun isPending(id: Long, token: String): Boolean
+    /** 행이 아직 있으면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스를 본다. */
+    @org.springframework.data.jpa.repository.Query("select count(e) > 0 from Email e where e.id = :id")
+    fun isStored(id: Long): Boolean
 
     /** 사용자의 보조 이메일을 조회한다. */
     fun findByUserIdOrderById(userId: Long): List<Email>
@@ -42,6 +42,10 @@ interface UserCredentialRepository : JpaRepository<UserCredential, Long> {
      */
     fun findActiveByProvider(providerKey: String, providerUserId: String): List<UserCredential> =
         findLinksByProvider(providerKey, providerUserId).filter { it.providerUserId == providerUserId }.mapNotNull { it.userCredential }
+
+    /** [userId]의 활성 연결 가운데 [providerKey]로 맺은 것에 적힌 이메일이다. 오래된 것부터이고 이메일이 없는 것은 뺀다. */
+    @org.springframework.data.jpa.repository.Query("select c.email from LinkedAccount a join a.userCredential c where c.user.id = :userId and c.active = true and a.providerKey = :providerKey and c.email is not null order by c.id")
+    fun findLinkedEmails(providerKey: String, userId: Long): List<String>
 
     /** [findActiveByProvider]의 질의이다. 사용자 ID의 대소문자까지 같은지는 확인하지 않는다. */
     @org.springframework.data.jpa.repository.Query(

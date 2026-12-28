@@ -210,12 +210,8 @@ class AccountController(
         if (email.second.valid != true) return forbiddenNotFound()
         // 대표 이메일은 지금 로그인한 사용자의 것을 바꾼다. 권한 검사는 사이트 관리자에게 남의 이메일도 허용하므로, 주인이 아니면 남의 주소를 자기 대표로 가져오게 된다
         if (email.first.id != user.id) return forbiddenNotFound()
-        // 확인하는 사이에 다른 사용자가 같은 주소를 대표 이메일로 쓰게 되었을 수 있다. 둘이 되면 이메일로 사용자를 찾는 곳이 모두 실패한다
-        val address = requireNotNull(email.second.email)
-        if (!address.equals(user.email, ignoreCase = true) && users.existsByEmailIgnoreCase(address)) {
-            return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to "user.email.duplicate"))
-        }
-        account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
+        val denied = account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
+        if (denied != null) return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to denied))
         return RedirectSupport.see(request, response, "/user/editform")
     }
 
