@@ -38,6 +38,7 @@ import kotlin.test.assertTrue
 @AutoConfigureMockMvc
 @Transactional
 @RecordApplicationEvents
+@org.springframework.test.context.TestPropertySource(properties = ["yona.smtp.mock=true"])
 class EmailSettingsTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var twoFactorService: dev.yona.domain.twofactor.TwoFactorService

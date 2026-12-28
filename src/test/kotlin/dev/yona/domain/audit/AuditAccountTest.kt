@@ -33,6 +33,7 @@ import kotlin.test.assertTrue
  */
 @AutoConfigureMockMvc
 @Transactional
+@org.springframework.test.context.TestPropertySource(properties = ["yona.smtp.mock=true"])
 class AuditAccountTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc

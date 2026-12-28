@@ -30,7 +30,8 @@ class AccountService(
     private val events: ApplicationEventPublisher,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val passwords: dev.yona.security.UserPasswordService,
-    private val credentials: UserCredentialRepository
+    private val credentials: UserCredentialRepository,
+    private val mail: dev.yona.domain.notification.MailTransport
 ) {
 
     private val random = SecureRandom()
@@ -49,9 +50,10 @@ class AccountService(
      * 이름과 이메일, 아바타를 저장한다. 이메일이 비었거나 형식이 틀리거나 열보다 길면 `user.wrongEmail.alert`, 바꾸는 이메일이 이미 쓰이고 있으면
      * `user.email.duplicate`로 거부한다.
      *
-     * **새 이메일은 바로 대표 이메일이 되지 않는다**(08-2, D-165). 인증 전 보조 이메일로 두고 확인 메일을 보내며, 링크를 열면 대표 이메일이 된다([confirmEmail]). SSO와 LDAP은 대표 이메일이 같은
+     * **새 이메일은 바로 대표 이메일이 되지 않는다**(D-165). 인증 전 보조 이메일로 두고 확인 메일을 보내며, 링크를 열면 대표 이메일이 된다([confirmEmail]). SSO와 LDAP은 대표 이메일이 같은
      * 계정에 연결하고 커밋 서명도 대표 이메일을 믿으므로, 확인하지 않은 주소를 받으면 남의 회사 이메일을 먼저 적어 그 사람의 첫 로그인을 자기 계정으로 끌어올 수 있다. v1.6은 바로 바꿨다.
      * 이미 인증한 자기 보조 이메일, 연결된 SSO가 확인한 주소, 대소문자만 다른 주소는 확인할 것이 없으므로 바로 바꾼다.
+     * 메일을 보낼 수 없는 사이트에서는 확인할 방법이 없으므로 `user.email.cannotConfirm`으로 거부한다.
      *
      * 아바타는 [avatarId]의 첨부가 이미지일 때만 바꾼다. 이전 아바타는 지운다. 이미지가 1MB를 넘으면 `user.avatar.fileSizeAlert`,
      * 본인이 올린 첨부가 아니면 `user.avatar.uploadError`로 거부하고 이름과 이메일도 저장하지 않는다. v1.6은 크기 초과를 폼 오류로만 기록하고
@@ -60,8 +62,11 @@ class AccountService(
     fun updateProfile(user: User, name: String?, email: String?, avatarId: String?): ProfileUpdate {
         if (email.isNullOrEmpty() || email.length > SignupService.MAX_LENGTH || !SignupService.isValidEmailFormat(email)) return ProfileUpdate("user.wrongEmail.alert")
         val sameMailbox = email.equals(user.email, ignoreCase = true)
+        // 저장 단추를 두 번 누르거나 링크를 여는 것과 겹쳐도 보조 이메일의 행을 두 번 넣지 않게 사용자마다 하나씩 처리한다
+        if (!sameMailbox) users.lockById(requireNotNull(user.id))
         val mine = if (sameMailbox) null else subEmails(user).firstOrNull { email.equals(it.email, ignoreCase = true) }
-        if (!sameMailbox && mine?.valid != true && signup.isEmailExist(email)) return ProfileUpdate("user.email.duplicate")
+        if (!sameMailbox && (users.existsByEmailIgnoreCase(email) || mine?.valid != true && signup.isEmailExist(email))) return ProfileUpdate("user.email.duplicate")
+        if (!sameMailbox && mine?.valid != true && !isVerifiedByProvider(user, email) && !mail.canSend) return ProfileUpdate("user.email.cannotConfirm")
 
         val avatar = avatarId?.toLongOrNull()?.let { attachmentRepository.findById(it).orElse(null) }
             ?.takeIf { it.mimeType?.substringBefore('/')?.lowercase() == "image" }
@@ -96,6 +101,7 @@ class AccountService(
             setAsMainEmail(user, email)
             return ProfileUpdate()
         }
+        forgetPendingMain(user, except = email)
         requestValidationEmail(email, thenMain = true)
         return ProfileUpdate(confirmationSent = true)
     }
@@ -156,21 +162,31 @@ class AccountService(
     /**
      * 확인용 숫자 50자 토큰을 만들어 저장하고 확인 메일 요청을 알린다. 앞 10자리는 발급 시각(에폭 초)이고 뒤 40자리는 난수이다.
      * 이메일 표에는 발급 시각을 둘 열이 없으므로(v1.6 표와 같아야 한다) 토큰 안에 담아 만료를 가린다(보안 점검 M-2, `decisions.md` A-664).
-     * [thenMain]이면 링크를 열어 확인한 뒤 대표 이메일로도 올린다. 이 뜻은 저장할 열이 없으므로 링크에 싣는다. 링크는 주소의 주인만 받는다.
+     * [thenMain]이면 링크를 열어 확인한 뒤 대표 이메일로도 올린다. 이 뜻도 저장할 열이 없으므로 발급 시각에 [MAIN_MARK]를 더해 토큰에 담는다. 그래서 확인 메일을 다시 보내도 이어진다.
      */
-    fun requestValidationEmail(email: Email, thenMain: Boolean = false) {
-        val issued = Instant.now().epochSecond.toString().padStart(TOKEN_TIME_DIGITS, '0')
+    fun requestValidationEmail(email: Email, thenMain: Boolean = isForMain(email.token)) {
+        val issued = (Instant.now().epochSecond + if (thenMain) MAIN_MARK else 0).toString().padStart(TOKEN_TIME_DIGITS, '0')
         email.token = issued + (1..VALIDATION_TOKEN_LENGTH - TOKEN_TIME_DIGITS).map { ('0' + random.nextInt(DIGITS)) }.joinToString("")
         emails.save(email)
-        events.publishEvent(EmailValidationRequestedEvent(email, "/user/email/confirm/${email.id}/${email.token}" + if (thenMain) "?main=true" else ""))
+        events.publishEvent(EmailValidationRequestedEvent(email, "/user/email/confirm/${email.id}/${email.token}", thenMain))
     }
+
+    /** 대표 이메일로 올리려고 보낸 확인 링크의 토큰이면 `true`이다. */
+    private fun isForMain(token: String?): Boolean = token?.length == VALIDATION_TOKEN_LENGTH && (token.take(TOKEN_TIME_DIGITS).toLongOrNull() ?: 0) >= MAIN_MARK
+
+    /** 대표 이메일로 올리려고 앞서 보낸 다른 링크를 쓸 수 없게 한다. 잘못 적은 주소의 주인이 나중에 열어도 새 대표 이메일을 덮어쓰지 않는다. */
+    private fun forgetPendingMain(user: User, except: Email?) =
+        subEmails(user).filter { it.id != except?.id && it.valid != true && isForMain(it.token) }.forEach { it.token = null; emails.save(it) }
 
     /**
      * 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리거나, 이미 인증되었거나(다른 사용자가 인증한 주소도 그렇다), 발급한 지
-     * [TOKEN_VALID]가 지났으면 `false`이다. [thenMain]이면 대표 이메일로도 올린다. 그 사이 다른 사용자가 같은 주소를 대표 이메일로 쓰게 되었으면 보조 이메일로만 둔다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
+     * [TOKEN_VALID]가 지났으면 `false`이다. 대표 이메일로 올리려고 보낸 링크([requestValidationEmail])이면 대표 이메일로도 올린다. 그 사이 다른 사용자가 같은 주소를 대표 이메일로 쓰게 되었으면 보조 이메일로만 둔다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
      */
-    fun confirmEmail(email: Email, token: String, thenMain: Boolean = false): Boolean {
+    fun confirmEmail(email: Email, token: String): Boolean {
         if (email.token != token || email.valid == true || !isFresh(token)) return false
+        // 링크를 두 번 눌러 겹친 요청은 앞의 것이 끝나기를 기다린 뒤 그 결과를 다시 본다
+        email.user?.id?.let { users.lockById(it) }
+        if (!emails.isPending(requireNotNull(email.id), token)) return false
         if (emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)) return false
         email.valid = true
         emails.save(email)
@@ -178,7 +194,7 @@ class AccountService(
         emails.findByEmailIgnoreCaseAndValid(requireNotNull(email.email), false).forEach { emails.delete(it) }
         audit.record(AuditEvent("account.email_confirmed", targetType = "user", targetId = email.user?.id?.toString(), targetLabel = email.email))
         val user = email.user
-        if (thenMain && user != null && !users.existsByEmailIgnoreCase(requireNotNull(email.email))) setAsMainEmail(user, email)
+        if (isForMain(token) && user != null && !users.existsByEmailIgnoreCase(requireNotNull(email.email))) setAsMainEmail(user, email)
         return true
     }
 
@@ -186,16 +202,17 @@ class AccountService(
     private fun isFresh(token: String): Boolean {
         if (token.length != VALIDATION_TOKEN_LENGTH) return false
         val issued = token.take(TOKEN_TIME_DIGITS).toLongOrNull() ?: return false
-        val age = Instant.now().epochSecond - issued
+        val age = Instant.now().epochSecond - if (isForMain(token)) issued - MAIN_MARK else issued
         return age in -CLOCK_SKEW.seconds..TOKEN_VALID.seconds
     }
 
     /**
-     * 보조 이메일을 대표 이메일로 바꾼다. 인증된 주소만 올릴 수 있고 이는 부르는 쪽이 확인한다(보안 점검 M-1).
+     * 보조 이메일을 대표 이메일로 바꾼다. 인증된 주소만 올릴 수 있고 이는 부르는 쪽이 확인한다(보안 점검 M-1). 다른 사용자가 이미 대표 이메일로 쓰는 주소인지도 부르는 쪽이 본다.
      * 이전 대표 이메일은 보조 이메일이 된다. 대표 이메일은 확인하지 않은 것일 수 있으므로(가입 때 적은 주소 등) SSO나 소셜 로그인이 확인한 주소일 때만 인증된 것으로 두고,
      * 아니면 인증 전으로 두어 확인 메일을 거치게 한다. v1.6은 언제나 인증된 것으로 넣어 남의 주소를 확인 없이 차지할 수 있었다.
      */
     fun setAsMainEmail(user: User, email: Email) {
+        forgetPendingMain(user, except = email)
         val oldMain = user.email
         user.email = email.email
         emails.delete(email)
@@ -228,6 +245,8 @@ class AccountService(
         const val AVATAR_FILE_LIMIT_SIZE = 1_024_000L
         const val VALIDATION_TOKEN_LENGTH = 50
         const val TOKEN_TIME_DIGITS = 10
+        /** 대표 이메일로 올릴 링크임을 나타내려고 발급 시각에 더하는 값이다. 지금 시각(에폭 초)은 2128년까지 이보다 작다. */
+        const val MAIN_MARK = 5_000_000_000L
         /** 확인 링크의 유효 시간이다. */
         val TOKEN_VALID: java.time.Duration = java.time.Duration.ofHours(24)
         val CLOCK_SKEW: java.time.Duration = java.time.Duration.ofMinutes(5)

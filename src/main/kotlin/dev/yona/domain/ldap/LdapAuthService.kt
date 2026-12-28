@@ -114,17 +114,20 @@ class LdapAuthService(
         if (local.name != name) local.name = name
         if (ldapUser.englishName.isNotBlank()) local.englishName = SignupService.fitName(ldapUser.englishName)
         local.isGuest = isGuestUser(ldapUser)
+        if (linked(ldapUser) == null) link(local, ldapUser)
         return LdapAuthResult(users.save(local))
     }
 
     /**
-     * 앞서 이 LDAP 로그인 ID로 만든 로컬 사용자이다. 이메일이 없는 LDAP 사용자는 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다. 로그인 ID가 같다는 것만으로 붙이면 로컬에서 만든 남의
-     * 계정에 들어가므로, 계정을 만들 때 적어 둔 연결([LDAP_PROVIDER])만 믿는다.
+     * 앞서 이 LDAP 로그인 ID로 로그인한 로컬 사용자이다. 이메일이 없는 LDAP 사용자와 대표 이메일을 다른 주소로 바꾼 사용자는 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다. 로그인 ID가 같다는 것만으로 붙이면 로컬에서 만든 남의
+     * 계정에 들어가므로, 로그인할 때 적어 둔 연결([LDAP_PROVIDER])만 믿는다.
      */
     private fun linked(ldapUser: LdapUser): User? =
         ldapUser.loginId.takeIf { it.isNotBlank() }?.let { credentials.findActiveByProvider(LDAP_PROVIDER, it.lowercase()).firstOrNull()?.user }
 
+    /** 다음에도 같은 계정을 찾도록 LDAP 로그인 ID와 [user]의 연결을 남긴다. 로그인 ID가 없거나 열보다 길면 남기지 않는다. */
     private fun link(user: User, ldapUser: LdapUser) {
+        if (ldapUser.loginId.isBlank() || ldapUser.loginId.length > SignupService.MAX_LENGTH) return
         val credential = credentials.save(dev.yona.domain.user.UserCredential(user = user, loginId = user.loginId, name = user.name, active = true))
         linkedAccounts.save(dev.yona.domain.user.LinkedAccount(userCredential = credential, providerKey = LDAP_PROVIDER, providerUserId = ldapUser.loginId.lowercase()))
     }
@@ -155,7 +158,7 @@ class LdapAuthService(
         // v1.6 createNewUser: 게스트 여부는 사용자를 만들 때 함께 저장한다. 잠긴 사용자(가입 승인 대기)도 마찬가지이다
         created.isGuest = isGuestUser(ldapUser)
         users.save(created)
-        if (ldapUser.email.isBlank()) link(created, ldapUser)
+        link(created, ldapUser)
         if (created.state == UserState.LOCKED) return LdapAuthResult(null, mapOf("info" to "user.signup.requested"))
         return LdapAuthResult(created)
     }

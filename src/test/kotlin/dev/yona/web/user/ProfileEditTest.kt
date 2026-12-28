@@ -46,12 +46,13 @@ import kotlin.test.assertTrue
 @AutoConfigureMockMvc
 @org.springframework.test.context.event.RecordApplicationEvents
 @Transactional
-@TestPropertySource(properties = ["yona.data-dir=build/tmp/it-profile"])
+@TestPropertySource(properties = ["yona.data-dir=build/tmp/it-profile", "yona.smtp.mock=true"])
 class ProfileEditTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var credentials: dev.yona.domain.user.UserCredentialRepository
     @Autowired private lateinit var lookup: dev.yona.domain.user.UserLookup
     @Autowired private lateinit var events: org.springframework.test.context.event.ApplicationEvents
     @Autowired private lateinit var attachments: AttachmentService
@@ -199,7 +200,47 @@ class ProfileEditTest : AbstractIntegrationTest() {
         edit(login(user), "x", "taken@example.com"); val path = confirmPath("taken@example.com")
         newUser().let { it.email = "taken@example.com"; users.saveAndFlush(it) }
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(path))).andExpect(status().isSeeOther)
+        users.flush(); emails.flush(); assertEquals(before, users.findById(user.id!!).get().email)
+        assertEquals(listOf("taken@example.com" to true), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid }, "확인한 보조 이메일로는 남는다")
+        // 두 사용자의 대표 이메일이 같아지면 이메일로 사용자를 찾는 모든 곳이 실패하므로 나중에도 올릴 수 없다
+        val again = edit(login(user), "x", "taken@example.com"); assertEquals(400, again.response.status); assertTrue(again.response.contentAsString.contains("Email address already exists"))
+        val id = emails.findByUserIdOrderById(user.id!!).single().id
+        assertEquals("user.email.duplicate", mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/user/email/setAsMain/$id").session(login(user))).andReturn().flashMap["warning"])
         users.flush(); assertEquals(before, users.findById(user.id!!).get().email)
+    }
+
+    @Test
+    fun `연결된 SSO가 확인한 주소는 바로 바꾸고, 확인하지 않았거나 남의 연결이면 확인 메일을 거친다`() {
+        fun link(user: User, address: String, validated: Boolean) = credentials.save(dev.yona.domain.user.UserCredential(user = user, loginId = user.loginId, email = address, active = true, emailValidated = validated))
+        val user = newUser(); link(user, "sso-ok@example.com", true); link(user, "sso-no@example.com", false); link(newUser(), "sso-other@example.com", true)
+        for (address in listOf("sso-no@example.com", "sso-other@example.com")) {
+            assertEquals("user.email.changeRequested", edit(login(user), "x", address).flashMap["info"], address); users.flush(); assertFalse(users.findById(user.id!!).get().email == address, address)
+        }
+        assertEquals(null, edit(login(user), "x", "sso-ok@example.com").flashMap["info"]); users.flush(); assertEquals("sso-ok@example.com", users.findById(user.id!!).get().email)
+    }
+
+    @Test
+    fun `이메일 설정에서 확인 메일을 다시 보내도 링크를 열면 대표 이메일이 된다`() {
+        val user = newUser(); val session = login(user)
+        edit(session, "x", "resend@example.com"); val id = emails.findByUserIdOrderById(user.id!!).single().id
+        mockMvc.perform(post("/user/email/sendValidationEmail/$id").session(session)).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("resend@example.com")))).andExpect(status().isSeeOther)
+        users.flush(); assertEquals("resend@example.com", users.findById(user.id!!).get().email)
+    }
+
+    @Test
+    fun `다른 주소로 다시 바꾸면 앞서 보낸 링크는 쓸 수 없다`() {
+        val user = newUser(); val session = login(user)
+        edit(session, "x", "typo@example.com"); val typo = confirmPath("typo@example.com")
+        edit(session, "x", "right@example.com")
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("right@example.com")))).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(typo))).andExpect(status().isForbidden)
+        users.flush(); assertEquals("right@example.com", users.findById(user.id!!).get().email)
+    }
+
+    @Test
+    fun `이메일을 바꾸는 폼은 두 번 제출되지 않게 잠근다`() {
+        assertTrue(page("/user/editform", login(newUser())).selectFirst("form#frmBasic")!!.hasAttr("data-submit-once"))
     }
 
     @Test

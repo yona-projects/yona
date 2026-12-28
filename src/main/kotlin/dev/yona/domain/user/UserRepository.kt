@@ -33,6 +33,11 @@ interface UserRepository : JpaRepository<User, Long> {
     fun findAllByLoginIdIgnoreCase(loginIds: Collection<String>): Map<String, User> =
         lookupByLoginIds(loginIds).let { find -> loginIds.distinct().mapNotNull { login -> find(login)?.let { login to it } }.toMap() }
 
+    /** 사용자의 행을 쓰기 잠금으로 읽는다. 같은 사용자의 이메일을 바꾸는 요청을 하나씩 처리하는 데 쓴다. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    fun lockById(id: Long): User?
+
     /** [currentState]의 결과이다. */
     data class CurrentState(val state: dev.yona.domain.enumeration.UserState?)
 

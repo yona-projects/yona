@@ -15,6 +15,10 @@ interface EmailRepository : JpaRepository<Email, Long> {
     @org.springframework.data.jpa.repository.Query("select e from Email e where lower(e.email) in :addresses and e.valid = true order by e.id")
     fun findValidByLowerEmailIn(addresses: Collection<String>): List<Email>
 
+    /** 이 토큰의 확인을 아직 기다리는 행이면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스의 지금 값을 본다. */
+    @org.springframework.data.jpa.repository.Query("select count(e) > 0 from Email e where e.id = :id and e.token = :token and (e.valid is null or e.valid = false)")
+    fun isPending(id: Long, token: String): Boolean
+
     /** 사용자의 보조 이메일을 조회한다. */
     fun findByUserIdOrderById(userId: Long): List<Email>
 }

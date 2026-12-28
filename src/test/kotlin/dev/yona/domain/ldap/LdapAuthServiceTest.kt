@@ -30,6 +30,7 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var ldap: LdapAuthService
     @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var credentials: dev.yona.domain.user.UserCredentialRepository
     @Autowired private lateinit var authenticator: dev.yona.security.LocalAuthenticator
     @MockitoBean private lateinit var directory: LdapDirectory
 
@@ -253,5 +254,24 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         linked.name = "[DELETED]김"; linked.state = UserState.DELETED; users.save(linked)
         assertEquals(dev.yona.security.LoginResult.Deleted, authenticator.authenticate(login, "pw"))
         assertEquals("[DELETED]김", users.findById(linked.id!!).get().name)
+    }
+
+    @Test
+    fun `대표 이메일을 바꾼 뒤에도 같은 계정으로 로그인한다`() {
+        val login = "moved${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        val created = assertNotNull(ldap.authenticate(login, "pw").user)
+        created.email = "$login@home.test"; users.saveAndFlush(created)
+        assertEquals(created.id, assertNotNull(ldap.authenticate(login, "pw").user).id)
+    }
+
+    @Test
+    fun `연결이 없던 계정은 다음 LDAP 로그인에서 연결을 남기고 겹쳐 쌓지 않는다`() {
+        val login = "old${System.nanoTime()}"; val existing = local("$login@corp.test", login)
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        repeat(2) { assertEquals(existing.id, assertNotNull(ldap.authenticate(login, "pw").user).id) }
+        assertEquals(1, credentials.findActiveByProvider(LdapAuthService.LDAP_PROVIDER, login).size)
+        existing.email = "$login@home.test"; users.saveAndFlush(existing)
+        assertEquals(existing.id, assertNotNull(ldap.authenticate(login, "pw").user).id)
     }
 }

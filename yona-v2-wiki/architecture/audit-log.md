@@ -86,8 +86,8 @@ server:
 | `account.signup` | 가입 | 상태(`state`) |
 | `account.password_changed` | 설정에서 변경, 메일 링크로 재설정, 관리자 재설정 | `via`: `settings`, `reset_token`, `admin_reset` |
 | `account.password_reset_requested` | 비밀번호 분실 요청(맞으면 성공, 틀린 조합은 실패 `invalid_request`) | 시도한 로그인 ID만, 이메일은 남기지 않음 |
-| `account.profile_changed` | 이름이나 이메일이 바뀜 | 바뀐 항목의 전후(`name`, `email`) |
-| `account.email_added`, `email_confirmed`, `email_deleted`, `email_main_changed` | 보조 이메일 관리 | 이메일(대상 이름), 대표 변경은 전후 |
+| `account.profile_changed` | 이름이 바뀌거나 이메일의 대소문자만 바뀜 | 바뀐 항목의 전후(`name`, `email`) |
+| `account.email_added`, `email_confirmed`, `email_deleted`, `email_main_changed` | 보조 이메일 관리와 프로필의 이메일 변경(추가, 확인, 대표 변경 순으로 남는다, D-165) | 이메일(대상 이름), 대표 변경은 전후 |
 | `token.created`, `token.updated`, `token.regenerated`, `token.deleted` | API 토큰 | 이름, 범위, 만료, 토큰 주인(`owner`). 기기 인증이 만든 토큰은 인증 없이 CLI가 받아 가므로 행위자를 토큰 주인(승인한 사용자)으로 남기고 `via: device`를 둔다 |
 | `gpg_key.added`, `gpg_key.deleted` | GPG 키 등록과 삭제(X-4, D-65). 같은 트랜잭션에서 기록하며 거절된 등록과 남의 키 삭제는 남기지 않는다 | 이름(대상), 지문, 키 ID, 하위 키 수(등록은 이메일 수도). **공개키 본문은 남기지 않는다** |
 | `ssh_key.added`, `ssh_key.deleted` | SSH 키 등록과 삭제(X-3, D-66). 같은 트랜잭션에서 기록하며 거절된 등록과 남의 키 삭제는 남기지 않는다 | 이름(대상), 지문, 종류. **공개키 본문은 남기지 않는다** |

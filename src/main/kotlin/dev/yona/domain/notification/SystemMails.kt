@@ -19,6 +19,7 @@ import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.mail.javamail.MimeMessageHelper
 import org.springframework.stereotype.Service
 import java.util.Properties
+import org.springframework.web.util.HtmlUtils
 
 /**
  * 알림 대기열을 거치지 않고 요청 즉시 보내는 시스템 메일을 만든다.
@@ -97,14 +98,17 @@ class SystemMails(
         helper.mimeMessage
     }
 
-    /** 보조 이메일을 확인하는 링크를 HTML로 보낸다. */
-    fun emailValidation(email: Email, confirmPath: String) = guarded("이메일 확인 메일") {
+    /**
+     * 보조 이메일을 확인하는 링크를 HTML로 보낸다. [thenMain]이면 어느 계정이 대표 이메일로 쓰려 하는지, 요청하지 않았으면 열지 말라는 것을 함께 알린다(D-165).
+     * 남의 주소를 적은 사람이 있어도 주소의 주인이 모르고 허락하지 않게 하려는 것이다.
+     */
+    fun emailValidation(email: Email, confirmPath: String, thenMain: Boolean = false) = guarded("이메일 확인 메일") {
         val url = siteUrls.absolute(siteUrls.path(confirmPath))
         val helper = newMessage()
         helper.setFrom(InternetAddress(from(), properties.siteName, "UTF-8"))
         helper.addTo(InternetAddress(requireNotNull(email.email), email.user?.name, "UTF-8"))
         helper.setSubject(text("emails.validation.email.title", properties.siteName))
-        helper.setText("<pre>" + text("emails.click.link") + "</pre><hr><a href=\"$url\">$url</a>", true)
+        helper.setText("<pre>" + (if (thenMain) text("emails.confirm.main", HtmlUtils.htmlEscape(email.user?.loginId.orEmpty())) else text("emails.click.link")) + "</pre><hr><a href=\"$url\">$url</a>", true)
         helper.mimeMessage
     }
 

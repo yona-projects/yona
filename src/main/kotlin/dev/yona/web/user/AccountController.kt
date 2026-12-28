@@ -45,6 +45,7 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 class AccountController(
     private val account: AccountService,
+    private val mail: dev.yona.domain.notification.MailTransport,
     private val users: UserRepository,
     private val emails: EmailRepository,
     private val currentUserProvider: CurrentUserProvider,
@@ -209,6 +210,11 @@ class AccountController(
         if (email.second.valid != true) return forbiddenNotFound()
         // 대표 이메일은 지금 로그인한 사용자의 것을 바꾼다. 권한 검사는 사이트 관리자에게 남의 이메일도 허용하므로, 주인이 아니면 남의 주소를 자기 대표로 가져오게 된다
         if (email.first.id != user.id) return forbiddenNotFound()
+        // 확인하는 사이에 다른 사용자가 같은 주소를 대표 이메일로 쓰게 되었을 수 있다. 둘이 되면 이메일로 사용자를 찾는 곳이 모두 실패한다
+        val address = requireNotNull(email.second.email)
+        if (!address.equals(user.email, ignoreCase = true) && users.existsByEmailIgnoreCase(address)) {
+            return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to "user.email.duplicate"))
+        }
         account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
         return RedirectSupport.see(request, response, "/user/editform")
     }
@@ -217,6 +223,8 @@ class AccountController(
     @Transactional
     fun sendValidation(@PathVariable emailId: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (_, email) = loadOwn(emailId, Operation.UPDATE) ?: return forbiddenNotFound()
+        // 메일을 보낼 수 없는데 보냈다고 안내하지 않는다
+        if (!mail.canSend) return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to "user.email.cannotConfirm"))
         account.requestValidationEmail(email.second)
         // user-F3: v1.6은 안내 문구를 한국어로 고정해 두어 다른 언어 설정에서도 한국어로 나왔다. 메시지 키를 넘겨 언어 설정대로 번역한다.
         return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to "user.email.validationSent"))
@@ -227,8 +235,8 @@ class AccountController(
     fun confirmEmail(@PathVariable emailId: Long, @PathVariable token: String, request: HttpServletRequest, response: HttpServletResponse): Any {
         val email = emails.findById(emailId).orElse(null) ?: return forbiddenNotFound()
         val user = email.user
-        // 프로필에서 바꾼 이메일이면 링크에 `main`이 있고, 확인한 뒤 대표 이메일로도 올린다(D-165)
-        if (!account.confirmEmail(email, token, thenMain = request.getParameter("main") == "true")) return forbiddenNotFound()
+        // 프로필에서 바꾼 이메일이면 확인한 뒤 대표 이메일로도 올린다(D-165)
+        if (!account.confirmEmail(email, token)) return forbiddenNotFound()
         // 확인 링크를 연 사람은 그 이메일의 사용자로 로그인된다 (v1.6 `addUserInfoToSession`).
         // 그 사용자가 2단계 인증을 켰을 때만 코드를 확인한 뒤에 로그인된다(X-2, D-69). 켜지 않았으면 v1.6 그대로이다
         // SSO 전용 모드에서 IdP를 거치지 않고 로그인할 수 있는 사람은 비상 로그인을 하는 사이트 관리자뿐이다(D-80 12번). 이메일 확인은 그대로 되고 로그인 화면으로 보낸다

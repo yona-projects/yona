@@ -20,7 +20,7 @@
         <th:block th:replace="~{user/partial-edit-tabmenu :: tabmenu('profile')}"></th:block>
         <div class="shell-main">
 
-        <form id="frmBasic" method="post" th:action="@{/user/edit}" class="float-start">
+        <form id="frmBasic" data-submit-once method="post" th:action="@{/user/edit}" class="float-start">
         <dl>
             <dt th:text="#{user.loginId}"></dt>
             <dd class="mt10">

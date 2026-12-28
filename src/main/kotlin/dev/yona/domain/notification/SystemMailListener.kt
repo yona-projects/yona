@@ -17,7 +17,7 @@ class SystemMailListener(private val mails: SystemMails) {
     fun onUserVerification(event: UserVerificationRequestedEvent) = mails.signup(event.user, event.verification)
 
     @EventListener
-    fun onEmailValidation(event: EmailValidationRequestedEvent) = mails.emailValidation(event.email, event.confirmPath)
+    fun onEmailValidation(event: EmailValidationRequestedEvent) = mails.emailValidation(event.email, event.confirmPath, event.thenMain)
 
     @EventListener
     fun onProjectTransfer(event: ProjectTransferRequestedEvent) = mails.projectTransfer(event.transfer)

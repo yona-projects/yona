@@ -158,6 +158,14 @@ class SystemMailsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `대표 이메일을 바꾸는 확인 메일은 요청한 계정과 결과, 요청하지 않았으면 열지 말라는 안내를 담는다 (D-165)`() {
+        val u = user()
+        publisher.publishEvent(EmailValidationRequestedEvent(Email(user = u, email = "main@example.com", valid = false, token = "t9"), "/user/email/confirm/9/t9", thenMain = true))
+        val html = texts(sentMails().single()).single()
+        assertTrue(html.contains(msg("emails.confirm.main", u.loginId!!)), html); assertTrue(html.contains(u.loginId!!)); assertTrue(html.contains("/user/email/confirm/9/t9\">http"), html)
+    }
+
+    @Test
     fun `보조 이메일 확인 메일의 언어는 요청 언어가 아니라 서버 기본 언어이다 (v1_6은 액터 스레드의 Messages_get)`() {
         val savedDefault = java.util.Locale.getDefault()
         try {
