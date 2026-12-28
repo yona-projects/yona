@@ -48,10 +48,10 @@ class SoftAuthenticator(private val origin: String, private val rpId: String) {
         return """{"type":"public-key","id":"$id","rawId":"$id","authenticatorAttachment":"cross-platform","response":{"clientDataJSON":"${url.encodeToString(clientData("webauthn.create", challenge, origin))}","attestationObject":"${url.encodeToString(attestation)}","transports":["usb"]},"clientExtensionResults":{}}"""
     }
 
-    /** 인증 요청 JSON(`toCredentialsGetJson`)에 대한 응답 JSON을 만든다. 서명 횟수는 한 번 올린다. */
-    fun get(requestJson: String, userHandle: ByteArray? = null, nextCounter: Int? = null): String {
+    /** 인증 요청 JSON(`toCredentialsGetJson`)에 대한 응답 JSON을 만든다. 서명 횟수는 한 번 올린다. [origin]을 주면 그 출처의 페이지에서 답한 것처럼 보낸다. */
+    fun get(requestJson: String, userHandle: ByteArray? = null, nextCounter: Int? = null, origin: String = this.origin): String {
         counter = nextCounter ?: (counter + 1)
-        val data = clientData("webauthn.get", challengeOf(requestJson))
+        val data = clientData("webauthn.get", challengeOf(requestJson), origin)
         val authData = ByteArrayOutputStream().apply { write(sha256(rpId.toByteArray())); write(0x01); write(counterBytes(counter)) }.toByteArray()
         val signature = Signature.getInstance("SHA256withECDSA").apply { initSign(keyPair.private); update(authData + sha256(data)) }.sign()
         val id = url.encodeToString(credentialId)

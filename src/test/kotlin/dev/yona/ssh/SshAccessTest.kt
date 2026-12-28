@@ -148,8 +148,14 @@ class SshAccessTest : AbstractIntegrationTest() {
         val p = project(ProjectScope.PRIVATE)
         val none = deployKey(p, true)
         assertNull(allowed(access.authorize(access.authenticate(none.fingerprint)!!, write(p))).pusher)
-        val locked = user(UserState.LOCKED); val key = TestSshKey.generate(); deployKeys.add(p, "l", key.publicLine, true, createdBy = locked)
-        assertNull(allowed(access.authorize(access.authenticate(key.fingerprint)!!, write(p))).pusher)
+        fun pusherOf(creator: User): User? {
+            val key = TestSshKey.generate(); assertTrue(deployKeys.add(p, "k", key.publicLine, true, createdBy = creator) is DeployKeyAddition.Added)
+            return allowed(access.authorize(access.authenticate(key.fingerprint)!!, write(p))).pusher
+        }
+        val active = user()
+        assertEquals(active.id, pusherOf(active)?.id)
+        assertNull(pusherOf(user(UserState.LOCKED)))
+        assertNull(pusherOf(user(UserState.DELETED)))
     }
 
     @Test

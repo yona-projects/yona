@@ -16,7 +16,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * MCP의 풀 리퀘스트 쓰기 도구(X-41, `decisions.md` D-74)를 검증한다: 만들기, 리뷰 판정, 닫기와 다시 열기. 병합과 이슈와 이슈 댓글 말고는 삭제 도구가 없다. 도구는 REST와 같은 길로 부르므로
+ * MCP의 풀 리퀘스트 쓰기 도구(X-41, `decisions.md` D-74)를 검증한다: 만들기, 리뷰 판정, 닫기와 다시 열기, 병합(D-75). 삭제 도구는 이슈와 이슈 댓글에만 있다. 도구는 REST와 같은 길로 부르므로
  * 리뷰 판정의 권한 규칙(자기 풀 리퀘스트는 승인할 수 없다)도 REST와 같다.
  */
 @AutoConfigureMockMvc

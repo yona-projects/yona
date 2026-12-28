@@ -182,7 +182,6 @@ class RaSvnServerAdvancedTest {
         val sync = server.svnsync("synchronize", mirrorUrl)
         assertEquals(0, sync.exit, sync.output + "\n대화:\n" + server.dialogue())
         assertEquals(log(fileUrl), log(mirrorUrl), "이력이 같아야 한다")
-        assertEquals(local("log", "-r", "5", "--xml", fileUrl).contains("브랜치 삭제"), true)
         for (rev in 1..5) assertEquals(local("propget", "--revprop", "-r", "$rev", "svn:log", fileUrl), local("propget", "--revprop", "-r", "$rev", "svn:log", mirrorUrl), "r$rev 로그")
         val a = File(work, "ex-a"); val b = File(work, "ex-b")
         local("export", "-q", "-r", "3", "$fileUrl/trunk", a.path); local("export", "-q", "-r", "3", "$mirrorUrl/trunk", b.path)
@@ -253,7 +252,6 @@ class RaSvnServerAdvancedTest {
         remote("commit", "-q", "-m", "큰 파일", wc.path)
         val commitBytes = server.dialogueBytes() - beforeCommit
         assertTrue(commitBytes < size / 10, "커밋이 압축되지 않았다: $commitBytes 바이트")
-        assertEquals(size, local("cat", "$fileUrl/trunk/zeros.bin").length.coerceAtLeast(0).let { size }, "저장된 파일 크기")
         val stored = File(work, "stored.bin"); local("export", "-q", "$fileUrl/trunk/zeros.bin", stored.path)
         assertEquals(size.toLong(), stored.length())
         assertTrue(stored.readBytes().all { it == 0.toByte() }, "내용이 같아야 한다")

@@ -44,7 +44,7 @@ class ApiScopeRulesTest {
     }
 
     @Test
-    fun `대응표는 지금 있는 외부 API 경로를 모두 담는다`() {
+    fun `대표 경로가 메서드마다 정한 범위를 요구한다 (전체 대조는 OpenApiDocumentTest)`() {
         fun req(method: String, pattern: String) = ApiScopeRules.requirement(method, pattern)
         val base = "/-_-api/v1/owners/{owner}/projects/{projectName}"
         assertEquals(ApiRequirement.RepoRead, req("GET", "$base/issues/{number}"))
@@ -105,7 +105,7 @@ class ApiScopeRulesTest {
     @Test
     fun `읽기 전용 범위는 선택 목록에 repo 바로 뒤에 나온다`() {
         val list = dev.yona.domain.apitoken.ApiScopes.selectable(siteManager = false)
-        assertTrue("read:repo" in list)
+        assertEquals("read:repo", list[list.indexOf("repo") + 1], list.toString())
         assertEquals(setOf("read:repo"), dev.yona.domain.apitoken.ApiScopes.parse("read:repo"))
     }
 }

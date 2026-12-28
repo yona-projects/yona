@@ -10,6 +10,7 @@ import dev.yona.domain.user.User
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.security.authentication.AnonymousAuthenticationToken
 import org.springframework.security.authentication.BadCredentialsException
@@ -88,6 +89,13 @@ class TokenAuthenticationProvidersTest {
         assertEquals(33, authentication.oauthClientRowId)
         assertNull(authentication.tokenId)
         assertTrue(authentication.viaToken)
+        verifyNoInteractions(apiTokens)
+    }
+
+    @Test
+    fun `개인용 토큰 제공자는 OAuth 액세스 토큰을 찾아보지 않고 넘긴다`() {
+        assertNull(ApiTokenAuthenticationProvider(apiTokens).authenticate(token("yona_oat_good")))
+        verifyNoInteractions(apiTokens)
     }
 
     @Test

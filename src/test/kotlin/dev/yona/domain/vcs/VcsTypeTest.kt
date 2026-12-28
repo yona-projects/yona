@@ -91,10 +91,8 @@ class VcsTypeTest {
         for (capability in listOf(VcsCapability.BRANCHES, VcsCapability.TAGS, VcsCapability.ARCHIVE_DOWNLOAD, VcsCapability.COMMIT_EMAILS, VcsCapability.README_POSTING, VcsCapability.LINE_COMMENT_THREADS, VcsCapability.TAG_MANAGEMENT, VcsCapability.DEPLOY_KEYS, VcsCapability.PROTECTED_REFS, VcsCapability.FORK, VcsCapability.PULL_REQUESTS, VcsCapability.LFS_SCREEN, VcsCapability.ONLINE_EDITING)) {
             assertThat(VcsType.MERCURIAL.supports(capability)).describedAs("Mercurial의 $capability").isTrue()
         }
-        // 서빙의 배포 키와 보호 규칙은 6단계, 포크는 7a, 풀 리퀘스트는 8단계에서 더했다., 풀 리퀘스트(8단계), LFS와 서명(9단계)은 구현이 끝난 단계에서 더한다
-        for (capability in listOf(VcsCapability.LFS)) {
-            assertThat(VcsType.MERCURIAL.supports(capability)).describedAs("Mercurial의 $capability").isFalse()
-        }
+        // Mercurial의 큰 파일은 저장소 안에 두므로(D-90) Yona의 Git LFS 저장소를 쓰는 능력(LFS)은 지원하지 않는다
+        assertThat(VcsType.MERCURIAL.supports(VcsCapability.LFS)).isFalse()
         assertThat(VcsType.MERCURIAL.supports(VcsCapability.NUMERIC_REVISIONS)).isFalse()
         assertThat(VcsType.MERCURIAL.supports(VcsCapability.AUTHOR_LOGIN_IDS)).isFalse()
     }

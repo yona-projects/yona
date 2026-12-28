@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * v1.6 데이터베이스를 이어받을 때 필요한 데이터 보정 4건을 한 번에 돌리는 이관을 검증한다. 서버를 시작할 때는 자동으로 돌지 않고
+ * v1.6 데이터베이스를 이어받을 때 필요한 여섯 단계(범위 문자열, 풀 리퀘스트 번호와 상태, 옛 사용자 토큰, 리뷰어 설정, 승인 리뷰, LDAP 설정)를 한 번에 돌리는 이관을 검증한다. 서버를 시작할 때는 자동으로 돌지 않고
  * 이관 명령(`--yona.migrate=v16`)으로 따로 실행하므로, 미적용 건수를 알려 주는 [V16DataMigration.pending]과 몇 번을 돌려도 같은 결과인지를 확인한다.
  */
 @Transactional
@@ -52,8 +52,11 @@ class V16DataMigrationTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이관한 뒤에는 미적용 건수가 모두 0이다`() {
+    fun `이관한 뒤에는 미적용 건수의 합이 0이다`() {
+        val p = project(reviewerCount = true); pull(p, null)
+        pull(p, 3).reviewers.add(user()); user(token = "old-token-${++sequence}")
         em.flush()
+        assertTrue(migration.pending().total >= 4, "이관할 것이 있어야 한다: ${migration.pending()}")
         migration.migrate(); em.flush(); em.clear()
         assertEquals(0L, migration.pending().total, "이관 뒤에는 남은 것이 없다")
     }

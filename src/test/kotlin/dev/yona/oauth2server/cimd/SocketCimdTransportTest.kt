@@ -104,7 +104,7 @@ class SocketCimdTransportTest {
         val strict = transport(allowPrivate = false)
         assertTrue(assertFailsWith<CimdFetchException> { strict.fetch(url("/ok")) }.message!!.contains("공인"), "루프백은 기본으로 막는다")
         val mixed = transport(allowPrivate = false) { listOf(InetAddress.getByName("8.8.8.8"), InetAddress.getByName("169.254.169.254")) }
-        assertFailsWith<CimdFetchException> { mixed.fetch("https://rebind.example/doc.json") }
+        assertTrue(assertFailsWith<CimdFetchException> { mixed.fetch("https://rebind.example/doc.json") }.message!!.contains("공인"), "주소가 하나라도 공인이 아니면 연결하기 전에 막는다")
         assertFailsWith<CimdFetchException> { transport(allowPrivate = false) { emptyList() }.fetch("https://nowhere.example/doc.json") }
     }
 

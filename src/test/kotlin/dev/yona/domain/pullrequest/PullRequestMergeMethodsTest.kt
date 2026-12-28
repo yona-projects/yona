@@ -14,7 +14,6 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
-import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.CommitBuilder
 import org.eclipse.jgit.revwalk.RevCommit
 import org.eclipse.jgit.revwalk.RevWalk
@@ -199,8 +198,9 @@ class PullRequestMergeMethodsTest : AbstractIntegrationTest() {
         val merge = commit(origin, update!!.mergeCommitId!!)
         assertEquals(2, merge.parentCount)
         assertTrue(merge.fullMessage.startsWith("직접 쓴 제목\n\n직접 쓴 본문"), merge.fullMessage)
-        val plain = merger.merge(pullRequest(origin, fork).also { it.number = 8 }, merger1)
-        assertTrue(plain == null || commit(origin, plain.mergeCommitId!!).fullMessage.startsWith("Merge branch"), "기본 제목은 v1.6과 같다")
-        assertNotNull(Git(repositories.openGitRepository(origin)))
+        GitTestSupport.appendCommits(repositories, fork, TestCommit("둘", mapOf("c.txt" to "c\n".toByteArray())))
+        val plain = assertNotNull(merger.merge(pullRequest(origin, fork).also { it.number = 8 }, merger1), "새 커밋이 있으므로 병합되어야 한다")
+        val message = commit(origin, plain.mergeCommitId!!).fullMessage
+        assertTrue(message.startsWith("Merge branch 'master' of "), "기본 제목은 v1.6과 같다: $message")
     }
 }

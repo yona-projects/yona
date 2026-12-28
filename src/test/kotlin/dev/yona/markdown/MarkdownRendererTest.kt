@@ -94,10 +94,12 @@ class MarkdownRendererTest {
 
     @Test
     fun `같은 원문의 렌더링 결과를 캐시에서 재사용한다`() {
-        val first = renderer.render("# 캐시")
+        renderer.render("# 캐시")
         cache.cleanUp()
         assertEquals(1L, cache.size())
-        assertEquals(first, renderer.render("# 캐시"))
+        // 보관한 값을 변환 결과와 다른 글로 바꿔, 다시 변환하지 않고 보관한 값을 돌려주는지 본다
+        cache.put("# 캐시", "<p>보관한 결과</p>")
+        assertEquals("<p>보관한 결과</p>", renderer.render("# 캐시"))
         cache.cleanUp()
         assertEquals(1L, cache.size())
     }

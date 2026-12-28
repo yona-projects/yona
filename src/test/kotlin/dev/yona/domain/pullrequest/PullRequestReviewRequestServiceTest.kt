@@ -150,16 +150,21 @@ class PullRequestReviewRequestServiceTest : AbstractIntegrationTest() {
 
     @Test
     fun `후보는 이름이나 로그인 ID로 찾고 작성자와 이미 요청된 사람을 뺀 프로젝트에 속한 활성 사용자 최대 20명이다`() {
-        val p = project(); val author = member(p); val pr = pullRequest(p, author)
-        val named = (1..25).map { member(p, users.save(User(loginId = "zzcand$it", name = "후보 $it", email = "zzcand$it@example.com", state = UserState.ACTIVE))) }
-        val locked = member(p, user(UserState.LOCKED).also { it.loginId = "zzcand-locked"; users.save(it) })
+        fun named(suffix: String) = users.save(User(loginId = "zzcand-$suffix", name = "후보 $suffix", email = "zzcand-$suffix@example.com", state = UserState.ACTIVE))
+        val p = project(); val author = member(p, named("author")); val requested = member(p, named("requested")); val pr = pullRequest(p, author)
+        val candidates = (1..25).map { member(p, users.save(User(loginId = "zzcand$it", name = "후보 $it", email = "zzcand$it@example.com", state = UserState.ACTIVE))) }
+        member(p, user(UserState.LOCKED).also { it.loginId = "zzcand-locked"; users.save(it) })
         users.save(User(loginId = "outsider-zz", name = "밖", email = "zz@example.com", state = UserState.ACTIVE))
+        assertEquals(listOf(requested.id), service.candidates(pr, "zzcand-requested", author).map { it.id }, "요청하기 전에는 후보이다")
+        assertEquals(ReviewRequestResult.CHANGED, service.request(pr, requested, author))
+        assertTrue(service.candidates(pr, "zzcand-requested", author).isEmpty(), "이미 요청된 사람은 나오지 않는다")
+        assertTrue(service.candidates(pr, "zzcand-author", author).isEmpty(), "작성자는 나오지 않는다")
+        assertTrue(service.candidates(pr, "zzcand-locked", author).isEmpty(), "잠긴 사람은 나오지 않는다")
         val result = service.candidates(pr, "zzcand", author)
         assertEquals(20, result.size)
-        assertTrue(result.none { it.id == author.id || it.id == locked.id })
+        assertTrue(candidates.map { it.id }.containsAll(result.map { it.id }))
         assertEquals(1, service.candidates(pr, "후보 25", author).size)
         assertTrue(service.candidates(pr, "", author).isEmpty(), "빈 검색어는 목록을 보이지 않는다")
         assertTrue(service.candidates(pr, "outsider-zz", author).isEmpty(), "프로젝트에 속하지 않은 사람은 나오지 않는다")
-        assertTrue(named.isNotEmpty())
     }
 }

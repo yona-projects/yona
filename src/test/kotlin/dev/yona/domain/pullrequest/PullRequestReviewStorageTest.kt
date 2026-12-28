@@ -6,6 +6,7 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectDeletionService
+import dev.yona.domain.site.SiteUserService
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.support.AbstractIntegrationTest
@@ -29,6 +30,7 @@ class PullRequestReviewStorageTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var reviews: PullRequestReviewRepository
     @Autowired private lateinit var projectDeletion: ProjectDeletionService
+    @Autowired private lateinit var siteUsers: SiteUserService
     @PersistenceContext private lateinit var em: EntityManager
 
     private var sequence = 0
@@ -79,6 +81,19 @@ class PullRequestReviewStorageTest : AbstractIntegrationTest() {
         em.flush(); em.clear()
         assertEquals(0, count("pull_request_review", "pull_request_id = ${mine.id}"))
         assertEquals(1, count("pull_request_review", "pull_request_id = ${others.id}"), "다른 프로젝트의 풀 리퀘스트는 그대로이다")
+    }
+
+    @Test
+    fun `사용자를 삭제 처리해도 리뷰는 로그인 ID 사본과 판정이 그대로 남는다`() {
+        val pr = pullRequest(project()); val gone = user(); val loginId = gone.loginId
+        val saved = reviews.save(PullRequestReview(pullRequest = pr, authorId = gone.id, authorLoginId = loginId, verdict = ReviewVerdict.APPROVED, contents = "좋습니다", createdDate = Date()))
+        em.flush()
+        siteUsers.deleteUser(gone)
+        em.flush(); em.clear()
+        assertEquals(UserState.DELETED, users.findById(gone.id!!).get().state)
+        val loaded = reviews.findById(requireNotNull(saved.id)).get()
+        assertEquals(gone.id, loaded.authorId); assertEquals(loginId, loaded.authorLoginId)
+        assertEquals(ReviewVerdict.APPROVED, loaded.verdict); assertEquals("좋습니다", loaded.contents)
     }
 
     @Test

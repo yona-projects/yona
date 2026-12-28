@@ -2,10 +2,12 @@ package dev.yona.repository
 
 import dev.yona.config.YonaProperties
 import dev.yona.domain.project.Project
-import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.RepositoryBuilder
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -22,6 +24,12 @@ class GitRepositoryServiceTest {
 
     @TempDir
     lateinit var dataDir: File
+
+    /** 단언이 실패해도 트랜잭션 동기화가 시험 스레드에 남아 다음 시험을 막지 않게 한다. */
+    @AfterEach
+    fun clearSynchronization() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.clearSynchronization()
+    }
 
     private fun service() = DataDirectory(YonaProperties(dataDir = dataDir.path)).let { RepositoryService(GitRepositories(it), dev.yona.repository.svn.SvnRepositories(it), WikiRepositories(it), dev.yona.domain.lfs.LfsStorage(it)) }
 
@@ -90,9 +98,11 @@ class GitRepositoryServiceTest {
     fun `저장소를 연 상태에서도 지울 수 있다`() {
         val service = service()
         service.createRepository(project())
-        service.openGitRepository(project()).use { Git(it).use { } }
-        service.deleteRepository(project())
-        assertFalse(File(dataDir, "repo/git/alice/demo.git").exists())
+        service.openGitRepository(project()).use { opened ->
+            assertTrue(opened.directory.isDirectory)
+            service.deleteRepository(project())
+            assertFalse(File(dataDir, "repo/git/alice/demo.git").exists())
+        }
     }
 
     @Test
@@ -133,17 +143,17 @@ class GitRepositoryServiceTest {
     fun `트랜잭션이 되돌려지면 옮긴 저장소도 되돌리고 커밋되면 그대로 둔다`() {
         val service = service(); val project = project(); service.createRepository(project)
         fun finish(status: Int) {
-            val registered = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
-            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization()
+            val registered = TransactionSynchronizationManager.getSynchronizations()
+            TransactionSynchronizationManager.clearSynchronization()
             registered.forEach { it.afterCompletion(status) }
         }
-        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        TransactionSynchronizationManager.initSynchronization()
         assertTrue(service.moveRepository(project, "bob", "demo")); project.owner = "bob"
-        finish(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK); project.owner = "alice"
+        finish(TransactionSynchronization.STATUS_ROLLED_BACK); project.owner = "alice"
         assertTrue(File(dataDir, "repo/git/alice/demo.git").isDirectory); assertEquals(false, File(dataDir, "repo/git/bob/demo.git").exists())
-        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        TransactionSynchronizationManager.initSynchronization()
         assertTrue(service.moveRepository(project, "bob", "demo"))
-        finish(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED)
+        finish(TransactionSynchronization.STATUS_COMMITTED)
         assertTrue(File(dataDir, "repo/git/bob/demo.git").isDirectory)
     }
 
@@ -151,11 +161,11 @@ class GitRepositoryServiceTest {
     fun `되돌릴 때 옮긴 적이 없는 위키는 건드리지 않는다`() {
         val service = service(); val imported = project("tmp", "x"); val live = project("bob", "x")
         service.createRepository(imported); service.createWiki(live)
-        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization()
+        TransactionSynchronizationManager.initSynchronization()
         assertTrue(service.moveRepository(imported, "bob", "x"))
-        val registered = org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
-        org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization()
-        registered.forEach { it.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK) }
+        val registered = TransactionSynchronizationManager.getSynchronizations()
+        TransactionSynchronizationManager.clearSynchronization()
+        registered.forEach { it.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK) }
         service.openWikiHead(live)
         assertTrue(File(dataDir, "repo/git/tmp/x.git").isDirectory)
     }

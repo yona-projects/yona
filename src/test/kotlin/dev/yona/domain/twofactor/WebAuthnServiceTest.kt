@@ -97,6 +97,9 @@ class WebAuthnServiceTest : AbstractIntegrationTest() {
         assertFalse(service.finishAssertion(u, replay.server, key.get(first.browser), ctx, at), "지난 도전 값에 대한 응답")
         val rollback = service.startAssertion(u, ctx)
         assertFalse(service.finishAssertion(u, rollback.server, key.get(rollback.browser, nextCounter = 3), ctx, at), "서명 횟수 역행(복제된 키 의심)")
+        val foreign = service.startAssertion(u, ctx)
+        assertFalse(service.finishAssertion(u, foreign.server, key.get(foreign.browser, nextCounter = 6, origin = "http://evil.example"), ctx, at), "다른 출처에서 만든 응답")
+        assertTrue(service.finishAssertion(u, foreign.server, key.get(foreign.browser, nextCounter = 7), ctx, at), "출처만 맞으면 같은 요청이 통과한다")
         assertFalse(service.finishAssertion(u, rollback.server, "{}", ctx, at))
         assertFalse(service.finishAssertion(u, rollback.server, "not json", ctx, at))
     }

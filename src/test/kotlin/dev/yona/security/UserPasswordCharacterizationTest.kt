@@ -35,8 +35,9 @@ import kotlin.test.assertTrue
  * 비밀번호를 만들고 바꾸고 확인하는 모든 길의 **현재 동작**을 고정하는 특성화 시험이다(로드맵 X-43 1단계 작업 1-1, `decisions.md` D-129).
  * 해시 처리를 `UserPasswordService` 한 곳으로 옮기는 동안 이 시험이 수정 없이 통과해야 한다. 고정하는 것은 다음이다.
  *
- * - 가입은 사용자마다 새 솔트(Base64 24글자)를 만들고 `Shiro SHA-256 1024회` 해시를 그 솔트로 저장하며, 평문은 저장하지 않는다.
- * - 설정 화면의 변경, 재설정 주소, 관리자의 임시 비밀번호는 **솔트를 그대로 두고 해시만 바꾼다**(v1.6 `User.resetPassword`).
+ * - 가입은 비밀번호를 argon2id 해시로 저장하고(D-131) 평문은 저장하지 않는다. argon2id의 솔트는 해시 문자열 안에 있다. 솔트 열에는 v1.6과 같은 형식(Base64 24글자)의 새 값을 채우지만
+ *   새 해시를 확인할 때 쓰지 않는다. v1.6의 `Shiro SHA-256 1024회` 해시는 확인만 한다.
+ * - 설정 화면의 변경, 재설정 주소, 관리자의 임시 비밀번호는 **솔트 열을 그대로 두고 해시만 바꾼다**(v1.6 `User.resetPassword`).
  * - SSO로 만든 사용자는 알 수 없는 무작위 비밀번호를 갖는다(로컬 비밀번호 로그인 불가).
  * - 설정 화면의 현재 비밀번호 확인(`AccountService.isValidPassword`)과 로그인 판정(`LocalAuthenticator`)은 같은 입력에 같은 결과를 낸다.
  */
@@ -69,11 +70,11 @@ class UserPasswordCharacterizationTest : AbstractIntegrationTest() {
     // --- 만들기 ---
 
     @Test
-    fun `가입은 사용자마다 새 솔트를 만들고 그 솔트로 해시를 저장하며 평문은 저장하지 않는다`() {
+    fun `가입은 비밀번호를 argon2id 해시로 저장하고 사용자마다 솔트 열을 새로 채우며 평문은 저장하지 않는다`() {
         val a = registered("same-pass"); val b = registered("same-pass")
         assertEquals(24, a.passwordSalt!!.length); assertEquals(24, b.passwordSalt!!.length)
-        assertNotEquals(a.passwordSalt, b.passwordSalt, "솔트는 사용자마다 다르다")
-        assertNotEquals(a.password, b.password, "같은 비밀번호라도 솔트가 달라 해시가 다르다")
+        assertNotEquals(a.passwordSalt, b.passwordSalt, "솔트 열의 값은 사용자마다 다르다")
+        assertNotEquals(a.password, b.password, "같은 비밀번호라도 해시 안의 솔트가 달라 해시가 다르다")
         assertTrue(matches(a, "same-pass")); assertTrue(matches(b, "same-pass"))
         assertNotEquals("same-pass", a.password, "평문을 저장하지 않는다")
         assertTrue(a.password!!.startsWith("\$argon2id\$"), "새 가입은 argon2id로 저장한다")

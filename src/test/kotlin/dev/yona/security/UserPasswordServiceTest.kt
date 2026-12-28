@@ -11,7 +11,8 @@ import kotlin.test.assertTrue
 
 /**
  * 비밀번호를 만들고 확인하는 유일한 입구 [UserPasswordService]를 검증한다(로드맵 X-43 1단계 작업 1-2, `decisions.md` D-129).
- * 해시 알고리즘은 v1.6과 같고(`LegacyPasswordHasherTest`의 고정 벡터), 솔트와 해시를 `n4user`의 두 열에 따로 두는 형식도 그대로이다.
+ * 새 비밀번호는 argon2id로 저장하고(D-131), v1.6 해시(`LegacyPasswordHasherTest`의 고정 벡터)는 확인만 하며 새로 만들지 않는다. `n4user`의 두 열은 그대로 쓰지만
+ * argon2id는 솔트가 해시 문자열 안에 있어 솔트 열의 값을 쓰지 않는다.
  */
 class UserPasswordServiceTest {
 
@@ -21,7 +22,7 @@ class UserPasswordServiceTest {
         User(loginId = "u", name = "u", email = "u@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = password)
 
     @Test
-    fun `새 비밀번호 정보는 새 솔트와 그 솔트로 만든 해시이고 호출마다 솔트가 다르다`() {
+    fun `새 비밀번호 정보는 argon2id 해시와 솔트 열을 채울 값이고 호출마다 둘 다 다르다`() {
         val a = service.newCredentials("pw"); val b = service.newCredentials("pw")
         assertEquals(24, a.salt.length, "솔트 열의 형식은 그대로 24글자이다(argon2id는 솔트가 해시 문자열 안에 있어 이 값은 쓰이지 않는다)")
         assertTrue(a.hash.startsWith("\$argon2id\$"), "새 해시는 argon2id이다: ${a.hash}")
