@@ -4,7 +4,7 @@
 ![Downloads Status](https://img.shields.io/github/downloads/yona-projects/yona/total.svg)
 
 
-<img src='public/images/yona_logo.png' width='300px'>
+<img src='src/main/resources/static/assets/images/yona_logo.png' width='300px'>
 
 ##### 21세기 협업 개발 플랫폼
 
@@ -71,10 +71,7 @@ Yona 배포판
 
 Yona 설치
 ---
-Yona는 크게 다음과 같은 2단계로 설치합니다.
-
-- [MariaDB 설치](docs/ko/install-mariadb.md)
-- [Yona 설치](docs/ko/install-yona-server.md)
+- [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0): 시스템 설치, 컨테이너 배포, Helm 배포
 
 #### Docker를 이용한 설치
 [Docker](https://www.docker.com/)를 이용해 설치하실분은 [pokev25](https://github.com/pokev25) 님의 https://github.com/pokev25/docker-yona 를 이용해주세요. 
@@ -84,12 +81,9 @@ https://okdevtv.com/mib/yona 에서 가이드를 볼 수 있습니다. by [Kenu]
 
 Yona 실행 및 업그레이드/백업 및 복구/문제 해결
 ---
-- [실행 및 재시작 방법](docs/ko/yona-run-and-restart.md)
-- 안정적인 운영을 위한 [실행 옵션들](docs/ko/yona-run-options.md)
-- [업그레이드](docs/ko/yona-upgrade.md)
-- [백업 및 복구](docs/ko/yona-backup-restore.md)
-- [알림메일 발송 기능 설정](docs/ko/yona-mail-settings.md)
-- [발생 가능한 문제상황들과 해결방법](docs/ko/trouble-shootings.md)
+- [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0): 서비스 등록과 시작, 메일과 SSH 설정, 백업, 문제 해결
+- [Yona 2.0 업그레이드 하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%97%85%EA%B7%B8%EB%A0%88%EC%9D%B4%EB%93%9C-%ED%95%98%EA%B8%B0)
+- [v1.6에서 2.0으로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)
 
 
 소스코드를 직접 내려 받아서 빌드하거나 자신만의 배포판을 만들기
@@ -99,7 +93,7 @@ Yona 실행 및 업그레이드/백업 및 복구/문제 해결
 
 서버 관련 설정들
 ---
-- [application.conf 설명](docs/ko/application-conf-desc.md)
+- [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0)의 설정 파일 절을 참고해 주세요.
 
 Google Analytics
 ---
@@ -176,10 +170,7 @@ Currently, There are two distribution types.
 
 How to install
 ---
-Basically, Yona installation is in two steps:
-
-- [MariaDB install](docs/install-mariadb.md)
-- [Yona install](docs/install-yona-server.md)
+- [Install Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) (Korean): system, container and Helm installation
 
 
 If you want to use [Docker](https://www.docker.com/), See https://github.com/pokev25/docker-yona by [pokev25](https://github.com/pokev25)
@@ -187,16 +178,13 @@ If you want to use [Docker](https://www.docker.com/), See https://github.com/pok
 
 Start/Upgrade/Backup/Trouble Shootings
 ---
-- [Start and Restart](docs/yona-run-and-restart.md)
-- [Start Options](docs/yona-run-options.md) for stable operation
-- [Upgrade](docs/yona-upgrade.md)
-- [Backup/Restore](docs/yona-backup-restore.md)
-- [Mail settings for Notification](docs/yona-mail-settings.md)
-- [Trouble Shootings](docs/trouble-shootings.md)
+- [Install Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) (Korean): service setup, mail and SSH settings, backup and troubleshooting
+- [Upgrade Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%97%85%EA%B7%B8%EB%A0%88%EC%9D%B4%EB%93%9C-%ED%95%98%EA%B8%B0) (Korean)
+- [Move from v1.6 to 2.0](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0) (Korean)
 
 Server Settings
 ---
-- [application.conf Settings](docs/application-conf-desc.md)
+- See the configuration file section of [Install Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) (Korean).
 
 Migration
 ---

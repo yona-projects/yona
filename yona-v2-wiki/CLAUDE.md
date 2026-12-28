@@ -7,7 +7,7 @@ LLM이 소스를 읽고 상호 링크된 마크다운 위키를 한 번 컴파�
 
 | 레이어 | 위치 | 규칙 |
 |---|---|---|
-| Raw source (불변) | Yona v1.6 소스(`app/`, `conf/`, `public/`)와 `~/yona-convert/yona-v1.6-wiki` | 읽기만 한다. 수정하지 않는다. |
+| Raw source (불변) | Yona v1.6 소스(커밋 `60a5ac406`의 `app/`, `conf/`, `public/`. 작업 폴더에서는 지웠으므로 `git show 60a5ac406:경로`로 읽는다, D-164)와 `~/yona-convert/yona-v1.6-wiki` | 읽기만 한다. 수정하지 않는다. |
 | Wiki (LLM 소유) | 이 디렉터리 | 개발하면서 작성하고 갱신한다. |
 | Schema | 이 파일 | 구조, 규약, 워크플로를 정의한다. |
 
