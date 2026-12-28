@@ -53,4 +53,12 @@ class SitePageNumZeroTest : AbstractIntegrationTest() {
 
     @Test
     fun `내 이슈는 pageNum 0이어도 열린다`() = assertOk("/user/issues")
+
+    @Test
+    fun `아주 큰 쪽 번호는 오류가 아니라 빈 쪽이다`() {
+        val session = adminSession()
+        for (path in listOf("/sites/userList", "/sites/projectList", "/sites/postList", "/sites/issueList")) for (page in listOf("100000000", "2147483647")) {
+            mockMvc.perform(get(path).session(session).param("pageNum", page)).andExpect(status().isOk)
+        }
+    }
 }

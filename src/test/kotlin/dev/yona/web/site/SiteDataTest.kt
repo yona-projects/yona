@@ -52,6 +52,7 @@ class SiteDataTest : AbstractIntegrationTest() {
     @Autowired private lateinit var attachments: AttachmentRepository
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var dataSource: javax.sql.DataSource
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
@@ -239,6 +240,7 @@ class SiteDataTest : AbstractIntegrationTest() {
         assertEquals(ResourceType.USER_AVATAR, attachments.findById(fresh.id!!).get().containerType)
         assertEquals(target.id, attachments.findById(fresh.id!!).get().containerId)
         assertTrue(!attachments.existsById(old.id!!))
+        assertEquals(1, auditLogs.findAll().count { it.action == "site.user_avatar_changed" && it.targetId == target.id.toString() }, "다른 사람의 아바타를 바꾼 일을 남긴다")
     }
 
     @Test
