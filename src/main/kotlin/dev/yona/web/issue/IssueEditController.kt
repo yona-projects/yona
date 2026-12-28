@@ -28,8 +28,6 @@ import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
-import org.springframework.http.MediaType
-import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -121,8 +119,7 @@ class IssueEditController(
 
         val labelIds = request.getParameterValues("labelIds").orEmpty().filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }.toSet()
         if (issueService.violatesExclusiveCategory(labelIds)) {
-            return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8))
-                .body("This category does not allow an issue to have two or more labels of the category")
+            return refill(request, editView(project, issue, viewer, "error.validation", emptyMap(), "issue.massUpdate.exclusiveLabels")).also { it.status = HttpStatus.BAD_REQUEST }
         }
 
         // 초안으로 되돌리는 것은 작성자만 한다. 초안은 작성자에게만 보이므로 남이 바꾸면 모두에게서 사라진다(A-711)
@@ -145,8 +142,8 @@ class IssueEditController(
         request.getParameter("dueDate")?.let { view.addObject("dueDateValue", it) }
         request.getParameter("assigneeLoginId")?.let { view.addObject("assigneeLoginId", it) }
         request.getParameter("milestoneId")?.let { view.addObject("milestoneId", it.toLongOrNull()) }
-        if (request.parameterMap.containsKey("labelIds")) view.addObject("selectedLabelIds", LinkedHashSet(request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }))
-        return view
+        // 다중 선택 상자는 모두 해제하면 값을 보내지 않는다. 값이 없으면 저장된 라벨이 아니라 모두 지운 것이다
+        return view.addObject("selectedLabelIds", LinkedHashSet(request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }))
     }
 
     private fun editView(project: Project, issue: Issue, viewer: User?, title: String, errors: Map<String, List<String>>, flashKey: String?): ModelAndView {

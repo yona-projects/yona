@@ -23,7 +23,6 @@ import dev.yona.web.error.ErrorViews
 import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -154,8 +153,9 @@ class IssueCreateController(
         } else emptySet()
         // 한 분류에서 하나만 고르는 분류의 라벨은 수정과 같이 둘 이상 받지 않는다. 받으면 그 뒤로 수정이 저장되지 않는다
         if (issueService.violatesExclusiveCategory(labelIds)) {
-            return ResponseEntity.badRequest().contentType(org.springframework.http.MediaType("text", "plain", Charsets.UTF_8))
-                .body("This category does not allow an issue to have two or more labels of the category")
+            val mav = refill(pathProject, "error.validation", request, emptyMap())
+            RedirectSupport.flashNow(mapOf(RedirectSupport.WARNING to "issue.massUpdate.exclusiveLabels"))
+            return mav.also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
         }
         val issue = issueService.create(
             project, viewer,

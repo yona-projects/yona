@@ -637,4 +637,15 @@ class MilestoneTest : AbstractIntegrationTest() {
         for (sort in listOf("dueDate", "completionRate")) assertEquals(queries(small, sort), queries(large, sort), sort)
         val doc = page("${base(large)}/milestones?state=all"); assertEquals(24, doc.select("a[href*=/issue/]").map { it.attr("href") }.toSet().size)
     }
+
+    @Test
+    fun `입력 오류로 다시 그린 수정 폼에 고친 제목과 내용이 남는다`() {
+        val project = newProject(); val session = login(manager(project)); val m = newMilestone(project, "v1", contents = "옛 내용")
+        fun refused(vararg params: Pair<String, String>) = Jsoup.parse(mockMvc.perform(post("${base(project)}/milestone/${m.id}/edit").session(session).param("state", "OPEN").apply { params.forEach { (k, v) -> param(k, v) } }).andExpect(status().isOk).andReturn().response.contentAsString)
+        val byDate = refused("title" to "고친 제목", "contents" to "길게 고친 내용", "dueDate" to "2026-13-40")
+        assertEquals("고친 제목", byDate.selectFirst("[name=title]")!!.attr("value")); assertEquals("길게 고친 내용", byDate.selectFirst("textarea[name=contents]")!!.text())
+        assertEquals("", refused("title" to "가".repeat(256), "contents" to "").selectFirst("textarea[name=contents]")!!.text(), "비운 내용도 고친 것이다")
+        // 보내지 않은 값은 저장된 값이다
+        assertEquals("옛 내용", refused("title" to "가".repeat(256)).selectFirst("textarea[name=contents]")!!.text())
+    }
 }

@@ -309,9 +309,9 @@ class MilestoneController(
     private fun editView(project: Project, milestone: Milestone, input: MilestoneInput, errors: Map<String, List<String>>, flashKey: String? = null): ModelAndView =
         formView("milestone/edit", "title.editMilestone", project, input, errors, flashKey)
             .addObject("milestone", milestone)
-            // 오류로 다시 보여 줄 때 제목과 내용은 고치기 전의 값이다.
-            .addObject("titleValue", milestone.title)
-            .addObject("contentsValue", milestone.contents)
+            // 오류로 다시 보여 줄 때는 고친 값이고, 처음 열거나 보내지 않은 값과 비운 제목은 저장된 값이다. v1.6은 늘 저장된 값이라 고친 내용이 사라졌다
+            .addObject("titleValue", input.title?.takeIf { it.isNotEmpty() } ?: milestone.title)
+            .addObject("contentsValue", input.contents ?: milestone.contents)
 
     private fun formView(view: String, title: String, project: Project, input: MilestoneInput, errors: Map<String, List<String>>, flashKey: String?): ModelAndView {
         val mav = ModelAndView(view)

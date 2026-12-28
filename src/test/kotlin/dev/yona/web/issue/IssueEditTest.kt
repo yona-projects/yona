@@ -268,15 +268,17 @@ class IssueEditTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `같은 분류의 라벨 둘을 고르면 400이다`() {
+    fun `같은 분류의 라벨 둘을 고르면 고친 내용을 채운 폼으로 이유를 알린다`() {
         val project = newProject()
         val author = join(newUser(), project)
         val category = categories.save(IssueLabelCategory(project = project, name = "c", isExclusive = true))
         val a = labels.save(IssueLabel(project = project, category = category, name = "a", color = "#fff"))
         val b = labels.save(IssueLabel(project = project, category = category, name = "b", color = "#fff"))
         issue(project, author = author)
-        submit(project, login(author), 1, "title" to "t", "body" to "b", "labelIds" to a.id.toString(), "labelIds" to b.id.toString())
-            .andExpect(status().isBadRequest).andExpect(content().string("This category does not allow an issue to have two or more labels of the category"))
+        val result = submit(project, login(author), 1, "title" to "고친 제목", "body" to "고친 본문", "labelIds" to a.id.toString(), "labelIds" to b.id.toString()).andExpect(status().isBadRequest).andReturn()
+        val doc = Jsoup.parse(result.response.contentAsString)
+        assertEquals("고친 본문", doc.selectFirst("textarea[name=body]")!!.text()); assertEquals(2, doc.select("select[name=labelIds] option[selected]").size)
+        assertTrue("You selected more than one label from a category" in doc.html(), "이유를 알린다")
     }
 
     @Test
@@ -472,5 +474,14 @@ class IssueEditTest : AbstractIntegrationTest() {
         val doc = Jsoup.parse(submit(project, login(me), 1, "title" to "고친 제목", "body" to "고친 본문", "dueDate" to "2026-13-40").andExpect(status().isBadRequest).andReturn().response.contentAsString)
         assertEquals("고친 제목", doc.selectFirst("title-input#title")!!.attr("value")); assertEquals("고친 본문", doc.selectFirst("textarea[name=body]")!!.text()); assertEquals("2026-13-40", doc.selectFirst("input[name=dueDate]")!!.attr("value"))
         assertTrue(doc.selectFirst("#issueDueDate")!!.closest("dd")!!.select(".message").text().isNotBlank())
+    }
+
+    @Test
+    fun `라벨을 모두 지우고 저장하다 입력 오류로 다시 그린 수정 폼에 지운 라벨이 되살아나지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "c", isExclusive = false))
+        val label = labels.save(IssueLabel(project = project, category = category, name = "a", color = "#fff")); issue(project, author = me).also { it.labels = mutableSetOf(label); issues.save(it) }
+        assertTrue(form(project, session = login(me)).selectFirst("select[name=labelIds] option[value=${label.id}]")!!.hasAttr("selected"))
+        val doc = Jsoup.parse(submit(project, login(me), 1, "title" to "가".repeat(256), "body" to "b").andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        assertTrue(!doc.selectFirst("select[name=labelIds] option[value=${label.id}]")!!.hasAttr("selected"))
     }
 }

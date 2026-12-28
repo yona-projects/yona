@@ -484,10 +484,12 @@ class IssueCreateTest : AbstractIntegrationTest() {
     private fun withoutIssues(project: Project) = menuSettings.findFirstByProjectId(project.id!!)!!.also { it.issue = false; menuSettings.save(it) }
 
     @Test
-    fun `배타 분류의 라벨을 둘 이상 골라 만들면 400이다`() {
+    fun `배타 분류의 라벨을 둘 이상 골라 만들면 쓴 내용을 채운 폼으로 이유를 알린다`() {
         val project = newProject(); val me = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "우선순위", isExclusive = true))
         val ids = listOf("낮음", "높음").map { labels.save(IssueLabel(project = project, category = category, name = it, color = "#fff")).id.toString() }
-        submit(project, login(me), "title" to "t", "body" to "b", "labelIds" to ids[0], "labelIds" to ids[1]).andExpect(status().isBadRequest); assertEquals(0, issues.findByProjectIdOrderByIdAsc(project.id!!).size)
+        val doc = Jsoup.parse(submit(project, login(me), "title" to "t", "body" to "쓴 본문", "labelIds" to ids[0], "labelIds" to ids[1]).andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        assertEquals("쓴 본문", doc.selectFirst("textarea[name=body]")!!.text()); assertEquals(2, doc.select("select[name=labelIds] option[selected]").size); assertTrue("You selected more than one label from a category" in doc.html(), "이유를 알린다")
+        assertEquals(0, issues.findByProjectIdOrderByIdAsc(project.id!!).size)
         submit(project, login(me), "title" to "t", "body" to "b", "labelIds" to ids[0]).andExpect(status().isSeeOther)
     }
 
