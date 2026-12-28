@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { pageWith, classicFromEsm } from './harness.mjs';
 
 const MSG = { content: 'window.Messages = function (k) { return k; };' };
-async function base(html, file, init) {
-  const page = await pageWith({ stubs: false, html, scripts: [MSG, 'common/yona.Common.js'] });
+async function base(html, file, init, before) {
+  const page = await pageWith({ stubs: false, html, scripts: [MSG, 'common/yona.Common.js', 'lib/marked.js', 'lib/marked-yona.js'] });
   await page.evaluate(() => {
     window.__ajax = []; window.__alerts = []; window.__notes = []; window.__np = []; window.__req = []; window.__modal = []; window.__pop = 0; window.__auto = 0; window.__saved = [];
     window.NProgress = { start: () => window.__np.push('start'), done: () => window.__np.push('done') };
@@ -17,6 +17,7 @@ async function base(html, file, init) {
       // 실제 yona.http처럼 await할 수 있다. 응답을 정하지 않으면 끝내 완료되지 않는다
       then(ok, bad) { return new Promise((res, rej) => { if (window.__ok) setTimeout(() => res(window.__ok), 0); else if (window.__fail) setTimeout(() => rej(window.__fail), 0); }).then(ok, bad); } }; return h; } };
   });
+  if (before) await before(page);
   await page.addScriptTag({ content: classicFromEsm(file) });
   if (init) await page.evaluate(init);
   return page;
@@ -29,6 +30,28 @@ const TASKS = (allowed) => `<div class="holder"><div class="edit"><form action="
 const info = (page) => page.evaluate(() => [$('.done-counter').text(), $('.bar').attr('class'), $('.tasklist').hasClass('task-show'), $('textarea').val(), $('input[type=checkbox]').map((i, e) => e.disabled).get()]);
 
 export const tests = [
+  { name: '체크리스트: 번호 목록, 인용문, 중첩 목록의 상자도 세고 코드 블록의 예시는 세지 않는다. 어느 상자를 눌러도 그 줄만 바뀐다', run: async () => {
+    const lines = ['```', '- [ ] 예시', '```', '', '1. [ ] A', '2. [x] B', '', '> - [ ] C', '> - 그냥', '', '    - [ ] 들여쓴 코드', '', '글', '이어진 글', '- D 앞', '  이어짐', '', '  - [ ] D', '\t- [ ] E', '- [ ] - [ ] F', '', '* [X] G'];
+    const targets = { 0: [[4, '1. [x] A']], 1: [[5, '2. [ ] B']], 2: [[7, '> - [x] C']], 3: [[17, '  - [x] D'], [18, '\t- [x] E']], 4: [[18, '\t- [x] E']], 6: [[19, '- [ ] - [x] F']], 7: [[21, '* [ ] G']] };
+    for (const [index, changes] of Object.entries(targets)) {
+      const page = await base(TASKS(true), 'esm/Tasklist.js', () => {}, (p) => p.evaluate((text) => { $('textarea').val(text); $('.markdown-wrap').html(marked.parse(text, { breaks: true })); }, lines.join('\n')));
+      assert.equal(await page.locator('.markdown-wrap input').count(), 8); await page.evaluate(() => { window.__ok = {}; });
+      await page.evaluate((i) => { document.querySelectorAll('.markdown-wrap input')[i].click(); }, Number(index)); await page.waitForTimeout(40);
+      const sent = JSON.parse((await get(page, '__ajax'))[0].data).content.split('\n'); const want = [...lines]; changes.forEach(([line, expected]) => { want[line] = expected; });
+      assert.deepEqual(sent, want, `${index}번째 상자`); assert.deepEqual(page.errors, []); await page.close();
+    }
+  } },
+  { name: '체크리스트: 상위 항목을 누르면 하위 항목도 함께 바뀐다', run: async () => {
+    const text = '1. [ ] 위\n   - [ ] 아래 하나\n   - [x] 아래 둘\n2. [ ] 옆';
+    const page = await base(TASKS(true), 'esm/Tasklist.js', () => {}, (p) => p.evaluate((t) => { $('textarea').val(t); $('.markdown-wrap').html(marked.parse(t, { breaks: true })); }, text));
+    await page.evaluate(() => { document.querySelectorAll('.markdown-wrap input')[0].click(); }); await page.waitForTimeout(40);
+    assert.equal(JSON.parse((await get(page, '__ajax'))[0].data).content, '1. [x] 위\n   - [x] 아래 하나\n   - [x] 아래 둘\n2. [ ] 옆'); await page.close();
+  } },
+  { name: '체크리스트: 화면의 상자와 원문이 맞지 않으면(그 사이 원문이 달라짐) 저장하지 않고 상자를 되돌리며 알린다', run: async () => {
+    const page = await base(TASKS(true), 'esm/Tasklist.js', () => {}, (p) => p.evaluate(() => { $('textarea').val('- [ ] one'); }));
+    await page.click('input[type=checkbox] >> nth=0'); await page.waitForTimeout(40);
+    assert.deepEqual(await get(page, '__ajax'), []); assert.equal(await page.locator('input[type=checkbox]').first().isChecked(), false); assert.equal((await get(page, '__alerts')).length, 1); await page.close();
+  } },
   { name: '체크리스트: 처음에 "(완료/전체)" 글자와 진행 막대 색을 채우고 tasklist를 보인다. 전부 끝나면 초록이다', run: async () => {
     const page = await base(TASKS(true), 'esm/Tasklist.js');
     let [counter, bar, show] = await info(page); assert.deepEqual([counter, bar, show], ['(1/3)', 'bar red', true]);

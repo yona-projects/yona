@@ -17,6 +17,8 @@
  * 주소는 `#pr-meta`의 데이터 속성(`data-assignees-url`, `data-labels-url`, `data-timeline-url`, `data-candidates-url`)에 있다.
  */
 
+import { contentReplaced } from "../content.js";
+
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행된다. 아래 처리기는 문서 전체(`document`)나 준비 완료 시점에 단다.
 function formatter(result) {
     if (!result.avatarUrl) {
@@ -69,6 +71,7 @@ $(() => {
                 const $label = $(this);
                 $label.removeClass("dimgray white").addClass($yona.getContrastColor($label.css("background-color")));
             });
+            contentReplaced($comments[0]);
         });
     }
 
@@ -89,6 +92,7 @@ $(() => {
             escapeMarkup: function (m) { return m; }
         });
 
+        let savedAssignee = $assignee.val();
         $assignee.on("change", async () => {
             if (formMode) { return; }
             const loginId = $assignee.val();
@@ -102,8 +106,10 @@ $(() => {
                 });
             } catch (xhr) {
                 failed(Messages("issue.assignee"), xhr);
+                yona.ui.Select2.restoreValue($assignee, loginId, savedAssignee);
                 return;
             }
+            savedAssignee = loginId;
             $yona.notify(Messages("issue.assignee") + ": " + (response.assignee ? $yona.escapeHtml(response.assignee.name) : Messages("issue.noAssignee")), 3000);
             refreshTimeline();
         });
@@ -122,6 +128,7 @@ $(() => {
             await yona.http.ajax(urls.labels, {method: "POST", dataType: "json", traditional: true, data: data});
         } catch (xhr) {
             failed(Messages("issue.update.labelIds"), xhr);
+            yona.ui.Select2.revertChanges(evt.target, changes);
             return;
         }
         $yona.notify(Messages("issue.update.labelIds"), 3000);

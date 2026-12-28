@@ -71,6 +71,7 @@ function yonaAssgineeModule(findAssignableUsersApiUrl, updateAssgineesApiUrl, me
 
   $assignee.on("select2:selecting", async (selected) => {
     const data = { assignees: [selected.params.args.data.id] };
+    const previous = $assignee.val();   // 이 이벤트는 선택이 바뀌기 전에 난다
 
     if(updateAssgineesApiUrl){
         let response;
@@ -82,7 +83,10 @@ function yonaAssgineeModule(findAssignableUsersApiUrl, updateAssgineesApiUrl, me
                 data: JSON.stringify(data)
             });
         } catch (failure) {
-            return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
+            // 저장하지 못했으면 알리고 고르기 전으로 되돌린다. 그대로 두면 바뀐 것처럼 보인다
+            $yona.notify(Messages("error.failedTo", message, failure.status, failure.statusText));
+            yona.ui.Select2.restoreValue($assignee, data.assignees[0], previous);
+            return;
         }
         $yona.notify(message + ": " + $yona.escapeHtml(response.assignee.name), 3000);
     }

@@ -69,7 +69,7 @@ export const tests = [
     await page.close();
   } },
   { name: '이슈 보기의 메일 복사 단추: 누르면 data-copy-text를 도우미로 복사하고 성공 알림을 띄운다', async run() {
-    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', '// timeline label text color adjusting');
+    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', 'yona.ui.Elevator.init');
     const page = await setup(`
       window.__alerts = []; window.__notes = [];
       $yona.alert = function (m) { window.__alerts.push(m); }; $yona.notify = function (m) { window.__notes.push(m); };
@@ -84,7 +84,7 @@ export const tests = [
     await page.close();
   } },
   { name: '이슈 보기의 메일 복사 단추: 추천자 모달이 둘이어도 둘째 모달의 단추도 복사한다 (issue-F20, id가 겹쳐 첫 단추에만 처리기가 걸렸다)', async run() {
-    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', '// timeline label text color adjusting');
+    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', 'yona.ui.Elevator.init');
     const page = await setup(`
       window.__alerts = []; window.__notes = [];
       $yona.alert = function (m) { window.__alerts.push(m); }; $yona.notify = function (m) { window.__notes.push(m); };
@@ -96,7 +96,7 @@ export const tests = [
     await page.close();
   } },
   { name: '이슈 보기의 메일 복사 단추: 복사하지 못하면 알림 대신 클립보드 미지원 안내를 띄운다', async run() {
-    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', '// timeline label text color adjusting');
+    const snippet = templateSnippet('issue/view.html', '// 이메일 복사 단추', 'yona.ui.Elevator.init');
     const page = await setup(`
       window.__alerts = []; window.__notes = [];
       $yona.alert = function (m) { window.__alerts.push(m); }; $yona.notify = function (m) { window.__notes.push(m); };

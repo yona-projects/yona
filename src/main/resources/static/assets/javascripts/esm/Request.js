@@ -10,7 +10,8 @@
  * Yobi 시절의 jQuery 플러그인 `jquery.requestAs.js`를 표준 기능(`fetch`, `CustomEvent`)으로 바꾼 것이다(S-07).
  *
  * <h4>선언형</h4>
- * 요소에 방식과 주소를 적어 두면 문서가 준비될 때 요소마다 클릭과 Enter 처리기를 단다. 나중에 들어온 요소는 `bind(루트)`로 건다.
+ * 요소에 방식과 주소를 적어 두면 문서가 준비될 때 요소마다 클릭과 Enter 처리기를 단다. 나중에 들어온 요소는
+ * 영역을 바꾼 쪽이 `contentReplaced(루트)`(`content.js`)로 알리거나 `bind(루트)`로 건다.
  * <pre>
  * &lt;button data-request-method="delete" data-request-uri="/issue/3/delete"&gt;삭제&lt;/button&gt;
  * </pre>
@@ -39,6 +40,7 @@
  */
 
 import { register } from "./namespace.js";
+import { onContent } from "./content.js";
 
 const Request = (function(){
 
@@ -159,11 +161,8 @@ const Request = (function(){
         });
     }
 
-    if(document.readyState === "loading"){
-        document.addEventListener("DOMContentLoaded", () =>{ bind(document); });
-    } else {
-        bind(document);
-    }
+    // 문서가 준비될 때와 화면의 일부를 바꿔 끼울 때마다 새 요소를 연결한다
+    onContent(bind);
 
     return {
         "send"      : send,

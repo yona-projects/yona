@@ -6,6 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
+import { onContent } from "./content.js";
 
 const Comment = (function(){
     const htElement = {};
@@ -26,7 +27,6 @@ const Comment = (function(){
         htElement.welContainer = $(htOptions.sContainer || '#comments');
         htElement.welDeleteModal = $(htOptions.sDeleteModal || '#comment-delete-modal');
         htElement.welDeleteConfirmBtn = $(htOptions.sDeleteConfirm || '#comment-delete-confirm');
-        htElement.commentEditforms = $('[id^=comment-editform-]');
     }
 
     /**
@@ -38,8 +38,11 @@ const Comment = (function(){
         htElement.welContainer.on('click', '[data-toggle="comment-edit"]', _toggleEditForm);
         htElement.welContainer.on('click', '.ybtn-cancel', _toggleEditForm);
 
-        htElement.commentEditforms.each((i, item) => {
-            temporarySaveHandler($(item).find('textarea'), false);
+        // 타임라인을 다시 읽으면 수정 폼이 새로 그려지므로 새 영역에도 건다
+        onContent((root) => {
+            $(root).find('[id^=comment-editform-]').each((i, item) => {
+                temporarySaveHandler($(item).find('textarea'), false);
+            });
         });
     }
 

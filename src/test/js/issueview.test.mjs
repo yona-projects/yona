@@ -23,7 +23,7 @@ async function open({ ajax = {}, timelineHtml = null, nextState = 'closed' } = {
     yona.Files = { getUploader: () => null }; yona.Attachments = function () {};
     yona.Markdown = { enableMarkdown() {} }; yona.Request = { bind() {} };
     yona.ShortcutKey = { attach: (k, cb) => window.__shortcuts.push([k, cb]) };
-    yona.ui = yona.ui || {}; yona.ui.Select2 = { selectionChanges: () => ({ added: [{ id: 5 }, { id: 6 }], removed: { id: 2 } }) };
+    yona.ui = yona.ui || {}; yona.ui.Select2 = { selectionChanges: () => ({ added: [{ id: 5 }, { id: 6 }], removed: { id: 2 } }), revertChanges() {}, restoreValue() {} };
     yona.http = {
       ajax: (url, o) => { window.__ajax.push([url, o.method, o.data, o.dataType]); const h = { done(cb) { if (ajax.ok) setTimeout(() => cb(ajax.ok), 0); return h; }, fail(cb) { if (ajax.fail) setTimeout(() => cb(ajax.fail), 0); return h; },
         // 실제 yona.http처럼 await할 수 있다. 결과를 정하지 않으면 끝내 완료되지 않는다

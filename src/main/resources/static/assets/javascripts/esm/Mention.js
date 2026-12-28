@@ -37,6 +37,7 @@
  *
  * @param {Object} htOptions
  * @param {String} htOptions.target 입력란 선택자(`textarea`)
+ * @param {Document|Element} [htOptions.root] 입력란을 찾을 영역. 없으면 문서 전체이다
  * @param {String} htOptions.url 사용자와 이슈 후보를 돌려주는 주소
  */
 (function() {
@@ -460,7 +461,7 @@
             }
             return;
         }
-        const aTargets = $(htOptions.target).filter("textarea, input").get();
+        const aTargets = $(htOptions.target, htOptions.root || document).filter("textarea, input").get();
         aTargets.forEach((elTarget) =>{
             _wrap(elTarget, htOptions.url);
         });

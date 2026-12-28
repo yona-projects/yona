@@ -1,12 +1,14 @@
+import { onContent } from "./content.js";
 
+// 댓글 수정 폼의 첨부이다. 타임라인을 다시 읽으면 폼이 새로 그려지므로 새 영역에도 건다
+onContent((root) => {
+    const $root = $(root);
 
-// ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행되며, 아래 준비 완료 처리기는 그때 등록되어 문서가 준비되면 돈다.
-$(() => {
     async function deleteAttachment() {
         const $this = $(this);
         const $parent = $this.parent(".attached-file-marker");
         const id = $this.data("id");
-        const filename = $parent.data("name");
+        const filename = $parent.attr("data-name");
         const url = $parent.data("href");
         const mimeType = $parent.data("mime");
         let linkStr = "[" + filename + "](" + url + ")";
@@ -33,8 +35,8 @@ $(() => {
         $parent.remove();
     }
 
-    $(".attached-file-marker").on("click", ".btn-delete", deleteAttachment);
-    $(".file-upload__input").on("change", function (e) {
+    $root.find(".attached-file-marker").on("click", ".btn-delete", deleteAttachment);
+    $root.find(".file-upload__input").on("change", function (e) {
         NProgress.start();
 
         const $attachmentInput = $(this);
@@ -48,9 +50,8 @@ $(() => {
 
             // 파일마다 요청이 동시에 나가고 끝난 순서대로 처리되던 동작을 지키려고, 반복문 안에서 await하지 않고 파일마다 따로 실행한다
             (async () => {
-                let data;
                 try {
-                    data = await yona.http.ajax({
+                    const data = await yona.http.ajax({
                         url: (window.yonaContextPath || '') + '/files',
                         type: 'POST',
                         cache: false,
@@ -58,24 +59,24 @@ $(() => {
                         processData: false,
                         data: formData
                     });
-                } catch (failure) {
-                    $yona.notify(failure);
-                    return;
-                }
-                const $parentForm = $attachmentInput.parent().closest("form");
+                    const $parentForm = $attachmentInput.parent().closest("form");
 
-                buildTemporaryUploadedFileCards($parentForm, data);
-                caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
-                doneCount++;
-                if (doneCount === files.length) {
-                    NProgress.done();
+                    buildTemporaryUploadedFileCards($parentForm, data);
+                    caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
+                } catch (failure) {
+                    notifyUploadFailure(failure);
+                } finally {
+                    doneCount++;
+                    if (doneCount === files.length) {
+                        NProgress.done();
+                    }
                 }
             })();
         }
     });
 
     let rememberBorder = "";
-    $(".textarea-box")
+    $root.find(".textarea-box")
         .on("dragenter", "textarea", function (e) {
             e.stopPropagation();
             e.preventDefault();
@@ -117,28 +118,35 @@ $(() => {
 
                     // 붙여넣은 이미지마다 요청이 동시에 나가던 동작을 지키려고 반복문 안에서 await하지 않는다
                     (async () => {
-                        let data;
                         try {
-                            data = await yona.http.ajax((window.yonaContextPath || '') + '/files', {
+                            const data = await yona.http.ajax((window.yonaContextPath || '') + '/files', {
                                 type: 'POST',
                                 contentType: false,
                                 processData: false,
                                 data: formData
                             });
-                        } catch (failure) {
-                            $yona.notify(failure);
-                            return;
-                        }
-                        const $parentForm = $attachmentInput.parent().closest("form");
+                            const $parentForm = $attachmentInput.parent().closest("form");
 
-                        buildTemporaryUploadedFileCards($parentForm, data);
-                        caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
-                        NProgress.done();
+                            buildTemporaryUploadedFileCards($parentForm, data);
+                            caretPos = insertLinkIntoTextarea($parentForm.find("textarea"), data, caretPos);
+                        } catch (failure) {
+                            notifyUploadFailure(failure);
+                        } finally {
+                            NProgress.done();
+                        }
                     })();
 
                 }
             }
         });
+
+    /** 올리지 못한 이유를 응답의 상태로 알린다. 응답이 아닌 오류는 프로그램의 결함이므로 콘솔에 남긴다. */
+    function notifyUploadFailure(failure) {
+        if (failure instanceof Error) {
+            console.error(failure);
+        }
+        $yona.notify(Messages("common.attach.error.upload", failure.status || 0, failure.statusText || "error"));
+    }
 
     function getCaretPos($attachmentInput) {
         return $attachmentInput.parent().closest("form").find("textarea")[0].selectionStart;
@@ -155,12 +163,13 @@ $(() => {
     }
 
     function getAttachmentCard(data) {
-        return '<div class="attached-file attached-file-marker" data-mime="' +
-            data.mimeType.trim() + '" data-name="' + data.name + '" data-href="' + data.url + '">\n' +
-            '<strong class="name">' + data.name + '</strong>\n' +
-            '<span class="size">' + $yona.formatFileSize(data.size) + '</span>\n' +
-            '<button type="button" class="btn-transparent btn-delete" data-id="' + data.id + '">&times;</button>\n' +
-            '</div>';
+        // 파일 이름은 올린 사람이 정한 글이므로 HTML 문자열에 잇지 않고 글자와 속성으로 넣는다
+        return $('<div class="attached-file attached-file-marker">')
+            .attr({"data-mime": data.mimeType.trim(), "data-name": data.name, "data-href": data.url})
+            .append(
+                $('<strong class="name">').text(data.name), "\n",
+                $('<span class="size">').text($yona.formatFileSize(data.size)), "\n",
+                $('<button type="button" class="btn-transparent btn-delete">&times;</button>').attr("data-id", data.id));
     }
 
     function setTemporaryUploadFileIds($attachmentFiles, fileId) {

@@ -2,7 +2,7 @@
 // 10초마다 서버에서 상태 조각을 받되, 사용자 입력이 60초 동안 없으면 멈추고 입력이 오면 다시 받는다(v1.6 `yona.Interval`의 규칙을 이 화면 안으로 옮겼다).
 // 가짜 시계(`page.clock`)로 시간을 흘려 시험한다.
 import assert from 'node:assert/strict';
-import { pageWith } from './harness.mjs';
+import { pageWith, classicFromEsm } from './harness.mjs';
 
 const HTML = '<div id="state"></div><div id="merge-box" style="display:inline-block"><div class="btn-group"><button id="btnAccept" style="display:inline-block">accept</button><button id="btnMergeOptions">options</button></div></div><div id="comments"></div>';
 
@@ -27,6 +27,21 @@ const gets = (page) => page.evaluate(() => window.__gets.length);
 const input = (page, type = 'mousemove') => page.evaluate((t) => window.dispatchEvent(new Event(t)), type);
 
 export const tests = [
+  { name: '상태를 새로 그린 뒤에도 브랜치 삭제와 복구 단추가 정한 방식으로 요청한다(R-148)', run: async () => {
+    const page = await open(); await page.addScriptTag({ content: classicFromEsm('esm/Request.js') });
+    await page.evaluate(() => { window.__sent = []; window.fetch = (u, o) => { window.__sent.push(o.method + ' ' + u); return new Promise(() => {}); };
+      window.__resp.html = '<button id="del" data-request-method="delete" data-request-uri="/b">삭제</button><a id="res" href="#/r" data-request-method="post">복구</a>'; });
+    await page.clock.runFor(10000); await page.click('#del'); await page.click('#res');
+    assert.deepEqual(await page.evaluate(() => window.__sent), ['DELETE /b', 'POST #/r']); await page.close();
+  } },
+  { name: '처음 받은 상태가 화면과 같으면 다시 그리지 않고(펼친 안내가 닫히지 않는다), 다르면 그린다', run: async () => {
+    const page = await pageWith({ html: HTML.replace('<div id="state">', '<div id="state">\n  <p id="s"\n class="a">A</p>\n <button data-request-method="delete" style="cursor: pointer;">x</button>\n'), scripts: ['esm/service/git.View.js'] });
+    await page.clock.install();
+    await page.evaluate(() => { window.__resp = { html: '<p id="s" class="a">A</p><button data-request-method="delete">x</button>', isConflict: false }; yona.Files = { getUploader: () => null }; yona.http.get = () => Promise.resolve({ ...window.__resp });
+      window.__first = document.getElementById('s'); new yona.git.View({ sStateUrl: '/state', bCommentable: false }); });
+    await page.clock.runFor(10000); assert.equal(await page.evaluate(() => document.getElementById('s') === window.__first), true, '같은 상태인데 다시 그렸다');
+    await page.evaluate(() => { window.__resp.html = '<p id="s" class="a">B</p>'; }); await page.clock.runFor(10000); assert.equal((await page.locator('#state').textContent()).trim(), 'B'); await page.close();
+  } },
   { name: 'yona.Interval 없이 화면이 열린다(이 클래스는 더 이상 없다)', run: async () => {
     const page = await open();
     assert.equal(await page.evaluate(() => typeof yona.Interval), 'undefined');

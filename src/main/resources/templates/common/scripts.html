@@ -109,21 +109,6 @@
             "maxFileSize": "[[${site.maxFileSize}]]"  // 2Gb
         });
 
-        // Inner link URL preview tooltip
-        $(".issueLink").each(function(index) {
-            var $this = $(this);
-            var url = decodeURI($this.attr("href"));
-
-            tippy($this[0], {
-                content: url,
-                delay: [1000, 100],
-                placement: 'top-start',
-                theme: 'light-border',
-                maxWidth: 'none',
-                arrow: false
-            });
-        })
-
         if(navigator.userAgent.match(/MSIE ([0-9])\./)){
            $('.unsupported').show();
         }
@@ -142,21 +127,45 @@
             $('#gnb-search-scope-title').text($(this).text());
         });
 
-        yona.OriginalMessage.hide($("[data-via-email]"));
-
-        $('.logo, .title > a, .show-progress-bar, .project-breadcrumb > span > a, .project-name > a, a[class="title"]').on('click.progressbar', function () {
-            NProgress.set(0.7);
-            NProgress.start();
-        });
-
         window.addEventListener('pageshow', (event) => {
             if (event.persisted) {
                 NProgress.done();
             }
         });
 
+        initContent(document);
+        /*[- 본문 교체와 타임라인 갱신처럼 문서를 새로 열지 않고 들어온 영역도 같은 방식으로 초기화한다(esm/content.js) -]*/
+        document.addEventListener("yona:content-replaced", function (evt) { initContent(evt.detail.root); });
+    });
+
+    /*[- [root] 안의 링크와 입력란에 모든 화면이 함께 쓰는 처리기를 단다. 이미 단 영역으로 다시 부르면 처리기가 겹친다 -]*/
+    function initContent(root) {
+        var $root = $(root);
+
+        // Inner link URL preview tooltip
+        $root.find(".issueLink").each(function(index) {
+            var $this = $(this);
+            var url = decodeURI($this.attr("href"));
+
+            tippy($this[0], {
+                content: url,
+                delay: [1000, 100],
+                placement: 'top-start',
+                theme: 'light-border',
+                maxWidth: 'none',
+                arrow: false
+            });
+        })
+
+        yona.OriginalMessage.hide($root.find("[data-via-email]"));
+
+        $root.find('.logo, .title > a, .show-progress-bar, .project-breadcrumb > span > a, .project-name > a, a[class="title"]').on('click.progressbar', function () {
+            NProgress.set(0.7);
+            NProgress.start();
+        });
+
         // judge whether contents link is internal or external
-        $('.markdown-wrap').find('a[href]').each(function () {
+        $root.find('.markdown-wrap').find('a[href]').each(function () {
             var $link = $(this);
             var linkUrl = $link.attr("href");
             /*[- `mailto:`와 `tel:`은 새 창을 열 대상이 아니다. v1.6은 이것도 바깥 링크로 보아 빈 새 탭이 떴다(shell-F26) -]*/
@@ -168,11 +177,11 @@
             }
         });
 
-        autosize($('textarea'));
+        autosize($root.find('textarea'));
 
         addTaskListButtonListener();
         function addTaskListButtonListener() {
-            $(".add-task-list-button").on('click', function () {
+            $root.find(".add-task-list-button").on('click', function () {
                 var tasklistTemplate = "\n- [ ] Todo A\n- [ ] Todo B\n- [ ] Todo C";
                 var $textarea = $(this).closest("form").find("textarea");
                 var cursorPos = $textarea.prop('selectionStart');
@@ -193,7 +202,7 @@
 
         // when to click a link in the iframe page, match browser URL
         if (window.parent !== window) {
-            $("a.ago, .head-anchor, .share-link").on("click", function () {
+            $root.find("a.ago, .head-anchor, .share-link").on("click", function () {
                 var $this = $(this);
                 if (!history.state) {
                     window.parent.history.pushState({ startPath: location.pathname }, $this.text(), $this.attr("href"));
@@ -202,6 +211,6 @@
                 }
             });
         }
-    });
+    }
 </script>
 </th:block>

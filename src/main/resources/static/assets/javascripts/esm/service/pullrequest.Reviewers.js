@@ -15,6 +15,8 @@
  * 주소는 `#review-request`의 데이터 속성(`data-request-url`, `data-candidates-url`, `data-timeline-url`)과 단추의 `data-url`, `data-reviewer`에 있다.
  */
 
+import { contentReplaced } from "../content.js";
+
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행된다. 아래 처리기는 문서 전체(`document`)나 준비 완료 시점에 단다.
 function formatter(result) {
     // 이름과 아이디는 사용자가 정한 글자이므로 이스케이프해서 넣는다
@@ -39,6 +41,7 @@ function refresh(timelineUrl) {
         if (fresh) {
             fresh.querySelectorAll("script").forEach((script) => { script.remove(); });
             $("#review-area").html(fresh.innerHTML);
+            contentReplaced($("#review-area")[0]);
         }
         bindRequestBox();
     });
@@ -47,6 +50,7 @@ function refresh(timelineUrl) {
             const $comments = $("#comments");
             if ($comments.length) {
                 $comments.html(html);
+                contentReplaced($comments[0]);
             }
         });
     }

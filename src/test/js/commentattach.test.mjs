@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pageWith } from './harness.mjs';
+import { pageWith, classicFromEsm } from './harness.mjs';
 
 const HTML = `<form><div class="textarea-box"><textarea></textarea></div><div class="attachment-files"></div><input type="hidden" class="temporaryUploadFiles" value=""><input type="file" class="file-upload__input" multiple></form>`;
 const STUBS = { content: `
@@ -12,7 +12,7 @@ const STUBS = { content: `
 async function upload(ids, doDelete) {
   const page = await pageWith({ html: HTML, scripts: [STUBS] });
   await page.evaluate(() => { window.__src = null; });
-  await page.addScriptTag({ path: (await import('./harness.mjs')).JS + '/esm/CommentAttachmentsUpdate.js' });
+  await page.addScriptTag({ content: classicFromEsm('esm/CommentAttachmentsUpdate.js') });
   const state = await page.evaluate(async ([list, doDelete]) => {
     var n = 0;
     ((window.yona = window.yona || {}).http = (window.yona.http || {})).ajax = function () {
@@ -34,7 +34,41 @@ async function upload(ids, doDelete) {
   return { ...state, errors };
 }
 
+
+/** 파일을 [responses]의 수만큼 한 번에 올린다(`status`가 있으면 실패 응답이다). [paste]이면 이미지를 붙여넣는다. */
+async function uploadAll(responses, paste = false) {
+  const page = await pageWith({ html: HTML, scripts: [STUBS] });
+  await page.evaluate(() => { window.__notes = []; window.__np = []; window.NProgress = { start: () => window.__np.push('start'), done: () => window.__np.push('done') }; $yona.notify = (m) => window.__notes.push(m); window.Messages = (...a) => a.join('|'); });
+  await page.addScriptTag({ content: classicFromEsm('esm/CommentAttachmentsUpdate.js') });
+  const r = await page.evaluate(async ([responses, paste]) => {
+    let n = 0; yona.http.ajax = () => { const x = responses[n++]; return new Promise((ok, bad) => setTimeout(() => (x.status ? bad(x) : ok(x)), 0)); };
+    if (paste) {
+      const items = responses.map(() => ({ kind: 'file', type: 'image/png', getAsFile: () => new File(['x'], 'image.png', { type: 'image/png' }) }));
+      $('textarea').trigger($.Event('paste', { originalEvent: { preventDefault() {}, clipboardData: { items } } }));
+    } else {
+      const dt = new DataTransfer(); responses.forEach((_, i) => dt.items.add(new File(['x'], i + '.txt'))); $('.file-upload__input')[0].files = dt.files; $('.file-upload__input').trigger('change');
+    }
+    await new Promise((x) => setTimeout(x, 150));
+    return { xss: window.__xss === 1, notes: window.__notes, progress: window.__np, cards: $('.attached-file').map((i, e) => ({ text: $(e).find('.name').text(), name: e.getAttribute('data-name'), mime: e.getAttribute('data-mime'), href: e.getAttribute('data-href'), id: $(e).find('.btn-delete').attr('data-id'), extra: $(e).find('img, b').length })).get() };
+  }, [responses, paste]);
+  r.errors = page.errors; await page.close(); return r;
+}
+
 export const tests = [
+  { name: '올린 파일의 이름과 종류에 든 HTML은 실행되지 않고 글자로 남는다', async run() {
+    const name = '<img src=x onerror=window.__xss=1>".png';
+    const r = await uploadAll([{ id: 3, name, url: '/f/3', mimeType: 'image/png"><b>', size: 1 }]);
+    assert.deepEqual(r.errors, []); assert.equal(r.xss, false, '파일 이름의 스크립트가 실행되었다');
+    assert.deepEqual(r.cards, [{ text: name, name, mime: 'image/png"><b>', href: '/f/3', id: '3', extra: 0 }]);
+  } },
+  { name: '일부 파일이 실패하면 상태에 맞는 문구로 알리고 진행 막대를 끝낸다', async run() {
+    const r = await uploadAll([{ id: 3, name: 'a.txt', url: '/f/3', mimeType: 'text/plain', size: 1 }, { status: 413, statusText: 'Payload Too Large' }]);
+    assert.deepEqual(r.errors, []); assert.deepEqual(r.notes, ['common.attach.error.upload|413|Payload Too Large']); assert.deepEqual(r.progress, ['start', 'done']); assert.equal(r.cards.length, 1);
+  } },
+  { name: '붙여넣은 이미지의 업로드가 실패해도 문구로 알리고 진행 막대를 끝낸다', async run() {
+    const r = await uploadAll([{ status: 500, statusText: 'Server Error' }], true);
+    assert.deepEqual(r.errors, []); assert.deepEqual(r.notes, ['common.attach.error.upload|500|Server Error']); assert.deepEqual(r.progress, ['start', 'done']);
+  } },
   { name: '같은 파일 아이디가 숫자로 다시 와도 목록에 한 번만 들어간다 (C008)', async run() {
     const r = await upload([5, 5], false);
     assert.deepEqual(r.errors, [], r.errors.join(' / '));

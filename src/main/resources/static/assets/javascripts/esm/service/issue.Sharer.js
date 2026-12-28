@@ -69,6 +69,17 @@ function yonaIssueSharerModule(findUsersByloginIdsApiUrl, findSharableUsersApiUr
     })();
   }
 
+  /** 저장하지 못했으면 알리고 고르기 전으로 되돌린다. 그대로 두면 바뀐 것처럼 보인다 */
+  function restore(failure, changes){
+    $yona.notify(Messages("error.failedTo", message, failure.status, failure.statusText));
+    yona.ui.Select2.revertChanges($issueSharer, changes);
+    showSharerCount();
+  }
+
+  function showSharerCount(){
+    $(".issue-sharer-count").text(($issueSharer.val() || []).length);
+  }
+
   $issueSharer.on("select2:selecting", async (selected) => {
     const chosen = userOf(selected.params.args.data);
     const data = { sharer: {loginId: chosen.loginId, type: chosen.type}, action: 'add'};
@@ -83,7 +94,8 @@ function yonaIssueSharerModule(findUsersByloginIdsApiUrl, findSharableUsersApiUr
                 data: JSON.stringify(data)
             });
         } catch (failure) {
-            return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
+            restore(failure, { added: [{ id: selected.params.args.data.id }], removed: [] });
+            return;
         }
         $yona.notify(response.action + ": " + $yona.escapeHtml(response.sharer), 3000);
     }
@@ -103,15 +115,14 @@ function yonaIssueSharerModule(findUsersByloginIdsApiUrl, findSharableUsersApiUr
           data: JSON.stringify(data)
         });
       } catch (failure) {
-        return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
+        restore(failure, { added: [], removed: [{ id: selected.params.args.data.id }] });
+        return;
       }
       $yona.notify(response.action + ": " + $yona.escapeHtml(response.sharer), 3000);
     }
   });
 
-  $issueSharer.on('change', () => {
-    $(".issue-sharer-count").text(($issueSharer.val() || []).length);
-  });
+  $issueSharer.on('change', showSharerCount);
 }
 
 // 템플릿의 인라인 스크립트와 다른 모듈이 전역 이름으로 부른다

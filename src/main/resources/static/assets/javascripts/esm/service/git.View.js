@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { contentReplaced } from "../content.js";
 
 const View = function(htOptions){
 
@@ -53,7 +54,6 @@ const View = function(htOptions){
         htVar.bStateUpdating = false;
         htVar.nStateUpdateTimer = null;
         htVar.nStateUpdateInterval = htOptions.nStateUpdateInterval || 10000; // 10sec
-        htVar.sStateHTML = "";
     }
 
     /**
@@ -69,6 +69,9 @@ const View = function(htOptions){
         htElement.welMsgHelp = $('#helpMessage');
         htElement.welState = $("#state");
         htElement.welBtnAccept = $("#btnAccept");
+
+        // 처음 그려진 상태와 비교한다. 첫 응답에서 같은 내용을 다시 그리면 펼쳐 둔 충돌 해결 안내가 닫힌다
+        htVar.sStateHTML = _normalizeState(htElement.welState.html() || "");
     }
 
     /**
@@ -151,6 +154,19 @@ const View = function(htOptions){
     }
 
     /**
+     * 상태 조각을 비교할 모양으로 바꾼다. 들여쓰기 차이와 `yona.Request`가 단추에 붙이는 손 모양 스타일은 내용이 아니므로 뺀다.
+     *
+     * @param {String} sHTML
+     * @return {String}
+     */
+    function _normalizeState(sHTML){
+        const elTemplate = document.createElement("template");
+        elTemplate.innerHTML = sHTML;
+        elTemplate.content.querySelectorAll("[data-request-method]").forEach((el) =>{ el.removeAttribute("style"); });
+        return elTemplate.innerHTML.replace(/\s+/g, " ").replace(/> </g, "><").trim();
+    }
+
+    /**
      * update pullRequest state
      */
     async function _updateState(){
@@ -170,9 +186,11 @@ const View = function(htOptions){
             const sResult = oRes.html;
 
             // update state only HTML has changed
-            if(sResult != htVar.sStateHTML){
-                htVar.sStateHTML = sResult;
+            const sStateHTML = _normalizeState(sResult);
+            if(sStateHTML !== htVar.sStateHTML){
+                htVar.sStateHTML = sStateHTML;
                 htElement.welState.html(sResult);
+                contentReplaced(htElement.welState[0]);
             }
 
             // update visiblitity of actrow buttons

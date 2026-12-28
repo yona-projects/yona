@@ -3,7 +3,8 @@ import { pageWith, templateSnippet } from './harness.mjs';
 
 /** 번역 버튼 핸들러 조각을 실행하고, 버튼을 눌렀을 때 버튼이 비활성화되는지 본다. */
 async function translateDisables(template, from, to, buttonHtml, selector) {
-  const snippet = templateSnippet(template, from, to);
+  // 이슈 보기는 바뀐 영역(`$root`) 안에서 찾는다. 여기서는 문서 전체이다
+  const snippet = 'var $root = $(document);' + templateSnippet(template, from, to);
   const page = await pageWith({ html: buttonHtml + '<div class="markdown-wrap"></div><div id="comment-body-9"><div class="markdown-wrap"></div></div>' });
   const disabled = await page.evaluate(async ([code, sel]) => {
     // jQuery는 성공 콜백의 `this`를 요청 설정 객체로 준다. 버튼이 아니다
@@ -25,10 +26,10 @@ export const tests = [
     assert.equal(await translateDisables('board/view.html', "$('.comment-translate').one(", 'yona.ui.Elevator.init', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
   } },
   { name: '글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 이슈)', async run() {
-    assert.equal(await translateDisables('issue/view.html', "$('#translate').one(", "$('.comment-translate').one(", '<button id="translate"></button>', '#translate'), true);
+    assert.equal(await translateDisables('issue/view.html', "$('#translate').one(", '// 이메일 복사 단추', '<button id="translate"></button>', '#translate'), true);
   } },
   { name: '댓글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 이슈)', async run() {
-    assert.equal(await translateDisables('issue/view.html', "$('.comment-translate').one(", '// 이메일 복사 단추', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
+    assert.equal(await translateDisables('issue/view.html', "$root.find('.comment-translate').one(", '// timeline label', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
   } },
   { name: '게시판 라벨을 고르면 jQuery 3에 없는 .error 때문에 오류가 나지 않는다 (R-30)', async run() {
     const snippet = templateSnippet('board/view.html', "$('.board-labels select').on('change'", '// detect comment');

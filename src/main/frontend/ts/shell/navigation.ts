@@ -62,13 +62,13 @@ function dropLoadedLibraries(response: string): string {
 const VIEWER_BOUND = "yonaViewerBound";
 
 /**
- * 본문 교체로 들어온 마크다운 영역(`.markdown-wrap`)에 이미지 보기를 붙인다. 레이아웃은 이 일을 문서 준비 때 한 번만 하므로,
- * 교체로 새로 들어온 영역은 여기서 같은 규칙(이미지 위에서 손 모양, `viewer()`)으로 붙인다. jQuery나 viewer 플러그인이 없으면 하지 않는다.
+ * [root] 안에 새로 들어온 마크다운 영역(`.markdown-wrap`)에 이미지 보기를 붙인다. 레이아웃은 이 일을 문서 준비 때 한 번만 하므로,
+ * 본문 교체나 타임라인 갱신으로 들어온 영역은 여기서 같은 규칙(이미지 위에서 손 모양, `viewer()`)으로 붙인다. jQuery나 viewer 플러그인이 없으면 하지 않는다.
  */
-function bindMarkdownViewer(): void {
+function bindMarkdownViewer(root: Element): void {
   const jq = (window as unknown as { jQuery?: (el: Element) => { viewer?: () => void } }).jQuery;
   if (typeof jq !== "function") return;
-  document.querySelectorAll<HTMLElement>(".shell-main .markdown-wrap").forEach((area) => {
+  root.querySelectorAll<HTMLElement>(".markdown-wrap").forEach((area) => {
     if (area.dataset[VIEWER_BOUND]) return;
     area.dataset[VIEWER_BOUND] = "1";
     const wrapped = jq(area);
@@ -92,27 +92,28 @@ function bindWidgets(): void {
   document.querySelectorAll(".shell-main [data-toggle=\"calendar\"]").forEach((el) => ui["Calendar"]?.(el, jq ? jq(el).data() : undefined));
 }
 
-/** 요청 단추와 드롭다운 모듈의 모양이다. */
+/** 드롭다운 모듈의 모양이다. */
 interface ActionModules {
-  Request?: { bind?: (root: Element) => void };
   ui?: { Dropdown?: new (options: { elContainer: Element }) => unknown };
 }
 
 /**
- * 본문 교체로 들어온 요청 단추(`data-request-method`)와 드롭다운(`.btn-group[data-name]`)을 연결한다. 둘 다 문서가 준비될 때 한 번만 연결하므로 다시 하지 않으면 삭제 단추와
- * 역할 선택이 반응하지 않는다. `data-activate="manual"`인 드롭다운은 화면의 스크립트가 직접 만든다.
+ * 본문 교체로 들어온 드롭다운(`.btn-group[data-name]`)을 연결한다. 문서가 준비될 때 한 번만 연결하므로 다시 하지 않으면 역할 선택이 반응하지 않는다.
+ * 요청 단추(`data-request-method`)는 `Request.js`가 `yona:content-replaced`를 듣고 연결한다. `data-activate="manual"`인 드롭다운은 화면의 스크립트가 직접 만든다.
  */
 function bindActions(): void {
   const yona = (window as unknown as { yona?: ActionModules }).yona;
   const main = document.querySelector(".shell-main");
   if (!yona || !main) return;
-  yona.Request?.bind?.(main);
   const Dropdown = yona.ui?.Dropdown;
   if (!Dropdown) return;
   main.querySelectorAll<HTMLElement>(".btn-group[data-name]").forEach((el) => {
     if (el.dataset["activate"] !== "manual") new Dropdown({ elContainer: el });
   });
 }
+
+/** 문서를 새로 열지 않고 영역을 바꿨을 때 보내는 이벤트이다(`esm/content.js`의 `CONTENT_REPLACED`와 같다). `detail.root`가 바뀐 영역이다. */
+const CONTENT_REPLACED = "yona:content-replaced";
 
 /** 사이드바 이동을 켜고 본문이 바뀔 때마다 다시 판정하며 문서 제목도 따라 바꾼다. */
 export function initNavigation(): void {
@@ -122,9 +123,13 @@ export function initNavigation(): void {
     enable();
     if (!shellSwapped) return;
     shellSwapped = false;
-    bindMarkdownViewer();
+    const root = document.querySelector(".shell-main");
+    if (root) document.dispatchEvent(new CustomEvent(CONTENT_REPLACED, { detail: { root } }));
     bindWidgets();
     bindActions();
+  });
+  document.addEventListener(CONTENT_REPLACED, (event) => {
+    bindMarkdownViewer((event as CustomEvent<{ root: Element }>).detail.root);
   });
   document.addEventListener("htmx:beforeSwap", (event) => {
     const detail = (event as CustomEvent<{ shouldSwap?: boolean; serverResponse?: unknown; target?: Element }>).detail;

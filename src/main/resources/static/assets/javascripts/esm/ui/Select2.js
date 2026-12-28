@@ -151,6 +151,51 @@
         return changes;
     }
 
+    /**
+     * {@link selectionChanges}가 돌려준 변경을 되돌린다. 변경을 서버에 저장하지 못했을 때 부른다.
+     * 더해진 것은 빼고 빠진 것은 다시 고르며, 다음 비교의 기준도 함께 되돌린다. 그 사이에 바꾼 다른 선택은 건드리지 않는다.
+     * 화면만 고치고 화면 스크립트의 change 처리기는 부르지 않는다.
+     *
+     * @param {Element|jQuery|String} element 원본 `<select>`
+     * @param {{added: Array, removed: Array}} changes 되돌릴 변경(각 항목은 `{id}`)
+     */
+    function revertChanges(element, changes){
+        const select = $(element);
+        const base = Object.assign({}, select.data("yonaSelectionBase"));
+        const optionOf = (id) => Array.from(select[0].options).find((option) => option.value === String(id));
+
+        [[changes.added, false], [changes.removed, true]].forEach(([items, selected]) =>{
+            items.forEach((item) =>{
+                const option = optionOf(item.id);
+                if(option){
+                    option.selected = selected;
+                }
+                if(selected){
+                    base[item.id] = item;
+                } else {
+                    delete base[item.id];
+                }
+            });
+        });
+
+        select.data("yonaSelectionBase", base);
+        select.trigger("change.select2");
+    }
+
+    /**
+     * 하나만 고르는 선택 상자를 요청 전 값으로 되돌린다. 요청하는 동안 사용자가 다른 값으로 바꿨으면 그대로 둔다.
+     *
+     * @param {Element|jQuery|String} element 원본 `<select>`
+     * @param {String|null} requested 저장하지 못한 값
+     * @param {String|null} previous 되돌릴 값
+     */
+    function restoreValue(element, requested, previous){
+        const select = $(element);
+        if((select.val() || "") === (requested || "")){
+            select.val(previous).trigger("change.select2");
+        }
+    }
+
 
     /**
      * 원격 검색(사용자) 선택 상자의 한 항목에서 사용자 정보를 읽는다. 검색 결과 항목은 응답 객체 필드를 그대로 갖고,
@@ -444,7 +489,8 @@
         }
 
         // 목록 맨 위나 맨 아래에서 휠을 더 돌려도 페이지가 따라 스크롤되지 않게 한다
-        $(document).on("mousewheel", ".select2-results__options", _stopScrollOnBothEnds);
+        // 선택 상자마다, 본문을 바꿀 때마다 부르므로 문서에는 한 번만 걸리게 한다
+        $(document).off("mousewheel.yonaSelect2").on("mousewheel.yonaSelect2", ".select2-results__options", _stopScrollOnBothEnds);
 
         function _stopScrollOnBothEnds(evt){
             if((evt.originalEvent.deltaY > 0 && _isScrollEndOfList(evt.currentTarget)) ||
@@ -479,6 +525,8 @@
     };
 
     oNS.container[oNS.name].selectionChanges = selectionChanges;
+    oNS.container[oNS.name].revertChanges = revertChanges;
+    oNS.container[oNS.name].restoreValue = restoreValue;
     oNS.container[oNS.name].userOf = userOf;
     oNS.container[oNS.name].userTemplate = userTemplate;
     oNS.container[oNS.name].userSearch = userSearch;

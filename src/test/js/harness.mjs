@@ -66,7 +66,9 @@ export function classicHttpSource() {
  */
 export function classicFromEsm(relativePath) {
   const src = fs.readFileSync(path.join(JS, relativePath), 'utf8')
-    .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates)\.js";$/gm, 'const { $1 } = window.yona.$2;')
+    .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm, 'const { $1 } = window.yona.$2;')
+    // 화면 수명주기(`core/page.js`)는 TypeScript 산출물이라 여기서는 같은 모양의 대역(`PAGE_LIFECYCLE`)을 쓴다
+    .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/core\/page\.js";$/gm, 'const { $1 } = window.__pageLifecycle;')
     .replace(/^import .*$/gm, '')
     .replace(/^export default (\w+);\s*$/gm, '')
     .replace(/^export \{[^}]*\};?\s*$/gm, '')
@@ -74,6 +76,12 @@ export function classicFromEsm(relativePath) {
   const register = 'const register = (p, v) => { const parts = p.split("."); let n = window; parts.slice(0, -1).forEach((k) => { if (n[k] == null) n[k] = {}; n = n[k]; }); n[parts[parts.length - 1]] = v; return v; };';
   return `(function () { "use strict"; ${register}\n${src}\n})();`;
 }
+
+/** `core/page.js`(화면을 떠날 때의 정리)의 대역이다. 시험이 `__pageLifecycle.runPageLeave()`로 본문 교체를 흉내 낸다. */
+const PAGE_LIFECYCLE = `
+  window.__pageLifecycle = { handlers: [], onPageLeave: function (f) { window.__pageLifecycle.handlers.push(f); },
+    runPageLeave: function () { window.__pageLifecycle.handlers.splice(0).forEach(function (f) { f(); }); } };
+`;
 
 export async function pageWith({ html = '', scripts = [], stubs = true, jq4 = true } = {}) {
   const b = await launch();
@@ -91,6 +99,8 @@ export async function pageWith({ html = '', scripts = [], stubs = true, jq4 = tr
   await page.addScriptTag({ content: classicHttpSource() });
   await page.addScriptTag({ content: classicFromEsm('esm/util.js') });
   await page.addScriptTag({ content: classicFromEsm('esm/dates.js') });
+  await page.addScriptTag({ content: PAGE_LIFECYCLE });
+  await page.addScriptTag({ content: classicFromEsm('esm/content.js') });
   for (const s of scripts) await page.addScriptTag(typeof s === 'string' ? (s.startsWith('esm/') ? { content: classicFromEsm(s) } : { path: path.join(JS, s) }) : s);
   return page;
 }

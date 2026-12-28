@@ -319,16 +319,65 @@
             /*[/]*/
         });
 
+        initComments(document);
+        // 정보창을 바꾸면 타임라인을 다시 읽어 댓글이 새로 그려진다. 새 댓글도 초기화한다(esm/content.js)
+        document.addEventListener("yona:content-replaced", function (evt) { initComments(evt.detail.root); });
+    });
+
+    /** [root] 안의 댓글과 입력란을 초기화한다. 문서가 열릴 때는 문서 전체로, 타임라인을 바꾼 뒤에는 바뀐 영역으로 부른다. */
+    function initComments(root) {
+        var $root = $(root);
+
         // yona.Mention
         yona.Mention({
+            "root"  : root,
             "target": 'textarea[id^=editor-], .editorSeries',
             "url"   : /*[[@{${base + '/mentionList?number=' + issue.number + '&resourceType=issue_post'}}]]*/ ""
         });
 
         // detect comment which contains mention at me
-        $(".comment-body:contains('[(${helper.escape(currentUser.pureName)})]')").closest(".comment").addClass("mentioned");
-        $(".user-link:contains('[(${helper.escape(currentUser.pureName)})]')").addClass("me");
-    });
+        $root.find(".comment-body:contains('[(${helper.escape(currentUser.pureName)})]')").closest(".comment").addClass("mentioned");
+        $root.find(".user-link:contains('[(${helper.escape(currentUser.pureName)})]')").addClass("me");
+
+        $root.find('.comment-translate').one('click', function (e) {
+            var $button = $(this);
+            var payload = {
+                owner: /*[[${project.owner}]]*/ "",
+                projectName: /*[[${project.name}]]*/ "",
+                type: "issue-comment",
+                number: $(this).data("commentId")
+            };
+            yona.http.ajax({
+                url: /*[[@{/translation}]]*/ "/translation",
+                data: JSON.stringify(payload),
+                type: "POST",
+                dataType: "json",
+                contentType: "application/json"
+            }).done(function (data) {
+                $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
+                $button.attr("disabled", true);
+            });
+        });
+
+        // timeline label text color adjusting
+        $root.find(".event > .label").each(function() {
+            var $this = $(this);
+            $this.removeClass("dimgray white")
+                    .addClass($yona.getContrastColor($this.css('background-color')))
+        });
+
+        $root.find(".editorSeries")
+            .on("focus", function () {
+                $(this).closest("form").find(".notification-receiver").show()
+                findNotiReceiversHandler(
+                        $(this),
+                        /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/issue/' + issue.number + '/commentNotiReceivers'}}]]*/ ""
+                )
+            })
+            .on("focusout", function () {
+                unbindFindNotiReceiversHandler($(this))
+            });
+    }
 
     $(function () {
         yonaAssgineeModule(
@@ -371,26 +420,6 @@
             });
         });
 
-        $('.comment-translate').one('click', function (e) {
-            var $button = $(this);
-            var payload = {
-                owner: /*[[${project.owner}]]*/ "",
-                projectName: /*[[${project.name}]]*/ "",
-                type: "issue-comment",
-                number: $(this).data("commentId")
-            };
-            yona.http.ajax({
-                url: /*[[@{/translation}]]*/ "/translation",
-                data: JSON.stringify(payload),
-                type: "POST",
-                dataType: "json",
-                contentType: "application/json"
-            }).done(function (data) {
-                $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
-                $button.attr("disabled", true);
-            });
-        });
-
         // 이메일 복사 단추: 추천한 사람 모달 안에 있어 포커스를 가두는 모달을 넘겨 복사한다(yona.Clipboard)
         $(document).on("click", ".copy-email-btn", function () {
             yona.Clipboard.copy($(this).attr("data-copy-text"), this.closest(".modal") || document.body).then(function (copied) {
@@ -400,13 +429,6 @@
                     $yona.notify('[(${helper.escapedMessage('site.features.error.clipboard')})]', 1500);
                 }
             });
-        });
-
-        // timeline label text color adjusting
-        $(".event > .label").each(function() {
-            var $this = $(this);
-            $this.removeClass("dimgray white")
-                    .addClass($yona.getContrastColor($this.css('background-color')))
         });
 
         yona.ui.Elevator.init({
@@ -431,18 +453,6 @@
                 $(".weight-number").html(data.weight);
             });
         });
-
-        $(".editorSeries")
-            .on("focus", function () {
-                $(this).closest("form").find(".notification-receiver").show()
-                findNotiReceiversHandler(
-                        $(this),
-                        /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/issue/' + issue.number + '/commentNotiReceivers'}}]]*/ ""
-                )
-            })
-            .on("focusout", function () {
-                unbindFindNotiReceiversHandler($(this))
-            });
 
         $(".index-comment").on("click", function(){
             window.location = $(this).data("location");

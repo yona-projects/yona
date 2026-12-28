@@ -1,16 +1,20 @@
 
 
-// ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행되며, 아래 준비 완료 처리기는 그때 등록되어 문서가 준비되면 돈다.
-$(() =>{
+import { onContent } from "./content.js";
+
+// 댓글과 대댓글이다. 타임라인을 다시 읽으면 댓글이 새로 그려지므로 새 영역에도 건다
+onContent((root) =>{
+    const $root = $(root);
+
     // timeline label text color adjusting
-    $(".event > .badge").each(function() {
+    $root.find(".event > .badge").each(function() {
         const $this = $(this);
         $this.removeClass("dimgray white")
             .addClass($yona.getContrastColor($this.css('background-color')))
     });
 
     // Releated with one line sub-comment feature
-    $(".add-a-comment").on("click", function(e){
+    $root.find(".add-a-comment").on("click", function(e){
         const parent = $(this).parents(".comment");
 
         // Show input form
@@ -34,7 +38,7 @@ $(() =>{
         }).focus();
     });
 
-    $(".comment").on("mouseenter tab", function () {
+    $root.find(".comment").on("mouseenter tab", function () {
         const $this = $(this);
         if(!$this.find(".textarea-box > textarea").is(":visible")) {
             $this.find(".add-a-comment").fadeIn(300);
@@ -48,7 +52,7 @@ $(() =>{
     });
 
     // Releated with one line sub-comment feature
-    $(".subcomment-author").each(function addAuthorToLastParagraphOfOnelineComment(index, el){
+    $root.find(".subcomment-author").each(function addAuthorToLastParagraphOfOnelineComment(index, el){
         // append Author and addtionals to mardkown rendered contents
         const $el = $(el);
         // Remove spaces

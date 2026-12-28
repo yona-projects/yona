@@ -6,6 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
+import { CONTENT_REPLACED } from "./content.js";
 
 const Markdown = (function(htOptions){
 
@@ -188,6 +189,13 @@ const Markdown = (function(htOptions){
         "render" : _render
     };
 })();
+
+// 문서가 열릴 때는 `common/markdown.html`이 전체에 색을 입히고, 그 뒤에 바꿔 끼운 영역의 코드 블록은 여기서 입힌다
+document.addEventListener(CONTENT_REPLACED, (event) => {
+    if (window.hljs) {
+        event.detail.root.querySelectorAll("pre code:not(.hljs)").forEach((block) => { hljs.highlightElement(block); });
+    }
+});
 
 // 옛 전역 이름으로도 부를 수 있게 등록한다
 register("yona.Markdown", Markdown);

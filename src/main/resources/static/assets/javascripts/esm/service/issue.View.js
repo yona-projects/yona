@@ -7,6 +7,7 @@
 
 import { register } from "../namespace.js";
 import { isValidDate } from "../dates.js";
+import { contentReplaced } from "../content.js";
 
 const View = function(options){
 
@@ -60,6 +61,12 @@ const View = function(options){
         vars.urls = options.urls;
         vars.nextState = options.nextState;
         vars.tplFileItem = $('#tplAttachedFile').text();
+
+        // 정보창에서 서버에 저장된 값이다. 요청이 실패하면 이 값으로 되돌린다
+        vars.savedValues = new Map();
+        elements.issueInfoWrap.find("[data-toggle=select2], [data-toggle=calendar]").each((i, field) =>{
+            vars.savedValues.set(field, $(field).val());
+        });
 
         // for auto-update
         vars.isTimelineUpdating = false;
@@ -158,6 +165,7 @@ const View = function(options){
         const field = $(evt.target);
         const fieldName = field.data("fieldName") || field.prop("name");
         const fieldValue = field.val();
+        const labelChanges = (fieldName === "labelIds") ? yona.ui.Select2.selectionChanges(evt.target) : null;
 
         // Send request to update issueInfo
         let res;
@@ -165,14 +173,16 @@ const View = function(options){
             res = await yona.http.ajax(vars.urls.massUpdate, {
                 "method"  : "post",
                 "dataType": "json",
-                "data"    : _getUpdateIssueRequestData(fieldName, fieldValue, evt)
+                "data"    : _getUpdateIssueRequestData(fieldName, fieldValue, labelChanges)
             });
         } catch (failure) {
             $yona.notify(Messages("error.failedTo",
                 Messages("issue.update." + fieldName),
                 failure.status, failure.statusText));
+            _restoreField(field, fieldValue, labelChanges);
             return;
         }
+        vars.savedValues.set(field[0], fieldValue);
 
         _updateTimeline();
 
@@ -184,21 +194,40 @@ const View = function(options){
     }
 
     /**
+     * 저장하지 못한 변경을 정보창에서 되돌린다. 그대로 두면 저장된 것처럼 보이고, 라벨은 다음 변경 때에도 서버에 보내지지 않는다.
+     *
+     * @param {jQuery} field
+     * @param fieldValue 저장하지 못한 값
+     * @param {{added: Array, removed: Array}|null} labelChanges 라벨이면 저장하지 못한 변경
+     * @private
+     */
+    function _restoreField(field, fieldValue, labelChanges){
+        const savedValue = vars.savedValues.get(field[0]);
+
+        if(labelChanges){
+            yona.ui.Select2.revertChanges(field, labelChanges);
+        } else if(field.is("select")){
+            yona.ui.Select2.restoreValue(field, fieldValue, savedValue);
+        } else if(field.val() === fieldValue){
+            field.val(savedValue).data("oval", savedValue);
+        }
+    }
+
+    /**
      * Returns request data to update issue info.
      *
      * @param fieldName
      * @param fieldValue
-     * @param evt
+     * @param {{added: Array, removed: Array}|null} labelChanges
      * @returns {Hash Table}
      * @private
      */
-    function _getUpdateIssueRequestData(fieldName, fieldValue, evt){
+    function _getUpdateIssueRequestData(fieldName, fieldValue, labelChanges){
         const requestData = {"issues[0].id": vars.issueId};
 
-        if(fieldName === "labelIds"){
-            const changes = yona.ui.Select2.selectionChanges(evt.target);
-            requestData["attachingLabelIds"] = _getIdProps(changes.added);
-            requestData["detachingLabelIds"] = _getIdProps(changes.removed);
+        if(labelChanges){
+            requestData["attachingLabelIds"] = _getIdProps(labelChanges.added);
+            requestData["detachingLabelIds"] = _getIdProps(labelChanges.removed);
         } else {
             requestData[fieldName] = fieldValue;
         }
@@ -349,8 +378,10 @@ const View = function(options){
         const timelineList = _getRenderedTimeline(resultHTML);
 
         setTimeout(() =>{
-            elements.timelineList.replaceWith(timelineList);
-            elements.timelineList = timelineList;
+            if(!_replaceTimeline(timelineList)){
+                _unfixTimelineHeight();
+                return;
+            }
             vars.timelineHTML = resultHTML;
 
             const isChanged = (vars.timelineItems !== _countTimelineItems());
@@ -365,6 +396,66 @@ const View = function(options){
                 $(document).scrollTop(elements.textarea.offset().top - scrollGap);
             }
         }, 500);
+    }
+
+    /**
+     * 타임라인을 [timelineList]로 바꾸고 새 요소를 초기화한다.
+     * 사용자가 열어 두었거나 고친 입력 폼은 새로 그린 것 대신 원래 요소를 옮겨 넣어 쓰던 글, 올린 파일, 처리기를 지킨다.
+     *
+     * @param {jQuery} timelineList 아직 문서에 붙이지 않은 새 타임라인
+     * @returns {boolean} 바꾸었는지. 쓰던 폼의 댓글이 새 타임라인에 없으면(그 사이 지워짐) 글을 잃지 않도록 바꾸지 않는다
+     * @private
+     */
+    function _replaceTimeline(timelineList){
+        const editing = _findEditingForms().map((form) =>{
+            const selector = form.id ? "#" + form.id : "#" + $(form).closest(".comment").attr("id") + " .child-comment-input-form";
+            return {"form": form, "fresh": timelineList.find(selector)};
+        });
+        if(editing.some((item) => item.fresh.length === 0)){
+            return false;
+        }
+
+        const focused = document.activeElement;
+        const isFocusInForm = editing.some((item) => item.form.contains(focused));
+        const selection = isFocusInForm ? [focused.selectionStart, focused.selectionEnd] : null;
+
+        // 수정 폼을 열면 본문이 숨으므로 새 본문도 같은 상태로 맞춘다
+        editing.forEach((item) =>{
+            if(item.form.id){
+                const bodySelector = "#" + item.form.id.replace("comment-editform-", "comment-body-");
+                timelineList.find(bodySelector).css("display", elements.timelineList.find(bodySelector).prop("style").display);
+            }
+        });
+
+        // 떼어 두지 않으면 jQuery가 옛 타임라인을 지우면서 폼의 처리기도 지운다
+        editing.forEach((item) =>{ $(item.form).detach(); });
+        elements.timelineList.replaceWith(timelineList);
+        elements.timelineList = timelineList;
+        contentReplaced(timelineList[0]);
+        editing.forEach((item) =>{ item.fresh.replaceWith(item.form); });
+
+        if(isFocusInForm){
+            focused.focus({"preventScroll": true});
+            if(typeof selection[0] === "number"){
+                focused.setSelectionRange(selection[0], selection[1]);
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 타임라인에서 사용자가 쓰고 있는 폼(댓글 수정, 대댓글)을 찾는다. 열려 있거나 처음 내용과 달라진 것이다.
+     *
+     * @returns {Array<HTMLElement>}
+     * @private
+     */
+    function _findEditingForms(){
+        return elements.timelineList.find("[id^=comment-editform-], .child-comment-input-form").get().filter((form) =>{
+            // `value`는 줄바꿈이 항상 LF이지만 `defaultValue`는 innerHTML로 넣은 CRLF를 그대로 가지므로 맞춰 비교한다
+            const isChanged = Array.from(form.querySelectorAll("textarea"))
+                .some((textarea) => textarea.value !== textarea.defaultValue.replace(/\r\n?/g, "\n"));
+            return isChanged || $(form).css("display") !== "none";
+        });
     }
 
     /**
@@ -399,7 +490,6 @@ const View = function(options){
 
         _initFileDownloader(timelineList.find(".attachments"));
         yona.Markdown.enableMarkdown(timelineList.find("[markdown]"));
-        yona.Request.bind(timelineList[0]); // delete button
 
         return timelineList;
     }

@@ -120,7 +120,7 @@ export const tests = [
   } },
   { name: '교체로 들어온 요청 단추(data-request-method)와 드롭다운(.btn-group[data-name])을 다시 연결한다', run: async () => {
     const { p, ctx } = await open('/a');
-    await p.evaluate(() => { window.__bound = []; window.yona.Request = { bind: (el) => window.__bound.push('request:' + el.querySelectorAll('[data-request-method]').length) }; window.yona.ui = { ...(window.yona.ui || {}), Dropdown: function (o) { window.__bound.push('dropdown:' + o.elContainer.dataset.name); } }; });
+    await p.evaluate(() => { window.__bound = []; document.addEventListener('yona:content-replaced', (e) => window.__bound.push('request:' + e.detail.root.querySelectorAll('[data-request-method]').length)); window.yona.ui = { ...(window.yona.ui || {}), Dropdown: function (o) { window.__bound.push('dropdown:' + o.elContainer.dataset.name); } }; });
     await p.click('nav.shell-sidebar a[href="/i"]'); await p.waitForFunction(() => document.querySelector('.shell-main').textContent.includes('i본문') && window.__bound.length > 0, null, { timeout: 5000 }).catch(() => {});
     assert.deepEqual(await p.evaluate(() => window.__bound), ['request:1', 'dropdown:role']); await ctx.close();
   } },

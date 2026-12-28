@@ -228,6 +228,8 @@ async function open2(html, scripts, routes) {
     calls.push({ method: request.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), body: request.postData() });
     const key = Object.keys(routes).find((k) => url.pathname.startsWith(k));
     const body = key ? routes[key](url, request) : {};
+    // 숫자를 돌려주면 그 상태 코드로 실패한 응답이다
+    if (typeof body === 'number') { await route.fulfill({ status: body, headers: { 'access-control-allow-origin': '*' }, body: '' }); return; }
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
   });
   // 실제 Common.js의 notify와 자체 도우미 tmpl(`${키}` 치환) 대신 쓰는 같은 동작의 대역이다
@@ -349,4 +351,51 @@ export const remoteTests = [
     },
   },
 ];
-tests.push(...remoteTests);
+
+const LABELS = `<select id="labelIds" name="labelIds" multiple style="width:300px" data-toggle="select2" data-format="issuelabel" data-placeholder="라벨">
+  <optgroup label="크기" data-category-id="1" data-category-is-exclusive="true"><option value="11" data-category-id="1" data-category-is-exclusive="true" selected>S</option><option value="12" data-category-id="1" data-category-is-exclusive="true">L</option></optgroup>
+  <optgroup label="종류" data-category-id="2"><option value="21" data-category-id="2">버그</option></optgroup></select>`;
+/** 라벨 요청이 실패하면 고르기 전으로 돌아가고, 다음 변경은 실제 서버 상태와 비교해 보내는지 본다. [sent]는 라벨 요청 본문 목록이다. */
+async function checkLabelRevert(page, sent, state) {
+  const pick = async (text) => { await page.click('#labelIds + .select2-container .select2-search__field'); await page.locator('.select2-results__option[role="option"]', { hasText: new RegExp(`^\\s*${text}\\s*$`) }).click(); };
+  const values = () => page.evaluate(() => [$('#labelIds').val(), $('#labelIds + .select2-container .select2-selection__choice .issue-label').map((i, e) => e.textContent).get()]);
+  state.fail = true; await pick('L'); await page.waitForFunction(() => (window.__notes || []).length === 1);
+  assert.deepEqual(await values(), [['11'], ['S']], '실패했으면 S로 돌아간다');
+  state.fail = false; await pick('버그'); await page.waitForFunction(() => (window.__notes || []).length === 2);
+  assert.deepEqual(await values(), [['11', '21'], ['S', '버그']]); const last = decodeURIComponent(sent().at(-1)); assert.match(last, /attachingLabelIds(\[\])?=21/); assert.doesNotMatch(last, /detachingLabelIds(\[\])?=\d|12/);
+  await pick('L'); await page.waitForFunction(() => (window.__notes || []).length === 3); const again = decodeURIComponent(sent().at(-1)); assert.match(again, /attachingLabelIds(\[\])?=12/); assert.match(again, /detachingLabelIds(\[\])?=11/);
+}
+const revertTests = [
+  { name: '풀 리퀘스트: 라벨과 담당자 요청이 실패하면 고르기 전으로 돌아간다', async run() {
+    const state = { fail: true };
+    const { page, calls } = await open2(`<div id="pr-meta" data-assignees-url="${API}/assignees" data-labels-url="${API}/labels" data-timeline-url="${API}/timeline" data-candidates-url="${API}/cand">
+      <select id="assignee" data-placeholder="없음" style="width:300px"><option value=""></option><option value="kim" selected data-name="김철수" data-avatar-url="/a/kim.png">김철수</option></select>${LABELS}</div><ul class="board-comment-wrap"></ul>`,
+    ['esm/service/pullrequest.Meta.js'], { '/assignees': () => (state.fail ? 500 : {}), '/labels': () => (state.fail ? 500 : {}), '/timeline': () => '', '/cand': () => [LEE] });
+    await checkLabelRevert(page, () => calls.filter((c) => c.path === '/labels').map((c) => c.body), state);
+    state.fail = true; await page.click('#assignee + .select2-container .select2-selection__clear'); await page.waitForFunction(() => window.__notes.length === 4);
+    assert.equal(await page.evaluate(() => $('#assignee').val()), 'kim'); assert.equal(await page.locator('#assignee + .select2-container .usf-group .name').textContent(), '김철수'); assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: '이슈 보기: 라벨, 마일스톤, 마감일 요청이 실패하면 고르기 전으로 돌아간다', async run() {
+    const state = { fail: true };
+    const { page, calls } = await open2(`<div class="issue-info">${LABELS}<select id="ms" name="milestone.id" data-toggle="select2" style="width:300px"><option value="1" selected>m1</option><option value="2">m2</option></select><input data-toggle="calendar" name="dueDate" value="2030-01-01"></div><div id="timeline"><div class="timeline-list"></div></div>`,
+      ['esm/service/issue.View.js'], { '/mass': () => (state.fail ? 500 : {}), '/timeline': () => '' });
+    await page.evaluate((api) => { yona.Files = { getUploader: () => null }; new yona.issue.View({ issueId: 1, urls: { massUpdate: `${api}/mass`, timeline: `${api}/timeline` } }); }, API);
+    const sent = () => calls.filter((c) => c.path === '/mass').map((c) => c.body);
+    await checkLabelRevert(page, sent, state);
+    state.fail = true; await page.evaluate(() => { $('#ms').val('2').trigger('change'); $('[name=dueDate]').val('2031-01-01').trigger('change'); }); await page.waitForFunction(() => window.__notes.length === 5);
+    assert.deepEqual(await page.evaluate(() => [$('#ms').val(), $('#ms + .select2-container .select2-selection__rendered').text().trim(), $('[name=dueDate]').val()]), ['1', 'm1', '2030-01-01']);
+    state.fail = false; await page.evaluate(() => { $('#ms').val('2').trigger('change'); }); await page.waitForFunction(() => window.__notes.length === 6); assert.equal(await page.evaluate(() => $('#ms').val()), '2'); assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: '이슈 보기: 담당자와 공유자 요청이 실패하면 알리고 고르기 전으로 돌아간다', async run() {
+    const { page } = await open2(`<select id="assignee" data-placeholder="없음" style="width:300px"><option value=""></option></select><span class="issue-sharer-count">1</span><select id="issueSharer" multiple style="width:300px"><option value="kim" selected>김철수</option></select>`,
+      ['esm/service/issue.Assginee.js', 'esm/service/issue.Sharer.js'], { '/users': () => [LEE], '/byids': () => [KIM], '/assign': () => 500, '/share': () => 500 });
+    await page.evaluate((api) => { yonaAssgineeModule(`${api}/users`, `${api}/assign`, '담당자'); yonaIssueSharerModule(`${api}/byids`, `${api}/users`, `${api}/share`, '공유자'); }, API);
+    await page.click('#assignee + .select2-container .select2-selection'); await page.locator('.select2-results__option[role="option"] .usf-group').first().click(); await page.waitForFunction(() => (window.__notes || []).length === 1);
+    assert.equal(await page.evaluate(() => $('#assignee').val()), '');
+    await page.click('#issueSharer + .select2-container .select2-search__field'); await page.fill('#issueSharer + .select2-container .select2-search__field', 'le'); await page.locator('.select2-results__option[role="option"] .usf-group').first().click(); await page.waitForFunction(() => window.__notes.length === 2);
+    assert.deepEqual(await page.evaluate(() => [$('#issueSharer').val(), $('.issue-sharer-count').text()]), [['kim'], '1']);
+    await page.locator('.select2-selection__choice__remove').first().click(); await page.waitForFunction(() => window.__notes.length === 3);
+    assert.deepEqual(await page.evaluate(() => [$('#issueSharer').val(), $('.issue-sharer-count').text()]), [['kim'], '1']); assert.deepEqual(page.errors, []); await page.close();
+  } },
+];
+tests.push(...remoteTests, ...revertTests);
