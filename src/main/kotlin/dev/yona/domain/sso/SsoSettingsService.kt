@@ -23,7 +23,8 @@ class SsoSettingsService(
     private val saml2Settings: Saml2SsoSettingsRepository,
     private val discoveryClient: OidcDiscoveryClient,
     private val properties: YonaProperties,
-    private val audit: AuditRecorder
+    private val audit: AuditRecorder,
+    private val siteSettings: dev.yona.domain.site.SiteSettingRepository
 ) {
 
     private val cipher by lazy { SecretCipher(properties.secret, "yona.sso.secret") }
@@ -32,6 +33,13 @@ class SsoSettingsService(
     /** 켠 SSO(OIDC 또는 SAML 2)가 하나라도 있으면 `true`이다. */
     @Transactional(readOnly = true)
     fun anyEnabled(): Boolean = oidc().enabled == true || saml2().enabled == true
+
+    /**
+     * 지금 켜져 있는 SSO([enabledNow])를 끄면 아무도 로그인할 수 없게 되는지이다. SSO 전용 모드이고 다른 SSO([otherEnabled])가 꺼져 있으면 그렇다. 전용 모드는 켤 때만 켜진 SSO가 있는지
+     * 확인하므로([dev.yona.domain.site.SiteSettingService.setSsoOnly]) 끄는 저장도 막아야 한다.
+     */
+    private fun turnsOffLastProvider(enable: Boolean, enabledNow: Boolean?, otherEnabled: Boolean?): Boolean =
+        !enable && enabledNow == true && otherEnabled != true && siteSettings.findById(dev.yona.domain.site.SiteSettingService.SSO_ONLY).orElse(null)?.value == "true"
 
     /** OIDC 설정이다. 저장한 적이 없으면 꺼진 기본값이다(저장하지 않는다). */
     @Transactional(readOnly = true)
@@ -51,6 +59,7 @@ class SsoSettingsService(
 
     /**
      * OIDC 설정을 저장한다. 사용을 켤 때는 발급자 주소 형식(https, 루프백만 http), 클라이언트 ID와 비밀 값, 연결 확인(발견 문서)이 모두 맞아야 한다. 끄는 저장은 연결을 확인하지 않는다.
+     * SSO 전용 모드에서 마지막으로 켜진 SSO이면 끌 수 없다([SsoSaveError.LAST_PROVIDER]).
      * [actor]는 바꾼 관리자이다(감사 기록의 행위자).
      */
     @Transactional
@@ -58,6 +67,7 @@ class SsoSettingsService(
         val issuer = form.issuerUri.trim()
         validateIssuer(issuer)?.let { if (form.enabled || issuer.isNotEmpty()) return SsoSaveResult.Rejected(it) }
         val existing = oidcSettings.findById(ROW).orElse(null)
+        if (turnsOffLastProvider(form.enabled, existing?.enabled, saml2().enabled)) return SsoSaveResult.Rejected(SsoSaveError.LAST_PROVIDER)
         val secret = form.clientSecret?.takeIf { it.isNotBlank() }
         if (form.enabled && (form.clientId.isBlank() || (secret == null && existing?.clientSecret.isNullOrBlank()))) return SsoSaveResult.Rejected(SsoSaveError.MISSING_CLIENT)
         var discovery: OidcDiscovery? = existing?.discoveryJson?.let { runCatching { mapper.readValue(it, OidcDiscovery::class.java) }.getOrNull() }
@@ -122,11 +132,13 @@ class SsoSettingsService(
 
     /**
      * SAML 2 설정을 저장한다. 사용을 켤 때는 IdP의 발급자와 로그인 주소(https, 루프백만 http)와 인증서가 맞아야 하고, 요청 서명은 SP 키가 있어야 켤 수 있다.
+     * SSO 전용 모드에서 마지막으로 켜진 SSO이면 끌 수 없다([SsoSaveError.LAST_PROVIDER]).
      */
     @Transactional
     fun saveSaml2(form: Saml2SsoForm, actor: User?): SsoSaveResult {
         val entityId = form.idpEntityId.trim(); val ssoUrl = form.idpSsoUrl.trim()
         val existing = saml2Settings.findById(ROW).orElse(null)
+        if (turnsOffLastProvider(form.enabled, existing?.enabled, oidc().enabled)) return SsoSaveResult.Rejected(SsoSaveError.LAST_PROVIDER)
         if (form.enabled) {
             if (entityId.isEmpty() || ssoUrl.isEmpty()) return SsoSaveResult.Rejected(SsoSaveError.MISSING_IDP)
         }

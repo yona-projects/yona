@@ -73,7 +73,10 @@ enum class SsoSaveError(val messageKey: String) {
     LDAP_PROTOCOL_INVALID("sso.admin.error.ldapProtocol"),
     LDAP_UNREACHABLE("sso.admin.error.ldapUnreachable"),
     LDAP_BIND_PASSWORD_REQUIRED("sso.admin.error.ldapBindPasswordRequired"),
-    LDAP_BIND_FAILED("sso.admin.error.ldapBindFailed")
+    LDAP_BIND_FAILED("sso.admin.error.ldapBindFailed"),
+
+    /** SSO 전용 모드에서 마지막으로 켜진 SSO를 끄려 했다. */
+    LAST_PROVIDER("sso.admin.error.lastProvider")
 }
 
 /** [SsoSettingsService.saveOidc]의 결과이다. */

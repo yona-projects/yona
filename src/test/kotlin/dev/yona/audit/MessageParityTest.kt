@@ -105,6 +105,8 @@ class MessageParityTest {
         "app.secret.writeFailed",
         // 최초 기동 화면에서 이름이 열의 길이를 넘을 때의 안내 문구
         "user.name.tooLong",
+        // SSO 전용 모드에서 마지막 SSO를 끄려 할 때의 안내 문구
+        "sso.admin.error.lastProvider",
         // R-58-4: 이전(Migration) 화면 문구
         "migration.selectSource", "migration.selectDestination", "migration.sourceCount", "migration.repoMembers", "migration.destinationCount", "migration.notAdmin", "migration.cannotNonAdmin", "migration.target", "migration.milestone", "migration.moveMilestones", "migration.issue", "migration.milestoneFirst", "migration.moveIssues", "migration.post", "migration.postsBecomeIssues", "migration.postsWait", "migration.movePosts", "migration.caution", "migration.readGuide", "migration.assignees", "migration.assigneeHelp", "migration.notAssigned",
         "migration.js.destinationOnly", "migration.js.readingPosts", "migration.js.sendingPosts", "migration.js.delayNotice", "migration.js.closeBrowserOk", "migration.js.selectSourceFirst", "migration.js.labeledIssues", "migration.js.working", "migration.js.labelCount", "migration.js.arrangingLabels", "migration.js.readingGithub", "migration.js.readingIssues", "migration.js.sendingIssues", "migration.js.confirmStart", "migration.js.projectNotSet", "migration.js.copyMilestones", "migration.js.leavePage", "migration.js.warnExists", "migration.js.warnAdds")

@@ -21,6 +21,7 @@ import kotlin.test.assertTrue
 class SsoSettingsServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: SsoSettingsService
+    @Autowired private lateinit var siteSettings: dev.yona.domain.site.SiteSettingService
     @Autowired private lateinit var repository: OidcSsoSettingsRepository
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
 
@@ -92,5 +93,22 @@ class SsoSettingsServiceTest : AbstractIntegrationTest() {
         service.saveOidc(form(), null)
         val event = logs.findAll().single { it.action == "site.sso_changed" }
         assertTrue(event.details!!.contains("oidc")); assertFalse(event.details!!.contains(idp.clientSecret)); assertFalse((event.details + event.targetLabel).contains("v1."))
+    }
+
+    private fun saml2(enabled: Boolean) = dev.yona.support.FakeSamlIdp().let { Saml2SsoForm(enabled, "사내 SAML", it.entityId, it.ssoUrl, it.certificatePem, "", "", "email", "name", "", true, true, false, false, false, false, 60) }
+
+    @Test
+    fun `SSO 전용 모드에서는 마지막으로 켜진 SSO를 끌 수 없다`() {
+        assertIs<SsoSaveResult.Saved>(service.saveOidc(form(), null))
+        assertTrue(siteSettings.setSsoOnly(true))
+        assertEquals("sso.admin.error.lastProvider", assertIs<SsoSaveResult.Rejected>(service.saveOidc(form(enabled = false), null)).error.messageKey)
+        assertTrue(service.oidc().enabled == true, "끄면 사이트 관리자를 뺀 모두가 로그인하지 못한다")
+        // 다른 SSO가 켜져 있으면 끌 수 있고, 그러면 남은 쪽이 마지막이다
+        assertIs<SsoSaveResult.Saved>(service.saveSaml2(saml2(enabled = true), null))
+        assertIs<SsoSaveResult.Saved>(service.saveOidc(form(enabled = false), null))
+        assertEquals("sso.admin.error.lastProvider", assertIs<SsoSaveResult.Rejected>(service.saveSaml2(saml2(enabled = false), null)).error.messageKey)
+        // 전용 모드를 끄면 모두 끌 수 있다
+        assertTrue(siteSettings.setSsoOnly(false))
+        assertIs<SsoSaveResult.Saved>(service.saveSaml2(saml2(enabled = false), null))
     }
 }
