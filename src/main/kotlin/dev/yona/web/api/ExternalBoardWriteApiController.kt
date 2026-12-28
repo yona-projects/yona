@@ -13,7 +13,7 @@ import dev.yona.domain.board.PostingService
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueService
-import dev.yona.domain.project.ProjectService
+import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
@@ -47,7 +47,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalBoardWriteApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
     private val postingService: PostingService,
@@ -78,7 +78,7 @@ class ExternalBoardWriteApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "pageSize", description = "한 쪽의 개수(1에서 100)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "15")
     @ApiResponse(responseCode = "200", description = "글 목록", content = [Content(schema = Schema(implementation = PostListResponse::class))])
     @ApiResponse(responseCode = "400", description = "`sort`, `order`, `labelIds`가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/posts")
     @Transactional(readOnly = true)
     fun list(
@@ -86,8 +86,7 @@ class ExternalBoardWriteApiController(
         @RequestParam(defaultValue = "desc") order: String, @RequestParam(defaultValue = "1") page: Int, @RequestParam(required = false) pageSize: Int?, request: HttpServletRequest
     ): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
-        if (!accessControl.isAllowed(user, project.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        val project = apiProjects.readable(owner, projectName, user)
         if (sort !in PostingSearchService.ORDERABLE) return requests.message(HttpStatus.BAD_REQUEST, "sort must be one of ${PostingSearchService.ORDERABLE.joinToString(", ")}")
         if (order != "asc" && order != "desc") return requests.message(HttpStatus.BAD_REQUEST, "order must be asc or desc")
         val labelIds = requests.ids(request, "labelIds")
@@ -101,12 +100,12 @@ class ExternalBoardWriteApiController(
     /** 게시글 한 건이다. 본문, 라벨, 첨부, 댓글을 담는다. 읽을 수 있어야 한다. 결과: `{"result": {...}}`. */
     @ApiOperation(operationId = "getPost", tags = [ApiTags.BOARD], summary = "게시글 한 건 조회", description = "게시글의 본문, 라벨, 공지 여부, 첨부, 댓글(한 줄 댓글 포함)을 돌려준다. 읽을 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "게시글", content = [Content(schema = Schema(implementation = PostResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/posts/{number:[0-9]+}")
     @Transactional(readOnly = true)
     fun get(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }
@@ -121,13 +120,13 @@ class ExternalBoardWriteApiController(
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = PostPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 게시글", content = [Content(schema = Schema(implementation = PostResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 제목이 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/posts/{number:[0-9]+}")
     @Transactional
     fun patch(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("title") && !json.has("body")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, body")
         val title = if (json.has("title")) ApiTitles.of(json.get("title")) else posting.title.orEmpty()
@@ -139,12 +138,12 @@ class ExternalBoardWriteApiController(
     /** 게시글을 지운다. 작성자와 프로젝트 관리자만 지운다(D-48). 댓글과 첨부도 함께 지워진다. 성공하면 204이다. */
     @ApiOperation(operationId = "deletePost", tags = [ApiTags.BOARD], summary = "게시글 삭제", description = "게시글을 지운다. 댓글과 첨부도 함께 지운다. 작성자와 프로젝트 관리자만 지운다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/posts/{number:[0-9]+}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         postingService.delete(posting, user)
         return ResponseEntity.noContent().build<Void>()
@@ -155,12 +154,12 @@ class ExternalBoardWriteApiController(
     /** 게시글의 댓글 목록이다. 오래된 순서이고 한 줄 댓글은 `childComments`로 묶인다. 읽을 수 있어야 한다. 결과: `{"result": [...]}`. */
     @ApiOperation(operationId = "listPostComments", tags = [ApiTags.BOARD_COMMENT], summary = "게시글 댓글 목록", description = "게시글의 댓글을 오래된 순서로 돌려준다. 한 줄 댓글은 `childComments`로 묶인다. 읽을 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "댓글 목록", content = [Content(schema = Schema(implementation = CommentListResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/posts/{number:[0-9]+}/comments")
     @Transactional(readOnly = true)
     fun listComments(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return ok(linkedMapOf("result" to issueJson.commentsOf(posting)))
     }
@@ -170,14 +169,13 @@ class ExternalBoardWriteApiController(
     @BodyDoc(description = "새 내용", required = true, content = [Content(schema = Schema(implementation = CommentBodyRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 댓글", content = [Content(schema = Schema(implementation = CommentEditedResult::class))])
     @ApiResponse(responseCode = "400", description = "내용이 비었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트, 글, 댓글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글, 댓글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/posts/{number:[0-9]+}/comments/{commentId}")
     @Transactional
     fun editComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
-        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return requests.notFound()
+        val comment = findComment(owner, projectName, number, commentId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val text = json.get("body").text("body")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "body is required")
         commentService.update(comment, user, text, false)
@@ -191,13 +189,12 @@ class ExternalBoardWriteApiController(
     /** 댓글을 지운다. 작성자와 프로젝트 관리자만 지우고(D-48) 글의 댓글 수가 줄어든다. 성공하면 204이다. */
     @ApiOperation(operationId = "deletePostComment", tags = [ApiTags.BOARD_COMMENT], summary = "게시글 댓글 삭제", description = "댓글을 지운다. 글의 댓글 수가 줄어든다. 작성자와 프로젝트 관리자만 지운다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트, 글, 댓글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글, 댓글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/posts/{number:[0-9]+}/comments/{commentId}")
     @Transactional
     fun deleteComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
-        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return requests.notFound()
+        val comment = findComment(owner, projectName, number, commentId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, comment.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         commentService.delete(comment)
         return ResponseEntity.noContent().build<Void>()
@@ -213,13 +210,13 @@ class ExternalBoardWriteApiController(
     @BodyDoc(description = "더할 라벨 번호", required = true, content = [Content(schema = Schema(implementation = LabelIdsRequest::class))])
     @ApiResponse(responseCode = "200", description = "라벨이 붙은 글", content = [Content(schema = Schema(implementation = PostResult::class))])
     @ApiResponse(responseCode = "400", description = "라벨 번호가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/posts/{number:[0-9]+}/labels")
     @Transactional
     fun addLabels(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val added = json.get("labels").integers()?.takeIf { it.isNotEmpty() } ?: return requests.message(HttpStatus.BAD_REQUEST, "labels must be a non-empty list of label numbers")
         val project = requireNotNull(posting.project)
@@ -234,21 +231,26 @@ class ExternalBoardWriteApiController(
     /** 게시글에서 라벨 하나를 뗀다. 붙어 있지 않아도 그대로 성공한다. 게시글을 고칠 수 있어야 한다. 결과: `{"result": {...}}`. */
     @ApiOperation(operationId = "removePostLabel", tags = [ApiTags.BOARD], summary = "게시글에서 라벨 떼기", description = "라벨 하나를 뗀다. 붙어 있지 않아도 성공한다. 글을 고칠 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "라벨을 뗀 글", content = [Content(schema = Schema(implementation = PostResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/posts/{number:[0-9]+}/labels/{labelId}")
     @Transactional
     fun removeLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         postingService.setLabels(posting, posting.labels.filter { it.id != labelId }.toSet())
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }
 
-    private fun find(owner: String, projectName: String, number: Long): Posting? {
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null
-        return postings.findByProjectIdAndNumber(requireNotNull(project.id), number)
-    }
+    /** 읽을 수 있는 프로젝트의 글이다. 없으면 `null`이고, 프로젝트와 글을 모두 읽을 수 없으면 없는 프로젝트와 같은 403으로 끝낸다([ApiProjects.find]). */
+    private fun find(owner: String, projectName: String, number: Long, user: User): Posting? =
+        apiProjects.find(owner, projectName, user, { it.asResource() }) { postings.findByProjectIdAndNumber(requireNotNull(it.id), number) }
+
+    /** 글에 달린 댓글이다. [find]와 같은 규칙으로 찾는다. */
+    private fun findComment(owner: String, projectName: String, number: Long, commentId: Long, user: User): dev.yona.domain.board.PostingComment? =
+        apiProjects.find(owner, projectName, user, { it.asResource() }) { project ->
+            postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { posting -> postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } }
+        }
 
     private fun ok(body: Map<String, Any?>): ResponseEntity<Map<String, Any?>> = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
 

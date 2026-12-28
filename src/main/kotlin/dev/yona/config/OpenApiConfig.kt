@@ -41,7 +41,7 @@ class OpenApiConfig {
                 토큰이 할 수 있는 일은 **범위가 허용하는 일과 토큰 주인의 실제 권한의 교집합**이다. 동작마다 필요한 범위가 설명에 있다. 범위는 GitHub의 Classic 범위와 같은 이름과 포함 관계를 쓴다(`repo`는 `public_repo`와 웹훅 범위를, `admin:org`는 `write:org`와 `read:org`를 포함한다). 범위가 있어도 사용자에게 그 일을 할 권한이 없으면 `403`이다.
 
                 ## 오류
-                실패하면 상태 코드와 함께 `{"message": "..."}`를 돌려준다. `401`은 토큰이 없거나 틀림, `403`은 범위나 권한 부족, `404`는 없는 자원, `400`은 요청 본문이나 값이 틀림, `409`는 이미 있는 이름 같은 충돌이다. 같은 주소에서 토큰 인증이 연달아 여러 번 실패하면 일정 시간 `429`로 막는다(횟수와 시간은 사이트 설정에 따르고, 막지 않는 사이트도 있다).
+                실패하면 상태 코드와 함께 `{"message": "..."}`를 돌려준다. `401`은 토큰이 없거나 틀림, `403`은 범위나 권한 부족이거나 프로젝트가 없거나 읽을 수 없음(비공개 프로젝트의 존재를 숨기려고 구분하지 않으며 `message`는 `forbidden or not found`이다), `404`는 읽을 수 있는 프로젝트 안에 없는 자원, `400`은 요청 본문이나 값이 틀림, `409`는 이미 있는 이름 같은 충돌이다. 같은 주소에서 토큰 인증이 연달아 여러 번 실패하면 일정 시간 `429`로 막는다(횟수와 시간은 사이트 설정에 따르고, 막지 않는 사이트도 있다).
 
                 ## 시각과 경로
                 시각은 `yyyy-MM-dd'T'HH:mm:ssZ` 문자열이다. 프로젝트는 `{owner}/{projectName}`로 가리키고, 소유자는 사용자 로그인 ID나 조직 이름이다.
@@ -127,7 +127,8 @@ class OpenApiConfig {
         operation.addExtension("x-required-scopes", scopeNames(requirement))
         val responses = operation.responses ?: io.swagger.v3.oas.models.responses.ApiResponses().also { operation.responses = it }
         responses.addApiResponse("401", errorResponse("토큰이 없거나 틀렸다."))
-        responses.addApiResponse("403", errorResponse("토큰의 범위가 모자라거나 토큰 주인에게 그 일을 할 권한이 없다."))
+        val hidden = if ("{projectName}" in path) "프로젝트가 없거나 읽을 수 없거나(존재를 숨기려고 구분하지 않는다), " else ""
+        responses.addApiResponse("403", errorResponse("${hidden}토큰의 범위가 모자라거나 토큰 주인에게 그 일을 할 권한이 없다."))
     }
 
     private fun errorResponse(description: String) = ApiResponse().description(description)

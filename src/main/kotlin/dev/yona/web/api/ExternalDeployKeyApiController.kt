@@ -2,7 +2,6 @@ package dev.yona.web.api
 
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.sshkey.DeployKey
 import dev.yona.domain.sshkey.DeployKeyAddition
 import dev.yona.domain.sshkey.DeployKeyService
@@ -36,7 +35,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalDeployKeyApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val keys: DeployKeyService,
     private val accessControl: AccessControl,
     private val requests: ApiRequests,
@@ -48,8 +47,7 @@ class ExternalDeployKeyApiController(
     @ApiResponse(responseCode = "200", description = "키 목록", content = [Content(schema = Schema(implementation = DeployKeyList::class))])
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
-    @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/deploy_keys")
     @Transactional(readOnly = true)
     fun list(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -61,8 +59,8 @@ class ExternalDeployKeyApiController(
     @ApiResponse(responseCode = "200", description = "키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
-    @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
+    @ApiResponse(responseCode = "404", description = "키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/deploy_keys/{id}")
     @Transactional(readOnly = true)
     fun get(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable id: Long, request: HttpServletRequest): Any {
@@ -76,8 +74,7 @@ class ExternalDeployKeyApiController(
     @ApiResponse(responseCode = "201", description = "등록한 키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
     @ApiResponse(responseCode = "400", description = "받을 수 없는 키이거나 본문이 틀렸거나 Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
-    @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @ApiResponse(responseCode = "409", description = "이미 등록된 키이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/deploy_keys")
     @Transactional
@@ -100,8 +97,8 @@ class ExternalDeployKeyApiController(
     @ApiResponse(responseCode = "204", description = "지웠다.")
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
-    @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
+    @ApiResponse(responseCode = "404", description = "키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/deploy_keys/{id}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable id: Long, request: HttpServletRequest): Any {
@@ -110,11 +107,11 @@ class ExternalDeployKeyApiController(
         return ResponseEntity.noContent().build<Void>()
     }
 
-    /** 토큰 주인과 프로젝트를 확인한다. 토큰이 없으면 401, 프로젝트가 없으면 404, 설정을 고칠 수 없으면 403, Git이나 Mercurial 프로젝트가 아니면 400이다. */
+    /** 토큰 주인과 프로젝트를 확인한다. 토큰이 없으면 401, 프로젝트가 없거나 읽을 수 없거나 설정을 고칠 수 없으면 403, Git이나 Mercurial 프로젝트가 아니면 400이다. */
     private inline fun authorize(owner: String, projectName: String, request: HttpServletRequest, reject: (Any) -> Nothing): Project {
         val user = requests.tokenUser(request) ?: reject(requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request"))
         request.setAttribute(CALLER, user)
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: reject(requests.message(HttpStatus.NOT_FOUND, "not found"))
+        val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) reject(requests.message(HttpStatus.FORBIDDEN, "Forbidden request"))
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEPLOY_KEYS)) reject(requests.message(HttpStatus.BAD_REQUEST, "deploy keys are only for Git and Mercurial projects"))
         return project

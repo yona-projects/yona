@@ -185,7 +185,7 @@ class ExternalProjectManageApiTest : AbstractIntegrationTest() {
         json(patch(api(project)), tokenOf(member), """{"description":"x"}""").andExpect(status().isForbidden)
         json(patch(api(project)), tokenOf(newUser()), """{"description":"x"}""").andExpect(status().isForbidden)
         json(patch(api(project)), null, """{"description":"x"}""").andExpect(status().isUnauthorized)
-        json(patch("/-_-api/v1/owners/${project.owner}/projects/none-$stamp"), token, """{"description":"x"}""").andExpect(status().isNotFound)
+        json(patch("/-_-api/v1/owners/${project.owner}/projects/none-$stamp"), token, """{"description":"x"}""").andExpect(status().isForbidden)
         assertEquals("원래 설명", projects.findById(project.id!!).get().overview)
     }
 
@@ -209,7 +209,7 @@ class ExternalProjectManageApiTest : AbstractIntegrationTest() {
         json(delete(api(project)), tokenOf(manager), null).andExpect(status().isNoContent)
         entityManager.flush(); entityManager.clear()
         assertNull(projects.findById(project.id!!).orElse(null))
-        json(delete(api(project)), tokenOf(manager), null).andExpect(status().isNotFound)
+        json(delete(api(project)), tokenOf(manager), null).andExpect(status().isForbidden)
     }
 
     // --- 범위 ---
@@ -223,21 +223,21 @@ class ExternalProjectManageApiTest : AbstractIntegrationTest() {
         json(delete(api(project)), tokenOf(repoOnly), null).andExpect(status().isNoContent)
     }
 
-    // 문서는 404를 `{"message"}` JSON으로 약속한다. 웹의 오류 화면(HTML)이 나가면 CLI가 HTML을 오류로 보여 준다(실서버 종단 시험에서 발견했다).
+    // 문서는 오류를 `{"message"}` JSON으로 약속한다. 웹의 오류 화면(HTML)이 나가면 CLI가 HTML을 오류로 보여 준다(실서버 종단 시험에서 발견했다).
     @Test
-    fun `없는 프로젝트의 수정과 삭제와 구성원과 이슈 옮기기는 JSON 404이다`() {
+    fun `없는 프로젝트의 수정과 삭제와 구성원은 JSON 403이다`() {
         val user = newUser(); val gone = "/-_-api/v1/owners/nobody-$stamp/projects/none"
         listOf(patch(gone) to "{}", delete(gone) to null, post("$gone/members") to """{"loginId":"x"}""", delete("$gone/members/x") to null).forEach { (builder, body) ->
-            json(builder, tokenOf(user), body).andExpect(status().isNotFound).andExpect(jsonPath("$.message").isString)
+            json(builder, tokenOf(user), body).andExpect(status().isForbidden).andExpect(jsonPath("$.message").isString)
         }
     }
 
     @Test
-    fun `없는 조직과 프로젝트의 조직 검색과 포크와 웹훅 삭제도 JSON 404이다`() {
+    fun `없는 조직은 JSON 404이고 없는 프로젝트의 포크와 웹훅 삭제는 JSON 403이다`() {
         val user = newUser(); val token = tokenOf(user); val base = "/-_-api/v1"
         json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("$base/orgs/none-$stamp"), token, null).andExpect(status().isNotFound).andExpect(jsonPath("$.message").isString)
         json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("$base/orgs/none-$stamp/members"), token, null).andExpect(status().isNotFound).andExpect(jsonPath("$.message").isString)
-        json(post("$base/owners/nobody-$stamp/projects/none/forks"), token, "{}").andExpect(status().isNotFound).andExpect(jsonPath("$.message").isString)
-        json(delete("$base/owners/nobody-$stamp/projects/none/hooks/1"), token, null).andExpect(status().isNotFound).andExpect(jsonPath("$.message").isString)
+        json(post("$base/owners/nobody-$stamp/projects/none/forks"), token, "{}").andExpect(status().isForbidden).andExpect(jsonPath("$.message").isString)
+        json(delete("$base/owners/nobody-$stamp/projects/none/hooks/1"), token, null).andExpect(status().isForbidden).andExpect(jsonPath("$.message").isString)
     }
 }

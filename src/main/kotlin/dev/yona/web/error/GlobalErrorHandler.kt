@@ -46,6 +46,10 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     @ExceptionHandler(ApiBadRequestException::class)
     fun apiBadRequest(e: ApiBadRequestException): ResponseEntity<Map<String, String>> = apiError(HttpStatus.BAD_REQUEST, e.message)
 
+    /** 외부 REST가 가리킨 프로젝트가 없거나 읽을 수 없다. 어느 쪽인지 알리지 않는다. */
+    @ExceptionHandler(ApiHiddenProjectException::class)
+    fun apiHiddenProject(): ResponseEntity<Map<String, String>> = apiError(HttpStatus.FORBIDDEN)
+
     /**
      * JSON 값이 읽으려는 형식이 아니다(문자열 자리의 객체, 범위를 넘는 수). 외부 REST는 본문의 값을 읽는 도중에 나므로 400이고, 그 밖에는 서버 오류이다.
      */

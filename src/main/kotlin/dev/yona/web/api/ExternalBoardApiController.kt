@@ -6,7 +6,6 @@ import dev.yona.domain.board.ExternalPosting
 import dev.yona.domain.board.ExternalPostingService
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.User
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.PostAttachments
@@ -39,7 +38,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalBoardApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val postings: PostingRepository,
     private val service: ExternalPostingService,
     private val apiUsers: ApiUsers,
@@ -57,7 +56,7 @@ class ExternalBoardApiController(
     @BodyDoc(description = "만들 글", required = true, content = [Content(schema = Schema(implementation = PostsCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 만든 글의 주소", content = [Content(array = ArraySchema(schema = Schema(implementation = CreatedLocation::class)))])
     @ApiResponse(responseCode = "400", description = "`posts`가 배열이 아니거나 `title`이 없거나 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/posts")
     @IsCreatable(ResourceType.BOARD_POST)
     @Transactional
@@ -65,8 +64,8 @@ class ExternalBoardApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val postsNode = json.findValue("posts")
         if (postsNode == null || !postsNode.isArray) return requests.message(HttpStatus.BAD_REQUEST, "No posts key exists or value wasn't array!")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val project = apiProjects.readable(owner, projectName, viewer)
         // 하나라도 잘못되면 아무것도 만들지 않도록 먼저 모두 확인한다(이슈의 일괄 등록과 같다, A-700)
         val checked = postsNode.toList().map { node ->
             val title = ApiTitles.of(node.findValue("title"))
@@ -91,15 +90,15 @@ class ExternalBoardApiController(
     @ApiOperation(operationId = "createPostComment", tags = [ApiTags.BOARD_COMMENT], summary = "게시글 댓글 달기(가져오기용)", description = "게시글에 댓글을 단다. `body`, `createdAt`, `author`, `temporaryUploadFiles`를 받고 만든 댓글의 주소를 `201`로 돌려준다. 알림은 보내지 않는다. 댓글을 만들 수 있어야 한다.")
     @BodyDoc(description = "댓글 내용", required = true, content = [Content(schema = Schema(implementation = PostCommentCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 댓글의 주소", content = [Content(schema = Schema(implementation = CreatedLocation::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/posts/{number}/comments")
     @IsCreatable(ResourceType.NONISSUE_COMMENT)
     @Transactional
     fun newPostingComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Expecting Json data")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
-        val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return requests.notFound()
         val viewer = currentUserProvider.get().user
+        val project = apiProjects.readable(owner, projectName, viewer)
+        val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return requests.notFound()
         if (!accessControl.isResourceCreatable(viewer, posting.asResource(), ResourceType.NONISSUE_COMMENT)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
         if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")

@@ -133,6 +133,13 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `제한한 조직에서 승인하지 않은 앱에는 없는 프로젝트와 비공개 프로젝트를 같게 답한다`() {
+        val w = World(); val t = token(user(), app(user())); policy.setRestricted(w.org, true, w.admin)
+        fun answer(name: String) = mockMvc.perform(get("/-_-api/v1/owners/${w.org.name}/projects/$name").header("Authorization", bearer(t))).andReturn().response.let { "${it.status} ${it.contentAsString}" }
+        assertEquals(answer("secret"), answer("nothing"))
+    }
+
+    @Test
     fun `공개 프로젝트는 읽을 수 있지만 쓰기는 막힌다`() {
         val w = World(); val t = token(w.member, app(user())); policy.setRestricted(w.org, true, w.admin)
         mockMvc.perform(

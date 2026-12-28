@@ -172,7 +172,7 @@ class ExternalSearchApiTest : AbstractIntegrationTest() {
         json("$base?keyword=$word&searchType=project", token).andExpect(status().isBadRequest)
         json("$base?keyword=$word", token).andExpect(jsonPath("$.searchType").value("issue"))
         json("/-_-api/v1/owners/${secret.owner}/projects/${secret.name}/search?keyword=$word&searchType=issue", token).andExpect(status().isForbidden)
-        json("/-_-api/v1/owners/${secret.owner}/projects/none/search?keyword=$word", token).andExpect(status().isNotFound)
+        json("/-_-api/v1/owners/${secret.owner}/projects/none/search?keyword=$word", token).andExpect(status().isForbidden)
         json("$base?keyword=$word", null).andExpect(status().isUnauthorized)
     }
 

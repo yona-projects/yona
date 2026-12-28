@@ -6,7 +6,6 @@ import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMemberService
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
@@ -40,7 +39,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalProjectMemberApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val memberService: ProjectMemberService,
     private val projectUsers: ProjectUserRepository,
     private val users: UserRepository,
@@ -56,14 +55,14 @@ class ExternalProjectMemberApiController(
     @BodyDoc(description = "더할 구성원", required = true, content = [Content(schema = Schema(implementation = ProjectMemberAddRequest::class))])
     @ApiResponse(responseCode = "201", description = "더한 구성원", content = [Content(schema = Schema(implementation = ProjectMemberResult::class))])
     @ApiResponse(responseCode = "400", description = "`loginId`가 없거나 역할이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 사용자가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "사용자가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "이미 구성원이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/members")
     @Transactional
     fun add(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val loginId = json.get("loginId")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "loginId is required")
         val role = if (json.has("role")) roleOf(json.get("role")) ?: return requests.message(HttpStatus.BAD_REQUEST, "role must be manager or member") else RoleType.MEMBER
@@ -85,13 +84,13 @@ class ExternalProjectMemberApiController(
     @BodyDoc(description = "새 역할", required = true, content = [Content(schema = Schema(implementation = ProjectMemberRoleRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 구성원", content = [Content(schema = Schema(implementation = ProjectMemberResult::class))])
     @ApiResponse(responseCode = "400", description = "역할이 틀렸거나 소유자를 내리려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 구성원이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "구성원이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/members/{loginId}")
     @Transactional
     fun changeRole(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable loginId: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val target = memberOf(project, loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no member by request")
         val role = roleOf(json.get("role")) ?: return requests.message(HttpStatus.BAD_REQUEST, "role must be manager or member")
@@ -103,12 +102,12 @@ class ExternalProjectMemberApiController(
     /** 구성원을 뺀다. 프로젝트를 고칠 수 있는 사용자나 본인(스스로 나가기)만 한다. 소유자는 나갈 수도 내보낼 수도 없다(403). 구성원이 아니면 404이다. 성공하면 204이다. */
     @ApiOperation(operationId = "removeProjectMember", tags = [ApiTags.PROJECT], summary = "프로젝트 구성원 빼기", description = "구성원을 뺀다. 프로젝트를 고칠 수 있는 사용자나 본인(스스로 나가기)만 한다. 소유자는 나가거나 내보낼 수 없다(403). 구성원이 아니면 404이다.")
     @ApiResponse(responseCode = "204", description = "뺐다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 구성원이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "구성원이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/members/{loginId}")
     @Transactional
     fun remove(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable loginId: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val project = apiProjects.readable(owner, projectName, user)
         // 구성원인지는 본인과 관리하는 사람에게만 알린다. 응답이 다르면 읽을 수 없는 프로젝트의 구성원도 알아낼 수 있다
         if (users.findByLoginId(loginId)?.id != user.id && !accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val target = memberOf(project, loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no member by request")

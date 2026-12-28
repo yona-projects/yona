@@ -186,7 +186,7 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
     fun `조회의 오류`() {
         val (user, project) = member("b")
         json(get(api(project, "issues/1")), null, null).andExpect(status().isUnauthorized).andExpect(jsonPath("$.message").value("unauthorized request"))
-        json(get("/-_-api/v1/owners/nobody/projects/none/issues/1"), user.token, null).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("no project by request"))
+        json(get("/-_-api/v1/owners/nobody/projects/none/issues/1"), user.token, null).andExpect(status().isForbidden).andExpect(jsonPath("$.message").value("forbidden or not found"))
         json(get(api(project, "issues/9")), user.token, null).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("no issue by request"))
     }
 

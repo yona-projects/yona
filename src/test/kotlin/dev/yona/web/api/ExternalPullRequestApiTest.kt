@@ -535,7 +535,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         call(json(post(s.api), createBody(s, title = "")), t).andExpect(status().isBadRequest)
         call(json(post(s.api), createBody(s, title = "가".repeat(256))), t).andExpect(status().isBadRequest)
         call(json(post(s.api), createBody(s, branch = "nope")), t).andExpect(status().isBadRequest)
-        call(json(post(s.api), """{"title":"t","body":"","fromProject":{"owner":"nobody","name":"nothing"},"fromBranch":"topic","toBranch":"master"}"""), t).andExpect(status().isBadRequest)
+        call(json(post(s.api), """{"title":"t","body":"","fromProject":{"owner":"nobody","name":"nothing"},"fromBranch":"topic","toBranch":"master"}"""), t).andExpect(status().isForbidden)
         call(json(post(s.api), """{"title":"t","body":"","fromBranch":"topic","toBranch":"master"}"""), token(s.manager)).andExpect(status().isBadRequest) // 출발 프로젝트를 생략하면 받는 프로젝트이고 거기에는 topic이 없다
         call(json(post(s.api), """{"title":"t","body":"","fromBranch":"topic","toBranch":"master"}"""), t).andExpect(status().isForbidden) // 포크 주인이라도 원본의 구성원이 아니면(게스트) 원본의 브랜치로는 만들 수 없다
         call(json(post(s.api), createBody(s)), token(user())).andExpect(status().isForbidden)

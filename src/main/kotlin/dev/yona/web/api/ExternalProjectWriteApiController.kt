@@ -12,7 +12,7 @@ import dev.yona.domain.issue.Milestone
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.issue.MilestoneService
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
+import dev.yona.domain.user.User
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -42,7 +42,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalProjectWriteApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val labels: IssueLabelRepository,
     private val labelService: IssueLabelService,
     private val issueService: IssueService,
@@ -63,14 +63,14 @@ class ExternalProjectWriteApiController(
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = LabelPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 라벨", content = [Content(schema = Schema(implementation = LabelResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 라벨이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "라벨이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "같은 분류에 같은 이름이 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/labels/{labelId}")
     @Transactional
     fun patchLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val (project, label) = findLabel(owner, projectName, labelId) ?: return requests.notFound()
+        val (project, label) = findLabel(owner, projectName, labelId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, label.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("labelName") && !json.has("labelColor") && !json.has("category")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: labelName, labelColor, category")
         val name = if (json.has("labelName")) trimmed(json.get("labelName"), "labelName") ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName must be 1 to $MAX_LENGTH characters") else label.name.orEmpty()
@@ -92,12 +92,12 @@ class ExternalProjectWriteApiController(
     /** 라벨을 지운다. 이슈와 게시글과 풀 리퀘스트에 붙은 것도 함께 떼고, 남은 라벨이 없는 분류도 지운다. 성공하면 204이다. */
     @ApiOperation(operationId = "deleteLabel", tags = [ApiTags.LABEL], summary = "라벨 지우기", description = "라벨을 지운다. 이슈와 게시글과 풀 리퀘스트에 붙은 것도 함께 떼고, 남은 라벨이 없는 분류도 지운다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 라벨이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "라벨이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/labels/{labelId}")
     @Transactional
     fun deleteLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val (_, label) = findLabel(owner, projectName, labelId) ?: return requests.notFound()
+        val (_, label) = findLabel(owner, projectName, labelId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, label.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         issueService.deleteLabel(label)
         return ResponseEntity.noContent().build<Void>()
@@ -113,14 +113,14 @@ class ExternalProjectWriteApiController(
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = MilestonePatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 마일스톤", content = [Content(schema = Schema(implementation = MilestoneResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 마일스톤이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "마일스톤이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "같은 제목의 마일스톤이 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/milestones/{milestoneId}")
     @Transactional
     fun patchMilestone(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable milestoneId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val (project, milestone) = findMilestone(owner, projectName, milestoneId) ?: return requests.notFound()
+        val (project, milestone) = findMilestone(owner, projectName, milestoneId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, milestone.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("title") && !json.has("description") && !json.has("due_on") && !json.has("state")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, description, due_on, state")
         val title = if (json.has("title")) trimmed(json.get("title"), "title") ?: return requests.message(HttpStatus.BAD_REQUEST, "title must be 1 to $MAX_LENGTH characters") else milestone.title.orEmpty()
@@ -142,12 +142,12 @@ class ExternalProjectWriteApiController(
     /** 마일스톤을 지운다. 속한 이슈의 마일스톤은 비워진다. 성공하면 204이다. */
     @ApiOperation(operationId = "deleteMilestone", tags = [ApiTags.MILESTONE], summary = "마일스톤 지우기", description = "마일스톤을 지운다. 속한 이슈의 마일스톤은 비워진다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트나 마일스톤이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "마일스톤이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/milestones/{milestoneId}")
     @Transactional
     fun deleteMilestone(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable milestoneId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val (_, milestone) = findMilestone(owner, projectName, milestoneId) ?: return requests.notFound()
+        val (_, milestone) = findMilestone(owner, projectName, milestoneId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, milestone.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         milestoneService.delete(milestone)
         return ResponseEntity.noContent().build<Void>()
@@ -156,14 +156,14 @@ class ExternalProjectWriteApiController(
     /** 문자열 값이다. 앞뒤 공백을 지우고 비었거나 [MAX_LENGTH]를 넘으면 `null`이다. */
     private fun trimmed(node: tools.jackson.databind.JsonNode, name: String): String? = node.text(name)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_LENGTH }
 
-    private fun findLabel(owner: String, projectName: String, id: Long): Pair<Project, IssueLabel>? {
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null
+    private fun findLabel(owner: String, projectName: String, id: Long, user: User): Pair<Project, IssueLabel>? {
+        val project = apiProjects.readable(owner, projectName, user)
         val label = labels.findById(id).orElse(null)?.takeIf { it.project?.id == project.id } ?: return null
         return project to label
     }
 
-    private fun findMilestone(owner: String, projectName: String, id: Long): Pair<Project, Milestone>? {
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null
+    private fun findMilestone(owner: String, projectName: String, id: Long, user: User): Pair<Project, Milestone>? {
+        val project = apiProjects.readable(owner, projectName, user)
         val milestone = milestones.findById(id).orElse(null)?.takeIf { it.project?.id == project.id } ?: return null
         return project to milestone
     }

@@ -8,7 +8,6 @@ import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.search.SearchCounts
 import dev.yona.domain.search.SearchScope
 import dev.yona.domain.search.SearchService
@@ -53,7 +52,7 @@ class ExternalSearchApiController(
     private val rows: SearchRowAssembler,
     private val organizationService: OrganizationService,
     private val organizationUsers: OrganizationUserRepository,
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val properties: YonaProperties,
     private val requests: ApiRequests,
     private val accessControl: AccessControl,
@@ -103,13 +102,12 @@ class ExternalSearchApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "pageNum", description = "쪽 번호(1부터). 한 쪽은 20개", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "1")
     @ApiResponse(responseCode = "200", description = "검색 결과", content = [Content(schema = Schema(implementation = SearchResponse::class))])
     @ApiResponse(responseCode = "400", description = "`keyword`가 없거나 `searchType`, `pageNum`이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/search")
     @Transactional(readOnly = true)
     fun searchInProject(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
-        if (!accessControl.isAllowed(user, project.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        val project = apiProjects.readable(owner, projectName, user)
         return run(SearchScope(project = project), project, user, request)
     }
 

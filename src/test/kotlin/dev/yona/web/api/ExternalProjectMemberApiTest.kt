@@ -100,7 +100,7 @@ class ExternalProjectMemberApiTest : AbstractIntegrationTest() {
         json(post(api(project)), tokenOf(member), """{"loginId":"${target.loginId}"}""").andExpect(status().isForbidden)
         json(post(api(project)), tokenOf(newUser()), """{"loginId":"${target.loginId}"}""").andExpect(status().isForbidden)
         json(post(api(project)), null, """{"loginId":"${target.loginId}"}""").andExpect(status().isUnauthorized)
-        json(post("/-_-api/v1/owners/${project.owner}/projects/none-${sequence}/members"), tokenOf(manager), """{"loginId":"${target.loginId}"}""").andExpect(status().isNotFound)
+        json(post("/-_-api/v1/owners/${project.owner}/projects/none-${sequence}/members"), tokenOf(manager), """{"loginId":"${target.loginId}"}""").andExpect(status().isForbidden)
         assertNull(roleOf(project, target))
     }
 
@@ -157,7 +157,7 @@ class ExternalProjectMemberApiTest : AbstractIntegrationTest() {
         json(delete(api(project, "members/${kim.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
         json(delete(api(project, "members/${stranger.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
         json(delete(api(project, "members/nobody-at-all")), tokenOf(outsider), null).andExpect(status().isForbidden)
-        // 본인은 나갈 수 있고, 구성원이 아닌 본인은 404이다
+        // 본인은 나갈 수 있고, 구성원이 아닌 본인은 프로젝트를 읽을 수 없으면 403이다
         json(delete(api(project, "members/${kim.loginId}")), tokenOf(kim), null).andExpect(status().isNoContent)
     }
 }

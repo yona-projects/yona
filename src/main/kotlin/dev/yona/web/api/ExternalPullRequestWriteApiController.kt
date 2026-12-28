@@ -64,6 +64,7 @@ class ExternalPullRequestWriteApiController(
     private val requests: ApiRequests,
     private val json: PullRequestJson,
     private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val pullRequestService: PullRequestService,
     private val branches: BranchService,
     private val checks: PullRequestCheckRunner,
@@ -89,7 +90,7 @@ class ExternalPullRequestWriteApiController(
      * `{"pullRequest": {"number", "url"}}`를 돌려준다(화면은 그 요청으로 이동한다). 이 API는 더 엄격하게 출발 프로젝트가 받는 프로젝트 자신이거나 그 포크(또는 원본)여야 하고
      * 두 브랜치가 실제로 있어야 한다. 담당자와 라벨은 받는 프로젝트를 고칠 수 있는 사람만 정한다(D-34 20번, 아니면 403).
      */
-    @ApiOperation(operationId = "createPullRequest", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 만들기", description = "경로의 프로젝트가 받는 프로젝트이다. 제목은 필수이고 255자까지, 두 브랜치가 실제로 있어야 하며 보내는 프로젝트는 받는 프로젝트 자신이거나 그 포크나 원본이어야 한다. 같은 브랜치 쌍의 열린 풀 리퀘스트가 있으면 409이다. 담당자와 라벨은 받는 프로젝트를 고칠 수 있는 사람만 정한다(아니면 403). `Location` 헤더에 화면 주소가 있다.")
+    @ApiOperation(operationId = "createPullRequest", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 만들기", description = "경로의 프로젝트가 받는 프로젝트이다. 제목은 필수이고 255자까지, 두 브랜치가 실제로 있어야 하며 보내는 프로젝트는 받는 프로젝트 자신이거나 그 포크나 원본이어야 한다. 보내는 프로젝트가 없거나 읽을 수 없으면 받는 프로젝트와 같이 403이다. 같은 브랜치 쌍의 열린 풀 리퀘스트가 있으면 409이다. 담당자와 라벨은 받는 프로젝트를 고칠 수 있는 사람만 정한다(아니면 403). `Location` 헤더에 화면 주소가 있다.")
     @BodyDoc(description = "만들 풀 리퀘스트", required = true, content = [Content(schema = Schema(implementation = PullRequestCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "400", description = "제목, 프로젝트, 브랜치, 담당자, 라벨이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -105,9 +106,9 @@ class ExternalPullRequestWriteApiController(
         val title = body.get("title").text("title")
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromNode = body.get("fromProject")
-        val from = if (fromNode == null) to else projectService.findByOwnerAndProjectName(fromNode.get("owner").text("fromProject.owner").orEmpty(), fromNode.get("name").text("fromProject.name").orEmpty()) ?: return support.badRequest("no fromProject by request")
+        val from = if (fromNode == null) to else apiProjects.readable(fromNode.get("owner").text("fromProject.owner").orEmpty(), fromNode.get("name").text("fromProject.name").orEmpty(), viewer)
         if (!isAssociated(from, to)) return support.badRequest("fromProject must be this project or its fork or original")
-        if (!accessControl.isAllowed(viewer, from.asResource(), Operation.READ) || projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
+        if (projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
         if (isCodeHidden(from, viewer)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")

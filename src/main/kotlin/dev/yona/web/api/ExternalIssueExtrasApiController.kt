@@ -13,6 +13,7 @@ import dev.yona.domain.issue.IssueSharerService
 import dev.yona.domain.misc.WatchService
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectService
+import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
@@ -47,6 +48,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @ResponseBody
 class ExternalIssueExtrasApiController(
     private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val projects: ProjectRepository,
     private val issues: IssueRepository,
     private val issueService: IssueService,
@@ -65,12 +67,12 @@ class ExternalIssueExtrasApiController(
     /** 이슈의 공유자 목록이다. 추가한 순서이고 `{"loginId", "name"}`을 담는다. 읽을 수 있어야 한다. 결과: `{"result": [...]}`. */
     @ApiOperation(operationId = "listIssueSharers", tags = [ApiTags.ISSUE], summary = "이슈 공유자 목록", description = "이슈를 공유받은 사용자를 추가한 순서로 돌려준다. 읽을 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "공유자 목록", content = [Content(schema = Schema(implementation = SharerListResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/issues/{number}/sharers")
     @Transactional(readOnly = true)
     fun listSharers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return ok(linkedMapOf("result" to sharersOf(issue)))
     }
@@ -84,7 +86,7 @@ class ExternalIssueExtrasApiController(
     @BodyDoc(description = "공유자", required = true, content = [Content(schema = Schema(implementation = SharersRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 뒤의 공유자 목록", content = [Content(schema = Schema(implementation = SharerListResult::class))])
     @ApiResponse(responseCode = "400", description = "`sharers`와 `projects`가 모두 없거나 없는 사용자와 프로젝트가 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/issues/{number}/sharers")
     @Transactional
     fun addSharers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any = changeSharers(owner, projectName, number, request, true)
@@ -94,7 +96,7 @@ class ExternalIssueExtrasApiController(
     @BodyDoc(description = "뺄 공유자", required = true, content = [Content(schema = Schema(implementation = SharersRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 뒤의 공유자 목록", content = [Content(schema = Schema(implementation = SharerListResult::class))])
     @ApiResponse(responseCode = "400", description = "`sharers`와 `projects`가 모두 없거나 없는 사용자와 프로젝트가 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/issues/{number}/sharers")
     @Transactional
     fun removeSharers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any = changeSharers(owner, projectName, number, request, false)
@@ -102,7 +104,7 @@ class ExternalIssueExtrasApiController(
     private fun changeSharers(owner: String, projectName: String, number: Long, request: HttpServletRequest, add: Boolean): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val loginIds = list(json, "sharers") { it.asString("").takeIf { text -> text.isNotBlank() } } ?: return requests.message(HttpStatus.BAD_REQUEST, "sharers must be a list of login ids")
         val projectIds = list(json, "projects") { it.integer() } ?: return requests.message(HttpStatus.BAD_REQUEST, "projects must be a list of project numbers")
@@ -137,13 +139,13 @@ class ExternalIssueExtrasApiController(
     @BodyDoc(description = "올릴지 내릴지", required = true, content = [Content(schema = Schema(implementation = WeightRequest::class))])
     @ApiResponse(responseCode = "200", description = "새 가중치", content = [Content(schema = Schema(implementation = WeightResult::class))])
     @ApiResponse(responseCode = "400", description = "`delta`가 1이나 -1이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/issues/{number}/weight")
     @Transactional
     fun weight(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val delta = json.get("delta")?.integer()?.takeIf { it == 1L || it == -1L }?.toInt() ?: return requests.message(HttpStatus.BAD_REQUEST, "delta must be 1 or -1")
         return ok(linkedMapOf("result" to linkedMapOf("weight" to issueService.adjustWeight(issue, delta))))
@@ -154,12 +156,12 @@ class ExternalIssueExtrasApiController(
     /** 이슈를 지켜본다. 이미 지켜보고 있어도 그대로 성공한다. 읽을 수 있어야 한다. 결과: `{"result": {"watching": true}}`. */
     @ApiOperation(operationId = "watchIssue", tags = [ApiTags.ISSUE], summary = "이슈 지켜보기", description = "토큰 주인이 이슈를 지켜본다. 이미 지켜보고 있어도 성공한다. 읽을 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "지켜보는 상태", content = [Content(schema = Schema(implementation = WatchingResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/issues/{number}/watchers")
     @Transactional
     fun watch(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         watchService.watch(user, ResourceType.ISSUE_POST, requireNotNull(issue.id).toString())
         return ok(linkedMapOf("result" to linkedMapOf("watching" to true)))
@@ -168,12 +170,12 @@ class ExternalIssueExtrasApiController(
     /** 이슈 지켜보기를 그만둔다. 이미 그만둔 상태여도 그대로 성공한다. 읽을 수 있어야 한다. 결과: `{"result": {"watching": false}}`. */
     @ApiOperation(operationId = "unwatchIssue", tags = [ApiTags.ISSUE], summary = "이슈 지켜보기 그만두기", description = "지켜보기를 그만둔다. 이미 그만둔 상태여도 성공한다. 읽을 수 있어야 한다.")
     @ApiResponse(responseCode = "200", description = "지켜보는 상태", content = [Content(schema = Schema(implementation = WatchingResult::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/issues/{number}/watchers")
     @Transactional
     fun unwatch(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         watchService.unwatch(user, ResourceType.ISSUE_POST, requireNotNull(issue.id).toString())
         return ok(linkedMapOf("result" to linkedMapOf("watching" to false)))
@@ -197,7 +199,7 @@ class ExternalIssueExtrasApiController(
     fun transfer(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val issue = find(owner, projectName, number, user) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val targetOwner = json.get("targetOwner")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "targetOwner is required")
         val targetName = json.get("targetProject")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "targetProject is required")
@@ -213,10 +215,9 @@ class ExternalIssueExtrasApiController(
         return ok(linkedMapOf("result" to issueJson.of(moved, request)))
     }
 
-    private fun find(owner: String, projectName: String, number: Long): Issue? {
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null
-        return issues.findByProjectIdAndNumber(requireNotNull(project.id), number)
-    }
+    /** 읽을 수 있는 프로젝트의 이슈이다. 없으면 `null`이고, 프로젝트와 이슈를 모두 읽을 수 없으면 없는 프로젝트와 같은 403으로 끝낸다([ApiProjects.find]). */
+    private fun find(owner: String, projectName: String, number: Long, user: User): Issue? =
+        apiProjects.find(owner, projectName, user, { it.asResource() }) { issues.findByProjectIdAndNumber(requireNotNull(it.id), number) }
 
     private fun ok(body: Map<String, Any?>): ResponseEntity<Map<String, Any?>> = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
 

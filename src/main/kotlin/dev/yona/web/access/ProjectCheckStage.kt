@@ -128,7 +128,8 @@ class ProjectCheckStage(
     private fun checkProjectReadable(request: HttpServletRequest, segments: List<String>): Project {
         val project = findProject(segments, request) ?: throw ViewResultException(projectNotFound(request))
         if (!accessControl.isAllowed(currentUserProvider.get().user, project.asResource(), Operation.READ)) {
-            throw ViewResultException(forbiddenOrLogin(request, withFailedFlash = true))
+            // 외부 REST에는 안내를 심지 않는다. 화면이 없어 쓰이지 않고, 심으면 세션 쿠키가 생겨 없는 프로젝트의 응답과 구분된다
+            throw ViewResultException(forbiddenOrLogin(request, withFailedFlash = !isApi(segments)))
         }
         return project
     }

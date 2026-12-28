@@ -139,7 +139,7 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         fork(svn, token, """{}""").andExpect(status().isBadRequest)
         fork(secret, token, """{}""").andExpect(status().isForbidden)
         fork(original, null, """{}""").andExpect(status().isUnauthorized)
-        mockMvc.perform(post("/-_-api/v1/owners/${original.owner}/projects/none-$stamp/forks").header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound)
+        mockMvc.perform(post("/-_-api/v1/owners/${original.owner}/projects/none-$stamp/forks").header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden)
         assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(user.loginId!!).isEmpty())
         // 본문이 모두 선택이라 본문이 없어도 기본값으로 포크한다
         fork(original, token, null).andExpect(status().isCreated)

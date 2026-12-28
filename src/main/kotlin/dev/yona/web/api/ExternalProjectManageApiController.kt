@@ -11,7 +11,6 @@ import dev.yona.domain.project.ProjectCreateService
 import dev.yona.domain.project.ProjectDeletionService
 import dev.yona.domain.project.ProjectForm
 import dev.yona.domain.project.ProjectMenuSettingRepository
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.ProjectSettingForm
 import dev.yona.domain.project.ProjectSettingService
 import dev.yona.domain.user.User
@@ -49,7 +48,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalProjectManageApiController(
-    private val projectService: ProjectService,
+    private val apiProjects: ApiProjects,
     private val createService: ProjectCreateService,
     private val settingService: ProjectSettingService,
     private val deletion: ProjectDeletionService,
@@ -128,14 +127,14 @@ class ExternalProjectManageApiController(
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = ProjectUpdateRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "바꿀 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (FIELDS.none { json.has(it) }) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: ${FIELDS.joinToString(", ")}")
 
@@ -175,12 +174,12 @@ class ExternalProjectManageApiController(
     /** 프로젝트를 지운다. 저장소와 이슈, 글, 풀 리퀘스트 등 속한 것이 모두 지워진다. 프로젝트를 지울 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 한다. 성공하면 204이다. */
     @ApiOperation(operationId = "deleteProject", tags = [ApiTags.PROJECT], summary = "프로젝트 지우기", description = "프로젝트와 저장소, 이슈, 글, 풀 리퀘스트 등 속한 것을 모두 지운다. 되돌릴 수 없다. 프로젝트를 지울 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 하고 `repo` 범위가 필요하다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val projectId = requireNotNull(project.id)
         // 지우는 사용자의 즐겨찾기를 먼저 정리한다 (웹의 `ProjectDeleteController`와 같다)

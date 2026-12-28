@@ -41,18 +41,20 @@ class ApiScopeInterceptor(
         val project = if (owner != null && name != null) projects.findByOwnerAndProjectName(owner, name) else null
         val projectPublic = if (owner != null && name != null) project?.projectScope == ProjectScope.PUBLIC else null
         if (!ApiScopeRules.allowsAuthorities(requirement, authorities, projectPublic)) return deny(response, 403, "the token scope does not allow this request", request)
-        return checkOrgPolicy(request, response, project, owner, variables?.get("org"))
+        return checkOrgPolicy(request, response, project, owner, name, variables?.get("org"))
     }
 
     /**
      * 조직의 OAuth 앱 정책을 확인한다(X-39, D-78). 제한한 조직이 승인하지 않은 앱의 요청이면 403과 이유를 돌려주고 조직에 속한 감사 기록을 남긴다.
-     * 프로젝트가 가리켜지면 그 프로젝트의 조직을, `{org}`가 있으면 그 조직을, 프로젝트 없이 소유자만 있으면 소유자가 그런 조직인 쓰기 요청을 막는다.
+     * 프로젝트가 가리켜지면 그 프로젝트의 조직을(없는 프로젝트이면 소유자가 그런 조직인지를), `{org}`가 있으면 그 조직을, 프로젝트 없이 소유자만 있으면 소유자가 그런 조직인 쓰기 요청을 막는다.
      */
-    private fun checkOrgPolicy(request: HttpServletRequest, response: HttpServletResponse, project: dev.yona.domain.project.Project?, owner: String?, organizationName: String?): Boolean {
+    private fun checkOrgPolicy(request: HttpServletRequest, response: HttpServletResponse, project: dev.yona.domain.project.Project?, owner: String?, projectName: String?, organizationName: String?): Boolean {
         if (orgPolicy.clientRowId() == null) return true
         val blocked = when {
             project != null -> orgPolicy.blockingOrganizationId(project, request.method)
             organizationName != null -> orgPolicy.blockingOrganizationIdNamed(organizationName)
+            // 없는 프로젝트를 그 조직의 비공개 프로젝트와 다르게 답하면 이름을 추측해 존재를 알아낼 수 있다
+            owner != null && projectName != null -> orgPolicy.blockingOrganizationIdNamed(owner)
             else -> orgPolicy.blockingOrganizationIdForOwnerWrite(owner, request.method)
         } ?: return true
         audit.orgPolicyDenied(blocked, orgPolicy.clientIdOrNull(), request.method, request.requestURI.removePrefix(request.contextPath.orEmpty()))

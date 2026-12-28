@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * 외부 API(`/-_-api/v1`)는 토큰 전용이고 그 밖의 경로는 세션 전용이라는 규칙을 검증한다(로드맵 X-5, `decisions.md` D-36,
@@ -101,8 +102,10 @@ class ApiNamespaceAuthTest : AbstractIntegrationTest() {
         val limited = token(u, "public_repo")
         fun path(p: Project) = "/-_-api/v1/owners/${p.owner}/projects/${p.name}/issues/1"
         assertNotEquals(403, mockMvc.perform(get(path(pub)).header("Authorization", "token $limited")).andReturn().response.status, "공개 프로젝트는 범위를 통과한다")
-        mockMvc.perform(get(path(priv)).header("Authorization", "token $limited")).andExpect(status().isForbidden)
-        assertNotEquals(403, mockMvc.perform(get(path(priv)).header("Authorization", "token ${token(u, "repo")}")).andReturn().response.status)
+        fun refusal(value: String) = mockMvc.perform(get(path(priv)).header("Authorization", "token $value")).andExpect(status().isForbidden).andReturn().response.contentAsString
+        assertTrue("the token scope does not allow this request" in refusal(limited))
+        // 범위는 통과하고 그 뒤의 권한 확인이 거절한다. 읽을 수 없는 프로젝트는 없는 프로젝트와 같은 403이다
+        assertTrue("forbidden or not found" in refusal(token(u, "repo")))
     }
 
     @Test
