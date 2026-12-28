@@ -7,18 +7,20 @@ sources:
   - ../build-tools/minify-js.sh
   - bs-migration-harness.md
   - decisions.md
-updated: 2026-11-08
+updated: 2026-12-29
 ---
 
 # JS 라이브러리 최신 버전 업그레이드 계획
 
-선생님 요청(2026-11-07)으로 세운 **계획**이다. 코드는 아직 바꾸지 않았다. 결정이 필요한 곳은 7절에 모았고, 결정이 나면 `decisions.md`에 선택지, 권장안과 이유, 결정자를 적고 시작한다.
+선생님 요청(2026-11-07)으로 세운 **계획**이며 구현을 마쳤다. 한 일은 0절에 있고, 1절부터는 계획할 때의 글이라 파일 이름(`yobi.*.js`, `common/yona.*.js`)과 버전이 지금과 다르다.
+
+**지금 쓰는 버전(2026-12-29)**: jQuery 3.7.1, jQuery UI 1.14.2(효과만), Bootstrap 5.3.8, select2 4.1.0과 Bootstrap 5 테마 1.3.0, Mustache 4.2.0, htmx 2.0.11, Popper 2.11.8, Tippy.js 6.3.7, NProgress 0.2.0, autosize 6.0.1, video.js 7.21.2, Viewer.js 1.15.2, marked 4.3.0과 `marked-yona.js`, highlight.js 11.12.0, Ace 1.45.2, vanilla-calendar-pro 3.4.0, Cropper.js 2.3.1, Vue 3.5.45(이전 화면), text-expander-element 2.9.4, markdown-toolbar-element 2.2.3, tus-js-client 4.3.1(데이터 가져오기), js-xss(표준 Sanitizer API가 없는 브라우저의 대체 경로). 버전은 `src/test/resources/js-vendor-manifest.tsv`와 `JsLibraryVersionsTest`가 고정한다. moment는 앱에서 빼고 시험의 비교 기준으로만 둔다(`src/test/js/vendor`). 앱 스크립트는 ES 모듈(`esm/`)로 옮겼고([esm-skeleton.md](esm-skeleton.md)) 번들은 `yona-layout.js`와 `yona-common.js` 둘이다.
 
 ## 0. 구현 현황 (2026-11-07 갱신)
 
 **첫 묶음 완료**(`D-91`, `A-392`): jQuery 3.7.1(주 화면 번들과 첫 설정, 마이그레이션 화면 3개), jQuery UI 1.14.2 효과 묶음, autosize 6.0.1, NProgress 0.2.0(JS), Popper 2.11.8, Tippy.js 6.3.7, video.js 7.21.2, moment 2.31.0. 확인: `JsLibraryVersionsTest`, 전 화면 순회 비교(`jq331`과 `jqall`, 새 문제 0), Playwright 직접 확인 22개 항목.
 
-**번들 도구 교체 완료**(`D-92`, `A-395`, 2026-11-07): Closure Compiler(`compiler.jar`)를 vite 8.3.0으로 바꿨다(`build-tools/js-bundle/`, 이어 붙이기 플러그인). 같은 입력이면 byte 단위로 같은 결과가 나와 `yona-common.js`와 `yona-lib.js`의 재현성 문제가 풀렸다. clipboard.js 2.0.11 교체와 번들 안의 쓰이지 않는 validate, placeholder 제거도 마쳤다(`A-398`, 2026-11-07). 파일을 ES 모듈로 바꾸는 일은 별도 단계이다.
+**번들 도구 교체 완료**(`D-92`, `A-395`, 2026-11-07): Closure Compiler(`compiler.jar`)를 vite 8.3.0으로 바꿨다(`build-tools/js-bundle/`, 이어 붙이기 플러그인). 같은 입력이면 byte 단위로 같은 결과가 나와 `yona-common.js`와 `yona-lib.js`의 재현성 문제가 풀렸다. clipboard.js 2.0.11 교체와 번들 안의 쓰이지 않는 validate, placeholder 제거도 마쳤다(`A-398`, 2026-11-07). 파일을 ES 모듈로 바꾸는 일은 별도 단계로 했다(D-123).
 
 **pjax를 htmx로 대체 완료**(`D-96`, `A-401`, 2026-11-08): jquery-pjax(jQuery 4에서 제거된 API를 쓰는 걸림돌)를 htmx 2.0.11로 바꿨다. 사용처는 이슈 목록, 내 이슈, 풀 리퀘스트 목록, 조직의 이슈와 풀 리퀘스트 목록의 영역 교체뿐이었다(전 화면 이동이 아니다. 앞서 적은 "전 화면 이동"은 잘못이었다). 서버 계약(`X-PJAX`, 조각 응답)은 바뀌지 않았다.
 
@@ -33,22 +35,22 @@ updated: 2026-11-08
 | jquery.form | FileUploader의 XHR 업로드(MSIE) 수정. **`fetch`로 대체해 지웠다**(D-116, A-433, 2026-11-09) |
 | Viewer.js | 렌더 목록 transform 이동 방지(공식과 2글자 차이). **공식 1.15.2로 올렸고 패치는 대상 코드가 없어 옮기지 않았다**(D-117, A-434, 2026-11-10) |
 | Pikaday | **vanilla-calendar-pro 3.4.0으로 대체했다(D-107)**. 참고로 **JS 패치 없음**(공식 저장소 2014-05-26 커밋 `c43be6c2c`와 같음, 2026-11-09 대조). 커밋 제목의 "마감일 추가"는 래퍼와 템플릿 작업이고 JS는 사본 교체였다. **CSS는 Yona가 고쳐 유지**(월과 연도 단추 모양, z-index 등) |
-| js-xss | XSS 방어 수정 5건 |
+| js-xss | XSS 방어 수정 5건. 파일은 그대로 두고 `xssClean`이 표준 Sanitizer API를 먼저 쓴다(D-108) |
 | select2 | **패치 없음(정정)**: 공식 3.4.5 배포본(cdnjs)과 공백 무시 0줄, 공백 포함해도 들여쓰기 한 줄 차이. "860자"는 이 들여쓰기가 바이트 비교를 밀어 만든 숫자였다. 4.1.0 교체(D-95)로 해당 없음 |
 | marked | 공식 1.2.9 기준 5곳. **공식 4.3.0으로 올리고 패치는 `marked-yona.js`로 옮겼다**(D-118, A-435, 2026-11-10). 18.x는 Nashorn이 읽지 못해 불가 |
-| mention.js | Yona 자체 코드(10건) |
+| mention.js | Yona 자체 코드(10건). 호출이 없어 지웠다(A-410) |
 
 jquery-pjax는 공식 2.0.1과 바이트까지 같았고 **htmx로 대체해 지웠다**(`D-96`). 같은 방식(공식 배포본과 대조, 2026-11-08)으로 확인하니 **교체한 select2, jquery.tmpl, pjax, Jcrop은 모두 Yona 팀의 기능 패치가 없었다**: select2는 들여쓰기 한 줄, jquery.tmpl 1.0.0pre는 본문이 같고 공식 저장소가 나중에 덧붙인 AMD 래퍼만 다르며, pjax 2.0.1과 Jcrop 0.9.12는 공식 파일과 바이트가 같다. 그래서 이 넷은 옮길 패치가 없었고, 새 버전이 패치 효과를 "가지고 있어서" 필요 없어진 것이 아니다. 패치가 실제로 있는 라이브러리는 새 버전이 그 효과를 자동으로 갖지 않는다(At.js 1.5.4에는 IME 방어와 iframe 처리가 없고, 최신 Viewer.js는 목록 이동 계산을 다시 짜서 같은 문제가 해결되었는지 시험 전에는 알 수 없다). jquery.event.drag와 jquery.scrollTo는 어느 템플릿도 불러오지 않아 쓰이지 않으므로 **정리에서 지웠다**(패치도 죽은 코드, 호출은 브라우저 기본 `window.scrollTo`).
 
 **정리 완료**(`A-393`, 2026-11-07): 옛 파일과 참조가 없는 벤더 파일 14개를 지웠다(jQuery 1.7.2, 1.9.0, 3.3.1, jQuery UI 1.10.4와 `ui.custom`, `moment-with-langs`, underscore, magnific-popup JS, dynatree JS, event.drag, `jquery.validate.min.js`, scrollTo). 지우지 않은 것: `jquery.cookie.js`(템플릿 3곳이 불러오나 호출 없음), zclip과 `ZeroClipboard.swf`(복사 버튼이 사용), `validate`와 `placeholder`와 zclip(번들 `yona-common.js`의 입력), Jcrop, `magnific-popup.css`, dynatree CSS. 남은 정리는 번들 재현성을 해결한 뒤 번들에서 미사용 코드를 빼는 일과 `jquery.cookie`를 불러오는 템플릿 3곳이다. clipboard.js는 `yona-common.js` 번들 안에 있고 그 번들(그리고 `yona-lib.js`)이 어느 JVM으로도 byte 단위로 재현되지 않아(크기는 같고 변수 이름만 다름) 올리지 않았다. `yona-layout.js`는 재현되어 다시 만들었다.
 
-**jQuery 4 준비와 호출 없는 파일 정리 완료**(`D-103`, `A-410`, 2026-11-09): jQuery 4.0.0에 실제로 불러 실행해 4.0.0에서만 실패하던 곳(앱 스크립트 26곳, 템플릿 인라인 2곳, At.js, jquery.form, Viewer.js 래퍼, bootstrap-typeahead와 better, elevator, 모두 37곳)을 표준 JS로 바꿨고 같은 환경에서 모두 통과한다(jQuery 자체는 아직 3.7.1). 바꾼 방법과 값이 같다는 근거는 아래 "지워지는 API의 표준 JS 대체"에 있다. 호출이 없어 지운 파일: `mention.js`와 `mention.css`, `jquery.cookie.js`(템플릿 태그 3곳 포함), `jquery.search.js`(`yona-common.js` 번들에서 뺌), 참조 없는 `atjs/jquery.browser.js`, `autosize.js`, `pikaday.min.js`, `jquery.elevator.min.*`, `tasklist/gfm-task-list.*`, `yona.WatcherList.js`, `yona.ui.Mergely.js`, 코드 강조 테마 css 79개(`default.css`만 남김), `canvas-to-blob.js`(표준 `canvas.toBlob`이 대신함, `A-412`). **타입어헤드는 쓰이고 있어 지우지 않았다**(`yona.ui.Typeahead`: 프로젝트와 조직 구성원 추가, 사이트 대량 메일, `yona.issue.LabelEditor`, `data-provider="typeahead"` 입력란 4곳).
+**jQuery 4 준비와 호출 없는 파일 정리 완료**(`D-103`, `A-410`, 2026-11-09): jQuery 4.0.0에 실제로 불러 실행해 4.0.0에서만 실패하던 곳(앱 스크립트 26곳, 템플릿 인라인 2곳, At.js, jquery.form, Viewer.js 래퍼, bootstrap-typeahead와 better, elevator, 모두 37곳)을 표준 JS로 바꿨고 같은 환경에서 모두 통과한다(jQuery 자체는 아직 3.7.1). 바꾼 방법과 값이 같다는 근거는 아래 "지워지는 API의 표준 JS 대체"에 있다. 호출이 없어 지운 파일: `mention.js`와 `mention.css`, `jquery.cookie.js`(템플릿 태그 3곳 포함), `jquery.search.js`(`yona-common.js` 번들에서 뺌), 참조 없는 `atjs/jquery.browser.js`, `autosize.js`, `pikaday.min.js`, `jquery.elevator.min.*`, `tasklist/gfm-task-list.*`, `yona.WatcherList.js`, `yona.ui.Mergely.js`, 코드 강조 테마 css 79개(`default.css`만 남김), `canvas-to-blob.js`(표준 `canvas.toBlob`이 대신함, `A-412`). **타입어헤드는 쓰이고 있어 지우지 않았다**(`yona.ui.Typeahead`: 프로젝트와 조직 구성원 추가, 사이트 대량 메일, `yona.issue.LabelEditor`, `data-provider="typeahead"` 입력란 4곳). 그 뒤 플러그인 없이 `yona.ui.Typeahead`로 다시 써서 플러그인 파일을 지웠다(D-109, A-426).
 
 **Ace 1.45.2 업그레이드 완료**(`D-104`, `A-411`, 2026-11-09): 코드 보기의 Ace를 1.1.3(2014)에서 1.45.2로 올렸다. 공식 `src-min-noconflict`의 `ace.js`, 모드 전부, 테마 `clouds`, 작업자만 들였다(215개, 9.4MB). 고정은 `ace-vendor-manifest.tsv`와 `AceVendorTest`, 브라우저 확인은 `ace.test.mjs`이다.
 
-## 1. 현재 상태
+## 1. 계획할 때의 상태 (2026-11-07 조사)
 
-화면이 실제로 읽는 위치는 `src/main/resources/static/assets/`이다(`public/`은 v1.6 원본 사본이라 서빙하지 않는다). 이 저장소에는 Node와 npm 파일이 없고(`components` 저장소 원칙) 라이브러리는 **파일을 직접 복사해 커밋**하는 방식이다. 번들 세 개(`yona-layout.js`, `yona-common.js`, `yona-lib.js`)는 `build-tools/minify-js.sh`가 Closure Compiler(`compiler.jar`)로 합쳐 만든다.
+화면이 실제로 읽는 위치는 `src/main/resources/static/assets/`이다(당시 있던 v1.6 원본 사본 `public/`은 D-164로 지웠다). 라이브러리는 **파일을 직접 복사해 커밋**하는 방식이다. 당시에는 번들 세 개(`yona-layout.js`, `yona-common.js`, `yona-lib.js`)를 `build-tools/minify-js.sh`가 Closure Compiler(`compiler.jar`)로 합쳐 만들었다. 지금은 번들 둘을 vite로 만들고(D-92), npm은 빌드 도구(`build-tools/`의 `js-bundle`, `sass`, `ts`)에만 쓴다. 아래 표의 "현재"도 그때의 버전이다.
 
 | 라이브러리 | 현재 | npm 최신 | 쓰는 곳 | 변화의 크기 |
 |---|---|---|---|---|
@@ -123,7 +125,7 @@ jquery-pjax는 공식 2.0.1과 바이트까지 같았고 **htmx로 대체해 지
 
 ### marked는 세 벌이다 (중요)
 
-`marked.js`는 byte 단위로 같은 파일이 **세 곳**에 있다.
+계획할 때 `marked.js`는 byte 단위로 같은 파일이 **세 곳**에 있었다. 지금은 앞의 두 곳이 공식 4.3.0으로 같고(각각 옆에 `marked-yona.js`가 있다), 시험의 파일만 v1.6의 1.2.9로 남아 있다(D-118).
 
 | 위치 | 쓰임 |
 |---|---|
@@ -133,7 +135,7 @@ jquery-pjax는 공식 2.0.1과 바이트까지 같았고 **htmx로 대체해 지
 
 그러므로 marked를 올리는 일은 단순한 라이브러리 교체가 아니라 **서버 렌더 결과가 v1.6과 달라지는 일**이다. 또 브라우저만 올리면 같은 글이 미리보기와 저장 뒤 화면에서 다르게 보일 수 있다. 17년 사이에 바뀐 점: `sanitize`, `smartLists`, `tables`, `highlight` 옵션이 없어지거나 확장(`marked-highlight`)으로 옮겨졌고, 렌더러 사용자 정의가 토큰 객체를 받도록 바뀌었으며, 서버의 Nashorn 독립 배포판이 새 문법(ES2020 이상)을 읽는지도 확인해야 한다.
 
-`components` 저장소의 Vue 3와 CodeMirror 6 위젯은 아직 이 저장소에 들어오지 않았고 이미 최신 계열이라 이번 범위 밖이다.
+`components` 저장소의 Vue 3와 CodeMirror 6 위젯은 이 저장소에 들어오지 않았고 이미 최신 계열이라 이번 범위 밖이다. 같은 저장소에서 빌드한 `<title-input>`은 들여왔다(D-102).
 
 ## 2. 원칙
 
@@ -148,13 +150,15 @@ jquery-pjax는 공식 2.0.1과 바이트까지 같았고 **htmx로 대체해 지
 | 도구 | 하는 일 |
 |---|---|
 | `JsLibraryVersionsTest`(신규) | 라이브러리 파일 머리말의 버전을 읽어 **기준 표와 대조**한다. 올리지 않은 라이브러리가 몰래 바뀌거나 올리고 기준을 안 고치면 실패한다(`Hg4jDependencyTest`와 같은 방식). |
-| `TemplateScriptReferencesTest`(신규) | 템플릿이 가리키는 `assets/javascripts/...` 파일이 **모두 실제로 있는지**, 서빙되는지 확인한다(파일 이름을 바꾸거나 지울 때 깨지는 것을 막는다). |
+| `TemplateScriptReferencesTest`(신규) | 템플릿이 가리키는 `assets/javascripts/...` 파일이 **모두 실제로 있는지**, 서빙되는지 확인한다(파일 이름을 바꾸거나 지울 때 깨지는 것을 막는다). 따로 만들지 않고 `JsLibraryVersionsTest`의 "템플릿이 참조하는 JS 파일은 모두 실제로 있다" 시험으로 넣었다. |
 | `StaticAssetsTest`, `JsMessagesTest` | 이미 있다. 그대로 통과해야 한다. |
 | 전 화면 순회 `e2e/crawl.mjs`(121개 화면) | **올리기 전 기준선**을 한 번 남기고, 묶음마다 콘솔 오류, 깨진 자원, 상태 코드를 기준선과 비교한다(`bs-migration-harness.md`의 `compare.mjs`). |
 | 상호작용 점검 `crawl.mjs --interact` | 모달, 드롭다운, 탭, 툴팁이 실제로 열리는지 본다. |
 | 일시 점검 `jquery-migrate`(단계 2 동안만) | 제거된 API를 쓰는 곳의 경고를 콘솔로 모은다. 끝나면 뺀다. |
 
 ## 4. 단계
+
+단계 0부터 6까지와 단계 8은 끝났다(0절). 단계 7은 준비만 하고(D-103) jQuery는 3.7.1에 둔다. 아래는 계획할 때의 글이다.
 
 크기는 작업량의 어림이다(S: 한나절 안, M: 하루 안팎, L: 이틀 이상). 순서는 위험이 작은 것부터이며 선생님 결정(2026-11-07)으로 **select2는 마지막에 단독 단계**이다.
 
@@ -224,15 +228,19 @@ API가 바뀌지 않는 갱신이다: Popper 2.11.8, Tippy.js 6.3.7, clipboard 2
 - **select2 4.x**: 마지막에 단독 단계로 한다(단계 6).
 - **쓰지 않는 파일 정리**: 목록을 먼저 보여 드리고 확인을 받은 뒤에 지운다(단계 8).
 - **marked**: 브라우저와 서버를 **함께** 올린다. 서버 렌더 결과가 v1.6과 달라지므로 단계 5의 비교 시험으로 차이를 목록으로 만들어 항목별로 승인받는다. 서버의 Nashorn이 새 문법을 읽지 못하면 그 사실을 보고하고 방법을 다시 정한다.
-- **jQuery**: "jQuery에 의존하는 라이브러리의 상위 버전 검토"를 요청하셨고 위 표로 검토했다(정정 포함). 결론은 아래 대기 1번이다.
+- **jQuery**: "jQuery에 의존하는 라이브러리의 상위 버전 검토"를 요청하셨고 위 표로 검토했다(정정 포함). 결론은 아래 1번이다.
 
-### 대기 중
+### 계획할 때 대기하던 것과 결과
+
+결과: 1번은 3.7.1까지만 하기로 했다(D-91). 2번은 7.21.2이다. 3번은 2026-11-07에 시작해 끝났다. 아래는 여쭐 때의 글이다.
 
 1. **jQuery를 어디까지 올릴지**: (A) 3.7.1에서 멈춘다, (B) 3.7.1을 먼저 하고 이어서 4.0.0까지 간다(**권장**). 이유: 공식 제거 목록이 유틸 함수 몇 개라 치환으로 풀리고(앱 28곳과 옛 사본 몇 줄), 올릴 새 버전은 대부분 4.0을 지원하거나 지원하는 것으로 보인다. 미지원인 pjax, At.js, event.drag는 치환 2~6줄이다. 위험은 이름이 아닌 **동작 변경**이므로 `jquery-migrate`와 전 화면 순회로 확인한다. 3.7.1을 먼저 하면 4.0에서 문제가 나도 3.7.1로 되돌릴 수 있다.
 2. **video.js**: 7.21.2(기본값으로 진행)와 8.24.1 중.
 3. **구현 시작**: 단계 0(시험과 기준선)부터 시작해도 되는지.
 
 ### 쓰는 곳이 남은 BS2 플러그인과 AngularJS의 정리 가능성 (2026-11-09 검토)
+
+(결과: 두 검토 모두 이루어졌다. 타입어헤드 플러그인은 `yona.ui.Typeahead`로 바꾸고 지웠으며(D-109), 이전 화면은 Vue 3 전역 빌드로 다시 쓰고 `vendor.js`를 지웠다(D-120). 아래는 검토할 때의 글이다.)
 
 **bootstrap-typeahead.js**: 지금도 쓰인다. 실제 호출은 JS 4곳이다: 프로젝트 구성원 추가(`yona.project.Member.js`), 조직 구성원 추가(`yona.organization.Member.js`), 사이트 대량 메일(`yona.site.MassMail.js`), 이슈 라벨 분류 입력(`yona.issue.LabelEditor.js`). 템플릿 4곳의 `data-provider="typeahead"`는 아무 동작도 하지 않는다(플러그인의 자동 시작 선택자는 `data-provide`이고 v1.6부터 오타). Bootstrap 5에는 타입어헤드가 없어 Bootstrap 2 때의 플러그인을 계속 쓰는 상태이다. 없애려면 위 4곳을 다른 자동완성(바닐라 라이브러리나 직접 만든 요소)으로 먼저 바꿔야 한다. `bootstrap-better-typeahead.js`(빈 질의 허용)는 레이아웃에서 모든 화면에 불러온다.
 

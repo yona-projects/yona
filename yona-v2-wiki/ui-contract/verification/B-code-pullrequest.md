@@ -1,7 +1,7 @@
 ---
 title: 계약 발견 사항 재현과 v1.6 대조 B(코드, 이력, 커밋, 비교, 브랜치, 태그, 코드 주고받기, 포크)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 요약
@@ -27,6 +27,16 @@ updated: 2026-11-11
   - pullrequest-F13: 라벨, 담당자 변경 뒤 타임라인을 다시 읽으면 `더 보기` 단추가 동작하지 않는다.
   - pullrequest-F14: 같은 새로 읽기 뒤 어두운 라벨 상자의 글자색이 어두운 색으로 남는다.
   - pullrequest-F15: 충돌로 바뀌어도 병합 방식 드롭다운 단추와 방식 목록이 남아 열린다.
+
+# 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: code-F5, code-F7, pullrequest-F10, pullrequest-F13, pullrequest-F14, pullrequest-F15. code-F7의 Mercurial 기본 브랜치는 그 뒤 `default`로 고정했다(D-147).
+- **A-462로 고침**: code-F2, code-F3, code-F8(비교 화면은 그대로), code-F15, pullrequest-F6, pullrequest-F9, pullrequest-F17, pullrequest-F18.
+- **선생님 결정으로 고침(A-464)**: code-F12(두 화면 모두 댓글이 둘 이상이면 전체 수), pullrequest-F5(보낸 사람이 자기 포크의 구성원이면 허용).
+- **나중에 달라짐**: code-F4(그 호출을 지웠다, A-605), code-F10(답글 단추의 죽은 처리기를 지웠다), code-F17(경로를 부분마다 인코딩한다), code-F6(KDoc을 고쳤다).
+- **그대로**: code-F9, code-F11, code-F14, pullrequest-F11, pullrequest-F16.
 
 # 준비한 데이터(자기 사본)
 
@@ -99,4 +109,4 @@ updated: 2026-11-11
 - v1.6는 빈 저장소의 `/branches`가 500, v2는 404.
 - v1.6 커밋 화면은 jQuery 선택자 오류(`a[href=#reviewcards-open]`)가 콘솔에 나고, v2는 나지 않는다.
 - 새 프로젝트를 만들 때 메뉴 체크를 보내지 않으면 코드 보기와 코드 주고받기 메뉴가 꺼져 포크의 PR 받는 프로젝트 선택지에 원본이 나오지 않는다(두 버전 모두).
-- v2에서 PR 변경 탭의 줄 댓글 팝업 기본 제출 단추는 `대기 중 추가`(임시 리뷰, v2 추가)라 바로 공개되지 않는다.
+- v2에서 PR 변경 탭의 줄 댓글 팝업 기본 제출 단추는 `대기 중 추가`(임시 리뷰, v2 추가)라 바로 공개되지 않는다. 대기 중인 댓글이 아직 없으면 단추의 글자가 `pullRequest.review.pending.start`이다.

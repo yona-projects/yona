@@ -2,12 +2,12 @@
 title: DB 성능 비교 (MariaDB, PostgreSQL, Cubrid)
 type: architecture
 sources: [tools/db-bench/bench.mjs, tools/db-bench/probe.mjs, tools/db-bench/trace.mjs, decisions.md A-628, A-629, CUBRID 11.4 매뉴얼]
-updated: 2026-11-17
+updated: 2026-12-29
 ---
 
 # DB 성능 비교 (MariaDB, PostgreSQL, Cubrid)
 
-같은 jar, 같은 머신, 같은 자원 제한에서 세 DB를 차례로 돌려 애플리케이션 수준(HTTP)에서 읽기와 쓰기 성능을 비교했다. 요청 하나가 DB에 보내는 질의를 줄이는 개선(A-628)과 Cubrid의 JDBC 문장 캐시(A-629)를 적용한 **현재 코드** 기준이며, 개선 전 수치와 Cubrid가 느린 이유의 측정도 함께 적는다.
+같은 jar, 같은 머신, 같은 자원 제한에서 세 DB를 차례로 돌려 애플리케이션 수준(HTTP)에서 읽기와 쓰기 성능을 비교했다. 요청 하나가 DB에 보내는 질의를 줄이는 개선(A-628)과 Cubrid의 JDBC 문장 캐시(A-629)를 적용한 코드(커밋 `61d26b97e`, 2026-11-17) 기준이며, 개선 전 수치와 Cubrid가 느린 이유의 측정도 함께 적는다.
 
 ## 요약
 
@@ -161,7 +161,7 @@ JDBC 문장 캐시(`usePreparedStmtCache=true`)를 켜면 "매번 준비"가 0.4
 
 - 브로커 `SQL_LOG=OFF`는 3~8% 개선이고 나머지 설정(자동 커밋 전환 제거, CAS 선기동, `KEEP_CONNECTION`)은 효과가 없거나 오차 수준이었다.
 - **효과가 컸던 것은 JDBC 문장 캐시(질의 줄이기와 함께 이슈 단건 조회 약 4.4배)와 질의 수를 줄이는 코드 개선**이다.
-- 최종 전체 규모 측정(2절)에는 `SQL_LOG`를 기본값(ON)으로 두었다. 끄면 3~8%가 더해질 수 있다.
+- 최종 전체 규모 측정(2절)에는 `SQL_LOG`를 기본값(ON)으로 두었다. 전체 규모에서 끈 결과는 6.1절에 있다(읽기 +19~28%, 쓰기 +9~12%).
 
 ## 6. Cubrid 추가 개선: 대소문자 무시 정렬 규칙과 서버, 브로커 설정
 
@@ -221,7 +221,7 @@ JDBC 문장 캐시(`usePreparedStmtCache=true`)를 켜면 "매번 준비"가 0.4
 | 항목 | 문서의 내용 | 판단 |
 |---|---|---|
 | JDBC `usePreparedStmtCache` | 기본 꺼짐. `preparedStmtCacheSize` 기본 25, `preparedStmtCacheSqlLimit` 기본 256자 | **적용함**(A-629): 500개, 16,384자. 접속 주소를 자동으로 보강한다 |
-| 브로커 `SQL_LOG` | 기본 `ON`(모든 SQL 기록). `OFF`, `ERROR`, `NOTICE`, `TIMEOUT` 선택 | 운영에서 `ERROR`나 `OFF`를 권장(3~8% 개선 측정) |
+| 브로커 `SQL_LOG` | 기본 `ON`(모든 SQL 기록). `OFF`, `ERROR`, `NOTICE`, `TIMEOUT` 선택 | 운영에서 `ERROR`나 `OFF`를 권장(`OFF`의 전체 규모 측정: 읽기 +19~28%, 쓰기 +9~12%, 6.1절) |
 | 서버 `group_commit_interval_in_msecs` | 기본 0. 지정한 시간 안의 커밋을 묶어 로그를 한 번에 씀 | 안전한 쓰기 개선 후보. 측정하지 않았다 |
 | 서버 `async_commit` | 로그를 쓰기 전에 커밋을 끝냄. 장애 시 이미 커밋된 트랜잭션을 복구할 수 없다고 경고 | **권하지 않음**(내구성 손실) |
 | 서버 `data_buffer_size` | 기본 `32,768 × 페이지 크기`. 시스템 메모리의 2/3 미만 | 이 데이터 규모에서는 충분 |
@@ -232,7 +232,7 @@ JDBC 문장 캐시(`usePreparedStmtCache=true`)를 켜면 "매번 준비"가 0.4
 ## 8. 한계와 확인하지 못한 것
 
 - **단일 실행이다.** 개선 전은 두 번의 평균이지만 현재 수치는 한 번이다. 두 번 반복한 개선 전 측정에서 편차는 대부분 ±3%, 가장 큰 것이 14%였다. 차이가 작은 항목(예: MariaDB와 PostgreSQL의 일부)은 순위를 단정하지 않는다.
-- **합성 부하이다.** 이슈 5,000건, 댓글 4,000건, 요청 7종의 반복이다. 혼합 부하, 더 큰 데이터, 긴 시간 운영, 장애와 복구, 이중화는 보지 않았다.
+- **합성 부하이다.** 이슈 5,000건, 댓글 4,000건, 요청 6종의 반복이다. 혼합 부하, 더 큰 데이터, 긴 시간 운영, 장애와 복구, 이중화는 보지 않았다.
 - **낱말 검색은 전체를 훑는 `like` 질의이다.** 인덱스나 검색 엔진이 없는 상태의 비교이므로 데이터가 커지면 세 DB 모두 느려진다(검색 엔진 설계는 `search-engine-design.md`). Cubrid의 검색이 특히 느리다(PostgreSQL의 약 24%).
 - **DB 설정은 기본값이다.** MariaDB와 PostgreSQL을 튜닝하면 달라질 수 있다. Cubrid는 6절의 설정을 시도했고 `group_commit_interval_in_msecs`와 `ERROR` 로그 수준은 측정하지 않았다. Cubrid만 이렇게 조정한 비교이므로 세 DB를 같은 노력으로 맞춘 결과가 아니다.
 - **MSSQL은 이번 비교에 넣지 않았다.**
@@ -247,7 +247,7 @@ node tools/db-bench/bench.mjs mariadb  결과폴더
 node tools/db-bench/bench.mjs postgres 결과폴더
 node tools/db-bench/bench.mjs cubrid   결과폴더
 # 규모를 줄인 예행: SCALE=0.1, 컨테이너 CPU: CPUS=8, 결과 이름 꼬리: TAG=x
-# 요청당 질의 수와 호출 위치: node tools/db-bench/trace.mjs <StatementInspector 클래스 폴더>
+# 요청당 질의 수와 호출 위치(임시 H2로 센다, JAVA_HOME이 필요하다): node tools/db-bench/trace.mjs 결과폴더
 ```
 
 결과는 DB마다 JSON 파일(`result-<db>.json`)로 남는다.

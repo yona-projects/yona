@@ -2,7 +2,7 @@
 title: 홈 화면 (소개, 알림 틀, 기본 로그인 페이지)
 type: web
 sources: [app/controllers/Application.java:45-60, app/views/index/index.scala.html, app/views/index/notifications.scala.html, app/views/index/partial_intro.scala.html, app/views/index/partial_notifications.scala.html, app/views/common/mySeriesMenuTab.scala.html, app/controllers/UserApp.java, app/models/UserSetting.java, ../yona-v1.6-wiki/web/templates/home-index.md]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # 홈 화면
@@ -15,15 +15,15 @@ v1.6 `GET /`(`Application.index`)와 `GET /notifications`(`Application.notificat
 |---|---|
 | `GET /` | 로그인했고 `UserSetting.loginDefaultPage`가 비어 있지 않으면 그 값으로 `303`(`Location`은 저장된 값 그대로, 예: `notifications`). 그 외에는 아래 화면 |
 | `GET /notifications` | 기본 로그인 페이지로 보내지 않고 같은 화면을 보여 준다 |
-| 화면(익명) | `siteLayout(사이트 이름, SITE_HOME)` 안에 사이트 소개(`partial_intro`): 제목, 가입 버튼, 기능 6가지 |
-| 화면(로그인) | 환영 표 3행(새 프로젝트, 새 조직, 프로젝트 목록), 소개 접기 버튼, 내 활동 탭, 알림 목록 |
-| `POST /-_-api/v1/user/defultLoginPage?path=` | 현재 화면을 기본 로그인 페이지로 저장하고 `{"defaultLoginPage": "<path>"}`를 돌려준다 (`defult` 오타는 v1.6 URL 그대로) |
+| 화면(익명) | `siteLayout(사이트 이름, SITE_HOME)` 안에 사이트 소개(`partial_intro`): 제목, 가입 버튼(가입을 연 사이트만), 기능 6가지 |
+| 화면(로그인) | 프로젝트 밖 사이드바(`shell/home-sidebar`), 환영 표 3행(새 프로젝트, 새 조직, 프로젝트 목록. 처음에는 접혀 있다, A-493), 소개 접기 버튼, 기본 페이지 지정 버튼, 알림 목록 |
+| `POST /user/defultLoginPage?path=` | 현재 화면을 기본 로그인 페이지로 저장하고 `{"defaultLoginPage": "<path>"}`를 돌려준다 (`defult` 오타는 v1.6 URL 그대로). 이 사이트 밖을 가리키는 값은 `400`이다. 로그인하지 않았으면 저장하지 않고 받은 값을 그대로 돌려준다(R-07) |
 
 두 화면 요청 모두 `@AnonymousCheck`이다. 제목은 메시지 키가 아니라 사이트 이름 문자열이며, 메시지에 없는 키는 그 문자열을 그대로 쓴다(`layout.html`이 `#messages.msgOrNull(title) ?: title`로 처리).
 
-## 내 활동 탭 (`common/my-series-menu-tab.html`)
+## 기본 페이지 지정 버튼 (`common/my-series-menu-tab.html`)
 
-알림, 내 이슈, 내 파일 탭을 보여 주고 현재 탭에 `active`를 붙인다. 알림 탭 또는 내 이슈 탭에서 현재 경로가 `/`가 아니고 `경로의 앞 / 제거`가 저장된 기본 로그인 페이지와 다르면 "Set to default page" 버튼을 보여 준다. 버튼 클릭은 위 `POST`를 호출한다. 저장된 값에는 앞의 `/`가 없다(`notifications`, `user/issues`).
+v1.6의 내 활동 탭 세 개(알림, 내 이슈, 내 파일)는 프로젝트 밖 사이드바로 옮겼고(D-141), 이 조각은 버튼만 그린다. 알림 화면이나 내 이슈 화면에서 현재 경로가 `/`가 아니고 `경로의 앞 / 제거`가 저장된 기본 로그인 페이지와 다르면 "Set to default page" 버튼을 보여 준다. 버튼 클릭은 위 `POST`를 호출한다. 저장된 값에는 앞의 `/`가 없다(`notifications`, `user/issues`).
 
 ## 알림 목록
 
@@ -37,7 +37,7 @@ v1.6 `GET /`(`Application.index`)와 `GET /notifications`(`Application.notificat
 
 ## 검증
 
-`HomePageTest` 14건(소개, 환영 표, 알림 없음 안내, 탭, 기본 로그인 페이지 설정과 이동, 저장 API)과 `NotificationEventQueryTest` 3건(받는 사람별, 최신순, 시작 위치와 개수)이 H2, PostgreSQL, MariaDB에서 통과한다.
+`HomePageTest` 21건(소개, 환영 표, 알림 없음 안내, 사이드바, 기본 로그인 페이지 설정과 이동, 저장 API)과 `NotificationEventQueryTest` 3건(받는 사람별, 최신순, 시작 위치와 개수)이다.
 
 ## 다른 주소 (동등성 점검 9a)
 

@@ -1,7 +1,7 @@
 ---
 title: 프로젝트 영역 발견 사항 재현과 v1.6 대조 (담당 E)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 프로젝트 영역 발견 사항 재현과 v1.6 대조 (담당 E)
@@ -22,6 +22,15 @@ updated: 2026-11-11
 v2 신규 결함 목록: 없음. v2 추가 기능의 결함은 아래 각 항목에 고칠 곳을 적었다.
 
 참고로 검증 중 앱을 두 번 다시 띄웠다(F3 때문에 `--yona.import-allow-local-sources=true`, F12 때문에 `--yona.display-private-repositories=true`를 자기 사본 앱에만 지정). v1.6은 F12 때문에 자기 사본 `conf/application.conf`에 `application.displayPrivateRepositories = true`를 덧붙였다.
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: project-F3, project-F13(설정 화면은 그 뒤에 고쳤다), project-F16(Mercurial은 기본 브랜치를 `default`로 고정해 패널을 그리지 않는다, D-147).
+- **A-462로 고침**: project-F1, project-F6, project-F7, project-F8, project-F9, project-F10, project-F14, project-F18, project-F19, project-F20(화면. 서버는 `JSON`이어도 `gitPush`를 강제하지 않는다), project-F22, project-F24.
+- **나중에 달라짐**: project-F12(그리지 않던 가지를 지웠다, A-605).
+- **그대로**: project-F11, project-F17(v1.6 라우트라 남긴다, A-605), project-F21(선생님 결정으로 유지, A-464), project-F23.
 
 ## 항목별 결과
 

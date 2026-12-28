@@ -2,12 +2,12 @@
 title: 이슈 라벨과 라벨 분류
 type: web
 sources: [app/controllers/IssueLabelApp.java, app/models/IssueLabel.java, app/models/IssueLabelCategory.java, app/views/project/issuelabels.scala.html, app/views/project/partial_issuelabels_*.scala.html, app/views/common/issueLabelColor.scala.html, public/javascripts/service/yobi.issue.LabelEditor.js]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # 이슈 라벨과 라벨 분류
 
-프로젝트 설정의 "Issue Label" 탭(`GET /:user/:project/issue/labelsform`)과 편집 화면 스크립트(`issue.LabelEditor`)가 쓰는 요청을 옮겼다. 구현은 `IssueLabelController`, `IssueLabelService`, `IssueLabelStyles`, 화면은 `project/issue-labels.html`과 `project/partial-issue-labels-list.html`이다. 테스트 `IssueLabelTest` 31건.
+프로젝트 설정의 "Issue Label" 탭(`GET /:user/:project/issue/labelsform`)과 편집 화면 스크립트(`issue.LabelEditor`)가 쓰는 요청을 옮겼다. 구현은 `IssueLabelController`, `IssueLabelService`, `IssueLabelStyles`, 화면은 `project/issue-labels.html`과 `project/partial-issue-labels-list.html`이다. 테스트 `IssueLabelTest` 37건.
 
 ## 권한
 
@@ -18,7 +18,7 @@ updated: 2026-10-22
 | 라벨, 분류 만들기, 복사 | 프로젝트 안에서 라벨, 분류를 만들 권한(구성원) |
 | 라벨, 분류 수정, 삭제 | 해당 리소스의 수정, 삭제 권한(프로젝트 구성원) |
 
-라벨, 분류는 번호만으로 찾기 때문에 경로의 프로젝트와 달라도 통과한다(R-12, v1.6과 같다).
+v1.6은 라벨과 분류를 번호만으로 찾아 경로의 프로젝트와 달라도 통과했다(R-12). v2는 경로의 프로젝트에 속하지 않으면 `404`이다(project-F24).
 
 ## 요청
 
@@ -26,8 +26,8 @@ updated: 2026-10-22
 |---|---|---|
 | `GET issue/labels` | `HX-Request: true`(htmx)이면 목록 조각 | 조각은 `Cache-Control: no-cache, no-store`. 아니면 JSON `[{id, category, categoryId, color, name}]`(분류 이름, 라벨 이름순). JSON을 받지 못하는 `Accept`는 `406` |
 | `POST issue/labels` | `labelName`, `labelColor`, `categoryName`, `categoryIsExclusive` | 항목별 오류는 `400`과 `{필드: [문구]}`. 같은 분류에 같은 이름이 있으면 `204`. 만들면 `201`(JSON을 받으면 라벨을 담는다). 분류가 이미 있으면 그대로 쓰고 `categoryIsExclusive`는 무시한다 |
-| `POST issue/label/:id/delete` | `_method=delete` | `200`. 없거나 다르면 `400`. 이슈와 게시글에서 떼고, 분류에 남은 라벨이 없으면 분류도 지운다 |
-| `PUT issue/label/:id` | `name`, `color`, `category.id` | `200`. 필수 항목이 비면 `400`과 항목별 오류 |
+| `POST issue/label/:id/delete` | `_method=delete` | `200`. `_method`가 없거나 다르면 `400`. 이슈와 게시글에서 떼고, 분류에 남은 라벨이 없으면 분류도 지운다 |
+| `PUT issue/label/:id` | `name`, `color`, `category.id` | `200`. 필수 항목이 비거나 색 형식이 틀리거나 같은 분류에 같은 이름이 있으면 `400`과 항목별 오류 |
 | `GET issue/labels.css` | | 라벨 색 스타일 시트. `ETag`가 같으면 `304` |
 | `GET issue/label/categories`, `GET issue/label/category/:id` | | JSON `{id, name, isExclusive}`. JSON을 받지 못하면 `406` |
 | `POST issue/label/categories` | `name`, `isExclusive`, `project.id` | 이름이 겹치면 `204`, 만들면 `201`, 입력 오류는 본문 없는 `400` |
@@ -39,7 +39,7 @@ updated: 2026-10-22
 
 ## 라벨 색
 
-`labels.css`는 라벨마다 `.issue-label[data-label-id]`(왼쪽 색 띠)와 `.issue-label.active[data-label-id]`(배경색과 글자색)를 만든다. 글자색은 배경 밝기(`R*0.21+G*0.72+B*0.07`)가 192를 넘으면 `dimgray`, 아니면 `white`이다. **3자리 16진수(`#abc`)는 흰색으로 처리된다**(v1.6 결함 재현, R-22).
+`labels.css`는 라벨마다 `.issue-label[data-label-id]`(왼쪽 색 띠)와 `.issue-label.active[data-label-id]`(배경색과 글자색)를 만든다. 글자색은 배경 밝기(`R*0.21+G*0.72+B*0.07`)가 192를 넘으면 `dimgray`, 아니면 `white`이다. v1.6은 3자리 16진수(`#abc`)를 흰색으로 처리했고 v2는 6자리로 늘려 계산한다(R-22).
 
 ## 구조가 달라진 곳
 

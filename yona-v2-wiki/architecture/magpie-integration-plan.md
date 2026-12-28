@@ -8,12 +8,12 @@ sources:
   - https://magpie.apache.org/docs/tools/github/readme
   - https://magpie.apache.org/docs/tools/forgejo/readme
   - ../decisions.md
-updated: 2026-11-03
+updated: 2026-12-29
 ---
 
 # Apache Magpie 연동 구현 계획 (X-23)
 
-> **상태: 구현 완료(2026-11-03).** 선생님이 질문 1(도구)과 5(CLI 옵션)를 정하셨고, 나머지 질문 8개는 "진행해줘"로 **권장안대로 확정**되었다(7절 표). 단계 0(Magpie 저장소 확인)은 끝났고(아래 "단계 0 결과"), 단계 1(서버 REST)부터 TDD로 진행한다. 결정은 [decisions.md](../decisions.md) D-29에 적었다.
+> **상태: 구현 완료(2026-11-03).** 선생님이 질문 1(도구)과 5(CLI 옵션)를 정하셨고, 나머지 질문 8개는 "진행해줘"로 **권장안대로 확정**되었다(7절 표). 단계 0부터 8까지 모두 끝났다(아래 "진행 상황"). 1절부터는 계획할 때의 글이며 구현된 이름은 4.1절 끝에 적었다. 결정은 [decisions.md](../decisions.md) D-29에 적었다.
 
 ## 결정 (선생님, 2026-11-03)
 
@@ -121,9 +121,11 @@ D-29의 선택지 (B)에 해당한다. 새 경로 이름은 X-29, X-30의 규칙
 | 리뷰 활동 조회 | `GET $P/reviews?reviewer=&since=&until=` : `{pullRequestNumber, permalink, reviewer, firstReviewAt, bodyLength, inlineCommentCount, labels[]}` |
 | PR 상세 보강 | `unresolvedCount`, `participants[]`, 병합 응답의 병합 커밋 번호(없다면) |
 
+구현에서 이름이 달라진 곳은 다음과 같다. 활동 조회는 `GET $P/activity?actor=&since=&until=&kind=commented|triaged`(`phrases`, `maintainers` 선택)이고 항목은 `number`, `isPullRequest`, `url`, `firstActivity`, `labels`, `pushbackCandidate`이다. 리뷰 활동은 `GET $P/activity/reviews`, 작성한 커밋은 `GET $P/activity/commits?author=&limit=`이다. `unresolvedCount`와 `participants`는 PR 상세가 아니라 `GET $P/pullrequests/{n}/discussion`에 있다.
+
 ### 4.2 어댑터 (마크다운, `tools/yona/`)
 
-Magpie의 `tools/github/`와 같은 구성으로 쓴다.
+Magpie의 `tools/github/`와 같은 구성으로 쓴다. 실제 파일은 이 저장소의 `docs/magpie/tools-yona/`에 있고 `issue-template.md`, `labels.md`, `status-rollup.md`가 더 있다.
 
 ```
 tools/yona/
@@ -182,4 +184,4 @@ tools/yona/
 | 9 | 단계 0의 Magpie 저장소 내려받기 | (가) 저장소를 내려받아(크기와 출처를 알리고 허락을 구한 뒤) 검증기와 실제 `tools/github`, `tools/forgejo` 문서를 읽는다 (나) 웹 문서만 읽는다 | **확정(권장 수용)** **(가)**: 어댑터 문서의 정확한 구성과 검증 규칙을 보고 쓰는 것이 안전하다. 허락은 따로 구하겠다 |
 | 10 | 사이트 전체 사람별 활동 | (가) 1차는 프로젝트 단위만 (나) 사이트 전체 활동도 이번에 만든다 | **확정(권장 수용)** **(가)**: Magpie의 설정이 저장소 하나를 가리키고, 사이트 전체는 권한 계산이 커진다 |
 
-결정이 정해지면 단계 0부터 TDD로 진행한다. 서버 REST는 일반 규칙(시험 먼저, 한글 API 주석, 위키 문서)을 따르고, 어댑터 문서는 계약 모양 시험으로 확인한다.
+결정이 정해져 단계 0부터 TDD로 진행했다. 서버 REST는 일반 규칙(시험 먼저, 한글 API 주석, 위키 문서)을 따르고, 어댑터 문서는 계약 모양 시험으로 확인한다.

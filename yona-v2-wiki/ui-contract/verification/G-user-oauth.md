@@ -1,7 +1,7 @@
 ---
 title: 계약 발견 사항 재현과 v1.6 대조 G (사용자 페이지, 로그인, 2단계 인증, 가입, 재설정, 키와 토큰, OAuth, 기기 승인)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # G 담당 검증 결과
@@ -15,6 +15,16 @@ v2 앱(포트 19416, 사본 `work/G`)과 공식 v1.16.0(포트 19516, 스냅샷 
 - **v2 신규 결함**: `user-F7`(익명이 `/user/files`를 열면 로그인 ID가 `anonymous`인 실제 사용자의 파일이 보인다. v1.6의 익명 로그인 ID는 빈 문자열이라 노출되지 않았다).
 - **v2 추가 기능의 결함**: `oauth-F1`, `oauth-F2`, `oauth-F3`, `oauth-F4`, `oauth-F5`, `oauth-F6`, `usersec-F10`, `usersec-F12`, `usersec-F16`.
 - 발견 사항 서술이 틀린 곳: `usersec-F9`(R-107 서술이 v1.6 실행 결과와 다르다), `usersec-F14`(사이트 이름은 관리자 입력이 아니라 설정 파일 값), `usersec-F15`(중복 id가 지금도 생긴다), `usersec-F10`(TOTP 행에는 빈 칸이 없고 보안 키 행만 빈 칸), `oauth-F9`(문제 없음).
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: user-F7, oauth-F1, oauth-F2, usersec-F10.
+- **A-462로 고침**: oauth-F7, usersec-F2, usersec-F4, usersec-F7, usersec-F13, usersec-F15, user-F3, user-F4, user-F10. user-F8은 고쳤다가 선생님 지시로 v1.6과 같게 되돌렸다(A-500).
+- **선생님 결정으로 고침(A-464)**: oauth-F3과 usersec-F16(제출 단추를 잠근다. 응답 화면을 새로고침하는 재전송은 그대로), oauth-F4, oauth-F5, oauth-F6(요청한 기기의 주소와 시각을 보인다), usersec-F3, usersec-F11, usersec-F12(재설정 링크는 메모리 그대로).
+- **나중에 달라짐**: usersec-F2의 비밀번호는 길이와 흔한 값도 서버가 검사한다(A-465). user-F6의 확인 링크는 확인 화면의 단추를 눌러야 확인되고(D-166) 24시간 안에 한 번만 쓸 수 있다.
+- **그대로**: usersec-F8, usersec-F14, user-F1, user-F2, user-F9.
 
 ## 사용한 도구와 데이터
 

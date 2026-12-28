@@ -1,7 +1,7 @@
 ---
 title: UI 계약 발견 사항 재현 검증 D (그룹 화면과 사이트 관리)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 검증 D: 그룹(조직) 화면과 사이트 관리
@@ -34,6 +34,17 @@ updated: 2026-11-11
 - **site-F16**: LDAP와 OIDC "연결 확인" 단추는 입력란이 없는 별도 폼이라 요청 본문에 `_csrf`뿐이고 저장된 설정만 확인한다. 고친 값은 확인되지 않고 화면을 다시 그리면 편집값이 사라진다. 고치기: 확인 단추를 저장 폼 안으로 옮겨 `formaction`으로 보내거나 `SiteSsoController.checkLdap/checkOidc`가 폼 값을 읽어 저장하지 않은 값으로 확인하게 한다.
 - **site-F17**: SAML 2 화면에 "인증되지 않은 이메일 허용" 체크박스가 없는데 `saveSaml2`는 `allowUnverifiedEmail`을 읽어 저장하므로 화면에서 저장할 때마다 꺼진다. OIDC 화면에는 `#oidc-allow-unverified`가 있다. 고치기: `sso.html`의 SAML 폼에 체크박스를 더하거나 서버가 값이 오지 않았을 때 기존 값을 유지한다.
 - **site-F19**: 보안 화면의 폼 3개(`/sites/security`, `/sites/security/oauth`, `/sites/security/mcp`)가 서로 독립이다. 설계 한계이며 경미하다. 고치기: 한 폼으로 합치거나 영역마다 저장 안내를 분명히 한다.
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: organization-F8, organization-F21, site-F3, site-F6, site-F8, site-F16(동작은 그대로 두고 저장된 설정으로 확인한다는 안내를 붙였다).
+- **A-462로 고침**: organization-F2, organization-F3, organization-F4, organization-F6, organization-F7, organization-F9, organization-F10, organization-F12, organization-F16, organization-F17, organization-F19, site-F5, site-F9, site-F13.
+- **선생님 결정으로 고침(A-464)**: organization-F5, site-F4, site-F19(폼은 그대로 두고 저장 범위 안내를 붙였다).
+- **조치 없음**: organization-F13(시험이 의도로 고정하고 있다), site-F17(SAML 저장은 지금 `allowUnverifiedEmail`을 읽지 않는다).
+- **나중에 달라짐**: 조직과 사이트 관리의 메뉴는 사이드바(`shell/sidebar`)로 바뀌었다(D-141). 사이트 관리의 항목은 데이터가 더해져 14개이다(site-F12). 보안 화면의 저장 폼은 회원 가입과 웹훅이 더해져 다섯이다.
+- **그대로**: organization-F18, site-F7, site-F10.
 
 ## 검증 환경과 메모
 

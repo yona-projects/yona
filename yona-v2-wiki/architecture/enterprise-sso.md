@@ -2,7 +2,7 @@
 title: 엔터프라이즈 SSO(SAML 2, OIDC) 구현 결과
 type: synthesis
 sources: [enterprise-sso-plan.md, ../decisions.md, ../roadmap.md]
-updated: 2026-11-02
+updated: 2026-12-29
 ---
 
 # 엔터프라이즈 SSO 구현 결과 (X-16)
@@ -47,19 +47,19 @@ updated: 2026-11-02
 
 - **OIDC**: 인가 코드 흐름에 PKCE(S256), `state`, `nonce`를 쓰고 ID 토큰의 서명(RS256, RS384, RS512, ES256, ES384, PS256), 발급자, 대상, 만료, nonce를 검증한다. 클레임은 ID 토큰에서만 읽고(사용자 정보 엔드포인트는 부르지 않는다) 토큰은 저장하지 않는다.
 - **SAML 2**: 로그인 시작이 AuthnRequest를 만들고 응답은 요청 ID로 짝을 짓는다. 응답 또는 어설션에 서명이 있어야 하고 발급자, Audience, Destination, Recipient, 유효 시간을 검증한다. 같은 응답을 다시 보내면 거절한다.
-- **계정**: `발급자|subject`(SAML은 `발급자|NameID`)를 `linked_account`(`sso-oidc`, `sso-saml2`)에 안정 식별자로 저장한다. 처음 보는 신원은 같은 이메일의 로컬 계정에 연결하되 **IdP가 이메일을 확인했다고 알린 경우에만**(OIDC `email_verified`, SAML은 관리자가 신뢰하기로 한 IdP의 속성) 연결한다. 없으면 자동으로 만든다(설정으로 끈다).
-- **2단계 인증**: SSO 로그인은 Yona의 2단계 인증을 거치지 않는다(IdP가 MFA를 맡는다, D-80 11번). 로그인 유지 쿠키는 만들지 않는다.
+- **계정**: `발급자|subject`(SAML은 `발급자|NameID`)를 `linked_account`(`sso-oidc`, `sso-saml2`)에 안정 식별자로 저장한다. 처음 보는 신원은 같은 이메일의 로컬 계정에 연결하되 **IdP가 이메일을 확인했다고 알린 경우에만**(OIDC `email_verified`, SAML은 관리자가 신뢰하기로 한 IdP의 속성) 연결한다. OIDC에서 이메일을 `email`이 아닌 클레임(`upn` 등)에서 읽게 했으면 그 값이 확인된 `email`과 같아야 확인된 것으로 본다. 확인되지 않은 이메일은 연결도 자동 생성도 하지 않고 거절한다(OIDC만 설정으로 허용할 수 있다). 같은 이메일의 계정이 없으면 자동으로 만든다(설정으로 끈다).
+- **2단계 인증**: SSO 로그인은 Yona의 2단계 인증을 거치지 않는다(IdP가 MFA를 맡는다, D-80 11번). 관리자가 2단계 인증을 강제해도 SSO로 로그인한 세션에는 등록을 요구하지 않는다. 로그인 유지 쿠키는 만들지 않는다.
 - **LDAP**(D-82): 같은 "SSO" 화면의 LDAP 탭에서 켜고 설정한다(`domain/ldap/LdapSettings`). 저장하지 않았으면 설정 파일 값을 쓰고 저장하면 화면 값이 이긴다. LDAP, OIDC, SAML은 서로 독립이라 동시에 켤 수 있다([ldap.md](../web/ldap.md)).
-- **소셜 로그인 차단**(D-81): LDAP, 사내 OIDC, 사내 SAML 2 가운데 하나라도 쓰면 소셜 로그인 단추를 숨기고 `/authenticate/{제공자}`의 시작과 돌아옴을 막는다(`SocialProviders.blockedByEnterpriseLogin`). 모두 끄면 돌아온다.
-- **SSO 전용 모드**(사이트 관리, 기본 끔): 로컬 비밀번호 로그인, LDAP, 소셜 로그인을 막고 SSO 단추만 보인다. **사이트 관리자만 로컬 로그인을 쓸 수 있다**(비상 경로, `/users/loginform?local=true`). 켜려면 켠 SSO가 하나 이상 있어야 한다. 회원 가입도 막는다(D-157).
-- **IdP 시작 로그인**(프로토콜마다 관리자 설정, 기본 끔): SAML은 요청 없는 응답을 받되 요청 ID가 없어야 하고 어설션 ID 재사용을 [SsoReplayCache]로 막으며 RelayState는 같은 사이트의 경로만 받는다. OIDC는 `iss`가 설정과 같아야 한다.
+- **소셜 로그인**: 개인 소셜 로그인(GitHub, Google)은 없앴다(D-127, 2026-11-10). 그 전에는 LDAP, 사내 OIDC, 사내 SAML 2 가운데 하나라도 쓰면 막았다(D-81).
+- **SSO 전용 모드**(사이트 관리, 기본 끔): 로컬 비밀번호 로그인과 LDAP을 막고 SSO 단추만 보인다. **사이트 관리자만 로컬 로그인을 쓸 수 있다**(비상 경로, `/users/loginform?local=true`). 켜려면 켠 SSO가 하나 이상 있어야 하고, 켜 둔 동안에는 마지막 SSO를 끌 수 없다. 회원 가입도 막는다(D-157).
+- **IdP 시작 로그인**(프로토콜마다 관리자 설정, 기본 끔): SAML은 요청 없는 응답을 받되 요청 ID가 없어야 하고 어설션 ID 재사용을 `SsoReplayCache`로 막으며 RelayState는 같은 사이트의 경로만 받는다. OIDC는 `iss`가 설정과 같아야 한다.
 - **SAML SP 키**: 앱 안에서 RSA 3072 키쌍과 5년 자체 서명 인증서를 만들거나 PKCS#8 키와 인증서를 올린다(짝 확인). 비밀 키는 `SecretCipher`(용도 `yona.sso.secret`)로 암호화해 저장하고 화면에 다시 보이지 않는다. 다시 만들면 이전 키가 "교체 중"으로 남아 암호화된 어설션을 풀 때 함께 쓰고, 관리자가 IdP 갱신을 확인한 뒤 지운다. 요청 서명은 기본 끔이고 SP 키가 있어야 켤 수 있다.
-- **연결된 계정**: 본인은 자기 연결을 보고 해제한다(SSO 전용 모드가 꺼져 있을 때만). 사이트 관리자는 사용자 목록에서 SSO 연결을 모두 해제한다(소셜 연결은 두고, 전용 모드여도 가능). 해제는 `auth.sso_unlinked`로 남는다.
+- **연결된 계정**: 본인은 자기 연결을 보고 해제한다(SSO 전용 모드가 꺼져 있을 때만). 사이트 관리자는 사용자 목록에서 SSO 연결을 모두 해제한다(v1.6에서 옮겨 온 소셜 연결은 두고, 전용 모드여도 가능). 해제는 `auth.sso_unlinked`로 남는다.
 - **감사와 지표**: 로그인 성공은 `auth.login_success`(`details.method`가 `sso-oidc`, `sso-saml2`, 새 사용자인지와 연결인지, IdP 시작이면 `initiated`), 거절과 실패는 `auth.sso_failure`(`details.protocol`, `details.reason`), 설정 변경은 `site.sso_changed`(비밀 값 제외)이다([audit-log.md](audit-log.md)).
 
 ### Yona가 OIDC 제공자이면서 사내 IdP로 로그인하는 경우(X-40과 X-16의 조합)
 
-외부 앱(예: Woodpecker)이 Yona로 로그인을 요청하면 인가 서버가 로그인하지 않은 사용자를 `/users/loginform?redirectUrl=/oauth2/resume`로 보낸다. 사용자는 이 화면에서 사내 IdP 단추를 눌러 로그인하고(`returnTo`가 `/oauth2/resume`을 이어받는다), 로그인이 끝나면 보관해 둔 승인 요청이 이어져 승인 화면을 거쳐 외부 앱이 인가 코드와 ID 토큰을 받는다. ID 토큰의 `sub`는 SSO로 만들어졌거나 연결된 Yona 사용자의 번호이다. 사내 IdP 로그인이 거절되면(예: 이메일 미확인) 승인 요청은 이어지지 않는다. 외부 앱이 먼저 사내 IdP로 가는 것이 아니라 **사용자가 Yona 로그인 화면에서 고르는** 구조이며, SSO 전용 모드이면 사내 IdP 단추만 남는다. **로그인 수단에 상관없이** 같은 흐름이다. 로그인 화면의 숨은 `redirectUrl`(`/oauth2/resume`)이 비밀번호 폼(LDAP 포함, 2단계 인증을 켠 경우는 코드를 확인한 뒤)으로 이어지고, SSO 단추는 `returnTo`로 이어받는다. 시험은 사내 OIDC가 `SsoWithOidcProviderTest`, 비밀번호와 2단계 인증과 SAML이 `OAuthResumeAfterLoginTest`, LDAP이 `OAuthResumeAfterLdapLoginTest`이다(소셜 로그인은 사내 인증을 쓰면 차단되므로 이 확인에서 뺐다). 실제 확인은 `e2e/ssoprovider.mjs`(외부 앱 대신 `openid-client` 라이브러리)이다.
+외부 앱(예: Woodpecker)이 Yona로 로그인을 요청하면 인가 서버가 로그인하지 않은 사용자를 `/users/loginform?redirectUrl=/oauth2/resume`로 보낸다. 사용자는 이 화면에서 사내 IdP 단추를 눌러 로그인하고(`returnTo`가 `/oauth2/resume`을 이어받는다), 로그인이 끝나면 보관해 둔 승인 요청이 이어져 승인 화면을 거쳐 외부 앱이 인가 코드와 ID 토큰을 받는다. ID 토큰의 `sub`는 SSO로 만들어졌거나 연결된 Yona 사용자의 번호이다. 사내 IdP 로그인이 거절되면(예: 이메일 미확인) 승인 요청은 이어지지 않는다. 외부 앱이 먼저 사내 IdP로 가는 것이 아니라 **사용자가 Yona 로그인 화면에서 고르는** 구조이며, SSO 전용 모드이면 사내 IdP 단추만 남는다. **로그인 수단에 상관없이** 같은 흐름이다. 로그인 화면의 숨은 `redirectUrl`(`/oauth2/resume`)이 비밀번호 폼(LDAP 포함, 2단계 인증을 켠 경우는 코드를 확인한 뒤)으로 이어지고, SSO 단추는 `returnTo`로 이어받는다. 시험은 사내 OIDC가 `SsoWithOidcProviderTest`, 비밀번호와 2단계 인증과 SAML이 `OAuthResumeAfterLoginTest`, LDAP이 `OAuthResumeAfterLdapLoginTest`이다. 실제 확인은 `e2e/ssoprovider.mjs`(외부 앱 대신 `openid-client` 라이브러리)이다.
 
 ## 4. 알아 둘 점
 
@@ -72,7 +72,7 @@ updated: 2026-11-02
 
 ## 5. 내보내기와 가져오기
 
-사이트 데이터 내보내기와 가져오기(`/sites/data`)에 `LDAP_SETTINGS`, `OIDC_SSO_SETTINGS`, `SAML2_SSO_SETTINGS`가 들어간다([data-exchange.md](../subsystems/data-exchange.md)). 클라이언트 비밀 값과 SAML SP 비밀 키는 암호화된 채로 옮겨지며 **사이트 비밀 키(`yona.secret`)가 같아야 풀린다.** 이 테이블이 없는 파일(v1.6 파일 포함)을 가져와도 지금 설정은 그대로이다. 연결 정보(`linked_account`)는 v1.6처럼 옮기지 않는다.
+사이트 데이터 내보내기와 가져오기(`/sites/data`)에 `LDAP_SETTINGS`, `OIDC_SSO_SETTINGS`, `SAML2_SSO_SETTINGS`가 들어간다([data-exchange.md](../subsystems/data-exchange.md)). 클라이언트 비밀 값과 SAML SP 비밀 키는 암호화된 채로 옮겨지며 **사이트 비밀 키(`yona.secret`)가 같아야 풀린다.** 이 테이블이 없는 파일(v1.6 파일 포함)을 가져와도 지금 설정은 그대로이다. 연결 정보(`linked_account`)는 v1.6처럼 옮기지 않으며, 가져오면 받는 사이트의 SSO와 LDAP 연결을 비운다.
 
 ## 6. 시험
 

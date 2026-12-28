@@ -14,11 +14,11 @@ hg topic login-form; hg commit; hg push          → draft로 저장, 브랜치 
 
 | 위치 | 하는 일 |
 |---|---|
-| `HgRepositories` | 서버를 non-publishing으로 연다. marker 교환을 켠다 |
+| `HgRepositories` | 서버를 non-publishing으로 연다. marker 교환을 켠다. 받은 내용을 확정하기 전의 훅 두 개(`yona-receive`, `yona-close`)를 연결한다 |
 | `HgTopics` | draft topic을 읽고, topic을 뺀 브랜치 끝을 계산하고, topic 없는 커밋을 public으로 바꾼다 |
-| `HgHooks` | wire의 `topicSupport`, `evolutionExchange`를 켠다. 도착할 때는 public이 될 커밋을, public으로 바꾸는 요청(`PublishPolicy`)에서는 topic 커밋을 `default` 보호 규칙으로 따진다 |
+| `HgHooks` | wire의 `topicSupport`, `evolutionExchange`를 켠다. 도착할 때는 public이 될 커밋을, public으로 바꾸는 요청(`PublishPolicy`)에서는 topic 커밋을 `default` 보호 규칙으로 따진다. `topic/…` 이름에 건 규칙은 그 topic의 push에 적용한다 |
 | `HgPushUpdates` | topic의 새 머리를 `refs/heads/topic/<브랜치>/<topic>`의 갱신으로 알린다 |
-| `HgPullRefs.hide` | 풀 리퀘스트 미리보기 병합을 secret으로 바꾼다 |
+| `HgPullRefs`, `HgPullRequestBackend` | 풀 리퀘스트가 가져온 커밋과 미리보기 병합을 처음부터 secret으로 만든다. 병합하면 `HgPullRefs.publish`가 public으로, topic으로 병합하면 `HgPullRefs.expose`가 draft로 올린다 |
 
 ## topic으로 병합(D-150)
 
@@ -28,7 +28,7 @@ Git의 브랜치처럼 topic도 풀 리퀘스트의 받는 브랜치가 될 수 
 |---|---|
 | 병합 커밋 | 받는 topic을 적은 병합 커밋이 draft로 남는다. `default`는 움직이지 않는다 |
 | 스쿼시 | 받는 topic을 적은 커밋 하나가 draft로 남는다 |
-| 리베이스 | 커밋을 받는 머리 위에 다시 적용하고 새 커밋마다 받는 topic을 적는다(`GraftCommand.addExtra`). draft로 남고 `default`는 움직이지 않는다. 원래 topic의 커밋은 그대로이다 |
+| 리베이스 | 커밋을 받는 머리 위에 다시 적용하고 새 커밋마다 받는 topic을 적는다(hg4j의 graft 명령 `addExtra`). draft로 남고 `default`는 움직이지 않는다. 원래 topic의 커밋은 그대로이다 |
 
 - 병합 커밋 방식은, 받는 저장소에 아직 public이 아닌 가져올 커밋 가운데 topic이 없는 것이 있으면 막는다. 그 커밋이 `default`에 올라가 보호 규칙을 우회하기 때문이다. 포크의 topic 없는 커밋이 그렇다. 스쿼시와 리베이스는 된다. 두 방식은 원래 커밋을 올리지 않고 topic을 적은 새 커밋을 만든다.
 - 받는 topic이 `default`에 병합되어 사라지면 풀 리퀘스트는 남고 병합이 막힌다. 받는 브랜치를 바꾸면 된다.
@@ -37,7 +37,7 @@ Git의 브랜치처럼 topic도 풀 리퀘스트의 받는 브랜치가 될 수 
 
 ## 실수 publish 거절
 
-topic 없는 커밋의 첫 부모가 draft topic이면 push를 거절한다(`HgHooks`의 `pretxnclose`). topic을 `default`에 병합한 커밋(첫 부모가 `default`)과 `hg push --publish`, `hg phase -p` 뒤의 push는 받는다.
+topic 없는 커밋의 첫 부모가 draft topic이면 push를 거절한다(`HgHooks`의 `yona-close` 훅, hg의 `pretxnclose` 자리). topic을 `default`에 병합한 커밋(첫 부모가 `default`)과 `hg push --publish`, `hg phase -p` 뒤의 push는 받는다.
 
 ## 다시 쓴(amend, rebase) 옛 커밋
 

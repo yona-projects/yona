@@ -1,12 +1,12 @@
 ---
 title: 엔터프라이즈 SSO(X-16) 구현 계획
 type: plan
-updated: 2026-11-02
+updated: 2026-12-29
 ---
 
 # 엔터프라이즈 SSO(X-16) 구현 계획
 
-> **상태: 구현 완료(2026-11-02, 단계 0~7). 결과는 [enterprise-sso.md](enterprise-sso.md)에 있다. 계획 중 `auth.sso_login`은 `auth.login_success`의 `details.method`로 바꿨다(A-344).** 결정은 [decisions.md](../decisions.md) D-80에 있다.
+> **상태: 구현 완료(2026-11-02, 단계 0~7). 결과는 [enterprise-sso.md](enterprise-sso.md)에 있다. 계획 중 `auth.sso_login`은 `auth.login_success`의 `details.method`로 바꿨다(A-344).** 결정은 [decisions.md](../decisions.md) D-80에 있다. 아래는 계획할 때의 글이라 지금과 다른 곳이 있다. 이 문서의 `/login/oauth2/code/*`, `/saml2/**`, `/login/saml2/sso/*` 주소는 구현에서 모두 `/sso/` 아래로 모았고(주소 표는 결과 문서 2절), 사용자 정보 엔드포인트는 부르지 않는다. 개인 소셜 로그인은 그 뒤 없앴다(D-127, 2026-11-10). 비밀번호 로그인도 지금은 스프링 시큐리티의 인증 필터(`PasswordLoginFilter`, D-129)가 처리한다.
 
 ## 1. 목적
 
@@ -14,7 +14,7 @@ updated: 2026-11-02
 
 ## 2. 현황 조사 (2026-11-02)
 
-### 2.1 이 저장소(`next2`)의 로그인 구조
+### 2.1 이 저장소(당시 `next2` 브랜치)의 로그인 구조
 
 - 로그인은 스프링 시큐리티의 로그인 설정(`oauth2Login`, `saml2Login`)을 **쓰지 않는다.** `YonaAuthenticationFilter`가 세션, 로그인 유지 쿠키, 토큰을 직접 읽고, 로그인 성공은 `LoginSessionService.start`(세션 시작)와 로그인 유지 쿠키 발급으로 끝난다.
 - **소셜 로그인(v1.6)**: `SocialLoginController`가 `/authenticate/{provider}`를 받고, `OAuth2SocialProvider`가 직접 OAuth 2를 구현한다(GitHub, Google 두 개). 신원은 `SocialIdentity(provider, providerUserId, email, name)`이고, `SocialAccountService`가 `UserCredential`과 `LinkedAccount`(`provider_key`, `provider_user_id`)로 연결한다. **같은 이메일의 로컬 사용자가 있으면 그 사용자로 로그인시키고**(v1.6 `setStatusLoggedIn`), 없으면 이메일 앞부분으로 `generateLoginId`를 만들어 활성 사용자로 가입시킨다(이메일 인증과 가입 승인은 거치지 않는다). 이름 동기화는 설정(`social.nameSync`)이다.

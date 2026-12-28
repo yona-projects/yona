@@ -9,33 +9,33 @@ sources:
   - https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
   - https://docs.github.com/en/rest/orgs
   - https://docs.github.com/en/rest/repos/webhooks
-updated: 2026-10-30
+updated: 2026-12-29
 ---
 
 # 조직, 웹훅, 검색, 포크 REST (X-30) 추적표
 
-결정은 [D-49](../decisions.md)이다. 이 표는 **빠지는 것이 없게** 엔드포인트마다 상태를 적는 추적표이고, 구현할 때마다 상태를 고친다. 경로 규칙은 X-29와 같다: 프로젝트에 묶인 것은 v1.6의 `/-_-api/v1/owners/{owner}/projects/{projectName}` 접두사 아래 GitHub 자원 경로를 쓰고, 프로젝트에 묶이지 않는 조직과 검색은 `/-_-api/v1/orgs/{org}`, `/-_-api/v1/search`처럼 GitHub 경로에서 `/repos` 같은 접두사만 없앤 형태를 쓴다. 모두 토큰 전용이며([api-auth-split.md](api-auth-split.md)), 토큰이 할 수 있는 일은 범위와 사용자의 실제 권한의 교집합이다(D-36 4번).
+결정은 [D-49](../decisions.md)이다. 이 표는 **빠지는 것이 없게** 엔드포인트마다 상태를 적은 추적표이고, 네 단계(a~d)를 모두 구현했다. 경로 규칙은 X-29와 같다: 프로젝트에 묶인 것은 v1.6의 `/-_-api/v1/owners/{owner}/projects/{projectName}` 접두사 아래 GitHub 자원 경로를 쓰고, 프로젝트에 묶이지 않는 조직과 검색은 `/-_-api/v1/orgs/{org}`, `/-_-api/v1/search`처럼 GitHub 경로에서 `/repos` 같은 접두사만 없앤 형태를 쓴다. 모두 토큰 전용이며([api-auth-split.md](api-auth-split.md)), 토큰이 할 수 있는 일은 범위와 사용자의 실제 권한의 교집합이다(D-36 4번).
 
-상태: **완료**, **대기**.
+상태: **완료**.
 
 ## 이미 있는 것
 
 | 메서드와 경로 | 설명 | 상태 |
 |---|---|---|
-| `GET /-_-api/v1/owners/{owner}/projects` | 소유자(사용자나 조직)의 프로젝트. 조직의 프로젝트 목록은 이것으로 충분하다 | 완료(X-19) |
+| `GET /-_-api/v1/owners/{owner}/projects` | 소유자(사용자나 조직)의 프로젝트. 조직의 프로젝트 목록은 이것으로 충분하다. 사이트가 프로젝트 목록을 숨기면 내가 구성원이거나 그 조직에 속한 프로젝트만 나온다 | 완료(X-19) |
 | `GET /-_-api/v1/admin/users`, `PATCH /-_-api/v1/admin/users/{user}` | 사용자 상태 변경(사이트 관리자, `site_admin`). 로드맵의 "사용자 상태"는 이것이라 이번에 뺐다(A-267) | 완료(X-5) |
 
 ## 범위 대응
 
 | 범위 | 허용하는 일 |
 |---|---|
-| `read:org` | 조직과 구성원 조회 |
+| `read:org` | 조직과 구성원 조회(구성원은 조직 관리자만) |
 | `write:org` | 구성원 더하기, 역할 변경, 빼기 |
-| `admin:org` | 조직 만들기, 설정 변경, 삭제 (`write:org`와 `read:org`를 포함) |
+| `admin:org` | 조직 만들기, 설정 변경, 삭제, 조직 감사 로그 조회 (`write:org`와 `read:org`를 포함) |
 | `read:repo_hook` | 웹훅 목록 |
 | `write:repo_hook` | 웹훅 만들기 (삭제 제외) |
 | `admin:repo_hook` | 웹훅 삭제 (`write:repo_hook`와 `read:repo_hook`를 포함) |
-| `repo` | 웹훅 세 범위를 포함하고, 검색(전체와 조직)과 포크에도 쓴다. 프로젝트 검색은 공개 프로젝트에 한해 `public_repo`도 받는다 |
+| `repo` | 웹훅 세 범위를 포함하고(`public_repo`는 포함하지 않는다), 검색(전체와 조직)과 포크에도 쓴다. 프로젝트 검색과 포크는 공개 프로젝트에 한해 `public_repo`도 받는다. 검색은 `read:repo`로도 된다(D-72) |
 
 ## a단계: 조직 (X-30a)
 
@@ -60,7 +60,7 @@ updated: 2026-10-30
 | 메서드와 경로(`.../projects/{projectName}` 뒤) | 설명 | 범위 | 상태 |
 |---|---|---|---|
 | `GET hooks` | 웹훅 목록(`id`, `payloadUrl`, `webhookType`, `gitPush`, `hasSecret`, `createdAt`). 비밀 값은 돌려주지 않는다 | `read:repo_hook` | **완료**(2026-10-30) |
-| `POST hooks` | 웹훅 만들기. `payloadUrl`(필수, 2000자까지), `secret`(250자까지), `webhookType`(`SIMPLE` 기본, `DETAIL_SLACK`, `DETAIL_HANGOUT_CHAT`, `JSON`), `gitPush`(없으면 `JSON`일 때만 켠다) | `write:repo_hook` | **완료**(2026-10-30) |
+| `POST hooks` | 웹훅 만들기. `payloadUrl`(필수, `http`나 `https` 주소, 2000자까지. 사이트 관리자가 내부 주소로 가는 웹훅을 막았으면 그런 주소는 400), `secret`(250자까지), `webhookType`(`SIMPLE` 기본, `DETAIL_SLACK`, `DETAIL_HANGOUT_CHAT`, `JSON`), `gitPush`(없으면 `JSON`일 때만 켠다) | `write:repo_hook` | **완료**(2026-10-30) |
 | `DELETE hooks/{hookId}` | 웹훅 지우기. 다른 프로젝트의 웹훅은 404 | `admin:repo_hook` | **완료**(2026-10-30) |
 
 ## c단계: 검색 (X-30c)
@@ -79,8 +79,8 @@ updated: 2026-10-30
 
 | 메서드와 경로 | 설명 | 범위 | 상태 |
 |---|---|---|---|
-| `POST .../projects/{projectName}/forks` | 포크 만들기. 본문은 모두 선택이다: `owner`(내 로그인 ID 기본이나 내가 관리하는 조직, 그 밖은 403), `name`(규칙 위반 400, 같은 이름 409, 없으면 비어 있는 이름), `projectScope`(없으면 원본을 따름, `PROTECTED`는 조직만). Git 프로젝트만(400), 포크할 권한이 있어야 한다(403) | `repo`나 공개 프로젝트의 `public_repo` | **완료**(2026-10-30) |
+| `POST .../projects/{projectName}/forks` | 포크 만들기. 본문은 모두 선택이다: `owner`(내 로그인 ID 기본이나 내가 관리하는 조직, 그 밖은 403), `name`(규칙 위반 400, 같은 이름 409, 없으면 비어 있는 이름), `projectScope`(없으면 원본을 따름, `PROTECTED`는 조직만). Git과 Mercurial 프로젝트만(400), 포크할 권한이 있어야 하고 코드를 구성원에게만 연 프로젝트는 구성원만 한다(403) | `repo`나 공개 프로젝트의 `public_repo` | **완료**(2026-10-30) |
 
 ## 다루지 않는 것
 
-- 사용자 상태(이미 있다, A-267), 조직 로고 올리기(웹 화면 전용), OpenAPI 문서(X-31).
+- 사용자 상태(이미 있다, A-267), 조직 로고 올리기(웹 화면 전용), OpenAPI 문서([X-31](openapi-docs.md)에서 만들었다).

@@ -1,12 +1,12 @@
 ---
 title: 컨테이너 이미지(Dockerfile) 설계
 type: plan
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 # 컨테이너 이미지(Dockerfile) 설계
 
-> **상태: 구현 완료(2026-11-20).** 구현은 `deploy/docker/Dockerfile`, 시험 `deploy/docker/test-image.sh`이고 시험 결과와 못 한 것은 이 문서 끝에 있다. 아래는 설계 당시의 계획이다. 기본 설치 방법은 [설치 스크립트](https://github.com/yona-projects/yona-install)이고, 이 문서는 컨테이너로 배포하려는 사이트를 위한 **별도 방법**이다. [docker-compose](compose-deploy-plan.md)와 [Helm](helm-chart-plan.md)이 이 이미지를 쓴다. 구현 전에 `decisions.md`에 선택지와 권장안을 올려 선생님의 승인을 받는다.
+> **상태: 구현 완료(2026-11-20).** 구현은 `deploy/docker/Dockerfile`, 시험 `deploy/docker/test-image.sh`이고 시험 결과와 못 한 것은 이 문서 끝에 있다. 아래는 설계 당시의 계획이다. 기본 설치 방법은 [설치 스크립트](https://github.com/yona-projects/yona-install)이고, 이 문서는 컨테이너로 배포하려는 사이트를 위한 **별도 방법**이다. [docker-compose](compose-deploy-plan.md)와 [Helm](helm-chart-plan.md)이 이 이미지를 쓴다. 
 
 ## 1. 목적과 범위
 
@@ -56,8 +56,8 @@ updated: 2026-12-24
 | 비루트 쓰기 | **데이터 볼륨이 root 소유이면 실패한다.** 사용자 10001로 root 소유 볼륨을 쓰자 `/data/logs`를 만들지 못해 로그 파일 생성 오류가 났다(시작이 끝까지 가는지는 보지 않았다). 소유자를 10001로 맞춘 볼륨에서는 정상이다 | **이미지가 `/data`를 만들어 실행 사용자 소유로 둔다**(Docker의 새 이름 있는 볼륨은 이미지 폴더의 소유권을 이어받는다). 쿠버네티스는 `fsGroup`이나 `runAsUser`를 맞춘다(Helm). bind mount는 사용자가 소유권을 맞춰야 한다고 안내한다 |
 | 읽기 전용 루트 | **된다.** `--read-only --tmpfs /tmp`와 쓰기 가능한 `/data`만으로 시작했다. 루트 파일 시스템에 쓰면 거부된다 | 쓰는 곳은 **`/data`와 `/tmp`뿐**이었다. Tomcat이 `/tmp`에 `tomcat-docbase.*`와 `tomcat.*` 폴더를 만든다. 읽기 전용으로 돌릴 때 `/tmp`는 꼭 쓰기 가능하게 둔다(compose, Helm) |
 
-**확인하지 못한 것**
-- 외부 PostgreSQL과 MariaDB로 시작하는 컨테이너, `yona.secret`과 SSH 키 같은 다른 환경 변수. 첫 시작만 보았고 재시작 뒤 데이터 유지는 보지 않았다.
+**이때 확인하지 못한 것**
+- 외부 PostgreSQL과 MariaDB로 시작하는 컨테이너, SSH를 켜는 환경 변수, 재시작 뒤 데이터 유지. 뒤에 아래 "시험 결과"와 [compose-deploy-plan.md](compose-deploy-plan.md)의 시험에서 확인했다. `yona.secret`을 환경 변수로 주는 것은 확인하지 못했다.
 - **`podman compose` 호환.** 이 컴퓨터에 Podman이 없어 시험하지 못했다. [compose-deploy-plan.md](compose-deploy-plan.md)의 확인 항목으로 남긴다.
 - 실제 ARM 장비에서의 실행.
 
@@ -78,4 +78,4 @@ updated: 2026-12-24
 | 2026-12-24 | `ghcr.io/yona-projects/yona:2.0.0-rc2`(amd64, arm64)를 게시하고 로그인 없이 받아 같은 시험 | 통과 |
 | 2026-12-27 | `ghcr.io/yona-projects/yona:2.0.0-rc3`(amd64, arm64)을 게시하고 로그인 없이 받아 같은 시험 | 통과 |
 
-이미지의 jar는 `v2.0.0-rc2` 릴리스의 jar와 SHA-256이 같다. arm64는 에뮬레이터에서 시작, 상태 확인, 첫 화면만 확인했고 실제 ARM 장비에서는 시험하지 않았다.
+`v2.0.0-rc2`와 `v2.0.0-rc3` 이미지의 jar는 각 릴리스의 jar와 SHA-256이 같다. arm64는 에뮬레이터에서 시작, 상태 확인, 첫 화면만 확인했고 실제 ARM 장비에서는 시험하지 않았다.

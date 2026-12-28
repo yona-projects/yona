@@ -2,7 +2,7 @@
 title: 레이아웃과 로그인 화면 (Thymeleaf 이식 규칙)
 type: web
 sources: [app/views/layout.scala.html, app/views/siteLayout.scala.html, app/views/common/navbar.scala.html, app/views/common/usermenu.scala.html, app/views/common/scripts.scala.html, app/views/common/loginDialog.scala.html, app/views/common/footer.scala.html, app/views/user/login.scala.html, app/controllers/UserApp.java:132-152, app/controllers/Application.java:105-108]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # 레이아웃과 로그인 화면
@@ -16,11 +16,11 @@ updated: 2026-10-22
 | `layout.scala.html` | `layout/layout.html` | 문서 전체(`<html>`부터). 매개변수 `title, theme, content` |
 | `siteLayout.scala.html` | `layout/site-layout.html` | `siteLayout(title, menu, content)`와 내부용 `siteBody` |
 | `common/navbar.scala.html` | `common/navbar.html` | 매개변수 `menu, project, org` |
-| `common/usermenu.scala.html` | `common/usermenu.html` | 소셜 로그인 부분 제외 |
+| `common/usermenu.scala.html` | `common/usermenu.html` | 소셜 로그인은 없앴다(X-48) |
 | `common/scripts.scala.html` | `common/scripts.html` | |
-| `common/loginDialog.scala.html` | `common/login-dialog.html` | 소셜 로그인 버튼 영역 제외 |
+| `common/loginDialog.scala.html` | `common/login-dialog.html` | 소셜 로그인 버튼 대신 SSO 버튼 |
 | `common/footer.scala.html` | `common/footer.html` | |
-| `user/login.scala.html` | `user/login.html` | 소셜 로그인 버튼 영역 제외 |
+| `user/login.scala.html` | `user/login.html` | 소셜 로그인 버튼 대신 SSO 버튼(`ssoLogin.providers`). SSO 전용이면 입력란을 숨기고 `?local=true`로 연다 |
 
 ## 변환 규칙 (Scala 템플릿 -> Thymeleaf)
 
@@ -47,14 +47,14 @@ updated: 2026-10-22
 
 ## 공통 모델 (`LayoutModelFactory`, `LayoutModelAdvice`)
 
-모든 `@Controller`에 `currentUser`, `site`, `siteAdminLoggedIn`, `flashMessages`, `requestPath`를 채운다. 값은 `LayoutModelFactory`가 만들고, 컨트롤러 화면에는 `LayoutModelAdvice`가, 오류 화면에는 `GlobalErrorHandler`가 넣는다([error-pages.md](error-pages.md)). DB가 필요한 값(`siteManager`, `openIssueCount`)은 템플릿이 쓸 때만 읽는다.
+모든 `@Controller`에 `currentUser`, `site`, `siteAdminLoggedIn`, `flashMessages`, `requestPath`와 v2에서 더한 `requestUri`, `ssoLogin`, `updateNotice` 등을 채운다. 값은 `LayoutModelFactory`가 만들고, 컨트롤러 화면에는 `LayoutModelAdvice`가, 오류 화면에는 `GlobalErrorHandler`가 넣는다([error-pages.md](error-pages.md)). DB가 필요한 값(`siteManager`, `openIssueCount`)은 템플릿이 쓸 때만 읽는다.
 
-일회성(flash) 메시지는 v1.6처럼 메시지 **키**를 담고, 화면 맨 아래 스크립트가 번역해 `$yobi.notify`(`title` 키가 있으면 `$yobi.alert`)로 보여 준다. 번역한 문구는 v1.6처럼 HTML 이스케이프한다.
+일회성(flash) 메시지는 v1.6처럼 메시지 **키**를 담고, 화면 맨 아래 스크립트가 번역해 `$yona.notify`(`title` 키가 있으면 `$yona.alert`)로 보여 준다. 번역한 문구는 v1.6처럼 HTML 이스케이프한다.
 
 ## 로그인 화면 (`GET /users/loginform`)
 
 - 이미 로그인했으면 `303`으로 `/`에 보낸다.
-- `redirectUrl` 파라미터가 없고 Referer가 로그인 폼 자신이 아니면 Referer를 `redirectUrl`로 쓴다.
+- `redirectUrl` 파라미터가 없고 Referer가 로그인 폼 자신이 아니면 Referer를 `redirectUrl`로 쓴다. 어느 쪽이든 이 사이트 안의 경로만 쓴다(R-59-10).
 - 캐시를 막는 세 헤더를 붙인다.
 - 입력이 빠진 `POST /users/login`은 같은 화면을 `400`으로 다시 그리고 `user.login.required` 알림을 같은 응답에서 바로 보여 준다.
 
@@ -64,15 +64,15 @@ updated: 2026-10-22
 
 ## 언어 결정
 
-`Accept-Language`와 지원 언어(`en-US, ko-KR, ja-JP, ru-RU, uz-UZ`)를 맞추고, 맞는 것이 없으면 `en-US`를 쓴다. Play의 언어 쿠키(`PLAY_LANG`)는 읽지 않는다. v1.6 앱 코드는 `changeLang`을 부르지 않아 이 쿠키를 만들지 않으므로(손으로 넣은 쿠키에만 반응하는 Play 기본 동작이다) 화면에서 닿는 차이가 없다. `<html lang>`은 v1.6처럼 사용자의 저장된 언어이고, 없으면 서버 기본 언어다.
+`Accept-Language`와 지원 언어(`en-US, ko-KR, ja-JP, ru-RU, uz-UZ`)를 맞추고, 맞는 것이 없으면 `en-US`를 쓴다. Play의 언어 쿠키(`PLAY_LANG`)는 읽지 않는다. v1.6 앱 코드는 `changeLang`을 부르지 않아 이 쿠키를 만들지 않으므로(손으로 넣은 쿠키에만 반응하는 Play 기본 동작이다) 화면에서 닿는 차이가 없다. `<html lang>`은 이렇게 정한 요청의 언어이다(v1.6은 사용자의 저장된 언어, 없으면 서버 기본 언어라 화면의 실제 언어와 다를 수 있었다).
 
 ## 실제 기동으로 확인한 것
 
-앱을 실제로 띄워 로그인 화면이 참조하는 정적 자원 25개가 모두 200으로 응답함을 확인했다. 이 점검 시점에는 화면이 없던 링크(`/projects`, `/lostPassword`, `/users/signupform`, `/user/editform`)는 404였고, 지금은 모두 구현되어 있다. 익명 사용자의 사용자 메뉴에 `/null` 링크가 있는 것은 v1.6도 같다(`userInfo(currentUser.loginId)`가 `null` 문자열이 된다).
+앱을 실제로 띄워 로그인 화면이 참조하는 정적 자원 25개가 모두 200으로 응답함을 확인했다. 이 점검 시점에는 화면이 없던 링크(`/projects`, `/lostPassword`, `/users/signupform`, `/user/editform`)는 404였고, 지금은 모두 구현되어 있다. 그때 익명 사용자의 사용자 메뉴에 v1.6과 같은 `/null` 링크가 있었으나, 지금은 프로필 메뉴를 로그인한 사용자에게만 그리므로 없다.
 `admin / admin00`으로 로그인하면 `/`로 이동하며, 틀린 패스워드는 로그인 폼으로 돌아가 `Your log in ID, E-mail or password is not valid.` 알림이 나타난다. 캡처는 Playwright로만 하며 v1.6 화면은 캡처할 수 없어 새 화면만 캡처한다(AGENTS.md).
 
-## 아직 하지 않은 것
+## 처음 이식할 때 미뤘던 것의 지금 상태
 
-- 소셜 로그인 버튼 영역(`currentAuth`, `forProviders`), 사이트 업데이트 알림(`partial_update_notification`, `YobiUpdate`).
-- 홈(`GET /`), 사이드바(`/user/sidebar`), 사용자 메뉴 탭(`/user/usermenuTabContentList`).
-- v2 화면 캡처(Playwright). v1.6 화면은 캡처할 수 없어 나란히 비교하지 않는다. 일치 여부는 템플릿 소스 대조와 DOM 테스트로 확인한다.
+- 소셜 로그인(`currentAuth`, `forProviders`)은 옮기지 않고 없앴으며(X-48) SSO가 대신한다. 사이트 업데이트 알림은 레이아웃 맨 위에 있다(`updateNotice`).
+- 홈(`GET /`), 사이드바(`/user/sidebar`), 사용자 메뉴 탭(`/user/usermenuTabContentList`)은 구현되어 있다.
+- v2 화면은 Playwright로 캡처한다. v1.6 화면은 캡처할 수 없어 나란히 비교하지 않는다. 일치 여부는 템플릿 소스 대조와 DOM 테스트로 확인한다.

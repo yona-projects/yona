@@ -2,7 +2,7 @@
 title: 공용 편집기 부품과 멘션 후보
 type: web
 sources: [app/views/common/editor.scala.html, app/views/common/fileUploader.scala.html, app/views/common/uploadForm.scala.html, app/views/help/markdown.scala.html, app/controllers/ProjectApp.java:383-497, app/controllers/AbstractPostingApp.java:221-268, app/controllers/AttachmentApp.java:234-259]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # 공용 편집기 부품과 멘션 후보
@@ -21,16 +21,16 @@ updated: 2026-10-22
 ## 첨부 목록과 임시 첨부
 
 - `AttachmentListing`: 컨테이너의 첨부를 `{"attachments": [{id, mimeType, name, url, size}]}`로 만든다(이름은 NFC 정규화). 읽을 수 없는 첨부가 하나라도 있으면 `GET /files`는 `403`, 화면의 `data-attachments`는 오류이다.
-- `PostAttachments`: 글을 저장할 때 `temporaryUploadFiles`(쉼표로 이은 번호)의 임시 첨부를 글로 옮긴다. **멀티파트 본문일 때만 읽는다**(R-23). 일부를 찾지 못하면 `post.popup.fileAttach.hasMissing`, `...description` 안내를 확인 대화상자(`title`, `description`)로 알린다. 사이트 관리자는 임시 첨부가 아닌 첨부도 옮길 수 있다.
+- `PostAttachments`: 글을 저장할 때 `temporaryUploadFiles`(쉼표로 이은 번호)의 임시 첨부를 글로 옮긴다. **멀티파트 본문일 때만 읽는다**. v1.6은 마일스톤 만들기가 일반 폼이라 첨부가 옮겨지지 않았고, v2는 그 폼도 멀티파트로 보낸다(R-23). 일부를 찾지 못하면 `post.popup.fileAttach.hasMissing`, `...description` 안내를 확인 대화상자(`title`, `description`)로 알린다. 사이트 관리자는 임시 첨부가 아닌 첨부도 옮길 수 있다.
 
 ## 멘션 후보 (`GET /:user/:project/mentionList`)
 
 `number`(기본 -1), `resourceType`, `query`, `mentionType`(`user` 또는 `issue`)를 받아 `{"result": [...]}`를 돌려준다. 응답에 `Vary: Accept`를 붙이고 항상 JSON이다. 프로젝트를 읽을 수 있어야 한다(A-35).
 
-- **사용자**: 검색어가 없거나 비공개 프로젝트이면 (1) 글의 댓글 작성자를 최근 순으로, 그 뒤에 글쓴이 (2) 프로젝트 구성원 (3) 조직 구성원 (4) 프로젝트에 이슈, 게시글, 풀 리퀘스트를 썼거나 프로젝트를 구독한 사람 (5) 이슈 공유자 순으로 모으고, 공개 프로젝트에서 검색어가 있으면 활성 사용자를 로그인 ID, 이름, 영문 이름, 이메일에서 찾는다(최근 가입 순 30명, 사이트 관리자 계정 제외). 현재 사용자는 한 번 빼고 맨 뒤에 둔다. 항목은 `loginid`, `searchText`(이름+표시 이름+로그인 ID), `name`(표시 이름), `image`. `admin` 계정은 빠진다.
+- **사용자**: 검색어가 없거나 비공개, 보호 프로젝트이면 (1) 글의 댓글 작성자를 최근 순으로, 그 뒤에 글쓴이 (2) 프로젝트 구성원 (3) 조직 구성원 (4) 프로젝트에 이슈, 게시글, 풀 리퀘스트를 썼거나 프로젝트를 구독한 사람 (5) 이슈 공유자 순으로 모으고(검색어가 있으면 이들 안에서 거른다. v1.6은 검색어를 무시했다), 공개 프로젝트에서 검색어가 있으면 활성 사용자를 로그인 ID, 이름, 영문 이름, 이메일에서 찾는다(최근 가입 순 30명, 사이트 관리자 계정 제외). 현재 사용자는 한 번 빼고 맨 뒤에 둔다. 항목은 `loginid`, `searchText`(이름+표시 이름+로그인 ID), `name`(표시 이름), `image`. `admin` 계정은 빠진다.
 - 코드 리뷰 화면의 후보(`mentionListAtCommitDiff`)는 커밋 작성자와 코멘트 작성자를 모은 뒤 목록 전체를 뒤집어(최근 코멘트 작성자 먼저) 구성원을 붙이고, 풀 리퀘스트 화면(`mentionListAtPullRequest`)은 리뷰 댓글 작성자를 뒤집어 최근 리뷰어가 먼저 나온다(v1.6 `Collections.reverse`, 2026-10-26 정정). 현재 사용자는 어느 쪽이든 맨 뒤이다.
 - 끝에 **프로젝트 전체**(`@project all:`, 열 명을 넘으면 열 번째 자리, 조직 프로젝트는 여덟 번째)와 **조직 전체**(`@group all: `) 항목을 붙인다. 열 명을 넘으면 조직 항목이 열 번째 자리와 맨 끝에 두 번 들어간다(v1.6 동작).
-- **이슈**: 최근 이슈 20개. 검색어가 있으면 제목에 들어 있거나 번호가 검색어로 시작하는 것. 포크 프로젝트는 원본 프로젝트의 이슈이다. 항목은 `name`(번호+제목), `issueNo`, `title`.
+- **이슈**: 최근 이슈 20개. 검색어가 있으면 제목에 들어 있거나 번호가 검색어로 시작하는 것. 남의 초안은 뺀다(A-711). 포크 프로젝트는 원본 프로젝트의 이슈이고, 원본을 읽을 수 없으면 포크의 이슈이다. 항목은 `name`(번호+제목), `issueNo`, `title`.
 
 ## 폼 본문 크기 한도
 

@@ -1,6 +1,6 @@
 # 새로 설치하는 v2 설치 가이드
 
-v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순서를 정리한다. v1.6 데이터베이스를 이어받는 경우는 [이관 가이드](v16-migration-guide.md)를 본다.
+v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순서를 정리한다. v1.6 데이터베이스를 이어받는 경우는 [이관 가이드](v16-migration-guide.md)를 본다. 이 문서는 jar를 직접 실행하는 방법이다. 설치 스크립트는 [yona-install](https://github.com/yona-projects/yona-install) 저장소에, 컨테이너와 쿠버네티스 배포 파일은 이 저장소의 [deploy](../../deploy/README.md)에 있다.
 
 ## 한눈에 보기
 
@@ -15,9 +15,9 @@ v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순�
 
 ## 1. 준비
 
-- Java 25 이상이 필요하다. 서버는 Spring Boot 4.1이 만든 실행 가능한 jar 하나이다(`build/libs/yona-2.0.0-SNAPSHOT.jar`, `./gradlew bootJar`로 만든다).
+- Java 25 이상이 필요하다. 서버는 Spring Boot 4.1이 만든 실행 가능한 jar 하나이다(`build/libs/yona-2.0.0-SNAPSHOT.jar`, `./gradlew bootJar`로 만든다. 릴리스 태그에서 빌드하면 이름에 그 버전이 들어간다).
 - 데이터베이스는 H2, MariaDB/MySQL, PostgreSQL, MSSQL, Cubrid 중에서 고른다. 운영에서는 MariaDB나 PostgreSQL을 권장한다.
-- 알림 메일을 보내려면 SMTP 서버가 필요하다. 없으면 `notification.bymail.enabled=false`로 끈다.
+- 알림 메일을 보내려면 SMTP 서버가 필요하다. 없으면 `yona.notification-mail-enabled=false`로 끈다.
 
 **지킬 것**
 - 접속 주소(`spring.datasource.url`)를 주지 않으면 기본값인 메모리 H2로 뜬다. 서버를 끄면 데이터가 모두 사라지므로 운영에서는 반드시 정한다.
@@ -61,14 +61,14 @@ java -jar yona-2.0.0-SNAPSHOT.jar \
 
 **지킬 것**
 - `yona.secret`을 미리 설정해 시작하면 환영 화면이 나오지 않는다. 이때 `admin`의 초기 비밀번호는 `yona.initial-admin-password`로 정하고, 정하지 않으면 24자 무작위 값을 만들어 **첫 기동 로그에 한 번만** 알린다(보안 점검 H-7, A-651). 로그인한 뒤 바로 바꾼다. v1.6의 공개된 초기 비밀번호는 더 이상 쓰이지 않는다.
-- 비밀번호 재설정 메일의 링크는 `application.hostname`으로 만든다. 설정하지 않으면 `localhost:9000`이 되므로 운영에서는 반드시 설정한다(A-649).
-- `secret.properties`는 백업에 포함한다. 잃어버리면 기존 데이터의 서명 값 일부를 검증하지 못한다.
+- 가입 확인, 비밀번호 재설정, 이메일 확인, 프로젝트 이전 메일의 링크는 `yona.hostname`으로 만든다. 설정하지 않으면 `localhost:9000`이 되므로 운영에서는 반드시 설정한다(A-649).
+- `secret.properties`는 백업에 포함한다. 잃어버리면 기존 데이터의 서명 값 일부를 검증하지 못하고, 이 키로 암호화해 둔 값(2단계 인증의 비밀 값, SSO 클라이언트 비밀 값과 SP 비밀 키, LDAP 조회용 비밀번호)을 풀지 못한다.
 
 ## 5. 운영 설정
 
 | 설정 | 키 | 설명 |
 |---|---|---|
-| 사이트 주소 | `yona.hostname`, `yona.port`, `yona.scheme` | 메일과 웹훅에 들어가는 주소이다. 비우면 요청의 Host 헤더를 쓴다 |
+| 사이트 주소 | `yona.hostname`, `yona.port`, `yona.scheme` | 메일과 웹훅에 들어가는 주소이다. 비우면 요청의 Host 헤더를 쓴다(비밀 값이 든 메일의 링크는 `localhost:9000`이 된다, 4절) |
 | HTTPS 뒤 운영 | `yona.scheme=https`와 `server.forward-headers-strategy=framework` | 앞의 것은 메일 주소를 `https://`로 만들고, 뒤의 것은 프록시 뒤에서도 접속자 주소를 구분하게 한다 |
 | 메일 | `spring.mail.host`, `spring.mail.port`, `yona.smtp.user`, `yona.smtp.domain` | 접속 정보와 보내는 주소 |
 | SSH 접근 | `yona.ssh.mina.enabled`, `yona.ssh.relay.enabled` | 내장 서버와 시스템 sshd 연동을 각각 켠다. 아래 6절 |
@@ -140,7 +140,7 @@ curl http://localhost:8080/-_-actuator/health
 # {"groups":["liveness","readiness"],"status":"UP"}
 ```
 
-관리자로 로그인한 뒤 `/admin`(사이트 관리)이 열리면 설치가 끝난 것이다.
+관리자로 로그인한 뒤 `/sites/userList`(사이트 관리)가 열리면 설치가 끝난 것이다. `/admin`은 `admin` 사용자의 페이지이며 사이트 관리가 아니다.
 
 **검증한 결과** (H2 파일 DB, 빈 데이터 디렉터리, 2026-11-17)
 - 포트를 주지 않으면 8080으로 떴고, 상태 확인과 준비 확인이 모두 UP이었다.

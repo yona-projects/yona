@@ -2,7 +2,7 @@
 title: v1.6 스키마와 JPA 엔티티 매핑
 type: domain
 sources: [conf/evolutions/default/1.sql, conf/evolutions/default/32.sql, ../yona-v1.6-wiki/domain/db-schema-evolutions.md]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # v1.6 스키마와 JPA 엔티티 매핑
@@ -19,14 +19,14 @@ v1.6의 `conf/evolutions/default/1~32.sql`에서 `!Ups` 구간만 이어 붙여 
 
 ## 검증 테스트
 
-`dev.yona.schema.V16SchemaTest`가 엔티티로 생성한 스키마를 기준 파일과 비교한다. `-Dyona.it.db=h2|postgres|mariadb`로 DB를 바꿔 같은 검증을 반복하며, 세 DB 모두 통과한다.
+`dev.yona.schema.V16SchemaTest`가 엔티티로 생성한 스키마를 기준 파일과 비교한다. `-Dyona.it.db=h2|postgres|mariadb|mssql|cubrid`로 DB를 바꿔 같은 검증을 반복한다. DB가 지원하지 않아 다른 것(MSSQL의 자기 참조 외래 키, Cubrid의 `ON UPDATE CASCADE`와 `recent_issue`의 유니크 키)은 테스트가 의도한 차이로 뺀다(X-46).
 
 | 비교 항목 | 비고 |
 |---|---|
-| 테이블 집합 | 누락도 추가도 없어야 한다 |
-| 컬럼 이름, NULL 허용 여부 | |
+| 테이블 집합 | v1.6 테이블이 빠지지 않아야 하고, 더 있는 테이블은 추가 개발 항목의 목록(`SchemaMetadata.INTENDED_ADDITIONS`)과 같아야 한다 |
+| 컬럼 이름, NULL 허용 여부 | 추가 개발 항목이 기존 테이블에 더한 컬럼은 `SchemaMetadata.INTENDED_ADDED_COLUMNS`에 적은 것만 허용한다 |
 | 컬럼 타입 종류와 `VARCHAR` 길이 | `bigint`, `int`, `tinyint`, 불린, 큰 문자열(`longtext`), 시각, 날짜로 종류를 맞춘다. `VARCHAR`는 길이까지 정확히 비교한다. MariaDB의 `tinyint(1)`은 불린과 1바이트 정수를 구별하지 않으므로 둘을 같은 종류로 본다. |
-| 인덱스 | 이름, 컬럼 순서, 유니크 여부 (PK 제외) |
+| 인덱스 | 이름, 컬럼 순서, 유니크 여부, 방향 (PK 제외. MariaDB와 MySQL은 방향을 비교하지 않는다) |
 | 외래 키 | 참조 대상 테이블과 삭제 규칙(`CASCADE`, `SET NULL`, `RESTRICT`) |
 | enum 값 제한 없음 | `property.name`, `issue.state`, `webhook.webhook_type`에 정의되지 않은 값을 저장할 수 있어야 한다 |
 
@@ -37,6 +37,8 @@ v1.6의 `conf/evolutions/default/1~32.sql`에서 `!Ups` 구간만 이어 붙여 
 테스트 도구 `SchemaMetadata`는 JDBC 메타데이터만 쓰므로 DB를 추가해도 그대로 재사용한다. H2가 외래 키마다 자동으로 만드는 인덱스(`fk...`)와 유니크 인덱스 이름 접미사(`_index_N`)는 H2 고유 동작이라 비교에서 제외한다.
 
 ## 패키지 구성 (`dev.yona.domain`)
+
+v1.6 테이블의 엔티티이다. 추가 개발 항목의 테이블은 `apitoken`, `audit`, `deviceauth`, `gpgkey`, `ldap`, `lfs`, `oauth2server`, `site`, `sshkey`, `sso`, `twofactor` 같은 별도 패키지와 `project`(Ruleset), `pullrequest`(PullRequestReview)에 있다.
 
 | 패키지 | 엔티티 |
 |---|---|

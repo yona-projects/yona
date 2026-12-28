@@ -2,32 +2,36 @@
 title: LDAP 인증
 type: web
 sources: [app/utils/LdapService.java, app/models/support/LdapUser.java, app/controllers/UserApp.java:154-345,1144-1226, app/utils/BasicAuthAction.java:90-111, conf/application.conf.default:366-396]
-updated: 2026-10-25
+updated: 2026-12-29
 ---
 
 # LDAP 인증
 
-코드: `domain/ldap/Ldap.kt`(`LdapUser`, `LdapDirectory`, `LdapQueries`, `JndiLdapDirectory`), `LdapAuthService`(로컬 사용자와 맞추기), `security/LocalAuthenticator`(로그인 판정에 연결), `web/user/LoginController`. 결정은 D-24(JNDI), A-96, 결함은 R-60. Spring LDAP 전환은 리팩터링 후보 T-2이다.
+코드: `domain/ldap/Ldap.kt`(`LdapUser`, `LdapDirectory`, `LdapQueries`, `SpringLdapDirectory`, `DynamicLdapDirectory`), `LdapSettings`(화면에서 저장한 설정), `LdapAuthService`(로컬 사용자와 맞추기), `security/LocalAuthenticator`와 `YonaPasswordAuthenticationProvider`(로그인 판정에 연결), `web/user/PasswordLoginFilter`(로그인 요청). 처음에는 JNDI로 만들었고(D-24, A-96) 지금은 스프링 시큐리티 LDAP을 쓴다(X-43, D-132, D-133). 결함은 R-60이다.
 
 ## 설정
 
-**관리자 화면이 우선한다(D-82, 2026-11-03).** 사이트 관리의 "SSO" 화면의 LDAP 탭에서 설정하고(테이블 `ldap_settings`, 한 행), 화면에서 한 번도 저장하지 않았으면 아래 설정 파일 값을 그대로 쓴다(v1.6에서 올라온 사이트가 끊기지 않게). 저장하면 그 뒤로는 화면 값이 이기고 파일 값은 쓰이지 않는다. 연결 확인(서버 주소와 포트로 접속)과 감사 기록(`site.sso_changed`, `details.protocol`이 `ldap`)이 있다. 바인드 비밀번호는 저장하지 않는다(로그인하는 사용자의 비밀번호로 바인드한다). 이 변경은 v1.6의 설정 파일 계약을 바꾸는 것이므로 [differences-from-v16.md](../architecture/differences-from-v16.md)에 적었다.
+**관리자 화면이 우선한다(D-82, 2026-11-03).** 사이트 관리의 "SSO" 화면의 LDAP 탭에서 설정하고(테이블 `ldap_settings`, 한 행), 화면에서 한 번도 저장하지 않았으면 아래 설정 파일 값을 그대로 쓴다(v1.6에서 올라온 사이트가 끊기지 않게). 저장하면 그 뒤로는 화면 값이 이기고 파일 값은 쓰이지 않는다. 연결 확인(저장한 설정으로 접속)과 감사 기록(`site.sso_changed`, `details.protocol`이 `ldap`)이 있다. 사용자의 비밀번호는 저장하지 않는다. 조회용 계정(D-133, 선택)을 적으면 그 비밀번호만 암호화해 저장하고 화면에 다시 보이지 않는다. 이 변경은 v1.6의 설정 파일 계약을 바꾸는 것이므로 [differences-from-v16.md](../architecture/differences-from-v16.md)에 적었다.
 
 ### 설정 파일 (`yona.ldap.*`, 화면에서 저장하기 전의 값)
 | 키 | v1.6 | 기본 |
 |---|---|---|
 | `enabled` | `application.use.ldap.login.supoort`(오타가 실제 키) | `false` |
-| `host`, `port` | `ldap.host`, `ldap.port` | `127.0.0.1`, `389` |
-| `base-dn` | `ldap.baseDN` | 빈 값 |
-| `distinguished-name-postfix` | `ldap.distinguishedNamePostfix` | 빈 값 |
+| `host`, `port` | `ldap.host`, `ldap.port` | `ldap.forumsys.com`, `389` |
+| `base-dn` | `ldap.baseDN` | `ou=scientists,dc=example,dc=com` |
+| `distinguished-name-postfix` | `ldap.distinguishedNamePostfix` | `OU=user,DC=abc,DC=com` |
 | `login-property`, `display-name-property`, `user-name-property`, `email-property` | `ldap.loginProperty` 등 | `sAMAccountName`, `displayName`, `CN`, `mail` |
-| `use-email-base-login`, `fallback-to-local-login`, `english-name-attribute-name` | `ldap.options.*` | `false`, `false`, 빈 값 |
+| `use-email-base-login`, `fallback-to-local-login`, `english-name-attribute-name` | `ldap.options.*` | `false`, `false`, `givenName` |
+| `bind-dn`, `bind-password` | 없음(D-133) | 빈 값(익명으로 찾는다) |
+| `protocol` | 없음 | 비우면 `yona.protocol`을 쓴다(R-60-1) |
 | `yona.protocol` | 최상위 `protocol` | `ldap` (R-60) |
 
 ## 인증
-1. 이름에 `@`가 있으면 그대로, 없으면 `<userNameProperty>=<이름>,<postfix>`를 주체로 JNDI `simple` 바인드한다(연결 제한 5초).
-2. 바인드에 성공하면 `baseDn` 아래에서 `(속성=이름)`을 검색한다. 이름에 `@`가 있으면 이메일 속성, 아니면 로그인 속성이다. 결과가 정확히 하나일 때만 사용자로 본다.
-3. 속성: 표시 이름, 이메일, 로그인 이름, `department`, (설정하면) 영문 이름.
+1. 조회용 계정(`bind-dn`)이 있으면 그 계정으로, 없으면 익명으로 `baseDn` 아래에서 `(속성=이름)`을 검색해 사용자의 DN을 찾는다(D-133). 이름에 `@`가 있으면 이메일 속성, 아니면 로그인 속성이다. 둘 이상이면 실패이다.
+2. 찾은 DN과 입력한 비밀번호로 바인드하고 그 연결로 사용자의 속성을 읽는다.
+3. 조회용 계정이 없고 익명 검색이 막혔거나 사용자를 찾지 못했으면 v1.6 방식으로 되돌아간다. 이름에 `@`가 있으면 그대로, 없으면 `<userNameProperty>=<이름>,<postfix>`를 주체로 바인드한 뒤 그 연결로 같은 검색을 하고, 결과가 정확히 하나일 때만 사용자로 본다. 조회용 계정이 있으면 되돌아가지 않는다.
+4. 연결, 읽기, 검색의 제한 시간은 각각 5초이고, 검색 조건과 DN에 넣는 입력은 이스케이프한다(R-60-2, R-60-10).
+5. 속성: 표시 이름, 이메일, 로그인 이름, `department`, (설정하면) 영문 이름.
 
 ## 로컬 사용자와 맞추기 (`LdapAuthService`)
 - `use-email-base-login`이면 입력한 로그인 ID로 찾은 로컬 사용자의 LDAP 이메일(연결에 적어 둔 것)로 바꿔 인증하고, 없거나 거부되면 대표 이메일로 인증한다. 둘 다 없으면 입력한 값 그대로이다.
@@ -51,7 +55,7 @@ updated: 2026-10-25
 **알려진 한계(선생님이 수용)**: LDAP 서버가 정상이면 LDAP에 없는 로컬 전용 계정(예: `admin`)은 로그인되지 않는다. 이런 사이트는 그 계정을 LDAP에도 두거나 LDAP 장애 때에만 로컬로 들어간다. 로컬 사용자 행에는 LDAP 연동 표시가 없다(v1.6 표와 같다). 연동 계정을 구분하는 방식은 필요해지면 별도 항목으로 다룬다.
 
 ## 로그인 판정과 Git 기본 인증
-LDAP을 켜면 `LocalAuthenticator.authenticate`는 계정이 없어도 LDAP 인증을 시도한다(계정 잠김/삭제 확인은 계정이 있을 때만). 결과의 안내는 로그인 화면 이동에 함께 실린다. Git HTTP 기본 인증은 `authenticateBasic`이 LDAP으로 확인한다.
+LDAP을 켜면 `YonaPasswordAuthenticationProvider`는 계정이 없어도 LDAP 인증을 시도한다(계정 잠김/삭제 확인은 계정이 있을 때만). 결과의 안내는 로그인 화면 이동에 함께 실린다. Git HTTP 기본 인증은 토큰만 받으므로(D-70) LDAP으로 확인하지 않는다. v1.6은 기본 인증의 비밀번호도 LDAP으로 확인했다.
 
-## 소셜 로그인 전용 모드
-`yona.social-login-only=true`이면 로그인 요청(폼, AJAX 모두)은 거부되고 안내 `app.warn.support.social.login.only`와 함께 홈 화면이 200으로 그려진다(v1.6 `UserApp.login`).
+## SSO 전용 모드
+v1.6의 소셜 로그인 전용 모드(`UserApp.login`이 안내 `app.warn.support.social.login.only`와 함께 홈 화면을 200으로 그림)는 소셜 로그인과 함께 없앴다(X-48). 대신 SSO 전용 모드(D-80)를 켜면 LDAP을 쓰더라도 사이트 관리자만 비밀번호로 로그인할 수 있고, 그 밖의 ID는 비밀번호를 확인하기 전에 거절한다.

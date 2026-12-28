@@ -1,7 +1,7 @@
 ---
 title: UI 계약 발견 사항 재현과 v1.6 대조 (담당 A: 게시판, 위키, 검색, 이전, 시작 안내, 감사)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 담당 A 재현과 v1.6 대조 결과
@@ -34,6 +34,16 @@ updated: 2026-11-11
 - wiki-F4: 편집 화면에 이탈 경고가 없다(게시판은 있음). 고침: `templates/wiki/edit.html`에 글 작성과 같은 `beforeunload` 처리를 더한다.
 - wiki-F5: 문서 `title`(`Wiki`, `New Page`, `Edit X`, `X - Revisions`, `X - Compare`)이 한국어 화면에서도 영어. 고침: `WikiViewController.kt`의 상수를 `messages` 키로 바꾼다.
 - wiki-F6: 복제 주소 복사 단추가 성공과 실패를 알리지 않는다. 고침: `templates/wiki/shell.html`에서 `writeText(...).then(...).catch(...)`로 알림을 보인다.
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: board-F15, search-F4, audit-F4, wiki-F1(리비전이 하나이면 비교 단추를 그리지 않는다), wiki-F2, wiki-F3, wiki-F4, wiki-F5, wiki-F6. migration-F7의 주석도 고쳤다.
+- **A-462로 고침**: board-F4, board-F5, board-F10, board-F11, board-F12, board-F13, board-F14, migration-F3, migration-F8, welcome-F1, welcome-F4, search-F6. board-F14의 수정도 지금은 막힌다.
+- **선생님 결정으로 고침**: migration-F2와 migration-F4(A-464), welcome-F3(A-465, 비밀번호 8자 이상 128자 이하).
+- **나중에 달라짐**: board-F6(쪽 이동에 쓰이지 않던 처리기를 지웠다), welcome-F2(이름 입력란에 초점을 준다), search-F3(빈 결과에 안내 문구가 있다, A-598), audit-F2(사용자 화면에도 필터 폼이 있다).
+- **그대로**: board-F9, board-F16, migration-F1, migration-F5, migration-F6, search-F2, search-F5, search-F7.
 
 ## 게시판 (board.md)
 

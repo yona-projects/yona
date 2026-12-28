@@ -2,7 +2,7 @@
 title: 커밋 보기와 두 커밋 비교
 type: web
 sources: [app/controllers/CodeHistoryApp.java:107-157, app/controllers/CompareApp.java, app/views/code/diff.scala.html, app/views/code/compare.scala.html, app/views/partial_comment_thread.scala.html, app/models/Commit.java, app/controllers/ProjectApp.java:500-538]
-updated: 2026-10-23
+updated: 2026-12-29
 ---
 
 # 커밋 보기와 두 커밋 비교
@@ -25,6 +25,6 @@ updated: 2026-10-23
 - `NotificationReceivers.commitWatchers`: 커밋 작성자, 이 커밋의 리뷰 댓글 작성자, 프로젝트 구독자와 커밋 구독자에서 구독 해제자를 뺀 집합(v1.6 `Commit.getWatchers`).
 - `ResourceLookup`: 종류 `COMMIT`을 지원한다. 커밋이 저장소에 있는지는 보지 않는다.
 
-## 이번 범위 밖
+## 댓글과 스레드 처리
 
-스레드 댓글 등록, 스레드 열기와 닫기 요청 처리는 5d에서 이식한다. 지금은 화면 마크업과 단추 주소만 v1.6과 같게 나온다.
+스레드 댓글 등록, 스레드 열기와 닫기 요청은 5d에서 구현했다([review-comments.md](review-comments.md)). Subversion 커밋의 보기는 스레드 대신 커밋 댓글을 쓴다([subversion.md](subversion.md)).

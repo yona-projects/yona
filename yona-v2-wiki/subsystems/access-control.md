@@ -2,7 +2,7 @@
 title: 접근 제어 (익명 검사, AccessControl)
 type: subsystem
 sources: [app/actions/AnonymousCheckAction.java:42-62, app/controllers/annotation/AnonymousCheck.java, app/utils/AccessControl.java]
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # 접근 제어
@@ -14,17 +14,17 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 | 클래스 | 역할 |
 |---|---|
 | `dev.yona.web.access.AnonymousCheck` | 애너테이션. `requiresLogin`(기본 `false`), `displaysFlashMessage`(기본 `false`) |
-| `dev.yona.web.access.AnonymousCheckInterceptor` | 애너테이션이 붙은 핸들러를 가로채 익명 사용자를 로그인 폼으로 보낸다. 메서드의 애너테이션이 클래스의 것보다 우선한다 |
+| `dev.yona.web.access.AnonymousCheckStage` | 애너테이션 하나를 실행해 익명 사용자를 로그인 폼으로 보낸다. 실행 순서는 `AccessChainInterceptor`가 정하며(메서드에 붙은 것, 그다음 클래스에 붙은 것), 둘 다 붙었으면 둘 다 실행한다 |
 
 규칙(v1.6 `AnonymousCheckAction`과 같다):
 
 1. 사이트가 익명 접근을 막고 있거나(`yona.allows-anonymous-access=false`, v1.6 `application.allowsAnonymousAccess`) 애너테이션이 `requiresLogin=true`이고,
 2. 현재 사용자가 익명이면,
-3. `303`으로 `/users/loginform?redirectUrl=<요청 경로>`에 보낸다. `displaysFlashMessage=true`이면 flash 경고 `user.login.alert`를 함께 남긴다.
+3. `303`으로 `/users/loginform?redirectUrl=<요청 주소>`에 보낸다. `displaysFlashMessage=true`이면 flash 경고 `user.login.alert`를 함께 남긴다.
 
-`redirectUrl`에는 요청 경로만 담고 쿼리 문자열은 담지 않는다. v1.6도 `context.request().path()`를 썼다.
+`redirectUrl`에는 요청 경로를 담고 GET이면 쿼리 문자열도 담아 전체를 인코딩한다(oauth-F7). v1.6은 `context.request().path()`를 써서 쿼리 문자열이 사라졌다.
 
-검증: `AnonymousCheckTest` 6건, `AnonymousCheckClosedSiteTest` 2건. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/AnonymousCheckTestControllers.kt`에 있다.
+검증: `AnonymousCheckTest` 9건, `AnonymousCheckClosedSiteTest` 3건. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/AnonymousCheckTestControllers.kt`에 있다.
 
 ## 구현된 부분: `AccessControl` (리소스별 권한)
 
@@ -32,13 +32,15 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 ### 리소스 모델
 
-`Resource(id, type, container, authorId)`와 `project`. 프로젝트에 속하지 않는 리소스(`GlobalResource`: 사용자, 조직, 프로젝트 자체, 라벨, 임시 첨부)는 프로젝트를 물으면 `UnsupportedOperationException`이다. 권한 검사는 엔티티를 직접 받지 않고 `(종류, 번호)`로 필요한 엔티티를 다시 조회한다(v1.6과 같다). 엔티티를 `Resource`로 바꾸는 `asResource()`는 각 엔티티의 화면을 옮길 때 추가한다.
+`Resource(id, type, container, authorId)`와 `project`. 프로젝트에 속하지 않는 리소스(`GlobalResource`: 사용자, 조직, 프로젝트 자체, 라벨, 임시 첨부)는 프로젝트를 물으면 `UnsupportedOperationException`이다. 권한 검사는 엔티티를 직접 받지 않고 `(종류, 번호)`로 필요한 엔티티를 다시 조회한다(v1.6과 같다). 엔티티는 각자의 `asResource()`로 `Resource`가 된다.
 
 ### `isAllowed(user, resource, operation)` 평가 순서
 
-1. 익명 접근을 막는 사이트(`yona.allows-anonymous-access=false`)에서 익명이면 거부.
-2. 사이트 관리자(`site_admin`에 있는 사용자)이면 허용.
-3. `GlobalResource`이면 전역 규칙, 아니면 프로젝트 규칙. 프로젝트가 없으면 `IllegalStateException`.
+1. 조직의 OAuth 앱 정책이 승인하지 않은 앱의 요청이면 그 조직의 리소스에서는 익명으로 본다(X-39, D-78).
+2. 익명 접근을 막는 사이트(`yona.allows-anonymous-access=false`)에서 익명이면 거부.
+3. 남이 쓴 이슈 초안과 거기 딸린 리소스는 사이트 관리자에게도 거부(A-688). 삭제(DELETE)는 이 규칙을 보지 않는다.
+4. 사이트 관리자(`site_admin`에 있는 사용자)이면 허용.
+5. `GlobalResource`이면 전역 규칙, 아니면 프로젝트 규칙. 프로젝트가 없으면 `IllegalStateException`.
 
 ### 전역 리소스 규칙
 
@@ -59,9 +61,12 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 1. PROJECT_TRANSFER는 ACCEPT만 허용한다. 받는 곳이 사용자면 그 본인, 조직이면 그 조직 관리자.
 2. 프로젝트 조직의 관리자는 허용.
-3. 프로젝트 매니저, 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT), 이슈 담당자(ISSUE_POST)는 허용. 작성자와 담당자는 그 프로젝트에 접근할 수 있을 때만이다(A-724, v1.6에는 이 조건이 없다).
-4. ISSUE_STATE, ISSUE_ASSIGNEE, ISSUE_MILESTONE, ATTACHMENT는 컨테이너를 따른다: READ는 컨테이너 READ 또는 공유자, UPDATE/DELETE는 컨테이너 UPDATE.
-5. 연산별 기본 규칙:
+3. CODE의 DELETE는 거부(R-09).
+4. 프로젝트 매니저와 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT)는 허용. 작성자는 그 프로젝트에 접근할 수 있거나 그 이슈를 공유받은 동안만이다(A-724, v1.6에는 이 조건이 없다).
+5. 작성자를 두는 위 일곱 종류의 DELETE는 여기서 끝난다. 매니저와 작성자가 아니면 거부한다(X-36, D-48).
+6. 이슈 담당자(ISSUE_POST)는 그 프로젝트에 접근할 수 있으면 허용(A-724).
+7. ISSUE_STATE, ISSUE_ASSIGNEE, ISSUE_MILESTONE, ATTACHMENT는 컨테이너를 따른다: READ는 컨테이너 READ 또는 공유자, UPDATE/DELETE는 컨테이너 UPDATE.
+8. 연산별 기본 규칙:
 
 | 연산 | 조건 |
 |---|---|
@@ -78,18 +83,18 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
 - `isProjectResourceCreatable`: 익명 불가. 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
-- `isResourceCreatable(user, container, type)`: 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 아니면 `container.project`로 판단한다.
+- `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
 
-### v1.6 결함을 그대로 재현한 부분
+### v1.6 결함과 고친 부분
 
-[refactoring-backlog.md](../refactoring-backlog.md)에 올렸다.
+[refactoring-backlog.md](../refactoring-backlog.md)에 올렸던 결함이고 v2에서는 모두 고쳤다.
 
-- R-08: 컨테이너가 프로젝트가 아닌 전역 리소스(예: USER)이면 `container.getProject()`가 예외를 던진다.
-- R-09: 프로젝트 매니저는 "코드는 삭제할 수 없다" 규칙보다 먼저 평가되어 코드도 삭제할 수 있다.
-- R-10: 존재하지 않는 이슈를 ISSUE_POST로 검사하면 담당자 조회에서 NullPointerException(v2는 `NoSuchElementException`)이다.
+- R-08: 컨테이너가 프로젝트가 아닌 전역 리소스(예: USER)이면 v1.6은 `container.getProject()`가 예외를 던진다. v2는 프로젝트가 없는 것으로 보고 로그인 여부로 판단한다.
+- R-09: v1.6은 프로젝트 매니저 판정이 "코드는 삭제할 수 없다" 규칙보다 먼저 평가되어 매니저가 코드도 삭제할 수 있다. v2는 코드 삭제를 먼저 거부한다.
+- R-10: 존재하지 않는 이슈를 ISSUE_POST로 검사하면 v1.6은 담당자 조회에서 NullPointerException이다. v2는 담당자가 없는 것으로 본다.
 
-검증: `AccessControlTest` 38건, `AccessControlClosedSiteTest` 1건. 규칙 한 줄이 테스트 하나에 대응한다.
+검증: `AccessControlTest` 49건, `AccessControlClosedSiteTest` 1건.
 
 ## 이후 구현된 부분
 
-컨트롤러 쪽 애너테이션(`@IsAllowed`, `@IsCreatable`, `@GuestProhibit`, 프로젝트 검사 인터셉터), `@SiteManagerOnly`, 엔티티별 `asResource()`는 각 화면 단계에서 구현했다.
+컨트롤러 쪽 애너테이션(`@IsAllowed`, `@IsCreatable`, `@GuestProhibit`, `@SiteManagerOnly`)은 `AccessChainInterceptor`가 v1.6과 같은 순서로 실행한다([../web/project-checks.md](../web/project-checks.md)).

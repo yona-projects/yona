@@ -1,7 +1,7 @@
 ---
 title: 담당 C 이슈, 마일스톤 영역 발견 사항 재현과 v1.6 대조
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 담당 C: 이슈, 마일스톤 영역 발견 사항 재현과 v1.6 대조
@@ -26,6 +26,16 @@ updated: 2026-11-11
 - **v2 신규 결함 목록**: issue-F20(댓글 추천자 모달의 이메일 복사 단추가 동작하지 않음. v1.6은 둘 다 동작).
 - 이번에 데이터를 만들어 재현한 것: 추천자 6명 가입과 추천(F20), 배타 분류 라벨과 다른 프로젝트 라벨(F9), 번역 API 주소를 지정해 재기동한 v2와 v1.6(F21), 프로젝트 메뉴 설정 변경(F24, milestone-F6), 다른 프로젝트 번호 마일스톤(milestone-F1) 등.
 - 부수 관찰(발견 사항 밖): v1.6은 이슈 제목 앞에 `[프로젝트] ` 머리말이 붙어 길이 한도 근처에서 DB 오류 500이 난다(F11 참고).
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: issue-F20.
+- **A-462로 고침**: issue-F3(가중치 단추. 별은 비로그인에게도 보이고 실패를 알린다), issue-F8, issue-F11 (c), issue-F12, issue-F16, issue-F19, issue-F21, issue-F22, issue-F23, milestone-F1, milestone-F7.
+- **선생님 결정으로 고침(A-464)**: issue-F7(화면은 `POST`로 보낸다. `GET`도 받는다), issue-F9 (b), (c), (d), issue-F24(메뉴를 끈 프로젝트의 이슈와 마일스톤 주소는 404).
+- **나중에 달라짐**: issue-F2와 milestone-F5(죽은 처리기를 지웠다, A-605), issue-F13 (a), (e), (f)(지웠다), issue-F15(다섯 언어의 키를 채웠다. 영어로 고정된 글자가 일부 남아 있다), milestone-F4(고치기 폼에도 `enctype`이 있다).
+- **그대로**: issue-F9 (a), issue-F11 (a), issue-F13의 나머지, issue-F18, issue-F25, milestone-F3, milestone-F6, milestone-F8, milestone-F9.
 
 ## 항목별 결과
 

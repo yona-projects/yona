@@ -1,7 +1,7 @@
 ---
 title: 공통 틀과 전역 스크립트 발견 사항 재현과 v1.6 대조 (담당 F)
 type: ui-contract-verification
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 공통 틀과 전역 스크립트 발견 사항 재현과 v1.6 대조 (담당 F)
@@ -17,6 +17,16 @@ v2 검증 앱(포트 19415)과 공식 v1.16.0(포트 19515)을 함께 띄워 Pla
 - 결함 아님: shell-F18, shell-F22, shell-F24
 - v1.6 결함 유지: shell-F4, F5, F6, F7, F8, F9, F10, F11, F12, F13, F15, F17, F20, F23, F25, F26, F27
 - 시험 환경 메모: v1.6 사이트 관리자 `admin`의 비밀번호는 이 스냅샷에서 `admin1234`였다(키트 문서의 `admin`이 아님). 항목 확인용으로 v2는 `--yona.github.allow-migration=true`, `--yona.max-file-size=1024`, `--server.servlet.context-path=/yona`를, v1.6은 `-Dgithub.allow.migration=true`, `-Dapplication.maxFileSize=1024`, `-Dapplication.context=/yona`를 잠시 켰다가 모두 원래대로 돌려 다시 띄운 뒤 껐다. 또 v1.6 `tester/proj1`의 메뉴(게시판, 마일스톤, 풀 리퀘스트)를 껐고 이슈 하나를 만들었다(사본 DB라 무관).
+
+## 그 뒤의 상태 (2026-12-29 확인)
+
+관찰값과 권장 조치는 2026-11-11에 적은 그대로이다. 그 뒤 달라진 것은 다음과 같다. 항목별로 지금 동작은 각 계약 파일의 발견 사항 표에 있다.
+
+- **A-460으로 고침**: shell-F14(빈 `service/` 폴더와 `yona.CodeTemplate.js`를 지웠다), shell-F23. `$yona.loadModule`의 대체 경로도 지금은 없다.
+- **A-462로 고침**: shell-F4, shell-F5(도움말의 프로젝트 칸. 화면 칸의 `N`, `E`는 그대로), shell-F6, shell-F7, shell-F12, shell-F20, shell-F26(`mailto:`와 `tel:`). shell-F6의 핀과 자동 이동은 그 뒤 없앴다(A-474).
+- **선생님 결정으로 고침(A-464)**: shell-F10(일부 고정 문구가 남아 있다), shell-F16, shell-F27(사용자 값을 넘기는 호출부만).
+- **나중에 달라짐**: shell-F9(A-758), shell-F13(닫힌 사이트에서는 로그인을 요구한다), shell-F18(사이드바의 활성 표시가 하위 경로에서도 켜진다, D-141).
+- **그대로**: shell-F8, shell-F11, shell-F15, shell-F17, shell-F25.
 
 ## 판정표
 
@@ -74,6 +84,6 @@ v2 검증 앱(포트 19415)과 공식 v1.16.0(포트 19515)을 함께 띄워 Pla
 
 ## 덧붙이는 관찰
 
-- `GET /user/sidebar`를 `path` 없이 부르면 v2와 v1.6 모두 500이다(두 서버 같음, 이번 항목 밖).
-- v2를 컨텍스트 경로 `/yona`로 띄우면 shell-F16 외에도 `/yona/help/toc`가 403, `/yona/user/sidebar?path=...`가 500으로 나왔다. 컨텍스트 경로 배포 지원 범위(R-104)를 별도로 점검할 필요가 있다.
+- `GET /user/sidebar`를 파라미터 없이 부르면 v2와 v1.6 모두 500이다(두 서버 같음, 이번 항목 밖). 원인은 `path`가 아니라 `hash`가 없는 것이다(R-123). `hash=`이 있으면 `path`가 없어도 열린다.
+- v2를 컨텍스트 경로 `/yona`로 띄우면 shell-F16 외에도 `/yona/help/toc`가 403, `/yona/user/sidebar?path=...`가 500으로 나왔다. 컨텍스트 경로 배포 지원 범위(R-104)를 별도로 점검할 필요가 있다. 그 뒤 A-464와 A-466에서 주소를 정리했고 시험 `ContextPathLinksTest`가 접두어가 없거나 두 번 붙은 주소를 찾는다.
 - 프로젝트 `Q` 단축키는 v1.6에서 사실상 죽어 있었고(`projectMenu.scala.html:148-151`) v2에서 동작하게 되었다(v2 쪽 추가 동작, 결함 아님).

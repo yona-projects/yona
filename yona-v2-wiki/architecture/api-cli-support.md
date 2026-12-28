@@ -4,14 +4,14 @@ type: architecture
 sources:
   - architecture/cli-api-gap.md
   - ../yona-cli
-updated: 2026-10-30
+updated: 2026-12-29
 ---
 
 # CLI를 위한 서버 REST 보강 (X-37) 추적표
 
 결정은 [D-52](../decisions.md)이고 근거는 [cli-api-gap.md](cli-api-gap.md)이다. 경로 규칙은 X-29, X-30과 같다(`/-_-api/v1/owners/{owner}/projects/{projectName}`는 `$P`). 모두 토큰 전용이며 범위와 사용자 권한의 교집합이다. 단계마다 [OpenAPI 문서](openapi-docs.md)에 올려야 구조 시험이 통과한다.
 
-상태: **완료**, **대기**, **결정 대기**.
+상태: **완료**, **대기**, **결정 대기**. a~j단계는 모두 끝났다. `read:repo`를 가진 토큰도 `repo`가 필요한 조회(`GET`)를 할 수 있다(D-72).
 
 ## a단계: 프로젝트 만들기, 설정, 삭제 (X-37a)
 
@@ -21,7 +21,7 @@ updated: 2026-10-30
 |---|---|---|---|
 | `POST /user/projects` | 내 계정에 프로젝트 만들기(`name`, `description`, `scope`, `vcs`, `menus`) | `repo` | **완료**(2026-10-30) |
 | `POST /orgs/{org}/projects` | 조직에 프로젝트 만들기(조직 관리자) | `repo` | **완료**(2026-10-30) |
-| `PATCH $P` | 설정 바꾸기(이름, 설명, 공개 범위, 코드 접근 제한, 병합 방식, 기본 브랜치, 메뉴) | `repo`나 공개의 `public_repo` | **완료**(2026-10-30) |
+| `PATCH $P` | 설정 바꾸기(이름, 설명, 공개 범위, 코드 접근 제한, 새 커밋이 오면 승인 해제, 병합 방식, 기본 브랜치(Git만), 메뉴) | `repo`나 공개의 `public_repo` | **완료**(2026-10-30) |
 | `DELETE $P` | 프로젝트 지우기(저장소 포함) | `repo` | **완료**(2026-10-30) |
 
 ## b단계: 프로젝트 구성원 (X-37b)
@@ -34,9 +34,9 @@ updated: 2026-10-30
 | `PATCH $P/members/{loginId}` | 역할 바꾸기. 소유자를 내리면 400, 구성원이 아니면 404 | 같다 | **완료**(2026-10-30) |
 | `DELETE $P/members/{loginId}` | 구성원 빼기. 본인이면 나가기. 소유자는 403 | 같다 | **완료**(2026-10-30) |
 
-## c단계: Git 태그 (X-37c)
+## c단계: 태그 (X-37c)
 
-구현은 `ExternalTagApiController`이고 `TagService`에 만들기를 더했다. Git 프로젝트만 된다.
+구현은 `ExternalTagApiController`이고 `TagService`에 만들기를 더했다. Git과 Mercurial 프로젝트만 되고 그 밖은 400이다. Mercurial의 태그는 `default`에 커밋을 만들므로 만들기와 지우기가 규칙 묶음에 막히면 403이다.
 
 | 메서드와 경로 | 설명 | 범위 | 상태 |
 |---|---|---|---|
@@ -74,8 +74,8 @@ updated: 2026-10-30
 
 | 메서드와 경로 | 설명 | 범위 | 상태 |
 |---|---|---|---|
-| `GET /admin/export` | DB 전체를 `yobi-data-<yyyyMMddHHmm>.json`으로 내려준다 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
-| `POST /admin/import` | `data` 파트(multipart)로 DB를 교체하고 `{"imported","failed"}`를 준다. 파트가 없거나 JSON이 아니면 400 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
+| `GET /admin/export` | DB 전체를 `yona-data-<yyyyMMddHHmm>.json`으로 내려준다 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
+| `POST /admin/import` | `data` 파트(multipart)로 DB를 교체하고 `{"imported","failed","aborted"}`를 준다(`aborted`는 파일이 도중에 깨져 멈췄는지이다). 파트가 없거나 JSON이 아니면 400 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
 
 구현은 `ExternalSiteBackupApiController`이고 웹 `SiteDataController`와 같은 `DataService`를 쓴다. 웹은 올리기 뒤 처음 화면으로 이동하지만 REST는 결과 JSON을 준다.
 
@@ -89,7 +89,7 @@ GitHub의 `gh auth login`과 같은 Device Flow(RFC 8628)이다. CLI는 토큰 �
 
 | 구성 | 설명 | 상태 |
 |---|---|---|
-| `POST /oauth/device/code` | 기기 코드와 사용자 코드(`BCDF-GHJK`), 확인 주소, 유효 시간(900초), 간격(5초). 인증 없음 | **완료**(2026-10-30) |
+| `POST /oauth/device/code` | 기기 코드와 사용자 코드(`BCDF-GHJK`), 확인 주소, 유효 시간(900초), 간격(5초). 모르는 범위를 보내면 400의 `invalid_scope`이다. 인증 없음 | **완료**(2026-10-30) |
 | `POST /oauth/token` | `grant_type=urn:ietf:params:oauth:grant-type:device_code`와 `device_code`로 토큰 교환. 오류는 400의 `error`(`authorization_pending`, `slow_down`, `access_denied`, `expired_token`, `invalid_grant`, `unsupported_grant_type`, `invalid_request`). 인증 없음 | **완료**(2026-10-30) |
 | `GET /users/device`, `POST /users/device/approve`, `POST /users/device/deny` | 로그인한 사용자가 코드를 입력하고 기기와 범위를 확인해 승인하거나 거절하는 웹 화면 | **완료**(2026-10-30) |
 | `GET /user` | 토큰 주인의 로그인 ID, 이름, 이메일, 사이트 관리자 여부, 토큰 범위. 범위 불필요(A-282) | **완료**(2026-10-30) |
@@ -99,4 +99,4 @@ GitHub의 `gh auth login`과 같은 Device Flow(RFC 8628)이다. CLI는 토큰 �
 
 ## j단계: CLI (X-37j)
 
-`../yona-cli`: 클라이언트를 `/-_-api/v1`에 맞춤, 새 명령, 기기 로그인, Git 자격 증명 도우미. 대기.
+`../yona-cli`: 클라이언트를 `/-_-api/v1`에 맞춤, 새 명령, 기기 로그인, Git 자격 증명 도우미. **완료**(2026-10-30). 위키 명령은 서버의 위키 REST(X-17)가 끝난 뒤 더했다.

@@ -1,7 +1,7 @@
 ---
 title: docker-compose 배포 설계
 type: plan
-updated: 2026-12-25
+updated: 2026-12-29
 ---
 
 # docker-compose 배포 설계
@@ -11,7 +11,7 @@ updated: 2026-12-25
 ## 1. 목적과 범위
 
 - Yona 서버와 DB를 `docker compose`(또는 `podman compose`) 한 번으로 띄우는 **운영용** 파일 묶음을 제공한다.
-- 저장소 루트의 `docker-compose.yml`은 **개발용**(PostgreSQL 25432 포트와 mailpit)이라 그대로 두고, 운영용은 별도 위치(예: `deploy/compose/`)에 둔다.
+- 저장소 루트의 `docker-compose.yml`은 **개발용**(PostgreSQL 25432 포트와 mailpit)이라 그대로 두고, 운영용은 `deploy/compose/`에 둔다.
 - 신규 설치만 다룬다. v1.6 이관은 설치 스크립트의 이관 모드로 한다.
 
 ## 2. 구성 제안
@@ -20,19 +20,19 @@ updated: 2026-12-25
 |---|---|
 | `yona` | 컨테이너 이미지. `/data` 볼륨, 8080(웹), 선택으로 2222(내장 SSH). `restart: unless-stopped` |
 | `db` | **`postgres`는 기본으로 시작한다**(D-154). `YONA_POSTGRES_REPLICAS=0`이면 시작하지 않는다. `mariadb`(12.3.3)는 프로파일로 고른다. H2 파일 DB와 외부 DB는 DB 서비스 없이 `yona`만 쓴다 |
-| `mailpit`(선택) | 메일 확인용. 운영에서는 쓰지 않고 SMTP 서버를 가리킨다 |
+| `mailpit`(선택) | 메일 확인용. 운영에서는 쓰지 않고 SMTP 서버를 가리킨다. 만든 파일에는 넣지 않았다 |
 
 DB 종류 선택은 설치 스크립트의 선택(PostgreSQL 권장, MariaDB, Cubrid, SQL Server, H2)과 같은 기준을 따르되, **compose에서 지원하는 것은 PostgreSQL, MariaDB, H2로 시작**하고 Cubrid와 SQL Server는 외부 DB 접속 정보 입력으로 안내한다(공식 이미지와 설정이 따로 필요해서. 필요하면 후속으로 넣는다).
 
 ## 3. 설계 규칙
 
 - `yona`는 `depends_on`에 DB의 `condition: service_healthy`를 걸어 DB가 준비된 뒤에 시작한다. DB 서비스에는 상태 확인(PostgreSQL은 `pg_isready`, MariaDB는 공식 이미지의 상태 확인 스크립트)을 둔다.
-- 비밀번호와 `yona.secret`은 파일에 직접 쓰지 않고 `.env`(권한 `0600`) 또는 compose의 `secrets`로 준다. 샘플은 `.env.example`로 제공하고 **기본 비밀번호를 고정하지 않는다**(설치 스크립트와 같은 원칙).
+- 비밀번호는 `.env`에 쓰지 않고 compose의 `secrets`(`secrets/` 아래의 파일)로 주며, Yona는 이를 스프링의 configtree로 읽는다. `yona.secret`은 환영 화면이 정해 `/data`에 저장한다. 샘플은 `env/postgres.env`, `env/mariadb.env`, `env/h2.env`로 제공하고 **기본 비밀번호를 고정하지 않는다**(설치 스크립트와 같은 원칙).
 - 데이터는 이름 있는 볼륨으로 둔다. 정리할 때는 `docker compose down -v`가 데이터를 지운다고 문서에 분명히 적는다.
 - DB 데이터베이스는 MariaDB는 `utf8mb4`와 `utf8mb4_bin`으로 만든다(공식 이미지의 환경 변수와 서버 옵션으로 지정하며, 서버 설정 파일은 덮어쓰지 않는다).
 - 부팅 때 자동 시작: `restart: unless-stopped`와 호스트의 `docker.service` `enable`이 짝이다. Podman은 Quadlet이나 systemd 단위로 감싸야 한다(설치 스크립트의 "부팅 때 자동 시작"과 같은 확인이 필요하다).
-- 폐쇄 환경: 이미지를 `save`와 `load`로 옮기고 `pull_policy: never`를 쓰는 변형을 안내한다.
-- 시스템 sshd 연동은 컨테이너에서 쓰지 않으므로 SSH는 내장 서버(MINA)만 켠다. 포트는 호스트의 22를 내장 서버로 보내는 포트 전달(`yona.ssh.public-port` 설정)을 안내한다.
+- 폐쇄 환경: 이미지를 `save`와 `load`로 옮기고 `pull_policy: never`를 쓰는 변형을 안내한다(만든 파일에는 이 설정이 없다).
+- 시스템 sshd 연동은 컨테이너에서 쓰지 않으므로 SSH는 내장 서버(MINA)만 켠다. 포트는 호스트의 22를 내장 서버로 보내는 포트 전달(`yona.ssh.public-port` 설정)을 안내한다. SSH는 덧붙임 파일 `docker-compose.ssh.yml`로 켠다.
 
 ## 4. 구현 전에 확인할 것 (설계 당시 목록)
 

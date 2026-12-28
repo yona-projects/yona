@@ -1,12 +1,12 @@
 ---
 title: Git LFS(X-8) 구현 계획
 type: plan
-updated: 2026-11-02
+updated: 2026-12-29
 ---
 
 # Git LFS(X-8) 구현 계획
 
-> **상태: 모든 단계 완료(2026-11-02). 구현의 결과는 [git-lfs.md](git-lfs.md)에 있다.** 결정은 [decisions.md](../decisions.md) D-79에 있다.
+> **상태: 모든 단계 완료(2026-11-02). 구현의 결과는 [git-lfs.md](git-lfs.md)에 있다.** 결정은 [decisions.md](../decisions.md) D-79에 있다. 아래는 계획할 때의 글이다. 3.7절의 Mercurial은 이 서버를 다시 쓰지 않고 hg4j의 내장 LFS로 구현했고(D-90), 저장소 종류의 지원 여부는 `VcsCapability.LFS`로 정한다.
 
 ## 1. 목적
 
@@ -14,7 +14,7 @@ updated: 2026-11-02
 
 ## 1.1 현황(2026-11-02 조사)
 
-- **이 저장소(`next2`)에는 LFS 컨트롤러가 없다.** 소스와 시험 어디에도 LFS 코드가 없고, 사이트 구성에도 LFS 항목이 없다.
+- **이 저장소(당시 `next2` 브랜치)에는 LFS 컨트롤러가 없었다.** 소스와 시험 어디에도 LFS 코드가 없었고, 사이트 구성에도 LFS 항목이 없었다.
 - **v1.6에도 LFS 서버가 없다.** v1.6은 JGit의 `jgit.lfs` 의존성만 가지고 있을 뿐 LFS 라우트가 없다(`yona-v1.6-wiki`의 tech-stack, medium-severity-fix-status 기록).
 - **이전 구현인 `next` 브랜치에는 시제품이 있다**: JGit의 LFS 서버 라이브러리(`org.eclipse.jgit.lfs.server`의 `LfsProtocolServlet`, `FileLfsRepository`)를 서블릿으로 등록하고(`/git-lfs/*`), 객체 전송용 `LfsStorageController`(`/git-lfs/{소유자}/{프로젝트}/objects/{oid}`)와 옛 프로젝트 이름 해석(`LfsLocation`)을 가졌다. 저장은 `yona.lfs.base-dir/<소유자>/<프로젝트>`이고 사용자가 `lfs.url`을 설정해 쓰는 방식이다. 이 시제품은 **인증이 없고**(경로만 알면 올리고 내려받는다), **올라온 내용의 해시와 크기를 확인하지 않으며**, 한도와 이어받기가 없다. 참고만 하고 그대로 옮기지 않는다. 옛 이름 해석은 `findByPreviousPlaceOf` 규칙(v1.6 GitApp)을 따라 이 계획에 넣는다(단계 2).
 

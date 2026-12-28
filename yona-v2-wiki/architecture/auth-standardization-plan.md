@@ -14,26 +14,26 @@ sources:
   - src/main/kotlin/dev/yona/web/user/PasswordResetController.kt
   - src/main/kotlin/dev/yona/web/access/BasicAuthResolver.kt
   - src/main/kotlin/dev/yona/config/SecurityConfig.kt
-updated: 2026-11-10
+updated: 2026-12-29
 ---
 
 # 인증 구조 표준화 구현 계획 (X-43)
 
-> **상태: X-43 구현 완료(2026-11-10).** 1단계, 2단계(2-1~2-3), 3단계를 마쳤다. 2-4(인증 이벤트)와 2-5(`/-_-api` 체인 분리)는 하지 않았다(2-4는 선생님이 3단계로 바로 진행하라고 하셔서 접었고, 2-5는 선택 작업이었다). 아래 "1단계 결과", "2단계 결과", "3단계 결과"를 본다. 전체 시험(H2, PostgreSQL)은 아직 돌리지 않았다. 착수 승인(선생님 2026-11-10 "x-43 진행하자")과 계획 갱신은 같은 날이다. 구현은 1단계부터 시작하며 결정은 [decisions.md](../decisions.md) D-129에 기록했다. `authenticateBasic` 삭제도 선생님이 확인하셨다(2026-11-10). 남은 확인 사항은 없다.
+> **상태: X-43 구현 완료(2026-11-10).** 1단계, 2단계(2-1~2-3), 3단계를 마쳤다. 2-4(인증 이벤트)와 2-5(`/-_-api` 체인 분리)는 하지 않았다(2-4는 선생님이 3단계로 바로 진행하라고 하셔서 접었고, 2-5는 선택 작업이었다). 아래 "1단계 결과", "2단계 결과", "3단계 결과"를 본다. 전체 시험은 2026-11-16에 다섯 DB에서 돌려 통과했다(log.md). 뒤이어 토큰 범위의 권한 변환(X-49), 비밀번호 해시 강화(D-131), LDAP 부품 교체(D-132)도 끝났다. 착수 승인(선생님 2026-11-10 "x-43 진행하자")과 계획 갱신은 같은 날이다. 결정은 [decisions.md](../decisions.md) D-129에 기록했다. `authenticateBasic` 삭제도 선생님이 확인하셨다(2026-11-10). 남은 확인 사항은 없다.
 
 ## 1단계 결과 (2026-11-10)
 
 | 작업 | 결과 |
 |---|---|
 | 1-1 특성화 | `UserPasswordCharacterizationTest` 6건(가입의 새 솔트, SSO 생성의 쓸 수 없는 비밀번호, 설정 변경·재설정 주소·관리자 임시 비밀번호의 솔트 유지, 두 확인 경로의 같은 판정)과 `LocalAuthenticatorLdapOrderTest` 4건(삭제는 LDAP에 묻기 전에, 계정이 없어도 LDAP이 판정, 안내 동반 실패, LDAP 성공 뒤 잠김). 현재 동작에서 바로 통과했다 |
-| 1-2 부품 | `UserPasswordService`(`newCredentials`, `matches`, `matchesLenient`, `set`, `needsUpgrade`)와 `LegacyPasswordEncoder`(합성 표현 `{yona-sha256}솔트$해시`). 시험 8건, 6건 |
+| 1-2 부품 | `UserPasswordService`(`newCredentials`, `matches`, `matchesLenient`, `set`, `needsUpgrade`)와 `LegacyPasswordEncoder`(합성 표현 `{yona-sha256}솔트$해시`). 시험 8건, 6건. `LegacyPasswordEncoder`는 쓰지 않게 되어 지금은 없다 |
 | 1-3 호출 지점 이동 | 7개 파일(`PasswordResetController`(2곳), `AccountService`(2곳), `SignupService`, `SsoAccountService`, `SiteSecret`, `LocalAuthenticator`, `LdapAuthService`)을 `UserPasswordService`로 옮겼다. 구조 시험 `PasswordHashingStructureTest`가 먼저 7개 파일을 목록으로 보이며 실패했고 옮긴 뒤 통과했다 |
 | 1-4 상수 시간 비교 | `AccountService.isValidPassword`의 `==`를 `UserPasswordService.matches`(상수 시간)로. 구조 시험이 `user.password == ...` 비교를 막는다(널 검사 제외) |
 | 1-5 제공자 | `YonaPasswordAuthenticationProvider`(일반 클래스)가 판정하고 `LocalAuthenticator`가 자기만의 `ProviderManager`로 쓴다. 거절은 `LoginDeniedException(result)`, 성공은 `YonaAuthentication`과 `details`의 `PasswordLoginDetails`. `authenticateBasic`과 그 시험 1건을 삭제했다(선생님 확인) |
 
-**시험**: 영향받는 클래스(`security.*`, 로그인과 비밀번호와 가입과 프로필, LDAP, SSO, `SiteSecretTest`, `InitialDataLoaderTest` 등)가 모두 수정 없이 통과했다. **전체 시험(H2, PostgreSQL)은 아직 돌리지 않았다.** 선생님이 지시하실 때 돌린다.
+**시험**: 영향받는 클래스(`security.*`, 로그인과 비밀번호와 가입과 프로필, LDAP, SSO, `SiteSecretTest`, `InitialDataLoaderTest` 등)가 모두 수정 없이 통과했다. 전체 시험은 이때 돌리지 않았고 2026-11-16에 다섯 DB에서 돌렸다.
 
-**계획과 달라진 점**: `YonaUserDetailsService`는 만들지 않았다. `UserDetails`로는 v1.6의 판정(승인 대기 잠금은 비밀번호 전에, 맞은 뒤 잠김은 따로)과 "솔트가 없으면 예외" 규칙을 담을 수 없고, 빈으로 등록하면 스프링이 모든 보안 체인의 전역 인증 관리자를 바꾼다. 같은 이유로 제공자도 빈으로 등록하지 않았다(`AuthenticationProvider` 빈이 하나뿐이면 전역 관리자에 자동 등록된다). `LegacyPasswordEncoder`는 아직 쓰는 곳이 없다. 해시 강화(argon2id)에서 `DelegatingPasswordEncoder`로 붙일 자리로 만들어 두었다.
+**계획과 달라진 점**: `YonaUserDetailsService`는 만들지 않았다. `UserDetails`로는 v1.6의 판정(승인 대기 잠금은 비밀번호 전에, 맞은 뒤 잠김은 따로)과 "솔트가 없으면 예외" 규칙을 담을 수 없고, 빈으로 등록하면 스프링이 모든 보안 체인의 전역 인증 관리자를 바꾼다. 같은 이유로 제공자도 빈으로 등록하지 않았다(`AuthenticationProvider` 빈이 하나뿐이면 전역 관리자에 자동 등록된다). `LegacyPasswordEncoder`는 해시 강화(argon2id)에서 `DelegatingPasswordEncoder`로 붙일 자리로 만들어 두었으나, D-131이 해시의 접두사(`$argon2id$`)로 방식을 가르게 되어 쓰지 않고 지웠다(A-446).
 
 ## 3단계 결과 (2026-11-10)
 
@@ -62,7 +62,7 @@ updated: 2026-11-10
 
 **시험**: 보안 묶음, 토큰, OAuth, 감사, Git 토큰, MCP, 2단계 인증, 로그인 묶음을 모두 수정 없이 통과했다(44초). 전체 시험은 돌리지 않았다.
 
-**2-4(인증 이벤트)를 재검토하는 이유**: 계획서는 "감사 기록과 시도 제한이 한 곳에서" 되게 한다고 했으나 코드를 확인하니 다음과 같다. (가) 토큰 실패 횟수와 감사(`TokenFailureLimiter`, `audit.tokenFailure`)를 부르는 곳이 필터, Git HTTP(`BasicAuthResolver`), MCP(`McpAccessFilter`), SSH 서버 네 곳인데 세 곳은 `ProviderManager`를 쓰지 않아 이벤트가 나오지 않는다. 필터 한 곳만 이벤트로 옮기면 오히려 흩어진다. (나) 로그인 감사는 성공이 흐름에 따라 달라지고(2단계 인증을 켠 사용자는 2단계를 마친 뒤, SSO는 처리기에서) 실패 이유는 `LoginController`의 SSO 전용 거절 같은 제공자 밖의 판정과 섞여 있어, 이벤트로 옮기면 한 곳이 아니라 두 곳이 된다. (다) `DefaultAuthenticationEventPublisher`는 `LoginDeniedException` 같은 자체 예외를 기본으로 이벤트로 내보내지 않아 매핑을 더해야 한다. 그래서 2-4를 그대로 하기보다 범위를 줄이는 것을 제안한다(선생님 확인 대기).
+**2-4(인증 이벤트)를 재검토하는 이유**: 계획서는 "감사 기록과 시도 제한이 한 곳에서" 되게 한다고 했으나 코드를 확인하니 다음과 같다. (가) 토큰 실패 횟수와 감사(`TokenFailureLimiter`, `audit.tokenFailure`)를 부르는 곳이 필터, Git HTTP(`BasicAuthResolver`), MCP(`McpAccessFilter`), SSH 서버 네 곳인데 세 곳은 `ProviderManager`를 쓰지 않아 이벤트가 나오지 않는다. 필터 한 곳만 이벤트로 옮기면 오히려 흩어진다. (나) 로그인 감사는 성공이 흐름에 따라 달라지고(2단계 인증을 켠 사용자는 2단계를 마친 뒤, SSO는 처리기에서) 실패 이유는 `LoginController`의 SSO 전용 거절 같은 제공자 밖의 판정과 섞여 있어, 이벤트로 옮기면 한 곳이 아니라 두 곳이 된다. (다) `DefaultAuthenticationEventPublisher`는 `LoginDeniedException` 같은 자체 예외를 기본으로 이벤트로 내보내지 않아 매핑을 더해야 한다. 그래서 2-4를 그대로 하기보다 범위를 줄이는 것을 제안했고, 선생님이 3단계로 바로 진행하라고 하셔서 하지 않았다.
 
 ## 0. 2026-11-04 계획에서 바뀐 것
 
@@ -76,13 +76,15 @@ updated: 2026-11-10
 | 4 | 토큰 인증은 `ApiTokenService.scopesOf(token)`으로 범위를 정한다(D-126). 옛 토큰은 범위 행이 없고 범위 제한이 없다 | 토큰 제공자가 같은 결과를 내야 하고 시험으로 고정한다 |
 | 5 | SSO로 연결된 사용자는 비밀번호를 만들 수 없다(D-128, `PasswordResetController.ssoBlocked`) | 비밀번호 정책은 `UserPasswordService`가 아니라 호출하는 쪽에 둔다(5절 1-3) |
 | 6 | 시험 규칙이 바뀌었다: 전체 시험은 선생님이 돌리라고 하실 때만 돌린다 | 7절을 고쳤다. 단계 안에서는 영향받는 클래스만 돌린다 |
-| 7 | `LocalAuthenticator.authenticateBasic`은 아직 운영 코드에서 호출하는 곳이 없다(`LdapAuthServiceTest`만 씀) | **삭제를 선생님이 확인하셨다(2026-11-10).** 1-5에서 그 시험 두 건과 함께 지운다 |
+| 7 | `LocalAuthenticator.authenticateBasic`은 운영 코드에서 호출하는 곳이 없었다(`LdapAuthServiceTest`만 씀) | **삭제를 선생님이 확인하셨다(2026-11-10).** 1-5에서 지웠다 |
+
+> 아래 1~11절은 구현하기 전에 쓴 계획이다. "지금", "현재"는 그때(2026-11-10)의 상태이고, 실제로 한 것은 위의 결과 절이 맞다.
 
 ## 1. 목적과 범위
 
 사용자에게 보이는 변화 없이, 흩어진 인증 코드를 스프링 시큐리티의 표준 부품 위에 정리한다. 얻는 것은 개발자 쪽이다.
 
-- 비밀번호 해시를 만들고 확인하는 곳을 한 곳으로 모은다. 이것이 해시 강화(argon2id, [decisions.md](../decisions.md) "재결정 대기" 절)의 선행 조건이다.
+- 비밀번호 해시를 만들고 확인하는 곳을 한 곳으로 모은다. 이것이 해시 강화(argon2id, [decisions.md](../decisions.md) D-131)의 선행 조건이었다.
 - 로그인 성공과 실패가 표준 인증 이벤트로 흘러, 감사 기록과 시도 제한이 한 곳에서 일관되게 걸린다.
 - 비밀번호, LDAP, 토큰, 로그인 유지 쿠키가 같은 `AuthenticationManager` 뒤에서 처리된다.
 
@@ -99,7 +101,7 @@ updated: 2026-11-10
 | 토큰의 범위 판정(`scopesOf`)과 `/-_-api`의 세션 무시 규칙을 바꾸지 않는다 | D-126, D-36 |
 | 기존 시험이 단계마다 수정 없이 통과해야 한다 | 이 항목의 합격 기준이다 |
 
-## 3. 현재 구조 (2026-11-10 코드에서 확인한 사실)
+## 3. 착수 전의 구조 (2026-11-10 코드에서 확인한 사실)
 
 **비밀번호 해시를 다루는 곳** (`LegacyPasswordHasher` 호출, 운영 코드):
 
@@ -147,7 +149,7 @@ updated: 2026-11-10
 
 SSO는 이미 스프링의 `oauth2Login`, `saml2Login`을 쓰는 전용 체인이다. 관리자를 합치는 이득이 작아서(자체 성공 처리기가 `LoginSessionService`를 부른다) **관리자는 합치지 않고 성공과 실패가 같은 이벤트 경로로 흐르게만** 한다.
 
-**인증 객체 원칙(선생님 질문 2026-11-10 반영).** 로그인 상태는 이미 스프링의 `Authentication`이다. `YonaAuthentication`은 `AbstractAuthenticationToken`을 상속하고 스프링의 `SecurityContext`에 담겨 `HttpSessionSecurityContextRepository`로 세션에 저장된다(`LoginSessionService.start`). 그래서 비밀번호, 쿠키, 토큰, SSO가 모두 **`YonaAuthentication` 하나를 결과로** 내도록 맞춘다(자체 인증 종류를 새로 만들지 않는다). 다만 SSO 쪽은 스프링이 만든 `OAuth2AuthenticationToken`, `Saml2Authentication`을 그대로 세션에 두지 않고, 성공 처리기가 `YonaAuthentication`으로 바꿔 심는다(지금처럼). 모든 호출 지점이 `as? YonaAuthentication`으로 읽고 있어, 스프링 표준 토큰으로 갈아타면 영향이 크고 이득이 작다. 범위(`scopes`)를 표준 권한(`SCOPE_` 접두사의 `GrantedAuthority`)으로 옮기는 현대화는 선택 사항으로 남기며 이 항목에서는 하지 않는다. SSO 체인이 CSRF 토큰을 쓰지 않는 것은 맞다: OIDC 콜백은 `state`와 PKCE가 위조를 막고, SAML 응답은 IdP가 다른 사이트에서 POST하므로 토큰을 받을 수 없으며 서명 검증과 재사용 방지가 대신한다.
+**인증 객체 원칙(선생님 질문 2026-11-10 반영).** 로그인 상태는 이미 스프링의 `Authentication`이다. `YonaAuthentication`은 `AbstractAuthenticationToken`을 상속하고 스프링의 `SecurityContext`에 담겨 `HttpSessionSecurityContextRepository`로 세션에 저장된다(`LoginSessionService.start`). 그래서 비밀번호, 쿠키, 토큰, SSO가 모두 **`YonaAuthentication` 하나를 결과로** 내도록 맞춘다(자체 인증 종류를 새로 만들지 않는다). 다만 SSO 쪽은 스프링이 만든 `OAuth2AuthenticationToken`, `Saml2Authentication`을 그대로 세션에 두지 않고, 성공 처리기가 `YonaAuthentication`으로 바꿔 심는다(지금처럼). 모든 호출 지점이 `as? YonaAuthentication`으로 읽고 있어, 스프링 표준 토큰으로 갈아타면 영향이 크고 이득이 작다. 범위(`scopes`)를 표준 권한(`SCOPE_` 접두사의 `GrantedAuthority`)으로 옮기는 현대화는 이 항목에서는 하지 않고 뒤에 X-49로 했다(D-130, A-444). SSO 체인이 CSRF 토큰을 쓰지 않는 것은 맞다: OIDC 콜백은 `state`와 PKCE가 위조를 막고, SAML 응답은 IdP가 다른 사이트에서 POST하므로 토큰을 받을 수 없으며 서명 검증과 재사용 방지가 대신한다.
 
 **합치는 것이 가능한지는 확인했다(2026-11-10, Spring Security 7.1.1 클래스 검사).** 세 수준이 있다. (가) 같은 이벤트 경로: 가능하고 이 계획이 택한 것이다. (나) 같은 인증 관리자: SAML은 `Saml2LoginConfigurer.authenticationManager(...)`가 있어 이미 자체 `ProviderManager`를 넣고 있으므로 공용 관리자의 제공자로 옮길 수 있다. OIDC는 `OAuth2LoginConfigurer`에 그런 설정이 없어 스프링이 안에서 만드는 제공자를 쓰며, `HttpSecurity.authenticationManager(...)`로 공용 관리자를 부모로 줄 수 있을 뿐이다. OIDC 제공자 자체를 우리 관리자로 옮기려면 로그인 필터를 직접 구성해야 해서 권하지 않는다. (다) 체인을 하나로: 가능하나 SAML 응답 수신(IdP의 교차 사이트 POST)을 위해 CSRF 예외가 필요하고, `YonaAuthenticationFilter`(세션 검증, 토큰)가 `/sso/**`에 끼어들지 않게 막아야 한다. 체인을 나눈 근거로 문서에 있는 것은 "기존 `YonaAuthenticationFilter`와 섞이지 않는다"이다(D-80 1번, `enterprise-sso.md`). CSRF 예외가 필요하다는 점은 코드(`SsoSecurityConfig`가 CSRF를 끔)에서 확인했지만 문서에 적힌 이유는 아니다. 이득보다 위험이 크다.
 
@@ -198,7 +200,7 @@ SSO는 이미 스프링의 `oauth2Login`, `saml2Login`을 쓰는 전용 체인�
 
 - 각 작업의 첫 커밋은 실패하는 시험 또는 현재 동작을 고정하는 특성화 시험이다.
 - 작업 안에서는 영향받는 클래스만 돌린다(`security.*`가 아니라 클래스 이름으로 지정). **전체 시험(H2, PostgreSQL)은 선생님이 돌리라고 하실 때만 돌린다.** 단계를 마칠 때 전체 시험이 필요하다고 보고드리고 지시를 받는다.
-- 화면 확인(Playwright)은 단계를 마칠 때 한 번만 한다: 로그인 화면(비밀번호, 로그인 유지, 2단계, SSO), 로그아웃. 로그인 흐름은 `e2e/sso-flow.tmp.mjs` 같은 도우미를 재사용한다.
+- 화면 확인(Playwright)은 단계를 마칠 때 한 번만 한다: 로그인 화면(비밀번호, 로그인 유지, 2단계, SSO), 로그아웃. 로그인 흐름은 `e2e/login-flow.mjs`로 확인한다.
 
 ## 8. 위키와 문서
 
@@ -206,7 +208,7 @@ SSO는 이미 스프링의 `oauth2Login`, `saml2Login`을 쓰는 전용 체인�
 
 ## 9. 다른 항목과의 관계
 
-- **해시 강화(argon2id)**: 1단계가 끝나면 시작할 수 있다. 이전 계획의 선행 조건이던 "쿠키 재설계"는 R-05로 이미 끝났다. 다만 **쿠키 서명 재료가 `user.password`(해시)**이므로 해시 알고리즘을 바꾸면 기존 로그인 유지 쿠키가 모두 무효가 된다. 한 번 다시 로그인하면 되므로 허용할지 해시 강화 때 정한다.
+- **해시 강화(argon2id)**: 1단계 뒤에 구현했다(D-131, A-446). 새 해시는 argon2id이고 v1.6 해시는 계속 확인하다가 비밀번호로 로그인에 성공하면 바꾼다. **쿠키 서명 재료가 `user.password`(해시)**이므로 해시가 바뀌는 로그인 때 그 사용자의 다른 기기 로그인 유지 쿠키는 한 번 무효가 된다.
 - **X-42(SSO 그룹과 역할 매핑)**: 이벤트 경로가 모이면 로그인 시점의 처리 연결이 쉬워지나 필수 선행은 아니다.
 - **X-44(팀)**: 권한 판정(`AccessControl`)을 바꾸고 인증은 건드리지 않아 독립이다.
 - **D-128(SSO 비밀번호 차단)**: 정책은 호출하는 쪽에 남긴다. `UserPasswordService`는 해시와 확인만 한다.
@@ -222,7 +224,7 @@ SSO는 이미 스프링의 `oauth2Login`, `saml2Login`을 쓰는 전용 체인�
 | 3 | `authenticateBasic` 삭제 | **선생님이 삭제를 확인하셨다(2026-11-10).** 1-5에서 지운다 |
 | 4 | 3단계 | 2단계를 마친 뒤 이득을 따져 다시 여쭙는다(권장안) |
 | 5 | 쿠키 | 이미 R-05로 재설계되어 이 항목에서는 형식을 바꾸지 않고 감싸기만 한다 |
-| 6 | LDAP | `LdapAuthService`(JNDI)를 그대로 두고 `AuthenticationProvider`로 감싼다(선생님 2026-11-10 "LDAP은 그렇게 하고"). `spring-security-ldap`으로 바꾸는 것은 선택 작업으로 남기고 2단계 뒤에 이득을 보고 정한다 |
+| 6 | LDAP | `LdapAuthService`(JNDI)를 그대로 두고 `AuthenticationProvider`로 감싼다(선생님 2026-11-10 "LDAP은 그렇게 하고"). 접속과 검색은 뒤에 `spring-security-ldap` 부품으로 바꿨다(D-132, `SpringLdapDirectory`) |
 | 7 | 인증 객체 | 모든 입구가 `YonaAuthentication` 하나를 낸다. 스프링 표준 토큰으로 갈아타지 않는다(위 4절 원칙) |
 
 ## 11. 규모 (참고)

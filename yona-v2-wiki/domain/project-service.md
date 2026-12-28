@@ -2,7 +2,7 @@
 title: 프로젝트 조회, 소속 판정, 메뉴 개수 (ProjectService)
 type: domain
 sources: [app/models/Project.java:161-177, app/models/Project.java:220-228, app/models/Project.java:905-922, app/models/Issue.java:264-270, app/models/PullRequest.java:274-279, app/models/Posting.java:147-149, app/models/CommentThread.java:172-177, app/utils/HttpUtil.java:203-211]
-updated: 2026-10-22
+updated: 2026-12-29
 ---
 
 # ProjectService
@@ -18,7 +18,7 @@ updated: 2026-10-22
 
 현재 이름이 이전 이름보다 우선한다. 디코딩에 실패하면 원래 값을 쓴다(v1.6 `HttpUtil.decodeUrlString`과 같다).
 
-v1.6은 조회 결과를 `CacheStore.projectMap`(`소유자/이름 -> 프로젝트 번호`)에 캐시했다. v2는 아직 캐시하지 않는다. v1.6 캐시는 이름이 바뀔 때 갱신해야 해서(`CacheStore.refreshProjectMap`) 실수 여지가 컸다. 성능 문제가 확인되면 도입한다.
+v1.6은 조회 결과를 `CacheStore.projectMap`(`소유자/이름 -> 프로젝트 번호`)에 캐시했다. v2도 같은 캐시를 둔다(키는 소문자 `소유자:이름`, 최대 10,000개, 오래 쓰지 않은 항목부터 뺀다). v1.6은 이름을 바꿔도 예전 이름의 항목이 남아 예전 이름이 계속 같은 프로젝트를 열었다. v2는 캐시가 가리키는 프로젝트의 지금 소유자와 이름이 키와 다르면 항목을 버리고 다시 찾으며, 이전 위치로 찾은 결과는 캐시에 넣지 않는다(R-126). 프로젝트를 만들면 `remember`로 넣고 지우면 `forget`으로 뺀다.
 
 ## 소속 판정 `hasMember(project, user)`
 
@@ -35,4 +35,4 @@ v1.6은 조회 결과를 `CacheStore.projectMap`(`소유자/이름 -> 프로젝�
 
 ## 검증
 
-`ProjectServiceTest` 14건: 대소문자, URL 인코딩, 한글, 이전 위치 폴백과 최신 선택, 현재 이름 우선, 소속 판정, 개수 규칙.
+`ProjectServiceTest` 15건: 대소문자, URL 인코딩, 한글, 이전 위치 폴백과 최신 선택, 현재 이름 우선, 소속 판정, 개수 규칙.

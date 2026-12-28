@@ -32,7 +32,7 @@ v1.6에서 온 동작을 의도적으로 그대로 두었거나 고친 결과, �
 
 ## R-56-2: 내보내기와 가져오기에 더한 테이블과 컬럼 (2026-11-05, A-375)
 
-현재 스키마와 `DataTables`(내보내기와 가져오기 표)를 비교해 빠진 테이블 18개와 컬럼이 빠진 테이블을 찾았고, 선생님이 정하신 범위를 더했다. 표는 69개에서 83개가 되었다.
+현재 스키마와 `DataTables`(내보내기와 가져오기 표)를 비교해 빠진 테이블 18개와 컬럼이 빠진 테이블을 찾았고, 선생님이 정하신 범위를 더했다. 표는 69개에서 83개가 되었고, 뒤에 `api_token_scope`(D-126)가 더해져 지금은 84개이다.
 
 **더한 테이블 14개**
 
@@ -56,7 +56,7 @@ v1.6에서 온 동작을 의도적으로 그대로 두었거나 고친 결과, �
 | `attachment` | `owner_login_id` |
 | `review_comment` | `edited_date` |
 
-**넣지 않은 테이블 4개:** `linked_account`, `user_credential`(소셜 로그인 연결과 소셜 가입 자격), `user_verification`(이메일 인증 코드), `device_authorization`(CLI 기기 로그인 진행 상태). 임시 저장 리뷰의 `pending_date`도 공개되지 않은 값이라 내보내지 않는다(X-26). 스키마에 새 테이블이 생기고 표에 빠지면 `DataTablesTest`가 실패해 알려 준다.
+**넣지 않은 테이블(처음 4개, 지금 6개):** `linked_account`, `user_credential`(소셜 로그인 연결과 소셜 가입 자격), `user_verification`(이메일 인증 코드), `device_authorization`과 그 범위 행 `device_authorization_scope`(CLI 기기 로그인 진행 상태), `attempt_record`(로그인 시도 횟수와 잠금). `attempt_record`를 뺀 다섯은 사용자를 바꿔 가져오면 비운다. 남은 행이 번호가 바뀐 다른 사용자에게 붙지 않게 하려는 것이다. 임시 저장 리뷰의 `pending_date`도 공개되지 않은 값이라 내보내지 않는다(X-26). 스키마에 새 테이블이 생기고 표에 빠지면 `DataTablesTest`가 실패해 알려 준다.
 
 **주의 사항**
 

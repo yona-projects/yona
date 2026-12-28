@@ -4,12 +4,19 @@ type: architecture
 sources:
   - js-upgrade-plan.md
   - decisions.md
-updated: 2026-11-08
+updated: 2026-12-29
 ---
 
-# JS 라이브러리 대체 후보 조사 (미결정, 구현 전)
+# JS 라이브러리 대체 후보 조사
 
 `D-91`(JS 라이브러리 업그레이드)의 후속 조사이다. 선생님이 (1) 유틸리티성 라이브러리는 같은 기능의 경량 라이브러리를, (2) 없어지는 라이브러리는 대체 라이브러리를 찾아 달라고 하셨고(2026-11-07), **조사만 했으며 코드는 바꾸지 않았다.** 어느 항목을 계획에 넣을지는 선생님이 정하신다. 크기는 jsDelivr의 `+esm` 최소화 번들을 gzip으로 전송한 값이다(후보의 의존 포함, 비교용 어림). 유지 상태는 npm의 마지막 갱신일(2026-11-07 조회)이다.
+
+**지금 상태(2026-12-29)**: 아래는 조사한 날의 글이고, 표의 "앱의 사용"과 파일 이름도 그때의 것이다. 그 뒤 다음과 같이 정리했다.
+
+- 바꾼 것: jquery.tmpl은 Mustache(D-94), select2는 4.1.0(D-95), jquery-pjax는 htmx(D-96), Jcrop은 Cropper.js(D-101), At.js는 `text-expander-element`와 `<title-input>`(D-106, D-102), Pikaday는 vanilla-calendar-pro(D-107), jquery-pageslide는 Bootstrap 오프캔버스(D-115), jquery.form은 `fetch`(D-116), Viewer.js는 1.15.2(D-117), marked는 4.3.0(D-118), highlight.js는 11.12.0(D-119), AngularJS는 Vue 3(D-120), 타입어헤드 플러그인은 `yona.ui.Typeahead`(D-109)이다.
+- 표준 기능이나 작은 직접 구현으로 바꾼 것: moment(`esm/dates.js`), clipboard.js(`esm/Clipboard.js`), humanize.js와 rgbcolor.js와 parseuri.js와 elevator(D-122), canvas-to-blob(A-412). `xssClean`은 브라우저의 표준 Sanitizer API를 먼저 쓰고 js-xss는 대체 경로로 남겼다(D-108).
+- 호출이 없어 지운 것: underscore, jquery.browser, jquery.cookie, jquery.dynatree, jquery-validation, magnific-popup, jquery.placeholder, jquery.event.drag, jquery.zclip, jquery.scrollTo, diff.js.
+- 그대로 쓰는 것: Tippy.js와 Popper, video.js(7.21.2), Ace(1.45.2), NProgress, autosize, jQuery UI 효과 묶음.
 
 ## 1. 없어지는(새 버전이 없거나 정리할) 라이브러리의 대체
 
@@ -172,6 +179,7 @@ jquery.tmpl 대체(3절)는 **라이브러리 업데이트(Yona가 고친 벤더
 ## marked 패치 분석 (2026-11-10, 선생님 요청)
 
 ### 기준 판과 방법
+- (이 절은 올리기 전인 marked 1.2.9 파일을 분석한 기록이다. 지금 파일은 4.3.0이고 패치는 `marked-yona.js`에 있다, D-118.)
 - `lib/marked.js`(78,465바이트, 2,767줄)는 **공식 marked 1.2.9의 `lib/marked.js`**(2,758줄)에 Yona가 고친 것이다. v1.6 저장소 이력에서 확인했다: 2021-08에 3.0.0, 2022-12에 3.0.4로 올렸다가 **2023-01에 1.2.9로 되돌렸고**(`2887f02aa`) 그 위에 Yona 패치를 다시 적용했다(`a3ba20409`, 고침 `a1a421b15`). 이 파일은 `src/main/resources/markdown/marked.js`(서버, Nashorn)와 `src/test/resources/marked.js`(v1.6 비교 기준)와 byte 단위로 같다(세 벌).
 - 공식 1.2.9와 `diff -w -B`로 대조한 결과 **의미 있는 변경은 5곳**이다. 나머지는 들여쓰기 차이뿐이다(v1.6의 `a97691490` "indent formatting"). 위키에 적혀 있던 "패치 37건"은 이 파일의 변경 이력이 38개라는 수에서 나왔고 현재 파일에 남은 패치 수가 아니다. 이력의 나머지는 이전 판(0.3 계열 등)에서의 패치와 판 올림이며 1.2.9로 되돌릴 때 사라졌거나 공식 코드에 흡수되었다.
 
@@ -231,5 +239,5 @@ jquery.tmpl 대체(3절)는 **라이브러리 업데이트(Yona가 고친 벤더
 
 **올리는 이유(근거)**: `npm audit`로 확인하니 marked 1.2.9에는 알려진 정규식 폭주 권고가 3건 있고(GHSA-4r62-v4vq-hr96, GHSA-rrrm-qjm4-v8hf, GHSA-5v2h-r2cx-5xgj. 4.0.10 미만) 4.3.0에는 0건이다. 서버는 `Thread.stop` 제한 없이(D-17) 사용자 글을 한 엔진에서 직렬로 렌더하므로 폭주는 서버 전체를 멈출 수 있다.
 
-**상태**: 승인 대기. 시험은 `APPROVED`가 비어 있어 의도적으로 빨갛다. 브라우저 쪽(`yona.Markdown.js`, 템플릿)은 실제 화면에서 확인하지 않았다.
+**상태**: 선생님이 차이를 승인하셔서 4.3.0을 채택했다(D-118, A-435, 2026-11-10). 승인한 입력은 `MarkedUpgradeComparisonTest`의 `APPROVED`에 이름으로 올렸다. 4.3.0을 유지하기로 했다(D-121).
 
