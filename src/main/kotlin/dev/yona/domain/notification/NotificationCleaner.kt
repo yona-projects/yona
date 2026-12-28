@@ -16,6 +16,7 @@ import java.util.Date
 @Component
 class NotificationCleaner(
     private val events: NotificationEventRepository,
+    private val mails: NotificationMailRepository,
     private val properties: YonaProperties,
     private val jobs: dev.yona.observability.JobMetrics
 ) {
@@ -34,7 +35,7 @@ class NotificationCleaner(
     }
 
     /**
-     * 만든 지 보관 일수가 지난 알림 이벤트를 지운다.
+     * 만든 지 보관 일수가 지난 알림 이벤트를 지운다. 메일 발송을 끈 사이트에는 보내지 않은 대기열 행이 남아 있고 외래 키로 이벤트를 가리키므로 먼저 지운다.
      *
      * @param now 기준 시각. 테스트에서 지정한다
      * @return 지운 이벤트 수
@@ -44,7 +45,10 @@ class NotificationCleaner(
         val days = properties.notificationKeepTime
         if (days <= 0) return 0
         val olds = events.findByCreatedBefore(Date(now.time - days * 86_400_000L))
-        olds.forEach { events.delete(it) }
+        olds.forEach {
+            mails.deleteAll(mails.findByNotificationEventId(requireNotNull(it.id)))
+            events.delete(it)
+        }
         return olds.size
     }
 }
