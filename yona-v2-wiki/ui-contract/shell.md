@@ -128,7 +128,7 @@ URL 칸이 `-`이면 다른 템플릿이 포함하는 조각이다. "근거"는 
 | `.admin-logged-in-affix` | `position:sticky; top:0; z-index:1000`, 좁은 화면에서 `width:auto !important` | `_page.scss:6810-6822`, `_responsive.scss:200` |
 | `.gnb-outer` | 높이 40px. 모든 화면에서 불투명한 단색이고 흐름 안에 놓인다(A-483) | `_page.scss:109-125` |
 | 핀 사이드바 폭 | `.sidebar .nav {width:270px}` + 오른쪽 테두리 1px = 271px, 어두운 배경 `rgb(51,51,51)`, `position:sticky` | `_page.scss:10-22` |
-| 사용자 패널 폭 | JS가 `360px`(좁으면 `100vw`)로 연다. CSS의 `.right-menu`는 `flex:0 0 350px`. 초기 `#mySidenav{width:0; visibility:hidden; position:absolute; top:100%; left:0; z-index:999}`이고 열면 `open` 클래스가 붙어 보인다(A-490) | `Usermenu.js:10,225-234`, `_usermenu.scss:854-896` |
+| 사용자 패널 폭 | JS가 `360px`(좁으면 `100vw`)로 연다. CSS의 `.right-menu`는 350px이고 패널의 안쪽이 더 좁으면 그 폭이다. 초기 `#mySidenav{width:0; visibility:hidden; position:absolute; top:100%; left:0; z-index:999}`이고 열면 `open` 클래스가 붙어 보인다(A-490) | `Usermenu.js:10,225-234`, `_usermenu.scss:854-896` |
 
 ### 2.2 래퍼 레이아웃 4개
 
@@ -261,9 +261,9 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 요소/이벤트 | 조건 | 동작 | 요청 | 근거 |
 |---|---|---|---|---|
-| 햄버거 `[data-shell-switcher]` 클릭 | 사이드바가 없는 화면. 목록 읽기가 **끝난 뒤**(성공이든 실패든) | 폭이 0이 아니면 닫고, 0이면 연다(720px보다 넓으면 360px, 아니면 `100vw`, 테두리 `1px solid #ccc`). 패널은 본문 위에 덮인다(A-490). 넓은 화면이면 `.search-input`에 초점을 주고 별 표시를 다시 맞춘다. 열림 상태는 `shallWeOpenLeftNavigation`에 기억해 다음 화면에서 이어 연다(720px 이하는 이어 열지 않는다, A-491) | 열 때 `GET /user/favoriteProjects` | `Usermenu.js` |
+| 햄버거 `[data-shell-switcher]` 클릭 | 사이드바가 없는 화면. 목록 읽기가 **끝난 뒤**(성공이든 실패든) | 열려 있으면(`open` 클래스) 닫고, 아니면 연다(720px보다 넓으면 360px, 아니면 `100vw`, 테두리 `1px solid #ccc`). 패널은 본문 위에 덮인다(A-490). 넓은 화면이면 `.search-input`에 초점을 주고 별 표시를 다시 맞춘다. 열림 상태는 `shallWeOpenLeftNavigation`에 기억해 다음 화면에서 이어 연다(720px 이하는 이어 열지 않는다, A-491) | 열 때 `GET /user/favoriteProjects` | `Usermenu.js` |
 | 목록 읽기(`GET /user/usermenuTabContentList`) 실패 | `.gnb-usermenu-dropdown`이 있을 때 | 콘솔에 `Usermenu loading failed: ...`만 남기고 `iniNaviUserMenu()`는 그대로 부른다. 햄버거 단추, 바깥 클릭 닫기, `F` 키가 걸리고 패널 본문은 `Loading...`으로 남는다 | `GET /user/usermenuTabContentList` | `Usermenu.js:12-22` |
-| `#main` 클릭 | 패널 폭이 0이 아니고 클릭 대상이 `#mySidenav` 밖 | 패널 닫기 | 없음 | `Usermenu.js:40-44` |
+| `#main` 클릭 | 패널이 열려 있고 클릭 대상이 `#mySidenav` 밖 | 패널 닫기 | 없음 | `Usermenu.js:40-44` |
 | `F`, `ㄹ` (`keypress`) | 포커스가 어디에도 없고(`$(':focus').length === 0`), `metaKey`가 없고, `key`가 소문자 `f` 또는 `ㄹ` | 패널 열기와 `preventDefault`. 사이드바가 있는 화면에서는 사이드바(좁으면 서랍)를 열고 마지막에 고른 바로가기 탭으로 바꾼 뒤 검색란에 초점을 준다 | `GET /user/favoriteProjects` | `Usermenu.js:32-38,214-218` |
 | 검색란 `.search-input` `input` | 글자가 바뀔 때마다(붙여 넣기와 지우기 포함) | `.user-li`와 `.org-li`를 값이 글자에 포함된(대소문자 무시, 앞뒤 공백 제외) 것만 보인다. 값이 비면 모두 보인다 | 없음 | `Usermenu.js:88-101` |
 | 검색란 `Esc` | | 프로젝트 검색란 blur, 패널 닫기 | 없음 | `Usermenu.js:102-107` |

@@ -57,6 +57,15 @@ export const tests = [
     await page.click('[data-shell-switcher]'); await page.waitForTimeout(100);
     assert.equal(await width(page), '0px'); await page.close();
   } },
+  { name: '사이드바: 실제 화면처럼 테두리가 폭에 들어가도(border-box) 닫으면 폭이 0이 되고, 다음 한 번의 클릭으로 다시 열리며, 열린 채로 F를 눌러도 넓어지지 않는다', run: async () => {
+    for (const [w, opened] of [[1000, 360], [390, 390]]) {
+      const page = await open({ width: w, html: '<style>* { box-sizing: border-box; }</style>' + HTML, responses: { '/um': { ok: true, data: '' }, '/fl': { ok: true, data: { projectIds: [] } } } });
+      const size = () => page.evaluate(() => [document.getElementById('mySidenav').offsetWidth, document.getElementById('mySidenav').classList.contains('open')]); const press = async () => { await page.evaluate(() => document.querySelector('[data-shell-switcher]').click()); await page.waitForTimeout(100); };
+      await press(); assert.deepEqual(await size(), [opened, true], `${w}px에서 열었다`);
+      await page.evaluate(() => { document.activeElement.blur(); }); await page.keyboard.press('f'); await page.waitForTimeout(100); assert.deepEqual(await size(), [opened, true], `${w}px에서 F를 눌렀다`);
+      await press(); assert.deepEqual(await size(), [0, false], `${w}px에서 닫았다`); await press(); assert.deepEqual(await size(), [opened, true], `${w}px에서 다시 열었다`); await page.close();
+    }
+  } },
   { name: '사이드바: 열려 있을 때만 open 클래스를 붙여 닫힌 패널의 단추가 키보드 초점을 받지 않게 한다(720px 이하도 같다)', run: async () => {
     for (const w of [1000, 390]) {
       const page = await open({ width: w, responses: { '/um': { ok: true, data: '' }, '/fl': { ok: true, data: { projectIds: [] } } } }); const opened = () => page.evaluate(() => document.getElementById('mySidenav').classList.contains('open'));

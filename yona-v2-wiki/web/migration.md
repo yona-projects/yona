@@ -12,7 +12,7 @@ updated: 2026-10-25
 ## 주소
 | 주소 | 설명 |
 |---|---|
-| `GET /migration` | 설정 `yona.github.allow-migration`(기본 꺼짐)이 켜져야 열린다. 꺼져 있으면 403. `code`가 있으면 GitHub 토큰으로 바꿔 화면에 넘긴다 |
+| `GET /migration` | 설정 `yona.github.allow-migration`(기본 꺼짐)이 켜져야 열린다. 꺼져 있으면 403. `code`가 있으면 GitHub 토큰으로 바꿔 화면에 넘긴다. 이때 `state`가 화면을 열 때 내려 준 값과 다르면 403이다(R-58-2) |
 | `GET /migration/projects` | 출발 프로젝트 목록: 내가 `ORG_ADMIN`인 조직의 모든 프로젝트와 내가 구성원이면서 설정을 바꿀 수 있는 프로젝트, 소유자와 이름 순 |
 | `GET /migration/:owner/projects/:name` | 요약(담당자, 구성원, 이슈, 게시글, 마일스톤 수) |
 | `.../labels`, `.../issuelabel`, `.../milestones`, `.../issues`, `.../posts` | 라벨, 이슈와 라벨의 짝, 마일스톤, 이슈와 댓글, 게시글과 댓글 |

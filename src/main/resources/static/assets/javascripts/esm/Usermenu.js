@@ -44,7 +44,7 @@ $(() => {
         });
 
         $("#main").on("click.main", (event) => {
-            if ($sidebar.length !== 0 && $sidebar.width() !== 0 && $(event.target).parents("#mySidenav").length == 0) {
+            if ($sidebar.hasClass("open") && $(event.target).parents("#mySidenav").length == 0) {
                 closeSidebar($sidebar);
             }
         });
@@ -57,7 +57,7 @@ $(() => {
 
         $("[data-shell-switcher]").on("click.usermenu", (event) => {
             event.stopPropagation();
-            if ($sidebar.width() !== 0) {
+            if ($sidebar.hasClass("open")) {
                 closeSidebar($sidebar);
             } else {
                 openSidebar($sidebar);
@@ -223,7 +223,8 @@ $(() => {
         if ($sidebar.length === 0) {
             return;
         }
-        $sidebar.removeClass("open").width("0").css("border", "none");
+        // jQuery의 width()는 테두리 폭을 더해 적으므로(닫아도 2px이 남는다) css()로 적는다
+        $sidebar.removeClass("open").css({ width: "0", border: "none" });
         remember(OPEN_STATE_KEY, "false"); // A-491: v1.6의 `shallWeOpenLeftNavigation`처럼 열림 상태를 기억한다
     }
 
@@ -236,10 +237,10 @@ $(() => {
         // 720px is a criteria to distinguish small devices
         if (!restoring) remember(OPEN_STATE_KEY, "true");
         if (viewSize > PIXEL_CRITERIA_FOR_SMALL_DEVICE) {
-            $sidebar.width(SIDE_BAR_DEFAULT_WIDTH).css("border", "1px solid #ccc");
+            $sidebar.css({ width: SIDE_BAR_DEFAULT_WIDTH, border: "1px solid #ccc" });
             if (!restoring) $(".search-input").focus(); // 화면을 열 때 이어서 열 때는 입력란이 포커스를 빼앗지 않게 한다
         } else {
-            $sidebar.width("100vw").css("border", "1px solid #ccc");
+            $sidebar.css({ width: "100vw", border: "1px solid #ccc" });
         }
         // A-490: 패널은 본문 위에 덮이므로 본문 열 너비(.main-stream)를 줄이지 않는다.
     }

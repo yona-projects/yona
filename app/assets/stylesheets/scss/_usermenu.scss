@@ -890,7 +890,8 @@ $violet:  #9c27b0;
      상자가 화면 오른쪽 밖으로 10px 나가고, `col-lg-5`는 폭의 5/12만 써서 메뉴가 좁게 접혔다 */
   --bs-gutter-x: 0;
   > .right-menu {
-    flex: 0 0 350px; max-width: 350px; /* v1.6의 `.right-menu`는 폭 350px이다 */
+    /* v1.6의 `.right-menu`는 폭 350px이다. 좁은 화면이나 스크롤 막대 때문에 패널의 안쪽이 더 좁으면 그 폭에 맞춘다 */
+    flex: 0 0 min(350px, 100%); max-width: min(350px, 100%);
     display: flex; flex-direction: column; min-height: calc(100% - 10px); /* 위 여백 10px을 뺀다 */
   }
 

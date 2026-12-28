@@ -381,10 +381,6 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     #addNewMember .text.uname { flex: 0 1 auto; min-width: 0; }
     #addNewMember .ybtn { flex: none; }
 
-    // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
-    // 패널에는 테두리가 있으므로 화면 폭이 아니라 패널의 안쪽 폭에 맞춘다.
-    .sidenav > .right-menu { flex-basis: min(350px, 100%); max-width: 100%; }
-
     // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 지나치게 줄어든다. 프로젝트 목록만 남긴다.
     .gnb-inner > .logo + .gnb-nav {
         min-width: calc(2.5em + 20px);
