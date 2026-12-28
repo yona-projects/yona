@@ -6,6 +6,7 @@ import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.Webhook
 import dev.yona.domain.webhook.WebhookRepository
 import dev.yona.domain.webhook.WebhookSender
+import dev.yona.domain.notification.NotificationMail
 import dev.yona.domain.notification.NotificationMailRepository
 import dev.yona.support.AbstractIntegrationTest
 import io.micrometer.core.instrument.MeterRegistry
@@ -16,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.net.InetSocketAddress
 import java.util.Date
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertNotNull
 
 /** 웹훅 발송 결과와 알림 메일 대기열 길이 지표(로드맵 X-10 C5d)를 검증한다. */
 class WebhookAndQueueMetricsTest : AbstractIntegrationTest() {
@@ -67,8 +68,14 @@ class WebhookAndQueueMetricsTest : AbstractIntegrationTest() {
 
     @Test
     fun `알림 메일 대기열 길이를 알린다`() {
-        val gauge = registry.find("yona.notification.mail.queue").gauge()
-        assertTrue(gauge != null)
-        assertEquals(mails.count().toDouble(), gauge!!.value())
+        val gauge = assertNotNull(registry.find("yona.notification.mail.queue").gauge())
+        val before = gauge.value(); assertEquals(mails.count().toDouble(), before)
+        val mail = mails.save(NotificationMail())
+        try {
+            assertEquals(before + 1, gauge.value(), "대기열에 하나를 넣으면 하나 는다")
+        } finally {
+            mails.delete(mail)
+        }
+        assertEquals(before, gauge.value())
     }
 }

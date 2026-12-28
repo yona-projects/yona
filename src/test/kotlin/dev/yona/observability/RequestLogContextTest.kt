@@ -51,7 +51,7 @@ class RequestLogContextTest {
 
     @Test
     fun `헤더가 너무 길거나 허용하지 않는 글자가 있으면 새로 만든다`() {
-        listOf("x".repeat(65), "has space", "semi;colon", "줄\\n바꿈", "").forEach { bad ->
+        listOf("x".repeat(65), "has space", "semi;colon", "a\nb", "a\r\nb", "a\tb", "back\\slash", "").forEach { bad ->
             val request = MockHttpServletRequest("GET", "/x").apply { addHeader("X-Request-Id", bad) }
             var seen: String? = null
             run(RequestIdFilter(), request) { seen = MDC.get("request_id") }

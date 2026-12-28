@@ -6,6 +6,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.logging.LoggingSystem
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.TestPropertySource
@@ -56,11 +57,19 @@ class OtlpExportTest : AbstractIntegrationTest() {
             "management.otlp.metrics.export.step" to "2s", "management.tracing.sampling.probability" to "1.0"
         ).also { it.forEach { (k, v) -> System.setProperty(k, v) } }
 
+        init {
+            // 로그 설정은 JVM에서 한 번만 읽는다. 앞선 시험의 컨텍스트가 이미 읽었으면 로그를 내보내는 프로파일(`otlp-logs`)이 적용되지 않으므로 다시 읽게 한다
+            resetLogging()
+        }
+
+        private fun resetLogging() = LoggingSystem.get(OtlpExportTest::class.java.classLoader).cleanUp()
+
         @JvmStatic
         @AfterAll
         fun stop() {
             keys.keys.forEach { System.clearProperty(it) }
             server.stop(0)
+            resetLogging()
         }
     }
 
@@ -100,20 +109,25 @@ class OtlpExportTest : AbstractIntegrationTest() {
     @Test
     fun `쿼리와 Authorization과 Cookie 헤더의 값이 어느 신호에도 새지 않는다`() {
         val secrets = listOf("SECRETQUERYVALUE", "SECRETAUTHVALUE", "SECRETCOOKIEVALUE")
-        val deadline = System.currentTimeMillis() + 30_000
-        var sawTrace = false
-        while (System.currentTimeMillis() < deadline && !(sawTrace && received["/v1/metrics"].orEmpty().isNotEmpty() && received["/v1/logs"].orEmpty().isNotEmpty())) {
-            mockMvc.perform(get("/nosuch/nosuch/issues?token=SECRETQUERYVALUE").header("Authorization", "token SECRETAUTHVALUE").header("Cookie", "yobi.session=SECRETCOOKIEVALUE"))
-            LoggerFactory.getLogger("dev.yona.test.OtlpExportTest").warn("otlp secret probe")
-            Thread.sleep(500)
-            sawTrace = received["/v1/traces"].orEmpty().isNotEmpty()
-        }
-        assertTrue(sawTrace && bodies.isNotEmpty(), "나간 신호가 없다: ${received.keys}")
-        synchronized(bodies) {
-            // 검사가 의미 있으려면 본문에 요청 경로가 실려 있어야 한다(경로는 남기고 쿼리와 헤더만 새지 않는 것을 확인한다)
-            assertTrue(bodies.any { String(it, Charsets.ISO_8859_1).contains("/nosuch/nosuch/issues") }, "추적 본문에 요청 경로가 없어 검사가 의미 없다")
-            secrets.forEach { secret -> assertTrue(bodies.none { String(it, Charsets.ISO_8859_1).contains(secret) }, "$secret 이(가) 수집기로 나갔다") }
-        }
+        fun texts(path: String) = bodiesByPath[path].orEmpty().toList().map { String(it, Charsets.ISO_8859_1) }
+        // 다른 시험이 보낸 신호와 구별되도록 이 요청만의 경로와 요청 번호를 쓴다
+        val marker = "secret-probe-${System.nanoTime()}"; val path = "/nosuch/$marker/issues"
+        mockMvc.perform(
+            get("$path?token=SECRETQUERYVALUE").header("X-Request-Id", marker).header("Authorization", "token SECRETAUTHVALUE").header("Cookie", "yobi.session=SECRETCOOKIEVALUE")
+        )
+        LoggerFactory.getLogger("dev.yona.test.OtlpExportTest").warn("otlp secret probe {}", marker)
+        // 지표에는 표식이 없다. 요청 전에 모은 묶음이 늦게 올 수 있으므로 요청 뒤에 두 번 더 올 때까지 기다린다
+        val metricsBefore = texts("/v1/metrics").size
+        fun traced() = texts("/v1/traces").any { it.contains(path) && it.contains(marker) }
+        fun logged() = texts("/v1/logs").any { it.contains(marker) }
+        fun measured() = texts("/v1/metrics").size >= metricsBefore + 2
+        val deadline = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < deadline && !(traced() && logged() && measured())) Thread.sleep(200)
+        assertTrue(traced(), "비밀 요청의 추적이 도착하지 않았다: ${received.keys}")
+        assertTrue(logged(), "비밀 요청 뒤의 로그가 도착하지 않았다: ${received.keys}")
+        assertTrue(measured(), "비밀 요청 뒤의 지표가 도착하지 않았다: ${received.keys}")
+        val sent = synchronized(bodies) { bodies.map { String(it, Charsets.ISO_8859_1) } }
+        secrets.forEach { secret -> assertTrue(sent.none { it.contains(secret) }, "$secret 이(가) 수집기로 나갔다") }
     }
 
     @Test
