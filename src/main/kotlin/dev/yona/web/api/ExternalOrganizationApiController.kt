@@ -272,8 +272,4 @@ class ExternalOrganizationApiController(
         linkedMapOf("loginId" to user.loginId, "name" to user.name, "role" to roleName(organizationUsers.findFirstByOrganizationIdAndUserId(requireNotNull(organization.id), requireNotNull(user.id))?.role?.id))
 
     private fun ok(body: Map<String, Any?>): ResponseEntity<Map<String, Any?>> = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
-
-    private companion object {
-        /** 조직 설명 열의 길이이다. */
-    }
 }

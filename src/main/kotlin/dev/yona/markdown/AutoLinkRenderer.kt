@@ -86,11 +86,12 @@ class AutoLinkRenderer(
     /**
      * 글 하나를 그리는 동안 커밋 조회에 다시 쓰는 것들이다. 빌드 로그처럼 해시로 보이는 글자가 많은 글에서 글자마다 메뉴 설정을 조회하고 저장소를 여는 것을 막는다.
      *
-     * @property readable 보는 사람이 프로젝트를 읽을 수 있는지. 코드를 구성원에게만 연 프로젝트는 구성원인지도 본다
+     * @property readable 보는 사람이 프로젝트를 읽을 수 있는지. 코드를 볼 수 있는지는 [Source.available]이 따로 본다
      */
     private inner class CommitLinks(private val readable: (Project) -> Boolean) : AutoCloseable {
 
         private inner class Source(project: Project) {
+            /** 이 프로젝트의 커밋을 링크로 바꿔도 되는지. 프로젝트를 읽을 수 있고 코드 메뉴가 켜져 있어야 하며, 코드를 구성원에게만 연 프로젝트이면 보는 사람이 구성원이어야 한다. */
             val available = readable(project) && codeAccessible(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
             val git by lazy { try { repositories.openGitRepository(project).also { opened += it } } catch (e: java.io.IOException) { null } }
             val hg by lazy { openHg(project)?.also { opened += it } }
@@ -148,7 +149,7 @@ class AutoLinkRenderer(
      * @param project 글이 속한 프로젝트
      * @param lang 보는 사람의 언어 코드. 비어 있으면 현재 사용자의 언어를 쓴다
      * @param forMail 알림 메일의 본문이면 `true`이다. 메일은 로그인한 사용자 없이 그리므로 읽기 권한을 물을 사람이 없다. 받는 사람은 [project]의 글을 읽을 수 있는 사람들이므로 그 프로젝트와
-     *   커밋의 참조는 링크로 바꾸고, 다른 프로젝트의 것은 누구나 읽을 수 있을 때만 바꾼다. 이슈는 공유받은 사람도 메일을 받으므로 같은 프로젝트의 것이라도 권한을 따른다
+     *   커밋의 참조는 링크로 바꾸고, 다른 프로젝트의 것은 누구나 읽을 수 있을 때만 바꾼다. 다만 코드를 구성원에게만 연 프로젝트의 커밋은 받는 사람이 구성원인지 알 수 없어 바꾸지 않는다. 이슈는 공유받은 사람도 메일을 받으므로 같은 프로젝트의 것이라도 권한을 따른다
      */
     fun render(body: String, project: Project, lang: String?, forMail: Boolean = false): String {
         val readable = { target: Project -> (forMail && target.id == project.id) || accessControl.isAllowed(currentUserProvider.get().user, target.asResource(), dev.yona.domain.enumeration.Operation.READ) }

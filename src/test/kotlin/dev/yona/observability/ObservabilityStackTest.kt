@@ -38,7 +38,11 @@ class ObservabilityStackTest {
     @Test
     fun `한 번도 성공하지 않은 작업은 서버가 켜진 시간으로 멈춤을 판단한다`() {
         val stalled = rules().filterKeys { it.startsWith("yona-job-stalled-") }; assertEquals(9, stalled.size)
-        stalled.forEach { (uid, expr) -> assertTrue(Regex("or process_uptime_milliseconds\\{[^}]*} / 1000 and on \\(job, instance\\) yona_job_last_success_seconds\\{[^}]*} == 0\\)?").containsMatchIn(expr), "$uid: $expr") }
+        // 주기를 식에 쓰는 두 작업은 괄호로 묶은 뒤에 주기를 빼므로 식의 끝을 다음 시험이 확인하고, 나머지는 여기에서 끝까지 확인한다
+        val fallback = "or process_uptime_milliseconds\\{[^}]*} / 1000 and on \\(job, instance\\) yona_job_last_success_seconds\\{[^}]*} == 0"
+        val (periodic, fixed) = stalled.entries.partition { "yona_job_period_seconds" in it.value }; assertEquals(7, fixed.size)
+        fixed.forEach { (uid, expr) -> assertTrue(Regex("$fallback$").containsMatchIn(expr), "$uid: $expr") }
+        periodic.forEach { (uid, expr) -> assertTrue(Regex("$fallback\\) - ").containsMatchIn(expr), "$uid: $expr") }
     }
 
     @Test

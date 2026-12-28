@@ -237,8 +237,6 @@ class ExternalProjectManageApiController(
     }
 
     private companion object {
-        /** 프로젝트 설명 열의 길이이다. */
-
         val FIELDS = listOf(
             "name", "description", "scope", "isCodeAccessibleMemberOnly", "isDismissingStaleApprovals", "allowMergeCommit", "allowSquashMerge", "allowRebaseMerge",
             "defaultMergeMethod", "defaultBranch", "menus"
