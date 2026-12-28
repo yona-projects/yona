@@ -22,18 +22,18 @@ updated: 2026-11-11
 
 **v2 신규 결함 목록 (고치는 방법 포함)**
 
-1. board-F15: 익명이 글 보기에서 `변경 이력`을 누르면 로그인 화면으로 가지 않고 콘솔 오류만 나며 화면이 그대로이다(v1.6은 로그인 화면으로 이동). 고침: `src/main/resources/templates/board/view.html:45`의 익명용 링크에서 `data-bs-toggle="modal"`을 뺀다(모달이 없는 링크이므로).
-2. search-F4: 검색 결과 강조 스크립트가 `.title` 모든 요소의 HTML을 글자로 바꾸어, 조직 검색 화면에서 비구성원에게 보이는 `멤버 등록 요청하기` 링크(`enrollBtn`)가 사라진다(v1.6은 키워드가 그 마크업과 겹치지 않으면 보존). 고침: `src/main/resources/templates/search/partial-search.html:107`의 선택자 `.search-content-body, .title`을 결과 영역 안으로 한정(예: `.search-result-wrap .search-content-body, .search-result-wrap .title`)한다.
+1. board-F15: 익명이 글 보기에서 `변경 이력`을 누르면 로그인 화면으로 가지 않고 콘솔 오류만 나며 화면이 그대로이다(v1.6은 로그인 화면으로 이동). 고침: `src/main/resources/templates/board/view.html`의 익명용 링크에서 `data-bs-toggle="modal"`을 뺀다(모달이 없는 링크이므로).
+2. search-F4: 검색 결과 강조 스크립트가 `.title` 모든 요소의 HTML을 글자로 바꾸어, 조직 검색 화면에서 비구성원에게 보이는 `멤버 등록 요청하기` 링크(`enrollBtn`)가 사라진다(v1.6은 키워드가 그 마크업과 겹치지 않으면 보존). 고침: `src/main/resources/templates/search/partial-search.html`의 선택자 `.search-content-body, .title`을 결과 영역 안으로 한정(예: `.search-result-wrap .search-content-body, .search-result-wrap .title`)한다.
 
 **v2 추가 기능의 결함 (v1.6에 없는 감사, 위키)**
 
-- audit-F4: 검증 단추가 응답 상태를 보지 않는다(403 HTML이면 JSON 파싱 오류만 나고 화면 무반응, 필드 없는 500 JSON이면 `undefined번 기록`). 고침: `templates/audit/list.html:75-82`에서 `r.ok` 확인과 `.catch`로 오류 문구를 `.audit-verify-result`에 보인다.
-- wiki-F1: 리비전이 하나일 때 `from`이 선택되지 않아 비교가 400. 고침: `templates/wiki/history.html:24`의 `th:checked="${stat.index == 1}"`를 리비전이 하나일 때도 선택되도록(`stat.index == 1 or stat.size == 1`) 하거나 하나뿐이면 비교 단추를 숨긴다.
+- audit-F4: 검증 단추가 응답 상태를 보지 않는다(403 HTML이면 JSON 파싱 오류만 나고 화면 무반응, 필드 없는 500 JSON이면 `undefined번 기록`). 고침: `templates/audit/list.html`에서 `r.ok` 확인과 `.catch`로 오류 문구를 `.audit-verify-result`에 보인다.
+- wiki-F1: 리비전이 하나일 때 `from`이 선택되지 않아 비교가 400. 고침: `templates/wiki/history.html`의 `th:checked="${stat.index == 1}"`를 리비전이 하나일 때도 선택되도록(`stat.index == 1 or stat.size == 1`) 하거나 하나뿐이면 비교 단추를 숨긴다.
 - wiki-F2: 익명이 쓰기 경로를 열면 로그인으로 이동하지 않고 403(같은 프로젝트의 글쓰기는 303 로그인 이동). 고침: `WikiViewController.kt`의 `deny()`에서 익명이면 로그인 이동(303)을 돌려준다.
 - wiki-F3: 비구성원의 `POST /wiki/_upload`가 JSON이 아닌 HTML 403. 고침: `WikiViewController.upload`의 `deny()` 결과를 JSON 요청이면 JSON 403으로 바꾼다.
 - wiki-F4: 편집 화면에 이탈 경고가 없다(게시판은 있음). 고침: `templates/wiki/edit.html`에 글 작성과 같은 `beforeunload` 처리를 더한다.
-- wiki-F5: 문서 `title`(`Wiki`, `New Page`, `Edit X`, `X - Revisions`, `X - Compare`)이 한국어 화면에서도 영어. 고침: `WikiViewController.kt:86`, `:110`, `:138`, `:343`의 상수를 `messages` 키로 바꾼다.
-- wiki-F6: 복제 주소 복사 단추가 성공과 실패를 알리지 않는다. 고침: `templates/wiki/shell.html:56-61`에서 `writeText(...).then(...).catch(...)`로 알림을 보인다.
+- wiki-F5: 문서 `title`(`Wiki`, `New Page`, `Edit X`, `X - Revisions`, `X - Compare`)이 한국어 화면에서도 영어. 고침: `WikiViewController.kt`의 상수를 `messages` 키로 바꾼다.
+- wiki-F6: 복제 주소 복사 단추가 성공과 실패를 알리지 않는다. 고침: `templates/wiki/shell.html`에서 `writeText(...).then(...).catch(...)`로 알림을 보인다.
 
 ## 게시판 (board.md)
 
@@ -48,7 +48,7 @@ updated: 2026-11-11
 | board-F12 | 재현됨 | 관리자가 `admin/gitproj/post/1`에 단 댓글(id 1)을 `DELETE /admin/hglfs/post/1/comment/1/delete`(Ajax)로 요청 -> 204, `Location: /admin/gitproj/post/1`, 댓글이 사라짐. 주소의 프로젝트와 글 번호는 대조하지 않고 댓글의 실제 프로젝트로 권한 판단 | 같음. v1.6 `DELETE /org1/orgproj/post/1/comment/33/delete` -> 204 `Location: /tester/proj1/post/1`, 삭제됨(실행). `BoardApp.java:488-493` | v1.6 결함 유지 | 장부에 올린다 |
 | board-F13 | 재현됨 | 비구성원 `authoru`가 `admin/gitproj/post/1` 보기: 수정 아이콘 1개, 삭제 아이콘 0개. 아이콘을 누르면 수정 폼이 열리고 보이는 단추는 `체크리스트 추가`, `취소`뿐이며 저장 단추 없음 | 같음. v1.6 `third` 계열 `authoru`로 `tester/proj1/post/1`: 수정 아이콘 3개, 삭제 0개, 열린 폼에 저장 단추 없음(실행). `partial_comments.scala.html:57`(`Operation.READ`), `:66`(`isAllowedUpdate`) | v1.6 결함 유지 | 장부에 올린다 |
 | board-F14 | 재현됨(서술 일부 틀림) | `authoru`를 `admin/secretproj`(비공개) 구성원으로 넣고 글 작성(`/post/2`) 뒤 구성원에서 제거. 그 뒤: 글 보기 **403**, 목록 403, 삭제 **403**, 그러나 `editform` **200**, `POST .../edit` **303**(성공, 관리자가 `HACK title` 확인). 즉 "`IsAllowed`가 막는다"는 서술은 글 보기와 삭제에만 맞고 **수정은 막히지 않는다**. 공개 프로젝트의 비구성원 작성자는 자기 글을 수정(303)하고 삭제(303)한다 | 같음. v1.6 `tester/priv1`에서 같은 순서: 보기 403, 목록 403, 삭제 403, editform 200, 수정 303, 소유자가 `HACK` 확인(실행). `AccessControl.java:243-246`(`isAllowedIfAuthor`) | v1.6 결함 유지 (발견 사항의 괄호 서술 정정 필요) | 장부에 올린다. 위키 서술의 "단 IsAllowed는 ... 막힌다"를 "글 보기와 삭제만 막히고 수정 화면과 제출은 열린다"로 고친다 |
-| board-F15 | 재현됨 | 글을 한 번 수정해 변경 이력이 있는 `admin/gitproj/post/1`을 익명으로 열면 `.posting-history a`의 href는 `/users/loginform?redirectUrl=/admin/gitproj/post/1`. 클릭하면 **이동하지 않고** 주소가 그대로 `/admin/gitproj/post/1`, 콘솔 오류 `Cannot read properties of undefined (reading 'backdrop')`. 발견 사항의 "이동만 한다(추측)"는 **틀림**(이동조차 안 된다) | 다름. v1.6은 같은 링크 클릭 시 `/users/loginform?redirectUrl=/tester/proj1/post/1`로 **이동**하고(콘솔에 jQuery 선택자 오류만), 로그인 화면에 도달(실행). `view.scala.html:70-74` | **v2 신규 결함** | 고친다: `templates/board/view.html:45`의 `data-bs-toggle="modal"` 제거 |
+| board-F15 | 재현됨 | 글을 한 번 수정해 변경 이력이 있는 `admin/gitproj/post/1`을 익명으로 열면 `.posting-history a`의 href는 `/users/loginform?redirectUrl=/admin/gitproj/post/1`. 클릭하면 **이동하지 않고** 주소가 그대로 `/admin/gitproj/post/1`, 콘솔 오류 `Cannot read properties of undefined (reading 'backdrop')`. 발견 사항의 "이동만 한다(추측)"는 **틀림**(이동조차 안 된다) | 다름. v1.6은 같은 링크 클릭 시 `/users/loginform?redirectUrl=/tester/proj1/post/1`로 **이동**하고(콘솔에 jQuery 선택자 오류만), 로그인 화면에 도달(실행). `view.scala.html:70-74` | **v2 신규 결함** | 고친다: `templates/board/view.html`의 `data-bs-toggle="modal"` 제거 |
 | board-F16 | 재현됨 | 글쓰기 화면의 `tabindex` 순서 `1,3,3,4`(제목 1, 편집기 3, 저장 3, 취소 4), 취소 링크 `javascript:history.back()` 존재 | 같음. v1.6 글쓰기 화면도 `1,3,3,4`, 같은 링크(실행). `create.scala.html:77`, `:111-112` | v1.6 결함 유지 | 장부에 올린다 |
 
 ## 이전 (misc.md migration)
@@ -63,7 +63,7 @@ GitHub 호출은 가짜 응답으로 대체했다. 토큰은 HTML의 `data-token
 | migration-F4 | 재현됨 | 마일스톤, 이슈 옮기기를 누르면 `POST /repos/yona-projects/yona-migration-log/issues`가 먼저 나간다. 사용자 안내 문구 없음 | 같음. v1.6도 같은 POST(실행). `yona.Migration.js` `logToIssue` | v1.6 결함 유지 | 장부에 올린다 |
 | migration-F5 | 재현됨 | `.source-destination`의 열이 `col-lg-4`(w423) + `col-lg-4`(w423) + `col-lg-6`(w635): 세 번째가 같은 줄에 못 들어가 y=854로 내려감(앞 둘은 y=234) | 같음. v1.6 `span4 + span4 + span6`, 세 번째가 y=762로 내려감(실행). `home.scala.html:31`, `:44`, `:75` | v1.6 결함 유지 | 장부에 올린다 |
 | migration-F6 | 재현됨 | 이슈나 게시글 전송이 끝까지 가면 콘솔 로그 `Not Yet Support! :: delegateAttachmentsMigration`(가짜 응답 202로 확인) | 다름. v1.6은 같은 지점에서 `TypeError: Cannot read properties of undefined (reading 'then')`가 난다(실행). v2는 오류를 고치고 로그만 남김. `yona.Migration.js:123`, `:128`, `:685` | v1.6 결함 유지(v1.6은 더 나쁨, v2는 로그만) | 장부에 올린다 |
-| migration-F7 | 재현됨 | `templates/layout/migration-layout.html`의 머리 주석(7행)은 jquery 1.9.0이라고 쓰나 실제 `:39`는 `jquery-3.7.1.js` | v1.6은 `migrationPageLayout.scala.html:33`에서 `jquery-1.9.0.js`를 실제로 불러 주석이 맞았다. v2는 라이브러리를 올리고 주석을 고치지 않았다 | 문서 문제(코드 주석) | 문서만 고친다: 주석을 3.7.1로 고친다 |
+| migration-F7 | 재현됨 | `templates/layout/migration-layout.html`의 머리 주석(7행)은 jquery 1.9.0이라고 쓰나 실제는 `jquery-3.7.1.js` | v1.6은 `migrationPageLayout.scala.html:33`에서 `jquery-1.9.0.js`를 실제로 불러 주석이 맞았다. v2는 라이브러리를 올리고 주석을 고치지 않았다 | 문서 문제(코드 주석) | 문서만 고친다: 주석을 3.7.1로 고친다 |
 | migration-F8 | 재현됨 | 마일스톤 전송이 422로 실패하면 `#system-msg`에 JSON 덩어리 `[{"id":1,"title":...},{"resource":"x","code":"invalid"},...]`만 보인다. 서버 요청 `/migration/admin/secretproj/projects/secretproj`를 403으로 바꾸어도 화면에 오류 안내 없음(제목에 `admin/secretproj`만 선택되고 메시지는 `OK!`) | 같음. v1.6 422 때 같은 JSON 덩어리(실행). 서버 403 쪽은 v1.6 실행 확인을 하지 않았고 `yona.Migration.js`의 `error`가 콘솔만 기록하는 구조는 같다(소스 대조) | v1.6 결함 유지 | 장부에 올린다 |
 
 ## 시작 안내 (misc.md welcome)
@@ -93,7 +93,7 @@ v2는 빈 데이터 디렉터리로 새로 띄워, v1.6은 기본 `application.s
 |---|---|---|---|---|---|
 | search-F2 | 재현됨 | 없는 조직 `/organizations/nonexistorg/search?...`, 빈 `keyword`, 알 수 없는 `searchType`, 프로젝트 범위의 빈 `keyword`, 알 수 없는 `searchType`, `searchType=project` 모두 400 | 같음. v1.6도 여섯 요청 모두 400(실행). `SearchApp.java`의 `badRequest` 분기 | v1.6 결함 유지 | 장부에 올린다 |
 | search-F3 | 재현됨 | 일치 0건이면 `<h3 class="search-result-title">Found <strong>0</strong> result(s) in Issues`(한국어는 `0 건이 검색 되었습니다`), `<div class="empty-result"></div>`는 비어 있다. 제목에 키워드 없음 | 같음. v1.6도 `Found 0 result(s)`와 빈 `empty-result`(실행). `partial_search.scala.html:138-139` | v1.6 결함 유지 | 장부에 올린다 |
-| search-F4 | 재현됨 | 비구성원 `authoru`로 `/organizations/orgx/search?keyword=alpha&searchType=auto`: 서버 HTML에는 `div.dropdown-menu.flat.right.title` 안에 `a.enrollBtn`(멤버 등록 요청하기)이 있으나, 스크립트 실행 뒤 그 요소의 안쪽 요소가 없고(링크 0개, 글자만 남음) 등록 요청을 보낼 수 없다 | 다름. v1.6은 같은 화면에서 링크가 1개 남는다(키워드 `orgproj`가 마크업과 겹치지 않으면 `html()`이 바뀌지 않음, 실행). `partial_search.scala.html:189` | **v2 신규 결함** | 고친다: `templates/search/partial-search.html:107`의 `.title` 선택자를 결과 영역 안으로 한정 |
+| search-F4 | 재현됨 | 비구성원 `authoru`로 `/organizations/orgx/search?keyword=alpha&searchType=auto`: 서버 HTML에는 `div.dropdown-menu.flat.right.title` 안에 `a.enrollBtn`(멤버 등록 요청하기)이 있으나, 스크립트 실행 뒤 그 요소의 안쪽 요소가 없고(링크 0개, 글자만 남음) 등록 요청을 보낼 수 없다 | 다름. v1.6은 같은 화면에서 링크가 1개 남는다(키워드 `orgproj`가 마크업과 겹치지 않으면 `html()`이 바뀌지 않음, 실행). `partial_search.scala.html:189` | **v2 신규 결함** | 고친다: `templates/search/partial-search.html`의 `.title` 선택자를 결과 영역 안으로 한정 |
 | search-F5 | 재현됨 | 일치 0건이어도 탭 7개가 모두 링크이고(`이슈 0`, `사용자 0` ...) `게시판 0`을 누르면 `...search?searchType=post&keyword=zzzqqq`로 이동. 프로젝트 범위 `searchType=project`는 400(F2) | 같음. v1.6도 같은 탭 7개, 같은 이동 주소(실행) | v1.6 결함 유지 | 장부에 올린다 |
 | search-F6 | 재현됨 | `searchType=auto&keyword=페이지글`(글 23건, 쪽 크기 20): 쪽 링크 href가 `...searchType=auto&pageNum=2`. 그 사이 이슈 `페이지글 이슈`를 만들면 같은 `pageNum=2` 주소가 `Found 1 result(s) in Issues`로 풀려 종류가 바뀐다 | 같음. v1.6도 링크 href에 `searchType=auto`(글 24건), 이슈를 만든 뒤 같은 주소가 `Found 1 result(s) in Issues`(실행) | v1.6 결함 유지 | 장부에 올린다 |
 | search-F7 | 재현됨 | 사용자 결과 기본 아바타 `<img src="/assets/images/default-avatar-128.png"/>`에 `width`/`height` 없음 | 같음. v1.6도 `<img src="/assets/images/default-avatar-128.png">` 크기 속성 없음(실행). `partial_users.scala.html:32-36` | v1.6 결함 유지 | 장부에 올린다 |

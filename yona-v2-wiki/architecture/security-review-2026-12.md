@@ -24,52 +24,52 @@ updated: 2026-12-18
 
 | # | 항목 | 위치 | 확인 |
 |---|---|---|---|
-| H-1 | 첨부 파일과 저장소 파일이 같은 출처에서 `text/html`, SVG로 인라인 제공된다(저장형 XSS). `XSRF-TOKEN` 쿠키가 HttpOnly가 아니어서 CSRF 방어도 무력화된다. 위키 첨부만 SVG 제외와 `nosniff`를 적용했고 일반 첨부, 코드 브라우저 `/files/{rev}/**`, `/image/**`에는 없다. CSP도 없다. | `AttachmentController.kt:77,98`, `CodeBrowserController.kt:168-186`, `SecurityConfig.kt:60-75` | 재확인 |
-| H-2 | 자동 링크가 정화 뒤에 이슈 제목을 이스케이프하지 않고 HTML로 넣는다. 제목에 `<img onerror>`를 넣은 이슈를 `#번호`로 언급하면 그 글을 보는 모든 사용자에게 실행된다. 본문, 댓글, 위키, README, 알림 메일이 같은 경로이다. | `AutoLinkRenderer.kt:101,134`, `ProjectMarkdownRenderer.kt:34-42` | 재확인 |
-| H-3 | 즐겨찾기 토글이 이슈와 프로젝트를 번호로 찾기만 하고 읽기 권한을 보지 않는다. 번호를 순서대로 토글한 뒤 목록을 읽으면 비공개 이슈 제목과 프로젝트 이름이 나온다. | `FavoriteService.kt:33-57` | 재확인 |
-| H-4 | 이슈 수정 POST가 입력 오류일 때 `UPDATE` 검사 전에 400 화면을 그리며, 화면에 저장된 제목과 본문이 실린다. 게시글 수정은 A-459로 고쳤으나 이슈는 빠졌다. | `IssueEditController.kt:81-103` | 재확인 |
-| H-5 | 부모 이슈가 같은 프로젝트인지 확인하지 않아, 다른 프로젝트(비공개)의 이슈와 형제 이슈 제목이 자기 이슈 화면에 나온다. | `IssueService.kt:100,277`, `IssueViewAssembler.kt:209-233` | 재확인 |
-| H-6 | "코드 접근을 구성원으로 제한"한 프로젝트를 비구성원이 포크해 코드 전체를 가져간다. 비공개 프로젝트의 구성원이 `PUBLIC`으로 포크하면 코드가 공개된다. | `ForkController.kt:83-146`, `ExternalForkApiController.kt:63` | 재확인(검사 어노테이션 없음) |
-| H-7 | 초기 `admin` 계정이 고정 해시이다. `yona.secret`을 미리 주면 최초 설정 화면이 뜨지 않아 기본 비밀번호가 남는다. v1.6 승계. | `InitialDataLoader.kt:32-38`, `SiteSecretInterceptor.kt:42-54` | 보고 2건 일치 |
-| H-8 | 비밀번호 재설정 메일의 링크가 `application.hostname`이 비어 있으면 요청의 `Host` 헤더로 만들어진다. 앞단이 Host를 고정하지 않으면 토큰이 공격자 서버로 간다. 가입 메일은 `signupMailOrigin()`으로 피했으나 재설정 메일은 그렇지 않다. | `SiteUrls.kt:60-66`, `SystemMails.kt:65` | 재확인 |
+| H-1 | 첨부 파일과 저장소 파일이 같은 출처에서 `text/html`, SVG로 인라인 제공된다(저장형 XSS). `XSRF-TOKEN` 쿠키가 HttpOnly가 아니어서 CSRF 방어도 무력화된다. 위키 첨부만 SVG 제외와 `nosniff`를 적용했고 일반 첨부, 코드 브라우저 `/files/{rev}/**`, `/image/**`에는 없다. CSP도 없다. | `AttachmentController.kt`, `CodeBrowserController.kt`, `SecurityConfig.kt` | 재확인 |
+| H-2 | 자동 링크가 정화 뒤에 이슈 제목을 이스케이프하지 않고 HTML로 넣는다. 제목에 `<img onerror>`를 넣은 이슈를 `#번호`로 언급하면 그 글을 보는 모든 사용자에게 실행된다. 본문, 댓글, 위키, README, 알림 메일이 같은 경로이다. | `AutoLinkRenderer.kt`, `ProjectMarkdownRenderer.kt` | 재확인 |
+| H-3 | 즐겨찾기 토글이 이슈와 프로젝트를 번호로 찾기만 하고 읽기 권한을 보지 않는다. 번호를 순서대로 토글한 뒤 목록을 읽으면 비공개 이슈 제목과 프로젝트 이름이 나온다. | `FavoriteService.kt` | 재확인 |
+| H-4 | 이슈 수정 POST가 입력 오류일 때 `UPDATE` 검사 전에 400 화면을 그리며, 화면에 저장된 제목과 본문이 실린다. 게시글 수정은 A-459로 고쳤으나 이슈는 빠졌다. | `IssueEditController.kt` | 재확인 |
+| H-5 | 부모 이슈가 같은 프로젝트인지 확인하지 않아, 다른 프로젝트(비공개)의 이슈와 형제 이슈 제목이 자기 이슈 화면에 나온다. | `IssueService.kt`, `IssueViewAssembler.kt` | 재확인 |
+| H-6 | "코드 접근을 구성원으로 제한"한 프로젝트를 비구성원이 포크해 코드 전체를 가져간다. 비공개 프로젝트의 구성원이 `PUBLIC`으로 포크하면 코드가 공개된다. | `ForkController.kt`, `ExternalForkApiController.kt` | 재확인(검사 어노테이션 없음) |
+| H-7 | 초기 `admin` 계정이 고정 해시이다. `yona.secret`을 미리 주면 최초 설정 화면이 뜨지 않아 기본 비밀번호가 남는다. v1.6 승계. | `InitialDataLoader.kt`, `SiteSecretInterceptor.kt` | 보고 2건 일치 |
+| H-8 | 비밀번호 재설정 메일의 링크가 `application.hostname`이 비어 있으면 요청의 `Host` 헤더로 만들어진다. 앞단이 Host를 고정하지 않으면 토큰이 공격자 서버로 간다. 가입 메일은 `signupMailOrigin()`으로 피했으나 재설정 메일은 그렇지 않다. | `SiteUrls.kt`, `SystemMails.kt` | 재확인 |
 
 ## 3. 중간
 
 | # | 항목 | 위치 |
 |---|---|---|
-| M-1 | 인증하지 않은 보조 이메일을 대표 이메일로 바꿀 수 있고, SSO와 LDAP의 "이메일 기준 자동 연결"이 이를 따라 피해자 계정을 선점한다. SAML은 `emailVerified`를 항상 true로 넣는다. | `AccountService.kt:145`, `SsoAccountService.kt:54-59`, `SsoLoginHandlers.kt:101` |
-| M-2 | 이메일 확인 링크가 사용 뒤에도, 만료 없이 유효하며 링크를 연 사람이 비밀번호 없이 로그인된다(2단계 인증 사용자 제외). v1.6 유래. | `AccountService.kt:127-139`, `AccountController.kt:209-220` |
-| M-3 | 비밀번호 변경이나 재설정 뒤에도 열린 세션이 유지되고, 로그아웃해도 `yona.token` 쿠키가 30일간 유효하다. | `YonaAuthenticationFilter.kt:100-110`, `PasswordResetController.kt:281-290` |
-| M-4 | 로그인 실패 횟수가 비원자 갱신이라 병렬 요청으로 5회 제한을 넘는다. IP 단위 제한이 없다. 2단계 인증 코드도 같은 저장소를 쓴다. | `AttemptRecord.kt:46-52`, `PasswordLoginFilter.kt:56` |
-| M-5 | LDAP 폴백이 켜진 사이트에서 LDAP에서 해지된 사용자가 첫 로그인 때 저장된 로컬 비밀번호로 계속 로그인된다. | `LdapAuthService.kt:82-92` |
-| M-6 | 가입에서 관리자 승인과 이메일 인증을 함께 켜면 `verify()`가 승인 없이 `ACTIVE`로 바꾼다. | `SignupService.kt:111,135-147` |
-| M-7 | `/users` 검색이 Referer 문자열을 권한 검사로 쓰고 익명을 허용한다(R-50-6 유사). | `UserApiController.kt:33-43` |
-| M-8 | 푸시 검사가 `refs/heads/` 밖의 ref를 통과시킨다. 태그로 먼저 푸시한 서명 없는 커밋이나 템플릿 변경을 브랜치로 다시 푸시하면 검사에서 빠진다. 태그 보호도 없다. | `PushPolicy.kt:52`, `GitHooks.kt:44-65` |
-| M-9 | (철회) `/_init`은 이미 서버와 같은 컴퓨터에서 온 요청만 받고 프록시 헤더가 있으면 거절한다(A-366). 같은 컴퓨터의 프록시가 `X-Forwarded-For`를 붙이지 않는 설정은 코드 결함이 아니라 운영 안내 사항이다. | `RepositoryInitController.kt:27-49` |
-| M-10 | 메일 발신자 인증이 위조된 `Authentication-Results` 헤더를 믿는다(R-61-10 잔여). authserv-id를 제한하지 않는다. | `SenderAuthentication.kt:12-29` |
-| M-11 | `config/secret.properties`가 `rw-rw-r--`로 만들어지고 `.gitignore`에 `config/`, `data/`가 없다. LFS 토큰, 로그인 유지 쿠키 서명, 2단계 인증 암호화 키의 원천이다. SSH 내부 비밀과 소켓은 만든 뒤에 권한을 줄이는 경합이 있다. | `SiteSecret.kt:78-83`, `SshRelayTokens.kt:34`, `SshRelayServer.kt:63` |
-| M-12 | 프로젝트 가져오기의 내부망 차단이 약하다(공유 주소 `100.64/10`, IPv6 `fc00::/7`, DNS 재바인딩, 리디렉션). `oauth2server/cimd/AddressPolicy.kt`를 재사용할 수 있다. | `ProjectImportService.kt:152-170` |
-| M-13 | 외부 API 가져오기가 `author.email`, `createdAt`, `number`를 그대로 받아 일반 사용자가 관리자 명의의 글을 만든다. | `ExternalIssueApiController.kt:137,549` |
-| M-14 | 외부 API의 내 이슈 목록에 프로젝트 가시성 필터가 없다(웹은 C135로 고침). | `ExternalUserApiController.kt:99-122` |
-| M-15 | 초안 이슈가 `editform`, `timeline`, 외부 API, 통합 검색으로 노출된다. | `IssueEditController.kt:69`, `SearchService.kt:132` |
-| M-16 | 자원 소모: 자동 링크 정규식 O(n²), 마크다운 엔진 전역 잠금, `multipart` 무제한, Git pack/LFS 상한과 청소 부재. | `AutoLinkRenderer.kt:254-266`, `MarkedEngine.kt:39`, `application.yml:86` |
-| M-17 | 프로젝트 매니저가 `editMember`에 역할 3(SITEMANAGER)을 주어 목록에 보이지 않는 구성원을 만든다. | `ProjectMemberController.kt:112-130` |
+| M-1 | 인증하지 않은 보조 이메일을 대표 이메일로 바꿀 수 있고, SSO와 LDAP의 "이메일 기준 자동 연결"이 이를 따라 피해자 계정을 선점한다. SAML은 `emailVerified`를 항상 true로 넣는다. | `AccountService.kt`, `SsoAccountService.kt`, `SsoLoginHandlers.kt` |
+| M-2 | 이메일 확인 링크가 사용 뒤에도, 만료 없이 유효하며 링크를 연 사람이 비밀번호 없이 로그인된다(2단계 인증 사용자 제외). v1.6 유래. | `AccountService.kt`, `AccountController.kt` |
+| M-3 | 비밀번호 변경이나 재설정 뒤에도 열린 세션이 유지되고, 로그아웃해도 `yona.token` 쿠키가 30일간 유효하다. | `YonaAuthenticationFilter.kt`, `PasswordResetController.kt` |
+| M-4 | 로그인 실패 횟수가 비원자 갱신이라 병렬 요청으로 5회 제한을 넘는다. IP 단위 제한이 없다. 2단계 인증 코드도 같은 저장소를 쓴다. | `AttemptRecord.kt`, `PasswordLoginFilter.kt` |
+| M-5 | LDAP 폴백이 켜진 사이트에서 LDAP에서 해지된 사용자가 첫 로그인 때 저장된 로컬 비밀번호로 계속 로그인된다. | `LdapAuthService.kt` |
+| M-6 | 가입에서 관리자 승인과 이메일 인증을 함께 켜면 `verify()`가 승인 없이 `ACTIVE`로 바꾼다. | `SignupService.kt` |
+| M-7 | `/users` 검색이 Referer 문자열을 권한 검사로 쓰고 익명을 허용한다(R-50-6 유사). | `UserApiController.kt` |
+| M-8 | 푸시 검사가 `refs/heads/` 밖의 ref를 통과시킨다. 태그로 먼저 푸시한 서명 없는 커밋이나 템플릿 변경을 브랜치로 다시 푸시하면 검사에서 빠진다. 태그 보호도 없다. | `PushPolicy.kt`, `GitHooks.kt` |
+| M-9 | (철회) `/_init`은 이미 서버와 같은 컴퓨터에서 온 요청만 받고 프록시 헤더가 있으면 거절한다(A-366). 같은 컴퓨터의 프록시가 `X-Forwarded-For`를 붙이지 않는 설정은 코드 결함이 아니라 운영 안내 사항이다. | `RepositoryInitController.kt` |
+| M-10 | 메일 발신자 인증이 위조된 `Authentication-Results` 헤더를 믿는다(R-61-10 잔여). authserv-id를 제한하지 않는다. | `SenderAuthentication.kt` |
+| M-11 | `config/secret.properties`가 `rw-rw-r--`로 만들어지고 `.gitignore`에 `config/`, `data/`가 없다. LFS 토큰, 로그인 유지 쿠키 서명, 2단계 인증 암호화 키의 원천이다. SSH 내부 비밀과 소켓은 만든 뒤에 권한을 줄이는 경합이 있다. | `SiteSecret.kt`, `SshRelayTokens.kt`, `SshRelayServer.kt` |
+| M-12 | 프로젝트 가져오기의 내부망 차단이 약하다(공유 주소 `100.64/10`, IPv6 `fc00::/7`, DNS 재바인딩, 리디렉션). `oauth2server/cimd/AddressPolicy.kt`를 재사용할 수 있다. | `ProjectImportService.kt` |
+| M-13 | 외부 API 가져오기가 `author.email`, `createdAt`, `number`를 그대로 받아 일반 사용자가 관리자 명의의 글을 만든다. | `ExternalIssueApiController.kt` |
+| M-14 | 외부 API의 내 이슈 목록에 프로젝트 가시성 필터가 없다(웹은 C135로 고침). | `ExternalUserApiController.kt` |
+| M-15 | 초안 이슈가 `editform`, `timeline`, 외부 API, 통합 검색으로 노출된다. | `IssueEditController.kt`, `SearchService.kt` |
+| M-16 | 자원 소모: 자동 링크 정규식 O(n²), 마크다운 엔진 전역 잠금, `multipart` 무제한, Git pack/LFS 상한과 청소 부재. | `AutoLinkRenderer.kt`, `MarkedEngine.kt`, `application.yml` |
+| M-17 | 프로젝트 매니저가 `editMember`에 역할 3(SITEMANAGER)을 주어 목록에 보이지 않는 구성원을 만든다. | `ProjectMemberController.kt` |
 
 ## 4. 낮음(요약)
 
-- 관리자 임시 비밀번호가 16진수 6자이고 정책을 거치지 않는다(`PasswordResetController.kt:136`).
-- 로그인 응답이 계정 존재와 잠금 상태를 시간 차와 문구로 드러낸다(`YonaPasswordAuthenticationProvider.kt:61-67`).
+- 관리자 임시 비밀번호가 16진수 6자이고 정책을 거치지 않는다(`PasswordResetController.kt`).
+- 로그인 응답이 계정 존재와 잠금 상태를 시간 차와 문구로 드러낸다(`YonaPasswordAuthenticationProvider.kt`).
 - `/lostPassword`에 횟수 제한이 없다.
 - 세션 쿠키에 `Secure`가 없고 `forward-headers-strategy`가 없어 프록시 뒤에서 `TokenFailureLimiter`가 모든 사용자를 한 주소로 센다. 한 사람의 실패가 Git, SVN, LFS, API 전원을 15분간 429로 막는다.
-- 2단계 인증 해제와 방식 삭제에 재인증이 없다(`TwoFactorSettingsController.kt:85-110`).
-- CIMD 해석의 전역 분당 제한을 익명이 소진할 수 있다(`CimdClientResolver.kt:87-95`).
+- 2단계 인증 해제와 방식 삭제에 재인증이 없다(`TwoFactorSettingsController.kt`).
+- CIMD 해석의 전역 분당 제한을 익명이 소진할 수 있다(`CimdClientResolver.kt`).
 - CSP, HSTS, Referrer-Policy가 없다. 마크다운 정화가 `target`을 허용하면서 `rel`을 강제하지 않는다.
 - 데이터 가져오기가 `owner`, `name`을 검증하지 않는다(관리자 한정). 이메일 도메인 제한이 가입에만 적용된다.
 - `GET /unwatch`가 상태를 바꾼다. 마크다운 라우트에 `@AnonymousCheck`가 없다. 마이그레이션 JSON이 `allowMigration`을 보지 않는다.
 - 코드 접근 제한이 리뷰 목록과 커밋 댓글에 빠졌다. `public_repo` 토큰이 비공개 프로젝트로 이슈를 옮긴다.
 - 로그인 입력이 줄바꿈 이스케이프 없이 로그에 남는다. 이슈 JSON에 이메일이 실린다.
 - Swagger UI 상시 노출, `docker-compose`의 개발용 포트와 `mailpit:latest`, CI가 `build/` 전체를 아티팩트로 올린다.
-- 실행으로 확인이 필요한 의심: SVN DAV `%2e%2e` 경로 정규화(`SvnDavService.kt:60,87`).
+- 실행으로 확인이 필요한 의심: SVN DAV `%2e%2e` 경로 정규화(`SvnDavService.kt`).
 
 ## 5. 이미 고쳐진 것으로 확인한 기존 기록
 

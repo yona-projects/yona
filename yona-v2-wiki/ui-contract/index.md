@@ -11,7 +11,7 @@ updated: 2026-12-28
 
 **`next`와의 관계(2026-11-11)**: 이 조사로 찾아 고친 소스 변경(A-457~A-465)은 `next`에도 같은 내용으로 들어 있고 두 브랜치의 `src`는 같다(2026-11-11 확인). 이 `ui-contract/`와 재현 기록은 `ui-improvements`에만 있다. 아래 표에서 "수정됨"이라고 한 항목은 두 브랜치 모두에 적용되어 있다.
 
-읽는 법: 각 파일은 영역 요약, 화면별 절(개요, 레이아웃, 동작 요소 표, 스크립트, 단축키, 팝업, 요청과 응답, 권한, 빈 상태와 경계 값), 발견 사항, 범위 점검 순서이다. 동작 요소 표의 "조건"은 화면에 보이는 조건이고 "권한"은 서버가 실제로 막는 규칙이며, 둘이 다르면 따로 적었다. 줄 번호는 조사 시점(2026-11-11)의 `ui-improvements` 기준이다.
+읽는 법: 각 파일은 영역 요약, 화면별 절(개요, 레이아웃, 동작 요소 표, 스크립트, 단축키, 팝업, 요청과 응답, 권한, 빈 상태와 경계 값), 발견 사항, 범위 점검 순서이다. 동작 요소 표의 "조건"은 화면에 보이는 조건이고 "권한"은 서버가 실제로 막는 규칙이며, 둘이 다르면 따로 적었다.
 
 **기준 시점**: 줄 번호와 발견 사항의 상태("미수정", "결함 유지" 등)는 조사한 때의 기록이다. 그 뒤의 전수 리뷰(A-719~A-750)에서 많은 항목을 고쳤으므로, 지금 상태는 [장부](../refactoring-backlog.md)와 [결정 기록](../decisions.md), 코드로 확인한다. 이 문서와 코드가 다르면 코드가 맞다.
 
@@ -54,7 +54,7 @@ updated: 2026-12-28
 
 ## 교차 계약 요약
 
-여러 영역에 공통인 규칙이다. 근거와 줄 번호는 각 파일에 있다.
+여러 영역에 공통인 규칙이다. 근거는 각 파일에 있다.
 
 - **접근 검사 체인**: 요청은 `AccessChainInterceptor`가 어노테이션(`ProjectCheckAnnotations`, `@SiteManagerOnly` 등)을 단계로 풀어 순서대로 검사한다. 관리자 판정은 `SessionPermissions.siteManager`이다(`admin-role.md`, `site.md`).
 - **CSRF**: `POST /oauth2/authorize`(OAuth 동의 폼 제출)는 이제 토큰이 필요하다(A-464). 읽기 요청과 토큰 전용 API 경로(`/-_-api`, `/mcp`, `/svn`, git, lfs, 사내 SSH 인증)와 `Authorization` 또는 `Yona-Token` 헤더 요청은 검사하지 않는다. 그 밖의 쓰기 요청은 쿠키 `XSRF-TOKEN`과 같은 값을 헤더 `X-XSRF-TOKEN`이나 인자 `_csrf`로 보내야 하고, 없거나 틀리면 `Accept`와 상관없이 `403`과 Spring 기본 오류 JSON(`{"timestamp","status","error","path"}`)이다(`YonaCsrfMatcher`, 2026-11-11 브라우저로 확인). 화면의 `yona.Csrf.js`가 `fetch`와 XHR에 헤더를 자동으로 붙이므로 스크립트를 거치는 요청은 신경 쓰지 않아도 된다(`shell-scripts.md`).
@@ -95,7 +95,7 @@ updated: 2026-12-28
 
 ### 조사 담당의 판단이 틀려 정정한 것
 
-- **issue-F1**: "수정 폼의 상태 드롭다운이 동작하지 않는다"는 틀렸다. `common/scripts.html:77-82`가 `.btn-group[data-name]`을 전부 `yona.ui.Dropdown`으로 초기화한다. 브라우저에서 "닫힘"을 누르면 `state=CLOSED`가 실린다.
+- **issue-F1**: "수정 폼의 상태 드롭다운이 동작하지 않는다"는 틀렸다. `common/scripts.html`가 `.btn-group[data-name]`을 전부 `yona.ui.Dropdown`으로 초기화한다. 브라우저에서 "닫힘"을 누르면 `state=CLOSED`가 실린다.
 
 ### 서버 권한 후보를 데이터를 넣어 재현한 결과 (A-458)
 
@@ -126,5 +126,5 @@ updated: 2026-12-28
 
 ## 이 문서가 확정한 것
 
-- 붉은 "관리자로 로그인" 띠는 관리자 권한이 아니라 로그인 ID가 `admin`일 때 뜬다(`LayoutModelAdvice.kt:76`, v1.6도 같음). 관리자가 다른 사용자로 로그인하는 기능은 v2와 v1.6 모두에 없다. [ui-ia-gitlab.md](../architecture/ui-ia-gitlab.md)의 해당 서술은 이 문서에 맞춰 고친다.
+- 붉은 "관리자로 로그인" 띠는 관리자 권한이 아니라 로그인 ID가 `admin`일 때 뜬다(`LayoutModelAdvice.kt`, v1.6도 같음). 관리자가 다른 사용자로 로그인하는 기능은 v2와 v1.6 모두에 없다. [ui-ia-gitlab.md](../architecture/ui-ia-gitlab.md)의 해당 서술은 이 문서에 맞춰 고친다.
 - 사이트 관리자만 가진 권한과 일반 규칙을 우회하는 지점의 전체 목록은 [admin-role.md](admin-role.md)에 있다.

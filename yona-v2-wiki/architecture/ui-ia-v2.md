@@ -301,7 +301,7 @@ GitLab 방식 맥락별 왼쪽 사이드바, **메뉴 이름은 v1.6 용어 유�
 
 ### 6.1 구성 (스크립트 전환 조사 `ui-ts-inventory.md`에 따라 조정)
 
-- **사실**: `esm/` 88개 모듈(18,636줄)은 **이미 ES 모듈**이고 import map으로 불러온다. 그래서 전환은 모듈 시스템 변경이 아니라 **타입 붙이기와 빌드 단계 추가**이다. Gradle에는 npm을 부르는 Sass 단계가 이미 있어(`build.gradle.kts:266-308`) TS 빌드는 같은 모양의 작업 하나를 더하는 일이다.
+- **사실**: `esm/` 88개 모듈(18,636줄)은 **이미 ES 모듈**이고 import map으로 불러온다. 그래서 전환은 모듈 시스템 변경이 아니라 **타입 붙이기와 빌드 단계 추가**이다. Gradle에는 npm을 부르는 Sass 단계가 이미 있어(`build.gradle.kts`) TS 빌드는 같은 모양의 작업 하나를 더하는 일이다.
 - **도구 체인(권장)**: **`tsc` 단독**. 입력과 출력이 1:1(`esm/X.ts` → `esm/X.js`)이라 import map, `th:src`, 모듈 이름 계약이 그대로이고 `register`의 모듈 단일성이 유지된다. `isolatedModules`와 `verbatimModuleSyntax`를 켜 두어 `tsc`가 느려지면 esbuild 변환 + `tsc --noEmit`으로 바꿀 길을 열어 둔다(저장소 밖 선례 `components/editor`가 esbuild를 쓴다). Vite 번들은 파일 구조와 `register` 단일성을 바꾸므로 쓰지 않는다. (이 문서 초안은 esbuild를 먼저 제안했으나 조사 결과 구조 보존이 더 중요해 `tsc` 단독으로 고쳤다.)
 - **출력과 위치**: 산출물은 **빌드 때 만든다**(Gradle `installTs`와 `compileTs`, 입력이 바뀔 때만, `processResources`에 합침, 커밋하지 않음). TS 원본은 `static/` 밖(예: `src/main/frontend/ts/**`, 가칭)에 둔다. `static/` 안에 두면 `AssetFilter`가 `.ts` 원문을 그대로 서빙하기 때문이다. `package.json`은 선례대로 `build-tools/ts/`에 둔다. 한 모듈을 옮기는 커밋에서 `esm/<이름>.js`를 지운다.
 - **추적되지 않는 `frontend/`**(`node_modules/@hotwired/turbo`뿐)는 TS와 무관하다. 정리할지는 선생님께 묻는다(D-139 7번).
@@ -313,7 +313,7 @@ esm/core/      config.ts(컨텍스트 경로, url()), 메시지 키 타입(후�
 types/         yona-globals.d.ts($yona, Messages, yona, jQuery 플러그인 선언), server.d.ts(서버 값의 타입)
 ```
 - **엄격함**: 새 모듈은 `strict`, `noUncheckedIndexedAccess`, jQuery 비의존(DOM 표준 API)이다. 옛 모듈을 옮길 때는 **동작을 바꾸지 않고 타입만** 붙인다(v1.6 동등성). **타입 옮기기와 수명주기(swap-safe) 고치기는 같은 변경에 섞지 않는다.**
-- **옛 전역에 대한 계약 걸림돌 4가지**(조사 결과, 처음에 풀어야 한다): (1) 템플릿이 `yona.Mention({...})`처럼 `new` 없이 부르는 전역이 있어 `class`로 바꾸면 깨진다. (2) `yona.Common.js:21-23`이 `$yona = ...` 암묵 전역을 만들어 모듈로 옮길 수 없다(`.d.ts`로 선언하고 구현은 사용처가 안정된 뒤에 옮긴다). (3) `yona.Csrf.js`는 XHR와 `fetch`를 교체하는 클래식 스크립트로 요청보다 먼저 실행되어야 한다. (4) `loadModule`의 폴백 경로(`service/yona.X.js`)는 지금 죽은 경로이다(정리는 선생님 확인 후).
+- **옛 전역에 대한 계약 걸림돌 4가지**(조사 결과, 처음에 풀어야 한다): (1) 템플릿이 `yona.Mention({...})`처럼 `new` 없이 부르는 전역이 있어 `class`로 바꾸면 깨진다. (2) `yona.Common.js`이 `$yona = ...` 암묵 전역을 만들어 모듈로 옮길 수 없다(`.d.ts`로 선언하고 구현은 사용처가 안정된 뒤에 옮긴다). (3) `yona.Csrf.js`는 XHR와 `fetch`를 교체하는 클래식 스크립트로 요청보다 먼저 실행되어야 한다. (4) `loadModule`의 폴백 경로(`service/yona.X.js`)는 지금 죽은 경로이다(정리는 선생님 확인 후).
 
 ### 6.2 수명주기: 모든 화면 모듈은 `Page`이다
 ```ts

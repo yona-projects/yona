@@ -22,7 +22,7 @@ updated: 2026-11-11
 
 화면 계약은 [code.md](code.md), [pullrequest.md](pullrequest.md)에 있고 여기서는 `project.vcs`(`GIT`, `Subversion`, `Mercurial`)에 따라 화면이 달라지는 규칙과 화면이 가리키는 프로토콜 주소를 정리한다. 근거 표기: `D:`=`src/main/kotlin/dev/yona/domain/`, `K:`=`src/main/kotlin/dev/yona/web/`, `T:`=`src/main/resources/templates/`. 기존 위키: [subsystems/git-http.md](../subsystems/git-http.md), [web/subversion.md](../web/subversion.md).
 
-## 1. 기능 지원표(`D:vcs/VcsType.kt:12-58`)
+## 1. 기능 지원표(`D:vcs/VcsType.kt`)
 
 화면과 컨트롤러는 `vcs == "GIT"` 비교 대신 `VcsCapabilities.supports`, 템플릿은 `projectView.vcs.<기능>`(`VcsSupport`)를 쓴다. 모르는 값이면 아무 기능도 없다(`project.vcs`는 대소문자 구분).
 
@@ -42,7 +42,7 @@ updated: 2026-11-11
 | `LFS`, `LFS_SCREEN` | O, O | - | -, O | LFS 포인터 안내(`lfsView`는 `lfs.available(project)`) |
 | `DEPLOY_KEYS`, `PROTECTED_REFS` | O | - | O | 설정 화면(다른 영역) |
 | `README_POSTING` | O | - | O | 다른 영역 |
-| 짧은 커밋 ID 길이 | 7 | (리비전 번호) | 12 | `shortId`(`DiffHtmlRenderer`, 이력 행)와 코드 보기 파일 머리의 리비전 `FileView.shortRevId`가 모두 이 길이를 쓴다(`K:code/CodePageAssembler.kt:129`, `K:code/CodeViews.kt`. 알 수 없는 종류는 7자) |
+| 짧은 커밋 ID 길이 | 7 | (리비전 번호) | 12 | `shortId`(`DiffHtmlRenderer`, 이력 행)와 코드 보기 파일 머리의 리비전 `FileView.shortRevId`가 모두 이 길이를 쓴다(`K:code/CodePageAssembler.kt`, `K:code/CodeViews.kt`. 알 수 없는 종류는 7자) |
 
 ## 2. 화면별 차이
 
@@ -65,26 +65,26 @@ updated: 2026-11-11
 
 | 종류 | 요청 | 구현 | 비고 |
 |---|---|---|---|
-| Git smart HTTP | `GET /:owner/:project/info/refs?service=git-upload-pack\|git-receive-pack`, `POST /:owner/:project/git-upload-pack`, `.../git-receive-pack` | `K:git/GitHttpController.kt:38-147` | `service` 없음 `403 Unsupported service: getanyfile`. 프로젝트가 `GIT`이 아니면 `404`. 같은 이름의 프로젝트가 없고 이름이 `.wiki.git`/`.wiki`로 끝나면 위키 저장소(항상 git) |
+| Git smart HTTP | `GET /:owner/:project/info/refs?service=git-upload-pack\|git-receive-pack`, `POST /:owner/:project/git-upload-pack`, `.../git-receive-pack` | `K:git/GitHttpController.kt` | `service` 없음 `403 Unsupported service: getanyfile`. 프로젝트가 `GIT`이 아니면 `404`. 같은 이름의 프로젝트가 없고 이름이 `.wiki.git`/`.wiki`로 끝나면 위키 저장소(항상 git) |
 | Mercurial wire v1 | `GET/POST /:owner/:project?cmd=...` | `K:hg/HgHttpFilter.kt`(필터, 서블릿 라우트가 아님) | `cmd`가 없는 요청, Git과 Subversion 프로젝트는 건드리지 않고 넘김. 프로젝트 홈 `GET /:owner/:project`와 같은 경로 |
 | Subversion WebDAV | `/svn/...`, WebDAV 메서드(`PROPFIND`, `MKACTIVITY` 등) | `K:svn/SvnDavFilter.kt` + `SvnDavService.kt` | 사이트 비밀 키를 정하기 전에는 가로채지 않음(`SvnSecretGateController`가 기본 관리자 입력 화면). `POST /!svn-fake/sevice/`는 v1.6 역방향 주소용 가짜 경로로 항상 본문 없는 `404`(`SvnFakeServiceController`) |
 | Git LFS | `POST /:owner/:project[.git]/info/lfs/objects/batch`, `PUT\|GET .../info/lfs/objects/:oid`, `POST .../info/lfs/verify`, `.../info/lfs/locks[/verify\|/:id/unlock]`, `.../info/lfs/tus/:oid`(`POST`, `HEAD`, `PATCH`) | `K:lfs/LfsController.kt`, `LfsLockController.kt`, `LfsTusController.kt` | 응답 `application/vnd.git-lfs+json`, 오류 `{"message":...}`. 공개 프로젝트는 익명도 내려받기 가능. `tus`는 올리기에만 |
 | Mercurial LFS | `/:owner/:project/.git/info/lfs/...`, `/.hg/lfs/objects/...` | `K:hg/HgHttpFilter.kt` | 필터가 처리 |
-| 브라우저에서 LFS 내려받기 | `GET /:user/:project/lfs/:oid?name=` | `K:lfs/LfsDownloadController.kt:26-38` | 코드 보기의 LFS 안내 링크 대상. `@CodeAccessCheck`, 웹 세션, 포크는 원본 객체를 읽기로 빌림 |
-| SSH 인증 훅 | `POST /internal/ssh/authenticate`(`X-Yona-Internal-Secret` 헤더, 본문 `{"publicKey":"종류 본문"}`) | `K:ssh/SshInternalController.kt:35-60` | 시스템 sshd의 `AuthorizedKeysCommand`용. 루프백 주소와 비밀 값이 모두 맞을 때만(아니면 `403`), 알 수 없는 키나 잠긴 사용자 `404`, 키 형식 오류 `400`, 성공 `{"principal": <표>}`. `yona.ssh.relay.enabled=true`일 때만 컨트롤러가 생김 |
+| 브라우저에서 LFS 내려받기 | `GET /:user/:project/lfs/:oid?name=` | `K:lfs/LfsDownloadController.kt` | 코드 보기의 LFS 안내 링크 대상. `@CodeAccessCheck`, 웹 세션, 포크는 원본 객체를 읽기로 빌림 |
+| SSH 인증 훅 | `POST /internal/ssh/authenticate`(`X-Yona-Internal-Secret` 헤더, 본문 `{"publicKey":"종류 본문"}`) | `K:ssh/SshInternalController.kt` | 시스템 sshd의 `AuthorizedKeysCommand`용. 루프백 주소와 비밀 값이 모두 맞을 때만(아니면 `403`), 알 수 없는 키나 잠긴 사용자 `404`, 키 형식 오류 `400`, 성공 `{"principal": <표>}`. `yona.ssh.relay.enabled=true`일 때만 컨트롤러가 생김 |
 
-화면과의 연결: nohead 화면의 `HTTP/SSH` 전환은 `sshCloneUrl != null`일 때만(내장 SSH 서버 또는 시스템 sshd 연동을 켠 사이트의 Git, Mercurial) 나온다. 전환 단추는 `.clone-url` 글자를 바꾸는 순수 클라이언트 동작이고 서버 요청이 없다(`T:code/nohead.html:52-63`).
+화면과의 연결: nohead 화면의 `HTTP/SSH` 전환은 `sshCloneUrl != null`일 때만(내장 SSH 서버 또는 시스템 sshd 연동을 켠 사이트의 Git, Mercurial) 나온다. 전환 단추는 `.clone-url` 글자를 바꾸는 순수 클라이언트 동작이고 서버 요청이 없다(`T:code/nohead.html`).
 
 ## 4. 발견 사항
 
-[code.md](code.md)의 code-F6(NoheadViews 문서 불일치), code-F7(Mercurial 짧은 ID, 기본 브랜치, 기본으로 설정 단추)이 이 문서의 표와 관련 있다. 추가 확인: 코드 보기의 `Edit`, `새 파일` 링크는 로그인 여부만 보는 화면 조건이고 서버 검사는 다른 영역(`postform`)에 있어 이 조사에서는 따라가지 않았다(`ONLINE_EDITING`을 지원하는 종류는 Git뿐인데 `Edit` 링크 조건은 기능 지원을 보지 않는다. 이 불일치가 실제로 Mercurial 파일 보기에서 링크를 내는지는 `CodePageAssembler.kt:128`의 조건 `loggedIn && !binary`로 확인했고, 링크 대상의 서버 응답은 확인하지 못했다).
+[code.md](code.md)의 code-F6(NoheadViews 문서 불일치), code-F7(Mercurial 짧은 ID, 기본 브랜치, 기본으로 설정 단추)이 이 문서의 표와 관련 있다. 추가 확인: 코드 보기의 `Edit`, `새 파일` 링크는 로그인 여부만 보는 화면 조건이고 서버 검사는 다른 영역(`postform`)에 있어 이 조사에서는 따라가지 않았다(`ONLINE_EDITING`을 지원하는 종류는 Git뿐인데 `Edit` 링크 조건은 기능 지원을 보지 않는다. 이 불일치가 실제로 Mercurial 파일 보기에서 링크를 내는지는 `CodePageAssembler.kt`의 조건 `loggedIn && !binary`로 확인했고, 링크 대상의 서버 응답은 확인하지 못했다).
 
 ---
 
 ## 갱신 기록 (2026-11-11 재조사)
 
-기준: 커밋 `5ef425c98` 이후 소스와 대조했다. 프로토콜 서빙 쪽(`VcsServingGate`, `GitHttpController`, `HgHttpFilter`, `svn/*`, `lfs/*`, `SshInternalController`, `RepositoryUrls`)은 바뀐 곳이 없어 인용한 줄(`GitHttpController.kt:38-147`, `LfsDownloadController.kt:26-38`, `SshInternalController.kt:35-60`)을 다시 확인만 했다.
+기준: 커밋 `5ef425c98` 이후 소스와 대조했다. 프로토콜 서빙 쪽(`VcsServingGate`, `GitHttpController`, `HgHttpFilter`, `svn/*`, `lfs/*`, `SshInternalController`, `RepositoryUrls`)은 바뀐 곳이 없어 인용한 줄(`GitHttpController.kt`, `LfsDownloadController.kt`, `SshInternalController.kt`)을 다시 확인만 했다.
 
 - 다시 확인한 템플릿: `code/view.html`, `code/svn-diff.html`, `code/compare-svn.html`, `code/nohead*.html`(3개)를 저장소 종류별 차이로 대조(총 6개).
-- 고친 행: 7곳(`DEFAULT_BRANCH` 행, 짧은 ID 길이 행, 코드 보기 행, 커밋 보기 행, 비교 행, 브랜치와 태그 화면 행, 4절 참조), 보강한 문장 2곳(코드 접근 제한 안내, 파일 리비전 길이). 줄 번호만 고친 곳: 1곳(`VcsType.kt:12-58`). 더한 행과 없앤 행: 0. 새 발견 사항: 없음.
+- 고친 행: 7곳(`DEFAULT_BRANCH` 행, 짧은 ID 길이 행, 코드 보기 행, 커밋 보기 행, 비교 행, 브랜치와 태그 화면 행, 4절 참조), 보강한 문장 2곳(코드 접근 제한 안내, 파일 리비전 길이). 줄 번호만 고친 곳: 1곳(`VcsType.kt`). 더한 행과 없앤 행: 0. 새 발견 사항: 없음.
 - `sources`에 `CodeViews.kt`, `CommitViewController.kt`, `HgRefReader.kt`, `HgLifecycle.kt`를 더했다.
