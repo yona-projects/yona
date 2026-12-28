@@ -29,7 +29,8 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
     fun project(viewer: User, path: String): ReadCondition = Builder(viewer).run { build(path, if (siteManager) null else readableProject(path)) }
 
     /**
-     * [viewer]가 읽을 수 있는 이슈이다. 프로젝트를 읽을 수 있는 사람에 더해 담당자와 공유자(부모 이슈의 공유자 포함), 공개 프로젝트에 이슈를 쓴 게스트도 읽는다.
+     * [viewer]가 읽을 수 있는 이슈이다. 프로젝트를 읽을 수 있는 사람에 더해 공유자(부모 이슈의 공유자 포함), 공개 프로젝트에서 이슈를 쓰거나 맡은 게스트도 읽는다.
+     * 비공개나 보호 프로젝트를 읽을 수 없게 된 작성자와 담당자는 읽지 못한다.
      * [path]는 질의에서 이슈를 가리키는 별칭이다.
      */
     fun issue(viewer: User, path: String): ReadCondition = Builder(viewer).run {
@@ -37,8 +38,8 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
         parameters["readPublic"] = ProjectScope.PUBLIC
         build(
             "$path.project",
-            readableProject("$path.project") + " or ($path.authorId = :readUser and $path.project.projectScope = :readPublic)" +
-                " or $path.assignee.id in (select readAssignee.id from Assignee readAssignee where readAssignee.user.id = :readUser)" +
+            readableProject("$path.project") + " or ($path.project.projectScope = :readPublic and ($path.authorId = :readUser" +
+                " or $path.assignee.id in (select readAssignee.id from Assignee readAssignee where readAssignee.user.id = :readUser)))" +
                 " or exists (select 1 from IssueSharer readSharer where readSharer.user.id = :readUser and (readSharer.issue.id = $path.id or readSharer.issue.id = $path.parent.id))"
         )
     }

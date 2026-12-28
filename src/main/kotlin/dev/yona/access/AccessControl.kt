@@ -81,9 +81,7 @@ class AccessControl(
         if (isAnonymousNotAllowed() && user == null) return false
         if (container.isHiddenDraftFrom(user)) return false
 
-        if (isAllowedIfAuthor(user, container) || isAllowedIfAssignee(user, container) || isAllowedIfSharer(user, container)) {
-            return true
-        }
+        if (isAllowedIfSharer(user, container)) return true
 
         // 전역 리소스(사용자 등)는 프로젝트가 없다. v1.6은 `getProject()`의 예외로 실패했다(R-08)
         val project = if (container.type == ResourceType.PROJECT) {
@@ -94,7 +92,10 @@ class AccessControl(
             container.project
         }
 
-        return if (project == null) isGlobalResourceCreatable(user) else isProjectResourceCreatable(user, project, resourceType)
+        if (project == null) return isGlobalResourceCreatable(user)
+        // v1.6은 작성자와 담당자를 프로젝트 접근 여부와 무관하게 먼저 허용해, 비공개 프로젝트에서 빠진 옛 구성원이 읽지 못하는 이슈에 댓글을 달 수 있었다
+        if (hasProjectAccess(user, project) && (isAllowedIfAuthor(user, container) || isAllowedIfAssignee(user, container))) return true
+        return isProjectResourceCreatable(user, project, resourceType)
     }
 
     // --- 접근 권한 ---
@@ -195,12 +196,12 @@ class AccessControl(
         // GitHub처럼 구성원에게 그대로 열어 둔다(이슈 본문 변경 이력이 남는다).
         // 코드(저장소)는 매니저도 지울 수 없다. v1.6은 매니저 판정이 이 규칙보다 먼저 평가되어 매니저는 코드도 지울 수 있었다(R-09)
         if (resource.type == ResourceType.CODE && operation == Operation.DELETE) return false
-        // 작성자 권한은 그 프로젝트를 볼 수 있을 때만 준다. v1.6은 이 규칙이 먼저라 비공개 프로젝트에서 구성원이 아니게 된 작성자가 자기 글을
-        // 계속 고칠 수 있었다(읽기와 삭제는 막히는데 수정만 열림, board-F14).
-        val authorHasAccess = project.isPublic() || isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
-        val privileged = isProjectManager(user, project) || (authorHasAccess && isAllowedIfAuthor(user, resource))
+        // 작성자와 담당자의 권한은 그 프로젝트를 볼 수 있을 때만 준다. v1.6은 이 규칙이 먼저라 비공개 프로젝트에서 구성원이 아니게 된 작성자가 자기 글을
+        // 계속 고칠 수 있었고(읽기와 삭제는 막히는데 수정만 열림, board-F14), 담당자는 이슈를 계속 읽고 고칠 수 있었다.
+        val hasAccess = hasProjectAccess(user, project)
+        val privileged = isProjectManager(user, project) || (hasAccess && isAllowedIfAuthor(user, resource))
         if (resource.type in CONTENT_TYPES && operation == Operation.DELETE) return privileged
-        if (privileged || isAllowedIfAssignee(user, resource)) {
+        if (privileged || (hasAccess && isAllowedIfAssignee(user, resource))) {
             return true
         }
 
@@ -229,6 +230,13 @@ class AccessControl(
     }
 
     // --- 보조 규칙 ---
+
+    /**
+     * 작성자와 담당자의 권한이 살아 있으려면 갖춰야 하는 접근 조건이다. 공개 프로젝트이거나 구성원이거나, 조직의 공개 또는 보호 프로젝트를 보는 조직 구성원이면 `true`이다.
+     * 이 조건을 바꾸면 [ReadConditions.issue]도 함께 바꿔야 한다.
+     */
+    private fun hasProjectAccess(user: User?, project: Project): Boolean =
+        project.isPublic() || isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
 
     /** 조직에 속한 공개 또는 보호 프로젝트는 그 조직의 구성원에게 열린다. */
     private fun isAllowedIfGroupMember(project: Project, user: User?): Boolean =

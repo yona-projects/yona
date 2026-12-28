@@ -345,12 +345,12 @@ class MyIssuesTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `구성원이 아니어도 담당하거나 공유받아 열 수 있는 비공개 이슈는 보인다`() {
+    fun `구성원이 아니어도 공유받은 비공개 이슈는 보이고 담당하기만 한 비공개 이슈는 보이지 않는다 (07-4)`() {
         val me = newUser(); val other = newUser(); val priv = project(other, "shared", ProjectScope.PRIVATE)
         issue(priv, "내 담당", other, assignee = me)
         val parent = issue(priv, "공유받은 부모", other); issue(priv, "부모를 공유받은 하위", other, parent = parent); issue(priv, "공유받지 않은 것", other)
         sharers.save(IssueSharer(created = LocalDate.now(), loginId = me.loginId, user = me, issue = parent))
-        assertEquals(listOf("내 담당"), titles(page(login(me))))
+        assertEquals(emptyList(), titles(page(login(me))))
         assertEquals(setOf("공유받은 부모", "부모를 공유받은 하위"), titles(page(login(me), "assigneeId" to "-1")).toSet())
     }
 

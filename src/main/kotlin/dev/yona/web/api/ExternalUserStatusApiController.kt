@@ -79,7 +79,7 @@ class ExternalUserStatusApiController(
      * 토큰 주인의 현황이다. 쿼리 `limit`(1에서 100, 기본 10)은 구역마다 보여 줄 항목 수이다. 틀리면 400이다.
      * 결과: `{"assignedIssues", "assignedPullRequests", "reviewRequests", "mentionedIssues": {"openCount", "closedCount", "items"}, "notifications": [...]}`.
      */
-    @ApiOperation(operationId = "getMyStatus", tags = [ApiTags.USER], summary = "내 현황", description = "토큰 주인에게 걸린 일을 한 번에 돌려준다: 담당 이슈, 담당 풀 리퀘스트, 리뷰 요청, 멘션된 이슈(구역마다 열림과 닫힘 수와 열린 항목), 최근 알림 10건. 토큰 주인이 읽을 수 없는 프로젝트의 풀 리퀘스트와 알림은 세지도 보이지도 않는다(담당자로 지정된 이슈는 v1.6처럼 읽을 수 있다). 비공개 프로젝트까지 걸리므로 `repo` 범위가 필요하다.")
+    @ApiOperation(operationId = "getMyStatus", tags = [ApiTags.USER], summary = "내 현황", description = "토큰 주인에게 걸린 일을 한 번에 돌려준다: 담당 이슈, 담당 풀 리퀘스트, 리뷰 요청, 멘션된 이슈(구역마다 열림과 닫힘 수와 열린 항목), 최근 알림 10건. 토큰 주인이 읽을 수 없는 프로젝트의 이슈와 풀 리퀘스트와 알림은 담당자로 지정되어 있어도 세지도 보이지도 않는다. 비공개 프로젝트까지 걸리므로 `repo` 범위가 필요하다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "limit", description = "구역마다 보여 줄 항목 수(1에서 100)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "10")
     @ApiResponse(responseCode = "200", description = "현황", content = [Content(schema = Schema(implementation = UserStatusResponse::class))])
     @ApiResponse(responseCode = "400", description = "`limit`이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

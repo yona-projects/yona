@@ -351,12 +351,32 @@ class AccessControlTest : AbstractIntegrationTest() {
     fun `이슈 담당자는 이슈를 다룬다`() {
         val owner = user()
         val project = project(ProjectScope.PRIVATE, owner)
-        val assigneeUser = user()
+        val assigneeUser = user().also { join(it, project, RoleType.MEMBER) }
         val assignee = assignees.save(Assignee(user = assigneeUser, project = project))
         val issue = issues.save(Issue(project = project, number = 1, state = State.OPEN, assignee = assignee))
         val resource = projectResource(project, ResourceType.ISSUE_POST, issue.id.toString())
         assertTrue(allowed(assigneeUser, resource, Operation.UPDATE))
         assertFalse(allowed(user(), resource, Operation.UPDATE))
+    }
+
+    @Test
+    fun `비공개 프로젝트에서 구성원이 아니게 된 담당자는 이슈와 거기 딸린 자원을 읽거나 고치지 못한다 (07-4, v1_6은 담당자 규칙이 먼저라 열려 있었다, 고쳤다)`() {
+        val org = organization()
+        val former = user()
+        val orgMember = user().also { joinOrg(it, org, RoleType.ORG_MEMBER) }
+        fun assigned(scope: ProjectScope, who: User, organization: Organization? = null): Resource {
+            val project = project(scope, user(), organization)
+            return issues.save(Issue(project = project, number = 1, state = State.OPEN, assignee = assignees.save(Assignee(user = who, project = project)))).asResource()
+        }
+        val hidden = assigned(ProjectScope.PRIVATE, former)
+        val attachment = projectResource(requireNotNull(hidden.project), ResourceType.ATTACHMENT, "9", container = hidden)
+        val state = projectResource(requireNotNull(hidden.project), ResourceType.ISSUE_STATE, hidden.id, container = hidden)
+        for (operation in listOf(Operation.READ, Operation.UPDATE)) {
+            for (resource in listOf(hidden, attachment, state)) assertFalse(allowed(former, resource, operation), "${resource.type} $operation")
+        }
+        assertFalse(allowed(orgMember, assigned(ProjectScope.PRIVATE, orgMember, org), Operation.UPDATE), "비공개 프로젝트는 조직 구성원에게도 닫혀 있다")
+        assertTrue(allowed(orgMember, assigned(ProjectScope.PROTECTED, orgMember, org), Operation.UPDATE), "보호 프로젝트는 조직 구성원에게 열려 있다")
+        assertTrue(allowed(former, assigned(ProjectScope.PUBLIC, former), Operation.UPDATE), "공개 프로젝트의 담당자는 구성원이 아니어도 v1.6처럼 고친다")
     }
 
     @Test
@@ -518,12 +538,30 @@ class AccessControlTest : AbstractIntegrationTest() {
 
     @Test
     fun `컨테이너의 작성자는 그 아래에 리소스를 만들 수 있다`() {
-        val project = project(ProjectScope.PRIVATE, user())
+        val project = project(ProjectScope.PUBLIC, user())
         val author = user()
         val issue = issues.save(Issue(project = project, number = 1, state = State.OPEN))
         val container = projectResource(project, ResourceType.ISSUE_POST, issue.id.toString(), authorId = author.id)
-        assertTrue(accessControl.isResourceCreatable(author, container, ResourceType.ISSUE_COMMENT))
-        assertFalse(accessControl.isResourceCreatable(user(), container, ResourceType.ISSUE_COMMENT))
+        // 라벨은 공개 프로젝트의 비구성원이 만들 수 없는 종류라 작성자 규칙만으로 허용되는지 드러난다
+        assertTrue(accessControl.isResourceCreatable(author, container, ResourceType.ISSUE_LABEL))
+        assertFalse(accessControl.isResourceCreatable(user(), container, ResourceType.ISSUE_LABEL))
+    }
+
+    @Test
+    fun `비공개 프로젝트에서 구성원이 아니게 된 작성자와 담당자는 댓글을 달지 못하고 공유받은 사람은 단다 (07-5, v1_6은 접근 여부와 무관하게 허용했다, 고쳤다)`() {
+        val project = project(ProjectScope.PRIVATE, user())
+        val author = user(); val assigneeUser = user(); val sharer = user()
+        val issue = issues.save(Issue(
+            project = project, number = 1, state = State.OPEN, authorId = author.id, authorLoginId = author.loginId,
+            assignee = assignees.save(Assignee(user = assigneeUser, project = project))
+        ))
+        issueSharers.save(IssueSharer(issue = issue, user = sharer, loginId = sharer.loginId))
+        assertFalse(accessControl.isResourceCreatable(author, issue.asResource(), ResourceType.ISSUE_COMMENT), "옛 구성원인 작성자")
+        assertFalse(accessControl.isResourceCreatable(assigneeUser, issue.asResource(), ResourceType.ISSUE_COMMENT), "옛 구성원인 담당자")
+        assertTrue(accessControl.isResourceCreatable(sharer, issue.asResource(), ResourceType.ISSUE_COMMENT), "공유받은 사람")
+        join(author, project, RoleType.MEMBER); join(assigneeUser, project, RoleType.MEMBER)
+        assertTrue(accessControl.isResourceCreatable(author, issue.asResource(), ResourceType.ISSUE_COMMENT))
+        assertTrue(accessControl.isResourceCreatable(assigneeUser, issue.asResource(), ResourceType.ISSUE_COMMENT))
     }
 
     @Test

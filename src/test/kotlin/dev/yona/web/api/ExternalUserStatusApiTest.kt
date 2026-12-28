@@ -123,11 +123,10 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `읽을 수 없는 프로젝트의 풀 리퀘스트는 세지 않고(담당자로 지정된 이슈는 v1_6처럼 읽을 수 있다) limit이 틀리면 거절한다`() {
+    fun `읽을 수 없는 프로젝트의 이슈와 풀 리퀘스트는 담당자여도 세지 않고 limit이 틀리면 거절한다 (07-4, v1_6은 담당한 이슈를 읽을 수 있었다)`() {
         val secret = newProject(ProjectScope.PRIVATE); val me = newUser(); val other = newUser(); member(secret, other)
         issue(secret, other, me); pull(secret, secret, other, assignee = me)
-        // 이슈는 담당자에게 읽기 권한이 있어(`AccessControl`의 담당자 규칙, v1.6) 비공개 프로젝트여도 보인다. 풀 리퀘스트는 프로젝트를 읽을 수 없으면 보이지 않는다
-        json("/-_-api/v1/user/status", tokenOf(me)).andExpect(jsonPath("$.assignedIssues.openCount").value(1)).andExpect(jsonPath("$.assignedPullRequests.openCount").value(0))
+        json("/-_-api/v1/user/status", tokenOf(me)).andExpect(jsonPath("$.assignedIssues.openCount").value(0)).andExpect(jsonPath("$.assignedPullRequests.openCount").value(0))
         json("/-_-api/v1/user/status?limit=0", tokenOf(me)).andExpect(status().isBadRequest)
         json("/-_-api/v1/user/status?limit=x", tokenOf(me)).andExpect(status().isBadRequest)
         json("/-_-api/v1/user/status?limit=101", tokenOf(me)).andExpect(status().isBadRequest)
@@ -158,13 +157,13 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
     private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
 
     @Test
-    fun `내 이슈는 구성원이 아니어도 담당하거나 공유받아 읽을 수 있는 비공개 이슈를 담는다`() {
+    fun `내 이슈는 구성원이 아니어도 공유받은 비공개 이슈를 담고 담당하기만 한 비공개 이슈는 담지 않는다 (07-4)`() {
         val secret = newProject(ProjectScope.PRIVATE); val me = newUser(); val other = newUser(); member(secret, other)
         issue(secret, other, me, title = "담당")
         val parent = issue(secret, other, title = "공유"); sharers.save(IssueSharer(created = LocalDate.now(), loginId = me.loginId, user = me, issue = parent))
         val child = issue(secret, other, title = "하위").also { it.parent = parent; issues.save(it) }
         entityManager.persist(Mention(resourceType = ResourceType.ISSUE_POST, resourceId = child.id.toString(), user = me)); entityManager.flush()
-        kotlin.test.assertEquals(listOf("담당"), titles("assigned", me)); kotlin.test.assertEquals(listOf("공유"), titles("shared", me)); kotlin.test.assertEquals(listOf("하위"), titles("mentioned", me))
+        kotlin.test.assertEquals(emptyList(), titles("assigned", me)); kotlin.test.assertEquals(listOf("공유"), titles("shared", me)); kotlin.test.assertEquals(listOf("하위"), titles("mentioned", me))
     }
 
     @Test
@@ -227,7 +226,8 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
             json("/-_-api/v1/user/status?limit=2", tokenOf(user)).andExpect(status().isOk)
             return statistics.prepareStatementCount - before
         }
-        statements(few)
+        // 토큰의 마지막 사용 시각은 처음 쓸 때 갱신되므로 두 사용자가 한 번씩 먼저 부른다
+        statements(few); statements(many)
         val small = statements(few); val large = statements(many)
         kotlin.test.assertEquals(small, large, "담당한 항목마다 나가는 질의가 있다")
         entityManager.clear()
