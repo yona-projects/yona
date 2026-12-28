@@ -17,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.servlet.ModelAndView
-import org.springframework.web.util.UriUtils
 
 /**
  * 프로젝트 게시판 목록이다. v1.6 `BoardApp.posts`(`app/controllers/BoardApp.java:114-130`)에 해당한다.
@@ -71,15 +70,15 @@ class BoardListController(
 
     /**
      * 정렬 막대의 링크이다. 현재 기준이면 방향을 뒤집고, 아니면 내림차순으로 시작한다. 검색어와 선택한 라벨을 이어 받는다.
-     * v1.6 템플릿은 라벨 배열을 `labelIds=@param.labelIds`로 그대로 출력하는데 Twirl이 배열 원소를 구분자 없이 이어 붙인다.
-     * 그래서 라벨 하나는 번호 그대로이고 둘 이상이면 번호가 한 값으로 붙는다(예: 3과 5는 `35`) ([refactoring-backlog.md] R-28). 같게 따른다.
+     * 라벨은 `labelIds=3&labelIds=5`처럼 하나씩 붙인다. v1.6은 번호를 구분자 없이 이어 붙여 둘 이상이면 다른 라벨을 가리켰다
+     * (`labelIds=35`, [refactoring-backlog.md] R-28, R-103, [decisions.md] A-50).
      */
     private fun sortLinks(base: String, condition: PostingSearchCondition, pageNum: Int): List<SortLink> {
         // v1.6 `urlToList`는 `routes.BoardApp.posts(…, 쪽 번호)`라 쪽 번호가 1이 아니면 `?pageNum=N`이 붙은 채 `?filter=`가 이어 붙는다(물음표가 두 번 나온다).
         // 검색어도 인코딩하지 않고 그대로 출력한다
         val listUrl = if (pageNum == 1) base else "$base?pageNum=$pageNum"
         val filter = condition.filter
-        // v1.6은 배열을 그대로 출력해 라벨 번호가 구분자 없이 붙었다(R-103). 라벨이 없으면 빈 `labelIds=`를 남긴다
+        // v1.6처럼 라벨이 없으면 빈 `labelIds=`를 남긴다
         val labels = if (condition.labelIds.isEmpty()) "labelIds=" else condition.labelIds.joinToString("&") { "labelIds=$it" }
         val descending = !condition.orderDir.equals("asc", ignoreCase = true)
         return listOf("updatedDate" to "common.order.updatedDate", "createdDate" to "common.order.date", "numOfComments" to "common.order.comments").map { (field, key) ->

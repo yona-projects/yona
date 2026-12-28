@@ -818,4 +818,12 @@ class BoardWriteTest : AbstractIntegrationTest() {
         submit(project, "posts", session, "title" to "t", "body" to "갑", "path" to "a.txt", "branch" to branch, "baseCommit" to "").andExpect(status().isSeeOther)
         assertEquals("갑", headFiles(project)["a.txt"])
     }
+
+    @Test
+    fun `이슈 템플릿을 저장할 수 없는 저장소에서는 폼과 저장을 400으로 거절한다`() {
+        val project = newProject(git = false); val session = login(ownerOf(project).also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) })
+        get(project, "postform?issueTemplate=true", session).andExpect(status().isBadRequest)
+        submit(project, "posts", session, "title" to "t", "body" to "템플릿", "issueTemplate" to "true").andExpect(status().isBadRequest)
+        assertEquals(0, postings.count())
+    }
 }

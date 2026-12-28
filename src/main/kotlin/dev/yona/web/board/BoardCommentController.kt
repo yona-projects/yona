@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping
 /**
  * 게시글 댓글의 등록, 수정, 삭제이다. v1.6 `BoardApp.newComment`, `updateComment`, `deleteComment`(`app/controllers/BoardApp.java:260-340`)에 해당한다.
  *
- * 등록과 수정은 같은 처리이다. 폼에 `id`가 있으면 그 댓글을 고치고 없으면 새로 단다. 댓글은 멀티파트 폼으로 보낸다.
+ * 등록과 수정은 같은 처리이다. 폼에 `id`가 있으면 이 글의 그 댓글을 고치고(없어졌거나 다른 글의 댓글이면 404) 없으면 새로 단다. 댓글은 멀티파트 폼으로 보낸다.
  */
 @Controller
 @AnonymousCheck
@@ -64,7 +64,10 @@ class BoardCommentController(
             return ErrorViews.forbidden("error.forbidden", views.of(project))
         }
 
-        val existing = request.getParameter("id")?.toLongOrNull()?.let { postingComments.findById(it).orElse(null) }
+        val id = request.getParameter("id")?.takeIf { it.isNotEmpty() }
+        val existing = id?.toLongOrNull()?.let { postingComments.findById(it).orElse(null) }?.takeIf { it.posting?.id == posting.id }
+        // 고치는 사이에 지워진 댓글을 새 댓글로 되살리지 않는다
+        if (id != null && existing == null) return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         val saved = if (existing != null) {
             if (!accessControl.isAllowed(viewer, existing.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
             commentService.update(existing, viewer, contents, request.getParameter("notificationMail") == "yes")

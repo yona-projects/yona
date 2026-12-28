@@ -73,42 +73,54 @@ class BoardViewAssembler(
             canComment = accessControl.isResourceCreatable(viewer, resource, ResourceType.NONISSUE_COMMENT),
             labels = tags, labelGroups = formOptions.labelGroups(projectLabels), selectedLabelIds = LinkedHashSet(tags.map { it.id }),
             hasProjectLabels = projectLabels.isNotEmpty(), attachmentsJson = attachmentListing.fileListJson(ResourceType.BOARD_POST, postId),
-            comments = allComments.filter { it.parentComment == null }.map { commentView(project, post, it, viewer) }, commentCount = allComments.size
+            comments = commentViews(project, post, allComments, viewer), commentCount = allComments.size
         )
     }
 
-    private fun commentView(project: Project, post: Posting, comment: PostingComment, viewer: User?): CommentView {
+    /** 댓글과 그 답글의 화면 값이다. 작성자, 아바타, 첨부, 메일로 온 댓글인지를 글 단위로 한 번에 읽어 댓글마다 조회하지 않는다. */
+    private fun commentViews(project: Project, post: Posting, all: List<PostingComment>, viewer: User?): List<CommentView> {
+        if (all.isEmpty()) return emptyList()
         val lang = viewer?.lang
-        val resource = comment.asResource()
-        val id = requireNotNull(comment.id)
-        val author = comment.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
-        val children = postingComments.findByParentCommentIdOrderByIdAsc(id)
-        val originalEmail = entityManager.createQuery(
-            "select count(o) from OriginalEmail o where o.resourceType = :t and o.resourceId = :i", java.lang.Long::class.java
-        ).setParameter("t", ResourceType.NONISSUE_COMMENT).setParameter("i", id.toString()).singleResult.toLong() > 0
-        return CommentView(
-            id = id, author = author?.let { person(it, lang).copy(name = comment.authorName) } ?: PersonView(comment.authorLoginId, comment.authorName, comment.authorName.orEmpty(), comment.authorName.orEmpty(), "", null),
-            createdTitle = helper.dateString(comment.createdDate), createdAgo = helper.agoOrDateString(comment.createdDate),
-            contents = comment.contents.orEmpty(), contentsHtml = markdown.render(comment.contents.orEmpty(), project, lang),
-            own = viewer != null && comment.authorLoginId == viewer.loginId,
-            canRead = accessControl.isAllowed(viewer, resource, Operation.READ), canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE),
-            canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
-            voters = emptyList(), votedByMe = false, viewerAnonymous = viewer == null,
-            attachmentsJson = attachmentListing.fileListJson(ResourceType.NONISSUE_COMMENT, id),
-            attachments = attachmentListing.fileList(ResourceType.NONISSUE_COMMENT, id)?.get("attachments").orEmpty(), viaEmail = originalEmail,
-            childAnchorIds = children.mapNotNull { it.id },
-            children = children.map { child ->
-                val childAuthor = child.authorId?.let { users.findById(it).orElse(null) }
-                ChildCommentView(
-                    requireNotNull(child.id), markdown.render(child.contents.orEmpty(), project, lang), childAuthor?.loginId, childAuthor?.let { UserDisplay.pureName(it, lang) }.orEmpty(),
-                    helper.dateString(child.createdDate), helper.agoOrDateString(child.createdDate), accessControl.isAllowed(viewer, child.asResource(), Operation.DELETE)
-                )
-            },
-            canReply = accessControl.isResourceCreatable(viewer, post.asResource(), ResourceType.NONISSUE_COMMENT)
-        )
+        val (children, top) = all.partition { it.parentComment != null }
+        val childrenOf = children.sortedBy { it.id }.groupBy { it.parentComment?.id }
+        val topIds = top.map { requireNotNull(it.id) }
+        val authorOf = users.lookupByLoginIds(top.map { it.authorLoginId })
+        val childAuthors = children.mapNotNull { it.authorId }.distinct().chunked(IN_LIMIT).flatMap { users.findAllById(it) }.associateBy { it.id }
+        val avatarUrls = avatars.avatarUrls(top.mapNotNull { authorOf(it.authorLoginId) })
+        val files = attachmentListing.fileLists(ResourceType.NONISSUE_COMMENT, topIds)
+        val byEmail = topIds.chunked(IN_LIMIT).flatMap { ids ->
+            entityManager.createQuery("select o.resourceId from OriginalEmail o where o.resourceType = :t and o.resourceId in :ids", String::class.java)
+                .setParameter("t", ResourceType.NONISSUE_COMMENT).setParameter("ids", ids.map { it.toString() }).resultList
+        }.toSet()
+        val canReply = accessControl.isResourceCreatable(viewer, post.asResource(), ResourceType.NONISSUE_COMMENT)
+        return top.map { comment ->
+            val resource = comment.asResource()
+            val id = requireNotNull(comment.id)
+            val author = authorOf(comment.authorLoginId)
+            val replies = childrenOf[id].orEmpty()
+            CommentView(
+                id = id, author = author?.let { person(it, lang, avatarUrls[it.id].orEmpty()).copy(name = comment.authorName) } ?: PersonView(comment.authorLoginId, comment.authorName, comment.authorName.orEmpty(), comment.authorName.orEmpty(), "", null),
+                createdTitle = helper.dateString(comment.createdDate), createdAgo = helper.agoOrDateString(comment.createdDate),
+                contents = comment.contents.orEmpty(), contentsHtml = markdown.render(comment.contents.orEmpty(), project, lang),
+                own = viewer != null && comment.authorLoginId == viewer.loginId,
+                canRead = accessControl.isAllowed(viewer, resource, Operation.READ), canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE),
+                canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
+                voters = emptyList(), votedByMe = false, viewerAnonymous = viewer == null,
+                attachmentsJson = attachmentListing.toJson(files[id]), attachments = files[id]?.get("attachments").orEmpty(), viaEmail = id.toString() in byEmail,
+                childAnchorIds = replies.mapNotNull { it.id },
+                children = replies.map { child ->
+                    val childAuthor = child.authorId?.let(childAuthors::get)
+                    ChildCommentView(
+                        requireNotNull(child.id), markdown.render(child.contents.orEmpty(), project, lang), childAuthor?.loginId, childAuthor?.let { UserDisplay.pureName(it, lang) }.orEmpty(),
+                        helper.dateString(child.createdDate), helper.agoOrDateString(child.createdDate), accessControl.isAllowed(viewer, child.asResource(), Operation.DELETE)
+                    )
+                },
+                canReply = canReply
+            )
+        }
     }
 
-    private fun person(user: User, lang: String?) = PersonView(user.loginId, user.name, UserDisplay.of(user, lang), UserDisplay.pureName(user, lang), avatars.avatarUrl(user), user.email)
+    private fun person(user: User, lang: String?, avatarUrl: String) = PersonView(user.loginId, user.name, UserDisplay.of(user, lang), UserDisplay.pureName(user, lang), avatarUrl, user.email)
 
     private fun isWatching(viewer: User, postId: Long): Boolean {
         val userId = requireNotNull(viewer.id)
@@ -116,4 +128,8 @@ class BoardViewAssembler(
             !unwatches.existsByUserIdAndResourceTypeAndResourceId(userId, ResourceType.BOARD_POST, postId.toString())
     }
 
+    private companion object {
+        /** 한 질의에 넣는 값의 최대 개수이다. */
+        const val IN_LIMIT = 1000
+    }
 }

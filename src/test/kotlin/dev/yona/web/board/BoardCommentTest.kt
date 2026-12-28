@@ -405,4 +405,15 @@ class BoardCommentTest : AbstractIntegrationTest() {
         json(patch(url), login(member), """{"content":"x","original":"옛날"}""").andExpect(status().isConflict).andExpect(jsonPath("$.storedContent").value("현재"))
         json(patch(url), null, """{"content":"x","original":"현재"}""").andExpect(status().isUnauthorized)
     }
+
+    @Test
+    fun `없어진 댓글이나 다른 글의 댓글을 고치려 하면 404이고 새 댓글을 만들지 않는다`() {
+        val project = newProject(); val member = join(newUser(), project); val session = login(member)
+        post(project, member)
+        val other = newProject(); join(member, other); val foreign = comment(post(other, member), member, "다른 글의 댓글")
+        for (id in listOf("999999999", "x", foreign.id.toString())) send(project, session, "comment", "contents" to "고친 내용", "id" to id).andExpect(status().isNotFound)
+        assertEquals(listOf("다른 글의 댓글"), comments.findAll().map { it.contents })
+        send(project, session, "comment", "contents" to "새 댓글", "id" to "").andExpect(status().isSeeOther)
+        assertEquals(2, comments.count())
+    }
 }

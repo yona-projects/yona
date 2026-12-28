@@ -367,4 +367,33 @@ class BoardViewTest : AbstractIntegrationTest() {
         val recent = entityManager.createQuery("select r from RecentIssue r where r.user.id = :u", dev.yona.domain.misc.RecentIssue::class.java).setParameter("u", member.id).resultList
         assertEquals(listOf(p.id), recent.map { it.postingId }); assertEquals("${base(project)}/post/1", recent.single().url)
     }
+
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
+    @Autowired private lateinit var attachments: AttachmentRepository
+
+    @Test
+    fun `댓글과 답글이 늘어도 조회 수가 늘지 않고 작성자와 첨부와 메일 표시가 그대로 나온다`() {
+        val viewer = newUser(); val session = login(viewer)
+        fun filled(count: Int): Project {
+            val project = newProject(); val post = post(project, newUser())
+            repeat(count) {
+                val writer = newUser(); val c = comment(post, writer, "댓글 $it")
+                comment(post, newUser(), "답글 $it-1", parent = c); comment(post, newUser(), "답글 $it-2", parent = c)
+                attachments.save(Attachment(name = "f$it.txt", hash = "h$it", containerType = ResourceType.NONISSUE_COMMENT, containerId = c.id!!, mimeType = "text/plain", size = 1, createdDate = Date(), ownerLoginId = writer.loginId))
+                entityManager.persist(dev.yona.domain.notification.OriginalEmail(messageId = "<m${c.id}@x>", resourceType = ResourceType.NONISSUE_COMMENT, resourceId = c.id.toString()))
+            }
+            return project
+        }
+        fun queries(project: Project): Long {
+            entityManager.flush(); entityManager.clear()
+            return dev.yona.support.QueryCounter.count(entityManagerFactory) { doc(project, session = session) }
+        }
+        val small = filled(1); val large = filled(6)
+        // 시험이 만든 사용자는 처음 읽을 때 빈 값이 기본값으로 채워져 한 번 갱신된다. 그 갱신이 섞이지 않게 먼저 한 번씩 연다
+        queries(small); queries(large)
+        assertEquals(queries(small), queries(large))
+        val html = doc(large, session = session)
+        for (i in 0 until 6) assertTrue("댓글 $i" in html.text() && "답글 $i-1" in html.text() && "답글 $i-2" in html.text(), html.text())
+        assertTrue("f5.txt" in html.html())
+    }
 }

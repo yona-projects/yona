@@ -79,6 +79,7 @@ class BoardWriteController(
     fun newPostForm(@PathVariable("user") owner: String, @PathVariable("project") name: String, request: HttpServletRequest): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
+        if (request.getParameter("issueTemplate") != null && !supportsRootFiles(project)) return ErrorViews.badRequest("error.badrequest", views.of(project), "BOARD")
         var prepared = ""
         // 저장할 때 그사이의 변경을 알아보려고 내용보다 먼저 기준 커밋을 읽어 폼에 담는다
         var base: String? = null
@@ -111,6 +112,7 @@ class BoardWriteController(
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
         val title = request.getParameter("title")
         val form = PostForm(title, body, checked(request, "notice") && allowedToNotice(viewer, project), checked(request, "readme"))
+        if (request.getParameter("issueTemplate") == "true" && !supportsRootFiles(project)) return ErrorViews.badRequest("error.badrequest", views.of(project), "BOARD")
         if (request.getParameter("issueTemplate") == "true" && !accessControl.canChangeIssueTemplate(viewer, project)) return ErrorViews.forbidden("error.forbidden", views.of(project))
 
         val path = filePath(request)
@@ -224,6 +226,9 @@ class BoardWriteController(
     }
 
     // --- 도우미 ---
+
+    /** 저장소의 최상위 파일(README, 이슈 템플릿)을 읽고 커밋하는 종류인지이다. Subversion은 아니다. 이슈 템플릿은 저장소에만 있으므로 이런 종류에서는 편집할 수 없다. */
+    private fun supportsRootFiles(project: Project) = dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)
 
     private fun isMercurial(project: Project) = dev.yona.domain.vcs.VcsType.MERCURIAL.columnValue == project.vcs
 

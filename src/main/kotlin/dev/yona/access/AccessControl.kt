@@ -307,7 +307,9 @@ class AccessControl(
     /** 프로젝트에 속해 있으면(역할 무관) `true`이다 (v1.6 `User.isMemberOf(Project)`). */
     private fun isProjectMember(user: User?, project: Project): Boolean {
         val userId = user?.id ?: return false
-        return projectUsers.existsByUserIdAndProjectId(userId, requireNotNull(project.id))
+        val projectId = requireNotNull(project.id)
+        // 댓글마다 고치고 지울 권한을 묻는 화면이 같은 질의를 되풀이하지 않게 읽기 요청 안에서 한 번만 조회한다
+        return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { projectUsers.existsByUserIdAndProjectId(userId, projectId) } == true
     }
 
     /** v1.6 `user.isManagerOf(project)`: 현재 세션 사용자는 처음 계산한 값이 유지된다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */

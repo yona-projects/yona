@@ -4,6 +4,7 @@ import dev.yona.domain.board.PostingSearchCondition
 import dev.yona.domain.board.PostingSearchService
 import dev.yona.domain.project.OrganizationService
 import dev.yona.security.CurrentUserProvider
+import dev.yona.util.UrlPaths
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.organization.OrganizationViewFactory
@@ -13,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.servlet.ModelAndView
-import org.springframework.web.util.UriUtils
 
 /**
  * 조직 게시판 목록이다. 조직의 모든 프로젝트 게시판 글을 모아 보여 준다. v1.6 `BoardApp.organizationBoards`(`app/controllers/BoardApp.java:96-113`)에 해당한다.
@@ -47,13 +47,14 @@ class OrganizationBoardController(
         val names: List<String> = (request.getParameterValues("projectNames[]").orEmpty().toList() + request.getParameterValues("projectNames").orEmpty().toList()).filter { it.isNotEmpty() }
         val targets = if (names.isEmpty()) visible else names.mapNotNull { name -> visible.firstOrNull { it.name.equals(name, ignoreCase = true) } }
         val page = searchService.searchInProjects(targets.map { requireNotNull(it.id) }, condition, ITEMS_PER_PAGE)
-        val base = "${dev.yona.util.UrlPaths.organizationPath(organization.name)}/boards"
+        val base = "${UrlPaths.organizationPath(organization.name)}/boards"
         val descending = !condition.orderDir.equals("asc", ignoreCase = true)
         // organization-F17: v1.6의 정렬 링크는 검색어와 고른 프로젝트를 버려 정렬하면 조건이 풀렸다. 이어 받는다.
+        // 값의 `+`는 받는 쪽이 공백으로 읽으므로 함께 인코딩한다
         val carried = buildString {
-            if (condition.filter.isNotEmpty()) append("filter=").append(UriUtils.encodeQueryParam(condition.filter, Charsets.UTF_8)).append('&')
+            if (condition.filter.isNotEmpty()) append("filter=").append(UrlPaths.encode(condition.filter)).append('&')
             // 브라우저는 질의의 대괄호를 그대로 보내고 Tomcat은 그런 주소를 400으로 거절하므로 인코딩한다
-            names.forEach { append("projectNames%5B%5D=").append(UriUtils.encodeQueryParam(it, Charsets.UTF_8)).append('&') }
+            names.forEach { append("projectNames%5B%5D=").append(UrlPaths.encode(it)).append('&') }
         }
         val sortLinks = listOf("updatedDate" to "common.order.updatedDate", "createdDate" to "common.order.date", "numOfComments" to "common.order.comments").map { (field, key) ->
             val current = condition.effectiveOrderBy == field
@@ -68,7 +69,7 @@ class OrganizationBoardController(
             .addObject("totalRows", page.totalRows)
             .addObject("totalPageCount", page.totalPageCount)
             .addObject("sortLinks", sortLinks)
-            .addObject("projectOptions", visible.map { ProjectOption(it.name.orEmpty(), projectLogos.of(it).logoUrl, names.any { n -> n == it.name }) })
+            .addObject("projectOptions", visible.map { ProjectOption(it.name.orEmpty(), projectLogos.of(it).logoUrl, names.isNotEmpty() && it in targets) })
     }
 
     /** 프로젝트 선택기의 선택지이다. */

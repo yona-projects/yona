@@ -53,4 +53,18 @@ class OrganizationBoardSortLinkTest : AbstractIntegrationTest() {
             assertEquals(listOf("alpha"), open(URI.create(link)).select("select option[selected]").map { it.attr("value") }.filter { it == "alpha" }, link)
         }
     }
+
+    @Test
+    fun `정렬 링크는 검색어의 더하기를 지키고 대소문자가 다른 이름으로 골라도 선택을 표시한다`() {
+        val organization = organizations.save(Organization(name = "sortplus", descr = "d", created = Date()))
+        val project = projects.save(Project(owner = "sortplus", name = "repo", vcs = "GIT", projectScope = ProjectScope.PUBLIC, organization = organization, createdDate = Date()))
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+        for (n in 1L..2L) postings.save(Posting(project = project, number = n, title = "c++ $n", body = "b", createdDate = Date(), updatedDate = Date()))
+        fun open(uri: URI) = Jsoup.parse(mockMvc.perform(get(uri)).andExpect(status().isOk).andReturn().response.contentAsString)
+        val doc = open(URI.create("/organizations/sortplus/boards?filter=c%2B%2B&projectNames=REPO"))
+        assertEquals(listOf("repo"), doc.select("select option[selected]").map { it.attr("value") }.filter { it == "repo" })
+        val links = doc.select("a[href*=orderBy=]").map { it.attr("href") }
+        assertTrue(links.isNotEmpty())
+        links.forEach { assertTrue("filter=c%2B%2B&" in it, it) }
+    }
 }
