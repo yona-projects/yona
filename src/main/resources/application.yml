@@ -80,6 +80,10 @@ spring:
     url: jdbc:h2:mem:yona;DB_CLOSE_DELAY=-1
     username: sa
     password: ""
+    hikari:
+      # 다른 트랜잭션이 커밋한 값을 다시 읽을 수 있어야 한다(행을 잠그고 다시 읽는 곳이 있다). MariaDB와 MySQL의 기본은 REPEATABLE READ이고, MariaDB 11.6부터는 그 상태에서 바뀐 행을
+      # 잠그면 "Record has changed since last read" 오류를 낸다. 나머지 데이터베이스의 기본값과 같게 맞춘다(A-718)
+      transaction-isolation: TRANSACTION_READ_COMMITTED
   servlet:
     multipart:
       # 데이터 올리기(`/sites/import`)는 DB 전체 파일이라 크기를 제한하지 않는다(v1.6도 제한하지 않는다).

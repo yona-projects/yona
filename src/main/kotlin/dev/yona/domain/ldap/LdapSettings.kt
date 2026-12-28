@@ -67,6 +67,8 @@ data class LdapSettingsForm(
 @Service
 class LdapSettingsService(private val repository: LdapSettingsRepository, private val properties: YonaProperties, private val audit: AuditRecorder) {
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     private val cipher by lazy { dev.yona.domain.twofactor.SecretCipher(properties.secret, "yona.ldap.secret") }
 
     /** 화면에서 저장한 적이 있으면 `true`이다. */
@@ -78,18 +80,42 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
     fun effective(): YonaProperties.Ldap {
         val row = repository.findById(ROW).orElse(null) ?: return properties.ldap
         val file = properties.ldap
+        val password = bindPassword(row)
         return YonaProperties.Ldap(
             enabled = row.enabled == true, host = row.host ?: file.host, port = row.port ?: file.port, baseDn = row.baseDn ?: file.baseDn,
             distinguishedNamePostfix = row.distinguishedNamePostfix ?: file.distinguishedNamePostfix, loginProperty = row.loginProperty ?: file.loginProperty,
             displayNameProperty = row.displayNameProperty ?: file.displayNameProperty, userNameProperty = row.userNameProperty ?: file.userNameProperty, emailProperty = row.emailProperty ?: file.emailProperty,
             useEmailBaseLogin = row.useEmailBaseLogin == true, fallbackToLocalLogin = row.fallbackToLocalLogin == true, englishNameAttributeName = row.englishNameAttributeName ?: file.englishNameAttributeName,
-            bindDn = row.bindDn.orEmpty(), bindPassword = row.bindPassword?.takeIf { it.isNotBlank() }?.let { String(cipher.decrypt(it)) }.orEmpty()
+            bindDn = if (password == null) "" else row.bindDn.orEmpty(), bindPassword = password.orEmpty()
         )
+    }
+
+    /**
+     * 조회용 계정의 비밀번호를 푼 값이다. 저장하지 않았으면 빈 글이고, 비밀 키(`yona.secret`)가 다른 사이트에서 가져와 풀 수 없으면 `null`이다. 로그인할 때마다 읽으므로 풀 수 없어도
+     * 예외를 내지 않는다. 이때 DN만 쓰면 익명으로 바인드하므로 호출하는 쪽은 조회용 계정이 없는 것으로 본다.
+     */
+    private fun bindPassword(row: LdapSettings): String? {
+        val sealed = row.bindPassword?.takeIf { it.isNotBlank() } ?: return ""
+        return try {
+            String(cipher.decrypt(sealed))
+        } catch (e: Exception) {
+            log.warn("LDAP 조회용 계정의 비밀번호를 풀 수 없어 조회용 계정을 쓰지 않는다. 사이트 관리의 SSO 화면에서 비밀번호를 다시 입력해야 한다")
+            null
+        }
+    }
+
+    /**
+     * 설정 화면을 채울 값이다. 비밀번호는 비운다. 조회용 계정의 DN은 비밀번호를 풀 수 없어 쓰지 않을 때에도 저장된 값이다. 화면이 빈 DN을 보내면 계정을 지우라는 뜻이기 때문이다.
+     */
+    @Transactional(readOnly = true)
+    fun forForm(): YonaProperties.Ldap {
+        val config = effective().copy(bindPassword = "")
+        return repository.findById(ROW).orElse(null)?.let { config.copy(bindDn = it.bindDn.orEmpty()) } ?: config
     }
 
     /** 조회용 계정의 비밀번호가 저장되어 있으면 `true`이다. 화면은 값을 보이지 않고 이 여부만 알린다. */
     @Transactional(readOnly = true)
-    fun hasBindPassword(): Boolean = !repository.findById(ROW).orElse(null)?.bindPassword.isNullOrBlank()
+    fun hasBindPassword(): Boolean = repository.findById(ROW).orElse(null)?.let { !bindPassword(it).isNullOrEmpty() } == true
 
     /** 지금 적용되는 접속 프로토콜(`ldap` 또는 `ldaps`)이다. */
     @Transactional(readOnly = true)
@@ -115,7 +141,7 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
         val existing = repository.findById(ROW).orElse(null)
         val bindDn = form.bindDn.trim()
         val newPassword = form.bindPassword?.takeIf { it.isNotEmpty() }
-        if (bindDn.isNotEmpty() && newPassword == null && existing?.bindPassword.isNullOrBlank()) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED)
+        if (bindDn.isNotEmpty() && newPassword == null && (existing?.bindPassword.isNullOrBlank() || (form.enabled && !hasBindPassword()))) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED)
         val row = existing ?: LdapSettings()
         row.enabled = form.enabled; row.protocol = protocol; row.host = host.ifEmpty { null }; row.port = port.ifEmpty { null }; row.baseDn = baseDn.ifEmpty { null }
         row.distinguishedNamePostfix = form.distinguishedNamePostfix.trim().ifEmpty { null }; row.loginProperty = form.loginProperty.trim().ifEmpty { null }
@@ -147,6 +173,8 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
         } catch (e: Exception) {
             return SsoSaveError.LDAP_UNREACHABLE
         }
+        // 비밀번호를 풀 수 없으면 조회용 계정 없이 도는 것이므로 확인에 성공한 것처럼 알리지 않는다
+        if (repository.findById(ROW).orElse(null)?.let { bindPassword(it) == null } == true) return SsoSaveError.LDAP_BIND_FAILED
         if (config.bindDn.isBlank()) return null
         return try {
             SpringLdapDirectory(config, protocol()).checkServiceAccount()

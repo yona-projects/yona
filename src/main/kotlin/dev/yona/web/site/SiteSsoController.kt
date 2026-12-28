@@ -48,7 +48,7 @@ class SiteSsoController(
         val oidc = settings.oidc(); val saml2 = settings.saml2()
         val origin = siteUrls.origin()
         return ModelAndView("site/sso").addObject("title", "site.sidebar.sso").addObject("tab", tab?.takeIf { it in TABS } ?: "general").addObject("oidc", oidc).addObject("saml2", saml2)
-            .addObject("ssoOnly", siteSettings.ssoOnly()).addObject("ldap", ldapSettings.effective().copy(bindPassword = "")).addObject("ldapBindPasswordSet", ldapSettings.hasBindPassword()).addObject("ldapProtocol", ldapSettings.protocol()).addObject("ldapSaved", ldapSettings.isSaved())
+            .addObject("ssoOnly", siteSettings.ssoOnly()).addObject("ldap", ldapSettings.forForm()).addObject("ldapBindPasswordSet", ldapSettings.hasBindPassword()).addObject("ldapProtocol", ldapSettings.protocol()).addObject("ldapSaved", ldapSettings.isSaved())
             .addObject("ldapEnabled", ldapSettings.enabled()).addObject("oidcEnabled", oidc.enabled == true).addObject("saml2Enabled", saml2.enabled == true).addObject("oidcSecretSet", !oidc.clientSecret.isNullOrBlank())
             .addObject("redirectUri", origin + siteUrls.path("/sso/oidc/callback/oidc")).addObject("initiateUrl", origin + siteUrls.path("/sso/oidc/initiate"))
             .addObject("acsUrl", origin + siteUrls.path("/sso/saml2/acs")).addObject("entityId", saml2.spEntityId?.takeIf { it.isNotBlank() } ?: (origin + siteUrls.path("/sso/saml2/metadata/saml2")))

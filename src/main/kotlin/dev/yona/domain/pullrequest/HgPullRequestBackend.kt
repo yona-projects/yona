@@ -40,6 +40,8 @@ class HgPullRequestBackend(
 
     override val type: VcsType get() = VcsType.MERCURIAL
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
 
     /** 병합 시험의 결과와 두 머리이다. */
@@ -66,7 +68,8 @@ class HgPullRequestBackend(
 
     override fun merge(pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?, expectedSource: String?): MergeUpdate? = locked(pullRequest) {
         if (targetMissing(pullRequest)) return@locked null
-        val merged = prepare(pullRequest, refName = headRef(pullRequest))
+        // 숨은 이름표([headRef])는 병합 검사가 본 커밋을 뜻하므로 병합이 정해진 뒤에 옮긴다. 충돌하거나 거절되면 그대로 둔다
+        val merged = prepare(pullRequest, refName = null)
         if (expectedSource != null && merged.right != expectedSource) throw SourceMovedException(pullRequest.fromBranch.orEmpty())
         if (merged.conflict) return@locked null
         if (method == MergeMethod.MERGE && publishesIntoTopic(pullRequest, merged)) return@locked null
@@ -86,6 +89,7 @@ class HgPullRequestBackend(
         if (intoTopic(pullRequest)) {
             // topic으로 병합한 결과는 리뷰 전이므로 draft로 올려 `clone`, `pull`에 보이게만 한다(D-150). 이름표는 만들지 않는다
             refs.expose(owner(to), name(to), node)
+            recordSource(pullRequest, merged.right)
             return@locked MergeUpdate(attempt, node)
         }
         // 받는 이름표를 옮긴 뒤 새 커밋과 가져온 체인지셋을 공개로 올려 `clone`, `pull`에 보이게 한다. 병합을 계산하는 사이에 받는 쪽이 움직였으면 덮어쓰지 않는다(A-695)
@@ -102,7 +106,18 @@ class HgPullRequestBackend(
             runCatching(abandon).onFailure { e.addSuppressed(it) }
             throw e
         }
+        recordSource(pullRequest, merged.right)
         MergeUpdate(attempt, node)
+    }
+
+    /** 병합한 커밋을 숨은 이름표에 적는다. 병합은 끝났으므로 실패해도 병합을 실패로 알리지 않는다. */
+    private fun recordSource(pullRequest: PullRequest, node: String) {
+        val to = requireNotNull(pullRequest.toProject)
+        try {
+            refs.point(owner(to), name(to), headRef(pullRequest), node)
+        } catch (e: Exception) {
+            log.warn("병합한 풀 리퀘스트 {}의 보내는 커밋을 기록하지 못했다", pullRequest.id, e)
+        }
     }
 
     override fun sourceTip(pullRequest: PullRequest): String? {
@@ -110,7 +125,7 @@ class HgPullRequestBackend(
         return repositories.open(owner(from), name(from)).use { hg -> HgRevisions.resolve(hg, pullRequest.fromBranch) }
     }
 
-    override fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = parentsOf(requireNotNull(pullRequest.toProject), mergeCommitId).getOrNull(1)
+    override fun fetchedSource(pullRequest: PullRequest): String? = requireNotNull(pullRequest.toProject).let { to -> refs.resolve(owner(to), name(to), headRef(pullRequest)) }
 
     /** 이름표 [branch]를 [from]에서 [target]으로 옮긴다. 그사이 다른 곳으로 움직였으면 옮기지 않고 [rejected]를 부른 뒤 [TargetMovedException]이다. */
     private fun moveBookmark(hg: Hg, branch: String, from: String, target: String, rejected: () -> Unit) {

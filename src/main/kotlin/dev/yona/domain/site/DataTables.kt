@@ -731,6 +731,8 @@ object DataTables {
             DataColumn("number", LONG),
             DataColumn("is_conflict", BOOLEAN),
             DataColumn("rebase_blocked", STRING, absentNull = true),
+            DataColumn("checked_commit_id", STRING, absentNull = true),
+            DataColumn("checked_to_branch", STRING, absentNull = true),
             DataColumn("is_merging", BOOLEAN)
         ),
         // 추가 개발 항목 X-14(D-34)가 더한 연결 테이블이다. v1.6 파일에는 없고, 없는 파일을 가져와도 된다.
@@ -884,6 +886,9 @@ object DataTables {
             DataColumn("use_email_base_login", BOOLEAN),
             DataColumn("fallback_to_local_login", BOOLEAN),
             DataColumn("english_name_attribute_name", STRING),
+            // 비밀번호는 암호화되어 있으나 사이트 비밀 키(`yona.secret`)가 다르면 읽을 수 없다(OIDC 설정과 같다)
+            DataColumn("bind_dn", STRING, absentNull = true),
+            DataColumn("bind_password", STRING, absentNull = true),
             DataColumn("updated_date", TIMESTAMP)
         ),
         // 추가 개발 항목 X-16(D-80)의 사내 OIDC 설정이다(사이트에 한 행). 클라이언트 비밀 값은 암호화되어 있으나 사이트 비밀 키(`yona.secret`)가 다르면 읽을 수 없다. 없는 파일을 가져오면 지금 설정을 그대로 둔다

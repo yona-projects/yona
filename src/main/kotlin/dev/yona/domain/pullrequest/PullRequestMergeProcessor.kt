@@ -35,7 +35,8 @@ class PullRequestMergeProcessor(
     private val events: PullRequestEventService,
     private val users: UserRepository,
     private val publisher: ApplicationEventPublisher,
-    private val reviewService: PullRequestReviewService
+    private val reviewService: PullRequestReviewService,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -43,7 +44,34 @@ class PullRequestMergeProcessor(
     /** 병합 중 표시를 켠다 (v1.6 `startMerge` 뒤 `update`). 별도 트랜잭션에서 커밋해 두어 검사가 오래 걸려도 화면이 병합 중임을 보여 준다. */
     @Transactional
     fun start(pullRequestId: Long) {
-        pullRequests.findById(pullRequestId).orElse(null)?.let { it.isMerging = true; pullRequests.save(it) }
+        val pullRequest = pullRequests.findById(pullRequestId).orElse(null)?.takeUnless { finished(it) } ?: return
+        pullRequest.isMerging = true
+        pullRequests.save(pullRequest)
+    }
+
+    /**
+     * 검사 기록이 없는 기존 요청에, 앞선 검사가 저장소에 가져다 둔 커밋을 앞서 본 커밋으로 적는다. 검사는 저장소의 참조를 옮기는데 데이터베이스가 되돌려져도 참조는 돌아오지 않으므로,
+     * 검사([process])를 시작하기 전에 따로 커밋해야 한다(A-714).
+     */
+    @Transactional
+    fun rememberSource(pullRequestId: Long, newPullRequest: Boolean) {
+        val pullRequest = pullRequests.findById(pullRequestId).orElse(null)?.takeIf { it.checkedCommitId == null } ?: return
+        val seen = try {
+            merger.fetchedSource(pullRequest)
+        } catch (e: Exception) {
+            log.warn("Failed to read the last checked commit of {}", pullRequest.id, e)
+            null
+        }
+        // 방금 만든 요청은 아직 본 커밋도 승인도 없으므로 비워 둔다. 나머지는 알 수 없으면 어떤 커밋과도 다른 값을 두어 승인을 해제하게 한다
+        if (seen == null && newPullRequest) return
+        pullRequest.checkedCommitId = seen ?: UNKNOWN_SOURCE
+        pullRequests.save(pullRequest)
+    }
+
+    /** 병합하면서 가져온 커밋을 저장한다. 병합이 대기 중인 검사보다 먼저 차례를 얻으면 그 검사는 병합된 요청을 건너뛰므로 여기서 남긴다(A-717). */
+    @Transactional
+    fun recordMerged(pullRequest: PullRequest, merged: List<dev.yona.repository.CommitInfo>) {
+        if (merged.isNotEmpty()) saveCommits(pullRequest, merged)
     }
 
     /**
@@ -55,6 +83,12 @@ class PullRequestMergeProcessor(
     fun process(pullRequestId: Long, senderId: Long, newPullRequest: Boolean) {
         val pullRequest = pullRequests.findById(pullRequestId).orElse(null) ?: return
         val sender = users.findById(senderId).orElse(null) ?: return
+        // 차례를 기다리는 사이 병합되었으면 병합 결과와 받아들인 사람을 덮어쓰지 않는다(A-717)
+        if (finished(pullRequest)) {
+            pullRequest.isMerging = false
+            pullRequests.save(pullRequest)
+            return
+        }
         try {
             handle(pullRequest, sender, newPullRequest)
         } catch (e: Exception) {
@@ -65,23 +99,36 @@ class PullRequestMergeProcessor(
         }
     }
 
-    private fun handle(pullRequest: PullRequest, sender: User, newPullRequest: Boolean) {
-        val oldMergeCommitId = pullRequest.mergedCommitIdTo
-        val wasConflict = pullRequest.isConflict ?: false
+    private fun finished(pullRequest: PullRequest) = pullRequest.state == State.MERGED
 
-        // 이 기록을 두기 전에 만든 요청은 앞선 병합 결과에서 그때 본 커밋을 찾는다. 찾지 못하면 어떤 커밋과도 다른 값을 두어 승인을 해제한다. 아래에서 실패해도 남아 다음 검사가 견준다(A-714)
+    private fun handle(pullRequest: PullRequest, sender: User, newPullRequest: Boolean) {
+        // 이 기록을 두기 전에 만든 요청은 앞선 검사가 저장소에 가져다 둔 커밋을 앞서 본 커밋으로 삼는다. 찾지 못하면 어떤 커밋과도 다른 값을 두어 승인을 해제한다. 아래에서 실패해도 남아 다음 검사가 견준다(A-714)
         if (pullRequest.checkedCommitId == null && !newPullRequest) {
-            pullRequest.checkedCommitId = oldMergeCommitId?.let { merger.sourceOf(pullRequest, it) } ?: UNKNOWN_SOURCE
+            pullRequest.checkedCommitId = merger.fetchedSource(pullRequest) ?: UNKNOWN_SOURCE
         }
+        val fromBranch = pullRequest.fromBranch
+        val toBranch = pullRequest.toBranch
         val update = merger.update(pullRequest)
-        pullRequest.isConflict = update.attempt.conflict
         // 추가 항목(X-28, D-41 7번): 리베이스 병합이 가능한지도 이 검사에서 함께 계산해 둔다. 계산에 실패하면 할 수 있는 것으로 둔다
-        pullRequest.rebaseBlocked = try {
+        val rebaseBlocked = try {
             if (update.attempt.commits.isEmpty()) null else merger.rebaseBlocked(pullRequest)
         } catch (e: Exception) {
             log.warn("Failed to check the rebase availability of {}", pullRequest.id, e)
             null
         }
+
+        // 저장소를 병합해 보는 동안 오래 걸릴 수 있다. 결과를 적기 전에 지금 값을 다시 읽고, 그사이 병합되었거나 브랜치가 바뀌었으면 이 결과는 쓰지 않는다. 브랜치를 바꾼 쪽이 검사를 새로 시작한다(A-717)
+        entityManager.lockLatest(pullRequest)
+        if (finished(pullRequest)) {
+            pullRequest.isMerging = false
+            pullRequests.save(pullRequest)
+            return
+        }
+        if (pullRequest.fromBranch != fromBranch || pullRequest.toBranch != toBranch) return
+        val oldMergeCommitId = pullRequest.mergedCommitIdTo
+        val wasConflict = pullRequest.isConflict ?: false
+        pullRequest.isConflict = update.attempt.conflict
+        pullRequest.rebaseBlocked = rebaseBlocked
         update.mergeCommitId?.let {
             pullRequest.mergedCommitIdFrom = update.attempt.leftParent
             pullRequest.mergedCommitIdTo = it
@@ -103,18 +150,18 @@ class PullRequestMergeProcessor(
                 reviewService.dismissStaleApprovals(pullRequest)
                 pullRequest.reviewers.clear()
             }
+        } else if (pullRequest.state == State.CLOSED) {
+            // 닫힌 요청은 브랜치를 바꾸었을 때 병합 결과만 새로 계산한다(R-43-3). 가져올 커밋이 없어도 닫힘 그대로이다
+            pullRequest.isConflict = false
         } else {
             // v1.6은 상태를 MERGED로 바꾼 뒤 "상태가 MERGED가 아니면" 이벤트를 쌓는 조건을 걸어 이벤트와 알림이 한 번도 남지 않았다.
-            // 이미 병합된 요청이 아니면 병합 이벤트와 병합 알림을 남긴다(C038, R-42-1).
-            val wasMerged = pullRequest.state == State.MERGED
+            // 병합 이벤트와 병합 알림을 남긴다(C038, R-42-1). 이미 병합된 요청은 여기까지 오지 않는다
             pullRequest.isConflict = false
             pullRequest.state = State.MERGED
             pullRequest.receiver = sender
-            if (!wasMerged) {
-                pullRequest.updated = Date()
-                events.addMerge(sender, EventType.PULL_REQUEST_MERGED, State.MERGED, pullRequest)
-                publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, sender))
-            }
+            pullRequest.updated = Date()
+            events.addMerge(sender, EventType.PULL_REQUEST_MERGED, State.MERGED, pullRequest)
+            publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, sender))
         }
 
         val conflict = pullRequest.isConflict == true

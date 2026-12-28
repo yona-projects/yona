@@ -84,9 +84,6 @@ enum class TestDatabase {
             registry.add("spring.datasource.url") { container.jdbcUrl.replace("/${container.databaseName}", "/$database") }
             registry.add("spring.datasource.username") { container.username }
             registry.add("spring.datasource.password") { container.password }
-            // 시험은 `@Transactional`로 바깥 트랜잭션을 열어 둔 채 별도 트랜잭션이 커밋한 행(경계 감사 기록 등)을 읽는다. MariaDB의 기본 REPEATABLE READ는 먼저 시작한 트랜잭션의
-            // 스냅샷에 그 행이 없어 `List is empty`가 된다. H2와 PostgreSQL의 기본인 READ COMMITTED로 맞춘다(MSSQL은 `READ_COMMITTED_SNAPSHOT`으로 맞췄다).
-            registry.add("spring.datasource.hikari.transaction-isolation") { "TRANSACTION_READ_COMMITTED" }
         }
     },
     MSSQL {

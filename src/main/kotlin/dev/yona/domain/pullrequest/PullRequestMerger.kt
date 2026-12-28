@@ -67,8 +67,8 @@ class PullRequestMerger(backends: List<PullRequestBackend>) {
     /** 보내는 브랜치의 지금 끝이다([PullRequestBackend.sourceTip]). */
     fun sourceTip(pullRequest: PullRequest): String? = backend(pullRequest).sourceTip(pullRequest)
 
-    /** 병합 검사가 만든 병합 커밋 [mergeCommitId]가 담은 보내는 브랜치의 커밋이다([PullRequestBackend.sourceOf]). */
-    fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = backend(pullRequest).sourceOf(pullRequest, mergeCommitId)
+    /** 앞선 병합 검사가 본 보내는 브랜치의 커밋이다([PullRequestBackend.fetchedSource]). */
+    fun fetchedSource(pullRequest: PullRequest): String? = backend(pullRequest).fetchedSource(pullRequest)
 
     /** 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다([PullRequestBackend.alsoMoves]). */
     fun alsoMoves(pullRequest: PullRequest, method: MergeMethod): List<dev.yona.domain.vcs.MovedRef> = backend(pullRequest).alsoMoves(pullRequest, method)

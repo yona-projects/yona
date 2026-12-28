@@ -25,7 +25,7 @@ class PullRequestMergeProcessorFailureTest {
         org.mockito.Mockito.doThrow(IllegalStateException("검사 실패")).`when`(merger).update(pr)
         val processor = PullRequestMergeProcessor(
             pullRequests, mock(PullRequestCommitRepository::class.java), merger, mock(PullRequestEventService::class.java), users,
-            mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java)
+            mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java)
         )
         processor.process(1, 2, newPullRequest = false)
         assertEquals(false, pr.isMerging)
@@ -35,13 +35,13 @@ class PullRequestMergeProcessorFailureTest {
     fun `검사 기록이 없는 요청의 검사가 실패해도 앞서 본 커밋을 남겨 다음 검사가 견줄 수 있다 (A-714)`() {
         val pullRequests = mock(PullRequestRepository::class.java); val users = mock(UserRepository::class.java); val merger = mock(PullRequestMerger::class.java)
         fun failed(source: String?): String? {
-            val pr = PullRequest(id = 1, mergedCommitIdTo = "merge")
+            val pr = PullRequest(id = 1)
             `when`(pullRequests.findById(1L)).thenReturn(Optional.of(pr)); `when`(users.findById(2L)).thenReturn(Optional.of(User(id = 2, loginId = "sender")))
-            org.mockito.Mockito.doReturn(pr).`when`(pullRequests).save(pr); org.mockito.Mockito.doReturn(source).`when`(merger).sourceOf(pr, "merge")
+            org.mockito.Mockito.doReturn(pr).`when`(pullRequests).save(pr); org.mockito.Mockito.doReturn(source).`when`(merger).fetchedSource(pr)
             org.mockito.Mockito.doThrow(IllegalStateException("검사 실패")).`when`(merger).update(pr)
             PullRequestMergeProcessor(
                 pullRequests, mock(PullRequestCommitRepository::class.java), merger, mock(PullRequestEventService::class.java), users,
-                mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java)
+                mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java)
             ).process(1, 2, newPullRequest = false)
             return pr.checkedCommitId
         }

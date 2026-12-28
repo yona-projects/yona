@@ -13,6 +13,8 @@ import jakarta.persistence.*
 import java.util.Date
 
 /** 풀 리퀘스트이다. */
+// 바꾼 컬럼만 저장한다. 병합 검사와 병합과 화면의 수정이 서로 다른 트랜잭션에서 같은 요청을 고치므로, 모든 컬럼을 쓰면 먼저 읽은 쪽이 다른 쪽의 상태나 제목을 되돌린다(A-717)
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(
     name = "pull_request",

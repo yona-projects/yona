@@ -184,4 +184,17 @@ class PullRequestMergerTest : AbstractIntegrationTest() {
             assertTrue("그사이 푸시" in messages, messages.toString())
         }
     }
+
+    @Test
+    fun `받는 브랜치를 옮기지 못한 병합은 검사가 본 커밋의 참조를 바꾸지 않는다 (A-714)`() {
+        val (origin, fork) = originAndFork()
+        GitTestSupport.appendCommits(repositories, fork, TestCommit("검사한 커밋", mapOf("b.txt" to "b\n".toByteArray()))); val pr = pullRequest(origin, fork)
+        merger.update(pr); val checked = merger.fetchedSource(pr)
+        GitTestSupport.appendCommits(repositories, fork, TestCommit("검사하지 않은 커밋", mapOf("c.txt" to "c\n".toByteArray())))
+        // 다른 프로세스가 받는 브랜치를 고치고 있어 끝내 옮기지 못한다
+        val lock = java.io.File(repositories.openGitRepository(origin).use { it.directory }, "refs/heads/master.lock").also { it.parentFile.mkdirs(); it.writeText("") }
+        try { kotlin.test.assertFails { merger.merge(pr, MergePerson("n", "e@example.com")) } } finally { lock.delete() }
+        assertEquals(checked, merger.fetchedSource(pr))
+        merger.merge(pr, MergePerson("n", "e@example.com"))!!; assertEquals(merger.sourceTip(pr), merger.fetchedSource(pr))
+    }
 }

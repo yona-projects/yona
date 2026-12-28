@@ -537,4 +537,25 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         assertEquals(listOf("refs/heads/default"), merger.alsoMoves(pr, MergeMethod.MERGE).map { it.ref })
         assertEquals(emptyList(), merger.alsoMoves(pr, MergeMethod.SQUASH)); assertEquals(emptyList(), merger.alsoMoves(pr, MergeMethod.REBASE))
     }
+
+    @Autowired private lateinit var pullRefs: dev.yona.repository.hg.HgPullRefs
+    @Autowired private lateinit var commitReader: dev.yona.repository.hg.HgCommitReader
+    @Autowired private lateinit var identity: PullRequestIdentity
+
+    @Test
+    fun `공개하지 못한 병합은 검사가 본 커밋을 바꾸지 않고 그 기록에 실패해도 병합은 끝난다 (A-714)`() {
+        val (origin, fork) = originAndFork()
+        commit(fork, "검사한 커밋", mapOf("b.txt" to "b\n")); val pr = pullRequest(origin, fork)
+        merger.update(pr); val checked = merger.fetchedSource(pr); val before = node(origin, "main")
+        commit(fork, "검사하지 않은 커밋", mapOf("c.txt" to "c\n"))
+        @Suppress("UNCHECKED_CAST") fun <T> anything(): T { org.mockito.ArgumentMatchers.any<Any>(); return null as T }
+        fun backend(stub: (dev.yona.repository.hg.HgPullRefs) -> Unit) = HgPullRequestBackend(hgRepositories, org.mockito.Mockito.spy(pullRefs).also(stub), commitReader, identity)
+        val sender = MergePerson("n", "e@example.com")
+        val unpublished = backend { org.mockito.Mockito.doThrow(IllegalStateException("공개하지 못했다")).`when`(it).publish(anything(), anything(), anything()) }
+        kotlin.test.assertFails { unpublished.merge(pr, sender, MergeMethod.MERGE, null, null, null) }
+        assertEquals(checked, merger.fetchedSource(pr)); assertEquals(before, node(origin, "main"))
+        val unrecorded = backend { org.mockito.Mockito.doThrow(IllegalStateException("이름표를 쓰지 못했다")).`when`(it).point(anything(), anything(), anything(), anything()) }
+        val merged = assertNotNull(unrecorded.merge(pr, sender, MergeMethod.MERGE, null, null, null)?.mergeCommitId)
+        assertEquals(merged, node(origin, "main")); assertEquals("public", phase(origin, merged))
+    }
 }

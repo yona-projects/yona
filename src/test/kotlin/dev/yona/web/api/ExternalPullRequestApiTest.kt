@@ -622,4 +622,18 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         call(get("${s.api}/${s.pr.number}/reviewercandidates"), token(s.manager, "user")).andExpect(status().isForbidden)
         call(get("${s.api}/${s.pr.number}/reviewercandidates"), null).andExpect(status().isUnauthorized)
     }
+
+    @Test
+    fun `병합된 풀 리퀘스트의 브랜치를 바꾸면 409이고 제목은 고칠 수 있다 (A-717)`() {
+        val s = setup()
+        repositories.openGitRepository(s.pr.toProject!!).use { r -> r.updateRef("refs/heads/dev").apply { setNewObjectId(r.resolve(s.pr.toBranch)) }.update() }
+        s.pr.state = dev.yona.domain.enumeration.State.MERGED; em.flush()
+        call(json(patch("${s.api}/${s.pr.number}"), """{"title":"새 제목","toBranch":"dev"}"""), token(s.manager)).andExpect(status().isConflict)
+        em.refresh(s.pr); kotlin.test.assertNotEquals("새 제목", s.pr.title)
+        call(json(patch("${s.api}/${s.pr.number}"), """{"title":"새 제목"}"""), token(s.manager)).andExpect(status().isOk)
+        // 옛 데이터의 짧은 이름은 전체 이름과 같은 브랜치이다
+        s.pr.toBranch = "master"; em.flush()
+        call(json(patch("${s.api}/${s.pr.number}"), """{"title":"또 고친 제목","toBranch":"master"}"""), token(s.manager)).andExpect(status().isOk)
+        em.flush(); em.refresh(s.pr); kotlin.test.assertEquals(listOf("또 고친 제목", "master"), listOf(s.pr.title, s.pr.toBranch))
+    }
 }

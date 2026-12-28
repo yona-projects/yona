@@ -419,9 +419,9 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         val pr = open(s)
         // 두 번째 요청이 첫 병합이 끝나기 전에 온 경우와, 열려 있다고 읽어 둔 뒤 첫 병합이 끝난 경우이다
         var during: dev.yona.domain.pullrequest.AcceptResult? = null
-        val first = org.mockito.Mockito.spy(pr)
-        org.mockito.Mockito.doAnswer { if (during == null) during = workflow.accept(pr, s.manager); it.callRealMethod() }.`when`(first).contributor
-        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(first, s.manager, method = dev.yona.domain.pullrequest.MergeMethod.SQUASH))
+        // 우회 권한을 묻는 때는 첫 요청이 병합하기 직전이다
+        s.origin.rulesets.add(branchProtections.save(ruleset(s.origin)))
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager, canBypass = { during = workflow.accept(pr, s.manager); true }))
         assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, during)
         entityManager.flush(); entityManager.clear()
         val head = masterHead(s.origin)
@@ -453,5 +453,34 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         pr.toBranch = "HEAD"; pullRequests.save(pr); entityManager.flush()
         assertEquals(dev.yona.domain.pullrequest.AcceptResult.CONFLICT, workflow.accept(pr, s.manager))
         assertEquals(before, masterHead(s.origin))
+    }
+
+    @Test
+    fun `병합 검사보다 먼저 받아들여도 함께 병합한 커밋이 목록에 남는다 (A-717)`() {
+        val s = setup(); addChange(s); val pr = open(s)
+        addChange(s, message = "검사하기 전의 커밋", file = "late.txt")
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager, method = dev.yona.domain.pullrequest.MergeMethod.MERGE))
+        entityManager.flush()
+        assertTrue(pullRequestCommitRows.findByPullRequestId(pr.id!!).any { it.commitMessage.orEmpty().startsWith("검사하기 전의 커밋") && it.state == dev.yona.domain.enumeration.PullRequestCommitState.CURRENT })
+    }
+
+    @Autowired private lateinit var pullRequestCommitRows: dev.yona.domain.pullrequest.PullRequestCommitRepository
+
+    @Test
+    fun `병합 검사가 돌고 있어 병합하지 못하면 이유를 알린다 (A-717)`() {
+        val s = setup(); addChange(s); val pr = open(s)
+        s.origin.rulesets.add(branchProtections.save(ruleset(s.origin)))
+        pr.isMerging = true; pullRequests.save(pr); entityManager.flush()
+        val response = mockMvc.perform(post(url(s, pr, "/accept")).session(s.managerSession)).andExpect(status().isSeeOther).andReturn()
+        assertTrue("pullRequest.merge.busy" in response.request.session!!.let { session -> session.attributeNames.toList().joinToString { "${session.getAttribute(it)}" } } + response.flashMap.toString() + response.response.cookies.joinToString { it.value.orEmpty() })
+    }
+
+    @Test
+    fun `병합된 요청의 브랜치를 바꾸려 하면 바꾸지 않고 알린다 (A-717)`() {
+        val s = setup(); addChange(s); addChange(s, file = "c.txt", branch = "feature"); val pr = open(s)
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager)); entityManager.flush()
+        fun edit(from: String) = mockMvc.perform(post(url(s, pr, "/edit")).session(s.managerSession).param("title", "새 제목").param("body", "b").param("fromBranch", from).param("toBranch", pr.toBranch!!)).andExpect(status().isSeeOther).andReturn()
+        assertEquals("pullRequest.merged.branches.fixed", edit("refs/heads/feature").flashMap["warning"]); assertTrue(reload(pr).title != "새 제목")
+        edit(pr.fromBranch!!); assertEquals("새 제목", reload(pr).title)
     }
 }

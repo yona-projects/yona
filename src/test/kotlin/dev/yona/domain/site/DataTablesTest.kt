@@ -55,8 +55,8 @@ class DataTablesTest : AbstractIntegrationTest() {
         assertEquals(DataType.STRING_LONG, attachment.columns.first { it.name == "container_id" }.type)
         // v1.6의 11개에 빠졌던 `is_guest`, `english_name`, `token`이 더해져 14개이다(R-56-1)
         assertEquals(14, DataTables.find("N4USER")!!.columns.size)
-        // v1.6의 19개에 추가 개발 항목 X-28의 `rebase_blocked`가 더해져 20개이다
-        assertEquals(20, DataTables.find("PULL_REQUEST")!!.columns.size)
+        // v1.6의 19개에 추가 개발 항목 X-28의 `rebase_blocked`와 병합 검사 기록 두 개(A-714)가 더해져 22개이다
+        assertEquals(22, DataTables.find("PULL_REQUEST")!!.columns.size)
         assertEquals(65, DataTables.all.sumOf { table -> table.columns.count { it.nullableLong } })
     }
 
@@ -69,5 +69,13 @@ class DataTablesTest : AbstractIntegrationTest() {
             assertTrue(columns.isNotEmpty(), "테이블이 없다: ${table.name}")
             for (column in table.columns) assertTrue(column.name.lowercase() in columns, "컬럼이 없다: ${table.name}.${column.name}")
         }
+    }
+
+    @Test
+    fun `내보내는 테이블의 실제 컬럼이 빠짐없이 들어 있다`() {
+        val actual = dev.yona.schema.SchemaMetadata.actualColumns(dataSource)
+        val missing = DataTables.all.flatMap { table -> (actual[table.sqlName.lowercase()]?.keys.orEmpty() - table.columns.map { it.name.lowercase() }.toSet()).map { "${table.name}.$it" } }
+        // 아직 제출하지 않은 리뷰는 행을 내보내지 않으므로 표시도 없다(X-26)
+        assertEquals(listOf("COMMENT_THREAD.pending_date", "REVIEW_COMMENT.pending_date"), missing)
     }
 }

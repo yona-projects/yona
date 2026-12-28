@@ -149,4 +149,45 @@ class LdapSettingsServiceTest : AbstractIntegrationTest() {
             assertEquals(SsoSaveError.LDAP_BIND_FAILED, service.check())
         } finally { server.shutDown(true) }
     }
+
+    @Test
+    fun `다른 사이트에서 가져와 풀 수 없는 비밀번호는 조회용 계정이 없는 것으로 보고 로그인을 막지 않는다`() {
+        repository.saveAndFlush(LdapSettings(id = 1, enabled = false, bindDn = "cn=reader,dc=example,dc=com", bindPassword = "다른 사이트의 비밀 키로 암호화한 글"))
+        assertEquals(false, service.enabled())
+        // DN만 두고 비밀번호를 비우면 익명으로 바인드하므로 둘 다 비운다
+        assertEquals("" to "", service.effective().let { it.bindDn to it.bindPassword }); assertEquals(false, service.hasBindPassword())
+    }
+
+    /** 비밀 키가 다른 사이트에서 가져와 풀 수 없는 조회용 계정이 저장된 상태이다. */
+    private fun unreadable(host: String = "ldap.corp.example", port: String = "389") =
+        repository.saveAndFlush(LdapSettings(id = 1, enabled = true, protocol = "ldap", host = host, port = port, baseDn = "dc=corp,dc=example", bindDn = "cn=svc,dc=corp,dc=example", bindPassword = "풀 수 없는 글"))
+
+    @Test
+    fun `풀 수 없는 조회용 계정도 설정 화면에는 DN을 보여 다른 항목을 저장할 때 지워지지 않게 한다`() {
+        unreadable()
+        assertEquals("cn=svc,dc=corp,dc=example" to "", service.forForm().let { it.bindDn to it.bindPassword })
+    }
+
+    @Test
+    fun `저장된 비밀번호를 풀 수 없으면 비밀번호를 다시 입력해야 저장한다`() {
+        unreadable()
+        assertEquals(SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED, assertIs<SsoSaveResult.Rejected>(service.save(form().copy(bindDn = "cn=svc,dc=corp,dc=example"), null)).error)
+        assertIs<SsoSaveResult.Saved>(service.save(form().copy(bindDn = "cn=svc,dc=corp,dc=example", bindPassword = "again"), null))
+        assertEquals("again", service.effective().bindPassword)
+    }
+
+    @Test
+    fun `저장된 비밀번호를 풀 수 없으면 연결 확인이 실패를 알린다`() {
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            unreadable("127.0.0.1", server.localPort.toString())
+            assertEquals(SsoSaveError.LDAP_BIND_FAILED, service.check())
+        }
+    }
+
+    @Test
+    fun `저장된 비밀번호를 풀 수 없어도 LDAP을 끌 수 있고 저장된 값은 유지한다`() {
+        unreadable()
+        assertIs<SsoSaveResult.Saved>(service.save(form().copy(enabled = false, bindDn = "cn=svc,dc=corp,dc=example"), null))
+        assertEquals(false, service.enabled()); assertEquals("풀 수 없는 글", repository.findById(1L).get().bindPassword)
+    }
 }

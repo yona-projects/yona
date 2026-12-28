@@ -495,4 +495,45 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
         assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
     }
+
+    @Test
+    fun `검사 기록이 없는 충돌한 요청도 커밋이 그대로이면 승인을 유지한다 (A-714)`() {
+        val s = setup(usingReviewers = true); val pr = open(s)
+        // 깨끗하게 병합된 검사 뒤에 충돌하는 커밋이 올라와, 병합 결과는 옛 커밋을 담고 있다
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("포크의 수정", mapOf("a.txt" to "fork\n".toByteArray())))
+        GitTestSupport.appendCommits(repositories, s.origin, TestCommit("원본의 수정", mapOf("a.txt" to "origin\n".toByteArray())))
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertEquals(true, pullRequests.findById(pr.id!!).get().isConflict)
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        pullRequests.findById(pr.id!!).get().let { it.checkedCommitId = null; it.checkedToBranch = null; pullRequests.save(it) }
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertEquals(1, pullRequests.findById(pr.id!!).get().reviewers.size)
+    }
+
+    @Test
+    fun `받아들이기는 넘겨받은 요청이 아니라 차례가 온 때의 승인을 따른다 (A-717)`() {
+        val s = setup(usingReviewers = true); val pr = approved(s); val before = target(s)
+        // 차례를 기다리는 사이 승인이 해제되었다. 컨트롤러가 먼저 읽어 둔 요청에는 승인이 남아 있다
+        val stale = PullRequest(
+            id = pr.id, title = pr.title, body = pr.body, toProject = pr.toProject, fromProject = pr.fromProject, toBranch = pr.toBranch, fromBranch = pr.fromBranch, contributor = pr.contributor, state = pr.state,
+            number = pr.number, checkedCommitId = pr.checkedCommitId, checkedToBranch = pr.checkedToBranch, reviewers = pr.reviewers.toMutableSet(), reviewHistory = pr.reviewHistory.toMutableList()
+        )
+        reviewService.dismissStaleApprovals(pr); pr.reviewers.clear(); pullRequests.saveAndFlush(pr)
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.NOT_REVIEWED, workflow.accept(stale, s.member)); assertEquals(before, target(s))
+    }
+
+    @Test
+    fun `받아들이기가 충돌로 끝나도 검사하지 않은 커밋을 본 것으로 치지 않는다 (A-714)`() {
+        val s = setup(usingReviewers = true)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("포크의 수정", mapOf("a.txt" to "fork\n".toByteArray())))
+        val first = repositories.openGitRepository(s.fork).use { it.resolve("refs/heads/master") }
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("고침", mapOf("fix.txt" to "x\n".toByteArray())))
+        GitTestSupport.appendCommits(repositories, s.origin, TestCommit("원본의 수정", mapOf("a.txt" to "origin\n".toByteArray())))
+        val pr = approved(s)
+        pr.checkedCommitId = null; pr.checkedToBranch = null; pullRequests.save(pr)
+        repositories.openGitRepository(s.fork).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(first); isForceUpdate = true }.update() }
+        assertEquals(null, merger.merge(pr, dev.yona.domain.pullrequest.MergePerson("n", "e@example.com")))
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
+    }
 }

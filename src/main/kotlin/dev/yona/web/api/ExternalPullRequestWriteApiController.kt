@@ -151,7 +151,7 @@ class ExternalPullRequestWriteApiController(
     @ApiResponse(responseCode = "200", description = "고친 풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "400", description = "제목이나 브랜치가 틀렸거나 바꿀 항목이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 브랜치 쌍의 다른 열린 풀 리퀘스트가 있다.", content = [Content(schema = Schema(implementation = PullRequestConflict::class))])
+    @ApiResponse(responseCode = "409", description = "같은 브랜치 쌍의 다른 열린 풀 리퀘스트가 있거나, 병합된 풀 리퀘스트의 브랜치를 바꾸려 했다.", content = [Content(schema = Schema(implementation = PullRequestUpdateConflict::class))])
     @PatchMapping("$BASE")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -175,7 +175,9 @@ class ExternalPullRequestWriteApiController(
             }
         }
         val user = requireNotNull(target.user)
-        workflow.update(pullRequest, title, text, fromBranch, toBranch, user)
+        // 보내지 않은 항목은 채우지 않고 넘긴다. 위에서 읽은 뒤에 다른 사람이 고쳤을 수 있다
+        val updated = workflow.update(pullRequest, title.takeIf { body.has("title") }, text.takeIf { body.has("body") }, fromBranch.takeIf { body.has("fromBranch") }, toBranch.takeIf { body.has("toBranch") }, user)
+        if (!updated) return support.conflict("the branches of a merged pull request cannot be changed")
         attachments.attachIds(user, ids(body.get("temporaryUploadFiles")), ResourceType.PULL_REQUEST, requireNotNull(pullRequest.id))
         return support.ok(json.of(pullRequest))
     }
@@ -217,7 +219,8 @@ class ExternalPullRequestWriteApiController(
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
         if (pullRequest.merged) return support.conflict("pull request is already merged")
-        if (pullRequest.open) workflow.close(pullRequest, requireNotNull(target.user))
+        // 확인한 뒤에 다른 사람이 병합했을 수 있다
+        if (pullRequest.open && !workflow.close(pullRequest, requireNotNull(target.user)) && pullRequest.merged) return support.conflict("pull request is already merged")
         return support.ok(json.of(pullRequest))
     }
 
@@ -274,6 +277,7 @@ class ExternalPullRequestWriteApiController(
             AcceptResult.CONFLICT -> support.conflict("pull request has conflicts")
             AcceptResult.NOT_REVIEWED -> support.conflict("not enough review approvals")
             AcceptResult.IN_PROGRESS -> support.conflict("pull request is being merged")
+            AcceptResult.BUSY -> support.conflict("another merge or merge check is running in this project, try again later")
             AcceptResult.NOT_OPEN -> support.conflict("pull request is not open")
             AcceptResult.UPDATES_RESTRICTED -> support.conflict("updates to the target branch are restricted by a ruleset")
         }

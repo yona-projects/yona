@@ -32,6 +32,8 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
 
     override val type: VcsType get() = VcsType.GIT
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
 
     /** [pullRequest]의 보내는 브랜치를 받는 브랜치에 병합할 수 있는지 시험한다. 저장소를 바꾸지 않는다(임시 참조는 지운다). */
@@ -75,9 +77,14 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
         pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?, expectedSource: String?
     ): MergeUpdate? = locked(pullRequest) { repository ->
         val who = PersonIdent(sender.name, sender.email)
-        val head = headRef(pullRequest)
-        fetch(repository, pullRequest, head)
-        val (attempt, treeId) = merge(repository, requireNotNull(pullRequest.toBranch), head)
+        // 숨은 참조([headRef])는 병합 검사가 본 커밋을 뜻하므로 병합이 정해진 뒤에 옮긴다. 충돌하거나 거절되면 그대로 둔다
+        val temp = "refs/yona/pull-check/${pullRequest.fromProject?.id}/${pullRequest.fromBranch}"
+        fetch(repository, pullRequest, temp)
+        val (attempt, treeId) = try {
+            merge(repository, requireNotNull(pullRequest.toBranch), temp)
+        } finally {
+            repository.updateRef(temp).apply { isForceUpdate = true }.delete()
+        }
         if (expectedSource != null && attempt.rightParent != expectedSource) throw SourceMovedException(pullRequest.fromBranch.orEmpty())
         if (attempt.conflict) return@locked null
         val toBranch = requireNotNull(pullRequest.toBranch)
@@ -87,6 +94,12 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
             MergeMethod.REBASE -> (replay(repository, attempt, who) as? Replay.Done)?.tip ?: return@locked null
         }
         moveTarget(repository, toBranch, attempt.left, commitId, who)
+        // 병합은 끝났으므로 기록에 실패해도 병합을 실패로 알리지 않는다
+        try {
+            updateRef(repository, headRef(pullRequest), ObjectId.fromString(attempt.rightParent), who)
+        } catch (e: Exception) {
+            log.warn("병합한 풀 리퀘스트 {}의 보내는 커밋을 기록하지 못했다", pullRequest.id, e)
+        }
         MergeUpdate(attempt, commitId.name)
     }
 
@@ -179,13 +192,8 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
     override fun sourceTip(pullRequest: PullRequest): String? =
         repositories.openGitRepository(requireNotNull(pullRequest.fromProject)).use { it.resolve(requireNotNull(pullRequest.fromBranch))?.name }
 
-    override fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = repositories.openGitRepository(requireNotNull(pullRequest.toProject)).use { repository ->
-        try {
-            RevWalk(repository).use { walk -> walk.parseCommit(ObjectId.fromString(mergeCommitId)).takeIf { it.parentCount == 2 }?.getParent(1)?.name }
-        } catch (e: org.eclipse.jgit.errors.MissingObjectException) {
-            null
-        }
-    }
+    override fun fetchedSource(pullRequest: PullRequest): String? =
+        repositories.openGitRepository(requireNotNull(pullRequest.toProject)).use { it.exactRef(headRef(pullRequest))?.objectId?.name }
 
     /** 이 풀 리퀘스트 보내는 브랜치의 참조 이름이다 (v1.6 `getRefNameToFetchedSource`). */
     override fun headRef(pullRequest: PullRequest) = "refs/yona/pull/${pullRequest.id}/head"

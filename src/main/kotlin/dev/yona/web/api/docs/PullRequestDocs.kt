@@ -143,6 +143,12 @@ class PullRequestConflict(
     @get:Schema(description = "이미 열려 있는 풀 리퀘스트") val pullRequest: PullRequestRefNode
 )
 
+@Schema(description = "풀 리퀘스트를 고칠 수 없을 때의 응답(409)")
+class PullRequestUpdateConflict(
+    val message: String,
+    @get:Schema(description = "같은 브랜치 쌍으로 이미 열려 있는 풀 리퀘스트. 병합된 풀 리퀘스트의 브랜치를 바꾸려 한 경우에는 없다") val pullRequest: PullRequestRefNode? = null
+)
+
 @Schema(description = "풀 리퀘스트의 번호와 주소")
 class PullRequestRefNode(val number: Long, val url: String)
 

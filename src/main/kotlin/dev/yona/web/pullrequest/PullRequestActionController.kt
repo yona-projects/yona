@@ -77,7 +77,9 @@ class PullRequestActionController(
         if (result == AcceptResult.NOT_REVIEWED) return ErrorViews.badRequest("pullRequest.not.enough.review.point")
         if (result == AcceptResult.UPDATES_RESTRICTED) return ErrorViews.badRequest("pullRequest.not.acceptable.because.updates.restricted")
         if (result == AcceptResult.METHOD_NOT_ALLOWED) return ErrorViews.badRequest()
-        // 병합 중이거나(IN_PROGRESS) 그사이 병합되었으면(NOT_OPEN) 요청 화면에서 결과를 보게 한다
+        // 다른 병합이나 병합 검사가 돌고 있으면 병합하지 않았으므로 이유를 알린다(A-717)
+        if (result == AcceptResult.IN_PROGRESS || result == AcceptResult.BUSY) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.merge.busy"))
+        // 그사이 병합되었으면(NOT_OPEN) 요청 화면에서 결과를 보게 한다
         return redirect(request, response, project, pullRequest)
     }
 
@@ -90,8 +92,9 @@ class PullRequestActionController(
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
         // v1.6은 병합된 요청도 닫아 상태가 `닫힘`으로 바뀌고 "닫았습니다" 기록이 남았다(pullrequest-F6). 열려 있는 요청만 닫는다(다시 열기와 같다).
         if (!pullRequest.open) return ErrorViews.badRequest()
-        workflow.close(pullRequest, requireNotNull(currentUserProvider.get().user))
-        return redirect(request, response, project, pullRequest)
+        val closed = workflow.close(pullRequest, requireNotNull(currentUserProvider.get().user))
+        // 확인한 뒤에 다른 사람이 병합했거나 닫았으면 알린다
+        return redirect(request, response, project, pullRequest, if (closed) emptyMap() else mapOf(RedirectSupport.WARNING to "pullRequest.close.not.open"))
     }
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/open")
@@ -163,7 +166,10 @@ class PullRequestActionController(
         }
 
         val user = requireNotNull(currentUserProvider.get().user)
-        workflow.update(pullRequest, title, body, fromBranch, toBranch, user)
+        // 화면에서 바꾸지 않은 브랜치는 보내지 않은 것으로 본다
+        if (!workflow.update(pullRequest, title, body, fromBranch.takeIf { it != pullRequest.fromBranch }, toBranch.takeIf { it != pullRequest.toBranch }, user)) {
+            return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.merged.branches.fixed"))
+        }
         val flash = postAttachments.attach(request, user, ResourceType.PULL_REQUEST, requireNotNull(pullRequest.id))
         return RedirectSupport.see(request, response, base(pullRequest), flash)
     }
@@ -216,8 +222,8 @@ class PullRequestActionController(
         return siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/pullRequest/${pullRequest.number}")
     }
 
-    private fun redirect(request: HttpServletRequest, response: HttpServletResponse, project: Project, pullRequest: PullRequest) =
-        RedirectSupport.see(request, response, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/pullRequest/${pullRequest.number}"))
+    private fun redirect(request: HttpServletRequest, response: HttpServletResponse, project: Project, pullRequest: PullRequest, flash: Map<String, Any> = emptyMap()) =
+        RedirectSupport.see(request, response, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/pullRequest/${pullRequest.number}"), flash)
 
     private companion object {
         const val MAX_TITLE = 255

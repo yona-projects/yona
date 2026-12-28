@@ -29,7 +29,7 @@ class PullRequestMergeProcessorEventsTest {
     private val events = mock(PullRequestEventService::class.java)
     private val users = mock(UserRepository::class.java)
     private val publisher = mock(ApplicationEventPublisher::class.java)
-    private val processor = PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, mock(PullRequestReviewService::class.java))
+    private val processor = PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java))
     private val sender = User(id = 2, loginId = "sender")
 
     private fun attempt(list: List<CommitInfo>) = MergeUpdate(MergeAttempt(false, list, "0".repeat(40), "0".repeat(40)), null)
@@ -88,4 +88,40 @@ class PullRequestMergeProcessorEventsTest {
     }
 
     private fun commit(id: String) = CommitInfo(id, id, "m", "m", "a", "a@x", Date(), "a", "a@x", Date(), 1)
+
+    @Test
+    fun `차례를 기다리는 사이 병합된 요청은 검사하지 않고 병합 중 표시만 끈다 (A-717)`() {
+        val pr = prepare().also { it.state = State.MERGED; it.mergedCommitIdTo = "merged"; it.isMerging = true }
+        `when`(merger.update(pr)).thenReturn(MergeUpdate(MergeAttempt(false, emptyList(), "0".repeat(40), "0".repeat(40)), "other"))
+        processor.process(1, 2, newPullRequest = false)
+        assertEquals("merged", pr.mergedCommitIdTo); assertEquals(State.MERGED, pr.state); assertEquals(null, pr.receiver); assertEquals(false, pr.isMerging)
+        processor.start(1); assertEquals(false, pr.isMerging)
+    }
+
+    @Test
+    fun `닫힌 요청의 브랜치를 바꾸면 병합 결과를 새로 계산하되 상태는 닫힘 그대로이다 (R-43-3)`() {
+        for (list in listOf(listOf(commit("c1")), emptyList())) {
+            val pr = prepare().also { it.state = State.CLOSED; it.mergedCommitIdTo = "old" }
+            `when`(merger.update(pr)).thenReturn(MergeUpdate(MergeAttempt(false, list, "0".repeat(40), "0".repeat(40)), "new"))
+            org.mockito.Mockito.doAnswer { it.arguments[0] }.`when`(commits).save(org.mockito.ArgumentMatchers.any(PullRequestCommit::class.java))
+            processor.process(1, 2, newPullRequest = false)
+            assertEquals("new", pr.mergedCommitIdTo); assertEquals(State.CLOSED, pr.state); assertEquals(null, pr.receiver)
+        }
+    }
+
+    @Test
+    fun `앞서 본 커밋은 저장소를 바꾸기 전 단계에서 따로 저장한다 (A-714)`() {
+        val pr = prepare(); `when`(merger.fetchedSource(pr)).thenReturn("reviewed")
+        processor.rememberSource(1, false); assertEquals("reviewed", pr.checkedCommitId)
+        // 이미 기록이 있으면 그대로 둔다
+        `when`(merger.fetchedSource(pr)).thenReturn("other"); processor.rememberSource(1, false); assertEquals("reviewed", pr.checkedCommitId)
+    }
+
+    @Test
+    fun `앞서 본 커밋을 읽을 수 없으면 알 수 없다는 표시를 검사 전에 저장하고 새 요청에는 적지 않는다 (A-714)`() {
+        val fresh = prepare(); processor.rememberSource(1, true); assertEquals(null, fresh.checkedCommitId)
+        val missing = prepare(); processor.rememberSource(1, false); kotlin.test.assertNotNull(missing.checkedCommitId)
+        val broken = prepare(); org.mockito.Mockito.doThrow(IllegalStateException("읽지 못했다")).`when`(merger).fetchedSource(broken)
+        processor.rememberSource(1, false); kotlin.test.assertNotNull(broken.checkedCommitId)
+    }
 }

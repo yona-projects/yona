@@ -2,6 +2,7 @@ package dev.yona.domain.pullrequest
 
 import org.springframework.stereotype.Component
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 
 /**
@@ -26,13 +27,28 @@ class PullRequestCheckRunner(private val runner: BackgroundJobRunner, private va
 
     private fun run(description: String, ids: List<Long>, senderId: Long, newPullRequest: Boolean) {
         val start = BackgroundJobRunner.Step { ids.forEach { processor.start(it) } }
-        runner.run(description, listOf(start) + ids.map { id -> BackgroundJobRunner.Step({ inTurn(id, it) }) { processor.process(id, senderId, newPullRequest) } })
+        runner.run(description, listOf(start) + ids.map { id -> BackgroundJobRunner.Step({ check -> inTurn(id) { processor.rememberSource(id, newPullRequest); check() } }) { processor.process(id, senderId, newPullRequest) } })
+    }
+
+    /**
+     * 프로젝트의 병합 검사가 돌지 않는 동안 [action]을 실행한다. 병합과 검사가 함께 돌면 나중에 저장한 쪽이 다른 쪽의 상태를 덮어쓴다. [acceptWaitMillis]를 기다려도 차례가 오지 않으면
+     * 실행하지 않고 `null`이다.
+     */
+    fun <T : Any> exclusively(projectId: Long, action: () -> T): T? {
+        val lock = lockOf(projectId)
+        if (!lock.tryLock(acceptWaitMillis, TimeUnit.MILLISECONDS)) return null
+        return try { action() } finally { lock.unlock() }
     }
 
     private fun inTurn(pullRequestId: Long, action: () -> Unit) {
         val projectId = pullRequests.findToProjectIdById(pullRequestId) ?: return action()
-        val lock = locks.computeIfAbsent(projectId) { ReentrantLock() }
+        val lock = lockOf(projectId)
         lock.lock()
         try { action() } finally { lock.unlock() }
     }
+
+    private fun lockOf(projectId: Long) = locks.computeIfAbsent(projectId) { ReentrantLock(true) }
+
+    /** 받아들이기가 돌고 있는 검사를 기다리는 최대 시간(밀리초)이다. */
+    internal var acceptWaitMillis = 20_000L
 }

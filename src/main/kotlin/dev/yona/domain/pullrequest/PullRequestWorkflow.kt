@@ -28,6 +28,9 @@ enum class AcceptResult {
     /** 같은 요청을 이미 병합하고 있다(단추를 두 번 누른 경우 등). 아무것도 바꾸지 않았다. */
     IN_PROGRESS,
 
+    /** 같은 프로젝트의 다른 병합이나 병합 검사가 오래 걸려 차례가 오지 않았다. 아무것도 바꾸지 않았다. */
+    BUSY,
+
     /** 그사이 병합되었거나 닫혔다. 아무것도 바꾸지 않았다. */
     NOT_OPEN
 }
@@ -42,6 +45,7 @@ class PullRequestWorkflow(
     private val pullRequests: PullRequestRepository,
     private val merger: PullRequestMerger,
     private val checks: PullRequestCheckRunner,
+    private val processor: PullRequestMergeProcessor,
     private val events: PullRequestEventService,
     private val service: PullRequestService,
     private val branches: PullRequestBranchService,
@@ -51,8 +55,14 @@ class PullRequestWorkflow(
     private val threads: dev.yona.domain.comment.CommentThreadRepository,
     private val metrics: dev.yona.observability.CollaborationMetrics,
     private val signatureCheck: PullRequestSignatureCheck,
-    private val reviewService: PullRequestReviewService
+    private val reviewService: PullRequestReviewService,
+    private val entityManager: jakarta.persistence.EntityManager,
+    transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
+
+    private val transaction = org.springframework.transaction.support.TransactionTemplate(transactionManager)
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     /**
      * 요청을 받아들여 받는 브랜치에 병합한다. [method]로 병합 방식을 고르고(추가 항목 X-28, `decisions.md` D-41) 비우면 프로젝트의 기본 방식이다. 먼저 병합 중 표시를 켜서 다른 요청을 막고, 리뷰어 수를 쓰는 프로젝트에서 리뷰어가 모자라면 아무것도 하지 않는다.
@@ -69,10 +79,13 @@ class PullRequestWorkflow(
         // 병합 중 표시는 저장만 하고 아무도 확인하지 않아, 두 번 누르면 두 번 병합하고 알림도 두 번 보냈다(A-696). 표시는 병합 검사도 켜고 끄므로 여기서 따로 막는다
         val id = requireNotNull(pullRequest.id)
         val result = if (!accepting.add(id)) AcceptResult.IN_PROGRESS else try {
-            // 넘겨받은 요청은 앞선 병합이 끝나기 전에 읽은 것일 수 있어 상태를 다시 읽는다
-            if (pullRequests.findStateById(id) != State.OPEN) AcceptResult.NOT_OPEN
-            else if (!useFullTargetName(pullRequest)) AcceptResult.CONFLICT
-            else acceptInternal(pullRequest, accepter, canBypass, method, commitTitle, commitMessage)
+            // 넘겨받은 요청은 앞선 병합이나 검사가 끝나기 전에 읽은 것일 수 있다. 차례가 온 뒤에 상태를 확인하고 요청을 다시 읽어, 그사이 바뀐 승인과 브랜치와 제목을 따른다
+            checks.exclusively(requireNotNull(pullRequest.toProject?.id)) {
+                val current = if (pullRequests.findStateById(id) == State.OPEN) pullRequests.findById(id).orElse(null) else null
+                if (current == null) AcceptResult.NOT_OPEN
+                else if (!useFullTargetName(current)) AcceptResult.CONFLICT
+                else acceptInternal(current, accepter, canBypass, method, commitTitle, commitMessage)
+            } ?: AcceptResult.BUSY
         } finally {
             accepting.remove(id)
         }
@@ -153,13 +166,30 @@ class PullRequestWorkflow(
             return AcceptResult.CONFLICT
         }
 
-        pullRequest.mergedCommitIdFrom = result.attempt.leftParent
-        pullRequest.mergedCommitIdTo = requireNotNull(result.mergeCommitId)
-        pullRequest.state = State.MERGED
-        pullRequest.received = Date()
-        pullRequest.updated = pullRequest.received
-        pullRequest.receiver = accepter
-        pullRequests.save(pullRequest)
+        val received = Date()
+        fun complete(target: PullRequest) {
+            target.fromBranch = pullRequest.fromBranch
+            target.toBranch = pullRequest.toBranch
+            target.mergedCommitIdFrom = result.attempt.leftParent
+            target.mergedCommitIdTo = requireNotNull(result.mergeCommitId)
+            target.isMerging = false
+            target.isConflict = false
+            target.state = State.MERGED
+            target.received = received
+            target.updated = received
+            target.receiver = accepter
+        }
+        complete(pullRequest)
+        // 병합하는 동안 제목이나 브랜치를 고쳤을 수 있다. 지금 저장된 요청을 잠그고 병합 결과와 실제로 병합한 브랜치만 적는다
+        transaction.executeWithoutResult {
+            pullRequests.save((pullRequests.findById(requireNotNull(pullRequest.id)).orElse(null) ?: pullRequest).also(entityManager::lockLatest).also(::complete))
+        }
+        try {
+            processor.recordMerged(pullRequest, result.attempt.commits)
+        } catch (e: Exception) {
+            // 병합은 끝났다. 알림과 이슈 닫기까지 건너뛰지 않는다
+            log.error("Failed to record the merged commits of {}", pullRequest.id, e)
+        }
         publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, accepter))
         events.addState(accepter, pullRequest, State.MERGED, chosen)
         issueCloser.closeReferenced(pullRequest, accepter)
@@ -167,12 +197,15 @@ class PullRequestWorkflow(
         return AcceptResult.MERGED
     }
 
-    /** 요청을 닫는다. 받은 사람은 닫은 사람이다. 상태 변경 알림과 타임라인을 남긴다. */
+    /** 요청을 닫는다. 받은 사람은 닫은 사람이다. 상태 변경 알림과 타임라인을 남긴다. 그사이 병합되었거나 닫혔으면 아무것도 하지 않고 `false`이다. */
     @Transactional
-    fun close(pullRequest: PullRequest, actor: User) {
+    fun close(pullRequest: PullRequest, actor: User): Boolean {
+        entityManager.lockLatest(pullRequest)
+        if (!pullRequest.open) return false
         val before = pullRequest.state ?: State.OPEN
         change(pullRequest, State.CLOSED, actor)
         record(pullRequest, before, State.CLOSED, actor)
+        return true
     }
 
     /**
@@ -180,6 +213,7 @@ class PullRequestWorkflow(
      */
     @Transactional
     fun reopen(pullRequest: PullRequest, actor: User): Boolean {
+        entityManager.lockLatest(pullRequest)
         if (pullRequest.merged || pullRequest.open) return false
         val before = pullRequest.state ?: State.CLOSED
         change(pullRequest, State.OPEN, actor)
@@ -200,12 +234,22 @@ class PullRequestWorkflow(
     /**
      * 제목, 본문, 브랜치를 고친다. 이슈 언급 이벤트는 지우고 새 제목과 본문으로 다시 남긴다. v1.6 `updateWith`는 브랜치가 바뀌어도 병합 검사를
      * 다시 하지 않아 충돌과 병합 가능 표시가 낡았다. 브랜치가 바뀌면 다시 열기처럼 병합 검사를 다시 시작한다(R-43-3).
+     *
+     * 병합된 요청의 브랜치는 무엇을 병합했는지의 기록이므로 바꾸려 하면 아무것도 고치지 않고 `false`이다(A-717). 제목과 본문은 고칠 수 있다.
+     * `null`인 항목은 바꾸지 않는다. 잠근 뒤의 값으로 채우므로 그사이 다른 사람이 고친 값을 되돌리지 않는다.
      */
     @Transactional
-    fun update(pullRequest: PullRequest, title: String, body: String, fromBranch: String, toBranch: String, actor: User) {
-        val branchChanged = pullRequest.fromBranch != fromBranch || pullRequest.toBranch != toBranch
+    fun update(pullRequest: PullRequest, newTitle: String?, newBody: String?, newFromBranch: String?, newToBranch: String?, actor: User): Boolean {
+        entityManager.lockLatest(pullRequest)
+        val title = newTitle ?: pullRequest.title
+        val body = newBody ?: pullRequest.body
         // 받는 브랜치마다 요구하는 승인이 다르고 보내는 브랜치마다 코드가 다르므로, 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
         fun changed(old: String?, new: String) = old.orEmpty().removePrefix("refs/heads/") != new.removePrefix("refs/heads/")
+        // 병합된 요청의 이름은 적힌 모양까지 그대로 둔다
+        if (pullRequest.merged && ((newFromBranch != null && changed(pullRequest.fromBranch, newFromBranch)) || (newToBranch != null && changed(pullRequest.toBranch, newToBranch)))) return false
+        val fromBranch = newFromBranch?.takeUnless { pullRequest.merged } ?: pullRequest.fromBranch.orEmpty()
+        val toBranch = newToBranch?.takeUnless { pullRequest.merged } ?: pullRequest.toBranch.orEmpty()
+        val branchChanged = pullRequest.fromBranch.orEmpty() != fromBranch || pullRequest.toBranch.orEmpty() != toBranch
         if (changed(pullRequest.toBranch, toBranch) || changed(pullRequest.fromBranch, fromBranch)) {
             reviewService.dismissApprovalsForNewBranches(pullRequest)
             pullRequest.reviewers.clear()
@@ -223,6 +267,7 @@ class PullRequestWorkflow(
             val actorId = requireNotNull(actor.id)
             checks.check(id, actorId)
         }
+        return true
     }
 
     /** 병합된 요청의 보내는 브랜치를 지우고 마지막 커밋 번호를 요청에 남긴다. 지울 수 없으면 `lastCommitId`가 `null`이 된다(v1.6 그대로). */

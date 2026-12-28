@@ -66,8 +66,8 @@ interface PullRequestBackend : VcsPart {
     /** 보내는 브랜치의 지금 끝이다. 브랜치가 없으면 `null`이다. */
     fun sourceTip(pullRequest: PullRequest): String?
 
-    /** 병합 검사가 만든 병합 커밋 [mergeCommitId]의 둘째 부모, 곧 그때 본 보내는 브랜치의 커밋이다. 커밋이 없거나 병합 커밋이 아니면 `null`이다. */
-    fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String?
+    /** 앞선 병합 검사가 가져와 숨은 참조([headRef])에 둔 보내는 브랜치의 커밋이다. 없으면 `null`이다. 충돌한 검사도 남긴다. */
+    fun fetchedSource(pullRequest: PullRequest): String?
 
     /**
      * [method] 방식으로 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다. 그 브랜치의 규칙도 병합을 막을 수 있어야 한다(A-712). Git은 없고, Mercurial은 이름표로 병합해도 새 커밋이

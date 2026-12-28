@@ -1,0 +1,114 @@
+package dev.yona.domain.pullrequest
+
+import dev.yona.support.AbstractIntegrationTest
+import dev.yona.domain.enumeration.State
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
+import kotlin.test.assertEquals
+
+/** 풀 리퀘스트를 저장할 때 바꾼 컬럼만 쓰는 것을 검증한다(A-717). 다른 트랜잭션이 필요해 시험에 트랜잭션을 걸지 않는다. */
+class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
+
+    @Autowired private lateinit var pullRequests: PullRequestRepository
+    @Autowired private lateinit var processor: PullRequestMergeProcessor
+    @Autowired private lateinit var transactions: PlatformTransactionManager
+
+    @Test
+    fun `병합 중 표시를 켜는 사이 병합된 요청을 다시 열린 상태로 되돌리지 않는다`() {
+        val id = pullRequests.save(PullRequest(title = "처음", state = State.OPEN, checkedCommitId = "c")).id!!
+        try {
+            TransactionTemplate(transactions).executeWithoutResult {
+                pullRequests.findById(id) // 열려 있을 때 읽었다
+                TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
+                    pullRequests.findById(id).get().apply { state = State.MERGED; mergedCommitIdTo = "merged"; title = "고친 제목" }
+                }
+                processor.start(id)
+            }
+            val saved = pullRequests.findById(id).get()
+            assertEquals(listOf(State.MERGED, "merged", "고친 제목"), listOf(saved.state, saved.mergedCommitIdTo, saved.title))
+        } finally { pullRequests.deleteById(id) }
+    }
+
+    @Autowired private lateinit var workflow: PullRequestWorkflow
+    @Autowired private lateinit var projects: dev.yona.domain.project.ProjectRepository
+    @Autowired private lateinit var users: dev.yona.domain.user.UserRepository
+
+    /** 열려 있을 때 읽은 요청을, 다른 트랜잭션이 병합한 뒤에 [change]로 고친 결과이다. */
+    private fun changedAfterMerge(change: (PullRequest, dev.yona.domain.user.User) -> Unit) = changedAfter({ it.state = State.MERGED }, change)
+
+    /** 먼저 읽은 요청을, 다른 트랜잭션이 [first]로 고친 뒤에 [change]로 고친 결과이다. */
+    private fun changedAfter(first: (PullRequest) -> Unit, change: (PullRequest, dev.yona.domain.user.User) -> Unit): PullRequest {
+        val tag = System.nanoTime(); val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
+        val user = users.save(dev.yona.domain.user.User(loginId = "cu$tag", name = "cu$tag", email = "cu$tag@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE, passwordSalt = salt, password = dev.yona.security.LegacyPasswordHasher.hash("1234", salt)))
+        val project = projects.save(dev.yona.domain.project.Project(owner = "cu$tag", name = "p", vcs = "GIT", projectScope = dev.yona.domain.enumeration.ProjectScope.PUBLIC))
+        val id = pullRequests.save(PullRequest(title = "처음", number = 1, state = State.OPEN, contributor = user, toProject = project, fromProject = project, fromBranch = "refs/heads/a", toBranch = "refs/heads/master")).id!!
+        TransactionTemplate(transactions).executeWithoutResult {
+            val stale = pullRequests.findById(id).get()
+            TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
+                first(pullRequests.findById(id).get())
+            }
+            change(stale, user)
+        }
+        return pullRequests.findById(id).get()
+    }
+
+    @Test
+    fun `병합된 뒤에 도착한 브랜치 변경은 아무것도 바꾸지 않고 알리며 제목만 고치는 것은 받는다`() {
+        var accepted: Boolean? = null
+        val refused = changedAfterMerge { pr, user -> accepted = workflow.update(pr, "고친 제목", "본문", "refs/heads/b", null, user) }
+        assertEquals(false, accepted); assertEquals(listOf(State.MERGED, "처음", "refs/heads/a", "refs/heads/master"), listOf(refused.state, refused.title, refused.fromBranch, refused.toBranch))
+        val renamed = changedAfterMerge { pr, user -> accepted = workflow.update(pr, "고친 제목", null, "refs/heads/a", null, user) }
+        assertEquals(true, accepted); assertEquals(listOf(State.MERGED, "고친 제목"), listOf(renamed.state, renamed.title))
+    }
+
+    @Test
+    fun `병합된 뒤에 도착한 닫기는 상태를 바꾸지 않고 알린다`() {
+        var closed: Boolean? = null
+        assertEquals(State.MERGED, changedAfterMerge { pr, user -> closed = workflow.close(pr, user) }.state); assertEquals(false, closed)
+        assertEquals(State.CLOSED, changedAfter({ it.title = "제목" }) { pr, user -> closed = workflow.close(pr, user) }.state); assertEquals(true, closed)
+    }
+
+    @Autowired private lateinit var commits: PullRequestCommitRepository
+    @Autowired private lateinit var events: PullRequestEventService
+    @Autowired private lateinit var publisher: org.springframework.context.ApplicationEventPublisher
+    @Autowired private lateinit var reviewService: PullRequestReviewService
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
+
+    /** 가져올 커밋이 없어 병합된 것으로 볼 요청을, 저장소를 병합해 보는 사이 다른 트랜잭션이 [during]으로 고친 결과이다. */
+    private fun changedDuringCheck(during: (PullRequest) -> Unit) = changedAfter({ it.checkedCommitId = "seen" }) { _, user ->
+        TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
+            val id = pullRequests.findAll().maxOf { it.id!! }; val merger = org.mockito.Mockito.mock(PullRequestMerger::class.java)
+            org.mockito.Mockito.doAnswer {
+                TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { during(pullRequests.findById(id).get()) }
+                MergeUpdate(MergeAttempt(false, emptyList(), "a".repeat(40), "b".repeat(40)), "c".repeat(40))
+            }.`when`(merger).update(pullRequests.findById(id).get())
+            PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, reviewService, entityManager).process(id, user.id!!, false)
+        }
+    }
+
+    @Test
+    fun `검사하는 사이 브랜치를 바꾸거나 닫은 요청을 병합된 것으로 만들지 않는다`() {
+        val moved = changedDuringCheck { it.toBranch = "refs/heads/release" }
+        assertEquals(listOf(State.OPEN, "refs/heads/release", null, "seen"), listOf(moved.state, moved.toBranch, moved.mergedCommitIdTo, moved.checkedCommitId))
+        assertEquals(State.CLOSED, changedDuringCheck { it.state = State.CLOSED }.state)
+        assertEquals(State.MERGED, changedDuringCheck { it.title = "제목만 바꿈" }.let { assertEquals("제목만 바꿈", it.title); it.state })
+    }
+
+    @Test
+    fun `보내지 않은 항목은 그사이 다른 사람이 고친 값을 그대로 둔다`() {
+        val saved = changedAfter({ it.toBranch = "refs/heads/dev"; it.body = "다른 사람의 본문"; it.checkedToBranch = "refs/heads/dev" }) { pr, user -> workflow.update(pr, "고친 제목", null, null, null, user) }
+        assertEquals(listOf("고친 제목", "다른 사람의 본문", "refs/heads/a", "refs/heads/dev"), listOf(saved.title, saved.body, saved.fromBranch, saved.toBranch))
+        val other = changedAfter({ it.title = "다른 사람의 제목" }) { pr, user -> workflow.update(pr, null, "본문", null, null, user) }
+        assertEquals(listOf("다른 사람의 제목", "본문"), listOf(other.title, other.body))
+    }
+
+    @Autowired private lateinit var dataSource: javax.sql.DataSource
+
+    @Test
+    fun `모든 데이터베이스에서 다른 트랜잭션이 커밋한 값을 다시 읽을 수 있는 격리 수준을 쓴다`() {
+        assertEquals(java.sql.Connection.TRANSACTION_READ_COMMITTED, dataSource.connection.use { it.transactionIsolation })
+    }
+}
