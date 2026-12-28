@@ -51,11 +51,11 @@ class PasswordLoginFilter(
         super.doFilter(request, response, chain)
     }
 
-    override fun successfulAuthentication(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain, authResult: Authentication) =
+    /** 시도 횟수는 별도 트랜잭션으로 쓰므로 트랜잭션을 열기 전에 지운다. 안에서 지우면 요청 하나가 DB 연결을 두 개 쥔다(A-756). */
+    override fun successfulAuthentication(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain, authResult: Authentication) {
+        failure.clearAttempts(request)
         transactions.executeWithoutResult { super.successfulAuthentication(request, response, chain, authResult) }
-
-    override fun unsuccessfulAuthentication(request: HttpServletRequest, response: HttpServletResponse, failed: org.springframework.security.core.AuthenticationException) =
-        transactions.executeWithoutResult { super.unsuccessfulAuthentication(request, response, failed) }
+    }
 
     override fun attemptAuthentication(request: HttpServletRequest, response: HttpServletResponse): Authentication {
         noCache(response)

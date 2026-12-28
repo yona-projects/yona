@@ -42,14 +42,15 @@ class PasswordResetController(
     private val events: ApplicationEventPublisher,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val linkedAccounts: dev.yona.domain.sso.LinkedAccountService,
-    private val passwords: dev.yona.security.UserPasswordService
+    private val passwords: dev.yona.security.UserPasswordService,
+    private val transactions: org.springframework.transaction.support.TransactionTemplate
 ) {
 
     @GetMapping("/lostPassword")
     fun lostPassword(): ModelAndView = lostPasswordView(sent = false, errorKey = null)
 
+    /** 시도 횟수를 별도 트랜잭션으로 쓰고 메일도 보내므로 요청 전체를 트랜잭션으로 묶지 않는다. 묶으면 요청 하나가 DB 연결을 두 개 쥔다(A-756). */
     @PostMapping("/lostPassword")
-    @Transactional
     fun requestReset(request: HttpServletRequest): ModelAndView {
         val loginId = request.getParameter("loginId")
         val email = request.getParameter("emailAddress")
@@ -89,8 +90,16 @@ class PasswordResetController(
     }
 
     @PostMapping("/resetPassword")
-    @Transactional
     fun reset(request: HttpServletRequest): Any {
+        var changed: dev.yona.domain.user.User? = null
+        val view = transactions.execute { change(request) { changed = it } }!!
+        // 횟수는 별도 트랜잭션으로 지우므로 비밀번호를 바꾼 트랜잭션이 연결을 돌려준 뒤에 부른다(A-756)
+        changed?.let { attempts.clear(attemptKey(it)) }
+        return view
+    }
+
+    /** 새 비밀번호를 확인하고 바꾼다. 바꿨으면 [onChanged]에 그 사용자를 넘긴다. */
+    private fun change(request: HttpServletRequest, onChanged: (dev.yona.domain.user.User) -> Unit): Any {
         val hashString = request.getParameter("hashString")
         val newPassword = request.getParameter("password")
         if (!tokens.isValid(hashString)) return ErrorViews.badRequest("site.resetPasswordEmail.wrongUrl")
@@ -116,7 +125,7 @@ class PasswordResetController(
         users.save(user)
         audit.record(dev.yona.domain.audit.auditUser("account.password_changed", user, mapOf("via" to "reset_token")))
         tokens.remove(hashString)
-        attempts.clear(attemptKey(user))
+        onChanged(user)
 
         // v1.6는 안내를 남기고 같은 응답으로 로그인 화면을 보여 준다.
         return LoginFormController.loginPage(null)

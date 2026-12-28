@@ -68,8 +68,6 @@ internal object PasswordLoginResponses {
 @Component
 class PasswordLoginSuccessHandler(
     private val completion: LoginCompletion,
-    private val attempts: dev.yona.security.TwoFactorAttempts,
-    private val attemptKey: LoginAttemptKey,
     private val twoFactorLogin: TwoFactorLogin,
     private val webAuthn: dev.yona.domain.twofactor.WebAuthnService,
     private val audit: dev.yona.domain.audit.AuditBoundary,
@@ -80,7 +78,6 @@ class PasswordLoginSuccessHandler(
         val details = authentication.details as PasswordLoginDetails
         // 판정한 트랜잭션은 이미 끝났으므로 다시 읽는다. 판정에서 읽은 객체를 그대로 저장하면 그 사이 다른 요청이 바꾼 값(잠금 등)을 되돌린다
         val user = details.user.id?.let { users.findById(it).orElse(null) } ?: details.user
-        attempts.clear(attemptKey.of(request))
         val twoFactor = twoFactorLogin.required(user, request)
         val rememberMe = PasswordLoginResponses.wantsRememberMe(request)
         if (PasswordLoginFilter.wantsJson(request)) {
@@ -163,6 +160,9 @@ class PasswordLoginFailureHandler(
     /** 이 요청의 시도를 비밀번호를 확인하기 전에 예약한다. 연달아 많이 시도해 잠겨 있으면 `false`이다(보안 점검 M-4). */
     fun reserve(request: HttpServletRequest): Boolean = attempts.reserve(attemptKey.of(request))
 
+    /** 비밀번호가 맞았으므로 센 시도를 지운다. */
+    fun clearAttempts(request: HttpServletRequest) = attempts.clear(attemptKey.of(request))
+
     override fun onAuthenticationFailure(request: HttpServletRequest, response: HttpServletResponse, exception: AuthenticationException) {
         val loginKey = request.getParameter("loginIdOrEmail")
         val result = (exception as? LoginDeniedException)?.result ?: LoginResult.InvalidCredentials
@@ -175,7 +175,7 @@ class PasswordLoginFailureHandler(
             LoginResult.InvalidCredentials, is LoginResult.InvalidWithNotice -> audit.loginFailure(loginKey, "invalid_credentials", denied = false)
             is LoginResult.Success -> Unit
         }
-        // 시도는 확인하기 전에 이미 센다(예약). 성공하면 성공 처리기가 지운다
+        // 시도는 확인하기 전에 이미 센다(예약). 성공하면 로그인 필터가 지운다
         if (PasswordLoginFilter.wantsJson(request)) {
             when (result) {
                 LoginResult.TooManyAttempts -> PasswordLoginResponses.message(response, HttpStatus.TOO_MANY_REQUESTS, "user.login.tooMany")

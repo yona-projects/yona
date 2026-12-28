@@ -51,6 +51,7 @@ class AccountController(
     private val accessControl: AccessControl,
     private val avatars: AvatarService,
     private val loginSession: LoginSessionService,
+    private val transactions: org.springframework.transaction.support.TransactionTemplate,
     private val audit: dev.yona.domain.audit.AuditBoundary,
     private val twoFactorLogin: dev.yona.security.TwoFactorLogin,
     private val flashTranslator: FlashMessageTranslator,
@@ -134,27 +135,30 @@ class AccountController(
 
     @PostMapping("/user/resetPassword")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
-    @Transactional
     fun resetPassword(request: HttpServletRequest, response: HttpServletResponse): Any {
-        val user = users.findById(requireNotNull(currentUserProvider.get().user?.id)).get()
+        val userId = requireNotNull(currentUserProvider.get().user?.id)
         val old = request.getParameter("oldPassword")
         val new = request.getParameter("password")
         if (old == null || new == null) return ErrorViews.badRequest("error.badrequest")
         // 열린 세션을 얻은 사람이 현재 비밀번호를 끝없이 추측하지 못하게 로그인과 같은 한도를 둔다. 확인하기 전에 예약하고 맞으면 지운다(보안 점검 M-4)
-        val attemptKey = "password-change:u${user.id}"
-        if (!attempts.reserve(attemptKey)) return profileView(user, "user.wrongPassword.tooMany").also { it.status = HttpStatus.TOO_MANY_REQUESTS }
-        if (!account.isValidPassword(user, old)) {
+        // 횟수는 별도 트랜잭션으로 쓰므로 이 메서드는 필요한 곳에서만 트랜잭션을 연다. 전체를 묶으면 요청 하나가 DB 연결을 두 개 쥔다(A-756)
+        val attemptKey = "password-change:u$userId"
+        if (!attempts.reserve(attemptKey)) return transactions.execute { profileView(users.findById(userId).get(), "user.wrongPassword.tooMany") }!!.also { it.status = HttpStatus.TOO_MANY_REQUESTS }
+        if (!account.isValidPassword(users.findById(userId).get(), old)) {
             attempts.settleFailure(attemptKey)
-            return profileView(user, "user.wrongPassword.alert").also { it.status = HttpStatus.BAD_REQUEST }
+            return transactions.execute { profileView(users.findById(userId).get(), "user.wrongPassword.alert") }!!.also { it.status = HttpStatus.BAD_REQUEST }
         }
         attempts.clear(attemptKey)
-        // usersec-F2: v1.6은 확인 입력을 서버에서 보지 않아 서로 다른 값으로도 비밀번호가 바뀌었다.
-        if (PasswordConfirmation.mismatched(request)) return profileView(user, PasswordConfirmation.MISMATCH_KEY).also { it.status = HttpStatus.BAD_REQUEST }
-
-        // welcome-F3: 새 비밀번호도 정책(NIST SP 800-63B, A-465)을 지켜야 한다
-        dev.yona.domain.user.PasswordPolicy.check(new, user.loginId, user.email)?.let { return profileView(user, it.messageKey).also { view -> view.status = HttpStatus.BAD_REQUEST } }
-
-        account.resetPassword(user, new)
+        val refused = transactions.execute {
+            val user = users.findById(userId).get()
+            // usersec-F2: v1.6은 확인 입력을 서버에서 보지 않아 서로 다른 값으로도 비밀번호가 바뀌었다.
+            val problem = if (PasswordConfirmation.mismatched(request)) PasswordConfirmation.MISMATCH_KEY
+            // welcome-F3: 새 비밀번호도 정책(NIST SP 800-63B, A-465)을 지켜야 한다
+            else dev.yona.domain.user.PasswordPolicy.check(new, user.loginId, user.email)?.messageKey
+            if (problem == null) account.resetPassword(user, new)
+            problem?.let { key -> profileView(user, key).also { it.status = HttpStatus.BAD_REQUEST } }
+        }
+        if (refused != null) return refused
         loginSession.end(request, response)
         return RedirectSupport.see(request, response, "/users/loginform", mapOf(RedirectSupport.WARNING to "user.loginWithNewPassword"))
     }
