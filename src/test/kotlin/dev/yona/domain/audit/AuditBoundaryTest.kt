@@ -19,6 +19,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
+import org.springframework.test.context.transaction.AfterTransaction
+import org.springframework.test.context.transaction.BeforeTransaction
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -34,7 +36,7 @@ import kotlin.test.assertTrue
 
 /**
  * 감사 로그의 경계 이벤트(로드맵 X-9 A3, `decisions.md` D-62)를 검증한다: 로그인 성공과 실패와 거부, 로그아웃, 토큰 인증 실패와 차단, git HTTP 인증 실패, 인가 거부(웹 403, API 범위).
- * 경계 이벤트는 별도 트랜잭션이라 시험이 롤백해도 남으므로 `@AfterEach`가 지운다.
+ * 경계 이벤트는 별도 트랜잭션이라 시험이 롤백해도 남으므로 앞뒤로 지운다.
  */
 @AutoConfigureMockMvc
 @Transactional
@@ -55,11 +57,12 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
     private val stamp = System.nanoTime()
 
     @AfterEach
-    fun cleanUp() {
-        limiter.clear()
-        TransactionTemplate(transactionManager).apply { propagationBehavior = org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW }
-            .executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
-    }
+    fun clearLimiter() { limiter.clear() }
+
+    /** 경계 이벤트는 별도 트랜잭션이라 시험이 롤백해도 남는다. 다른 시험의 것과 섞이지 않게 시험 트랜잭션 밖에서 앞뒤로 지운다. */
+    @BeforeTransaction
+    @AfterTransaction
+    fun clearAudit() { TransactionTemplate(transactionManager).executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() } }
 
     private fun user(state: UserState = UserState.ACTIVE): User {
         val n = ++sequence

@@ -8,7 +8,7 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -19,7 +19,7 @@ import kotlin.test.assertNotNull
  * 게스트 접두어 설정(`application.guest.user.login.id.prefix`)을 검증한다. v1.6 `LdapUser.isGuestUser`: 쉼표로 나눈 접두어로 시작하는 LDAP 로그인 ID는
  * 대소문자를 가리지 않고 게스트이다. v1.6은 설정 키 뒤에 공백이 있지만 Typesafe Config가 무시하므로 설정이 실제로 읽힌다(R-60).
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.ldap.enabled=true", "yona.guest-user-login-id-prefix=PT_, Guest-"])
+@TestPropertySource(properties = ["yona.ldap.enabled=true", "yona.guest-user-login-id-prefix=PT_, Guest-"])
 @Transactional
 class LdapGuestPrefixTest : AbstractIntegrationTest() {
 

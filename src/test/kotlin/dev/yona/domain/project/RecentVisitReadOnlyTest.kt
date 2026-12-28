@@ -48,6 +48,8 @@ class RecentVisitReadOnlyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var dataSource: DataSource
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var audits: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var auditHeads: dev.yona.domain.audit.AuditChainHeadRepository
 
     private val created = mutableListOf<Long>()
     private var userId: Long? = null
@@ -62,6 +64,8 @@ class RecentVisitReadOnlyTest : AbstractIntegrationTest() {
         userId?.let { recentProjects.deleteAll(recentProjects.findByUserIdOrderByIdDesc(it)); users.deleteById(it) }
         menuId?.let { menuSettings.deleteById(it) }
         created.forEach { projects.deleteById(it) }
+        // 로그인이 커밋한 감사 기록도 지운다. 사슬의 끝을 함께 지워야 다음 기록이 새 사슬로 이어진다
+        TransactionTemplate(transactionManager).executeWithoutResult { audits.deleteAllInBatch(); auditHeads.deleteAllInBatch() }
     }
 
     @Test

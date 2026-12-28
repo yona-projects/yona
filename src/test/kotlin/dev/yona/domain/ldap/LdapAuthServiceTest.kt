@@ -8,7 +8,7 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
  * LDAP 인증 결과를 로컬 사용자와 맞추는 규칙을 검증한다. 원본: `UserApp.authenticateWithLdap`, `createNewUser(String, LdapUser)`
  * (`app/controllers/UserApp.java:1156-1200`).
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.ldap.enabled=true", "yona.ldap.fallback-to-local-login=true"])
+@TestPropertySource(properties = ["yona.ldap.enabled=true", "yona.ldap.fallback-to-local-login=true"])
 @Transactional
 class LdapAuthServiceTest : AbstractIntegrationTest() {
 

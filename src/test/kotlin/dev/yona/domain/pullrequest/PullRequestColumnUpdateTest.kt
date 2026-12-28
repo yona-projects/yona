@@ -10,7 +10,11 @@ import org.springframework.transaction.support.TransactionTemplate
 import kotlin.test.assertEquals
 
 /** 풀 리퀘스트를 저장할 때 바꾼 컬럼만 쓰는 것을 검증한다(A-717). 다른 트랜잭션이 필요해 시험에 트랜잭션을 걸지 않는다. */
+@org.springframework.test.context.TestPropertySource(properties = ["yona.data-dir=build/tmp/it-pull-request-columns"])
 class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
+
+    @org.junit.jupiter.api.AfterEach
+    fun removeData() { java.io.File("build/tmp/it-pull-request-columns").deleteRecursively() }
 
     @Autowired private lateinit var pullRequests: PullRequestRepository
     @Autowired private lateinit var pullRequestService: PullRequestService

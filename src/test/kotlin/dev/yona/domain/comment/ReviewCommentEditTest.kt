@@ -30,6 +30,9 @@ import kotlin.test.assertTrue
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-review-edit"])
 class ReviewCommentEditTest : AbstractIntegrationTest() {
 
+    @org.junit.jupiter.api.AfterEach
+    fun removeData() { java.io.File("build/tmp/it-review-edit").deleteRecursively() }
+
     @Autowired private lateinit var comments: ReviewCommentService
     @Autowired private lateinit var reader: PendingReviewReader
     @Autowired private lateinit var users: UserRepository

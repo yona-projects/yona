@@ -8,7 +8,7 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 /**
  * 이메일 기반 LDAP 로그인과 가입 승인제의 규칙이다. 원본: `LdapService.guessedUser`, `UserApp.createUserDelegate`, `createNewUser(String, LdapUser)`.
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.ldap.enabled=true", "yona.ldap.use-email-base-login=true", "yona.signup.require-admin-confirm=true"])
+@TestPropertySource(properties = ["yona.ldap.enabled=true", "yona.ldap.use-email-base-login=true", "yona.signup.require-admin-confirm=true"])
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @Transactional
 class LdapEmailLoginTest : AbstractIntegrationTest() {

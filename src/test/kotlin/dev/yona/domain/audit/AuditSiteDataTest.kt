@@ -13,12 +13,16 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.mock.web.MockMultipartFile
+import org.springframework.test.context.transaction.AfterTransaction
+import org.springframework.test.context.transaction.BeforeTransaction
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,9 +36,16 @@ class AuditSiteDataTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var logs: AuditLogRepository
+    @Autowired private lateinit var heads: AuditChainHeadRepository
+    @Autowired private lateinit var transactionManager: PlatformTransactionManager
 
     private var sequence = 0
     private val stamp = System.nanoTime()
+
+    /** 경계 이벤트는 별도 트랜잭션이라 시험이 롤백해도 남는다. 다른 시험의 것과 섞이지 않게 시험 트랜잭션 밖에서 앞뒤로 지운다. */
+    @BeforeTransaction
+    @AfterTransaction
+    fun clearAudit() { TransactionTemplate(transactionManager).executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() } }
 
     private fun admin(): Pair<User, MockHttpSession> {
         val n = ++sequence

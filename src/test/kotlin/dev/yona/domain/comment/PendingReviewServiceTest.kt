@@ -31,6 +31,9 @@ import kotlin.test.assertTrue
 @org.springframework.test.context.TestPropertySource(properties = ["yona.data-dir=build/tmp/it-pending-review"])
 class PendingReviewServiceTest : AbstractIntegrationTest() {
 
+    @org.junit.jupiter.api.AfterEach
+    fun removeData() { java.io.File("build/tmp/it-pending-review").deleteRecursively() }
+
     @Autowired private lateinit var comments: ReviewCommentService
     @Autowired private lateinit var pending: PendingReviewService
     @Autowired private lateinit var reader: PendingReviewReader

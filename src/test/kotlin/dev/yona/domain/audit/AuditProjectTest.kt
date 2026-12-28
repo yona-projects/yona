@@ -40,6 +40,9 @@ import kotlin.test.assertTrue
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-audit-project"])
 class AuditProjectTest : AbstractIntegrationTest() {
 
+    @org.junit.jupiter.api.AfterEach
+    fun removeData() { java.io.File("build/tmp/it-audit-project").deleteRecursively() }
+
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository

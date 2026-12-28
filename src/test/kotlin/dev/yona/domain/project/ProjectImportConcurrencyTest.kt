@@ -23,6 +23,9 @@ import kotlin.test.assertNotNull
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-import-concurrency", "yona.import-allow-local-sources=true"])
 class ProjectImportConcurrencyTest : AbstractIntegrationTest() {
 
+    @org.junit.jupiter.api.AfterEach
+    fun removeData() { java.io.File("build/tmp/it-import-concurrency").deleteRecursively() }
+
     @Autowired private lateinit var service: ProjectImportService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var dataSource: DataSource
