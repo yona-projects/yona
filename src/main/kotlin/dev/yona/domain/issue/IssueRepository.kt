@@ -16,6 +16,10 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     /** 프로젝트의 이슈를 번호 순서로 조회한다 (프로젝트 내보내기). */
     fun findByProjectIdOrderByIdAsc(projectId: Long): List<Issue>
 
+    /** 프로젝트의 이슈 중 초안이 아니거나 [viewerId]가 쓴 초안의 번호이다(번호 순). 초안 여부가 비어 있으면 초안이 아니다. */
+    @Query("select i.id from Issue i where i.project.id = :projectId and (i.isDraft is null or i.isDraft = false or i.authorId = :viewerId) order by i.id")
+    fun findExportableIds(projectId: Long, viewerId: Long): List<Long>
+
     /**
      * 사용자가 담당자인 이슈 중 지정한 상태의 개수를 센다.
      * v1.6 `Issue.countOpenIssuesByUser`는 `assignee.user.id`와 `state = OPEN`으로 센다.

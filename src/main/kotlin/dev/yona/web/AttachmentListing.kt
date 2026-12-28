@@ -50,13 +50,14 @@ class AttachmentListing(
     }
 
     /**
-     * 컨테이너의 첨부를 번호 순으로 모두 돌려주되, 읽을 수 없는 첨부는 이름과 주소를 숨기고 `unreadable=true`만 담는다.
+     * 컨테이너마다 첨부를 번호 순으로 모두 돌려주되, 읽을 수 없는 첨부는 이름과 주소를 숨기고 `unreadable=true`만 담는다.
      * [fileList]는 읽을 수 없는 첨부가 하나라도 있으면 목록 전체가 `null`이라 이전(migration)처럼 읽을 수 있는 첨부까지 빠졌다(R-58-6).
+     * 여러 컨테이너를 한 번에 조회하며 키는 컨테이너 번호이다. 첨부가 없는 컨테이너는 담지 않는다.
      */
-    fun fileListMarkingUnreadable(containerType: ResourceType, containerId: Long): List<Map<String, String>> {
+    fun fileListsMarkingUnreadable(containerType: ResourceType, containerIds: Collection<Long>): Map<Long, List<Map<String, String>>> {
         val viewer = currentUserProvider.get().user
-        return attachments.findByContainer(containerType, containerId).map { attachment ->
-            if (accessControl.isAllowed(viewer, resources.attachmentResource(attachment), Operation.READ)) info(attachment) else mapOf("unreadable" to "true")
+        return attachments.findByContainers(containerType, containerIds).mapValues { (_, files) ->
+            files.map { if (accessControl.isAllowed(viewer, resources.attachmentResource(it), Operation.READ)) info(it) else mapOf("unreadable" to "true") }
         }
     }
 

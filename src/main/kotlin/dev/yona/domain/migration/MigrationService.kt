@@ -1,8 +1,10 @@
 package dev.yona.domain.migration
 
 import dev.yona.domain.board.Posting
+import dev.yona.domain.board.PostingComment
 import dev.yona.domain.board.PostingCommentRepository
 import dev.yona.domain.board.PostingRepository
+import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
@@ -28,6 +30,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
+
+/** 컨테이너 번호별 첨부 목록이다. */
+private typealias Files = Map<Long, List<Map<String, String>>>
 
 /**
  * 이전(Migration) 화면이 쓰는 데이터를 만든다. v1.6 `MigrationApp`(`app/controllers/MigrationApp.java:93-450`)에 해당한다.
@@ -64,9 +69,9 @@ class MigrationService(
         (created ?: updated)?.let { this["created_at"] = time(it) }
     }
 
-    /** [viewer]가 내보낼 수 있는 이슈이다. 초안은 쓴 사람에게만 보이고 사이트 관리자에게도 숨긴다(A-688, A-711). */
-    private fun exportableIssues(project: Project, viewer: User): List<Issue> =
-        issues.findByProjectIdOrderByIdAsc(requireNotNull(project.id)).filter { it.isDraft != true || it.authorId == viewer.id }
+    /** [viewer]가 내보낼 수 있는 이슈의 번호이다(번호 순). 초안은 쓴 사람에게만 보이고 사이트 관리자에게도 숨긴다(A-688, A-711). 본문은 읽지 않는다. */
+    private fun exportableIssueIds(project: Project, viewer: User): List<Long> =
+        issues.findExportableIds(requireNotNull(project.id), requireNotNull(viewer.id))
 
     /** 사용자가 이 프로젝트의 설정을 바꿀 수 있는지(매니저이거나 사이트 매니저) 확인한다 (v1.6 `ProjectUser.isAllowedToSettings`). */
     private fun isAllowedToSettings(user: User, project: Project): Boolean {
@@ -109,9 +114,9 @@ class MigrationService(
                 linkedMapOf("name" to a.user?.name, "login" to a.user?.loginId, "email" to a.user?.email)
             },
             "memberCount" to projectUsers.findMembers(projectId, RoleType.SITEMANAGER.id).size,
-            "issueCount" to exportableIssues(project, viewer).size,
+            "issueCount" to exportableIssueIds(project, viewer).size,
             "postCount" to postings.countByProjectId(projectId),
-            "milestoneCount" to milestones.findByProjectId(projectId, Sort.by("id")).size
+            "milestoneCount" to milestones.countByProjectId(projectId)
         )
     }
 
@@ -126,7 +131,7 @@ class MigrationService(
 
     /** 이슈와 라벨의 짝이다. [viewer]가 볼 수 없는 초안의 짝은 뺀다. */
     fun issueLabelPairs(project: Project, viewer: User): Map<String, Any?> {
-        val exportable = exportableIssues(project, viewer).mapTo(HashSet()) { it.id }
+        val exportable = exportableIssueIds(project, viewer).toHashSet()
         val rows = entityManager.createNativeQuery(
             "select i.id, iil.issue_label_id from issue i, issue_issue_label iil where i.project_id = :project and i.id = iil.issue_id order by i.id, iil.issue_label_id"
         ).setParameter("project", project.id).resultList
@@ -149,56 +154,69 @@ class MigrationService(
     }
 
     /**
-     * 이슈와 댓글이다. [viewer]가 볼 수 없는 초안은 뺀다.
+     * 이슈와 댓글이다. [viewer]가 볼 수 없는 초안은 뺀다. 이슈를 [CHUNK]개씩 나눠 댓글과 첨부를 묶어서 읽으므로 조회 수가 이슈와 댓글의 수에 비례하지 않는다.
      *
      * @param withWikiCommit 상대 링크와 첨부를 위키 커밋 경로로 바꾼다
      */
     fun issues(project: Project, viewer: User, withWikiCommit: Boolean): Map<String, Any?> = linkedMapOf(
-        "issues" to exportableIssues(project, viewer).map { issue -> issueNode(project, issue, withWikiCommit) }
+        "issues" to exportableIssueIds(project, viewer).chunked(CHUNK).flatMap { ids ->
+            val found = issues.findAllById(ids).sortedBy { it.id }
+            val comments = issueComments.findByIssueIdInOrderByCreatedDateAscIdAsc(ids)
+            val files = attachments.fileListsMarkingUnreadable(ResourceType.ISSUE_POST, ids)
+            val commentFiles = attachments.fileListsMarkingUnreadable(ResourceType.ISSUE_COMMENT, comments.mapNotNull { it.id })
+            val commentsByIssue = comments.groupBy { it.issue?.id }
+            found.map { issue -> issueNode(project, issue, commentsByIssue[issue.id].orEmpty(), files, commentFiles, withWikiCommit) }
+        }
     )
 
     /** 게시글과 댓글이다. GitHub API와 맞추려고 게시글도 `issue` 키에 담는다. */
     fun posts(project: Project, withWikiCommit: Boolean): Map<String, Any?> = linkedMapOf(
-        "issues" to postings.findByProjectIdOrderByIdAsc(requireNotNull(project.id)).map { postNode(project, it, withWikiCommit) }
+        "issues" to postings.findByProjectIdOrderByIdAsc(requireNotNull(project.id)).chunked(CHUNK).flatMap { found ->
+            val ids = found.mapNotNull { it.id }
+            val comments = postingComments.findByPostingIdInOrderByCreatedDateAscIdAsc(ids)
+            val files = attachments.fileListsMarkingUnreadable(ResourceType.BOARD_POST, ids)
+            val commentFiles = attachments.fileListsMarkingUnreadable(ResourceType.NONISSUE_COMMENT, comments.mapNotNull { it.id })
+            val commentsByPosting = comments.groupBy { it.posting?.id }
+            found.map { post -> postNode(project, post, commentsByPosting[post.id].orEmpty(), files, commentFiles, withWikiCommit) }
+        }
     )
 
-    private fun issueNode(project: Project, issue: Issue, wiki: Boolean): Map<String, Any?> {
+    private fun issueNode(project: Project, issue: Issue, issueComments: List<IssueComment>, files: Files, commentFiles: Files, wiki: Boolean): Map<String, Any?> {
         val link = "/${project.owner}/${project.name}/issue/${issue.number}"
         val node = linkedMapOf<String, Any?>("id" to issue.id, "title" to issue.title)
-        node["body"] = body(issue.body, issue.authorLoginId, issue.authorName, "이슈", link, ResourceType.ISSUE_POST, requireNotNull(issue.id), wiki)
+        node["body"] = body(issue.body, issue.authorLoginId, issue.authorName, "이슈", link, files[issue.id].orEmpty(), wiki)
         node.putCreatedAt(issue.createdDate, issue.updatedDate)
         issue.assignee?.let { node["assignee"] = it.user?.loginId }
         issue.milestone?.let { node["milestone"] = it.title; node["milestoneId"] = it.id }
         node["closed"] = issue.state == State.CLOSED
-        val comments = issueComments.findByIssueIdOrderByCreatedDateAscIdAsc(requireNotNull(issue.id)).map { c ->
+        val comments = issueComments.map { c ->
             linkedMapOf<String, Any?>().apply {
                 putCreatedAt(c.createdDate)
-                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.ISSUE_COMMENT, requireNotNull(c.id), wiki)
+                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", commentFiles[c.id].orEmpty(), wiki)
             }
         }
         return linkedMapOf("issue" to node, "comments" to comments)
     }
 
-    private fun postNode(project: Project, post: Posting, wiki: Boolean): Map<String, Any?> {
+    private fun postNode(project: Project, post: Posting, postingComments: List<PostingComment>, files: Files, commentFiles: Files, wiki: Boolean): Map<String, Any?> {
         val link = "/${project.owner}/${project.name}/post/${post.number}"
         val node = linkedMapOf<String, Any?>("title" to post.title)
-        node["body"] = body(post.body, post.authorLoginId, post.authorName, "게시글", link, ResourceType.BOARD_POST, requireNotNull(post.id), wiki)
+        node["body"] = body(post.body, post.authorLoginId, post.authorName, "게시글", link, files[post.id].orEmpty(), wiki)
         node.putCreatedAt(post.createdDate, post.updatedDate)
-        val comments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(post.id)).map { c ->
+        val comments = postingComments.map { c ->
             linkedMapOf<String, Any?>().apply {
                 putCreatedAt(c.createdDate)
-                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", ResourceType.NONISSUE_COMMENT, requireNotNull(c.id), wiki)
+                this["body"] = body(c.contents, c.authorLoginId, c.authorName, "코멘트", "$link#comment-${c.id}", commentFiles[c.id].orEmpty(), wiki)
             }
         }
         return linkedMapOf("issue" to node, "comments" to comments)
     }
 
     /** 본문이다: 원 작성자 안내, 본문(상대 링크 변환), 첨부 목록 순이다. */
-    private fun body(text: String?, authorLoginId: String?, authorName: String?, type: String, link: String, container: ResourceType, id: Long, wiki: Boolean): String {
+    private fun body(text: String?, authorLoginId: String?, authorName: String?, type: String, link: String, files: List<Map<String, String>>, wiki: Boolean): String {
         val converted = if (wiki) relativeLinksToWikiCommitPath(text.orEmpty()) else relativeLinksToAbsolutePath(text.orEmpty())
         val sb = StringBuilder(String.format("@%s (%s) 님이 작성한 [%s](%s)입니다. \n\\---\n\n%s", authorLoginId, authorName, type, link, converted))
         // v1.6은 읽을 수 없는 첨부가 하나라도 있으면 목록 전체를 붙이지 않았다(R-58-6). 읽을 수 없는 첨부만 "읽을 수 없음"으로 표시하고 나머지는 붙인다
-        val files = attachments.fileListMarkingUnreadable(container, id)
         if (files.isNotEmpty()) {
             sb.append("\n\n--- attachments ---")
             files.forEach { file ->
@@ -220,6 +238,9 @@ class MigrationService(
         text.replace(IMG_SRC, "$1/$2$3").replace(MARKDOWN_LINK, "[$1](../wiki/$2/$1)")
 
     private companion object {
+        /** 댓글과 첨부를 묶어 읽는 이슈와 글의 개수이다. */
+        const val CHUNK = 200
+
         val IMG_SRC = Regex("""(<img src=["'])/(?<link>.*)(["']>)""")
         val MARKDOWN_LINK = Regex("""\[(?<text>[^\]]*)\]\(/(?<link>[^)]*)\)""")
     }

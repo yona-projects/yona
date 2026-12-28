@@ -349,4 +349,51 @@ class MigrationExportTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.issues[2].issue.created_at").exists())
         exportOf(session, "$base/posts").andExpect(status().isOk).andExpect(jsonPath("$.issues.length()").value(1)).andExpect(jsonPath("$.issues[0].issue.created_at").doesNotExist())
     }
+
+    // --- 조회 수 ---
+
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
+    @Autowired private lateinit var migration: dev.yona.domain.migration.MigrationService
+
+    @Test
+    fun `요약과 라벨 짝은 이슈와 마일스톤의 본문을 읽지 않고 개수와 번호만 조회한다`() {
+        val manager = newUser(); val p = project(manager, "counts"); join(manager, p, RoleType.MANAGER)
+        repeat(3) { issue(p, "이슈 $it", manager); milestones.save(Milestone(project = p, title = "m$it", contents = "설명", state = State.OPEN)) }
+        entityManager.flush(); entityManager.clear()
+        val statistics = entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics
+        val enabled = statistics.isStatisticsEnabled
+        statistics.isStatisticsEnabled = true
+        try {
+            fun loaded(type: Class<*>) = statistics.getEntityStatistics(type.name).loadCount
+            val before = loaded(Issue::class.java) + loaded(Milestone::class.java)
+            val summary = migration.summary(p, manager)
+            assertEquals(3L, (summary["issueCount"] as Number).toLong()); assertEquals(3L, (summary["milestoneCount"] as Number).toLong())
+            migration.issueLabelPairs(p, manager)
+            assertEquals(before, loaded(Issue::class.java) + loaded(Milestone::class.java), "이슈와 마일스톤을 통째로 읽지 않아야 한다")
+        } finally {
+            statistics.isStatisticsEnabled = enabled
+        }
+    }
+
+    @Test
+    fun `이슈와 글이 늘어도 댓글과 첨부의 조회 수가 늘지 않는다`() {
+        val manager = newUser(); val p = project(manager, "bulk"); join(manager, p, RoleType.MANAGER)
+        fun attach(type: ResourceType, id: Long) = attachments.save(Attachment(name = "f$id", hash = "h$id", containerType = type, containerId = id, mimeType = "text/plain", size = 1, createdDate = Date(), ownerLoginId = manager.loginId))
+        fun add() {
+            val one = issue(p, "이슈", manager); attach(ResourceType.ISSUE_POST, one.id!!)
+            val c = comments.save(IssueComment(contents = "댓글", authorId = manager.id, authorLoginId = manager.loginId, authorName = "n", issue = one, projectId = p.id!!, createdDate = Date())); attach(ResourceType.ISSUE_COMMENT, c.id!!)
+            val post = postings.save(Posting(project = p, number = ++number, title = "글", body = "b", authorId = manager.id, authorLoginId = manager.loginId, authorName = "n", createdDate = Date(), updatedDate = Date())); attach(ResourceType.BOARD_POST, post.id!!)
+            val pc = postingComments.save(PostingComment(contents = "글 댓글", createdDate = Date(), authorId = manager.id, authorLoginId = manager.loginId, authorName = "n", posting = post, projectId = p.id!!)); attach(ResourceType.NONISSUE_COMMENT, pc.id!!)
+        }
+        fun queries(): Long {
+            entityManager.flush(); entityManager.clear()
+            val target = projects.findById(p.id!!).get()
+            return dev.yona.support.QueryCounter.count(entityManagerFactory) {
+                for (body in listOf(migration.issues(target, manager, false).toString(), migration.posts(target, false).toString())) assertEquals(true, body.contains("attachments ---"), body)
+            }
+        }
+        add(); val one = queries()
+        repeat(5) { add() }
+        assertEquals(one, queries())
+    }
 }

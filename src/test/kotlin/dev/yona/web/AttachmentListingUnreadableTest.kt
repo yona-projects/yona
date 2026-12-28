@@ -27,6 +27,6 @@ class AttachmentListingUnreadableTest : AbstractIntegrationTest() {
         attachments.store(file, "secret.png", ResourceType.PROJECT, project.id!!, "x")
         // 비로그인은 비공개 프로젝트의 첨부를 읽을 수 없다. 기존 방식은 목록 전체가 null이다
         assertEquals(null, listing.fileList(ResourceType.PROJECT, project.id!!))
-        assertEquals(listOf(mapOf("unreadable" to "true")), listing.fileListMarkingUnreadable(ResourceType.PROJECT, project.id!!))
+        assertEquals(listOf(mapOf("unreadable" to "true")), listing.fileListsMarkingUnreadable(ResourceType.PROJECT, listOf(project.id!!)).values.single())
     }
 }

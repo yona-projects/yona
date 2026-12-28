@@ -49,4 +49,14 @@ class RestGithubTokenClientTest {
     fun `오류를 알리는 JSON 응답은 빈 토큰이다`() {
         assertEquals("", client(200, "application/json", """{"error":"bad_verification_code","error_description":"The code passed is incorrect or expired."}""").exchange("code"))
     }
+
+    @Test
+    fun `토큰 서버가 연결만 받고 답하지 않으면 제한 시간 뒤에 실패한다`() {
+        java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1")).use { silent ->
+            val client = RestGithubTokenClient(YonaProperties(github = YonaProperties.Github(accessTokenUrl = "http://127.0.0.1:${silent.localPort}/token")))
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20)) {
+                kotlin.test.assertFailsWith<org.springframework.web.client.RestClientException> { client.exchange("code") }
+            }
+        }
+    }
 }

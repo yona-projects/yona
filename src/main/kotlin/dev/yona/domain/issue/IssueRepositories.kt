@@ -52,6 +52,9 @@ interface MilestoneRepository : JpaRepository<Milestone, Long> {
     /** 프로젝트의 모든 상태의 마일스톤을 [sort] 순서로 조회한다. */
     fun findByProjectId(projectId: Long, sort: org.springframework.data.domain.Sort): List<Milestone>
 
+    /** 프로젝트의 마일스톤 수이다. */
+    fun countByProjectId(projectId: Long): Long
+
     /** 프로젝트에서 제목이 같은 마일스톤을 찾는다 (v1.6 `Milestone.findMilestoneByTitle`). */
     fun findFirstByProjectIdAndTitle(projectId: Long, title: String): Milestone?
 
