@@ -33,6 +33,7 @@ data class WebhookRow(val id: Long, val payloadUrl: String, val secret: String, 
  * 모두 프로젝트 수정 권한이 필요하다. 목록 화면은 웹훅 만들기 권한이 있을 때만 등록 폼을 보여 준다.
  *
  * 등록은 보낼 주소(`payloadUrl`, 필수, 2000자 이하, `http`나 `https`), 토큰(`secret`, 250자 이하), 형식(`webhookType`), 푸시 포함 여부(`gitPush`)를 받고 목록으로 303 이동한다.
+ * 사이트 관리자가 내부 주소로 가는 웹훅을 막았으면 그런 주소도 거절한다.
  * 입력이 올바르지 않으면 오류 내용을 담은 400이다.
  */
 @Controller
@@ -44,7 +45,8 @@ class WebhookController(
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
     private val siteUrls: SiteUrls,
-    private val messages: org.springframework.context.MessageSource
+    private val messages: org.springframework.context.MessageSource,
+    private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 
     @GetMapping("/{user}/{project}/webhooks")
@@ -90,6 +92,7 @@ class WebhookController(
         if (payloadUrl.isNullOrEmpty()) errors["payloadUrl"] = "error.required"
         else if (payloadUrl.length > MAX_URL) errors["payloadUrl"] = "project.webhook.payloadUrl.tooLong"
         else if (!WebhookAddress.isValid(payloadUrl)) errors["payloadUrl"] = "error.invalid"
+        else if (siteSettings.webhookBlockInternal() && WebhookAddress.isInternal(payloadUrl)) errors["payloadUrl"] = "project.webhook.payloadUrl.internal"
         if (secret != null && secret.length > MAX_SECRET) errors["secret"] = "project.webhook.secret.tooLong"
         val type = request.getParameter("webhookType")?.let { value -> WebhookType.entries.firstOrNull { it.name == value } ?: run { errors["webhookType"] = "error.invalid"; null } }
         // v1.6는 `ErrorViews.BadRequest.render(errorsAsJson)`로 오류 JSON 문자열을 문구로 담은 오류 화면을 400으로 보여 준다.

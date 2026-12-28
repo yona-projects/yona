@@ -5,7 +5,7 @@ import java.net.Inet6Address
 import java.net.InetAddress
 
 /**
- * CIMD 문서를 가져올 때 연결해도 되는 주소를 가른다(추가 개발 항목 X-1, `decisions.md` D-71, IETF 초안 8.6절). 특수 용도 주소(RFC 6890: 루프백, 사설, 링크 로컬, 공유 주소 공간, 문서용, 예약,
+ * CIMD 문서와 원격 저장소를 가져오거나 웹훅을 보낼 때 연결해도 되는 주소를 가른다(추가 개발 항목 X-1, `decisions.md` D-71, IETF 초안 8.6절). 특수 용도 주소(RFC 6890: 루프백, 사설, 링크 로컬, 공유 주소 공간, 문서용, 예약,
  * 멀티캐스트 등)로 풀리는 이름은 가져오지 않는다. 이것이 서버가 내부 자원을 대신 읽게 하는 공격(SSRF)을 막는 핵심이다. IPv4 매핑과 NAT64 IPv6 주소는 안쪽 IPv4 주소로 판정한다.
  */
 object AddressPolicy {
@@ -15,6 +15,15 @@ object AddressPolicy {
         is Inet4Address -> publicV4(address.address)
         is Inet6Address -> publicV6(address.address)
         else -> false
+    }
+
+    /**
+     * 서버 이름이나 숫자 주소인 [host]를 풀어 나온 주소가 모두 공인 주소이면 `true`이다. 풀 수 없는 이름은 연결할 때 실패하므로 `true`이다. 이름의 답은 바뀔 수 있으므로 주소를 받아
+     * 둘 때의 안내에만 쓰고, 막아야 하면 연결할 때 다시 본다.
+     */
+    fun isPublicHost(host: String): Boolean {
+        val addresses = runCatching { InetAddress.getAllByName(host).toList() }.getOrNull() ?: return true
+        return addresses.all { isPublic(it) }
     }
 
     private fun u(b: Byte) = b.toInt() and 0xFF

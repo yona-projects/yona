@@ -167,7 +167,23 @@ class SiteSettingService(
         if (before != value) audit.record(AuditEvent("site.signup_enabled_changed", targetType = "site", details = mapOf("from" to before, "to" to value)))
     }
 
+    /**
+     * 웹훅이 서버의 내부 주소(루프백, 사설망 등 공인 주소가 아닌 곳)로 가지 못하게 막는지이다. 사내 서버로 보내는 정상 사용이 있어 기본은 막지 않는다. 켜면 등록과 전송을 모두 막는다
+     * ([dev.yona.domain.webhook.WebhookAddress.isInternal], [dev.yona.domain.webhook.GuardedWebhookClient]).
+     */
+    @Transactional(readOnly = true)
+    fun webhookBlockInternal(): Boolean = settings.findById(WEBHOOK_BLOCK_INTERNAL).orElse(null)?.value == "true"
+
+    /** 내부 주소로 가는 웹훅을 막을지 바꾼다. 바뀐 값이 있을 때만 감사 기록을 남긴다. */
+    @Transactional
+    fun setWebhookBlockInternal(value: Boolean) {
+        val before = webhookBlockInternal()
+        settings.save(SiteSetting(WEBHOOK_BLOCK_INTERNAL, value.toString()))
+        if (before != value) audit.record(AuditEvent("site.webhook_block_internal_changed", targetType = "site", details = mapOf("from" to before, "to" to value)))
+    }
+
     companion object {
+        const val WEBHOOK_BLOCK_INTERNAL = "security.webhook-block-internal"
         const val SIGNUP_ENABLED = "security.signup-enabled"
         const val SSO_ONLY = "security.sso-only"
         const val LFS_ENABLED = "lfs.enabled"

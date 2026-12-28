@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
  * |---|---|---|
  * | `yona.pull_requests.merge` | `result`(merged, conflict, method_not_allowed, not_reviewed, updates_restricted, other) | 병합 시도의 결과 |
  * | `yona.mail.sent` | `result`(success, failure, skipped) | 알림 메일 발송 결과(skipped는 메일 서버를 설정하지 않음) |
- * | `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable) | 프로젝트 웹훅 발송 결과 |
+ * | `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable, blocked) | 프로젝트 웹훅 발송 결과 |
  * | `yona.search.duration` | `op`(counts, page), `result` | 통합 검색의 시간 |
  */
 @Component
@@ -29,6 +29,9 @@ class CollaborationMetrics(private val registry: MeterRegistry) {
 
     /** 웹훅 주소에 연결하지 못했다. */
     fun webhookUnreachable() = count("yona.webhook.sent", "result", "unreachable", "웹훅 발송 결과")
+
+    /** 사이트 설정이 막은 내부 주소라 보내지 않은 웹훅 하나를 센다. */
+    fun webhookBlocked() = count("yona.webhook.sent", "result", "blocked", "웹훅 발송 결과")
 
     /** 검색 작업 [op]을 실행하며 시간을 남긴다. 예외는 기록하고 다시 던진다. */
     fun <T> search(op: String, block: () -> T): T {

@@ -194,6 +194,9 @@ dependencies {
 	implementation("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:2.28.1-alpha")
 	// 받은 메일 수신(IMAP IDLE, UID 조회)에 쓰는 IMAP 전용 클래스. 스타터는 실행 시점에만 포함한다
 	implementation("org.eclipse.angus:angus-mail")
+	// 내부 주소를 막은 웹훅 전송(GuardedWebhookClient). JDK의 HttpClient는 이름을 푸는 방법을 바꿀 수 없어 검사한 주소로만 연결하게 하지 못한다.
+	// SAML 2 모듈이 이미 끌고 오는 라이브러리이고 버전은 Spring Boot가 정한다
+	implementation("org.apache.httpcomponents.client5:httpclient5")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 
 	// Git 저장소 처리(D-15). v1.6의 4.5.0을 Java 25에서 쓸 수 있는 7.x로 올렸다.

@@ -317,11 +317,12 @@ class WebhookDispatchTest : AbstractIntegrationTest() {
     @Autowired private lateinit var webhooks: WebhookRepository
     @Autowired private lateinit var transactionManager: org.springframework.transaction.PlatformTransactionManager
     @Autowired private lateinit var metrics: dev.yona.observability.CollaborationMetrics
+    @Autowired private lateinit var siteSettings: dev.yona.domain.site.SiteSettingService
 
     @Test
     fun `변경이 커밋된 뒤에 보내고 되돌린 변경은 보내지 않는다`() {
         val webhook = service.create(project(), url, null, false, WebhookType.SIMPLE)
-        val async = WebhookSender(properties.copy(backgroundAsync = true), threads, webhooks, transactionManager, metrics)
+        val async = WebhookSender(properties.copy(backgroundAsync = true), threads, webhooks, transactionManager, metrics, siteSettings)
         val transaction = org.springframework.transaction.support.TransactionTemplate(transactionManager).apply { propagationBehavior = org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW }
         transaction.executeWithoutResult { async.send(webhook, """{"n":"되돌림"}"""); it.setRollbackOnly() }
         transaction.executeWithoutResult { async.send(webhook, """{"n":"커밋"}"""); Thread.sleep(300); assertEquals(0, received.size, "커밋 전에는 보내지 않는다") }

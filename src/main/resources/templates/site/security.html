@@ -5,7 +5,7 @@
   https://yona.io
 
   추가 개발 항목 X-2(decisions.md D-69): 사이트 관리의 보안 설정. 2단계 인증 강제 방식(끔, 사이트 관리자만, 모두)
-  모델: title, enforcement(OFF, ADMINS, ALL), signupEnabled(회원 가입 허용, D-157), ssoOnly
+  모델: title, enforcement(OFF, ADMINS, ALL), signupEnabled(회원 가입 허용, D-157), ssoOnly, webhookBlockInternal(내부 주소로 가는 웹훅 차단)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/site-mng-layout :: siteMngLayout(#{__${title}__}, ~{::securityPage})}">
@@ -39,6 +39,19 @@
     <div class="tf-actions">
         <button type="submit" class="btn btn-success" th:text="#{button.save}"></button>
         <small class="text-body-secondary ms-2" th:text="#{site.security.saveScope(#{site.security.signup})}"></small>
+    </div>
+</form>
+
+<form id="webhook-settings-form" class="security-settings mt-4" method="post" th:action="@{/sites/security/webhook}">
+    <h4 th:text="#{site.security.webhook}"></h4>
+    <p class="text-body-secondary" th:text="#{site.security.webhook.description}"></p>
+    <label class="option" for="webhook-block-internal">
+        <input class="form-check-input" type="checkbox" name="blockInternal" id="webhook-block-internal" value="true" th:checked="${webhookBlockInternal}">
+        <span class="option-text"><strong th:text="#{site.security.webhook.blockInternal}"></strong><small th:text="#{site.security.webhook.blockInternal.help}"></small></span>
+    </label>
+    <div class="tf-actions">
+        <button type="submit" class="btn btn-success" th:text="#{button.save}"></button>
+        <small class="text-body-secondary ms-2" th:text="#{site.security.saveScope(#{site.security.webhook})}"></small>
     </div>
 </form>
 

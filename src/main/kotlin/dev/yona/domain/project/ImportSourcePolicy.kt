@@ -1,7 +1,6 @@
 package dev.yona.domain.project
 
 import dev.yona.oauth2server.cimd.AddressPolicy
-import java.net.InetAddress
 import java.net.URI
 
 /**
@@ -30,12 +29,7 @@ object ImportSourcePolicy {
         // 연결은 JGit이 한다. `git://공인주소?@내부주소`처럼 두 해석기가 다른 호스트로 보는 주소는 검사를 속이려는 것이므로 거절한다
         val connected = runCatching { org.eclipse.jgit.transport.URIish(text) }.getOrNull() ?: return false
         if (!connected.host.orEmpty().removeSurrounding("[", "]").equals(host.removeSurrounding("[", "]"), ignoreCase = true)) return false
-        return isPublicHost(host)
-    }
-
-    /** 호스트를 풀어서 나온 주소가 모두 공인 주소이면 `true`이다. 풀 수 없는 이름은 복제 단계에서 실패하므로 허용한다. */
-    private fun isPublicHost(host: String): Boolean {
-        val addresses = runCatching { InetAddress.getAllByName(host).toList() }.getOrNull() ?: return true
-        return addresses.all { AddressPolicy.isPublic(it) }
+        // 풀 수 없는 이름은 복제 단계에서 실패하므로 허용한다
+        return AddressPolicy.isPublicHost(host)
     }
 }

@@ -26,6 +26,7 @@ data class ThreadTarget(val type: ResourceType, val id: String)
  *
  * 헤더는 `Content-Type: application/json; charset=utf-8`(Play WS가 문자열 본문에 붙이는 값), `User-Agent: Yona-Hookshot`이고 토큰(`secret`)이 있으면 `Authorization: token <토큰> `(끝에 공백이 붙는다)이다.
  * 응답은 기다리지 않고(`yona.background-async=false`이면 기다린다) 2xx가 아니면 상태와 본문을 로그로 남긴다. 연결하지 못해도 로그만 남긴다.
+ * 사이트 관리자가 내부 주소로 가는 웹훅을 막았으면 공인 주소에만 연결하는 [GuardedWebhookClient]로 보낸다. 막은 전송은 지표(`result=blocked`)와 로그에 남긴다.
  * 구글 챗 형식은 응답이 2xx이고 이 리소스의 스레드가 아직 없으면 응답의 `thread.name`을 스레드로 저장해 다음 알림을 같은 스레드로 보낸다.
  */
 @Component
@@ -34,11 +35,13 @@ class WebhookSender(
     private val threads: WebhookThreadRepository,
     private val webhooks: WebhookRepository,
     transactionManager: PlatformTransactionManager,
-    private val metrics: dev.yona.observability.CollaborationMetrics
+    private val metrics: dev.yona.observability.CollaborationMetrics,
+    private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS)).build()
+    private val guarded by lazy { GuardedWebhookClient(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS), Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS)) }
     private val transaction = TransactionTemplate(transactionManager)
     private val mapper = JsonMapper.builder().build()
 
@@ -55,6 +58,7 @@ class WebhookSender(
         val url = webhook.payloadUrl.orEmpty()
         val secret = webhook.secret
         val webhookId = requireNotNull(webhook.id)
+        val dispatch = if (siteSettings.webhookBlockInternal()) ::dispatchGuarded else ::dispatch
         if (properties.backgroundAsync && TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
                 override fun afterCommit() = dispatch(webhookId, url, secret, payload, target)
@@ -84,8 +88,28 @@ class WebhookSender(
         }
     }
 
-    private fun handle(webhookId: Long, payload: String, response: HttpResponse<String>, target: ThreadTarget?) {
-        val status = response.statusCode()
+    /** 공인 주소에만 보낸다. `yona.background-async=true`이면 응답을 기다리지 않도록 별도 스레드에서 보낸다. */
+    private fun dispatchGuarded(webhookId: Long, url: String, secret: String?, payload: String, target: ThreadTarget?) {
+        val headers = linkedMapOf("Content-Type" to "application/json; charset=utf-8", "User-Agent" to "Yona-Hookshot")
+        if (!secret.isNullOrBlank()) headers["Authorization"] = authorizationValue(secret)
+        val work = Runnable {
+            try {
+                val response = guarded.post(url, headers, payload)
+                handle(webhookId, payload, response.status, response.body, target)
+            } catch (e: WebhookAddressBlockedException) {
+                metrics.webhookBlocked()
+                log.warn("[Webhook] Blocked a request to an internal address: {} (webhook {})", URI.create(url).host, webhookId)
+            } catch (e: Exception) {
+                metrics.webhookUnreachable()
+                log.info("[Webhook] Request failed at given payload URL: {} (webhook {})", dev.yona.domain.audit.AuditDetails.safeUrl(url), webhookId)
+            }
+        }
+        if (properties.backgroundAsync) Thread.ofVirtual().name("webhook-$webhookId").start(work) else work.run()
+    }
+
+    private fun handle(webhookId: Long, payload: String, response: HttpResponse<String>, target: ThreadTarget?) = handle(webhookId, payload, response.statusCode(), response.body(), target)
+
+    private fun handle(webhookId: Long, payload: String, status: Int, body: String, target: ThreadTarget?) {
         metrics.webhook(status)
         if (status < 200 || status >= 300) {
             // v1.6는 두 번째 값으로 응답 본문이 아니라 상태 문구(getStatusText)를 기록한다
@@ -97,7 +121,7 @@ class WebhookSender(
         try {
             transaction.executeWithoutResult {
                 if (threads.findFirstByWebhookIdAndResourceTypeAndResourceId(webhookId, target.type, target.id) == null) {
-                    val name = mapper.readTree(response.body()).path("thread").path("name").asString("")
+                    val name = mapper.readTree(body).path("thread").path("name").asString("")
                     threads.save(WebhookThread(webhook = webhookReference(webhookId), resourceType = target.type, resourceId = target.id, threadId = name, createdAt = Date()))
                 }
             }

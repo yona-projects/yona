@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.servlet.ModelAndView
 
 /**
- * 사이트 관리의 보안 설정이다(추가 개발 항목 X-2, `decisions.md` D-69). 2단계 인증을 누구에게 강제할지(끔, 사이트 관리자만, 모두)와 회원 가입을 받을지(D-157)를 정한다. 사이트 관리자만 쓴다.
+ * 사이트 관리의 보안 설정이다(추가 개발 항목 X-2, `decisions.md` D-69). 2단계 인증을 누구에게 강제할지(끔, 사이트 관리자만, 모두)와 회원 가입을 받을지(D-157), 웹훅이 내부 주소로 가지 못하게 막을지를 정한다. 사이트 관리자만 쓴다.
  */
 @Controller
 @SiteManagerOnly
@@ -23,7 +23,7 @@ class SiteSecurityController(private val settings: SiteSettingService, private v
 
     @GetMapping("/sites/security")
     fun security(request: HttpServletRequest): ModelAndView = ModelAndView("site/security").addObject("title", "site.sidebar.security").addObject("enforcement", settings.twoFactorEnforcement().name)
-        .addObject("signupEnabled", settings.signupEnabled()).addObject("ssoOnly", settings.ssoOnly())
+        .addObject("signupEnabled", settings.signupEnabled()).addObject("webhookBlockInternal", settings.webhookBlockInternal()).addObject("ssoOnly", settings.ssoOnly())
         .addObject("oauthCimd", settings.oauthCimdEnabled()).addObject("oauthUserApps", settings.oauthUserAppsEnabled())
         .addObject("mcpEnabled", settings.mcpEnabled()).addObject("mcpWrite", settings.mcpWriteEnabled()).addObject("oidc", oidcStatus(request))
 
@@ -46,6 +46,13 @@ class SiteSecurityController(private val settings: SiteSettingService, private v
     @PostMapping("/sites/security/signup")
     fun updateSignup(request: HttpServletRequest, response: HttpServletResponse): Any {
         settings.setSignupEnabled(request.getParameter("enabled") == "true")
+        return RedirectSupport.see(request, response, "/sites/security", mapOf(RedirectSupport.SUCCESS to "site.security.saved"))
+    }
+
+    /** 웹훅이 서버의 내부 주소로 가지 못하게 막을지 바꾼다. */
+    @PostMapping("/sites/security/webhook")
+    fun updateWebhook(request: HttpServletRequest, response: HttpServletResponse): Any {
+        settings.setWebhookBlockInternal(request.getParameter("blockInternal") == "true")
         return RedirectSupport.see(request, response, "/sites/security", mapOf(RedirectSupport.SUCCESS to "site.security.saved"))
     }
 }
