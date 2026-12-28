@@ -55,8 +55,8 @@ class CodeBrowserService(
     fun rawFile(project: Project, revision: String, path: String): ByteArray? = metrics.operation(project.vcs, "raw_file") { reader(project).rawFile(project, revision, path) }
 
     /**
-     * 파일이 큰 객체 한도(Git은 JGit의 `core.streamFileThreshold`, 50MB)를 넘으면 메모리에 올리지 않고 흘려보낼 수 있게 크기와 앞부분, 스트림 열기를 돌려준다.
-     * 한도 이하이거나 파일이 없으면, 큰 파일을 따로 다루지 않는 종류(Subversion)이면 `null`이다(그때는 [rawFile]을 쓴다). v1.6은 `getBytes()`가
+     * 파일이 큰 파일 한도(50MB, Git은 JGit의 `core.streamFileThreshold`)를 넘으면 메모리에 올리지 않고 흘려보낼 수 있게 크기와 앞부분, 스트림 열기를 돌려준다.
+     * 한도 이하이거나 파일이 없으면 `null`이다(그때는 [rawFile]을 쓴다). v1.6은 `getBytes()`가
      * `LargeObjectException`을 던져 500이었다(R-115).
      */
     fun largeRawFile(project: Project, revision: String, path: String): LargeRawFile? = reader(project).largeRawFile(project, revision, path)

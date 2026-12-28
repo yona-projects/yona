@@ -54,17 +54,17 @@ class SvnCodeBrowser(
             val user = authors.find(author, users::findByLoginId)
             val time = entry.date?.time
             data[entry.name] = linkedMapOf(
-                "type" to if (entry.directory) "folder" else "file", "msg" to entry.message, "author" to author, "avatar" to avatar(user),
+                "type" to if (entry.directory) "folder" else "file", "msg" to entry.message, "author" to author, "avatar" to authors.avatar(user, null) { avatar(user) },
                 "userName" to userName(user), "userLoginId" to user?.loginId.orEmpty(), "createdDate" to time, "commitMessage" to entry.message,
                 "commiter" to author, "commitDate" to time, "commitId" to entry.revision,
                 "commitUrl" to siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/commit/${entry.revision}"), "size" to entry.size
-            )
+            ).withoutMissingDate()
         }
         return linkedMapOf("type" to "folder", "data" to data)
     }
 
     private fun file(owner: String, name: String, path: String, revision: Long?, authors: CodeAuthors): Map<String, Any?>? {
-        val file = svn.file(owner, name, path, revision) ?: return null
+        val file = svn.file(owner, name, path, revision, properties.codeBrowserMaxFileSize) ?: return null
         // v1.6은 크기를 넘는 파일을 바이너리로 표시했다(R-62-8). Git처럼 바이너리 판정은 그대로 하고, 크기를 넘으면 내용만 비워 "너무 크다" 안내가 나오게 한다
         val binary = dev.yona.io.RawTextBinary.isBinary(file.bytes)
         var data: String? = null
@@ -72,11 +72,14 @@ class SvnCodeBrowser(
         val mimeType = MediaTypes.detectRaw(file.bytes, path)
         val user = authors.find(file.author, users::findByLoginId)
         return linkedMapOf(
-            "type" to "file", "revisionNo" to file.revision, "commitId" to file.revision, "author" to file.author, "avatar" to avatar(user), "userName" to userName(user),
+            "type" to "file", "revisionNo" to file.revision, "commitId" to file.revision, "author" to file.author, "avatar" to authors.avatar(user, null) { avatar(user) }, "userName" to userName(user),
             "userLoginId" to user?.loginId.orEmpty(), "createdDate" to file.date, "commitMessage" to file.message, "commiter" to file.author,
             "size" to file.size, "isBinary" to binary, "mimeType" to mimeType, "data" to data
-        )
+        ).withoutMissingDate()
     }
+
+    /** 날짜가 없는 리비전이면 날짜 항목을 뺀다. 화면의 스크립트는 `null`을 1970년으로 읽고, 항목이 없으면 날짜를 비운다. */
+    private fun LinkedHashMap<String, out Any?>.withoutMissingDate() = apply { if (this["createdDate"] == null) { remove("createdDate"); remove("commitDate") } }
 
     /** 사용자를 알면 그 아바타를, 모르면 이메일 없는 Gravatar 주소(크기 34)를 쓴다 (v1.6 `getAvatar`). */
     private fun avatar(user: dev.yona.domain.user.User?): String = user?.let { avatars.avatarUrl(it) } ?: avatars.gravatarUrl("", AVATAR_SIZE, dev.yona.security.AvatarService.SVN_DEFAULT_GRAVATAR_IMAGE)

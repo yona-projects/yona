@@ -115,7 +115,7 @@ class GitCodeReader(
         val email = commit.authorIdent.emailAddress
         val user = authors.find(email, userLookup::findByEmail)
         entry["msg"] = commit.shortMessage
-        entry["avatar"] = avatar(user, email)
+        entry["avatar"] = authors.avatar(user, email) { avatar(user, email) }
         entry["userName"] = user?.name ?: messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale())
         entry["userLoginId"] = user?.loginId.orEmpty()
         entry["createdDate"] = commit.commitTime * 1000L
@@ -140,7 +140,7 @@ class GitCodeReader(
         val time = commit.commitTime * 1000L
         val result = linkedMapOf<String, Any?>("type" to "file", "msg" to commit.shortMessage)
         result["author"] = commit.authorIdent.name
-        result["avatar"] = avatar(user, commit.authorIdent.emailAddress)
+        result["avatar"] = authors.avatar(user, commit.authorIdent.emailAddress) { avatar(user, commit.authorIdent.emailAddress) }
         result["userName"] = user?.name ?: messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale())
         result["userLoginId"] = user?.loginId.orEmpty()
         result["createdDate"] = time

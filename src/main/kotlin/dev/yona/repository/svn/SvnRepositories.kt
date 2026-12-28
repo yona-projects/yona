@@ -1,6 +1,7 @@
 package dev.yona.repository.svn
 
 import dev.yona.repository.DataDirectory
+import dev.yona.repository.LargeRawFile
 import org.springframework.stereotype.Component
 import org.tmatesoft.svn.core.SVNDepth
 import org.tmatesoft.svn.core.SVNDirEntry
@@ -11,6 +12,8 @@ import org.tmatesoft.svn.core.SVNException
 import org.tmatesoft.svn.core.SVNLogEntry
 import org.tmatesoft.svn.core.SVNNodeKind
 import org.tmatesoft.svn.core.SVNURL
+import org.tmatesoft.svn.core.internal.delta.SVNDeltaCombiner
+import org.tmatesoft.svn.core.internal.io.fs.FSRepository
 import org.tmatesoft.svn.core.internal.io.fs.FSRepositoryFactory
 import org.tmatesoft.svn.core.io.SVNRepository
 import org.tmatesoft.svn.core.io.SVNRepositoryFactory
@@ -58,9 +61,10 @@ data class SvnEntry(val name: String, val directory: Boolean, val revision: Long
  * 파일 하나의 내용과 마지막 커밋 정보이다. v1.6 `SVNRepository.fileAsJson`이 읽는 값이다.
  *
  * @property revision 마지막으로 바꾼 리비전(`svn:entry:committed-rev`)
- * @property date 마지막으로 바꾼 시각(`svn:entry:committed-date`을 밀리초로 바꾼 값)
+ * @property bytes 파일 내용이다. 읽을 때 정한 한도보다 큰 파일이면 앞부분뿐이므로 [size]와 견주어 판단한다
+ * @property date 마지막으로 바꾼 시각(`svn:entry:committed-date`을 밀리초로 바꾼 값)이다. 날짜가 없는 리비전이면 `null`이다
  */
-data class SvnFile(val bytes: ByteArray, val size: Long, val revision: String?, val author: String?, val date: Long, val message: String?)
+data class SvnFile(val bytes: ByteArray, val size: Long, val revision: String?, val author: String?, val date: Long?, val message: String?)
 
 /**
  * Subversion 저장소의 위치를 정하고 SVNKit으로 만들고 지우고 읽는다. v1.6 `playRepository.SVNRepository`
@@ -114,6 +118,15 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
     /** 기본 브랜치는 항상 `HEAD`이다 (v1.6 `getDefaultBranch`). */
     fun defaultBranch(): String = HEAD
 
+    /** [read]가 없는 리비전을 물었으면 그 오류를 `null`로 바꾼다. 화면은 없는 경로와 같이 404로 답한다. */
+    private inline fun <T> reading(owner: String, name: String, read: (SVNRepository) -> T?): T? = session(owner, name) { repository ->
+        try {
+            read(repository)
+        } catch (e: SVNException) {
+            if (e.errorMessage.errorCode == SVNErrorCode.FS_NO_SUCH_REVISION) null else throw e
+        }
+    }
+
     private inline fun <T> session(owner: String, name: String, block: (SVNRepository) -> T): T {
         val repository = SVNRepositoryFactory.create(SVNURL.fromFile(directoryOf(owner, name)))
         try {
@@ -135,62 +148,86 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
      * [path]가 폴더이면 항목 목록(SVNKit가 돌려주는 순서 그대로, v1.6 `getMetaDataFromPath`처럼 정렬하지 않는다)을, 아니면 `null`이다.
      * [revision]은 번호이고 `null`이면 최신이다. v1.6은 리비전을 알려 줘도 항상 최신에서 읽었다(R-62-2).
      */
-    fun entries(owner: String, name: String, path: String, revision: Long? = null): List<SvnEntry>? = session(owner, name) { repository ->
-        val number = revision ?: -1L
+    fun entries(owner: String, name: String, path: String, revision: Long? = null): List<SvnEntry>? = reading(owner, name) { entriesIn(it, path, revision ?: -1L) }
+
+    private fun entriesIn(repository: SVNRepository, path: String, number: Long): List<SvnEntry>? {
         if (repository.checkPath(path, number) != SVNNodeKind.DIR) return null
         val found = repository.getDir(path, number, SVNProperties(), SVNDirEntry.DIRENT_ALL, null as Collection<*>?)
-        found.map { entry ->
+        return found.map { entry ->
             entry as SVNDirEntry
             SvnEntry(entry.name, entry.kind == SVNNodeKind.DIR, entry.revision, entry.author, entry.date, entry.commitMessage, entry.size)
         }
     }
 
     /** [path]의 종류이다. 리비전은 번호이고 `null`이면 최신이다. 없는 리비전이면 `NONE`이다. */
-    fun kindOf(owner: String, name: String, path: String, revision: Long? = null): SVNNodeKind = session(owner, name) { repository ->
-        try {
-            repository.checkPath(path, revision ?: -1)
-        } catch (e: SVNException) {
-            if (e.errorMessage.errorCode == SVNErrorCode.FS_NO_SUCH_REVISION) SVNNodeKind.NONE else throw e
-        }
-    }
+    fun kindOf(owner: String, name: String, path: String, revision: Long? = null): SVNNodeKind =
+        reading(owner, name) { it.checkPath(path, revision ?: -1) } ?: SVNNodeKind.NONE
 
-    /** 파일의 내용과 마지막 커밋 정보이다. [revision]은 번호이고 `null`이면 최신이다(v1.6은 항상 최신, R-62-2). 파일이 아니면 `null`이다. */
-    fun file(owner: String, name: String, path: String, revision: Long? = null): SvnFile? = session(owner, name) { repository ->
-        val number = revision ?: -1L
+    /** 파일의 내용과 마지막 커밋 정보이다. [revision]은 번호이고 `null`이면 최신이다(v1.6은 항상 최신, R-62-2). 파일이 아니면 `null`이다.
+     * [maxBytes]보다 큰 파일은 다 읽지 않고 앞 [HEAD_BYTES]바이트만 담는다. */
+    fun file(owner: String, name: String, path: String, revision: Long? = null, maxBytes: Long = Long.MAX_VALUE): SvnFile? = reading(owner, name) { repository ->
+        // 여러 번 읽는 사이에 새 커밋이 들어와도 한 리비전의 값이 되게 번호를 정해 읽는다
+        val number = revision ?: repository.latestRevision
         if (repository.checkPath(path, number) != SVNNodeKind.FILE) return null
-        val out = ByteArrayOutputStream()
-        val properties = SVNProperties()
-        repository.getFile(path, number, properties, out)
         val info = repository.info(path, number)
-        val committed = properties.getStringValue(SVNProperty.COMMITTED_DATE)
+        val properties = SVNProperties()
+        repository.getFile(path, number, properties, null)
         SvnFile(
-            out.toByteArray(), info.size, properties.getStringValue(SVNProperty.COMMITTED_REVISION), properties.getStringValue(SVNProperty.LAST_AUTHOR),
-            java.time.OffsetDateTime.parse(committed).toInstant().toEpochMilli(), info.commitMessage
+            stream(repository, path, number).use { if (info.size > maxBytes) it.readNBytes(HEAD_BYTES) else it.readAllBytes() },
+            info.size, properties.getStringValue(SVNProperty.COMMITTED_REVISION), properties.getStringValue(SVNProperty.LAST_AUTHOR), info.date?.time, info.commitMessage
         )
     }
 
+    /** [path] 파일의 [number] 리비전 내용을 조금씩 읽는 입력이다. [repository]의 세션을 닫기 전에 다 읽어야 한다. */
+    private fun stream(repository: SVNRepository, path: String, number: Long): java.io.InputStream =
+        (repository as FSRepository).fsfs.createRevisionRoot(number).getFileStreamForPath(SVNDeltaCombiner(), repository.getRepositoryPath(path))
+
     /** 파일 내용이다. 파일이 아니거나 없으면 `null`이다. [revision]은 `HEAD` 또는 번호이다 (v1.6 `getRawFile`). */
-    fun rawFile(owner: String, name: String, revision: String, path: String): ByteArray? = session(owner, name) { repository ->
+    fun rawFile(owner: String, name: String, revision: String, path: String): ByteArray? = reading(owner, name) { repository ->
         val number = revisionOf(revision)
         if (repository.checkPath(path, number) != SVNNodeKind.FILE) return null
         ByteArrayOutputStream().also { repository.getFile(path, number, null, it) }.toByteArray()
     }
 
     /**
-     * 최신 리비전의 모든 폴더와 파일을 zip으로 [out]에 쓴다(내려받기). 폴더는 이름 끝에 `/`가 붙은 항목이고 파일은 내용 그대로이다.
-     * v1.6은 아무것도 쓰지 않아 빈 파일이 내려갔다(R-62-3).
+     * 파일이 [threshold]바이트보다 크면 메모리에 올리지 않고 흘려보낼 수 있게 크기와 앞부분, 스트림 열기를 돌려준다. 그 이하이거나 파일이 없으면 `null`이다(그때는
+     * [rawFile]을 쓴다). 세션은 돌려준 값을 닫을 때 닫는다.
      */
-    fun exportZip(owner: String, name: String, out: java.io.OutputStream) {
+    fun largeRawFile(owner: String, name: String, revision: String, path: String, threshold: Long): LargeRawFile? {
+        val repository = SVNRepositoryFactory.create(SVNURL.fromFile(directoryOf(owner, name)))
+        var opened: LargeRawFile? = null
+        try {
+            val number = if (revision == HEAD) repository.latestRevision else revision.toLong()
+            if (repository.checkPath(path, number) != SVNNodeKind.FILE) return null
+            val size = repository.info(path, number).size
+            if (size <= threshold) return null
+            val prefix = stream(repository, path, number).use { it.readNBytes(HEAD_BYTES) }
+            opened = LargeRawFile(size, prefix, { repository.closeSession() }) { stream(repository, path, number) }
+            return opened
+        } catch (e: SVNException) {
+            if (e.errorMessage.errorCode == SVNErrorCode.FS_NO_SUCH_REVISION) return null
+            throw e
+        } finally {
+            if (opened == null) repository.closeSession()
+        }
+    }
+
+    /**
+     * 최신 리비전의 모든 폴더와 파일을 zip으로 [out]에 쓴다(내려받기). 폴더는 이름 끝에 `/`가 붙은 항목이고 파일은 내용 그대로이다.
+     * v1.6은 아무것도 쓰지 않아 빈 파일이 내려갔다(R-62-3). 시작할 때의 리비전으로 끝까지 읽으므로 쓰는 동안 들어온 커밋은 섞이지 않는다.
+     */
+    fun exportZip(owner: String, name: String, out: java.io.OutputStream) = session(owner, name) { repository ->
+        val number = repository.latestRevision
         java.util.zip.ZipOutputStream(out).use { zip ->
             fun walk(path: String) {
-                for (entry in entries(owner, name, path).orEmpty()) {
+                for (entry in entriesIn(repository, path, number).orEmpty()) {
                     val child = if (path.isEmpty()) entry.name else "$path/${entry.name}"
                     if (entry.directory) {
                         zip.putNextEntry(java.util.zip.ZipEntry("$child/")); zip.closeEntry()
                         walk(child)
                     } else {
                         zip.putNextEntry(java.util.zip.ZipEntry(child))
-                        zip.write(rawFile(owner, name, HEAD, child) ?: ByteArray(0))
+                        stream(repository, child, number).use { it.copyTo(zip) }
                         zip.closeEntry()
                     }
                 }
@@ -200,9 +237,7 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
     }
 
     /** 최신 리비전에서 [path]가 파일이면 `true`이다. 리비전을 주면 그 리비전에서 확인한다. */
-    fun isFile(owner: String, name: String, path: String, revision: String? = null): Boolean = session(owner, name) { repository ->
-        repository.checkPath(path, revision?.toLong() ?: repository.latestRevision) == SVNNodeKind.FILE
-    }
+    fun isFile(owner: String, name: String, path: String, revision: String? = null): Boolean = kindOf(owner, name, path, revision?.toLong()) == SVNNodeKind.FILE
 
     /**
      * 최신 리비전부터 거슬러 오르며 [limit]개 단위의 [page]쪽 이력이다. [path]로 좁힐 수 있다.
@@ -238,13 +273,9 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
         return found
     }
 
-    /** 리비전 하나의 커밋이다. 없는 리비전이면 `null`이다. */
-    fun commit(owner: String, name: String, revision: Long): SvnCommit? = session(owner, name) { repository ->
-        try {
-            repository.log(arrayOf("/"), null, revision, revision, false, false).firstOrNull()?.let { SvnCommit.of(it as SVNLogEntry) }
-        } catch (e: SVNException) {
-            if (e.errorMessage.errorCode == SVNErrorCode.FS_NO_SUCH_REVISION) null else throw e
-        }
+    /** 리비전 하나의 커밋이다. 없는 리비전이면 `null`이다. 리비전 0은 저장소를 만들 때 생기는 빈 상태라 커밋이 아니고, 음수는 최신으로 읽히므로 둘 다 `null`이다. */
+    fun commit(owner: String, name: String, revision: Long): SvnCommit? = if (revision < 1) null else reading(owner, name) { repository ->
+        repository.log(arrayOf("/"), null, revision, revision, false, false).firstOrNull()?.let { SvnCommit.of(it as SVNLogEntry) }
     }
 
     /** 리비전 [revision]이 만든 변경을 통합 형식 패치로 돌려준다 (v1.6 `getPatch(commitId)`). */
@@ -268,5 +299,8 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
 
         /** 최신 리비전이다. */
         const val HEAD = "HEAD"
+
+        /** 큰 파일에서 종류를 가리려고 읽는 앞부분의 바이트 수이다. */
+        const val HEAD_BYTES = 65536
     }
 }

@@ -200,4 +200,66 @@ class SvnCodeBrowserTest : AbstractIntegrationTest() {
         }
         assertEquals(mapOf("a.txt" to "1", "dir/" to "", "dir/b.txt" to "2"), entries.toMap())
     }
+
+    @Autowired private lateinit var history: dev.yona.repository.CommitHistoryService
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `없는 리비전의 파일과 폴더는 null이고 1보다 작은 리비전은 커밋이 아니다`() {
+        val p = project(); commit(p, "dev", "처음", mapOf("trunk/a.txt" to "1"))
+        assertNull(service.rawFile(p, "999", "trunk/a.txt")); assertNull(service.largeRawFile(p, "999", "trunk/a.txt")); assertNull(service.metaData(p, "999", "trunk/a.txt")); assertNull(service.metaData(p, "999", ""))
+        val owner = p.owner!!; val name = p.name!!
+        assertNull(svn.rawFile(owner, name, "999", "trunk/a.txt")); assertNull(svn.file(owner, name, "trunk/a.txt", 999)); assertNull(svn.entries(owner, name, "", 999)); assertFalse(svn.isFile(owner, name, "trunk/a.txt", "999"))
+        for (revision in listOf("0", "-1", "999")) assertNull(history.commit(p, revision), revision)
+        assertNotNull(history.commit(p, "1"))
+    }
+
+    @Test
+    fun `커밋 날짜가 없는 리비전의 파일도 열린다`() {
+        val p = project(); commit(p, "dev", "처음", mapOf("a.txt" to "1"))
+        val directory = svn.directoryOf(p.owner!!, p.name!!)
+        java.io.File(directory, "hooks/pre-revprop-change").also { it.writeText("#!/bin/sh\nexit 0\n") }.setExecutable(true)
+        val repository = org.tmatesoft.svn.core.io.SVNRepositoryFactory.create(org.tmatesoft.svn.core.SVNURL.fromFile(directory))
+        try { repository.setRevisionPropertyValue(1, "svn:date", null) } finally { repository.closeSession() }
+        val file = assertNotNull(service.metaData(p, null, "a.txt"))
+        assertEquals("1", file["data"]); assertNull(file["createdDate"])
+        assertNull(entries(assertNotNull(service.metaData(p, null, ""))).getValue("a.txt")["createdDate"])
+    }
+
+    @Test
+    fun `내려받는 동안 저장소가 바뀌어도 시작할 때의 리비전만 담는다`() {
+        val p = project(); commit(p, "dev", "처음", mapOf("a.txt" to "a", "d/b.txt" to "b", "z.txt" to "z"))
+        var changed = false
+        val out = object : java.io.ByteArrayOutputStream() {
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                super.write(bytes, offset, length)
+                if (!changed) { changed = true; commit(p, "dev", "그사이", mapOf("a.txt" to "바뀜", "z.txt" to "바뀜", "new.txt" to "n"), listOf("d/b.txt")) }
+            }
+        }
+        service.archive(p, "HEAD", out)
+        val content = java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip -> generateSequence { zip.nextEntry }.associate { it.name to String(zip.readBytes()) } }
+        assertTrue(changed); assertEquals(mapOf("a.txt" to "a", "d/" to "", "d/b.txt" to "b", "z.txt" to "z"), content)
+    }
+
+    @Test
+    fun `아주 큰 파일은 메모리에 올리지 않고 흘려보낸다`() {
+        val p = project(); val size = 50 * 1024 * 1024 + 1
+        SvnFixtures.commit(svn.directoryOf(p.owner!!, p.name!!), "dev", "큰 파일", mapOf("huge.bin" to ByteArray(size), "small.txt" to "s".toByteArray()))
+        assertNull(service.largeRawFile(p, "HEAD", "small.txt")); assertNull(service.largeRawFile(p, "HEAD", "none")); assertNull(service.largeRawFile(p, "HEAD", ""))
+        service.largeRawFile(p, "HEAD", "huge.bin")!!.use { large ->
+            assertEquals(size.toLong(), large.size); assertEquals(65536, large.prefix.size)
+            assertEquals(size.toLong(), large.open().use { it.transferTo(java.io.OutputStream.nullOutputStream()) })
+        }
+        val view = assertNotNull(service.metaData(p, null, "huge.bin"))
+        assertEquals(size.toLong(), view["size"]); assertEquals(true, view["isBinary"]); assertNull(view["data"])
+    }
+
+    @Test
+    fun `폴더 목록과 상위 폴더 목록은 같은 작성자를 한 번만 찾는다`() {
+        val p = project(); user("svonce")
+        commit(p, "svonce", "처음", mapOf("a.txt" to "1", "b.txt" to "1", "c.txt" to "1", "d/e.txt" to "1", "d/f.txt" to "1"))
+        // 사용자와 업로드한 아바타를 한 번씩 찾는다
+        assertEquals(2L, dev.yona.support.QueryCounter.count(emf) { assertEquals(4, entries(service.metaData(p, null, "")!!).size) })
+        assertEquals(2L, dev.yona.support.QueryCounter.count(emf) { assertEquals(3, service.ancestors(p, null, "d/e.txt")!!.size) })
+    }
 }
