@@ -76,16 +76,13 @@ class GitHttpService(
 
     /**
      * 위키 저장소의 복제와 푸시 요청을 처리한다(X-17 W7, D-60). 푸시를 받을 때 위키 저장소가 없으면 먼저 만든다. 코드 저장소와 달리 브랜치 규칙,
-     * 풀 리퀘스트, 웹훅 처리가 없고 기본 브랜치만 맞추며([DefaultBranchAdoption]), 기본 브랜치를 지우는 푸시는 거부한다(위키가 비어 버린다). 권한 확인은 호출하는 쪽이 한다.
+     * 풀 리퀘스트, 웹훅 처리가 없고 기본 브랜치를 지우는 것만 거부한다([WikiPushHooks]). 권한 확인은 호출하는 쪽이 한다.
      */
     fun rpcWiki(project: Project, service: String, input: InputStream, out: OutputStream): Boolean {
         val owner = requireNotNull(project.owner)
         val name = requireNotNull(project.name)
         if (service == RECEIVE_PACK) wikis.create(owner, name)
-        return exchange({ wikis.openForHttp(owner, name) }, service, input, out) { receive ->
-            receive.isAllowDeletes = false
-            receive.postReceiveHook = DefaultBranchAdoption.hook
-        }
+        return exchange({ wikis.openForHttp(owner, name) }, service, input, out) { WikiPushHooks.attachTo(it) }
     }
 
     /** 처리가 `IOException` 없이 끝났으면 `true`이다. 오류는 v1.6처럼 로그만 남기고 삼키므로 지표가 결과를 알 수 있게 알려 준다. */

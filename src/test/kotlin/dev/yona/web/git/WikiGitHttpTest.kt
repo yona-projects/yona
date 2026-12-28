@@ -194,6 +194,17 @@ class WikiGitHttpTest {
         assertEquals("hello", wiki.page(project, "Home")?.content)
     }
 
+    @Test
+    fun `기본 브랜치가 아닌 브랜치와 태그는 지울 수 있다 (A-313)`() {
+        push(project, member); push(project, member, ref = "refs/heads/draft"); push(project, member, ref = "refs/tags/v1")
+        val statuses = Git.open(clone(project, member)).use { git ->
+            git.push().setCredentialsProvider(credentials(member)).setRefSpecs(RefSpec(":refs/heads/draft"), RefSpec(":refs/tags/v1"), RefSpec(":refs/heads/master")).call()
+                .flatMap { it.remoteUpdates }.associate { it.remoteName to it.status.name }
+        }
+        assertEquals("OK", statuses["refs/heads/draft"]); assertEquals("OK", statuses["refs/tags/v1"]); assertTrue(statuses["refs/heads/master"] != "OK", statuses.toString())
+        wikis.open(project.owner!!, project.name!!).use { repository -> assertEquals(listOf("refs/heads/master"), repository.refDatabase.refs.map { it.name }.filter { it != "HEAD" }) }
+    }
+
     // --- 복제 ---
 
     @Test

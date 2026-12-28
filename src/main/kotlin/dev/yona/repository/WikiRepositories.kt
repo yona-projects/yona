@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * 프로젝트 위키 저장소의 위치를 정하고 JGit으로 만들고 지우고 옮기고 연다 (X-17, D-60).
@@ -34,12 +36,27 @@ class WikiRepositories @Autowired constructor(private val dataDirectory: DataDir
     /**
      * 작업 트리가 없는 bare 저장소를 만든다. 이미 있으면 아무 일도 하지 않는다. `HEAD`는 설정 `yona.git-default-branch`
      * (기본 `main`)를 가리킨다.
+     *
+     * 첫 페이지 저장과 첫 푸시가 겹칠 수 있으므로 다른 이름으로 다 만든 뒤 제자리로 옮긴다. 덜 만든 저장소가 보이지 않고, 그사이 다른 요청이 먼저 만들었으면 그것을 쓴다.
      */
     fun create(owner: String, name: String) {
-        if (exists(owner, name)) return
-        SafeGitRepository.open(directoryOf(owner, name), mustExist = false, bare = true).use {
-            it.create(true)
-            it.updateRef(Constants.HEAD).link(Constants.R_HEADS + properties.gitDefaultBranch)
+        val directory = directoryOf(owner, name)
+        if (directory.isDirectory) return
+        directory.parentFile.mkdirs()
+        val building = Files.createTempDirectory(directory.parentFile.toPath(), ".wiki-new-")
+        try {
+            SafeGitRepository.open(building.resolve("repository").toFile(), mustExist = false, bare = true).use {
+                it.create(true)
+                it.updateRef(Constants.HEAD).link(Constants.R_HEADS + properties.gitDefaultBranch)
+            }
+            try {
+                Files.move(building.resolve("repository"), directory.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: IOException) {
+                // 폴더는 이미 내용이 있는 폴더를 덮어쓰지 못한다
+                if (!directory.isDirectory) throw e
+            }
+        } finally {
+            building.toFile().deleteRecursively()
         }
     }
 
@@ -73,7 +90,7 @@ class WikiRepositories @Autowired constructor(private val dataDirectory: DataDir
         return try {
             if (source.exists()) {
                 target.parentFile.mkdirs()
-                java.nio.file.Files.move(source.toPath(), target.toPath())
+                Files.move(source.toPath(), target.toPath())
             }
             true
         } catch (e: IOException) {

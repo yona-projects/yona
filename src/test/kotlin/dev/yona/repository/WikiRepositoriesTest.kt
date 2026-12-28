@@ -151,4 +151,27 @@ class WikiRepositoriesTest {
         wiki().open("alice", "demo").use { assertTrue(it.isBare) }
         RepositoryBuilder().setGitDir(wiki().directoryOf("alice", "demo")).setMustExist(true).build().use { assertTrue(it.isBare) }
     }
+
+    @Test
+    fun `동시에 만들어도 모두 성공하고 만드는 동안에는 덜 만든 저장소가 보이지 않는다`() {
+        val wiki = wiki()
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            repeat(10) { round ->
+                val start = java.util.concurrent.CountDownLatch(1)
+                val results = (1..8).map {
+                    pool.submit<String> {
+                        start.await()
+                        wiki.create("alice", "demo$round")
+                        wiki.open("alice", "demo$round").use { it.exactRef("HEAD").target.name }
+                    }
+                }
+                start.countDown()
+                assertEquals(setOf("refs/heads/main"), results.map { it.get() }.toSet())
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        assertEquals((0..9).map { "demo$it.wiki.git" }.toSet(), File(dataDir, "repo/git/alice").list()!!.toSet(), "만들다 만 폴더가 남지 않는다")
+    }
 }

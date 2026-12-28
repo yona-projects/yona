@@ -27,9 +27,7 @@ class GitSshHandler(private val repositories: RepositoryService, private val hoo
                 if (request.write) {
                     ReceivePack(repository).apply {
                         if (grant.wiki) {
-                            // 위키 저장소는 HTTP와 같이 기본 브랜치만 맞추고 브랜치 삭제는 거부한다(기본 브랜치를 지우면 위키가 비어 버린다)
-                            isAllowDeletes = false
-                            postReceiveHook = dev.yona.repository.DefaultBranchAdoption.hook
+                            dev.yona.repository.WikiPushHooks.attachTo(this)
                         } else {
                             // 규칙의 바이패스는 사용자 키의 사용자만 받는다(배포 키는 규칙을 우회하지 못한다). 푸시 뒤 작업은 귀속할 사용자가 있으면 그 사용자의 푸시로 처리한다(D-68)
                             preReceiveHook = hooks.preReceive(project, grant.sender)

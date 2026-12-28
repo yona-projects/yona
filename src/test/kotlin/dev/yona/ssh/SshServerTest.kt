@@ -299,6 +299,18 @@ class SshServerTest {
     }
 
     @Test
+    fun `위키 저장소의 기본 브랜치가 아닌 브랜치는 SSH로 지울 수 있고 기본 브랜치는 지울 수 없다 (A-313)`() {
+        val wp = project(ProjectScope.PUBLIC, wiki = true); val key = register(member)
+        assertEquals(0, pushWiki(wp, key).exit)
+        val dir = File(work, "wiki-delete"); git("clone", "-q", wikiUrl(wp), dir.path, key = key)
+        assertEquals(0, git("push", wikiUrl(wp), "HEAD:refs/heads/draft", key = key, dir = dir).exit)
+        val deleted = git("push", wikiUrl(wp), ":refs/heads/draft", key = key, dir = dir)
+        assertEquals(0, deleted.exit, deleted.output)
+        assertNotEquals(0, git("push", wikiUrl(wp), ":refs/heads/master", key = key, dir = dir).exit)
+        wikis.open(wp.owner!!, wp.name!!).use { r -> assertEquals(listOf("refs/heads/master"), r.refDatabase.refs.map { it.name }.filter { it.startsWith("refs/heads/") }) }
+    }
+
+    @Test
     fun `위키를 끈 프로젝트는 위키 저장소가 없는 것처럼 거부한다`() {
         val off = project(ProjectScope.PUBLIC, wiki = false)
         val result = pushWiki(off, register(member))
