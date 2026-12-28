@@ -71,7 +71,7 @@ $shell-gap: 14px;
         padding: 5px 10px;
         font-size: 0.875rem;
         font-weight: bold;
-        color: $yobi-orange-dark;
+        color: $theme-orange-text;
         text-decoration: none;
 
         &:hover,
@@ -129,7 +129,7 @@ $shell-gap: 14px;
             font-weight: bold;
 
             .shell-sidebar-icon {
-                color: $yobi-orange-dark;
+                color: $theme-orange-text;
             }
         }
     }
@@ -233,7 +233,7 @@ $shell-gap: 14px;
         padding: 10px 4px 4px;
         font-size: 0.6875rem;
         text-align: center;
-        color: gray;
+        color: $theme-muted;
         pointer-events: auto;
 
         .yobicon-hearts { color: red; vertical-align: middle; }
@@ -272,7 +272,7 @@ $shell-gap: 14px;
 
         &[aria-selected="true"] {
             background-color: rgba($orange, 0.14);
-            color: #E95E01;
+            color: $theme-orange-text;
             font-weight: 700;
         }
 

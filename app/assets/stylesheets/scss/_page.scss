@@ -33,7 +33,7 @@
                 color: lightgray;
 
                 &:hover {
-                    color: #f36c22;
+                    color: $theme-orange-text;
                     background-color: black;
                     border: none;
                 }
@@ -41,7 +41,7 @@
         }
 
         li a.active {
-            color: #f36c22;
+            color: $theme-orange-text;
             background-color: black;
             border: none;
         }
@@ -49,7 +49,7 @@
 
     .user-menu-wrap {
         padding: 10px;
-        color: grey;
+        color: $theme-muted;
         box-sizing: border-box;
 
         a {
@@ -823,7 +823,7 @@
             padding-top: 40px;
             margin-top : 0px;
             .tag-line {
-                color: #7C7C7C;
+                color: $theme-muted;
                 font-size: 0.875rem;
 
                 span {
@@ -847,12 +847,12 @@
             @include inline-block;
 
             .highlight {
-                color: $yobi-primary;
+                color: $theme-orange-text;
             }
         }
         .tag-line {
             font-size: 1.2em;
-            color: #7c7c7c;
+            color: $theme-muted;
             margin-top:10px;
             span { color:$gray-52; }
         }
@@ -973,7 +973,7 @@
             box-sizing: border-box;
 
             .feature-image {
-                color:$yobi-primary;
+                color:$yobi-orange-dark;
                 text-align: center;
                 position:absolute;
                 top:10px;
@@ -1074,7 +1074,7 @@
                     background-color: #E0E0E0;
                     padding: 0 10px 5px;
                     display: inline-block;
-                    color: #888;
+                    color: $theme-muted-dark;
                     line-height: 0.625rem;
                     border-radius: 2px;
                 }
@@ -1094,7 +1094,7 @@
                 .stream-type {
                     display:inline-block;
                     padding:4px 6px;
-                    color: #4caf50;
+                    color: $theme-success;
                     text-align:center;
                     line-height:1.25rem;
                     font-size:1.25rem;
@@ -1104,7 +1104,7 @@
                     &.updated {
                         font-size: 0.75rem;
                         font-weight: bold;
-                        color: white;
+                        color: $theme-dark;
                         border: 1px solid;
                         border-radius: 3px;
                         padding: 0;
@@ -1123,13 +1123,13 @@
                         color: #8b008b;
                     }
                     &.info {
-                        color: #999;
+                        color: $theme-muted;
                     }
                     &.list-alt {
                         color: #795548;
                     }
                     &.ellipsis-horizontal {
-                        color: grey;
+                        color: $theme-muted;
                     }
                 }
 
@@ -1144,7 +1144,7 @@
                         }
 
                         .title {
-                            color:#51aacc;
+                            color:$theme-link;
                             font-size:0.875rem;
                             font-weight:bold;
                             overflow:hidden;
@@ -1154,7 +1154,7 @@
 
                         .meta {
                             font-size:0.75rem;
-                            color:#bbb;
+                            color:$theme-muted-dark; // 가리키면 바탕이 회색이 된다
                             margin-top:5px;
 
                             .author {
@@ -1167,7 +1167,7 @@
                         .message-wrap {
                             margin-top:3px;
                             font-size:0.8125rem;
-                            color:#888;
+                            color:$theme-muted-dark;
                             overflow:hidden;
                             line-height:1.25rem;
                             @include transition(all 0.3s ease);
@@ -1242,10 +1242,10 @@
                         .title { font-size:0.75rem; font-weight:bold; }
                     }
                     .author { font-weight:bold; }
-                    .date { color:#bbb; margin-left:5px; }
+                    .date { color: $theme-muted; margin-left:5px; }
 
                     .desc {
-                        color: #888;
+                        color: $theme-muted;
                         font-size: 0.6875rem;
                         /*margin-bottom: 10px;*/
                         overflow: hidden;
@@ -1262,12 +1262,12 @@
 
                         .num {
                             font-size: 0.75rem;
-                            color: #5dbbe0;/*#4489A4;*/
+                            color: $theme-link;/*#4489A4;*/
                             margin-left: 3px;
                         }
                         .date {
                             font-size: 0.6875rem;
-                            color: #999;
+                            color: $theme-muted;
                             margin-left: 5px;
                         }
                         .ico {
@@ -1365,7 +1365,7 @@
 
     .act-row {
         text-align:right;
-        color: #999999;
+        color: $theme-muted;
 
         .go-login {
             color: #5C5C5C;
@@ -1401,7 +1401,7 @@
 
         .project-scopes {
             .note {
-                color:#777;
+                color: $theme-muted;
                 font-size:0.6875rem;
                 margin-left:22px;
             }
@@ -1481,8 +1481,8 @@
                 margin-bottom: 5px;
                 margin-left: 10px;
 
-                .yobicon-lock { color:#7F8C8D;}
-                .owner-name-small{ color:#999; font-size: 1.1875rem; }
+                .yobicon-lock { color: $theme-muted;}
+                .owner-name-small{ color: $theme-muted; font-size: 1.1875rem; }
             }
             .desc {
                 margin-left:10px;
@@ -1490,13 +1490,13 @@
                 max-height: 100px;
                 max-width: 647px;
                 text-overflow:ellipsis;
-                color: #bababa;
+                color: $theme-muted;
             }
             .name-tag {
                 margin: 0;
                 margin-left:10px;
                 font-size: 0.6875rem;
-                color: #999;
+                color: $theme-muted;
             }
         }
         .stats-wrap {
@@ -1551,7 +1551,7 @@
                 font-size:2em;
                 vertical-align:middle;
                 font-weight:bold;
-                &.q { color:#f36c22; }
+                &.q { color: $theme-orange-text; }
                 &.a { color:#000; margin-right:30px;}
             }
         }
@@ -1669,7 +1669,7 @@
 
                 @include inline-block;
                 .point {
-                    color: $secondary;
+                    color: $theme-link-dark;
                     font-weight:bold;
                     text-transform:uppercase;
                     display:block; clear:both;
@@ -1706,11 +1706,11 @@
 .cu-desc {
     @include inline-block;
     .note {
-        color: #777; /*999;*/
+        color: $theme-muted; /*999;*/
         font-size: 0.75rem;
     }
     .notice {
-        color: #DB3A67;
+        color: #D43864; // 흰 바탕에서 4.5:1
     }
 }
 
@@ -1738,7 +1738,7 @@ label.inline-list {
 
 @mixin guest-mixin() {
     background-color: rgba(255, 165, 0, 0.8);;
-    color: white;
+    color: $theme-dark;
     padding: 0 4px;
 }
 
@@ -1770,7 +1770,7 @@ label.inline-list {
         .member-id {
             grid-area: 2 / 2;
             line-height: 1.25rem;
-            color:#ccc;
+            color:$theme-muted;
             overflow-wrap: anywhere;
         }
 
@@ -1830,7 +1830,7 @@ label.inline-list {
 
         .filter {
             margin-right:10px;
-            &.active { font-weight:bold; color:$primary; }
+            &.active { font-weight:bold; color:$theme-orange-text; }
             &:last-of-type { margin:0; }
         }
         i { margin-right: 5px; }
@@ -1856,13 +1856,13 @@ label.inline-list {
         .title    { font-size:0.75rem; font-weight:bold; }
         .due-date {
             color: #666;
-            &.over { color:$primary; }
+            &.over { color: $theme-orange-text; }
             .date  { font-size:0.6875rem; }
         }
     }
     .progress-wrap {
         overflow: hidden;
-        color: #999;
+        color: $theme-muted;
         font-size: 0.6875rem;
     }
     .desc {
@@ -1901,7 +1901,7 @@ label.inline-list {
         &:last-of-type { border-bottom:none; }
 
         .bar{
-            background: #fd6956 !important;
+            background: $state-closed !important;
         }
 
       @include simple-issue-list;
@@ -1928,13 +1928,13 @@ label.inline-list {
                 }
                 .due-date {
                     color: #666;
-                    &.over { color:#f36c22; }
+                    &.over { color: $theme-orange-text; }
                 }
             }
 
             .progress-wrap {
                 overflow: hidden;
-                color: #999;
+                color: $theme-muted;
                 font-size: 0.6875rem;
                 margin-top:15px;
 
@@ -1959,7 +1959,7 @@ label.inline-list {
         .completion-rate {
             text-align: center;
             &.done {
-                color: $orange;
+                color: $theme-orange-text;
             }
 
             i {
@@ -2235,7 +2235,7 @@ label.inline-list {
                 display:block;
                 padding: 5px 10px;
                 border-bottom: 1px solid #ededed;
-                color: #999;
+                color: $theme-muted;
                 &:first-child {
                     padding-top: 0;
                 }
@@ -2320,7 +2320,7 @@ label.inline-list {
         padding-left: 10px;
     }
     small {
-        color:#999;
+        color: $theme-muted;
         margin-left:3px;
         width:35px;
         display:inline-block;
@@ -2345,7 +2345,7 @@ label.inline-list {
     }
     .empty {
         text-align:center;
-        p { margin-bottom:15px; color:#999; font-size:0.8125rem; }
+        p { margin-bottom:15px; color: $theme-muted; font-size:0.8125rem; }
     }
 
     .overview-label {
@@ -2391,7 +2391,7 @@ label.inline-list {
 
 .board-view {
     .num {
-        color: #51AACC;
+        color: $theme-link;
         margin-right: 5px;
     }
 }
@@ -2405,7 +2405,7 @@ label.inline-list {
     .board-id {
         font-size:0.875rem;
         padding-right: 10px;
-        color:#939393;
+        color:$theme-muted-dark;
     }
     .title {
         font-size: 1.125rem;
@@ -2421,7 +2421,7 @@ label.inline-list {
         vertical-align:top;
         line-height:1.8125rem;
         margin-right:20px;
-        color: #999;
+        color: $theme-muted-dark;
     }
     .rounded-pill { color:#fff; }
 }
@@ -2499,7 +2499,7 @@ label.inline-list {
     }
     .filesize {
         font-size:0.625rem;
-        color:#999;
+        color: $theme-muted;
         margin-left:5px;
     }
     .download {
@@ -2563,7 +2563,7 @@ label.inline-list {
                 background-color: #fff;
                 position: relative;
                 right: 10px;
-                color: #00b0e8;
+                color: $theme-link;
                 border: 1px solid #00b0e8;
                 margin-top: -32px;
                 padding: 0 5px;
@@ -2585,7 +2585,7 @@ label.inline-list {
                 .deleteButtonX {
                     display: inline-flex;
                     align-items: center;
-                    color: red;
+                    color: #EE0000;
                 }
                 .one-line-comment {
                     .contents {
@@ -2600,10 +2600,10 @@ label.inline-list {
                         video { height: auto; max-height: 50vh; }
 
                         .no-text-decoration {
-                            color: #0e90d2;
+                            color: $theme-link;
                         }
                         a.issueLink {
-                            color: #0e90d2;
+                            color: $theme-link;
                         }
 
                         blockquote {
@@ -2674,7 +2674,7 @@ label.inline-list {
                             font-size: 1.25rem;
                             line-height: 1.25rem;
                             color: #000;
-                            @include opacity(20);
+                            @include opacity(55);
 
                             &.yobicon-edit-2 { margin-top:2px; }
                             &.yobicon-hearts {
@@ -2700,7 +2700,7 @@ label.inline-list {
 
                         .vote-heart-on {
                             font-size:1rem;
-                            color:$primary;
+                            color: $theme-orange-text;
                             opacity:1.0;
                         }
 
@@ -2716,7 +2716,7 @@ label.inline-list {
                         vertical-align: middle;
                     }
                     .ago {
-                        color:#7F8C8D;
+                        color:$theme-muted-dark;
 
                         .outdated {
                             text-decoration:line-through;
@@ -2781,34 +2781,38 @@ label.inline-list {
                 &.closed { background-color: $state-closed;}
                 &.open { background-color : $state-open;}
                 &.changed { background-color : $state-changed;}
-                &.rejected {background: #F39C12;}
+                &.rejected {background: $state-rejected;}
                 &.conflict {background: #C0392B;}
                 &.resolved {background: $theme-success;}
+                // 리뷰의 판정이다. 바탕이 없으면 흰 글자가 보이지 않는다.
+                &[class*="review-"] {background: $theme-muted;}
+                &.review-approved {background: $state-open;}
+                &.review-changes_requested {background: $state-rejected;}
                 &.sharer-added {
                     background-color: #B2EBF2;
-                    color: #0097A7;
+                    color: $theme-info-darker;
                 }
                 &.sharer-deleted {
                     background-color: #FFCCBC;
-                    color: #F4511E;
+                    color: $theme-orange-darker;
                 }
                 &.label-added {
                     background-color: #B2EBF2;
-                    color: #0097A7;
+                    color: $theme-info-darker;
                 }
                 &.label-deleted {
                     background-color: #FFCCBC;
-                    color: #F4511E;
+                    color: $theme-orange-darker;
                 }
                 &.milestone-changed {
                     background-color: $theme-link;
                 }
              }
 
-             em { font-size:0.75rem; color:#7F8C8D; margin-right:5px;}
+             em { font-size:0.75rem; color: $theme-muted; margin-right:5px;}
             .date {
                 font-size: 0.6875rem;
-                color: #aaa;
+                color: $theme-muted;
             }
 
             /** pullRequest view **/
@@ -2825,7 +2829,7 @@ label.inline-list {
 
                     .commit-id {
                         float:left;
-                        color: $yobi-link;
+                        color: $theme-link-dark; // 옅은 회색 상자 위라 한 단계 진하다
                         font-family: $fixed-font-family;
                         font-size: 0.75rem;
                         // Git의 7자는 이 너비 안에 들고, Mercurial의 12자는 메시지와 겹치지 않게 칸이 늘어난다
@@ -2915,7 +2919,7 @@ label.inline-list {
 
         span {
             display: inline-block;
-            background-color: #bbb;
+            background-color: $theme-muted;
             color: #fff;
             padding: 2px 7px;
             line-height: 0.375rem;
@@ -3003,7 +3007,7 @@ div.markdown-preview {
     button.icon {
         line-height: 1.875rem;
         font-size: 1.375rem;
-        color: lightgray;
+        color: $theme-muted;
         .yobicon-lang {
             font-size: 1.25rem;
         }
@@ -3011,7 +3015,7 @@ div.markdown-preview {
             color: #eee !important;
         }
         &:hover {
-            color: #51aacc;
+            color: $theme-link;
             opacity: 1;
         }
         .yobicon-hearts {
@@ -3149,14 +3153,14 @@ div.markdown-preview {
         height: 28px;
         font-size: 1.5em;
         font-weight: bold;
-        &:hover { color:$primary; }
+        &:hover { color: $theme-orange-text; }
     }
     .btn-insert {
         display:none;
         line-height: 1.25rem;
         margin-top: 2px; margin-right: 10px;
         @include box-shadow(none);
-        &:hover { background:#fff; color:$primary; }
+        &:hover { background:#fff; color: $theme-orange-text; }
     }
 
     /* 업로드 완료 후에는 삭제 버튼 표시 */
@@ -3194,7 +3198,7 @@ div.markdown-preview {
         top: 50%;
         width: 100%;
         margin-top: -13px;
-        color: #999;
+        color: $theme-muted;
         font-size: 1.625rem;
         text-align: center;
     }
@@ -3230,7 +3234,7 @@ div.markdown-preview {
         }
     }
     span {
-        &.over { color:#f36c22 !important; }
+        &.over { color: $theme-orange-text !important; }
     }
 }
 .content-wrap {
@@ -3293,7 +3297,7 @@ div.markdown-preview {
 
 	.message {
 		margin-bottom: 15px;
-		color:red;
+		color:#EE0000;
 		font-weight:bold;
 	}
 
@@ -3332,7 +3336,7 @@ div.markdown-preview {
     }
 
     .label-notice {
-        background-color: #51aacc;
+        background-color: $theme-link;
     }
 }
 
@@ -3388,7 +3392,7 @@ label.issue-item-row {
         }
 
         .post-id {
-            color:#999;
+            color: $theme-muted;
             margin-right:5px;
             font-size: 0.8125rem;
             font-weight: bold;
@@ -3400,12 +3404,12 @@ label.issue-item-row {
             font-weight: 600;
 
             &.project {
-                color:#3592b5;
+                color: $theme-link;
                 margin-right: 10px;
             }
 
             &:hover {
-                color:#3592b5;
+                color: $theme-link;
                 text-decoration: none;
             }
 
@@ -3432,7 +3436,7 @@ label.issue-item-row {
         display:block;
         line-height: 1.25rem;
         font-size:0.75rem;
-        color:#999;
+        color: $theme-muted;
         overflow: hidden;
 
         .infos-item {
@@ -3440,26 +3444,26 @@ label.issue-item-row {
             float:left;
 
             &.project-name {
-                color:#51aacc;
+                color: $theme-link;
             }
 
             &.infos-link-item {
                 &:hover {
-                    color:#3592b5;
+                    color: $theme-link;
                     text-decoration: none;
                 }
             }
 
             &.infos-icon-link {
-                color:#3592b5;
+                color: $theme-link;
 
                 i {vertical-align: middle;}
 
                 .size {margin-right:3px;}
-                .total {color:#777;}
+                .total {color: $theme-muted;}
 
                 &:hover {
-                    color:#3592b5;
+                    color: $theme-link;
                     text-decoration: none;
                 }
             }
@@ -3475,7 +3479,7 @@ label.issue-item-row {
                 .bar { height:100%; }
             }
 
-            .infos-icon { color:#777; margin-right:2px; }
+            .infos-icon { color: $theme-muted; margin-right:2px; }
 
             &.over {
                 color:$yobi-primary !important;
@@ -3497,7 +3501,7 @@ label.issue-item-row {
         color: lighten($primary, 10%);
     }
     .vote-color {
-        color: $primary;
+        color: $theme-orange-text;
     }
     .comments-count-color {
         color: $darkmagenta;
@@ -3561,7 +3565,7 @@ label.issue-item-row {
     max-width: 135px;
     text-overflow: ellipsis;
     overflow: hidden;
-    color: #2196f3;
+    color: $theme-link;
     font-size:0.6875rem;
     @include border-radius(6px);
 }
@@ -3574,16 +3578,16 @@ label.issue-item-row {
     code {
         border:none;
         background: transparent;
-        color: $yobi-cyan-dark;
+        color: $theme-link;
         padding: 0;
 
         a {
-            color: $yobi-cyan-dark;
-            &.branchName { color:$yobi-cyan; }
+            color: $theme-link;
+            &.branchName { color:$theme-link-dark; }
         }
     }
 
-    i { font-size:0.75rem; margin:0 5px; color: $yobi-cyan-dark; }
+    i { font-size:0.75rem; margin:0 5px; color: $theme-link; }
 }
 .pullRequest-stateInfo {
     margin-top:15px;
@@ -3600,10 +3604,11 @@ label.issue-item-row {
             vertical-align: middle;
         }
 
-        &.alert-success { color:$yobi-green-dark; }
-        &.alert-danger { color:$yobi-red-dark;   }
-        &.alert-warning { color:$yobi-yello-dark; }
-        &.alert-info    { color:$yobi-cyan-dark;  }
+        // v1.6의 글자색을 안내 상자의 바탕에서 4.5:1이 되는 만큼만 진하게 했다. 빨강은 원래 기준을 넘는다.
+        &.alert-success { color: #127345; }
+        &.alert-danger  { color: $yobi-red-dark; }
+        &.alert-warning { color: #9B630B; }
+        &.alert-info    { color: #416F9B; }
     }
 }
 .codediff-wrap {
@@ -3709,7 +3714,7 @@ label.issue-item-row {
 
     .heart {
         display:inline-block;
-        color:#ddd;
+        color:$theme-muted;
         font-size: 1.0625rem;
         margin-right:2px;
         vertical-align:middle;
@@ -3819,7 +3824,7 @@ label.issue-item-row {
     display:inline-block;
     color:#fff;
     font-size:0.6875rem;
-    background:$yobi-gray;
+    background:$theme-muted;
     text-shadow: none;
     text-align:center;
     min-width:50px;
@@ -3829,11 +3834,13 @@ label.issue-item-row {
     vertical-align: middle;
     @include border-radius(2px);
 
+    // 노란 바탕은 진하게 하면 갈색이 되므로 글자를 어둡게 한다.
     &.branch {
         background-color: $yobi-yello-dark;
+        color: $theme-dark;
     }
     &.tag {
-        background-color: $yobi-cyan;
+        background-color: $theme-info-dark;
     }
 }
 
@@ -3899,7 +3906,7 @@ label.issue-item-row {
         }
         a:first-of-type { margin-left:0; }
         a:last-of-type {
-            color:$primary;
+            color: $theme-orange-text;
             &:after { content:''; display:inline-block; }
         }
     }
@@ -3983,7 +3990,7 @@ label.issue-item-row {
         font-family: $fixed-font-family;
     }
     .commitInfo {
-        .ago { margin-left:5px; color:#bbb; }
+        .ago { margin-left:5px; color: $theme-muted; }
         .commitAuthor {
             float:right; margin-top:5px;
             .avatar-wrap { margin-right:5px; }
@@ -4042,7 +4049,7 @@ label.issue-item-row {
 
         p {
             .filename { display:block; font-size:1.25rem; }
-            .filesize { display:block; font-size:0.8125rem; margin-bottom:20px; color:#999; }
+            .filesize { display:block; font-size:0.8125rem; margin-bottom:20px; color: $theme-muted; }
         }
     }
 
@@ -4067,8 +4074,8 @@ label.issue-item-row {
     .listitem {
         border-bottom:1px solid #efefef;
         .filename { font-size:10pt; white-space:nowrap; @include text-overflow; }
-        .commitMsg { font-size:10pt; color:#7e7e7e; @include text-overflow; }
-        .commitDate { font-size:8pt; color:#7e7e7e; white-space:nowrap; text-align:right; padding-right:5px; }
+        .commitMsg { font-size:10pt; color: $theme-muted; @include text-overflow; }
+        .commitDate { font-size:8pt; color: $theme-muted; white-space:nowrap; text-align:right; padding-right:5px; }
     }
     [class^="depth-"],[class*=" depth-"] {
         .listhead { display:none; }
@@ -4231,7 +4238,7 @@ label.issue-item-row {
 
             .num {
                 display:block;
-                color: $primary;
+                color: $theme-orange-text;
                 font-size:2em;
                 font-weight:bold;
             }
@@ -4273,7 +4280,7 @@ label.issue-item-row {
             display:block;
             font-size: 0.875rem;
             font-weight:bold;
-            color:$primary;
+            color: $theme-orange-text;
             margin-left: 5px;
         }
     }
@@ -4304,7 +4311,7 @@ label.issue-item-row {
 
     p {
         font-weight:bold; font-size:1rem;
-        color:#898989; margin:30px 0;
+        color: $theme-muted; margin:30px 0;
     }
 }
 
@@ -4398,7 +4405,7 @@ label.issue-item-row {
             display:block;
             margin-left:5px;
             font-size:0.875rem;
-            color:$theme-link;
+            color:$theme-link-dark; // 가리킨 줄과 번갈아 칠한 줄의 회색 바탕에서도 읽혀야 한다
             margin-top:8px;
             line-height: 1.25rem;
             font-weight: bold;
@@ -4408,7 +4415,7 @@ label.issue-item-row {
             display:block;
             margin-left:5px;
             font-size:0.8125rem;
-            color:#999;
+            color: $theme-muted-dark;
             line-height: 1.25rem;
             font-style:italic;
         }
@@ -4658,7 +4665,7 @@ label.issue-item-row {
             &.help-nav {
                 cursor: pointer;
                 position: relative;
-                color:#9e9e9e;
+                color: $theme-muted-dark;
 
                 &:hover {
                     color:#333;
@@ -4752,7 +4759,7 @@ label.issue-item-row {
 .diff-body {
     font-family: $fixed-font-family;
 
-    .isBinary { color:#bbb; padding:5px 10px; }
+    .isBinary { color: $theme-muted; padding:5px 10px; }
     .btnPop { position:absolute; display:none; }
 
     .diff-partial-outer {
@@ -4826,7 +4833,7 @@ label.issue-item-row {
                         td {
                             &.linenum {
                                 text-align: right;
-                                color: rgba(0, 0, 0, 0.3);
+                                color: $theme-muted-dark; // 더하고 뺀 줄의 바탕에서도 읽혀야 한다
                                 white-space: nowrap;
                                 border-right: 1px solid #e5e5e5;
                                 width:calc(50px + 7px);
@@ -4898,7 +4905,7 @@ label.issue-item-row {
                         }
 
                         &.range {
-                            color: #999;
+                            color: $theme-muted-dark;
                             background-color: #f8f8ff;
 
                             td {
@@ -4979,7 +4986,7 @@ label.issue-item-row {
     border-width:1px 0px;
     padding:5px;
     padding-bottom:0;
-    background-color:#fefefe;
+    background-color:#fff;
     max-width:calc(876px + 12px);
     position:relative;
 
@@ -5161,12 +5168,12 @@ label.issue-item-row {
     }
 
     .date {
-        color:#999;
+        color: $theme-muted;
         vertical-align:middle;
     }
 
     .comments {
-        color:#3592b5;
+        color: $theme-link;
         margin-top:2px;
         margin-left:1px;
     }
@@ -5181,6 +5188,7 @@ label.issue-item-row {
     color:$secondary; padding:2px;
     &:hover { color:$theme-link-hover; text-decoration:underline; }
 }
+.thead .commit-id { color:$theme-link-dark; } // 회색 머리글 위라 한 단계 진하다
 
 .commit-hash { font-family: $fixed-font-family !important;}
 
@@ -5206,7 +5214,7 @@ label.issue-item-row {
         min-width:calc(180px + 16px);
         padding-top:13px;
 
-        a { color:$blue;font-family:$fixed-font-family; }
+        a { color:$theme-link;font-family:$fixed-font-family; }
 
         // A-570: 누를 수 있는 단추처럼 보이던 테두리 상자를 연한 바탕의 칩으로 바꿨다
         .headBranch {
@@ -5215,7 +5223,7 @@ label.issue-item-row {
             border: 0;
             border-radius: 10px;
             background-color: #e7f1ff;
-            color: #0d6efd;
+            color: $theme-link-hover;
             font-size: 0.75rem;
             font-weight: 600;
             line-height: 1.4;
@@ -5225,7 +5233,7 @@ label.issue-item-row {
     .commit {
         width:calc(155px + 16px); padding-top:13px;
         .commitId { font-family:$fixed-font-family; }
-        .date { font-size:0.6875rem; color:#777; margin-left:10px; }
+        .date { font-size:0.6875rem; color: $theme-muted; margin-left:10px; }
     }
 
     .pullRequest {
@@ -5236,19 +5244,19 @@ label.issue-item-row {
                 content:""; display: inline-block;
                 width: 10px; height: 10px; @include border-radius(10px);
                 margin-right: 5px; vertical-align: middle;
-                background-color: #b6da54;
+                background-color: $state-open;
             }
             &.closed:before {
                 content:""; display: inline-block;
                 width: 10px; height: 10px; @include border-radius(10px);
                 margin-right: 5px; vertical-align: middle;
-                background-color: #fd6956;
+                background-color: $state-closed;
             }
             &.merged:before {
                 content:""; display: inline-block;
                 width: 10px; height: 10px; @include border-radius(10px);
                 margin-right: 5px; vertical-align: middle;
-                background-color: #65c9df;
+                background-color: $state-merged;
             }
         }
     }
@@ -5291,7 +5299,7 @@ label.issue-item-row {
         padding:0 15px;
 
         strong {
-            color:#f36c22;
+            color: $theme-orange-text;
         }
     }
 }
@@ -5352,7 +5360,7 @@ label.issue-item-row {
         overflow: hidden;
 
         .post-id {
-            color:#999;
+            color: $theme-muted;
             font-weight: normal;
        }
 
@@ -5390,7 +5398,7 @@ label.issue-item-row {
     .search-meta-info {
         margin-top:10px;
         font-size: 0.8125rem;
-        color:#999;
+        color: $theme-muted;
         padding-left:20px;
 
         &.np {
@@ -5405,12 +5413,12 @@ label.issue-item-row {
 
     .project-link {
         &:hover {
-            color: #3592b5 !important;
+            color: $theme-link !important;
         }
     }
 
     .user-link {
-        color: #3592b5 !important;
+        color: $theme-link !important;
         font-weight: bold;
     }
 
@@ -5643,7 +5651,7 @@ label.issue-item-row {
             }
 
             .label-group-meta {
-                color: #6c757d;
+                color: $theme-muted-dark;
                 font-size: 0.8125rem;
             }
 
@@ -6096,22 +6104,22 @@ label.issue-item-row {
     -o-font-feature-settings: "kern" 1;
     font-feature-settings: "kern" 1;
     font-kerning: normal;
-    border: 1px solid #4FC3F7;
+    border: 1px solid $theme-link;
     border-radius: 3px;
     margin-right: 3px;
     padding-left: 2px;
     padding-right: 2px;
-    background-color: #4FC3F7;
+    background-color: $theme-link;
     color: white;
 
     &.me {
-        background-color: #BA68C8;
-        border: 1px solid #BA68C8;
+        background-color: $mention-me;
+        border: 1px solid $mention-me;
     }
 
     &:hover {
-        color: black;
-        background-color: #4FC3F7 !important;
+        color: white;
+        background-color: $theme-link-hover !important;
     }
 
     span {
@@ -6148,14 +6156,14 @@ label.issue-item-row {
 }
 
 .share-link {
-    color: #51aacc;
+    color: $theme-link;
     a {
         text-decoration: none;
         border: 1px solid transparent;
         padding: 0 5px;
 
         &:hover {
-            color: #387a93;
+            color: $theme-link-hover;
             cursor: pointer;
         }
     }
@@ -6173,10 +6181,10 @@ label.issue-item-row {
         text-decoration: none;
         border: 1px solid transparent;
         padding: 0 5px;
-        color: #51aacc;
+        color: $theme-link;
 
         &:hover {
-            color: #387a93;
+            color: $theme-link-hover;
             cursor: pointer;
         }
     }
@@ -6186,7 +6194,7 @@ label.issue-item-row {
     font-size: 0.9375rem;
     font-weight: bold;
     border-radius: 2px;
-    color: #3592B5;
+    color: $theme-link;
     &:hover {
         background-color: #3592B5;
         color: white;
@@ -6264,7 +6272,7 @@ label.issue-item-row {
     }
     .yobicon-lightbulb {
         &.ramp-on {
-            color: #B6DA54;
+            color: $state-open;
         }
         &.ramp-off {
             color: #DADADA;
@@ -6289,13 +6297,14 @@ label.issue-item-row {
 }
 
 .attachment-files {
-    color: gray;
+    color: $theme-muted;
     .attachment-files-header {
         // A-499: 머리글은 작은 글자와 얇은 줄이다(선생님 지적: 표 머리글이 크다).
         font-size: 0.75rem;
         font-weight: 600;
         text-align: center;
         padding: 4px 5px;
+        color: $theme-muted-dark;
         background-color: #f1f1f1;
         border-radius: 5px;
         margin-bottom: 6px;
@@ -6412,7 +6421,7 @@ label.issue-item-row {
     }
 
     .yobicon-checkmark {
-        color: #fd6956;
+        color: $state-closed;
     }
 }
 
@@ -6454,20 +6463,20 @@ label.issue-item-row {
         border: 1px solid;
         padding: 0 2px;
       &:hover {
-          color: #51aacc;
+          color: $theme-link;
           text-decoration: none;
       }
     }
-    color: #9e9e9e;
+    color: $theme-muted;
 }
 
 .subtask-message {
     font-size: 0.75rem;
     // A-567: 비활성처럼 보이던 회색을 처음부터 테마색으로 둔다. 펼치면 바탕색이 더해져 켜진 상태가 구분된다
-    color: $primary;
+    color: $theme-orange-text;
     line-height: 0.9375rem;
     padding: 7px 0 5px 0;
-    border: 1px solid $primary;
+    border: 1px solid $theme-orange-text;
     text-align: center;
     max-width: 80px;
     overflow: hidden;
@@ -6475,13 +6484,13 @@ label.issue-item-row {
     white-space: nowrap;
     margin-top: 14px;
     &:hover {
-        color: $primary;
+        color: $theme-orange-text;
         cursor:pointer;
-        border: 1px solid $primary;
+        border: 1px solid $theme-orange-text;
     }
     &.option-on {
-        border: 1px solid $primary;
-        color: $primary;
+        border: 1px solid $theme-orange-text;
+        color: $theme-orange-text;
         background: #fff3ec;
         font-weight: 600;
     }
@@ -6507,10 +6516,10 @@ label.issue-item-row {
         margin-right: 3px;
     }
     .open {
-        background-color: #8BC34A;
+        background-color: $state-open;
     }
     .closed {
-        background-color: #f68c52;
+        background-color: $state-closed;
     }
     .parent-issue-state {
         border-radius: 0;
@@ -6577,7 +6586,7 @@ label.issue-item-row {
     }
 
     .two-column-icon-border, .show-subtasks-button-border {
-        color: #03a9f4;
+        color: $theme-link;
         border: 1px solid #03afff;
         border-radius: 3px;
         padding: 3px 3px 0 3px;
@@ -6667,7 +6676,7 @@ label.issue-item-row {
 .my-issues {
     .post-item {
         padding: 0 10px;
-        color: #999999;
+        color: $theme-muted;
 
         .title-wrap {
             margin-top: 2px;
@@ -6711,7 +6720,7 @@ label.issue-item-row {
         }
 
         .post-id {
-            color:#999;
+            color: $theme-muted;
             margin-right:5px;
             font-size: 0.75rem;
             font-weight: normal;
@@ -6748,7 +6757,7 @@ label.issue-item-row {
 .to-default-branch {
     border: 1px solid #03a9f4;
     padding: 0 5px;
-    color: #03a9f4;
+    color: $theme-link;
 }
 
 .no-border-at-child {
@@ -6819,7 +6828,7 @@ label.issue-item-row {
 
 .favorite-issue {
     .star {
-        color: rgba(0, 0, 0, 0.2);
+        color: rgba(0, 0, 0, 0.43); // 제목 줄의 회색 바탕에서 3:1
         font-size: 1.375rem;
 
         &:hover {
@@ -6870,7 +6879,7 @@ text-expander {
     small {
         font-size: smaller;
         font-weight: normal;
-        color: #777;
+        color: $theme-muted;
     }
 
     strong {
@@ -6979,7 +6988,7 @@ text-expander {
 }
 
 .attach {
-    color: #9E9E9E;
+    color: $theme-muted;
     padding:4px 10px 0 10px;
 
     &:last-child {
@@ -7025,7 +7034,7 @@ text-expander {
 
 .issue-weight {
     .divider {
-        color: grey;
+        color: $theme-muted;
         margin: 0 3px;
     }
     .weight-number {
@@ -7061,7 +7070,7 @@ text-expander {
     padding: 5px 5px 5px 10px;
 
     .notification-receiver-title {
-        color: #999;
+        color: $theme-muted;
     }
 
     .notification-receiver-list {
@@ -7074,12 +7083,12 @@ text-expander {
             -o-font-feature-settings: "kern" 1;
             font-feature-settings: "kern" 1;
             font-kerning: normal;
-            border: 1px solid #4FC3F7;
+            border: 1px solid $theme-link;
             border-radius: 3px;
             margin-right: 3px;
             padding-left: 2px;
             padding-right: 2px;
-            background-color: #4FC3F7;
+            background-color: $theme-link;
             color: white;
             font-size: 0.75rem;
         }
@@ -7094,7 +7103,7 @@ text-expander {
     margin-top: 5px;
 
     &.mentioned {
-        background-color: #BA68C8;
+        background-color: $mention-me;
         color: white;
 
         a:hover {
@@ -7170,7 +7179,7 @@ text-expander {
 
 .yobicon-refresh {
     &:hover {
-        color: #03a9f4;
+        color: $theme-link;
     }
 }
 
@@ -7711,7 +7720,7 @@ textarea.editorSeries.content {
     .empty {
         padding: 18px 0 6px;
         text-align: center;
-        color: #8a8a8a;
+        color: $theme-muted;
     }
 }
 
@@ -7773,14 +7782,14 @@ textarea.editorSeries.content {
 
         &.is-current {
             background: #f1f3f5;
-            color: #6c757d;
+            color: $theme-muted-dark;
             cursor: not-allowed;
         }
 
         .vcs-current {
             font-size: 0.75rem;
             font-style: normal;
-            color: #6c757d;
+            color: $theme-muted-dark;
         }
     }
 }
@@ -8367,7 +8376,7 @@ form#newProjectForm, form#importGit {
         > span:not(.parent-issue-state) {
             flex: none;
             font-size: 0.8125rem;
-            color: #6c757d;
+            color: $theme-muted-dark;
         }
 
         .parent-issue-state {
@@ -8426,7 +8435,7 @@ form#newProjectForm, form#importGit {
                 flex: none;
                 margin-left: auto;
                 font-size: 0.75rem;
-                color: #aaa;
+                color: $theme-muted;
                 white-space: nowrap;
             }
         }
@@ -8501,7 +8510,7 @@ form#newProjectForm, form#importGit {
     dd { margin: 0; }
 
     .note {
-        color: #777;
+        color: $theme-muted;
         font-size: 0.8125rem;
     }
 
@@ -8633,7 +8642,7 @@ form#newProjectForm, form#importGit {
             padding: 0;
             border: 0;
             background: none;
-            color: $primary;
+            color: $theme-orange-text;
             font-size: 0.75rem;
             cursor: pointer;
 
@@ -9182,7 +9191,7 @@ form#newProjectForm, form#importGit {
     }
 }
 .search-list-wrap li.search-list-item.project {
-    .search-project-name { color: #333; font-weight: 700; font-size: 1.0625rem; &:hover { color: $orange; } }
+    .search-project-name { color: #333; font-weight: 700; font-size: 1.0625rem; &:hover { color: $theme-orange-text; } }
     .search-meta-info .search-project-name { font-size: .8125rem; font-weight: 600; color: #555; }
     strong.keyword { background-color: #fff1c2; color: inherit; border-radius: 2px; padding: 0 2px; }
 }
@@ -9192,7 +9201,7 @@ form#newProjectForm, form#importGit {
     background-position: center 30px;
 
     .empty-result-text { position: absolute; left: 0; right: 0; bottom: 56px; margin: 0; font-size: 1.0625rem; font-weight: 600; color: #555; }
-    .empty-result-hint { position: absolute; left: 0; right: 0; bottom: 28px; margin: 0; font-size: .8125rem; color: #888; }
+    .empty-result-hint { position: absolute; left: 0; right: 0; bottom: 28px; margin: 0; font-size: .8125rem; color: $theme-muted; }
 }
 
 // 환영 화면(비밀 안내)의 입력 폼(A-603): 안내 상자와 같은 가운데에 두고 입력란을 넓히며 오류 문구가 보이게 한다.
@@ -9212,3 +9221,5 @@ form#newProjectForm, form#importGit {
     .btns-row { margin-top: 24px; text-align: center; }
 }
 
+// 위아래로 이동하는 단추의 화살표이다. 라이브러리의 하늘색(#03A9F4)은 흰 바탕에서 2.6:1이라 3:1이 되는 만큼만 진하게 한다.
+.jq-top, .jq-bottom { color: #039DE3 !important; }

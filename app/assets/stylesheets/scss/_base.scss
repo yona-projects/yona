@@ -40,7 +40,7 @@ h1, h2, h3 {
 h1 small, h2 small, h3 small, h4 small, h5 small, h6 small {
   font-weight: normal;
   line-height: 1;
-  color: #999999;
+  color: $secondary;
 }
 h1 small {
   font-size: 1.53125rem;
@@ -83,7 +83,7 @@ blockquote p {
 blockquote small {
   display: block;
   line-height: 1.25rem;
-  color: #999999;
+  color: $secondary;
 }
 code, pre {
   padding: 0 3px 2px;
@@ -137,7 +137,7 @@ legend {
 }
 legend small {
   font-size: 0.9375rem;
-  color: #999999;
+  color: $secondary;
 }
 // 폼 컨트롤(입력창, 글상자, 선택 상자, 체크박스, 라디오)은 Bootstrap 5의 `.form-control`, `.form-select`, `.form-check-input` 기본 모양을 쓴다(X-38i, D-56).
 // BS2의 요소 기본값(높이 20px, 안쪽 여백 4px 6px, 안쪽 그림자, 파란 포커스 빛, 고정 폭 206px/220px)은 지웠다.

@@ -81,7 +81,7 @@ input[type=number]::-webkit-outer-spin-button {
             color: #8e9094;
 
             .current {
-                color: $orange; /*#4489A4;*/
+                color: $theme-orange-text; /*#4489A4;*/
                 font-weight: bold;
             }
             .input-mini {
@@ -91,7 +91,7 @@ input[type=number]::-webkit-outer-spin-button {
                 &:hover, &:focus {
                     /*background:#f5f5f5;*/
                     @include box-shadow(inset -1px -1px 2px rgba(0,0,0,0.1));
-                    color:$primary; border-color:$primary;
+                    color: $theme-orange-text; border-color:$primary;
                 }
             }
             &.ikon {
@@ -104,7 +104,7 @@ input[type=number]::-webkit-outer-spin-button {
                 padding: 0 5px;
                 span {
                     font-size: 0.6875rem;
-                    color: $orange; /*#4489A4;*/
+                    color: $theme-orange-text; /*#4489A4;*/
                     &.off {
                         color: #8E9094;
                     }
@@ -162,15 +162,15 @@ input[type=number]::-webkit-outer-spin-button {
 
 /** text style **/
 .bold { font-weight:bold; }
-.gray-txt      { color:$gray-cc !important; }
-.darkgray-txt  { color:$gray-99 !important; }
-.orange-txt    { color:$orange !important; }
-.primary-txt   { color:$primary !important; }
+.gray-txt      { color:$theme-muted !important; }
+.darkgray-txt  { color:$theme-muted !important; }
+.orange-txt    { color: $theme-orange-text !important; }
+.primary-txt   { color: $theme-orange-text !important; }
 .secondary-txt { color:$secondary !important; }
 .center-txt    { text-align:center; }
 .right-txt     { text-align:right; }
 .left-txt      { text-align:left;  }
-.blue-txt      { color:$blue;}
+.blue-txt      { color:$theme-link;}
 .vmiddle  { vertical-align:middle !important; }
 .vertical-top  { vertical-align:top !important; }
 
@@ -285,13 +285,13 @@ input.white:-ms-input-placeholder        { color:#fff; opacity:0.8; }
   font-weight: bold;
   line-height: 1.25rem;
   color: #000000;
-  opacity: 0.2;
+  opacity: 0.55; // 흰 바탕에서 조작 요소의 기준(3:1)을 넘는다
 }
 .btn-icon-close:hover, .btn-icon-close:focus {
   color: #000000;
   text-decoration: none;
   cursor: pointer;
-  opacity: 0.4;
+  opacity: 0.8;
 }
 button.btn-icon-close {
   padding: 0;

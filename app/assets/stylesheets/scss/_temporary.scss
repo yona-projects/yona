@@ -9,7 +9,7 @@
 
         &.active {
             color: #fff;
-            background: $secondary;
+            background: $theme-link;
             font-weight:bold;
             overflow: auto;
             @include border-radius(6px);

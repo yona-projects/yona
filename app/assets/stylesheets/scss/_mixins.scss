@@ -71,7 +71,7 @@
         @include border-radius(0 2px 2px 0);
 
         &:hover {
-            color: $orange;
+            color: $theme-orange-text;
         }
     }
 
@@ -109,7 +109,7 @@
             color: white;
         }
         &.closed {
-            color: #fd6956;
+            color: $state-closed;
         }
     }
 
@@ -122,7 +122,7 @@
         .number {
             font-family: menlo, Consolas, monospace, sans-serif;
             font-size: 0.75rem;
-            color: gray;
+            color: $theme-muted;
             min-width: calc(35px + 5px);
             padding-right: 5px;
             display: inline-block;

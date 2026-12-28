@@ -24,7 +24,7 @@ $orange : #F36C22;
 $orangeLighter : #f68c52;
 $purple : #8d008d;
 $blue   : #5DBBE0;
-$blue2  : #51AACC;
+$blue2  : $link-color; // 하늘색(#51AACC)은 흰 바탕에서 2.6:1이라 테마 링크색을 쓴다
 $darkgray: #878787;
 $green: #007fca;
 $light-green: #8bc34a;
@@ -75,7 +75,7 @@ $yobi-inverse-dark : #222222;
 $yobi-inverse-light : #3e3e3e;
 
 $yobi-primary : $yobi-orange;
-$yobi-link : #51aacc;
+$yobi-link : $link-color;
 $yobi-background : $yobi-white;
 $yobi-background-gnv : #383838;
 
@@ -87,7 +87,7 @@ $yobi-btn-success : $yobi-green;
 $yobi-btn-success-hover : $yobi-green-dark;
 $yobi-btn-info : $yobi-blue;
 $yobi-btn-info-hover : $yobi-blue-dark;
-$yobi-btn-inverse : #8F8E8E;
+$yobi-btn-inverse : #777676; // 흰 글자와 4.5:1
 $yobi-btn-inverse-hover : #7A7A7A;
 $yobi-btn-danger : $yobi-red;
 $yobi-btn-danger-hover : $yobi-red-dark;
@@ -96,13 +96,13 @@ $yobi-btn-warning-hover : #f5d313;
 $yobi-btn-disabled : $yobi-white-dark;
 $yobi-btn-disabled-hover : #cacfd2;
 
-// State color
-$state-open: #b6da54;
-$state-closed: #fd6956;
-$state-rejected: #fd8658;
-$state-warning: #fcc666;
-$state-changed: #65c9df;
-$state-merged: #65c9df;
+// 상태 색: 흰 글자를 얹거나 흰 바탕의 글자로 써도 읽히는 가장 옅은 값이다(명암비 4.5:1, 아이콘에만 쓰는 경고는 3:1). 팔레트의 하늘, 주황, 노랑은 밝으므로 그만큼만 검정을 섞는다(A-763).
+$state-open: $success;
+$state-closed: $danger;
+$state-rejected: mix(#000, #fd7e14, 27%);
+$state-warning: mix(#000, $warning, 27%);
+$state-changed: mix(#000, $info, 36%);
+$state-merged: $state-changed;
 
 // Bootstrap 5 테마 색(`_bs-variables.scss`가 정의). 아래 자체 `$primary`, `$secondary`, `$link-color`가 같은 이름을 덮어쓰기 전에 다른 이름으로 받아 둔다.
 $theme-link      : $link-color;
@@ -111,6 +111,25 @@ $theme-success   : $success;
 $theme-info      : $info;
 $theme-warning   : $warning;
 $theme-danger    : $danger;
+$theme-dark      : $dark;
+$theme-info-dark : mix(#000, $info, 36%);
+
+// 보조 글자: 흰 바탕에는 `$theme-muted`, 회색이나 색이 있는 바탕에는 `$theme-muted-dark`(가장 진한 바탕 #E0E0E0에서 4.5:1)를 쓴다.
+$theme-muted     : $secondary;
+$theme-muted-dark: #636363;
+
+// 옅은 회색과 하늘 바탕에 얹는 링크이다. 흰 바탕에는 `$theme-link`를 쓴다.
+$theme-link-dark: mix(#000, $theme-link, 9%);
+
+// 활동 기록의 옅은 하늘(#B2EBF2)과 주황(#FFCCBC) 바탕에 얹는 글자이다. v1.6의 글자색을 기준만큼 진하게 했다.
+$theme-info-darker  : #006E7A;
+$theme-orange-darker: #A73815;
+
+// 주황 글자이다. 흰 바탕과 사이드바의 옅은 주황 바탕에서 4.5:1이다. 바탕과 장식에는 `$yobi-orange`를 그대로 쓴다.
+$theme-orange-text: mix(#000, $yobi-orange-dark, 22%);
+
+// 나를 부른 멘션의 바탕(v1.6의 보라 #BA68C8을 기준만큼 진하게 한 값)
+$mention-me: #A25BAE;
 
 $primary         : $orange;
 $secondary       : $blue2;

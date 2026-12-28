@@ -1,1 +1,4 @@
+// 테마 색을 `yobi.scss`와 같은 변수로 쓴다. 변수 파일은 CSS를 만들지 않는다.
+@import "scss/bs-variables";
+@import "scss/variables";
 @import "scss/usermenu";

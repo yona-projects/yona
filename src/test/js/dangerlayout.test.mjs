@@ -192,7 +192,7 @@ export const tests = [
 <div class="page-wrap-outer"><div class="subtask-message" id="o">이슈 옵션</div><div class="select2 select2-container select2-container--bootstrap-5 issue-labels bordered"><span class="select2-selection select2-selection--multiple"><ul class="select2-selection__rendered"><li class="select2-search select2-search--inline"><textarea class="select2-search__field" placeholder="라벨 선택"></textarea></li></ul></span></div></div></body></html>`);
     const c = await page.evaluate(() => { const o = getComputedStyle(document.getElementById('o')), f = getComputedStyle(document.querySelector('.select2-search__field')); return { bc: o.borderTopColor, col: o.color, ff: f.fontFamily }; });
     const rgb = (s) => s.match(/\d+/g).map(Number);
-    const [r, g] = rgb(c.col); assert.ok(r > 200 && g < 170, `이슈 옵션 글자색 ${c.col}이 테마색(주황)이 아니다`);
+    const [r, g] = rgb(c.col); assert.ok(r > 170 && g < 100, `이슈 옵션 글자색 ${c.col}이 테마색(주황)이 아니다`);
     assert.equal(c.bc, c.col, `테두리(${c.bc})와 글자(${c.col})가 같은 색이어야 활성처럼 보인다`);
     assert.ok(!/monospace|consolas|menlo/i.test(c.ff), `라벨 입력 칸 글꼴 ${c.ff}`);
     await ctx.close();

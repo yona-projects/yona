@@ -81,9 +81,9 @@ $dropdown-divider-bg: #e5e5e5;
 $dropdown-divider-margin-y: .5625rem; // 9px
 $dropdown-link-color: #333;
 $dropdown-link-hover-color: #fff;
-$dropdown-link-hover-bg: #0081c2;
+$dropdown-link-hover-bg: $primary;
 $dropdown-link-active-color: #fff;
-$dropdown-link-active-bg: #0081c2;
+$dropdown-link-active-bg: $primary;
 $dropdown-link-disabled-color: #999;
 $dropdown-item-padding-y: .1875rem; // 3px
 $dropdown-item-padding-x: 1.25rem;  // 20px
@@ -95,7 +95,7 @@ $breadcrumb-item-padding-x: .3125rem;
 $breadcrumb-margin-bottom: 1.25rem;
 $breadcrumb-bg: #f5f5f5;
 $breadcrumb-divider-color: #ccc;
-$breadcrumb-active-color: #999;
+$breadcrumb-active-color: $body-secondary-color;
 $breadcrumb-border-radius: $border-radius;
 
 // 체크박스와 라디오(`.form-check`): BS2 모양에 맞춘다(왼쪽 20px, 최소 높이 20px, 아래 여백 없음). 입력 요소 그림은 `_page.scss`에서 네이티브로 되돌린다.

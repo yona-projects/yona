@@ -28,7 +28,7 @@
 .select2-results__option--highlighted .loginid { color: inherit; }
 .select2-results__message {
     background: #fafafa;
-    color: #aaa;
+    color: $theme-muted-dark;
 }
 
 // 구역(optgroup) 제목 위 가름선 (3.x의 `.select2-result-with-children`)

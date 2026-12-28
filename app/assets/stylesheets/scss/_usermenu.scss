@@ -249,7 +249,7 @@ $violet:  #9c27b0;
   .star-project, .star-org {
     width: 29px;
     flex-shrink: 0;
-    color: #eee;
+    color: #8C8C8C; // 가리킨 줄의 회색 바탕에서도 3:1
 
     &:hover {
       color: #e91e63;
@@ -315,7 +315,7 @@ $violet:  #9c27b0;
 
       &.org-name {
         font-size: 0.875rem;
-        color: #00bcd4;
+        color: $theme-info-dark;
       }
 
       a {
@@ -338,7 +338,7 @@ $violet:  #9c27b0;
     }
 
     .project-owner {
-      color: grey;
+      color: $theme-muted;
       padding-right: 10px;
       font-size: 0.75rem;
       text-align: right;
@@ -365,7 +365,7 @@ $violet:  #9c27b0;
     display: inline-block;
     vertical-align: top;
     width: 10px;
-    color: darkgray;
+    color: $theme-muted;
   }
 
   .issue-title {
@@ -534,7 +534,7 @@ $violet:  #9c27b0;
     margin-top: auto;
     padding: 0 15px 8px 0;
     text-align: right;
-    color: gray;
+    color: $theme-muted;
     pointer-events: none;
 
     .yobicon-hearts { color: red; vertical-align: middle; }

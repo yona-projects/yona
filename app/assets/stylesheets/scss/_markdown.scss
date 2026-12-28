@@ -53,12 +53,12 @@ code {
   }
 
   a {
-    color: #4183c4;
+    color: $theme-link;
     text-decoration: none;
   }
 
   a:hover {
-    color: #4183c4;
+    color: $theme-link;
     text-decoration: underline;
 
     span {
@@ -67,7 +67,7 @@ code {
   }
 
   a:active {
-    color: #4183c4;
+    color: $theme-link;
     text-decoration: none;
   }
 
@@ -165,7 +165,7 @@ code {
   blockquote {
     border-left: 4px solid #DDD;
     padding: 0 15px;
-    color: #777;
+    color: $theme-muted;
   }
 
   li > img {

@@ -99,15 +99,11 @@ input[type="search"], input[type="tel"], input[type="color"] {
 .dropdown-menu li>a:hover,.dropdown-menu li>a:focus {
     color:#fff;
     cursor:pointer;
-    background:$secondary !important;
-    filter:none; /* for IE */
-    /*.linear-gradient($darkgray, darken($darkgray, 10%));*/
+    background:$theme-link !important;
 }
 .dropdown-menu .active > a, .dropdown-menu .active > a:hover {
     color:#fff;
-    background:$secondary !important;
-    filter:none; /* for IE */
-    /*.linear-gradient($darkgray, darken($darkgray, 10%));*/
+    background:$theme-link !important;
 }
 .dropdown-menu .disabled span {
     padding-left:10px;
@@ -123,12 +119,12 @@ input[type="search"], input[type="tel"], input[type="color"] {
 .usf-group {
     .avatar-wrap { margin-right:5px; }
     .name        { margin-right:2px; }
-    .loginid     { color:#999; }
+    .loginid     { color: $theme-muted; }
 }
 
 .nbtn:disabled{
     background-color: #dadada !important;
-    color:gray;
+    color: $theme-muted;
     opacity:0.35;
     filter:alpha(opacity=35);
 }
@@ -197,7 +193,7 @@ input[type="search"], input[type="tel"], input[type="color"] {
     &.white {
         color: #222;
         background-color: $white;
-        &:hover { background-color: darken($white, 10%); color:$primary; }
+        &:hover { background-color: darken($white, 10%); color: $theme-orange-text; }
     }
 }
 a.nbtn, div.nbtn, span.nbtn, p.nbtn {
@@ -303,7 +299,7 @@ span.issue-label {
     border:none; padding:1px 5px; display:inline-block;
     font-size:0.6875rem; font-weight:bold;
     color:#fff; white-space:nowrap; vertical-align:middle;
-    background:#aaa;/*d9d9d9;*/
+    background:$theme-muted;
 
     @include border-radius(2px);
     /*.box-shadow(inset 0px -2px 2px rgba(255,255,255,0.4));*/
@@ -372,9 +368,9 @@ span.issue-label {
             padding:4px 15px;
 
             .saved {
-                border: 1px solid #8bc34a;
+                border: 1px solid $theme-success;
                 border-radius: 3px;
-                color: #8bc34a;
+                color: $theme-success;
                 padding: 2px 4px;
             }
         }
@@ -439,7 +435,7 @@ span.issue-label {
         display:block; clear:both;
 
         button {
-            font-size:1.5rem; font-weight:bold; color:#898989;
+            font-size:1.5rem; font-weight:bold; color: $theme-muted;
             border:none; background:transparent;
         }
     }
@@ -1025,7 +1021,7 @@ span.issue-label {
 
 
 del {
-    color: #aaa;
+    color: $theme-muted;
 }
 
 // Bootstrap 5 단추의 요나 주황 변형이다. `.btn`의 단추 변수(`--bs-btn-*`)만 덮으므로 `btn-group`, `dropdown-toggle-split` 같은
