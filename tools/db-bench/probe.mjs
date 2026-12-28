@@ -1,29 +1,32 @@
 // 요청 하나가 DB에 보내는 SQL 수를 센다(하이버네이트 SQL 로그). 사용: node probe.mjs <postgres|cubrid|mariadb> <포트>  (컨테이너는 이미 떠 있어야 한다)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, openSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { ADMIN } from '../../e2e/lib/server.mjs';
 import { Session } from '../../e2e/lib/http.mjs';
+import { ROOT, appJar, stop } from './lib.mjs';
 const [DB, DPORT] = [process.argv[2], process.argv[3]];
-const ROOT = resolve(new URL('../..', import.meta.url).pathname), PORT = 19610;
+const PORT = 19610;
 const app = { postgres: [`--spring.datasource.url=jdbc:postgresql://localhost:${DPORT}/yona`, '--spring.datasource.username=yona', '--spring.datasource.password=yona'],
   cubrid: [`--spring.datasource.url=jdbc:cubrid:localhost:${DPORT}:yona:dba::?charset=utf-8`, '--spring.datasource.username=dba', '--spring.datasource.password='],
   mariadb: [`--spring.datasource.url=jdbc:mariadb://localhost:${DPORT}/yona`, '--spring.datasource.username=root', '--spring.datasource.password=bench'] }[DB];
+if (!app || !DPORT) { console.error('사용: probe.mjs <postgres|cubrid|mariadb> <포트>'); process.exit(2); }
 const dir = join(ROOT, '.state', `probe-${DB}`); rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
 const logf = join(dir, 'server.log');
-const start = () => spawn(process.env.JAVA_HOME + '/bin/java', ['-Xmx2g', '-jar', join(ROOT, 'build/libs/yona-2.0.0-SNAPSHOT.jar'), `--server.port=${PORT}`, `--yona.data-dir=${dir}`, '--yona.update.interval=0', '--yona.git-default-branch=master', '--logging.level.org.hibernate.SQL=DEBUG', '--spring.jpa.ddl-auto=update', ...app], { stdio: ['ignore', openSync(logf, 'a'), openSync(logf, 'a')] });
+const start = () => spawn(process.env.JAVA_HOME + '/bin/java', ['-Xmx2g', '-jar', appJar(), `--server.port=${PORT}`, `--yona.data-dir=${dir}`, '--yona.update.interval=0', '--yona.git-default-branch=master', '--logging.level.org.hibernate.SQL=DEBUG', ...app], { stdio: ['ignore', openSync(logf, 'a'), openSync(logf, 'a')] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const base = `http://localhost:${PORT}`;
-const up = async () => { for (let i = 0; i < 600; i++) { try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch {} await sleep(1000); } throw new Error('기동 실패'); };
-let child = start(); await up();
+const up = async () => { for (let i = 0; i < 600; i++) { if (child.exitCode !== null) break; try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch {} await sleep(1000); } throw new Error('기동 실패: ' + readFileSync(logf, 'utf8').slice(-600)); };
+let child = start();
+try {
+await up();
 const sf = join(dir, 'config', 'secret.properties');
 for (let i = 0; i < 60 && !existsSync(sf); i++) {
   const pg = await fetch(base + '/', { redirect: 'manual' }); const x = (pg.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).find((k) => k.startsWith('XSRF-TOKEN='));
   await fetch(base + '/', { method: 'POST', headers: x ? { cookie: x, 'X-XSRF-TOKEN': x.slice(11) } : {}, body: new URLSearchParams({ loginId: 'admin', name: 'A', email: 'a@example.com', password: ADMIN.password, retypedPassword: ADMIN.password }), redirect: 'manual' });
   if (!existsSync(sf)) await sleep(1000);
 }
-child.kill(); await new Promise((r) => child.once('exit', r)); child = start(); await up();
-try {
+await stop(child); child = start(); await up();
   const s = new Session(base); await s.login('admin'); await s.deviceToken('repo');
   await s.api('POST', '/user/projects', { name: 'probe', scope: 'PUBLIC', vcs: 'GIT' });
   const auth = { Authorization: `token ${s.token}` }; const API = '/-_-api/v1/owners/admin/projects/probe';
@@ -48,6 +51,6 @@ try {
   await measure('이슈 생성(API)', () => post(`${API}/issues`, { issues: [{ title: 'x', body: 'y' }] }));
   await measure('댓글 생성(API)', () => post(`${API}/issues/2/comments`, { comment: 'z' }));
   await measure('검색(API, 낱말)', () => fetch(base + `${API}/search?keyword=t1&searchType=issue`, { headers: auth }).then((r) => r.arrayBuffer()));
-} finally { child.kill(); await new Promise((r) => child.once('exit', r));
+} finally { await stop(child);
   if (process.env.SQLDUMP) writeFileSync(process.env.SQLDUMP, readFileSync(logf, 'utf8').split('\n').filter((l) => /lower\(/.test(l)).join('\n'));   // 검색 SQL을 파일로 남긴다(cast가 DB마다 어떻게 나가는지 보려는 용도)
   rmSync(dir, { recursive: true, force: true }); }

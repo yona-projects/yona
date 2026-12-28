@@ -2,19 +2,18 @@
 // 사용: node tools/db-bench/bench.mjs <mariadb|postgres|cubrid> [출력 폴더]   (환경 변수 SCALE=0.1 이면 규모를 줄여 예행한다)
 // 컨테이너는 이 스크립트가 만들고(이름 yona-bench-<db>), 끝나면 지운다. 다른 컨테이너는 건드리지 않는다.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { ADMIN } from '../../e2e/lib/server.mjs';
 import { Session } from '../../e2e/lib/http.mjs';
+import { ROOT, appJar, stop } from './lib.mjs';
 
 const DB = process.argv[2];
 // 변형 실험용 입력: DBCMD(컨테이너 안에서 실행할 셸 명령, 설정 변경 뒤 재시작 포함), APPARGS(앱에 더할 인자), TAG(결과 파일 이름 꼬리)
 const DBCMD = process.env.DBCMD || '', APPARGS = (process.env.APPARGS || '').split(' ').filter(Boolean), TAG = process.env.TAG ? `-${process.env.TAG}` : '';
 const OUT = resolve(process.argv[3] || '.');
 const SCALE = Number(process.env.SCALE || 1);
-const ROOT = resolve(new URL('../..', import.meta.url).pathname);
-const JAR = join(ROOT, 'build/libs/yona-2.0.0-SNAPSHOT.jar');
 const JAVA = (process.env.JAVA_HOME || '') + '/bin/java';
 const PORT = 19600, NAME = `yona-bench-${DB}`, CPUS = process.env.CPUS || '4', MEM = '4g';
 const N_SEQ = Math.round(1000 * SCALE), N_PAR = Math.round(4000 * SCALE), N_COMMENT = Math.round(4000 * SCALE);
@@ -30,8 +29,9 @@ const DBS = {
     env: ['-e', 'CUBRID_DB=yona', '-e', 'CUBRID_LOCALE=en_US.utf8'], cmd: [],
     app: ['--spring.datasource.url=jdbc:cubrid:localhost:36003:yona:dba::?charset=utf-8', '--spring.datasource.username=dba', '--spring.datasource.password='] },
 }[DB];
-if (process.env.DBURL) DBS.app[0] = `--spring.datasource.url=${process.env.DBURL}`;   // 접속 주소 변형 실험용
 if (!DBS) { console.error('사용: bench.mjs <mariadb|postgres|cubrid>'); process.exit(2); }
+if (process.env.DBURL) DBS.app[0] = `--spring.datasource.url=${process.env.DBURL}`;   // 접속 주소 변형 실험용
+const JAR = appJar();
 
 const sh = (cmd, args, opt = {}) => { const r = spawnSync(cmd, args, { encoding: 'utf8', ...opt }); return { code: r.status, out: (r.stdout || '') + (r.stderr || '') }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -48,7 +48,7 @@ const issueTitle = (i) => (i % 700 === 0 ? `희귀어${i / 700} 관련 문제 ${
 
 async function waitHttp(base, ms = 600000) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch { /* 기동 중 */ } await sleep(1000); }
+  while (Date.now() < end) { if (child && child.exitCode !== null) throw new Error(`서버가 시작하다 끝났다(종료 코드 ${child.exitCode}). ${join(dataDir, 'server.log')}: ${readFileSync(join(dataDir, 'server.log'), 'utf8').slice(-600)}`); try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch { /* 기동 중 */ } await sleep(1000); }
   throw new Error('서버가 뜨지 않았다');
 }
 
@@ -120,7 +120,7 @@ try {
     if (!existsSync(secretFile)) await sleep(1000);
   }
   if (!existsSync(secretFile)) throw new Error('관리자 계정 설정 실패');
-  child.kill(); await new Promise((r) => child.once('exit', r));
+  await stop(child);
   // 3) 재시작(스키마가 이미 있는 두 번째 기동)
   s0 = performance.now();
   child = startApp(dataDir);
@@ -177,7 +177,7 @@ try {
 } catch (e) {
   result.error = String(e?.stack || e); log('실패', result.error);
 } finally {
-  if (child) { child.kill(); await new Promise((r) => child.once('exit', r)); }
+  await stop(child);
   if (!process.env.KEEP) sh('docker', ['rm', '-fv', NAME]);   // KEEP=1이면 데이터가 든 DB 컨테이너를 남긴다(질의를 직접 시험할 때)
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, `result-${DB}${TAG}.json`), JSON.stringify(result, null, 2));
