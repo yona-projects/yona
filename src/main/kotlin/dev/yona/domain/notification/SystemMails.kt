@@ -45,7 +45,6 @@ class SystemMails(
     private val notificationMailSender: NotificationMailSender
 ) {
 
-
     private fun text(key: String, vararg args: Any?): String =
         messages.getMessage(key, arrayOf<Any?>(*args).map { it ?: "null" }.toTypedArray<Any>(), LocaleContextHolder.getLocale())
 
@@ -115,16 +114,16 @@ class SystemMails(
      * 수락 링크는 한 번만 쓸 수 있는 키가 담긴 주소이다.
      */
     fun projectTransfer(transfer: ProjectTransfer) {
-        val bccUsers = LinkedHashSet<User>()
-        transfer.destination?.let { users.findByLoginId(it) }?.let { bccUsers.add(it) }
+        val recipients = LinkedHashSet<User>()
+        transfer.destination?.let { users.findByLoginId(it) }?.let { recipients.add(it) }
         transfer.destination?.let { organizations.findByNameIgnoreCase(it) }?.let { org ->
-            bccUsers.addAll(users.findUsersByOrganizationRole(requireNotNull(org.id), RoleType.ORG_ADMIN.id))
+            recipients.addAll(users.findUsersByOrganizationRole(requireNotNull(org.id), RoleType.ORG_ADMIN.id))
         }
         // 이메일이 없는 관리자 한 명 때문에 나머지도 받지 못하는 일이 없게 뺀다
-        syncInRequest("프로젝트 이전 요청 메일") { transferMessage(transfer, bccUsers.filter { MailRecipients.hasUsableEmail(it.email) }) }
+        syncInRequest("프로젝트 이전 요청 메일") { transferMessage(transfer, recipients.filter { MailRecipients.hasUsableEmail(it.email) }) }
     }
 
-    private fun transferMessage(transfer: ProjectTransfer, bccUsers: Collection<User>): MimeMessage {
+    private fun transferMessage(transfer: ProjectTransfer, recipients: Collection<User>): MimeMessage {
         val project = requireNotNull(transfer.project)
         val sender = requireNotNull(transfer.sender)
         val acceptUrl = siteUrls.mailOrigin() + siteUrls.path("/project/transfer/${transfer.id}/${transfer.confirmKey}")
@@ -135,8 +134,8 @@ class SystemMails(
         helper.setFrom(InternetAddress(from(), sender.name, "UTF-8"))
         // v1.6은 받는 사람(To)을 발신 주소의 "Yobi"로 고정하고 실제 수신자를 모두 숨은참조에 넣었다. 실제 수신자를 받는 사람으로 넣는다(R-34).
         // 받을 사람이 없으면 보낼 곳이 없지만, 메일 조립이 실패하지 않도록 v1.6처럼 발신 주소를 받는 사람으로 둔다.
-        if (bccUsers.isEmpty()) helper.addTo(InternetAddress(from(), "Yona", "UTF-8"))
-        bccUsers.forEach { helper.addTo(InternetAddress(requireNotNull(it.email), it.name, "UTF-8")) }
+        if (recipients.isEmpty()) helper.addTo(InternetAddress(from(), "Yona", "UTF-8"))
+        recipients.forEach { helper.addTo(InternetAddress(requireNotNull(it.email), it.name, "UTF-8")) }
         helper.setSubject("[${project.name}] @${sender.loginId} wants to transfer project")
         helper.setText(message, markdown.render(message))
         transfer.requested?.let { helper.setSentDate(it) }

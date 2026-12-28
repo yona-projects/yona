@@ -9,7 +9,6 @@ import dev.yona.domain.board.PostingCommentRepository
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.enumeration.EventType
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.Issue
@@ -75,8 +74,7 @@ class NotificationReceivers(
         project?.id?.let { group.addAll(watches.findByResourceTypeAndResourceId(ResourceType.PROJECT, it.toString()).mapNotNull { w -> w.user }) }
         group.addAll(watches.findByResourceTypeAndResourceId(type, resourceId).mapNotNull { it.user })
         group.removeAll(unwatches.findByResourceTypeAndResourceId(type, resourceId).mapNotNull { it.user })
-        if (allowedOnly) group.retain { accessControl.isAllowed(it, resource, Operation.READ) }
-        return group.toSet()
+        return if (allowedOnly) LinkedHashSet(accessControl.readersAmong(group.toSet(), resource)) else group.toSet()
     }
 
     /**
@@ -287,7 +285,7 @@ class NotificationReceivers(
     /** [body]에서 멘션된 사용자 가운데 [type], [id] 리소스를 읽을 수 있는 사용자이다. */
     private fun readableMentions(type: ResourceType, id: Long, body: String?): List<User> {
         val resource = lookup.get(type, id.toString())
-        return mentions.mentionedUsers(body.orEmpty()).filter { accessControl.isAllowed(it, resource, Operation.READ) }
+        return accessControl.readersAmong(mentions.mentionedUsers(body.orEmpty()), resource)
     }
 
     /** 글 본문이 바뀔 때 받을 필수 수신자이다. 글을 직접 구독한 사용자, 작성자와 프로젝트에서 이 이벤트를 받겠다고 한 사용자에서 구독 해제자 등을 뺀다. */

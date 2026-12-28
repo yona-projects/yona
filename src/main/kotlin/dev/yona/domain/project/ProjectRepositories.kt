@@ -97,6 +97,10 @@ interface OrganizationRepository : JpaRepository<Organization, Long> {
     /** 이름으로 조직을 조회한다 (v1.6 `Organization.findByName`). */
     fun findByNameIgnoreCase(name: String): Organization?
 
+    /** 소문자로 바꾼 이름이 [names]에 있는 조직을 조회한다. */
+    @Query("select o from Organization o where lower(o.name) in :names")
+    fun findAllByLowerNames(names: Collection<String>): List<Organization>
+
     /** 같은 이름의 조직이 있는지 확인한다 (v1.6 `Organization.isNameExist`). */
     fun existsByNameIgnoreCase(name: String): Boolean
 

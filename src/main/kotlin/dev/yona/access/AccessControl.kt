@@ -118,6 +118,16 @@ class AccessControl(
         return isProjectResourceAllowed(user, project, resource, operation)
     }
 
+    /**
+     * [users] 가운데 [resource]를 읽을 수 있는 사용자이다. 결과는 사용자마다 [isAllowed]를 부른 것과 같다. 공개 프로젝트의 리소스는 게스트가 아닌 로그인 사용자 모두가 읽으므로
+     * 사용자마다 역할을 조회하지 않는다. 구독자처럼 많은 사용자를 거를 때 쓴다.
+     */
+    fun readersAmong(users: Collection<User>, resource: Resource): List<User> {
+        val open = resource !is GlobalResource && resource.type != ResourceType.PROJECT_TRANSFER && resource.type !in CONTAINER_DEPENDENT_TYPES &&
+            resource.project?.isPublic() == true && !orgPolicy.masks(resource)
+        return users.filter { (open && it.isGuest != true && !resource.isHiddenDraftFrom(it)) || isAllowed(it, resource, Operation.READ) }
+    }
+
     /** 사이트가 익명 접근을 막고 있으면 `true`이다 (v1.6 `isAnonymousNotAllowed`). */
     fun isAnonymousNotAllowed(): Boolean = !properties.allowsAnonymousAccess
 

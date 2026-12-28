@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * 메일을 요청과 별개의 스레드에서 만들고 보낸다. v1.6에서 보조 이메일 확인은 Akka 액터가 만들고 보냈고, 가입 인증은
@@ -67,6 +68,24 @@ class MailDispatcher(private val transport: MailTransport) {
         LoggerFactory.getLogger("mail").info("\"{}\" {}", (message.subject ?: "").replace("\"", "\\\""), message.allRecipients?.toList() ?: emptyList<Any>())
     }
 
+    /**
+     * 서버를 끌 때 보내는 중이거나 대기 중인 메일을 [SHUTDOWN_WAIT_SECONDS]초까지 기다려 마저 보낸다. 시간이 지나면 남은 메일의 수를 경고로 남기고 버린다.
+     * 가입 인증 메일은 다시 보내지 않으므로 버리면 사용자가 계정을 쓰지 못한다.
+     */
     @PreDestroy
-    fun shutdown() { executor.shutdown() }
+    fun shutdown() {
+        executor.shutdown()
+        val finished = try {
+            executor.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!finished) log.warn("서버를 끄면서 보내는 중이던 메일과 대기 중이던 메일 {}통을 보내지 못했다", executor.shutdownNow().size)
+    }
+
+    private companion object {
+        /** 서버를 끌 때 메일을 기다리는 최대 시간(초)이다. */
+        const val SHUTDOWN_WAIT_SECONDS = 15L
+    }
 }

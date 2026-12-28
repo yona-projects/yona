@@ -4,6 +4,7 @@ import dev.yona.domain.user.User
 import org.springframework.data.domain.Pageable
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
 /** 알림 이벤트 저장소이다. */
@@ -20,8 +21,14 @@ interface NotificationEventRepository : JpaRepository<NotificationEvent, Long> {
     /** 리소스에 가장 최근에 만든 이벤트 가운데 [since] 이후의 것이다 (v1.6 `NotificationEvent.add`의 합치기 대상 조회). */
     fun findFirstByResourceIdAndResourceTypeAndCreatedAfterOrderByIdDesc(resourceId: String, resourceType: dev.yona.domain.enumeration.ResourceType, since: java.util.Date): NotificationEvent?
 
-    /** 만든 지 [threshold] 이전인 이벤트를 조회한다 (보관 기간 정리). */
-    fun findByCreatedBefore(threshold: java.util.Date): List<NotificationEvent>
+    /** 만든 지 [threshold] 이전인 이벤트의 번호를 오래된 번호부터 조회한다 (보관 기간 정리). 본문은 읽지 않는다. */
+    @Query("select e.id from NotificationEvent e where e.created < :threshold order by e.id")
+    fun findIdsCreatedBefore(threshold: java.util.Date, pageable: Pageable): List<Long>
+
+    /** 이벤트들의 수신자 행을 지운다. 이벤트를 한꺼번에 지우기 전에 부른다. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from notification_event_n4user where notification_event_id in (:eventIds)", nativeQuery = true)
+    fun deleteReceivers(eventIds: Collection<Long>): Int
 
     /** 리소스에 걸린 이벤트를 모두 조회한다 (v1.6 `NotificationEvent.deleteBy`). */
     fun findByResourceTypeAndResourceId(resourceType: dev.yona.domain.enumeration.ResourceType, resourceId: String): List<NotificationEvent>
@@ -66,7 +73,12 @@ interface NotificationMailRepository : JpaRepository<NotificationMail, Long> {
     /** 이벤트에 걸린 대기열 행을 조회한다. */
     fun findByNotificationEventId(eventId: Long): List<NotificationMail>
 
-    /** 만든 지 [until] 이전인 이벤트의 대기열 행을 이벤트가 오래된 순서로 조회한다 (v1.6 `NotificationMail.sendMail`의 조회). */
+    /** 이벤트들에 걸린 대기열 행을 한꺼번에 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from NotificationMail m where m.notificationEvent.id in :eventIds")
+    fun deleteByEventIds(eventIds: Collection<Long>): Int
+
+    /** 만든 지 [until] 이전인 이벤트의 대기열 행을 이벤트가 오래된 순서로 한 쪽 조회한다 (v1.6 `NotificationMail.sendMail`의 조회). */
     @Query("select m from NotificationMail m where m.notificationEvent.created < :until order by m.notificationEvent.created asc, m.id asc")
-    fun findCreatedBefore(until: java.util.Date): List<NotificationMail>
+    fun findCreatedBefore(until: java.util.Date, pageable: Pageable): List<NotificationMail>
 }

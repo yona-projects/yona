@@ -1,5 +1,6 @@
 package dev.yona.domain.notification
 
+import dev.yona.support.QueryCounter
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
@@ -51,6 +52,8 @@ class NotificationEventsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var unwatches: UnwatchRepository
     @Autowired private lateinit var projectNotifications: UserProjectNotificationRepository
     @Autowired private lateinit var entityManager: EntityManager
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
+    @Autowired private lateinit var notificationReceivers: NotificationReceivers
 
     private var sequence = 0
 
@@ -189,5 +192,20 @@ class NotificationEventsTest : AbstractIntegrationTest() {
         events.add(note(requester, i, listOf(second), null, second.loginId, EventType.PULL_REQUEST_REVIEW_REQUESTED))
         entityManager.flush()
         assertEquals(listOf(setOf(first.id), setOf(second.id)), eventRepository.findAll().sortedBy { it.id }.map { e -> e.receivers.map { it.id }.toSet() })
+    }
+
+    @Test
+    fun `받는 사람이 늘어도 받는 사람마다 권한과 구독과 설정을 따로 조회하지 않는다`() {
+        val p = project(); val sender = user(); val i = issue(p, sender)
+        fun watchers(count: Int) = List(count) { user().also { u -> watches.save(Watch(user = u, resourceType = ResourceType.PROJECT, resourceId = p.id.toString())) } }
+        val few = watchers(2); val many = watchers(12)
+        projectNotifications.save(UserProjectNotification(user = many[0], project = p, notificationType = EventType.NEW_ISSUE, allowed = false))
+        entityManager.flush()
+        // 수신자 연결 행을 넣는 문장은 사람마다 하나이므로 그만큼은 늘어난다
+        val base = QueryCounter.count(entityManagerFactory) { events.add(note(sender, i, few, null, "b", EventType.NEW_ISSUE)); entityManager.flush() }
+        val grown = QueryCounter.count(entityManagerFactory) { assertEquals(11, events.add(note(sender, i, many, null, "b2", EventType.NEW_ISSUE))!!.receivers.size); entityManager.flush() }
+        assertTrue(grown <= base + 9 + 4, "$base -> $grown")
+        val receivers = QueryCounter.count(entityManagerFactory) { assertEquals(14, notificationReceivers.actualWatchers(ResourceType.ISSUE_POST, i.id.toString(), emptyList()).size) }
+        assertTrue(receivers < 14, "구독자 14명에 질의 ${receivers}번")
     }
 }

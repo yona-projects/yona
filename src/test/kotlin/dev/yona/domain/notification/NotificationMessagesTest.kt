@@ -112,7 +112,7 @@ class NotificationMessagesTest : AbstractIntegrationTest() {
         assertEquals("본문", notificationMessages.message(event(EventType.NEW_POSTING, null, "본문"), en))
         assertEquals("고침", notificationMessages.message(event(EventType.COMMENT_UPDATED, "x", "고침"), en))
         assertEquals("댓글\n\n이전", notificationMessages.message(event(EventType.NEW_COMMENT, "\n\n이전", "댓글"), en))
-        assertEquals("댓글null", notificationMessages.message(event(EventType.NEW_COMMENT, null, "댓글"), en))
+        assertEquals("댓글", notificationMessages.message(event(EventType.NEW_COMMENT, null, "댓글"), en))
     }
 
     @Test
@@ -190,5 +190,12 @@ class NotificationMessagesTest : AbstractIntegrationTest() {
         } finally {
             org.springframework.context.i18n.LocaleContextHolder.setLocale(saved)
         }
+    }
+
+    @Test
+    fun `이전 내용이 없는 새 댓글에 글자 null이 붙지 않는다`() {
+        assertEquals("확인했습니다", notificationMessages.message(event(EventType.NEW_COMMENT, null, "확인했습니다", ResourceType.COMMIT_COMMENT), en))
+        assertEquals("확인했습니다", notificationMessages.plainMessage(event(EventType.NEW_COMMENT, null, "확인했습니다", ResourceType.COMMIT_COMMENT), en))
+        assertEquals("새 댓글앞 댓글", notificationMessages.message(event(EventType.NEW_COMMENT, "앞 댓글", "새 댓글"), en))
     }
 }

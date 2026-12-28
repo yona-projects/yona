@@ -1,5 +1,6 @@
 package dev.yona.domain.notification
 
+import dev.yona.support.QueryCounter
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
@@ -39,6 +40,7 @@ class MentionServiceTest : AbstractIntegrationTest() {
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var organizationUsers: OrganizationUserRepository
     @Autowired private lateinit var mentions: MentionRepository
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
 
@@ -104,5 +106,28 @@ class MentionServiceTest : AbstractIntegrationTest() {
         service.update(ResourceType.BOARD_POST, "30", "")
         service.update(ResourceType.ISSUE_POST, "31", "")
         assertEquals(1, mentions.findAll().count { it.resourceId == "30" && it.resourceType == ResourceType.ISSUE_POST })
+    }
+
+    @Test
+    fun `같은 멘션을 되풀이하거나 여러 사람을 멘션해도 질의가 늘지 않는다`() {
+        val names = List(20) { user("mq$it").loginId.orEmpty() }
+        val one = QueryCounter.count(entityManagerFactory) { assertEquals(setOf("mq0"), mentioned("@mq0")) }
+        assertEquals(one, QueryCounter.count(entityManagerFactory) { assertEquals(setOf("mq0"), mentioned("@mq0 ".repeat(200))) })
+        assertEquals(one, QueryCounter.count(entityManagerFactory) { assertEquals(names.toSet(), mentioned(names.joinToString(" ") { "@$it" })) })
+    }
+
+    @Test
+    fun `한 본문에서 찾는 서로 다른 멘션의 수에는 상한이 있다`() {
+        user("mlast")
+        val body = (1..1000).joinToString(" ") { "@nobody$it" }
+        assertEquals(emptySet(), mentioned("$body @mlast"))
+        assertEquals(setOf("mlast"), mentioned("@mlast $body"))
+    }
+
+    @Test
+    fun `아이디의 대소문자가 달라도 찾고 조직 구성원은 이름의 순서를 지킨다`() {
+        val org = organizations.save(Organization(name = "MixedTeam", created = Date())); val a = user("mixA"); val b = user("mixB")
+        organizationUsers.save(OrganizationUser(user = a, organization = org, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
+        assertEquals(listOf(b.loginId, a.loginId), service.mentionedUsers("@MIXB @mixedteam").map { it.loginId })
     }
 }

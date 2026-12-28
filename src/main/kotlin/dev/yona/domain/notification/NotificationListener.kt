@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component
  * 애플리케이션 활동(D-14)을 받아 알림 이벤트를 만든다. v1.6 `NotificationEvent`의 `after…` 메서드들이 하던 일이다. 활동을 일으킨 요청과 같은
  * 스레드, 같은 트랜잭션에서 실행한다(v1.6도 요청 안에서 이벤트를 저장하고 메일은 스케줄러가 나중에 보낸다).
  *
- * 제목은 새 글이면 `[프로젝트] 제목 (번호)`, 답이나 변경이면 앞에 `Re: `를 붙인다. 이슈 번호에는 `#`이 붙는다. 웹훅 호출은 5단계에서 더한다.
+ * 제목은 새 글이면 `[프로젝트] 제목 (번호)`, 답이나 변경이면 앞에 `Re: `를 붙인다. 이슈 번호에는 `#`이 붙는다. 웹훅은 `WebhookListener`가 같은 활동을 받아 따로 보낸다.
  */
 @Component
 class NotificationListener(

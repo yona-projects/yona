@@ -5,7 +5,6 @@ import dev.yona.access.GlobalResource
 import dev.yona.access.ResourceLookup
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.EventType
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.misc.UnwatchRepository
 import dev.yona.domain.misc.WatchRepository
@@ -131,20 +130,13 @@ class NotificationEvents(
         val resource = lookup.get(note.resourceType, note.resourceId)
         val project: Project = (if (resource is GlobalResource) null else resource.project) ?: return note.receivers.toList()
         val projectId = requireNotNull(project.id)
-        return note.receivers.filter { receiver ->
-            val userId = receiver.id
-            when {
-                receiver.loginId == null || userId == null -> false
-                !accessControl.isAllowed(receiver, resource, Operation.READ) -> false
-                !isWatching(userId, projectId) -> true
-                else -> projectNotifications.findByUserIdAndProjectIdAndNotificationType(userId, projectId, note.eventType).firstOrNull()?.allowed != false
-            }
-        }
+        // 받는 사람마다 조회하지 않도록 프로젝트의 구독, 구독 해제, 이 종류의 알림을 끈 설정을 한 번씩만 읽는다
+        val muted = projectNotifications.findByProjectIdAndNotificationTypeAndAllowed(projectId, note.eventType, false).mapNotNullTo(HashSet()) { it.user?.id }
+        val watching = if (muted.isEmpty()) emptySet() else
+            watches.findByResourceTypeAndResourceId(ResourceType.PROJECT, projectId.toString()).mapNotNullTo(HashSet()) { it.user?.id } -
+                unwatches.findByResourceTypeAndResourceId(ResourceType.PROJECT, projectId.toString()).mapNotNullTo(HashSet()) { it.user?.id }
+        return accessControl.readersAmong(note.receivers.filter { it.loginId != null && it.id != null && !(it.id in muted && it.id in watching) }, resource)
     }
-
-    private fun isWatching(userId: Long, projectId: Long): Boolean =
-        watches.existsByUserIdAndResourceTypeAndResourceId(userId, ResourceType.PROJECT, projectId.toString()) &&
-            !unwatches.existsByUserIdAndResourceTypeAndResourceId(userId, ResourceType.PROJECT, projectId.toString())
 
     private companion object {
         /** 이전 값이 바뀌기 전의 상태가 아니라 판정이나 리뷰어이고 본문이 있는 이력이라 합치면 앞의 알림을 잃는 종류이다(`decisions.md` D-35 10번). 리뷰 요청은 받는 사람이 요청마다 다르므로 합치면 앞사람이 받지 못한다. */

@@ -24,7 +24,7 @@ import java.util.Locale
  * (`app/models/NotificationEvent.java:123-273, 535-575`)와 `utils.RouteUtil.getUrl`에 해당한다.
  *
  * 문구는 받는 사람의 언어로 만든다. 이벤트 종류마다 정해진 메시지 키를 쓰며, 새 글이나 댓글처럼 본문 자체가 문구인 것도 있다.
- * 코드 리뷰 댓글과 커밋 이벤트는 5단계의 뒷 단위에서 더한다. 아직 모르는 종류는 v1.6처럼 경고를 남기고 종류 설명을 돌려준다.
+ * 모르는 종류는 v1.6처럼 경고를 남기고 종류 설명을 돌려준다.
  */
 @Service
 class NotificationMessages(
@@ -62,7 +62,8 @@ class NotificationMessages(
                 text("notification.milestone.changed", milestone?.title ?: messages.getMessage("issue.noMilestone", null, locale))
             }
             EventType.NEW_ISSUE, EventType.NEW_POSTING, EventType.NEW_PULL_REQUEST, EventType.NEW_COMMIT, EventType.COMMENT_UPDATED -> new
-            EventType.NEW_COMMENT -> "$new$old"
+            // v1.6은 두 값을 그대로 이어 이전 값이 없는 Subversion 커밋 댓글의 끝에 글자 null이 붙었다
+            EventType.NEW_COMMENT -> new.orEmpty() + old.orEmpty()
             EventType.ISSUE_BODY_CHANGED, EventType.POSTING_BODY_CHANGED -> MailDiff.html(old, new)
             EventType.MEMBER_ENROLL_REQUEST -> enroll(new, "notification.member.enroll") { key -> text(key) }
             EventType.ORGANIZATION_MEMBER_ENROLL_REQUEST -> enroll(new, "notification.organization.member.enroll") { key -> text(key) }

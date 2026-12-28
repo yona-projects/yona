@@ -38,15 +38,20 @@ class MentionService(
     private val projectUsers: ProjectUserRepository
 ) {
 
-    /** [body]에서 멘션된 사용자를 모은다. 없는 아이디는 건너뛴다. */
+    /**
+     * [body]에서 멘션된 사용자를 나온 순서대로 모은다. 없는 아이디는 건너뛴다. 같은 멘션은 한 번만 찾고 사용자와 조직은 한꺼번에 조회한다.
+     * 서로 다른 멘션은 앞에서부터 [MAX_MENTIONS]개까지만 본다. 본문 하나로 질의를 끝없이 일으키지 못하게 하기 위해서이다.
+     */
     @Transactional(readOnly = true)
     fun mentionedUsers(body: String): Set<User> {
+        val words = PATTERN.findAll(body).map { it.value.substring(1) }.distinct().take(MAX_MENTIONS).toList()
+        if (words.isEmpty()) return emptySet()
+        val userOf = users.lookupByLoginIds(words)
+        val organizationIds = organizations.findAllByLowerNames(words.map { it.lowercase() }.distinct()).associate { it.name?.lowercase() to requireNotNull(it.id) }
         val result = linkedMapOf<Long, User>()
-        PATTERN.findAll(body).forEach { match ->
-            val word = match.value.substring(1)
-            (organizationMembers(word) + projectMembers(word) + listOfNotNull(users.findByLoginIdIgnoreCase(word))).forEach { user ->
-                user.id?.let { result.putIfAbsent(it, user) }
-            }
+        for (word in words) {
+            val members = organizationIds[word.lowercase()]?.let { id -> organizationUsers.findMembers(id).mapNotNull { it.user } }.orEmpty()
+            (members + projectMembers(word) + listOfNotNull(userOf(word))).forEach { user -> user.id?.let { result.putIfAbsent(it, user) } }
         }
         return LinkedHashSet(result.values)
     }
@@ -70,11 +75,6 @@ class MentionService(
         wanted.values.forEach { mentions.save(Mention(resourceType = resourceType, resourceId = resourceId, user = it)) }
     }
 
-    private fun organizationMembers(word: String): List<User> {
-        val organization = organizations.findByNameIgnoreCase(word) ?: return emptyList()
-        return organizationUsers.findMembers(requireNotNull(organization.id)).mapNotNull { it.user }
-    }
-
     private fun projectMembers(word: String): List<User> {
         if (!word.contains("/")) return emptyList()
         val project = projectService.findByOwnerAndProjectName(word.substringBeforeLast("/"), word.substringAfterLast("/")) ?: return emptyList()
@@ -82,6 +82,9 @@ class MentionService(
     }
 
     private companion object {
+        /** 한 본문에서 찾는 서로 다른 멘션의 최대 수이다. */
+        const val MAX_MENTIONS = 1000
+
         /** v1.6 `User.LOGIN_ID_PATTERN_ALLOW_FORWARD_SLASH`. */
         val PATTERN = Regex("@[a-zA-Z0-9-/]+([_.][a-z_.A-Z0-9-/]+)*")
     }
