@@ -38,14 +38,14 @@ for repo in "$root"/*/*.git; do
   fi
   [ -n "$list" ] || continue
   mapfile -t refs <<<"$list"
-  # 새 이름의 참조가 이미 있으면 그것을 지키고 옛 참조만 지운다
+  # 새 이름의 참조가 이미 있으면 그것을 지키고 옛 참조만 지운다. 아래의 `${배열[@]+...}`는 bash 4.4 미만이 `set -u`에서 빈 배열을 오류로 보기 때문이다
   moves=(); drops=()
   for line in "${refs[@]}"; do
     if git --git-dir="$repo" show-ref --verify --quiet "refs/yona/${line#* refs/yobi/}"; then drops+=("$line"); else moves+=("$line"); fi
   done
   if [ "$dry" -eq 1 ]; then
-    for line in "${moves[@]}"; do echo "[dry-run] $name: ${line#* } -> refs/yona/${line#* refs/yobi/}"; done
-    for line in "${drops[@]}"; do echo "[dry-run] $name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지운다"; done
+    for line in ${moves[@]+"${moves[@]}"}; do echo "[dry-run] $name: ${line#* } -> refs/yona/${line#* refs/yobi/}"; done
+    for line in ${drops[@]+"${drops[@]}"}; do echo "[dry-run] $name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지운다"; done
     moved=$((moved + ${#moves[@]})); dropped=$((dropped + ${#drops[@]}))
     continue
   fi
@@ -53,13 +53,13 @@ for repo in "$root"/*/*.git; do
   {
     echo start
     # create는 그사이에 새 참조가 생겼으면 실패해 이 저장소의 이동 전체를 물린다
-    for line in "${moves[@]}"; do echo "create refs/yona/${line#* refs/yobi/} ${line%% *}"; done
+    for line in ${moves[@]+"${moves[@]}"}; do echo "create refs/yona/${line#* refs/yobi/} ${line%% *}"; done
     for line in "${refs[@]}"; do echo "delete ${line#* } ${line%% *}"; done
     echo prepare
     echo commit
   } | git --git-dir="$repo" update-ref --stdin >/dev/null
   if [ $? -eq 0 ]; then
-    for line in "${drops[@]}"; do echo "$name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지웠다"; done
+    for line in ${drops[@]+"${drops[@]}"}; do echo "$name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지웠다"; done
     echo "$name: 참조 ${#moves[@]}개를 옮기고 ${#drops[@]}개를 지웠다"
     moved=$((moved + ${#moves[@]})); dropped=$((dropped + ${#drops[@]}))
   else
