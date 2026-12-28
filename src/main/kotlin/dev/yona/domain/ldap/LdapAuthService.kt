@@ -2,6 +2,7 @@ package dev.yona.domain.ldap
 
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.UserState
+import dev.yona.domain.user.LoginIdRules
 import dev.yona.domain.user.SignupForm
 import dev.yona.domain.user.SignupService
 import dev.yona.domain.user.User
@@ -135,10 +136,10 @@ class LdapAuthService(
                 log.warn("이메일이 없어 로그인 ID를 만들 수 없습니다: {}", ldapUser.loginId)
                 return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
             }
-            signup.generateLoginId(ldapUser.email.substringBefore('@'))
+            signup.generateLoginId(validLoginId(ldapUser.email.substringBefore('@')))
         } else {
             // 다른 로컬 사용자가 같은 로그인 ID를 쓰고 있으면 v1.6은 유일 제약 위반으로 500이었다(R-60-9). 겹치지 않는 ID로 만든다
-            signup.generateLoginId(ldapUser.loginId)
+            signup.generateLoginId(validLoginId(ldapUser.loginId, ldapUser.email.substringBefore('@')))
         }
         val created = signup.create(SignupForm(loginId, ldapUser.displayNameWithDepartment, ldapUser.email, password))
         // v1.6 createNewUser: 게스트 여부는 사용자를 만들 때 함께 저장한다. 잠긴 사용자(가입 승인 대기)도 마찬가지이다
@@ -148,6 +149,10 @@ class LdapAuthService(
         if (created.state == UserState.LOCKED) return LdapAuthResult(null, mapOf("info" to "user.signup.requested"))
         return LdapAuthResult(created)
     }
+
+    /** [candidates]에서 로그인 ID 형식에 맞는 첫 값이다. 형식에 맞는 값은 그대로 쓰고 아니면 정리한 값을 쓴다. 모두 쓸 수 없으면 `user`이다. */
+    private fun validLoginId(vararg candidates: String): String =
+        candidates.firstNotNullOfOrNull { value -> value.takeIf { LoginIdRules.isValidFormat(it) } ?: LoginIdRules.sanitize(value).ifEmpty { null } } ?: "user"
 
     /**
      * LDAP 로그인 ID가 설정한 게스트 접두어로 시작하면 게스트이다 (v1.6 `LdapUser.isGuestUser`). 접두어는 쉼표로 나누고 공백을 없애 소문자로 비교하며

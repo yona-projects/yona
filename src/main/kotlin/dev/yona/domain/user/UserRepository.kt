@@ -8,8 +8,14 @@ import org.springframework.data.jpa.repository.Query
  */
 interface UserRepository : JpaRepository<User, Long> {
 
-    /** 로그인 ID로 조회한다. v1.6의 `ieq`처럼 대소문자를 구별하지 않는다. */
-    fun findByLoginIdIgnoreCase(loginId: String): User?
+    /**
+     * 로그인 ID로 조회한다. v1.6의 `ieq`처럼 대소문자를 구별하지 않는다. 대소문자만 다른 계정이 이미 여럿 있으면 정확히 같은 계정을, 없으면 가장 먼저 만든 계정을 돌려준다.
+     */
+    fun findByLoginIdIgnoreCase(loginId: String): User? =
+        findAllByLoginIdIgnoreCaseOrderById(loginId).let { found -> found.firstOrNull { it.loginId == loginId } ?: found.firstOrNull() }
+
+    /** 대소문자를 구별하지 않고 로그인 ID가 같은 사용자를 만든 순서로 모두 조회한다. */
+    fun findAllByLoginIdIgnoreCaseOrderById(loginId: String): List<User>
 
     /** 같은 로그인 ID의 사용자가 있는지 확인한다 (v1.6 `User.isLoginIdExist`, `ieq`). */
     fun existsByLoginIdIgnoreCase(loginId: String): Boolean

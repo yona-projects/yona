@@ -175,4 +175,26 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         val other = ldap.authenticate("taken-$login", "pw").user!!; kotlin.test.assertNotEquals(taken.id, other.id)
         assertEquals(other.id, ldap.authenticate("taken-$login", "pw").user!!.id)
     }
+
+    @Test
+    fun `대소문자만 다른 로컬 계정이 있으면 새 로그인 ID를 만들고 기존 계정은 그대로이다 (08-5)`() {
+        val existing = local("casekim@other.test", "casekim")
+        Mockito.`when`(directory.authenticate("CaseKim", "pw")).thenReturn(ldapUser(login = "CaseKim", email = "kim2@corp.test"))
+        val user = assertNotNull(ldap.authenticate("CaseKim", "pw").user)
+        assertEquals("CaseKim-yona", user.loginId)
+        assertEquals("casekim", users.findById(existing.id!!).get().loginId)
+        assertEquals(existing.id, users.findByLoginIdIgnoreCase("casekim")?.id)
+    }
+
+    @Test
+    fun `LDAP 로그인 ID가 예약어이거나 형식에 맞지 않으면 쓸 수 있는 로그인 ID로 바꿔 만든다 (08-5)`() {
+        fun created(login: String, email: String = "x${++sequence}@corp.test"): String {
+            Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = email))
+            return ldap.authenticate(login, "pw").user!!.loginId!!
+        }
+        assertEquals("users-yona", created("users"))
+        assertEquals("hong-gil-dong", created("hong gil/dong"))
+        assertEquals("backup.mail", created("???", "backup.mail@corp.test"))
+        assertEquals("-keep-", created("-keep-"), "형식에 맞는 로그인 ID는 그대로 쓴다")
+    }
 }

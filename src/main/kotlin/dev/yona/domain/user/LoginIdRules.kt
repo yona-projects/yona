@@ -31,6 +31,10 @@ object LoginIdRules {
     /** [value]가 로그인 ID 형식을 지키면 `true`이다. */
     fun isValidFormat(value: String): Boolean = FORMAT.matches(value)
 
+    /** 허용하지 않는 글자는 `-`로 바꾸고 앞뒤의 기호와 연속된 `-`를 줄인다. 결과가 형식을 지키지 않으면 빈 값이다. */
+    fun sanitize(value: String?): String =
+        value.orEmpty().trim().replace(Regex("[^a-zA-Z0-9가-힣_.-]"), "-").replace(Regex("-{2,}"), "-").trim('-', '.', '_').takeIf { isValidFormat(it) }.orEmpty()
+
     /** [value]가 예약어이면(대소문자 무시) `true`이다. */
     fun isReserved(value: String?): Boolean = RESERVED_WORDS.any { it.equals(value, ignoreCase = true) }
 }

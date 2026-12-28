@@ -59,4 +59,16 @@ class SignupServiceLoginIdTest : AbstractIntegrationTest() {
         existing("orgfree-yona")
         assertFalse(signup.isLoginIdUsed(signup.generateLoginId("orgfree")))
     }
+
+    @Test
+    fun `대소문자만 다른 로그인 ID가 있으면 겹친 것으로 본다 (08-5)`() {
+        existing("casecand", "CaseCand-yona")
+        assertEquals("CaseCand2", signup.generateLoginId("CaseCand"))
+    }
+
+    @Test
+    fun `예약어는 후보로 주어도 만들지 않는다 (08-5)`() {
+        assertEquals("info-yona", signup.generateLoginId("info"))
+        assertEquals("Users-yona", signup.generateLoginId("Users"))
+    }
 }

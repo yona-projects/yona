@@ -89,16 +89,12 @@ class SsoAccountService(
 
     /** 후보(설정한 클레임, 없으면 이메일 앞부분)를 로그인 ID 형식에 맞게 정리하고 충돌과 예약어를 피한다. */
     private fun newLoginId(identity: SsoIdentity, email: String): String {
-        val candidate = sanitize(identity.preferredLoginId).ifEmpty { sanitize(email.substringBefore('@')) }.ifEmpty { "user" }
-        val unique = signup.generateLoginId(candidate)
-        return if (LoginIdRules.isReserved(unique)) signup.generateLoginId("$candidate-sso") else unique
+        val candidate = usable(identity.preferredLoginId).ifEmpty { usable(email.substringBefore('@')) }
+        return signup.generateLoginId(candidate.ifEmpty { "user-sso" })
     }
 
-    /** 허용하지 않는 글자는 `-`로 바꾸고 앞뒤의 `-`와 연속된 `-`를 줄인다. 결과가 형식을 지키지 않으면 빈 값이다. */
-    private fun sanitize(value: String?): String {
-        val cleaned = value.orEmpty().trim().replace(Regex("[^a-zA-Z0-9가-힣_.-]"), "-").replace(Regex("-{2,}"), "-").trim('-', '.', '_')
-        return cleaned.takeIf { LoginIdRules.isValidFormat(it) && !LoginIdRules.isReserved(it) } ?: ""
-    }
+    /** [LoginIdRules.sanitize]한 값이다. 예약어이면 빈 값이다. */
+    private fun usable(value: String?): String = LoginIdRules.sanitize(value).takeUnless { LoginIdRules.isReserved(it) }.orEmpty()
 
     private fun randomPassword(): String = Base64.getEncoder().encodeToString(ByteArray(24).also { random.nextBytes(it) })
 }
