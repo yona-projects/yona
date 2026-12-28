@@ -58,11 +58,7 @@ class ProjectHistoryService(
         val base = "/${project.owner}/${project.name}"
         val items = mutableListOf<ProjectHistoryItem>()
 
-        val recentCommits = if (!codeAccessible) emptyList() else try {
-            commits.history(project, 0, LIMIT, null, null).orEmpty()
-        } catch (e: CommitHistoryService.NoHeadException) {
-            emptyList()
-        }
+        val recentCommits = if (codeAccessible) commits.history(project, 0, LIMIT, null, null).orEmpty() else emptyList()
         for (commit in recentCommits) {
             val user = userLookup.findByEmail(commit.authorEmail)
             items += item(user, commit.authorName, commit.commitTime, "commit", commit.shortId, commit.shortMessage, "$base/commit/${commit.id}")

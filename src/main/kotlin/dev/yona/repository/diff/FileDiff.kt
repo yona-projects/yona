@@ -179,24 +179,6 @@ class FileDiff {
         if (editList == null && b != null && isRawTextSizeExceeds(b!!)) addError(Error.B_SIZE_EXCEEDED)
     }
 
-    /**
-     * 관심 있는 줄과 관련 없는 바뀐 곳을 모두 지운다. 파일을 추가하거나 지웠으면(바뀐 곳 목록이 없으면) 아무것도 하지 않는다.
-     *
-     * @param lineA 관심 있는 이전 쪽 줄(없으면 `null`)
-     * @param lineB 관심 있는 이후 쪽 줄(없으면 `null`)
-     */
-    fun updateRange(lineA: Int?, lineB: Int?) {
-        val edits = editList ?: return
-        val kept = EditList()
-        for (edit in edits) {
-            // v1.6은 두 조건을 따로 검사해 둘 다 맞으면 같은 바뀐 곳을 두 번 더했다(C150)
-            val matchesA = lineA != null && lineA >= edit.beginA - context && lineA <= edit.endA + context
-            val matchesB = lineB != null && lineB >= edit.beginB - context && lineB <= edit.endB + context
-            if (matchesA || matchesB) kept.add(edit)
-        }
-        editList = kept
-    }
-
     override fun equals(other: Any?): Boolean =
         this === other || (other is FileDiff && commitA == other.commitA && commitB == other.commitB && editList == other.editList &&
             pathA == other.pathA && pathB == other.pathB && changeType == other.changeType)

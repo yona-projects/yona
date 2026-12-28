@@ -50,7 +50,7 @@ class PushPolicy(
                 continue
             }
             if (!ref.startsWith(HEADS)) continue
-            // 이슈 템플릿은 프로젝트 프로젝트 관리자와 사이트 관리자만 바꾼다(A-565). 보호 규칙의 바이패스와 무관하고 브랜치를 가리지 않는다
+            // 이슈 템플릿은 프로젝트 관리자와 사이트 관리자만 바꾼다(A-565). 보호 규칙의 바이패스와 무관하고 브랜치를 가리지 않는다
             if (update.type != RefUpdateType.DELETE) {
                 val blocked = issueTemplate(project, sender, vcsTag, update) { rootFileChanged(update, ISSUE_TEMPLATE) }
                 if (blocked != null) { rejections += blocked; continue }
@@ -125,7 +125,7 @@ class PushPolicy(
     companion object {
         private const val HEADS = "refs/heads/"
 
-        /** 소유자만 바꿀 수 있는 저장소 최상위 파일이다. */
+        /** 프로젝트 관리자와 사이트 관리자만 바꿀 수 있는 저장소 최상위 파일이다. */
         const val ISSUE_TEMPLATE = "ISSUE_TEMPLATE.md"
 
         /** 서명 검사에서 거부 메시지에 늘어놓을 커밋 수의 상한이다. */

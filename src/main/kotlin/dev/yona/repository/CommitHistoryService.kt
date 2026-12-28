@@ -35,7 +35,7 @@ class CommitHistoryService(
 
     /**
      * [revision](없으면 `HEAD`)부터 거슬러 오르는 이력의 [page]번째 쪽(0부터)이다. [path]를 주면 그 경로를 바꾼 커밋만 모은다.
-     * 리비전을 풀 수 없으면 `null`이다. 저장소에 커밋이 하나도 없어 `HEAD`를 풀 수 없을 때도 `null`이다(v1.6 `getHistory`가 null을 돌려주고 `NoHeadException` 분기는 도달하지 않는다).
+     * 리비전을 풀 수 없으면 `null`이다. 저장소에 커밋이 하나도 없어 `HEAD`를 풀 수 없을 때도 `null`이다(v1.6 `getHistory`와 같다).
      *
      * 앞 쪽만큼 건너뛰고 [size]개를 읽는다(v1.6은 `page * size + size`개를 읽어 마지막 [size]개를 남겨 마지막 쪽이 앞 쪽과 겹쳤다, R-40).
      * Subversion은 브랜치가 없어 리비전은 보지 않는다.
@@ -57,7 +57,4 @@ class CommitHistoryService(
 
     /** 커밋의 첫 부모이다. 첫 커밋이면 `null`이다. Subversion은 바로 앞 리비전이다 (v1.6 `getParentCommitOf`). */
     fun parentOf(project: Project, revision: String): CommitInfo? = reader(project).parentOf(project, revision)
-
-    /** 저장소에 커밋이 하나도 없다(`HEAD`를 풀 수 없다). */
-    class NoHeadException : RuntimeException("저장소에 커밋이 없습니다.")
 }
