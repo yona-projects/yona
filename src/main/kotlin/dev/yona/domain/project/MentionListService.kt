@@ -29,40 +29,53 @@ class MentionListService(
 ) {
 
     /**
-     * 사용자 후보를 순서대로 모은다.
+     * 사용자 후보를 순서대로 최대 [USER_COUNT_PER_PAGE]명 모은다.
      *
-     * 검색어가 없거나 비공개 프로젝트이면 (1) 글의 댓글 작성자(최근 순)와 글쓴이 (2) 프로젝트 구성원 (3) 조직 구성원
+     * 검색어가 없거나 비공개, 보호 프로젝트이면 (1) 글의 댓글 작성자(최근 순)와 글쓴이 (2) 프로젝트 구성원 (3) 조직 구성원
      * (4) 프로젝트에 글을 썼거나 구독한 사람 (5) 이슈 공유자 순이고, 공개 프로젝트에서 검색어가 있으면 활성 사용자를 검색한다.
      * 마지막에 [viewer]를 한 번 빼고 다시 맨 뒤에 둔다.
+     *
+     * v1.6은 비공개와 보호 프로젝트에서 검색어를 무시하고 관련된 사람 전원을 돌려주었다. 지금은 이 사람들도 [query]로 거르고 공개 프로젝트의 검색과 같은 수로 자른다. 편집기는 글자를 칠
+     * 때마다 검색어로 다시 묻고 열 명만 보이므로 앞에서 잘린 사람도 검색하면 나온다.
      *
      * @param number 글 번호. 글에 속한 후보가 필요 없으면 `-1`
      * @param resourceType 글 종류 이름(`issue_post`, `board_post`). 그 밖은 글 후보가 없다
      */
     @Transactional(readOnly = true)
     fun users(project: Project, number: Long, resourceType: String, query: String, viewer: User?): List<User> {
-        val list = linkedSetOf<Long>()
-        val ordered = mutableListOf<User>()
-        fun add(user: User?) {
-            val id = user?.id ?: return
-            if (list.add(id)) ordered += user
-        }
-
-        if (query.isEmpty() || !project.isPublic()) {
-            collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { add(it) }
-            projectMembers(project).forEach { add(it) }
-            groupMembers(project).forEach { add(it) }
-            authorsAndWatchers(project, viewer).forEach { add(it) }
-            sharers(project, number, resourceType, viewer).forEach { add(it) }
-        } else {
-            searchActive(query).forEach { add(it) }
-        }
-
-        if (viewer != null) {
-            ordered.removeAll { it.id == viewer.id }
-            ordered += viewer
-        }
-        return ordered
+        if (query.isNotEmpty() && project.isPublic()) return withViewerLast(searchActive(query), viewer)
+        val ids = linkedSetOf<Long>()
+        collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { ids += requireNotNull(it.id) }
+        ids += userIds("select pu.user.id from ProjectUser pu where pu.project.id = :id order by pu.id", project.id)
+        project.organization?.let { ids += userIds("select ou.user.id from OrganizationUser ou where ou.organization.id = :id order by ou.id", it.id) }
+        ids += authorAndWatcherIds(project, viewer)
+        ids += sharerIds(project, number, resourceType, viewer)
+        viewer?.id?.let { ids -= it }
+        return withViewerLast(firstMatching(ids, query), viewer)
     }
+
+    /** [ordered]에서 [viewer]를 뺀 앞의 [USER_COUNT_PER_PAGE]명 뒤에 [viewer]를 둔다. */
+    private fun withViewerLast(ordered: List<User>, viewer: User?): List<User> =
+        ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE) + listOfNotNull(viewer)
+
+    /** [ids]의 순서대로 [query]에 맞는 사용자를 [USER_COUNT_PER_PAGE]명까지 읽는다. [query]가 비었으면 모두 맞는 것으로 본다. */
+    private fun firstMatching(ids: Collection<Long>, query: String): List<User> {
+        val found = mutableListOf<Long>()
+        for (part in ids.chunked(IN_LIMIT)) {
+            found += if (query.isEmpty()) part else {
+                val matching = entityManager.createQuery("select u.id from User u where u.id in (:ids) and $MATCHES", java.lang.Long::class.java)
+                    .setParameter("ids", part).setParameter("q", dev.yona.util.LikeEscape.escape(query)).resultList.mapTo(HashSet()) { it.toLong() }
+                part.filter { it in matching }
+            }
+            if (found.size >= USER_COUNT_PER_PAGE) break
+        }
+        val shown = found.take(USER_COUNT_PER_PAGE)
+        val byId = users.findAllById(shown).associateBy { it.id }
+        return shown.mapNotNull { byId[it] }
+    }
+
+    private fun userIds(jpql: String, id: Long?): List<Long> =
+        entityManager.createQuery(jpql, java.lang.Long::class.java).setParameter("id", id).resultList.mapNotNull { it?.toLong() }
 
     /**
      * 커밋 diff 화면(코드 리뷰 댓글)의 사용자 후보이다. 검색어가 없으면 (1) 커밋 작성자(이메일로 찾은 사용자와 이메일 앞부분을 로그인 ID로 쓰는 사용자)
@@ -103,11 +116,7 @@ class MentionListService(
         } else {
             searchActive(query).forEach { add(it) }
         }
-        if (viewer != null) {
-            ordered.removeAll { it.id == viewer.id }
-            ordered += viewer
-        }
-        return ordered
+        return withViewerLast(ordered, viewer)
     }
 
     /**
@@ -140,12 +149,9 @@ class MentionListService(
         } else {
             searchActive(query).forEach { add(it) }
         }
-        add(pullRequest.contributor)
-        if (viewer != null) {
-            ordered.removeAll { it.id == viewer.id }
-            ordered += viewer
-        }
-        return ordered
+        // 보낸 사람은 잘리지 않게 앞에서 자른 뒤에 더한다
+        val shown = ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE)
+        return withViewerLast(if (shown.any { it.id == pullRequest.contributor?.id }) shown else shown.take(USER_COUNT_PER_PAGE - 1) + listOfNotNull(pullRequest.contributor), viewer)
     }
 
     /**
@@ -215,48 +221,46 @@ class MentionListService(
             .setParameter("id", organization.id).resultList
     }
 
-    /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람이다. */
-    private fun authorsAndWatchers(project: Project, viewer: User?): List<User> {
-        val ids = linkedSetOf<Long>()
-        listOf(
-            "select distinct p.authorId from Posting p where p.project.id = :id",
-            "select distinct r.contributor.id from PullRequest r where r.toProject.id = :id"
-        ).forEach { jpql ->
-            entityManager.createQuery(jpql, java.lang.Long::class.java).setParameter("id", project.id).resultList.forEach { it?.let { id -> ids += id.toLong() } }
-        }
+    /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람의 번호이다. 번호가 작은 사람이 먼저이다. */
+    private fun authorAndWatcherIds(project: Project, viewer: User?): List<Long> {
+        val ids = sortedSetOf<Long>()
+        ids += userIds("select distinct p.authorId from Posting p where p.project.id = :id", project.id)
+        ids += userIds("select distinct r.contributor.id from PullRequest r where r.toProject.id = :id", project.id)
         // 남의 초안만 쓴 사람은 넣지 않는다
-        entityManager.createQuery("select distinct i.authorId from Issue i where i.project.id = :id and (i.isDraft is null or i.isDraft = false or i.authorId = :viewer)", java.lang.Long::class.java)
-            .setParameter("id", project.id).setParameter("viewer", viewer?.id ?: -1L).resultList.forEach { it?.let { id -> ids += id.toLong() } }
-        entityManager.createQuery(
-            "select distinct w.user.id from Watch w where w.resourceType = :type and w.resourceId = :id", java.lang.Long::class.java
-        ).setParameter("type", ResourceType.PROJECT).setParameter("id", project.id.toString()).resultList.forEach { it?.let { id -> ids += id.toLong() } }
-        return ids.sorted().chunked(IN_LIMIT).flatMap { users.findAllById(it) }.sortedBy { it.id }
+        ids += entityManager.createQuery("select distinct i.authorId from Issue i where i.project.id = :id and (i.isDraft is null or i.isDraft = false or i.authorId = :viewer)", java.lang.Long::class.java)
+            .setParameter("id", project.id).setParameter("viewer", viewer?.id ?: -1L).resultList.mapNotNull { it?.toLong() }
+        ids += entityManager.createQuery("select distinct w.user.id from Watch w where w.resourceType = :type and w.resourceId = :id", java.lang.Long::class.java)
+            .setParameter("type", ResourceType.PROJECT).setParameter("id", project.id.toString()).resultList.mapNotNull { it?.toLong() }
+        return ids.toList()
     }
 
     /** 남의 초안은 없는 이슈와 같게 본다. 후보의 순서로도 초안에 관련된 사람이 드러난다(A-711). */
     private fun visibleIssue(projectId: Long, number: Long, viewer: User?) =
         issues.findByProjectIdAndNumber(projectId, number)?.takeUnless { it.asResource().isHiddenDraftFrom(viewer) }
 
-    private fun sharers(project: Project, number: Long, resourceType: String, viewer: User?): List<User> {
+    private fun sharerIds(project: Project, number: Long, resourceType: String, viewer: User?): List<Long> {
         if (resourceType != ResourceType.ISSUE_POST.resource) return emptyList()
         val issue = visibleIssue(requireNotNull(project.id), number, viewer) ?: return emptyList()
-        return entityManager.createQuery("select s.user from IssueSharer s where s.issue.id = :id order by s.id", User::class.java)
-            .setParameter("id", issue.id).resultList
+        return userIds("select s.user.id from IssueSharer s where s.issue.id = :id order by s.id", issue.id)
     }
 
     /** 활성 사용자를 이름, 아이디, 영문 이름, 이메일에서 찾는다. 최근 가입 순으로 한 쪽(30명)만이다 (v1.6 `User.findUsers(0, query, ACTIVE)`). */
     private fun searchActive(query: String): List<User> =
         entityManager.createQuery(
-            "select u from User u where u.id <> :manager and u.loginId <> 'anonymous' and u.state = :state and (" +
-                "lower(u.loginId) like lower(concat('%', :q, '%')) escape '\\' or lower(u.name) like lower(concat('%', :q, '%')) escape '\\' or " +
-                "lower(u.englishName) like lower(concat('%', :q, '%')) escape '\\' or lower(u.email) like lower(concat('%', :q, '%')) escape '\\') " +
+            "select u from User u where u.id <> :manager and u.loginId <> 'anonymous' and u.state = :state and $MATCHES " +
                 "order by u.createdDate desc, u.id desc", User::class.java
         ).setParameter("manager", SITE_MANAGER_ID).setParameter("state", UserState.ACTIVE).setParameter("q", dev.yona.util.LikeEscape.escape(query))
             .setMaxResults(USER_COUNT_PER_PAGE).resultList
 
     private companion object {
         const val SITE_MANAGER_ID = 1L
+
+        /** 한 번에 주는 사용자 후보의 최대 수이다. 보는 사람 자신은 세지 않는다 (v1.6 `User.USER_COUNT_PER_PAGE`). */
         const val USER_COUNT_PER_PAGE = 30
+
+        /** 사용자 `u`의 아이디, 이름, 영문 이름, 이메일 가운데 하나에 이스케이프한 검색어 `:q`가 든 조건이다. */
+        const val MATCHES = "(lower(u.loginId) like lower(concat('%', :q, '%')) escape '\\' or lower(u.name) like lower(concat('%', :q, '%')) escape '\\' or " +
+            "lower(u.englishName) like lower(concat('%', :q, '%')) escape '\\' or lower(u.email) like lower(concat('%', :q, '%')) escape '\\')"
 
         /** 한 질의에 넣는 번호의 최대 개수이다(A-704). */
         const val IN_LIMIT = 1000

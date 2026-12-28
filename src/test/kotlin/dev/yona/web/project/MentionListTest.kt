@@ -212,12 +212,34 @@ class MentionListTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `비공개 프로젝트는 검색어가 있어도 구성원 목록을 쓴다`() {
+    fun `비공개와 보호 프로젝트는 관련된 사람만 이름, 아이디, 이메일로 찾는다`() {
+        val organization = organizations.save(Organization(name = "orgm${++sequence}", created = Date()))
+        for (project in listOf(newProject(ProjectScope.PRIVATE), newProject(ProjectScope.PROTECTED, organization))) {
+            val me = join(newUser("나"), project, RoleType.MANAGER)
+            val member = join(newUser("찾는 구성원"), project)
+            join(newUser("다른 구성원"), project)
+            val author = newUser("찾는 글쓴이"); newIssue(project, author, 1)
+            newUser("찾는 바깥사람")
+            val byMail = join(newUser("메일", email = "Findable${project.id}@example.com"), project)
+            val all = listOf("${project.owner}/${project.name}") + listOfNotNull(project.organization?.name)
+            val session = login(me)
+            assertEquals(listOf(member.loginId, author.loginId, me.loginId) + all, loginIds(project, session, "query" to "찾는"))
+            assertEquals(listOf(byMail.loginId, me.loginId) + all, loginIds(project, session, "query" to "findable"))
+            assertEquals(listOf(me.loginId) + all, loginIds(project, session, "query" to "바깥"), "관련 없는 사람은 찾지 않는다")
+            assertEquals(listOf(me.loginId) + all, loginIds(project, session, "query" to "%"), "와일드카드는 글자로 본다")
+        }
+    }
+
+    @Test
+    fun `관련된 사람이 많아도 공개 프로젝트의 검색과 같이 서른 명까지만 준다`() {
         val project = newProject(ProjectScope.PRIVATE)
         val me = join(newUser("나"), project, RoleType.MANAGER)
-        val member = join(newUser("구성원"), project)
-        newUser("바깥사람")
-        assertEquals(listOf(member.loginId, me.loginId, "${project.owner}/${project.name}"), loginIds(project, login(me), "query" to "바깥"))
+        val others = (1..35).map { join(newUser("많은 $it"), project) }
+        val session = login(me); val all = "${project.owner}/${project.name}"
+        for (query in listOf("", "많은")) {
+            val people = loginIds(project, session, "query" to query) - all
+            assertEquals(others.take(30).map { it.loginId } + me.loginId, people, "query=$query")
+        }
     }
 
     @Test
