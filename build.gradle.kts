@@ -117,7 +117,7 @@ val patchedDavClasses = tasks.register("patchedDavClasses") {
 
 val svnDavClasses = tasks.register<Jar>("svnDavClasses") {
 	description = "svnkit-dav jar에서 컨텍스트 비교를 고친 클래스 세 개를 바꿔 넣은 jar를 만든다."
-	archiveFileName = "svn-dav-classes.jar".replace("svn-dav", "svnkit-dav")
+	archiveFileName = "svnkit-dav-classes.jar"
 	destinationDirectory = layout.buildDirectory.dir("svn-dav")
 	dependsOn(patchedDavClasses)
 	from(layout.buildDirectory.dir("svn-dav/patched"))
@@ -179,19 +179,19 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
 	implementation("org.springframework.boot:spring-boot-starter-validation")
-	// OpenAPI 문서와 Swagger UI(X-31, D-50). Spring Boot 4.1.2 기준 버전이라 4.1.1과 호환한다
+	// OpenAPI 문서와 Swagger UI(X-31, D-50). Spring Boot 4.1 계열을 기준으로 만든 버전이다
 	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	// LDAP 접속과 검색은 스프링 시큐리티의 LDAP 부품(접속 원천과 검색 템플릿)을 쓴다(로드맵 X-43, decisions.md D-132)
 	implementation("org.springframework.security:spring-security-ldap")
 	implementation("org.springframework.boot:spring-boot-starter-mail")
 	// 관측성(X-10, D-64): 상태 확인(Actuator)과 OTLP로 보내는 지표, 추적, 로그(OpenTelemetry). 수집기 주소가 없으면 내보내지 않는다
-	// 데이터 가져오기의 이어 올리기(TUS 규약) 서버(X-53, decisions.md D-144)
-	implementation("me.desair.tus:tus-java-server:1.0.0-3.3")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
 	// 로그를 OTLP로 내보내는 Logback 연결(appender). 수집기 주소가 있을 때만 `otlp-logs` 프로파일로 로그 설정에 붙는다(X-10 C4)
 	implementation("io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:2.28.1-alpha")
+	// 데이터 가져오기의 이어 올리기(TUS 규약) 서버(X-53, decisions.md D-144)
+	implementation("me.desair.tus:tus-java-server:1.0.0-3.3")
 	// 받은 메일 수신(IMAP IDLE, UID 조회)에 쓰는 IMAP 전용 클래스. 스타터는 실행 시점에만 포함한다
 	implementation("org.eclipse.angus:angus-mail")
 	// 내부 주소를 막은 웹훅 전송(GuardedWebhookClient). JDK의 HttpClient는 이름을 푸는 방법을 바꿀 수 없어 검사한 주소로만 연결하게 하지 못한다.
@@ -270,18 +270,17 @@ dependencies {
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
-	// 렌더링된 HTML의 구조를 DOM으로 검증하는 데 쓴다(운영 코드는 쓰지 않는다).
-
 	// v1.6이 패스워드 해시에 쓰던 Shiro와 결과가 같은지 교차 검증하기 위한 참조 구현이다(운영 코드는 쓰지 않는다).
 	testImplementation("org.apache.shiro:shiro-core:1.13.0")
 
 	// PostgreSQL과 MariaDB는 Testcontainers로 검증한다. 컨테이너는 재사용(reuse)해 실행 사이에도 유지한다.
 	testImplementation("org.testcontainers:testcontainers:2.0.5")
 	testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
-	h2Legacy("com.h2database:h2:1.3.176@jar")
 	testImplementation("org.testcontainers:testcontainers-mariadb:2.0.5")
 	testImplementation("org.testcontainers:testcontainers-mssqlserver:2.0.5")
 	testImplementation("org.cubrid:testcontainers-cubrid:0.1.0")
+	// v1.6의 H2 파일을 읽는 변환기(`tools/h2-export`)의 시험에 쓴다
+	h2Legacy("com.h2database:h2:1.3.176@jar")
 }
 
 kotlin {
@@ -345,6 +344,8 @@ val compileSass = tasks.register("compileSass") {
 	inputs.dir(sassSourceDir)
 	outputs.dir(sassOutputDir)
 	doLast {
+		// 지우거나 이름을 바꾼 스타일의 옛 산출물이 jar에 남지 않도록 매번 비우고 다시 만든다.
+		sassOutputDir.get().asFile.deleteRecursively()
 		val outDir = sassOutputDir.get().dir("static/assets/stylesheets").asFile
 		outDir.mkdirs()
 		val sass = sassToolDir.file("node_modules/.bin/sass").asFile
