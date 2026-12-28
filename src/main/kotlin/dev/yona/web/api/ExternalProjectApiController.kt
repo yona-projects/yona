@@ -107,12 +107,13 @@ class ExternalProjectApiController(
 
     /**
      * 프로젝트를 만든다. 사이트 관리자만 쓸 수 있다. 본문: `{"projectName", "projectDescription", "projectVcs", "projectScope", "members": [{"email", "role"}]}`.
-     * 같은 이름이 있으면 `400`과 `{"status": 409}`, 소유자가 조직이면 조직 관리자여야 한다.
+     * 같은 이름이 있으면 `400`과 `{"status": 409}`, 소유자가 조직이면 조직 관리자여야 한다. 이름 규칙([dev.yona.domain.project.ProjectNameRules])을 어기거나, 소유자가
+     * 있는 사용자나 조직이 아니거나, 모르는 저장소 종류이면 `400`이다.
      */
-    @ApiOperation(operationId = "createProject", tags = [ApiTags.PROJECT], summary = "프로젝트 만들기(사이트 관리자)", description = "프로젝트를 만든다. 사이트 관리자만 쓸 수 있다. 소유자가 조직이면 조직 관리자여야 한다. 같은 이름이 있으면 400과 `{\"status\": 409}`를 돌려준다. `members`에는 이메일로 구성원을 넣는다.")
+    @ApiOperation(operationId = "createProject", tags = [ApiTags.PROJECT], summary = "프로젝트 만들기(사이트 관리자)", description = "프로젝트를 만든다. 사이트 관리자만 쓸 수 있다. 소유자가 조직이면 조직 관리자여야 한다. 소유자는 이미 있는 사용자나 조직이어야 하고 이름은 프로젝트 이름 규칙을 지켜야 한다. 같은 이름이 있으면 400과 `{\"status\": 409}`를 돌려준다. `members`에는 이메일로 구성원을 넣는다.")
     @BodyDoc(description = "만들 프로젝트", required = true, content = [Content(schema = Schema(implementation = ProjectCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectCreated::class))])
-    @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
+    @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 이름, 소유자, 저장소 종류가 틀렸거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects")
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun newProject(@PathVariable owner: String, request: HttpServletRequest): Any {
@@ -127,12 +128,17 @@ class ExternalProjectApiController(
         if (organization != null && !organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(requireNotNull(organization.id), requireNotNull(viewer.id), RoleType.ORG_ADMIN.id)) {
             return requests.message(HttpStatus.FORBIDDEN, "'${viewer.name}' has no permission")
         }
+        // 저장소를 만들 때 같은 위치의 디렉터리를 먼저 지우므로, 다른 저장소를 가리킬 수 있는 이름은 여기서 거절한다
+        if (dev.yona.domain.project.ProjectNameRules.violations(name).isNotEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "invalid project name")
+        if (organization == null && users.findByLoginIdIgnoreCase(owner) == null) return requests.message(HttpStatus.BAD_REQUEST, "no owner by request")
+        val vcs = json.findValue("projectVcs")?.asString() ?: dev.yona.domain.vcs.VcsType.GIT.columnValue
+        if (dev.yona.domain.vcs.VcsType.of(vcs) == null) return requests.message(HttpStatus.BAD_REQUEST, "projectVcs must be GIT, Subversion or Mercurial")
         val members = json.findValue("members")?.takeIf { it.isArray }?.toList().orEmpty().mapNotNull { node ->
             val user = node.findValue("email")?.asString()?.let { userLookup.findByEmail(it) } ?: return@mapNotNull null
             user to node.findValue("role")?.asString().orEmpty()
         }
         val project = externalProjects.create(
-            ExternalProject(owner, name, json.findValue("projectDescription")?.asString().orEmpty(), json.findValue("projectVcs")?.asString() ?: "GIT", scope(json), members, createdDate(json)),
+            ExternalProject(owner, name, json.findValue("projectDescription")?.asString().orEmpty(), vcs, scope(json), members, createdDate(json)),
             viewer
         )
         return created(projectNode(project))

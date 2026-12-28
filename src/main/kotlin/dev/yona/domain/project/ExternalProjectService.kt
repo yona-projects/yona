@@ -51,6 +51,7 @@ class ExternalProjectService(
      */
     @Transactional
     fun create(spec: ExternalProject, actor: User): Project {
+        require(ProjectNameRules.violations(spec.name).isEmpty()) { "프로젝트 이름 규칙에 맞지 않습니다: ${spec.name}" }
         nameLocks.holdUntilCompletion(spec.owner, spec.name)
         check(!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(spec.owner, spec.name)) { "같은 이름의 프로젝트가 있습니다: ${spec.owner}/${spec.name}" }
         val project = Project(owner = spec.owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organizations.findByNameIgnoreCase(spec.owner))

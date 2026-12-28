@@ -95,6 +95,9 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
         return saved
     }
 
+    /** 프로젝트를 소유할 사용자이다. */
+    private fun owner(loginId: String): User = users.save(User(loginId = loginId, name = loginId, email = "$loginId@example.com", state = UserState.ACTIVE))
+
     private fun admin(): User = newUser("admin-tk-${++sequence}").also { siteAdmins.save(SiteAdmin(admin = it)) }
 
     private fun newProject(scope: ProjectScope = ProjectScope.PUBLIC): Project {
@@ -123,7 +126,7 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `사이트 관리자는 프로젝트를 만들고 구성원을 넣는다`() {
-        val a = admin(); val manager = newUser(); val member = newUser()
+        val a = admin(); val manager = newUser(); val member = newUser(); owner("xpnew")
         val body = """{"projectName":"imported","projectDescription":"가져온 프로젝트","projectVcs":"GIT","projectScope":"PUBLIC","projectCreatedDate":"2020-01-02 PM 03:04:05 +0900",
             "members":[{"email":"${manager.email}","role":"manager"},{"email":"${member.email}","role":"MEMBER"},{"email":"nobody@example.com","role":"member"},{"email":"${a.email}","role":"owner"}]}"""
         json(post(api("owners/xpnew/projects")), a.token, body).andExpect(status().isCreated)
@@ -142,7 +145,7 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `REST로 만든 프로젝트에는 SITEMANAGER 역할 행이 한 개만 들어간다 (C130)`() {
-        val a = admin()
+        val a = admin(); owner("xpnew3")
         json(post(api("owners/xpnew3/projects")), a.token, """{"projectName":"twice"}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
         val project = projects.findByOwnerIgnoreCaseAndNameIgnoreCase("xpnew3", "twice")!!
@@ -154,7 +157,7 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `범위를 정하지 않으면 비공개로 만든다`() {
-        val a = admin()
+        val a = admin(); owner("xpnew2")
         json(post(api("owners/xpnew2/projects")), a.token, """{"projectName":"plain"}""").andExpect(status().isCreated)
         entityManager.flush(); entityManager.clear()
         val project = projects.findByOwnerIgnoreCaseAndNameIgnoreCase("xpnew2", "plain")!!
@@ -171,6 +174,27 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.status").value(409)).andExpect(jsonPath("$.reason").value("Conflict")).andExpect(jsonPath("$.project.name").value(existing.name))
         val org = organizations.save(Organization(name = "xporg${++sequence}", descr = "d", created = Date()))
         json(post(api("owners/${org.name}/projects")), a.token, """{"projectName":"o"}""").andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `이름 규칙을 어긴 프로젝트는 만들지 않아 남의 저장소와 위키 저장소를 지우지 않는다`() {
+        val a = admin(); owner("xpvictim"); owner("xpother")
+        json(post(api("owners/xpvictim/projects")), a.token, """{"projectName":"demo"}""").andExpect(status().isCreated)
+        val repository = java.io.File("build/tmp/it-external-project/repo/git/xpvictim/demo.git")
+        assertTrue(repository.isDirectory, repository.absolutePath)
+        val marker = java.io.File(repository, "marker").apply { writeText("x") }
+        for (name in listOf("../xpvictim/demo", "demo.wiki", "..", "", "a b")) {
+            json(post(api("owners/xpother/projects")), a.token, """{"projectName":"$name"}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("invalid project name"))
+        }
+        assertTrue(marker.exists(), "다른 소유자의 저장소가 지워졌다")
+    }
+
+    @Test
+    fun `없는 소유자와 모르는 저장소 종류는 400이다`() {
+        val a = admin(); owner("xpkind")
+        json(post(api("owners/xp-nobody/projects")), a.token, """{"projectName":"p"}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("no owner by request"))
+        json(post(api("owners/xpkind/projects")), a.token, """{"projectName":"p","projectVcs":"CVS"}""").andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("projectVcs must be GIT, Subversion or Mercurial"))
+        assertEquals(0, projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc("xpkind").size)
     }
 
     // --- 라벨 만들기 ---
