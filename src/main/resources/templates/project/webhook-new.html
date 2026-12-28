@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/project/webhooks.scala.html(등록 폼 부분)
-  목록과 등록 폼은 따로 화면이다(A-545). 모델: title, projectView, action, listUrl, webhookTypeOptions
+  목록과 등록 폼은 따로 화면이다(A-545). 모델: title, projectView, action, listUrl, webhookTypeOptions, form(채울 값), errors(항목 이름 → 메시지 키)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PROJECT_SETTING', ~{::webhookNewPage})}">
@@ -20,19 +20,22 @@
             <div class="form-wrap">
                 <div class="d-flex flex-wrap gap-2 align-items-start">
                     <div class="webhook-field webhook-field-url">
-                        <input type="text" name="payloadUrl" class="input-webhook-payload form-control" maxlength="2000" autocomplete="off" aria-describedby="webhookPayloadUrlHelp" th:placeholder="#{project.webhook.payloadUrl}">
+                        <input type="text" name="payloadUrl" class="input-webhook-payload form-control" maxlength="2000" autocomplete="off" th:value="${form.payloadUrl}" th:classappend="${errors['payloadUrl'] != null} ? 'is-invalid'" th:attr="aria-invalid=${errors['payloadUrl'] != null} ? 'true' : null, aria-describedby=${errors['payloadUrl'] != null} ? 'webhookPayloadUrlError webhookPayloadUrlHelp' : 'webhookPayloadUrlHelp', aria-label=#{project.webhook.payloadUrl}" th:placeholder="#{project.webhook.payloadUrl}">
+                        <div th:if="${errors['payloadUrl'] != null}" id="webhookPayloadUrlError" class="invalid-feedback" th:text="#{${errors['payloadUrl']}}"></div>
                         <div id="webhookPayloadUrlHelp" class="form-text" th:text="#{project.webhook.payloadUrl.help}"></div>
                     </div>
                     <div class="webhook-field webhook-field-secret">
-                        <input type="text" name="secret" class="input-webhook-secret form-control" maxlength="250" autocomplete="off" aria-describedby="webhookSecretHelp" th:placeholder="#{project.webhook.secret}">
+                        <input type="text" name="secret" class="input-webhook-secret form-control" maxlength="250" autocomplete="off" th:value="${form.secret}" th:classappend="${errors['secret'] != null} ? 'is-invalid'" th:attr="aria-invalid=${errors['secret'] != null} ? 'true' : null, aria-describedby=${errors['secret'] != null} ? 'webhookSecretError webhookSecretHelp' : 'webhookSecretHelp', aria-label=#{project.webhook.secret}" th:placeholder="#{project.webhook.secret}">
+                        <div th:if="${errors['secret'] != null}" id="webhookSecretError" class="invalid-feedback" th:text="#{${errors['secret']}}"></div>
                         <div id="webhookSecretHelp" class="form-text" th:text="#{project.webhook.secret.help}"></div>
                     </div>
                 </div>
                 <!--/* 보내는 형식(A-544): 옵션마다 무엇을 보내고 어떤 이벤트를 받는지 설명한다. 설명은 실제 발송을 받아 본 결과이다 */-->
                 <div class="webhook-type-legend" th:text="#{project.webhook.type.legend}"></div>
+                <div th:if="${errors['webhookType'] != null}" id="webhookTypeError" class="invalid-feedback d-block" th:text="#{${errors['webhookType']}}"></div>
                 <div class="webhook-types" role="radiogroup" th:aria-label="#{project.webhook.type.legend}">
                     <label class="webhook-type-option" th:each="o : ${webhookTypeOptions}">
-                        <input type="radio" name="webhookType" class="form-check-input" th:value="${o.value}" th:checked="${o.value == 'SIMPLE'}">
+                        <input type="radio" name="webhookType" class="form-check-input" th:value="${o.value}" th:checked="${o.value == form.webhookType}">
                         <span class="webhook-type-text">
                             <span class="webhook-type-name" th:text="#{${o.nameKey}}"></span>
                             <span class="webhook-type-desc" th:text="#{${o.descKey}}"></span>
@@ -40,7 +43,7 @@
                     </label>
                 </div>
                 <div class="form-check webhook-git-push">
-                    <input type="checkbox" id="gitPush" name="gitPush" class="form-check-input" aria-describedby="gitPushHelp">
+                    <input type="checkbox" id="gitPush" name="gitPush" class="form-check-input" aria-describedby="gitPushHelp" th:checked="${form.gitPush}" th:attr="onclick=${form.webhookType == 'JSON'} ? 'return false;' : null">
                     <label for="gitPush" class="form-check-label" th:text="#{project.webhook.includeGitPush}"></label>
                     <div id="gitPushHelp" class="form-text" th:text="#{project.webhook.includeGitPush.help}"></div>
                 </div>

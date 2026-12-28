@@ -164,11 +164,23 @@ class WebhookSettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `검증 오류는 오류 JSON을 문구로 담은 오류 화면으로 400이다`() {
+    fun `검증 오류는 JSON이 아니라 쓰던 폼에 항목마다 번역된 이유를 보이고 입력한 값을 남긴다`() {
+        // v1.6은 `{"payloadUrl":["..."]}`를 문장처럼 적은 오류 화면을 보였다
         val p = project(); val session = manager(p)
-        val body = mockMvc.perform(post("/${p.owner}/${p.name}/webhooks").session(session).param("payloadUrl", "")).andExpect(status().isBadRequest)
-            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentTypeCompatibleWith("text/html")).andReturn().response.contentAsString
-        assertTrue(body.contains("<html") && body.contains("payloadUrl") && body.contains("This field is required"), body)
+        fun rejected(vararg values: Pair<String, String>) = Jsoup.parse(
+            mockMvc.perform(post("/${p.owner}/${p.name}/webhooks").session(session).header("Accept-Language", "ko-KR").apply { values.forEach { (k, v) -> param(k, v) } })
+                .andExpect(status().isBadRequest).andReturn().response.contentAsString
+        ).also { assertTrue("{\"" !in it.selectFirst("#formNewWebhook")!!.text() && "Invalid value" !in it.text() && "This field is required" !in it.text(), it.text()) }
+        val invalid = rejected("payloadUrl" to "ftp://h/x", "secret" to "비밀", "webhookType" to "JSON", "gitPush" to "on")
+        assertEquals("http나 https로 시작하는 주소를 입력하십시오.", invalid.selectFirst("#webhookPayloadUrlError")!!.text())
+        assertEquals("ftp://h/x", invalid.selectFirst("input[name=payloadUrl]")!!.attr("value")); assertEquals("비밀", invalid.selectFirst("input[name=secret]")!!.attr("value"))
+        assertEquals("JSON", invalid.selectFirst("input[name=webhookType][checked]")!!.attr("value")); assertTrue(invalid.selectFirst("#gitPush")!!.hasAttr("checked"))
+        assertEquals("true", invalid.selectFirst("input[name=payloadUrl]")!!.attr("aria-invalid"))
+        assertEquals("Payload URL은 필수 항목입니다.", rejected("payloadUrl" to "").selectFirst("#webhookPayloadUrlError")!!.text())
+        val long = rejected("payloadUrl" to "http://h", "secret" to "s".repeat(251))
+        assertEquals("보안 토큰이 너무 깁니다. (최대 250글자)", long.selectFirst("#webhookSecretError")!!.text()); assertTrue(long.select("#webhookPayloadUrlError").isEmpty())
+        assertEquals(1, rejected("payloadUrl" to "http://h", "webhookType" to "NOPE").select("#webhookTypeError").size)
+        assertTrue(webhooks.findByProjectId(p.id!!).isEmpty())
     }
 
     @Test

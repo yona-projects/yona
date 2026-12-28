@@ -15,7 +15,6 @@ import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -34,7 +33,7 @@ data class WebhookRow(val id: Long, val payloadUrl: String, val secret: String, 
  *
  * 등록은 보낼 주소(`payloadUrl`, 필수, 2000자 이하, `http`나 `https`), 토큰(`secret`, 250자 이하), 형식(`webhookType`), 푸시 포함 여부(`gitPush`)를 받고 목록으로 303 이동한다.
  * 사이트 관리자가 내부 주소로 가는 웹훅을 막았으면 그런 주소도 거절한다.
- * 입력이 올바르지 않으면 오류 내용을 담은 400이다.
+ * 입력이 올바르지 않으면 쓰던 폼을 400으로 다시 보이고 항목마다 이유를 적는다. v1.6은 오류를 `{"payloadUrl":[…]}` 모양의 JSON 문자열로 적은 오류 화면을 보여, 사람이 읽기 어렵고 쓴 내용도 잃었다.
  */
 @Controller
 @AnonymousCheck
@@ -45,7 +44,6 @@ class WebhookController(
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
     private val siteUrls: SiteUrls,
-    private val messages: org.springframework.context.MessageSource,
     private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 
@@ -72,8 +70,15 @@ class WebhookController(
     fun newForm(@PathVariable("user") owner: String, @PathVariable("project") name: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         if (!accessControl.isProjectResourceCreatable(currentUserProvider.get().user, project, ResourceType.WEBHOOK)) return ErrorViews.forbidden()
+        return formView(project, WebhookForm(), emptyMap())
+    }
+
+    /** 등록 폼이다. [errors]는 항목 이름마다 보일 메시지 키이다. */
+    private fun formView(project: dev.yona.domain.project.Project, form: WebhookForm, errors: Map<String, String>): ModelAndView {
         val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
         return ModelAndView("project/webhook-new")
+            .addObject("form", form)
+            .addObject("errors", errors)
             .addObject("title", "project.webhook.new")
             .addObject("projectView", views.of(project))
             .addObject("action", "$base/webhooks")
@@ -89,17 +94,18 @@ class WebhookController(
         val payloadUrl = request.getParameter("payloadUrl")
         val secret = request.getParameter("secret")
         val errors = linkedMapOf<String, String>()
-        if (payloadUrl.isNullOrEmpty()) errors["payloadUrl"] = "error.required"
+        if (payloadUrl.isNullOrEmpty()) errors["payloadUrl"] = "project.webhook.payloadUrl.empty"
         else if (payloadUrl.length > MAX_URL) errors["payloadUrl"] = "project.webhook.payloadUrl.tooLong"
-        else if (!WebhookAddress.isValid(payloadUrl)) errors["payloadUrl"] = "error.invalid"
+        else if (!WebhookAddress.isValid(payloadUrl)) errors["payloadUrl"] = "project.webhook.payloadUrl.invalid"
         else if (siteSettings.webhookBlockInternal() && WebhookAddress.isInternal(payloadUrl)) errors["payloadUrl"] = "project.webhook.payloadUrl.internal"
         if (secret != null && secret.length > MAX_SECRET) errors["secret"] = "project.webhook.secret.tooLong"
-        val type = request.getParameter("webhookType")?.let { value -> WebhookType.entries.firstOrNull { it.name == value } ?: run { errors["webhookType"] = "error.invalid"; null } }
-        // v1.6는 `ErrorViews.BadRequest.render(errorsAsJson)`로 오류 JSON 문자열을 문구로 담은 오류 화면을 400으로 보여 준다.
-        if (errors.isNotEmpty()) return ErrorViews.badRequest(errors.entries.joinToString(",", "{", "}") { "\"${it.key}\":[\"${errorText(it.value)}\"]" })
-
+        val type = request.getParameter("webhookType")?.let { value -> WebhookType.entries.firstOrNull { it.name == value } ?: run { errors["webhookType"] = "error.validation"; null } }
         // 체크박스는 켜면 값(`on`)이 오고 끄면 아예 오지 않는다 (v1.6 폼 묶기의 불리언 변환).
-        webhooks.create(project, requireNotNull(payloadUrl), secret, request.getParameter("gitPush")?.lowercase() in TRUE_VALUES, type)
+        val gitPush = request.getParameter("gitPush")?.lowercase() in TRUE_VALUES
+        if (errors.isNotEmpty()) {
+            return formView(project, WebhookForm(payloadUrl.orEmpty(), secret.orEmpty(), (type ?: WebhookType.SIMPLE).name, gitPush), errors).also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
+        }
+        webhooks.create(project, requireNotNull(payloadUrl), secret, gitPush, type)
         return RedirectSupport.see(request, response, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/webhooks"))
     }
 
@@ -111,19 +117,15 @@ class WebhookController(
         return if (webhooks.delete(project, id)) ResponseEntity.ok().build<Void>() else ErrorViews.notFound()
     }
 
-    /** Play `errorsAsJson`이 담는 문구이다. `error.required`와 `error.invalid`는 Play 기본 문구, 나머지는 메시지 번들이다. */
-    private fun errorText(key: String): String = when (key) {
-        "error.required" -> "This field is required"
-        "error.invalid" -> "Invalid value"
-        else -> messages.getMessage(key, null, key, LocaleContextHolder.getLocale()).orEmpty()
-    }
-
     private companion object {
         const val MAX_URL = 2000
         const val MAX_SECRET = 250
         val TRUE_VALUES = setOf("true", "on", "yes", "1")
     }
 }
+
+/** 웹후크 등록 폼에 채울 값이다. 처음 열 때는 기본값이고, 검증에 걸려 다시 그릴 때는 사용자가 쓴 값이다. */
+data class WebhookForm(val payloadUrl: String = "", val secret: String = "", val webhookType: String = WebhookType.SIMPLE.name, val gitPush: Boolean = false)
 
 /**
  * 웹후크 등록 폼의 형식 선택지이다. [value]는 `webhookType` 요청 값이고 [nameKey], [descKey]는 이름과 설명의 메시지 키이다.

@@ -6452,6 +6452,13 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
         }
 
         .webhook-field {
+            // 칸의 너비는 바깥 상자가 정한다. 오류 표시로 안쪽 여백이 늘어도 옆 칸을 덮지 않게 한다
+            .form-control {
+                box-sizing: border-box;
+                width: 100%;
+                height: 30px;
+            }
+
             .form-text {
                 margin: 4px 0 0;
                 font-size: 0.75rem;

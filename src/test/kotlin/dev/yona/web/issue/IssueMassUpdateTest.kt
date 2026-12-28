@@ -268,7 +268,7 @@ class IssueMassUpdateTest : AbstractIntegrationTest() {
         val a = issue(project, 1)
         for (bad in listOf("DRAFT", "MERGED", "REJECTED", "ALL", "CONFLICT", "RESOLVED")) {
             post(project, login(member), "issues[0].id" to a.id.toString(), "state" to bad).andExpect(status().isBadRequest)
-                .andExpect(content().json("""{"state":["Invalid value"]}""", true))
+                .andExpect(content().string(readable("Input validation check error")))
         }
         assertEquals(State.OPEN, reload(a).state)
         post(project, login(member), "issues[0].id" to a.id.toString(), "state" to "CLOSED").andExpect(status().isOk)
@@ -282,8 +282,18 @@ class IssueMassUpdateTest : AbstractIntegrationTest() {
         val x = labels.save(IssueLabel(project = project, category = exclusive, name = "x", color = "#fff"))
         val y = labels.save(IssueLabel(project = project, category = exclusive, name = "y", color = "#000"))
         post(project, login(member), "issues[0].id" to a.id.toString(), "attachingLabelIds" to x.id.toString(), "attachingLabelIds" to y.id.toString())
-            .andExpect(status().isBadRequest).andExpect(content().json("""{"attachingLabelIds":["Invalid value"]}""", true))
+            .andExpect(status().isBadRequest).andExpect(content().string(readable("You selected more than one label from a category that allows only one.")))
         post(project, login(member), "issues[0].id" to a.id.toString(), "attachingLabelIds" to x.id.toString()).andExpect(status().isOk)
+    }
+
+    /** 화면 이동으로 보내는 폼의 오류이다. 사람이 읽을 문장이 든 HTML 화면이고 JSON이 아니다. */
+    private fun readable(text: String) = org.hamcrest.Matchers.allOf(org.hamcrest.Matchers.containsString("<html"), org.hamcrest.Matchers.containsString(text), org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Invalid value")))
+
+    @Test
+    fun `고른 이슈가 없거나 마감일이 틀리면 JSON이 아니라 읽을 수 있는 오류 화면이다`() {
+        val project = newProject(); val member = join(newUser(), project); val a = issue(project, 1)
+        post(project, login(member), "state" to "CLOSED").andExpect(status().isBadRequest).andExpect(content().string(readable("Select the issues to change.")))
+        post(project, login(member), "issues[0].id" to a.id.toString(), "isDueDateChanged" to "true", "dueDate" to "2026-13-40").andExpect(status().isBadRequest).andExpect(content().string(readable("Issue due date is not valid date type.")))
     }
 
     @Test
@@ -292,7 +302,7 @@ class IssueMassUpdateTest : AbstractIntegrationTest() {
         val a = issue(project, 1)
         for (bad in listOf("closed", "Closed", "1", "nope")) {
             post(project, login(member), "issues[0].id" to a.id.toString(), "state" to bad).andExpect(status().isBadRequest)
-                .andExpect(content().json("""{"state":["Invalid value"]}""", true))
+                .andExpect(content().string(readable("Input validation check error")))
         }
         post(project, login(member), "issues[0].id" to a.id.toString(), "state" to "").andExpect(status().isOk)
         assertEquals(State.OPEN, reload(a).state)
