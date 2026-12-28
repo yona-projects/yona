@@ -446,4 +446,44 @@ class SearchTest : AbstractIntegrationTest() {
         val draft = issue(p, "needle 초안", owner); draft.isDraft = true; draft.state = State.DRAFT; issues.save(draft)
         assertEquals(listOf("needle 공개"), titles(all(null, "issue", "needle")))
     }
+
+    // --- 읽기 권한 ---
+
+    private fun guest(): User = newUser().also { it.isGuest = true; users.save(it) }
+
+    @Test
+    fun `게스트는 구성원이 아닌 공개 프로젝트의 것을 찾지 못한다`() {
+        val owner = newUser(); val guest = guest(); val org = organization("guest-search")
+        val open = project(owner, "guestneedle-open", org = org); val joined = project(owner, "guestneedle-joined"); join(guest, joined)
+        issue(open, "guestneedle 남의 공개", owner); issue(joined, "guestneedle 내 프로젝트", owner)
+        milestones.save(Milestone(project = open, title = "guestneedle 마일스톤", contents = "c", state = State.OPEN))
+        val session = login(guest)
+        assertEquals(listOf("guestneedle 내 프로젝트"), titles(all(session, "issue", "guestneedle")))
+        val doc = all(session, "project", "guestneedle")
+        assertEquals("1", doc.selectFirst("a[data-type=project] .num-badge, li:has(a[data-type=project]) .num-badge")!!.text())
+        assertFalse(doc.select("ul.search-list-wrap").text().contains("guestneedle-open"))
+        assertEquals(emptyList(), titles(search("/organizations/guest-search/search", session, "searchType" to "issue", "keyword" to "guestneedle")))
+        assertFalse(search("/organizations/guest-search/search", session, "searchType" to "project", "keyword" to "guestneedle").select("ul.search-list-wrap").text().contains("guestneedle-open"))
+        assertEquals(2, titles(all(login(newUser()), "issue", "guestneedle")).size, "일반 사용자는 공개 프로젝트의 것을 본다")
+    }
+
+    @Test
+    fun `코드 접근을 구성원으로 제한한 프로젝트의 리뷰는 구성원만 찾는다`() {
+        val owner = newUser(); val member = newUser(); val orgMember = newUser(); val org = organization("review-search", orgMember)
+        val p = project(owner, "reviewlimit", org = org); p.isCodeAccessibleMemberOnly = true; projects.save(p); join(member, p)
+        val thread = threads.save(NonRangedCodeCommentThread(commitId = "abcdef1").also { it.project = p; it.createdDate = Date() })
+        reviewComments.save(ReviewComment(contents = "limitneedle 내용", createdDate = Date(), authorId = owner.id, authorLoginId = owner.loginId, authorName = owner.name, thread = thread))
+        val scopes = listOf("/search", "/organizations/review-search/search", "/${p.owner}/${p.name}/search")
+        fun count(path: String, session: MockHttpSession?): Pair<Int, String> {
+            val doc = search(path, session, "searchType" to "review", "keyword" to "limitneedle")
+            return doc.select("li.search-list-item").size to doc.selectFirst("li:has(a[data-type=review]) .num-badge")?.text().orEmpty().ifEmpty { "0" }
+        }
+        for (path in scopes) {
+            assertEquals(1 to "1", count(path, login(member)), "$path 구성원")
+            for ((who, session) in listOf("익명" to null, "일반 사용자" to login(newUser()), "조직 구성원" to login(orgMember))) assertEquals(0 to "0", count(path, session), "$path $who")
+        }
+        // 제한은 코드에만 걸리므로 이슈는 그대로 찾는다
+        issue(p, "limitneedle 이슈", owner)
+        assertEquals(listOf("limitneedle 이슈"), titles(all(null, "issue", "limitneedle")))
+    }
 }

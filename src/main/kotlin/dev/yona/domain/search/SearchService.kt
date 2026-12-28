@@ -65,12 +65,16 @@ data class SearchPage<T>(val items: List<T>, val pageIndex: Int, val totalPageCo
  * 키워드는 대소문자를 구분하지 않고 필드 안에 통째로 포함되는지만 본다. `%`와 `_`는 글자 그대로 찾는다.
  * 볼 수 있는 프로젝트의 기준은 범위마다 다르다. 전체와 조직 범위의 이슈, 게시글, 댓글에서는 내가 쓴 글(이슈는 담당한 이슈 포함)이
  * 권한을 잃은 프로젝트에 있어도 찾는다. 프로젝트 범위는 라우트에서 읽기 권한을 확인하므로 프로젝트와 키워드만 본다.
+ *
+ * 로그인한 사용자의 결과는 위 기준에 더해 [dev.yona.access.ReadConditions]의 읽기 조건도 맞아야 한다(게스트는 구성원이 아닌 공개 프로젝트를 읽지 못한다). 코드 리뷰는 코드 접근을 구성원으로 제한한
+ * 프로젝트이면 어느 범위에서든 구성원만 찾는다.
  */
 @Service
 class SearchService(
     private val entityManager: EntityManager,
     private val properties: YonaProperties,
-    private val metrics: dev.yona.observability.CollaborationMetrics
+    private val metrics: dev.yona.observability.CollaborationMetrics,
+    private val readConditions: dev.yona.access.ReadConditions
 ) {
 
     /** 한 쪽의 결과 수이다 (v1.6 `SearchApp.DEFAULT_PAGE`). */
@@ -177,12 +181,21 @@ class SearchService(
 
         private fun me(): Long? = viewer?.id
 
+        /** [projectPath]의 프로젝트에서 이 종류의 항목을 읽을 수 있는 조건이다. 로그인하지 않았으면 공개 범위는 부르는 쪽이 보고 여기서는 코드 접근 제한만 본다. */
+        private fun readable(projectPath: String): String {
+            val review = type == SearchType.REVIEW
+            if (viewer == null) return if (review) "($projectPath.isCodeAccessibleMemberOnly is null or $projectPath.isCodeAccessibleMemberOnly = false)" else "1 = 1"
+            val condition = if (review) readConditions.pullRequestProject(viewer, projectPath) else readConditions.project(viewer, projectPath)
+            params.putAll(condition.parameters)
+            return condition.clause
+        }
+
         /** 작성자가 있는 항목, 마일스톤의 조건이다. */
         private fun itemCondition(): String {
             val projectPath = requireNotNull(spec.projectPath)
-            scope.project?.let { params["scopeProject"] = it.id; return "$projectPath.id = :scopeProject and ${keywordMatches()}" }
+            scope.project?.let { params["scopeProject"] = it.id; return "$projectPath.id = :scopeProject and ${keywordMatches()}" + if (type == SearchType.REVIEW) " and ${readable(projectPath)}" else "" }
             // v1.6은 볼 수 있는 프로젝트의 항목에 더해 내가 쓴 글과 내가 담당한 이슈는 권한을 잃은 프로젝트에서도 찾았다(R-50-5). 볼 수 있는 프로젝트의 항목만 찾는다
-            val any = "(${visibleProjects(projectPath)} and ${keywordMatches()})"
+            val any = "(${visibleProjects(projectPath)} and ${readable(projectPath)} and ${keywordMatches()})"
             return scope.organization?.let { params["scopeOrg"] = it.id; "$projectPath.organization.id = :scopeOrg and $any" } ?: any
         }
 
@@ -241,7 +254,7 @@ class SearchService(
                 visible += "(i.organization.id in :myOrganizations and i.projectScope = :protectedScope)"
             }
             visible += "exists (select 1 from ProjectUser pu where pu.project.id = i.id and pu.user.id = :me)"
-            return "(${visible.joinToString(" or ")}) and ${keywordMatches()}$organization"
+            return "(${visible.joinToString(" or ")}) and ${readable("i")} and ${keywordMatches()}$organization"
         }
     }
 

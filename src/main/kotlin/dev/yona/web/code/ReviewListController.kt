@@ -65,6 +65,7 @@ class ReviewListController(
     @GetMapping("/{user}/{project}/reviews")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsAllowed(Operation.READ)
+    @dev.yona.web.access.CodeAccessCheck
     @Transactional(readOnly = true)
     fun reviews(@PathVariable("user") owner: String, @PathVariable("project") name: String, request: HttpServletRequest): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()

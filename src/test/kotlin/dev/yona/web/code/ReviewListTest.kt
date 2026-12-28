@@ -111,6 +111,14 @@ class ReviewListTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `코드 접근을 구성원으로 제한한 프로젝트는 구성원이 아니면 목록도 엑셀도 403이다`() {
+        val p = project().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; thread(p, "가려야 할 리뷰")
+        val session = login(user())
+        mockMvc.perform(get(url(p)).session(session)).andExpect(status().isForbidden)
+        mockMvc.perform(get(url(p, "?format=xls")).session(session)).andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `기본은 열린 리뷰를 만든 시각 내림차순으로 보이고 한 줄에 번호와 내용과 링크가 있다`() {
         val p = project(); val me = user()
         val first = thread(p, "첫 리뷰"); val second = thread(p, "둘째 리뷰"); thread(p, "닫힌 리뷰", state = ThreadState.CLOSED)
