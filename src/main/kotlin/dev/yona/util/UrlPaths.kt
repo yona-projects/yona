@@ -71,6 +71,12 @@ object UrlPaths {
     }
 
     /**
+     * 주소를 다른 주소의 질의 값(`?redirectUrl=` 뒤)에 넣도록 인코딩한다. 받는 쪽이 매개변수로 읽으면 [location]이 그대로 나온다.
+     * 질의 값에서 뜻이 없는 `/`와 `:`는 그대로 두어 v1.6의 주소와 같은 모양을 지킨다.
+     */
+    fun queryValue(location: String): String = encode(location).replace("%2F", "/").replace("%3A", ":")
+
+    /**
      * 응답 본문(JSON)에 담는 이동 주소를 만든다. [encodeLocation]으로 인코딩하고 앞에 [contextPath]를 붙인다.
      * v1.6의 역방향 라우트는 `application.context`를 붙이고 경로 변수를 인코딩한다.
      */

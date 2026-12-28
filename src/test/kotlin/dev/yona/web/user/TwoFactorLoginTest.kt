@@ -99,6 +99,13 @@ class TwoFactorLoginTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `2단계를 거쳐도 가려던 주소의 질의 문자열이 그대로이다 (08-3)`() {
+        val e = enrolled(); val session = MockHttpSession()
+        passwordLogin(e, session, redirectUrl = "/o/%ED%95%9C/issues?state=open&page=2")
+        submit(currentCode(e), session).andExpect(header().string("Location", "/o/%ED%95%9C/issues?state=open&page=2"))
+    }
+
+    @Test
     fun `틀린 코드는 로그인하지 못하고 2단계 화면으로 되돌아가며 안내를 남기고 실패를 기록한다`() {
         val e = enrolled(); val session = MockHttpSession(); passwordLogin(e, session)
         submit("000000".takeIf { it != currentCode(e) } ?: "111111", session).andExpect(status().is3xxRedirection).andExpect(redirectedUrl("/users/login/2fa"))

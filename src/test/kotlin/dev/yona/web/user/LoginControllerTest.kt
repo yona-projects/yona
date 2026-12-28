@@ -118,6 +118,51 @@ class LoginControllerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `redirectUrl의 질의 문자열과 이미 인코딩한 글자는 그대로 두고 이동한다 (08-3)`() {
+        newUser("bob3")
+        val cases = mapOf(
+            "/users/device?user_code=BCDF-GHJK" to "/users/device?user_code=BCDF-GHJK",
+            "/o/p/issues?state=open&labelIds=1&labelIds=2" to "/o/p/issues?state=open&labelIds=1&labelIds=2",
+            "/o/%ED%95%9C%EA%B8%80?filter=a%20b%26c" to "/o/%ED%95%9C%EA%B8%80?filter=a%20b%26c",
+            "/o/한글?filter=가" to "/o/%ED%95%9C%EA%B8%80?filter=%EA%B0%80",
+            "/o/p/?next=/a/" to "/o/p?next=/a/",
+            "/?a=b/" to "/?a=b/",
+            "http://localhost/o/%ED%95%9C?x=1&y=2" to "/o/%ED%95%9C?x=1&y=2"
+        )
+        for ((target, location) in cases) {
+            mockMvc.perform(post("/users/login").param("loginIdOrEmail", "bob3").param("password", "1234").param("redirectUrl", target))
+                .andExpect(status().isSeeOther).andExpect(header().string("Location", location))
+        }
+    }
+
+    @Test
+    fun `로그인하지 않고 연 주소는 로그인 화면과 틀린 비밀번호를 거쳐도 그대로 돌아온다 (08-3)`() {
+        newUser("bob4")
+        // 두 번 인코딩한 경로 구간(브랜치 이름의 %252F), 한글, 더하기 기호, 여러 질의 항목이 모두 살아야 한다
+        val original = "/user/editform/a%252Fb%ED%95%9C+c?x=1&y=a%26b+c&z=%EA%B0%80"
+        fun hidden(location: String) = org.jsoup.Jsoup.parse(mockMvc.perform(get(java.net.URI(location))).andReturn().response.contentAsString)
+            .select("form[action$=/users/login] input[name=redirectUrl]").first()!!.attr("value")
+        fun submit(password: String, target: String) = mockMvc.perform(post("/users/login").param("loginIdOrEmail", "bob4").param("password", password).param("redirectUrl", target))
+            .andReturn().response.getHeader("Location")!!
+
+        val target = hidden(mockMvc.perform(get(java.net.URI(original))).andReturn().response.getHeader("Location")!!)
+        assertEquals(original, submit("1234", target))
+        val again = hidden(submit("wrong", target))
+        assertEquals(original, submit("1234", again))
+    }
+
+    @Test
+    fun `대소문자만 다른 계정이 이미 둘 있어도 로그인과 사용자 화면이 500이 아니다 (08-5)`() {
+        val lower = newUser("casekim"); val upper = newUser("CaseKim")
+        fun login(id: String) = mockMvc.perform(post("/users/login").param("loginIdOrEmail", id).param("password", "1234")).andExpect(status().isSeeOther).andExpect(header().string("Location", "/"))
+        login("casekim"); login("CaseKim"); login("CASEKIM")
+        assertEquals(lower.id, users.findByLoginIdIgnoreCase("casekim")?.id)
+        assertEquals(upper.id, users.findByLoginIdIgnoreCase("CaseKim")?.id, "정확히 같은 로그인 ID가 먼저이다")
+        assertEquals(lower.id, users.findByLoginIdIgnoreCase("CASEKIM")?.id, "정확히 같은 것이 없으면 먼저 만든 계정이다")
+        for (id in listOf("casekim", "CaseKim", "CASEKIM")) mockMvc.perform(get("/$id")).andExpect(status().isOk)
+    }
+
+    @Test
     fun `패스워드가 틀리면 redirectUrl을 유지한 채 로그인 폼으로 돌아간다`() {
         newUser("carol")
         mockMvc.perform(

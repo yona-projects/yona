@@ -83,6 +83,14 @@ class ProjectErrorPagesTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `403 화면의 로그인 버튼은 질의 문자열을 값으로 인코딩해 모두 싣는다 (08-3)`() {
+        val project = project()
+        val href = render("/__test/err/project-forbidden/${project.id}?a=1&b=2", 403).selectFirst(".error-wrap a.ybtn-primary")!!.attr("href")
+        val value = org.springframework.web.util.UriComponentsBuilder.fromUriString(href).build(true).queryParams.getFirst("redirectUrl")!!
+        assertEquals("/__test/err/project-forbidden/${project.id}?a=1&b=2", java.net.URLDecoder.decode(value, Charsets.UTF_8))
+    }
+
+    @Test
     fun `로그인한 사용자의 403 화면에는 로그인 버튼이 없다`() {
         val project = project()
         assertNull(render("/__test/err/project-forbidden/${project.id}", 403, loggedIn()).selectFirst(".error-wrap a.ybtn-primary"))

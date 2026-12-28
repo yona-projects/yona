@@ -19,7 +19,6 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.authentication.AuthenticationFailureHandler
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler
 import org.springframework.stereotype.Component
-import java.net.URLEncoder
 
 /** 두 처리기가 함께 쓰는 응답 도구이다. 필터는 디스패처 서블릿 앞에서 돌아 `ResponseEntity`와 `RedirectSupport.see`를 쓸 수 없어 응답을 직접 쓴다. */
 internal object PasswordLoginResponses {
@@ -43,19 +42,17 @@ internal object PasswordLoginResponses {
     /** 메시지 키 하나를 담은 JSON이다. 키는 상수라 따옴표나 역슬래시가 없다. */
     fun message(response: HttpServletResponse, status: HttpStatus, key: String) = json(response, status, "{\"message\":\"$key\"}")
 
-    /** 로그인 폼 주소이다. 원래 가려던 `redirectUrl`을 그대로 이어 붙인다 (v1.6 `getLoginFormURLWithRedirectURL`). */
-    fun loginFormUrl(request: HttpServletRequest): String = "/users/loginform?redirectUrl=" + (request.getParameter("redirectUrl") ?: "")
+    /** 로그인 폼 주소이다. 원래 가려던 `redirectUrl`을 질의 값으로 인코딩해 이어 붙인다 (v1.6 `getLoginFormURLWithRedirectURL`). */
+    fun loginFormUrl(request: HttpServletRequest): String = "/users/loginform?redirectUrl=" + UrlPaths.queryValue(request.getParameter("redirectUrl") ?: "")
 
     /**
-     * 경로의 각 구간을 URL 인코딩한다 (v1.6 `encodedPath`).
-     *
-     * `//example.com`처럼 `/`로 시작하는 값은 그대로 외부 주소로 이동한다. v1.6의 결함이며 그대로 따른다([refactoring-backlog.md] R-06).
+     * 로그인 뒤 이동할 주소([RedirectSupport.localTarget]이 확인한 값)를 `Location`에 쓸 수 있게 만든다. 질의 문자열과 이미 인코딩한 `%XX`는 그대로 두고 ASCII 밖의 글자와 공백만 인코딩한다.
+     * 경로 끝의 `/`는 v1.6 `encodedPath`(Java `split`)처럼 버린다. v1.6은 값을 통째로 인코딩해 질의 문자열과 한글 주소가 깨졌다.
      */
-    fun encodedPath(path: String): String {
-        // Java split처럼 끝의 빈 구간을 버린다. 남는 구간이 없으면(/, //) "/"이다
-        val segments = path.split("/").dropLastWhile { it.isEmpty() }
-        if (segments.isEmpty()) return "/"
-        return segments.joinToString("/") { URLEncoder.encode(it, Charsets.UTF_8).replace("+", "%20") }
+    fun targetLocation(target: String): String {
+        val end = target.indexOfFirst { it == '?' || it == '#' }.let { if (it < 0) target.length else it }
+        val path = target.substring(0, end).trimEnd('/').ifEmpty { "/" }
+        return UrlPaths.encodeLocation(path + target.substring(end))
     }
 }
 
@@ -104,7 +101,7 @@ class PasswordLoginSuccessHandler(
             return
         }
         // 이 사이트 안의 경로가 아니면 첫 화면으로 보낸다. v1.6은 `//example.com`으로도 이동했다(R-06)
-        val target = RedirectSupport.localTarget(request.getParameter("redirectUrl"), request)?.let { PasswordLoginResponses.encodedPath(it) } ?: "/"
+        val target = RedirectSupport.localTarget(request.getParameter("redirectUrl"), request)?.let { PasswordLoginResponses.targetLocation(it) } ?: "/"
         if (twoFactor) {
             // 2단계 인증을 켠 사용자는 비밀번호만으로 로그인되지 않는다(X-2, D-69). 2단계 화면에서 코드를 확인한 뒤에 로그인을 끝낸다
             twoFactorLogin.begin(request, user, "password", rememberMe, target, details.flash.mapValues { it.value.toString() })

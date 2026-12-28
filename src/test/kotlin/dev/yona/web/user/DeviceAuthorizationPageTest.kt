@@ -158,4 +158,16 @@ class DeviceAuthorizationPageTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/users/device/approve").session(session).param("user_code", issued.code.userCode)).andExpect(status().isBadRequest)
         mockMvc.perform(post("/users/device/approve").param("user_code", issue().code.userCode)).andExpect(status().is3xxRedirection)
     }
+
+    @Test
+    fun `로그인하지 않고 승인 주소를 열어도 로그인하면 그 코드의 확인 화면으로 돌아온다 (08-3)`() {
+        val issued = issue("yona-cli on desk", "repo"); val u = user(); val session = MockHttpSession()
+        val path = "/users/device?user_code=" + issued.code.userCode
+        val toLogin = mockMvc.perform(get(path).session(session)).andExpect(status().isSeeOther).andReturn().response.getHeader("Location")!!
+        val target = Jsoup.parse(mockMvc.perform(get(java.net.URI(toLogin)).session(session)).andReturn().response.contentAsString)
+            .selectFirst("form[action$=/users/login] input[name=redirectUrl]")!!.attr("value")
+        val location = mockMvc.perform(post("/users/login").session(session).param("loginIdOrEmail", u.loginId!!).param("password", "1234").param("redirectUrl", target)).andReturn().response.getHeader("Location")!!
+        assertEquals(path, location)
+        assertTrue(page(session, location).selectFirst("#device-consent")!!.text().contains("yona-cli on desk"))
+    }
 }
