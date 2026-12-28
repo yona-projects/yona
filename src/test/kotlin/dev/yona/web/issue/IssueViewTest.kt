@@ -189,7 +189,8 @@ class IssueViewTest : AbstractIntegrationTest() {
         // v1.6 `$(".comment-body:contains('@getPureNameOnly')")`와 같이 이름을 그 자리에 찍는다
         // 익명 방문자의 이름은 요청 언어가 아니라 서버 기본 언어의 `user.notExists.name`이다(v1.6 `User.anonymous`)
         val anonymousName = messageSource.getMessage("user.notExists.name", null, java.util.Locale.getDefault())
-        assertTrue(script.contains("""$(".comment-body:contains('$anonymousName')")"""), script.lines().first { "comment-body:contains" in it })
+        // 타임라인을 바꾼 뒤에도 같은 표시를 하려고 바뀐 영역(`$root`) 안에서 찾는다
+        assertTrue(script.contains(""".find(".comment-body:contains('$anonymousName')")"""), script.lines().first { "comment-body:contains" in it })
         assertTrue(!script.contains("viewerName"))
     }
 
