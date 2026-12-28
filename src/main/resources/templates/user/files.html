@@ -21,24 +21,24 @@
         <div list-container hx-target="this" hx-select="div[list-container] > *" hx-swap="innerHTML show:window:top" hx-push-url="true" hx-request='{"timeout":3000}'>
         <form th:action="@{/user/files}" th:hx-get="@{/user/files}" method="get">
         <div class="user-file-search search search-bar">
-            <input name="filter" class="textbox" type="text" th:placeholder="#{search.title}" value="">
-            <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+            <input name="filter" class="textbox" type="text" th:placeholder="#{search.title}" value="" th:aria-label="#{search.title}">
+            <button type="submit" class="search-btn" th:aria-label="#{title.search}"><i class="yobicon-search" aria-hidden="true"></i></button>
         </div>
         </form>
         <div class="attachment-files">
             <div class="attachment-files-header row">
-                <div class="col-lg-1 header-preview">Preview</div>
-                <div class="col-lg-4 header-file-name">Filename</div>
-                <div class="col-lg-1 header-size">Size</div>
-                <div class="col-lg-1 header-download" title="Download"><i class="yobicon-cloud-download" aria-hidden="true"></i><span class="visually-hidden">Download</span></div>
-                <div class="col-lg-2 file-date">Date</div>
-                <div class="col-lg-3 header-location">Location</div>
+                <div class="col-lg-1 header-preview" th:text="#{common.editor.preview}"></div>
+                <div class="col-lg-4 header-file-name" th:text="#{code.filename}"></div>
+                <div class="col-lg-1 header-size" th:text="#{user.files.size}"></div>
+                <div class="col-lg-1 header-download" th:title="#{button.download}"><i class="yobicon-cloud-download" aria-hidden="true"></i><span class="visually-hidden" th:text="#{button.download}"></span></div>
+                <div class="col-lg-2 file-date" th:text="#{user.files.date}"></div>
+                <div class="col-lg-3 header-location" th:text="#{user.files.location}"></div>
             </div>
             <div class="attachment-file-detail row" th:each="row : ${rows}">
-                <div class="file-preview col-lg-1"><a th:href="@{/files/{id}(id=${row.id})}" target="_blank"><img th:if="${row.image}" th:src="@{/files/{id}(id=${row.id})}"></a></div>
+                <div class="file-preview col-lg-1"><a th:href="@{/files/{id}(id=${row.id})}" target="_blank" th:aria-label="${row.name}"><img th:if="${row.image}" th:src="@{/files/{id}(id=${row.id})}" alt=""></a></div>
                 <div class="col-lg-4 file-name"><a th:href="@{/files/{id}(id=${row.id})}" target="_blank"><i class="icon text-icon"></i><th:block th:text="${row.name}"></th:block></a></div>
                 <div class="col-lg-1 file-size" th:text="${helper.humanReadableByteCount(row.size, true)}"></div>
-                <div class="col-lg-1 file-download"><a th:href="@{/files/{id}(id=${row.id},action='download')}"><button type="button" class="ybtn"><i class="yobicon-cloud-download"></i></button> </a></div>
+                <div class="col-lg-1 file-download"><a th:href="@{/files/{id}(id=${row.id},action='download')}"><button type="button" class="ybtn" th:aria-label="#{button.download}"><i class="yobicon-cloud-download" aria-hidden="true"></i></button> </a></div>
                 <div class="col-lg-2 file-date" th:text="${helper.dateString(row.createdDate, 'yyyy-MM-dd HH:mm')}"></div>
                 <div class="col-lg-3 file-location"><a th:if="${row.location != null}" th:href="@{${row.location}}" target="_blank" th:text="@{${row.location}}"></a></div>
             </div>

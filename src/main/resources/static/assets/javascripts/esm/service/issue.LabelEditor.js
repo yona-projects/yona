@@ -211,7 +211,7 @@ const LabelEditor = function(options){
         }
 
         if(_getRefinedHexColor(elements.inputColor.val()) === false){
-            $yona.alert(Messages("label.failedTo", Messages("label.add")) + "\n" + Messages("label.error.color", elements.inputColor.val()));
+            $yona.alert(Messages("label.failedTo", Messages("label.add")) + "\n" + Messages("label.error.color", $yona.escapeHtml(elements.inputColor.val())));
             return false;
         }
 
@@ -449,7 +449,7 @@ const LabelEditor = function(options){
         }
 
         if(!_isValidColorExpr(typedColor)){
-            $yona.alert(Messages("label.error.color", typedColor), () =>{
+            $yona.alert(Messages("label.error.color", $yona.escapeHtml(typedColor)), () =>{
                 elements.inputColor.focus();
             });
             return;

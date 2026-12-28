@@ -29,15 +29,15 @@
                 <div class="row list-head">
                     <div class="col-lg-5 payload-url"><strong th:text="#{project.webhook.payloadUrl}"></strong></div>
                     <div class="col-lg-2 secret text-center"><strong th:text="#{project.webhook.secret}"></strong></div>
-                    <div class="col-lg-2 secret text-center"><strong>Type of message</strong></div>
-                    <div class="col-lg-2 secret text-center"><strong>Include git push events</strong></div>
+                    <div class="col-lg-2 secret text-center"><strong th:text="#{project.webhook.type.legend}"></strong></div>
+                    <div class="col-lg-2 secret text-center"><strong th:text="#{project.webhook.includeGitPush}"></strong></div>
                     <div class="col-lg-1 secret text-center"></div>
                 </div>
                 <div th:each="w : ${webhooks}" class="row list-item vertical-align" th:attr="data-webhook-id=${w.id}">
                     <div class="col-lg-5"><h6 class="mr20 truncate" th:text="${w.payloadUrl}"></h6></div>
                     <div class="col-lg-2 text-center"><h6 th:text="${#strings.isEmpty(w.secret)} ? 'NONE' : ${w.secret}"></h6></div>
                     <div class="col-lg-2 text-center"><h6 th:text="${w.type}"></h6></div>
-                    <div class="col-lg-2 text-center"><input class="form-check-input" type="checkbox" th:checked="${w.gitPush}" onclick="return false;" /></div>
+                    <div class="col-lg-2 text-center"><input class="form-check-input" type="checkbox" th:checked="${w.gitPush}" onclick="return false;" th:aria-label="#{project.webhook.includeGitPush}"/></div>
                     <div class="col-lg-1 text-center">
                         <button type="button" class="ybtn ybtn-danger ybtn-small" data-request-method="delete" th:attr="data-request-uri=${w.deleteUrl}" th:text="#{button.delete}"></button>
                     </div>

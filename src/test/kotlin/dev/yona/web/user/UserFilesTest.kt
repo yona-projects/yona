@@ -109,8 +109,8 @@ class UserFilesTest : AbstractIntegrationTest() {
         attach(me, "t.txt", 1_700_000_000_000)
         val head = page(login(me)).selectFirst(".attachment-files-header .header-download")!!
         assertTrue(head.selectFirst("i.yobicon-cloud-download") != null, "아이콘이 있다")
-        assertEquals("Download", head.attr("title"), "마우스를 올리면 이름이 보인다")
-        assertEquals("Download", head.selectFirst(".visually-hidden")!!.text(), "화면 낭독기에는 이름이 읽힌다")
+        assertEquals("Download a file", head.attr("title"), "마우스를 올리면 이름이 보인다")
+        assertEquals("Download a file", head.selectFirst(".visually-hidden")!!.text(), "화면 낭독기에는 이름이 읽힌다")
     }
 
     @Test
