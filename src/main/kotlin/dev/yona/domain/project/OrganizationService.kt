@@ -77,7 +77,7 @@ class OrganizationService(
      */
     @Transactional(readOnly = true)
     fun labelsOf(list: List<Project>): Map<Long, List<ProjectListItem.LabelView>> =
-        projects.findAllById(list.mapNotNull { it.id }).associate { project ->
+        list.mapNotNull { it.id }.chunked(1000).flatMap { projects.findAllById(it) }.associate { project ->
             requireNotNull(project.id) to project.labels.map { ProjectListItem.LabelView(it.id, it.category.orEmpty(), it.name.orEmpty()) }
         }
 

@@ -147,4 +147,17 @@ class NotificationMailSchedulerTest : AbstractIntegrationTest() {
     }
 
     private fun bcc() = Mockito.mockingDetails(mailSender).invocations.filter { it.method.name == "send" }.flatMap { (it.arguments[0] as MimeMessage).getRecipients(jakarta.mail.Message.RecipientType.BCC).orEmpty().map { a -> (a as jakarta.mail.internet.InternetAddress).address } }
+
+    @Test
+    fun `받는 사람이 많아도 한 질의의 인자는 천 개를 넘지 않는다`() {
+        val author = user(); val i = issue(author)
+        // 질의의 인자 수만 보므로 비밀번호 없는 사용자로 충분하다
+        val receivers = (1..1001).map { n -> User(loginId = "scm$n", name = "scm$n", email = "scm$n@example.com", state = UserState.ACTIVE).also { entityManager.persist(it) } }
+        val mail = queued(author, i, receivers.first(), 200_000)
+        mail.notificationEvent!!.receivers.addAll(receivers)
+        entityManager.flush(); entityManager.clear()
+        val statements = dev.yona.support.QueryCounter.record { scheduler.sendDue() }
+        assertEquals(1001, bcc().toSet().size)
+        assertEquals(emptyList(), statements.filter { sql -> sql.count { it == '?' } > 1000 }.map { it.take(80) })
+    }
 }

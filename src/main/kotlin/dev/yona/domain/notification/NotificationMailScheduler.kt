@@ -100,7 +100,7 @@ class NotificationMailScheduler(
         val found = events.findAllById(bundle.sourceIds + bundle.mainId).associateBy { it.id }
         val main = found[bundle.mainId] ?: return emptyList()
         if (!lookup.exists(requireNotNull(main.resourceType), requireNotNull(main.resourceId))) return emptyList()
-        val receivers = stillAllowed(main, users.findAllById(bundle.receiverIds)).associateBy { it.id }
+        val receivers = stillAllowed(main, bundle.receiverIds.chunked(IN_LIMIT).flatMap { users.findAllById(it) }).associateBy { it.id }
         return sender.prepare(MergedNotification(main, bundle.sourceIds.mapNotNullTo(mutableListOf()) { found[it] }, bundle.receiverIds.mapNotNullTo(LinkedHashSet()) { receivers[it] }))
     }
 
@@ -136,5 +136,8 @@ class NotificationMailScheduler(
     private companion object {
         /** 한 번에 대기열에서 꺼내 보내는 알림 수이다. */
         const val BATCH = 500
+
+        /** 한 질의의 `in`에 넣는 값의 최대 개수이다. SQL Server의 매개변수 한도(2,100개)를 넘지 않게 한다. */
+        const val IN_LIMIT = 1000
     }
 }
