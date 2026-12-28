@@ -15,7 +15,7 @@ sources:
   - src/main/kotlin/dev/yona/web/search/SearchRows.kt
   - src/main/kotlin/dev/yona/domain/search/SearchService.kt
   - src/main/kotlin/dev/yona/domain/search/SearchSnippets.kt
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # UI 계약: 통합 검색 (`search/`)
@@ -27,9 +27,9 @@ updated: 2026-11-11
 | 템플릿 | URL (메서드) | 컨트롤러 (`web/search/SearchController.kt`) | 용도 |
 |---|---|---|---|
 | `search/result-site.html` | `/search` (GET) | `searchInAll` | 전체 범위 결과. 틀 `layout/site-layout('NONE')` |
-| `search/result-organization.html` | `/organizations/{organizationName}/search` (GET) | `searchInAGroup` | 조직 범위. 틀 `layout/organization-layout`, `organization/header`, `organization/menu` |
-| `search/result-project.html` | `/{user}/{project}/search` (GET) | `searchInAProject` | 프로젝트 범위. 틀 `layout/project-layout('NONE')`, `projectMenu(..., 'NONE', 'main-menu-only')` |
-| `search/partial-search.html` | (조각 `search`) | 위 세 화면이 쓴다 | 탭 목록, 검색 폼, 결과 제목, 결과 영역, 키워드 강조 스크립트 |
+| `search/result-organization.html` | `/organizations/{organizationName}/search` (GET) | `searchInAGroup` | 조직 범위. 틀 `layout/organization-layout`, `organization/header`, 그룹 사이드바 `organization/menu :: sidebar` |
+| `search/result-project.html` | `/{user}/{project}/search` (GET) | `searchInAProject` | 프로젝트 범위. 틀 `layout/project-layout('NONE')`, 프로젝트 사이드바 `project/menu :: sidebar(..., 'NONE')` |
+| `search/partial-search.html` | (조각 `search(sidebar)`) | 위 세 화면이 쓴다 | 탭 목록, 검색 폼, 결과 제목, 결과 영역, 키워드 강조 스크립트 |
 | `search/partial-items.html` | (조각 `items`) | 이슈, 게시글, 이슈 댓글, 게시글 댓글, 코드 리뷰 결과 | 글 목록 모양 결과 |
 | `search/partial-milestones.html` | (조각 `milestones`) | 마일스톤 결과 | |
 | `search/partial-users.html` | (조각 `users`) | 사용자 결과 | |
@@ -49,7 +49,7 @@ updated: 2026-11-11
 | 조직 범위에서 없는 조직 | 400(404가 아니다) | |
 | 조직 범위에서 `yona.hide-project-listing`이 켜져 있고 보는 사람이 그 조직의 구성원도 관리자도 아님 | 400 | |
 | `pageNum`이 숫자가 아니거나 1보다 작음 | 400 | |
-| 프로젝트 범위에서 프로젝트를 읽을 수 없음 | `@IsAllowed(READ)`가 먼저 막아 403(익명은 로그인 화면) 또는 404 | `ProjectCheckStage.kt` |
+| 프로젝트 범위에서 프로젝트를 읽을 수 없음 | `@IsAllowed(READ)`가 먼저 막아 403(익명은 로그인 화면). 프로젝트가 없어도 같다 | `ProjectCheckStage.kt` |
 
 - 접근 검사 순서: `/search`와 조직 범위는 클래스의 `@AnonymousCheck`만 있어, 사이트가 익명 접근을 막았으면(`allows-anonymous-access=false`) 익명을 `/users/loginform?redirectUrl=<요청 경로>`로 보낸다(`AnonymousCheckStage.kt`, GET이면 질의 문자열도 `redirectUrl` 값에 `%3F`와 함께 실린다).
 - 응답은 항상 HTML이다(JSON 분기 없음). 읽기 전용 트랜잭션.
@@ -65,14 +65,14 @@ updated: 2026-11-11
 
 | 영역 | 내용 | 근거 |
 |---|---|---|
-| 머리 `.site-breadcrumb-outer` | 제목 `title.search`. 조직 화면에서는 조직 머리와 메뉴 아래에 이어진다 | `partial-search.html` |
-| 왼쪽 `col-lg-2` | 탭 목록 `.search-category-wrap`. 항목마다 이름과 건수 배지 `.num-badge` | |
+| 머리 `.site-breadcrumb-outer` | 제목 `title.search`. 전체 범위에만 있다. 조직과 프로젝트 범위에서는 그 맥락의 사이드바가 왼쪽에 있고 제목은 본문(`.shell-main`) 맨 위 `h3`이다(D-141) | `partial-search.html` |
+| 왼쪽 `col-lg-2` | 탭 목록 `.search-category-wrap`. 항목마다 이름과 건수 배지 `.num-badge`(천 단위 쉼표) | |
 | 오른쪽 `col-lg-10` | 검색 폼(`.search-box-wrap`), 결과 제목, 결과 영역 `.search-result-wrap`(맨 앞에 주소 정리 스크립트) | |
 
 - 탭: `이슈`, `사용자`, `프로젝트`(프로젝트 범위에서는 항목 없음, `th:unless="${search.projectScoped}"`), `게시판`, `마일스톤`, `이슈 댓글`, `게시판 댓글`, `코드 리뷰` 순서. 현재 탭은 `active` 클래스, 건수가 0인 탭은 `empty` 클래스(`th:class`의 두 값을 이어 붙임). 둘 다 CSS로만 구분되고 클릭은 막히지 않는다.
-- 결과 제목은 `search.result.title(건수, 종류 이름)`을 `th:utext`로 그린다. 한국어 문구는 `{1}에서 <strong>{0}</strong> 건이 검색 되었습니다`(`messages_ko_KR.properties`). 키워드는 제목에 들어가지 않는다.
+- 결과 제목은 `search.result.title(건수, 종류 이름)`을 `th:utext`로 그린다. 한국어 문구는 `{1}에서 <strong>{0}</strong> 건이 검색되었습니다`(`messages_ko_KR.properties`). 키워드는 제목에 들어가지 않는다.
 - 결과 영역은 `th:switch`: `user` → `partial-users`, `project` → `partial-projects`, `milestone` → `partial-milestones`, 그 밖 → `partial-items`.
-- 빈 결과: 목록 대신 빈 `div.empty-result`만 있다(각 조각의 끝, 문구 없음). 쪽 막대도 없다.
+- 빈 결과: 목록 대신 `div.empty-result`에 문구 `search.result.empty`와 `search.result.empty.hint`를 보인다(각 조각의 끝, A-598). 쪽 막대는 없다.
 - 반응형: 이 화면에 `hide-in-mobile` 같은 별도 클래스는 없다. `col-lg-2`/`col-lg-10`은 992px 미만에서 탭 목록 위, 결과 아래로 쌓인다.
 
 ### 3. 동작 요소 표
@@ -90,7 +90,7 @@ updated: 2026-11-11
 | 시각 | 글자 | 항상 | 툴팁은 전체 시각, 글자는 상대 시각 | | | | `partial-items.html` |
 | 쪽 막대 `#pagination` | `esm/Pagination.js` | `rows`가 비어 있지 않을 때 | 이전, 다음 링크는 현재 URL에서 `pageNum`만 바꿈(`auto`로 들어왔으면 주소 정리 뒤의 확정된 종류가 실린다). 번호 입력 Enter도 이동 | `GET <현재 URL>&pageNum=N` | 키 `←`, `→`도 이 링크를 따라간다(`Pagination.js`) | | `partial-items.html` |
 | 사용자 줄 | 링크 둘 | | 아바타와 `이름 (@loginId)` 링크 | `GET /{loginId}` | 기본 아바타가 아니면 32x32 `alt=이름` | | `partial-users.html` |
-| 프로젝트 줄 | 링크 | | 아바타, `owner/name` 링크, 포크이면 원본 프로젝트 링크 | `GET /{owner}/{name}` | 개요(`overview`), 생성 시각, 마지막 코드 갱신 시각(있을 때) | | `partial-projects.html` |
+| 프로젝트 줄 | 링크 | | 아바타, `owner/name` 링크, 포크이고 보는 사람이 원본을 읽을 수 있으면 원본 프로젝트 링크 | `GET /{owner}/{name}` | 개요(`overview`), 생성 시각, 마지막 코드 갱신 시각(있을 때) | | `partial-projects.html` |
 | 마일스톤 줄 | 링크 | | 제목 링크 | `GET {프로젝트}/milestone/{id}` | 마감일이 있으면 `기한 <strong>날짜</strong> (남은 기간)` | | `partial-milestones.html` |
 
 ### 4. 스크립트 동작
@@ -119,12 +119,12 @@ updated: 2026-11-11
 
 | 종류 | 비로그인 | 로그인 | 비고 |
 |---|---|---|---|
-| 이슈, 게시글, 마일스톤, 댓글, 코드 리뷰 | 공개 프로젝트의 것만(`hide-project-listing`이면 아무것도 없음) | 공개 프로젝트, 내가 구성원인 프로젝트, 내 조직의 비공개가 아닌 프로젝트(전체 범위). 조직 범위에서 조직 구성원이면 공개와 보호 프로젝트 | `hide-project-listing`이면 공개 부분이 빠진다 |
+| 이슈, 게시글, 마일스톤, 댓글, 코드 리뷰 | 공개 프로젝트의 것만(`hide-project-listing`이면 아무것도 없음). 코드 리뷰는 코드 접근을 구성원으로 제한한 프로젝트의 것을 뺀다 | 공개 프로젝트, 내가 구성원인 프로젝트, 내 조직의 비공개가 아닌 프로젝트(전체 범위). 조직 범위에서 조직 구성원이면 공개와 보호 프로젝트 | `hide-project-listing`이면 공개 부분이 빠진다. 로그인한 사용자는 읽기 조건(`ReadConditions`)도 맞아야 하므로 게스트 계정은 구성원이 아닌 공개 프로젝트의 것을 찾지 못한다. 코드 접근을 제한한 프로젝트의 코드 리뷰는 구성원만 찾는다. 이슈 초안과 초안의 댓글은 누구에게도 나오지 않는다 |
 | 사용자 | **전체 범위에서는 아무도 찾지 못한다** | 활성 사용자 전체 | 조직 범위는 그 조직 구성원만, 프로젝트 범위는 그 프로젝트 구성원만 |
-| 프로젝트 | 공개 프로젝트(숨김 설정이면 없음) | 공개, 내 조직의 보호 프로젝트, 내가 구성원인 프로젝트 | |
-| 내가 쓴 글, 내가 담당한 이슈 | 권한을 잃은 프로젝트에서는 찾지 않는다(R-50-5, 시험 고정) | | `SearchService`의 클래스 설명은 이전 동작을 적고 있다([search-F1](#발견-사항)) |
+| 프로젝트 | 공개 프로젝트(숨김 설정이면 없음) | 공개, 내 조직의 보호 프로젝트, 내가 구성원인 프로젝트 | 게스트 계정은 구성원이 아닌 공개 프로젝트를 찾지 못한다 |
+| 내가 쓴 글, 내가 담당한 이슈 | 권한을 잃은 프로젝트에서는 찾지 않는다(R-50-5, 시험 고정) | | v1.6은 찾았다([search-F1](#발견-사항)) |
 
-프로젝트 범위는 라우트에서 읽기 권한을 이미 확인하므로 프로젝트와 키워드만 본다. 조직의 OAuth 앱 정책(X-39)이 막는 조직의 비공개, 보호 프로젝트는 결과에서 빠진다(`deniedOrganizations`).
+프로젝트 범위는 라우트에서 읽기 권한을 이미 확인하므로 프로젝트와 키워드만 보고, 코드 리뷰만 코드 접근 제한을 더 본다. 조직의 OAuth 앱 정책(X-39)이 막는 조직의 비공개, 보호 프로젝트는 외부 REST 검색(`ExternalSearchApiController`)의 결과에서 빠진다(`deniedOrganizations`). 이 화면은 앱의 토큰으로 부르지 않으므로 해당이 없다.
 
 ### 9. 빈 상태, 경계 값
 
@@ -133,15 +133,15 @@ updated: 2026-11-11
 - 정렬: 이슈, 게시글, 댓글, 코드 리뷰는 작성 시각 내림차순(같으면 id 내림차순). 마일스톤은 마감일 내림차순(없는 것은 맨 뒤). 사용자와 프로젝트는 이름 오름차순.
 - 발췌: 키워드 앞뒤 40자를 한 조각으로 하고 겹치거나 이어지면 합친다(`SearchRowAssembler.THRESHOLD`, `SearchSnippets.kt`). 본문 전체보다 짧으면 조각 뒤에 `.....`가 붙는다(`partial-items.html`). 키워드가 본문에 없으면(제목에만 있을 때) 발췌 줄이 없다. 사용자 가입일은 `MMM dd, yyyy`(미국 로캘).
 - 결과 줄 구성: 이슈, 게시글은 `#번호` + 제목 링크(`title` 클래스 포함). 댓글 계열은 `#번호` + `Re) 글제목` 링크(주소 뒤에 `#comment-{id}`, `title` 클래스 없음). 코드 리뷰는 풀 리퀘스트가 있으면 `#번호`와 `Re) 제목`, 커밋이면 제목 줄 없이 발췌 전체가 링크(`SearchRowAssembler.kt`).
-- 시험: `SearchTest`(오류, 공백 키워드, AUTO, 탭 8개와 empty, 제목의 건수, 가시성, 발췌, 쪽, 사용자, 프로젝트, 마일스톤, 댓글, 코드 리뷰, 조직, 프로젝트 범위), `SearchHiddenListingTest`, `ExternalSearchApiTest`(API 쪽).
+- 시험: `SearchTest`(오류, 공백 키워드, AUTO, 탭 8개와 empty, 제목의 건수, 가시성, 발췌, 쪽, 사용자, 프로젝트, 마일스톤, 댓글, 코드 리뷰, 조직, 프로젝트 범위), `SearchHiddenListingTest`, `SearchMissingAuthorTest`(탈퇴한 작성자), `SearchSnippetsTest`와 `LikeWildcardTest`(도메인), `ExternalSearchApiTest`(API 쪽).
 
 ## 발견 사항
 
 | 번호 | 내용 | 근거 |
 |---|---|---|
-| search-F1 | `SearchService`의 클래스 설명은 "내가 쓴 글과 담당한 이슈는 권한을 잃은 프로젝트에서도 찾는다"고 적었지만 코드와 시험은 찾지 않는다(R-50-5). 코드 안 주석이 정정하고 있다. `Spec.authorPath`와 `Spec.assignee`는 선언만 있고 쓰이지 않는다. 마지막의 `like 이스케이프` 설명 주석도 빈 자리를 가리킨다 | `SearchService.kt` |
+| search-F1 **[수정함, 2026-12-28]** | 지금은 클래스 설명이 실제 동작과 같고 쓰지 않는 속성이 없다. 고치기 전: `SearchService`의 클래스 설명은 "내가 쓴 글과 담당한 이슈는 권한을 잃은 프로젝트에서도 찾는다"고 적었지만 코드와 시험은 찾지 않았다(R-50-5). `Spec.authorPath`와 `Spec.assignee`는 선언만 있고 쓰이지 않았다. 마지막의 `like 이스케이프` 설명 주석도 빈 자리를 가리켰다 | `SearchService.kt` |
 | search-F2 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 조직 범위의 오류는 모두 400이다. 없는 조직도 404가 아니라 400(`ErrorViews.badRequest()`)이고 본문은 프로젝트 틀이 아닌 기본 오류 화면이다. 프로젝트 범위의 `keyword`, `searchType` 오류도 400 | `SearchController.kt` |
-| search-F3 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | `search.result.title`에는 키워드가 들어가지 않고 건수와 종류 이름만 있다. 결과가 0건이어도 문구는 "0 건이 검색 되었습니다"이고 빈 안내 문구는 없다(`div.empty-result`는 내용 없는 요소) | `partial-search.html`, `partial-items.html` |
+| search-F3 **[빈 안내 문구는 추가함, A-598]** | `search.result.title`에는 키워드가 들어가지 않고 건수와 종류 이름만 있다. 결과가 0건이면 제목은 "0 건이 검색되었습니다"이고, 지금은 `div.empty-result`에 안내 문구 두 줄이 있다(고치기 전에는 내용 없는 요소였다) | `partial-search.html`, `partial-items.html` |
 | search-F4 **[검증: v2 신규 결함, 수정됨 A-460]** | 강조 스크립트의 `.title` 선택자가 결과 영역으로 한정되지 않아 결과 줄이 아닌 `.title` 요소(조직 범위의 `organization/header.html` `div.dropdown-menu.flat.right.title`)의 HTML이 글자로 바뀌어 안쪽 마크업이 사라졌다. (2026-11-11 수정: 선택자를 `.search-result-wrap .search-content-body, .search-result-wrap .title`로 한정했다) | `partial-search.html`, `organization/header.html` |
 | search-F5 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 탭은 건수가 0이어도 클릭할 수 있고, 클릭하면 그 종류로 `searchType`을 보낸다(AUTO 해석을 거치지 않는다). 프로젝트 범위에서 `searchType=project`를 직접 보내면 400이다 | `partial-search.html`, `SearchController.kt` |
 | search-F6 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 쪽 이동의 `Pagination`은 `document.URL`을 기준으로 `pageNum`만 바꾸므로 AUTO로 들어온 첫 화면의 URL(`searchType=auto`)이 쪽 링크에도 남았고, 다른 요청 사이에 건수가 바뀌면 쪽을 넘길 때 종류가 바뀔 수 있었다(추측). (2026-11-11 수정: 화면이 주소의 `searchType=auto`를 확정된 종류로 `history.replaceState` 한다) | `partial-search.html`, `Pagination.js` |

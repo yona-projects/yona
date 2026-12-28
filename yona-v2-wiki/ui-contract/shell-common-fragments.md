@@ -15,7 +15,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/LoginDialog.js
   - src/main/kotlin/dev/yona/web/AttachmentController.kt
   - src/main/kotlin/dev/yona/web/MarkdownController.kt
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 공통 조각 계약 (`common/`)
@@ -42,12 +42,12 @@ updated: 2026-11-11
 
 | 요소 | 동작 | 요청 | 근거 |
 |---|---|---|---|
-| 미리보기 탭 클릭 | `Markdown.js`가 textarea 값을 서버로 보내 HTML을 받아 미리보기에 넣고 `min-height`를 textarea 높이로 맞춘다. `sMarkdownRendererUrl`이 없으면(`common/markdown`에 프로젝트가 null) **요청하지 않아 미리보기가 빈 채** 남는다 | `POST /markdown/{owner}/{project}` JSON `{body, breaks}`(주소는 컨텍스트 경로 포함) | `Markdown.js` |
+| 미리보기 탭 클릭 | `Markdown.js`가 textarea 값을 서버로 보내 HTML을 받아 미리보기에 넣고 `min-height`를 textarea 높이로 맞춘다. `sMarkdownRendererUrl`이 없으면(`common/markdown`에 프로젝트가 null) **요청하지 않아 미리보기가 빈 채** 남는다. 요청이 실패하면 `error.failedTo` 알림, 응답의 순서가 바뀌면 마지막 요청의 결과만 보인다 | `POST /markdown/{owner}/{project}` JSON `{body, breaks}`(주소는 컨텍스트 경로 포함) | `Markdown.js` |
 | `Tab`, `Shift+Tab`(textarea) | 4칸 들여쓰기와 내어쓰기(`KeyControl.js`), 브라우저 되돌리기 기록에 한 번으로 남는다 | 없음 | `Markdown.js`, `KeyControl.js` |
 | `.add-task-list-button` | 커서 위치에 `- [ ] Todo A/B/C` 세 줄 삽입(전역 `scripts.html`) | 없음 | |
-| `#button-clear-temporary` | 임시 저장 초안 지우기(화면 모듈이 처리, 이 조각은 단추만) | 없음 | 확인: 이 담당 파일에는 처리기가 없다(화면 스크립트) |
+| `#button-clear-temporary` | 임시 저장 초안 지우기(이 조각은 단추만 그린다). 처리하는 화면은 이슈 수정뿐이다 | 없음 | `issue/edit.html`의 인라인 스크립트 |
 | `markdown-toolbar` 단추 | GitHub `markdown-toolbar-element`가 선택 범위에 문법을 넣는다 | 없음 | `scripts.html`, 시험 `EditorToolbarTest.kt` |
-| `@`, `#`, `:` 입력 | `yona.Mention`이 `text-expander`로 감싸 후보를 연다(`@` 사용자, `#` 이슈, `:` 이모지) | `GET /{owner}/{project}/mentionList?query=&mentionType=user\|issue`(`@IsAllowed(READ)`, `MentionListController.kt`) | `Mention.js` |
+| `@`, `#`, `:` 입력 | `yona.Mention`이 `text-expander`로 감싸 후보를 연다(`@` 사용자, `#` 이슈, `:` 이모지) | 화면이 넘긴 주소(예: `GET /{owner}/{project}/mentionList?query=&mentionType=user\|issue`. 풀 리퀘스트와 커밋 화면은 각각 `mentionListAtPullRequest`, `mentionListAtCommitDiff`)(`@IsAllowed(READ)`, `MentionListController.kt`) | `Mention.js` |
 | 입력 5초 뒤 | 초안을 `localStorage`에 저장하고 `.editor-notice-label`에 메시지 키 `draft.saved`(영어 "Draft saved", 한국어 "초안을 저장했습니다")를 보인다 | 없음 | `temporarySaveHandler.js` |
 
 ### 1.2 `common/file-uploader`, `common/upload-form`
@@ -56,7 +56,7 @@ updated: 2026-11-11
 
 | 요소 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|
-| 파일 선택, 끌어놓기, 붙여넣기(textarea) | 파일마다 임시 항목(`id=<submitId>`, 투명도 0.2)을 목록에 넣고 진행률을 그린다. 붙여넣은 `image.png`는 `<submitId>.png`로 이름을 바꾼다. textarea에 `<!--_<id>_-->` 임시 표지를 넣었다가 성공 때 `[이름](/files/<id>)`나 `![이름](...)`로 바꾼다 | `POST /files`(multipart `filePath`, 헤더 `X-Requested-With`, CSRF) | 201 새로 저장, 200 같은 내용이 이미 있음. JSON `{id, mimeType, name, url, size}`(Accept가 JSON이 아니면 `text/html`). 파일 없음 400. 파일이 `site.maxFileSize`보다 크면 413 `text/plain` "The file is too large." | **로그인 필요**: 올린 사람을 못 정하면 403(본문 없음) | `Files.js`, `AttachmentController.kt` |
+| 파일 선택, 끌어놓기, 붙여넣기(textarea) | 파일마다 임시 항목(`id=<submitId>`, 투명도 0.2)을 목록에 넣고 진행률을 그린다. 붙여넣은 `image.png`는 `<submitId>.png`로 이름을 바꾼다. textarea에 `<!--_<id>_-->` 임시 표지를 넣었다가(끌어놓기와 붙여넣기일 때) 성공 때 `[이름](/files/<id>)`나 `![이름](...)`로 바꾼다(주소에는 컨텍스트 경로를 붙인다). 글과 그림이 함께 든 표를 붙여넣으면 올리지 않고 마크다운 표로 바꿔 넣는다. 고른 뒤에는 파일 입력을 비워 폼이 같은 파일을 다시 보내지 않는다. 실패하면 임시 항목과 표지를 지우고 `common.attach.error.upload` 알림 | `POST /files`(multipart `filePath`, 헤더 `X-Requested-With`, CSRF) | 201 새로 저장, 200 같은 내용이 이미 있음. JSON `{id, mimeType, name, url, size}`(Accept가 JSON이 아니면 `text/html`). 파일 없음 400. 파일이 `site.maxFileSize`보다 크면 413 `text/plain` "The file is too large.". 요청의 `Content-Length`가 한도에 폼 여유를 더한 값을 넘으면 본문을 읽기 전에 413(`UploadSizeLimitFilter`) | **로그인 필요**: 올린 사람을 못 정하면 403(본문 없음) | `Files.js`, `AttachmentController.kt` |
 | 크기 초과 | 요청하지 않고 `error.toolargefile`을 알림 | 없음 | | 한도는 화면과 서버 모두 지킨다(F12) | `Files.js` |
 | 업로드 성공 | 숨은 `input[name=temporaryUploadFiles]`(업로더 컨테이너 안에 prepend)에 id를 쉼표로 이어 넣는다. 폼 제출 때 서버가 이 임시 파일을 글에 붙인다 | 없음 | | | `Attachments.js` |
 | 목록 항목 클릭 | `.btn-delete`면 삭제, 아니면 링크를 textarea 커서 위치에 삽입. 동영상 MIME(`video/mp4`, `ogg`, `webm`)이면 `<video class="video-js">` 조각을 넣는다 | | | | `Attachments.js` |
@@ -78,13 +78,13 @@ updated: 2026-11-11
 
 `commentUpdateForm(comment, action, resourceType, isAllowedUpdate)`: `div#comment-editform-<id>.comment-update-form > form[action=<action>/<id>][POST multipart]`(`comment-update-form.html`). 숨은 `id`, `editor('contents-<id>', 본문, '', 'update-comment-body', false)`, 드롭 안내, `label[for=upload-<id>]` + `input#upload-<id>[name=filePath][multiple]`, 메일 보내기 체크박스(`comment.own`일 때만, `name=notificationMail value=yes checked`, 호버 팝오버), 취소 단추(`button.ybtn-cancel[data-comment-id]`), 저장 단추(`isAllowedUpdate`일 때만), 숨은 `temporaryUploadFiles`, 기존 첨부 `.attachment-files`(`attachment-file` 조각 반복), 중복 id `div#upload-<id>[data-resourceType][data-resourceId]`(F11).
 
-`attachmentFile(file)`(`attachment-file.html`): `div.attached-file.attached-file-marker[data-name][data-href=/files/<id>][data-mime]`(`data-href`에 컨텍스트 경로 접두어가 없다, F28), 크기는 `helper.binaryPrefix`, `button.btn-delete[data-id]`(×).
+`attachmentFile(file)`(`attachment-file.html`): `div.attached-file.attached-file-marker[data-name][data-href=/files/<id>][data-mime]`(`data-href`에는 컨텍스트 경로가 붙는다, F28), 크기는 `helper.binaryPrefix`, `button.btn-delete[data-id]`(×).
 
 | 요소 | 동작 | 요청 | 근거 |
 |---|---|---|---|
-| 취소 `.ybtn-cancel`, `[data-toggle=comment-edit]` | `Comment.js`가 수정 폼과 본문(`#comment-body-<id>`)을 토글하고 `.add-a-comment`를 숨기고 `autosize.update` | 없음 | `Comment.js` |
-| 기존 첨부 × | `CommentAttachmentsUpdate.js`가 링크 문자열을 textarea에서 지우고 `temporaryUploadFiles`에서 id를 빼고 삭제 요청 후 항목 제거. 실패는 콘솔 로그만 | `POST /files/{id}`(바디 없음, `_method` 없음. 멀티파트가 아니라 서버가 허용. 주소는 항목의 `data-href` 그대로이다, F28) | `CommentAttachmentsUpdate.js` |
-| `.file-upload__input` 변경 | 선택한 파일을 올려 커서 위치에 링크 삽입. 실패하면 `$yona.notify(실패 객체)` | `POST {window.yonaContextPath}/files` | `CommentAttachmentsUpdate.js` |
+| 취소 `.ybtn-cancel`, `[data-toggle=comment-edit]` | `Comment.js`가 수정 폼과 본문(`#comment-body-<id>`)을 토글하고, 고치는 동안 그 댓글의 `.add-a-comment`를 숨겼다가 닫으면 다시 보이고 `autosize.update` | 없음 | `Comment.js` |
+| 기존 첨부 × | `CommentAttachmentsUpdate.js`가 삭제를 요청하고, 서버가 지운 뒤에 `temporaryUploadFiles`의 id, textarea의 링크, 항목을 지운다. 실패하면 그대로 두고 `common.attach.error.delete` 알림. 답을 기다리는 동안 단추를 막는다 | `POST /files/{id}`(바디 없음, `_method` 없음. 멀티파트가 아니라 서버가 허용. 주소는 항목의 `data-href` 그대로이다, F28) | `CommentAttachmentsUpdate.js` |
+| `.file-upload__input` 변경 | 선택한 파일(끌어놓거나 붙여넣은 것도)을 올려 커서 위치에 링크 삽입. 고른 뒤 입력을 비운다. 실패하면 `common.attach.error.upload` 알림 | `POST {window.yonaContextPath}/files` | `CommentAttachmentsUpdate.js` |
 | 저장 | 일반 폼 제출 | `POST {action}/{id}` | 권한은 담당 화면(이슈, 게시글) 컨트롤러. 이 담당에서는 확인하지 않음 |
 
 ### 1.5 `common/child-comments`, `child-comment-form`, `comment-delete-modal`
@@ -98,11 +98,11 @@ updated: 2026-11-11
 | 요소 | 동작 | 요청 | 근거 |
 |---|---|---|---|
 | `[data-toggle=comment-delete]` 클릭(컨테이너 위임) | 주소(`data-request-uri`)를 기억하고 모달을 연다 | 없음 | `Comment.js` |
-| "예" `#comment-delete-confirm` | 기억한 주소로 삭제 | `DELETE <주소>`(`yona.Request.send('delete', url)`) | `Comment.js` |
+| "예" `#comment-delete-confirm` | 기억한 주소로 삭제. 같은 요청이 끝나기 전에는 다시 보내지 않는다 | `DELETE <주소>`(`yona.Request.send('delete', url)`) | `Comment.js` |
 | 삭제 성공 | 2xx면 화면 새로 고침(204+`Location`이면 그곳) | 응답 상태만 본다 | `Request.js` |
 | 삭제 실패 | **화면에 아무 알림 없음**(v1.6 그대로). 요소 없이 `send`를 직접 부르므로 `Request.js`의 기본 오류 알림이 뜨지 않는다 | | `Comment.js`, `Request.js` |
 | `.add-a-comment` 클릭 | `.child-comment-input-form` 토글, textarea에 초점. `CTRL|⌘+ENTER`(keydown)는 폼 제출, `Esc`(keyup)는 모든 한 줄 입력 폼을 숨기고 `.add-a-comment`를 보인다 | 제출 때 `POST` 위 주소 | `SubComment.js` |
-| `.comment` 마우스 오버/아웃 | 입력 중이 아니면 `.add-a-comment`, `.new-issue-by`, `.share-link`를 300ms 페이드로 보이고 숨긴다 | 없음 | `SubComment.js` |
+| `.comment` 마우스 오버/아웃, 키보드 초점 들어옴/나감 | 고치거나 답글을 쓰는 중이 아니면 `.add-a-comment`, `.new-issue-by`, `.share-link`를 300ms 페이드로 보이고 숨긴다 | 없음 | `SubComment.js` |
 | `.subcomment-author` | 로드 때 마지막 `<p>` 끝(없으면 `.contents` 끝)으로 옮겨 붙이고 원래 자리는 지운다 | 없음 | `SubComment.js` |
 
 서버 권한(삭제, 대댓글 작성)은 담당 화면 컨트롤러이고 이 담당에서는 확인하지 않았다(`canDelete`, `canReply`는 서버가 계산해 넘긴 값).
@@ -116,7 +116,7 @@ updated: 2026-11-11
 익명일 때만 `common/scripts`가 포함한다(`scripts.html`). `div#loginDialog.modal`의 `form.login-form-wrap[action=/users/login][data-two-factor-action=/users/login/2fa]`:
 
 - `.two-factor-step`(처음 숨김): 코드 입력 `name=code`(`autocomplete=one-time-code`), `rememberDevice` 체크, 제출, `.security-key-step`의 `.security-key-use`(`data-options-uri=/users/login/2fa/webauthn/options`, `data-submit-uri=/users/login/2fa/webauthn`).
-- `.login-step`: `loginIdOrEmail`, `password`(SSO 전용 모드(`ssoLogin.only`)면 둘 다 없음), 오류 `.error > .error-message`, 로그인 단추, SSO 단추들(`a.sso-login-btn[href=<provider.path>?returnTo=<requestUri>]`, 전용 모드면 `a.sso-local-link`("관리자 로그인", `/users/loginform?local=true`)), `rememberMe`(기본 체크), 링크 "비밀번호 재설정"(`/lostPassword`)과 "멤버 가입"(`/users/signupform`).
+- `.login-step`: `loginIdOrEmail`, `password`(SSO 전용 모드(`ssoLogin.only`)면 둘 다 없음), 오류 `.error > .error-message`, 로그인 단추, SSO 단추들(`a.sso-login-btn[href=<provider.path>?returnTo=<requestUri>]`, 전용 모드면 `a.sso-local-link`("관리자 로그인", `/users/loginform?local=true`)), `rememberMe`(기본 체크), 링크 "비밀번호 재설정"(`/lostPassword`)과 "멤버 가입"(`/users/signupform`, 가입을 열어 둔 사이트 `ssoLogin.signupOpen`일 때만). SSO 전용 모드에는 `rememberMe`와 두 링크도 없다.
 - 로드: jQuery UI 1.14.2(흔들기 효과), `esm/webauthn.js`, `esm/LoginDialog.js`.
 
 | 사건 | 동작 | 요청 | 응답 처리 | 근거 |
@@ -131,11 +131,11 @@ updated: 2026-11-11
 
 ### 1.8 `common/markdown`과 `help/markdown`
 
-`markdown(project)`(`common/markdown.html`): 하이라이트 CSS와 `highlight.pack.js`(11.12.0), `marked.js`(4.3.0), `marked-yona.js`를 불러오고 문서 준비 때 `hljs.configure({languages: []})`, `yona.Markdown.init({sMarkdownRendererUrl: '<컨텍스트 경로>/markdown/<owner>/<name>'})`(프로젝트가 있을 때만, `@{...}`로 접두어 포함 `markdown.html`), `hljs.highlightAll()`. 모든 마크다운을 보이는 화면과 편집기 화면이 포함한다(2절). `yona.Markdown.init`은 `[markdown]` 속성이 있는 요소를 훑어 textarea는 편집기로, 나머지는 보기(`marked` + `$yona.xssClean`)로 만든다(`Markdown.js`). `help/markdown`은 `shell.md` 10.3절.
+`markdown(project)`(`common/markdown.html`): 하이라이트 CSS와 `highlight.pack.js`(11.12.0), `marked.js`(4.3.0), `marked-yona.js`를 불러오고 문서 준비 때 `hljs.configure({languages: []})`, `yona.Markdown.init({sMarkdownRendererUrl: '<컨텍스트 경로>/markdown/<owner>/<name>'})`(프로젝트가 있을 때만, `@{...}`로 접두어 포함), `hljs.highlightAll()`. 모든 마크다운을 보이는 화면과 편집기 화면이 포함한다(2절). `yona.Markdown.init`은 `[markdown]` 속성이 있는 요소를 훑어 textarea는 편집기로, 나머지는 보기(`marked` + `$yona.xssClean`)로 만든다(`Markdown.js`). `help/markdown`은 `shell.md` 10.3절.
 
 ### 1.9 `common/select2`, `common/calendar`
 
-`select2`: `lib/select2/select2.js`(4.1.0), `esm/ui/Select2.js`, 언어 파일(ko, ja, ru만, 그 밖은 영어)과 기본 언어 지정, mustache 템플릿 5개(`tplSelect2FormatUser`, `…Milestone`, `…Projects`, `…ProjectsWithoutAvatar`, `…FormatIssues`)(`select2.html`). `data-toggle="select2"` 선택 상자를 `data-format`(projects, issues, user, milestone, issuelabel, branch)에 따라 꾸민다(`Select2.js` 머리 주석). `calendar`: vanilla-calendar-pro 3.4.0과 `esm/ui/Calendar.js`(`data-toggle=calendar` 입력란 자동 초기화, 값 `YYYY-MM-DD`)(`calendar.html`). 마감일 검증은 `esm/dates.js`.
+`select2.html`은 조각이 둘이다. `library`는 `lib/select2/select2.js`(4.1.0), 언어 파일(ko, ja, ru만, 그 밖은 영어)과 기본 언어 지정, `esm/ui/Select2.js`이고 `layout`과 `layout-framed`가 `<head>`에서 한 번만 싣는다(A-476). 화면이 부르는 `select2`는 mustache 템플릿 5개만 그린다(`tplSelect2FormatUser`, `…Milestone`, `…Projects`, `…ProjectsWithoutAvatar`, `…FormatIssues`)(`select2.html`). `data-toggle="select2"` 선택 상자를 `data-format`(projects, issues, user, milestone, issuelabel, branch)에 따라 꾸민다(`Select2.js` 머리 주석). `calendar.html`도 같다: `library`(레이아웃 `<head>`)가 vanilla-calendar-pro 3.4.0과 `esm/ui/Calendar.js`(`data-toggle=calendar` 입력란 자동 초기화, 값 `YYYY-MM-DD`)를 싣고, 화면이 부르는 `calendar` 조각은 비어 있다. 마감일 검증은 `esm/dates.js`.
 
 ### 1.10 작은 조각
 
@@ -144,55 +144,55 @@ updated: 2026-11-11
 | `comment-count(linkUrl, countNumber, showColorAlways)` | `a.comments-count[href=linkUrl]`(`showColorAlways`면 `comments-count-color`) 안 아이콘 `yobicon-comment2`와 개수 | `comment-count.html` |
 | `vote-count(linkUrl, ...)` | `a.vote-count`(`vote-color`) 아이콘 `yobicon-hearts` | `vote-count.html` |
 | `sharer-count(countNumber, ...)` | `href` 없는 `a`, 툴팁 `issue.sharer`, 아이콘 `yobicon-friends` | `sharer-count.html` |
-| `tasklist-bar` | `.tasklist > .task-title`("Tasks"+`.done-counter`) + `.task-progress > .bar.red`. 채우기는 `Tasklist.js`(`[ ]`, `[x]` 개수, 체크 상자 클릭 시 PATCH `{content, original}`을 폼 `action`으로) | `tasklist-bar.html`, `Tasklist.js` |
+| `tasklist-bar` | `.tasklist > .task-title`("Tasks"+`.done-counter`) + `.task-progress > .bar.red`. 채우기는 `Tasklist.js`(`[ ]`, `[x]` 개수, 체크 상자 클릭 시 PATCH `{content, original}`을 폼 `action`으로. 저장은 누른 순서대로 하나씩 보내고 실패하면 상자를 되돌리고 알림창) | `tasklist-bar.html`, `Tasklist.js` |
 | `partial-history(historyHtml)` | `div#-yona-posting-history.modal`(제목 `change.history`, 본문 `th:utext`, 확인). 열기는 쓰는 화면의 단추 | `partial-history.html` |
 | `review-form(resourceType, action, pendingCount)` | `div#review-form.review-form > form[POST multipart]`: 작성자 아바타(`hide-in-mobile`), 닫기 `button[data-toggle=close]`, `editor('contents','','','code-review-body')`, 로그인했으면 `uploadForm(type, null, null)`, 오른쪽에 `pendingCount != null`이면 `name=pending value=true` 단추(`pendingCount>0`이면 `pullRequest.review.pending.add`, 아니면 `.start`)와 제출(`pending.single`, 없으면 `button.comment.new`) | `review-form.html` |
-| `my-series-menu-tab(viewType)` | `ul.nav.nav-tabs`: 알림, 내 이슈, 내 파일(활성은 `viewType` 일치). 알림과 내 이슈일 때만 `#setDefaultLoginPage`(`shell.md` 8.2절) | `my-series-menu-tab.html` |
+| `my-series-menu-tab`의 `defaultPageButton(viewType)` | 알림과 내 이슈일 때만 "기본 페이지로 지정" 단추 `#setDefaultLoginPage`(`shell.md` 8.2절)를 그린다. 지금 화면이 이미 기본 페이지이거나 주소가 `/`이면 그리지 않는다. 있던 탭(알림, 내 이슈, 내 파일)은 사이드바로 옮겼다(D-141) | `my-series-menu-tab.html` |
 | `show-subtasks-checkbox` | `div#two-column-mode-checkbox.show-subtasks`(호버 팝오버) 안 `input#toggle-show-subtasks`. `showSubtask.js`가 `localStorage.showSubtasksAlways`를 읽고 쓰고 `.child-issue-list`를 보이고 숨긴다 | `show-subtasks-checkbox.html`, `showSubtask.js` |
-| `two-column-mode-checkbox-area` | `div#two-column-mode-checkbox.two-column-icon.hide-in-mobile` 안 `input#two-column-mode`. `twoColumnMode.js`가 `localStorage.useTwoColumnMode`로 기억하고, 켜지면 `.title, .twoColumeModeTarget` 클릭을 가로채 **오른쪽 오프캔버스 `#pageslide` 안 iframe**에 그 주소를 연다(같은 링크 다시 클릭으로 닫힘, `Esc`나 바깥 클릭으로는 안 닫힘) | `two-column-mode-checkbox-area.html`, `twoColumnMode.js` |
+| `two-column-mode-checkbox-area` | `div#two-column-mode-checkbox.two-column-icon.hide-in-mobile` 안 `input#two-column-mode`. `twoColumnMode.js`가 `localStorage.useTwoColumnMode`로 기억하고, 켜지면 `.title, .twoColumeModeTarget` 클릭을 가로채 **오른쪽 오프캔버스 `#pageslide` 안 iframe**에 그 주소를 연다(같은 링크 다시 클릭으로 닫힘, `Esc`나 바깥 클릭으로는 안 닫힘. Ctrl, Command, Shift를 누른 클릭은 가로채지 않음) | `two-column-mode-checkbox-area.html`, `twoColumnMode.js` |
 | `notification-mail` | 웹 화면이 아니라 알림 메일 본문 틀. `NotificationMailSender.kt`가 `templates.process`로 렌더링. `@{}`와 `#request` 금지 | `notification-mail.html` |
 
 ## 2. 사용처 표 (다른 영역이 어떻게 쓰는가)
 
-조각 호출 인자 값은 해당 줄에서 가져왔다. 한 조각을 쓰는 영역 이름은 템플릿 디렉터리(board 게시판, code 코드, issue 이슈, milestone 마일스톤, pullrequest 코드 주고받기, project 프로젝트, wiki 위키, organization 그룹, user 사용자, site 사이트 관리, search 검색, reviewthread 리뷰)이다.
+조각 호출 인자 값은 해당 템플릿에서 가져왔다(2026-12-29에 `grep`으로 다시 셈). 한 조각을 쓰는 영역 이름은 템플릿 디렉터리(board 게시판, code 코드, issue 이슈, milestone 마일스톤, pullrequest 코드 주고받기, project 프로젝트, wiki 위키, organization 그룹, user 사용자, site 사이트 관리, search 검색, reviewthread 리뷰)이다.
 
 ### 2.1 편집 관련
 
-| 조각 | 사용처(파일:줄)와 인자 |
+| 조각 | 사용처(파일)와 인자 |
 |---|---|
 | `editor` | `issue/create.html`(`'body', 본문, 'tabindex=2', 'content-body'`), `issue/edit.html`, `board/create.html`(`tabindex=3`), `board/edit.html`, `milestone/create.html`, `milestone/edit.html`(`'contents'`), `wiki/edit.html`(`'content'`), `pullrequest/create.html`(`''`), `pullrequest/edit.html`(`data-is-user-has-typed=true`), `code/partial-comment-thread.html`(`style=height:100px, code-review-body`), 그리고 `comment-form`, `comment-update-form`, `review-form` 안 |
-| `file-uploader` | `issue/create:46`(`ISSUE_POST, null`), `issue/edit:54`(`ISSUE_POST, issueId`), `board/create:43`(`BOARD_POST`), `board/edit:35`, `milestone/create:41`, `milestone/edit:41`(`MILESTONE`), `pullrequest/create:65`, `pullrequest/edit:67`(`PULL_REQUEST`), `comment-form` 안 |
+| `file-uploader` | `issue/create`(`ISSUE_POST, null`), `issue/edit`(`ISSUE_POST, issueId`), `board/create`(`BOARD_POST`), `board/edit`, `milestone/create`, `milestone/edit`(`MILESTONE`), `pullrequest/create`, `pullrequest/edit`(`PULL_REQUEST`), `comment-form` 안 |
 | `upload-form` | `file-uploader` 안(id `upload`), `review-form` 안, `code/partial-comment-thread.html`(`f.resourceType, null, null`) |
-| `comment-form` | `issue/view.html`(`issue.canVoteOrComment, 'ISSUE_COMMENT', /issue/N/comments`), `board/view.html`(`post.canComment, 'NONISSUE_COMMENT', /post/N/comment`), `code/diff.html`, `code/svn-diff.html`(`'COMMIT_COMMENT', commentAction`), `pullrequest/changes.html`(`commentable, 'REVIEW_COMMENT'`) |
+| `comment-form` | `issue/view.html`(`issue.canVoteOrComment, 'ISSUE_COMMENT', /issue/N/comments`), `board/view.html`(`post.canComment, 'NONISSUE_COMMENT', /post/N/comment`), `code/diff.html`, `code/svn-diff.html`(`'COMMIT_COMMENT', commentAction`), `pullrequest/changes.html`(`commentable, 'REVIEW_COMMENT', commentAction`) |
 | `comment-update-form` | `issue/partial-comment.html`(`'ISSUE_COMMENT', c.canUpdate`), `board/partial-comments.html`(`'NONISSUE_COMMENT'`) |
 | `child-comments` | `issue/partial-comment.html`, `board/partial-comments.html` |
-| `comment-delete-modal` | `issue/view:287`(`'#comments'`), `board/view:154`(`'#comments'`), `pullrequest/view:162`(`'#comments'`), `pullrequest/changes:152`(`'#changes'`), `code/diff:111`, `code/svn-diff:98`(`'#code-browse-wrap'`) |
+| `comment-delete-modal` | `issue/view`(`'#comments'`), `board/view`(`'#comments'`), `pullrequest/view`(`'#comments'`), `pullrequest/changes`(`'#changes'`), `code/diff`, `code/svn-diff`(`'#code-browse-wrap'`) |
 | `review-form` | `code/diff.html`(`'COMMIT_COMMENT', commentAction, null`), `pullrequest/changes.html`(`'REVIEW_COMMENT', commentAction, pendingCount`) |
-| `markdown` | `project/home:144`, `project/partial-readme:25`, `issue/create:95`, `issue/edit:131`, `issue/view:286`, `board/create:75`, `board/edit:66`, `board/view:153`, `code/diff:110`, `code/svn-diff:97`, `code/view:142`, `milestone/create:77`, `milestone/edit:77`, `milestone/view:91`, `pullrequest/create:66`, `pullrequest/edit:68`, `pullrequest/changes:151`, `pullrequest/view:161`, `wiki/edit:90`, `wiki/view:32`(인자는 프로젝트) |
-| `tasklist-bar` | `issue/view:75`, `issue/partial-comment:74`, `board/view:61`, `board/partial-comments:47` |
-| `partial-history` | `issue/view:63`(`issue.historyHtml`), `board/view:49`(`post.historyHtml`) |
+| `markdown` | `project/home`, `issue/create`, `issue/edit`, `issue/view`, `board/create`, `board/edit`, `board/view`, `code/diff`, `code/svn-diff`, `code/view`, `milestone/create`, `milestone/edit`, `milestone/view`, `pullrequest/create`, `pullrequest/edit`, `pullrequest/changes`, `pullrequest/view`, `wiki/edit`, `wiki/view`(인자는 프로젝트) |
+| `tasklist-bar` | `issue/view`, `issue/partial-comment`, `board/view`, `board/partial-comments` |
+| `partial-history` | `issue/view`(`issue.historyHtml`), `board/view`(`post.historyHtml`) |
 | `attachment-file` | `comment-update-form` 안 |
 
 ### 2.2 선택, 달력, 개수, 탭
 
 | 조각 | 사용처 |
 |---|---|
-| `select2` | `board/list:95`, `board/view:250`, `code/diff:112`, `code/history:99`, `code/view:151`, `issue/create:96`, `issue/edit:132`, `issue/list:21`, `issue/view:288`, `organization/board-list:94`, `organization/issue-list:157`, `project/create:185`, `project/importing:214`, `project/issue-labels:123`, `project/setting:182`, `pullrequest/create:105`, `pullrequest/edit:95`, `pullrequest/list:22`, `pullrequest/view:184,189`(조건 두 곳에서 두 번 포함될 수 있다) |
-| `calendar` | `issue/create:97`, `issue/edit:133`, `issue/list:22`, `issue/view:289` |
+| `select2` | `board/list`, `board/view`, `code/diff`, `code/history`, `code/view`, `issue/create`, `issue/edit`, `issue/list`, `issue/view`, `organization/board-list`, `organization/issue-list`, `project/create`, `project/importing`, `project/issue-labels`, `project/setting`, `pullrequest/create`, `pullrequest/edit`, `pullrequest/list`, `pullrequest/view`(리뷰어나 담당자, 라벨 상자를 쓸 때 한 번) |
+| `calendar` | `issue/create`, `issue/edit`, `issue/list`, `issue/view` |
 | `comment-count` | `board/partial-list`, `issue/partial-list`, `issue/my-partial-list`, `issue/partial-subtasks`, `organization/board-list`, `reviewthread/list`, `user/partial-issues` |
 | `vote-count` | `issue/partial-list`, `issue/my-partial-list`, `issue/partial-subtasks`, `user/partial-issues` |
 | `sharer-count` | `issue/partial-list` |
-| `my-series-menu-tab` | `index/notifications:53`(`menuTab`=`TAB_NOTI`), `issue/my-list:15`(`TAB_MY_ISSUES`), `user/files:16`(`TAB_MY_FILES`) |
-| `show-subtasks-checkbox` | `issue/partial-list-wrap:31`, `issue/my-partial-search:81`, `user/view:84` |
-| `two-column-mode-checkbox-area` | `board/list`, `issue/partial-list-wrap:30`, `issue/my-partial-search:80`, `organization/board-list`, `pullrequest/partial-search`, `user/view:66` |
-| `help/keymap` | `issue/partial-list-wrap:44,72`(`issueList`), `issue/view:261`(`issueDetail`), `board/list:63`(`boardList`), `board/view:128`(`boardDetail`) |
-| `calendar`/`select2`가 없는 화면 | 위 목록 밖의 화면은 `data-toggle=select2`나 `calendar`를 써도 동작하지 않는다(확인: 조각을 불러야 스크립트가 로드됨) |
+| `my-series-menu-tab` | `index/notifications`(`menuTab`=`TAB_NOTI`), `issue/my-list`(`TAB_MY_ISSUES`), `user/files`(`TAB_MY_FILES`) |
+| `show-subtasks-checkbox` | `issue/partial-list-wrap`, `issue/my-partial-search`, `user/view` |
+| `two-column-mode-checkbox-area` | `board/list`, `issue/partial-list-wrap`, `issue/my-partial-search`, `organization/board-list`, `organization/issue-list`, `pullrequest/partial-search`, `user/view` |
+| `help/keymap` | `issue/partial-list-wrap`(`issueList`), `issue/view`(`issueDetail`), `board/list`(`boardList`), `board/view`(`boardDetail`) |
+| `calendar`/`select2`가 없는 화면 | 라이브러리와 초기화 모듈은 레이아웃이 싣는다. `layout`과 `layout-framed`를 쓰는 화면은 조각을 부르지 않아도 `data-toggle=select2`와 `calendar`가 동작한다. 다만 `select2` 조각이 없으면 사용자, 마일스톤, 프로젝트, 이슈 모양(`data-format`)의 템플릿이 없다 |
 
 ### 2.3 레이아웃 사용처 요약
 
 | 레이아웃 | 쓰는 영역(파일 수) |
 |---|---|
-| `project-layout` | project 16, code 11, pullrequest 7, wiki 5, board 4, issue 4, milestone 4, error 3, reviewthread 1, search 1 |
+| `project-layout` | project 15, code 11, pullrequest 7, wiki 5, board 4, issue 4, milestone 4, error 3, reviewthread 1, search 1 |
 | `organization-layout` | organization 4, error 1, search 1 |
 | `site-layout` | user 28, organization 10, error 4, project 3, issue 1, site 1, oauth2 1, help 1, index 1, search 1 |
 | `site-mng-layout` | site 14 |
@@ -203,7 +203,7 @@ updated: 2026-11-11
 
 ## 3. 관련 발견 사항
 
-`shell.md` 17절의 F2(로그인 대화상자 네트워크 오류), F3(`beforeunload`와 단축키), F11(중복 id), F12(업로드 한도), F13(`/markdown` 접근 검사 없음), F16과 F28(컨텍스트 경로 없는 절대 경로, `attachment-file.html` 포함)이 이 파일의 조각과 관련이 있다. 이 파일에서 추가로 확인한 사실은 다음 둘이다.
+`shell.md` 17절의 F2(로그인 대화상자 네트워크 오류), F3(`beforeunload`와 단축키), F11(중복 id), F12(업로드 한도), F13(`/markdown`의 접근 검사. 지금은 익명 접근을 막은 사이트에서 익명을 막고, 읽을 수 없는 프로젝트는 없는 프로젝트처럼 그린다), F16과 F28(컨텍스트 경로 없는 절대 경로. `attachment-file.html`까지 고쳤다)이 이 파일의 조각과 관련이 있다. 이 파일에서 추가로 확인한 사실은 다음 둘이다.
 
 | 번호 | 내용 | 근거 |
 |---|---|---|

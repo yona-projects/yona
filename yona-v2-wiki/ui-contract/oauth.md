@@ -23,6 +23,7 @@ sources:
   - src/main/kotlin/dev/yona/security/TwoFactorAttempts.kt
   - src/main/kotlin/dev/yona/web/access/AnonymousCheckStage.kt
   - src/main/resources/static/assets/javascripts/esm/ui/SubmitOnce.js
+  - src/main/resources/static/assets/javascripts/esm/service/oauth.Transfer.js
 updated: 2026-11-11
 ---
 
@@ -47,7 +48,7 @@ updated: 2026-11-11
 
 1. 외부 앱이 `GET /oauth2/authorize`로 사용자를 보낸다(스프링 인가 서버 필터 체인, `K/oauth2server/AuthorizationServerConfig.kt`). 앱은 `requireProofKey(true)`(PKCE)와 `requireAuthorizationConsent(true)`로 등록된다(`K/oauth2server/YonaRegisteredClientRepository.kt`).
 2. 로그인하지 않았으면 `/users/loginform?redirectUrl=/oauth2/resume`로 보낸다(`AuthorizationServerConfig.kt`). 요청 자체는 세션에 보관되고 로그인(2단계 인증 포함)이 끝나면 `GET /oauth2/resume`이 보관한 요청(`/oauth2/authorize`로 시작하는 값만)으로 `303`한다. 보관한 요청이 없거나 형식이 다르면 `/`(`K/oauth2server/OAuthResumeController.kt`).
-3. 승인이 필요하면 라이브러리가 `GET /oauth2/consent?client_id=&scope=<공백으로 이은 범위>&state=<일회용 값>`로 보낸다(`CONSENT_PAGE`, `AuthorizationServerConfig.kt`).
+3. 승인이 필요하면(저장된 승인이 요청 범위를 모두 담을 때만 건너뛴다. `openid`만 요청해도 승인을 받는다) 라이브러리가 `GET /oauth2/consent?client_id=&scope=<공백으로 이은 범위>&state=<일회용 값>`로 보낸다(`CONSENT_PAGE`, `AuthorizationServerConfig.kt`).
 
 ### 2.2 컨트롤러 검사
 
@@ -57,9 +58,9 @@ updated: 2026-11-11
 
 ### 2.3 레이아웃 계약
 
-`layout/site-layout`을 `'NONE'`으로 부르고 본문은 `div.page.full` 안에 제목 영역(`div.center-wrap.tag-line-wrap.login`)과 폼 영역(`div.login-form-wrap.frm-wrap.oauth-consent.tf-challenge`)이다(`T/oauth2/consent.html`). 제목 `oauth.consent.heading(앱 이름)`, 부제 `oauth.consent.by(소유자 로그인 ID)` 또는 `oauth.consent.byOrganization(조직)`(둘 중 해당하는 쪽만), 그 아래 앱 홈페이지 줄 `p#consent-home`. 홈페이지 줄은 `homeUrl`이 소문자 `https://` 또는 `http://`로 시작할 때만 있고(`javascript:` 같은 주소와 빈 값은 줄 자체가 없다. 대문자 스킴은 링크가 되지 않는다), 링크 글자는 주소 그대로이며 `target=_blank`, `rel="noopener nofollow"`이다.
+`layout/site-layout`을 `'NONE'`으로 부르고 본문은 `div.page.full` 안의 가운데 카드 `div.consent-card` 하나이다(`T/oauth2/consent.html`, A-584). 제목(`h1.consent-card-title`) `oauth.consent.heading(앱 이름)`, 부제(`p.consent-card-by`) `oauth.consent.by(소유자 로그인 ID)` 또는 `oauth.consent.byOrganization(조직)`(둘 중 해당하는 쪽만), 그 아래 앱 홈페이지 줄 `p#consent-home`. 홈페이지 줄은 `homeUrl`이 소문자 `https://` 또는 `http://`로 시작할 때만 있고(`javascript:` 같은 주소와 빈 값은 줄 자체가 없다. 대문자 스킴은 링크가 되지 않는다), 링크 글자는 주소 그대로이며 `target=_blank`, `rel="noopener nofollow"`이다.
 
-위에서 아래 순서: 경고 상자(`#consent-warnings`, 제한 조직이 있거나 `loopback`일 때만), CIMD 안내(`#cimd-note`, `cimdHost != null`), "요청하는 권한" 문구, 범위 목록(`ul#oauth-scopes`: `code` 범위 이름 + 설명 `apiToken.scope.<범위>`), 돌아갈 주소 안내(`redirectHost`가 비어 있지 않을 때 `oauth.consent.returnsTo`), 허용 폼, 거부 폼, 취소 안내 `oauth.consent.revokeNote`.
+위에서 아래 순서: 경고 상자(`#consent-warnings`, 제한 조직이 있거나 `loopback`일 때만), CIMD 안내(`#cimd-note`, `cimdHost != null`), "요청하는 권한" 문구, 범위 목록(`ul#oauth-scopes`: `code` 범위 이름 + 설명 `apiToken.scope.<범위>`), 돌아갈 주소 안내(`redirectHost`가 비어 있지 않을 때 `oauth.consent.returnsTo`), 허용 폼과 거부 폼(`div.consent-actions`), 취소 안내 `oauth.consent.revokeNote`.
 
 경고: 제한 조직 경고 `#org-policy-warning`(`oauth.consent.orgRestricted(조직 이름을 ', '로 이음)`), 루프백 경고 `#loopback-warning`(`oauth.consent.loopback`). 둘 다 있으면 루프백 줄에 `mt-2`가 붙는다.
 
@@ -68,7 +69,7 @@ updated: 2026-11-11
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 허용(`#consent-allow`) | 폼 submit(`#consent-form`) | 항상 | 제출 | `POST /oauth2/authorize` 필드 `client_id`, `state`, `scope`(범위마다 하나씩) | 라이브러리가 승인을 저장하고 인가 코드와 `state`를 앱의 리디렉션 주소로 `302`(라이브러리 동작) | 로그인 사용자 본인의 승인 요청(`state`가 그 사용자의 것) | `T/oauth2/consent.html`, `AuthorizationServerConfig.kt` |
-| 거부(`#consent-deny`) | 폼 submit(`#consent-deny-form`) | 항상 | 제출 | `POST /oauth2/authorize` 필드 `client_id`, `state`(범위 없음) | 앱의 리디렉션 주소로 `access_denied` 오류를 돌려보냄 | 같음 | 시험 `OAuthConsentPageTest.kt` |
+| 거부(`#consent-deny`) | 폼 submit(`#consent-deny-form`) | 항상 | 제출 | `POST /oauth2/authorize` 필드 `client_id`, `state`(범위 없음) | 앱의 리디렉션 주소로 `access_denied` 오류를 돌려보냄. 전에 승인한 범위가 있어도 거부로 처리하고, 전의 승인은 그대로 둔다(`useDenial`) | 같음 | 시험 `OAuthConsentPageTest.kt` |
 
 두 폼은 `_csrf` 입력을 템플릿에 갖지 않는다. 인가 서버 체인은 스프링의 CSRF 설정은 끈 채(`csrf { it.disable() }`, `AuthorizationServerConfig.kt`), 사이트 설정 `csrfProtection`(`YonaProperties.csrfProtection`, 기본 참)이 켜져 있으면 `POST /oauth2/authorize`에만 CSRF 필터를 직접 단다. 토큰은 쿠키 `XSRF-TOKEN`과 같은 값을 요청의 `_csrf` 파라미터나 `X-XSRF-TOKEN` 머리글로 보내야 하고 없으면 `403`이다(다른 사이트가 사용자 대신 동의를 누르게 하는 길을 막는다, `oauth-F4`). 이 레이아웃은 `common/scripts.html`을 통해 `yona.Csrf.js`를 불러(`T/layout/layout.html`) 폼 제출 직전에 `_csrf` 숨은 입력을 더하므로 화면에서는 따로 할 일이 없다(`J/common/yona.Csrf.js`). 토큰 교환 같은 외부 앱이 부르는 엔드포인트는 대상이 아니다. 일회용 `state`도 함께 쓰인다. 시험 `TT/web/CsrfProtectionTest.kt`. 허용 폼은 **요청된 범위 전체**를 그대로 보내며 사용자가 범위를 골라 줄일 수 없다(시험 `OAuthConsentPageTest.kt`, 홈페이지 링크).
 
@@ -86,43 +87,43 @@ updated: 2026-11-11
 
 ### 3.1 공통 조건
 
-모든 컨트롤러 메서드가 `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`. 비로그인은 `303 /users/loginform?redirectUrl=<경로>`. 탭 줄은 `user/partial-edit-tabmenu`(탭 id `oauth-apps`). 설정 화면 모델 `title=userinfo.oauth`, `tabId=oauth-apps`, `urls=OAuthAppUrls.USER`(`K/web/OAuthAppUrls.kt`): 목록 `/user/editform/oauth-apps`, 새 앱 `/user/editform/oauth-apps/new`, 만들기 `POST /user/oauth-apps`, 수정 화면 `/user/editform/oauth-apps/{id}`, 동작 `POST /user/oauth-apps/{id}[/secret|/transfer|/delete]`. 조각 `oauth/partial-apps`는 조직 설정(`urls = OAuthAppUrls.organization(base)`)도 같은 양식으로 쓴다(조직 쪽 화면 계약은 조직 영역 담당).
+모든 컨트롤러 메서드가 `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`. 비로그인은 `303 /users/loginform?redirectUrl=<경로>`. 사이드바는 `user/partial-edit-tabmenu`(항목 `oauth-apps`, `ShellNav.userSettings`, D-141)이고, `oauthUserAppsEnabled`가 거짓이면 이 항목이 사이드바에서 숨는다(주소로는 열린다). 설정 화면 모델 `title=userinfo.oauth`, `tabId=oauth-apps`, `urls=OAuthAppUrls.USER`(`K/web/OAuthAppUrls.kt`): 목록 `/user/editform/oauth-apps`, 새 앱 `/user/editform/oauth-apps/new`, 만들기 `POST /user/oauth-apps`, 수정 화면 `/user/editform/oauth-apps/{id}`, 동작 `POST /user/oauth-apps/{id}[/secret|/transfer|/delete]`. 조각 `oauth/partial-apps`는 조직 설정(`urls = OAuthAppUrls.organization(base)`)도 같은 양식으로 쓴다(조직 쪽 화면 계약은 조직 영역 담당).
 
 사이트 설정 `oauthUserAppsEnabled`(기본 참, 값이 없으면 참, `K/domain/site/SiteSettingService.kt`)가 거짓이면 사용자의 앱 만들기가 막힌다(목록, 승인한 앱 보기와 수정, 삭제는 계속 가능).
 
 ### 3.2 목록 `user/edit-oauth-apps.html`
 
-`GET /user/editform/oauth-apps`. 모델 `apps`(`AppRow`: id, name, clientId, confidential, redirectCount, createdText), `authorized`(`AuthorizedRow`), `userAppsEnabled`. 구성: 설명 `oauth.description`(`div.two-factor-page` 안), 조각 `mine(apps, urls, userAppsEnabled, 'oauth.apps.mine', 'oauth.apps.mine.empty')`, 승인한 앱 구역(`section.tf-section`).
+`GET /user/editform/oauth-apps`. 모델 `apps`(`AppRow`: id, name, clientId, confidential, redirectCount, createdText), `authorized`(`AuthorizedRow`), `userAppsEnabled`. 구성: 설명 `oauth.description`(`div.two-factor-page.oauth-screen` 안), 조각 `mine(apps, urls, userAppsEnabled, 'oauth.apps.mine', 'oauth.apps.mine.empty')`, 승인한 앱 구역(`section.tf-section`).
 
-**내가 만든 앱(`mine`, `T/oauth/partial-apps.html`).** 비면 `#my-apps-empty`(`oauth.apps.mine.empty`), 아니면 표 `#my-apps`(열: 이름(수정 링크), 클라이언트 ID(`code`), 종류(`oauth.type.confidential`/`public`), 만든 날, 삭제). 아래 `tf-actions`에 `userAppsEnabled`가 참이면 새 앱 링크(`#oauth-app-new`), 거짓이면 문구 `#user-apps-disabled`(`oauth.apps.disabled`).
+**내가 만든 앱(`mine`, `T/oauth/partial-apps.html`).** 비면 `#my-apps-empty`(`oauth.apps.mine.empty`), 아니면 카드 목록 `ul#my-apps.item-cards`(앱마다 이름(수정 링크), 종류(`oauth.type.confidential`/`public`), 클라이언트 ID(`code`), 만든 날, 삭제. A-579, A-580). 아래 `tf-actions`에 `userAppsEnabled`가 참이면 새 앱 링크(`#oauth-app-new`), 거짓이면 문구 `#user-apps-disabled`(`oauth.apps.disabled`).
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
-| 앱 이름 링크 | 링크 | 행마다 | 이동 | `GET /user/editform/oauth-apps/{id}` | 수정 화면. 내 앱이 아니면 `404` | 소유자 | `partial-apps.html`, `OAuthAppsSettingsController.kt` |
-| 삭제 | 폼 submit | 행마다 | `confirm(oauth.apps.delete.confirm)` 뒤 제출 | `POST /user/oauth-apps/{id}/delete` | 성공 `303 /user/editform/oauth-apps`, 없거나 남의 앱이면 `404` 오류 화면. 앱의 승인과 토큰도 함께 지움(`removeClient`) | 소유자만(관리자는 사이트 관리 화면에서 따로) | `:25-27`, `OAuthAppsSettingsController.kt` |
+| 앱 이름 링크 | 링크 | 앱마다 | 이동 | `GET /user/editform/oauth-apps/{id}` | 수정 화면. 내 앱이 아니면 `404` | 소유자 | `partial-apps.html`, `OAuthAppsSettingsController.kt` |
+| 삭제 | 폼 submit | 앱마다 | 폼의 `data-confirm`(`oauth.apps.delete.confirm`) 문구로 물은 뒤 제출(3.5절) | `POST /user/oauth-apps/{id}/delete` | 성공 `303 /user/editform/oauth-apps`, 없거나 남의 앱이면 `404` 오류 화면. 앱의 승인과 토큰도 함께 지움(`removeClient`) | 소유자만(관리자는 사이트 관리 화면에서 따로) | `partial-apps.html`, `OAuthAppsSettingsController.kt` |
 | 새 앱 링크 | 링크 | `userAppsEnabled` | 이동 | `GET /user/editform/oauth-apps/new` | 사용 안 함이면 `403` | 로그인 | |
 
-**내가 승인한 앱(`edit-oauth-apps.html`).** 비면 `#authorized-empty`, 아니면 표 `#authorized-apps`(열: 이름, 만든 이(`ownerOrganization`이면 `oauth.apps.byOrganization(조직)`, 아니면 `ownerLoginId`, 둘 다 없으면 `host`=CIMD 호스트), 범위(`code`), 승인한 날, 취소). 취소 폼: `confirm(oauth.apps.authorized.revoke.confirm)` 뒤 `POST /user/oauth-apps/authorized/{clientRowId}/revoke`. 성공 `303` 목록(승인과 발급된 토큰을 함께 지우고 감사 `oauth.authorization_revoked`). 승인한 적이 없으면 `404`(`K/domain/oauth2server/OAuthAuthorizedAppsService.kt`). 목록은 최근 승인 순, 지워진 앱은 건너뛴다.
+**내가 승인한 앱(`edit-oauth-apps.html`).** 비면 `#authorized-empty`, 아니면 카드 목록 `ul#authorized-apps.item-cards`(앱마다 이름, 만든 이(`ownerOrganization`이면 `oauth.apps.byOrganization(조직)`, 아니면 `ownerLoginId`, 둘 다 없으면 `host`=CIMD 호스트), 범위(`code`), 승인한 날, 취소). 취소 폼: `data-confirm`(`oauth.apps.authorized.revoke.confirm`)으로 물은 뒤 `POST /user/oauth-apps/authorized/{clientRowId}/revoke`. 성공 `303` 목록(승인과 발급된 토큰을 함께 지우고 감사 `oauth.authorization_revoked`). 승인 기록도 발급된 토큰도 없으면 `404`(`K/domain/oauth2server/OAuthAuthorizedAppsService.kt`). 목록은 최근 승인 순이고, 승인 기록 없이 토큰만 가진 앱도 취소할 수 있게 뒤에 붙인다. 지워진 앱은 건너뛴다.
 
 ### 3.3 만들기와 수정 양식 `user/edit-oauth-app-form.html` (조각 `appForm`)
 
 `GET /user/editform/oauth-apps/new`(사용자 앱 사용 안 함이면 `403`), `GET /user/editform/oauth-apps/{id}`(내 앱 아니면 `404`). 양식 모델: `client`(수정이면 `id`, `clientId`, `confidential` 맵), `form`(`name`, `description`, `homeUrl`, `redirectUris`, `confidential`, `scopes`), `formError`, `scopeChoices`(`OAuthScopes.forApps(oidc.enabled)`: OIDC가 켜져 있으면 `openid`, `profile`, `email`이 앞에, 이어서 선택 가능한 API 범위에서 `site_admin`과 SSH, GPG, 배포 키 범위를 뺀 것), `oidcInfo`(OIDC가 켜져 있고 수정일 때 `issuer`, `discovery`=`<기준 주소>/.well-known/openid-configuration`), `transferTargets`.
 
-레이아웃(`T/oauth/partial-apps.html`): 오류 경고, 제목(`oauth.form.title.new` 또는 `.edit`), 수정이면 `클라이언트 ID: <code#edit-client-id>`, OIDC 정보 구역(`#oidc-info`), 양식 `#oauth-app-form`(이름 `maxlength=100`, 설명 `maxlength=500`, 홈페이지 `maxlength=500` 자리표시자 `https://example.com`, 리디렉션 주소 텍스트에어리어 4줄, 종류 라디오, 범위 체크박스 목록, 저장 단추와 취소 링크), 기밀 앱 수정 때 비밀 값 다시 만들기 구역, 이전 구역(`#oauth-transfer`). 입력 폭 클래스 `tf-group-wide w-100`.
+레이아웃(`T/oauth/partial-apps.html`): 오류 경고, 제목(`oauth.form.title.new` 또는 `.edit`), 수정이면 `클라이언트 ID: <code#edit-client-id>`, OIDC 정보 구역(`#oidc-info`), 양식 `#oauth-app-form`(이름 `maxlength=100`, 설명 `maxlength=500`, 홈페이지 `maxlength=500` 자리표시자 `https://example.com`, 리디렉션 주소 텍스트에어리어 4줄, 종류 라디오, 범위 체크박스 목록, 저장 단추와 취소 링크), 기밀 앱 수정 때 비밀 값 다시 만들기 구역(`#oauth-secret-regenerate`), 이전 구역(`#oauth-transfer`). 두 구역은 위험 구역(`section.danger-section`)이다(A-583, A-588). 입력 폭 클래스 `tf-group-wide w-100`.
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
-| 이름, 설명, 홈페이지, 리디렉션 주소 | 입력 | 항상 | | 필드 `name`, `description`, `homeUrl`, `redirectUris`(줄 또는 공백 구분 목록) | | | `partial-apps.html` |
-| 종류 라디오(`type`) | 라디오 2개(`public`, `confidential`) | 항상. 수정이면 `disabled` | 만들 때만 선택(기본은 `form.confidential`에 따름, 새 양식은 공개) | 필드 `type` | 수정 화면에서는 값이 전송되지 않으므로 서버는 종류를 바꾸지 않는다 | | `:74` |
+| 이름, 설명, 홈페이지, 리디렉션 주소 | 입력 | 항상 | | 필드 `name`, `description`, `homeUrl`, `redirectUris`(한 줄에 하나) | | | `partial-apps.html` |
+| 종류 라디오(`type`) | 라디오 2개(`public`, `confidential`) | 항상. 수정이면 `disabled` | 만들 때만 선택(기본은 `form.confidential`에 따름, 새 양식은 공개) | 필드 `type` | 수정 화면에서는 값이 전송되지 않으므로 서버는 종류를 바꾸지 않는다 | | `partial-apps.html` |
 | 범위 체크박스 | 체크박스 | `scopeChoices`마다 | `form.scopes`에 있으면 체크(새 양식 기본 `read:user`) | 필드 `scope`(여러 값) | | | `OAuthAppsSettingsController.kt` |
 | 만들기/저장 | submit | 항상. 폼 `#oauth-app-form`에 `data-submit-once` | 제출하면 단추를 잠가 같은 요청이 두 번 가지 않게 한다(3.5절) | 만들기 `POST /user/oauth-apps`, 수정 `POST /user/oauth-apps/{id}` | 만들기: 기밀이면 비밀 값 화면(`200`), 공개면 `303 /user/editform/oauth-apps/{id}`. 수정 성공: `303` 수정 화면+flash 성공 `oauth.apps.saved`. 거절: `400`으로 양식 재표시 | 로그인 | `OAuthAppsSettingsController.kt` |
 | 취소 링크 | 링크 | 항상 | 이동 | `GET /user/editform/oauth-apps` | | | |
-| 비밀 값 다시 만들기 | 폼 submit | 수정이고 `client.confidential` | `confirm(oauth.secret.regenerate.confirm)` 뒤 제출 | `POST /user/oauth-apps/{id}/secret` | 새 비밀 값을 `200`으로 한 번 보이는 화면(`oauth.secret.regenerated`), 앱이 없으면 `404` | 소유자 | `:94-100`, `OAuthAppsSettingsController.kt` |
-| 소유자 이전 | 폼 submit(`#oauth-transfer-form`) | 수정이고 이전 대상이 있음 | 제출(확인창 없음, 앱 이름 직접 입력으로 확인) | `POST /user/oauth-apps/{id}/transfer` 필드 `target`(`user` 또는 `org:<조직이름>`), `confirm`(앱 이름) | 성공 `303 /user/editform/oauth-apps`+flash `oauth.transfer.done`. 거절 `400`+양식 재표시: 대상 불일치 `oauth.transfer.error.target`, 같은 소유자 `oauth.transfer.error.same`, 이름 불일치 `oauth.transfer.error.confirm`, 대상의 한도 `oauth.error.limit` | 소유자이면서 대상 조직의 관리자(`ORG_ADMIN`)이거나 대상이 본인 | `:101-117`, `OAuthAppsSettingsController.kt`, `K/web/OAuthAppViewSupport.kt`, `K/domain/oauth2server/OAuthClientService.kt` |
+| 비밀 값 다시 만들기 | 폼 submit | 수정이고 `client.confidential` | 폼의 `data-confirm`(`oauth.secret.regenerate.confirm`) 문구로 물은 뒤 제출 | `POST /user/oauth-apps/{id}/secret` | 새 비밀 값을 `200`으로 한 번 보이는 화면(`oauth.secret.regenerated`), 앱이 없거나 공개 앱이면 `404` | 소유자 | `partial-apps.html`, `OAuthAppsSettingsController.kt` |
+| 소유자 이전 | 폼 submit(`#oauth-transfer-form`) | 수정이고 이전 대상이 있음 | 이전할 곳(`#oauth-transfer-target`)을 고르고 단추 `#btnTransfer`를 누르면 확인 모달 `#alertTransfer`가 열린다. 모달의 `#transferConfirmName`에 앱 이름을 그대로 입력해야 실행 단추 `#btnTransferExec`가 켜지고, 누르면 숨은 `confirm`에 앱 이름을 채워 제출한다(A-583) | `POST /user/oauth-apps/{id}/transfer` 필드 `target`(`user` 또는 `org:<조직이름>`), `confirm`(앱 이름) | 성공 `303 /user/editform/oauth-apps`+flash `oauth.transfer.done`. 거절 `400`+양식 재표시: 대상 불일치 `oauth.transfer.error.target`, 같은 소유자 `oauth.transfer.error.same`, 이름 불일치 `oauth.transfer.error.confirm`, 대상의 한도 `oauth.error.limit` | 소유자이면서 대상 조직의 관리자(`ORG_ADMIN`)이거나 대상이 본인 | `partial-apps.html`, `oauth.Transfer.js`, `OAuthAppsSettingsController.kt`, `K/web/OAuthAppViewSupport.kt`, `K/domain/oauth2server/OAuthClientService.kt` |
 
 이전 대상 목록(`transferTargets`): 현재 소유자가 사용자이면 내가 `ORG_ADMIN`인 조직들(이름 순), 현재 소유자가 조직이면 "내 계정"(`oauth.transfer.myAccount`)과 다른 조직들. 사용자가 소유한 앱에서 대상이 비어 있으면(내가 관리하는 조직이 없음) 구역이 보이지 않는다.
 
-서버 검증(`OAuthClientService.invalid`): 이름 공백 제거 후 1~100자(`oauth.error.name`), 설명 500자 이하(`oauth.error.description`), 홈페이지가 있으면 http 또는 https 주소이고 500자 이하(`oauth.error.homeUrl`), 리디렉션 주소 1~10개이고 각각 유효(https만, http는 localhost만, `oauth.error.redirect`), 범위가 비어 있지 않고 모두 허용된 것(`oauth.error.scope`), 소유자당 앱 20개(`oauth.error.limit`). 상수 정의 `OAuthClientService.kt`. 클라이언트 ID는 `yona_app_` + 20자, 비밀 값은 `yona_cs_` + 40자이며 비밀 값은 SHA-256만 저장한다.
+서버 검증(`OAuthClientService.invalid`): 이름 공백 제거 후 1~100자(`oauth.error.name`), 설명 500자 이하(`oauth.error.description`), 홈페이지가 있으면 http 또는 https 주소이고 500자 이하(`oauth.error.homeUrl`), 리디렉션 주소 1~10개이고 각각 유효(https만, http는 루프백(`localhost`, `127.0.0.1`, `[::1]`)만, 조각과 사용자 정보 없음, 500자 이하, `RedirectUris.problem`, `oauth.error.redirect`), 범위가 비어 있지 않고 모두 허용된 것(`oauth.error.scope`), 소유자당 앱 20개(`oauth.error.limit`). 상수 정의 `OAuthClientService.kt`. 클라이언트 ID는 `yona_app_` + 20자, 비밀 값은 `yona_cs_` + 40자이며 비밀 값은 SHA-256만 저장한다.
 
 수정 오류로 양식을 다시 그릴 때는 요청 값에 `confidential`을 앱의 저장된 값으로 덮어 쓴다(`Form.of(request).copy(confidential = client.confidential == true)`, `OAuthAppsSettingsController.kt`). `type` 라디오는 비활성이라 전송되지 않으므로 이렇게 해야 기밀 앱이 `기밀`로 체크된 채 보인다(`oauth-F2`).
 
@@ -132,7 +133,7 @@ updated: 2026-11-11
 
 ### 3.5 스크립트, 단축키, 팝업
 
-이 영역의 OAuth 설정 템플릿 4개(`edit-oauth-apps`, `-form`, `-secret`, `partial-apps`)에는 인라인 스크립트와 전용 JS 모듈이 없다. 전역 모듈 `J/esm/ui/SubmitOnce.js`(`esm/index.js`에서 불러옴)가 `data-submit-once` 폼(`#oauth-app-form`)을 제출하는 순간(제출 이벤트 다음 순서에) 그 폼의 `[type=submit]` 단추를 모두 잠그고, 다른 스크립트가 제출을 취소(`defaultPrevented`)했으면 잠그지 않으며, 뒤로 가기로 복원된 페이지(`pageshow`, `persisted`)에서는 단추를 푼다. 사용하는 나머지 상호작용은 모두 서버 `form`과 인라인 `onsubmit="return confirm(...)"`이다(메시지 안의 작은따옴표는 `th:attr`로 이스케이프). `yona.Csrf.js`가 폼 제출 때 `_csrf` 입력을 더한다. 단축키 없음. 모달 없음.
+이 영역의 OAuth 설정 템플릿 4개(`edit-oauth-apps`, `-form`, `-secret`, `partial-apps`) 가운데 스크립트가 있는 것은 수정 양식(`partial-apps`의 `appForm`)뿐이다. 이전 대상이 있을 때 모듈 `oauth.Transfer`(`J/esm/service/oauth.Transfer.js`, 옵션 `sAppName`)를 불러 확인 모달 `#alertTransfer`를 맡긴다. 모달은 열릴 때마다 입력을 비우고 실행 단추를 끄며, 닫기 단추와 Esc, 바깥 클릭으로 닫힌다. 전역 모듈 `J/esm/ui/SubmitOnce.js`(`esm/index.js`에서 불러옴)가 `data-submit-once` 폼(`#oauth-app-form`)을 제출하는 순간(제출 이벤트 다음 순서에) 그 폼의 `[type=submit]` 단추를 모두 잠그고, 다른 스크립트가 제출을 취소(`defaultPrevented`)했으면 잠그지 않으며, 화면이 보일 때마다(`pageshow`. 뒤로 가기로 돌아올 때 포함) 단추를 푼다. 삭제, 비밀 값 다시 만들기, 승인 취소의 확인은 폼의 `data-confirm` 문구를 `common/scripts.html`의 제출 처리기가 브라우저 `confirm`으로 묻고, 취소하면 보내지 않는다. `yona.Csrf.js`가 폼 제출 때 `_csrf` 입력을 더한다. 단축키 없음.
 
 ### 3.6 권한 행렬
 
@@ -154,7 +155,7 @@ updated: 2026-11-11
 
 ### 4.2 모양 `form`: 코드 입력
 
-`GET /users/device`에 `user_code`가 없거나 공백이면 코드 입력 폼(`#device-code-form`, `method=get`, `action=/users/device`)을 그린다(`DeviceAuthorizationController.kt`). 입력 `#device-user-code` 필드 `user_code`(`maxlength=9`, `autofocus`, 폭 100%), 단추 `deviceAuth.code.submit`(`ybtn-success`). 코드가 없거나 만료되었거나 이미 처리되었으면 `400`으로 같은 모양에 경고(`deviceAuth.error.notFound`, `.alert.alert-danger`)를 그린다. 이 사용자가 코드를 5번 연달아 틀려 잠겨 있으면 `429`로 같은 모양에 경고 `deviceAuth.error.locked`("코드를 너무 많이 틀렸습니다. 15분 뒤에 다시 시도하십시오.")를 그린다.
+`GET /users/device`에 `user_code`가 없거나 공백이면 코드 입력 폼(`#device-code-form`, `method=get`, `action=/users/device`, 가운데 카드 `div.device-card`, A-584)을 그린다(`DeviceAuthorizationController.kt`). 입력 `#device-user-code` 필드 `user_code`(`maxlength=9`, `autofocus`, 폭 100%), 단추 `deviceAuth.code.submit`(`ybtn-success`). 코드가 없거나 만료되었거나 이미 처리되었으면 `400`으로 같은 모양에 경고(`deviceAuth.error.notFound`, `.alert.alert-danger`)를 그린다. 이 사용자가 코드를 5번 연달아 틀려 잠겨 있으면 `429`로 같은 모양에 경고 `deviceAuth.error.locked`("코드를 너무 많이 틀렸습니다. 15분 뒤에 다시 시도하십시오.")를 그린다.
 
 코드 해석(`findByUserCode`, `DeviceAuthorizationService.kt`): 입력에서 글자(`isLetter`)만 남겨 대문자로 바꾸고 정확히 8글자가 아니면 못 찾은 것, 4글자씩 `XXXX-XXXX`로 찾고, 만료 전이며 상태 `PENDING`인 것만 인정한다. 그래서 하이픈, 공백, 소문자 입력이 모두 통한다.
 
@@ -162,7 +163,7 @@ updated: 2026-11-11
 
 ### 4.3 모양 `consent`: 요청 확인과 승인
 
-코드가 유효하면 같은 `GET`이 확인 화면(`#device-consent`)을 그린다. 모델 `request`(`userCode`, `clientName`, `scopes`, `requestIp`, `requestedAt`), `account`(로그인한 사용자의 로그인 ID). 제목 `deviceAuth.consent.title(clientName)`, 설명 `deviceAuth.consent.description(account)`, 설명 아래 요청 정보 줄(`p.token-meta`): `deviceAuth.consent.requestedAt`("요청 시각") `#device-request-time`에 코드를 만든 시각(`yyyy-MM-dd HH:mm:ss`, 서버 시간대 기준으로 읽힌다. 추측: Thymeleaf `#dates.format`의 기본 시간대), 그리고 요청한 기기의 주소가 있으면 ` · ` 뒤에 `deviceAuth.consent.requestIp`("요청한 기기의 주소") `#device-request-ip`. 주소는 코드를 만든 요청(`POST /-_-api/v1/oauth/device/code`)의 `request.remoteAddr`를 64자까지 저장한 값이며(`ExternalDeviceAuthApiController.kt`, `DeviceAuthorizationService.kt`, 표 `device_authorization`의 `request_ip` 열), 비어 있으면 주소 부분이 없다. 사용자가 자기 기기인지 가려내는 단서이다(`oauth-F6`). 이어서 범위 목록(`ul#device-scopes`, 항목마다 `code` 범위 + 설명 `apiToken.scope.<범위>`), 경고 `deviceAuth.consent.warning(userCode)`(`T/user/device.html`). 범위 목록은 요청한 범위 중 **이 사용자가 실제로 줄 수 있는 것만**(`grantableScopes`: 일반 사용자는 `site_admin` 제외) 요청 순서대로 보인다(`DeviceAuthorizationController.kt`).
+코드가 유효하면 같은 `GET`이 확인 화면(`#device-consent`)을 그린다. 모델 `request`(`DeviceRequestView`: `userCode`, `clientName`, `scopes`, `requestIp`, `requestedAt`), `account`(로그인한 사용자의 로그인 ID). 제목 `deviceAuth.consent.title(clientName)`, 설명 `deviceAuth.consent.description(account)`, 설명 아래 요청 정보 줄(`p.device-card-help`): `deviceAuth.consent.requestedAt`("요청 시각") `#device-request-time`에 코드를 만든 시각(`yyyy-MM-dd HH:mm:ss`, 서버 시간대 기준으로 읽힌다. 추측: Thymeleaf `#dates.format`의 기본 시간대), 그리고 요청한 기기의 주소가 있으면 ` · ` 뒤에 `deviceAuth.consent.requestIp`("요청한 기기의 주소") `#device-request-ip`. 주소는 코드를 만든 요청(`POST /-_-api/v1/oauth/device/code`)의 `request.remoteAddr`를 64자까지 저장한 값이며(`ExternalDeviceAuthApiController.kt`, `DeviceAuthorizationService.kt`, 표 `device_authorization`의 `request_ip` 열), 비어 있으면 주소 부분이 없다. 사용자가 자기 기기인지 가려내는 단서이다(`oauth-F6`). 이어서 범위 목록(`ul#device-scopes`, 항목마다 `code` 범위 + 설명 `apiToken.scope.<범위>`), 경고 `deviceAuth.consent.warning(userCode)`(`T/user/device.html`). 범위 목록은 요청한 범위 중 **이 사용자가 실제로 줄 수 있는 것만**(`grantableScopes`: 일반 사용자는 `site_admin` 제외) 요청 순서대로 보인다(`DeviceAuthorizationController.kt`).
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
@@ -177,7 +178,7 @@ CLI 쪽 `exchange`는 승인이면 토큰을 발급하고(범위는 승인 때 �
 
 ### 4.5 레이아웃과 스크립트
 
-`siteLayout(${title}, 'USER', ...)`, 머리 `deviceAuth.title`, 본문은 `.token-card`(`user/partial-token-form :: tokenStyle`의 스타일 재사용). 이 화면에는 탭 줄이 없다. 스크립트와 단축키 없음. 오류가 있으면 입력 폼 위에 `alert-danger`(`T/user/device.html`).
+`siteLayout(${title}, 'USER', ...)`, 머리 `deviceAuth.title`, 본문은 모양마다 가운데 카드 `.device-card` 하나이다(범위 목록은 `user/partial-token-form :: tokenStyle`의 스타일을 재사용한다, A-584). 이 화면에는 탭 줄이 없다. 스크립트와 단축키 없음. 오류가 있으면 입력 폼 위에 `alert-danger`(`T/user/device.html`).
 
 ### 4.6 권한과 보안
 

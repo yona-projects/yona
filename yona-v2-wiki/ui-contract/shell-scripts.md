@@ -16,7 +16,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/Request.js
   - src/main/resources/static/assets/javascripts/esm/ui/SubmitOnce.js
   - src/main/kotlin/dev/yona/web/JsMessagesController.kt
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 공통 스크립트와 전역 단축키
@@ -27,7 +27,7 @@ updated: 2026-11-11
 
 | 파일 | 내용(`build-tools/js-bundle/bundles.mjs`) | 불러오는 곳 |
 |---|---|---|
-| `yona-layout.js`(161KB, 압축) | 입력 순서대로 `nprogress.js`(0.2.0), `jquery-3.7.1.js`, `htmx.js`(2.0.11), `common/yona.Common.js`, `common/yona.Htmx.js`를 이은 것 | `layout`, `layout-framed`의 `<head>`(`layout.html`, `layout-framed.html`). 마이그레이션 레이아웃은 쓰지 않고 낱개로 불러온다 |
+| `yona-layout.js`(161KB, 압축) | 입력 순서대로 `nprogress.js`(0.2.0), `jquery-3.7.1.js`, `htmx.js`(2.0.11), `common/yona.Common.js`, `common/yona.Htmx.js`를 이은 것 | `layout`, `layout-framed`의 `<head>`(`layout.html`, `layout-framed.html`). 마이그레이션 레이아웃은 쓰지 않고 `nprogress.js`, `jquery-3.7.1.js`, `yona.Common.js`를 낱개로 불러온다(htmx와 `yona.Htmx.js`는 없다) |
 | `yona-common.js`(22KB, 압축) | `mustache.js`, `xss.js`(옛 정규식 필터 `Filter`) | `common/scripts`(`scripts.html`) |
 | `common/yona.Csrf.js` | CSRF 토큰 싣기. 번들에 없다 | 모든 레이아웃이 `common/scripts`(문서 끝). 아래 주의 |
 | `/messages.js` | 전역 `Messages(키, 인자...)`(2.4절) | `common/scripts`(`scripts.html`) |
@@ -36,7 +36,7 @@ updated: 2026-11-11
 
 **주의: 로드 순서**: `layout.html`에서 `yona.Csrf.js`는 `common/scripts`가 포함될 때 불러와진다(`scripts.html`, 본문 끝). 그 앞에 문서 분석 중 도는 스크립트가 같은 출처에 상태 변경 요청을 보내면 토큰이 안 실릴 수 있다. 현재 그런 요청은 없다(모든 요청이 문서 준비 이후, 확인함).
 
-외부 라이브러리 이름과 버전(읽지 않음, 파일 머리 문구와 시험 `JsLibraryVersionsTest.kt` 기준): Bootstrap 5.3.8 번들(`bootstrap/js/bootstrap.bundle.min.js`) + `bootstrap-switch.js`, jQuery 3.7.1, jQuery UI 1.14.2 맞춤(로그인 대화상자만), htmx 2.0.11, NProgress 0.2.0, autosize, tippy + popper, select2 4.1.0, vanilla-calendar-pro 3.4.0, text-expander-element 2.9.4, markdown-toolbar-element 2.2.3, marked 4.3.0 + `marked-yona.js`, highlight.js 11.12.0, Viewer.js 1.15.2, mustache, vue 3.5.45(마이그레이션만), video.js, ace, cropperjs.
+외부 라이브러리 이름과 버전(읽지 않음, 파일 머리 문구와 시험 `JsLibraryVersionsTest.kt` 기준): Bootstrap 5.3.8 번들(`bootstrap/js/bootstrap.bundle.min.js`) + `bootstrap-switch.js`, jQuery 3.7.1, jQuery UI 1.14.2 맞춤(로그인 대화상자, 커밋 보기, 풀 리퀘스트 변경 탭), htmx 2.0.11, NProgress 0.2.0, autosize, tippy + popper, select2 4.1.0, vanilla-calendar-pro 3.4.0, text-expander-element 2.9.4, markdown-toolbar-element 2.2.3, marked 4.3.0 + `marked-yona.js`, highlight.js 11.12.0, Viewer.js 1.15.2, mustache, vue 3.5.45(마이그레이션만), video.js, ace, cropperjs.
 
 ## 2. `common/scripts.html`이 하는 일
 
@@ -46,32 +46,32 @@ updated: 2026-11-11
 
 1. 확인 대화상자 틀 `#yobiDialog`(`.modal.yobiDialog`, `.msg`, `.desc`, 확인 단추 `button.confirm`)와 알림 틀 `#yobiToasts`, 템플릿 `script#tplYobiToast`(`scripts.html`).
 2. 익명이면 `login-dialog` 포함.
-3. 스크립트: `yona.Csrf.js`, 인라인 `window.yonaContextPath`, `/messages.js`, `yona-common.js`, Bootstrap 번들, `bootstrap.Dropdown.Default.display = "static"`(드롭다운을 CSS 위치로 둔다, X-38c), `bootstrap-switch.js`, `autosize`, 모듈 `Tabs.js`, `KeyControl.js`, `Clipboard.js`, `index.js`, `text-expander-element.js`, `markdown-toolbar-element.js`, tippy.
-4. 인라인 스크립트의 초기화, 아래 표. 표의 줄은 `common/scripts.html`이다.
+3. 스크립트: `yona.Csrf.js`, 폼의 `data-confirm` 처리(아래 표), 인라인 `window.yonaContextPath`, `/messages.js`, `yona-common.js`, Bootstrap 번들, `bootstrap.Dropdown.Default.display = "static"`(드롭다운을 CSS 위치로 둔다, X-38c), `bootstrap-switch.js`, `autosize`, 모듈 `Tabs.js`, `KeyControl.js`, `Clipboard.js`, `index.js`, `text-expander-element.js`, `markdown-toolbar-element.js`, tippy.
+4. 인라인 스크립트의 초기화, 아래 표. 자리는 `common/scripts.html` 안에서 실행되는 곳이다. "문서 준비"는 `$(document).ready`에서 한 번, "`initContent`"는 문서 준비 때 문서 전체로 한 번 부르고 그 뒤 `yona:content-replaced` 이벤트(본문 교체, 타임라인 갱신)마다 바뀐 영역으로 부른다.
 
-| 줄 | 하는 일 |
+| 자리 | 하는 일 |
 |---|---|
-| 43 | `window.yonaContextPath`: `@{/}`의 끝 `/`를 뗀 값(루트 배포이면 빈 글자, `/yona/` 배포이면 `/yona`). 스크립트가 주소를 직접 만들 때 앞에 붙인다(`Typeahead.js`, `CommentAttachmentsUpdate.js`, `Migration.js`) |
-| 64 | `$yona.setScriptPath([[@{/assets/javascripts/}]])`(2.3절 `loadModule`이 쓴다. 컨텍스트 경로 포함) |
-| 66-68, 77 | `window.yona.language`와 `window.yonaLanguage`에 요청 언어(`#locale.language`)를 넣는다(달력과 상대 시각이 쓴다). 66행과 76행은 `/*[- ... -]*/` Thymeleaf 주석이라 렌더링 결과에 없다 |
-| 72-74 | `body`에 위임: `[data-bs-toggle=tooltip]`에 마우스가 들어오면 그때 `bootstrap.Tooltip`을 만들어 보인다 |
-| 81-86 | `.btn-group[data-name]`마다 `new yona.ui.Dropdown({elContainer})`(`data-activate="manual"`이면 건너뜀) |
-| 90-94 | 전역 단축키 `CTRL+ENTER`: 입력란(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소)에서 가장 가까운 `form`을 `$(form).submit()` |
-| 95-99 | 로그인 세션 ID가 있으면 `U` -> `/<로그인 ID>`(`currentUser.sessionLoginId`, 토큰 인증이면 없음. `@{'/' + ...}`로 접두어 포함) |
-| 101-103 | `A` -> `@{/user/issues}` |
-| 106-110 | `yona.Files.init({sListURL:@{/files}, sUploadURL:@{/files}, maxFileSize:"<site.maxFileSize>"})` |
-| 113-125 | `.issueLink`마다 tippy 툴팁(내용 `decodeURI(href)`, 지연 1000/100ms, 위쪽 왼쪽) |
-| 127-129 | `MSIE`면 `.unsupported` 보임 |
-| 131-138 | flash: `flashMessages.notices` 각각 `$yona.notify("[(글)]", 5000)`, `alertTitle`이 있으면 `$yona.alert("[(제목)]", null, "[(설명)]")`(2.5절) |
-| 140-143 | `[data-toggle=search-scope]` 클릭: 검색 폼 `action`과 범위 단추 글자 바꾸기(`shell.md` 3.1절) |
-| | `.gnb-search-form [type=submit]`의 `mousedown` 기본 동작을 막는다. 단추가 초점을 가져가면 검색란의 폭이 바뀌어 클릭이 사라진다(`shell.md` 3.1절) |
-| 145 | `yona.OriginalMessage.hide($("[data-via-email]"))`: 메일 회신 본문에서 `---Original Message---` 구분선 이후를 접고 `...` 단추를 둔다 |
-| 147-150 | `.logo, .title > a, .project-menu-nav > li > a, .show-progress-bar, .project-breadcrumb > span > a, .project-name > a, a[class="title"]` 클릭 때 `NProgress.set(0.7); start()` |
-| 152-156 | `pageshow`가 `persisted`(뒤로 가기 복원)면 `NProgress.done()` |
-| 159-169 | `.markdown-wrap a[href]` 중 `^[^./#]`로 시작하고(상대 경로와 `#`이 아닌) `mailto:`나 `tel:`이 아니고 현재 `protocol//host`로 시작하지 않는 링크에 `target=_blank`. `javascript:` 링크는 아직 이 규칙에 걸려 새 창 속성이 붙는다(F26). 162행은 Thymeleaf 주석이다 |
-| 171 | `autosize($('textarea'))` |
-| 173-192 | `.add-task-list-button` 클릭: textarea 커서에 `\n- [ ] Todo A\n- [ ] Todo B\n- [ ] Todo C`(커서가 0이고 글이 있으면 맨 끝) |
-| 194-204 | 프레임 안(`window.parent !== window`)이면 `a.ago, .head-anchor, .share-link` 클릭 때 부모 `history`에 `pushState`(`history.state`가 없을 때, `{startPath}`)나 `replaceState`로 주소를 맞춘다 |
+| 바로 실행 | `submit`을 캡처 단계에서 받아, 폼에 `data-confirm`이 있으면 그 문구를 `window.confirm`으로 묻고 취소하면 제출을 막는다(다른 제출 처리기보다 먼저) |
+| 바로 실행 | `window.yonaContextPath`: `@{/}`의 끝 `/`를 뗀 값(루트 배포이면 빈 글자, `/yona/` 배포이면 `/yona`). 스크립트가 주소를 직접 만들 때 앞에 붙인다(`Typeahead.js`, `CommentAttachmentsUpdate.js`, `Migration.js`) |
+| 바로 실행, 문서 준비 | `window.yona.language`(바로)와 `window.yonaLanguage`(문서 준비)에 요청 언어(`#locale.language`)를 넣는다(달력과 상대 시각이 쓴다). 설명은 `/*[- ... -]*/` Thymeleaf 주석으로 적어 렌더링 결과에 없다 |
+| 문서 준비 | `body`에 위임: `[data-bs-toggle=tooltip]`에 마우스가 들어오면 그때 `bootstrap.Tooltip`을 만들어 보인다 |
+| 문서 준비 | `.btn-group[data-name]`마다 `new yona.ui.Dropdown({elContainer})`(`data-activate="manual"`이면 건너뜀) |
+| 문서 준비 | 전역 단축키 `CTRL+ENTER`: 입력란(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소)에서 가장 가까운 `form`을 `$(form).submit()` |
+| 문서 준비 | 로그인 세션 ID가 있으면 `U` -> `/<로그인 ID>`(`currentUser.sessionLoginId`, 토큰 인증이면 없음. `@{'/' + ...}`로 접두어 포함) |
+| 문서 준비 | `A` -> `@{/user/issues}` |
+| 문서 준비 | `yona.Files.init({sListURL:@{/files}, sUploadURL:@{/files}, maxFileSize:"<site.maxFileSize>"})` |
+| `initContent` | `.issueLink`마다 tippy 툴팁(내용 `decodeURI(href)`, 풀 수 없는 인코딩이면 주소 그대로, 지연 1000/100ms, 위쪽 왼쪽) |
+| 문서 준비 | `MSIE`면 `.unsupported` 보임 |
+| 문서 준비 | flash: `flashMessages.notices` 각각 `$yona.notify("[(글)]", 5000)`, `alertTitle`이 있으면 `$yona.alert("[(제목)]", null, "[(설명)]")`(2.5절) |
+| 문서 준비 | `[data-toggle=search-scope]` 클릭: 검색 폼 `action`과 범위 단추 글자 바꾸기(`shell.md` 3.1절) |
+| 문서 준비 | `.gnb-search-form [type=submit]`의 `mousedown` 기본 동작을 막는다. 단추가 초점을 가져가면 검색란의 폭이 바뀌어 클릭이 사라진다(`shell.md` 3.1절) |
+| `initContent` | `yona.OriginalMessage.hide(영역 안의 [data-via-email])`: 메일 회신 본문에서 `---Original Message---` 구분선 이후를 접고 `...` 단추를 둔다 |
+| `initContent` | `.logo, .title > a, .show-progress-bar, .project-breadcrumb > span > a, .project-name > a, a[class="title"]` 클릭 때 `NProgress.set(0.7); start()` |
+| 문서 준비 | `pageshow`가 `persisted`(뒤로 가기 복원)면 `NProgress.done()` |
+| `initContent` | `.markdown-wrap a[href]` 중 `^[^./#]`로 시작하고(상대 경로와 `#`이 아닌) `mailto:`나 `tel:`이 아니고 현재 `protocol//host`로 시작하지 않는 링크에 `target=_blank`. `javascript:` 링크는 아직 이 규칙에 걸려 새 창 속성이 붙는다(F26) |
+| `initContent` | `autosize(영역 안의 textarea)` |
+| `initContent` | `.add-task-list-button` 클릭: textarea 커서에 `\n- [ ] Todo A\n- [ ] Todo B\n- [ ] Todo C`(커서가 0이고 글이 있으면 맨 끝) |
+| `initContent` | 프레임 안(`window.parent !== window`)이면 `a.ago, .head-anchor, .share-link` 클릭 때 부모 `history`에 `pushState`(`history.state`가 없을 때, `{startPath}`)나 `replaceState`로 주소를 맞춘다 |
 
 ### 2.2 `yona.Csrf.js`
 
@@ -92,7 +92,7 @@ updated: 2026-11-11
 
 | 함수 | 동작 |
 |---|---|
-| `setScriptPath`, `createNamespace`, `loadModule`, `loadScript` | 화면 모듈 등록. `loadModule("issue.List")`는 `yona.issue.List`가 이미 등록되어 있으면 `new`나 `init()`로 실행하고, 없으면 `<scriptPath>service/yona.<이름>.js`를 비동기 로드 후 최대 3번 다시 시도한다(F14, 그 디렉터리는 없다). 호출 때마다 `[data-bs-toggle=popover]`를 초기화한다 |
+| `createNamespace`, `loadModule` | 화면 모듈 시작. `loadModule("issue.List")`는 `register()`로 미리 등록한 `yona.issue.List`를 `new`나 `init()`로 실행하고, 등록되어 있지 않으면 콘솔 오류를 남기고 `false`를 돌려준다(스크립트를 대신 불러오던 경로와 `setScriptPath`, `loadScript`는 없앴다, F14). 호출 때마다 `[data-bs-toggle=popover]`를 초기화한다 |
 | `showAlert`, `alert` | `yona.ui.Dialog("#yobiDialog")`로 알림창. 메시지는 `nl2br` 후 **HTML로 넣는다**. 닫힌 뒤 콜백 |
 | `confirm(메시지, 콜백, 설명, {aButtonLabels, aButtonStyles})` | 확인창. 기본 단추 `button.cancel`, `button.confirm`. 콜백이 `nButtonIndex`를 받고 `false`를 돌려주면 닫지 않는다 |
 | `ajaxConfirm(메시지, ajax옵션)` | 확인(두 번째 단추)이면 `yona.http.ajax` |
@@ -122,11 +122,11 @@ updated: 2026-11-11
 
 ### 3.2 `yona.Request` (`esm/Request.js`)
 
-`[data-request-method]` 요소(`data-request-uri`, 없으면 `href`)에 클릭과 **Enter 키(keydown)** 처리기를 단다(문서 준비 때 한 번, 나중에 들어온 요소는 `yona.Request.bind(루트)`). `GET`을 건 `<a>`는 보통 링크라 건너뛴다. 클릭이 기본 동작과 전파를 막고 `fetch(방식, 주소, {X-Requested-With, cache:no-store})`(CSRF는 `yona.Csrf.js`). 응답이 2xx면 `204`+`Location`이면 그곳으로 이동, 아니면 `location.reload()`. **실패(4xx, 5xx, 연결)는 요소에 `request:error`(취소 가능)를 보내고, 취소하지 않았으면 알림창을 띄운다**: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js`, v1.6은 알리지 않았다, project-F9). 요소 없이 `send(방식, 주소)`를 직접 부르면(댓글 삭제 "예" `Comment.js`, 프로젝트 삭제 `project.Delete.js`) 이벤트도 알림도 없이 `{ok, status}`만 돌려준다. 요소에는 `request:before`(취소 가능), `request:load`(취소하면 이동 안 함), `request:error` 이벤트를 보낸다(버블링하지 않는다). 스스로 알리는 처리기(마일스톤 보기 `milestone.View.js`)는 `preventDefault()`로 기본 알림을 막아야 한다. 사용처: 업데이트 알림 숨기기, 각 화면의 상태 변경 단추. 시험 `requestas.test.mjs`.
+`[data-request-method]` 요소(`data-request-uri`, 없으면 `href`)에 클릭과 **Enter 키(keydown)** 처리기를 단다(문서 준비 때 한 번, 나중에 들어온 요소는 영역을 바꾼 쪽이 `contentReplaced(루트)`로 알리면 단다. 직접 `yona.Request.bind(루트)`를 불러도 된다). 같은 방식과 주소의 요청이 끝나기 전에는 다시 보내지 않고, 성공해 화면을 떠나는 요청은 새 화면이 열리거나 이탈을 취소할 때까지 잠근다(`releaseIfStayed`, A-749). `GET`을 건 `<a>`는 보통 링크라 건너뛴다. 클릭이 기본 동작과 전파를 막고 `fetch(방식, 주소, {X-Requested-With, cache:no-store})`(CSRF는 `yona.Csrf.js`). 응답이 2xx면 `204`+`Location`이면 그곳으로 이동, 아니면 `location.reload()`. **실패(4xx, 5xx, 연결)는 요소에 `request:error`(취소 가능)를 보내고, 취소하지 않았으면 알림창을 띄운다**: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js`, v1.6은 알리지 않았다, project-F9). 요소 없이 `send(방식, 주소)`를 직접 부르면(댓글 삭제 "예" `Comment.js`, 프로젝트 삭제 `project.Delete.js`, 사이트 관리의 사용자와 프로젝트 삭제) 이벤트도 알림도 없이 `{ok, status}`만 돌려준다. 요소에는 `request:before`(취소 가능), `request:load`(취소하면 이동 안 함), `request:error` 이벤트를 보낸다(버블링하지 않는다). 스스로 알리는 처리기는 `preventDefault()`로 기본 알림을 막아야 한다(마일스톤 보기 `milestone.View.js`가 그렇게 한다). 사용처: 업데이트 알림 숨기기, 각 화면의 상태 변경 단추. 시험 `requestas.test.mjs`.
 
 ### 3.3 `yona.Htmx`(`common/yona.Htmx.js`)와 `sendForm`
 
-htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOnHistoryMiss=true`(뒤로 가기는 서버에서 새로 읽음), `includeIndicatorStyles=false`, `allowEval=false`, `attributesToSettle=[]`(교체 뒤 속성 되돌림 끔). 요청 시점에 폼의 현재 `action`을 `detail.path`로 쓴다(풀 리퀘스트 목록 탭). 요청 시작과 끝에 `NProgress`. **응답에 문자열 `list-container`가 없으면 교체하지 않고** `location.assign(요청 경로)`로 일반 이동한다(로그인 화면 응답 등). `responseError`, `sendError`, `timeout`도 일반 이동. `yona.Htmx.submit(폼)`은 `requestSubmit()`(htmx가 가로채도록)이고 없으면 jQuery `.submit()`. 서버는 `HX-Request: true`로 목록 조각을 구분한다(`AjaxRequests.isHtmx`). 시험 `htmx.test.mjs`, `HtmxListSwapTest.kt`.
+htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOnHistoryMiss=true`(뒤로 가기는 서버에서 새로 읽음), `includeIndicatorStyles=false`, `allowEval=false`, `attributesToSettle=[]`(교체 뒤 속성 되돌림 끔). 요청 시점에 폼의 현재 `action`을 `detail.path`로 쓴다(풀 리퀘스트 목록 탭). 요청 시작과 끝에 `NProgress`. **응답에 문자열 `list-container`도 `data-swap-safe`(셸 사이드바 이동이 본문을 바꿔도 되는 화면의 표지, D-136)도 없으면 교체하지 않고** `location.assign(요청 경로)`로 일반 이동한다(로그인 화면 응답 등). 사이드바 이동의 응답이 지금 화면과 다른 상단 줄을 쓰면(프로젝트와 조직의 줄과 사이트의 줄) 그때도 일반 이동한다. `responseError`, `sendError`, `timeout`도 일반 이동. `yona.Htmx.submit(폼)`은 `requestSubmit()`(htmx가 가로채도록)이고 없으면 jQuery `.submit()`. 서버는 `HX-Request: true`이고 `HX-Boosted: true`가 아닌 요청을 목록 조각 요청으로 본다(`AjaxRequests.isHtmx`. 사이드바 이동은 `HX-Boosted`라 전체 화면을 받는다). 시험 `htmx.test.mjs`, `HtmxListSwapTest.kt`.
 
 `$yona.sendForm({sURL, htOptForm:{method, enctype}, htData, fOnLoad, fOnError, sDataType})`: `&amp;` 같은 문자 참조를 풀고, 방식 기본 POST(옵션 객체가 있고 `method`가 없으면 GET), GET은 질의 문자열, POST는 urlencoded, `multipart/form-data`면 `FormData`. 헤더 `X-Requested-With`. 사용처: 파일 삭제(`_method=delete`), 관심 등록 등. 시험 `sendform.test.mjs`.
 
@@ -142,8 +142,8 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 
 | 모듈 | 계약 |
 |---|---|
-| `Dialog` | `new yona.ui.Dialog("#yobiDialog")`: 원본 요소를 복제해 Bootstrap 모달로 쓰고, 단추는 `button.ybtn`. 사용자 지정 라벨이면 마지막 단추만 `ybtn-primary`(스타일이 없을 때). 표시 뒤 마지막 단추에 초점. 닫으면 메시지 비움. `Esc`와 바깥 클릭 닫기는 Bootstrap 모달 기본 |
-| `Toast` | `push(메시지, 밀리초)`: 컨테이너 맨 위에 쌓고 불투명도 1, 시간이 있으면 그 뒤 투명해졌다 `transitionend`에 지움. 누르면 지워진다. `clear()` |
+| `Dialog` | `new yona.ui.Dialog("#yobiDialog")`: 원본 요소를 복제해 Bootstrap 모달로 쓰고, 단추는 `button.ybtn`. 사용자 지정 라벨이면 마지막 단추만 `ybtn-primary`(스타일이 없을 때). 표시 뒤 마지막 단추에 초점. 닫으면 메시지 비움. 단추를 누른 뒤 닫히는 동안에는 다시 누른 것을 받지 않는다. `Esc`와 바깥 클릭 닫기는 Bootstrap 모달 기본 |
+| `Toast` | `push(메시지, 밀리초)`: 컨테이너 맨 위에 쌓고 불투명도 1, 시간이 있으면 그 뒤 투명해졌다 `transitionend`에 지움(전환이 일어나지 않으면 1초 뒤에 지움). 누르면 지워진다. `clear()` |
 | `Tabs` | `.nav-tabs[id]`의 선택 탭 순서를 `localStorage["yobitab-<id>"]`에 저장하고 다음에 복원(주소에 `tab=`이 있으면 복원 안 함, 저장소를 못 쓰면 조용히). v1.6의 복원 결함과 목록 여럿의 id 혼동을 고쳤다(D-111) |
 | `Dropdown` | `.btn-group[data-name]` 안 `li` 클릭으로 `.d-label`, 숨은 입력, `active`, 변경 콜백 처리. `data-value`가 없는 항목은 무시 |
 | `Typeahead` | 입력란 자동 완성(`ul.typeahead.dropdown-menu`): `keyup`마다 서버(`sActionURL`)나 `source`로 후보, 최대 10개, 방향키, Enter(키를 뗄 때)와 Tab(누를 때) 선택, `Esc`는 닫기만, 한글 조합 중 Enter는 선택하지 않는다 |
@@ -151,7 +151,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | `Calendar` | `data-toggle="calendar"` 입력란에 달력(`YYYY-MM-DD`). 처음 초기화는 `change`를 내지 않는다(R-146) |
 | `FormValidator` | `required`, `min_length[n]`, `max_length[n]`, `matches[필드]`, `valid_email`, `callback_이름`. 한 필드에서 처음 실패한 규칙 하나만 오류. 양식의 `onsubmit`에 연결 |
 | `Elevator` | 위/아래 스크롤 단추(`jq-top`, `jq-bottom`, 크기 클래스 `jq-sml`, `jq-mid`, `jq-big`) |
-| `SubmitOnce` | `data-submit-once` 속성이 있는 폼이 `submit`되면(문서 위임) 다음 순서(`setTimeout 0`)에 폼 안 모든 `[type=submit]`을 `disabled`로 잠근다. 단추를 제출 중에 바로 잠그면 브라우저가 단추의 `name`과 `value`를 보내지 않을 수 있어서이다. 검증 등으로 제출이 취소되면(`defaultPrevented`) 잠그지 않는다. 뒤로 가기로 복원되면(`pageshow`의 `persisted`) 풀어 준다. 사용처는 OAuth 앱과 개인용 토큰 만들기 폼(oauth-F3, usersec-F16). `index.js`가 가져온다(`ui/SubmitOnce.js`, 시험 `esm.test.mjs`) |
+| `SubmitOnce` | `data-submit-once` 속성이 있는 폼이 `submit`되면(문서 위임) 다음 순서(`setTimeout 0`)에 폼 안 모든 `[type=submit]`을 `disabled`로 잠근다. 단추를 제출 중에 바로 잠그면 브라우저가 단추의 `name`과 `value`를 보내지 않을 수 있어서이다. 검증 등으로 제출이 취소되면(`defaultPrevented`) 잠그지 않는다. `pageshow` 때(뒤로 가기로 복원된 때 포함) 풀어 준다. 사용처는 OAuth 앱, 개인용 토큰 만들기, 이메일 추가, 사용자 기본 정보 수정 폼(oauth-F3, usersec-F16). `index.js`가 가져온다(`ui/SubmitOnce.js`, 시험 `esm.test.mjs`) |
 | `ItemSearch` | `data-toggle="item-search"` 입력란에 처음 초점이 갈 때 연결하고(문서에 `focusin` 한 번), 키를 뗀 뒤 200ms 뒤 `data-items`가 가리키는 `data-item` 항목을 `data-value`(소문자)가 입력값(소문자)을 포함하는지로 보이고 숨긴다. 입력이 공백뿐이면 모두 보인다. 사용처: 마일스톤 보기의 이슈 거르기, 그룹 홈의 프로젝트 거르기 |
 | `Favicon` | 파비콘에 글자 배지(기본 `#d00` 배경, 흰 글자)를 그린다 |
 
@@ -162,8 +162,9 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 - `yona.Pagination.update(대상, 전체쪽수, {url, current, paramNameForPage:'pageNum', submit})`: `ul.page-nums`에 이전(`LEFT`), 쪽 번호 입력(`input[type=number][name=pageNum]`, 범위를 벗어나면 보정, Enter로 이동), `/ 전체쪽수`, 다음(`RIGHT`)을 그린다. **이전, 다음을 그릴 때마다 `yona.ShortcutKey.setKeymapLink`로 `LEFT`, `RIGHT`를 그 링크로 등록하고, 해당 방향 링크가 없으면(`href` 빈 값) 등록을 해제한다**(`Pagination.js`). htmx 목록 안에서는 `a[list-page]`에 `hx-boost`를 붙인다. 사용처(13개 템플릿과 3개 목록 스크립트)는 `site/post-list`, `site/user-list`, `site/issue-list`, `site/project-list`, `project/list`, `organization/list`, `organization/pullrequest-list`, `pullrequest/partial-search`, `search/partial-*`(4), `user/files`, `service/issue.List.js`, `board.List.js`, `review.List.js`.
 - `yona.Mention({target, url})`: `textarea`를 `<text-expander keys="@ : #" data-mention-url=url>`로 감싼다. `@` 사용자와 `#` 이슈는 서버(`url?query=&mentionType=`)에서, `:` 이모지는 내장 목록(60여 개). 후보 10개, 질의 20자 제한, 사용자 검색은 마지막 입력 300ms 뒤. 이벤트는 문서 전체에서 캡처 단계 한 번(복제한 입력란도 동작).
 - `yona.OriginalMessage.hide(요소들)`: 본문에서 `---...---` 구분선 줄 이후를 숨기고 `...` 단추로 토글.
-- `findNotiReceiversHandler($textarea, url)`(`ReceiverList.js`): 입력 1초 뒤(디바운스) `POST url` JSON `{comment, parentCommentId}`로 알림 받을 사람을 묻고 `.notification-receiver-list`에 최대 10명 + `+N`을 그린다. 실패하면 `[상태] 메시지\n\nRefresh the page!` 알림창.
-- `esm/dates.js`: `yona.dates.isValidDate`(ISO 8601과 RFC 2822 범위 검사, moment 호환), `fromNow`(상대 시각, en/ko/ja/ru/uz), `esm/util.js`: `yona.util.debounce`, `rafThrottle`.
+- `findNotiReceiversHandler($textarea, url)`(`ReceiverList.js`): 입력 1초 뒤(디바운스) `POST url` JSON `{comment, parentCommentId}`로 알림 받을 사람을 묻고 `.notification-receiver-list`에 최대 10명 + `+N`을 그린다. 실패하면 `[상태 글자] 이유\n\n`에 메시지 `common.refreshPage`를 이은 알림창(`refreshMessage`). 마지막 조회의 응답만 쓴다.
+- `esm/dates.js`: `yona.dates.isValidDate`(ISO 8601과 RFC 2822 범위 검사, moment 호환), `fromNow`(상대 시각, en/ko/ja/ru/uz), `esm/util.js`: `yona.util.debounce`, `rafThrottle`, 겹친 요청을 다루는 `latestRequest`(마지막 응답만), `sendOnce`(거듭 누르기 막기), `saveInOrder`와 `savesFinished`(고른 순서대로 저장), `releaseIfStayed`(화면을 떠나지 않으면 잠금 풀기), 주소와 문구 도우미 `serverUrl`, `encodePath`, `decodeSafely`, `opensNewTab`, `statusMessage`, `refreshMessage`, `rewriteText`, `projectNameError`.
+- `esm/content.js`: 화면의 일부를 바꿔 끼운 뒤 새 요소를 초기화하는 공통 방식이다. 모듈은 `onContent(함수)`로 초기화를 등록하고, 영역을 바꾼 쪽은 `contentReplaced(루트)`를 불러 `yona:content-replaced` 이벤트(`detail.root`)를 보낸다.
 
 ### 4.4 `esm/LoginDialog.js`, `webauthn.js`
 
@@ -176,7 +177,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 
 ### 4.6 `esm/Markdown.js`
 
-`yona.Markdown.init({sMarkdownRendererUrl})`, `enableMarkdown(선택자)`, `render(대상, 본문)`. `marked` 옵션 `gfm`, `tables`, `smartLists`, `langPrefix:''`, 코드 강조는 `hljs.highlight`, 출력은 `$yona.xssClean`. 서버 변환(미리보기와 자동 링크)은 `POST /markdown/{owner}/{project}` JSON `{body, breaks}`로, 응답 HTML을 `welTarget.html()`로 넣고 `pre code`를 강조한다(`breaks`는 서버가 쓰지 않는다). 실패하면 아무 일도 하지 않는다. 접근 검사는 없다(F13).
+`yona.Markdown.init({sMarkdownRendererUrl})`, `enableMarkdown(선택자)`, `render(대상, 본문)`. `marked` 옵션 `gfm`, `tables`, `smartLists`, `langPrefix:''`, 코드 강조는 `hljs.highlight`, 출력은 `$yona.xssClean`. 서버 변환(미리보기와 자동 링크)은 `POST /markdown/{owner}/{project}` JSON `{body, breaks}`로, 응답 HTML을 `welTarget.html()`로 넣고 `pre code`를 강조한다(`breaks`는 서버가 쓰지 않는다). 마지막 요청의 결과만 보이고 실패하면 `error.failedTo` 알림을 띄운다. 서버는 익명 접근을 막은 사이트에서 익명을 막고(`@AnonymousCheck`), 읽을 수 없는 프로젝트는 없는 프로젝트처럼 프로젝트 문맥 없이 그린다(F13).
 
 ## 5. 전역 단축키 전체표
 
@@ -195,7 +196,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 
 ### 5.2 전역과 맥락과 화면 키
 
-"등록 순서"는 같은 키가 겹칠 때 누가 이기는지를 정한다. 본문의 `$(document).ready` 콜백은 `common/scripts`의 콜백보다 **먼저** 등록되므로(본문이 문서에서 앞) 같은 키를 나중에 등록하는 `common/scripts`가 이긴다. 프로젝트 맥락 키는 `project/menu`(`$(document).ready` 안, 본문 앞 조각)와 `project.Global`이 등록한다.
+"등록 순서"는 같은 키가 겹칠 때 누가 이기는지를 정한다. 본문의 `$(document).ready` 콜백은 `common/scripts`의 콜백보다 **먼저** 등록되므로(본문이 문서에서 앞) 같은 키를 나중에 등록하는 `common/scripts`가 이긴다. 프로젝트 맥락 키는 서버의 `ShellNav.project`가 사이드바 항목과 함께 정하고(항목이 없으면 키도 없다), `project/menu`의 `shortcuts` 조각(`$(document).ready` 안)이 `project.Global`에 넘겨 등록한다. 사이드바 이동으로 본문만 바뀔 때 화면 키가 남지 않게 이슈, 게시판, 마일스톤 목록의 `N`과 일괄 변경의 `CTRL+A`는 `onPageLeave`로 해제한다.
 
 | 범위 | 키 | 동작 | 조건과 등록 위치 | 겹침 |
 |---|---|---|---|---|
@@ -207,8 +208,8 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 한 줄 댓글 | `CTRL|⌘+ENTER`, `Esc` | 제출, 닫기 | `keydown`/`keyup` 직접 처리, `SubComment.js` | `ShortcutKey` 밖 |
 | 프로젝트 맥락 | `H` | 프로젝트 홈 | `project/menu.html`(항상) | |
 | | `B` `C` `I` `M` | 게시판, 코드, 이슈(`state=open`), 마일스톤 | 해당 `menuSetting`이 켜졌을 때. `C`는 `view.codeAccessible`도 필요하다 | |
-| | `P` | 코드 주고받기(`view.pullRequestPath`) | `menuSetting.pullRequest and vcs.pullRequests and codeAccessible` | |
-| | `Q` | 프로젝트 설정 | `view.settingShortcutEnabled`(= 프로젝트 관리자, `ProjectViewContext.kt`) | |
+| | `P` | 코드 주고받기(`view.pullRequestPath`) | `menu.pullRequest`이고 저장소가 풀 리퀘스트를 지원하고 `codeAccessible`일 때 | |
+| | `Q` | 프로젝트 설정 | 설정 항목이 보이고(`canUpdate`) `view.settingShortcutEnabled`(= 프로젝트 관리자, `ProjectViewContext.kt`)일 때 | |
 | 화면 | `N` | 새 이슈(이슈 목록 `issue/list.html`, 이슈 보기 `issue/view.html`은 `menuSetting.issue`일 때), 새 글(`board/list.html`와 `board/view.html`는 `menuSetting.board`일 때), 새 마일스톤(`milestone/list.html`) | | |
 | | `L` | 목록(이슈 보기, 게시글 보기, `listUrl`) | | |
 | | `E` | 수정(이슈 `issue.canUpdate` `issue/view.html`, 게시글 `post.canUpdate` `board/view.html`일 때만 등록) | | |
@@ -223,8 +224,9 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 
 | 저장소와 키 | 값 | 쓰는 곳 |
 |---|---|---|
-| `localStorage.shallWeOpenLeftNavigation` | `"true"`/`"false"` 바로가기 패널을 다음 화면에서 이어 열지(`shell.md` 5.2절) | `Usermenu.js`, `sidebar.html` |
-| `localStorage.sidebarActiveMenu` | `myOrganizationList`, `myProjectList`, `myRecentIssueList` | `Usermenu.js`, `shell/shortcuts.ts`, `sidebar.html` |
+| `localStorage.shallWeOpenLeftNavigation` | `"true"`/`"false"` 바로가기 패널을 다음 화면에서 이어 열지(`shell.md` 5.2절) | `Usermenu.js`, `common/sidebar.html` |
+| `localStorage.sidebarActiveMenu` | `myOrganizationList`, `myProjectList`, `myRecentIssueList` | `Usermenu.js`, `shell/shortcuts.ts`, `common/sidebar.html` |
+| `localStorage.shellSidebarCollapsed` | `"true"`/`"false"` 맥락 사이드바를 접었는지(넓은 화면) | `shell/sidebar.ts`, `shell/sidebar.html` |
 | `localStorage["yobi-intro"]` | 홈 환영 표가 보이는지 `"true"`/`"false"` | `notifications.html` |
 | `localStorage["yobitab-<탭목록 id>"]` | 선택한 탭 순서 | `ui/Tabs.js` |
 | `localStorage.useTwoColumnMode` | 2단 보기 켬 | `twoColumnMode.js`, `analytics.html` |
@@ -255,7 +257,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | shell-F25 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | `ShortcutKey.setKeymapLink` 핸들러만 입력란 제외를 하고 `attach` 핸들러는 직접 검사해야 한다. `CTRL+A`(일괄 선택)는 `bFormInput`을 검사하지만 `CTRL+ENTER`는 반대로 입력란에서만 동작한다. 같은 엔진 안에서 규칙이 호출 방식에 따라 다르다 | `ShortcutKey.js`, `issue.MassUpdate.js`, `scripts.html` |
 | shell-F26 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | `common/scripts.html`의 외부 링크 판정이 `^[^./#]`라 `mailto:`, `tel:`, `javascript:` 링크에도 `target=_blank`가 붙는다. 같은 출처의 절대 주소(`http://같은호스트/...`)만 예외 (2026-11-11 수정: `mailto:`와 `tel:`은 새 창 대상에서 제외한다 `scripts.html`. `javascript:` 링크는 아직 걸린다.) | `scripts.html` |
 | shell-F27 **[검증: 수정함(A-464, 2026-11-11)]** | `$yona.alert`와 `$yona.notify`는 메시지를 HTML로 삽입한다(`.html(nl2br(...))`, `innerHTML`). 호출부가 사용자 데이터를 넘기면 스스로 이스케이프해야 한다(`$yona.escapeHtml`이 따로 있음) (2026-11-11 수정: 사용자 값을 알림에 넣는 호출부를 `$yona.escapeHtml`로 감쌌다: `Usermenu.js`, `notifications.html`, `issue/my-list.html`. `alert`, `notify` 자체는 지금도 HTML로 넣는다.) | `Dialog.js`, `Toast.js`, `yona.Common.js` |
-| shell-F29 **[재조사 2026-11-11]** | `Request.js`의 기본 오류 알림(`$yona.alert(Messages(...))`)은 `request:error`를 `preventDefault()`하지 않은 요소에 뜬다. 마일스톤 보기의 열기, 닫기 단추 처리기(`milestone.View.js`)는 `preventDefault()`를 부르지 않고 자체 `$yona.alert`를 띄우므로 같은 실패에 알림창이 두 번 뜰 수 있다(추측: 실행해 보지 않았다) | `Request.js`, `milestone.View.js` |
+| shell-F29 **[재조사 2026-11-11, 지금은 해당 없음]** | 지금은 `milestone.View.js`의 처리기가 `preventDefault()`를 불러 자체 알림만 뜬다. 조사한 때의 기록: `Request.js`의 기본 오류 알림(`$yona.alert(Messages(...))`)은 `request:error`를 `preventDefault()`하지 않은 요소에 뜬다. 마일스톤 보기의 열기, 닫기 단추 처리기(`milestone.View.js`)는 `preventDefault()`를 부르지 않고 자체 `$yona.alert`를 띄우므로 같은 실패에 알림창이 두 번 뜰 수 있다(추측: 실행해 보지 않았다) | `Request.js`, `milestone.View.js` |
 
 ## 갱신 기록 (2026-11-11 재조사)
 

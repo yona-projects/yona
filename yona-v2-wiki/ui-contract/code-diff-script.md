@@ -4,6 +4,7 @@ type: ui-contract
 sources:
   - src/main/resources/static/assets/javascripts/esm/service/code.Diff.js
   - src/main/resources/static/assets/javascripts/esm/service/code.SvnDiff.js
+  - src/main/resources/static/assets/javascripts/esm/service/code.DiffTree.js
   - src/main/resources/static/assets/javascripts/esm/CodeCommentBlock.js
   - src/main/resources/static/assets/javascripts/esm/CodeCommentBox.js
   - src/main/kotlin/dev/yona/web/code/DiffHtmlRenderer.kt
@@ -15,12 +16,12 @@ sources:
   - src/main/resources/templates/common/review-form.html
   - app/assets/stylesheets/scss/_page.scss
   - app/assets/stylesheets/scss/_responsive.scss
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 코드 비교 화면의 스크립트 동작
 
-커밋 보기(`code/diff.html`), 풀 리퀘스트 변경 탭(`pullrequest/changes.html`), Subversion 커밋 보기(`code/svn-diff.html`)가 공유하는 복잡한 동작이다. 화면별 요소와 요청은 [code.md](code.md), [pullrequest.md](pullrequest.md)에 있다. 근거 표기: `S:`=`src/main/resources/static/assets/javascripts/`, `T:`=`src/main/resources/templates/`, `K:`=`src/main/kotlin/dev/yona/web/`, `C:`=`app/assets/stylesheets/scss/`. 모듈 시험은 `src/test/js/codecommentblock.test.mjs`, `codecommentbox.test.mjs`, `svndiff.test.mjs`가 있고 `code.Diff` 자체를 시험하는 파일은 없다.
+커밋 보기(`code/diff.html`), 풀 리퀘스트 변경 탭(`pullrequest/changes.html`), Subversion 커밋 보기(`code/svn-diff.html`)가 공유하는 복잡한 동작이다. 화면별 요소와 요청은 [code.md](code.md), [pullrequest.md](pullrequest.md)에 있다. 근거 표기: `S:`=`src/main/resources/static/assets/javascripts/`, `T:`=`src/main/resources/templates/`, `K:`=`src/main/kotlin/dev/yona/web/`, `C:`=`app/assets/stylesheets/scss/`. 모듈 시험은 `src/test/js/codecommentblock.test.mjs`, `codecommentbox.test.mjs`, `svndiff.test.mjs`, `difftree.test.mjs`(변경 파일 트리)가 있다. `code.Diff`만 다루는 파일은 없고 `scriptedges.test.mjs`, `screenedges.test.mjs`, `requestas.test.mjs`, `requestfailures.test.mjs`, `overlap.test.mjs`, `svndiff.test.mjs`가 일부 동작을 시험한다.
 
 ## 1. 레이아웃과 CSS 계약
 
@@ -32,7 +33,7 @@ updated: 2026-11-11
 | `.review-container` | `position:sticky; top:10px`, `max-height:calc(100vh - 20px)`, flex 세로. 안의 `.review-list`가 `overflow:auto`로 스크롤(스크립트가 높이를 계산하지 않음, D-124) | |
 | `.btn-hide-reviewcards` | `position:absolute; right:0`(카드 영역 안) | |
 | `.btn-show-reviewcards` | 기본 `display:none` | |
-| `.codediff-wrap.diffs-only` | `.diffs-wrap{width:100%}`, `.review-wrap` 숨김, 숨기기 단추 숨김, 펴기 단추는 `display:block; position:absolute; top:0; right:-52px; z-index:10` | |
+| `.codediff-wrap.diffs-only` | `.diffs-wrap{width:100%}`, `.review-wrap` 숨김, 숨기기 단추 숨김, 펴기 단추는 `display:block; float:right; position:relative; margin:0 0 10px 10px; z-index:10`(본문 안 오른쪽 위에 띄운다) | |
 | `.btnPop` | `position:absolute; display:none`(`.diff-body` 안). JS가 `show()`와 `top`, `left`를 정함 | |
 | `.diff-body.show-comments tr.comments`, `table.diff-container.show-comments tr.comments` | `display:table-row`. `show-comments`가 없으면 스레드 행이 숨음. 서버가 `table.diff-container`에 항상 `show-comments`를 붙여 그린다 | |
 | `.review-form`(줄 댓글 팝업 `#review-form`) | 기본 `display:none`. JS가 `show()` | |
@@ -46,14 +47,14 @@ updated: 2026-11-11
 `K:code/DiffHtmlRenderer.kt`가 문자열로 그린다. 스크립트가 쓰는 선택자는 아래뿐이므로 새 UI도 같은 구조를 주거나 스크립트를 바꿔야 한다.
 
 - 파일 하나: `div#<경로의 /와 .를 -로 바꾼 값>.diff-partial-outer > .diff-partial-inner > .diff-partial-meta`(`.diff-partial-commit`의 `.diff-partial-commit-id`(A, B 커밋 링크, `target=_blank`), `.diff-partial-file > span.filename`) 다음 `.diff-partial-code[data-hashcode]`(`.patch-header` + `table.diff-container.show-comments[data-path-a, data-path-b, data-commit-a, data-commit-b, data-file-path]`).
-- 줄: `tr.add|remove|context[data-line=<줄 번호>, data-type=add|remove|context, data-side=A|B]`. `remove`는 A쪽 줄 번호, 나머지는 B쪽 줄 번호가 `data-line`이다. 칸 3개: `td.linenum`(`i.yobicon-comments` + `div.line-number[data-line-num]` + 숨은 `span.hidden`)이 A, B쪽 두 개, `td.code > pre.diff-partial-codeline`(앞에 `+`, `-`, 공백 한 글자를 포함). 마지막 줄 줄바꿈 없음 표시는 `td.code`의 `span`.
+- 줄: `tr.add|remove|context[data-line=<줄 번호>, data-type=add|remove|context, data-side=A|B]`. `remove`는 A쪽 줄 번호, 나머지는 B쪽 줄 번호가 `data-line`이다. 칸 3개: `td.linenum`(`div.line-number[data-line-num]` + 숨은 `span.hidden`)이 A, B쪽 두 개(앞의 칸에만 `i.yobicon-comments`가 있다), `td.code > pre.diff-partial-codeline`(앞에 `+`, `-`, 공백 한 글자를 포함). 마지막 줄 줄바꿈 없음 표시는 `td.code`의 `span`.
 - 구간 머리: `tr.range`(`td.hunk`에 `@@ -a,b +c,d @@`). 이진 파일 `td.isBinary`.
 - 스레드: 줄 바로 다음에 `tr.comments.board-comment-wrap[data-commit-id] > td[colspan=3]` 안에 `div.comment-thread-wrap`들. 스레드가 붙는 줄은 `(path, 끝쪽(side), 끝 줄)`이 같은 줄이다. 코드 범위 스레드 조각의 `data-toggle="CodeCommentThread"`와 `data-range-*`(`code.md 8.2`).
 - 파일이 너무 많으면(`DIFF_FILE_LIMIT` 2000) 맨 앞에 `p.alert`(`code.fileDiffLimitExceeded`). 파일별 오류 줄: `code.skipDiff`, `code.tooBigFile`, `code.tooBigDiff`, `code.unknownError`, `code.noChanges`.
 
 ## 3. 모듈 초기화(`code.Diff`)
 
-호출: `$yona.loadModule("code.Diff", {bCommentable, sWatchUrl?, sUnwatchUrl?})`(`diff.html`, `changes.html`, `compare.html`).
+호출: `$yona.loadModule("code.Diff", {bCommentable, sWatchUrl?, sUnwatchUrl?})`(`diff.html`, `changes.html`, `compare.html`). 세 화면과 Subversion의 두 화면은 이어서 `code.DiffTree`를 `{sContainer: ".diff-body"}`로 불러온다(6절).
 
 초기화 순서(`S:esm/service/code.Diff.js`): 변수, 요소 찾기, 이벤트 연결, 파일 업로더(댓글 폼과 각 `form.review-form`의 `.upload-wrap`), 첨부 내려받기 목록(`.attachments`), `#toggle-comments` 체크박스(커밋 화면에는 없음), 코드 댓글(`_initCodeComment`), 미니맵, 해시 이동(`_scrollToHash`), 접힌 스레드 단추 위치.
 
@@ -63,12 +64,12 @@ updated: 2026-11-11
 
 | 대상 | 이벤트 | 동작 |
 |---|---|---|
-| `#watch-button` | click | `active` 클래스로 구독 상태를 판단해 `sUnwatchUrl`/`sWatchUrl`로 `$yona.sendForm`(POST), 성공이면 `active ybtn-watching` 토글 |
+| `#watch-button` | click | 화면을 열 때의 `active`로 정해 기억한 구독 상태에 따라 `sUnwatchUrl`/`sWatchUrl`로 `$yona.sendForm`(POST). `data-bs-toggle="button"`이라 Bootstrap이 클릭 처리기보다 먼저 `active`를 뒤집으므로 누를 때의 클래스는 읽지 않는다. 성공이면 상태와 `active ybtn-watching`을 바꾸고, 실패하면 클래스를 되돌리고 `error.failedTo`로 알린다. 답을 기다리는 동안 다시 눌러도 한 번만 보낸다 |
 | 카드 영역 토글 단추 | click | `.codediff-wrap`에 `diffs-only` 토글 |
 | `.review-wrap` | click `a.review-card` | 5절 |
 | window | hashchange | 5절 |
-| `#branches` | change | `location.href = weEvt.val`(이 화면에는 대상 없음, code-F1) |
-| `#toggle-comments` | click | 모든 `.diff-container`에 `show-comments` 토글, `#minimap` 토글(Subversion 화면용, Git 화면에는 요소 없음) |
+| `#branches` | change | `location.href = weEvt.target.value`(이 화면에는 대상 없음, code-F1) |
+| `#toggle-comments` | click | 모든 `.diff-container`에 `show-comments` 토글, 댓글을 숨기는 동안 `#minimap`도 숨김(Subversion 화면용, Git 화면에는 요소 없음) |
 
 `bCommentable`이 거짓이면 `.diff-body`의 `.linenum > .yobicon-comments`를 숨긴다(댓글 입력 불가 사용자). 참이면 4절의 처리기를 모두 건다. `.btn-thread-minimize`(접기)와 `div[data-toggle="CodeCommentThread"]`(마우스 진입과 이탈)는 `bCommentable`과 무관하게 건다.
 
@@ -115,7 +116,7 @@ updated: 2026-11-11
 
 ### 5.2 `hashchange`
 
-해시가 있으면: 대상 요소의 스레드(`.comment-thread-wrap` 자신이거나 조상)를 찾고, 접혀 있고(`fold`) 안에 `.btn-thread-here`가 있으면 `fold`를 풀고, 스레드 상태(`data-state`가 `open|closed`)에 맞는 카드 탭(`a[href="#reviewcards-<state>"]`)을 `$yona.showTab`으로 연 뒤, `window.scrollTo(0, 대상 offset().top - 50)`, jQuery UI `effect("highlight")`로 강조한다. 페이지 로드 직후에도 해시가 있으면 한 번 일으킨다(`jquery-ui-1.14.2` 필수).
+해시가 있으면: 대상 요소의 스레드(`.comment-thread-wrap` 자신이거나 조상)를 찾고, 변경 파일 트리에서 고르지 않아 숨은 파일 안이면 "전체 보기"(`.diff-tree-all`)로 되돌리고, 접혀 있고(`fold`) 안에 `.btn-thread-here`가 있으면 `fold`를 풀고, 스레드 상태(`data-state`가 `open|closed`)에 맞는 카드 탭(`a[href="#reviewcards-<state>"]`)을 `$yona.showTab`으로 연 뒤, `window.scrollTo(0, 대상 offset().top - 50)`, jQuery UI `effect("highlight")`로 강조한다. 페이지 로드 직후에도 해시가 있으면 한 번 일으킨다(`jquery-ui-1.14.2` 필수).
 
 ## 6. 접기
 
@@ -124,6 +125,7 @@ updated: 2026-11-11
 | 스레드 접기 | `.comment-thread-wrap`(코드 범위 스레드) | `.btn-thread-minimize`(헤더의 `maximize` 단추, 접힌 상태의 `btn-thread-here` 단추) 클릭(`.diff-body` 위임)이 조상 스레드의 `fold` 토글. 이어서 모든 `.btn-thread-here`의 위치를 다시 계산. 닫힌 스레드는 서버가 `fold`로 그림 | 커밋, 변경 |
 | 접힌 단추 위치 | `.btn-thread-here` | `right = (스레드 인덱스 * 단추 폭 + 10)px`, `top = 끝 줄 위치 - 10px`. 끝 줄은 스레드가 든 `tr`의 **바로 앞 `tr`**이 `[data-line=<range-endline>][data-side=<range-endside>]`일 때만 찾는다 | 커밋, 변경 |
 | 파일 diff 접기 | `.diff-partial-meta` | 클릭이 형제 `.diff-partial-code`를 `toggle`. 마우스 커서 `pointer`. 화면 템플릿의 인라인 스크립트가 건다(`T:pullrequest/changes.html`, `T:code/diff.html`). 비교 화면(`compare.html`)에는 없다 | 변경 탭, 커밋 |
+| 변경 파일 트리 | `aside.diff-tree`(`code.DiffTree.js`가 `.diff-body` 왼쪽에 만든다, A-571) | 변경 파일이 둘 이상일 때만 생긴다. 파일(`li.file`)이나 폴더(`li.folder > .name`)를 고르면 그 파일들의 diff만 남기고 나머지 `.diff-partial-outer`에 `diff-tree-hidden`을 붙여 숨긴다. 같은 항목을 다시 누르거나 `.diff-tree-all`을 누르면 전체가 보인다. 서버 요청은 없다 | 변경 탭, 커밋, 비교(Subversion 포함) |
 | 카드 영역 접기 | `.codediff-wrap.diffs-only` | 1절 | 커밋, 변경(스레드가 있을 때) |
 | 파일 단위 스레드 | `.non-ranged-threads-wrap` | `.btn-thread-minimize`를 CSS가 숨김, 접기 없음 | |
 | 댓글 숨기기 | `#toggle-comments` | `.diff-container`의 `show-comments` 토글 | Subversion만 |
@@ -135,13 +137,13 @@ updated: 2026-11-11
 - 해석: `Index: <경로>\n=====\n`로 파일을 나누고, `---`/`+++`로 파일 머리, `@@ -a,b +c,d @@`로 구간 머리(`tr.range`, `td.hunk`)를 만들고, 첫 구간이 시작된 뒤에는 모든 줄을 내용으로 본다(`add`, `remove`, `context`). 이진 파일(`file marked as a binary type`)은 `code.isBinary` 한 줄. 파일 구조는 Git과 같은 `diff-partial-*` 클래스이나 `tr`에 `data-line`, `data-type`만 있고 **`data-side`와 `data-file-path`(`table`에는 있음) 중 `data-side`는 없다**.
 - 줄 번호 클릭(`.diff-wrap td.linenum`): 그 줄 다음 행에 이미 댓글 폼(`#comment-form`)이 있으면 닫고, 아니면 줄(`add|context|remove`)에 인라인 댓글 상자를 연다. 폼(`#comment-form`)에 숨은 `path`, `line`, `side`(`remove`면 `A`, 아니면 `B`)를 채워 제출(`POST /commit/<ID>/comments`).
 - 줄에 달린 기존 댓글(`ul.comments > li.comment[data-path, data-side, data-line]`)은 해당 줄 아래로 옮겨 그리고, `bCommentable`이면 `댓글창 열기/닫기` 단추(`#comment-button-template`)를 같이 둔다.
-- `#toggle-comments`는 댓글이 있을 때만 DOM에 있고 `show-comments` 토글과 `#minimap` 토글을 한다. 해시(`#...`)가 있으면 `/`를 `-`로 바꾼 id를 찾아 스크롤한다.
-- 구독 단추는 `active`만 토글, 토스트 없음.
+- `#toggle-comments`는 댓글이 있을 때만 DOM에 있고 `show-comments`를 토글하며 댓글을 숨기는 동안 `#minimap`도 숨긴다. 해시(`#...`)가 있으면 `/`를 `-`로 바꾼 id를 찾아 스크롤한다.
+- 구독 단추는 처음 상태를 기억해 `active`만 바꾼다. 성공 토스트는 없고 실패하면 되돌리고 `error.failedTo`로 알린다.
 
 ## 8. 미니맵
 
 - 구성: `#minimap.minimap-outer > .minimap-wrap > .minimap-curr + .minimap-links`(`svn-diff.html`). 대상은 `li.comment`(기본 선택자 `sQueryMiniMap`).
-- 계산(`code.Diff.js`, `code.SvnDiff.js` 같음): 비율 = `.minimap-wrap` 높이(400px) / 문서 높이. `.minimap-curr`의 `top = ceil(scrollTop * 비율)`, `height = ceil(창 높이 * 비율)`. 대상마다 `<a href="#<id>" style="top:..px; height:..px">`를 `.minimap-links`에 넣는다. 대상이 없으면 `#minimap`을 숨기고 있으면 `show()`.
+- 계산(`code.Diff.js`, `code.SvnDiff.js` 같음): 비율 = `.minimap-wrap` 높이(400px) / 문서 높이. `.minimap-curr`의 `top = ceil(scrollTop * 비율)`, `height = ceil(창 높이 * 비율)`. 대상마다 `<a href="#<id>" style="top:..px; height:..px">`를 `.minimap-links`에 넣는다. 대상이 없거나 댓글을 숨겼으면 `#minimap`을 숨기고 아니면 `show()`.
 - 갱신: 스크롤(프레임당 한 번, `rafThrottle`, passive), 창 크기와 문서 크기 변경(`ResizeObserver(document.documentElement)`와 `resize`), 팝업이 열리거나 닫힐 때(`CodeCommentBox:aftershow/afterhide`), `#toggle-comments` 클릭, Subversion의 댓글 상자 열고 닫기.
 - **Git 화면(`diff.html`, `changes.html`)에는 `#minimap` 요소가 없다.** 모듈은 같은 계산을 하지만 빈 선택에 적용되어 아무 것도 보이지 않는다(code-F11). 미니맵이 보이는 화면은 Subversion 커밋 보기뿐이다.
 
@@ -160,6 +162,7 @@ updated: 2026-11-11
 | click | `a.review-card` | 같은 페이지에 스레드가 있음 | 해시 이동, 카드 탭 전환, 스크롤, 강조 |
 | click | `.btn-show/hide-reviewcards` | | `diffs-only` 토글 |
 | click | `.diff-partial-meta` | 변경 탭과 커밋 보기만 | 파일 diff 접기 |
+| click | `.diff-tree li.file`, `li.folder > .name`, `.diff-tree-all` | 변경 파일이 둘 이상 | 고른 파일의 diff만 보임, 전체 보기 |
 | click | `#watch-button` | | 구독 토글 |
 | hashchange | window | 해시가 있음 | 5.2 |
 | scroll, resize | window | | 미니맵 갱신 |
@@ -168,7 +171,7 @@ updated: 2026-11-11
 
 ## 10. 이 영역의 발견 사항
 
-[code.md](code.md)의 code-F1, F2, F4, F8(커밋 보기의 파일 머리 접기는 수정됨), F9, F10, F11, F14와 [pullrequest.md](pullrequest.md)의 pullrequest-F12에 정리했다. 추가로 이 문서에서 확인한 사실: (1) 줄 번호를 눌러 팝업을 여는 처리기는 `data-outdated="true"`가 아닌 `.diff-body`에 건다고 쓰였으나 `data-outdated`를 내는 템플릿이 없어 조건이 항상 참이다. (2) `CodeCommentBox`가 `thread-id` 대상을 다루는 분기와 `code.Diff`의 `button.btn-thread` 처리기는 Git 화면의 마크업에서 도달하지 않는다. (3) 미니맵과 `#toggle-comments`는 Subversion 화면에서만 의미가 있다.
+[code.md](code.md)의 code-F1, F2, F4, F8(커밋 보기의 파일 머리 접기는 수정됨), F9, F10, F11, F14와 [pullrequest.md](pullrequest.md)의 pullrequest-F12에 정리했다. 추가로 이 문서에서 확인한 사실: (1) 줄 번호를 눌러 팝업을 여는 처리기는 `data-outdated="true"`가 아닌 `.diff-body`에 건다고 쓰였으나 `data-outdated`를 내는 템플릿이 없어 조건이 항상 참이다. (2) Git 화면의 마크업에서 도달하지 않던 `CodeCommentBox`의 `thread-id` 분기와 `code.Diff`의 `button.btn-thread` 처리기는 그 뒤 지웠다. (3) 미니맵과 `#toggle-comments`는 Subversion 화면에서만 의미가 있다.
 
 ---
 

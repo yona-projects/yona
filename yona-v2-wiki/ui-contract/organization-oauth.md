@@ -7,6 +7,7 @@ sources:
   - src/main/kotlin/dev/yona/web/organization/{OrganizationOAuthAppsController,OrganizationOAuthPolicyController}.kt
   - src/main/kotlin/dev/yona/web/{OAuthAppViewSupport,OAuthAppUrls}.kt
   - src/main/kotlin/dev/yona/domain/oauth2server/{OAuthClientService,OAuthOrgPolicy}.kt
+  - src/main/resources/static/assets/javascripts/esm/service/oauth.Transfer.js
 updated: 2026-11-11
 ---
 
@@ -24,18 +25,18 @@ updated: 2026-11-11
 
 ## 2. 앱 목록 `organization/oauth-apps.html`
 
-`GET /organizations/{name}/oauth-apps` (OrganizationOAuthAppsController.kt). 모델: `title`, `orgView`, `urls`, `apps`(`AppRow`: id, 이름, clientId, 기밀 여부, 리디렉션 수, 생성일), `userAppsEnabled`. 레이아웃: 본문 `div.two-factor-page`(폭 클래스 `tf-*`)에 설명 `oauth.org.description`, `mine` 조각 (oauth-apps.html; partial-apps.html).
+`GET /organizations/{name}/oauth-apps` (OrganizationOAuthAppsController.kt). 모델: `title`, `orgView`, `urls`, `apps`(`AppRow`: id, 이름, clientId, 기밀 여부, 리디렉션 수, 생성일), `userAppsEnabled`. 레이아웃: 본문 `div.two-factor-page.oauth-screen`에 설명 `oauth.org.description`, `mine` 조각 (oauth-apps.html; partial-apps.html).
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 빈 상태 `#my-apps-empty` (`oauth.org.apps.empty`) | 문구 | 앱이 없음 | | | | | partial-apps.html |
-| 앱 표 `#my-apps` | 표 | 앱이 있음 | 열: 이름, clientId, 유형(`oauth.type.confidential`, `oauth.type.public`), 생성일, 삭제 | | | | partial-apps.html |
+| 앱 목록 `#my-apps` | 카드 목록(`ul.item-cards`) | 앱이 있음 | 카드마다 이름, 유형(`oauth.type.confidential`, `oauth.type.public`), clientId, 생성일, 삭제 (A-579, A-580) | | | | partial-apps.html |
 | 이름 링크 | 링크 | 앱마다 | 수정 화면 | `GET .../oauth-apps/{id}` | 수정 양식 | 조직 `UPDATE` | partial-apps.html |
-| 삭제 단추 (`oauth.apps.delete`) | 제출(폼 `onsubmit`의 `confirm('oauth.apps.delete.confirm')`) | 앱마다 | 브라우저 확인창에서 취소하면 보내지 않는다 | `POST .../oauth-apps/{id}/delete` | `303 → .../oauth-apps`. 없는 앱 404 | 조직 `UPDATE` | partial-apps.html; OrganizationOAuthAppsController.kt |
+| 삭제 단추 (`oauth.apps.delete`) | 제출(폼의 `data-confirm`에 `oauth.apps.delete.confirm`) | 앱마다 | 브라우저 확인창에서 취소하면 보내지 않는다 | `POST .../oauth-apps/{id}/delete` | `303 → .../oauth-apps`. 없는 앱 404 | 조직 `UPDATE` | partial-apps.html; OrganizationOAuthAppsController.kt |
 | 새 앱 `#oauth-app-new` | 링크 | `userAppsEnabled` | 만들기 양식 | `GET .../oauth-apps/new` | | | partial-apps.html |
 | 비활성 문구 `#user-apps-disabled` | 문구 | `!userAppsEnabled` | | | | | partial-apps.html |
 
-스크립트 없음. 삭제 확인은 인라인 `onsubmit` 속성이다(메시지 안의 작은따옴표는 시험 `MessageApostropheTest`가 지킨다).
+화면 전용 스크립트 없음. 삭제 확인은 폼의 `data-confirm` 속성이고, 레이아웃의 제출 처리기(`common/scripts.html`)가 그 문구를 브라우저 `confirm`으로 묻는다. 문구를 인라인 `onsubmit`에 넣지 않는 것은 시험 `TemplateContractRegressionTest`가 확인한다.
 
 ## 3. 앱 만들기와 수정 `organization/oauth-app-form.html`
 
@@ -49,12 +50,12 @@ updated: 2026-11-11
 | 이름 `name`(100), 설명 `description`(500), 홈 주소 `homeUrl`(500), 리디렉션 주소 `redirectUris`(textarea, 줄마다 하나) | 입력 | 항상 | | 바디 필드 같은 이름 | | | partial-apps.html |
 | 유형 라디오 `type` (`public`, `confidential`) | 라디오 | 항상. **수정이면 `disabled`**(값이 전송되지 않는다) | 만들 때만 고른다 | 바디 `type` | 수정에서는 서버가 유형을 받지 않는다 | | partial-apps.html; OAuthAppsSettingsController.kt Form.of |
 | 범위 체크박스 `scope`(여러 값) | 체크박스 | `scopeChoices`(`OAuthScopes.forApps(OIDC 켜짐 여부)`)마다. 기본 선택 `read:user` | | 바디 `scope` 반복 | | | partial-apps.html |
-| 만들기 / 저장 | 제출 | 항상. 폼 `#oauth-app-form`에 `data-submit-once` | 새 앱 `POST .../oauth-apps`, 수정 `POST .../oauth-apps/{id}`. 제출하는 순간 이 폼의 제출 단추를 모두 잠가 같은 요청이 두 번 가지 않게 한다(다른 스크립트가 제출을 취소하면 잠그지 않고, 뒤로 가기로 복원되면 푼다, `J/esm/ui/SubmitOnce.js`) | | 거부(검증, 한도)는 `400` + 같은 양식(입력 되살림, `formError`). 만들기 성공: 기밀 앱이면 **그 자리에서** 비밀 값 화면(`200`, 캐시 금지 머리글), 공개 앱이면 `303 → .../oauth-apps/{id}`. 수정 성공 `303 → .../oauth-apps/{id}` + flash `success` `oauth.apps.saved` | 조직 `UPDATE` | partial-apps.html; OrganizationOAuthAppsController.kt |
+| 만들기 / 저장 | 제출 | 항상. 폼 `#oauth-app-form`에 `data-submit-once` | 새 앱 `POST .../oauth-apps`, 수정 `POST .../oauth-apps/{id}`. 제출하는 순간 이 폼의 제출 단추를 모두 잠가 같은 요청이 두 번 가지 않게 한다(다른 스크립트가 제출을 취소하면 잠그지 않고, 화면이 다시 보이면(`pageshow`) 푼다, `J/esm/ui/SubmitOnce.js`) | | 거부(검증, 한도)는 `400` + 같은 양식(입력 되살림, `formError`). 만들기 성공: 기밀 앱이면 **그 자리에서** 비밀 값 화면(`200`, 캐시 금지 머리글), 공개 앱이면 `303 → .../oauth-apps/{id}`. 수정 성공 `303 → .../oauth-apps/{id}` + flash `success` `oauth.apps.saved` | 조직 `UPDATE` | partial-apps.html; OrganizationOAuthAppsController.kt |
 | 취소 | 링크 | 항상 | 목록으로 | `GET .../oauth-apps` | | | partial-apps.html |
-| 비밀 값 다시 만들기 (`oauth.secret.regenerate`) | 제출 (`confirm('oauth.secret.regenerate.confirm')`) | 수정이고 `client.confidential` | | `POST .../oauth-apps/{id}/secret` | `200` 비밀 값 화면 + flash 문구 `oauth.secret.regenerated`, 캐시 금지. 공개 앱이거나 없는 앱은 404 | | partial-apps.html; OrganizationOAuthAppsController.kt |
-| 소유자 이전 `#oauth-transfer-form` | 폼 | 수정이고 `transferTargets`가 비어 있지 않음 | 대상 선택 `target`(`org:이름` 또는 `user`)과 확인용 앱 이름 `confirm` 입력 | `POST .../oauth-apps/{id}/transfer` | 성공 `303 → .../oauth-apps` + flash `oauth.transfer.done`. 허용되지 않은 대상 `400 oauth.transfer.error.target`, 이름 불일치 `oauth.transfer.error.confirm`, 같은 소유자 `oauth.transfer.error.same`, 대상 한도 `oauth.error.limit` | 이전 대상은 현재 사용자가 **관리자인** 다른 조직과(조직 소유 앱이므로) 자기 계정 | partial-apps.html; OAuthAppViewSupport.kt; OAuthClientService.kt |
+| 비밀 값 다시 만들기 (`oauth.secret.regenerate`) | 제출 (폼의 `data-confirm`에 `oauth.secret.regenerate.confirm`), 위험 구역 `#oauth-secret-regenerate` | 수정이고 `client.confidential` | | `POST .../oauth-apps/{id}/secret` | `200` 비밀 값 화면(위쪽 안내 `oauth.secret.regenerated`), 캐시 금지. 공개 앱이거나 없는 앱은 404 | | partial-apps.html; OrganizationOAuthAppsController.kt |
+| 소유자 이전 `#oauth-transfer-form` | 폼과 확인 모달 `#alertTransfer` | 수정이고 `transferTargets`가 비어 있지 않음 | 대상 `target`(`org:이름` 또는 `user`)을 고르고 `#btnTransfer`로 모달을 연다. `#transferConfirmName`에 앱 이름을 그대로 입력해야 `#btnTransferExec`가 켜지고, 누르면 숨은 `confirm`에 앱 이름을 채워 제출한다(A-583) | `POST .../oauth-apps/{id}/transfer` | 성공 `303 → .../oauth-apps` + flash `oauth.transfer.done`. 허용되지 않은 대상 `400 oauth.transfer.error.target`, 이름 불일치 `oauth.transfer.error.confirm`, 같은 소유자 `oauth.transfer.error.same`, 대상 한도 `oauth.error.limit` | 이전 대상은 현재 사용자가 **관리자인** 다른 조직과(조직 소유 앱이므로) 자기 계정 | partial-apps.html; oauth.Transfer.js; OAuthAppViewSupport.kt; OAuthClientService.kt |
 
-수정할 수 있는 항목은 이름, 설명, 홈 주소, 리디렉션 주소, 범위이다. 스크립트 없음.
+수정할 수 있는 항목은 이름, 설명, 홈 주소, 리디렉션 주소, 범위이다. 스크립트는 이전 대상이 있을 때 불러오는 `oauth.Transfer`(`J/esm/service/oauth.Transfer.js`)뿐이다.
 
 ## 4. 비밀 값 `organization/oauth-app-secret.html`
 
@@ -62,7 +63,7 @@ updated: 2026-11-11
 
 ## 5. 앱 정책 `organization/oauth-policy.html`
 
-`GET /organizations/{name}/oauth-policy` (OrganizationOAuthPolicyController.kt). 모델: `title`, `orgView`, `restricted`, `rows`(`Row`: clientRowId, 이름, clientId, 소유자 표시, 소유자가 조직인지, 승인한 구성원 수, 상태 `APPROVED`, `DENIED`, `PENDING`). 목록은 조직 구성원이 승인한 적 있는 앱이다(`policy.candidates`).
+`GET /organizations/{name}/oauth-policy` (OrganizationOAuthPolicyController.kt). 모델: `title`, `orgView`, `restricted`, `rows`(`Row`: clientRowId, 이름, clientId, 소유자 표시, 소유자가 조직인지, 승인한 구성원 수, 상태 `APPROVED`, `DENIED`, `PENDING`). 목록은 조직 구성원이 승인한 앱과 조직이 이미 결정을 내린 앱이고(결정한 앱은 승인한 구성원이 없어져도 남아 0명으로 보인다), 그 조직이 소유한 앱은 뺀다(`policy.candidates`).
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
@@ -70,8 +71,8 @@ updated: 2026-11-11
 | 라디오 `restricted` (`false`, `true`) | 라디오 | 항상. 현재 값에 `checked` | 제한 끔과 켬. 문구와 도움말 `oauth.policy.{false|true}`, `...help` | 바디 `restricted` | | | oauth-policy.html |
 | 저장 (`oauth.policy.save`) | 제출 | 항상 | `#oauth-policy-form` 제출 | `POST /organizations/{name}/oauth-policy` (`restricted=true`이면 켬, 그 밖의 값은 끔) | `303 → /organizations/{name}/oauth-policy` + flash `success` `oauth.policy.saved` | 조직 `UPDATE` | oauth-policy.html; OrganizationOAuthPolicyController.kt |
 | 빈 상태 `#policy-apps-empty` | 문구 | 행이 없음 | `oauth.policy.apps.empty` | | | | oauth-policy.html |
-| 표 `#policy-apps` | 표 | 행이 있음 | 열: 이름, 소유자(조직 소유면 `oauth.apps.byOrganization(이름)`), 승인 구성원 수, 상태 배지(`.policy-state`), 단추 | | | | oauth-policy.html |
-| 승인 (`oauth.policy.approve`), 거부 (`oauth.policy.deny`), 초기화 (`oauth.policy.reset`) | 제출 단추 (`name=state`, 값 `APPROVED`, `DENIED`, `PENDING`) | 행마다. 현재 상태와 같은 단추는 `disabled` | 앱에 결정을 내린다 | `POST .../oauth-policy/apps/{clientRowId}` (`state`) | `303 → .../oauth-policy` + flash `oauth.policy.decided`. `PENDING`은 결정을 지운다. 알 수 없는 `state`는 400, 후보가 아닌 앱은 404 | 조직 `UPDATE` | oauth-policy.html; OrganizationOAuthPolicyController.kt |
+| 앱 목록 `#policy-apps` | 카드 목록(`ul.item-cards`) | 행이 있음 | 카드마다 이름, 상태 표시(`.policy-state`), 소유자(조직 소유면 `oauth.apps.byOrganization(이름)`), 승인 구성원 수, 단추 | | | | oauth-policy.html |
+| 승인 (`oauth.policy.approve`), 거부 (`oauth.policy.deny`), 초기화 (`oauth.policy.reset`) | 제출 단추 (`name=state`, 값 `APPROVED`, `DENIED`, `PENDING`) | 앱마다. 현재 상태와 같은 단추는 `disabled` | 앱에 결정을 내린다 | `POST .../oauth-policy/apps/{clientRowId}` (`state`) | `303 → .../oauth-policy` + flash `oauth.policy.decided`. `PENDING`은 결정을 지운다. 알 수 없는 `state`는 400, 후보가 아닌 앱은 404 | 조직 `UPDATE` | oauth-policy.html; OrganizationOAuthPolicyController.kt |
 
 정책의 효과: 제한을 켠 조직에서는 그 조직이 승인하지 않은 앱(조직이 소유한 앱은 예외)의 OAuth 토큰이 조직의 비공개 자원에 닿지 못하고 익명처럼 취급된다 (AccessControl.kt; OAuthOrgPolicy.kt `denied`). 설정은 DB에 저장되고 요청마다 읽으므로 재시작이 필요 없다. 스크립트 없음.
 
@@ -80,7 +81,7 @@ updated: 2026-11-11
 | 번호 | 내용 | 근거 |
 |---|---|---|
 | organization-F20 **[검증: 결함 아님]** | 비밀 값 화면은 POST 응답으로만 존재해 새로고침이나 뒤로 가기에서 재전송 확인창이 뜬다. 다시 만들기를 재전송하면 비밀 값이 또 바뀐다. 의도된 한 번 보이기이다. 앱 만들기 폼의 단추 중복 제출은 `data-submit-once`가 막는다 | OrganizationOAuthAppsController.kt |
-| organization-F21 **[검증: v2 추가 기능의 결함, 수정됨 A-460]** | 수정 양식에서 유형 라디오가 `disabled`라 `type`이 전송되지 않고, 서버의 `Form.of(request)`는 `confidential=false`로 읽지만 `updateFor`가 유형을 받지 않아 값이 바뀌지 않는다. 오류로 양식을 다시 그릴 때는 `Form.of(request).copy(confidential = client.confidential == true)`로 기존 앱의 값으로 되살린다 | partial-apps.html; OrganizationOAuthAppsController.kt (덮어 쓰는 줄) |
+| organization-F21 **[검증: v2 추가 기능의 결함, 수정됨 A-460]** | 수정 양식에서 유형 라디오가 `disabled`라 `type`이 전송되지 않고, 서버의 `Form.of(request)`는 `confidential=false`로 읽지만 `updateFor`가 유형을 받지 않아 값이 바뀌지 않는다. 오류로 양식을 다시 그릴 때 기밀 앱이 `공개`로 보였다. (2026-11-11 수정: `Form.of(request).copy(confidential = client.confidential == true)`로 기존 앱의 값을 되살린다) | partial-apps.html; OrganizationOAuthAppsController.kt (덮어 쓰는 줄) |
 | organization-F22 **[검증: 결함 아님]** | 정책 저장과 결정의 이동 주소는 `UrlPaths.organizationPath`를 쓰지 않고 조직 이름을 그대로 문자열에 넣는다(다른 컨트롤러는 `basePath`로 인코딩). 이름 규칙(한글 허용) 때문에 한글 이름이면 `Location`의 인코딩은 `RedirectSupport.see`가 맡는다(`encodeLocation`) | OrganizationOAuthPolicyController.kt; RedirectSupport.kt |
 | organization-F23 **[검증: 결함 아님]** | 앱 만들기 비활성 설정은 화면에서 만들기 단추를 숨기고 서버가 403으로 막는다(둘이 같다). 이미 있는 앱의 수정, 삭제, 이전은 막지 않는다 | partial-apps.html; OrganizationOAuthAppsController.kt |
 | organization-F24 **[검증: 문서 문제]** | 앱 삭제는 `POST .../delete`(HTML 폼, JS 없음)이고 사용자 설정과 같은 조각을 쓴다. 이전 대상 선택에서 현재 소유자와 같은 조직은 빠진다. 위키의 OAuth 문서(`oauth2-server.md`)에 이 화면의 요청 계약 표는 없다 | OAuthAppViewSupport.kt |
