@@ -98,7 +98,7 @@ class ProjectTransferService(
         val oldName = requireNotNull(project.name)
         val newName = projectService.newProjectName(destination, oldName)
 
-        nameLocks.holdMoving(project, destination to newName)
+        nameLocks.holdMoving(project, destination to newName, newOwnerOrg)
         // 이름을 기다리는 사이에 보낸 사람이 다시 보내 열쇠가 바뀌었거나, 다른 수락이 이 요청을 지웠을 수 있다
         if (!transfers.existsByIdAndConfirmKey(id, confirmKey)) return AcceptResult.NotFound
         // v1.6 `disableProjectTransferLink`는 같은 보낸 사람과 받는 곳의 요청만 지워, 먼저 보낸 다른 링크로 새 소유자의 동의 없이 다시 이전할 수 있었다

@@ -47,7 +47,7 @@ class ProjectDeletionService(
      * 디렉터리를 먼저 지우면 커밋이 실패했을 때 프로젝트는 살아나고 저장소는 되살릴 수 없다. 커밋한 뒤에는 되돌릴 수 없으므로 디렉터리를 지우지 못해도 로그만 남긴다. 디렉터리를 지울 때까지 이름을
      * 잠가 그 사이 같은 이름으로 만든 프로젝트의 저장소를 지우지 않는다. 이름은 한 트랜잭션에서 한 번만 잠글 수 있으므로 한 트랜잭션에서 프로젝트 하나만 지운다.
      *
-     * @throws ProjectChangedException [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꾸거나 먼저 지웠을 때
+     * @throws ProjectChangedException [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꾸거나 먼저 지웠을 때, 또는 다른 작업이 끝나지 않아 시작하지 못했을 때
      */
     fun deleteWithDirectories(project: Project) {
         nameLocks.holdMoving(project)

@@ -3,6 +3,8 @@ package dev.yona.web.pullrequest
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
+import dev.yona.domain.project.ProjectChangedException
+import dev.yona.domain.project.ProjectNameTakenException
 import dev.yona.domain.project.ProjectNameRules
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.ForkService
@@ -137,6 +139,12 @@ class ForkController(
         return try {
             val fork = forks.fork(original, destination, requireNotNull(forkName), scope, user)
             linkedMapOf("status" to "success", "url" to siteUrls.path(dev.yona.util.UrlPaths.projectPath(fork.owner, fork.name)))
+        } catch (e: ProjectNameTakenException) {
+            log.warn("{}", e.message)
+            failed
+        } catch (e: ProjectChangedException) {
+            log.warn("{}", e.message)
+            failed
         } catch (e: Exception) {
             log.error("Failed to fork \"{}/{}\"", original.owner, original.name, e)
             failed

@@ -198,7 +198,7 @@ class ProjectSettingService(
      * 즐겨찾기 갱신. 저장소 디렉터리를 옮기지 못하면 예외를 던지고 트랜잭션은 취소된다.
      *
      * @param ownerLoginId 로고를 올린 사용자의 로그인 ID
-     * @throws ProjectChangedException 이름이나 기본 브랜치를 바꾸려는데 [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꿨을 때
+     * @throws ProjectChangedException 이름이나 기본 브랜치를 바꾸려는데 [project]를 읽은 뒤에 다른 요청이 이름, 주인, 저장소 종류를 바꿨을 때, 또는 다른 작업이 끝나지 않아 시작하지 못했을 때
      */
     @Transactional
     fun update(project: Project, form: ProjectSettingForm, logo: LogoUpload?, ownerLoginId: String?) {

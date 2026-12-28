@@ -34,25 +34,27 @@ class ProjectNameLocks(private val projects: ProjectRepository, private val orga
     private val names = Array(STRIPES) { ReentrantLock() }
 
     /**
-     * 새 프로젝트를 둘 [owner] 아래의 [name]을 지금 트랜잭션이 끝날 때까지 잠근다. [owner]는 등록된 표기 그대로여야 한다.
+     * 새 프로젝트를 둘 [owner] 아래의 [name]을 지금 트랜잭션이 끝날 때까지 잠근다. [owner]는 등록된 표기 그대로여야
+     * 하고, 조직이면 그 이름을 읽은 [organization]을, 사용자이면 `null`을 준다.
      *
-     * @throws ProjectChangedException [owner]가 지금 등록된 사용자나 조직의 이름이 아닐 때(기다리는 사이에 조직 이름이 바뀐 때 등)나 [waitMillis] 안에 잠그지 못했을 때
+     * @throws ProjectChangedException [owner]가 지금 [organization]의 이름이나 등록된 로그인 ID가 아닐 때(기다리는 사이에 조직 이름이 바뀐 때 등)나 [waitMillis] 안에 잠그지 못했을 때
      * @throws IllegalStateException 트랜잭션이 없을 때
      */
-    fun holdUntilCompletion(owner: String, name: String) {
+    fun holdUntilCompletion(owner: String, name: String, organization: Organization?) {
         hold(listOf(owner to name))
-        requireOwner(owner, name)
+        requireOwner(owner, name, organization)
     }
 
     /**
      * [project]의 지금 이름과 새로 차지할 이름 [target](주인과 이름)을 지금 트랜잭션이 끝날 때까지 함께 잠근다. 잠근 뒤 [project]의 주인, 이름, 저장소 종류가 읽었을 때와 같은지 확인한다.
+     * 주인이 바뀌면 [holdUntilCompletion]처럼 새 주인도 확인한다. 새 주인이 조직이면 [organization]을 준다.
      *
      * @throws ProjectChangedException 잠그기를 기다리는 사이에 다른 요청이 [project]를 바꾸거나 지웠거나, 새 주인이 지금 등록된 이름이 아니거나, [waitMillis] 안에 잠그지 못했을 때
      */
-    fun holdMoving(project: Project, target: Pair<String, String>? = null) {
+    fun holdMoving(project: Project, target: Pair<String, String>? = null, organization: Organization? = null) {
         hold(listOfNotNull(requireNotNull(project.owner) to requireNotNull(project.name), target))
         requireSame(listOf(project))
-        if (target != null && target.first != project.owner) requireOwner(target.first, target.second)
+        if (target != null && target.first != project.owner) requireOwner(target.first, target.second, organization)
     }
 
     /**
@@ -72,9 +74,13 @@ class ProjectNameLocks(private val projects: ProjectRepository, private val orga
         expected.firstOrNull { now[it.id] != ProjectPlace(requireNotNull(it.id), it.owner, it.name, it.vcs) }?.let { throw ProjectChangedException(it.owner, it.name) }
     }
 
-    /** 조직 이름은 바뀔 수 있으므로 잠근 뒤에 확인한다. 옛 이름 아래에 둔 프로젝트는 나중에 그 이름을 차지한 사람의 것처럼 된다. */
-    private fun requireOwner(owner: String, name: String) {
-        if (owner !in organizations.findNamesIgnoreCase(owner) && owner !in users.findLoginIdsIgnoreCase(owner)) throw ProjectChangedException(owner, name)
+    /**
+     * [owner]가 읽어 둔 [organization]의 지금 이름이거나, 조직이 없으면 등록된 사용자의 로그인 ID인지 확인한다. 조직 이름은 바뀔 수 있고 옛 이름은 다른 사람이 차지할 수 있으므로, 그 이름이 등록되어 있는지만
+     * 보면 프로젝트가 남의 이름 아래에 생긴다.
+     */
+    private fun requireOwner(owner: String, name: String, organization: Organization?) {
+        val same = if (organization != null) organizations.findNameById(requireNotNull(organization.id)) == owner else owner in users.findLoginIdsIgnoreCase(owner)
+        if (!same) throw ProjectChangedException(owner, name)
     }
 
     private fun hold(places: List<Pair<String, String>>, exclusiveOwners: List<String> = emptyList()) {
@@ -84,14 +90,19 @@ class ProjectNameLocks(private val projects: ProjectRepository, private val orga
             places.map { (owner, name) -> stripe("$owner/$name") }.distinct().sorted().map { names[it] }
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMillis)
         val acquired = mutableListOf<Lock>()
+        val busy = ProjectChangedException(places.firstOrNull()?.first ?: exclusiveOwners.first(), places.firstOrNull()?.second, busy = true)
         try {
             for (lock in held) {
-                if (!lock.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) throw ProjectChangedException(places.firstOrNull()?.first ?: exclusiveOwners.first(), places.firstOrNull()?.second)
+                if (!lock.tryLock(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) throw busy
                 acquired += lock
             }
-        } catch (e: Exception) {
+        } catch (e: ProjectChangedException) {
             acquired.forEach { it.unlock() }
             throw e
+        } catch (e: InterruptedException) {
+            acquired.forEach { it.unlock() }
+            Thread.currentThread().interrupt()
+            throw busy
         }
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             // 되돌리기에서 저장소를 원래 자리로 옮기는 일([dev.yona.repository.RepositoryService.moveRepository])보다 나중에 푼다

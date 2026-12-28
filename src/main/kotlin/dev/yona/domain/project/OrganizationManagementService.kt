@@ -180,7 +180,7 @@ class OrganizationManagementService(
      * 이름과 설명을 저장한다. 이름이 바뀌면 조직의 모든 프로젝트 소유자를 바꾸고 Git 저장소 디렉터리도 옮긴다.
      * 로고를 올렸으면 이전 로고를 지우고 새로 저장한다. 즐겨찾기한 조직의 이름도 바꾼다.
      *
-     * @throws ProjectChangedException 이름을 바꾸려는데 그 사이 다른 요청이 조직의 이름이나 조직의 프로젝트를 바꿨을 때
+     * @throws ProjectChangedException 이름을 바꾸려는데 그 사이 다른 요청이 조직의 이름이나 조직의 프로젝트를 바꿨을 때, 또는 다른 작업이 끝나지 않아 시작하지 못했을 때
      */
     fun update(organization: Organization, name: String, descr: String?, logoName: String?, logo: (() -> InputStream)?, uploader: String?) {
         val orgId = requireNotNull(organization.id)

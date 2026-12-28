@@ -4,6 +4,7 @@ import dev.yona.domain.apitoken.ApiTokenRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
+import dev.yona.domain.project.Organization
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectNameLocks
 import dev.yona.domain.project.ProjectRepository
@@ -85,11 +86,11 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
         fun take(owner: String, name: String) = TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
             projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC))
         }
-        Mockito.doAnswer { call -> take(call.getArgument(0), call.getArgument(1)); call.callRealMethod() }.`when`(nameLocks).holdUntilCompletion(anyString(), anyString())
+        Mockito.doAnswer { call -> take(call.getArgument(0), call.getArgument(1)); call.callRealMethod() }.`when`(nameLocks).holdUntilCompletion(anyString(), anyString(), Mockito.nullable(Organization::class.java))
         Mockito.doAnswer { call ->
             call.getArgument<Pair<String, String>?>(1)?.let { (owner, name) -> take(owner, name) }
             call.callRealMethod()
-        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?)
+        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?, Mockito.nullable(Organization::class.java))
     }
 
     private fun anyProject(): Project = Mockito.any(Project::class.java) ?: Project()
@@ -140,9 +141,9 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
             TransactionTemplate(transactions, DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { projects.findById(project.id!!).get().vcs = next }
             next = if (next == "GIT") "Subversion" else "GIT"
             call.callRealMethod()
-        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?)
+        }.`when`(nameLocks).holdMoving(anyProject(), Mockito.nullable(Pair::class.java) as Pair<String, String>?, Mockito.nullable(Organization::class.java))
         val path = "/-_-api/v1/owners/${user.loginId}/projects/changed"
-        send(patch(path), """{"name":"renamed"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project or its organization was changed by another request"))
+        send(patch(path), """{"name":"renamed"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project or its organization is being changed or was changed by another request"))
         val session = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
         val html = mockMvc.perform(delete("/${user.loginId}/changed/delete").session(session)).andExpect(status().isBadRequest).andReturn().response.contentAsString
         assertTrue("Reload the page and try again" in html, html.take(500))
@@ -153,7 +154,7 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
     fun `포크하는 사이 받는 조직의 이름이 바뀌었으면 API는 409이다`() {
         val original = projects.save(Project(owner = user.loginId, name = "source", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(original)
         projectUsers.save(ProjectUser(user = user, project = original, role = roles.findById(RoleType.MANAGER.id).get()))
-        Mockito.doThrow(dev.yona.domain.project.ProjectChangedException("team", "forked")).`when`(nameLocks).holdUntilCompletion(anyString(), anyString())
-        send(post("/-_-api/v1/owners/${user.loginId}/projects/source/forks"), """{"name":"forked"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project or its organization was changed by another request"))
+        Mockito.doThrow(dev.yona.domain.project.ProjectChangedException("team", "forked")).`when`(nameLocks).holdUntilCompletion(anyString(), anyString(), Mockito.nullable(Organization::class.java))
+        send(post("/-_-api/v1/owners/${user.loginId}/projects/source/forks"), """{"name":"forked"}""").andExpect(status().isConflict).andExpect(jsonPath("$.message").value("the project or its organization is being changed or was changed by another request"))
     }
 }

@@ -117,10 +117,6 @@ interface OrganizationRepository : JpaRepository<Organization, Long> {
     @Query("select o.name from Organization o where o.id = :id")
     fun findNameById(id: Long): String?
 
-    /** 대소문자를 가리지 않고 [name]과 같은 조직의 이름을 등록된 표기로 돌려준다. 읽어 둔 엔티티가 아니라 데이터베이스의 값이다. */
-    @Query("select o.name from Organization o where lower(o.name) = lower(:name)")
-    fun findNamesIgnoreCase(name: String): List<String>
-
     /** 같은 이름의 조직이 있는지 확인한다 (v1.6 `Organization.isNameExist`). */
     fun existsByNameIgnoreCase(name: String): Boolean
 

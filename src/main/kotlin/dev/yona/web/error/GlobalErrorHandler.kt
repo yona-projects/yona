@@ -62,11 +62,11 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         return if (isApi(request)) apiError(HttpStatus.CONFLICT, "a project with the same name exists") else withLayout(ErrorViews.badRequest("project.name.duplicate"), request)
     }
 
-    /** 읽은 뒤에 다른 요청이 프로젝트나 그 주인인 조직을 바꿨거나 지웠다. 외부 REST에는 409이고, 화면에는 다시 시도하라는 400 화면이다. */
+    /** 읽은 뒤에 다른 요청이 프로젝트나 그 주인인 조직을 바꿨거나 지웠거나, 다른 작업이 끝나지 않아 시작하지 못했다. 외부 REST에는 409이고, 화면에는 다시 시도하라는 400 화면이다. */
     @ExceptionHandler(ProjectChangedException::class)
     fun projectChanged(e: ProjectChangedException, request: HttpServletRequest): Any {
         log.warn("{}", e.message)
-        return if (isApi(request)) apiError(HttpStatus.CONFLICT, "the project or its organization was changed by another request") else withLayout(ErrorViews.badRequest("project.changedMeanwhile"), request)
+        return if (isApi(request)) apiError(HttpStatus.CONFLICT, "the project or its organization is being changed or was changed by another request") else withLayout(ErrorViews.badRequest("project.changedMeanwhile"), request)
     }
 
     /**

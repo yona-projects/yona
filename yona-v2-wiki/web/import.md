@@ -20,7 +20,7 @@ updated: 2026-12-28
 
 순서: 이름 규칙과 공개 범위 → 소유자(사용자도 조직도 아니거나 다른 사용자이면 `project.owner.invalidate`, 조직이면 관리자가 아닐 때 403) → 같은 이름 `project.name.duplicate` → 주소가 비면 `project.import.error.empty.url`. 하나라도 오류가 있으면 이름에 `project.name.alert`를 더한다.
 
-저장소 복제 실패: 주소가 틀렸거나 저장소가 아니면 `project.import.error.wrong.url`. 접근 권한이 없으면 인증 정보가 없을 때 `repoAuth` 오류와 `…transport.unauthorized`, 있을 때 `authId`에 `…transport.failedToAuth`. 금지되면 `…transport.forbidden`. 그 밖의 전송 오류는 응답 코드를 넣은 `…transport`. 실패하면 복제하다 만 저장소 디렉터리를 지운다. 복제하는 사이 다른 요청이 소유자인 조직의 이름을 바꿨으면 `400` 오류 화면(`project.changedMeanwhile`)이다(A-761).
+저장소 복제 실패: 주소가 틀렸거나 저장소가 아니면 `project.import.error.wrong.url`. 접근 권한이 없으면 인증 정보가 없을 때 `repoAuth` 오류와 `…transport.unauthorized`, 있을 때 `authId`에 `…transport.failedToAuth`. 금지되면 `…transport.forbidden`. 그 밖의 전송 오류는 응답 코드를 넣은 `…transport`. 실패하면 복제하다 만 저장소 디렉터리를 지운다. 복제하는 사이 다른 요청이 소유자인 조직의 이름을 바꿨으면 `400` 오류 화면(`project.changedMeanwhile`)이다(A-761). 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.
 
 ## 가져올 주소의 허용 범위 (R-46-3, 보안 점검 M-12)
 명세(시험 `ImportSourcePolicyTest`와 `ImportSourceRestrictionTest`가 이 표를 고정한다). 판정은 `ImportSourcePolicy.isAllowed(url)`이고 설정 `yona.import-allow-local-sources`가 켜져 있으면 판정하지 않는다(시험, 사내 미러).

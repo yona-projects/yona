@@ -51,7 +51,7 @@ class ExternalProjectService(
      * (v1.6 `cleanEnrolledUsers`가 현재 사용자를 쓴다).
      *
      * @throws ProjectNameTakenException 같은 이름의 프로젝트가 있다. 아무것도 바꾸기 전이므로 부르는 쪽의 트랜잭션을 롤백 전용으로 만들지 않는다
-     * @throws ProjectChangedException 그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다
+     * @throws ProjectChangedException 그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다. 또는 다른 작업이 끝나지 않아 시작하지 못했다
      */
     @Transactional(noRollbackFor = [ProjectNameTakenException::class])
     fun create(spec: ExternalProject, actor: User): Project {
@@ -59,7 +59,7 @@ class ExternalProjectService(
         val organization = organizations.findByNameIgnoreCase(spec.owner)
         // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
         val owner = organization?.name ?: spec.owner
-        nameLocks.holdUntilCompletion(owner, spec.name)
+        nameLocks.holdUntilCompletion(owner, spec.name, organization)
         if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, spec.name)) throw ProjectNameTakenException(owner, spec.name)
         val project = Project(owner = owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organization)
         project.siteurl = "http://localhost:9000/${project.name}"

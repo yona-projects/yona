@@ -161,7 +161,7 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
         try {
             return TransactionTemplate(transactionManager).execute {
                 val target = projects.findById(project.id!!).get()
-                nameLocks.holdUntilCompletion(owner, "race")
+                nameLocks.holdUntilCompletion(owner, "race", null)
                 val waiting = pool.submit<T> { task() }
                 assertFailsWith<java.util.concurrent.TimeoutException>("이름을 기다린다") { waiting.get(1, TimeUnit.SECONDS) }
                 deletion.delete(target)
@@ -202,7 +202,7 @@ class ProjectVcsConcurrencyTest : AbstractIntegrationTest() {
         val pool = Executors.newSingleThreadExecutor()
         try {
             return TransactionTemplate(transactionManager).execute {
-                nameLocks.holdUntilCompletion(owner, "race")
+                nameLocks.holdUntilCompletion(owner, "race", null)
                 val waiting = pool.submit<T> { task() }
                 assertFailsWith<java.util.concurrent.TimeoutException>("이름을 기다린다") { waiting.get(1, TimeUnit.SECONDS) }
                 meanwhile()
