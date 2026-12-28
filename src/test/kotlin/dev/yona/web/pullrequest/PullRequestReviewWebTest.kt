@@ -378,9 +378,33 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         edit("refs/heads/master"); assertEquals(listOf(s.member.id), current().reviewers.map { it.id })
         edit("refs/heads/stable"); assertTrue(current().reviewers.isEmpty())
         val approval = reviewsOf(pr).single { it.verdict == ReviewVerdict.APPROVED }
-        assertEquals(PullRequestReviewService.NEW_TARGET_REASON, approval.dismissedReason); assertEquals(null, approval.dismissedByLoginId)
+        assertEquals(PullRequestReviewService.NEW_BRANCHES_REASON, approval.dismissedReason); assertEquals(null, approval.dismissedByLoginId)
         assertEquals(null, reviewsOf(pr).single { it.verdict == ReviewVerdict.CHANGES_REQUESTED }.dismissedDate)
         val html = page(url(s, pr), session)
-        assertTrue("was dismissed because the target branch was changed" in html.text(), html.text()); assertTrue(html.select(".dismissed").any { "target branch" in it.attr("title") })
+        assertTrue("was dismissed because the branches of the pull request were changed" in html.text(), html.text()); assertTrue(html.select(".dismissed").any { "branches" in it.attr("title") })
+    }
+
+    @Autowired private lateinit var workflow: dev.yona.domain.pullrequest.PullRequestWorkflow
+
+    @Test
+    fun `보내는 브랜치를 바꾸거나 아직 검사하지 않은 커밋이 있으면 옛 승인으로 병합하지 못한다 (A-713, A-714)`() {
+        val s = setup(usingReviewers = true); val pr = open(s)
+        // 규칙 묶음은 요청의 프로젝트에 올라와 있어야 한다
+        val rule = branchProtections.findAll().first { it.project?.id == s.origin.id }; if (s.origin.rulesets.none { it.id == rule.id }) s.origin.rulesets.add(rule)
+        fun current() = pullRequests.findById(pr.id!!).get()
+        fun approve() = mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        approve(); assertEquals(1, current().reviewers.size)
+        // 서버를 거치지 않고 올려, 푸시 뒤의 검사가 아직 돌지 않은 것과 같게 한다
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("보지 않은 커밋", mapOf("unseen.txt" to "x\n".toByteArray())))
+        val before = repositories.openGitRepository(s.origin).use { it.resolve("refs/heads/master") }
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, workflow.accept(current(), s.member))
+        assertEquals(before, repositories.openGitRepository(s.origin).use { it.resolve("refs/heads/master") })
+        assertTrue(current().reviewers.isEmpty(), "검사가 새 커밋을 보고 승인을 해제한다")
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.NOT_REVIEWED, workflow.accept(current(), s.member))
+        approve()
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("다른 코드", mapOf("o2.txt" to "o\n".toByteArray())), branch = "other")
+        mockMvc.perform(post(url(s, pr, "/edit")).session(login(s.manager)).param("title", "t").param("body", "b").param("fromBranch", "refs/heads/other").param("toBranch", "refs/heads/master")).andExpect(status().isSeeOther)
+        assertTrue(current().reviewers.isEmpty()); assertTrue(reviewsOf(pr).any { it.dismissedReason == PullRequestReviewService.NEW_BRANCHES_REASON })
+        approve(); assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(current(), s.member))
     }
 }

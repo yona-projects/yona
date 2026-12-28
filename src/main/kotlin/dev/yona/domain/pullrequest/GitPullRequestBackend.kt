@@ -175,6 +175,12 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
             commits(repository, sinceId, untilId)
         }
 
+    override fun sourceUnchecked(pullRequest: PullRequest): Boolean {
+        val now = repositories.openGitRepository(requireNotNull(pullRequest.fromProject)).use { it.resolve(requireNotNull(pullRequest.fromBranch)) }
+        val checked = repositories.openGitRepository(requireNotNull(pullRequest.toProject)).use { it.exactRef(headRef(pullRequest))?.objectId }
+        return now != checked
+    }
+
     /** 이 풀 리퀘스트 보내는 브랜치의 참조 이름이다 (v1.6 `getRefNameToFetchedSource`). */
     override fun headRef(pullRequest: PullRequest) = "refs/yona/pull/${pullRequest.id}/head"
 

@@ -72,6 +72,8 @@ class NotificationListener(
             EventType.ISSUE_BODY_CHANGED -> events.add(note(receivers.forBodyChanged(issue, activity.oldValue.orEmpty(), actor)))
             EventType.ISSUE_MOVED -> events.add(note(activity.receivers.orEmpty()))
             EventType.ISSUE_SHARER_CHANGED -> {
+                // 초안은 작성자만 보므로 공유자에게 제목을 알리지 않는다. 더할 때는 읽기 권한으로 걸러지지만 뺄 때는 거르지 않는다(A-711)
+                if (issue.isDraft == true) return
                 val sharer = (activity.newValue?.takeIf { it.isNotBlank() } ?: activity.oldValue)?.let { users.findByLoginIdIgnoreCase(it) }
                 events.addWithoutSkip(note(listOfNotNull(sharer)))
             }

@@ -35,7 +35,7 @@ data class MergeMethodOption(
  */
 data class ReviewerRow(
     val loginId: String, val name: String, val href: String, val avatarUrl: String, val verdict: String, val dismissed: Boolean, val dismissedReason: String?,
-    val systemDismissed: Boolean, val targetChanged: Boolean, val dismissUrl: String?, val ago: String, val agoTitle: String,
+    val systemDismissed: Boolean, val branchesChanged: Boolean, val dismissUrl: String?, val ago: String, val agoTitle: String,
     /** 편집 권한자가 이 사람에게 다시 요청하는 주소이다(열린 풀 리퀘스트). 없으면 단추를 보이지 않는다(추가 항목 X-27, D-37) */
     val rerequestUrl: String? = null
 )

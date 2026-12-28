@@ -62,6 +62,9 @@ interface PullRequestBackend : VcsPart {
      */
     fun targetMissing(pullRequest: PullRequest): Boolean = false
 
+    /** 보내는 브랜치의 끝이 마지막 병합 검사([update])에서 가져온 것과 다르면 `true`이다. 한 번도 검사하지 않았어도 그렇다. */
+    fun sourceUnchecked(pullRequest: PullRequest): Boolean
+
     /**
      * [method] 방식으로 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다. 그 브랜치의 규칙도 병합을 막을 수 있어야 한다(A-712). Git은 없고, Mercurial은 이름표로 병합해도 새 커밋이
      * 이름 붙은 브랜치 `default`의 끝이 될 수 있다.

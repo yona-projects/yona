@@ -102,7 +102,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지우고 시작한다 (`createRepository`와 같다).
         delete(forkOwner, forkName)
         // v1.6 `getGitDirectoryURL`은 file: URI가 아니라 canonical 절대 경로 문자열이다
-        cloneFrom(directoryOf(owner, name).canonicalPath, forkOwner, forkName, null)
+        cloneFrom(directoryOf(owner, name).canonicalPath, forkOwner, forkName, null, null)
         // 빈 원본을 복제하면 JGit 7.x는 init.defaultBranch를 따를 수 있다. 원본 HEAD가 가리키는 브랜치를 그대로 쓴다.
         open(owner, name).use { origin ->
             val target = origin.exactRef("HEAD")?.takeIf { it.isSymbolic }?.target?.name?.takeIf { SafeGitRepository.isBranch(it) } ?: return
@@ -121,7 +121,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         delete(owner, name)
         val credentials = if (authId.isNullOrEmpty() && authPw.isNullOrEmpty()) null
         else org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider(authId.orEmpty(), authPw.orEmpty())
-        cloneFrom(url, owner, name, credentials)
+        cloneFrom(url, owner, name, credentials, if (properties.importAllowLocalSources) null else GuardedHttpConnections.callback)
     }
 
     /**
@@ -130,9 +130,9 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
      * `CloneCommand`는 원격이 알린 참조 이름과 `HEAD`의 대상을 검사 없이 파일 경로로 써서, 악의적인 서버가 이 서버의 다른 저장소를 고칠 수 있다(A-709). 그래서 이름을 먼저 받아
      * 올바른 것만 고르고, 쓸 이름을 하나씩 정해 가져온다. 원격이 두 번째에 다른 이름을 보내도 정한 이름에만 쓴다.
      */
-    private fun cloneFrom(url: String, owner: String, name: String, credentials: org.eclipse.jgit.transport.CredentialsProvider?) {
+    private fun cloneFrom(url: String, owner: String, name: String, credentials: org.eclipse.jgit.transport.CredentialsProvider?, guard: org.eclipse.jgit.api.TransportConfigCallback?) {
         val advertised = try {
-            org.eclipse.jgit.api.Git.lsRemoteRepository().setRemote(url).setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials).call()
+            org.eclipse.jgit.api.Git.lsRemoteRepository().setRemote(url).setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials).setTransportConfigCallback(guard).call()
         } catch (e: org.eclipse.jgit.api.errors.TransportException) {
             // 저장소가 없는 주소를 `CloneCommand`는 잘못된 주소로 알리는데 `LsRemoteCommand`는 전송 오류로 알린다. 안내 문구가 갈리므로 맞춘다
             if (generateSequence<Throwable>(e) { it.cause }.any { it is org.eclipse.jgit.errors.NoRemoteRepositoryException }) throw org.eclipse.jgit.api.errors.InvalidRemoteException(e.message, e)
@@ -141,13 +141,15 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         val refs = advertised.filter { (SafeGitRepository.isBranch(it.name) || SafeGitRepository.isTag(it.name)) && it.objectId != null }
         SafeGitRepository.open(directoryOf(owner, name), mustExist = false, bare = true).use { repository ->
             repository.create(true)
-            repository.config.setString("remote", "origin", "url", url)
+            repository.config.setString("remote", "origin", "url", withoutCredentials(url))
             repository.config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/heads/*")
             repository.config.save()
             if (refs.isNotEmpty()) {
-                org.eclipse.jgit.api.Git(repository).fetch().setRemote("origin").setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials)
+                org.eclipse.jgit.api.Git(repository).fetch().setRemote(url).setTimeout(REMOTE_TIMEOUT_SECONDS).setCredentialsProvider(credentials).setTransportConfigCallback(guard)
                     .setTagOpt(org.eclipse.jgit.transport.TagOpt.NO_TAGS)
                     .setRefSpecs(refs.map { org.eclipse.jgit.transport.RefSpec().setSourceDestination(it.name, it.name).setForceUpdate(true) }).call()
+                // 가져온 주소가 적히는 파일이다. 서버의 저장소에서는 쓰지 않는다
+                File(repository.directory, Constants.FETCH_HEAD).delete()
             }
             val branches = refs.map { it.name }.filter { it.startsWith(Constants.R_HEADS) }
             val head = advertised.firstOrNull { it.name == Constants.HEAD }
@@ -162,6 +164,15 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
                 repository.config.save()
             }
         }
+    }
+
+    /** 저장소 설정에 적을 주소이다. 주소에 사용자 이름과 비밀번호(토큰)를 적었으면 뺀다. 그대로 적으면 저장소 폴더를 읽을 수 있는 사람과 백업에 남는다(A-716). */
+    private fun withoutCredentials(url: String): String = try {
+        val uri = org.eclipse.jgit.transport.URIish(url)
+        // ssh의 사용자 이름은 비밀이 아니고 주소의 일부이다
+        if (uri.scheme == "http" || uri.scheme == "https") uri.setUser(null).setPass(null).toPrivateString() else if (uri.pass != null) uri.setPass(null).toPrivateString() else url
+    } catch (e: java.net.URISyntaxException) {
+        url
     }
 
     /** 저장소의 브랜치, 태그, 원격 참조 이름을 이름순으로 돌려준다 (v1.6 `GitRepository.getRefNames`). */

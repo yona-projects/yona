@@ -32,19 +32,25 @@ class GitHooks(
         val byRef = commands.associateBy { it.refName }
         val updates = GitRefUpdates.of(commands)
         policy.evaluate(project, sender, VCS_TAG, updates, { update, file -> changesRootFile(receivePack.repository, byRef.getValue(update.ref), file) }) { update ->
-            unverifiedCommits(receivePack.repository, byRef.getValue(update.ref))
+            unverifiedCommits(project, receivePack.repository, byRef.getValue(update.ref))
         }.forEach { byRef.getValue(it.update.ref).setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, it.message) }
     }
 
-    /** 이번 푸시가 더하는 커밋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 새 커밋은 새 팁에서 거슬러 오르되 옛 팁과 저장소의 다른 **브랜치**가 이미 가진 커밋은 뺀 것이다. 태그처럼 검사 없이 올릴 수 있는 참조에 커밋을 먼저 올려 두고 브랜치로 다시 올리는 우회를 막으려고 브랜치 밖의 참조는 빼지 않는다(보안 점검 M-8). */
-    private fun unverifiedCommits(repository: org.eclipse.jgit.lib.Repository, command: ReceiveCommand): List<Pair<String, String>> =
+    /**
+     * 이번 푸시가 더하는 커밋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 새 커밋은 새 팁에서 거슬러 오르되 옛 팁이 가진 커밋은 뺀 것이다.
+     *
+     * 다른 브랜치가 가진 커밋은 그 브랜치도 서명을 요구할 때만 뺀다. 모두 빼면 서명 없는 커밋을 규칙이 없는 브랜치에 먼저 올린 뒤 옮겨 규칙을 피할 수 있다(A-715). 태그처럼 검사 없이 올릴 수
+     * 있는 참조도 같은 까닭으로 빼지 않는다(보안 점검 M-8). 브랜치를 새로 만들 때는 기본 브랜치의 이력도 뺀다. 규칙을 켜기 전의 커밋까지 서명을 요구하면 새 브랜치를 만들 수 없다.
+     */
+    private fun unverifiedCommits(project: Project, repository: org.eclipse.jgit.lib.Repository, command: ReceiveCommand): List<Pair<String, String>> =
         org.eclipse.jgit.revwalk.RevWalk(repository).use { walk ->
             walk.markStart(walk.parseCommit(command.newId))
-            if (command.oldId != org.eclipse.jgit.lib.ObjectId.zeroId()) runCatching { walk.markUninteresting(walk.parseCommit(command.oldId)) }
-            repository.refDatabase.refs.forEach { ref ->
-                val id = ref.objectId
-                if (id != null && ref.name != command.refName && ref.name.startsWith("refs/heads/")) runCatching { walk.markUninteresting(walk.parseCommit(id)) }
-            }
+            val creating = command.oldId == org.eclipse.jgit.lib.ObjectId.zeroId()
+            if (!creating) runCatching { walk.markUninteresting(walk.parseCommit(command.oldId)) }
+            val default = repository.exactRef(org.eclipse.jgit.lib.Constants.HEAD)?.target?.name
+            repository.refDatabase.getRefsByPrefix("refs/heads/").filter { it.objectId != null && it.name != command.refName }
+                .filter { ref -> project.rulesetsFor(ref.name).any { it.requireSignedCommits == true } || (creating && ref.name == default) }
+                .forEach { ref -> runCatching { walk.markUninteresting(walk.parseCommit(ref.objectId)) } }
             walk.mapNotNull { commit ->
                 val signed = if (commit.rawGpgSignature != null) dev.yona.domain.gpgkey.GitSignatures.ofCommit(commit.rawBuffer) else null
                 val result = gpgVerification.verifyCommit(signed, commit.committerIdent.emailAddress)

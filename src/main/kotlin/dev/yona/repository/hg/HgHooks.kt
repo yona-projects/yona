@@ -67,7 +67,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             if (changesets.values.none { it.topic != null }) return Decision.allow()
             return repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
                 val updates = defaultUpdates(view, committed, changesets.values)
-                val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }.firstOrNull()
+                val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }.firstOrNull()
                 if (rejection != null) {
                     Decision.reject(rejection.message)
                 } else {
@@ -153,7 +153,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             val moved = HgChangesets.readAll(view, before.filter { it !in still }).values
             if (moved.isEmpty()) return
             val updates = defaultUpdates(view, committed, moved)
-            val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }.firstOrNull()
+            val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }.firstOrNull()
             if (rejection != null) throw HgHookAbortException(rejection.message)
             published += updates.filter { it !in published }
         }
@@ -179,7 +179,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 frontier = HgChangesets.readAll(view, parents).values.filter { it.node in added || it.draftTopic != null }
             }
             val updates = defaultUpdates(view, committed, becoming.values.filter { it.branch == HgRepositories.DEFAULT_BRANCH })
-            val rejections = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(view, it) }
+            val rejections = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }
             if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
         }
 
@@ -230,7 +230,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 throw HgHookAbortException("bookmark name '${context.key()}' is reserved: it would hide the branch or topic of the same name")
             }
             val update = update(context)
-            val rejections = policy.evaluate(project, sender, VCS_TAG, listOf(update)) { signed.unverified(context.repository(), it) }
+            val rejections = policy.evaluate(project, sender, VCS_TAG, listOf(update)) { signed.unverified(project, context.repository(), it) }
             if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
             return true
         }

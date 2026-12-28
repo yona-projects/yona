@@ -104,6 +104,12 @@ class HgPullRequestBackend(
         MergeUpdate(attempt, node)
     }
 
+    override fun sourceUnchecked(pullRequest: PullRequest): Boolean {
+        val from = requireNotNull(pullRequest.fromProject); val to = requireNotNull(pullRequest.toProject)
+        val now = repositories.open(owner(from), name(from)).use { hg -> HgRevisions.resolve(hg, pullRequest.fromBranch) }
+        return now != refs.resolve(owner(to), name(to), headRef(pullRequest))
+    }
+
     /** 이름표 [branch]를 [from]에서 [target]으로 옮긴다. 그사이 다른 곳으로 움직였으면 옮기지 않고 [rejected]를 부른 뒤 [TargetMovedException]이다. */
     private fun moveBookmark(hg: Hg, branch: String, from: String, target: String, rejected: () -> Unit) {
         try {

@@ -75,4 +75,28 @@ class SafeGitRepositoryTest {
             assertEquals("origin", r.config.getString("branch", "good", "remote")); assertEquals(evil.toURI().toString(), r.config.getString("remote", "origin", "url"))
         }
     }
+
+    @Test
+    fun `가져올 때 내부 주소로는 연결하지 않고 Java가 스스로 넘겨받은 주소를 따라가지 않는다 (A-716)`() {
+        for (url in listOf("http://127.0.0.1/x", "http://169.254.169.254/latest", "http://10.0.0.1/", "http://[::1]/")) {
+            assertFailsWith<java.io.IOException>(url) { GuardedHttpConnections.create(java.net.URI(url).toURL()) }
+        }
+        GuardedHttpConnections.create(java.net.URI("http://8.8.8.8/").toURL()) // 만들기만 하고 연결하지 않는다
+        // 실제 복제 명령에 걸려 있는지는 이 서버의 주소로 확인한다. 연결을 한 번도 받지 않아야 한다
+        var requests = 0
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { requests++; it.sendResponseHeaders(404, -1); it.close() }; server.start()
+        try { assertFailsWith<Exception> { git.cloneRemote("mallory", "ssrf", "http://127.0.0.1:${server.address.port}/x.git", null, null) } } finally { server.stop(0) }
+        assertEquals(0, requests)
+    }
+
+    @Test
+    fun `주소에 적은 비밀번호는 저장소 설정에 남기지 않는다 (A-716)`() {
+        val clean = GitRepositories::class.java.getDeclaredMethod("withoutCredentials", String::class.java).apply { isAccessible = true }
+        fun of(url: String) = clean.invoke(git, url)
+        assertEquals("https://host.example/a/b.git", of("https://user:s3cret@host.example/a/b.git")); assertEquals("https://host.example/a.git", of("https://token@host.example/a.git"))
+        assertEquals("https://host.example/a.git", of("https://host.example/a.git")); assertEquals("git@host.example:a/b.git", of("git@host.example:a/b.git"))
+        setUp(); git.cloneRemote("mallory", "copy", git.directoryOf("victim", "secret").toURI().toString(), null, null)
+        assertFalse(File(git.directoryOf("mallory", "copy"), "FETCH_HEAD").exists())
+    }
 }

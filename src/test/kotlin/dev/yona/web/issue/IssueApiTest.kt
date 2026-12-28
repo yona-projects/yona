@@ -513,4 +513,17 @@ class IssueApiTest : AbstractIntegrationTest() {
         json(patch(url), null, """{"content":"x","original":"현재"}""").andExpect(status().isUnauthorized)
         assertNotNull(other.id)
     }
+
+    @Test
+    fun `남의 초안은 댓글 수와 참여자 같은 주변 정보도 없는 이슈처럼 404이다 (A-711)`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project)
+        issue(project, author = author, body = "비밀").also { it.isDraft = true; issues.save(it) }
+        fun check(user: User, expected: Int) {
+            val s = login(user)
+            json(post(api(project, "issues/1/detectChange")), s, """{"issueBodyChecksum":"x","numOfComments":0}""").andExpect(status().`is`(expected))
+            json(post(api(project, "issues/1/commentNotiReceivers")), s, """{"comment":"hi"}""").andExpect(status().`is`(expected))
+            mockMvc.perform(get(api(project, "issues/1/findSharer")).param("query", author.loginId!!).session(s).accept(MediaType.APPLICATION_JSON)).andExpect(status().`is`(expected))
+        }
+        check(other, 404); check(author, 200)
+    }
 }

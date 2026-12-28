@@ -158,7 +158,7 @@ class PullRequestPageAssembler(
             ReviewerRow(
                 loginId = review.authorLoginId.orEmpty(), name = reviewer?.name ?: review.authorLoginId.orEmpty(), href = siteUrls.path("/${review.authorLoginId}"),
                 avatarUrl = reviewer?.let { avatars.avatarUrl(it) } ?: dev.yona.security.AvatarService.DEFAULT_AVATAR_URL, verdict = verdict.name, dismissed = review.dismissedDate != null,
-                dismissedReason = review.dismissedReason, systemDismissed = review.dismissedDate != null && review.dismissedByLoginId == null, targetChanged = review.dismissedReason == dev.yona.domain.pullrequest.PullRequestReviewService.NEW_TARGET_REASON,
+                dismissedReason = review.dismissedReason, systemDismissed = review.dismissedDate != null && review.dismissedByLoginId == null, branchesChanged = review.dismissedReason == dev.yona.domain.pullrequest.PullRequestReviewService.NEW_BRANCHES_REASON,
                 dismissUrl = if (canAccept && review.dismissedDate == null && review.verdict != dev.yona.domain.enumeration.ReviewVerdict.COMMENTED) "$base/reviews/${review.id}/dismissals" else null,
                 ago = helper.agoOrDateString(review.createdDate), agoTitle = helper.dateString(review.createdDate),
                 rerequestUrl = if (canRequest && review.authorId != pullRequest.contributor?.id) "$base/reviewRequests" else null
@@ -285,7 +285,7 @@ class PullRequestPageAssembler(
                 val system = event.senderLoginId == null
                 TimelineEvent(
                     id, "review-dismissed", "pullRequest.review.state.dismissed",
-                    if (system) text(if (review?.dismissedReason == dev.yona.domain.pullrequest.PullRequestReviewService.NEW_TARGET_REASON) "pullRequest.event.message.review.dismissed.target" else "pullRequest.event.message.review.dismissed.stale", target) else text("pullRequest.event.message.review.dismissed", user, target), ago, agoTitle, null, emptyList(),
+                    if (system) text(if (review?.dismissedReason == dev.yona.domain.pullrequest.PullRequestReviewService.NEW_BRANCHES_REASON) "pullRequest.event.message.review.dismissed.branches" else "pullRequest.event.message.review.dismissed.stale", target) else text("pullRequest.event.message.review.dismissed", user, target), ago, agoTitle, null, emptyList(),
                     bodyHtml = if (system) null else review?.dismissedReason?.takeIf { it.isNotBlank() }?.let { HtmlUtils.htmlEscape(it) }
                 )
             }

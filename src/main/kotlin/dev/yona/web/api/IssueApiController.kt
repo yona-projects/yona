@@ -330,6 +330,8 @@ class IssueApiController(
     private fun find(owner: String, projectName: String, number: Long): Pair<Project, Issue>? {
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return null
+        // 남의 초안은 없는 이슈와 같게 본다. 댓글 수나 참여자처럼 본문이 아닌 정보도 알리지 않는다(A-711)
+        if (issue.asResource().isHiddenDraftFrom(currentUserProvider.get().user)) return null
         return project to issue
     }
 

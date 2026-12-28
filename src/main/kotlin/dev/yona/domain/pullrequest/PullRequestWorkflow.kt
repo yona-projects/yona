@@ -87,6 +87,16 @@ class PullRequestWorkflow(
         return true
     }
 
+    /** 병합 검사가 돌고 있거나, 보내는 브랜치에 아직 검사하지 않은 커밋이 있으면 `true`이다. 돌고 있지 않으면 검사를 시작한다. */
+    private fun awaitingCheck(pullRequest: PullRequest, accepter: User): Boolean {
+        val id = requireNotNull(pullRequest.id)
+        if (pullRequests.findMergingById(id) == true) return true
+        if (!merger.sourceUnchecked(pullRequest)) return false
+        val accepterId = requireNotNull(accepter.id)
+        runner.run("merging of pull request $id", { processor.start(id) }, { processor.process(id, accepterId, false) })
+        return true
+    }
+
     /** 지금 받아들이고 있는 요청의 번호이다. */
     private val accepting = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
@@ -105,6 +115,8 @@ class PullRequestWorkflow(
             moves = merger.alsoMoves(pullRequest, chosen)
         }
         val rules = rulesWith(moves)
+        // 새 커밋의 승인 해제는 푸시 뒤의 병합 검사가 한다. 검사가 끝나기 전에 병합하면 보지 않은 커밋이 옛 승인으로 들어간다(A-714)
+        if (rules.isNotEmpty() && awaitingCheck(pullRequest, accepter)) return AcceptResult.IN_PROGRESS
         if (chosen !in pullRequest.allowedMergeMethods(rules)) return AcceptResult.METHOD_NOT_ALLOWED
         // 추가 항목(X-12, D-35 11번): 프로젝트 관리자와 사이트 관리자는 리뷰어 수와 변경 요청에 막혀도 병합할 수 있다(`canBypass`)
         // 추가 항목(X-32, D-42): 받는 브랜치에 보호 규칙이 있을 때만 승인 수와 변경 요청으로 막는다
@@ -184,9 +196,10 @@ class PullRequestWorkflow(
     @Transactional
     fun update(pullRequest: PullRequest, title: String, body: String, fromBranch: String, toBranch: String, actor: User) {
         val branchChanged = pullRequest.fromBranch != fromBranch || pullRequest.toBranch != toBranch
-        // 받는 브랜치마다 요구하는 승인이 다르므로 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
-        if (pullRequest.toBranch.orEmpty().removePrefix("refs/heads/") != toBranch.removePrefix("refs/heads/")) {
-            reviewService.dismissApprovalsForNewTarget(pullRequest)
+        // 받는 브랜치마다 요구하는 승인이 다르고 보내는 브랜치마다 코드가 다르므로, 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
+        fun changed(old: String?, new: String) = old.orEmpty().removePrefix("refs/heads/") != new.removePrefix("refs/heads/")
+        if (changed(pullRequest.toBranch, toBranch) || changed(pullRequest.fromBranch, fromBranch)) {
+            reviewService.dismissApprovalsForNewBranches(pullRequest)
             pullRequest.reviewers.clear()
         }
         service.deleteIssueEvents(pullRequest)

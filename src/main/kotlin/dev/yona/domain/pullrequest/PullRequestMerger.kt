@@ -60,6 +60,9 @@ class PullRequestMerger(backends: List<PullRequestBackend>) {
     /** 병합 커밋 방식을 할 수 없으면 `true`이다([PullRequestBackend.mergeCommitBlocked]). */
     fun mergeCommitBlocked(pullRequest: PullRequest): Boolean = backend(pullRequest).mergeCommitBlocked(pullRequest)
 
+    /** 보내는 브랜치에 아직 병합 검사를 하지 않은 커밋이 있으면 `true`이다([PullRequestBackend.sourceUnchecked]). */
+    fun sourceUnchecked(pullRequest: PullRequest): Boolean = backend(pullRequest).sourceUnchecked(pullRequest)
+
     /** 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다([PullRequestBackend.alsoMoves]). */
     fun alsoMoves(pullRequest: PullRequest, method: MergeMethod): List<dev.yona.domain.vcs.MovedRef> = backend(pullRequest).alsoMoves(pullRequest, method)
 

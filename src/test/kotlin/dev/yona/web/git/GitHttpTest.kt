@@ -630,6 +630,18 @@ class GitHttpTest {
     }
 
     @Test
+    fun `서명 없는 커밋을 규칙이 없는 브랜치에 먼저 올려도 보호된 브랜치로 옮길 수 없다 (A-715)`() {
+        push(project, member); protect("master") { requireSignedCommits = true; blockForcePushes = false }
+        protect("release") { requireSignedCommits = true }
+        val plain = plainMember()
+        assertEquals(org.eclipse.jgit.transport.RemoteRefUpdate.Status.OK, pushSigned(plain, null, plain.email!!, branch = "side", startPoint = "origin/master").status)
+        fun move(to: String): org.eclipse.jgit.transport.RemoteRefUpdate = Git.open(clone(project, plain)).use { git ->
+            git.push().setRemote(url(project)).setCredentialsProvider(credentials(plain)).setRefSpecs(RefSpec("refs/remotes/origin/side:refs/heads/$to")).call().flatMap { it.remoteUpdates }.single()
+        }
+        assertRejected(move("master"), "signatures", "unsigned"); assertRejected(move("release"), "signatures", "unsigned")
+    }
+
+    @Test
     fun `서명 커밋 규칙은 대상이 아닌 브랜치와 삭제와 태그에는 영향이 없다 (X-4)`() {
         push(project, member); push(project, member, branch = "feature")
         protect("master") { requireSignedCommits = true }

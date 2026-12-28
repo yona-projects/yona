@@ -12,6 +12,10 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     @Query("select p.state from PullRequest p where p.id = :id")
     fun findStateById(id: Long): State?
 
+    /** [id]번 요청의 병합 중 표시가 지금 데이터베이스에 켜져 있는지이다. */
+    @Query("select p.isMerging from PullRequest p where p.id = :id")
+    fun findMergingById(id: Long): Boolean?
+
     /** 받는 프로젝트와 번호로 풀 리퀘스트를 조회한다 (v1.6 `PullRequest.findOne`). */
     fun findByToProjectIdAndNumber(projectId: Long, number: Long): PullRequest?
 
