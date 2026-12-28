@@ -31,12 +31,14 @@ const WORKER = {TOKEN: ""};
 /**
  * AngularJS `$http`와 같은 응답 모양을 돌려주는 `fetch` 래퍼이다. 2xx는 이행하고 그 밖의 상태와 연결 실패(status -1)는
  * 응답 객체로 거부한다. 응답 본문은 JSON처럼 보이거나 `application/json`이면 객체로 읽는다. GET에는 v1.6이 IE의 요청 캐시를 막으려고 싣던
- * `If-Modified-Since`를 그대로 싣고, 보내는 값이 있으면 JSON으로 보낸다.
+ * `If-Modified-Since`를 그대로 싣고, 보내는 값이 있으면 JSON으로 보낸다. 응답 객체는 콘솔과 화면의 오류 자료에 남으므로
+ * `config`에는 GitHub 토큰이 든 요청 머리글을 넣지 않는다.
  */
 function http(config) {
     const method = (config.method || "GET").toUpperCase();
     const headers = {"Accept": "application/json, text/plain, */*"};
     const init = {"method": method};
+    const request = {"method": method, "url": config.url, "data": config.data};
 
     if (method === "GET") {
         headers["If-Modified-Since"] = "Mon, 26 Jul 1997 05:00:00 GMT";
@@ -63,20 +65,20 @@ function http(config) {
             "data": data,
             "status": response.status,
             "headers": function (name) { return response.headers.get(name); },
-            "config": config
+            "config": request
         };
     }
 
+    // 본문을 읽다가 끊긴 것도 연결 실패이다
     return fetch(config.url, init).then((response) => {
-        return response.text().then((text) => {
-            const result = build(response, text);
-            if (response.status >= 200 && response.status < 300) {
-                return result;
-            }
-            throw result;
-        });
+        return response.text().then((text) => build(response, text));
+    }).then((result) => {
+        if (result.status >= 200 && result.status < 300) {
+            return result;
+        }
+        throw result;
     }, () => {
-        throw {"data": null, "status": -1, "headers": function () { return null; }, "config": config};
+        throw {"data": null, "status": -1, "headers": function () { return null; }, "config": request};
     });
 }
 
@@ -85,7 +87,8 @@ function http(config) {
 const milestoneMapper = {};
 const labelOfPost = "게시글";
 // 화면과 서비스가 같이 쓰는 가져오기 결과이다. 서비스가 `count`를 올릴 때 화면이 바뀌도록 반응형으로 만든다.
-const importResult = Vue.reactive({"count": 0, "errorData": []});
+// `count`는 성공한 수, `finished`는 실패까지 더한 끝난 수, `total`은 보낼 수이다. 원본을 읽기 전에는 보낼 수를 모른다(`null`).
+const importResult = Vue.reactive({"count": 0, "finished": 0, "total": null, "errorData": []});
 
 function success(response) {
     console.log(response);
@@ -101,18 +104,16 @@ function successWithData(response) {
 let reportFailure = function () {};
 
 /**
- * 요청 실패를 콘솔에 남기고, 서버가 상태 코드로 거부한 경우(403, 404 등)에는 화면의 시스템 메시지 영역(`#system-msg`)에도 상태와 주소를 보인다.
- * v1.6은 콘솔에만 기록해 화면에는 아무 안내가 없었다(migration-F8).
+ * 요청 실패를 콘솔과 화면의 시스템 메시지 영역(`#system-msg`)에 상태와 주소로 남긴다(연결 실패의 상태는 0으로 보인다).
+ * v1.6은 콘솔에만 기록해 화면에는 아무 안내가 없었다(migration-F8). 부른 쪽이 성공으로 여기지 않도록 거부는 그대로 전한다.
  *
  * @param {{status?: number, config?: {url?: string}}} response 거부된 응답 객체
- * @returns {*} 받은 응답을 그대로 돌려준다
+ * @throws 받은 응답
  */
 function error(response) {
     console.error(response);
-    if (response && response.status > 0) {
-        reportFailure(response.status + " " + ((response.config && response.config.url) || ""));
-    }
-    return response;
+    reportFailure(Math.max(response.status, 0) + " " + response.config.url);
+    throw response;
 }
 
 function errorWithSilence(response) {
@@ -267,17 +268,12 @@ const migrationService = {
             return projects;
         }
 
-        function failure(response) {
-            console.error("Errors while loading destination projects", response);
-            throw response.status + " : " + response.data;
-        }
-
         function gatheringLists() {
             return http({
                 "method": "GET",
                 "url": githubApi + "/user/repos?per_page=" + PER_PAGE + "&page=" + page,
                 "headers": authorization(USER.TOKEN)
-            }).then(successThenPaging, failure);
+            }).then(successThenPaging, error);
         }
 
         return gatheringLists();
@@ -286,8 +282,6 @@ const migrationService = {
     importMilestones: function (source, destination) {
         assertIsProjectSelected("Source", source);
         assertIsProjectSelected("Destination", destination);
-
-        importResult.expected = source.milestoneCount;
 
         let sourceProjectUrl = CONFIG.YONA_SERVER + "/migration/" + source.owner + "/projects/" + source.projectName + "/milestones";
         if (destination.withWikiCommit && destination.withWikiCommit === true) {
@@ -302,6 +296,7 @@ const migrationService = {
         }
 
         return http({"method": "GET", "url": sourceProjectUrl}).then((response) => {
+            importResult.total = response.data.milestones.length;
             response.data.milestones.forEach((data) => {
                 http({
                     "method": "POST",
@@ -314,17 +309,17 @@ const migrationService = {
                     }
                     milestoneMapping(data, created);
                     importResult.count++;
+                    importResult.finished++;
                 }, (failed) => {
-                    const orgData = JSON.parse(failed.config.data);
-                    importResult.errorData.push(orgData);
-                    importResult.errorData.push(failed.data.errors[0]);
+                    importResult.finished++;
+                    importResult.errorData.push(data.milestone);
+                    // GitHub의 검증 오류(422)에만 `errors`가 있다. 권한 없음이나 연결 실패는 상태를 남긴다
+                    importResult.errorData.push((failed.data && failed.data.errors && failed.data.errors[0]) || {"status": failed.status});
                     console.error("milestone import error", failed);
                 });
             });
             return importResult;
-        }, (response) => {
-            console.error(response);
-        });
+        }, error);
     },
 
     importPosts: function (source, destination) {
@@ -345,6 +340,7 @@ const migrationService = {
         }
 
         return http({"method": "GET", "url": sourceProjectUrl}).then((response) => {
+            importResult.total = response.data.issues.length;
             let counter = 0;  // 분당 요청 수 제한을 피하려고 0.5초씩 띄운다
             response.data.issues.forEach((data) => {
                 preprocessPostData(data);
@@ -356,10 +352,12 @@ const migrationService = {
                         "data": JSON.stringify(data)
                     }).then((imported) => {
                         importResult.count++;
+                        importResult.finished++;
                         if (imported.status !== 202) {
                             importResult.errorData.push(imported);
                         }
                     }, (failed) => {
+                        importResult.finished++;
                         importResult.errorData.push(failed);
                         console.error("a", failed);
                     });
@@ -381,6 +379,7 @@ const migrationService = {
         }
 
         return http({"method": "GET", "url": sourceProjectUrl}).then((response) => {
+            importResult.total = response.data.issues.length;
             let counter = 0;  // 분당 요청 수 제한을 피하려고 0.5초씩 띄운다
             response.data.issues.forEach((data) => {
                 const issueData = preprocessIssueData(data, destination, issueLabelMap);
@@ -392,10 +391,12 @@ const migrationService = {
                         "data": JSON.stringify(issueData)
                     }).then((imported) => {
                         importResult.count++;
+                        importResult.finished++;
                         if (imported.status !== 202) {
                             importResult.errorData.push(imported);
                         }
                     }, (failed) => {
+                        importResult.finished++;
                         importResult.errorData.push(failed);
                         console.error("a", failed);
                     });
@@ -403,9 +404,7 @@ const migrationService = {
                 counter++;
             });
             return importResult;
-        }, (response) => {
-            console.error("b", response);
-        });
+        }, error);
     }
 };
 
@@ -444,6 +443,13 @@ function preprocessIssueData(data, destination, issueLabelMap) {
 ////////////////////////////// 화면
 
 function noop() {}
+
+/** 화면에 이미 알린 응답(요청 실패)이 아니라 프로그램의 오류이면 콘솔에 남긴다. */
+function logUnexpected(failure) {
+    if (!failure || failure.status === undefined) {
+        console.error(failure);
+    }
+}
 
 function storageAvailable(type) {
     try {
@@ -591,7 +597,6 @@ const MigrationApp = {
                     if (window.NProgress && NProgress.done) {
                         NProgress.done();
                     }
-                    vm.importBtnDisabled = false;
                     if (vm.destination.projectName) {
                         vm.watchDestination(2000);
                     }
@@ -629,8 +634,7 @@ const MigrationApp = {
             this.loadingBar.start();
             migrationService.getSourceProjects().then((results) => {
                 vm.sourceProjects = results.data;
-                vm.loadingBar.end();
-            });
+            }).catch(logUnexpected).finally(vm.loadingBar.end);
         },
 
         "getDestinationProjects": function () {
@@ -639,25 +643,23 @@ const MigrationApp = {
             this.loadingBar.start();
             migrationService.getDestinationProjects().then((response) => {
                 vm.destinationProjects = response;
-                vm.loadingBar.end();
                 vm.systemMessage("OK!");
-            });
+            }).catch(logUnexpected).finally(vm.loadingBar.end);
         },
 
         "getCurrentGithubUser": function () {
             const vm = this;
-            migrationService.getCurrentGithubUser().then((response) => {
+            this.githubUserLoaded = migrationService.getCurrentGithubUser().then((response) => {
                 vm.currentGithubUser = response.data;
-            });
+            }).catch(logUnexpected);
         },
 
         "getSourceProject": function (owner, projectName) {
             const vm = this;
             this.loadingBar.start();
             migrationService.getSourceProject(owner, projectName).then((data) => {
-                vm.loadingBar.end();
                 vm.source = data;
-            });
+            }).catch(logUnexpected).finally(vm.loadingBar.end);
         },
 
         "selectSourceProject": function (fullName) {
@@ -708,14 +710,21 @@ const MigrationApp = {
 
         /**
          * 대상이 조직 저장소이면 사용자가 그 조직의 관리자인지 확인해 아니면 경고를 보인다. 개인 저장소는 확인하지 않는다.
+         * 화면을 열자마자 고르면 아직 내 계정을 모르므로 계정을 읽은 뒤 확인한다.
          * v1.6은 별도 작업 계정이 대상의 관리자인지도 안내했으나 그 계정을 정하는 곳이 없어 이름이 빈 깨진 문구였다(migration-F2, F3). 작업 계정 경고는 없앴다.
          */
         "isMigrationWorkerAdmin": function (destination) {
             const vm = this;
             this.showNotAdminWarning = false;
             if (destination.ownerType === "User") return;
-            migrationService.getOrgMembership(destination, this.currentGithubUser.login).then((response) => {
-                vm.showNotAdminWarning = destination.ownerType === "Organization" && response.data.role !== "admin";
+            Promise.resolve(this.githubUserLoaded).then(() => {
+                if (!vm.currentGithubUser) return undefined; // 계정을 읽지 못했으면 확인할 수 없다
+                return migrationService.getOrgMembership(destination, vm.currentGithubUser.login);
+            }).then((response) => {
+                // 답을 기다리는 사이 다른 대상을 골랐으면 버린다
+                if (response && response.data && vm.destination.full_name === destination.full_name) {
+                    vm.showNotAdminWarning = destination.ownerType === "Organization" && response.data.role !== "admin";
+                }
             });
         },
 
@@ -870,21 +879,38 @@ const MigrationApp = {
         },
 
         "setExpectedResultCount": function (expectedCount) {
-            this.importResult.count = 0;
-            this.importResult.errorData = [];
+            Object.assign(importResult, {"count": 0, "finished": 0, "total": null, "errorData": []});
+            this.importResult = importResult;
             this.expectedImportCount = expectedCount;
         },
 
+        /** 이전이 끝났거나 시작하지 못했을 때 진행 막대를 끝내고 이전 단추를 다시 켠다. */
+        "finishImport": function () {
+            this.importBtnDisabled = false;
+            this.loadingBar.end();
+        },
+
+        /** 이전에 쓸 자료를 읽지 못했을 때의 정리이다. 이유는 서비스가 이미 화면에 남겼다. */
+        "failImport": function (failure) {
+            logUnexpected(failure);
+            this.finishImport();
+        },
+
+        /**
+         * 0.5초마다 보며 모두 끝나면(실패한 것도 끝난 것이다) 이전 단추를 다시 켠다. 0.5초에 하나씩 보내므로 보낼 수에 10초를 더한 만큼 기다린다.
+         *
+         * @param {Number} counter 지금이 몇 번째 확인인지
+         */
         "endLoadingBar": function (counter) {
             const vm = this;
             setTimeout(() => {
-                if (vm.importResult.count === vm.expectedImportCount) {
-                    vm.loadingBar.end();
-                } else if (counter < 20) {
+                if (vm.importResult.finished >= vm.importResult.total) {
+                    vm.finishImport();
+                } else if (counter < vm.importResult.total + 20) {
                     // v1.6은 후위 증가라 counter가 늘지 않아 시간 초과에 닿지 못했다(C102)
                     vm.endLoadingBar(counter + 1);
                 } else {
-                    vm.loadingBar.end();
+                    vm.finishImport();
                     // AngularJS의 `$timeout`은 안에서 난 예외를 기록하고 넘어갔다. 시간 초과도 기록만 한다
                     console.error("Timeout!");
                 }
@@ -906,7 +932,7 @@ const MigrationApp = {
                 vm.importResult = result;
                 vm.destination.milestones = vm.importResult;
                 vm.endLoadingBar(1);
-            });
+            }).catch(this.failImport);
             migrationService.logToIssue(this.source, this.destination, "마일스톤", this.yobiUser, this.source.milestoneCount);
         },
 
@@ -929,7 +955,7 @@ const MigrationApp = {
                 vm.systemMessage(Messages("migration.js.labelCount", Object.keys(vm.projectLabels).length));
                 vm.systemMessage(Messages("migration.js.arrangingLabels"));
                 vm.importIssueLabelMap(source);
-            });
+            }).catch(this.failImport);
         },
 
         "importIssueLabelMap": function (source) {
@@ -940,7 +966,7 @@ const MigrationApp = {
                 vm.systemMessage(Messages("migration.js.working"));
                 vm.flatLabelMap();
                 vm.executeIssueImports();
-            });
+            }).catch(this.failImport);
         },
 
         /** 이슈 번호별 라벨 번호 목록을 "라벨 이름 - 분류 이름" 목록으로 바꾼다. */
@@ -976,7 +1002,7 @@ const MigrationApp = {
                 vm.systemMessage(Messages("migration.js.sendingIssues"));
                 vm.systemMessage(Messages("migration.js.delayNotice"));
                 vm.systemMessage(Messages("migration.js.closeBrowserOk"));
-            });
+            }).catch(this.failImport);
             migrationService.logToIssue(this.source, this.destination, "이슈", this.yobiUser, this.source.issueCount);
         },
 
@@ -1003,7 +1029,7 @@ const MigrationApp = {
                 vm.systemMessage(Messages("migration.js.delayNotice"));
                 vm.systemMessage(Messages("migration.js.closeBrowserOk"));
                 vm.delegateAttachmentsMigration();
-            });
+            }).catch(this.failImport);
             migrationService.logToIssue(this.source, this.destination, "게시글", this.yobiUser, this.source.postCount);
         },
 
