@@ -121,4 +121,13 @@ class SafeGitRepositoryTest {
         assertFalse("s3cret" in config.readText()); assertTrue("https://host.example/a.git" in config.readText()); assertTrue("refs/heads/*" in config.readText()); assertFalse(fetchHead.exists())
         assertEquals(0, git.removeStoredCredentials())
     }
+
+    @Test
+    fun `FETCH_HEAD를 읽거나 지우지 못해도 설정의 비밀번호는 지운다 (A-716)`() {
+        setUp(); val directory = git.directoryOf("victim", "secret")
+        git.open("victim", "secret").use { it.config.setString("remote", "origin", "url", "https://user:s3cret@host.example/a.git"); it.config.save() }
+        val fetchHead = File(directory, "FETCH_HEAD").also { it.writeText("https://user:s3cret@host.example/a"); it.setReadable(false) }
+        org.junit.jupiter.api.Assumptions.assumeFalse(fetchHead.canRead(), "root로 돌면 읽기 금지가 듣지 않는다")
+        git.removeStoredCredentials(); assertFalse("s3cret" in File(directory, "config").readText())
+    }
 }

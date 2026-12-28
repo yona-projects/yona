@@ -22,9 +22,11 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     @Query("select p.toProject.id from PullRequest p where p.id = :id")
     fun findToProjectIdById(id: Long): Long?
 
-    /** [id]번 요청의 병합 중 표시가 지금 데이터베이스에 켜져 있는지이다. */
-    @Query("select p.isMerging from PullRequest p where p.id = :id")
-    fun findMergingById(id: Long): Boolean?
+    /** 켜져 있는 병합 중 표시를 모두 끄고, 바꾼 행의 수를 돌려준다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update PullRequest p set p.isMerging = false where p.isMerging = true")
+    fun clearMerging(): Int
 
     /** 받는 프로젝트와 번호로 풀 리퀘스트를 조회한다 (v1.6 `PullRequest.findOne`). */
     fun findByToProjectIdAndNumber(projectId: Long, number: Long): PullRequest?

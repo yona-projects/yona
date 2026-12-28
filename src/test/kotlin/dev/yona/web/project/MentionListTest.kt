@@ -288,4 +288,14 @@ class MentionListTest : AbstractIntegrationTest() {
         val fork = newProject().also { it.originalProject = secret; projects.save(it) }; newIssue(fork, author, 1, "포크의 이슈")
         assertEquals(listOf("포크의 이슈"), titles(fork, login(other)))
     }
+
+    @Test
+    fun `남의 초안에 관련된 사람은 후보에 드러나지 않는다 (A-711)`() {
+        val project = newProject(); val me = join(newUser(), project, RoleType.MANAGER); val author = newUser(); val commenter = newUser(); val sharer = newUser()
+        val issue = newIssue(project, author, 7).also { it.isDraft = true; issues.save(it) }
+        comment(issue, commenter, 1); entityManager.persist(dev.yona.domain.issue.IssueSharer(issue = issue, user = sharer, loginId = sharer.loginId, created = java.time.LocalDate.now())); entityManager.flush()
+        val params = arrayOf("number" to "7", "resourceType" to "issue_post")
+        assertEquals(listOf(me.loginId, "${project.owner}/${project.name}"), loginIds(project, login(me), *params))
+        kotlin.test.assertTrue(loginIds(project, login(author), *params).containsAll(listOf(commenter.loginId!!, sharer.loginId!!)))
+    }
 }

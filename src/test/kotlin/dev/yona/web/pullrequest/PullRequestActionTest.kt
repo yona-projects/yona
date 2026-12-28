@@ -470,7 +470,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     fun `병합 검사가 돌고 있어 병합하지 못하면 이유를 알린다 (A-717)`() {
         val s = setup(); addChange(s); val pr = open(s)
         s.origin.rulesets.add(branchProtections.save(ruleset(s.origin)))
-        pr.isMerging = true; pullRequests.save(pr); entityManager.flush()
+        addChange(s, file = "unchecked.txt")
         val response = mockMvc.perform(post(url(s, pr, "/accept")).session(s.managerSession)).andExpect(status().isSeeOther).andReturn()
         assertTrue("pullRequest.merge.busy" in response.request.session!!.let { session -> session.attributeNames.toList().joinToString { "${session.getAttribute(it)}" } } + response.flashMap.toString() + response.response.cookies.joinToString { it.value.orEmpty() })
     }
@@ -483,4 +483,27 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         assertEquals("pullRequest.merged.branches.fixed", edit("refs/heads/feature").flashMap["warning"]); assertTrue(reload(pr).title != "새 제목")
         edit(pr.fromBranch!!); assertEquals("새 제목", reload(pr).title)
     }
+
+    @Test
+    fun `강제 푸시로 사라진 커밋이 가리킨 이슈는 병합해도 닫지 않는다`() {
+        val s = setup(); val issue = issues.save(Issue(project = s.origin, number = 77, title = "남아야 할 이슈", state = State.OPEN, authorId = s.manager.id, authorLoginId = s.manager.loginId, authorName = s.manager.name, createdDate = java.util.Date(), updatedDate = java.util.Date()))
+        addChange(s); val kept = repositories.openGitRepository(s.fork).use { it.resolve("refs/heads/master") }
+        addChange(s, message = "closes #77", file = "dropped.txt"); val pr = open(s)
+        repositories.openGitRepository(s.fork).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(kept); isForceUpdate = true }.update() }
+        checks.check(pr.id!!, s.contributor.id!!)
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager)); entityManager.flush(); entityManager.clear()
+        assertEquals(State.OPEN, issues.findById(issue.id!!).get().state)
+    }
+
+    @Test
+    fun `서버가 멈춰 남은 병합 중 표시는 병합을 막지 않고 보내는 브랜치가 없으면 그렇게 알린다 (A-717)`() {
+        val s = setup(); addChange(s); val pr = open(s); s.origin.rulesets.add(branchProtections.save(ruleset(s.origin)))
+        pr.isMerging = true; pullRequests.save(pr); entityManager.flush()
+        val tip = repositories.openGitRepository(s.fork).use { r -> r.resolve("refs/heads/master").also { r.updateRef("refs/heads/keep").apply { setNewObjectId(it) }.update(); r.updateRef("refs/heads/master").apply { isForceUpdate = true }.delete() } }
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.SOURCE_MISSING, workflow.accept(pr, s.manager, canBypass = { true }))
+        repositories.openGitRepository(s.fork).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(tip) }.update() }
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager, canBypass = { true }))
+    }
+
+    @Autowired private lateinit var checks: dev.yona.domain.pullrequest.PullRequestCheckRunner
 }

@@ -111,4 +111,24 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
     fun `모든 데이터베이스에서 다른 트랜잭션이 커밋한 값을 다시 읽을 수 있는 격리 수준을 쓴다`() {
         assertEquals(java.sql.Connection.TRANSACTION_READ_COMMITTED, dataSource.connection.use { it.transactionIsolation })
     }
+
+    @Autowired private lateinit var repositories: dev.yona.repository.RepositoryService
+    @Autowired private lateinit var rulesets: dev.yona.domain.project.RulesetRepository
+    @Autowired private lateinit var reviews: PullRequestReviewRepository
+
+    @Test
+    fun `변경 요청 해결을 요구하는 규칙이 있어도 트랜잭션 밖에서 받아들일 수 있다 (A-717)`() {
+        val tag = System.nanoTime(); val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
+        fun user(n: String) = users.save(dev.yona.domain.user.User(loginId = "$n$tag", name = n, email = "$n$tag@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE, passwordSalt = salt, password = dev.yona.security.LegacyPasswordHasher.hash("1234", salt)))
+        val author = user("ca"); val reviewer = user("cr")
+        val project = projects.save(dev.yona.domain.project.Project(owner = "ca$tag", name = "p", vcs = "GIT", projectScope = dev.yona.domain.enumeration.ProjectScope.PUBLIC))
+        repositories.createRepository(project)
+        dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("기반", mapOf("a.txt" to "a\n".toByteArray())))
+        dev.yona.support.GitTestSupport.appendCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("변경", mapOf("b.txt" to "b\n".toByteArray())), branch = "feature")
+        rulesets.save(dev.yona.domain.project.Ruleset(project = project, name = "r", pattern = "master", createdDate = java.util.Date()).apply { requireNoChangesRequested = true })
+        val id = pullRequests.save(PullRequest(title = "t", number = 1, state = State.OPEN, contributor = author, toProject = projects.findById(project.id!!).get(), fromProject = project, fromBranch = "refs/heads/feature", toBranch = "refs/heads/master")).id!!
+        processor.process(id, author.id!!, true)
+        reviews.save(PullRequestReview(pullRequest = pullRequests.findById(id).get(), authorId = reviewer.id, authorLoginId = reviewer.loginId, verdict = dev.yona.domain.enumeration.ReviewVerdict.CHANGES_REQUESTED, createdDate = java.util.Date()))
+        assertEquals(AcceptResult.NOT_REVIEWED, workflow.accept(pullRequests.findById(id).get(), author))
+    }
 }

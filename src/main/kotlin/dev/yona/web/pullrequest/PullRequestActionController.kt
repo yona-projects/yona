@@ -79,6 +79,7 @@ class PullRequestActionController(
         if (result == AcceptResult.METHOD_NOT_ALLOWED) return ErrorViews.badRequest()
         // 다른 병합이나 병합 검사가 돌고 있으면 병합하지 않았으므로 이유를 알린다(A-717)
         if (result == AcceptResult.IN_PROGRESS || result == AcceptResult.BUSY) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.merge.busy"))
+        if (result == AcceptResult.SOURCE_MISSING) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.source.missing"))
         // 그사이 병합되었으면(NOT_OPEN) 요청 화면에서 결과를 보게 한다
         return redirect(request, response, project, pullRequest)
     }

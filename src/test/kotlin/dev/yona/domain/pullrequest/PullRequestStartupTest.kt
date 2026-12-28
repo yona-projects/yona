@@ -56,4 +56,13 @@ class PullRequestStartupTest : AbstractIntegrationTest() {
         assertEquals(State.CLOSED, closed.state); assertNotNull(closed.received)
         assertEquals(State.OPEN, pullRequests.findById(open.id!!).get().state); assertNull(pullRequests.findById(open.id!!).get().received)
     }
+
+    @Autowired private lateinit var recovery: PullRequestCheckRecovery
+
+    @Test
+    fun `서버가 멈춰 남은 병합 중 표시를 끈다 (A-717)`() {
+        val pr = pull(project(), 1).also { it.isMerging = true; pullRequests.save(it) }
+        entityManager.flush(); recovery.clear(); entityManager.clear()
+        assertEquals(false, pullRequests.findById(pr.id!!).get().isMerging)
+    }
 }

@@ -96,6 +96,7 @@ class PullRequestCheckRunnerTest {
         val project = dev.yona.domain.project.Project(id = 7, owner = "o", name = "p"); val accepter = dev.yona.domain.user.User(id = 9)
         val pr = PullRequest(id = 1, toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/f", state = dev.yona.domain.enumeration.State.OPEN)
         doAnswer { pr.state }.`when`(pullRequests).findStateById(1); doAnswer { java.util.Optional.of(pr) }.`when`(pullRequests).findById(1L)
+        doAnswer { "b" }.`when`(merger).sourceTip(pr)
         doAnswer { "refs/heads/master" }.`when`(branches).canonical(project, "refs/heads/master")
         val merged = MergeUpdate(MergeAttempt(false, emptyList(), "a", "b"), "m")
         doAnswer { merged }.`when`(merger).merge(pr, MergePerson("", ""), MergeMethod.MERGE, null, null, null)
@@ -108,16 +109,38 @@ class PullRequestCheckRunnerTest {
     fun `병합하는 동안 고친 제목은 두고 브랜치는 실제로 병합한 것을 적는다 (A-717)`() {
         val processor = mock(PullRequestMergeProcessor::class.java); val pullRequests = mock(PullRequestRepository::class.java)
         val merger = mock(PullRequestMerger::class.java); val branches = mock(PullRequestBranchService::class.java)
+        val closer = mock(PullRequestIssueCloser::class.java)
         val project = dev.yona.domain.project.Project(id = 7, owner = "o", name = "p")
         fun request(title: String, from: String = "refs/heads/f", to: String = "refs/heads/master") = PullRequest(id = 1, title = title, toProject = project, fromProject = project, toBranch = to, fromBranch = from, state = dev.yona.domain.enumeration.State.OPEN)
         val before = request("처음"); var stored = before; val saved = mutableListOf<PullRequest>()
         doAnswer { dev.yona.domain.enumeration.State.OPEN }.`when`(pullRequests).findStateById(1); doAnswer { java.util.Optional.of(stored) }.`when`(pullRequests).findById(1L)
         doAnswer { saved += it.getArgument<PullRequest>(0); it.getArgument(0) }.`when`(pullRequests).save(org.mockito.ArgumentMatchers.any(PullRequest::class.java) ?: before)
+        doAnswer { "b" }.`when`(merger).sourceTip(before)
         doAnswer { "refs/heads/master" }.`when`(branches).canonical(project, "refs/heads/master")
         doAnswer { stored = request("고친 제목", "refs/heads/other", "refs/heads/dev").also { it.isConflict = true }; MergeUpdate(MergeAttempt(false, emptyList(), "a", "b"), "m") }.`when`(merger).merge(before, MergePerson("", ""), MergeMethod.MERGE, null, null, null)
-        assertEquals(AcceptResult.MERGED, workflow(synchronous(processor, pullRequests), processor, pullRequests, merger, branches).accept(before, dev.yona.domain.user.User(id = 9)))
+        assertEquals(AcceptResult.MERGED, workflow(synchronous(processor, pullRequests), processor, pullRequests, merger, branches, closer).accept(before, dev.yona.domain.user.User(id = 9)))
+        org.mockito.Mockito.verify(closer).closeReferenced(org.mockito.ArgumentMatchers.argThat { it?.title == "고친 제목" } ?: before, org.mockito.ArgumentMatchers.any(dev.yona.domain.user.User::class.java) ?: dev.yona.domain.user.User(id = 9))
         assertEquals(false, saved.last().isConflict, "병합했으므로 충돌하지 않는다. 표시가 남으면 변경 내용을 보여 주지 않는다")
         assertEquals(listOf("refs/heads/f", "refs/heads/master"), saved.last().let { listOf(it.fromBranch, it.toBranch) })
         assertEquals(listOf("고친 제목", "m", dev.yona.domain.enumeration.State.MERGED), saved.last().let { listOf(it.title, it.mergedCommitIdTo, it.state) })
+    }
+
+    @Test
+    fun `한 요청의 검사가 실패해도 나머지를 검사하고 실패한 요청의 병합 중 표시를 끈다 (A-717)`() {
+        val processor = mock(PullRequestMergeProcessor::class.java); val pullRequests = mock(PullRequestRepository::class.java)
+        org.mockito.Mockito.doThrow(IllegalStateException("저장하지 못했다")).`when`(processor).process(1, 9, false)
+        val checks = synchronous(processor, pullRequests)
+        checks.checkAll("시험", listOf(1, 2), 9)
+        org.mockito.Mockito.verify(processor).process(2, 9, false); org.mockito.Mockito.verify(pullRequests).updateMerging(1, false)
+        assertEquals(listOf(false, false), listOf(checks.isPending(1), checks.isPending(2)))
+    }
+
+    @Test
+    fun `기다리거나 도는 검사만 진행 중으로 본다 (A-717)`() {
+        val processor = mock(PullRequestMergeProcessor::class.java); val pullRequests = mock(PullRequestRepository::class.java)
+        lateinit var checks: PullRequestCheckRunner; val seen = mutableListOf<Boolean>()
+        doAnswer { seen += checks.isPending(1); seen += checks.isPending(2) }.`when`(processor).process(1, 9, false)
+        checks = synchronous(processor, pullRequests); checks.checkAll("시험", listOf(1, 2), 9)
+        assertEquals(listOf(true, true), seen); assertEquals(false, checks.isPending(1))
     }
 }

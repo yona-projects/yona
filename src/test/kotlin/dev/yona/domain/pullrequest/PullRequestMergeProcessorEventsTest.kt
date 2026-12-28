@@ -48,6 +48,7 @@ class PullRequestMergeProcessorEventsTest {
         `when`(merger.update(pr)).thenReturn(attempt(emptyList()))
         processor.process(1, 2, newPullRequest = false)
         assertEquals(State.MERGED, pr.state)
+        kotlin.test.assertNotNull(pr.received, "API의 mergedAt이다"); assertEquals(pr.updated, pr.received)
         verify(events).addMerge(sender, EventType.PULL_REQUEST_MERGED, State.MERGED, pr)
         val captor = ArgumentCaptor.forClass(Any::class.java)
         verify(publisher).publishEvent(captor.capture())

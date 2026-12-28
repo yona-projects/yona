@@ -14,7 +14,12 @@ import java.util.concurrent.locks.ReentrantLock
 @Component
 class PullRequestCheckRunner(private val runner: BackgroundJobRunner, private val processor: PullRequestMergeProcessor, private val pullRequests: PullRequestRepository) {
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
+
+    /** 요청 번호별로 돌고 있거나 기다리는 검사의 수이다. */
+    private val pending = ConcurrentHashMap<Long, Int>()
 
     /** 요청 하나를 검사한다. 병합 중 표시를 먼저 켠다. 방금 만든 요청이면 [newPullRequest]를 켜서 새 커밋 알림을 내보내지 않는다. */
     fun check(pullRequestId: Long, senderId: Long, newPullRequest: Boolean = false) =
@@ -26,8 +31,11 @@ class PullRequestCheckRunner(private val runner: BackgroundJobRunner, private va
     }
 
     private fun run(description: String, ids: List<Long>, senderId: Long, newPullRequest: Boolean) {
-        val start = BackgroundJobRunner.Step { ids.forEach { processor.start(it) } }
-        runner.run(description, listOf(start) + ids.map { id -> BackgroundJobRunner.Step({ check -> inTurn(id) { processor.rememberSource(id, newPullRequest); check() } }) { processor.process(id, senderId, newPullRequest) } })
+        val start = BackgroundJobRunner.Step({ mark ->
+            ids.forEach { pending.merge(it, 1, Int::plus) }
+            try { mark() } catch (e: Exception) { log.error("Failed to mark pull requests as merging: {}", ids, e) }
+        }) { ids.forEach { processor.start(it) } }
+        runner.run(description, listOf(start) + ids.map { id -> BackgroundJobRunner.Step({ check -> isolated(id) { inTurn(id) { processor.rememberSource(id, newPullRequest); check() } } }) { processor.process(id, senderId, newPullRequest) } })
     }
 
     /**
@@ -38,6 +46,21 @@ class PullRequestCheckRunner(private val runner: BackgroundJobRunner, private va
         val lock = lockOf(projectId)
         if (!lock.tryLock(acceptWaitMillis, TimeUnit.MILLISECONDS)) return null
         return try { action() } finally { lock.unlock() }
+    }
+
+    /** [pullRequestId]번 요청의 검사가 이 서버에서 돌고 있거나 차례를 기다리고 있으면 `true`이다. 저장된 병합 중 표시는 서버가 멈추면 남으므로 이것으로 판단한다. */
+    fun isPending(pullRequestId: Long): Boolean = pending.containsKey(pullRequestId)
+
+    /** 요청 하나의 실패가 나머지 요청의 검사를 막지 않게 한다. 실패한 검사의 트랜잭션은 되돌려지므로 병합 중 표시를 따로 끈다. */
+    private fun isolated(id: Long, check: () -> Unit) {
+        try {
+            check()
+        } catch (e: Exception) {
+            log.error("Failed to check merging of pull request {}", id, e)
+            try { pullRequests.updateMerging(id, false) } catch (e: Exception) { log.error("Failed to clear the merging mark of pull request {}", id, e) }
+        } finally {
+            pending.computeIfPresent(id) { _, count -> if (count > 1) count - 1 else null }
+        }
     }
 
     private fun inTurn(pullRequestId: Long, action: () -> Unit) {

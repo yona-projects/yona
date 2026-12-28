@@ -192,12 +192,17 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
             }
         }
 
+    /** 두 파일은 따로 고친다. `FETCH_HEAD`를 읽거나 지우지 못해도 설정에 남은 비밀번호는 지운다. */
     private fun removeStoredCredentials(directory: File): Boolean {
-        val file = File(directory, "config")
+        val configured = cleanConfig(File(directory, "config"))
         val fetchHead = File(directory, Constants.FETCH_HEAD)
-        val fetched = fetchHead.isFile && URL_WITH_USER.containsMatchIn(fetchHead.readText())
-        if (fetched) java.nio.file.Files.delete(fetchHead.toPath())
-        if (!file.isFile || !URL_WITH_USER.containsMatchIn(file.readText())) return fetched
+        if (!fetchHead.isFile || !URL_WITH_USER.containsMatchIn(fetchHead.readText())) return configured
+        java.nio.file.Files.delete(fetchHead.toPath())
+        return true
+    }
+
+    private fun cleanConfig(file: File): Boolean {
+        if (!file.isFile || !URL_WITH_USER.containsMatchIn(file.readText())) return false
         val config = org.eclipse.jgit.storage.file.FileBasedConfig(file, org.eclipse.jgit.util.FS.DETECTED).apply { load() }
         var changed = false
         for (remote in config.getSubsections("remote")) {
@@ -206,7 +211,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
             if (clean != url) { config.setString("remote", remote, "url", clean); changed = true }
         }
         if (changed) config.save()
-        return changed || fetched
+        return changed
     }
 
     /** 저장소의 브랜치, 태그, 원격 참조 이름을 이름순으로 돌려준다 (v1.6 `GitRepository.getRefNames`). */

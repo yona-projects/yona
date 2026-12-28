@@ -160,6 +160,7 @@ class PullRequestMergeProcessor(
             pullRequest.state = State.MERGED
             pullRequest.receiver = sender
             pullRequest.updated = Date()
+            pullRequest.received = pullRequest.updated
             events.addMerge(sender, EventType.PULL_REQUEST_MERGED, State.MERGED, pullRequest)
             publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, sender))
         }

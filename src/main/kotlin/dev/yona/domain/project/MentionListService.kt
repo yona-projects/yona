@@ -48,11 +48,11 @@ class MentionListService(
         }
 
         if (query.isEmpty() || !project.isPublic()) {
-            collectAuthorAndCommenters(project, number, resourceType).forEach { add(it) }
+            collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { add(it) }
             projectMembers(project).forEach { add(it) }
             groupMembers(project).forEach { add(it) }
-            authorsAndWatchers(project).forEach { add(it) }
-            sharers(project, number, resourceType).forEach { add(it) }
+            authorsAndWatchers(project, viewer).forEach { add(it) }
+            sharers(project, number, resourceType, viewer).forEach { add(it) }
         } else {
             searchActive(query).forEach { add(it) }
         }
@@ -168,14 +168,14 @@ class MentionListService(
     }
 
     /** 글의 댓글 작성자를 최근에 쓴 사람부터, 그 뒤에 글쓴이를 모은다. */
-    private fun collectAuthorAndCommenters(project: Project, number: Long, resourceType: String): List<User> {
+    private fun collectAuthorAndCommenters(project: Project, number: Long, resourceType: String, viewer: User?): List<User> {
         val projectId = requireNotNull(project.id)
         val result = mutableListOf<User>()
         val postAuthorLoginId: String?
         val commentAuthors: List<String?>
         when (resourceType) {
             ResourceType.ISSUE_POST.resource -> {
-                val issue = issues.findByProjectIdAndNumber(projectId, number) ?: return result
+                val issue = visibleIssue(projectId, number, viewer) ?: return result
                 postAuthorLoginId = issue.authorLoginId
                 commentAuthors = entityManager.createQuery(
                     "select c.authorLoginId from IssueComment c where c.issue.id = :id order by c.createdDate, c.id", String::class.java
@@ -213,24 +213,30 @@ class MentionListService(
     }
 
     /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람이다. */
-    private fun authorsAndWatchers(project: Project): List<User> {
+    private fun authorsAndWatchers(project: Project, viewer: User?): List<User> {
         val ids = linkedSetOf<Long>()
         listOf(
-            "select distinct i.authorId from Issue i where i.project.id = :id",
             "select distinct p.authorId from Posting p where p.project.id = :id",
             "select distinct r.contributor.id from PullRequest r where r.toProject.id = :id"
         ).forEach { jpql ->
             entityManager.createQuery(jpql, java.lang.Long::class.java).setParameter("id", project.id).resultList.forEach { it?.let { id -> ids += id.toLong() } }
         }
+        // 남의 초안만 쓴 사람은 넣지 않는다
+        entityManager.createQuery("select distinct i.authorId from Issue i where i.project.id = :id and (i.isDraft is null or i.isDraft = false or i.authorId = :viewer)", java.lang.Long::class.java)
+            .setParameter("id", project.id).setParameter("viewer", viewer?.id ?: -1L).resultList.forEach { it?.let { id -> ids += id.toLong() } }
         entityManager.createQuery(
             "select distinct w.user.id from Watch w where w.resourceType = :type and w.resourceId = :id", java.lang.Long::class.java
         ).setParameter("type", ResourceType.PROJECT).setParameter("id", project.id.toString()).resultList.forEach { it?.let { id -> ids += id.toLong() } }
         return ids.sorted().mapNotNull { users.findById(it).orElse(null) }
     }
 
-    private fun sharers(project: Project, number: Long, resourceType: String): List<User> {
+    /** 남의 초안은 없는 이슈와 같게 본다. 후보의 순서로도 초안에 관련된 사람이 드러난다(A-711). */
+    private fun visibleIssue(projectId: Long, number: Long, viewer: User?) =
+        issues.findByProjectIdAndNumber(projectId, number)?.takeUnless { it.asResource().isHiddenDraftFrom(viewer) }
+
+    private fun sharers(project: Project, number: Long, resourceType: String, viewer: User?): List<User> {
         if (resourceType != ResourceType.ISSUE_POST.resource) return emptyList()
-        val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return emptyList()
+        val issue = visibleIssue(requireNotNull(project.id), number, viewer) ?: return emptyList()
         return entityManager.createQuery("select s.user from IssueSharer s where s.issue.id = :id order by s.id", User::class.java)
             .setParameter("id", issue.id).resultList
     }

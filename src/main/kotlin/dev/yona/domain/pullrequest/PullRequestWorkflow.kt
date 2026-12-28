@@ -31,6 +31,9 @@ enum class AcceptResult {
     /** 같은 프로젝트의 다른 병합이나 병합 검사가 오래 걸려 차례가 오지 않았다. 아무것도 바꾸지 않았다. */
     BUSY,
 
+    /** 보내는 브랜치가 없어 병합할 수 없다. 아무것도 바꾸지 않았다. */
+    SOURCE_MISSING,
+
     /** 그사이 병합되었거나 닫혔다. 아무것도 바꾸지 않았다. */
     NOT_OPEN
 }
@@ -81,7 +84,7 @@ class PullRequestWorkflow(
         val result = if (!accepting.add(id)) AcceptResult.IN_PROGRESS else try {
             // 넘겨받은 요청은 앞선 병합이나 검사가 끝나기 전에 읽은 것일 수 있다. 차례가 온 뒤에 상태를 확인하고 요청을 다시 읽어, 그사이 바뀐 승인과 브랜치와 제목을 따른다
             checks.exclusively(requireNotNull(pullRequest.toProject?.id)) {
-                val current = if (pullRequests.findStateById(id) == State.OPEN) pullRequests.findById(id).orElse(null) else null
+                val current = if (pullRequests.findStateById(id) == State.OPEN) transaction.execute { pullRequests.findById(id).orElse(null)?.also { org.hibernate.Hibernate.initialize(it.reviewHistory) } } else null
                 if (current == null) AcceptResult.NOT_OPEN
                 else if (!useFullTargetName(current)) AcceptResult.CONFLICT
                 else acceptInternal(current, accepter, canBypass, method, commitTitle, commitMessage)
@@ -104,7 +107,7 @@ class PullRequestWorkflow(
      * 넘겨받은 [pullRequest]의 승인과 견주는 것이므로 검사 기록도 다시 조회하지 않고 같은 엔티티의 값을 쓴다.
      */
     private fun checkedSource(pullRequest: PullRequest, accepter: User): String? {
-        if (pullRequests.findMergingById(requireNotNull(pullRequest.id)) == true) return null
+        if (checks.isPending(requireNotNull(pullRequest.id))) return null
         fun short(branch: String?) = branch.orEmpty().removePrefix("refs/heads/")
         val tip = merger.sourceTip(pullRequest)
         if (tip != null && tip == pullRequest.checkedCommitId && short(pullRequest.checkedToBranch) == short(pullRequest.toBranch)) return tip
@@ -136,6 +139,7 @@ class PullRequestWorkflow(
         }
         val rules = rulesWith(moves)
         // 새 커밋의 승인 해제는 푸시 뒤의 병합 검사가 한다. 검사가 끝나기 전에 병합하면 보지 않은 커밋이 옛 승인으로 들어간다(A-714)
+        if (merger.sourceTip(pullRequest) == null) return AcceptResult.SOURCE_MISSING
         val source = if (rules.isEmpty()) null else checkedSource(pullRequest, accepter) ?: return AcceptResult.IN_PROGRESS
         if (chosen !in pullRequest.allowedMergeMethods(rules)) return AcceptResult.METHOD_NOT_ALLOWED
         // 추가 항목(X-12, D-35 11번): 프로젝트 관리자와 사이트 관리자는 리뷰어 수와 변경 요청에 막혀도 병합할 수 있다(`canBypass`)
@@ -181,9 +185,12 @@ class PullRequestWorkflow(
         }
         complete(pullRequest)
         // 병합하는 동안 제목이나 브랜치를 고쳤을 수 있다. 지금 저장된 요청을 잠그고 병합 결과와 실제로 병합한 브랜치만 적는다
-        transaction.executeWithoutResult {
-            pullRequests.save((pullRequests.findById(requireNotNull(pullRequest.id)).orElse(null) ?: pullRequest).also(entityManager::lockLatest).also(::complete))
-        }
+        val saved = requireNotNull(transaction.execute {
+            (pullRequests.findById(requireNotNull(pullRequest.id)).orElse(null) ?: pullRequest).also(entityManager::lockLatest).also(::complete).also { pullRequests.save(it) }
+        })
+        // 병합하는 동안 고친 제목과 본문으로 알리고 이슈를 닫는다
+        pullRequest.title = saved.title
+        pullRequest.body = saved.body
         try {
             processor.recordMerged(pullRequest, result.attempt.commits)
         } catch (e: Exception) {
