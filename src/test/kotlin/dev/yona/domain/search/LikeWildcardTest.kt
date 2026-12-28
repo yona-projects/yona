@@ -50,4 +50,14 @@ class LikeWildcardTest : AbstractIntegrationTest() {
         assertEquals(1, labels.countMatching("cat_one", "n_one"))
         assertEquals(1, labels.countCategories("t_o"))
     }
+
+    @Test
+    fun `대괄호는 글자 그대로이다 (MSSQL의 LIKE에서는 문자 집합의 시작이다)`() {
+        user("wb1[notice]"); user("wb2notice"); user("wb3n")
+        fun found(q: String) = users.search(q, PageRequest.of(0, 50)).content.mapNotNull { it.loginId }.filter { it.startsWith("wb") }.sorted()
+        assertEquals(listOf("wb1[notice]"), found("[notice]"), "저장소 쿼리")
+        assertEquals(listOf("wb1[notice]"), found("["))
+        assertEquals(listOf("wb1[notice]"), siteUsers.findUsers(0, "[notice]", UserState.ACTIVE).items.mapNotNull { it.loginId }.filter { it.startsWith("wb") }, "조립한 쿼리")
+        assertEquals(listOf("wb1[notice]"), siteUsers.findUsers(0, "[", UserState.ACTIVE).items.mapNotNull { it.loginId }.filter { it.startsWith("wb") })
+    }
 }

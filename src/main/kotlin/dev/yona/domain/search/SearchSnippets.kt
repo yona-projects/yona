@@ -16,18 +16,17 @@ object SearchSnippets {
      */
     fun make(contents: String?, keyword: String, threshold: Int): List<String> {
         if (contents == null) return emptyList()
-        val lowerContents = contents.lowercase()
-        val lowerKeyword = keyword.lowercase()
         // 빈 키워드는 같은 자리를 계속 찾아 끝나지 않았다(C031, v1.6)
-        if (lowerKeyword.isEmpty()) return emptyList()
+        if (keyword.isEmpty()) return emptyList()
         val ranges = ArrayList<IntArray>()
-        var index = lowerContents.indexOf(lowerKeyword)
+        // 소문자로 바꾸면 길이가 늘어나는 글자(`İ`)가 있어, 바꾼 글에서 구한 자리는 원문의 자리와 다르다. 원문에서 바로 찾는다
+        var index = contents.indexOf(keyword, ignoreCase = true)
         while (index != -1) {
             val begin = if (index < threshold) 0 else index - threshold
-            val end = minOf(index + lowerKeyword.length + threshold, lowerContents.length)
+            val end = minOf(index + keyword.length + threshold, contents.length)
             val latest = ranges.lastOrNull()
             if (latest != null && latest[1] >= begin) latest[1] = end else ranges += intArrayOf(begin, end)
-            index = lowerContents.indexOf(lowerKeyword, index + lowerKeyword.length)
+            index = contents.indexOf(keyword, index + keyword.length, ignoreCase = true)
         }
         return ranges.map { contents.substring(it[0], it[1]) }
     }

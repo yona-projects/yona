@@ -331,7 +331,7 @@ object V16ConfigConverter {
         return Converted(out, notes, unmapped.sorted(), removed, SENSITIVE.filter { it in out }.toSet())
     }
 
-    /** 속성 파일 본문을 만든다. 키 순서가 일정하고 값의 역슬래시와 줄바꿈은 속성 파일 규칙대로 쓴다. */
+    /** 속성 파일 본문을 만든다. 키 순서가 일정하고 값의 역슬래시와 줄바꿈, ASCII가 아닌 글자는 속성 파일 규칙대로 쓴다. */
     fun render(converted: Converted): String = buildString {
         appendLine("# v1.6 conf/application.conf에서 변환한 v2 설정입니다. 비밀번호와 비밀 키가 들어 있으니 이 파일의 권한을 소유자만 읽도록 좁히세요.")
         appendLine("# 서버를 시작할 때 --spring.config.additional-location=file:<이 파일> 로 지정합니다.")
@@ -340,6 +340,8 @@ object V16ConfigConverter {
 
     private fun escape(value: String): String {
         val body = value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
-        return if (body.startsWith(" ")) "\\" + body else body
+        // 스프링 부트는 속성 파일을 ISO-8859-1로 읽으므로 ASCII가 아닌 글자는 유니코드 이스케이프로 쓴다
+        val ascii = buildString { body.forEach { if (it.code > 0x7E) append("\\u%04X".format(it.code)) else append(it) } }
+        return if (ascii.startsWith(" ") || ascii.startsWith("\t")) "\\" + ascii else ascii
     }
 }

@@ -52,4 +52,11 @@ class SearchSnippetsTest {
             assertEquals(emptyList<String>(), SearchSnippets.make("본문이 있다", "", 40))
         }
     }
+
+    @Test
+    fun `소문자로 바꾸면 길이가 늘어나는 글자가 있어도 원문의 자리에서 자른다`() {
+        assertEquals(listOf("İİİİ abc"), SearchSnippets.make("İİİİ abc", "abc", 40))
+        assertEquals(listOf(" ABC-"), SearchSnippets.make("İİİİ ABC--", "abc", 1))
+        assertEquals(listOf("İstanbul"), SearchSnippets.make("İstanbul", "İSTANBUL", 40))
+    }
 }

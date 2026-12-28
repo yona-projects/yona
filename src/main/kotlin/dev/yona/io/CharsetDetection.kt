@@ -1,10 +1,11 @@
 package dev.yona.io
 
 import org.mozilla.universalchardet.UniversalDetector
+import java.nio.charset.Charset
 
 /**
  * 바이트 내용을 보고 문자 인코딩을 추정한다. v1.6 `utils.FileUtil.detectCharset`에 해당한다.
- * 추정하지 못하면 UTF-8로 본다.
+ * 추정하지 못하거나 자바가 지원하지 않는 인코딩(`HZ-GB-2312` 등)으로 추정되면 UTF-8로 본다. 부르는 쪽은 결과를 바로 [Charset]으로 바꾼다.
  *
  * 감지기는 v1.6과 같은 juniversalchardet 1.0.3이다(A-112). 순수 ASCII는 `null`이라 UTF-8이 된다. 2.x로 올리면 `US-ASCII`가 나오므로 그 경우도 UTF-8로 되돌린다.
  */
@@ -22,6 +23,6 @@ object CharsetDetection {
             offset += size
         } while (offset < bytes.size)
         detector.dataEnd()
-        return detector.detectedCharset?.takeUnless { it == "US-ASCII" } ?: "UTF-8"
+        return detector.detectedCharset?.takeUnless { it == "US-ASCII" || !Charset.isSupported(it) } ?: "UTF-8"
     }
 }

@@ -87,4 +87,11 @@ class MediaTypesTest {
         assertEquals("UTF-8", CharsetDetection.detect("hello".toByteArray()))
         assertEquals("UTF-8", CharsetDetection.detect(ByteArray(0)))
     }
+
+    @Test
+    fun `자바가 모르는 문자 집합으로 감지되면 UTF-8로 본다`() {
+        val hz = "x=~{a}~}\n".toByteArray()
+        assertEquals("UTF-8", CharsetDetection.detect(hz))
+        assertEquals("text/plain; charset=UTF-8", MediaTypes.detect(hz, "a.txt"))
+    }
 }

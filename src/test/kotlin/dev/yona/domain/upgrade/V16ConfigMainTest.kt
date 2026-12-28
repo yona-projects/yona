@@ -44,4 +44,13 @@ class V16ConfigMainTest {
         assertEquals(1, V16ConfigMain.run(listOf(dir.resolve("none.conf").toString(), dir.resolve("o").toString()), {}))
         assertEquals(2, V16ConfigMain.run(listOf("only-one"), {}))
     }
+
+    @Test
+    fun `한글 값은 스프링 부트가 읽어도 그대로이다`() {
+        val input = conf("application.siteName = \"요나 é 저장소\"")
+        val output = dir.resolve("out.properties")
+        assertEquals(0, V16ConfigMain.run(listOf(input.toString(), output.toString()), {}))
+        val sources = org.springframework.boot.env.PropertiesPropertySourceLoader().load("v16", org.springframework.core.io.FileSystemResource(output))
+        assertEquals("요나 é 저장소", sources.single().getProperty("yona.site-name").toString())
+    }
 }
