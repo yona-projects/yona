@@ -3,12 +3,10 @@ package dev.yona.domain.project
 import dev.yona.security.SessionPermissions
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.comment.CommentThreadRepository
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.ThreadState
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.pullrequest.PullRequestRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Service
 import java.net.URLDecoder
@@ -20,7 +18,7 @@ import java.net.URLDecoder
  *
  * v1.6은 프로젝트 조회 결과를 `CacheStore.projectMap`(`소유자:이름` → 프로젝트 번호)에 캐시한다. v1.6은 이름을 바꿔도 예전 이름의 항목을 지우지 않아
  * 예전 이름이 계속 같은 프로젝트를 열었다. v2는 캐시가 가리키는 프로젝트의 현재 소유자와 이름이 키와 다르면 항목을 버리고 옛 위치로 찾은 결과는
- * 캐시에 넣지 않는다(R-126). 프로젝트를 지울 때는 이름이 사라진 항목을 정리한다.
+ * 캐시에 넣지 않는다(R-126). 프로젝트를 지울 때는 그 프로젝트를 가리키는 항목을 뺀다. 이름의 대소문자는 가리지 않고 항목 수는 [MAX_CACHED]개까지이다.
  */
 @Service
 class ProjectService(
@@ -58,22 +56,36 @@ class ProjectService(
         return findByPreviousPlaceOf(decodedOwner, decodedName)
     }
 
-    /** v1.6 `CacheStore.projectMap`이다. 키는 URL을 푼 소유자와 이름을 `:`로 이은 것이고 대소문자를 구별한다. */
-    private val projectMap = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /**
+     * v1.6 `CacheStore.projectMap`이다. 키는 URL을 푼 소유자와 이름을 `:`로 이은 소문자이다. v1.6은 대소문자를 구별하고 한도가 없어, 대소문자를 바꾼 주소를 계속 부르면 항목이
+     * 끝없이 늘었다. 가장 오래 쓰지 않은 항목부터 뺀다.
+     */
+    private val projectMap: MutableMap<String, Long> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean = size > MAX_CACHED
+    })
 
-    private fun cacheKey(owner: String, name: String) = "$owner:$name"
+    private fun cacheKey(owner: String, name: String) = "$owner:$name".lowercase()
+
+    /** 지금 캐시에 든 항목 수이다(시험용). */
+    internal fun cachedCount(): Int = projectMap.size
+
+    companion object {
+        /** 캐시에 두는 항목의 최대 개수이다. 넘으면 가장 오래 쓰지 않은 것부터 뺀다. */
+        internal const val MAX_CACHED = 10_000
+    }
 
     /** 새 프로젝트를 만든 뒤 캐시에 넣는다. 같은 이름의 예전 항목이 있으면 덮어쓴다(v1.6 `ProjectApp.newProject`). */
     fun remember(project: Project) {
         project.id?.let { projectMap[cacheKey(project.owner.orEmpty(), project.name.orEmpty())] = it }
     }
 
-    /** 프로젝트를 지울 때 이름이 사라진 항목을 모두 정리하고 이 프로젝트의 항목을 뺀다(v1.6 `Project.delete`의 `refreshProjectMap`). */
+    /**
+     * 프로젝트를 지울 때 이 프로젝트를 가리키는 항목을 뺀다(v1.6 `Project.delete`의 `refreshProjectMap`). 다른 프로젝트의 항목은 조회할 때 현재 이름과 맞는지 확인하므로
+     * 데이터베이스에서 다시 찾아 보지 않는다.
+     */
     fun forget(project: Project) {
-        projectMap.keys.toList().forEach { key ->
-            val owner = key.substringBefore(':'); val name = key.substringAfter(':')
-            if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, name) == null) projectMap.remove(key)
-        }
+        val id = project.id
+        synchronized(projectMap) { projectMap.values.removeIf { it == id } }
         projectMap.remove(cacheKey(project.owner.orEmpty(), project.name.orEmpty()))
     }
 

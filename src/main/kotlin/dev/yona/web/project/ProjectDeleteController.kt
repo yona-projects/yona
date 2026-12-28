@@ -9,7 +9,6 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
-import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
@@ -18,9 +17,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.DeleteMapping
-import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.servlet.ModelAndView
 
 /**
  * 프로젝트 삭제 화면과 삭제이다. v1.6 `ProjectApp.deleteForm`, `deleteProject`
@@ -32,7 +29,6 @@ class ProjectDeleteController(
     private val projectService: ProjectService,
     private val deletion: ProjectDeletionService,
     private val favorites: FavoriteProjectRepository,
-    private val views: ProjectViewFactory,
     private val currentUserProvider: CurrentUserProvider
 ) {
 

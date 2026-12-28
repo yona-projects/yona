@@ -291,4 +291,16 @@ class ImportTest : AbstractIntegrationTest() {
             assertTrue("Wrong" in html, Jsoup.parse(html).text())
         } finally { server.stop(0) }
     }
+
+    @Test
+    fun `이름과 설명의 길이와 공개 범위는 저장소를 복제하기 전에 확인한다 (07-16)`() {
+        val me = user(); val session = login(me); val missing = "file:///nowhere/none.git"
+        fun fields(name: String, extra: Map<String, String>) = mockMvc.perform(send(session, me.loginId!!, name, missing, extra)).andExpect(status().isBadRequest).andReturn().response.contentAsString
+        assertTrue("The project name is too long." in fields("a".repeat(247), emptyMap()))
+        val overview = fields("long-overview", mapOf("overview" to "가".repeat(256)))
+        assertTrue("The description must be 255 characters or fewer." in overview)
+        val scopeless = mockMvc.perform(post("/_import").session(session).param("owner", me.loginId!!).param("name", "scopeless").param("url", source()).param("vcs", "GIT")).andReturn().response
+        assertEquals(400, scopeless.status)
+        assertNull(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(me.loginId!!, "scopeless"))
+    }
 }

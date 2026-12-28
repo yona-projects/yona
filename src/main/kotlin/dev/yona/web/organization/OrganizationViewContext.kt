@@ -1,15 +1,11 @@
 package dev.yona.web.organization
 
 import dev.yona.security.SessionPermissions
-import dev.yona.access.AccessControl
-import dev.yona.access.asResource
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationUserRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserRepository
@@ -36,7 +32,6 @@ class OrganizationViewContext(
         val organizationUsers: OrganizationUserRepository,
         val users: UserRepository,
         val permissions: SessionPermissions,
-        val accessControl: AccessControl,
         val avatars: AvatarService
     )
 
@@ -121,10 +116,9 @@ class OrganizationViewFactory(
     organizationUsers: OrganizationUserRepository,
     users: UserRepository,
     permissions: SessionPermissions,
-    accessControl: AccessControl,
     avatars: AvatarService
 ) {
-    private val dependencies = OrganizationViewContext.Dependencies(attachments, organizationUsers, users, permissions, accessControl, avatars)
+    private val dependencies = OrganizationViewContext.Dependencies(attachments, organizationUsers, users, permissions, avatars)
 
     fun of(organization: Organization): OrganizationViewContext =
         OrganizationViewContext(organization, currentUserProvider.get().user, dependencies)

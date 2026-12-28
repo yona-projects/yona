@@ -107,6 +107,10 @@ class MessageParityTest {
         "app.secret.writeFailed",
         // 최초 기동 화면에서 이름이 열의 길이를 넘을 때의 안내 문구
         "user.name.tooLong",
+        // 프로젝트 이름과, 프로젝트와 조직의 설명이 저장할 수 있는 길이를 넘을 때의 안내 문구
+        "project.name.tooLong", "project.description.tooLong",
+        // 비밀번호 재설정 요청과 비밀번호 변경의 현재 비밀번호 확인이 시도 제한에 걸렸을 때의 안내 문구
+        "site.resetPasswordEmail.tooMany", "user.wrongPassword.tooMany",
         // SSO 전용 모드에서 마지막 SSO를 끄려 할 때의 안내 문구
         "sso.admin.error.lastProvider",
         // R-58-4: 이전(Migration) 화면 문구

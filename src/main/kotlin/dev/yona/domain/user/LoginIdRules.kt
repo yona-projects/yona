@@ -17,6 +17,9 @@ object LoginIdRules {
 
     private val FORMAT = Regex("^$LOGIN_ID_PATTERN$")
 
+    /** 로그인 ID와 조직 이름의 최대 길이이다. 열의 길이와 같다. v1.6은 확인하지 않아 더 긴 이름을 보내면 저장에서 500이었다. */
+    const val MAX_LENGTH = 255
+
     /**
      * 예약어이다. v1.6은 기동할 때 라우트 표의 각 경로 첫 구간을 모아 만들고 `new`, `projects`, `orgs`, `organizations`를 더했다.
      * v2는 v1.6 라우트에서 뽑은 목록을 고정해서 쓴다(화면 주소가 v1.6과 같아야 하므로 같은 이름이 막혀야 한다). 엔터프라이즈 SSO의 `/sso/` 아래(X-16, D-80)를 위해 `sso`를 더했다.
@@ -28,8 +31,8 @@ object LoginIdRules {
         "unwatch", "user", "users", "verify", "watch"
     )
 
-    /** [value]가 로그인 ID 형식을 지키면 `true`이다. */
-    fun isValidFormat(value: String): Boolean = FORMAT.matches(value)
+    /** [value]가 로그인 ID의 형식과 길이를 지키면 `true`이다. */
+    fun isValidFormat(value: String): Boolean = value.length <= MAX_LENGTH && FORMAT.matches(value)
 
     /** 허용하지 않는 글자는 `-`로 바꾸고 앞뒤의 기호와 연속된 `-`를 줄인다. 결과가 형식을 지키지 않으면 빈 값이다. */
     fun sanitize(value: String?): String =

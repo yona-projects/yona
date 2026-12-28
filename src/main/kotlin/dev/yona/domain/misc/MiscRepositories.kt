@@ -52,6 +52,16 @@ interface FavoriteProjectRepository : JpaRepository<FavoriteProject, Long> {
 
     /** 프로젝트를 즐겨찾기한 모든 행을 조회한다 (v1.6 `FavoriteProject.updateFavoriteProject`). */
     fun findByProjectId(projectId: Long): List<FavoriteProject>
+
+    /**
+     * 프로젝트의 이름이나 소유자가 바뀌었을 때 즐겨찾기 행에 적힌 값도 바꾼다. 이름 변경, 이전, 조직 이름 변경이 모두 부른다. v1.6은 이름 변경에서만 바꿔
+     * 이전한 뒤에는 즐겨찾기 목록에 옛 소유자가 남았다.
+     */
+    fun relocate(project: dev.yona.domain.project.Project) {
+        val rows = findByProjectId(requireNotNull(project.id))
+        rows.forEach { it.owner = project.owner; it.projectName = project.name }
+        saveAll(rows)
+    }
 }
 
 /** 즐겨찾기한 조직 저장소이다. */

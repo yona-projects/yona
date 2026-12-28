@@ -10,7 +10,6 @@ import dev.yona.domain.project.ProjectImportService
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.user.UserDisplay
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
@@ -67,7 +66,8 @@ class ImportController(
         val form = ProjectImportForm(
             request.getParameter("owner"), request.getParameter("name"), request.getParameter("overview"), request.getParameter("projectScope"),
             request.getParameter("url"), request.getParameter("authId"), request.getParameter("authPw"),
-            ALL_MENUS.filter { request.getParameter(it)?.lowercase() in TRUE_VALUES }.toSet(), request.getParameter("vcs")
+            // 메뉴를 하나도 켜지 않으면 `toSet()`이 주는 빈 집합은 템플릿이 메서드를 부를 수 없는 코틀린 내부 클래스라, 폼을 다시 그리다 500이 된다
+            ALL_MENUS.filterTo(LinkedHashSet()) { request.getParameter(it)?.lowercase() in TRUE_VALUES }, request.getParameter("vcs")
         )
         return when (val result = importService.import(form, requireNotNull(creator))) {
             is ImportResult.Created -> RedirectSupport.see(request, response, dev.yona.util.UrlPaths.projectPath(result.project.owner, result.project.name))

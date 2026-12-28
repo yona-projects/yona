@@ -1,11 +1,11 @@
 package dev.yona.web.organization
 
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.OrganizationService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.GuestProhibit
-import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
@@ -26,7 +26,6 @@ import org.springframework.web.servlet.ModelAndView
 class OrganizationCreateController(
     private val organizationService: OrganizationService,
     private val currentUserProvider: CurrentUserProvider,
-    private val flashTranslator: FlashMessageTranslator,
     private val messages: MessageSource
 ) {
 
@@ -46,6 +45,7 @@ class OrganizationCreateController(
         if (error != null) {
             return formView(name, descr, error.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
         }
+        if (DescriptionRules.isTooLong(descr)) return formView(name, descr, DescriptionRules.TOO_LONG).also { it.status = HttpStatus.BAD_REQUEST }
         val organization = organizationService.create(requireNotNull(name), descr, requireNotNull(currentUserProvider.get().user))
         return RedirectSupport.see(request, response, dev.yona.util.UrlPaths.organizationPath(organization.name))
     }

@@ -195,4 +195,13 @@ class AuditProjectTest : AbstractIntegrationTest() {
         assertFalse(webhooks.delete(newProject(), 999999L))
         assertNotNull(logs.findAll()) ; assertTrue(eventsOf("project.webhook_deleted").isEmpty())
     }
+
+    @Test
+    fun `설명을 고치면 바뀌었다는 표시만 남기고 본문은 남기지 않는다 (07-19)`() {
+        val p = newProject().also { it.overview = "옛설명$stamp"; projects.save(it) }
+        settings.update(p, ProjectSettingForm(name = p.name, overview = "새설명$stamp", menus = setOf("code", "issue", "pullRequest", "review", "milestone", "board")), null, null)
+        val d = eventsOf("project.settings_changed").single().details!!
+        assertTrue(d.contains("\"overviewChanged\":true"), d)
+        assertFalse(d.contains("설명$stamp"), d)
+    }
 }

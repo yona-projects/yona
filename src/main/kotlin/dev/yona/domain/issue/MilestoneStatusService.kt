@@ -88,5 +88,4 @@ class MilestoneStatusService(
             else -> messages.getMessage("common.time.leftday", arrayOf(ChronoUnit.DAYS.between(today, dueDay)), locale)
         }
     }
-
 }

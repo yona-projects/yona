@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional
  * - 검색어가 있으면 소유자, 이름, 설명 중 하나에 포함되거나(대소문자 무시) 라벨 이름에 포함되는 프로젝트이다.
  * - 보는 사람이 사이트 관리자가 아니고 사이트가 비공개 프로젝트를 목록에 보이지 않게 하면(`displayPrivateRepositories=false`,
  *   기본값) 공개(PUBLIC) 프로젝트만 보인다. 구성원인 비공개 프로젝트도 목록에는 나오지 않는다.
- * - 정렬은 만든 날짜 내림차순이다.
+ * - 정렬은 만든 날짜 내림차순이고, 날짜가 같으면 나중에 만든 것(번호가 큰 것)이 앞이다. 날짜만으로 정렬하면 한꺼번에 가져온 프로젝트가 쪽마다 겹치거나 빠진다.
  */
 @Service
 class ProjectListService(
@@ -53,7 +53,7 @@ class ProjectListService(
     fun page(query: String?, labelIds: Set<Long>, pageNum: Int, canSeeAll: Boolean, mine: MyProjects? = null): Page<ProjectListItem> {
         val page = projects.findAll(
             if (mine == null) specification(query, labelIds, canSeeAll) else specification(query, labelIds, true).and(belongsTo(mine)),
-            PageRequest.of(dev.yona.util.PageOffsets.index(pageNum - 1, PAGE_SIZE), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdDate"))
+            PageRequest.of(dev.yona.util.PageOffsets.index(pageNum - 1, PAGE_SIZE), PAGE_SIZE, NEWEST)
         )
         return page.map { toItem(it) }
     }
@@ -95,7 +95,7 @@ class ProjectListService(
     fun names(query: String?, canSeeAll: Boolean): Pair<List<String>, Long> {
         val specification = specification(query, emptySet(), canSeeAll)
         val total = projects.count(specification)
-        val found = projects.findAll(specification, PageRequest.of(0, MAX_FETCH_PROJECTS)).content
+        val found = projects.findAll(specification, PageRequest.of(0, MAX_FETCH_PROJECTS, NEWEST)).content
         return found.map { "${it.owner}/${it.name}" } to total
     }
 
@@ -142,6 +142,8 @@ class ProjectListService(
 
         /** JSON 목록에 담는 최대 개수이다 (v1.6 `MAX_FETCH_PROJECTS`). */
         const val MAX_FETCH_PROJECTS = 1000
+
+        private val NEWEST: Sort = Sort.by(Sort.Order.desc("createdDate"), Sort.Order.desc("id"))
     }
 }
 

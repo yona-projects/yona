@@ -70,7 +70,7 @@
             <label for="description" th:text="#{project.description}"></label>
           </dt>
           <dd>
-            <textarea id="description" name="overview" class="text form-control" th:text="${form.overview}"></textarea>
+            <textarea id="description" name="overview" maxlength="255" class="text form-control" th:text="${form.overview}"></textarea>
           </dd>
           <!-- // -->
         </dl>

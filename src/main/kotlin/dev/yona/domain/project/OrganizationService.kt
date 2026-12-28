@@ -8,7 +8,6 @@ import dev.yona.domain.user.LoginIdRules
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
-import dev.yona.domain.user.SiteAdminRepository
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -24,7 +23,6 @@ class OrganizationService(
     private val organizations: OrganizationRepository,
     private val organizationUsers: OrganizationUserRepository,
     private val projects: ProjectRepository,
-    private val projectUsers: ProjectUserRepository,
     private val users: UserRepository,
     private val roles: RoleRepository,
     private val permissions: SessionPermissions,

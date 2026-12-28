@@ -25,7 +25,7 @@ data class ExternalProject(val owner: String, val name: String, val overview: St
  * 권한 확인은 호출하는 쪽이 한다.
  *
  * 화면의 프로젝트 만들기([ProjectCreateService])와 달리 만든 사람을 관리자로 넣지 않고(사이트 관리자 역할만 둔다) 구독하지도, 방문 기록을
- * 남기지도 않는다. 전달받은 만든 날짜는 v1.6 `Project.create`가 지금으로 덮어써서 쓰이지 않는다([refactoring-backlog.md] R-36).
+ * 남기지도 않는다. 전달받은 만든 날짜가 있으면 프로젝트의 만든 날짜로 저장한다. v1.6은 `Project.create`가 지금으로 덮어써서 쓰이지 않았다([refactoring-backlog.md] R-36).
  */
 @Service
 class ExternalProjectService(

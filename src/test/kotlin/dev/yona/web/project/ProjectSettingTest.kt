@@ -662,4 +662,23 @@ class ProjectSettingTest : AbstractIntegrationTest() {
         assertEquals(project.overview, saved.overview)
         assertEquals(other.overview, reload(other).overview)
     }
+
+    @Test
+    fun `설명이 열의 길이를 넘으면 400과 안내이다 (07-16)`() {
+        val project = newProject()
+        val result = save(project, login(manager(project)), "name" to project.name!!, "overview" to "가".repeat(256), *allMenus)
+        assertEquals(400, result.response.status)
+        assertTrue("The description must be 255 characters or fewer." in result.response.contentAsString)
+    }
+
+    @Test
+    fun `없는 브랜치나 브랜치가 아닌 이름은 기본 브랜치로 받지 않고 400이다 (07-18)`() {
+        val project = newProject(); val session = login(manager(project))
+        GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "a".toByteArray()))
+        val before = repositories.defaultBranch(project)
+        for (branch in listOf("refs/heads/none", "foo", "HEAD", "refs/tags/v1")) {
+            assertEquals(400, save(project, session, "name" to project.name!!, "defaultBranch" to branch, *allMenus).response.status, branch)
+            assertEquals(before, repositories.defaultBranch(project), branch)
+        }
+    }
 }

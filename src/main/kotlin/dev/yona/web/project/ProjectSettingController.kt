@@ -13,7 +13,6 @@ import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
-import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
@@ -41,7 +40,6 @@ class ProjectSettingController(
     private val views: ProjectViewFactory,
     private val currentUserProvider: CurrentUserProvider,
     private val accessControl: dev.yona.access.AccessControl,
-    private val flashTranslator: FlashMessageTranslator,
     private val messages: MessageSource
 ) {
 

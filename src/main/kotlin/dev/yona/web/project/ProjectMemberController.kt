@@ -6,7 +6,6 @@ import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.ProjectMemberService
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
@@ -119,7 +118,8 @@ class ProjectMemberController(
         request: HttpServletRequest
     ): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound("error.notfound")
-        if (project.isOwner(findUser(userId))) {
+        val target = memberService.user(userId) ?: return ErrorViews.notFound("error.notfound")
+        if (project.isOwner(target)) {
             return ErrorViews.forbidden("project.member.ownerMustBeAManager", views.of(project)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         // v1.6는 `form(Role.class).bindFromRequest().get().id`를 그대로 쓴다. 번호가 없거나 숫자가 아니면 널 참조로 500이었다(R-120). 잘못된 요청이므로 400이다.
@@ -142,8 +142,7 @@ class ProjectMemberController(
     ): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound("error.notfound")
         val viewer = currentUserProvider.get().user
-        val target = findUser(userId)
-
+        val target = memberService.user(userId) ?: return ErrorViews.notFound("error.notfound")
         if (viewer?.id != userId && !accessControl.isAllowed(viewer, project.asResource(), Operation.UPDATE)) {
             return ErrorViews.forbidden("error.forbidden", views.of(project))
         }
@@ -160,8 +159,6 @@ class ProjectMemberController(
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapOf("location" to dev.yona.util.UrlPaths.withContext(request.contextPath, location)))
     }
-
-    private fun findUser(userId: Long): User = memberService.user(userId)
 
     /** 구성원 목록의 한 줄이다. */
     data class MemberItem(

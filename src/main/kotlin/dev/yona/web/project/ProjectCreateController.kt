@@ -1,13 +1,11 @@
 package dev.yona.web.project
 
-import dev.yona.access.AccessControl
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.project.FormErrors
 import dev.yona.domain.project.OrganizationUserRepository
-import dev.yona.domain.project.ProjectCreateDenied
 import dev.yona.domain.project.ProjectCreateService
 import dev.yona.domain.project.ProjectForm
 import dev.yona.domain.user.UserDisplay
@@ -44,8 +42,7 @@ class ProjectCreateController(
     private val attachments: AttachmentRepository,
     private val avatars: AvatarService,
     private val messages: MessageSource,
-    private val properties: YonaProperties,
-    private val accessControl: AccessControl
+    private val properties: YonaProperties
 ) {
 
     private val json = JsonMapper.builder().build()

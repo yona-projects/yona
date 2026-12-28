@@ -11,11 +11,9 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
-import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.servlet.ModelAndView
 
 /**
  * 저장소 종류 변경 화면과 변경이다. v1.6 `ProjectApp.changeVCSForm`, `changeVCS`
@@ -25,9 +23,7 @@ import org.springframework.web.servlet.ModelAndView
 @AnonymousCheck
 class ProjectVcsController(
     private val projectService: ProjectService,
-    private val vcsService: ProjectVcsService,
-    private val views: ProjectViewFactory,
-    private val messages: org.springframework.context.MessageSource
+    private val vcsService: ProjectVcsService
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 

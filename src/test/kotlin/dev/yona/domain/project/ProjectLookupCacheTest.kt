@@ -9,6 +9,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * 프로젝트 조회 캐시(v1.6 `CacheStore.projectMap`)를 검증한다. v1.6은 한 번 찾은 이름이 프로젝트의 이름이 바뀌어도 계속 같은 프로젝트를 가리켰으나
@@ -85,5 +86,19 @@ class ProjectLookupCacheTest : AbstractIntegrationTest() {
         projects.delete(first); projects.flush()
         val second = projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC))
         assertEquals(second.id, service.findByOwnerAndProjectName(owner, name)?.id)
+    }
+
+    @Test
+    fun `대소문자가 다른 주소는 같은 항목을 쓰고 항목 수에 한도가 있다 (07-27)`() {
+        val owner = unique(); val name = unique()
+        val project = projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        service.forget(project)
+        val before = service.cachedCount()
+        for (spelling in listOf(name, name.uppercase(), name.replaceFirstChar { it.uppercase() })) assertEquals(project.id, service.findByOwnerAndProjectName(owner.uppercase(), spelling)?.id)
+        assertEquals(before + 1, service.cachedCount())
+        repeat(ProjectService.MAX_CACHED + 10) { service.remember(Project(id = Long.MAX_VALUE, owner = owner, name = "filler$it")) }
+        assertEquals(ProjectService.MAX_CACHED, service.cachedCount())
+        service.forget(Project(id = Long.MAX_VALUE, owner = owner, name = "filler"))
+        assertTrue(service.cachedCount() <= 1, "지운 프로젝트의 항목은 이름과 상관없이 모두 빠진다")
     }
 }

@@ -66,12 +66,11 @@ class WatchProjectController(
 
     /**
      * 구독 중인 프로젝트에서 [notificationType] 알림을 받을지 뒤집는다. 구독하지 않았으면 400이다.
-     * 알 수 없는 종류는 v1.6처럼 처리하지 못해 오류(500)가 된다.
+     * 알 수 없는 종류도 400이다(v1.6은 처리하지 못해 500이었다, C096).
      */
     @PostMapping("/noti/toggle/{projectId}/{notificationType}")
     @Transactional
     fun toggle(@PathVariable projectId: Long, @PathVariable notificationType: String): Any {
-        // v1.6는 알 수 없는 종류이면 예외로 500이었다(C096). 잘못된 요청이므로 400이다
         val type = EventType.entries.firstOrNull { it.name == notificationType } ?: return ResponseEntity.badRequest().build<Void>()
         val project = projects.findById(projectId).orElse(null) ?: return ErrorViews.notFound("error.notfound.project")
         val user = currentUserProvider.get().user

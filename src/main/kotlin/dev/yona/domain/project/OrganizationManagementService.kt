@@ -8,6 +8,7 @@ import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.misc.FavoriteOrganizationRepository
+import dev.yona.domain.misc.FavoriteProjectRepository
 import dev.yona.domain.notification.OrganizationMemberRequestEvent
 import dev.yona.domain.user.Role
 import dev.yona.domain.user.RoleRepository
@@ -39,6 +40,7 @@ class OrganizationManagementService(
     private val accessControl: AccessControl,
     private val attachments: AttachmentService,
     private val favoriteOrganizations: FavoriteOrganizationRepository,
+    private val favoriteProjects: FavoriteProjectRepository,
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
     private val sessionUsers: dev.yona.security.SessionUserCache,
@@ -75,9 +77,11 @@ class OrganizationManagementService(
         if (organization == null) return "organization.member.unknownOrganization"
         if (!accessControl.isAllowed(actor, organization.asResource(), Operation.UPDATE)) return "organization.member.needManagerRole"
         val orgId = requireNotNull(organization.id)
-        if (organizationUsers.existsByOrganizationIdAndUserId(orgId, requireNotNull(target.id))) return "organization.member.alreadyMember"
+        // 행에 유일 제약이 없으므로 조직을 잠그고 확인한다. 추가 단추를 두 번 누르면 행이 둘 생겼다
+        organizations.lockById(orgId)
+        if (organizationUsers.findByUserForUpdate(orgId, requireNotNull(target.id)).isNotEmpty()) return "organization.member.alreadyMember"
 
-        assignRole(orgId, target, roles.getReferenceById(RoleType.ORG_MEMBER.id))
+        organizationUsers.save(OrganizationUser(user = target, organization = organizations.getReferenceById(orgId), role = roles.getReferenceById(RoleType.ORG_MEMBER.id)))
         cleanEnrolledUsers(organization, actor)
         events.publishEvent(OrganizationMemberRequestEvent(organization, target, RequestState.ACCEPT, actor))
         audit.record(orgMemberEvent("org.member_added", organization, target, mapOf("role" to RoleType.ORG_MEMBER.name)))
@@ -101,30 +105,26 @@ class OrganizationManagementService(
 
     /**
      * 구성원의 역할을 바꾼다. 검사 순서: 역할 번호, 구성원 여부, 권한, 마지막 관리자.
-     * 숫자가 아닌 값만 알 수 없는 역할이다. 없는 역할 번호는 아무것도 바꾸지 않고 성공으로 답한다(v1.6, R-120).
+     * 조직 역할(조직 관리자, 조직 멤버)이 아니면 알 수 없는 역할이다. v1.6은 역할의 종류를 가리지 않아, 마지막 관리자를 프로젝트 관리자 같은 역할로 바꾸면 조직을 관리할 사람이
+     * 없어지고 그 사용자는 어느 목록에도 보이지 않았다. 없는 번호는 아무것도 바꾸지 않고 성공으로 답했다(R-120).
      *
      * @return 거부 이유의 메시지 키. 성공이면 `null`
      */
     fun editMember(organization: Organization, actor: User?, userId: Long, roleIdParam: String?): String? {
-        // 숫자가 아닌 값은 폼 바인딩 오류(unknownRole)이고, 값이 없으면 오류 없이 번호가 `null`이다. 번호가 `null`이면 마지막 검사나 저장에서 널 참조로 500이다
-        val roleId: Long? = if (roleIdParam.isNullOrBlank()) null else roleIdParam.toLongOrNull() ?: return "organization.member.unknownRole"
+        val roleId = roleIdParam?.toLongOrNull()?.takeIf { it == RoleType.ORG_ADMIN.id || it == RoleType.ORG_MEMBER.id } ?: return "organization.member.unknownRole"
         val orgId = requireNotNull(organization.id)
         if (!organizationUsers.existsByOrganizationIdAndUserId(orgId, userId)) return "organization.member.isNotAMember"
         if (!accessControl.isAllowed(actor, organization.asResource(), Operation.UPDATE)) return "organization.member.needManagerRole"
-        if (isLastAdmin(orgId, userId)) {
-            if (roleId == null) return "organization.member.unknownRole"
-            if (roleId == RoleType.ORG_MEMBER.id) return "organization.member.atLeastOneAdmin"
-        }
-        // v1.6는 번호가 없으면 널 참조로 500이었다(R-120). 숫자가 아닌 값과 같이 알 수 없는 역할로 안내한다
-        if (roleId == null) return "organization.member.unknownRole"
-        // v1.6 `OrganizationUser.assignRole`은 없는 역할 번호이면 아무것도 바꾸지 않고 넘어간다(그래도 204). 존재하는 역할이면 종류를 가리지 않고 받는다
-        val before = organizationUsers.findFirstByOrganizationIdAndUserId(orgId, userId)?.role?.id
-        roles.findById(roleId).orElse(null)?.let {
-            assignRole(orgId, users.getReferenceById(userId), it)
-            if (before != it.id) {
-                val target = users.getReferenceById(userId)
-                audit.record(orgMemberEvent("org.member_role_changed", organization, target, mapOf("from" to orgRoleName(before), "to" to orgRoleName(it.id))))
-            }
+        organizations.lockById(orgId)
+        if (roleId != RoleType.ORG_ADMIN.id && isLastAdmin(orgId, userId)) return "organization.member.atLeastOneAdmin"
+        val rows = organizationUsers.findByUserForUpdate(orgId, userId)
+        val row = rows.firstOrNull() ?: return "organization.member.isNotAMember"
+        val before = row.role?.id
+        row.role = roles.getReferenceById(roleId)
+        organizationUsers.save(row)
+        organizationUsers.deleteAll(rows.drop(1))
+        if (before != roleId) {
+            audit.record(orgMemberEvent("org.member_role_changed", organization, users.getReferenceById(userId), mapOf("from" to orgRoleName(before), "to" to orgRoleName(roleId))))
         }
         return null
     }
@@ -140,32 +140,30 @@ class OrganizationManagementService(
         if (!accessControl.isAllowed(actor, organization.asResource(), Operation.UPDATE) && actor?.id != userId) {
             return "organization.member.needManagerRole"
         }
-        if (isLastAdmin(orgId, userId)) return "organization.member.atLeastOneAdmin"
-
-        organizationUsers.findFirstByOrganizationIdAndUserId(orgId, userId)?.let {
-            organizationUsers.delete(it)
-            audit.record(orgMemberEvent("org.member_removed", organization, users.getReferenceById(userId), mapOf("role" to orgRoleName(it.role?.id), "self" to (actor?.id == userId))))
+        val removed = removeRows(orgId, userId) ?: return "organization.member.atLeastOneAdmin"
+        if (removed.isNotEmpty()) {
+            audit.record(orgMemberEvent("org.member_removed", organization, users.getReferenceById(userId), mapOf("role" to orgRoleName(removed.first().role?.id), "self" to (actor?.id == userId))))
         }
         return null
+    }
+
+    /** 조직을 잠그고 사용자의 구성원 행을 모두 지운 뒤 지운 행을 돌려준다. 마지막 관리자이면 지우지 않고 `null`이다. 감사 기록은 부르는 쪽이 남긴다. */
+    private fun removeRows(orgId: Long, userId: Long): List<OrganizationUser>? {
+        organizations.lockById(orgId)
+        if (isLastAdmin(orgId, userId)) return null
+        return organizationUsers.findByUserForUpdate(orgId, userId).also { organizationUsers.deleteAll(it) }
     }
 
     /**
      * 본인이 조직에서 나간다. 조직 관리자이고 관리자가 한 명뿐이면 마지막 관리자가 빠지지 않도록 거부한다.
      * v1.6 `validateForLeave`는 조건이 거꾸로(`!isAllowed`)여서 일반 구성원이 관리자 한 명일 때 나가지 못하고 마지막 관리자는 나갈 수 있었다(C157).
+     * 막는 기준은 본인이 조직 관리자 역할인 것이다. `isAllowed`는 사이트 관리자를 항상 허용해 일반 구성원인 사이트 관리자까지 막았다(v1.6은 탈퇴가 되었다).
      *
      * @return 거부 이유의 메시지 키. 성공이면 `null`
      */
     fun leave(organization: Organization, actor: User): String? {
-        val orgId = requireNotNull(organization.id)
-        // 막는 기준은 본인이 조직 관리자 역할인 것이다. `isAllowed`는 사이트 관리자를 항상 허용해 일반 구성원인 사이트 관리자까지 막았다(v1.6은 탈퇴가 되었다)
-        val isOrgAdmin = organizationUsers.findFirstByOrganizationIdAndUserId(orgId, requireNotNull(actor.id))?.role?.id == RoleType.ORG_ADMIN.id
-        if (isOrgAdmin && organizationUsers.countByOrganizationIdAndRoleId(orgId, RoleType.ORG_ADMIN.id) == 1L) {
-            return "organization.member.atLeastOneAdmin"
-        }
-        organizationUsers.findFirstByOrganizationIdAndUserId(orgId, requireNotNull(actor.id))?.let {
-            organizationUsers.delete(it)
-            audit.record(orgMemberEvent("org.member_removed", organization, actor, mapOf("role" to orgRoleName(it.role?.id), "self" to true)))
-        }
+        val removed = removeRows(requireNotNull(organization.id), requireNotNull(actor.id)) ?: return "organization.member.atLeastOneAdmin"
+        if (removed.isNotEmpty()) audit.record(orgMemberEvent("org.member_removed", organization, actor, mapOf("role" to orgRoleName(removed.first().role?.id), "self" to true)))
         return null
     }
 
@@ -203,6 +201,7 @@ class OrganizationManagementService(
                 }
                 project.owner = name
                 projects.save(project)
+                favoriteProjects.relocate(project)
             }
         }
         val before = mapOf("name" to organization.name, "descr" to organization.descr)
@@ -258,17 +257,7 @@ class OrganizationManagementService(
 
     private fun orgRoleName(id: Long?): String? = id?.let { value -> RoleType.entries.firstOrNull { it.id == value }?.name ?: value.toString() }
 
+    /** [userId]가 조직의 하나뿐인 관리자이면 `true`이다. 조직을 잠근 뒤에 불러야 동시에 나가는 다른 관리자를 놓치지 않는다. */
     private fun isLastAdmin(orgId: Long, userId: Long): Boolean =
-        organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_ADMIN.id) &&
-            organizationUsers.countByOrganizationIdAndRoleId(orgId, RoleType.ORG_ADMIN.id) == 1L
-
-    private fun assignRole(orgId: Long, user: User, role: Role) {
-        val existing = organizationUsers.findFirstByOrganizationIdAndUserId(orgId, requireNotNull(user.id))
-        if (existing == null) {
-            organizationUsers.save(OrganizationUser(user = user, organization = organizations.getReferenceById(orgId), role = role))
-        } else {
-            existing.role = role
-            organizationUsers.save(existing)
-        }
-    }
+        organizationUsers.findByRoleForUpdate(orgId, RoleType.ORG_ADMIN.id).mapNotNull { it.user?.id }.distinct() == listOf(userId)
 }

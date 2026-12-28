@@ -10,7 +10,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.ProjectUserRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import jakarta.servlet.http.HttpServletRequest

@@ -50,6 +50,9 @@ class ProjectDirectoryDeletionTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
+    @Autowired private lateinit var menuSettings: dev.yona.domain.project.ProjectMenuSettingRepository
+    @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var heads: dev.yona.domain.audit.AuditChainHeadRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var wikis: WikiRepositories
     @Autowired private lateinit var data: DataDirectory
@@ -72,7 +75,10 @@ class ProjectDirectoryDeletionTest : AbstractIntegrationTest() {
 
     @AfterEach
     fun clear() {
-        projects.findAll().filter { it.owner == "pdd" }.forEach { p -> projectUsers.deleteAll(projectUsers.findAll().filter { it.project?.id == p.id }); projects.delete(p) }
+        projects.findAll().filter { it.owner == "pdd" }.forEach { p ->
+            projectUsers.deleteAll(projectUsers.findAll().filter { it.project?.id == p.id }); menuSettings.findFirstByProjectId(p.id!!)?.let { menuSettings.delete(it) }; projects.delete(p)
+        }
+        transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         siteAdmins.delete(siteAdmin)
         tokens.deleteAll(tokens.findAll().filter { it.user?.id == owner.id })
         users.delete(owner)
@@ -114,5 +120,43 @@ class ProjectDirectoryDeletionTest : AbstractIntegrationTest() {
             assertNull(projects.findById(p.id!!).orElse(null), name)
             assertEquals(emptyList(), directories(p).filter { it.exists() }, name)
         }
+    }
+
+    private fun changeVcs(p: Project) = mockMvc.perform(post("/${p.owner}/${p.name}/changeVCS").session(session).param("targetVcs", "Subversion")).andReturn().response.status
+
+    private fun svn(p: Project) = File(data.root(), "repo/svn/${p.owner}/${p.name}")
+
+    @Test
+    fun `저장소 종류를 바꾸다 커밋하지 못하면 기존 저장소가 남고 새 저장소는 남지 않는다 (07-21)`() {
+        val p = project()
+        transactions.executeWithoutResult { status -> assertEquals(204, changeVcs(p)); status.setRollbackOnly() }
+        assertEquals("GIT", projects.findById(p.id!!).get().vcs)
+        assertTrue(directories(p).all { it.isDirectory }, "종류는 그대로인데 저장소가 사라졌다")
+        assertEquals(false, svn(p).exists())
+    }
+
+    @Test
+    fun `저장소 종류를 바꾸고 커밋하면 기존 저장소를 지운다 (07-21)`() {
+        val p = project()
+        assertEquals(204, changeVcs(p))
+        assertEquals("Subversion", projects.findById(p.id!!).get().vcs)
+        assertEquals(listOf(false, true), directories(p).map { it.exists() }, "위키는 그대로 둔다")
+        assertTrue(svn(p).isDirectory)
+    }
+
+    @Test
+    fun `설정을 저장하다 커밋하지 못하면 이름과 함께 저장소의 기본 브랜치도 되돌아간다 (07-18)`() {
+        val p = project()
+        dev.yona.support.GitTestSupport.commitFiles(repositories, p, mapOf("a.txt" to "a".toByteArray()))
+        repositories.openGitRepository(p).use { r -> r.updateRef("refs/heads/dev").apply { setNewObjectId(r.resolve("HEAD")) }.update() }
+        val before = repositories.defaultBranch(p)
+        transactions.executeWithoutResult { status ->
+            val response = mockMvc.perform(post("/${p.owner}/${p.name}/setting").session(session).param("name", "renamed").param("defaultBranch", "refs/heads/dev")).andReturn().response
+            assertEquals(303, response.status); status.setRollbackOnly()
+        }
+        assertEquals(p.name, projects.findById(p.id!!).get().name)
+        assertEquals(before, repositories.defaultBranch(p))
+        assertEquals(303, mockMvc.perform(post("/${p.owner}/${p.name}/setting").session(session).param("name", p.name!!).param("defaultBranch", "refs/heads/dev")).andReturn().response.status)
+        assertEquals("refs/heads/dev", repositories.defaultBranch(p))
     }
 }

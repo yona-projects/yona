@@ -1,9 +1,7 @@
 package dev.yona.web.organization
 
 import dev.yona.domain.enumeration.State
-import dev.yona.domain.issue.IssueSearchCondition
 import dev.yona.domain.issue.IssueSearchService
-import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.Project
 import dev.yona.domain.pullrequest.PullRequestCategory
@@ -53,6 +51,7 @@ class OrganizationListController(
         val pageNum = request.getParameter("pageNum")?.takeIf { it.isNotBlank() }?.let { it.toIntOrNull() ?: return ErrorViews.badRequest() } ?: 1
         val names = projectNames(request)
         val condition = (IssueConditionBinder.bind(request, maxOf(pageNum - 1, 0)) ?: return ErrorViews.badRequest()).copy(projectNames = names)
+        // v1.6은 위쪽만 막아 음수이면 500이고 0이면 언제나 빈 목록이었다
         val itemsPerPage = (request.getParameter("itemsPerPage")?.toIntOrNull() ?: ITEMS_PER_PAGE).coerceIn(1, ITEMS_PER_PAGE_MAX)
 
         val visible = organizationService.visibleProjects(organization, viewer)

@@ -287,7 +287,7 @@ class ProjectCreateTest : AbstractIntegrationTest() {
     @Test
     fun `최근 방문 프로젝트에 기록된다`() {
         val user = newUser()
-        submit(login(user), user.loginId!!, "visited-proj", "vcs" to "GIT")
+        submit(login(user), user.loginId!!, "visited-proj", "projectScope" to "PUBLIC", "vcs" to "GIT")
         val project = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(user.loginId!!, "visited-proj")!!
         // 방문 기록은 비동기로 남는다.
         val deadline = System.currentTimeMillis() + 5000
@@ -323,7 +323,7 @@ class ProjectCreateTest : AbstractIntegrationTest() {
     fun `같은 소유자의 같은 이름은 대소문자를 가리지 않고 거부한다`() {
         val user = newUser()
         val session = login(user)
-        submit(session, user.loginId!!, "Dup-Name")
+        submit(session, user.loginId!!, "Dup-Name", "projectScope" to "PUBLIC", "vcs" to "GIT")
         val result = submit(session, user.loginId!!, "dup-name")
         assertEquals(400, result.response.status)
         assertTrue(errors(result).contains("\"name\":[\"This project name already exists.\"]"), errors(result))
@@ -373,5 +373,33 @@ class ProjectCreateTest : AbstractIntegrationTest() {
         submit(login(user), user.loginId!!, "bad name!")
         assertNull(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(user.loginId!!, "bad name!"))
         assertFalse(File("build/tmp/it-project-create/repo/git/${user.loginId}").exists())
+    }
+
+    @Test
+    fun `저장소 종류나 공개 범위가 없거나 모르는 값이면 500이 아니라 400이고 폼을 다시 보인다 (07-16)`() {
+        val user = newUser(); val session = login(user)
+        val inputs = listOf(
+            arrayOf("projectScope" to "PUBLIC"), arrayOf("projectScope" to "PUBLIC", "vcs" to "foo"), arrayOf("vcs" to "GIT"), arrayOf("projectScope" to "ALL", "vcs" to "GIT")
+        )
+        for (extra in inputs) {
+            val result = submit(session, user.loginId!!, "bad-kind", *extra)
+            assertEquals(400, result.response.status, extra.toList().toString())
+            assertNotNull(doc(result).selectFirst("form#newProjectForm"))
+        }
+        assertNull(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(user.loginId!!, "bad-kind"))
+    }
+
+    @Test
+    fun `이름이나 설명이 저장할 수 있는 길이를 넘으면 400과 안내이고 한도까지는 만든다 (07-16)`() {
+        val user = newUser(); val session = login(user)
+        val kind = arrayOf("projectScope" to "PUBLIC", "vcs" to "GIT")
+        val longName = submit(session, user.loginId!!, "a".repeat(247), *kind)
+        assertEquals(400, longName.response.status)
+        assertTrue("The project name is too long." in longName.response.contentAsString)
+        assertEquals(400, submit(session, user.loginId!!, "가".repeat(83), *kind).response.status, "한글은 디렉터리 이름에서 세 바이트이다")
+        val longOverview = submit(session, user.loginId!!, "long-overview", *kind, "overview" to "가".repeat(256))
+        assertEquals(400, longOverview.response.status)
+        assertTrue("The description must be 255 characters or fewer." in longOverview.response.contentAsString)
+        assertEquals(303, submit(session, user.loginId!!, "가".repeat(82), *kind, "overview" to "가".repeat(255)).response.status)
     }
 }

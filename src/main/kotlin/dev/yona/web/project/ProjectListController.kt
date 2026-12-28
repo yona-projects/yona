@@ -9,7 +9,6 @@ import dev.yona.domain.project.MyProjects
 import dev.yona.domain.project.ProjectListItem
 import dev.yona.domain.project.ProjectListService
 import dev.yona.domain.project.ProjectListTab
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.HttpPreference
@@ -111,9 +110,9 @@ class ProjectListController(
             if (counts.getValue(ProjectListTab.PERSONAL) == 0L && counts.getValue(ProjectListTab.JOINED) > 0) ProjectListTab.JOINED else ProjectListTab.PERSONAL
         } else ProjectListTab.entries.firstOrNull { it.param == tab }
 
-    /** `labelIds` 쿼리 값에서 비어 있지 않은 숫자만 모은다 (v1.6 `LabelApp.getLabelIds`). */
+    /** `labelIds` 쿼리 값에서 숫자만 모은다 (v1.6 `LabelApp.getLabelIds`). v1.6은 숫자가 아닌 값이 있으면 500이었다. */
     private fun parseLabelIds(values: List<String>?): Set<Long> =
-        values.orEmpty().flatMap { it.split(',') }.filter { it.isNotEmpty() }.map { it.toLong() }.toSet()
+        values.orEmpty().flatMap { it.split(',') }.mapNotNull { it.toLongOrNull() }.toSet()
 
     /** 목록의 한 행이다. [readable]이 거짓이면 내용 대신 권한 없음 안내를 보여 준다. [showsOwner]이면 이름 앞에 소유자를 보인다. */
     data class ProjectListRow(val item: ProjectListItem, val view: ProjectViewContext, val readable: Boolean, val members: List<MemberView>, val showsOwner: Boolean)

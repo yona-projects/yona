@@ -464,4 +464,21 @@ class ProjectMemberTest : AbstractIntegrationTest() {
         removeMember(project, null, member.id).andExpect(status().isForbidden)
         assertEquals(RoleType.MEMBER.id, roleOf(member, project))
     }
+
+    @Test
+    fun `없는 사용자 번호의 역할 변경과 내보내기는 500이 아니라 404이다 (07-31)`() {
+        val project = newProject()
+        val session = login(join(newUser(), project, RoleType.MANAGER))
+        editMember(project, session, 999999L, RoleType.MEMBER.id).andExpect(status().isNotFound)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/${project.owner}/${project.name}/member/999999/delete").session(session)).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `같은 사용자의 행이 둘이어도 내보내면 모두 지운다 (07-15)`() {
+        val project = newProject()
+        val session = login(join(newUser(), project, RoleType.MANAGER))
+        val member = join(join(newUser(), project, RoleType.MEMBER), project, RoleType.MEMBER)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/${project.owner}/${project.name}/member/${member.id}/delete").session(session)).andExpect(status().isOk)
+        assertFalse(projectUsers.existsByUserIdAndProjectId(member.id!!, project.id!!))
+    }
 }

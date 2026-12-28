@@ -7,6 +7,7 @@ import dev.yona.domain.misc.WatchService
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.domain.vcs.VcsType
 import dev.yona.repository.RepositoryService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -57,7 +58,8 @@ class ProjectCreateService(
     /**
      * 입력값을 검증하고 오류를 모아 돌려준다. 순서와 메시지는 v1.6과 같다.
      *
-     * 1. 이름 필수, 이름 문자 규칙(`^[a-zA-Z0-9-_.가-힣]+$`), 예약어(`.`, `..`, `.git`)는 입력 묶기 단계의 검사이다.
+     * 1. 이름 필수, 이름 문자 규칙(`^[a-zA-Z0-9-_.가-힣]+$`), 예약어(`.`, `..`, `.git`), 이름과 설명의 길이, 공개 범위와 저장소 종류는 입력 묶기 단계의 검사이다.
+     *    길이, 빠진 공개 범위, 모르는 저장소 종류는 v1.6이 확인하지 않아 500이거나 공개 범위가 없는 프로젝트가 되었다.
      *    규칙 위반은 사용자에게 보여 줄 메시지(`project.name.alert`, `project.name.reserved.alert`)로 바꾼다.
      * 2. 소유자가 사용자도 조직도 아니면 `project.owner.invalidate`.
      * 3. 소유자가 사용자인데 만드는 사람 본인이 아니면 `project.owner.invalidate`.
@@ -72,7 +74,9 @@ class ProjectCreateService(
 
         // 입력 묶기 단계의 검사 (Required, Pattern, Restricted)
         ProjectNameRules.violations(name).forEach { errors.reject("name", it) }
-        if (form.projectScope != null && form.scope() == null) errors.reject("projectScope", "error.invalid")
+        if (DescriptionRules.isTooLong(form.overview)) errors.reject("overview", DescriptionRules.TOO_LONG)
+        if (form.scope() == null) errors.reject("projectScope", "error.invalid")
+        if (VcsType.of(form.vcs) == null) errors.reject("vcs", "error.invalid")
 
         // 폼 검증 단계 (validateWhenNew)
         val owner = form.owner

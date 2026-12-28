@@ -5,14 +5,16 @@ import dev.yona.repository.ProjectReadmeService
 import dev.yona.repository.RepositoryService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 프로젝트의 저장소 종류를 바꾼다. v1.6 `ProjectApp.changeVCS`와 `Project.changeVCS`에 해당한다.
  *
- * 순서: README 게시글 표시를 끄고(저장소에 README가 있을 때) -> 포크의 원본 연결을 끊고 -> 새 종류의 저장소를 만들고 -> 종류를 저장하고 -> 기존
+ * 순서: README 게시글 표시를 끄고(저장소에 README가 있을 때) -> 포크의 원본 연결을 끊고 -> 새 종류의 저장소를 만들고 -> 종류를 저장하고 -> 커밋한 뒤 기존
  * 저장소를 지운다. v1.6 `changeVCS`는 트랜잭션이 없고 기존 저장소를 먼저 지워서, 새 저장소 생성이 실패하면 저장한 README 표시 해제와 포크 분리가 남고
  * 기존 저장소도 돌아오지 않았다([refactoring-backlog.md] R-74). 지금은 변경을 트랜잭션으로 묶어 DB 변경이 함께 되돌아가고, 되돌릴 수 없는 저장소 삭제를
- * 마지막으로 미뤄 새 저장소 생성이 실패해도 기존 저장소가 남는다. 저장소 종류별 경로가 달라 새 저장소를 먼저 만들 수 있다.
+ * 커밋한 뒤로 미뤄 새 저장소 생성이나 커밋이 실패해도 기존 저장소가 남는다. 커밋하지 못하면 새로 만든 저장소를 지운다. 저장소 종류별 경로가 달라 새 저장소를 먼저 만들 수 있다.
  */
 @Service
 class ProjectVcsService(
@@ -25,6 +27,8 @@ class ProjectVcsService(
     private val backends: dev.yona.repository.VcsBackends,
     private val lfs: dev.yona.domain.lfs.LfsService
 ) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     /** 저장소를 만들 수 있는 종류 전부이다. 화면은 이 전부를 보여 주고 지금 종류는 "현재"로 막는다. */
     fun types(): List<String> = backends.creatableTypes()
@@ -57,25 +61,31 @@ class ProjectVcsService(
 
         val previous = project.vcs
         project.vcs = chosen
+        // 커밋한 뒤에는 되돌릴 수 없으므로 지우지 못해도 로그만 남긴다. 지울 저장소는 종류와 위치로 찾는다
+        val old = Project(owner = project.owner, name = project.name, vcs = previous)
+        val created = Project(owner = project.owner, name = project.name, vcs = chosen)
         try {
             repositories.createRepository(project)
         } catch (e: Exception) {
             project.vcs = previous
             throw e
         }
-        val next = project.vcs
-        // 기존 저장소는 이전 종류로 찾아 지운다. 지우지 못하면 새로 만든 저장소도 되돌려 예외를 던진다(트랜잭션이 DB를 되돌린다)
-        project.vcs = previous
-        try {
-            repositories.deleteRepository(project)
-        } catch (e: Exception) {
-            project.vcs = next
-            runCatching { repositories.deleteRepository(project) }
-            project.vcs = previous
-            throw e
-        }
-        project.vcs = next
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCompletion(status: Int) = when (status) {
+                TransactionSynchronization.STATUS_COMMITTED -> remove(old)
+                TransactionSynchronization.STATUS_ROLLED_BACK -> remove(created)
+                else -> log.error("Unknown outcome of changing the repository type of {}/{} from {} to {}. Both repositories are kept", project.owner, project.name, previous, chosen)
+            }
+        })
         projects.save(project)
         audit.record(dev.yona.domain.audit.auditProject("project.vcs_changed", project, mapOf("from" to previous, "to" to project.vcs)))
+    }
+
+    private fun remove(target: Project) {
+        try {
+            repositories.deleteRepository(target)
+        } catch (e: Exception) {
+            log.error("Could not delete the {} repository of {}/{}", target.vcs, target.owner, target.name, e)
+        }
     }
 }

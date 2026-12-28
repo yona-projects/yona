@@ -3,13 +3,19 @@ package dev.yona.domain.project
 import dev.yona.domain.board.PostingRepository
 import dev.yona.repository.ProjectReadmeService
 import dev.yona.repository.RepositoryService
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -30,6 +36,21 @@ class ProjectVcsServiceTest {
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
     private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java))
+
+    @BeforeEach
+    fun begin() = TransactionSynchronizationManager.initSynchronization()
+
+    @AfterEach
+    fun end() { if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.clearSynchronization() }
+
+    /** 서비스가 등록한 동기화를 스프링이 부르는 순서로 부른다. */
+    private fun complete(committed: Boolean) {
+        val registered = TransactionSynchronizationManager.getSynchronizations().toList()
+        if (committed) registered.forEach { it.afterCommit() }
+        registered.forEach { it.afterCompletion(if (committed) TransactionSynchronization.STATUS_COMMITTED else TransactionSynchronization.STATUS_ROLLED_BACK) }
+    }
+
+    private fun anyProject(): Project = any(Project::class.java) ?: Project()
 
     /** 등록부에 어떤 종류가 있는지만 보는 자리 표시 구현이다. */
     private class FakeLifecycle(override val type: dev.yona.domain.vcs.VcsType) : dev.yona.repository.RepositoryLifecycle {
@@ -56,7 +77,7 @@ class ProjectVcsServiceTest {
 
         assertFailsWith<IllegalStateException> { service.change(project) }
 
-        verify(repositories, never()).deleteRepository(project)
+        verify(repositories, never()).deleteRepository(anyProject())
         assertEquals("GIT", project.vcs)
         verify(projects, never()).save(project)
     }
@@ -68,11 +89,13 @@ class ProjectVcsServiceTest {
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
         val vcsAtCall = mutableListOf<String>()
         `when`(repositories.createRepository(project)).thenAnswer { vcsAtCall += "create:" + project.vcs; null }
-        `when`(repositories.deleteRepository(project)).thenAnswer { vcsAtCall += "delete:" + project.vcs; null }
+        doAnswer { call -> vcsAtCall += "delete:" + call.getArgument<Project>(0).vcs; null }.`when`(repositories).deleteRepository(anyProject())
 
         service.change(project)
 
-        assertEquals(listOf("create:Subversion", "delete:GIT"), vcsAtCall, "새 종류로 만들고, 기존 종류로 지운다")
+        assertEquals(listOf("create:Subversion"), vcsAtCall, "커밋하기 전에는 기존 저장소를 지우지 않는다(07-21)")
+        complete(committed = true)
+        assertEquals(listOf("create:Subversion", "delete:GIT"), vcsAtCall, "새 종류로 만들고, 커밋한 뒤 기존 종류로 지운다")
         assertEquals("Subversion", project.vcs)
         verify(projects).save(project)
     }
@@ -91,7 +114,20 @@ class ProjectVcsServiceTest {
         service.change(project, "Subversion")
         assertEquals("Subversion", project.vcs)
         verify(repositories).createRepository(project)
-        verify(repositories).deleteRepository(project)
+        complete(committed = true)
+        verify(repositories).deleteRepository(anyProject())
+    }
+
+    @Test
+    fun `커밋하지 못하면 기존 저장소는 두고 새로 만든 저장소를 지운다 (07-21)`() {
+        val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
+        `when`(readme.read(project)).thenReturn(null)
+        `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
+        val deleted = mutableListOf<String?>()
+        doAnswer { call -> deleted += call.getArgument<Project>(0).vcs; null }.`when`(repositories).deleteRepository(anyProject())
+        service.change(project, "Subversion")
+        complete(committed = false)
+        assertEquals(listOf<String?>("Subversion"), deleted)
     }
 
     @Test
@@ -101,7 +137,7 @@ class ProjectVcsServiceTest {
         assertFailsWith<IllegalArgumentException> { service.change(project, "Mercurial") }
         assertFailsWith<IllegalArgumentException> { service.change(project, "") }
         verify(repositories, never()).createRepository(project)
-        verify(repositories, never()).deleteRepository(project)
+        verify(repositories, never()).deleteRepository(anyProject())
         assertEquals("GIT", project.vcs)
     }
 

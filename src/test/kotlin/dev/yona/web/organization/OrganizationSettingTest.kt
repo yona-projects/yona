@@ -65,6 +65,7 @@ class OrganizationSettingTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var attachments: AttachmentService
     @Autowired private lateinit var favoriteOrganizations: FavoriteOrganizationRepository
+    @Autowired private lateinit var favoriteProjects: dev.yona.domain.misc.FavoriteProjectRepository
 
     private var sequence = 0
 
@@ -334,5 +335,34 @@ class OrganizationSettingTest : AbstractIntegrationTest() {
         val doc = Jsoup.parse(result.response.contentAsString)
         assertEquals(org.name, doc.selectFirst(".project-header-wrap .project-author a")!!.text())
         assertTrue(doc.select("nav.shell-sidebar").isNotEmpty())
+    }
+
+    @Test
+    fun `이름을 바꾸면 조직 프로젝트의 즐겨찾기에 적힌 소유자도 바뀐다 (07-12)`() {
+        val org = newOrg(); val admin = admin(org)
+        val project = projects.save(Project(owner = org.name, name = "favp", vcs = "GIT", projectScope = ProjectScope.PUBLIC, organization = org))
+        val favorite = favoriteProjects.save(dev.yona.domain.misc.FavoriteProject(user = newUser(), project = project, owner = org.name, projectName = project.name))
+        save(org, login(admin), "name" to "favrenamed", "descr" to "x")
+        assertEquals("favrenamed", favoriteProjects.findById(favorite.id!!).get().owner)
+    }
+
+    @Test
+    fun `로고 때문에 거부되어도 제출한 이름과 설명을 다시 보인다 (08-25)`() {
+        val org = newOrg(); val session = login(admin(org))
+        val result = save(org, session, "name" to "kept-name", "descr" to "길게 고친 설명", logo = MockMultipartFile("logoPath", "a.txt", "text/plain", ByteArray(3)))
+        assertEquals(400, result.response.status)
+        val page = Jsoup.parse(result.response.contentAsString)
+        assertEquals("kept-name" to "길게 고친 설명", page.selectFirst("input[name=name]")!!.attr("value") to page.selectFirst("textarea[name=descr]")!!.text())
+    }
+
+    @Test
+    fun `열의 길이를 넘는 이름과 설명은 500이 아니라 400이고 바꾸지 않는다 (08-20)`() {
+        val org = newOrg(); val name = org.name!!; val session = login(admin(org))
+        assertEquals(400, save(org, session, "name" to "a".repeat(256), "descr" to "x").response.status)
+        val tooLong = save(org, session, "name" to name, "descr" to "가".repeat(256))
+        assertEquals(400, tooLong.response.status)
+        assertTrue("The description must be 255 characters or fewer." in tooLong.response.contentAsString)
+        assertEquals(name to "설명", organizations.findById(org.id!!).get().let { it.name to it.descr })
+        assertEquals(303, save(org, session, "name" to name, "descr" to "가".repeat(255)).response.status)
     }
 }

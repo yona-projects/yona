@@ -385,4 +385,15 @@ class OrganizationListsTest : AbstractIntegrationTest() {
         assertEquals("No pull requests have been received", doc.selectFirst(".error-wrap p")!!.text())
         assertEquals("/organizations/${org.name}/pullrequests", doc.selectFirst("nav.shell-sidebar a.nav-link.active")!!.attr("href"))
     }
+
+    @Test
+    fun `쪽 크기가 1보다 작거나 쪽 번호가 아주 커도 500이 아니라 목록이다 (08-21)`() {
+        val org = newOrg(); val p = orgProject(org); issue(p, "하나"); issue(p, "둘")
+        for (size in listOf("-1", "0")) {
+            val doc = Jsoup.parse(mockMvc.perform(get("/organizations/${org.name}/issues").param("itemsPerPage", size)).andExpect(status().isOk).andReturn().response.contentAsString)
+            assertTrue("둘" in doc.text(), size)
+        }
+        mockMvc.perform(get("/organizations/${org.name}/issues").param("pageNum", "2147483647")).andExpect(status().isOk)
+        mockMvc.perform(get("/organizations/${org.name}/pullrequests").param("pageNum", "2147483647")).andExpect(status().isOk)
+    }
 }

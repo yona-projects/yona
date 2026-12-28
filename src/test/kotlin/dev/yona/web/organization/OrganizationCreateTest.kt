@@ -179,4 +179,13 @@ class OrganizationCreateTest : AbstractIntegrationTest() {
         assertEquals(303, result.response.status)
         assertEquals("/", result.response.getHeader("Location"))
     }
+
+    @Test
+    fun `열의 길이를 넘는 이름과 설명은 500이 아니라 400이다 (08-20)`() {
+        val session = login(newUser())
+        for ((name, descr) in listOf("a".repeat(256) to "x", "longdescr" to "가".repeat(256))) {
+            mockMvc.perform(post("/organizations/new").session(session).param("name", name).param("descr", descr)).andExpect(status().isBadRequest)
+        }
+        assertNull(organizations.findByNameIgnoreCase("longdescr"))
+    }
 }

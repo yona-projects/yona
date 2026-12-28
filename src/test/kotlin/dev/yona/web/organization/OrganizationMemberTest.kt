@@ -240,21 +240,18 @@ class OrganizationMemberTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `없는 역할 번호는 아무것도 바꾸지 않고 성공이다 (v1_6 assignRole)`() {
+    fun `조직 역할이 아닌 번호는 알 수 없는 역할이고 역할은 그대로이다 (07-13, 08-17, v1_6은 종류를 가리지 않았다)`() {
         val org = newOrg()
         val admin = join(org, newUser(), RoleType.ORG_ADMIN)
         val member = join(org, newUser(), RoleType.ORG_MEMBER)
-        editMember(org, login(admin), member.id, "99999").andExpect(status().isNoContent)
+        val session = login(admin)
+        for (roleId in listOf(RoleType.MANAGER.id, RoleType.SITEMANAGER.id, RoleType.GUEST.id, 99999L)) {
+            for (target in listOf(admin, member)) {
+                editMember(org, session, target.id, roleId.toString()).andExpect(status().isOk).andExpect(flash().attribute("warning", "organization.member.unknownRole"))
+            }
+        }
+        assertEquals(RoleType.ORG_ADMIN.id, roleOf(org, admin), "마지막 관리자가 사라지지 않는다")
         assertEquals(RoleType.ORG_MEMBER.id, roleOf(org, member))
-    }
-
-    @Test
-    fun `존재하는 역할이면 조직 역할이 아니어도 받는다 (v1_6은 종류를 가리지 않는다)`() {
-        val org = newOrg()
-        val admin = join(org, newUser(), RoleType.ORG_ADMIN)
-        val member = join(org, newUser(), RoleType.ORG_MEMBER)
-        editMember(org, login(admin), member.id, RoleType.GUEST.id.toString()).andExpect(status().isNoContent)
-        assertEquals(RoleType.GUEST.id, roleOf(org, member))
     }
 
     @Test

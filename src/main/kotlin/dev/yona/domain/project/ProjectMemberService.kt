@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 @Transactional
 class ProjectMemberService(
+    private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
     private val users: UserRepository,
     private val roles: RoleRepository,
@@ -46,9 +47,9 @@ class ProjectMemberService(
     @Transactional(readOnly = true)
     fun projectRoles(): List<Role> = roles.findAllById(listOf(RoleType.MANAGER.id, RoleType.MEMBER.id)).sortedBy { it.id }
 
-    /** 번호로 사용자를 찾는다. 없으면 v1.6의 `NullPointerException`처럼 오류이다. */
+    /** 번호로 사용자를 찾는다. 없으면 `null`이다(v1.6은 `NullPointerException`으로 500이었다). */
     @Transactional(readOnly = true)
-    fun user(userId: Long): User = users.findById(userId).orElseThrow { NullPointerException("사용자가 없습니다: $userId") }
+    fun user(userId: Long): User? = users.findById(userId).orElse(null)
 
     /** 가입을 신청한 사용자이다. */
     @Transactional(readOnly = true)
@@ -77,8 +78,10 @@ class ProjectMemberService(
     fun addMember(project: Project, actor: User?, loginId: String?): AddResult {
         val user = loginId?.let { users.findByLoginId(it) }
             ?: return AddResult(null, AddFailure.NOT_EXIST)
-        if (isMember(user, project)) return AddResult(null, AddFailure.ALREADY_MEMBER)
-
+        // 행에 유일 제약이 없으므로 프로젝트를 잠그고 확인한다. 추가 단추를 두 번 누르면 행이 둘 생겨, 내보낸 뒤에도 비공개 프로젝트를 읽을 수 있었다.
+        // v1.6 `user.isMemberOf(project)`는 역할을 가리지 않으므로 사이트 관리자 행도 센다
+        projects.lockById(requireNotNull(project.id))
+        if (projectUsers.findAllForUpdate(requireNotNull(user.id), project.id!!).isNotEmpty()) return AddResult(null, AddFailure.ALREADY_MEMBER)
         assignRole(requireNotNull(user.id), project, requireNotNull(roles.findById(RoleType.MEMBER.id).orElse(null)))
         cleanEnrolledUsers(project, actor)
         events.publishEvent(ProjectMemberRequestEvent(project, user, RequestState.ACCEPT, actor))
@@ -98,7 +101,8 @@ class ProjectMemberService(
     /** 사용자의 역할을 [roleId]로 정한다. 구성원이 아니면 새로 만든다 (v1.6 `ProjectUser.assignRole`). */
     fun changeRole(project: Project, userId: Long, roleId: Long) {
         // v1.6 `ProjectUser`는 `Role.findById(roleId)`로 역할을 채우므로 없는 번호이면 역할이 `null`이 된다
-        val before = projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), RoleType.SITEMANAGER.id)?.role?.id
+        projects.lockById(requireNotNull(project.id))
+        val before = memberRows(project, userId).firstOrNull()?.role?.id
         assignRole(userId, project, roles.findById(roleId).orElse(null))
         if (before != roleId) {
             val target = users.findById(userId).orElse(null)
@@ -111,30 +115,28 @@ class ProjectMemberService(
 
     private fun roleName(id: Long?): String? = id?.let { value -> RoleType.entries.firstOrNull { it.id == value }?.name ?: value.toString() }
 
-    /** 구성원에서 뺀다. 구성원이 아니면 아무것도 하지 않는다 (v1.6 `ProjectUser.delete`). */
+    /** 구성원에서 뺀다. 사이트 관리자 행을 뺀 그 사용자의 행을 모두 지운다. 구성원이 아니면 아무것도 하지 않는다 (v1.6 `ProjectUser.delete`). */
     fun removeMember(project: Project, userId: Long) {
-        projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), RoleType.SITEMANAGER.id)
-            ?.let {
-                projectUsers.delete(it)
-                val removed = users.findById(userId).orElse(null)
-                audit.record(
-                    if (removed != null) dev.yona.domain.audit.auditProjectMember("project.member_removed", project, removed, mapOf("role" to roleName(it.role?.id)))
-                    else dev.yona.domain.audit.auditProject("project.member_removed", project, mapOf("userId" to userId))
-                )
-            }
+        projects.lockById(requireNotNull(project.id))
+        val rows = memberRows(project, userId)
+        if (rows.isEmpty()) return
+        projectUsers.deleteAll(rows)
+        val removed = users.findById(userId).orElse(null)
+        audit.record(
+            if (removed != null) dev.yona.domain.audit.auditProjectMember("project.member_removed", project, removed, mapOf("role" to roleName(rows.first().role?.id)))
+            else dev.yona.domain.audit.auditProject("project.member_removed", project, mapOf("userId" to userId))
+        )
     }
 
-    /** v1.6 `user.isMemberOf(project)`는 `ProjectUser.isMember`이고 역할을 가리지 않고 행이 있으면 참이다. 사이트 관리자 행도 센다. */
-    private fun isMember(user: User, project: Project): Boolean =
-        projectUsers.existsByUserIdAndProjectId(requireNotNull(user.id), requireNotNull(project.id))
+    /** 사이트 관리자 행을 뺀 사용자의 구성원 행이다. 유일 제약이 없는 옛 데이터에는 여럿일 수 있다. */
+    private fun memberRows(project: Project, userId: Long): List<ProjectUser> =
+        projectUsers.findAllForUpdate(userId, requireNotNull(project.id)).filter { it.role?.id != RoleType.SITEMANAGER.id }
 
     private fun assignRole(userId: Long, project: Project, role: Role?) {
-        val existing = projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), RoleType.SITEMANAGER.id)
-        if (existing == null) {
-            projectUsers.save(ProjectUser(user = users.getReferenceById(userId), project = project, role = role))
-        } else {
-            existing.role = role
-            projectUsers.save(existing)
-        }
+        val rows = memberRows(project, userId)
+        val row = rows.firstOrNull() ?: ProjectUser(user = users.getReferenceById(userId), project = project)
+        row.role = role
+        projectUsers.save(row)
+        projectUsers.deleteAll(rows.drop(1))
     }
 }

@@ -1,7 +1,9 @@
 package dev.yona.domain.project
 
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
@@ -29,10 +31,10 @@ interface ProjectRepository : JpaRepository<Project, Long>, JpaSpecificationExec
     /** 소유자(대소문자 구별)가 [originalProjectId]를 포크한 프로젝트이다 (v1.6 `Project.findByOwnerAndOriginalProject`, `eq`).*/
     fun findByOwnerAndOriginalProjectId(owner: String, originalProjectId: Long): List<Project>
 
-    /** 소유자가 만든 프로젝트 중 공개 범위가 [scope]인 것을 만든 날짜 내림차순으로 조회한다 (v1.6 `Project.findProjectsCreatedByUserAndScope`). */
     /** 소유자(사용자나 조직)의 모든 프로젝트를 최근에 만든 순서로 읽는다. 읽을 수 있는지는 호출하는 쪽이 판단한다. */
     fun findByOwnerIgnoreCaseOrderByCreatedDateDesc(owner: String): List<Project>
 
+    /** 소유자가 만든 프로젝트 중 공개 범위가 [scope]인 것을 만든 날짜 내림차순으로 조회한다 (v1.6 `Project.findProjectsCreatedByUserAndScope`). */
     fun findByOwnerIgnoreCaseAndProjectScopeOrderByCreatedDateDesc(owner: String, scope: dev.yona.domain.enumeration.ProjectScope): List<Project>
 
     /** 같은 소유자에 같은 이름의 프로젝트가 있는지 확인한다 (v1.6 `Project.exists`, `ieq` 두 번). */
@@ -69,6 +71,14 @@ interface ProjectUserRepository : JpaRepository<ProjectUser, Long> {
      */
     fun findFirstByUserIdAndProjectIdAndRoleIdNot(userId: Long, projectId: Long, excludedRoleId: Long): ProjectUser?
 
+    /**
+     * 사용자의 프로젝트 소속 행을 역할과 상관없이 모두 잠그며 읽는다. 잠그는 조회는 트랜잭션이 이미 본 상태가 아니라 마지막으로 커밋된 상태를 보므로, MariaDB의 기본
+     * 격리 수준에서도 다른 요청이 방금 넣은 행이 보인다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select pu from ProjectUser pu where pu.user.id = :userId and pu.project.id = :projectId order by pu.id")
+    fun findAllForUpdate(userId: Long, projectId: Long): List<ProjectUser>
+
     /** 프로젝트의 모든 소속 행을 역할과 상관없이 조회한다. */
     @org.springframework.data.jpa.repository.Query("select pu from ProjectUser pu join fetch pu.user where pu.project.id = :projectId")
     fun findMembersIncludingSiteManager(projectId: Long): List<ProjectUser>
@@ -90,9 +100,14 @@ interface OrganizationRepository : JpaRepository<Organization, Long> {
     /** 같은 이름의 조직이 있는지 확인한다 (v1.6 `Organization.isNameExist`). */
     fun existsByNameIgnoreCase(name: String): Boolean
 
+    /** 조직 행을 커밋이나 롤백까지 잠근다. 값은 바꾸지 않는다([ProjectRepository.lockById]와 같다). 구성원을 바꾸는 순서를 맞추는 데 쓴다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update Organization o set o.name = o.name where o.id = :id")
+    fun lockById(id: Long): Int
+
     /**
-     * 이름이나 설명에 [name]이 들어 있는 조직을 최신순으로 쪽 단위로 조회한다 (v1.6 `Organization.findByNameLike`). v1.6처럼 `_`와 `%`는 이스케이프하지 않는
-     * `like` 와일드카드로 동작한다.
+     * 이름에 [name]이나 설명에 [descr]이 들어 있는 조직을 최신순으로 쪽 단위로 조회한다 (v1.6 `Organization.findByNameLike`). `_`와 `%`도 글자 그대로 찾는다.
+     * v1.6은 이스케이프하지 않아 와일드카드로 동작했다.
      * v1.6의 운영 DB(MariaDB)는 `like`가 대소문자를 구별하지 않으므로 같게 대소문자를 무시한다.
      */
     @org.springframework.data.jpa.repository.Query(

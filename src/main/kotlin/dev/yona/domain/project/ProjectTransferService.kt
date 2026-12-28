@@ -24,6 +24,7 @@ import java.util.Date
 class ProjectTransferService(
     private val nameLocks: ProjectNameLocks,
     private val transfers: ProjectTransferRepository,
+    private val favorites: dev.yona.domain.misc.FavoriteProjectRepository,
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
@@ -115,6 +116,7 @@ class ProjectTransferService(
         project.name = newName
         project.organization = newOwnerOrg
         projects.save(project)
+        favorites.relocate(project)
 
         val projectId = requireNotNull(project.id)
         if (projectUsers.existsByUserIdAndProjectIdAndRoleId(senderId, projectId, RoleType.MANAGER.id)) {

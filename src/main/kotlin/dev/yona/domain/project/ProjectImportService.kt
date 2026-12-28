@@ -2,7 +2,6 @@ package dev.yona.domain.project
 
 import dev.yona.domain.vcs.VcsType
 import dev.yona.util.LegacyText
-import dev.yona.access.AccessControl
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
@@ -54,7 +53,6 @@ sealed class ImportResult {
  */
 @Service
 class ProjectImportService(
-    private val accessControl: AccessControl,
     private val users: UserRepository,
     private val projects: ProjectRepository,
     private val organizations: OrganizationRepository,
@@ -118,7 +116,8 @@ class ProjectImportService(
         // 입력 묶기 단계의 오류: 이름 규칙과 공개 범위
         ProjectNameRules.violations(name).forEach { errors.reject("name", it) }
         val scope = form.projectScope?.let { value -> dev.yona.domain.enumeration.ProjectScope.entries.firstOrNull { it.name == value } }
-        if (form.projectScope != null && scope == null) errors.reject("projectScope", "error.invalid")
+        if (scope == null) errors.reject("projectScope", "error.invalid")
+        if (DescriptionRules.isTooLong(form.overview)) errors.reject("overview", DescriptionRules.TOO_LONG)
 
         // v1.6은 종류를 Git으로 고정했다. 종류가 없으면 Git이고, 가져올 수 있는 종류(Git, Mercurial)가 아니면 오류이다(X-7)
         val vcs = if (form.vcs.isNullOrEmpty()) VcsType.GIT.columnValue else IMPORTABLE.firstOrNull { it == form.vcs }
@@ -134,7 +133,7 @@ class ProjectImportService(
         else if (!isAllowedSource(form.url.orEmpty())) errors.reject("url", key("project.import.error.wrong.url", vcs))
         if (errors.hasErrors()) {
             // v1.6은 어떤 오류가 있어도 이름 규칙 안내를 더 붙였다(R-46-5). 이름 규칙을 어긴 경우에만 붙인다
-            if (ProjectNameRules.violations(name).isNotEmpty()) errors.reject("name", "project.name.alert")
+            if (ProjectNameRules.violations(name).any { it != ProjectNameRules.TOO_LONG }) errors.reject("name", "project.name.alert")
             return Checked.Failed(ImportResult.Rejected(errors))
         }
 

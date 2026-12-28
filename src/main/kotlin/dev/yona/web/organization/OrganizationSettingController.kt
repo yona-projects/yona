@@ -3,6 +3,7 @@ package dev.yona.web.organization
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationManagementService
 import dev.yona.domain.project.OrganizationService
@@ -80,6 +81,10 @@ class OrganizationSettingController(
             return settingView(organization, "organization.name.duplicate", null, submittedName = name, submittedDescr = descr).also { it.status = HttpStatus.BAD_REQUEST }
         }
 
+        if (DescriptionRules.isTooLong(descr)) {
+            return settingView(organization, null, DescriptionRules.TOO_LONG, submittedName = name, submittedDescr = descr).also { it.status = HttpStatus.BAD_REQUEST }
+        }
+
         var logoWarning: String? = null
         val hasLogo = logo != null && !logo.originalFilename.isNullOrEmpty()
         if (hasLogo) {
@@ -87,7 +92,7 @@ class OrganizationSettingController(
             if (logo.size > ProjectSettingService.LOGO_FILE_LIMIT_SIZE) logoWarning = "project.logo.fileSizeAlert"
         }
         if (logoWarning != null) {
-            return settingView(organization, null, logoWarning).also { it.status = HttpStatus.BAD_REQUEST }
+            return settingView(organization, null, logoWarning, submittedName = name, submittedDescr = descr).also { it.status = HttpStatus.BAD_REQUEST }
         }
 
         management.update(

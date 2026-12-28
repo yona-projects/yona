@@ -387,6 +387,22 @@ class ProjectListTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/projects").session(login(guest)))
             .andExpect(status().isSeeOther).andExpect(header().string("Location", "/"))
     }
+
+    @Test
+    fun `숫자가 아닌 라벨 번호는 500이 아니라 무시한다 (07-30)`() {
+        mockMvc.perform(get("/projects").param("labelIds", "abc")).andExpect(status().isOk)
+        mockMvc.perform(get("/projects").param("labelIds", "1,x,99999999999999999999")).andExpect(status().isOk)
+    }
+
+    @Test
+    fun `만든 날짜가 같아도 쪽마다 겹치거나 빠지지 않고 나중에 만든 것이 앞이다 (07-28)`() {
+        val at = Date(System.currentTimeMillis() - 60_000L)
+        val made = (1..23).map { projects.save(Project(owner = "same", name = "sameday$it", vcs = "GIT", projectScope = ProjectScope.PUBLIC, createdDate = at)) }
+        val expected = made.sortedByDescending { it.id }.map { it.name }
+        assertEquals(expected, (1..3).flatMap { n -> page("/projects?filter=sameday&pageNum=$n").select("ul.all-projects > li.project .header > a.black").map { it.attr("href").substringAfterLast('/') } })
+        val json = mockMvc.perform(get("/projects").param("filter", "sameday").header("Accept", "application/json")).andReturn().response.contentAsString
+        assertEquals(expected.joinToString(",", "[", "]") { "\"same/$it\"" }, json)
+    }
 }
 
 /** 프로젝트 목록을 숨기는 사이트에서는 403이다. */

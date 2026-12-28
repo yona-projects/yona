@@ -4,9 +4,14 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.misc.FavoriteProjectRepository
+import dev.yona.domain.vcs.VcsCapabilities
+import dev.yona.domain.vcs.VcsCapability
 import dev.yona.repository.RepositoryService
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.io.InputStream
 
 /**
@@ -78,12 +83,15 @@ class ProjectSettingService(
     private val audit: dev.yona.domain.audit.AuditRecorder
 ) {
 
+    private val log = LoggerFactory.getLogger(javaClass)
     /**
      * 입력값을 검증한다. v1.6와 같은 순서로 안내를 정하므로 나중에 정한 안내가 앞의 안내를 덮는다.
      *
      * 1. 같은 소유자에 같은 이름(대소문자 무시)이 이미 있으면(자기 자신은 제외) `project.name.duplicate`
      * 2. 로고가 있으면 이미지 확장자(`jpg`, `jpeg`, `png`, `gif`, `bmp`)가 아니거나 5MB를 넘을 때
-     * 3. 이름 규칙 위반(형식, 예약어)이 첫 오류이면 그 오류를 안내 문구로 바꾼다
+     * 3. 이름 규칙 위반(형식, 예약어, 길이)이 첫 오류이면 그 오류를 안내 문구로 바꾼다
+     *
+     * 설명의 길이와 기본 브랜치가 실제로 있는 브랜치인지도 본다. v1.6은 보지 않아 긴 설명은 500이고, 없는 브랜치를 보내면 코드 화면이 빈 저장소로 보였다.
      */
     fun validate(project: Project, form: ProjectSettingForm, logo: LogoUpload?): SettingValidation {
         val errors = FormErrors()
@@ -95,7 +103,11 @@ class ProjectSettingService(
         form.isCodeAccessibleMemberOnly?.let { if (booleanOf(it) == null) errors.reject("isCodeAccessibleMemberOnly", "error.invalid") }
         form.isDismissingStaleApprovals?.let { if (booleanOf(it) == null) errors.reject("isDismissingStaleApprovals", "error.invalid") }
         validateMergeMethods(project, form, errors)
-
+        if (DescriptionRules.isTooLong(form.overview)) {
+            warning = DescriptionRules.TOO_LONG
+            errors.reject("overview", DescriptionRules.TOO_LONG)
+        }
+        newDefaultBranch(project, form)?.let { if (!it.startsWith(BRANCH_PREFIX) || it !in repositories.refNames(project)) errors.reject("defaultBranch", "error.invalid") }
         // 폼 검증 단계 (validateWhenUpdate)
         val name = form.name
         if (name != null && !isNameChangeable(project, name)) {
@@ -115,13 +127,39 @@ class ProjectSettingService(
 
         errors.first("name")?.let { first ->
             val message = ProjectNameRules.toUserMessageKey(first)
-            if (message != first) {
+            if (message != first || first == ProjectNameRules.TOO_LONG) {
                 warning = message
                 errors.clear("name")
                 errors.reject("name", message)
             }
         }
         return SettingValidation(errors, warning)
+    }
+
+    /** 바꿀 기본 브랜치이다. 보내지 않았거나 기본 브랜치가 고정된 저장소 종류이면 `null`이다. */
+    private fun newDefaultBranch(project: Project, form: ProjectSettingForm): String? =
+        form.defaultBranch?.takeIf { it.isNotEmpty() && VcsCapabilities.supports(project.vcs, VcsCapability.DEFAULT_BRANCH) }
+
+    /**
+     * 저장소의 기본 브랜치(HEAD)를 바꾼다. 저장소는 데이터베이스 트랜잭션에 들지 않으므로 트랜잭션이 되돌려지면 원래 브랜치로 되돌린다. 같은 요청에서 옮긴 저장소가 제자리로
+     * 돌아온 뒤([RepositoryService.moveRepository])에 되돌려야 하므로 순서를 그보다 뒤로 둔다.
+     */
+    private fun changeDefaultBranch(project: Project, branch: String) {
+        val before = repositories.defaultBranch(project)
+        if (before == branch) return
+        repositories.setDefaultBranch(project, branch)
+        val original = Project(owner = project.owner, name = project.name, vcs = project.vcs)
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun getOrder(): Int = AFTER_REPOSITORY_MOVE
+            override fun afterCompletion(status: Int) {
+                if (status != TransactionSynchronization.STATUS_ROLLED_BACK) return
+                try {
+                    repositories.setDefaultBranch(original, before)
+                } catch (e: Exception) {
+                    log.error("Could not restore the default branch {} of {}/{}", before, original.owner, original.name, e)
+                }
+            }
+        })
     }
 
     /**
@@ -156,13 +194,13 @@ class ProjectSettingService(
     fun update(project: Project, form: ProjectSettingForm, logo: LogoUpload?, ownerLoginId: String?) {
         val projectId = requireNotNull(project.id)
         val before = snapshot(project)
-
+        val oldOverview = project.overview
         if (logo != null && !logo.isEmpty) {
             attachments.deleteAll(ResourceType.PROJECT, projectId)
             attachments.store(logo.open(), logo.filename, ResourceType.PROJECT, projectId, ownerLoginId)
         }
 
-        if (!form.defaultBranch.isNullOrEmpty()) repositories.setDefaultBranch(project, form.defaultBranch)
+        newDefaultBranch(project, form)?.let { changeDefaultBranch(project, it) }
 
         val newName = requireNotNull(form.name)
         if (project.name != newName) {
@@ -187,26 +225,24 @@ class ProjectSettingService(
         projects.save(project)
 
         saveMenuSetting(project, form.menus)
-        updateFavorites(project)
-
+        favorites.relocate(project)
         // 바뀐 항목만 전후와 함께 남긴다. 아무것도 바뀌지 않았으면 남기지 않는다. 설명 본문과 로고는 값 대신 바뀌었다는 표시만 한다
         val changes = linkedMapOf<String, Any?>().apply {
             putAll(dev.yona.domain.audit.AuditDetails.diff(before, snapshot(project)))
-            if (before["overview"] != project.overview) put("overviewChanged", true)
+            if (oldOverview != project.overview) put("overviewChanged", true)
             if (logo != null && !logo.isEmpty) put("logoChanged", true)
         }
         if (changes.isNotEmpty()) audit.record(dev.yona.domain.audit.auditProject("project.settings_changed", project, changes))
     }
 
-    /** 감사 로그에 비교할 설정 값이다. 설명 본문은 길고 바뀐 일만 알면 되므로 비교용 해시 값만 둔다. */
+    /** 감사 로그에 비교할 설정 값이다. 설명은 본문을 기록하지 않으므로 넣지 않는다. */
     private fun snapshot(project: Project): Map<String, Any?> {
         val menu = menuSettings.findFirstByProjectId(requireNotNull(project.id))
         return linkedMapOf(
             "name" to project.name, "projectScope" to project.projectScope?.name, "isCodeAccessibleMemberOnly" to project.isCodeAccessibleMemberOnly,
             "isDismissingStaleApprovals" to project.isDismissingStaleApprovals, "allowMergeCommit" to project.allowMergeCommit, "allowSquashMerge" to project.allowSquashMerge,
             "allowRebaseMerge" to project.allowRebaseMerge, "defaultMergeMethod" to project.defaultMergeMethod?.toString(),
-            "code" to menu?.code, "issue" to menu?.issue, "pullRequest" to menu?.pullRequest, "review" to menu?.review, "milestone" to menu?.milestone, "board" to menu?.board, "wiki" to menu?.wiki,
-            "overview" to project.overview
+            "code" to menu?.code, "issue" to menu?.issue, "pullRequest" to menu?.pullRequest, "review" to menu?.review, "milestone" to menu?.milestone, "board" to menu?.board, "wiki" to menu?.wiki
         )
     }
 
@@ -221,14 +257,6 @@ class ProjectSettingService(
         setting.board = "board" in menus
         setting.wiki = "wiki" in menus
         menuSettings.save(setting)
-    }
-
-    private fun updateFavorites(project: Project) {
-        favorites.findByProjectId(requireNotNull(project.id)).forEach {
-            it.owner = project.owner
-            it.projectName = project.name
-            favorites.save(it)
-        }
     }
 
     private fun isNameChangeable(project: Project, name: String): Boolean {
@@ -254,5 +282,9 @@ class ProjectSettingService(
         /** 로고로 쓸 수 있는 확장자이다 (v1.6 `LogoUtil.LOGO_TYPE`). */
         private val LOGO_TYPES = listOf("jpg", "jpeg", "png", "gif", "bmp")
 
+        private const val BRANCH_PREFIX = "refs/heads/"
+
+        /** 저장소를 제자리로 옮기는 동기화(순서 0)보다 뒤이고 이름 잠금을 푸는 것보다 앞인 순서이다. */
+        private const val AFTER_REPOSITORY_MOVE = 1
     }
 }

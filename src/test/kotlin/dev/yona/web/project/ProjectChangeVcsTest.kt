@@ -38,7 +38,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 저장소 종류 변경을 검증한다. 화면(`GET changeVCS`)과 변경(`POST changeVCS`).
+ * 저장소 종류 변경을 검증한다. 화면(`GET changeVCS`)과 변경(`POST changeVCS`). 기존 저장소는 커밋한 뒤에 지우므로 [ProjectDirectoryDeletionTest]가 확인한다.
  *
  * 원본: `app/controllers/ProjectApp.java:714-740`, `app/views/project/change_vcs.scala.html`, `app/models/Project.java:658-670, 891-897`.
  */
@@ -189,13 +189,12 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `Git 프로젝트를 Mercurial로 바꾸면 Mercurial 저장소를 만들고 Git 저장소를 지운다`() {
+    fun `Git 프로젝트를 Mercurial로 바꾸면 Mercurial 저장소를 만든다`() {
         val project = newProject()
         mockMvc.perform(post("/${project.owner}/${project.name}/changeVCS").session(login(manager(project))).param("targetVcs", "Mercurial")).andExpect(status().isNoContent)
         projects.flush()
         assertEquals("Mercurial", projects.findById(project.id!!).get().vcs)
         assertTrue(File("build/tmp/it-project-vcs/repo/hg/${project.owner}/${project.name}/.hg").isDirectory)
-        assertTrue(!File("build/tmp/it-project-vcs/repo/git/${project.owner}/${project.name}.git").exists())
     }
 
     @Test
@@ -221,7 +220,7 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `Git 프로젝트를 Subversion으로 바꾸면 Git 저장소를 지우고 Subversion 저장소를 만든다`() {
+    fun `Git 프로젝트를 Subversion으로 바꾸면 Subversion 저장소를 만든다`() {
         val project = newProject()
         mockMvc.perform(post("/${project.owner}/${project.name}/changeVCS").session(login(manager(project))))
             .andExpect(status().isNoContent)
@@ -229,7 +228,6 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
         projects.flush()
         assertEquals("Subversion", projects.findById(project.id!!).get().vcs)
         assertTrue(File("build/tmp/it-project-vcs/repo/svn/${project.owner}/${project.name}/format").isFile)
-        assertTrue(!File("build/tmp/it-project-vcs/repo/git/${project.owner}/${project.name}.git").exists())
     }
 
     @Test

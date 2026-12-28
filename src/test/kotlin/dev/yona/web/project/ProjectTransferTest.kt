@@ -69,6 +69,7 @@ class ProjectTransferTest : AbstractIntegrationTest() {
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var transfers: ProjectTransferRepository
+    @Autowired private lateinit var favorites: dev.yona.domain.misc.FavoriteProjectRepository
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var organizationUsers: OrganizationUserRepository
     @Autowired private lateinit var events: ApplicationEvents
@@ -399,5 +400,15 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val dest = newUser()
         accept(requested(project, sender, dest.loginId!!), login(dest)).andExpect(status().isSeeOther)
         assertEquals(dest.loginId, reload(project).owner)
+    }
+
+    @Test
+    fun `수락하면 즐겨찾기에 적힌 소유자와 이름도 새 위치로 바뀐다 (07-12)`() {
+        val project = newProject(); val dest = newUser(); val fan = newUser()
+        newProject(owner = dest.loginId, name = project.name)
+        val favorite = favorites.save(dev.yona.domain.misc.FavoriteProject(user = fan, project = project, owner = project.owner, projectName = project.name))
+        accept(requested(project, manager(project), dest.loginId!!), login(dest)).andExpect(status().isSeeOther)
+        val saved = favorites.findById(favorite.id!!).get()
+        assertEquals(dest.loginId to reload(project).name, saved.owner to saved.projectName)
     }
 }

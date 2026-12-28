@@ -11,7 +11,6 @@ import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
-import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
@@ -33,10 +32,8 @@ import org.springframework.web.servlet.ModelAndView
 class ProjectTransferController(
     private val projectService: ProjectService,
     private val transferService: ProjectTransferService,
-    private val views: ProjectViewFactory,
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
-    private val flashTranslator: FlashMessageTranslator,
     private val dangerController: ProjectDangerController
 ) {
 
