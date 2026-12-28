@@ -218,14 +218,14 @@ class AccountService(
     /**
      * 아직 쓸 수 있는 확인 링크가 하려는 일이다. 아무것도 바꾸지 않는다.
      *
-     * @property toMain 확인하면 대표 이메일로도 올린다
+     * @property toMain 확인하면 대표 이메일로도 올린다. 그 사이 다른 사용자가 대표 이메일로 쓰게 된 주소이면 보조 이메일로만 두므로 `false`이다
      */
     data class PendingConfirmation(val address: String, val loginId: String, val toMain: Boolean)
 
     /** [email]의 확인 링크를 열었을 때 화면에 보일 내용이다. [confirmEmail]이 거부할 링크이면 `null`이다. */
     @Transactional(readOnly = true)
     fun pendingConfirmation(email: Email, token: String): PendingConfirmation? =
-        if (isUsable(email, token)) PendingConfirmation(requireNotNull(email.email), email.user?.loginId.orEmpty(), isForMain(token)) else null
+        if (isUsable(email, token)) PendingConfirmation(requireNotNull(email.email), email.user?.loginId.orEmpty(), isForMain(token) && email.user?.let { !isMainOfOther(it, requireNotNull(email.email)) } == true) else null
 
     private fun isUsable(email: Email, token: String): Boolean =
         email.token == token && email.valid != true && isFresh(token) && !emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)

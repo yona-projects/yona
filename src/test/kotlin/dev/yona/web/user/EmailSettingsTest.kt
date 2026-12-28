@@ -271,6 +271,15 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `그 사이 다른 사용자가 대표 이메일로 쓰게 된 주소는 대표로 바꾼다고 안내하지 않는다`() {
+        val user = newUser(); val plain = freshToken(); val token = (5_000_000_000L + plain.take(10).toLong()).toString() + plain.drop(10)
+        val email = sub(user, "raced@example.com", false, token = token)
+        newUser().also { it.email = "raced@example.com"; users.saveAndFlush(it) }
+        val text = Jsoup.parse(mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isOk).andReturn().response.contentAsString).selectFirst(".device-card")!!.text()
+        assertTrue(text.contains("will be added to the account ${user.loginId}") && !text.contains("primary"), text)
+    }
+
+    @Test
     fun `쓸 수 없는 인증 링크는 확인 화면도 403이다`() {
         val user = newUser(); val old = freshToken(ageSeconds = 25 * 3600); val used = freshToken(); val good = freshToken()
         val expired = sub(user, "page-old@example.com", false, token = old); val verified = sub(user, "page-used@example.com", true, token = used); val open = sub(user, "page-open@example.com", false, token = good)

@@ -367,7 +367,7 @@ export const tests = [
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>${CSS_ALL}</style></head><body><div class="page-wrap-outer"><div class="page-wrap shell user-screen"><div class="shell-main" style="width:900px"><form id="frmPassword"><dl><dd><input id="pw" class="form-control" type="password"></dd></dl></form><div class="pw-reset-card" id="rc"><p id="rp">안내</p><a class="ybtn pw-reset-btn" id="rb">비밀번호 재 설정</a></div></div></div></div></body></html>`);
     const m = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const c = (s, k) => getComputedStyle(document.querySelector(s))[k]; return { pw: r('#pw'), rc: r('#rc'), bd: c('#rc', 'borderTopWidth'), bg: c('#rc', 'backgroundColor'), bc: c('#rb', 'borderTopColor'), col: c('#rb', 'color') }; });
     assert.ok(m.pw.width >= 400, `비밀번호 입력란 폭 ${m.pw.width}px`); assert.ok(parseFloat(m.bd) >= 1 && m.bg !== 'rgba(0, 0, 0, 0)', `재 설정 구역은 눈에 띄는 카드이다(테두리 ${m.bd}, 배경 ${m.bg})`);
-    for (const k of [m.bc, m.col]) { const [r, g] = k.match(/\d+/g).map(Number); assert.ok(r > 200 && g < 160, `재 설정 단추 색 ${k}이 테마 주황이 아니다`); } await ctx.close();
+    for (const k of [m.bc, m.col]) { const [r, g] = k.match(/\d+/g).map(Number); assert.ok(r > 170 && g < 160, `재 설정 단추 색 ${k}이 테마 주황이 아니다`); } await ctx.close();
   } },
   { name: '로그인 창과 2단계 인증 화면은 같은 글자와 입력란과 오류 모양을 쓴다(A-586)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();
@@ -391,7 +391,7 @@ export const tests = [
     assert.ok(m.fs >= 16 && m.fw >= 700, `구역 제목은 강조된다(${m.fs}px, ${m.fw})`); assert.ok(parseFloat(m.bt) >= 1 || m.bs !== 'none', '구분선이 있다'); assert.ok(parseFloat(m.bl) >= 3, `구역 제목은 왼쪽 강조선이 있다(${m.bl})`);
     assert.ok(m.sec.top - m.prev.bottom <= 26, `구분선 위 간격이 26px 이하이다(${m.sec.top - m.prev.bottom}px)`); assert.ok(m.opt.width <= 660, `옵션 상자는 660px 이하이다(${m.opt.width}px)`);
     assert.ok(Math.abs(m.sv.top - m.ck.top) <= 2 && m.ck.left > m.sv.left, '저장과 연결 확인은 한 줄이다');
-    for (const k of [m.svbg, m.ckbc, m.ckcol]) { const [r, g] = k.match(/\d+/g).map(Number); assert.ok(r > 200 && g < 160, `단추 색 ${k}이 테마 주황이 아니다`); } await ctx.close();
+    for (const k of [m.svbg, m.ckbc, m.ckcol]) { const [r, g] = k.match(/\d+/g).map(Number); assert.ok(r > 170 && g < 160, `단추 색 ${k}이 테마 주황이 아니다`); } await ctx.close();
   } },
   { name: '사이트 관리 목록의 로고는 칸을 꽉 채우고 감사 로그 설명 아래에 간격이 있다(A-596)', run: async () => {
     const b = await launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } }); const page = await ctx.newPage();

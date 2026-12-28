@@ -78,7 +78,7 @@ input[type=number]::-webkit-outer-spin-button {
             @include inline-block;
             padding: 0 10px;
             font-size: 0.75rem;
-            color: #8e9094;
+            color: $theme-muted;
 
             .current {
                 color: $theme-orange-text; /*#4489A4;*/

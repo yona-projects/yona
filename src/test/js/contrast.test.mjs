@@ -13,6 +13,7 @@ const event = (inner) => `<div class="board-comment-wrap"><ul class="comments"><
 const stream = (inner) => `<div class="content-container"><div class="main-stream"><ul class="activity-streams"><li class="notification-stream">${inner}</li></ul></div></div>`;
 const desc = (inner) => stream(`<div class="stream-desc"><div class="stream-info">${inner}</div></div>`);
 const project = (inner) => `<ul class="all-projects"><li class="project"><div class="info-wrap">${inner}</div></li></ul>`;
+const framed = (inner) => `<div id="sidebar" class="sidebar">${inner}</div>`;
 const alert = (kind) => `<div class="pullRequest-stateInfo"><div class="alert alert-${kind} p">안내</div></div>`;
 
 /** 지적 번호(A-763은 `decisions.md`), 자리, 마크업, 최소 비율의 차례이다. `.p`를 붙인 요소를 재고, 네 번째 값이 최소 비율이다. */
@@ -76,7 +77,6 @@ export const ROWS = [
   ['3-10', '드롭다운에서 고른 항목', '<ul class="dropdown-menu show"><li class="active"><a href="#" class="dropdown-item p">항목</a></li></ul>', TEXT],
   ['3-11', '프로젝트 라벨', '<span class="project-label p">kotlin</span>', TEXT],
   ['3-12', '임시 저장 안내', '<ul class="nav nav-tabs small"><li class="editor-notice-label"><span class="saved p">저장</span></li></ul>', TEXT],
-  ['3-12', '저장하지 않음 안내', '<ul class="nav nav-tabs small"><li class="editor-notice-label"><span class="unsaved p">저장 안 됨</span></li></ul>', TEXT],
   ['3-13', '본문의 취소선', '<div class="markdown-wrap"><del class="p">옛 글</del></div>', TEXT],
   ['3-14', '닫힌 이슈의 마감일', '<span class="darkgray-txt p">12월 1일</span>', TEXT],
   ['3-15', '코드 댓글의 아이콘 단추', '<button type="button" class="btn-icon-close p">i</button>', ICON],
@@ -95,6 +95,30 @@ export const ROWS = [
   ['A-763', '제목 옆의 끈 별', '<div style="background:#f2f2f2"><span class="favorite-issue"><i class="star p">star</i></span></div>', ICON],
   ['A-763', '위험 구역의 안내', '<div class="cu-desc"><strong class="notice p">안내</strong></div>', TEXT],
   ['A-763', '아래로 이동하는 단추', '<div class="jq-bottom jq-big p">▼</div>', ICON],
+  ['A-763', '고정 사이드바에서 고른 탭', framed('<ul class="nav nav-tabs"><li><a class="nav-link active p" href="#">그룹</a></li></ul>'), TEXT],
+  ['A-763', '고정 사이드바의 그룹 이름', framed('<div class="user-project-list"><div class="project-item"><div class="project-name org-name p">acme</div></div></div>'), TEXT],
+  ['A-763', '고정 사이드바의 소유자', framed('<div class="user-project-list"><div class="project-item"><span class="project-owner p">acme</span></div></div>'), TEXT],
+  ['A-763', '고정 사이드바의 이슈 앞 글자', framed('<div class="user-project-list"><span class="issue-title-start p">web</span></div>'), TEXT],
+  ['A-763', '고정 사이드바의 사용자 메뉴', framed('<div class="user-menu-wrap p">메뉴</div>'), TEXT],
+  ['A-763', '지금 보는 하위 이슈의 시각', '<div class="subtasks"><div class="child-issues"><div class="child-issues"><div class="child-issue selected-child"><span class="child-issue-date p">3일 전</span></div></div></div></div>', TEXT],
+  ['A-763', '프로젝트 이력의 번호', '<div class="content-container"><div class="main-stream"><ul class="activity-streams"><li class="activity-stream"><div class="activity-desc"><div class="header-text"><div class="whereis"><a class="where p" href="#">#1</a></div></div></div></li></ul></div></div>', TEXT],
+  ['A-763', '위키 비교의 구간 줄', '<div class="wiki-wrap"><div class="wiki-diff"><div class="diff-hunk p">@@ -1 +1 @@</div></div></div>', TEXT],
+  ['A-763', '사용자 화면의 손님 표시', '<div class="user-info-box"><div class="guest-user p">GUEST</div></div>', TEXT],
+  ...['open', 'closed'].map((s) => ['A-763', `본문의 이슈 상태 ${s}`, `<span class="issue-state ${s} p">상태</span>`, TEXT]),
+  ['A-763', '전체 쪽수', '<div class="page-navigation-wrap"><ul class="page-nums"><li class="page-num p">3</li></ul></div>', TEXT],
+  ['A-763', '모두 끝낸 하위 이슈', '<span class="txt-green p">3/3</span>', TEXT],
+  ['A-763', '초안 번호', '<span class="draft-number p">초안</span>', TEXT],
+  ['A-763', '이슈 제목 앞의 subtask', '<div style="background:#f2f2f2"><span class="subtask-mark p">subtask</span></div>', TEXT],
+  ['A-763', '내가 리뷰한 수', '<div class="post-item"><div class="infos"><span class="infos-item over p">2</span></div></div>', TEXT],
+  ['A-763', '사이트 관리의 테두리 단추', '<div class="site-setting-wrap"><button type="button" class="btn btn-outline-secondary p">단추</button></div>', TEXT],
+  ['A-763', '비밀번호 초기화 단추', '<div class="user-screen"><button type="button" class="pw-reset-btn p">초기화</button></div>', TEXT],
+  ['A-763', '지난 코드 표시', '<div class="review-card"><span class="outdated-label p">지난 코드</span></div>', TEXT],
+  ['A-763', '알림 없음 안내', '<div class="content-container"><div class="main-stream"><ul class="activity-streams"><li class="warning-none p">없음</li></ul></div></div>', TEXT],
+  ['A-763', 'OAuth 앱의 종류', '<div class="user-screen"><span class="item-card-type p">공개</span></div>', TEXT],
+  ['A-763', '코드 비교의 번호', '<div class="compare-range"><span class="compare-id p">0123</span></div>', TEXT],
+  ['A-763', 'SSO 요약의 켜짐', '<div class="site-setting-wrap"><ul class="sso-summary"><li data-state="on"><span class="p">켜짐</span></li></ul></div>', TEXT],
+  ['A-763', '그룹 표지', '<span class="group-title-head p">그룹</span>', TEXT],
+  ['A-763', '새로 고침 링크', '<a class="reload-page-link p" href="#">새로 고침</a>', TEXT],
 ];
 
 /** 요소의 글자색과 그 뒤의 바탕색을 투명도까지 겹쳐 구하고 명암비를 돌려준다. */
@@ -105,11 +129,14 @@ const measure = () => {
   const hex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
   const e = document.querySelector('.p'); if (e.hasAttribute('data-focus')) e.focus();
   const chain = []; for (let n = e; n; n = n.parentElement) chain.unshift(n);
-  let bg = [255, 255, 255], behind = bg;
-  for (const n of chain) { const s = getComputedStyle(n), o = Number(s.opacity), c = parse(s.backgroundColor); if (o < 1) behind = bg; bg = over([c[0], c[1], c[2], c[3] * o], bg); }
+  let bg = [255, 255, 255];
+  for (const n of chain) { const s = getComputedStyle(n), o = Number(s.opacity), c = parse(s.backgroundColor); bg = over([c[0], c[1], c[2], c[3] * o], bg); }
   const s = getComputedStyle(e), f = parse(s.color), o = chain.reduce((v, n) => v * Number(getComputedStyle(n).opacity), 1), fg = over([f[0], f[1], f[2], f[3] * o], bg);
   const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
-  return { fg: hex(fg), bg: hex(bg), ratio: Math.floor((a + 0.05) / (b + 0.05) * 100) / 100 };
+  // 색을 정하는 규칙이 이 요소나 색을 물려주는 바로 위 요소에 걸리는가. 없어진 클래스를 재면 기본 글자색이라 언제나 통과한다. Bootstrap(첫 번째)이 `body`나 `a`처럼 요소에 주는 기본색은 세지 않는다
+  const rules = [...document.styleSheets].flatMap((sheet, i) => [...sheet.cssRules].filter((r) => i > 0 || /[.#]/.test(r.selectorText || ''))).flatMap((r) => (r.selectorText ? [r] : [...(r.cssRules || [])])).filter((r) => r.selectorText && (r.style.color || r.style.backgroundColor || r.style.background));
+  const styled = [e, e.parentElement].some((n) => rules.some((r) => { try { return n.matches(r.selectorText); } catch { return false; } }));
+  return { styled, fg: hex(fg), bg: hex(bg), ratio: Math.floor((a + 0.05) / (b + 0.05) * 100) / 100 };
 };
 
 /** [cssDir]의 스타일로 한 자리를 잰다. 바꾸기 전후를 비교하는 표를 만들 때도 쓴다. */
@@ -123,5 +150,6 @@ export async function contrastOf(html, cssDir = CSS) {
 
 export const tests = ROWS.map(([id, what, html, min]) => ({ name: `${id} ${what}의 명암비는 ${min}:1 이상이다`, run: async () => {
   const r = await contrastOf(html);
+  assert.ok(r.styled, '색을 정하는 규칙이 걸리지 않는다. 클래스나 감싼 틀이 화면과 다르다');
   assert.ok(r.ratio >= min, `글자 ${r.fg}, 바탕 ${r.bg}, ${r.ratio}:1`);
 } }));

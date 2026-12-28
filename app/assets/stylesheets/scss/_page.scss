@@ -33,7 +33,7 @@
                 color: lightgray;
 
                 &:hover {
-                    color: $theme-orange-text;
+                    color: $orange; // 검정 바탕이라 밝은 주황을 쓴다
                     background-color: black;
                     border: none;
                 }
@@ -41,7 +41,7 @@
         }
 
         li a.active {
-            color: $theme-orange-text;
+            color: $orange;
             background-color: black;
             border: none;
         }
@@ -49,7 +49,7 @@
 
     .user-menu-wrap {
         padding: 10px;
-        color: $theme-muted;
+        color: $theme-muted-light;
         box-sizing: border-box;
 
         a {
@@ -1058,7 +1058,7 @@
                 font-size:1rem;
                 padding:15px 20px;
                 text-align:center;
-                background-color:#8b8b8b;
+                background-color:$theme-muted;
                 color:$yobi-white;
                 @include border-radius(6px);
             }
@@ -1227,7 +1227,7 @@
                             }
 
                             .where {
-                                color:$yobi-link;
+                                color:$theme-link-dark;
                                 font-weight: bold;
                                 background-color:#f7f7f7;
                                 padding:3px 5px;
@@ -3482,8 +3482,8 @@ label.issue-item-row {
             .infos-icon { color: $theme-muted; margin-right:2px; }
 
             &.over {
-                color:$yobi-primary !important;
-                .infos-icon { color:$yobi-primary; }
+                color:$theme-orange-text !important;
+                .infos-icon { color:$theme-orange-text; }
             }
         }
     }
@@ -4256,8 +4256,8 @@ label.issue-item-row {
     }
 
     .guest-user {
-        background-color: rgba(255, 165, 0, 0.8);;
-        color: white;
+        background-color: rgba(255, 165, 0, 0.8);
+        color: $theme-dark;
         text-align: center;
         width: 20px;
         border-radius: 3px;
@@ -5142,7 +5142,7 @@ label.issue-item-row {
     .outdated-label {
         @include border-radius(3px);
         padding:3px 6px;
-        background: $yobi-gray-dark;
+        background: $theme-muted;
         color: $white;
     }
 
@@ -5277,7 +5277,7 @@ label.issue-item-row {
 }
 
 .group-title-head{
-  color: #00bff3;
+  color: $theme-info-dark;
   @include border-radius(3px);
   font-size: 0.75rem;
   margin-right: 5px;
@@ -6532,7 +6532,7 @@ label.issue-item-row {
 }
 
 .txt-green {
-    color: $light-green;
+    color: $theme-success;
 }
 
 .reset-user-visited-list {
@@ -6733,11 +6733,11 @@ label.issue-item-row {
 }
 
 .subtask-mark {
-    border: 1px solid #e95e01;
+    border: 1px solid $theme-orange-text;
     border-radius: 3px;
     padding: 2px 5px;
     font-size: 0.875rem;
-    color: #e95e01;
+    color: $theme-orange-text;
     margin-right: 5px;
 }
 
@@ -7143,7 +7143,7 @@ text-expander {
 }
 
 .reload-page-link {
-    color: #388e3c;
+    color: $theme-success;
     text-decoration: underline;
 
     &:hover {
@@ -7159,7 +7159,7 @@ text-expander {
 
     &.open {
         color: #fff;
-        background-color: #2ea043;
+        background-color: $state-open;
     }
 
     &.closed {
@@ -7184,7 +7184,7 @@ text-expander {
 }
 
 .draft-number {
-    color: #0bb53c;
+    color: $theme-success;
 }
 
 .draft {
@@ -8435,7 +8435,7 @@ form#newProjectForm, form#importGit {
                 flex: none;
                 margin-left: auto;
                 font-size: 0.75rem;
-                color: $theme-muted;
+                color: $theme-muted-dark; // 지금 보는 이슈의 줄은 옅은 주황 바탕이다
                 white-space: nowrap;
             }
         }
@@ -8541,7 +8541,7 @@ form#newProjectForm, form#importGit {
         border-radius: 4px;
         background: #f1f3f5;
         font-size: 0.75rem;
-        color: #6c757d;
+        color: $theme-muted-dark;
     }
     .compare-arrow { color: #adb5bd; }
 }
@@ -8815,7 +8815,7 @@ form#newProjectForm, form#importGit {
         border-radius: 10px;
         background: #f1f3f5;
         font-size: 0.75rem;
-        color: #6c757d;
+        color: $theme-muted-dark;
     }
 
     // 항목 이름과 값을 두 열로 맞춘다
@@ -9032,7 +9032,7 @@ form#newProjectForm, form#importGit {
     .pw-reset-btn {
         border: 1px solid $yobi-btn-primary;
         background: #fff;
-        color: $yobi-btn-primary;
+        color: $theme-orange-text;
         &:hover { background: $yobi-btn-primary; color: #fff; }
     }
 
@@ -9057,7 +9057,7 @@ form#newProjectForm, form#importGit {
     .btn-outline-primary {
         border: 1px solid $yobi-btn-primary;
         background: #fff;
-        color: $yobi-btn-primary;
+        color: $theme-orange-text;
 
         &:hover, &:focus { background: $yobi-btn-primary; color: #fff; }
     }
@@ -9143,7 +9143,7 @@ form#newProjectForm, form#importGit {
         li { display: flex; align-items: center; gap: 10px; max-width: 560px; margin-bottom: 8px; padding: 11px 16px; border: 1px solid #e3e3e3; border-radius: 8px; background: #fff; }
         li strong { min-width: 140px; }
         li span { color: #6c757d; }
-        li[data-state="on"] { border-color: $orange; background: #fff8f3; span { color: #d4521a; font-weight: 700; } }
+        li[data-state="on"] { border-color: $orange; background: #fff8f3; span { color: $theme-orange-text; font-weight: 700; } }
     }
 }
 

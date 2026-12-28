@@ -563,4 +563,7 @@ $violet:  #9c27b0;
   padding: 5px 8px;
 }
 
-
+// 고정 사이드바(`/user/sidebar`)는 바탕이 어두워 흰 바탕에 맞춘 색이 읽히지 않는다.
+#sidebar .user-project-list {
+  .org-name, .project-owner, .issue-title-start { color: #B0B0B0; }
+}
