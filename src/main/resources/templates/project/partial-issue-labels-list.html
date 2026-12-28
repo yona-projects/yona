@@ -42,7 +42,7 @@
         </td>
         <td class="actions">
           <button th:if="${label.canUpdate}" type="button" class="ybtn ybtn-small"
-                  th:attr="data-category-id=${group.category.id}, data-label-name=${label.name}, data-label-color=${label.color},
+                  th:attr="data-category-id=${group.category.id}, data-label-name=${label.name}, data-label-color=${#paths.labelColor(label.color)},
                            data-update-uri=@{${base + '/issue/label/' + label.id}}"
                   th:text="#{button.edit}"></button>
           <button th:if="${label.canDelete}" type="button" class="ybtn ybtn-danger ybtn-small"
