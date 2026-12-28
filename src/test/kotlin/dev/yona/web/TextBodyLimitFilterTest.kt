@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
+import kotlin.test.assertEquals
 
 /**
  * 폼 본문 크기 한도(`parsers.text.maxLength`, 100KB)를 검증한다. 한도를 넘으면 폼 값을 읽지 못한 것처럼 처리한다.
@@ -76,5 +77,36 @@ class TextBodyLimitFilterTest : AbstractIntegrationTest() {
             post(java.net.URI("/${project.owner}/${project.name}/issue/labels?labelName=a&labelColor=%23fff&categoryName=c")).session(session)
                 .contentType("application/x-www-form-urlencoded").content("padding=" + "p".repeat(102_400))
         ).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `한도를 넘은 폼의 질의도 다른 요청과 같은 규칙으로 읽는다`() {
+        val (project, session) = fixture()
+        fun send(query: String) = mockMvc.perform(
+            post(java.net.URI("/${project.owner}/${project.name}/issue/labels?$query")).session(session).contentType("application/x-www-form-urlencoded").content("padding=" + "p".repeat(102_400))
+        )
+        send("readme&labelName=b&labelColor=%23fff&category%4Eame=c").andExpect(status().isCreated)
+        // 틀린 퍼센트 열은 URI 객체로 만들 수 없어 질의 문자열만 바꿔 보낸다
+        mockMvc.perform(
+            post("/${project.owner}/${project.name}/issue/labels").session(session).contentType("application/x-www-form-urlencoded").content("padding=" + "p".repeat(102_400)).with { it.queryString = "labelName=%ZZ"; it }
+        ).andExpect(status().isBadRequest)
+    }
+
+    /** 길이를 알리지 않은(`Transfer-Encoding: chunked`) 폼을 필터에 통과시키고 뒤에서 읽은 값을 돌려준다. */
+    private fun throughFilter(query: String?, body: String): Map<String, List<String>> {
+        val request = object : org.springframework.mock.web.MockHttpServletRequest("POST", "/a/b/posts") {
+            override fun getContentLength() = -1
+            override fun getContentLengthLong() = -1L
+        }
+        request.contentType = "application/x-www-form-urlencoded"; request.queryString = query; request.setContent(body.toByteArray())
+        val chain = org.springframework.mock.web.MockFilterChain()
+        TextBodyLimitFilter(dev.yona.config.YonaProperties()).doFilter(request, org.springframework.mock.web.MockHttpServletResponse(), chain)
+        return (chain.request as jakarta.servlet.http.HttpServletRequest).parameterMap.mapValues { it.value.toList() }
+    }
+
+    @Test
+    fun `길이를 알리지 않은 폼도 한도까지만 읽는다`() {
+        assertEquals(mapOf("q" to listOf("1", "2"), "title" to listOf("제목 +")), throughFilter("q=1", "q=2&title=%EC%A0%9C%EB%AA%A9+%2B"))
+        assertEquals(mapOf("q" to listOf("1")), throughFilter("q=1", "title=x&body=" + "b".repeat(102_400)))
     }
 }
