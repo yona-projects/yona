@@ -59,7 +59,7 @@ class AdminUser(
 
 @Schema(description = "사용자 상태 변경 요청")
 class UserStateRequest(
-    @get:Schema(description = "새 상태(대소문자 무시). `SITE_ADMIN`으로는 바꿀 수 없다", example = "locked", requiredMode = Schema.RequiredMode.REQUIRED) val state: String
+    @get:Schema(description = "새 상태(대소문자 무시)", example = "locked", allowableValues = ["active", "locked", "deleted"], requiredMode = Schema.RequiredMode.REQUIRED) val state: String
 )
 
 @Schema(description = "상태를 바꾼 사용자")

@@ -60,7 +60,7 @@ class ExternalPullRequestApiController(
      * 풀 리퀘스트 목록이다. `state`는 `open`(기본)과 `closed`(닫힌 것과 병합된 것)이고 `page`는 1부터, `pageSize`는 1~100(기본 15)이다. 조건: `q`(낱말), `author`, `assignee`, `reviewRequested`(로그인 ID), `labelIds`(모두 가진 것).
      * 응답은 `{"items": [...], "page", "pageSize", "totalPages", "totalCount"}`이다.
      */
-    @ApiOperation(operationId = "listPullRequests", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 목록", description = "받는 프로젝트가 이 프로젝트인 풀 리퀘스트를 쪽으로 나누어 돌려준다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 읽는다.")
+    @ApiOperation(operationId = "listPullRequests", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 목록", description = "받는 프로젝트가 이 프로젝트인 풀 리퀘스트를 쪽으로 나누어 돌려준다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 읽는다. 항목의 `mergeMethods`에는 저장소를 열어야 아는 이유(`topic`, `missing-branch`)가 없으므로 병합하기 전에는 한 건 조회로 확인한다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "state", description = "목록의 상태. `closed`는 닫힌 것과 병합된 것, `merged`는 병합된 것만, `all`은 전부", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "open", schema = Schema(allowableValues = ["open", "closed", "merged", "all"]))
     @io.swagger.v3.oas.annotations.Parameter(name = "createdSince", description = "이 시각 이상에 만든 것만(Magpie 연동). `2026-02-01`(UTC 0시) 또는 ISO-8601", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "createdUntil", description = "이 시각 미만에 만든 것만", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
@@ -122,7 +122,7 @@ class ExternalPullRequestApiController(
         )
         // 작성자의 첫 기여 여부(Magpie 연동, X-23): 이 작성자가 이 프로젝트에서 처음 낸 이슈나 풀 리퀘스트인지
         val firsts = trackerActivity.firstContributions(requireNotNull(requireNotNull(target.project).id), result.items.mapNotNull { it.contributor?.id }.toSet())
-        val items = result.items.map { pull -> LinkedHashMap(json.of(pull)).also { item -> item["authorFirstTime"] = pull.contributor?.id?.let { id -> firsts[id]?.let { first -> first.isPullRequest && first.id == pull.id } } } }
+        val items = result.items.zip(json.summaries(result.items)).map { (pull, node) -> LinkedHashMap(node).also { item -> item["authorFirstTime"] = pull.contributor?.id?.let { id -> firsts[id]?.let { first -> first.isPullRequest && first.id == pull.id } } } }
         return support.ok(linkedMapOf("items" to items, "page" to page.coerceAtLeast(1), "pageSize" to size, "totalPages" to result.totalPages, "totalCount" to result.totalCount))
     }
 

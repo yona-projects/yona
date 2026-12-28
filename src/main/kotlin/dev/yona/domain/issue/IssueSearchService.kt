@@ -1,6 +1,5 @@
 package dev.yona.domain.issue
 
-import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
@@ -86,7 +85,7 @@ data class IssuePage(val items: List<Issue>, val pageIndex: Int, val pageSize: I
  * - 정렬은 가중치(`weight`) 내림차순이 먼저이고 그 뒤에 [IssueSearchCondition.orderBy]이다. 마감일 정렬은 마감일이 없는 이슈를 항상 뒤에 둔다.
  */
 @Service
-class IssueSearchService(private val entityManager: EntityManager) {
+class IssueSearchService(private val entityManager: EntityManager, private val readConditions: dev.yona.access.ReadConditions) {
 
     /** [project]에서 [condition]에 맞는 이슈 한 쪽을 찾는다. [viewer]는 댓글, 공유, 즐겨찾기 조건에 쓴다. */
     @Transactional(readOnly = true)
@@ -115,7 +114,7 @@ class IssueSearchService(private val entityManager: EntityManager) {
     /**
      * 프로젝트를 가리지 않고 [viewer]와 관련된 이슈 한 쪽을 찾는다. 내 이슈(`/user/issues`)가 쓴다 (v1.6 `SearchCondition.asExpressionList()`).
      *
-     * 프로젝트 목록과 달리 읽기 권한을 따지지 않고, 하위 이슈도 담으며, 라벨과 마일스톤 조건은 쓰지 않는다.
+     * [viewer]가 읽을 수 있는 이슈만 찾는다. 프로젝트 목록과 달리 하위 이슈도 담으며, 라벨과 마일스톤 조건은 쓰지 않는다.
      * 작성자, 담당자, 댓글, 멘션, 공유, 즐겨찾기 조건은 값에 관계없이 **현재 사용자** 기준이다.
      */
     @Transactional(readOnly = true)
@@ -209,12 +208,12 @@ class IssueSearchService(private val entityManager: EntityManager) {
                 if (projectIds.isEmpty()) clauses += "1 = 0" else { clauses += "i.project.id in :projectIds"; params["projectIds"] = projectIds }
             }
             val viewerId = viewer?.id ?: IssueSearchCondition.NO_VALUE
-            // 프로젝트를 가리지 않는 검색은 보는 사람이 읽을 수 있는 프로젝트의 이슈만 찾는다. v1.6은 읽기 권한을 따지지 않아 프로젝트에서 빠진 뒤에도 내 이슈가 보였고,
+            // 프로젝트를 가리지 않는 검색은 보는 사람이 읽을 수 있는 이슈만 찾는다. v1.6은 읽기 권한을 따지지 않아 프로젝트에서 빠진 뒤에도 내 이슈가 보였고,
             // 담당자 없음(assigneeId=-1) 검색으로 모든 프로젝트의 담당 없는 이슈 제목이 보였다(C135, R-49-1)
             if (project == null && projectIds == null) {
-                params["vPublic"] = ProjectScope.PUBLIC; params["vPrivate"] = ProjectScope.PRIVATE; params["vUser"] = viewerId
-                clauses += "(i.project.projectScope = :vPublic or exists (select 1 from ProjectUser pu where pu.project.id = i.project.id and pu.user.id = :vUser) or " +
-                    "(i.project.organization.id in (select ou.organization.id from OrganizationUser ou where ou.user.id = :vUser) and i.project.projectScope <> :vPrivate))"
+                val readable = readConditions.issue(requireNotNull(viewer) { "프로젝트를 가리지 않는 검색에는 보는 사람이 있어야 합니다" }, "i")
+                clauses += readable.clause
+                params += readable.parameters
             }
             if (condition.filter.isNotBlank()) {
                 clauses += "(lower(i.title) like :filter escape '\\' or lower(cast(i.body as string)) like :filter escape '\\' or exists " +

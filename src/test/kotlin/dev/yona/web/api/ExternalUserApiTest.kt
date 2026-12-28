@@ -81,6 +81,9 @@ class ExternalUserApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var organizations: OrganizationRepository
     @Autowired private lateinit var entityManager: EntityManager
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
 
     private var sequence = 0
 
@@ -265,5 +268,45 @@ class ExternalUserApiTest : AbstractIntegrationTest() {
         json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"nonsense"}""").andExpect(status().isBadRequest)
         json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"SITE_ADMIN"}""").andExpect(status().isForbidden)
         json(patch("/-_-api/v1/admin/users/${u.loginId}"), newUser(token = "y-${++sequence}").token, """{"state":"locked"}""").andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `자기 자신과 기본 관리자는 잠그거나 삭제하지 못하고 삭제된 사용자는 되살리지 못한다`() {
+        val a = admin(); val first = users.findById(1L).orElse(null)
+        json(patch("/-_-api/v1/admin/users/${a.loginId}"), a.token, """{"state":"locked"}""").andExpect(status().isForbidden)
+        json(patch("/-_-api/v1/admin/users/${a.loginId}"), a.token, """{"state":"deleted"}""").andExpect(status().isForbidden)
+        if (first != null) json(patch("/-_-api/v1/admin/users/${first.loginId}"), a.token, """{"state":"locked"}""").andExpect(status().isForbidden)
+        assertEquals(UserState.ACTIVE, users.findByLoginId(a.loginId!!)!!.state)
+        val gone = newUser(UserState.DELETED)
+        json(patch("/-_-api/v1/admin/users/${gone.loginId}"), a.token, """{"state":"active"}""").andExpect(status().isConflict)
+        assertEquals(UserState.DELETED, users.findByLoginId(gone.loginId!!)!!.state)
+        json(patch("/-_-api/v1/admin/users/${newUser().loginId}"), a.token, """{"state":"guest"}""").andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `상태를 바꾸면 바꾼 시각과 감사 기록이 남고 삭제하면 웹에서 지운 것처럼 개인정보와 담당을 정리한다`() {
+        val a = admin(); val u = newUser(token = "bye-${++sequence}"); val id = u.id!!; val email = u.email!!
+        json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"locked"}""").andExpect(status().isOk)
+        entityManager.flush(); entityManager.clear()
+        assertNotNull(users.findById(id).get().lastStateModifiedDate)
+        val project = projects.save(Project(owner = "eudel", name = "eudelp", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        val issue = issues.save(Issue(project = project, number = 1, title = "담당", state = State.OPEN, assignee = assignees.save(Assignee(user = users.findById(id).get(), project = project))))
+        entityManager.flush(); entityManager.clear()
+        json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"deleted"}""").andExpect(status().isOk).andExpect(jsonPath("$.state").value("DELETED"))
+        entityManager.flush(); entityManager.clear()
+        val deleted = users.findById(id).get()
+        assertTrue(deleted.name!!.startsWith("[DELETED]")); assertTrue(deleted.email != email); assertEquals("", deleted.password)
+        assertNull(issues.findById(issue.id!!).get().assignee)
+        val actions = auditLogs.findAll().filter { it.targetId == id.toString() }.map { it.action }
+        assertTrue("site.user_state_changed" in actions && "site.user_deleted" in actions, actions.toString())
+    }
+
+    @Test
+    fun `프로젝트의 유일한 관리자는 삭제하지 못한다 (웹과 같다)`() {
+        val a = admin(); val u = newUser()
+        val project = projects.save(Project(owner = "eusole", name = "eusolep", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        projectUsers.save(dev.yona.domain.project.ProjectUser(user = u, project = project, role = roles.findById(dev.yona.domain.enumeration.RoleType.MANAGER.id).get()))
+        json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"deleted"}""").andExpect(status().isConflict)
+        assertEquals(UserState.ACTIVE, users.findByLoginId(u.loginId!!)!!.state)
     }
 }

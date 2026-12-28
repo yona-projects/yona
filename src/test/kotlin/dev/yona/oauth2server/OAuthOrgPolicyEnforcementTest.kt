@@ -70,6 +70,8 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
     @Autowired private lateinit var apiTokens: ApiTokenService
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
 
+    @jakarta.persistence.PersistenceContext private lateinit var em: jakarta.persistence.EntityManager
+
     private var n = 0
     private val stamp = System.nanoTime() % 1_000_000
 
@@ -177,5 +179,24 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
         TestTransaction.flagForRollback(); TestTransaction.end(); TestTransaction.start()
         val event = logs.findAll().single { it.action == "oauth.org_policy_denied" && it.details!!.contains("/owners/$orgName/") }
         assertEquals(orgId, event.organizationId); assertEquals(memberId, event.actorId); assertTrue(event.details!!.contains(client.clientId!!), event.details)
+    }
+
+    @Test
+    fun `내 이슈와 현황과 최근 알림과 풀 리퀘스트 검색에도 승인하지 않은 앱에는 비공개 프로젝트의 것이 빠진다`() {
+        val w = World(); val assignee = { p: Project -> dev.yona.domain.issue.Assignee(user = w.member, project = p).also { em.persist(it) } }
+        for ((project, title) in listOf(w.open to "공개 일감", w.secret to "비밀 일감")) {
+            val issue = dev.yona.domain.issue.Issue(project = project, number = 1, title = title, body = "b", state = dev.yona.domain.enumeration.State.OPEN, assignee = assignee(project), createdDate = Date(), updatedDate = Date(), numOfComments = 0)
+            em.persist(issue)
+            em.persist(dev.yona.domain.pullrequest.PullRequest(title = title, body = "b", toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/f", contributor = w.member, created = Date(), updated = Date(), state = dev.yona.domain.enumeration.State.OPEN, number = 1).also { it.assignees.add(w.member) })
+            em.persist(dev.yona.domain.notification.NotificationEvent(title = title, created = Date(), resourceType = dev.yona.domain.enumeration.ResourceType.ISSUE_POST, resourceId = issue.id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_ISSUE).also { it.receivers.add(w.member) })
+        }
+        em.persist(dev.yona.domain.notification.NotificationEvent(title = "비밀 조직 가입 신청", created = Date(), resourceType = dev.yona.domain.enumeration.ResourceType.ORGANIZATION, resourceId = w.org.id.toString(), eventType = dev.yona.domain.enumeration.EventType.ORGANIZATION_MEMBER_ENROLL_REQUEST).also { it.receivers.add(w.member) })
+        em.flush()
+        val t = token(w.member, app(user()))
+        val paths = listOf("/-_-api/v1/user/issues", "/-_-api/v1/user/status", "/-_-api/v1/search/pullrequests?keyword=일감")
+        fun body(path: String) = mockMvc.perform(get(path).header("Authorization", bearer(t))).andExpect(status().isOk).andReturn().response.contentAsString
+        for (path in paths) body(path).let { assertTrue("비밀 일감" in it && "공개 일감" in it, "$path: $it") }
+        policy.setRestricted(w.org, true, w.admin)
+        for (path in paths) body(path).let { assertTrue("비밀" !in it && "공개 일감" in it, "$path: $it") }
     }
 }

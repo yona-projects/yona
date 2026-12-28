@@ -118,7 +118,7 @@ class MyIssuesTest : AbstractIntegrationTest() {
     @Test
     fun `읽을 수 없게 된 프로젝트의 내 이슈는 보이지 않는다 (C135, R-49-1)`() {
         val me = newUser(); val other = newUser(); val priv = project(other, "gone", ProjectScope.PRIVATE)
-        issue(priv, "빠진 뒤의 내 담당", other, assignee = me); issue(priv, "빠진 뒤의 내 글", me); issue(priv, "담당 없는 비공개", other)
+        issue(priv, "빠진 뒤의 내 글", me); issue(priv, "담당 없는 비공개", other)
         // v1.6은 읽기 권한을 따지지 않아 담당자 없음(assigneeId=-1) 검색으로 모든 프로젝트의 담당 없는 이슈 제목이 보였다
         assertEquals(emptyList(), titles(page(login(me))))
         assertEquals(emptyList(), titles(page(login(me), "assigneeId" to "-1")))
@@ -342,5 +342,15 @@ class MyIssuesTest : AbstractIntegrationTest() {
         val label = issueLabels.save(IssueLabel(project = a, category = category, name = "버그", color = "#f00"))
         issue(a, "라벨 있음", other, assignee = me).also { it.labels.add(label); issues.save(it) }
         assertEquals("/${a.owner}/a/issues?state=open&labelIds=${label.id}", page(login(me)).selectFirst("a.issue-label.list-label")!!.attr("href"))
+    }
+
+    @Test
+    fun `구성원이 아니어도 담당하거나 공유받아 열 수 있는 비공개 이슈는 보인다`() {
+        val me = newUser(); val other = newUser(); val priv = project(other, "shared", ProjectScope.PRIVATE)
+        issue(priv, "내 담당", other, assignee = me)
+        val parent = issue(priv, "공유받은 부모", other); issue(priv, "부모를 공유받은 하위", other, parent = parent); issue(priv, "공유받지 않은 것", other)
+        sharers.save(IssueSharer(created = LocalDate.now(), loginId = me.loginId, user = me, issue = parent))
+        assertEquals(listOf("내 담당"), titles(page(login(me))))
+        assertEquals(setOf("공유받은 부모", "부모를 공유받은 하위"), titles(page(login(me), "assigneeId" to "-1")).toSet())
     }
 }

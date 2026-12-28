@@ -61,6 +61,9 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var sharers: IssueSharerRepository
     @Autowired private lateinit var pullRequests: PullRequestRepository
     @Autowired private lateinit var entityManager: EntityManager
+    @Autowired private lateinit var organizations: dev.yona.domain.project.OrganizationRepository
+    @Autowired private lateinit var organizationUsers: dev.yona.domain.project.OrganizationUserRepository
+    @Autowired private lateinit var siteAdmins: dev.yona.domain.user.SiteAdminRepository
 
     private var sequence = 0
     private val tokens = mutableMapOf<Long, String>()
@@ -143,5 +146,91 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
         json("/-_-api/v1/user/issues?filter=commented", tokenOf(me)).andExpect(status().isOk).andExpect(jsonPath("$.result.length()").value(1)).andExpect(jsonPath("$.result[0].title").value("댓글 단 이슈"))
         json("/-_-api/v1/user/issues?filter=shared", tokenOf(me)).andExpect(status().isOk).andExpect(jsonPath("$.result.length()").value(1)).andExpect(jsonPath("$.result[0].title").value("공유받은 이슈"))
         json("/-_-api/v1/user/issues?filter=nothing", tokenOf(me)).andExpect(status().isBadRequest)
+    }
+
+    // --- 읽기 권한과 같은 조건 ---
+
+    private fun titles(filter: String, user: User): List<String> {
+        val body = json("/-_-api/v1/user/issues?filter=$filter&pageNum=100", tokenOf(user)).andExpect(status().isOk).andReturn().response.contentAsString
+        return mapper.readTree(body).get("result").toList().map { it.get("title").asString() }
+    }
+
+    private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
+
+    @Test
+    fun `내 이슈는 구성원이 아니어도 담당하거나 공유받아 읽을 수 있는 비공개 이슈를 담는다`() {
+        val secret = newProject(ProjectScope.PRIVATE); val me = newUser(); val other = newUser(); member(secret, other)
+        issue(secret, other, me, title = "담당")
+        val parent = issue(secret, other, title = "공유"); sharers.save(IssueSharer(created = LocalDate.now(), loginId = me.loginId, user = me, issue = parent))
+        val child = issue(secret, other, title = "하위").also { it.parent = parent; issues.save(it) }
+        entityManager.persist(Mention(resourceType = ResourceType.ISSUE_POST, resourceId = child.id.toString(), user = me)); entityManager.flush()
+        kotlin.test.assertEquals(listOf("담당"), titles("assigned", me)); kotlin.test.assertEquals(listOf("공유"), titles("shared", me)); kotlin.test.assertEquals(listOf("하위"), titles("mentioned", me))
+    }
+
+    @Test
+    fun `내 이슈는 게스트가 읽을 수 없는 공개 프로젝트를 빼고 조직 관리자와 사이트 관리자가 읽는 비공개 프로젝트를 담는다`() {
+        val other = newUser(); val guest = newUser().also { it.isGuest = true; users.save(it) }; val open = newProject()
+        val noticed = issue(open, other, title = "공개 이슈"); entityManager.persist(Mention(resourceType = ResourceType.ISSUE_POST, resourceId = noticed.id.toString(), user = guest))
+        val orgAdmin = newUser(); val orgMember = newUser(); val org = organizations.save(dev.yona.domain.project.Organization(name = "usorg${++sequence}", descr = "", created = Date()))
+        for ((user, role) in listOf(orgAdmin to RoleType.ORG_ADMIN, orgMember to RoleType.ORG_MEMBER)) organizationUsers.save(dev.yona.domain.project.OrganizationUser(user = user, organization = org, role = roles.findById(role.id).get()))
+        val secret = newProject(ProjectScope.PRIVATE).also { it.organization = org; projects.save(it) }
+        val siteAdmin = newUser().also { siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = it)) }
+        for (user in listOf(orgAdmin, orgMember, siteAdmin)) issue(secret, user, title = "조직 비공개")
+        entityManager.flush()
+        kotlin.test.assertEquals(emptyList(), titles("mentioned", guest))
+        kotlin.test.assertEquals(listOf("조직 비공개"), titles("created", orgAdmin)); kotlin.test.assertEquals(listOf("조직 비공개"), titles("created", siteAdmin))
+        kotlin.test.assertEquals(emptyList(), titles("created", orgMember))
+    }
+
+    @Test
+    fun `현황은 코드 접근을 구성원으로 제한한 프로젝트의 풀 리퀘스트를 비구성원에게 세지 않는다`() {
+        val project = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val me = newUser(); val other = newUser()
+        pull(project, project, other, assignee = me); pull(project, project, other, reviewer = me); entityManager.flush()
+        json("/-_-api/v1/user/status", tokenOf(me)).andExpect(jsonPath("$.assignedPullRequests.openCount").value(0)).andExpect(jsonPath("$.reviewRequests.openCount").value(0))
+        member(project, me); entityManager.flush()
+        json("/-_-api/v1/user/status", tokenOf(me)).andExpect(jsonPath("$.assignedPullRequests.openCount").value(1)).andExpect(jsonPath("$.reviewRequests.openCount").value(1))
+    }
+
+    // --- 최근 알림 ---
+
+    private fun notify(user: User, type: ResourceType, id: Long?, title: String, at: Long) {
+        entityManager.persist(dev.yona.domain.notification.NotificationEvent(title = title, created = Date(1_700_000_000_000L + at * 1000), resourceType = type, resourceId = id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_ISSUE).also { it.receivers.add(user) })
+    }
+
+    @Test
+    fun `최근 알림은 읽을 수 없는 것을 빼고 열 건을 채운다`() {
+        val open = newProject(); val secret = newProject(ProjectScope.PRIVATE); val limited = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
+        val me = newUser(); val other = newUser(); val visible = issue(open, other); val hidden = issue(secret, other); val code = pull(limited, limited, other)
+        (1L..12L).forEach { notify(me, ResourceType.ISSUE_POST, visible.id, "보이는 $it", it) }
+        (13L..80L).forEach { notify(me, ResourceType.ISSUE_POST, hidden.id, "비밀 $it", it) }
+        notify(me, ResourceType.PULL_REQUEST, code.id, "비밀 코드", 81)
+        entityManager.flush()
+        val body = json("/-_-api/v1/user/status", tokenOf(me)).andExpect(status().isOk).andExpect(jsonPath("$.notifications.length()").value(10)).andExpect(jsonPath("$.notifications[0].title").value("보이는 12")).andReturn().response.contentAsString
+        kotlin.test.assertFalse("비밀" in body)
+    }
+
+    // --- 질의 수 ---
+
+    @Test
+    fun `현황의 질의 수는 담당한 이슈의 수를 따라 늘지 않는다`() {
+        val other = newUser(); val project = newProject()
+        val few = newUser(); val many = newUser(); listOf(few, many).forEach { member(project, it) }
+        fun fill(user: User, count: Int) {
+            val assignee = assignees.save(Assignee(user = user, project = project))
+            repeat(count) { i -> issue(project, other, title = "이슈 $i", state = if (i % 2 == 0) State.OPEN else State.CLOSED).also { it.assignee = assignee; issues.save(it) }; pull(project, project, other, State.MERGED, assignee = user) }
+        }
+        fill(few, 4); fill(many, 40)
+        val statistics = entityManager.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
+        fun statements(user: User): Long {
+            entityManager.flush(); entityManager.clear()
+            val before = statistics.prepareStatementCount
+            json("/-_-api/v1/user/status?limit=2", tokenOf(user)).andExpect(status().isOk)
+            return statistics.prepareStatementCount - before
+        }
+        statements(few)
+        val small = statements(few); val large = statements(many)
+        kotlin.test.assertEquals(small, large, "담당한 항목마다 나가는 질의가 있다")
+        entityManager.clear()
+        json("/-_-api/v1/user/status?limit=2", tokenOf(many)).andExpect(jsonPath("$.assignedIssues.openCount").value(20)).andExpect(jsonPath("$.assignedIssues.closedCount").value(20)).andExpect(jsonPath("$.assignedIssues.items.length()").value(2)).andExpect(jsonPath("$.assignedPullRequests.closedCount").value(40))
     }
 }

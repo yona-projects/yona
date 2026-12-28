@@ -6,7 +6,6 @@ import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.OrganizationUserRepository
-import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
@@ -63,7 +62,8 @@ class ExternalSearchApiController(
     private val siteUrls: SiteUrls,
     private val entityManager: jakarta.persistence.EntityManager,
     private val pullRequestJson: PullRequestJson,
-    private val orgPolicy: dev.yona.security.OAuthOrgPolicyGuard
+    private val orgPolicy: dev.yona.security.OAuthOrgPolicyGuard,
+    private val readConditions: dev.yona.access.ReadConditions
 ) {
 
     /** 사이트 전체에서 찾는다. 토큰 사용자가 볼 수 있는 항목만 나온다. */
@@ -117,10 +117,10 @@ class ExternalSearchApiController(
 
     /**
      * 풀 리퀘스트를 낱말로 찾는다(로드맵 X-37f, `decisions.md` D-52). 쿼리: `keyword`(필수, 제목이나 본문), `state`(`all` 기본, `open`, `closed`(닫힘과 병합)), `pageNum`(1부터).
-     * 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽)의 풀 리퀘스트만 나오고 한 쪽은 20개이다. 응답은 `{"keyword", "state", "items": [풀 리퀘스트], "page", "pageSize", "totalPages",
+     * 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽, 코드 접근을 구성원으로 제한했으면 구성원인 프로젝트)의 풀 리퀘스트만 나오고 한 쪽은 20개이다. 응답은 `{"keyword", "state", "items": [풀 리퀘스트], "page", "pageSize", "totalPages",
      * "totalCount"}`이다. 웹 검색에는 풀 리퀘스트 종류가 없어 이 경로에만 있다. 비공개 프로젝트까지 찾으므로 `repo` 범위가 필요하다.
      */
-    @ApiOperation(operationId = "searchPullRequests", tags = [ApiTags.SEARCH], summary = "풀 리퀘스트 검색", description = "제목이나 본문에 낱말이 들어 있는 풀 리퀘스트를 찾는다. 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽)의 것만 나온다. 웹 통합 검색에는 풀 리퀘스트 종류가 없어 이 경로로만 찾는다. 한 프로젝트 안에서 조건으로 거르려면 `GET .../pullrequests`의 `q`, `author`, `assignee`를 쓴다. 비공개 프로젝트까지 찾으므로 `repo` 범위가 필요하다.")
+    @ApiOperation(operationId = "searchPullRequests", tags = [ApiTags.SEARCH], summary = "풀 리퀘스트 검색", description = "제목이나 본문에 낱말이 들어 있는 풀 리퀘스트를 찾는다. 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽)의 것만 나오고, 코드 접근을 구성원으로 제한한 프로젝트의 것은 구성원에게만 나온다. 항목의 `mergeMethods`에는 저장소를 열어야 아는 이유(`topic`, `missing-branch`)가 없으므로 한 건 조회로 확인한다. 웹 통합 검색에는 풀 리퀘스트 종류가 없어 이 경로로만 찾는다. 한 프로젝트 안에서 조건으로 거르려면 `GET .../pullrequests`의 `q`, `author`, `assignee`를 쓴다. 비공개 프로젝트까지 찾으므로 `repo` 범위가 필요하다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "keyword", description = "찾을 낱말. 대소문자를 구분하지 않는다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, required = true)
     @io.swagger.v3.oas.annotations.Parameter(name = "state", description = "풀 리퀘스트 상태. `closed`는 닫힌 것과 병합된 것", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "all", schema = Schema(allowableValues = ["all", "open", "closed"]))
     @io.swagger.v3.oas.annotations.Parameter(name = "pageNum", description = "쪽 번호(1부터). 한 쪽은 20개", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "1")
@@ -135,40 +135,22 @@ class ExternalSearchApiController(
         val states = when (state) { "all" -> emptyList(); "open" -> listOf(State.OPEN); "closed" -> listOf(State.CLOSED, State.MERGED); else -> return requests.message(HttpStatus.BAD_REQUEST, "state must be open, closed or all") }
         val page = request.getParameter("pageNum")?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: return requests.message(HttpStatus.BAD_REQUEST, "pageNum must be 1 or more") } ?: 1
 
-        val visibleProjects = if (accessControl.isSiteManager(user)) null else visibleProjectIds(user)
-        val where = StringBuilder("where (lower(pr.title) like :kw escape '\\' or lower(cast(pr.body as string)) like :kw escape '\\')")
+        val readable = readConditions.pullRequestProject(user, "pr.toProject")
+        val where = StringBuilder("where (lower(pr.title) like :kw escape '\\' or lower(cast(pr.body as string)) like :kw escape '\\') and ${readable.clause}")
         if (states.isNotEmpty()) where.append(" and pr.state in :states")
-        if (visibleProjects != null) where.append(" and pr.toProject.id in :projects")
-        val denied = orgPolicy.deniedOrganizationIds()
-        if (denied.isNotEmpty()) where.append(" and not (coalesce(pr.toProject.organization.id, -1L) in :deniedOrganizations and pr.toProject.projectScope <> :deniedPublicScope)")
         fun <T> query(jpql: String, type: Class<T>) = entityManager.createQuery(jpql, type).also { q ->
             q.setParameter("kw", dev.yona.util.LikeEscape.contains(keyword))
             if (states.isNotEmpty()) q.setParameter("states", states)
-            if (visibleProjects != null) q.setParameter("projects", visibleProjects.ifEmpty { listOf(-1L) })
-            if (denied.isNotEmpty()) { q.setParameter("deniedOrganizations", denied); q.setParameter("deniedPublicScope", ProjectScope.PUBLIC) }
+            readable.bind(q)
         }
         val total = query("select count(pr) from PullRequest pr $where", java.lang.Long::class.java).singleResult.toLong()
         val items = query("select pr from PullRequest pr $where order by pr.created desc, pr.id desc", PullRequest::class.java).setFirstResult((page - 1) * PULL_REQUEST_PAGE_SIZE).setMaxResults(PULL_REQUEST_PAGE_SIZE).resultList
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(
             linkedMapOf(
-                "keyword" to keyword, "state" to state, "items" to items.map { pullRequestJson.of(it) }, "page" to page, "pageSize" to PULL_REQUEST_PAGE_SIZE,
+                "keyword" to keyword, "state" to state, "items" to pullRequestJson.summaries(items), "page" to page, "pageSize" to PULL_REQUEST_PAGE_SIZE,
                 "totalPages" to Math.ceil(total.toDouble() / PULL_REQUEST_PAGE_SIZE).toInt(), "totalCount" to total
             )
         )
-    }
-
-    /** 토큰 주인이 읽을 수 있는 프로젝트 번호이다: 공개 프로젝트(게스트는 뺀다), 구성원인 프로젝트, 내 조직의 비공개가 아닌 프로젝트. */
-    private fun visibleProjectIds(user: dev.yona.domain.user.User): List<Long> {
-        val me = requireNotNull(user.id)
-        val organizations = organizationUsers.findByUserId(me).mapNotNull { it.organization?.id }
-        val jpql = StringBuilder("select p.id from Project p where exists (select 1 from ProjectUser pu where pu.project.id = p.id and pu.user.id = :me)")
-        if (user.isGuest != true) jpql.append(" or p.projectScope = :public")
-        if (organizations.isNotEmpty()) jpql.append(" or (p.organization.id in :orgs and p.projectScope <> :private)")
-        return entityManager.createQuery(jpql.toString(), java.lang.Long::class.java).also { q ->
-            q.setParameter("me", me)
-            if (user.isGuest != true) q.setParameter("public", ProjectScope.PUBLIC)
-            if (organizations.isNotEmpty()) { q.setParameter("orgs", organizations); q.setParameter("private", ProjectScope.PRIVATE) }
-        }.resultList.map { it.toLong() }
     }
 
     private fun run(scope: SearchScope, project: Project?, user: dev.yona.domain.user.User, request: HttpServletRequest): Any {

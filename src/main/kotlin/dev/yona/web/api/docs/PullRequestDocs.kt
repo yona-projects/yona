@@ -20,7 +20,7 @@ class ApprovalState(
 class MergeMethodState(
     @get:Schema(description = "프로젝트가 이 방식을 허용하는지") val allowed: Boolean,
     @get:Schema(description = "지금 이 방식으로 병합할 수 있는지") val available: Boolean,
-    @get:Schema(description = "할 수 없는 이유. `not-open`, `conflict`, `merge-commits` 등. 할 수 있으면 `null`", nullable = true) val reason: String?
+    @get:Schema(description = "할 수 없는 이유. `not-open`, `conflict`, `merge-commits`, `topic`, `missing-branch`. 할 수 있으면 `null`. `topic`과 `missing-branch`는 저장소를 열어야 알 수 있어 한 건 조회와 쓰기 응답에만 나온다", nullable = true) val reason: String?
 )
 
 @Schema(description = "풀 리퀘스트 한 건. 목록과 상세가 같은 모양이다")

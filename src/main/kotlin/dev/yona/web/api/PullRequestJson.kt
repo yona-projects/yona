@@ -30,12 +30,26 @@ import java.util.TimeZone
  */
 @Component
 class PullRequestJson(
-    private val users: UserRepository, private val siteUrls: SiteUrls, private val clock: java.time.Clock, private val events: dev.yona.domain.pullrequest.PullRequestEventRepository,
-    private val merger: dev.yona.domain.pullrequest.PullRequestMerger
+    private val users: UserRepository, private val siteUrls: SiteUrls, private val clock: java.time.Clock,
+    private val merger: dev.yona.domain.pullrequest.PullRequestMerger, private val entityManager: jakarta.persistence.EntityManager
 ) {
 
-    /** 목록과 상세가 함께 쓰는 풀 리퀘스트 한 건이다. 상세는 담당자, 라벨, 리뷰 요청, 승인 현황을 더 담는다. */
-    fun of(pullRequest: PullRequest): Map<String, Any?> {
+    /** 풀 리퀘스트 한 건이다. 병합할 수 없는 이유를 구하느라 받는 저장소를 열 수 있으므로 여러 건에는 [summaries]를 쓴다. */
+    fun of(pullRequest: PullRequest): Map<String, Any?> = node(
+        pullRequest, mergeMethodsOf(listOf(pullRequest))[pullRequest.id], targetMissing = pullRequest.open && merger.targetMissing(pullRequest),
+        mergeCommitBlocked = pullRequest.open && pullRequest.isConflict != true && merger.mergeCommitBlocked(pullRequest)
+    )
+
+    /**
+     * 목록과 검색에 싣는 풀 리퀘스트들이다. 모양은 [of]와 같다. 항목마다 저장소를 열지 않도록 병합할 수 있는지는 병합 검사가 저장한 값으로만 정하므로, 저장소를 열어야 아는
+     * 이유(`topic`, `missing-branch`)는 담지 않는다. 병합 방식은 이벤트를 한 번에 읽어 구한다.
+     */
+    fun summaries(pullRequests: List<PullRequest>): List<Map<String, Any?>> {
+        val methods = mergeMethodsOf(pullRequests)
+        return pullRequests.map { node(it, methods[it.id], targetMissing = false, mergeCommitBlocked = false) }
+    }
+
+    private fun node(pullRequest: PullRequest, mergeMethod: String?, targetMissing: Boolean, mergeCommitBlocked: Boolean): Map<String, Any?> {
         val to = requireNotNull(pullRequest.toProject)
         val from = requireNotNull(pullRequest.fromProject)
         return linkedMapOf(
@@ -56,19 +70,22 @@ class PullRequestJson(
             "requestedReviewers" to pullRequest.reviewRequests.sortedBy { it.id }.map { user(it) },
             "approvals" to linkedMapOf("count" to pullRequest.countedApprovals, "required" to pullRequest.requiredReviewerCount, "approvers" to pullRequest.reviewers.sortedBy { it.id }.map { user(it) }),
             "mergedCommitIdFrom" to pullRequest.mergedCommitIdFrom, "mergedCommitIdTo" to pullRequest.mergedCommitIdTo,
-            "mergeMethod" to mergeMethodOf(pullRequest), "mergeMethods" to mergeMethods(pullRequest, to)
+            "mergeMethod" to mergeMethod, "mergeMethods" to mergeMethods(pullRequest, targetMissing, mergeCommitBlocked)
         )
     }
 
     /**
-     * 병합된 풀 리퀘스트가 어떤 방식으로 병합됐는지이다(추가 개발 항목 X-28). 병합되지 않았으면 `null`이다. 병합 이벤트의 이전 값에 `squash`나 `rebase`가
-     * 있으면 그 방식이고, 없으면(v1.6 이벤트 포함) 병합 커밋이다.
+     * 병합된 풀 리퀘스트가 어떤 방식으로 병합됐는지이다(추가 개발 항목 X-28). 키는 풀 리퀘스트의 행 번호이고 병합되지 않은 것은 없다. 병합 이벤트의 이전 값에 `squash`나
+     * `rebase`가 있으면 그 방식이고, 없으면(v1.6 이벤트 포함) 병합 커밋이다.
      */
-    private fun mergeMethodOf(pullRequest: PullRequest): String? {
-        if (!pullRequest.merged) return null
-        val event = events.findByPullRequestIdOrderByCreatedAscIdAsc(requireNotNull(pullRequest.id))
-            .lastOrNull { it.eventType == dev.yona.domain.enumeration.EventType.PULL_REQUEST_STATE_CHANGED && it.newValue == "merged" }
-        return dev.yona.domain.pullrequest.MergeMethod.of(event?.oldValue)?.code ?: dev.yona.domain.pullrequest.MergeMethod.MERGE.code
+    private fun mergeMethodsOf(pullRequests: List<PullRequest>): Map<Long, String> {
+        val merged = pullRequests.filter { it.merged }.mapNotNull { it.id }
+        if (merged.isEmpty()) return emptyMap()
+        val lastEvents = entityManager.createQuery(
+            "select e from PullRequestEvent e where e.pullRequest.id in :ids and e.eventType = :type order by e.created, e.id", PullRequestEvent::class.java
+        ).setParameter("ids", merged).setParameter("type", dev.yona.domain.enumeration.EventType.PULL_REQUEST_STATE_CHANGED).resultList
+            .filter { it.newValue == "merged" }.associateBy { it.pullRequest?.id }
+        return merged.associateWith { id -> (dev.yona.domain.pullrequest.MergeMethod.of(lastEvents[id]?.oldValue) ?: dev.yona.domain.pullrequest.MergeMethod.MERGE).code }
     }
 
     /**
@@ -76,11 +93,9 @@ class PullRequestJson(
      * 리베이스는 병합 검사가 저장한 `rebaseBlocked`(`conflict`, `merge-commits`)를 따른다. 충돌 이유는 `conflict`이다. Mercurial topic이 받는 쪽일 때
      * 병합 커밋을 할 수 없는 이유는 `topic`이고, 받는 topic이 사라졌으면 모든 방식이 `missing-branch`이다(D-150).
      */
-    private fun mergeMethods(pullRequest: PullRequest, to: Project): Map<String, Any?> {
+    private fun mergeMethods(pullRequest: PullRequest, targetMissing: Boolean, mergeCommitBlocked: Boolean): Map<String, Any?> {
         val allowed = pullRequest.allowedMergeMethods()
         val conflict = pullRequest.isConflict == true
-        val targetMissing = pullRequest.open && merger.targetMissing(pullRequest)
-        val mergeCommitBlocked = pullRequest.open && !conflict && merger.mergeCommitBlocked(pullRequest)
         return dev.yona.domain.pullrequest.MergeMethod.entries.associate { method ->
             val reason = when {
                 !pullRequest.open -> "not-open"

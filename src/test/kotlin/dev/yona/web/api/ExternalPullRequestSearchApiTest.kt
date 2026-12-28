@@ -51,6 +51,8 @@ class ExternalPullRequestSearchApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var labels: IssueLabelRepository
     @Autowired private lateinit var categories: IssueLabelCategoryRepository
 
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
+
     private var sequence = 0
     private val tokens = mutableMapOf<Long, String>()
     private val word = "prq${System.nanoTime()}"
@@ -126,5 +128,36 @@ class ExternalPullRequestSearchApiTest : AbstractIntegrationTest() {
         json("$base?author=nobody-$word", tokenOf(a)).andExpect(status().isBadRequest)
         json("$base?assignee=nobody-$word", tokenOf(a)).andExpect(status().isBadRequest)
         json("$base?reviewRequested=nobody-$word", tokenOf(a)).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `코드 접근을 구성원으로 제한한 프로젝트의 풀 리퀘스트는 구성원만 찾는다`() {
+        val project = newProject(); val insider = newUser(); val outsider = newUser(); member(project, insider)
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        pull(project, insider, "제한된 $word 요청")
+        json("/-_-api/v1/search/pullrequests?keyword=$word", tokenOf(outsider)).andExpect(status().isOk).andExpect(jsonPath("$.totalCount").value(0)).andExpect(jsonPath("$.items.length()").value(0))
+        json("/-_-api/v1/search/pullrequests?keyword=$word", tokenOf(insider)).andExpect(jsonPath("$.totalCount").value(1))
+    }
+
+    @Test
+    fun `병합된 풀 리퀘스트 목록은 병합 방식을 한 번의 질의로 읽는다`() {
+        val few = newProject(); val many = newProject(); val me = newUser()
+        fun fill(project: Project, count: Int) = repeat(count) { i ->
+            val pr = pull(project, me, "병합 $i", State.MERGED)
+            entityManager.persist(dev.yona.domain.pullrequest.PullRequestEvent(created = Date(), senderLoginId = me.loginId, pullRequest = pr, eventType = dev.yona.domain.enumeration.EventType.PULL_REQUEST_STATE_CHANGED, oldValue = if (i == 0) "squash" else "open", newValue = "merged"))
+        }
+        fill(few, 2); fill(many, 12)
+        val statistics = entityManager.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
+        fun eventReads(project: Project): Pair<Long, String> {
+            entityManager.flush(); entityManager.clear()
+            val before = statistics.prepareStatementCount
+            val body = json("/-_-api/v1/owners/${project.owner}/projects/${project.name}/pullrequests?state=merged&pageSize=100", tokenOf(me)).andExpect(status().isOk).andReturn().response.contentAsString
+            return (statistics.prepareStatementCount - before) to body
+        }
+        eventReads(few)
+        val small = eventReads(few); val large = eventReads(many)
+        kotlin.test.assertTrue("\"mergeMethod\":\"squash\"" in small.second && "\"mergeMethod\":\"merge\"" in small.second)
+        // 담당자, 라벨 같은 묶음 읽기는 쪽 크기에 따라 몇 번 늘 수 있으므로 항목 수(10개 차이)보다 적게 늘어나는지 본다
+        kotlin.test.assertTrue(large.first - small.first < 10, "항목마다 나가는 질의가 있다: 2건 ${small.first}, 12건 ${large.first}")
     }
 }

@@ -1,0 +1,90 @@
+package dev.yona.access
+
+import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.user.User
+import dev.yona.security.OAuthOrgPolicyGuard
+import jakarta.persistence.Query
+import org.springframework.stereotype.Component
+
+/**
+ * 읽을 수 있는 것만 남기는 JPQL 조건과 그 매개변수이다. 매개변수의 이름은 모두 `read`로 시작한다.
+ *
+ * @property clause `where`에 `and`로 이어 붙이는 조건이다. 괄호로 싸여 있다
+ */
+class ReadCondition(val clause: String, val parameters: Map<String, Any>) {
+
+    /** [query]에 이 조건의 매개변수를 채운다. */
+    fun bind(query: Query) = parameters.forEach { (name, value) -> query.setParameter(name, value) }
+}
+
+/**
+ * [AccessControl]의 읽기 판정을 질의의 조건으로 옮긴 것이다. 여러 프로젝트를 훑는 목록과 검색이 항목을 하나씩 판정하지 않고 쪽과 개수를 데이터베이스에서 구할 때 쓴다.
+ * [AccessControl.isAllowed]의 읽기 규칙을 바꾸면 여기도 함께 바꿔야 한다. 이슈의 초안은 다루지 않으므로 부르는 쪽이 뺀다.
+ */
+@Component
+class ReadConditions(private val accessControl: AccessControl, private val orgPolicy: OAuthOrgPolicyGuard) {
+
+    /** [viewer]가 읽을 수 있는 프로젝트이다. [path]는 질의에서 프로젝트를 가리키는 경로(`p`, `i.project` 등)이다. */
+    fun project(viewer: User, path: String): ReadCondition = Builder(viewer).run { build(path, if (siteManager) null else readableProject(path)) }
+
+    /**
+     * [viewer]가 읽을 수 있는 이슈이다. 프로젝트를 읽을 수 있는 사람에 더해 담당자와 공유자(부모 이슈의 공유자 포함), 공개 프로젝트에 이슈를 쓴 게스트도 읽는다.
+     * [path]는 질의에서 이슈를 가리키는 별칭이다.
+     */
+    fun issue(viewer: User, path: String): ReadCondition = Builder(viewer).run {
+        if (siteManager) return build("$path.project", null)
+        parameters["readPublic"] = ProjectScope.PUBLIC
+        build(
+            "$path.project",
+            readableProject("$path.project") + " or ($path.authorId = :readUser and $path.project.projectScope = :readPublic)" +
+                " or $path.assignee.id in (select readAssignee.id from Assignee readAssignee where readAssignee.user.id = :readUser)" +
+                " or exists (select 1 from IssueSharer readSharer where readSharer.user.id = :readUser and (readSharer.issue.id = $path.id or readSharer.issue.id = $path.parent.id))"
+        )
+    }
+
+    /**
+     * [viewer]가 풀 리퀘스트를 읽을 수 있는 프로젝트이다. 코드 접근을 구성원으로 제한한 프로젝트는 읽을 수 있어도 구성원만 풀 리퀘스트를 본다(R-159).
+     * [path]는 질의에서 받는 프로젝트를 가리키는 경로이다.
+     */
+    fun pullRequestProject(viewer: User, path: String): ReadCondition = Builder(viewer).run {
+        if (siteManager) return build(path, null)
+        build(path, "(${readableProject(path)}) and ($path.isCodeAccessibleMemberOnly is null or $path.isCodeAccessibleMemberOnly = false or ${member(path)})")
+    }
+
+    private inner class Builder(private val viewer: User) {
+        val siteManager = accessControl.isSiteManager(viewer)
+        val parameters = linkedMapOf<String, Any>()
+
+        fun member(path: String): String {
+            parameters["readUser"] = requireNotNull(viewer.id)
+            return "exists (select 1 from ProjectUser readMember where readMember.project.id = $path.id and readMember.user.id = :readUser)"
+        }
+
+        /** 공개 프로젝트(게스트는 뺀다), 구성원인 프로젝트, 관리하는 조직의 프로젝트, 속한 조직의 비공개가 아닌 프로젝트이다. */
+        fun readableProject(path: String): String {
+            parameters["readOrgAdmin"] = RoleType.ORG_ADMIN.id
+            parameters["readPrivate"] = ProjectScope.PRIVATE
+            val public = if (viewer.isGuest == true) "" else "$path.projectScope = :readPublic or ".also { parameters["readPublic"] = ProjectScope.PUBLIC }
+            return public + member(path) +
+                " or $path.organization.id in (select readAdmin.organization.id from OrganizationUser readAdmin where readAdmin.user.id = :readUser and readAdmin.role.id = :readOrgAdmin)" +
+                " or ($path.projectScope <> :readPrivate and $path.organization.id in (select readOrg.organization.id from OrganizationUser readOrg where readOrg.user.id = :readUser))"
+        }
+
+        /** 읽기 조건에 조직의 OAuth 앱 정책(X-39, D-78)을 더한다. 막힌 조직의 프로젝트는 사이트 관리자에게도 익명에게 보이는 만큼만 보인다. */
+        fun build(path: String, readable: String?): ReadCondition {
+            val clauses = listOfNotNull(readable?.let { "($it)" }, masked(path))
+            return ReadCondition(if (clauses.isEmpty()) "(1 = 1)" else clauses.joinToString(" and ", "(", ")"), parameters)
+        }
+
+        private fun masked(path: String): String? {
+            val denied = orgPolicy.deniedOrganizationIds()
+            if (denied.isEmpty()) return null
+            parameters["readDenied"] = denied
+            val blocked = "coalesce($path.organization.id, -1L) in :readDenied"
+            if (accessControl.isAnonymousNotAllowed()) return "not ($blocked)"
+            parameters["readPublic"] = ProjectScope.PUBLIC
+            return "not ($blocked and $path.projectScope <> :readPublic)"
+        }
+    }
+}

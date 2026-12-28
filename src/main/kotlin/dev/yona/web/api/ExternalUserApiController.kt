@@ -54,7 +54,8 @@ class ExternalUserApiController(
     private val entityManager: EntityManager,
     private val issueSearch: dev.yona.domain.issue.IssueSearchService,
     private val loginSession: dev.yona.security.LoginSessionService,
-    private val orgPolicy: dev.yona.security.OAuthOrgPolicyGuard
+    private val readConditions: dev.yona.access.ReadConditions,
+    private val siteUsers: dev.yona.domain.site.SiteUserService
 ) {
     private val random = SecureRandom()
 
@@ -116,16 +117,11 @@ class ExternalUserApiController(
             "all" -> "(i.authorId = :user or a.user.id = :user or i.id in :mentioned or i.id in ($favorite))" to mapOf("user" to userId, "mentioned" to mentioned())
             else -> return ResponseEntity.badRequest().build<Void>()
         }
-        // 조직의 OAuth 앱 정책(X-39): 이 요청의 앱이 막히는 조직의 비공개와 보호 프로젝트 이슈는 뺀다
-        val denied = orgPolicy.deniedOrganizationIds()
-        val policy = if (denied.isEmpty()) "" else " and not (coalesce(i.project.organization.id, -1L) in :deniedOrganizations and i.project.projectScope <> :deniedPublicScope)"
-        // 읽을 수 있는 프로젝트의 이슈만, 초안은 빼고 보여 준다. 웹 목록은 C135로 고쳤고 v1.6은 따지지 않아 프로젝트에서 빠진 뒤에도 제목이 계속 나왔다(보안 점검 M-14)
-        val visible = " and i.isDraft = false and (i.project.projectScope = :vPublic or exists (select 1 from ProjectUser pu where pu.project.id = i.project.id and pu.user.id = :vUser) or " +
-            "(i.project.organization.id in (select ou.organization.id from OrganizationUser ou where ou.user.id = :vUser) and i.project.projectScope <> :vPrivate))"
-        val query = entityManager.createQuery("select i from Issue i left join i.assignee a where $where$policy$visible order by i.updatedDate desc, i.id desc", Issue::class.java)
+        // 읽을 수 있는 이슈만, 초안은 빼고 보여 준다. 웹 목록은 C135로 고쳤고 v1.6은 따지지 않아 프로젝트에서 빠진 뒤에도 제목이 계속 나왔다(보안 점검 M-14)
+        val readable = readConditions.issue(user, "i")
+        val query = entityManager.createQuery("select i from Issue i left join i.assignee a where $where and i.isDraft = false and ${readable.clause} order by i.updatedDate desc, i.id desc", Issue::class.java)
         params.forEach { (k, v) -> query.setParameter(k, v) }
-        query.setParameter("vPublic", dev.yona.domain.enumeration.ProjectScope.PUBLIC); query.setParameter("vPrivate", dev.yona.domain.enumeration.ProjectScope.PRIVATE); query.setParameter("vUser", userId)
-        if (denied.isNotEmpty()) { query.setParameter("deniedOrganizations", denied); query.setParameter("deniedPublicScope", dev.yona.domain.enumeration.ProjectScope.PUBLIC) }
+        readable.bind(query)
         // 한 쪽의 개수에 상한을 둔다. 값이 크면 한 번에 모든 이슈를 읽어 서버가 느려진다(보안 점검 M-14)
         val size = pageNum.coerceIn(1, MAX_PAGE_SIZE)
         val items = query.setFirstResult(maxOf(page - 1, 0) * size).setMaxResults(size).resultList
@@ -198,12 +194,18 @@ class ExternalUserApiController(
         )
     }
 
-    /** 사용자의 상태를 바꾼다(사이트 관리자만). 본문 `{"state": "locked"}`. `SITE_ADMIN`으로는 바꿀 수 없다(`403`). */
-    @ApiOperation(operationId = "updateUserState", tags = [ApiTags.USER], summary = "사용자 상태 바꾸기(사이트 관리자)", description = "사용자의 상태를 바꾼다(잠금 등). `SITE_ADMIN`으로는 바꿀 수 없다(403). 없는 사용자는 401이다(v1.6 호환).")
+    /**
+     * 사용자의 상태를 바꾼다(사이트 관리자만). 본문 `{"state": "locked"}`이고 `active`, `locked`, `deleted`를 받는다. 웹의 사용자 관리와 같은 서비스를 쓴다: 감사 기록이 남고,
+     * `deleted`는 개인정보와 구성원, 담당 이슈를 정리한다. 자기 자신과 기본 관리자는 잠그거나 삭제할 수 없고 `SITE_ADMIN`으로는 바꿀 수 없다(`403`). 삭제된 사용자를 되살리거나
+     * 프로젝트의 유일한 관리자를 삭제하려 하면 `409`이다.
+     */
+    @ApiOperation(operationId = "updateUserState", tags = [ApiTags.USER], summary = "사용자 상태 바꾸기(사이트 관리자)", description = "사용자의 상태를 `active`, `locked`, `deleted`로 바꾼다. `deleted`는 웹의 사용자 삭제처럼 개인정보와 구성원, 담당 이슈를 정리하며 되돌릴 수 없다. 자기 자신과 기본 관리자는 잠그거나 삭제할 수 없고 `SITE_ADMIN`으로는 바꿀 수 없다(403). 없는 사용자는 401이다(v1.6 호환).")
     @BodyDoc(description = "새 상태", required = true, content = [Content(schema = Schema(implementation = UserStateRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 사용자", content = [Content(schema = Schema(implementation = UserStateChanged::class))])
     @ApiResponse(responseCode = "400", description = "상태를 읽을 수 없다.")
     @ApiResponse(responseCode = "401", description = "없는 사용자이다(v1.6 호환).")
+    @ApiResponse(responseCode = "403", description = "자기 자신이나 기본 관리자를 잠그거나 삭제하려 했거나 `SITE_ADMIN`으로 바꾸려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "삭제된 사용자를 되살리려 했거나 프로젝트의 유일한 관리자를 삭제하려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/admin/users/{user}")
     @dev.yona.web.access.SiteManagerOnly
     @Transactional
@@ -212,8 +214,16 @@ class ExternalUserApiController(
         val json = requests.json(request) ?: return ResponseEntity.badRequest().body("Empty json body")
         val state = UserState.entries.firstOrNull { it.name.equals(json.findValue("state")?.asString("").orEmpty(), ignoreCase = true) } ?: return ResponseEntity.badRequest().build<Void>()
         if (state == UserState.SITE_ADMIN) return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
-        target.state = state
-        users.save(target)
+        // 게스트는 상태가 아니라 따로 있는 표시(`isGuest`)이다. 상태로 저장하면 활성도 잠김도 아닌 계정이 된다
+        if (state == UserState.GUEST) return requests.message(HttpStatus.BAD_REQUEST, "guest is not a state")
+        if (state != UserState.ACTIVE && siteUsers.isProtectedFromLoss(currentUserProvider.get().user, target.id)) return requests.message(HttpStatus.FORBIDDEN, "you cannot lock or delete yourself or the default administrator")
+        if (target.state == UserState.DELETED && state != UserState.DELETED) return requests.message(HttpStatus.CONFLICT, "a deleted user cannot be restored")
+        when {
+            state != UserState.DELETED -> siteUsers.changeState(target, state)
+            target.state == UserState.DELETED -> Unit
+            siteUsers.isOnlyManager(requireNotNull(target.id)) -> return requests.message(HttpStatus.CONFLICT, "the user is the only manager of a project")
+            else -> siteUsers.deleteUser(target)
+        }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to target.id, "login_id" to target.loginId, "state" to target.state?.name))
     }
 
