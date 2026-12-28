@@ -64,6 +64,10 @@ class TwoFactorService(
     @Transactional(readOnly = true)
     fun isEnabled(user: User): Boolean = credentials.existsByUserIdAndConfirmedTrue(requireNotNull(user.id))
 
+    /** [userIds] 가운데 2단계 인증을 켠 사용자의 번호이다. 목록 화면이 줄마다 묻지 않게 한다. */
+    @Transactional(readOnly = true)
+    fun enabledUserIds(userIds: Collection<Long>): Set<Long> = userIds.distinct().chunked(1000).flatMap { credentials.findEnabledUserIds(it) }.toSet()
+
     /** 확인을 마친 인증 앱이 있으면 `true`이다. */
     @Transactional(readOnly = true)
     fun hasTotp(user: User): Boolean = credentials.existsByUserIdAndTypeAndConfirmedTrue(requireNotNull(user.id), TwoFactorCredential.TOTP)

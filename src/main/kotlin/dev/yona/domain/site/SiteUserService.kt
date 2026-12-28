@@ -60,6 +60,10 @@ class SiteUserService(
     @Transactional(readOnly = true)
     fun isSiteManager(user: User?): Boolean = user?.id?.let { siteAdmins.existsByAdminId(it) } ?: false
 
+    /** [userIds] 가운데 사이트 관리자의 번호이다. 목록 화면이 줄마다 묻지 않게 한다. */
+    @Transactional(readOnly = true)
+    fun siteManagerIds(userIds: Collection<Long>): Set<Long> = userIds.distinct().chunked(1000).flatMap { siteAdmins.findAdminIds(it) }.toSet()
+
     /** 사이트 관리자로 등록된 사용자 수이다. 기본 관리자와 삭제된 사용자는 뺀다. 목록의 사이트 관리자 탭 배지에 쓴다. */
     @Transactional(readOnly = true)
     fun siteAdminBadgeCount(): Long = siteAdmins.countOthers(DEFAULT_ADMIN_ID, listOf(UserState.DELETED))

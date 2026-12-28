@@ -173,8 +173,9 @@ class SiteUserController(
 
     private fun listView(pageIndex: Int, query: String?, state: UserState): ModelAndView {
         val page = service.findUsers(pageIndex, query, state)
-        val ssoUsers = linkedAccounts.ssoUserIds(page.items.mapNotNull { it.id })
-        val rows = page.items.map { row(it, query, it.id in ssoUsers) }
+        val ids = page.items.mapNotNull { it.id }
+        val marks = Marks(linkedAccounts.ssoUserIds(ids), twoFactor.enabledUserIds(ids), service.siteManagerIds(ids), avatars.avatarUrls(page.items, AVATAR_SIZE))
+        val rows = page.items.map { row(it, query, marks) }
         return ModelAndView("site/user-list")
             .addObject("title", "title.siteSetting")
             .addObject("rows", rows)
@@ -184,10 +185,14 @@ class SiteUserController(
             .addObject("siteAdminCount", service.siteAdminBadgeCount())
     }
 
+    /** 목록에 나온 사용자들에게 붙는 값이다. 줄마다 질의하지 않도록 한 번에 읽는다. */
+    private class Marks(val sso: Set<Long>, val twoFactor: Set<Long>, val siteManagers: Set<Long>, val avatarUrls: Map<Long, String>)
+
     /**
      * 목록 한 줄이다. 조작 주소는 v1.6 역방향 라우터가 만들던 모양이다: 쿼리가 없으면 `query`를 뺀다.
      */
-    private fun row(user: User, query: String?, ssoLinked: Boolean): UserRow {
+    private fun row(user: User, query: String?, marks: Marks): UserRow {
+        val id = requireNotNull(user.id)
         val loginId = user.loginId.orEmpty()
         val state = user.state?.name.orEmpty()
         fun toggle(path: String): String {
@@ -195,14 +200,14 @@ class SiteUserController(
             return "$path?loginId=${URLEncoder.encode(loginId, Charsets.UTF_8)}&state=$state$suffix"
         }
         return UserRow(
-            id = requireNotNull(user.id), loginId = loginId, name = user.name.orEmpty(), email = user.email.orEmpty(),
-            avatarUrl = avatars.avatarUrl(user, AVATAR_SIZE), createdText = helper.socialDate(user.createdDate),
-            guest = user.isGuest == true, state = state, siteManager = service.isSiteManager(user),
+            id = id, loginId = loginId, name = user.name.orEmpty(), email = user.email.orEmpty(),
+            avatarUrl = marks.avatarUrls.getValue(id), createdText = helper.socialDate(user.createdDate),
+            guest = user.isGuest == true, state = state, siteManager = id in marks.siteManagers,
             lastStateModified = dev.yona.util.JavaDates.toString(user.lastStateModifiedDate).orEmpty(),
             guestUrl = toggle("/sites/toggleGuestMode"), lockUrl = toggle("/sites/toggleAccountLock"),
             siteAdminUrl = "/sites/toggleSiteAdminRole/$loginId", resetPasswordUrl = "/$loginId?action=resetPassword",
             deleteUrl = "/sites/user/delete${user.id}",
-            twoFactorEnabled = twoFactor.isEnabled(user), twoFactorResetUrl = toggle("/sites/resetTwoFactor"), ssoLinked = ssoLinked, ssoUnlinkUrl = toggle("/sites/unlinkSso")
+            twoFactorEnabled = id in marks.twoFactor, twoFactorResetUrl = toggle("/sites/resetTwoFactor"), ssoLinked = id in marks.sso, ssoUnlinkUrl = toggle("/sites/unlinkSso")
         )
     }
 

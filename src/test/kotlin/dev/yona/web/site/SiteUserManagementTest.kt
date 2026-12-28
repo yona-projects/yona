@@ -442,4 +442,20 @@ class SiteUserManagementTest : AbstractIntegrationTest() {
         assertEquals("[DELETED]홍길동", users.findById(target.id!!).get().name)
         assertEquals(1, auditLogs.findAll().count { it.action == "site.user_deleted" && it.targetId == target.id.toString() })
     }
+
+    @Test
+    fun `목록은 사용자마다 아바타와 2단계 인증과 사이트 관리자를 질의하지 않는다`() {
+        val session = login(admin())
+        fun queries(): List<String> { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.record { userList(session) } }
+        newUser(); queries()
+        val few = queries()
+        repeat(6) { newUser() }
+        val manager = admin()
+        entityManager.persist(dev.yona.domain.twofactor.TwoFactorCredential(user = manager, type = dev.yona.domain.twofactor.TwoFactorCredential.TOTP, confirmed = true))
+        val many = queries()
+        assertEquals(few.size, many.size, "사용자마다 나가는 질의가 있다: ${many.groupingBy { it }.eachCount().filterValues { it > 1 }}")
+        val rows = userList(session).select("ul.user-list-wrap li.listitem")
+        val withTwoFactor = rows.filter { it.select("[data-request-uri*=resetTwoFactor]").isNotEmpty() }
+        assertEquals(listOf("@${manager.loginId}"), withTwoFactor.map { it.selectFirst("a.user-id")!!.text().trim() })
+    }
 }

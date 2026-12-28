@@ -67,6 +67,10 @@ interface TwoFactorCredentialRepository : JpaRepository<TwoFactorCredential, Lon
 
     fun existsByUserIdAndConfirmedTrue(userId: Long): Boolean
 
+    /** [userIds] 가운데 확인을 마친 수단이 있는 사용자의 번호를 조회한다. */
+    @Query("select distinct c.user.id from TwoFactorCredential c where c.user.id in :userIds and c.confirmed = true")
+    fun findEnabledUserIds(userIds: Collection<Long>): List<Long>
+
     fun deleteByUserId(userId: Long)
 
     /** 보안 키의 서명 횟수와 마지막 사용 시각을 적는다. 횟수가 줄었는지는 보지 않으므로 호출하는 쪽이 먼저 확인한다. */
