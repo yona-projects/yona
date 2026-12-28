@@ -353,4 +353,16 @@ class MyIssuesTest : AbstractIntegrationTest() {
         assertEquals(listOf("내 담당"), titles(page(login(me))))
         assertEquals(setOf("공유받은 부모", "부모를 공유받은 하위"), titles(page(login(me), "assigneeId" to "-1")).toSet())
     }
+
+    @Test
+    fun `빠른 검색의 개수는 목록처럼 읽을 수 있고 초안이 아닌 이슈만 센다`() {
+        val me = newUser(); val other = newUser(); val open = project(other, "open"); val secret = project(other, "secret", ProjectScope.PRIVATE)
+        for (target in listOf(issue(open, "공개", other), issue(secret, "비공개", other), issue(open, "초안", other, draft = true))) {
+            mentions.save(Mention(resourceType = ResourceType.ISSUE_POST, resourceId = target.id.toString(), user = me))
+            favorites.save(FavoriteIssue(user = me, issue = target))
+        }
+        val session = login(me); val items = page(session).select(".left-menu ul.lst-stacked li")
+        assertEquals(1, titles(page(session, "mentionId" to "1")).size); assertEquals(1, titles(page(session, "favoriteId" to "1")).size)
+        assertEquals(listOf("(1)", "(0)", "(1)"), items.subList(3, 6).map { it.selectFirst("a")!!.ownText().trim() })
+    }
 }

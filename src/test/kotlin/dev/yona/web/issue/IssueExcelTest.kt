@@ -126,4 +126,15 @@ class IssueExcelTest : AbstractIntegrationTest() {
         // 머리글 1줄 + 첫 이슈(댓글 둘이라 2줄) + 나머지 열린 이슈 19줄. 닫힌 이슈는 빠지고 15개를 넘어도 모두 담는다.
         assertEquals(22, sheet.rows)
     }
+
+    @Test
+    fun `만든 시각이 없는 이슈와 댓글이 있어도 내려받고 그 칸은 비운다`() {
+        val (project, issue, _) = fixture()
+        issue.createdDate = null; issues.save(issue)
+        entityManager.persist(IssueComment(contents = "시각 없는 댓글", authorName = "병", createdDate = null, issue = issue, projectId = project.id!!)); entityManager.flush()
+        val sheet = workbook(project)
+        assertEquals("", sheet.getCell(6, 1).contents); assertEquals("2030-05-06", sheet.getCell(7, 1).contents)
+        val row = (1..3).single { sheet.getCell(10, it).contents == "시각 없는 댓글" }
+        assertEquals("", sheet.getCell(12, row).contents)
+    }
 }

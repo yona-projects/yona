@@ -51,6 +51,9 @@ class IssueExcelExporter(private val messages: MessageSource, private val entity
             sheet.setColumnView(column, COLUMN_WIDTH)
         }
 
+        // 예전에 REST로 가져온 이슈에는 시각이 없을 수 있다(R-131). 없으면 칸을 비운다
+        fun time(column: Int, row: Int, value: java.util.Date?) { sheet.addCell(if (value == null) Label(column, row, "", body) else jxl.write.DateTime(column, row, value, date)) }
+
         val commentsByIssue = comments(issues.mapNotNull { it.id })
         var line = 0
         for (issue in issues) {
@@ -64,14 +67,14 @@ class IssueExcelExporter(private val messages: MessageSource, private val entity
             text(issue.assignee?.user?.name)
             text(issue.body)
             text(issue.labels.sortedBy { it.id }.joinToString(", ") { it.name.orEmpty() })
-            sheet.addCell(jxl.write.DateTime(column++, line, issue.createdDate, date))
+            time(column++, line, issue.createdDate)
             text(issue.dueDate?.let { SimpleDateFormat("yyyy-MM-dd").format(it) })
             text(issue.milestone?.title)
             text("${dev.yona.util.UrlPaths.projectPath(issue.project?.owner, issue.project?.name)}/issue/${issue.number}")
             comments.forEachIndexed { offset, comment ->
                 sheet.addCell(Label(column, line + offset, comment.contents.orEmpty(), body))
                 sheet.addCell(Label(column + 1, line + offset, comment.authorName.orEmpty(), body))
-                sheet.addCell(jxl.write.DateTime(column + 2, line + offset, comment.createdDate, date))
+                time(column + 2, line + offset, comment.createdDate)
             }
             if (comments.isNotEmpty()) line += comments.size - 1
         }

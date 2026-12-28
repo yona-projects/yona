@@ -157,13 +157,14 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
         return query.typed("select count(i) from Issue i ${query.where()}", java.lang.Long::class.java).singleResult.toLong()
     }
 
-    /** 사용자가 멘션된 열린 이슈 수이다 (v1.6 `Issue.getCountOfMentionedOpenIssues`). */
+    /** [viewer]가 멘션된 열린 이슈 수이다 (v1.6 `Issue.getCountOfMentionedOpenIssues`). 목록([searchAll])과 같이 읽을 수 있고 초안이 아닌 이슈만 센다. */
     @Transactional(readOnly = true)
-    fun countMentionedOpenIssues(userId: Long): Long {
-        val ids = mentioningIssueIds(userId)
+    fun countMentionedOpenIssues(viewer: User): Long {
+        val ids = mentioningIssueIds(requireNotNull(viewer.id))
+        val readable = readConditions.issue(viewer, "i")
         return ids.chunked(1000).sumOf { chunk ->
-            entityManager.createQuery("select count(i) from Issue i where i.id in :ids and i.state = :state", java.lang.Long::class.java)
-                .setParameter("ids", chunk).setParameter("state", State.OPEN).singleResult.toLong()
+            entityManager.createQuery("select count(i) from Issue i where i.id in :ids and i.state = :state and i.isDraft = false and ${readable.clause}", java.lang.Long::class.java)
+                .setParameter("ids", chunk).setParameter("state", State.OPEN).also(readable::bind).singleResult.toLong()
         }
     }
 

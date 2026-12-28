@@ -5,8 +5,6 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.IssuePage
 import dev.yona.domain.issue.IssueSearchCondition
 import dev.yona.domain.issue.IssueSearchService
-import dev.yona.domain.issue.IssueSharerRepository
-import dev.yona.domain.misc.FavoriteIssueRepository
 import dev.yona.domain.user.User
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
@@ -28,14 +26,12 @@ import org.springframework.web.servlet.ModelAndView
  *
  * 프로젝트를 가리지 않고 현재 사용자와 관련된 이슈(담당, 작성, 댓글, 멘션, 공유, 즐겨찾기)를 찾는다. 조건이 하나도 없으면 담당한 이슈이다.
  * 정렬 기본은 갱신 시각이다. 응답 형식은 [IssueListController]와 같다(`format`, Ajax는 JSON, htmx는 조각). 엑셀은 없다.
- * 읽기 권한을 따지지 않는다(v1.6이 그렇다, R-49).
+ * 읽을 수 있는 이슈만 찾고 센다. v1.6은 읽기 권한을 따지지 않았다(R-49-1).
  */
 @Controller
 @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
 class MyIssuesController(
     private val searchService: IssueSearchService,
-    private val sharers: IssueSharerRepository,
-    private val favorites: FavoriteIssueRepository,
     private val rows: UserPageAssembler,
     private val currentUserProvider: CurrentUserProvider
 ) {
@@ -97,7 +93,16 @@ class MyIssuesController(
             .addObject("openCount", searchService.countAll(condition.copy(state = State.OPEN.state), viewer))
             .addObject("closedCount", searchService.countAll(condition.copy(state = State.CLOSED.state), viewer))
             .addObject("meId", userId)
-            .addObject("quickCounts", QuickCounts(searchService.countMentionedOpenIssues(userId), sharers.countOpenSharedWith(userId), favorites.countOpen(userId)))
+            .addObject("quickCounts", quickCounts(viewer))
+    }
+
+    /** 누르면 나오는 목록과 같은 조건으로 센다. */
+    private fun quickCounts(viewer: User): QuickCounts {
+        val open = IssueSearchCondition(state = State.OPEN.state)
+        return QuickCounts(
+            mentioned = searchService.countMentionedOpenIssues(viewer), shared = searchService.countAll(open.copy(sharerId = viewer.id), viewer),
+            favorite = searchService.countAll(open.copy(favoriteId = viewer.id), viewer)
+        )
     }
 
     private companion object {
