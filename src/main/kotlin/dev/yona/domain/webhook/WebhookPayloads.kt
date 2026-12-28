@@ -48,9 +48,16 @@ class WebhookPayloads(
 
     private fun text(key: String, vararg args: Any?): String = messages.getMessage(key, args.map { it ?: "null" }.toTypedArray(), key, locale).orEmpty()
 
-    /** ` <주소|문구>`이다. 슬랙 상세 형식은 문구의 `>`를 이스케이프한다. */
-    private fun link(type: WebhookType?, url: String, message: String): String =
-        " <${baseUrl()}$url|${if (type == WebhookType.DETAIL_SLACK) message.replace(">", "&gt;") else message}>"
+    /** ` <주소|문구>`이다. */
+    private fun link(type: WebhookType?, url: String, message: String): String = " <${baseUrl()}$url|${plain(type, message)}>"
+
+    /**
+     * 글자로만 보여야 하는 [text]이다. 슬랙은 `<!channel>`을 채널 전체 호출로, `<주소|글자>`를 링크로 읽으므로 뜻이 있는 세 글자(`&`, `<`, `>`)를 엔티티로 바꾼다.
+     * 구글 챗은 엔티티로 적는 방법을 문서로 정하지 않아 그대로 둔다. 간단한 형식(`SIMPLE`)은 슬랙의 수신 웹훅에 연결하는 형식이라 슬랙과 같게 바꾼다.
+     */
+    private fun plain(type: WebhookType?, text: String): String = if (type == WebhookType.DETAIL_HANGOUT_CHAT) text else slack(text)
+
+    private fun slack(text: String): String = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     // --- 이슈 ---
 
@@ -66,13 +73,12 @@ class WebhookPayloads(
             EventType.RESOURCE_DELETED -> builder.append(text("notification.type.issue.deleted"))
             else -> org.slf4j.LoggerFactory.getLogger(javaClass).warn("Unknown webhook event: {}", eventType)
         }
-        builder.append(link(type, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/${issue.number}"), "#${issue.number}: ${issue.title}"))
-        return builder.toString()
+        return plain(type, builder.toString()) + link(type, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/${issue.number}"), "#${issue.number}: ${issue.title}")
     }
 
     fun issueMovedMessage(type: WebhookType?, sender: User, issue: Issue, previous: String): String {
         val project = requireNotNull(issue.project)
-        return "[${project.name}] ${sender.name} " + text("notification.type.issue.moved", previous, project.name) +
+        return plain(type, "[${project.name}] ${sender.name} " + text("notification.type.issue.moved", previous, project.name)) +
             link(type, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/${issue.number}"), "#${issue.number}: ${issue.title}")
     }
 
@@ -92,8 +98,7 @@ class WebhookPayloads(
         val project = requireNotNull(posting.project)
         val builder = StringBuilder("[${project.name}] ${sender.name} ")
         if (eventType == EventType.NEW_POSTING) builder.append(text("notification.type.new.posting")) else org.slf4j.LoggerFactory.getLogger(javaClass).warn("Unknown webhook event: {}", eventType)
-        builder.append(link(type, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}"), "#${posting.number}: ${posting.title}"))
-        return builder.toString()
+        return plain(type, builder.toString()) + link(type, siteUrls.path("${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}"), "#${posting.number}: ${posting.title}")
     }
 
     fun issueCommentMessage(type: WebhookType?, eventType: EventType, sender: User, comment: IssueComment): String {
@@ -115,7 +120,7 @@ class WebhookPayloads(
             EventType.COMMENT_UPDATED -> builder.append(text("notification.type.comment.updated"))
             else -> Unit
         }
-        return builder.append(link(type, url, "#$number: $title")).toString()
+        return plain(type, builder.toString()) + link(type, url, "#$number: $title")
     }
 
     fun commentAttachments(contents: String?, eventType: EventType): ArrayNode = mapper.createArrayNode().add(attachment(contents, null, eventType))
@@ -141,12 +146,12 @@ class WebhookPayloads(
             EventType.PULL_REQUEST_REVIEW_DISMISSED -> builder.append(text("notification.type.pullrequest.review.dismissed"))
             else -> Unit
         }
-        return builder.append(link(type, pullRequestUrl(pullRequest), "#${pullRequest.number}: ${pullRequest.title}")).toString()
+        return plain(type, builder.toString()) + link(type, pullRequestUrl(pullRequest), "#${pullRequest.number}: ${pullRequest.title}")
     }
 
-    fun pullRequestCommentMessage(sender: User, pullRequest: PullRequest, commentUrl: String): String {
+    fun pullRequestCommentMessage(type: WebhookType?, sender: User, pullRequest: PullRequest, commentUrl: String): String {
         val project = requireNotNull(pullRequest.toProject)
-        return "[${project.name}] ${sender.name} " + text("notification.type.new.simple.comment") + " <${baseUrl()}$commentUrl|#${pullRequest.number}: ${pullRequest.title}>"
+        return plain(type, "[${project.name}] ${sender.name} " + text("notification.type.new.simple.comment")) + link(type, commentUrl, "#${pullRequest.number}: ${pullRequest.title}")
     }
 
     /** 슬랙 상세 첨부: 풀 리퀘스트 본문과 보낸 사람, 보내는 브랜치, 받는 브랜치 항목이다. */
@@ -160,8 +165,8 @@ class WebhookPayloads(
 
     // --- 푸시 ---
 
-    fun pushMessage(project: Project, commitCount: Int, refNames: List<String>): String =
-        text("notification.pushed.commits.to", project.name, commitCount, refNames.first())
+    fun pushMessage(type: WebhookType?, project: Project, commitCount: Int, refNames: List<String>): String =
+        plain(type, text("notification.pushed.commits.to", project.name, commitCount, refNames.first()))
 
     /** 지속적 통합 도구용 푸시 본문이다 (v1.6 `buildRequestBody(commits, refNames, sender)`). */
     fun pushJson(project: Project, commits: List<dev.yona.domain.vcs.PushedCommit>, refNames: List<String>, sender: User): String {
@@ -218,11 +223,11 @@ class WebhookPayloads(
         })
 
     private fun titleValue(title: String, value: String?, short: Boolean): ObjectNode =
-        mapper.createObjectNode().also { it.put("title", title); it.put("value", value); it.put("short", short) }
+        mapper.createObjectNode().also { it.put("title", title); it.put("value", value?.let(::slack)); it.put("short", short) }
 
     private fun attachment(text: String?, fields: ArrayNode?, eventType: EventType): ObjectNode =
         mapper.createObjectNode().also {
-            it.put("text", text)
+            it.put("text", text?.let(::slack))
             if (fields != null) it.set("fields", fields) else it.putNull("fields")
             it.put("color", properties.slack[eventType.name].orEmpty())
         }

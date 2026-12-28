@@ -331,4 +331,60 @@ class WebhookDispatchTest : AbstractIntegrationTest() {
         Thread.sleep(200)
         assertEquals(listOf("""{"n":"커밋"}"""), received.map { it.body })
     }
+
+    @Test
+    fun `슬랙 문법에서 뜻이 있는 글자는 제목과 이름과 첨부에서 엔티티로 바꾼다`() {
+        val p = project()
+        val sender = users.save(user().also { it.name = "<!here> 이름" })
+        service.create(p, url, null, true, WebhookType.SIMPLE); service.create(p, url, null, true, WebhookType.DETAIL_SLACK)
+        val title = "<!channel> A&B <https://evil.example|로그인>"
+        val issue = issues.save(Issue(project = p, number = 9, title = title, body = "<!channel> 본문", state = State.OPEN, createdDate = Date()))
+        val pr = pullRequests.save(PullRequest(title = title, body = "<!channel> 본문", toProject = p, fromProject = p, toBranch = "refs/heads/master", fromBranch = "refs/heads/a<b", contributor = sender, state = State.OPEN, number = 3))
+        publisher.publishEvent(IssueCreatedActivity(issue, sender))
+        publisher.publishEvent(PullRequestCreatedActivity(pr, sender))
+        service.pullRequestComment(EventType.NEW_REVIEW_COMMENT, sender, pr, "/a/b/pullRequest/3#comment-1")
+        publisher.publishEvent(CommitsPushedActivity(p, sender, emptyList(), listOf("refs/heads/a<!channel>")))
+        assertEquals(8, received.size)
+        for (body in received.map { it.body }) {
+            assertTrue("<!" !in body && "<https://evil" !in body, body)
+        }
+        val escaped = "&lt;!channel&gt; A&amp;B &lt;https://evil.example|로그인&gt;>"
+        assertEquals(6, received.count { mapper.readTree(it.body).path("text").asString("").endsWith(escaped) }, received.joinToString("\n") { it.body })
+    }
+
+    @Test
+    fun `구글 챗 형식의 본문은 그대로 보낸다`() {
+        val p = project(); service.create(p, url, null, false, WebhookType.DETAIL_HANGOUT_CHAT)
+        publisher.publishEvent(IssueCreatedActivity(issues.save(Issue(project = p, number = 9, title = "A&B > C", state = State.OPEN, createdDate = Date())), user()))
+        assertTrue(json().path("text").asString("").endsWith("|#9: A&B > C>"), received[0].body)
+    }
+
+    @Test
+    fun `응답에 스레드 이름이 없으면 저장하지 않고 나중에 온 이름을 저장한다`() {
+        val p = project(); service.create(p, url, null, false, WebhookType.DETAIL_HANGOUT_CHAT)
+        val issue = issue(p)
+        publisher.publishEvent(IssueCreatedActivity(issue, user()))
+        assertEquals(0, threads.count())
+        respondWith = """{"thread":{"name":"spaces/A/threads/C"}}"""
+        publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_STATE_CHANGED, "open", "closed", user()))
+        assertTrue(json(1).path("thread").path("name").isMissingNode, received[1].body)
+        assertEquals("spaces/A/threads/C", threads.findAll().single().threadId)
+    }
+
+    @Test
+    fun `끝없이 보내는 응답은 정해진 크기까지만 읽는다`() {
+        val sent = java.util.concurrent.atomic.AtomicLong()
+        val finished = java.util.concurrent.CountDownLatch(1)
+        server.createContext("/endless") { exchange ->
+            exchange.requestBody.readBytes(); exchange.sendResponseHeaders(200, 0)
+            try {
+                val block = ByteArray(1 shl 20) { 'a'.code.toByte() }
+                while (sent.get() < 64L shl 20) { exchange.responseBody.write(block); sent.addAndGet(block.size.toLong()) }
+            } catch (e: java.io.IOException) { /* 받는 쪽이 끊었다 */ } finally { finished.countDown(); exchange.close() }
+        }
+        val p = project(); service.create(p, url.replace("/hook", "/endless"), null, false, WebhookType.SIMPLE)
+        publisher.publishEvent(IssueCreatedActivity(issue(p), user()))
+        assertTrue(finished.await(20, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(sent.get() < 32L shl 20, "응답을 ${sent.get()}바이트까지 읽었다")
+    }
 }

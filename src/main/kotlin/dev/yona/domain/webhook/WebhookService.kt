@@ -21,6 +21,8 @@ import java.util.Date
  *
  * 전송은 프로젝트의 모든 웹훅에 한다. 지속적 통합 도구용(`JSON`) 웹훅은 푸시 이벤트만 받고, 다른 형식은 푸시 이벤트를 "Git 푸시 포함"으로 켠 경우만 받는다.
  * 구글 챗 형식은 같은 리소스의 알림이 한 스레드로 묶이도록 저장된 스레드 이름을 본문에 넣는다.
+ *
+ * 이벤트 메서드는 이슈를 저장하는 요청의 트랜잭션 안에서 돈다. 본문을 만들다 난 예외가 그 트랜잭션까지 되돌리지 않도록 `noRollbackFor`를 둔다.
  */
 @Service
 class WebhookService(
@@ -60,7 +62,7 @@ class WebhookService(
 
     // --- 이슈 ---
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun issue(eventType: EventType, sender: User, issue: Issue) = each(requireNotNull(issue.project)) { hook ->
         val type = hook.webhookType
         val message = payloads.issueMessage(type, eventType, sender, issue)
@@ -72,7 +74,7 @@ class WebhookService(
     }
 
     /** 이슈를 다른 프로젝트로 옮겼을 때이다. [previous]는 옮기기 전 프로젝트 이름이다. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun issueMoved(eventType: EventType, sender: User, issue: Issue, previous: String) = each(requireNotNull(issue.project)) { hook ->
         val type = hook.webhookType
         val message = payloads.issueMovedMessage(type, sender, issue, previous)
@@ -85,14 +87,14 @@ class WebhookService(
 
     // --- 글, 댓글 ---
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun posting(eventType: EventType, sender: User, posting: Posting) = each(requireNotNull(posting.project)) { hook ->
         val message = payloads.postingMessage(hook.webhookType, eventType, sender, posting)
         if (hook.webhookType == WebhookType.DETAIL_HANGOUT_CHAT) threaded(hook, message, ThreadTarget(ResourceType.BOARD_POST, requireNotNull(posting.id).toString()))
         else deliver(hook, payloads.textOnly(message))
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun issueComment(eventType: EventType, sender: User, comment: IssueComment) {
         val issue = requireNotNull(comment.issue)
         each(requireNotNull(issue.project)) { hook ->
@@ -100,7 +102,7 @@ class WebhookService(
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun postingComment(eventType: EventType, sender: User, comment: PostingComment) {
         val posting = requireNotNull(comment.posting)
         each(requireNotNull(posting.project)) { hook ->
@@ -118,15 +120,15 @@ class WebhookService(
 
     // --- 풀 리퀘스트 ---
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun pullRequest(eventType: EventType, sender: User, pullRequest: PullRequest) = each(requireNotNull(pullRequest.toProject)) { hook ->
         val message = payloads.pullRequestMessage(hook.webhookType, eventType, sender, pullRequest)
         pullRequestBody(hook, message, pullRequest, eventType)
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun pullRequestComment(eventType: EventType, sender: User, pullRequest: PullRequest, commentUrl: String) = each(requireNotNull(pullRequest.toProject)) { hook ->
-        pullRequestBody(hook, payloads.pullRequestCommentMessage(sender, pullRequest, commentUrl), pullRequest, eventType)
+        pullRequestBody(hook, payloads.pullRequestCommentMessage(hook.webhookType, sender, pullRequest, commentUrl), pullRequest, eventType)
     }
 
     private fun pullRequestBody(hook: Webhook, message: String, pullRequest: PullRequest, eventType: EventType) {
@@ -140,13 +142,13 @@ class WebhookService(
     // --- 푸시 ---
 
     /** 푸시 이벤트이다. `JSON` 형식은 커밋 내용을, 푸시를 켠 다른 형식은 한 줄 글을 받는다. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = [Exception::class])
     fun push(project: Project, sender: User, commits: List<dev.yona.domain.vcs.PushedCommit>, refNames: List<String>) {
         for (hook in webhooks.findByProjectId(requireNotNull(project.id))) {
             if (hook.webhookType == WebhookType.JSON) {
                 this.sender.send(hook, payloads.pushJson(project, commits, refNames, sender))
             } else if (hook.gitPush == true && refNames.isNotEmpty()) {
-                this.sender.send(hook, payloads.textOnly(payloads.pushMessage(project, commits.size, refNames)))
+                this.sender.send(hook, payloads.textOnly(payloads.pushMessage(hook.webhookType, project, commits.size, refNames)))
             }
         }
     }
