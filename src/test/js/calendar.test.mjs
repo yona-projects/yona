@@ -1,6 +1,7 @@
 // 달력 위젯 `esm/ui/Calendar.js`의 계약을 시험한다(S-09, 라이브러리는 Pikaday에서 vanilla-calendar-pro 3.4.0으로 바꾸었다, A-424).
 // 계약은 v1.6의 Pikaday와 같다: 입력란의 왼쪽 아래에 틈 없이 붙고 넘치면 뒤집힌다, 값 형식은 YYYY-MM-DD, 고르거나 setDate 하면 입력란에 change 가 나간다,
-// `data-*` 속성이 옵션이다(`data-silent`), 값이 있고 silent 가 아니면 처음에 setDate 를 한 번 부른다, `.btn-calendar`가 달력을 연다.
+// `data-*` 속성이 옵션이다, `.btn-calendar`가 달력을 연다.
+// v1.6과 다른 점(R-146): 처음 초기화할 때는 값이 있어도, `data-silent`와 상관없이 change 를 내지 않고 값만 바로잡는다. 직접 쓴 값을 바로잡을 때도 새 change 를 내지 않으며, `setDate("")`는 입력란도 비운다.
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pageWith, JS, ROOT } from './harness.mjs';
@@ -137,6 +138,21 @@ export const tests = [
     const page = await open(); await page.click('#due'); await page.waitForTimeout(200);
     await page.locator('[data-vc="calendar"][data-vc-input] [data-vc-arrow="next"]').click(); await page.waitForTimeout(150);
     await day(page, 5).click(); await page.waitForTimeout(250); assert.equal(await value(page), '2026-04-05'); await page.close();
+  } },
+  { name: '달력: 연도가 0~99년인 날짜도 1900년대로 바뀌지 않고 쓴 그대로 남는다(v1.6의 moment와 같다)', run: async () => {
+    for (const text of ['0026-03-15', '0099-12-31', '0000-01-01']) {
+      const page = await open(); await page.evaluate((v) => { const i = document.getElementById('due'); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }, text);
+      assert.equal(await value(page), text, '팝업 달력');
+      const ymd = await page.evaluate(() => { const d = yona.ui.Calendar(document.getElementById('due'), {}).getDate(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; });
+      assert.deepEqual(ymd, text.split('-').map(Number)); assert.deepEqual(page.errors, []); await page.close();
+      const inline = await openInline(); await inline.fill('#d', text); await inline.locator('#d').blur(); await inline.waitForTimeout(100);
+      assert.equal(await inline.evaluate(() => document.getElementById('d').value), text, '항상 보이는 달력'); assert.deepEqual(inline.errors, []); await inline.close();
+    }
+  } },
+  { name: '달력: 0~99년의 Date를 setDate에 주어도 그 연도이고, 없는 날짜는 받지 않는다', run: async () => {
+    const page = await open();
+    const r = await page.evaluate(() => { const c = yona.ui.Calendar(document.getElementById('due'), {}); const d = new Date(2000, 0, 1); d.setFullYear(26, 2, 15); c.setDate(d); const first = document.getElementById('due').value; c.setDate('0026-02-29'); return [first, document.getElementById('due').value]; });
+    assert.deepEqual(r, ['0026-03-15', '0026-03-15']); await page.close();
   } },
   { name: '항상 보이는 달력: 처음부터 보이고 입력란의 날짜가 선택되어 있다', run: async () => {
     const page = await openInline(); assert.equal(await inlineSelected(page), '15');

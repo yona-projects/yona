@@ -80,7 +80,14 @@
     function _pad(n){ return (n < 10 ? "0" : "") + n; }
 
     function _toString(date){
-        return date.getFullYear() + "-" + _pad(date.getMonth() + 1) + "-" + _pad(date.getDate());
+        return String(date.getFullYear()).padStart(4, "0") + "-" + _pad(date.getMonth() + 1) + "-" + _pad(date.getDate());
+    }
+
+    /** 그 날의 0시인 Date를 만든다. `new Date(년, 월, 일)`은 0~99년을 1900년대로 바꾸므로 연도를 따로 정한다. [month]는 0부터이다. */
+    function _dateOf(year, month, day){
+        const date = new Date(2000, 0, 1);
+        date.setFullYear(year, month, day);
+        return date;
     }
 
     /**
@@ -89,11 +96,11 @@
      */
     function _toDate(value){
         if (value instanceof Date) {
-            return isNaN(value.getTime()) ? null : new Date(value.getFullYear(), value.getMonth(), value.getDate());
+            return isNaN(value.getTime()) ? null : _dateOf(value.getFullYear(), value.getMonth(), value.getDate());
         }
         const m = /^(\d{4})\D(\d{1,2})\D(\d{1,2})$/.exec(String(value == null ? "" : value).trim());
         if (!m) { return null; }
-        const date = new Date(+m[1], +m[2] - 1, +m[3]);
+        const date = _dateOf(+m[1], +m[2] - 1, +m[3]);
         return date.getMonth() === +m[2] - 1 ? date : null;
     }
 
