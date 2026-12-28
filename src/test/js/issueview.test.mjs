@@ -15,7 +15,7 @@ const HTML = `
 <form id="comment-form"><textarea data-editor-mode="comment-body"></textarea></form>
 <button id="dynamic-comment-btn" class="hidden" type="button"></button>`;
 
-async function open({ ajax = {}, timelineHtml = null, period = 60000 } = {}) {
+async function open({ ajax = {}, timelineHtml = null, nextState = 'closed' } = {}) {
   const page = await pageWith({ stubs: false, html: HTML, scripts: [{ content: 'window.Messages = function (k) { return k + (arguments.length > 1 ? "|" + [].slice.call(arguments, 1).join(",") : ""); };' }, 'common/yona.Common.js'] });
   await page.evaluate(({ ajax, timelineHtml }) => {
     window.__ajax = []; window.__posts = []; window.__gets = []; window.__notes = []; window.__shortcuts = [];
@@ -34,7 +34,7 @@ async function open({ ajax = {}, timelineHtml = null, period = 60000 } = {}) {
     };
   }, { ajax, timelineHtml });
   await page.addScriptTag({ content: classicFromEsm('esm/service/issue.View.js') });
-  await page.evaluate((period) => { new yona.issue.View({ issueId: 42, nextState: 'closed', urls: { massUpdate: '/mass', watch: '/w', unwatch: '/uw', timeline: '/tl', nextState: '/ns' } }); }, period);
+  await page.evaluate((nextState) => { new yona.issue.View({ issueId: 42, nextState, urls: { massUpdate: '/mass', watch: '/w', unwatch: '/uw', timeline: '/tl', nextState: '/ns' } }); }, nextState);
   return page;
 }
 const get = (page, k) => page.evaluate((k) => window[k], k);
@@ -103,6 +103,11 @@ export const tests = [
     const page = await open();
     await page.evaluate(() => { window.__hold = true; $('textarea').val(''); $('#dynamic-comment-btn').trigger('click'); }); await page.waitForTimeout(60);
     assert.deepEqual(await get(page, '__posts'), ['/ns']); await page.close();
+  } },
+  { name: '다음 상태 단추: 상태를 바꿀 수 없어 nextState가 비어 있으면 단추를 보이지 않고 상태 전환을 보내지 않는다', run: async () => {
+    const page = await open({ nextState: '' });
+    assert.equal(await page.evaluate(() => $('#dynamic-comment-btn').hasClass('hidden')), true); assert.equal(await page.locator('#comment-form [name=withStateTransition]').count(), 0);
+    assert.deepEqual(await get(page, '__shortcuts'), []); await page.close();
   } },
   { name: '단축키: CTRL+SHIFT+ENTER를 댓글 입력란에서 누르면 다음 상태 단추를 누른다', run: async () => {
     const page = await open();

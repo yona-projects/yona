@@ -346,4 +346,16 @@ class ExternalIssueWriteApiTest : AbstractIntegrationTest() {
         json(post(api(project, "issues/1/comments")), tokenOf(guest), """{"body":"안녕하세요"}""").andExpect(status().isForbidden)
         assertEquals(0, comments.countByIssueId(i.id!!))
     }
+
+    @Test
+    fun `초안의 상태는 바꿀 수 없고 다른 항목은 초안인 채로 고친다`() {
+        val project = newProject(); val (author, token) = joined(project)
+        val i = issue(project, author).also { it.isDraft = true; it.state = State.DRAFT; issues.save(it) }
+        json(patch(api(project, "issues/1")), token, """{"state":"closed"}""").andExpect(status().isConflict)
+        json(patch(api(project, "issues/1")), token, """{"title":"x","state":"open"}""").andExpect(status().isConflict)
+        assertEquals(State.DRAFT, reload(i).state); assertEquals("제목", reload(i).title)
+        json(patch(api(project, "issues/1")), token, """{"title":"새 제목"}""").andExpect(status().isOk)
+        json(put(api(project, "issues/1")), token, """{"title":"v1 제목","body":"b","state":"OPEN","assignees":[]}""").andExpect(status().isOk)
+        assertEquals(listOf(State.DRAFT, "v1 제목"), reload(i).let { listOf(it.state, it.title) })
+    }
 }

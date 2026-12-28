@@ -108,7 +108,8 @@ class IssueViewController(
             .addObject("issue", detail)
             .addObject("listUrl", listUrl)
             .addObject("issueResourceId", issue.id)
-            .addObject("nextState", detail.nextStateName)
+            // 상태를 바꿀 수 없는 사람에게는 비워 두어 단추를 보이지 않는다
+            .addObject("nextState", if (detail.canUpdate) detail.nextStateName else "")
     }
 
     @GetMapping("/{user}/{project}/issue/{number:[0-9]+}/timeline")
@@ -139,6 +140,8 @@ class IssueViewController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
         val actor = currentUserProvider.get().user ?: return ErrorViews.forbidden()
+        // 초안에는 다음 상태가 없다. v1.6은 닫힘으로 바꾸어 초안이 남에게 드러났다
+        if (issue.isDraft == true) return ErrorViews.badRequest()
         issueService.toNextState(issue, actor)
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/$number")
     }

@@ -751,4 +751,11 @@ class IssueViewTest : AbstractIntegrationTest() {
             mockMvc.perform(get(path).session(login(author))).andExpect(status().isOk)
         }
     }
+
+    @Test
+    fun `다음 상태 단추는 이슈를 고칠 수 있는 사람에게만 준다`() {
+        val project = newProject(); issue(project)
+        fun nextState(session: MockHttpSession) = Regex("\"nextState\": \"(\\w*)\"").find(view(project, session = session).select("script").joinToString("\n") { it.data() })!!.groupValues[1]
+        assertEquals("closed", nextState(login(join(newUser(), project)))); assertEquals("", nextState(login(newUser())))
+    }
 }

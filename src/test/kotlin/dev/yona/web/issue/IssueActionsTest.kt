@@ -210,4 +210,12 @@ class IssueActionsTest : AbstractIntegrationTest() {
         assertEquals(1, doc.select("li.post-item .comments-count").size)
         assertEquals(0, doc.select("li.post-item .vote-count, li.post-item .sharer-color").size)
     }
+
+    @Test
+    fun `초안의 다음 상태를 누르면 400이고 초안으로 남는다`() {
+        val project = newProject(); val author = join(newUser(), project)
+        val i = issue(project, author = author, state = State.DRAFT, draft = true)
+        mockMvc.perform(post("${base(project)}/issue/1/nextstate").session(login(author))).andExpect(status().isBadRequest)
+        assertEquals(State.DRAFT, issues.findById(i.id!!).get().state)
+    }
 }

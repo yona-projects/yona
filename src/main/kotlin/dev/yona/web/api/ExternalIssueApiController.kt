@@ -185,13 +185,14 @@ class ExternalIssueApiController(
     /**
      * 이슈를 부분 수정한다. 본문의 `title`, `body`, `state`(`open`/`closed`), `milestone`(번호, `null`이면 지움), `assignees`(로그인 ID 목록, 담당자는 한 명까지이고 빈 목록이면 지움),
      * `labels`(라벨 번호 목록, 빈 목록이면 모두 뗌) 중 보낸 항목만 바꾼다(로드맵 X-29a, `decisions.md` D-47). `state`만 보내는 v1.6 호출은 그대로 동작한다(`state`가 `OPEN`이 아니면
-     * 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다. 토큰이 필요하다.
+     * 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 초안의 `state`는 바꿀 수 없어 409이다. 이슈를 고칠 수 있어야 한다. 토큰이 필요하다.
      */
     @ApiOperation(operationId = "patchIssue", tags = [ApiTags.ISSUE], summary = "이슈 부분 수정", description = "본문의 `title`, `body`, `state`, `milestone`, `assignees`, `labels` 중 보낸 항목만 바꾼다. `state`만 보내는 v1.6 호출도 그대로 동작한다(`state`가 `open`이 아니면 닫힘). 항목 하나라도 틀리면 아무것도 바꾸지 않고 400이다. 본문이 바뀌면 변경 이력이 쌓인다. 이슈를 고칠 수 있어야 한다(구성원은 남의 이슈도 고친다).")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = IssuePatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 이슈", content = [Content(schema = Schema(implementation = IssueResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트나 이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "초안의 `state`를 바꾸려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/{number}")
     @Transactional
     fun patchIssue(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -201,6 +202,7 @@ class ExternalIssueApiController(
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val keys = PATCH_FIELDS.filter { json.has(it) }
         if (keys.isEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, body, state, milestone, assignees, labels")
+        if ("state" in keys && issue.isDraft == true) return requests.message(HttpStatus.CONFLICT, "the state of a draft cannot be changed")
         if (keys == listOf("state")) {
             service.updateState(issue, user, state(json))
             return result(HttpStatus.OK, issue, user, request)

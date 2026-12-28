@@ -171,7 +171,9 @@ class ExternalIssueService(
         issue.body = body
     }
 
+    /** 초안의 상태는 바꾸지 않는다. 열림이나 닫힘이 되면 상태로만 거르는 목록과 개수에 초안이 드러난다. */
     private fun changeState(issue: Issue, actor: User, state: State) {
+        if (issue.isDraft == true) return
         if (issue.state != state) event(issue, actor, EventType.ISSUE_STATE_CHANGED, issue.state?.state, state.state)
         issue.state = state
     }

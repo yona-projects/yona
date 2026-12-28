@@ -39,6 +39,7 @@ import java.util.Date
  * 이슈 목록의 일괄 변경 막대와 이슈 보기 오른쪽 창의 항목별 변경이 모두 이 주소로 요청한다.
  *
  * 이슈 번호는 `issues[0].id`처럼 보내고, 초안은 건너뛴다. 하나도 바꾸지 못했고 권한 때문에 거부된 이슈가 있으면 `403`이다.
+ * 삭제는 이슈 보기의 삭제와 같은 규칙이라 다른 사람의 댓글이 있는 이슈는 남긴다. 그런 이슈만 있으면 `400`이고, 일부만 지웠으면 이동한 화면에 알린다.
  */
 @Controller
 @AnonymousCheck
@@ -93,17 +94,20 @@ class IssueMassUpdateController(
         val targets = ids.map { issues.findById(it).orElse(null)?.takeIf { found -> found.project?.id == project.id } ?: return ErrorViews.notFound() }
         var updated = 0
         var rejected = 0
+        var undeletable = 0
         for (issue in targets) {
             if (issue.isDraft == true) continue
             val resource = issue.asResource()
             if (delete) {
-                if (viewer != null && accessControl.isAllowed(viewer, resource, Operation.DELETE)) { issueService.delete(issue, viewer, notify = false); updated++; continue }
-                rejected++; continue
+                if (viewer == null || !accessControl.isAllowed(viewer, resource, Operation.DELETE)) { rejected++; continue }
+                if (!issueService.canBeDeleted(issue)) { undeletable++; continue }
+                issueService.delete(issue, viewer, notify = false); updated++; continue
             }
             if (viewer == null || !accessControl.isAllowed(viewer, resource, Operation.UPDATE)) { rejected++; continue }
             massService.apply(issue, viewer, edit)
             updated++
         }
+        if (updated == 0 && undeletable > 0) return ErrorViews.badRequest("issue.massDelete.skipped", views.of(project), "ISSUE")
         if (updated == 0 && rejected > 0) return ErrorViews.forbidden("error.forbidden", views.of(project))
 
         if (HttpPreference.isJsonPreferred(request.getHeader("Accept"))) {
@@ -117,7 +121,8 @@ class IssueMassUpdateController(
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body("{}")
         }
         // 이 사이트가 아닌 Referer는 따라가지 않는다. v1.6은 값을 그대로 리다이렉트하는 열린 리다이렉트였다(issue-F23)
-        return RedirectSupport.see(request, response, request.getHeader("Referer")?.takeIf { RedirectSupport.localTarget(it, request) != null } ?: "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issues")
+        val flash = if (delete && rejected + undeletable > 0) mapOf(RedirectSupport.WARNING to "issue.massDelete.skipped") else emptyMap()
+        return RedirectSupport.see(request, response, request.getHeader("Referer")?.takeIf { RedirectSupport.localTarget(it, request) != null } ?: "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issues", flash)
     }
 
     /** `이름[0].속성`, `이름[1].속성` 형태로 온 값을 순서대로 모은다. */

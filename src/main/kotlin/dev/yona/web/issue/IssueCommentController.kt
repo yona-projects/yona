@@ -64,8 +64,10 @@ class IssueCommentController(
         val contents = request.getParameter("contents")
         if (contents.isNullOrEmpty()) return ErrorViews.badRequest("post.comment.empty", views.of(project), "PROJECT_HOME")
 
-        val withTransition = request.contentType?.startsWith("multipart/") == true && !request.getParameter("withStateTransition").isNullOrBlank()
         val existing = request.getParameter("id")?.toLongOrNull()?.let { comments.findById(it).orElse(null) }
+        // 상태는 이슈를 고칠 수 있는 사람만 바꾼다. v1.6은 댓글을 쓸 수 있으면 남의 이슈도 닫았다. 권한이 없으면 댓글만 저장한다
+        val withTransition = request.contentType?.startsWith("multipart/") == true && !request.getParameter("withStateTransition").isNullOrBlank() &&
+            accessControl.isAllowed(viewer, (existing?.issue ?: issue).asResource(), Operation.UPDATE)
         val saved = if (existing != null) {
             if (!accessControl.isAllowed(viewer, existing.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
             commentService.update(existing, viewer, contents, request.getParameter("notificationMail") == "yes", withTransition)

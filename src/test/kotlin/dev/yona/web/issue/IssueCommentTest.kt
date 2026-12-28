@@ -402,4 +402,25 @@ class IssueCommentTest : AbstractIntegrationTest() {
         post(project, session, "comment/999999/unvote").andExpect(status().isNotFound).andExpect(content().string("issue.comment.error.unvote"))
         assertNotNull(c.id)
     }
+
+    @Test
+    fun `이슈를 고칠 수 없는 사람이 상태 전환을 함께 보내면 댓글만 쓰고 상태는 그대로이다`() {
+        val project = newProject(); val i = issue(project, join(newUser(), project)); val outsider = newUser()
+        post(project, login(outsider), "comments", "contents" to "닫습니다", "withStateTransition" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(State.OPEN, issues.findById(i.id!!).get().state)
+        val mine = comments.findByIssueIdOrderByCreatedDateAscIdAsc(i.id!!).single(); assertEquals("닫습니다", mine.contents)
+        post(project, login(outsider), "comments", "id" to mine.id.toString(), "contents" to "고침", "withStateTransition" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(State.OPEN, issues.findById(i.id!!).get().state); assertEquals("고침", comments.findById(mine.id!!).get().contents)
+    }
+
+    @Test
+    fun `초안에 상태 전환을 함께 보내도 초안으로 남는다`() {
+        val project = newProject(); val author = join(newUser(), project)
+        val i = issue(project, author).also { it.isDraft = true; it.state = State.DRAFT; issues.save(it) }
+        post(project, login(author), "comments", "contents" to "메모", "withStateTransition" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(State.DRAFT, issues.findById(i.id!!).get().state)
+    }
 }

@@ -131,7 +131,8 @@ class IssueCommentService(
     }
 
     private fun touchOrTransition(issue: Issue, actor: User, withStateTransition: Boolean) {
-        if (withStateTransition) {
+        // 초안에는 다음 상태가 없으므로 초안으로 둔다
+        if (withStateTransition && issue.isDraft != true) {
             // v1.6 newComment/editComment는 Issue.toNextState만 부르므로 닫힌 상위 이슈는 열지 않는다 (nextState 액션만 연다)
             issueService.toNextState(issue, actor, reopenParent = false)
         } else {

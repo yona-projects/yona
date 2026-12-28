@@ -417,10 +417,15 @@ const View = function(options){
 
     /**
      * Add "comment & close" like button at comment form
+     * 상태를 바꿀 수 없는 사용자에게는 서버가 nextState를 비워 보내며, 그때는 단추를 보이지 않는다
      *
      * @private
      */
     function _initCommentAndCloseButton(){
+        if(!vars.nextState){
+            return;
+        }
+
         const commentForm = $("#comment-form");
         const dynamicCommentBtn = $("#dynamic-comment-btn");
         const withStateTransitionInput = $("<input type='hidden' name='withStateTransition'>");

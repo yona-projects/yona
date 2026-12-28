@@ -602,4 +602,13 @@ class MilestoneTest : AbstractIntegrationTest() {
         assertEquals("issue-item", doc.selectFirst(".milestone-tabbar input.textbox")!!.attr("data-items"))
         assertTrue(doc.select("script").any { "milestone.View" in it.data() })
     }
+
+    @Test
+    fun `예전에 닫힘으로 바뀐 초안도 마일스톤 목록과 개수에 드러나지 않는다`() {
+        val project = newProject(); val m = newMilestone(project, "v1")
+        newIssue(project, m, State.CLOSED, 1)
+        issues.save(Issue(project = project, number = 2, title = "숨길 초안", state = State.CLOSED, isDraft = true, milestone = m, createdDate = Date(), updatedDate = Date())); entityManager.flush()
+        assertTrue("숨길 초안" !in page("${base(project)}/milestones").html())
+        assertEquals(1L, issues.countByMilestoneIdAndState(m.id!!, State.CLOSED)); assertEquals(1L, issues.countByProjectIdAndState(project.id!!, State.CLOSED))
+    }
 }

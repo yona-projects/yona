@@ -77,12 +77,13 @@ class IssueMassUpdateService(
         }
         if (edit.attachingLabelIds.isNotEmpty() || edit.detachingLabelIds.isNotEmpty()) {
             // 다른 프로젝트의 라벨은 붙이지 않는다. v1.6은 검사 없이 붙여 다른 프로젝트 라벨로 검색되었다(issue-F9)
-            val added = edit.attachingLabelIds.mapNotNull { labels.findById(it).orElse(null) }.filter { it.project?.id == issue.project?.id }
-            val removed = edit.detachingLabelIds.mapNotNull { labels.findById(it).orElse(null) }
+            val added = edit.attachingLabelIds.mapNotNull { labels.findById(it).orElse(null) }.filter { it.project?.id == issue.project?.id && issue.labels.none { attached -> attached.id == it.id } }
+            // 붙어 있는 라벨만 뗀다. v1.6은 번호만 보고 이벤트에 이름을 적어 비공개 프로젝트의 라벨 이름을 읽을 수 있었다
+            val removed = (issue.labels + added).filter { it.id in edit.detachingLabelIds }
             issue.labels.addAll(added)
             issue.labels.removeAll(removed.toSet())
-            // v1.6은 라벨을 이어 붙일 때 구분자를 넣지 않고, 중간 값을 합치지 않는 이벤트로 남긴다.
-            record(issue, actor, EventType.ISSUE_LABEL_CHANGED, removed.joinToString("") { describe(it) }, added.joinToString("") { describe(it) }, skipWaypoints = false)
+            // v1.6은 라벨을 이어 붙일 때 구분자를 넣지 않고, 중간 값을 합치지 않는 이벤트로 남긴다. 바뀐 라벨이 없으면 남기지 않는다
+            if (added.isNotEmpty() || removed.isNotEmpty()) record(issue, actor, EventType.ISSUE_LABEL_CHANGED, removed.joinToString("") { describe(it) }, added.joinToString("") { describe(it) }, skipWaypoints = false)
         }
         if (edit.dueDateChanged) issue.dueDate = MilestoneService.lastSecondOfDay(edit.dueDate)
         issue.updatedDate = Date()

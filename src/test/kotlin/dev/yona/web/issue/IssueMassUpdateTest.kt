@@ -338,4 +338,31 @@ class IssueMassUpdateTest : AbstractIntegrationTest() {
         post(project, login(member), "issues[0].id" to a.id.toString(), "attachingLabelIds[]" to foreignLabel.id.toString()).andExpect(status().isOk)
         assertTrue(reload(a).labels.isEmpty())
     }
+
+    @Test
+    fun `붙어 있지 않은 라벨을 떼라고 해도 그 라벨의 이름을 이벤트에 남기지 않는다`() {
+        val project = newProject(); val secret = newProject().also { it.projectScope = ProjectScope.PRIVATE; projects.save(it) }; val author = newUser()
+        val hidden = labels.save(IssueLabel(project = secret, category = categories.save(IssueLabelCategory(project = secret, name = "비밀 분류", isExclusive = false)), name = "비밀 라벨", color = "#fff"))
+        val own = labels.save(IssueLabel(project = project, category = categories.save(IssueLabelCategory(project = project, name = "c", isExclusive = false)), name = "x", color = "#fff"))
+        val a = issue(project, 1, author = author, issueLabels = setOf(own))
+        fun changes() = entityManager.createQuery("select e from IssueEvent e where e.issue.id = :id", dev.yona.domain.issue.IssueEvent::class.java).setParameter("id", a.id).resultList
+        post(project, login(author), "issues[0].id" to a.id.toString(), "detachingLabelIds" to hidden.id.toString(), "attachingLabelIds" to own.id.toString()).andExpect(status().isOk)
+        assertEquals(emptyList(), changes().map { it.oldValue to it.newValue })
+        post(project, login(author), "issues[0].id" to a.id.toString(), "detachingLabelIds" to hidden.id.toString(), "detachingLabelIds[]" to own.id.toString()).andExpect(status().isOk)
+        assertEquals(listOf("c - x #fff"), changes().map { it.oldValue })
+    }
+
+    @Test
+    fun `일괄 삭제도 다른 사람의 댓글이 있는 이슈는 남기고 지우지 못했다고 알린다`() {
+        val project = newProject(); val member = join(newUser(), project); val other = newUser()
+        val kept = issue(project, 1, author = member); val gone = issue(project, 2, author = member)
+        entityManager.persist(dev.yona.domain.comment.IssueComment(contents = "남의 댓글", createdDate = Date(), authorId = other.id, authorLoginId = other.loginId, issue = kept, projectId = project.id!!)); entityManager.flush()
+        val both = post(project, login(member), "issues[0].id" to kept.id.toString(), "issues[1].id" to gone.id.toString(), "delete" to "true", json = false).andExpect(status().isSeeOther).andReturn()
+        assertEquals("issue.massDelete.skipped", both.flashMap["warning"])
+        entityManager.flush(); entityManager.clear()
+        assertTrue(issues.findById(kept.id!!).isPresent); assertTrue(issues.findById(gone.id!!).isEmpty)
+        // 하나도 지우지 못했으면 이슈 보기의 삭제와 같이 400이다
+        post(project, login(member), "issues[0].id" to kept.id.toString(), "delete" to "true").andExpect(status().isBadRequest)
+        assertTrue(issues.findById(kept.id!!).isPresent)
+    }
 }

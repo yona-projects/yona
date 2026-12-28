@@ -145,12 +145,13 @@ class IssueService(
         labels.findAllById(ids).filter { it.project?.id == project.id }.toMutableSet()
 
     /**
-     * 이슈를 다음 상태로 바꾸고 새 상태를 돌려준다 (v1.6 `IssueApp.nextState`, `Issue.toNextState`). 열림은 닫힘, 닫힘은 열림,
-     * 초안은 닫힘이다. 수정 시각을 갱신하고 타임라인 이벤트를 남기며 [IssueChangedActivity]를 발행한다.
+     * 이슈를 다음 상태로 바꾸고 새 상태를 돌려준다 (v1.6 `IssueApp.nextState`, `Issue.toNextState`). 열림은 닫힘, 닫힘은 열림이다.
+     * v1.6은 초안도 닫힘으로 바꾸었는데, 초안이 남에게 드러나므로 부르는 쪽이 초안을 걸러야 한다. 수정 시각을 갱신하고 타임라인 이벤트를 남기며 [IssueChangedActivity]를 발행한다.
      * [reopenParent]가 참이면 하위 이슈를 다시 열 때 닫혀 있는 부모 이슈도 다시 연다(`nextState` 액션). 댓글의 상태 전환은 거짓이다.
      */
     @Transactional
     fun toNextState(issue: Issue, actor: User, reopenParent: Boolean = true): State {
+        require(issue.isDraft != true) { "초안의 상태는 바꿀 수 없습니다" }
         val old = issue.state
         val next = if (old == State.CLOSED) State.OPEN else State.CLOSED
         changeState(issue, next, actor, old)
@@ -425,6 +426,8 @@ class IssueService(
             } else {
                 moved.labels = mutableSetOf()
             }
+            // 담당자 행은 프로젝트마다 따로이다. 옮기는 이슈 자신의 담당자는 [update]가 폼의 값으로 정한다
+            if (moved !== issue) moved.assignee = findOrCreateAssignee(target, moved.assignee?.user?.loginId)
             issues.save(moved)
         }
     }

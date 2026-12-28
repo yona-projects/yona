@@ -162,14 +162,14 @@ class IssueServiceTest : AbstractIntegrationTest() {
     private fun events(issue: Issue) = entityManager.createQuery("select e from IssueEvent e where e.issue.id = :id order by e.id", IssueEvent::class.java).setParameter("id", issue.id).resultList
 
     @Test
-    fun `열림은 닫힘으로, 닫힘은 열림으로, 초안은 닫힘으로 바뀐다`() {
+    fun `열림은 닫힘으로, 닫힘은 열림으로 바뀌고 초안은 바꾸지 않는다 (v1_6은 초안을 닫힘으로 바꾸어 남에게 드러냈다, 고쳤다)`() {
         val project = project(); val actor = user()
         val issue = service.create(project, actor, input())
         assertEquals(State.CLOSED, service.toNextState(issue, actor))
         assertEquals(State.CLOSED, issue.state)
         assertEquals(State.OPEN, service.toNextState(issue, actor))
         val draft = service.create(project, actor, input(draft = true))
-        assertEquals(State.CLOSED, service.toNextState(draft, actor))
+        kotlin.test.assertFailsWith<IllegalArgumentException> { service.toNextState(draft, actor) }; assertEquals(State.DRAFT, draft.state)
     }
 
     @Test
@@ -435,7 +435,8 @@ class IssueServiceTest : AbstractIntegrationTest() {
         val label = labels.save(IssueLabel(project = from, category = category, name = "버그", color = "#f00"))
         val milestone = milestones.save(Milestone(project = from, title = "v1", state = State.OPEN))
         val issue = service.create(from, author, input("옮길 이슈", labelIds = setOf(label.id!!), milestoneId = milestone.id))
-        val child = service.create(from, author, input("자식", parent = issue.id))
+        val worker = user()
+        val child = service.create(from, author, input("자식", parent = issue.id, assignee = worker.loginId))
         service.create(to, author, input("먼저 있던 이슈"))
         entityManager.persist(dev.yona.domain.comment.IssueComment(contents = "c", createdDate = java.util.Date(), authorLoginId = author.loginId, issue = issue, projectId = from.id!!))
         entityManager.flush()
@@ -446,6 +447,8 @@ class IssueServiceTest : AbstractIntegrationTest() {
         val moved = issue.labels.single()
         assertEquals(to.id, moved.project?.id); assertEquals("버그", moved.name); assertEquals("종류", moved.category?.name); assertEquals(true, moved.category?.isExclusive)
         assertEquals(to.id, child.project?.id); assertEquals(3L, child.number)
+        // 담당자 행은 프로젝트마다 따로이다. 옛 프로젝트의 행을 가리키면 옮긴 곳에서 담당자로 찾을 수 없다
+        assertEquals(listOf(worker.id, to.id), listOf(child.assignee?.user?.id, child.assignee?.project?.id))
         assertEquals(to.id, entityManager.createQuery("select c.projectId from IssueComment c where c.issue.id = :id", java.lang.Long::class.java).setParameter("id", issue.id).singleResult.toLong())
         val moveEvent = events(issue).single { it.eventType == EventType.ISSUE_MOVED }
         assertEquals("${from.owner}/${from.name}", moveEvent.oldValue); assertEquals("${to.owner}/${to.name}", moveEvent.newValue)

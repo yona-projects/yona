@@ -4,7 +4,10 @@ import dev.yona.domain.enumeration.State
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Query
 
-/** 이슈 저장소이다. */
+/** 초안이 아닌 이슈의 조건이다. 예전에는 초안의 상태가 열림이나 닫힘으로 바뀔 수 있었으므로 상태만으로는 초안을 거를 수 없다. */
+private const val NOT_DRAFT = "(i.isDraft is null or i.isDraft = false)"
+
+/** 이슈 저장소이다. 상태를 받는 조회와 개수는 초안을 뺀다. */
 interface IssueRepository : JpaRepository<Issue, Long> {
 
     /** 프로젝트 안의 번호로 이슈를 조회한다 (v1.6 `Issue.findByNumber`). */
@@ -17,40 +20,50 @@ interface IssueRepository : JpaRepository<Issue, Long> {
      * 사용자가 담당자인 이슈 중 지정한 상태의 개수를 센다.
      * v1.6 `Issue.countOpenIssuesByUser`는 `assignee.user.id`와 `state = OPEN`으로 센다.
      */
+    @Query("select count(i) from Issue i where i.assignee.user.id = :userId and i.state = :state and $NOT_DRAFT")
     fun countByAssigneeUserIdAndState(userId: Long, state: State): Long
 
-    /** 프로젝트에서 지정한 상태의 이슈를 조건에 따라 읽는다. 초안은 상태가 `DRAFT`이므로 `OPEN`으로 읽으면 빠진다. */
+    /** 프로젝트에서 지정한 상태의 이슈를 조건에 따라 읽는다. 초안은 빠진다. */
+    @Query("select i from Issue i where i.project.id = :projectId and i.state = :state and $NOT_DRAFT")
     fun findByProjectIdAndState(projectId: Long, state: State, pageable: org.springframework.data.domain.Pageable): List<Issue>
 
     /** 프로젝트에서 가장 최근에 만든 이슈이다. 상태와 초안을 가리지 않는다 (v1.6 `Issue.findRecentlyCreated`). */
     fun findByProjectId(projectId: Long, pageable: org.springframework.data.domain.Pageable): List<Issue>
 
     /** 담당자(프로젝트의 담당자 행)가 맡은 지정한 상태의 이슈 수이다. 하위 이슈도 센다 (v1.6 `Issue.countOpenIssuesByAssignee`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.assignee.id = :assigneeId and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndAssigneeIdAndState(projectId: Long, assigneeId: Long, state: State): Long
 
     /** 담당자가 없는 지정한 상태의 이슈 수이다 (v1.6 `countOpenIssuesByAssignee(project, null)`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.assignee is null and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndAssigneeIsNullAndState(projectId: Long, state: State): Long
 
     /** 마일스톤이 없는 지정한 상태의 이슈 수이다 (v1.6 `countOpenIssuesByMilestone(project, null)`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.milestone is null and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndMilestoneIsNullAndState(projectId: Long, state: State): Long
 
     /** 프로젝트에서 마일스톤이 [milestoneId]인 지정한 상태의 이슈 수이다 (v1.6 `Issue.countOpenIssuesByMilestone`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndMilestoneIdAndState(projectId: Long, milestoneId: Long, state: State): Long
 
     /** 프로젝트에서 라벨이 붙은 지정한 상태의 이슈 수이다 (v1.6 `Issue.countOpenIssuesByLabel`). */
-    @Query("select count(i) from Issue i join i.labels l where i.project.id = :projectId and l.id = :labelId and i.state = :state")
+    @Query("select count(i) from Issue i join i.labels l where i.project.id = :projectId and l.id = :labelId and i.state = :state and $NOT_DRAFT")
     fun countByLabel(projectId: Long, labelId: Long, state: State): Long
 
     /** 프로젝트에서 하위 이슈를 포함해 지정한 상태인 이슈 수이다. 담당자별 비율의 분모에 쓴다(R-68-1). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndState(projectId: Long, state: State): Long
 
     /** 프로젝트의 최상위 이슈(부모가 없는 이슈) 중 지정한 상태의 개수이다 (v1.6 `Issue.countIssues`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.parent is null and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndParentIsNullAndState(projectId: Long, state: State): Long
 
     /** 프로젝트의 최상위 이슈 중 초안을 뺀 개수이다 (v1.6 `Issue.countIssues(projectId, State.ALL)`). */
+    @Query("select count(i) from Issue i where i.project.id = :projectId and i.parent is null and i.state <> :state and $NOT_DRAFT")
     fun countByProjectIdAndParentIsNullAndStateNot(projectId: Long, state: State): Long
 
     /** 마일스톤에 속한 이슈 중 지정한 상태의 개수이다 (v1.6 `Milestone.getNumOpenIssues`, `getNumClosedIssues`). */
+    @Query("select count(i) from Issue i where i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT")
     fun countByMilestoneIdAndState(milestoneId: Long, state: State): Long
 
     /** 마일스톤에 속한 전체 이슈 수이다 (v1.6 `Milestone.getNumTotalIssues`). */
@@ -60,6 +73,7 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     fun findByMilestoneIdOrderByNumberDesc(milestoneId: Long): List<Issue>
 
     /** 마일스톤에 속한 이슈 중 지정한 상태인 것을 번호 순으로 조회한다 (v1.6 `Issue.findOpenIssuesByMilestone`, `findClosedIssuesByMilestone`). */
+    @Query("select i from Issue i where i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT order by i.id")
     fun findByMilestoneIdAndStateOrderById(milestoneId: Long, state: State): List<Issue>
 
     /** 마일스톤을 지울 때 속한 이슈의 마일스톤을 비운다. */
