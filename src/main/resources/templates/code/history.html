@@ -117,10 +117,10 @@ $(document).ready(function(){
 
     var htKeyMap = {};
     [# th:if="${newerUrl != null}"]
-    htKeyMap.A = "[(${newerUrl})]";
+    htKeyMap.A = [[${newerUrl}]];
     [/]
     [# th:if="${olderUrl != null}"]
-    htKeyMap.S = "[(${olderUrl})]";
+    htKeyMap.S = [[${olderUrl}]];
     [/]
     if(htKeyMap.A || htKeyMap.S){
         yona.ShortcutKey.setKeymapLink(htKeyMap);

@@ -386,4 +386,10 @@ class ProjectChecksTest : AbstractIntegrationTest() {
             dev.yona.domain.enumeration.ResourceType.COMMIT_COMMENT, dev.yona.domain.enumeration.ResourceType.ISSUE_LABEL_CATEGORY
         )) assertNull(locator.locate(segments, p, type), "$type")
     }
+
+    @Test
+    fun `주소 중간에 API 경로를 끼워 넣어도 실제로 여는 프로젝트의 권한을 검사한다`() {
+        val secret = newProject(ProjectScope.PRIVATE); val open = newProject(); val inserted = "-_-api/v1/owners/${open.owner}/projects/${open.name}"
+        for (page in listOf("commits/master", "code/master", "rawcode/master", "files/master", "image/master")) assertEquals(403, call("${base(secret)}/$page/$inserted").response.status, page)
+    }
 }

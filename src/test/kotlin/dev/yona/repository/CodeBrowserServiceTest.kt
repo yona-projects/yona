@@ -184,4 +184,17 @@ class CodeBrowserServiceTest : AbstractIntegrationTest() {
         GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a.txt" to bytes("1"))))
         assertEquals(false, service.isEmpty(p))
     }
+
+    @Test
+    fun `느리게 받는 zip 내려받기가 다른 zip 내려받기를 막지 않는다`() {
+        val p = project(); GitTestSupport.pushCommits(repositories, p, TestCommit("파일", mapOf("a.txt" to "a".toByteArray())))
+        val writing = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        val slow = object : java.io.OutputStream() { override fun write(b: Int) { writing.countDown(); release.await(30, java.util.concurrent.TimeUnit.SECONDS) } }
+        val first = kotlin.concurrent.thread { service.archive(p, "master", slow) }
+        kotlin.test.assertTrue(writing.await(20, java.util.concurrent.TimeUnit.SECONDS))
+        try {
+            val fast = java.io.ByteArrayOutputStream(); val second = kotlin.concurrent.thread { service.archive(p, "master", fast) }
+            second.join(10_000); kotlin.test.assertFalse(second.isAlive, "앞의 내려받기를 기다린다"); kotlin.test.assertTrue(fast.size() > 0)
+        } finally { release.countDown(); first.join(20_000) }
+    }
 }

@@ -61,7 +61,7 @@ class ProjectCheckStage(
                 val segments = pathSegments(request)
                 val project = findProject(segments, request) ?: throw ViewResultException(projectNotFound(request))
                 // 읽기 권한을 따로 보지 않는 경로(이슈 보기, 수정, 삭제, 댓글, 일괄 변경 등)도 메뉴를 끈 기능이면 막는다(issue-F24, issue-F26)
-                checkMenuEnabled(project, segments, request.requestURI)
+                checkMenuEnabled(project, segments)
             }
             is IsAllowed, is IsCreatable, is RequiresVcs, is DefaultProjectCheck, is CodeAccessCheck -> {
                 val segments = pathSegments(request)
@@ -89,7 +89,7 @@ class ProjectCheckStage(
     private fun readableProject(request: HttpServletRequest, segments: List<String>): Project {
         (request.getAttribute(READABLE_PROJECT) as? Project)?.let { return it }
         return checkProjectReadable(request, segments).also {
-            checkMenuEnabled(it, segments, request.requestURI)
+            checkMenuEnabled(it, segments)
             request.setAttribute(READABLE_PROJECT, it)
         }
     }
@@ -98,8 +98,8 @@ class ProjectCheckStage(
      * 프로젝트 설정에서 꺼 둔 이슈, 마일스톤 메뉴의 주소는 404로 막는다. v1.6은 메뉴만 숨기고 주소로는 계속 열려 있었다(issue-F24).
      * 데이터는 지우지 않으므로 메뉴를 다시 켜면 그대로 열린다. 라벨 관리(`issue/label...`)는 프로젝트 설정 화면이 쓰므로 막지 않는다.
      */
-    private fun checkMenuEnabled(project: Project, segments: List<String>, requestUri: String) {
-        if (requestUri.contains(API_PREFIX) || segments.size < 3) return
+    private fun checkMenuEnabled(project: Project, segments: List<String>) {
+        if (isApi(segments) || segments.size < 3) return
         val head = segments[2]
         val feature = when {
             head == "issue" && segments.getOrNull(3)?.startsWith("label") == true -> return
@@ -136,7 +136,7 @@ class ProjectCheckStage(
     }
 
     private fun findProject(segments: List<String>, request: HttpServletRequest): Project? {
-        val (owner, name) = ownerAndName(segments, request.requestURI)
+        val (owner, name) = ownerAndName(segments)
         return projectService.findByOwnerAndProjectName(owner, name)
     }
 
@@ -199,12 +199,15 @@ class ProjectCheckStage(
     private fun pathSegments(request: HttpServletRequest): List<String> =
         request.requestURI.removePrefix(request.contextPath.orEmpty()).split('/').filter { it.isNotEmpty() }
 
+    /** 문맥 경로를 뗀 주소가 `/-_-api/v1/`로 시작하는지이다. 주소 중간에 든 것까지 API로 보면 검사하는 프로젝트와 컨트롤러가 여는 프로젝트가 달라진다. */
+    private fun isApi(segments: List<String>): Boolean = segments.getOrNull(0) == "-_-api" && segments.getOrNull(1) == "v1"
+
     /**
      * 소유자와 프로젝트 이름을 경로에서 읽는다. API 경로는 `/-_-api/v1/owners/<소유자>/projects/<이름>/...` 형태로,
      * `이름/값` 쌍을 짝으로 읽는다 (v1.6 `PathVariable`).
      */
-    private fun ownerAndName(segments: List<String>, requestUri: String): Pair<String, String> {
-        if (requestUri.contains(API_PREFIX)) {
+    private fun ownerAndName(segments: List<String>): Pair<String, String> {
+        if (isApi(segments)) {
             val pairs = segments.drop(2).chunked(2).associate { it[0] to (it.getOrNull(1) ?: "") }
             return (pairs["owners"] ?: "") to (pairs["projects"] ?: "")
         }
@@ -212,7 +215,6 @@ class ProjectCheckStage(
     }
 
     private companion object {
-        const val API_PREFIX = "/-_-api/v1/"
         const val READABLE_PROJECT = "dev.yona.web.access.ReadableProject"
     }
 }

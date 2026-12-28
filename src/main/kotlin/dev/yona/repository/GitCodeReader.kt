@@ -92,13 +92,12 @@ class GitCodeReader(
             val id = repository.resolve(branch) ?: return
             // v1.6 JGit 4.5는 항목의 수정 시각을 내려받는 시각으로 쓴다. 7.x는 커밋 시각을 쓰므로 트리로 지정해 맞춘다
             val tree = repository.resolve("$branch^{tree}") ?: id
-            synchronized(ARCHIVE_LOCK) {
-                ArchiveCommand.registerFormat("zip", ZipFormat())
-                try {
-                    Git(repository).archive().setTree(tree).setFormat("zip").setOutputStream(out).call()
-                } finally {
-                    ArchiveCommand.unregisterFormat("zip")
-                }
+            // 형식 등록은 참조 수를 세므로 여러 내려받기가 함께 등록하고 풀어도 된다. 응답으로 쓰는 동안 잠그면 느리게 받는 한 사람이 다른 내려받기를 모두 막는다
+            ArchiveCommand.registerFormat("zip", ZIP_FORMAT)
+            try {
+                Git(repository).archive().setTree(tree).setFormat("zip").setOutputStream(out).call()
+            } finally {
+                ArchiveCommand.unregisterFormat("zip")
             }
         }
     }
@@ -217,7 +216,7 @@ class GitCodeReader(
 
     private companion object {
         const val AVATAR_SIZE = 34
-        val ARCHIVE_LOCK = Any()
+        val ZIP_FORMAT = ZipFormat()
 
         /** 파일 종류를 감지할 때 읽는 앞부분의 바이트 수이다. Tika 1.x의 최소 길이(64KB)와 같다. */
         const val MIME_SNIFF_BYTES = 65536

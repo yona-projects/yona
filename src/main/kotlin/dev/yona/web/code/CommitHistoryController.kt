@@ -115,7 +115,7 @@ class CommitHistoryController(
     }
 
     private fun pageUrl(historyUrl: String, path: String?, branchSegment: String?, page: Int): String =
-        (if (path != null && branchSegment != null) historyUrl + path else historyUrl) + "?page=$page"
+        (if (path != null && branchSegment != null) historyUrl + UrlPaths.encodeEach(path) else historyUrl) + "?page=$page"
 
     private fun breadcrumbs(base: String, branch: String?, path: String?): List<Crumb> {
         if (path == null) return emptyList()

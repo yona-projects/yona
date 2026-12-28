@@ -27,6 +27,9 @@ object ImportSourcePolicy {
             if (uri.scheme?.lowercase() !in SCHEMES) return false
             uri.host ?: return false
         }
+        // 연결은 JGit이 한다. `git://공인주소?@내부주소`처럼 두 해석기가 다른 호스트로 보는 주소는 검사를 속이려는 것이므로 거절한다
+        val connected = runCatching { org.eclipse.jgit.transport.URIish(text) }.getOrNull() ?: return false
+        if (!connected.host.orEmpty().removeSurrounding("[", "]").equals(host.removeSurrounding("[", "]"), ignoreCase = true)) return false
         return isPublicHost(host)
     }
 

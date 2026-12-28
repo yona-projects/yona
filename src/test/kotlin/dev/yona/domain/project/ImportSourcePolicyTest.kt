@@ -47,4 +47,11 @@ class ImportSourcePolicyTest {
         assertEquals(true, allowed("  https://8.8.8.8/x.git  "))
         assertEquals(false, allowed("  http://100.64.0.1/x.git "))
     }
+
+    @Test
+    fun `연결하는 쪽과 다르게 해석되는 주소는 거절한다`() {
+        // java.net.URI는 앞의 공인 주소를, JGit의 URIish는 뒤의 내부 주소를 호스트로 본다
+        for (url in listOf("git://8.8.8.8:9418?@127.0.0.1/repo", "ssh://8.8.8.8?@10.0.0.5:22/repo", "https://8.8.8.8#@127.0.0.1/repo", "a@8.8.8.8:x@127.0.0.1:repo", "http://8.8.8.8?@169.254.169.254/x")) kotlin.test.assertFalse(allowed(url), url)
+        for (url in listOf("https://user:pw@8.8.8.8/a.git", "ssh://git@8.8.8.8:22/a.git", "git@8.8.8.8:a/b.git", "git://8.8.8.8/a.git")) kotlin.test.assertTrue(allowed(url), url)
+    }
 }

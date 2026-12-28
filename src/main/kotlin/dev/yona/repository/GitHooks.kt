@@ -29,8 +29,11 @@ class GitHooks(
      * [sender]는 그 규칙 묶음을 우회한다. 풀 리퀘스트 병합처럼 서버가 직접 브랜치를 갱신하는 것은 이 검사를 거치지 않는다.
      */
     fun preReceive(project: Project, sender: User?): PreReceiveHook = PreReceiveHook { receivePack, commands ->
-        val byRef = commands.associateBy { it.refName }
-        val updates = GitRefUpdates.of(commands)
+        // JGit은 같은 참조를 두 번 담은 푸시를 받는다. 이름으로 짝을 지으면 거부가 한쪽에만 적혀 나머지가 그대로 실행되므로, 정상 클라이언트가 보내지 않는 이런 명령은 모두 거부한다
+        val (repeated, single) = commands.groupBy { it.refName }.values.partition { it.size > 1 }
+        repeated.flatten().forEach { it.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "the same ref appears more than once in this push") }
+        val byRef = single.flatten().associateBy { it.refName }
+        val updates = GitRefUpdates.of(byRef.values)
         policy.evaluate(project, sender, VCS_TAG, updates, { update, file -> changesRootFile(receivePack.repository, byRef.getValue(update.ref), file) }) { update ->
             unverifiedCommits(project, receivePack.repository, byRef.getValue(update.ref))
         }.forEach { byRef.getValue(it.update.ref).setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, it.message) }

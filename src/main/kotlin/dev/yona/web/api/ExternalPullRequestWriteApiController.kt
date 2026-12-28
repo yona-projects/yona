@@ -114,6 +114,7 @@ class ExternalPullRequestWriteApiController(
         if (!accessControl.isAllowed(viewer, from.asResource(), Operation.READ) || projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
+        if (isCodeHidden(from, viewer)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val fromBranch = branchName(body.get("fromBranch")?.asString(), from) ?: return support.badRequest("no fromBranch by request")
         val toBranch = branchName(body.get("toBranch")?.asString(), to) ?: return support.badRequest("no toBranch by request")
         val triage = accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), Operation.UPDATE)
@@ -162,6 +163,8 @@ class ExternalPullRequestWriteApiController(
         val from = requireNotNull(pullRequest.fromProject)
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
         if (listOf("title", "body", "fromBranch", "toBranch", "temporaryUploadFiles").none { body.has(it) }) return support.badRequest("nothing to update")
+        val editor = requireNotNull(target.user)
+        if (body.has("fromBranch") && (!accessControl.isAllowed(editor, from.asResource(), Operation.READ) || isCodeHidden(from, editor))) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val title = if (body.has("title")) body.get("title").asString() else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").asString(), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
@@ -200,6 +203,9 @@ class ExternalPullRequestWriteApiController(
         val full = if (raw.startsWith("refs/")) raw else "refs/heads/$raw"
         return full.takeIf { name -> branches.branches(project).any { it.name == name } }
     }
+
+    /** 코드를 구성원에게만 연 프로젝트의 비구성원이면 `true`이다. 받는 프로젝트뿐 아니라 보내는 프로젝트에도 확인해야 병합 결과로 코드가 드러나지 않는다(A-459). */
+    private fun isCodeHidden(project: Project, viewer: dev.yona.domain.user.User): Boolean = project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, viewer)
 
     /** 출발 프로젝트가 받는 프로젝트 자신이거나 그 포크이거나 원본이면 `true`이다 (v1.6 `Project.getAssociationProjects`). */
     private fun isAssociated(from: Project, to: Project): Boolean =

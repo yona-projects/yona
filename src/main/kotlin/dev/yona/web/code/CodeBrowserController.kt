@@ -125,10 +125,9 @@ class CodeBrowserController(
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(info)
     }
 
-    /** 브랜치를 zip으로 내려받는다. */
+    /** 브랜치를 zip으로 내려받는다. 받는 동안 데이터베이스 연결을 쥐지 않게 트랜잭션을 걸지 않는다. */
     @GetMapping("/{user}/{project}/code/{branch}/download")
     @CodeAccessCheck
-    @Transactional(readOnly = true)
     fun download(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String, response: HttpServletResponse): Any? {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         notSupported(project)?.let { return it }

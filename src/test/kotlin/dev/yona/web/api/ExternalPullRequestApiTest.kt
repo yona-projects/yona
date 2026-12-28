@@ -636,4 +636,15 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         call(json(patch("${s.api}/${s.pr.number}"), """{"title":"또 고친 제목","toBranch":"master"}"""), token(s.manager)).andExpect(status().isOk)
         em.flush(); em.refresh(s.pr); kotlin.test.assertEquals(listOf("또 고친 제목", "master"), listOf(s.pr.title, s.pr.toBranch))
     }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 브랜치로는 비구성원이 풀 리퀘스트를 만들지 못한다`() {
+        val s = setup(); val origin = s.pr.toProject!!; val fork = s.pr.fromProject!!
+        origin.isCodeAccessibleMemberOnly = true; em.flush()
+        val body = """{"title":"x","fromProject":{"owner":"${origin.owner}","name":"${origin.name}"},"fromBranch":"master","toBranch":"master"}"""
+        call(json(post("/-_-api/v1/owners/${fork.owner}/projects/${fork.name}/pullrequests"), body), token(s.contributor)).andExpect(status().isForbidden)
+        // 이미 만든 요청의 보내는 브랜치도 읽을 수 없는 프로젝트이면 바꾸지 못한다
+        origin.isCodeAccessibleMemberOnly = false; fork.isCodeAccessibleMemberOnly = true; em.flush()
+        call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"master"}"""), token(s.manager)).andExpect(status().isForbidden)
+    }
 }

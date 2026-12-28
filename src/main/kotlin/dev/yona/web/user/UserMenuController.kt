@@ -37,8 +37,10 @@ class UserMenuController(
         // 경로를 주지 않으면 로그인 기본 화면(지정하지 않았으면 알림 화면)이다. v1.6 `layout_framed`는 `request.getQueryString("hash").get`이라
         // `hash`가 없으면 `NoSuchElementException`으로 `500`이다(빈 값 `hash=`은 괜찮다). 같게 재현한다([refactoring-backlog.md] R-123, 공식 v1.16.0으로 확인).
         if (request.getParameter("hash") == null) throw NoSuchElementException("None.get")
-        val default = viewer?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage } ?: "/notifications"
-        val path = request.getParameter("path") ?: default
+        // iframe의 주소가 되므로 이 사이트의 경로만 받는다. `javascript:` 주소는 이 사이트의 권한으로 스크립트를 실행하고, 다른 사이트의 주소는 이 사이트인 것처럼 보인다
+        fun local(path: String?) = dev.yona.web.RedirectSupport.localTarget(path, request)
+        val default = local(viewer?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }?.let { if (it.startsWith("/")) it else "/$it" }) ?: "/notifications"
+        val path = local(request.getParameter("path")) ?: default
         val hash = request.getParameter("hash").orEmpty()
         return ModelAndView("layout/layout-framed")
             .addObject("title", properties.siteName)

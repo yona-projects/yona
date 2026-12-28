@@ -352,4 +352,14 @@ class UserMenuTest : AbstractIntegrationTest() {
         setting.issue = true; entityManager.flush()
         mockMvc.perform(get("/goowner/goproj/go")).andExpect(status().isOk)
     }
+
+    @Test
+    fun `사이드바의 안쪽 화면 주소는 이 사이트의 경로만 받는다`() {
+        for (bad in listOf("javascript:alert(1)", "//evil.example.com", "https://evil.example.com/x", "data:text/html,x", "\\\\evil.example.com")) {
+            val html = mockMvc.perform(get("/user/sidebar").param("hash", "").param("path", bad)).andExpect(status().isOk).andReturn().response.contentAsString
+            kotlin.test.assertEquals("/notifications", org.jsoup.Jsoup.parse(html).selectFirst("iframe")!!.attr("src"), bad)
+        }
+        val html = mockMvc.perform(get("/user/sidebar").param("hash", "c1").param("path", "/o/p/issues?page=2")).andReturn().response.contentAsString
+        kotlin.test.assertEquals("/o/p/issues?page=2#c1", org.jsoup.Jsoup.parse(html).selectFirst("iframe")!!.attr("src"))
+    }
 }

@@ -175,4 +175,12 @@ class CommitHistoryTest : AbstractIntegrationTest() {
         mockMvc.perform(get("/${p.owner}/${p.name}/commits/nobranch/")).andExpect(status().isNotFound)
         mockMvc.perform(get("/${p.owner}/${p.name}/commits?page=abc")).andExpect(status().isBadRequest)
     }
+
+    @Test
+    fun `주소의 경로에 든 따옴표가 단축키 스크립트를 끊지 못한다`() {
+        val p = history(3)
+        val html = mockMvc.perform(get(java.net.URI.create("/${p.owner}/${p.name}/commits/HEAD/x%22-alert(1)-%22?page=1"))).andReturn().response.contentAsString
+        assertTrue("htKeyMap.A" in html, "이전 쪽 단축키가 있어야 시험이 된다"); assertTrue("\"-alert(1)-\"" !in html, html.lines().first { "htKeyMap.A" in it })
+        assertTrue("/commits/HEAD/x%22-alert%281%29-%22?page=0" in html.replace("\\/", "/"), html.lines().first { "htKeyMap.A" in it })
+    }
 }
