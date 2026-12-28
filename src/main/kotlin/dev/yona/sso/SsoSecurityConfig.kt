@@ -42,6 +42,8 @@ class SsoSecurityConfig {
         saml: SsoSaml2Registrations, samlSuccess: SsoSaml2SuccessHandler, settings: dev.yona.domain.sso.SsoSettingsService, replay: SsoReplayCache, samlRequests: SsoSaml2RequestRepository
     ): SecurityFilterChain =
         http.securityMatcher("/sso/**")
+            // 이 체인의 주소는 파일을 받지 않는다. 큰 멀티파트 본문을 읽지 않게 한다
+            .addFilterBefore(dev.yona.web.MultipartBodyFilter(null), org.springframework.security.web.context.SecurityContextHolderFilter::class.java)
             .csrf { it.disable() }
             .authorizeHttpRequests { it.anyRequest().permitAll() }
             .formLogin { it.disable() }

@@ -4,7 +4,6 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletRequestWrapper
 import jakarta.servlet.http.HttpServletResponse
-import jakarta.servlet.http.Part
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
@@ -14,35 +13,19 @@ import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
 
 /**
- * 해석할 수 없는 요청 값을 v1.6(Play 2.3, Netty)처럼 다룬다.
+ * 해석할 수 없는 질의 문자열을 v1.6(Play 2.3, Netty)처럼 다룬다.
  *
- * - **질의 문자열**: Tomcat 11은 잘못된 UTF-8(`?a=%FF`)이나 이름 없는 값(`?=`)이 있으면 값을 읽을 때 예외를 던져 500이 되지만, Play는 잘못된 UTF-8을 대체 문자로 읽고
- *   이름 없는 값은 건너뛰어 200으로 답한다. 잘못된 퍼센트 열(`?a=%ZZ`, `?a=100%`)만 400이다. 컨테이너가 예외를 던질 때만 질의 문자열을 직접 읽어 같은 규칙으로 값을 만든다.
- * - **멀티파트 본문**: 경계가 없거나 잘려 읽을 수 없는 본문은 Play가 값이 없는 요청으로 보고 각 액션의 검증이 400 화면을 내지만, 스프링은 멀티파트 해석 예외로 500을 낸다.
- *   읽을 수 없으면 멀티파트가 아닌 요청으로 감싼다.
+ * Tomcat 11은 잘못된 UTF-8(`?a=%FF`)이나 이름 없는 값(`?=`)이 있으면 값을 읽을 때 예외를 던져 500이 되지만, Play는 잘못된 UTF-8을 대체 문자로 읽고 이름 없는 값은 건너뛰어 200으로
+ * 답한다. 잘못된 퍼센트 열(`?a=%ZZ`, `?a=100%`)만 400이다. 컨테이너가 예외를 던질 때만 질의 문자열을 직접 읽어 같은 규칙으로 값을 만든다.
+ *
+ * 해석할 수 없는 멀티파트 본문은 [MultipartBodyFilter]가 다룬다. 사용자를 확인하기 전에 본문을 읽지 않도록 이 필터는 멀티파트를 건드리지 않는다.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 15)
 class LenientParametersFilter : OncePerRequestFilter() {
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
-        var target = request
-        if (request.contentType?.startsWith("multipart/", ignoreCase = true) == true) {
-            try {
-                request.parts
-            } catch (e: Exception) {
-                logger.debug("읽을 수 없는 멀티파트 본문은 값이 없는 요청으로 본다: ${e.message}")
-                target = BrokenMultipartRequest(request)
-            }
-        }
-        chain.doFilter(LenientRequest(target), response)
-    }
-
-    /** 멀티파트가 아닌, 본문 값이 없는 요청이다. */
-    private class BrokenMultipartRequest(request: HttpServletRequest) : HttpServletRequestWrapper(request) {
-        override fun getContentType(): String? = null
-        override fun getParts(): Collection<Part> = emptyList()
-        override fun getPart(name: String?): Part? = null
+        chain.doFilter(LenientRequest(request), response)
     }
 
     /** 컨테이너가 질의 문자열을 읽지 못하면 직접 읽은 값을 돌려준다. */

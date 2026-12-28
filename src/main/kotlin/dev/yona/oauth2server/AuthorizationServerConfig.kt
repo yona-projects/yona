@@ -71,6 +71,8 @@ class AuthorizationServerConfig {
                             .authenticationProviders { providers -> providers.forEach { provider -> useSecretHash(provider) }; providers.add(0, PublicClientTokenProvider(registeredClients)) }
                     }
             }
+            // 이 체인의 주소는 파일을 받지 않는다. 큰 멀티파트 본문을 읽지 않게 한다
+            .addFilterBefore(dev.yona.web.MultipartBodyFilter(null), SecurityContextHolderFilter::class.java)
             .csrf { it.disable() }
             .authorizeHttpRequests { it.requestMatchers(HttpMethod.GET, "/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/**").permitAll().anyRequest().authenticated() }
             .exceptionHandling { exceptions ->

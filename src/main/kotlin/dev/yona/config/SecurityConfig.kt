@@ -52,7 +52,7 @@ class SecurityConfig {
         apiTokens: dev.yona.domain.apitoken.ApiTokenService, tokenFailures: dev.yona.security.TokenFailureLimiter,
         audit: dev.yona.domain.audit.AuditBoundary, properties: YonaProperties,
         oauthTokens: dev.yona.domain.oauth2server.OAuthAccessTokenService, siteSettings: dev.yona.domain.site.SiteSettingService,
-        rememberMe: dev.yona.security.YonaRememberMeServices, authenticator: dev.yona.security.LocalAuthenticator,
+        rememberMe: dev.yona.security.YonaRememberMeServices, siteAdmins: dev.yona.domain.user.SiteAdminRepository, authenticator: dev.yona.security.LocalAuthenticator,
         passwordLoginSuccess: dev.yona.web.user.PasswordLoginSuccessHandler, passwordLoginFailure: dev.yona.web.user.PasswordLoginFailureHandler,
         transactions: org.springframework.transaction.support.TransactionTemplate
     ): SecurityFilterChain =
@@ -76,6 +76,8 @@ class SecurityConfig {
                 headers.cacheControl { it.disable() }
             }
             .addFilterAfter(YonaAuthenticationFilter(users, sessionUsers, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
+            // 멀티파트 본문은 사용자를 확인한 뒤에 읽는다. 폼의 값을 읽는 요청 위조 검사(CsrfFilter)보다 앞이어야 한다
+            .addFilterAfter(dev.yona.web.MultipartBodyFilter(siteAdmins), YonaAuthenticationFilter::class.java)
             .addFilterAfter(dev.yona.security.CsrfCookieFilter(), org.springframework.security.web.csrf.CsrfFilter::class.java)
             // 비밀번호 로그인(POST /users/login)은 스프링의 인증 필터가 처리한다(X-43 3단계, D-129). 요청 위조 검사(CsrfFilter) 뒤에 둔다
             .addFilterBefore(
