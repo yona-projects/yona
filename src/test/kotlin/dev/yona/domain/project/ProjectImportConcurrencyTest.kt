@@ -42,7 +42,10 @@ class ProjectImportConcurrencyTest : AbstractIntegrationTest() {
             val second = assertIs<ImportResult.Rejected>(CompletableFuture.supplyAsync { service.import(form, user) }.get(20, TimeUnit.SECONDS))
             assertEquals(listOf("project.name.duplicate"), second.errors.fields()["name"])
             server.close(); connection.close(); accepted.forEach { it.close() }
-            assertIs<ImportResult.Rejected>(first.get(30, TimeUnit.SECONDS))
+            // 연결이 끊기면 클라이언트가 스스로 다시 연결한다. 서버가 닫히는 순간 맺어진 연결은 위에서 닫히지 않으므로 끝날 때까지 닫는다. 그러지 않으면 아주 가끔 제한 시간까지 기다린다
+            val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            while (!first.isDone && System.nanoTime() < until) accepted.poll(50, TimeUnit.MILLISECONDS)?.close()
+            assertIs<ImportResult.Rejected>(first.get(1, TimeUnit.SECONDS))
         }
         users.delete(user)
     }
