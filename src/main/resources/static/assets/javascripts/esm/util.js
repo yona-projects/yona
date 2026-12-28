@@ -157,4 +157,108 @@ export function projectNameError(name) {
   return new TextEncoder().encode(name).length > PROJECT_NAME_MAX_BYTES ? "project.name.tooLong" : null;
 }
 
-register("yona.util", { debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });
+/**
+ * 겹쳐 보낼 수 있는 조회에서 마지막 요청의 응답만 쓰게 한다. 요청을 보낼 때 돌려받은 함수를 응답이 왔을 때 불러, 거짓이면 그 응답을 버린다.
+ * 요청 없이 부르면 기다리던 응답을 모두 버린다.
+ *
+ * @example
+ * const begin = latestRequest();
+ * const isLatest = begin();
+ * const data = await yona.http.get(url);
+ * if (isLatest()) { show(data); }
+ *
+ * @returns {function(): function(): boolean} 요청을 시작할 때 부르는 함수
+ */
+export function latestRequest() {
+  let last = 0;
+  return () => {
+    const mine = ++last;
+    return () => mine === last;
+  };
+}
+
+/** 응답을 기다리고 있어 다시 보내지 않을 대상이다. */
+let pendingTargets = new WeakSet();
+
+// 뒤로 가기로 돌아오면 브라우저가 떠날 때의 화면을 되살리므로, 화면을 떠나며 잠가 둔 것을 푼다
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    pendingTargets = new WeakSet();
+  }
+});
+
+/**
+ * 같은 대상의 요청이 끝나기 전에는 다시 보내지 않는다. 단추를 두 번 눌러 같은 요청이 두 번 가는 것을 막는다.
+ * 요청이 성공하면 화면을 새로 고치거나 옮기는 곳은 [leaves]를 참으로 준다. 새 화면이 열릴 때까지 잠근 채로 두고, 실패하면 푼다.
+ *
+ * @param {object} target 잠글 대상(누른 단추나 폼)
+ * @param {function(): (Promise|object)} send 요청을 보내고 끝났을 때 이행하는 약속을 돌려주는 함수. 스스로 실패를 처리했으면 `false`로 이행한다
+ * @param {boolean} [leaves=false] 성공하면 화면을 떠나는 요청인지
+ */
+export function sendOnce(target, send, leaves = false) {
+  if (pendingTargets.has(target)) {
+    return;
+  }
+  pendingTargets.add(target);
+  new Promise((resolve) => { resolve(send()); }).then((result) => {
+    if (!leaves || result === false) {
+      pendingTargets.delete(target);
+    }
+  }, (failure) => {
+    pendingTargets.delete(target);
+    // 요청의 실패는 보낸 쪽이 이미 알렸다. 프로그램의 오류는 숨기지 않는다
+    if (failure instanceof Error) {
+      throw failure;
+    }
+  });
+}
+
+/**
+ * 고르는 즉시 저장하는 입력의 요청을 고른 순서대로 하나씩 보낸다. 한꺼번에 보내면 서버가 처리하는 순서가 고른 순서와 달라질 수 있다.
+ * 실패하면 서버에 저장된 값으로 되돌린다. 그 사이에 같은 항목을 다시 바꾸었으면 되돌리지 않고 나중 요청의 결과를 따른다.
+ *
+ * @param {function(*, *, *)} [restore] 되돌릴 항목의 `(키, 저장된 값, 저장하지 못한 값)`을 받아 화면을 고치는 함수
+ * @returns {function(Array<{key: *, value: *, before: *}>, function(): (Promise|object)): Promise} 저장 함수. 바뀐 항목(`before`는 바꾸기 전 값)과
+ *   요청을 보내는 함수를 받아 응답으로 이행하고, 실패하면 화면을 되돌린 뒤 실패한 응답으로 거부한다
+ */
+export function saveInOrder(restore) {
+  const saved = new Map();
+  const lastChange = new Map();
+  let previous = null;
+
+  return async function save(changes, send) {
+    const mine = {};
+    changes.forEach(({ key, before }) => {
+      if (!saved.has(key)) {
+        saved.set(key, before);
+      }
+      lastChange.set(key, mine);
+    });
+
+    const waiting = previous;
+    let finish;
+    const current = previous = new Promise((resolve) => { finish = resolve; });
+    try {
+      if (waiting) {
+        await waiting;
+      }
+      const response = await send();
+      changes.forEach(({ key, value }) => saved.set(key, value));
+      return response;
+    } catch (failure) {
+      changes.forEach(({ key, value }) => {
+        if (lastChange.get(key) === mine) {
+          restore(key, saved.get(key), value);
+        }
+      });
+      throw failure;
+    } finally {
+      if (previous === current) {
+        previous = null;
+      }
+      finish();
+    }
+  };
+}
+
+register("yona.util", { latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });

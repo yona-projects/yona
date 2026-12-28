@@ -24,6 +24,8 @@ async function open(html = '') {
 }
 const state = (page) => page.evaluate(() => ({ fetch: window.__fetch, nav: window.__nav }));
 const settle = (page) => page.waitForTimeout(120);
+/** 떠난 화면으로 뒤로 가기로 돌아온 것과 같게 한다. 성공한 요청은 새 화면이 열릴 때까지 다시 보내지 않기 때문이다. */
+const comeBack = (page) => page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
 const reply = (page, r) => page.evaluate((r) => { window.__reply = r; }, r);
 
 export const tests = [
@@ -49,7 +51,7 @@ export const tests = [
   } },
   { name: '성공 기본 동작: 그 밖의 성공(200, Location 없는 204)은 화면을 새로 고친다', run: async () => {
     const page = await open('<button id="b" data-request-method="put" data-request-uri="/x">x</button>');
-    await page.click('#b'); await settle(page); await reply(page, { status: 204 }); await page.click('#b'); await settle(page);
+    await page.click('#b'); await settle(page); await comeBack(page); await reply(page, { status: 204 }); await page.click('#b'); await settle(page);
     assert.deepEqual((await state(page)).nav, [['reload'], ['reload']]); await page.close();
   } },
   { name: '실패(403, 500, 네트워크 오류)는 이동도 새로 고침도 하지 않고 request:error 로 알린다', run: async () => {
@@ -123,15 +125,15 @@ export const tests = [
   } },
   { name: '직접 부르기: send(방식, 주소)는 요청하고 {ok, status}로 끝나며 기본 동작도 한다. 실패는 예외가 아니라 결과다', run: async () => {
     const page = await open('');
-    const r = await page.evaluate(async () => { window.__reply = { status: 204, location: '/done' }; const a = await yona.Request.send('delete', '/p/1'); window.__reply = { status: 403 }; const b = await yona.Request.send('delete', '/p/1'); window.__reply = 'network'; const c = await yona.Request.send('post', '/p/2'); return [a, b, c]; });
+    const r = await page.evaluate(async () => { window.__reply = { status: 204, location: '/done' }; const a = await yona.Request.send('delete', '/p/1'); window.__reply = { status: 403 }; const b = await yona.Request.send('delete', '/p/3'); window.__reply = 'network'; const c = await yona.Request.send('post', '/p/2'); return [a, b, c]; });
     assert.deepEqual(r, [{ ok: true, status: 204 }, { ok: false, status: 403 }, { ok: false, status: 0 }]);
-    const s = await state(page); assert.deepEqual(s.fetch.map((f) => f.method + ' ' + f.url), ['DELETE /p/1', 'DELETE /p/1', 'POST /p/2']); assert.deepEqual(s.nav, [['to', '/done']]);
+    const s = await state(page); assert.deepEqual(s.fetch.map((f) => f.method + ' ' + f.url), ['DELETE /p/1', 'DELETE /p/3', 'POST /p/2']); assert.deepEqual(s.nav, [['to', '/done']]);
     assert.equal(s.fetch[0].headers['X-Requested-With'], 'XMLHttpRequest'); await page.close();
   } },
   { name: '직접 부르기에서 요소를 함께 넘기면 그 요소에 이벤트를 보낸다', run: async () => {
     const page = await open('<button id="b">x</button>');
     const r = await page.evaluate(async () => { const b = document.getElementById('b'); window.__e = []; ['request:before', 'request:load', 'request:error'].forEach((t) => b.addEventListener(t, () => window.__e.push(t)));
-      window.__reply = { status: 200 }; await yona.Request.send('post', '/x', b); window.__reply = { status: 500 }; await yona.Request.send('post', '/x', b); return window.__e; });
+      window.__reply = { status: 200 }; await yona.Request.send('post', '/x', b); window.__reply = { status: 500 }; await yona.Request.send('post', '/y', b); return window.__e; });
     assert.deepEqual(r, ['request:before', 'request:load', 'request:before', 'request:error']); await page.close();
   } },
   { name: '옛 플러그인은 없다: 파일, $.fn.requestAs, .requestAs( 호출, 번들 입력', run: async () => {

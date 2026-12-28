@@ -254,6 +254,7 @@ $yona = yona.Common = (function(){
      * @param {Function}   htOptions.fOnLoad 성공 콜백 `(data, textStatus, xhr)`
      * @param {Function}   htOptions.fOnError 실패 콜백 `(xhr, textStatus, errorThrown)`
      * @param {String}       htOptions.sDataType
+     * @return {Promise} 콜백을 부른 뒤에 이행한다. 실패한 요청은 `false`로 이행한다
      */
     function sendForm(htOptions){
         const htOptForm = htOptions.htOptForm || {"method":"post"};
@@ -288,14 +289,15 @@ $yona = yona.Common = (function(){
             if(typeof htOptions.fOnError === "function"){
                 htOptions.fOnError.call(htOptions, oXHR, sStatus, vError);
             }
+            return false;
         }
 
         // 응답 머리를 받은 뒤 본문을 읽다가 끊긴 것도 응답이 없는 네트워크 오류이다
         function onNetworkError(oError){
-            fail({"status": 0, "statusText": "", "responseText": "", "getResponseHeader": function(){ return null; }}, "error", oError && oError.message || "");
+            return fail({"status": 0, "statusText": "", "responseText": "", "getResponseHeader": function(){ return null; }}, "error", oError && oError.message || "");
         }
 
-        fetch(sURL, htInit).then((oResponse) =>{
+        return fetch(sURL, htInit).then((oResponse) =>{
             return oResponse.text().then((sText) =>{
                 const oXHR = {
                     "status": oResponse.status,

@@ -50,6 +50,16 @@ const Request = (function(){
         "reload": function(){ document.location.reload(); }
     };
 
+    /** 답을 기다리는 요청(방식과 주소)과 그 결과이다. 두 번 눌러도 같은 요청을 다시 보내지 않는다. */
+    const oPending = new Map();
+
+    // 뒤로 가기로 돌아오면 떠날 때의 화면이 되살아나므로 떠나며 남겨 둔 것을 비운다
+    window.addEventListener("pageshow", (weEvt) =>{
+        if(weEvt.persisted){
+            oPending.clear();
+        }
+    });
+
     /** 이미 처리기를 단 요소 */
     const oBound = new WeakSet();
 
@@ -83,7 +93,8 @@ const Request = (function(){
     }
 
     /**
-     * 서버에 요청을 보낸다.
+     * 서버에 요청을 보낸다. 같은 방식과 주소의 요청이 아직 끝나지 않았으면 다시 보내지 않고 그 요청의 결과를 돌려준다.
+     * 성공해 화면을 떠나는 요청은 새 화면이 열릴 때까지 끝나지 않은 것으로 본다.
      *
      * @param {String} sMethod post, put, delete 등(대소문자 무관)
      * @param {String} sUrl
@@ -91,16 +102,21 @@ const Request = (function(){
      * @return {Promise<{ok: Boolean, status: Number}>} 실패해도 거부하지 않고 결과로 알린다. 요청을 막았으면 `{ok: false, status: -1}`
      */
     function send(sMethod, sUrl, elSource){
+        const sKey = String(sMethod).toUpperCase() + " " + sUrl;
+        if(oPending.has(sKey)){
+            return oPending.get(sKey);
+        }
         if(_dispatch(elSource, "request:before", {"method": sMethod, "url": sUrl}) === false){
             return Promise.resolve({"ok": false, "status": -1});
         }
 
-        return fetch(sUrl, {
+        const pResult = fetch(sUrl, {
             "method" : String(sMethod).toUpperCase(),
             "headers": {"X-Requested-With": "XMLHttpRequest"},
             "cache"  : "no-store"
         }).then((oResponse) =>{
             if(!oResponse.ok){
+                oPending.delete(sKey);
                 if(_dispatch(elSource, "request:error", {"status": oResponse.status, "response": oResponse}) !== false){
                     _alertFailure(elSource, oResponse.status);
                 }
@@ -113,14 +129,19 @@ const Request = (function(){
                 } else {
                     yona.Request.navigation.reload();
                 }
+            } else {
+                oPending.delete(sKey);
             }
             return {"ok": true, "status": oResponse.status};
         }, () =>{
+            oPending.delete(sKey);
             if(_dispatch(elSource, "request:error", {"status": 0, "response": null}) !== false){
                 _alertFailure(elSource, 0);
             }
             return {"ok": false, "status": 0};
         });
+        oPending.set(sKey, pResult);
+        return pResult;
     }
 
     /**

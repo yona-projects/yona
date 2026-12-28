@@ -57,19 +57,22 @@ export function classicHttpSource() {
   return `(function () {\n${src}\n})();`;
 }
 
+/** 공통 도우미 모듈의 `import`이다. 시험에서는 이 모듈들이 등록한 전역에서 읽는다. */
+const UTIL_IMPORT = /^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm;
+
 /**
  * `esm/` 아래 ES 모듈을 클래식 스크립트로 바꿔 돌려준다(모듈 로더 없이 시험하려는 것이다). `import`를 걷어내고 `export`를 지우며, `register`는 같은 일을 하는 지역 함수로 바꾼다.
  * 모듈과 같은 엄격 모드(`"use strict"`)로 돌려 선언 없는 대입 같은 오류가 시험에서 드러나게 한다.
  */
 export function classicFromEsm(relativePath) {
   const src = fs.readFileSync(path.join(JS, relativePath), 'utf8')
-    .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm, 'const { $1 } = window.yona.$2;')
+    .replace(UTIL_IMPORT, 'const { $1 } = window.yona.$2;')
     // 화면 수명주기(`core/page.js`)는 TypeScript 산출물이라 여기서는 같은 모양의 대역(`PAGE_LIFECYCLE`)을 쓴다
     .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/core\/page\.js";$/gm, 'const { $1 } = window.__pageLifecycle;')
     // 풀 리퀘스트 화면 모듈끼리 함께 쓰는 함수이다. 시험은 `pullrequest.Timeline.js`를 먼저 불러온다
     .replace(/^import \{ ([^}]*) \} from "\.\/pullrequest\.Timeline\.js";$/gm, 'const { $1 } = window.yona.pullrequest.Timeline;')
     // 프로젝트와 조직의 구성원 화면이 함께 쓰는 함수이다. 화면 모듈의 시험이 따로 불러오지 않아도 되게 본문을 그대로 넣는다
-    .replace(/^import \{ [^}]* \} from "\.\/member\.Role\.js";$/gm, () => fs.readFileSync(path.join(JS, 'esm/service/member.Role.js'), 'utf8'))
+    .replace(/^import \{ [^}]* \} from "\.\/member\.Role\.js";$/gm, () => fs.readFileSync(path.join(JS, 'esm/service/member.Role.js'), 'utf8').replace(UTIL_IMPORT, 'const { $1 } = window.yona.$2;'))
     .replace(/^import .*$/gm, '')
     .replace(/^export default (\w+);\s*$/gm, '')
     .replace(/^export \{[^}]*\};?\s*$/gm, '')

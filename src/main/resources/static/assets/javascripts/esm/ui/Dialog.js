@@ -79,6 +79,7 @@
             htVar.fOnAfterShow = htOptions.fOnAfterShow;
             htVar.fOnAfterHide = htOptions.fOnAfterHide;
             htVar.fOnClickButton = htOptions.fOnClickButton;
+            htVar.bAnswered = false;
 
             // 커스텀 버튼 옵션이 있으면 버튼을 생성하고, 아니면 기본 버튼만 제공한다
             const sButtonHTML = htOptions.aButtonLabels ?
@@ -111,10 +112,16 @@
         }
 
         /**
+         * 누른 단추를 처리기에 알리고 창을 닫는다. 닫히는 동안 단추를 또 누르면 같은 요청이 두 번 나가므로 다시 열 때까지는 받지 않는다.
+         *
          * @param weEvt
          * @private
          */
         function _onClickButton(weEvt){
+            if(htVar.bAnswered){
+                return false;
+            }
+            htVar.bAnswered = true;
             if(typeof htVar.fOnClickButton === "function"){
                 const bResult = htVar.fOnClickButton({
                     "weEvt"       : weEvt,
@@ -123,6 +130,7 @@
 
                 // fOnClickButton 이 false 를 반환하는 경우
                 if(bResult === false){
+                    htVar.bAnswered = false;
                     return false;
                 }
             }
