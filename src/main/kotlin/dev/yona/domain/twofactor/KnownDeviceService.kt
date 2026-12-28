@@ -37,9 +37,8 @@ class KnownDeviceService(private val devices: KnownDeviceRepository) {
         if (token.isNullOrBlank()) return false
         val device = devices.findByTokenHash(hash(token)) ?: return false
         if (device.user?.id != user.id || (device.expiresDate?.toInstant() ?: return false) <= now) return false
-        device.lastUsedDate = Date.from(now)
-        devices.save(device)
-        return true
+        // 읽은 뒤 사용자가 기기를 지웠으면 모르는 기기이다
+        return devices.touch(requireNotNull(device.id), Date.from(now)) > 0
     }
 
     @Transactional(readOnly = true)

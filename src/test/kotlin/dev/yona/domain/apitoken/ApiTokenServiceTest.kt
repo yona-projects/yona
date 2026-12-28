@@ -206,4 +206,20 @@ class ApiTokenServiceTest : AbstractIntegrationTest() {
         assertEquals(false, again.token.isLegacy, "다시 만들면 추측 가능한 값이 사라지므로 경고가 필요 없다")
         assertNull(service.regenerate(user(), legacy.id!!, null), "남의 토큰은 다시 만들 수 없다")
     }
+
+    @Test
+    fun `범위를 줄인 옛 토큰에서 마지막 범위를 빼면 거절해 제한 없는 토큰이 되지 않는다 (08-7)`() {
+        val u = user()
+        val narrowed = tokens.save(ApiToken(user = u, name = "이전 토큰", tokenHash = "h3", tokenPrefix = "abcd", scopes = mutableSetOf("read:user"), isLegacy = true, createdDate = Date()))
+        assertEquals("apiToken.error.scope", (service.update(u, narrowed.id!!, "더 줄임", emptySet()) as TokenEdit.Rejected).messageKey)
+        em.flush(); em.clear()
+        val row = tokens.findById(narrowed.id!!).get()
+        assertEquals("이전 토큰", row.name); assertEquals(setOf("read:user"), service.scopesOf(row))
+        // 범위 행이 처음부터 없는 옛 토큰은 편집 화면에 체크가 없으므로 이름만 바꾸는 저장을 받고 제한 없음을 유지한다
+        val unlimited = tokens.save(ApiToken(user = u, name = "이전 토큰", tokenHash = "h4", tokenPrefix = "abcd", isLegacy = true, createdDate = Date()))
+        assertEquals("새 이름", (service.update(u, unlimited.id!!, "새 이름", emptySet()) as TokenEdit.Done).token.name)
+        // 일반 토큰은 빈 범위가 아무 권한도 없음을 뜻하므로 그대로 받는다
+        val normal = created(service.create(u, "일반", setOf("repo"), null)).token
+        assertTrue(service.scopesOf((service.update(u, normal.id!!, "일반", emptySet()) as TokenEdit.Done).token).isEmpty())
+    }
 }

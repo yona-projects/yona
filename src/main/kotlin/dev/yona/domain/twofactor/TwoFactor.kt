@@ -157,6 +157,11 @@ class KnownDevice(
 /** [KnownDevice] 저장소이다. */
 interface KnownDeviceRepository : JpaRepository<KnownDevice, Long> {
 
+    /** 마지막 사용 시각을 [now]로 바꾼다. 그 사이 지운 기기이면 0을 돌려준다. */
+    @Modifying(flushAutomatically = true)
+    @Query("update KnownDevice d set d.lastUsedDate = :now where d.id = :id")
+    fun touch(id: Long, now: Date): Int
+
     fun findByTokenHash(tokenHash: String): KnownDevice?
 
     fun findByUserIdOrderByLastUsedDateDescIdDesc(userId: Long): List<KnownDevice>

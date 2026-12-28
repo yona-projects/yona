@@ -20,6 +20,7 @@ class KnownDeviceServiceTest : AbstractIntegrationTest() {
     @Autowired private lateinit var service: KnownDeviceService
     @Autowired private lateinit var devices: KnownDeviceRepository
     @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
 
     private var n = 0
     private val now = Instant.parse("2026-11-02T00:00:00Z")
@@ -65,7 +66,8 @@ class KnownDeviceServiceTest : AbstractIntegrationTest() {
     @Test
     fun `사용하면 마지막 사용 시각이 갱신된다`() {
         val a = user(); val token = service.issue(a, "x", "1.1.1.1", now)
-        service.isKnown(a, token, now.plusSeconds(3600))
+        assertTrue(service.isKnown(a, token, now.plusSeconds(3600)))
+        entityManager.clear()
         assertEquals(now.plusSeconds(3600).toEpochMilli(), devices.findByUserIdOrderByLastUsedDateDescIdDesc(a.id!!).single().lastUsedDate!!.time)
     }
 }

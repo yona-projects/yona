@@ -98,6 +98,7 @@ class ApiTokenService(
     /**
      * 토큰의 이름과 범위를 바꾼다(GitHub Classic의 편집과 같다). 값, 만료, 마지막 사용 시각은 그대로이다. 이미 가진 범위는 사용자가 더 고를 수 없는 범위(사이트 관리자 범위 등)여도
      * 그대로 둘 수 있다. 만료는 값이 새로 나가는 [regenerate]로만 바꾼다. 유출된 토큰의 수명을 값 교체 없이 늘리는 것을 막기 위해서이다.
+     * 범위를 줄인 옛 토큰의 범위를 모두 빼는 것은 `apiToken.error.scope`로 거절한다([scopesOf]).
      */
     @Transactional
     fun update(user: User, id: Long, name: String, scopes: Set<String>, siteManager: Boolean = false): TokenEdit {
@@ -106,6 +107,8 @@ class ApiTokenService(
         invalidName(trimmed)?.let { return TokenEdit.Rejected(it) }
         val allowed = ApiScopes.selectable(siteManager) + token.scopes
         if (scopes.any { it !in allowed }) return TokenEdit.Rejected("apiToken.error.scope")
+        // 옛 토큰은 범위 행이 없으면 제한이 없다는 뜻이므로, 범위를 줄인 옛 토큰에서 마지막 범위까지 빼면 거꾸로 모든 권한을 갖게 된다
+        if (token.isLegacy == true && token.scopes.isNotEmpty() && scopes.isEmpty()) return TokenEdit.Rejected("apiToken.error.scope")
         val before = mapOf("name" to token.name, "scopes" to token.scopes.sorted())
         token.name = trimmed
         token.scopes.clear(); token.scopes.addAll(scopes)
@@ -165,6 +168,7 @@ class ApiTokenService(
 
     /**
      * 토큰 값으로 토큰을 찾는다. 해시가 맞고 만료되지 않았고 주인이 잠기거나 삭제되지 않았으면 돌려준다. 마지막 사용 시각은 1분에 한 번만 갱신한다.
+     * 읽은 뒤 갱신하기 전에 토큰을 다시 만들거나 지웠으면 인증 실패(`null`)이다.
      */
     @Transactional
     fun authenticate(value: String): ApiToken? {
@@ -176,8 +180,8 @@ class ApiTokenService(
         if (owner.state == UserState.LOCKED || owner.state == UserState.DELETED) return null
         val last = token.lastUsedDate
         if (last == null || now.time - last.time >= TOUCH_INTERVAL_MILLIS) {
-            token.lastUsedDate = now
-            tokens.save(token)
+            if (tokens.touch(requireNotNull(token.id), requireNotNull(token.tokenHash), now) == 0) return null
+            entityManager.refresh(token)
         }
         return token
     }
