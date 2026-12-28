@@ -156,14 +156,15 @@ class MailHandler(
 
     private fun createResources(message: MimeMessage, sender: User, errors: MutableList<String>) {
         val lang = locale(sender)
-        val threads = findThreads(message, lang, errors)
+        val wrongAddresses = mutableSetOf<String>()
+        val threads = findThreads(message, sender, lang, errors, wrongAddresses)
         // 댓글을 달 수 없는 종류(커밋, 사용자 등)를 가리키면 v1.6은 아무것도 하지 않고 오류 회신도 없었다. 이유를 회신한다(R-61-11)
         for (thread in threads.filter { it.type !in REPLYABLE }) {
             val reason = messages.getMessage("viaEmail.error.unsupported.resource", arrayOf<Any>(thread.path), lang)
             if (reason !in errors) errors += reason
         }
         // 리소스를 가리키는 주소가 잘못되어 오류를 모았으면 새 이슈를 만들지 않는다. 답장을 달려던 메일이 엉뚱한 새 이슈가 되지 않게 한다
-        val addressedWrongly = errors.isNotEmpty()
+        val addressedWrongly = errors.isNotEmpty() || wrongAddresses.isNotEmpty()
         val replyable = threads.filter { it.type in REPLYABLE }
         // 한 메일이 여러 리소스를 만들 수 있다.
         val projects = findProjects(message, sender, errors, replyable)
@@ -182,9 +183,7 @@ class MailHandler(
             }
         }
         for (thread in replyable.filter { t -> t.addressed && projects.none { it.id == t.projectId.getOrThrow() } }) {
-            // 읽을 수 없는 리소스는 없는 리소스와 같게 알려 있는지를 드러내지 않는다
-            if (transactions.execute { accessControl.isAllowed(sender, resources.get(thread.type, thread.id), Operation.READ) } == true) comment(message, sender, thread)
-            else errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>(thread.path), lang)
+            comment(message, sender, thread)
         }
     }
 
@@ -230,8 +229,8 @@ class MailHandler(
                 errors += messages.getMessage("viaEmail.error.email", arrayOf<Any>(address.toString()), lang)
                 continue
             }
-            val project = transactions.execute { projectService.findByOwnerAndProjectName(segments[0], segments[1])?.takeIf { accessControl.isAllowed(sender, it.asResource(), Operation.READ) } }
-            if (project == null && segments.size > 2 && transactions.execute { replyable.any { it.addressed && detail.endsWith("/${it.path}") && accessControl.isAllowed(sender, resources.get(it.type, it.id), Operation.READ) } } == true) continue
+            val project = readableProject(sender, segments[0], segments[1])
+            if (project == null && segments.size > 2 && replyable.any { it.addressed && detail.endsWith("/${it.path}") }) continue
             if (project == null) {
                 errors += messages.getMessage("viaEmail.error.forbidden.or.notfound", arrayOf<Any>(address.toString()), lang)
                 continue
@@ -241,8 +240,17 @@ class MailHandler(
         return projects
     }
 
-    /** 이 메일이 답하는 리소스를 찾는다. `In-Reply-To`와 `References`의 메시지 ID, 받는 주소의 세부 부분이 단서이다. */
-    private fun findThreads(message: MimeMessage, lang: Locale, errors: MutableList<String>): List<ReplyTarget> {
+    /** [owner]의 프로젝트 [name] 가운데 [sender]가 읽을 수 있는 것이다. */
+    private fun readableProject(sender: User, owner: String, name: String): Project? =
+        transactions.execute { projectService.findByOwnerAndProjectName(owner, name)?.takeIf { accessControl.isAllowed(sender, it.asResource(), Operation.READ) } }
+
+    /**
+     * 이 메일이 답하는 리소스를 찾는다. `In-Reply-To`와 `References`의 메시지 ID, 받는 주소의 세부 부분이 단서이다.
+     *
+     * 주소가 가리킨 리소스를 [sender]가 읽을 수 없으면 없는 리소스와 똑같이 다뤄, 회신과 만들어지는 것으로 있는지를 알 수 없게 한다. 그런 주소는 [wrongAddresses]에 담는다. 주소의
+     * 프로젝트를 읽을 수 없으면 여기서 오류를 더하지 않는다. [findProjects]가 프로젝트의 오류를 한 번 알린다.
+     */
+    private fun findThreads(message: MimeMessage, sender: User, lang: Locale, errors: MutableList<String>, wrongAddresses: MutableSet<String>): List<ReplyTarget> {
         val messageIds = LinkedHashSet<String>()
         message.getHeader("In-Reply-To", null)?.let { messageIds += MessageIds.parse(it) }
         message.getHeader("References")?.forEach { messageIds += MessageIds.parse(it) }
@@ -264,16 +272,23 @@ class MailHandler(
             }
         }
         for (address in toYona(message.allRecipients)) {
-            try {
+            val segments = address.detail.split("/", limit = 3)
+            if (segments.size < 3) continue
+            val project = readableProject(sender, segments[0], segments[1])
+            val target = try {
                 val (type, id) = resourceFromDetail(address.detail) ?: continue
-                val (owner, name) = address.detail.split("/", limit = 3)
-                add(type, id).also { target -> target.addressed = true; target.addressedProjectId = transactions.execute { projectService.findByOwnerAndProjectName(owner, name)?.id } }
+                (type to id).takeIf { (project != null || type in REPLYABLE) && transactions.execute { accessControl.isAllowed(sender, resources.get(type, id), Operation.READ) } == true }
             } catch (e: Exception) {
-                // 없는 리소스 번호는 v1.6에서 모호한 `Unexpected error occurs` 회신이었다. 어떤 리소스가 없는지 알린다(R-61-12)
                 log.info("Error while finding a resource by address '{}'", address.detail, e)
-                val path = address.detail.split("/", limit = 3).getOrNull(2) ?: address.detail
-                errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>(path), lang)
+                null
             }
+            if (target != null) {
+                add(target.first, target.second).also { it.addressed = true; it.addressedProjectId = project?.id }
+                continue
+            }
+            wrongAddresses += address.detail
+            // 없는 리소스 번호는 v1.6에서 모호한 `Unexpected error occurs` 회신이었다. 어떤 리소스가 없는지 알린다(R-61-12)
+            if (project != null) errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>(segments[2]), lang)
         }
         // 답할 곳이 지워진 리소스뿐이면 알린다. 그대로 두면 답장이 새 이슈가 된다
         if (found.isEmpty()) deleted.forEach { (type, id) -> errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>("${type.resource}/$id"), lang) }

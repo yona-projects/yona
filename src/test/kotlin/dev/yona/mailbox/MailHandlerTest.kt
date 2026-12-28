@@ -431,4 +431,34 @@ class MailHandlerTest : AbstractIntegrationTest() {
         val reply = replies().single()
         assertEquals("Re:", reply.subject.trim()); assertEquals("auto-replied", reply.getHeader("Auto-Submitted")?.single())
     }
+
+    @Test
+    fun `읽을 수 없는 프로젝트의 주소에는 가리킨 리소스가 있는지와 관계없이 같은 회신을 한 줄로 한다`() {
+        val owner = user(); val stranger = user(); val hidden = project(owner); member(owner, hidden); val open = project(stranger); member(stranger, open)
+        val existing = issue(hidden, owner)
+        fun replyTo(id: String, path: String, vararg more: String): String {
+            handle(MailFixtures.mail(id, stranger.email!!, listOf(yona("${hidden.owner}/${hidden.name}/$path"), *more), "Re: 기존", "답장"))
+            return textOf(replies().last()).replace(path, "<경로>")
+        }
+        val forExisting = replyTo("<h-same1@m>", "issue_post/${existing.id}")
+        assertEquals(replyTo("<h-same2@m>", "issue_post/999999"), forExisting)
+        assertTrue("does not exist or access is not allowed" in forExisting && "\n* " !in forExisting, forExisting)
+        // 댓글을 달 수 없는 종류도 같다
+        assertEquals(replyTo("<h-same3@m>", "user/${owner.id}"), replyTo("<h-same4@m>", "user/999999"))
+        // 읽을 수 있는 프로젝트의 주소를 함께 적어도 만드는 것이 같다
+        assertEquals(replyTo("<h-same5@m>", "issue_post/${existing.id}", toProject(open)), replyTo("<h-same6@m>", "issue_post/999999", toProject(open)))
+        assertEquals(0, issues.findAll().count { it.project?.id == open.id })
+    }
+
+    @Test
+    fun `읽을 수 있는 프로젝트의 주소로 읽을 수 없는 리소스를 가리켜도 없는 리소스와 같게 처리한다`() {
+        val owner = user(); val stranger = user(); val hidden = project(owner); member(owner, hidden); val open = project(stranger); val second = project(stranger); member(stranger, open); member(stranger, second)
+        val existing = issue(hidden, owner)
+        fun replyTo(id: String, path: String): String {
+            handle(MailFixtures.mail(id, stranger.email!!, listOf(yona("${open.owner}/${open.name}/$path"), toProject(second)), "Re: 기존", "답장"))
+            return textOf(replies().last()).replace(path, "<경로>")
+        }
+        assertEquals(replyTo("<h-other1@m>", "issue_post/999999"), replyTo("<h-other2@m>", "issue_post/${existing.id}"))
+        assertEquals(0, issues.findAll().count { it.project?.id in setOf(open.id, second.id) })
+    }
 }
