@@ -74,15 +74,16 @@ class SearchRowAssembler(
      */
     private fun author(loginId: String?, viewer: User?): Pair<String, String?> {
         // 결과 행마다 같은 작성자를 다시 읽지 않도록 한 요청 안에서 보관한다(A-628). 엔터티가 아닌 문자열 쌍만 보관하므로 트랜잭션 안에서도 안전하다
-        val key = loginId?.lowercase()?.let { "author:$it:${viewer?.lang}" }
-        if (key != null) dev.yona.util.RequestMemo.value(key) { lookupAuthor(loginId, viewer) }?.let { return it }
-        return lookupAuthor(loginId, viewer) ?: ("" to missingAuthorName())
+        // 찾지 못한 결과도 보관해 탈퇴한 사용자의 글이 여럿이어도 한 번만 찾는다
+        if (loginId == null) return "" to missingAuthorName()
+        val key = "author:${loginId.lowercase()}:${viewer?.lang}"
+        return requireNotNull(dev.yona.util.RequestMemo.value(key) { lookupAuthor(loginId, viewer) ?: ("" to missingAuthorName()) })
     }
 
     private fun missingAuthorName(): String = messages.getMessage("user.notExists.name", null, "user.notExists.name", java.util.Locale.getDefault()) ?: "user.notExists.name"
 
-    private fun lookupAuthor(loginId: String?, viewer: User?): Pair<String, String?>? {
-        val found = loginId?.let { users.findByLoginIdIgnoreCase(it) } ?: return null
+    private fun lookupAuthor(loginId: String, viewer: User?): Pair<String, String?>? {
+        val found = users.findByLoginIdIgnoreCase(loginId) ?: return null
         return found.loginId.orEmpty() to found.takeIf { !it.name.isNullOrEmpty() }?.let { UserDisplay.of(it, viewer?.lang) }
     }
 

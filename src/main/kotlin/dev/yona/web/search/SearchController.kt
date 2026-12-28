@@ -16,7 +16,6 @@ import dev.yona.web.error.ErrorViews
 import dev.yona.web.organization.OrganizationViewFactory
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
-import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
