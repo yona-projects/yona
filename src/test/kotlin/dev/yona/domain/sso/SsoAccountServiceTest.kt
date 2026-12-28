@@ -71,6 +71,15 @@ class SsoAccountServiceTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `subject의 대소문자가 다르면 다른 신원이다`() {
+        val a = local(); val b = local()
+        assertEquals(a.id, success(service.signIn(identity(subject = "Case-$stamp", email = a.email), SsoPolicy())).user.id)
+        assertEquals(b.id, success(service.signIn(identity(subject = "case-$stamp", email = b.email), SsoPolicy())).user.id, "남의 연결로 로그인시키지 않는다")
+        assertEquals(a.id, success(service.signIn(identity(subject = "Case-$stamp", email = null), SsoPolicy())).user.id)
+        assertEquals(b.id, success(service.signIn(identity(subject = "case-$stamp", email = null), SsoPolicy())).user.id)
+    }
+
+    @Test
     fun `이메일을 확인하지 않았으면 연결하지 않고 설정으로 허용하면 연결한다`() {
         val u = local(); val id = identity(email = u.email, verified = false)
         assertEquals(SsoRejection.EMAIL_UNVERIFIED, rejected(service.signIn(id, SsoPolicy())))
