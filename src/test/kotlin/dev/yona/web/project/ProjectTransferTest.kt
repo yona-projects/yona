@@ -64,6 +64,7 @@ class ProjectTransferTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
+    @Autowired private lateinit var projectService: dev.yona.domain.project.ProjectService
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
@@ -291,6 +292,31 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         accept(requested(project, sender, dest.loginId!!), login(dest))
         assertEquals(RoleType.MANAGER.id, projectUsers.findFirstByUserIdAndProjectId(dest.id!!, project.id!!)?.role?.id)
         assertEquals(RoleType.MEMBER.id, projectUsers.findFirstByUserIdAndProjectId(sender.id!!, project.id!!)?.role?.id)
+    }
+
+    @Test
+    fun `이전한 프로젝트를 돌려받으면 옛 위치의 기록이 있어도 이름에 번호가 붙지 않는다`() {
+        val owner = newUser(); val other = newUser()
+        val project = newProject(owner = owner.loginId)
+        val name = project.name!!
+        projectUsers.save(ProjectUser(user = owner, project = project, role = roles.findById(RoleType.MANAGER.id).get()))
+        accept(requested(project, owner, other.loginId!!), login(other)).andExpect(header().string("Location", "/${other.loginId}/$name"))
+        request(reload(project), login(other), owner.loginId).andExpect(status().isSeeOther)
+        val back = transfers.findAll().single()
+        assertEquals(name, back.newProjectName, "요청 메일에 적는 이름")
+        accept(back, login(owner), back.confirmKey!!).andExpect(header().string("Location", "/${owner.loginId}/$name"))
+        assertEquals(owner.loginId to name, reload(project).let { it.owner to it.name })
+    }
+
+    @Test
+    fun `이름을 바꾼 프로젝트의 옛 이름은 비어 있으므로 받은 프로젝트가 쓰고 그 주소는 받은 프로젝트를 연다`() {
+        val dest = newUser()
+        val project = newProject()
+        val name = project.name!!
+        val renamed = newProject(owner = dest.loginId).also { it.previousOwnerLoginId = dest.loginId; it.previousName = name; it.previousNameChangedTime = 100; projects.save(it) }
+        assertEquals(renamed.id, projectService.findByOwnerAndProjectName(dest.loginId!!, name)?.id, "비어 있을 때는 옛 주소가 이름을 바꾼 프로젝트를 연다")
+        accept(requested(project, manager(project), dest.loginId!!), login(dest)).andExpect(header().string("Location", "/${dest.loginId}/$name"))
+        assertEquals(project.id, projectService.findByOwnerAndProjectName(dest.loginId!!, name)?.id, "현재 이름이 옛 위치보다 먼저이다")
     }
 
     @Test

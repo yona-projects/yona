@@ -110,6 +110,15 @@ class ProjectServiceTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `새 이름은 현재 이름과만 겹치는지 본다 (포크와 이전)`() {
+        project("gina", "moved") { previousOwnerLoginId = "gina"; previousName = "old"; previousNameChangedTime = 300 }
+        assertEquals("old", service.newProjectName("gina", "old"), "옛 위치의 이름은 비어 있다")
+        assertEquals("moved-1", service.newProjectName("Gina", "Moved".lowercase()))
+        project("gina", "moved-1")
+        assertEquals("moved-2", service.newProjectName("gina", "moved"))
+    }
+
+    @Test
     fun `이전 위치가 없으면 null이다`() {
         assertNull(service.findByPreviousPlaceOf("x", "y"))
     }
