@@ -93,11 +93,12 @@ class PostingCommentService(
 
     /** 메일 본문에 덧붙이는 "이전 내용"이다 (v1.6 `BoardApp.AddPreviousContent`). 첫 댓글은 원래 글, 한 줄 댓글은 앞의 한 줄 댓글이나 부모 댓글, 그 밖은 바로 앞의 댓글이다. */
     private fun previousContents(posting: Posting, parent: PostingComment?): String {
-        if ((posting.numOfComments ?: 0) == 0) return previous("Original posting", posting.body, posting.updatedDate, posting.authorLoginId)
+        // 글에 적힌 댓글 수는 실제와 다를 수 있으므로(동시에 지웠거나 옮겨 온 데이터) 댓글을 찾아 판단한다
         val before = if (parent != null) {
-            postingComments.findByParentCommentIdOrderByIdAsc(requireNotNull(parent.id)).lastOrNull() ?: parent
+            postingComments.findFirstByParentCommentIdOrderByIdDesc(requireNotNull(parent.id)) ?: parent
         } else {
-            postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id)).last()
+            postingComments.findFirstByPostingIdOrderByCreatedDateDescIdDesc(requireNotNull(posting.id))
+                ?: return previous("Original posting", posting.body, posting.updatedDate, posting.authorLoginId)
         }
         return previous("Previous comment", before.contents, before.createdDate, before.authorLoginId)
     }

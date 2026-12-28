@@ -112,8 +112,7 @@ class PostingService(
     }
 
     /**
-     * 글의 라벨을 [newLabels]로 바꾸기만 한다(외부 REST, X-29b). 웹 화면이 쓰는 [replaceLabels]는 v1.6처럼 `save()`로 제목 머리말 개수를 한 번 더 늘리는데
-     * ([refactoring-backlog.md] R-29), 새 REST가 그 결함을 되풀이할 이유가 없어 라벨만 바꾼다.
+     * 글의 라벨을 [newLabels]로 바꾸기만 한다(외부 REST, X-29b). 웹 화면이 쓰는 [replaceLabels]와 달리 글의 댓글 수를 다시 세지 않고 멘션 기록도 맞추지 않는다.
      */
     @Transactional
     fun setLabels(posting: Posting, newLabels: Set<dev.yona.domain.issue.IssueLabel>) {
@@ -124,14 +123,13 @@ class PostingService(
 
     /**
      * README 글의 표시를 푼다 (v1.6 `ProjectApp.changeVCS`의 `posting.readme = false; posting.save()`). 글을 `save()`로 저장하므로 댓글 수를 다시 세고,
-     * 제목 머리말 개수를 늘리고, 멘션 기록을 맞춘다.
+     * 멘션 기록을 맞춘다. 제목은 바뀌지 않았으므로 제목 머리말 개수는 늘리지 않는다. v1.6은 저장할 때마다 한 번씩 늘렸다(R-29).
      */
     @Transactional
     fun unmarkReadmeOnVcsChange(posting: Posting) {
         posting.readme = false
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()
         postings.save(posting)
-        titleHeads.save(requireNotNull(posting.project), posting.title)
         mentions.update(ResourceType.BOARD_POST, posting.id.toString(), posting.body.orEmpty())
     }
 

@@ -91,8 +91,6 @@ class PostingSearchService(private val entityManager: EntityManager) {
         entityManager.createQuery("select p from Posting p where p.project.id = :project and p.notice = true order by p.createdDate desc, p.id desc", Posting::class.java)
             .setParameter("project", project.id).resultList
 
-    /** `like`의 특수 문자(`%`, `_`)와 이스케이프 문자(`!`)를 그대로 찾도록 이스케이프한다. */
-
     companion object {
         /** 정렬 기준으로 쓸 수 있는 게시글 속성이다. 화면은 `updatedDate`, `createdDate`, `numOfComments`를 보낸다. */
         val ORDERABLE = setOf("number", "title", "createdDate", "updatedDate", "numOfComments")
