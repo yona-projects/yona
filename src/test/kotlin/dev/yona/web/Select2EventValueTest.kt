@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertEquals
@@ -17,14 +18,12 @@ class Select2EventValueTest {
     /** 이벤트 객체로 보이는 이름(`e`, `evt`, `event`, `weEvt`)의 `.val`을 호출이 아닌 속성으로 읽는 곳이다. */
     private val eventVal = Regex("""\b(e|evt|event|weEvt)\.val\b(?!\s*\()""")
 
-    private fun scan(dir: String, ext: String): List<String> =
-        File(dir).walkTopDown().filter { it.isFile && it.extension == ext && !it.path.contains("/lib/") && !it.name.contains(".min.") }
-            .flatMap { f -> f.readLines().mapIndexedNotNull { i, line -> if (eventVal.containsMatchIn(line)) "${f.path}:${i + 1}: ${line.trim()}" else null } }
-            .toList()
+    private fun scan(files: List<File>): List<String> =
+        files.flatMap { f -> f.readLines().mapIndexedNotNull { i, line -> if (eventVal.containsMatchIn(line)) "${f.path}:${i + 1}: ${line.trim()}" else null } }
 
     @Test
     fun `이벤트 객체의 val 속성을 읽는 스크립트와 템플릿이 없다`() {
-        val found = scan("src/main/resources/static/assets/javascripts", "js") + scan("src/main/resources/templates", "html")
+        val found = scan(AppSources.scripts() + AppSources.templateFiles())
         assertEquals(emptyList(), found, "select2 4.x change 이벤트에는 val이 없다")
     }
 }

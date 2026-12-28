@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.security.MessageDigest
@@ -20,11 +21,9 @@ class HtmxListSwapTest {
     private val js = File(assets, "javascripts")
     private val templates = File("src/main/resources/templates")
 
-    private fun appScripts() = listOf("common", "service", "esm").flatMap {
-        File(js, it).walkTopDown().filter { f -> f.isFile && f.extension == "js" }.toList()
-    }
+    private fun appScripts() = AppSources.scripts()
 
-    private fun templateFiles() = templates.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
+    private fun templateFiles() = AppSources.templateFiles()
 
     private fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 

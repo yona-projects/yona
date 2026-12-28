@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,11 +17,9 @@ class YobiNamespaceRemovedTest {
     private val assets = File("src/main/resources/static/assets/javascripts")
     private val templates = File("src/main/resources/templates")
 
-    /** 옛 이름이 남았는지 보는 대상: 템플릿, 직접 쓴 JS 폴더 세 곳, 번들. 벤더(`lib`)는 보지 않는다. */
+    /** 옛 이름이 남았는지 보는 대상: 템플릿, 직접 쓴 JS와 TypeScript, 번들. 벤더(`lib`)는 보지 않는다. */
     private fun sources(): List<File> =
-        (listOf(templates) + listOf("common", "service", "esm", "template").map { File(assets, it) })
-            .flatMap { it.walkTopDown().filter { f -> f.isFile && (f.extension == "html" || f.extension == "js") }.toList() } +
-            listOf("yona-layout.js", "yona-common.js").map { File(assets, it) }
+        AppSources.templateFiles() + AppSources.scripts() + listOf("yona-layout.js", "yona-common.js").map { File(assets, it) }
 
     private val dollar = Regex("""\${'$'}yobi\b""")
     // `yobi.io`, `yobi.css`, `yobi.token` 같은 바뀌지 않는 것과 `title.yobi.feedback`처럼 앞에 이름이 붙은 것은 뺀다.
@@ -38,10 +37,8 @@ class YobiNamespaceRemovedTest {
     }
 
     @Test
-    fun `yobi 점 이름의 JS 파일이 없다`() {
-        val left = listOf("common", "service", "esm", "template").flatMap { d ->
-            File(assets, d).listFiles { f -> f.name.startsWith("yobi.") }?.map { it.path } ?: emptyList()
-        }
+    fun `yobi 점 이름의 스크립트 파일이 하위 폴더에도 없다`() {
+        val left = AppSources.scripts().filter { it.name.startsWith("yobi.") }.map { it.path }
         assertEquals(emptyList<String>(), left, "yona.*.js로 바뀌어야 한다")
     }
 

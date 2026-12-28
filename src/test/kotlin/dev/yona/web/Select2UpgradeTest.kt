@@ -1,5 +1,7 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
+import org.jsoup.Jsoup
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.security.MessageDigest
@@ -11,7 +13,7 @@ import kotlin.test.assertTrue
  *
  * - 라이브러리는 공식 배포 파일 4.1.0과 Bootstrap 5 테마(`select2-bootstrap-5-theme` 1.3.0)이다.
  * - 4.x는 숨은 `<input>`을 지원하지 않으므로 select2를 붙이는 곳은 모두 `<select>`이다.
- * - 앱 코드(`common`, `service`, 템플릿)에 3.x 전용 옵션, 이벤트, 메서드가 남아 있으면 안 된다.
+ * - 앱 코드(`common`, `esm`, TypeScript 원본, 템플릿)에 3.x 전용 옵션, 이벤트, 메서드가 남아 있으면 안 된다.
  */
 class Select2UpgradeTest {
 
@@ -19,11 +21,12 @@ class Select2UpgradeTest {
     private val lib = File(assets, "javascripts/lib/select2")
     private val templates = File("src/main/resources/templates")
 
-    private fun appScripts() = listOf("common", "service", "esm").flatMap {
-        File(assets, "javascripts/$it").walkTopDown().filter { f -> f.isFile && f.extension == "js" }.toList()
-    }
+    private fun appScripts() = AppSources.scripts()
 
-    private fun templateFiles() = templates.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
+    private fun templateFiles() = AppSources.templateFiles()
+
+    /** 템플릿을 요소로 읽는다. 속성의 순서나 줄바꿈에 상관없이 선택자로 찾는다. */
+    private fun parsed() = templateFiles().map { it to Jsoup.parse(it.readText()) }
 
     private fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
@@ -72,15 +75,18 @@ class Select2UpgradeTest {
 
     @Test
     fun `select2를 붙이는 담당자, 공유자, 리뷰 요청 입력은 select 요소이다`() {
-        val hidden = Regex("""<input[^>]*type="hidden"[^>]*id="(assignee|issueSharer|review-request)"""")
-        val hits = templateFiles().flatMap { f -> hidden.findAll(f.readText()).map { "${f.path}: #${it.groupValues[1]}" }.toList() }
-        assertEquals(emptyList(), hits, "숨은 input에는 4.x select2를 붙일 수 없다")
+        val pages = parsed()
+        for (id in listOf("assignee", "issueSharer", "review-request")) {
+            assertTrue(pages.any { (_, doc) -> doc.select("select#$id").isNotEmpty() }, "#$id select가 있는 템플릿이 없다")
+            assertEquals(emptyList(), pages.filter { (_, doc) -> doc.select("input#$id").isNotEmpty() }.map { it.first.path }, "input에는 4.x select2를 붙일 수 없다: #$id")
+        }
     }
 
     @Test
     fun `common select2 조각은 4_x 로케일과 테마를 싣고 옛 클래스 복사 설정이 없다`() {
         val text = File(templates, "common/select2.html").readText()
         assertTrue(!text.contains("adaptContainerCssClass"))
+        assertTrue(text.contains("/select2/i18n/{lang}.js(lang=\${s2lang})") && text.contains("defaults.set(\"language\""), "언어 파일을 싣고 기본 언어로 정한다")
         assertTrue(text.contains("select2-bootstrap-5-theme.css") || File(templates, "layout/layout.html").readText().contains("select2-bootstrap-5-theme.css"),
             "테마 CSS를 불러와야 한다")
     }
@@ -108,7 +114,7 @@ class Select2UpgradeTest {
         // 템플릿: fullsize 클래스 대신 data-width="100%"
         val fullsize = templateFiles().filter { f -> Regex("""data-container-css-class="[^"]*fullsize""").containsMatchIn(f.readText()) }.map { it.path }
         assertEquals(emptyList(), fullsize, "data-container-css-class에 fullsize가 남은 템플릿")
-        val widthFull = templateFiles().sumOf { f -> Regex("""data-toggle="select2"[^>]*data-width="100%"|data-width="100%"[^>]*data-toggle="select2"|data-width="100%"""").findAll(f.readText()).count() }
+        val widthFull = parsed().sumOf { (_, doc) -> doc.select("select[data-toggle=select2][data-width=100%]").size }
         assertTrue(widthFull >= 11, "data-width=\"100%\"가 $widthFull 곳뿐이다(이전 fullsize 11곳)")
         // 브랜치 선택 상자: CSS의 `width:220px !important` 대신 data-width="220px"
         for (name in listOf("code/view.html", "code/history.html")) {

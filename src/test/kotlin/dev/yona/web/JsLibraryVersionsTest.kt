@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.security.MessageDigest
@@ -27,7 +28,7 @@ class JsLibraryVersionsTest {
 
     private fun template(path: String) = File(templates, path).readText()
 
-    private fun templateFiles() = templates.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
+    private fun templateFiles() = AppSources.templateFiles()
 
     @Test
     fun `jQuery는 3_7_1 파일이다`() {
@@ -133,7 +134,7 @@ class JsLibraryVersionsTest {
     @Test
     fun `복사 단추는 Flash 기반 zclip을 쓰지 않는다`() {
         // 번들(yona-common.js)은 재빌드하지 않아 안의 옛 코드는 보지 않는다. 템플릿과 번들 밖의 JS, 번들 입력 목록만 본다(A-394)
-        val js = listOf("common", "service", "esm", "template").flatMap { File(assets, "javascripts/$it").walkTopDown().filter { f -> f.isFile && f.extension == "js" }.toList() }
+        val js = AppSources.scripts()
         val users = (templateFiles() + js + File("build-tools/minify-js.sh")).filter { Regex("zclip|ZeroClipboard", RegexOption.IGNORE_CASE).containsMatchIn(it.readText()) }.map { it.name }
         assertEquals(emptyList(), users, "Flash 기반 복사(zclip)를 아직 쓰는 파일")
     }
@@ -335,7 +336,7 @@ class JsLibraryVersionsTest {
         val common = asset("javascripts/common/yona.Common.js").readText()
         assertTrue(common.contains("function formatFileSize") && common.contains("function getHexColor") && !common.contains("new RGBColor"))
         assertTrue(asset("javascripts/esm/ui/Elevator.js").isFile)
-        val scripts = File("src/main/resources/static/assets/javascripts").walkTopDown().filter { it.isFile && it.extension == "js" && "/lib/" !in it.path && !it.name.startsWith("yona-") }.joinToString("\n") { it.readLines().filter { line -> !Regex("^\\s*(\\*|//|/\\*)").containsMatchIn(line) }.joinToString("\n") }
+        val scripts = AppSources.scripts().joinToString("\n") { it.readLines().filter { line -> !Regex("^\\s*(\\*|//|/\\*)").containsMatchIn(line) }.joinToString("\n") }
         assertTrue(!Regex("humanize\\.|new RGBColor|parseUri\\(|\\$\\.elevator").containsMatchIn(scripts), "옛 호출이 남아 있다")
     }
 
@@ -346,7 +347,7 @@ class JsLibraryVersionsTest {
         assertTrue(asset("javascripts/esm/ui/Favicon.js").isFile && asset("javascripts/esm/ui/FormValidator.js").isFile)
         val templates = File("src/main/resources/templates").walkTopDown().filter { it.isFile }.joinToString("\n") { it.readText() }
         assertTrue(!templates.contains("favico.min.js") && !templates.contains("lib/validate.js"))
-        val scripts = File("src/main/resources/static/assets/javascripts/esm/service").listFiles()!!.joinToString("\n") { f -> f.readLines().filter { !Regex("^\\s*(\\*|//|/\\*)").containsMatchIn(it) }.joinToString("\n") }
+        val scripts = (AppSources.files(File(AppSources.javascripts, "esm/service"), "js") + AppSources.files(AppSources.typescript, "ts")).joinToString("\n") { f -> f.readLines().filter { !Regex("^\\s*(\\*|//|/\\*)").containsMatchIn(it) }.joinToString("\n") }
         assertTrue(!Regex("new Favico\\(|new FormValidator\\(").containsMatchIn(scripts), "옛 호출이 남아 있다")
     }
 

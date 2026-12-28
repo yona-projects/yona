@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertEquals
@@ -23,8 +24,7 @@ class V16DeadScriptRemovalTest {
         line.trim().let { it.startsWith("*") || it.startsWith("/*") || it.startsWith("//") || it.startsWith("<!--") }
     }.joinToString("\n")
 
-    private fun appFiles() = (listOf("common", "service", "esm").flatMap { File(js, it).walkTopDown().filter { f -> f.isFile && f.extension == "js" }.toList() } +
-        templates.walkTopDown().filter { it.isFile && it.extension == "html" }.toList())
+    private fun appFiles() = AppSources.scripts() + AppSources.templateFiles()
 
     @Test
     fun `담당자 선택의 옛 option 속성과 옛 이름을 읽는 코드는 없다`() {

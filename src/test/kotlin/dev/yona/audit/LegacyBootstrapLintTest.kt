@@ -68,7 +68,7 @@ class LegacyBootstrapLintTest {
 
     private val templateFiles by lazy { files("src/main/resources/templates", ".html") }
     private val jsFiles by lazy {
-        files("src/main/resources/static/assets/javascripts", ".js").filter { !it.path.contains("/javascripts/lib/") && !it.name.endsWith(".min.js") && !Regex("""yona-(?:common|lib|layout)\.js$""").containsMatchIn(it.name) }
+        dev.yona.support.AppSources.scripts()
     }
     private val lessFiles by lazy { files("app/assets/stylesheets", ".scss") }
 

@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.support.AppSources
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.security.MessageDigest
@@ -16,13 +17,10 @@ import kotlin.test.assertTrue
 class MustacheMigrationTest {
 
     private val assets = File("src/main/resources/static/assets")
-    private val templates = File("src/main/resources/templates")
 
-    private fun appScripts() = listOf("common", "service", "esm", "template").flatMap {
-        File(assets, "javascripts/$it").walkTopDown().filter { f -> f.isFile && f.extension == "js" }.toList()
-    }
+    private fun appScripts() = AppSources.scripts()
 
-    private fun templateFiles() = templates.walkTopDown().filter { it.isFile && it.extension == "html" }.toList()
+    private fun templateFiles() = AppSources.templateFiles()
 
     private fun code(file: File) = file.readLines()
         .filterNot { line -> line.trim().let { it.startsWith("*") || it.startsWith("/*") || it.startsWith("//") || it.startsWith("<!--") } }
