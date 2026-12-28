@@ -79,9 +79,7 @@
                                 <input type="text" id="issueDueDate" data-toggle="calendar" name="dueDate" class="textbox full" th:value="${dueDateValue}" th:attr="aria-label=#{issue.dueDate}">
                                 <button type="button" class="search-btn btn-calendar" th:attr="aria-label=#{common.openCalendar}"><i class="yobicon-calendar2"></i></button>
                             </div>
-                            <div th:if="${errors['dueDate'] != null}" class="message">
-                                <div th:each="error : ${errors['dueDate']}" th:text="#{${error}}"></div>
-                            </div>
+                            <div th:if="${errors['dueDate'] != null}" class="message" th:text="#{issue.error.invalid.duedate}"></div>
                         </dd>
                     </dl>
 
