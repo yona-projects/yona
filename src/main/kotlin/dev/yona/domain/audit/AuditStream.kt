@@ -204,6 +204,9 @@ class SyslogAuditTarget(private val properties: YonaProperties) : AuditStreamTar
 
     override val name = "syslog"
 
+    /** 한 묶음을 다 보낼 때까지 기다리는 최대 시간(밀리초)이다. 시험이 줄여 쓴다. */
+    internal var sendTimeoutMillis: Long = SEND_TIMEOUT_MILLIS
+
     override fun configured(): Boolean = !properties.auditStreamSyslogHost.isNullOrBlank() && properties.auditStreamSyslogProtocol.lowercase() in PROTOCOLS
 
     override fun send(events: List<AuditLog>) {
@@ -216,22 +219,43 @@ class SyslogAuditTarget(private val properties: YonaProperties) : AuditStreamTar
                 val address = java.net.InetAddress.getByName(host)
                 messages.forEach { socket.send(java.net.DatagramPacket(it, it.size, address, port)) }
             }
-            else -> {
-                val socket = if (properties.auditStreamSyslogProtocol.equals("tls", ignoreCase = true)) javax.net.ssl.SSLSocketFactory.getDefault().createSocket() else java.net.Socket()
-                socket.use {
-                    it.connect(java.net.InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS)
-                    it.soTimeout = WRITE_TIMEOUT_MILLIS
-                    if (it is javax.net.ssl.SSLSocket) {
-                        // 기본 설정은 인증서 사슬만 보고 이름은 보지 않는다. 이름이 수집기의 호스트와 다르면 기록을 쓰기 전에 끊는다
-                        it.sslParameters = it.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
-                        it.startHandshake()
-                    }
-                    val out = it.getOutputStream()
-                    messages.forEach { m -> out.write("${m.size} ".toByteArray(Charsets.US_ASCII)); out.write(m) }
-                    out.flush()
-                }
+            else -> sendStream(host, port, messages)
+        }
+    }
+
+    /**
+     * TCP나 TLS 연결 하나로 보낸다. 소켓의 제한 시간(`soTimeout`)은 읽기에만 걸려, 수집기가 연결만 유지하고 읽지 않으면 쓰기가 끝없이 기다린다. 그래서 [sendTimeoutMillis]가 지나면
+     * 다른 스레드에서 연결을 끊어 쓰기를 실패시킨다. TLS도 바탕이 되는 소켓을 끊는다.
+     */
+    private fun sendStream(host: String, port: Int, messages: List<ByteArray>) {
+        java.net.Socket().use { plain ->
+            val timedOut = java.util.concurrent.atomic.AtomicBoolean()
+            val watchdog = java.util.concurrent.CompletableFuture.runAsync(
+                { timedOut.set(true); plain.close() }, java.util.concurrent.CompletableFuture.delayedExecutor(sendTimeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)
+            )
+            try {
+                plain.connect(java.net.InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS)
+                plain.soTimeout = HANDSHAKE_READ_TIMEOUT_MILLIS
+                val socket = if (properties.auditStreamSyslogProtocol.equals("tls", ignoreCase = true)) secured(plain, host, port) else plain
+                val out = socket.getOutputStream()
+                messages.forEach { m -> out.write("${m.size} ".toByteArray(Charsets.US_ASCII)); out.write(m) }
+                out.flush()
+                if (socket !== plain) socket.close()
+            } catch (e: java.io.IOException) {
+                if (timedOut.get()) throw java.io.IOException("syslog 수집기가 ${sendTimeoutMillis}ms 안에 받지 않았습니다", e)
+                throw e
+            } finally {
+                watchdog.cancel(false)
             }
         }
+    }
+
+    /** [plain] 위에 TLS를 연다. 기본 설정은 인증서 사슬만 보고 이름은 보지 않는다. 이름이 수집기의 호스트와 다르면 기록을 쓰기 전에 끊는다. */
+    private fun secured(plain: java.net.Socket, host: String, port: Int): java.net.Socket {
+        val socket = (javax.net.ssl.SSLSocketFactory.getDefault() as javax.net.ssl.SSLSocketFactory).createSocket(plain, host, port, true) as javax.net.ssl.SSLSocket
+        socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        socket.startHandshake()
+        return socket
     }
 
     private fun localHostname(): String = try { java.net.InetAddress.getLocalHost().hostName } catch (e: Exception) { "-" }
@@ -240,7 +264,9 @@ class SyslogAuditTarget(private val properties: YonaProperties) : AuditStreamTar
         private val PROTOCOLS = setOf("udp", "tcp", "tls")
         private const val FACILITY_AUDIT = 13
         private const val CONNECT_TIMEOUT_MILLIS = 5000
-        private const val WRITE_TIMEOUT_MILLIS = 15000
+        /** TLS 연결을 맺는 동안 수집기의 응답을 기다리는 최대 시간이다. */
+        private const val HANDSHAKE_READ_TIMEOUT_MILLIS = 15000
+        private const val SEND_TIMEOUT_MILLIS = 15_000L
         private val mapper = JsonMapper.builder().build()
 
         /** 기록 한 건의 syslog 메시지(틀 없이)이다. */

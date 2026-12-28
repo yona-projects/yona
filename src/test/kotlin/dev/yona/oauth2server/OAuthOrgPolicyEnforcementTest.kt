@@ -186,6 +186,8 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
         TestTransaction.flagForRollback(); TestTransaction.end(); TestTransaction.start()
         val event = logs.findAll().single { it.action == "oauth.org_policy_denied" && it.details!!.contains("/owners/$orgName/") }
         assertEquals(orgId, event.organizationId); assertEquals(memberId, event.actorId); assertTrue(event.details!!.contains(client.clientId!!), event.details)
+        assertEquals(dev.yona.domain.audit.AuditActorType.TOKEN, event.actorType, "앱의 토큰으로 한 요청이지 사용자가 직접 한 일이 아니다")
+        assertTrue(event.tokenScopes.orEmpty().contains("repo"), event.tokenScopes)
     }
 
     @Test

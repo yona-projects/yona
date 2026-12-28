@@ -42,6 +42,7 @@ class AuditViewTest : AbstractIntegrationTest() {
     @Autowired private lateinit var recorder: AuditRecorder
     @Autowired private lateinit var logs: AuditLogRepository
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var helper: dev.yona.web.TemplateHelper
     @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
 
     private var sequence = 0
@@ -187,5 +188,39 @@ class AuditViewTest : AbstractIntegrationTest() {
     @Test
     fun `로그인하지 않으면 사용자 기록 화면은 열리지 않는다`() {
         mockMvc.perform(get("/user/editform/audit")).andExpect(status().is3xxRedirection)
+    }
+
+    @Test
+    fun `아주 큰 연도의 날짜와 쪽 번호는 오류가 아니라 무시하거나 빈 쪽이다`() {
+        rec("big"); val session = admin()
+        for (query in listOf("from=%2B999999999-01-01", "to=%2B999999999-12-31", "from=-999999999-01-01", "from=%2B292278995-01-01")) {
+            assertEquals(1, page("/sites/audit?action=$p.&$query", session).select("tr.audit-row").size, query)
+        }
+        assertNotNull(page("/sites/audit?action=$p.&page=2147483647", session).selectFirst(".audit-empty"))
+    }
+
+    @Test
+    fun `기간은 표의 시각과 같은 사이트 시간대의 날짜로 거른다`() {
+        // 사이트 시간대로는 3월 5일이고 UTC로는 앞날이나 다음 날인 시각을 고른다
+        val zone = helper.zone
+        val ahead = zone.rules.getOffset(java.time.Instant.parse("2026-03-05T00:00:00Z")).totalSeconds > 0
+        recorder.clock = { java.time.ZonedDateTime.of(2026, 3, 5, if (ahead) 0 else 23, 30, 0, 0, zone).toInstant().toEpochMilli() }
+        try { rec("zoned") } finally { recorder.clock = System::currentTimeMillis }
+        val session = admin()
+        val row = page("/sites/audit?action=$p.&from=2026-03-05&to=2026-03-05", session).select("tr.audit-row")
+        assertEquals(1, row.size); assertTrue(row.text().contains("2026-03-05"), row.text())
+        assertEquals(0, page("/sites/audit?action=$p.&to=2026-03-04", session).select("tr.audit-row").size)
+        val csv = mockMvc.perform(get("/sites/audit/export?format=csv&action=$p.&from=2026-03-05").session(session)).andReturn().response.contentAsString
+        assertTrue(csv.contains("$p.zoned"), "화면에서 내려받은 것도 같은 기간이다")
+    }
+
+    @Test
+    fun `프로젝트로 거른 화면은 조건을 보이고 다시 걸러도 이어진다`() {
+        recorder.record(AuditEvent("$p.in", projectId = 31L, actor = AuditActor(AuditActorType.USER, 1L, "seed"))); rec("out")
+        val session = admin()
+        val doc = page("/sites/audit?action=$p.&projectId=31", session)
+        assertEquals(1, doc.select("tr.audit-row").size)
+        assertEquals("31", doc.selectFirst("form.audit-filter input[name=projectId]")?.attr("value"))
+        assertEquals(null, page("/sites/audit?action=$p.", session).selectFirst("form.audit-filter input[name=projectId]"), "걸지 않았으면 입력란이 없다")
     }
 }

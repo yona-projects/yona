@@ -47,7 +47,7 @@ class WebhookService(
 
     /** 감사 이벤트이다. 주소는 질의 문자열과 계정 정보를 뗀 값만 남기고 비밀값은 어디에도 넣지 않는다. */
     private fun webhookEvent(action: String, project: Project, hook: Webhook) =
-        dev.yona.domain.audit.auditProject(action, project, mapOf("type" to hook.webhookType?.name, "gitPush" to hook.gitPush)).copy(targetType = "webhook", targetId = hook.id?.toString(), targetLabel = dev.yona.domain.audit.AuditDetails.safeUrl(hook.payloadUrl))
+        dev.yona.domain.audit.auditProject(action, project, mapOf("type" to hook.webhookType?.name, "gitPush" to hook.gitPush)).copy(targetType = "webhook", targetId = hook.id?.toString(), targetLabel = dev.yona.domain.audit.AuditDetails.webhookUrl(hook.payloadUrl))
 
     /** 프로젝트에 속한 웹훅을 지운다. 없으면 `false`이다. */
     @Transactional

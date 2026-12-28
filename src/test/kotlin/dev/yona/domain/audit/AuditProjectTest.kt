@@ -182,12 +182,12 @@ class AuditProjectTest : AbstractIntegrationTest() {
     @Test
     fun `웹훅을 만들고 지우는 일을 남기고 비밀값과 질의 문자열은 남기지 않는다`() {
         val p = newProject()
-        val hook = webhooks.create(p, "https://hooks.example.com/path?token=SECRET-IN-QUERY", "my-webhook-secret", true, null)
+        val hook = webhooks.create(p, "https://hooks.example.com/services/T000/B000/SECRET-IN-PATH?token=SECRET-IN-QUERY", "my-webhook-secret", true, null)
         val c = eventsOf("project.webhook_created").single()
-        assertEquals(hook.id.toString(), c.targetId); assertEquals("https://hooks.example.com/path", c.targetLabel)
+        assertEquals(hook.id.toString(), c.targetId); assertEquals("https://hooks.example.com/...", c.targetLabel, "경로가 비밀인 웹훅 주소가 있어 서버만 남긴다")
         assertTrue(webhooks.delete(p, hook.id!!))
         assertEquals(hook.id.toString(), eventsOf("project.webhook_deleted").single().targetId)
-        assertFalse(allText().contains("my-webhook-secret") || allText().contains("SECRET-IN-QUERY"))
+        assertFalse(allText().contains("my-webhook-secret") || allText().contains("SECRET-IN-PATH") || allText().contains("B000") || allText().contains("SECRET-IN-QUERY"))
     }
 
     @Test

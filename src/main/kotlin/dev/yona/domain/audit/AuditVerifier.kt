@@ -1,5 +1,6 @@
 package dev.yona.domain.audit
 
+import jakarta.persistence.EntityManager
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,7 +22,7 @@ data class AuditVerification(val ok: Boolean, val checked: Long, val brokenId: L
  * 검증하는 동안에도 기록은 계속 더해지고 보존 처리가 앞부분을 지울 수 있다. 그래서 처음에 읽은 끝까지만 검증하고, 어긋났는데 그 사이 앞부분이 지워졌으면 처음부터 다시 한다.
  */
 @Service
-class AuditVerifier(private val logs: AuditLogRepository, private val heads: AuditChainHeadRepository) {
+class AuditVerifier(private val logs: AuditLogRepository, private val heads: AuditChainHeadRepository, private val entityManager: EntityManager) {
 
     @Transactional(readOnly = true)
     fun verify(): AuditVerification {
@@ -36,7 +37,7 @@ class AuditVerifier(private val logs: AuditLogRepository, private val heads: Aud
         return verifyThrough(state)
     }
 
-    /** [state]의 끝까지 검증한다. 끝 행이 없으면 있는 기록을 모두 검증한다. */
+    /** [state]의 끝까지 검증한다. 끝 행이 없으면 있는 기록을 모두 검증하되, 기록이 하나라도 있으면 온전하다고 하지 않는다. 끝 기록과 끝 행을 함께 지운 변조일 수 있기 때문이다. */
     private fun verifyThrough(state: AuditChainState?): AuditVerification {
         var previousHash = state?.prunedHash ?: AuditHash.GENESIS
         var lastId = state?.prunedThroughId ?: 0L
@@ -53,7 +54,10 @@ class AuditVerifier(private val logs: AuditLogRepository, private val heads: Aud
                 lastId = entry.id
                 checked++
             }
+            // 기록이 수백만 건이어도 메모리가 늘지 않게, 다 본 쪽은 영속성 컨텍스트에서 뗀다
+            page.forEach(entityManager::detach)
         }
+        if (state == null && checked > 0) return AuditVerification(false, checked, lastId, "head")
         if (state != null && (state.lastId != lastId || state.lastHash != previousHash)) return AuditVerification(false, checked, state.lastId, "head")
         return AuditVerification(true, checked)
     }

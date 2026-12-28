@@ -20,7 +20,9 @@
         <h3 th:if="${versionToUpdate != null}" th:text="#{site.update.isAvailable(${versionToUpdate})}"></h3>
         <p th:if="${currentVersion != null}" th:text="#{site.update.currentVersion(${currentVersion})}"></p>
         <a th:if="${versionToUpdate != null}" th:href="${releaseUrl}" class="btn btn-success" th:text="#{site.update.download}"></a>
-        <p th:if="${versionToUpdate == null and failure == null}" th:text="#{site.update.isNotNecessary(${currentVersion})}" class="mb-0"></p>
+        <!--/* 확인을 꺼 둔 사이트(yona.update.check=false)에서는 최신인지 알 수 없다. v1.6은 이때도 최신이라고 했다 */-->
+        <p th:if="${versionToUpdate == null and currentVersion == null}" th:text="#{site.update.checkOff}" class="update-check-off mb-0"></p>
+        <p th:if="${versionToUpdate == null and currentVersion != null and failure == null}" th:text="#{site.update.isNotNecessary(${currentVersion})}" class="mb-0"></p>
     </div>
     <div id="update-notice-card" class="site-card">
         <h3 th:text="#{site.update.notice.title}"></h3>

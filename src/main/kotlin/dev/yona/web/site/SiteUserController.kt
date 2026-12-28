@@ -78,6 +78,11 @@ class SiteUserController(
             RedirectSupport.saveFlash(request, response, mapOf(RedirectSupport.WARNING to "site.userList.deleteAlert"))
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
         }
+        // 조직의 탈퇴와 내보내기가 마지막 관리자를 막는 것과 같게 한다. 막지 않으면 조직을 관리할 사람이 없어진다
+        if (service.isOnlyOrganizationAdmin(userId)) {
+            RedirectSupport.saveFlash(request, response, mapOf(RedirectSupport.WARNING to "organization.member.atLeastOneAdmin"))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
+        }
         // v1.6은 없는 번호이면 널 참조로 500이었다(R-52-1)
         val user = users.findById(userId).orElse(null) ?: return ErrorViews.notFound()
         service.deleteUser(user)

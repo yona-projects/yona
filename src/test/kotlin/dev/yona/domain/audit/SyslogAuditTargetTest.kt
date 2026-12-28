@@ -126,4 +126,15 @@ class SyslogAuditTargetTest {
         val received = withTlsCollector("localhost") { port -> target(host = "localhost", port = port, protocol = "tls").send(listOf(entry(1))) }
         assertTrue(received.contains(" yona - 1 "), received)
     }
+
+    @Test
+    fun `수집기가 연결만 받고 읽지 않으면 제한 시간 뒤에 실패로 끝낸다`() {
+        ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val syslog = target(port = server.localPort, protocol = "tcp").also { it.sendTimeoutMillis = 500 }
+            val large = entry(1).also { it.details = "x".repeat(30_000_000) }
+            val finished = CompletableFuture.supplyAsync { runCatching { syslog.send(listOf(large)) } }
+            val result = try { finished.get(10, java.util.concurrent.TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { null }
+            assertTrue(result != null && result.isFailure, "보내기가 끝나지 않으면 감사 스트리밍의 스레드가 멈춘다")
+        }
+    }
 }

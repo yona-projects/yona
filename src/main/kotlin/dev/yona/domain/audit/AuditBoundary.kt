@@ -116,8 +116,7 @@ class AuditBoundary(private val recorder: AuditRecorder, private val metrics: de
                 "oauth.org_policy_denied", AuditOutcome.DENIED, targetType = "organization", targetId = organizationId.toString(), organizationId = organizationId,
                 details = mapOf("status" to 403, "method" to method, "path" to path, "client_id" to clientId),
                 // 바깥 트랜잭션이 끝난 뒤에 쓰일 수 있어 요청 문맥이 사라지기 전에 행위자를 정해 둔다
-                actor = (org.springframework.security.core.context.SecurityContextHolder.getContext().authentication as? dev.yona.security.YonaAuthentication)
-                    ?.let { AuditActor(AuditActorType.USER, it.principalInfo.userId, it.principalInfo.loginId) }
+                actor = recorder.authenticatedActor()
             )
         )
     }

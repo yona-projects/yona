@@ -1,5 +1,8 @@
 package dev.yona.web.site
 
+import dev.yona.domain.audit.AuditEvent
+import dev.yona.domain.audit.AuditOutcome
+import dev.yona.domain.audit.AuditRecorder
 import dev.yona.web.error.ErrorViews
 import dev.yona.domain.site.SiteMailService
 import dev.yona.web.access.AnonymousCheck
@@ -27,7 +30,11 @@ import org.springframework.web.servlet.ModelAndView
 // v1.6 SiteApp: @With(SiteManagerAuthAction) 다음 @AnonymousCheck 순서라 익명은 관리자 검사의 403을 먼저 받는다
 @SiteManagerOnly
 @AnonymousCheck
-class SiteMailController(private val service: SiteMailService, private val messages: org.springframework.context.MessageSource) {
+class SiteMailController(
+    private val service: SiteMailService,
+    private val messages: org.springframework.context.MessageSource,
+    private val audit: AuditRecorder
+) {
 
     @GetMapping("/sites/mail")
     fun writeMail(@RequestParam(required = false) errorMessage: String?, @RequestParam(defaultValue = "false") sended: Boolean): ModelAndView = mailView(errorMessage, sended)
@@ -35,14 +42,14 @@ class SiteMailController(private val service: SiteMailService, private val messa
     @PostMapping("/sites/mail")
     fun sendMail(request: HttpServletRequest): ModelAndView {
         // v1.6은 본문이 비었거나 주소가 올바르지 않으면 메일 라이브러리의 예외로 500이었다(R-54-1). 잘못된 요청이므로 400이다
+        val from = request.getParameter("from").orEmpty(); val to = request.getParameter("to").orEmpty(); val subject = request.getParameter("subject").orEmpty()
         val sent = try {
-            service.send(
-                from = request.getParameter("from").orEmpty(), to = request.getParameter("to").orEmpty(),
-                subject = request.getParameter("subject").orEmpty(), body = request.getParameter("body").orEmpty()
-            )
+            service.send(from = from, to = to, subject = subject, body = request.getParameter("body").orEmpty())
         } catch (e: IllegalArgumentException) {
             return ErrorViews.badRequest()
         }
+        // 보내는 주소를 마음대로 정할 수 있는 메일이므로 누가 누구에게 보냈는지 남긴다. 본문은 남기지 않는다
+        audit.record(AuditEvent("site.mail_sent", if (sent) AuditOutcome.SUCCESS else AuditOutcome.FAILURE, targetType = "email", targetLabel = to, details = mapOf("from" to from, "subject" to subject)))
         // 메일 서버가 없거나 거절했으면 성공이라고 알리지 않고 실패 안내를 보인다(R-54-2)
         return if (sent) mailView(null, true) else mailView("site.mail.failReason", false)
     }
@@ -69,11 +76,16 @@ class SiteMailController(private val service: SiteMailService, private val messa
                 return ResponseEntity.badRequest().build()
             }
         }
+        if (form.isNotEmpty()) audit.record(AuditEvent("site.mail_list_exported", targetType = "site", details = mapOf("scope" to (if ("all" in form) "all" else "projects"), "count" to emails.size)))
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(emails.toList())
     }
 
-    private fun acceptsJson(accept: String?): Boolean =
-        accept.isNullOrBlank() || MediaType.parseMediaTypes(accept).any { it.isCompatibleWith(MediaType.APPLICATION_JSON) }
+    /** `Accept`가 비었거나 JSON을 받으면 `true`이다. 읽을 수 없는 값이면 받지 않는 것으로 본다. */
+    private fun acceptsJson(accept: String?): Boolean = accept.isNullOrBlank() || try {
+        MediaType.parseMediaTypes(accept).any { it.isCompatibleWith(MediaType.APPLICATION_JSON) }
+    } catch (e: org.springframework.http.InvalidMediaTypeException) {
+        false
+    }
 
     /**
      * 쿼리로 온 `errorMessage`는 메시지 키로만 쓴다. 키 형식(영문, 숫자, 점, 밑줄, 하이픈)이고 실제로 있는 키일 때만 통과시키고 아니면 `null`이다.

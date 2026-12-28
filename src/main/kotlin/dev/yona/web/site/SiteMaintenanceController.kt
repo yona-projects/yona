@@ -1,6 +1,8 @@
 package dev.yona.web.site
 
 import dev.yona.config.YonaProperties
+import dev.yona.domain.audit.AuditEvent
+import dev.yona.domain.audit.AuditRecorder
 import dev.yona.domain.site.DiagnosticService
 import dev.yona.domain.site.UpdateCheckService
 import dev.yona.web.access.AnonymousCheck
@@ -22,12 +24,13 @@ import org.springframework.web.servlet.ModelAndView
 class SiteMaintenanceController(
     private val updates: UpdateCheckService,
     private val diagnostics: DiagnosticService,
-    private val properties: YonaProperties
+    private val properties: YonaProperties,
+    private val audit: AuditRecorder
 ) {
 
     /**
      * 업데이트 확인 화면이다. 확인을 켜 두었으면(`yona.update.check`) 요청 안에서 저장소를 읽어 새 버전을 찾고, 읽지 못하면 오류를 화면에 보인다.
-     * 꺼 두었으면 현재 버전을 알리지 않고 백그라운드가 마지막에 찾은 값만 보여 준다.
+     * 꺼 두었으면 확인하지 않는다고 알리고 백그라운드가 마지막에 찾은 값만 보여 준다.
      */
     @GetMapping("/sites/update")
     fun update(): ModelAndView {
@@ -55,6 +58,7 @@ class SiteMaintenanceController(
     @PostMapping("/sites/watchUpdate")
     fun watchUpdate(): ResponseEntity<Void> {
         updates.watch()
+        recordNotice(true)
         return ResponseEntity.status(org.springframework.http.HttpStatus.SEE_OTHER).header(org.springframework.http.HttpHeaders.LOCATION, "/sites/update").build()
     }
 
@@ -62,8 +66,11 @@ class SiteMaintenanceController(
     @PostMapping("/sites/unwatchUpdate")
     fun unwatchUpdate(): ResponseEntity<Void> {
         updates.unwatch()
+        recordNotice(false)
         return ResponseEntity.ok().build()
     }
+
+    private fun recordNotice(on: Boolean) { audit.record(AuditEvent("site.update_notice_changed", targetType = "site", details = mapOf("on" to on))) }
 
     @GetMapping("/sites/diagnostic")
     fun diagnose(): ModelAndView = ModelAndView("site/diagnostic")

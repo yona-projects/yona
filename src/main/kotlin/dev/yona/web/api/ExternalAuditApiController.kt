@@ -158,12 +158,12 @@ class ExternalAuditApiController(
             response.status = HttpStatus.OK.value()
             response.contentType = format.contentType
             response.setHeader("Content-Disposition", "attachment; filename=audit-${LocalDate.now(ZoneOffset.UTC)}.${format.extension}")
-            exporter.write(format, support.filterOf(request), scope, limit, response.outputStream)
+            exporter.write(format, support.filterOf(request, ZoneOffset.UTC), scope, limit, response.outputStream)
             return null
         }
         val page = (request.getParameter("page")?.toIntOrNull() ?: 1).coerceAtLeast(1)
         val size = (request.getParameter("size")?.toIntOrNull() ?: AuditQueryService.DEFAULT_PAGE_SIZE)
-        val result = query.search(support.filterOf(request), scope, page - 1, size)
+        val result = query.search(support.filterOf(request, ZoneOffset.UTC), scope, page - 1, size)
         return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_JSON)
             .body(linkedMapOf("total" to result.total, "page" to page, "size" to result.size, "events" to result.items.map { AuditExport.fields(it) }))
     }

@@ -142,4 +142,22 @@ class AuditQueryTest : AbstractIntegrationTest() {
         assertEquals(2, lines.size)
         assertTrue(lines.all { it.startsWith("{") && !it.contains("\n") && it.contains("\"hash\":\"") && it.contains("\"action\":\"$p.json\"") })
     }
+
+    @Test
+    fun `사용자 본인 범위에서 다른 사람이 나에게 한 일의 접속 정보는 보이지 않는다`() {
+        val id = 800_000_000L + System.nanoTime() % 1_000_000; val login = "my$p"
+        RequestContextHolder.setRequestAttributes(ServletRequestAttributes(MockHttpServletRequest().also { it.remoteAddr = "198.51.100.77"; it.addHeader("User-Agent", "AdminBrowser") }))
+        recorder.record(AuditEvent("account.password_changed", targetType = "user", targetId = id.toString(), actor = AuditActor(AuditActorType.USER, 7L, "admin-$p")))
+        recorder.record(AuditEvent("auth.login_success", targetType = "user", targetId = id.toString(), actor = AuditActor(AuditActorType.USER, id, login)))
+        recorder.record(AuditEvent("auth.login_failure", actor = AuditActor(AuditActorType.ANONYMOUS, null, login)))
+        val scope = AuditScope.User(id, login)
+        val streamed = mutableListOf<AuditLog>().also { list -> query.stream(AuditFilter(), scope, 10) { list += it } }
+        for (items in listOf(query.search(AuditFilter(), scope).items, streamed)) {
+            val byAdmin = items.single { it.action == "account.password_changed" }
+            assertEquals(listOf(null, null, null), listOf(byAdmin.ip, byAdmin.userAgent, byAdmin.requestId)); assertEquals("admin-$p", byAdmin.actorLogin)
+            for (own in listOf("auth.login_success", "auth.login_failure")) assertEquals("198.51.100.77", items.single { it.action == own }.ip)
+        }
+        assertEquals(setOf("auth.login_success", "auth.login_failure"), query.search(AuditFilter(ip = "198.51.100.77"), scope).items.map { it.action }.toSet(), "주소로 걸러 관리자의 주소를 알아낼 수 없다")
+        assertEquals("198.51.100.77", site(AuditFilter(action = "account.password_changed", actor = "admin-$p")).items.single().ip, "사이트 관리자에게는 그대로 보인다")
+    }
 }

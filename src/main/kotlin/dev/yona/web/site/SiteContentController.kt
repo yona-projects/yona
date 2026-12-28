@@ -31,7 +31,7 @@ import java.util.Date
  * 사이트 관리의 프로젝트, 게시글, 이슈 목록과 프로젝트 삭제이다. v1.6 `SiteApp.projectList`, `postList`, `issueList`, `deleteProject`
  * (`app/controllers/SiteApp.java:142-156, 214-231`)에 해당한다. 사이트 관리자만 쓴다.
  *
- * 프로젝트 목록의 `pageNum`은 0부터이고 게시글, 이슈 목록은 1부터이다(v1.6의 어긋남을 그대로 둔다, R-53).
+ * 모든 목록의 `pageNum`은 1부터이고 0은 첫 쪽으로 본다. v1.6은 프로젝트 목록만 0부터 세어 쪽 번호 위젯과 어긋났다(R-53-1).
  */
 @Controller
 // v1.6 SiteApp: @With(SiteManagerAuthAction) 다음 @AnonymousCheck 순서라 익명은 관리자 검사의 403을 먼저 받는다

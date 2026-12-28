@@ -90,7 +90,9 @@ class SiteLfsTest : AbstractIntegrationTest() {
         assertFalse(settings.lfsEnabled()); assertEquals(10L * 1024 * 1024, settings.lfsMaxObjectSize()); assertEquals(2048L * 1024 * 1024, settings.lfsProjectQuota())
         mockMvc.perform(post("/sites/lfs").session(s).param("enabled", "true").param("maxObjectMb", "1").param("quotaMb", "0")).andExpect(status().is3xxRedirection)
         assertTrue(settings.lfsEnabled()); assertEquals(0L, settings.lfsProjectQuota())
-        for ((max, quota) in listOf("abc" to "0", "0" to "0", "-1" to "0", "10" to "-5", "10" to "x")) mockMvc.perform(post("/sites/lfs").session(s).param("maxObjectMb", max).param("quotaMb", quota)).andExpect(status().isBadRequest)
+        for ((max, quota) in listOf("abc" to "0", "0" to "0", "-1" to "0", "10" to "-5", "10" to "x", "10" to "9000000000000", "9000000000000" to "0", "10" to "8796093022208")) mockMvc.perform(post("/sites/lfs").session(s).param("maxObjectMb", max).param("quotaMb", quota)).andExpect(status().isBadRequest)
+        mockMvc.perform(post("/sites/lfs").session(s).param("maxObjectMb", "1").param("quotaMb", "8796093022207")).andExpect(status().is3xxRedirection)
+        assertEquals(8796093022207L * 1024 * 1024, settings.lfsProjectQuota())
     }
 
     @Test

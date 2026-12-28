@@ -49,6 +49,8 @@ class SiteUpdateAndDiagnosticTest : AbstractIntegrationTest() {
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var properties: PropertyRepository
     @Autowired private lateinit var updates: UpdateCheckService
+    @Autowired private lateinit var checks: List<dev.yona.domain.site.DiagnosticCheck>
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @MockitoBean private lateinit var remoteTags: RemoteTags
 
     private var sequence = 0
@@ -181,5 +183,19 @@ class SiteUpdateAndDiagnosticTest : AbstractIntegrationTest() {
     @Test
     fun `진단은 사이트 관리자만 본다`() {
         mockMvc.perform(get("/sites/diagnostic").session(login(newUser()))).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `진단 화면은 메일 수신 점검도 안내한다`() {
+        val doc = Jsoup.parse(mockMvc.perform(get("/sites/diagnostic").session(admin())).andReturn().response.contentAsString)
+        assertEquals(checks.size, doc.select(".diag-checks li").size, "실제로 실행하는 점검의 수와 안내가 같아야 한다")
+        assertTrue(!doc.select(".shell-main").text().contains("two checks"))
+    }
+
+    @Test
+    fun `새 버전 알림을 끄고 켠 일을 감사 기록에 남긴다`() {
+        val session = admin()
+        mockMvc.perform(post("/sites/unwatchUpdate").session(session)); mockMvc.perform(post("/sites/watchUpdate").session(session))
+        assertEquals(listOf("{\"on\":false}", "{\"on\":true}"), auditLogs.findAll().filter { it.action == "site.update_notice_changed" }.sortedBy { it.id }.map { it.details })
     }
 }

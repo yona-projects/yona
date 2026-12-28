@@ -1,5 +1,6 @@
 package dev.yona.domain.audit
 
+import jakarta.persistence.EntityManager
 import jakarta.persistence.criteria.Predicate
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -40,7 +41,7 @@ sealed interface AuditScope {
     /** 한 조직에 속한 기록이다(조직 관리자). 조직 번호를 담은 조직 이벤트와 그 조직 소유 프로젝트의 이벤트이다. */
     data class Organization(val id: Long) : AuditScope
 
-    /** 한 사용자 본인의 로그인, 토큰, 계정 기록이다. 행위자 번호나 로그인 ID가 본인이거나 대상이 본인인 것 가운데 `auth.`, `token.`, `account.` 범주만이다. */
+    /** 한 사용자 본인의 로그인, 토큰, 계정 기록이다. 행위자 번호나 로그인 ID가 본인이거나 대상이 본인인 것 가운데 `auth.`, `token.`, `account.` 범주만이다. 다른 사람이 본인에게 한 일의 접속 정보(IP, 사용자 에이전트, 요청 번호)는 비운다. */
     data class User(val id: Long, val login: String?) : AuditScope
 }
 
@@ -53,7 +54,7 @@ data class AuditPage(val items: List<AuditLog>, val total: Long, val page: Int, 
  * 감사 로그를 조건과 범위로 조회하고 내보낸다(로드맵 X-9 A6, `decisions.md` D-62). 조회는 최신순, 내보내기는 시간순이다(수집기가 이어 읽기 좋게).
  */
 @Service
-class AuditQueryService(private val logs: AuditLogRepository) {
+class AuditQueryService(private val logs: AuditLogRepository, private val entityManager: EntityManager) {
 
     private val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
 
@@ -63,10 +64,10 @@ class AuditQueryService(private val logs: AuditLogRepository) {
         val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
         val safePage = page.coerceAtLeast(0)
         val found = logs.findAll(specification(filter, scope), PageRequest.of(dev.yona.util.PageOffsets.index(safePage, safeSize), safeSize, Sort.by(Sort.Direction.DESC, "id")))
-        return AuditPage(found.content, found.totalElements, safePage, safeSize)
+        return AuditPage(found.content.map { visible(it, scope) }, found.totalElements, safePage, safeSize)
     }
 
-    /** 조건에 맞는 기록을 시간순으로 최대 [limit]건 [consumer]에 넘긴다. 쪽으로 나눠 읽어 메모리를 아낀다. */
+    /** 조건에 맞는 기록을 시간순으로 최대 [limit]건 [consumer]에 넘긴다. 쪽으로 나눠 읽고, 넘긴 쪽은 영속성 컨텍스트에서 떼어 메모리에 쌓이지 않게 한다. */
     @Transactional(readOnly = true)
     fun stream(filter: AuditFilter, scope: AuditScope, limit: Int, consumer: (AuditLog) -> Unit) {
         val spec = specification(filter, scope)
@@ -76,11 +77,22 @@ class AuditQueryService(private val logs: AuditLogRepository) {
             val page = logs.findAll(spec.and { root, _, cb -> cb.greaterThan(root.get<Long>("id"), lastId) }, PageRequest.of(0, minOf(EXPORT_CHUNK, remaining), Sort.by(Sort.Direction.ASC, "id"))).content
             if (page.isEmpty()) return
             for (entry in page) {
-                consumer(entry)
+                consumer(visible(entry, scope))
                 lastId = entry.id
                 remaining--
             }
+            page.forEach(entityManager::detach)
         }
+    }
+
+    /** [scope]에서 보일 기록이다. 사용자 본인 범위에서 다른 로그인 사용자(관리자)가 한 일이면 그 사람의 접속 정보를 비운 사본이다. */
+    private fun visible(entry: AuditLog, scope: AuditScope): AuditLog {
+        if (scope !is AuditScope.User || entry.actorId == null || entry.actorId == scope.id) return entry
+        return AuditLog(
+            id = entry.id, createdMillis = entry.createdMillis, actorType = entry.actorType, actorId = entry.actorId, actorLogin = entry.actorLogin, action = entry.action, outcome = entry.outcome,
+            targetType = entry.targetType, targetId = entry.targetId, targetLabel = entry.targetLabel, organizationId = entry.organizationId, projectId = entry.projectId,
+            tokenId = entry.tokenId, tokenScopes = entry.tokenScopes, details = entry.details, prevHash = entry.prevHash, hash = entry.hash, contentHash = entry.contentHash, redactedAt = entry.redactedAt
+        )
     }
 
     /** 기록 한 건을 JSON 한 줄로 만든다. 줄 파일과 같은 모양이다([AuditExport]). */
@@ -104,6 +116,8 @@ class AuditQueryService(private val logs: AuditLogRepository) {
                 val mine = mutableListOf(cb.equal(root.get<Long>("actorId"), scope.id), cb.and(cb.equal(root.get<String>("targetType"), "user"), cb.equal(root.get<String>("targetId"), scope.id.toString())))
                 scope.login?.takeIf { it.isNotEmpty() }?.let { mine += cb.equal(root.get<String>("actorLogin"), it) }
                 all += cb.or(*mine.toTypedArray())
+                // 보이지 않는 다른 사람의 주소를 조건으로 걸어 알아내지 못하게 한다
+                if (!filter.ip.isNullOrBlank()) all += cb.or(cb.isNull(root.get<Long>("actorId")), cb.equal(root.get<Long>("actorId"), scope.id))
                 all += cb.or(*USER_CATEGORIES.map { cb.like(root.get("action"), "$it%") }.toTypedArray())
             }
         }

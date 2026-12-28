@@ -1,6 +1,7 @@
 package dev.yona.domain.site
 
 import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.notification.MailDispatcher
 import dev.yona.domain.notification.NotificationMailSender
 import dev.yona.domain.project.ProjectService
@@ -58,7 +59,7 @@ class SiteMailService(
     }
 
     private fun address(text: String): InternetAddress = try {
-        InternetAddress.parse(text, true).single()
+        requireNotNull(InternetAddress.parse(text, true).singleOrNull()) { "메일 주소는 하나여야 합니다: $text" }
     } catch (e: AddressException) {
         throw IllegalArgumentException("메일 주소가 올바르지 않습니다: $text", e)
     }
@@ -67,10 +68,10 @@ class SiteMailService(
      * 활성 사용자의 이메일이다. v1.6은 삭제된 사용자(가짜 주소)와 잠긴 사용자도 담았다(R-54-5). 순서는 v1.6 `HashSet`과 같다.
      */
     @Transactional(readOnly = true)
-    fun allEmails(): Set<String> = HashSet<String>().also { set -> users.findAll().filter { it.state == dev.yona.domain.enumeration.UserState.ACTIVE }.forEach { u -> u.email?.let { set.add(it) } } }
+    fun allEmails(): Set<String> = users.findEmailsByState(UserState.ACTIVE).toCollection(HashSet())
 
     /**
-     * `소유자/이름` 형식의 프로젝트들의 구성원 이메일이다. 사이트 관리자 역할 행은 뺀다.
+     * `소유자/이름` 형식의 프로젝트들의 구성원 이메일이다. 사이트 관리자 역할 행과 활성 상태가 아닌 구성원은 뺀다([allEmails]와 같다).
      *
      * @throws IllegalArgumentException 형식이 다르거나 프로젝트가 없을 때(v1.6은 배열 범위 오류와 `NullPointerException`으로 500이다)
      */
@@ -82,7 +83,7 @@ class SiteMailService(
             val parts = name.split("/")
             require(parts.size >= 2) { "프로젝트 이름의 형식이 올바르지 않습니다: $name" }
             val project = requireNotNull(projects.findByOwnerAndProjectName(parts[0], parts[1])) { "프로젝트가 없습니다: $name" }
-            projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNullTo(emails) { it.user?.email }
+            projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNullTo(emails) { member -> member.user?.takeIf { it.state == UserState.ACTIVE }?.email }
         }
         return emails
     }

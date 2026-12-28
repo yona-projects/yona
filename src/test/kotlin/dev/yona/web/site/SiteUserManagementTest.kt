@@ -67,6 +67,7 @@ class SiteUserManagementTest : AbstractIntegrationTest() {
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var assignees: AssigneeRepository
     @Autowired private lateinit var entityManager: EntityManager
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var service: dev.yona.domain.site.SiteUserService
 
     private var sequence = 0
@@ -379,5 +380,66 @@ class SiteUserManagementTest : AbstractIntegrationTest() {
         val target = newUser()
         mockMvc.perform(post("/${target.loginId}").session(login(newUser())).param("action", "resetPassword")).andExpect(status().isForbidden).andExpect(jsonPath("$.reason").value("FORBIDDEN"))
         mockMvc.perform(post("/nobody-here").session(login(admin())).param("action", "resetPassword")).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `사용자를 삭제하면 SSO 연결과 보조 이메일과 사이트 관리자 등록도 지운다`() {
+        val me = admin(); val target = newUser().also { siteAdmins.save(SiteAdmin(admin = it)) }
+        val credential = dev.yona.domain.user.UserCredential(user = target, loginId = target.loginId, email = "real@corp.example", name = "실명", active = true).also { entityManager.persist(it) }
+        entityManager.persist(dev.yona.domain.user.LinkedAccount(userCredential = credential, providerUserId = "sub-1", providerKey = "oidc:corp"))
+        entityManager.persist(dev.yona.domain.user.Email(user = target, email = "second@corp.example", valid = true))
+        entityManager.flush()
+        val badge = service.siteAdminBadgeCount()
+        mockMvc.perform(delete("/sites/user/delete${target.id}").session(login(me))).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        fun count(sql: String) = (entityManager.createNativeQuery("select count(*) from $sql").singleResult as Number).toInt()
+        assertEquals(0, count("linked_account where user_credential_id = ${credential.id}")); assertEquals(0, count("user_credential where user_id = ${target.id}"))
+        assertEquals(0, count("email where user_id = ${target.id}")); assertEquals(0, count("site_admin where admin_id = ${target.id}"))
+        assertEquals(badge - 1, service.siteAdminBadgeCount())
+    }
+
+    @Test
+    fun `전에 삭제되어 등록 행이 남은 사이트 관리자는 목록과 배지에 세지 않는다`() {
+        val badge = service.siteAdminBadgeCount()
+        val gone = newUser(state = UserState.DELETED).also { siteAdmins.save(SiteAdmin(admin = it)) }
+        val locked = newUser(state = UserState.LOCKED).also { siteAdmins.save(SiteAdmin(admin = it)) }
+        entityManager.flush()
+        assertEquals(badge + 1, service.siteAdminBadgeCount())
+        val listed = service.findUsers(0, null, UserState.SITE_ADMIN).items.map { it.id }
+        assertTrue(locked.id in listed); assertFalse(gone.id in listed)
+    }
+
+    @Test
+    fun `활성 상태인 다른 사이트 관리자가 없으면 마지막 관리자의 권한을 거둘 수 없다`() {
+        val target = admin(); val locked = newUser(state = UserState.LOCKED).also { siteAdmins.save(SiteAdmin(admin = it)) }
+        siteAdmins.findAll().forEach { if (it.admin?.id != target.id && it.admin?.id != locked.id) it.admin?.state = UserState.LOCKED }
+        entityManager.flush()
+        assertFalse(service.mayRevokeSiteAdmin(null, target))
+        locked.state = UserState.ACTIVE; entityManager.flush()
+        assertTrue(service.mayRevokeSiteAdmin(null, target))
+    }
+
+    @Test
+    fun `조직의 유일한 관리자는 삭제할 수 없고 관리자가 더 있으면 삭제한다`() {
+        val me = admin(); val target = newUser(); val other = newUser()
+        val org = Organization(name = "soleorg${target.id}", descr = "d", created = Date()).also { entityManager.persist(it) }
+        entityManager.persist(OrganizationUser(user = target, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
+        entityManager.persist(OrganizationUser(user = other, organization = org, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
+        entityManager.flush()
+        val session = login(me)
+        mockMvc.perform(delete("/sites/user/delete${target.id}").session(session)).andExpect(status().isForbidden)
+        assertEquals(UserState.ACTIVE, users.findById(target.id!!).get().state)
+        entityManager.persist(OrganizationUser(user = newUser(), organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get())); entityManager.flush()
+        mockMvc.perform(delete("/sites/user/delete${target.id}").session(session)).andExpect(status().isSeeOther)
+        assertEquals(UserState.DELETED, users.findById(target.id!!).get().state)
+    }
+
+    @Test
+    fun `이미 삭제된 사용자를 다시 삭제하면 아무것도 바뀌지 않는다`() {
+        val me = admin(); val target = newUser("홍길동"); val session = login(me)
+        repeat(2) { mockMvc.perform(delete("/sites/user/delete${target.id}").session(session)).andExpect(status().isSeeOther) }
+        entityManager.flush(); entityManager.clear()
+        assertEquals("[DELETED]홍길동", users.findById(target.id!!).get().name)
+        assertEquals(1, auditLogs.findAll().count { it.action == "site.user_deleted" && it.targetId == target.id.toString() })
     }
 }

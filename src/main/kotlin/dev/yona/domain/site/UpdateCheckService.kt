@@ -113,8 +113,8 @@ class UpdateCheckService(
     /** 릴리스 페이지 주소이다 (v1.6 `YobiUpdate.getReleaseUrl`). */
     fun releaseUrl(version: String): String = String.format(properties.update.releaseUrlFormat, version)
 
-    /** 확인한 값과 알림 설정을 처음 상태로 되돌린다. 테스트에서 쓴다. */
-    fun reset() {
+    /** 확인한 값과 알림 설정을 처음 상태로 되돌린다. 시험만 쓴다. 저장된 설정까지 바꾸므로 모듈 밖에는 내지 않는다. */
+    internal fun reset() {
         found = null
         watched = true
         persisted?.set(PropertyName.UPDATE_NOTICE_OFF, "false")

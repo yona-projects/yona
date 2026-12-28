@@ -32,11 +32,11 @@ class SiteLfsController(private val settings: SiteSettingService, private val st
             .addObject("objectCount", usage.objects).addObject("usageText", readable(usage.bytes))
     }
 
-    /** 설정을 저장하고 화면으로 돌아간다. 최대 크기는 1 MiB 이상, 용량 한도는 0 이상의 정수여야 하고 아니면 400이다. 체크하지 않은 사용 여부는 끈다. */
+    /** 설정을 저장하고 화면으로 돌아간다. 최대 크기는 1 MiB 이상, 용량 한도는 0 이상의 정수여야 하고 아니거나 바이트로 바꿀 수 없게 크면 400이다. 체크하지 않은 사용 여부는 끈다. */
     @PostMapping("/sites/lfs")
     fun save(request: HttpServletRequest, response: HttpServletResponse): Any {
-        val maxObject = request.getParameter("maxObjectMb")?.trim()?.toLongOrNull()?.takeIf { it >= 1 } ?: return ErrorViews.badRequest()
-        val quota = request.getParameter("quotaMb")?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return ErrorViews.badRequest()
+        val maxObject = request.getParameter("maxObjectMb")?.trim()?.toLongOrNull()?.takeIf { it in 1..MAX_MIB } ?: return ErrorViews.badRequest()
+        val quota = request.getParameter("quotaMb")?.trim()?.toLongOrNull()?.takeIf { it in 0..MAX_MIB } ?: return ErrorViews.badRequest()
         settings.setLfsEnabled(request.getParameter("enabled") == "true")
         settings.setLfsMaxObjectSize(maxObject * MIB); settings.setLfsProjectQuota(quota * MIB)
         return RedirectSupport.see(request, response, "/sites/lfs", mapOf(RedirectSupport.SUCCESS to "site.lfs.saved"))
@@ -52,5 +52,8 @@ class SiteLfsController(private val settings: SiteSettingService, private val st
 
     private companion object {
         const val MIB = 1024L * 1024
+
+        /** 바이트로 바꿔도 `Long`을 넘지 않는 가장 큰 MiB 값이다. 넘으면 음수가 되어 한도가 사라진다. */
+        const val MAX_MIB = Long.MAX_VALUE / MIB
     }
 }

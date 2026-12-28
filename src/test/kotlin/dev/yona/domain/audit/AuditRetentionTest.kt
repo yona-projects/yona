@@ -150,4 +150,17 @@ class AuditRetentionTest : AbstractIntegrationTest() {
         val failed = try { block(); false } catch (e: Exception) { true }
         assertTrue(failed, "예외가 나야 한다")
     }
+
+    @Test
+    fun `묶음 도중에 실패해도 이미 지운 묶음을 지운 기록이 남는다`() {
+        rec("a", 90); rec("b", 80); rec("c", 70)
+        val ids = logs.findAll().map { it.id }.sorted()
+        // 셋째 묶음의 보관 파일 자리에 디렉터리를 두어 쓰지 못하게 한다
+        File("build/tmp/it-audit-retention/audit/archive/audit-archive-${ids[2]}-${ids[2]}.jsonl").mkdirs()
+        assertTrue(runCatching { retention.purge(now, batchSize = 1) }.isFailure)
+        assertEquals(listOf("audit.purged", "c"), logs.findAll().map { it.action }.sorted())
+        val details = logs.findAll().single { it.action == "audit.purged" }.details!!
+        assertTrue(details.contains("\"count\":2") && details.contains("\"toId\":${ids[1]}"), details)
+        assertTrue(verifier.verify().ok)
+    }
 }

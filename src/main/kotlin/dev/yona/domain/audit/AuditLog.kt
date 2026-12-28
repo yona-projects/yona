@@ -138,6 +138,12 @@ interface AuditLogRepository : JpaRepository<AuditLog, Long>, JpaSpecificationEx
     /** [id]보다 크고 [last]까지의 기록을 번호순으로 읽는다(사슬 검증이 처음에 읽은 끝까지만 본다). */
     fun findByIdGreaterThanAndIdLessThanEqualOrderByIdAsc(id: Long, last: Long, pageable: Pageable): List<AuditLog>
 
+    /** 번호가 가장 작은 기록이다. */
+    fun findFirstByOrderByIdAsc(): AuditLog?
+
+    /** 번호가 가장 큰 기록이다. */
+    fun findFirstByOrderByIdDesc(): AuditLog?
+
     /** 보존 기간이 지났지만 아직 비우지 않은 [prefix] 범주의 기록을 번호순으로 읽는다(비움 대상). */
     fun findByActionStartingWithAndCreatedMillisLessThanAndRedactedAtIsNullAndContentHashIsNotNullOrderByIdAsc(prefix: String, millis: Long, pageable: Pageable): List<AuditLog>
 }

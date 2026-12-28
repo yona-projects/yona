@@ -20,11 +20,18 @@ object AuditDetails {
     fun diff(before: Map<String, Any?>, after: Map<String, Any?>): Map<String, Any?> =
         after.keys.filter { before[it] != after[it] }.associateWithTo(linkedMapOf()) { linkedMapOf("from" to before[it], "to" to after[it]) }
 
-    /** 웹훅 주소처럼 질의 문자열과 계정 정보(`user:pass@`), 조각에 비밀 값이 들어 있을 수 있는 주소에서 그 부분을 떼어 낸다. */
+    /** 질의 문자열과 계정 정보(`user:pass@`), 조각에 비밀 값이 들어 있을 수 있는 주소에서 그 부분을 떼어 낸다. 경로는 남긴다. 경로도 비밀인 웹훅 주소에는 [webhookUrl]을 쓴다. */
     fun safeUrl(url: String?): String? {
         url ?: return null
         val noQuery = url.substringBefore('?').substringBefore('#')
         return noQuery.replace(Regex("^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]*@"), "$1")
+    }
+
+    /** 웹훅 주소에서 서버까지만 남기고 경로는 `/...`로 가린다. Slack 같은 서비스는 경로 자체가 그 채널에 글을 쓰는 비밀 값이다. */
+    fun webhookUrl(url: String?): String? {
+        val safe = safeUrl(url) ?: return null
+        val path = safe.indexOf('/', startIndex = safe.indexOf("://").let { if (it < 0) 0 else it + 3 })
+        return if (path < 0 || path == safe.lastIndex) safe else safe.substring(0, path) + "/..."
     }
 
     /** 비밀 값을 가린 상세를 JSON 글로 만든다. 비어 있으면 `null`이다. */

@@ -88,4 +88,9 @@ class UpdateCheckServiceTest {
             accepted.forEach { it.close() }; acceptor.interrupt()
         }
     }
+
+    @Test
+    fun `비교할 수 없는 태그 하나 때문에 확인 전체가 실패하지 않는다`() {
+        assertEquals("2.0.0-20261228123456789012", service(listOf("refs/tags/v2.0.0-1", "refs/tags/v2.0.0-20261228123456789012", "refs/tags/v2.0.0-rc..1", "refs/tags/v2.0.0-0")).refresh())
+    }
 }

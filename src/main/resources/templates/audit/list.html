@@ -19,6 +19,8 @@
     <div class="col-lg-3"><input type="text" name="ip" class="form-control form-control-sm mb-0 w-100" th:value="${filter.ip}" th:placeholder="#{audit.filter.ip}" th:attr="aria-label=#{audit.filter.ip}"></div>
     <div class="col-lg-3"><input type="date" name="from" class="form-control form-control-sm mb-0" th:value="${filter.from}" th:title="#{audit.filter.from}" th:attr="aria-label=#{audit.filter.from}"></div>
     <div class="col-lg-3"><input type="date" name="to" class="form-control form-control-sm mb-0" th:value="${filter.to}" th:title="#{audit.filter.to}" th:attr="aria-label=#{audit.filter.to}"></div>
+    <!--/* 프로젝트 조건은 주소로만 걸 수 있다. 걸려 있으면 보이고 다시 거를 때도 이어지게 한다 */-->
+    <div class="col-lg-3" th:unless="${#strings.isEmpty(filter.projectId)}"><input type="number" name="projectId" min="1" class="form-control form-control-sm mb-0 w-100" th:value="${filter.projectId}" th:title="#{audit.filter.projectId}" th:attr="aria-label=#{audit.filter.projectId}"></div>
     <div class="col-lg-3 d-flex gap-2 align-items-start">
         <button type="submit" class="btn btn-sm btn-primary" th:text="#{audit.filter.apply}">Apply</button>
         <a th:href="@{${base}}" class="btn btn-sm btn-outline-secondary" th:text="#{audit.filter.reset}">Reset</a>

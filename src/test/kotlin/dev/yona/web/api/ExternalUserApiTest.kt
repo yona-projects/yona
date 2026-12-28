@@ -309,4 +309,13 @@ class ExternalUserApiTest : AbstractIntegrationTest() {
         json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"deleted"}""").andExpect(status().isConflict)
         assertEquals(UserState.ACTIVE, users.findByLoginId(u.loginId!!)!!.state)
     }
+
+    @Test
+    fun `조직의 유일한 관리자는 삭제하지 못한다 (웹과 같다)`() {
+        val a = admin(); val u = newUser()
+        val org = dev.yona.domain.project.Organization(name = "eusoleorg", created = java.util.Date()).also { entityManager.persist(it) }
+        entityManager.persist(dev.yona.domain.project.OrganizationUser(user = u, organization = org, role = roles.findById(dev.yona.domain.enumeration.RoleType.ORG_ADMIN.id).get()))
+        json(patch("/-_-api/v1/admin/users/${u.loginId}"), a.token, """{"state":"deleted"}""").andExpect(status().isConflict)
+        assertEquals(UserState.ACTIVE, users.findByLoginId(u.loginId!!)!!.state)
+    }
 }

@@ -54,24 +54,30 @@ class AuditRetention(
         var firstId: Long? = null
         var lastId = 0L
         val archives = mutableListOf<String>()
-        while (true) {
-            val batch = template.execute { purgeBatch(cutoff, batchSize.coerceAtLeast(1)) } ?: break
-            if (batch.count == 0) break
-            total += batch.count
-            if (firstId == null) firstId = batch.firstId
-            lastId = batch.lastId
-            archives += batch.archive
-        }
-        if (total > 0) {
-            recorder.record(
-                AuditEvent(
-                    "audit.purged", targetType = "audit", actor = AuditActor(AuditActorType.SYSTEM, null, null),
-                    details = mapOf("count" to total, "fromId" to firstId, "toId" to lastId, "retentionDays" to retentionDays, "archives" to archives)
-                )
-            )
-            log.info("감사 로그 {}건을 보관 파일 {}개로 옮기고 지웠습니다(번호 {}~{})", total, archives.size, firstId, lastId)
+        try {
+            while (true) {
+                val batch = template.execute { purgeBatch(cutoff, batchSize.coerceAtLeast(1)) } ?: break
+                if (batch.count == 0) break
+                total += batch.count
+                if (firstId == null) firstId = batch.firstId
+                lastId = batch.lastId
+                archives += batch.archive
+            }
+        } finally {
+            // 묶음마다 따로 확정하므로 도중에 실패해도 앞의 묶음은 이미 지워졌다. 그때까지 지운 것을 남긴다
+            if (total > 0) recordPurged(total, firstId, lastId, retentionDays, archives)
         }
         return AuditPurgeResult(total, archives)
+    }
+
+    private fun recordPurged(total: Long, firstId: Long?, lastId: Long, retentionDays: Int, archives: List<String>) {
+        recorder.record(
+            AuditEvent(
+                "audit.purged", targetType = "audit", actor = AuditActor(AuditActorType.SYSTEM, null, null),
+                details = mapOf("count" to total, "fromId" to firstId, "toId" to lastId, "retentionDays" to retentionDays, "archives" to archives)
+            )
+        )
+        log.info("감사 로그 {}건을 보관 파일 {}개로 옮기고 지웠습니다(번호 {}~{})", total, archives.size, firstId, lastId)
     }
 
     /**

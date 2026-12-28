@@ -50,4 +50,19 @@ class SemverTest {
         assertFailsWith<IllegalArgumentException> { Semver.parse("not-a-version") }
         assertFailsWith<IllegalArgumentException> { Semver.parse("1.2") }
     }
+
+    @Test
+    fun `아주 긴 숫자 식별자도 크기로 비교하고 빈 식별자는 읽을 때 거절한다`() {
+        assertTrue(Semver.parse("2.0.0-20261228123456789012") > Semver.parse("2.0.0-1"))
+        assertTrue(Semver.parse("2.0.0-20261228123456789012") > Semver.parse("2.0.0-20261228123456789011"))
+        for (text in listOf("2.0.0-rc..1", "2.0.0-.1", "2.0.0-rc.", "2.0.0--.")) assertFailsWith<IllegalArgumentException> { Semver.parse(text) }
+        assertEquals("2.0.0--", Semver.parse("2.0.0--").toString())
+    }
+
+    @Test
+    fun `같은 버전은 해시도 같다`() {
+        for ((a, b) in listOf("1.0.0-01" to "1.0.0-1", "1.0.0-rc.007" to "1.0.0-rc.7")) {
+            assertEquals(Semver.parse(a), Semver.parse(b)); assertEquals(1, hashSetOf(Semver.parse(a), Semver.parse(b)).size, "$a $b")
+        }
+    }
 }

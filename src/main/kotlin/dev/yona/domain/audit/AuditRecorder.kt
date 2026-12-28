@@ -116,7 +116,7 @@ class AuditRecorder(
         markHeld()
         if (!headReady) ensureHead()
         // 행이 있던 서버에서 행이 사라진 경우(사이트 데이터 가져오기 등)는 이 트랜잭션에서 만든다. 이미 이 자리를 잠갔으므로 별도 트랜잭션에서는 만들 수 없다
-        return heads.lockHead() ?: AuditChainHead().also { entityManager.persist(it) }
+        return heads.lockHead() ?: rebuiltHead().also { entityManager.persist(it) }
     }
 
     /**
@@ -133,12 +133,23 @@ class AuditRecorder(
     private fun ensureHead() {
         try {
             TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult {
-                if (heads.count() == 0L) entityManager.persist(AuditChainHead())
+                if (heads.count() == 0L) entityManager.persist(rebuiltHead())
             }
             headReady = true
         } catch (e: Exception) {
             log.debug("감사 사슬의 끝은 다른 쪽이 먼저 만들었다", e)
         }
+    }
+
+    /**
+     * 끝 행이 없을 때 새로 만들 값이다. 남아 있는 기록이 있으면 그 마지막 번호와 해시에서 잇는다. 0에서 시작하면 다음 기록의 번호가 남은 기록과 겹쳐 저장할 수 없고,
+     * 기록하지 못하면 함께 실패하는 설정과 구성원 변경이 모두 막힌다. 첫 기록이 1번이 아니면 보존 처리가 앞부분을 지운 것이므로 지운 끝도 첫 기록의 이전 해시로 되살린다.
+     */
+    private fun rebuiltHead(): AuditChainHead {
+        val last = logs.findFirstByOrderByIdDesc() ?: return AuditChainHead()
+        val first = requireNotNull(logs.findFirstByOrderByIdAsc())
+        log.warn("감사 사슬의 끝 행이 없어 남은 기록(번호 {}~{})에서 다시 만듭니다", first.id, last.id)
+        return AuditChainHead(lastId = last.id, lastHash = last.hash, prunedThroughId = first.id - 1, prunedHash = first.prevHash)
     }
 
     /** 이 트랜잭션이 사슬의 끝을 잠갔음을 표시한다. 트랜잭션이 끝나면 표시도 지운다. */
@@ -177,9 +188,12 @@ class AuditRecorder(
     }
 
     /** 인증 객체로 행위자를 정한다. 인증이 없으면 요청 안에서는 익명, 밖에서는 시스템이다. */
-    private fun currentActor(inRequest: Boolean): AuditActor {
-        val authentication = SecurityContextHolder.getContext().authentication as? YonaAuthentication
-            ?: return AuditActor(if (inRequest) AuditActorType.ANONYMOUS else AuditActorType.SYSTEM, null, null)
+    private fun currentActor(inRequest: Boolean): AuditActor =
+        authenticatedActor() ?: AuditActor(if (inRequest) AuditActorType.ANONYMOUS else AuditActorType.SYSTEM, null, null)
+
+    /** 지금 인증한 행위자이다. 토큰으로 인증했으면 토큰의 번호와 범위를 담는다. 인증하지 않았으면 `null`이다. 기록을 나중에 남겨 요청 문맥이 사라질 수 있을 때 미리 정하는 데 쓴다. */
+    fun authenticatedActor(): AuditActor? {
+        val authentication = SecurityContextHolder.getContext().authentication as? YonaAuthentication ?: return null
         val principal = authentication.principal
         return if (authentication.viaToken) {
             AuditActor(AuditActorType.TOKEN, principal.userId, principal.loginId, authentication.tokenId, authentication.scopes?.sorted()?.joinToString(","))

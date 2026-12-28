@@ -25,6 +25,9 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var logs: AuditLogRepository
     @Autowired private lateinit var heads: AuditChainHeadRepository
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
+    @Autowired private lateinit var verifier: AuditVerifier
+    @Autowired private lateinit var query: AuditQueryService
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
 
     private val tx by lazy { TransactionTemplate(transactionManager) }
 
@@ -48,7 +51,7 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
             if (method.name.startsWith("findByIdGreaterThan")) pending?.let { pending = null; it() }
             try { method.invoke(logs, *args.orEmpty()) } catch (e: InvocationTargetException) { throw e.targetException }
         } as AuditLogRepository
-        return AuditVerifier(racing, heads).verify()
+        return AuditVerifier(racing, heads, entityManager).verify()
     }
 
     @Test
@@ -71,5 +74,49 @@ class AuditVerifierConcurrencyTest : AbstractIntegrationTest() {
         tx.executeWithoutResult { logs.deleteById(logs.findAll().maxOf { it.id }) }
         val result = verifyWhile { }
         assertFalse(result.ok); assertEquals("head", result.reason)
+    }
+
+    @Test
+    fun `끝 행까지 함께 지워 끝 기록을 감춘 변조도 찾아낸다`() {
+        record("first"); record("second")
+        tx.executeWithoutResult { logs.deleteById(logs.findAll().maxOf { it.id }); heads.deleteAllInBatch() }
+        val result = verifyWhile { }
+        assertFalse(result.ok); assertEquals("head", result.reason)
+        tx.executeWithoutResult { logs.deleteAllInBatch() }
+        assertTrue(verifyWhile { }.ok, "기록이 하나도 없으면 온전하다")
+    }
+
+    @Test
+    fun `끝 행이 사라져도 남은 기록의 마지막 번호에서 이어 기록한다`() {
+        record("first"); record("second")
+        val last = logs.findAll().maxOf { it.id }
+        tx.executeWithoutResult { heads.deleteAllInBatch() }
+        record("third")
+        assertEquals(last + 1, logs.findAll().single { it.action == "third" }.id)
+        assertTrue(verifyWhile { }.ok)
+        tx.executeWithoutResult { heads.deleteAllInBatch() }
+        recorder.prepareHead()
+        assertEquals(last + 1, heads.findById(1L).get().lastId)
+        record("fourth"); assertTrue(verifyWhile { }.ok)
+    }
+
+    @Test
+    fun `보존 처리로 앞부분을 지운 뒤 끝 행이 사라져도 남은 사슬은 온전하다`() {
+        record("old", ageDays = 100); record("keep")
+        retention.purge(retentionDays = 30)
+        tx.executeWithoutResult { heads.deleteAllInBatch() }
+        record("next")
+        val result = verifyWhile { }
+        assertTrue(result.ok, result.toString()); assertEquals(3, result.checked, "keep, audit.purged, next")
+    }
+
+    @Test
+    fun `검증과 내보내기는 읽은 기록을 영속성 컨텍스트에 쌓아 두지 않는다`() {
+        repeat(3) { record("many$it") }
+        tx.executeWithoutResult {
+            assertTrue(verifier.verify().ok)
+            query.stream(AuditFilter(), AuditScope.Site, 10) { }
+            assertEquals(0, entityManager.unwrap(org.hibernate.Session::class.java).statistics.entityCount)
+        }
     }
 }

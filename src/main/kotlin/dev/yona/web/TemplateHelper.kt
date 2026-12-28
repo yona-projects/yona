@@ -21,7 +21,8 @@ import java.util.Locale
 @Component
 class TemplateHelper(private val messages: MessageSource, private val clock: Clock) {
 
-    private val zone: ZoneId get() = clock.zone
+    /** 화면에 보이는 시각의 시간대이다. */
+    val zone: ZoneId get() = clock.zone
 
     // --- 이스케이프 ---
 

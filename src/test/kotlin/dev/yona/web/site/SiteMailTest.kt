@@ -53,6 +53,9 @@ class SiteMailTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
+    @Autowired private lateinit var service: dev.yona.domain.site.SiteMailService
+    @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
     @MockitoBean private lateinit var mailSender: JavaMailSender
 
     private var sequence = 0
@@ -234,5 +237,48 @@ class SiteMailTest : AbstractIntegrationTest() {
     fun `없는 프로젝트나 모양이 다른 이름이면 500이 아니라 400이다 (R-54-4)`() {
         mailList(admin(), "application/json", "0" to "nobody/nothing").andExpect(status().isBadRequest)
         mailList(admin(), "application/json", "0" to "noslash").andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `주소가 비었거나 여러 개이면 500이 아니라 400이다 (R-54-1)`() {
+        val session = admin()
+        for ((from, to) in listOf("" to "b@example.com", "a@example.com" to "", "a@example.com" to "b@example.com, c@example.com")) {
+            mockMvc.perform(post("/sites/mail").session(session).param("from", from).param("to", to).param("body", "x")).andExpect(status().isBadRequest)
+        }
+        mockMvc.perform(post("/sites/mail").session(session).param("body", "x")).andExpect(status().isBadRequest)
+        Mockito.verifyNoInteractions(mailSender)
+    }
+
+    @Test
+    fun `프로젝트 구성원도 활성 사용자의 이메일만 돌려준다 (R-54-5)`() {
+        val owner = newUser(); val member = newUser(); val locked = newUser().also { it.state = UserState.LOCKED; users.save(it) }
+        val p = project(owner, "mlock"); join(member, p, RoleType.MEMBER); join(locked, p, RoleType.MEMBER)
+        val body = mailList(admin(), "application/json", "0" to "${owner.loginId}/mlock").andExpect(status().isOk).andReturn().response.contentAsString
+        assertTrue(body.contains(member.email!!)); assertTrue(!body.contains(locked.email!!), body)
+    }
+
+    @Test
+    fun `읽을 수 없는 Accept 머리는 500이 아니라 406이다`() {
+        mockMvc.perform(post("/sites/mailList").session(admin()).header("Accept", "json").param("all", "true")).andExpect(status().isNotAcceptable)
+    }
+
+    @Test
+    fun `모든 이메일을 모을 때 사용자 전체를 읽어 들이지 않는다`() {
+        val a = newUser(); entityManager.flush(); entityManager.clear()
+        assertTrue(a.email in service.allEmails())
+        assertEquals(0, entityManager.unwrap(org.hibernate.Session::class.java).statistics.entityCount)
+    }
+
+    @Test
+    fun `메일을 보낸 일과 이메일 목록을 받은 일을 감사 기록에 남기고 본문은 남기지 않는다`() {
+        val session = admin()
+        mockMvc.perform(post("/sites/mail").session(session).param("from", "ceo@example.com").param("to", "a@example.com").param("subject", "제목").param("body", "BODY-MARKER")).andExpect(status().isOk)
+        mailList(session, "application/json", "all" to "true").andExpect(status().isOk)
+        val sent = auditLogs.findAll().single { it.action == "site.mail_sent" }
+        assertEquals("a@example.com", sent.targetLabel); assertTrue(sent.details!!.contains("ceo@example.com") && !sent.details!!.contains("BODY-MARKER"), sent.details)
+        assertTrue(auditLogs.findAll().single { it.action == "site.mail_list_exported" }.details!!.contains("\"scope\":\"all\""))
+        Mockito.doThrow(org.springframework.mail.MailSendException("refused")).`when`(mailSender).send(Mockito.any(MimeMessage::class.java))
+        mockMvc.perform(post("/sites/mail").session(session).param("from", "ceo@example.com").param("to", "b@example.com").param("body", "x")).andExpect(status().isOk)
+        assertEquals(dev.yona.domain.audit.AuditOutcome.FAILURE, auditLogs.findAll().single { it.action == "site.mail_sent" && it.targetLabel == "b@example.com" }.outcome)
     }
 }

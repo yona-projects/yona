@@ -187,7 +187,7 @@ class ExternalUserApiController(
     /**
      * 사용자의 상태를 바꾼다(사이트 관리자만). 본문 `{"state": "locked"}`이고 `active`, `locked`, `deleted`를 받는다. 웹의 사용자 관리와 같은 서비스를 쓴다: 감사 기록이 남고,
      * `deleted`는 개인정보와 구성원, 담당 이슈를 정리한다. 자기 자신과 기본 관리자는 잠그거나 삭제할 수 없고 `SITE_ADMIN`으로는 바꿀 수 없다(`403`). 삭제된 사용자를 되살리거나
-     * 프로젝트의 유일한 관리자를 삭제하려 하면 `409`이다.
+     * 프로젝트나 조직의 유일한 관리자를 삭제하려 하면 `409`이다.
      */
     @ApiOperation(operationId = "updateUserState", tags = [ApiTags.USER], summary = "사용자 상태 바꾸기(사이트 관리자)", description = "사용자의 상태를 `active`, `locked`, `deleted`로 바꾼다. `deleted`는 웹의 사용자 삭제처럼 개인정보와 구성원, 담당 이슈를 정리하며 되돌릴 수 없다. 자기 자신과 기본 관리자는 잠그거나 삭제할 수 없고 `SITE_ADMIN`으로는 바꿀 수 없다(403). 없는 사용자는 401이다(v1.6 호환).")
     @BodyDoc(description = "새 상태", required = true, content = [Content(schema = Schema(implementation = UserStateRequest::class))])
@@ -195,7 +195,7 @@ class ExternalUserApiController(
     @ApiResponse(responseCode = "400", description = "상태를 읽을 수 없다.")
     @ApiResponse(responseCode = "401", description = "없는 사용자이다(v1.6 호환).")
     @ApiResponse(responseCode = "403", description = "자기 자신이나 기본 관리자를 잠그거나 삭제하려 했거나 `SITE_ADMIN`으로 바꾸려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "삭제된 사용자를 되살리려 했거나 프로젝트의 유일한 관리자를 삭제하려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "삭제된 사용자를 되살리려 했거나 프로젝트나 조직의 유일한 관리자를 삭제하려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/admin/users/{user}")
     @dev.yona.web.access.SiteManagerOnly
     @Transactional
@@ -212,6 +212,7 @@ class ExternalUserApiController(
             state != UserState.DELETED -> siteUsers.changeState(target, state)
             target.state == UserState.DELETED -> Unit
             siteUsers.isOnlyManager(requireNotNull(target.id)) -> return requests.message(HttpStatus.CONFLICT, "the user is the only manager of a project")
+            siteUsers.isOnlyOrganizationAdmin(requireNotNull(target.id)) -> return requests.message(HttpStatus.CONFLICT, "the user is the only administrator of an organization")
             else -> siteUsers.deleteUser(target)
         }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to target.id, "login_id" to target.loginId, "state" to target.state?.name))

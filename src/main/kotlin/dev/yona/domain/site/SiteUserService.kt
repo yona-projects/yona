@@ -42,7 +42,7 @@ class SiteUserService(
         when (state) {
             UserState.GUEST -> clauses += "u.isGuest = true"
             // v1.6은 사이트 관리자 행의 번호가 1인 것을 뺐다. 기본 관리자의 행이 1번이 아닌 데이터에서 어긋나므로 사용자 번호로 뺀다(R-52-6).
-            UserState.SITE_ADMIN -> clauses += "u.id in (select sa.admin.id from SiteAdmin sa)"
+            UserState.SITE_ADMIN -> clauses += listOf("u.id in (select sa.admin.id from SiteAdmin sa)", "(u.state is null or u.state <> :deleted)").also { params["deleted"] = UserState.DELETED }
             else -> { clauses += "u.state = :state"; params["state"] = state }
         }
         if ((query != null && LegacyText.isNotBlank(query))) {
@@ -61,9 +61,9 @@ class SiteUserService(
     @Transactional(readOnly = true)
     fun isSiteManager(user: User?): Boolean = user?.id?.let { siteAdmins.existsByAdminId(it) } ?: false
 
-    /** 사이트 관리자로 등록된 행 수에서 기본 관리자의 행을 뺀 수이다. 목록의 사이트 관리자 탭 배지에 쓴다. */
+    /** 사이트 관리자로 등록된 사용자 수이다. 기본 관리자와 삭제된 사용자는 뺀다. 목록의 사이트 관리자 탭 배지에 쓴다. */
     @Transactional(readOnly = true)
-    fun siteAdminBadgeCount(): Long = siteAdmins.countByAdminIdNot(DEFAULT_ADMIN_ID)
+    fun siteAdminBadgeCount(): Long = siteAdmins.countOthers(DEFAULT_ADMIN_ID, listOf(UserState.DELETED))
 
     /**
      * 사이트 관리자가 삭제하거나 잠그면 안 되는 계정인지 판단한다. 요청한 관리자 자신과 기본 `admin`이다. 둘 다 사라지면 사이트를 관리할 수 없게 될 수 있다(site-F4).
@@ -81,11 +81,20 @@ class SiteUserService(
         java.lang.Long::class.java
     ).setParameter("user", userId).setParameter("manager", RoleType.MANAGER.id).singleResult > 0
 
+    /** 사용자가 어느 조직의 유일한 관리자인지 확인한다. 삭제하면 조직에 관리자가 없어져 남은 구성원이 구성원과 설정을 관리할 수 없다. */
+    @Transactional(readOnly = true)
+    fun isOnlyOrganizationAdmin(userId: Long): Boolean = entityManager.createQuery(
+        "select count(ou) from OrganizationUser ou where ou.user.id = :user and ou.role.id = :admin and not exists " +
+            "(select 1 from OrganizationUser other where other.organization.id = ou.organization.id and other.role.id = :admin and other.user.id <> :user)",
+        java.lang.Long::class.java
+    ).setParameter("user", userId).setParameter("admin", RoleType.ORG_ADMIN.id).singleResult > 0
+
     /**
      * 사용자를 삭제한 것으로 처리한다. 프로젝트 구성원에서 모두 빼고 상태를 [UserState.DELETED]로 바꾼다.
-     * 사용자 행은 남기고 이름 앞에 `[DELETED]`를 붙이며 이메일과 비밀번호를 지운다.
+     * 사용자 행은 남기고 이름 앞에 `[DELETED]`를 붙이며 이메일과 비밀번호를 지운다. 이미 삭제된 사용자이면 아무것도 하지 않는다.
      */
     fun deleteUser(user: User) {
+        if (user.state == UserState.DELETED) return
         // 지우면 이름과 이메일이 지워지므로 로그인 ID와 이전 상태만 남긴다(개인정보는 기록에 남기지 않는다)
         audit.record(dev.yona.domain.audit.auditUser("site.user_deleted", user, mapOf("previousState" to user.state?.name)))
         entityManager.createQuery("delete from ProjectUser pu where pu.user.id = :user").setParameter("user", user.id).executeUpdate()
@@ -141,6 +150,13 @@ class SiteUserService(
             entityManager.createNativeQuery("delete from lfs_lock where owner_user_id = :id").setParameter("id", id).executeUpdate()
             // 추가 항목(X-2): 2단계 인증 데이터도 지운다
             for (table in listOf("two_factor_backup_code", "known_device", "two_factor_credential")) entityManager.createNativeQuery("delete from $table where user_id = :id").setParameter("id", id).executeUpdate()
+            // 추가 항목(X-16): SSO와 LDAP의 연결을 지운다. 행이 남으면 같은 신원으로 다시 로그인할 때 삭제된 계정을 찾아 거절되고 이메일과 이름도 남는다. 사용자 행은 남으므로 연쇄 삭제되지 않는다
+            entityManager.createNativeQuery("delete from linked_account where user_credential_id in (select id from user_credential where user_id = :id)").setParameter("id", id).executeUpdate()
+            entityManager.createNativeQuery("delete from user_credential where user_id = :id").setParameter("id", id).executeUpdate()
+            // 보조 이메일을 지운다. v1.6은 대표 이메일만 가짜 주소로 바꿔, 확인된 보조 이메일로 삭제된 사용자를 찾을 수 있었다
+            entityManager.createQuery("delete from Email e where e.user.id = :id").setParameter("id", id).executeUpdate()
+            // 사이트 관리자 등록을 지운다. 남으면 관리자 목록과 마지막 관리자 판정에 삭제된 계정이 들어간다
+            entityManager.createQuery("delete from SiteAdmin sa where sa.admin.id = :id").setParameter("id", id).executeUpdate()
             // 추가 항목(X-3): SSH 키도 지운다
             entityManager.createNativeQuery("delete from ssh_key where user_id = :id").setParameter("id", id).executeUpdate()
         }
@@ -159,12 +175,12 @@ class SiteUserService(
     }
 
     /**
-     * [actor]가 [target]의 사이트 관리자 권한을 해제해도 되는지 확인한다. 자기 자신, 기본 `admin`, 마지막 사이트 관리자는 해제할 수 없다.
+     * [actor]가 [target]의 사이트 관리자 권한을 해제해도 되는지 확인한다. 자기 자신, 기본 `admin`, 활성 상태인 마지막 사이트 관리자는 해제할 수 없다.
      * v1.6은 보호가 없어 모든 관리자의 권한을 거두면 관리 기능에 들어갈 사람이 없어질 수 있었다(R-52-2). 삭제 쪽(`isOnlyManager`)에는 보호가 있었다.
      */
     @Transactional(readOnly = true)
     fun mayRevokeSiteAdmin(actor: User?, target: User): Boolean =
-        target.id != actor?.id && target.id != DEFAULT_ADMIN_ID && siteAdmins.count() > 1
+        target.id != actor?.id && target.id != DEFAULT_ADMIN_ID && siteAdmins.countOthers(requireNotNull(target.id), listOf(UserState.DELETED, UserState.LOCKED)) > 0
 
     /** 사이트 관리자이면 권한을 거두고 아니면 부여한다 (v1.6 `SiteApp.toggleSiteAdminRole`). */
     fun toggleSiteAdmin(user: User) {
@@ -184,8 +200,7 @@ class SiteUserService(
         /** 기본 관리자의 사용자 번호이다 (v1.6 `User.SITE_MANAGER_ID`). */
         const val DEFAULT_ADMIN_ID = 1L
 
-        /** 익명 사용자의 로그인 ID이다. */
-        /** v1.6 `User.anonymous`는 `NullUser`이고 로그인 ID가 빈 문자열이라 목록에서 빼는 것은 그런 행뿐이다. 로그인 ID `anonymous`인 실제 사용자는 나온다. */
+        /** 익명 사용자의 로그인 ID이다. v1.6 `User.anonymous`는 `NullUser`이고 로그인 ID가 빈 문자열이라 목록에서 빼는 것은 그런 행뿐이다. 로그인 ID `anonymous`인 실제 사용자는 나온다. */
         const val ANONYMOUS_LOGIN_ID = ""
     }
 }

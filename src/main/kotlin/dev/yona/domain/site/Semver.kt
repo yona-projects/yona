@@ -22,7 +22,7 @@ class Semver private constructor(
             val b = other.preRelease[i]
             val numeric = a.all { it.isDigit() } to b.all { it.isDigit() }
             val result = when {
-                numeric.first && numeric.second -> a.toLong().compareTo(b.toLong())
+                numeric.first && numeric.second -> a.toBigInteger().compareTo(b.toBigInteger())
                 numeric.first -> -1
                 numeric.second -> 1
                 else -> a.compareTo(b)
@@ -34,20 +34,20 @@ class Semver private constructor(
 
     override fun equals(other: Any?): Boolean = other is Semver && compareTo(other) == 0
 
-    override fun hashCode(): Int = numbers.hashCode() * 31 + preRelease.hashCode()
+    override fun hashCode(): Int = numbers.hashCode() * 31 + preRelease.map { if (it.all(Char::isDigit)) it.toBigInteger() else it }.hashCode()
 
     override fun toString(): String = numbers.joinToString(".") + if (preRelease.isEmpty()) "" else "-" + preRelease.joinToString(".")
 
     companion object {
-        private val PATTERN = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
+        private val PATTERN = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$""")
 
         /**
-         * 태그나 버전 문자열을 semver 모양으로 바꾼다 (v1.6 `Config.semverize`). 앞의 `v`를 떼고, `.<숫자가 아닌 글자의 연속>`은 통째로 `-`로 바꾸며,
+         * 태그나 버전 문자열을 semver 모양으로 바꾼다 (v1.6 `Config.semverize`). 앞의 `v`를 떼고, `.<숫자가 아닌 글자의 연속>`은 통째로 `-`로 바꾸며(점이 잇달아 나오면 버전이 아니므로 그대로 두어 [parse]가 거절한다),
          * `숫자.숫자`로 끝나거나 그 뒤가 `-`이면 `.0`을 끼운다(`0.5` -> `0.5.0`, `0.4.0.pre` -> `0.4.0-pre`).
          */
         fun semverize(text: String): String {
             var version = text.removePrefix("v")
-            version = version.replace(Regex("""\.([^0-9]+)"""), "-$1")
+            version = version.replace(Regex("""\.([^0-9.][^0-9]*)"""), "-$1")
             return version.replace(Regex("""^(\d+\.\d+)($|-)"""), "$1.0$2")
         }
 
