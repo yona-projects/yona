@@ -73,7 +73,6 @@ class AvatarService(
         /** Gravatar에 접속할 수 없을 때 쓰는 기본 아바타이다 (v1.6 `UserApp.DEFAULT_AVATAR_URL`). */
         const val DEFAULT_AVATAR_URL = "/assets/images/default-avatar-128.png"
 
-
         private const val DEFAULT_GRAVATAR_IMAGE =
             "https://ko.gravatar.com/userimage/53495145/0eaeeb47c620542ad089f17377298af6.png"
 

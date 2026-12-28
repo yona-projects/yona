@@ -166,7 +166,8 @@ class ProjectAndUserQueryCountTest : AbstractIntegrationTest() {
                 val mine = persist(Assignee(user = me, project = p))
                 authors.forEachIndexed { i, author ->
                     persist(Issue(project = p, number = i + 1L, title = "t", state = State.OPEN, assignee = mine, authorId = author.id, authorLoginId = author.loginId, authorName = author.name, createdDate = Date(), updatedDate = Date()))
-                    persist(PullRequest(title = "p", fromProject = p, toProject = p, contributor = me, created = Date(), updated = Date(), state = State.OPEN, number = i + 1L))
+                    val pull = persist(PullRequest(title = "p", fromProject = p, toProject = p, contributor = me, receiver = author, created = Date(), updated = Date(), state = State.OPEN, number = i + 1L))
+                    pull.assignees += em.getReference(User::class.java, author.id)
                 }
             }
             return queries("/${me.loginId}")

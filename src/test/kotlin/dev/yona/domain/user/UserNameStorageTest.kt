@@ -32,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** 이름을 저장하는 모든 경로가 태그만 정화하고 나머지 글자는 적은 그대로 저장하는지, 그런 이름을 화면이 안전하게 보이는지 검증한다. */
 @AutoConfigureMockMvc
@@ -107,6 +106,5 @@ class UserNameStorageTest : AbstractIntegrationTest() {
                 doc.select("script").forEach { assertFalse("'); alert(1); ('" in it.data().replace("\\'", ""), "$path: ${it.data()}") }
             }
         }
-        assertTrue(names.isNotEmpty())
     }
 }

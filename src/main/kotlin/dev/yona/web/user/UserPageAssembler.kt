@@ -123,18 +123,20 @@ class UserPageAssembler(
     private fun pullRequestRows(list: List<PullRequest>, viewer: User?): List<UserPullRequestRow> {
         val threadCounts = list.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { commentThreads.countByPullRequests(it) }.associate { it[0] as Long to it[1] as Long }
         val logos = HashMap<Long, String>()
+        val avatarUrls = avatars.avatarUrls(list.flatMap { listOfNotNull(it.receiver, it.assignees.firstOrNull()) })
         return list.map { request ->
             val project = requireNotNull(request.toProject)
-            pullRequestRow(request, viewer, logos.getOrPut(requireNotNull(project.id)) { projectViews.of(project).logoUrl }, threadCounts[request.id] ?: 0)
+            pullRequestRow(request, viewer, logos.getOrPut(requireNotNull(project.id)) { projectViews.of(project).logoUrl }, threadCounts[request.id] ?: 0, avatarUrls)
         }
     }
 
-    private fun pullRequestRow(request: PullRequest, viewer: User?, logoUrl: String, threadCount: Long): UserPullRequestRow {
+    private fun pullRequestRow(request: PullRequest, viewer: User?, logoUrl: String, threadCount: Long, avatarUrls: Map<Long, String>): UserPullRequestRow {
         val project = requireNotNull(request.toProject)
         val contributor = request.contributor
         val conflict = request.isConflict == true
         val state = request.state?.name?.lowercase().orEmpty()
         val receiver = request.receiver
+        val assignee = request.assignees.firstOrNull()
         return UserPullRequestRow(
             projectOwner = project.owner.orEmpty(), projectName = project.name.orEmpty(), projectLogoUrl = logoUrl,
             number = request.number ?: 0, title = request.title.orEmpty(), conflict = conflict,
@@ -143,9 +145,9 @@ class UserPageAssembler(
             contributorName = contributor?.takeIf { !it.name.isNullOrEmpty() }?.let { UserDisplay.of(it, viewer?.lang) },
             createdTitle = helper.dateString(request.created), createdText = helper.agoOrDateString(request.created),
             threadCount = threadCount,
-            receiverLoginId = receiver?.loginId, receiverName = receiver?.name, receiverAvatarUrl = receiver?.let { avatars.avatarUrl(it) },
-            labels = dev.yona.web.pullrequest.labelTagsOf(request), assigneeLoginId = request.assignees.firstOrNull()?.loginId, assigneeName = request.assignees.firstOrNull()?.name,
-            assigneeAvatarUrl = request.assignees.firstOrNull()?.let { avatars.avatarUrl(it) }
+            receiverLoginId = receiver?.loginId, receiverName = receiver?.name, receiverAvatarUrl = receiver?.let { avatarUrls[it.id] },
+            labels = dev.yona.web.pullrequest.labelTagsOf(request), assigneeLoginId = assignee?.loginId, assigneeName = assignee?.name,
+            assigneeAvatarUrl = assignee?.let { avatarUrls[it.id] }
         )
     }
 

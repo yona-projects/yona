@@ -29,12 +29,9 @@ interface UserRepository : JpaRepository<User, Long> {
     /** 대소문자를 구별하지 않고 로그인 ID가 같은 사용자를 만든 순서로 모두 조회한다. */
     fun findAllByLoginIdIgnoreCaseOrderById(loginId: String): List<User>
 
-    /** 로그인 ID 여러 개를 [findByLoginIdIgnoreCase]와 같은 규칙으로 한꺼번에 찾는다. 키는 받은 로그인 ID이고 없는 것은 담지 않는다. */
-    fun findAllByLoginIdIgnoreCase(loginIds: Collection<String>): Map<String, User> {
-        val wanted = loginIds.distinct()
-        val found = wanted.map { it.lowercase() }.distinct().chunked(1000).flatMap { findAllByLowerLoginIdIn(it) }.sortedBy { it.id }.groupBy { it.loginId.orEmpty().lowercase() }
-        return wanted.mapNotNull { login -> found[login.lowercase()]?.let { same -> login to (same.firstOrNull { it.loginId == login } ?: same.first()) } }.toMap()
-    }
+    /** 로그인 ID 여러 개를 한꺼번에 찾아 표로 돌려준다. 찾는 일은 [lookupByLoginIds]가 한다. 키는 받은 로그인 ID이고 없는 것은 담지 않는다. */
+    fun findAllByLoginIdIgnoreCase(loginIds: Collection<String>): Map<String, User> =
+        lookupByLoginIds(loginIds).let { find -> loginIds.distinct().mapNotNull { login -> find(login)?.let { login to it } }.toMap() }
 
     /** 선호 언어만 바꾼다. 읽어 둔 사용자를 통째로 저장하면 그 사이 다른 요청이 바꾼 상태나 비밀번호를 옛 값으로 되돌리므로 열 하나만 고친다. */
     @org.springframework.transaction.annotation.Transactional
@@ -47,10 +44,6 @@ interface UserRepository : JpaRepository<User, Long> {
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
     @Query("update User u set u.password = :after where u.id = :id and u.password = :before")
     fun replacePassword(id: Long, before: String, after: String): Int
-
-    /** 소문자로 바꾼 로그인 ID가 [loginIds]에 있는 사용자를 조회한다. */
-    @Query("select u from User u where lower(u.loginId) in :loginIds")
-    fun findAllByLowerLoginIdIn(loginIds: Collection<String>): List<User>
 
     /** [state]인 사용자 가운데 자기에게 붙은 [containerType] 첨부가 없는 사용자를 만든 순서로 조회한다. 아바타가 없는 사용자를 찾는 데 쓴다. */
     @Query("select u from User u where u.state = :state and not exists (select 1 from Attachment a where a.containerType = :containerType and a.containerId = u.id) order by u.id")

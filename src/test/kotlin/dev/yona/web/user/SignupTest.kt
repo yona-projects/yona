@@ -360,7 +360,6 @@ class SignupWithEmailVerificationTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var verifications: UserVerificationRepository
-    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
     @Autowired private lateinit var events: ApplicationEvents
 
     @Test
@@ -444,7 +443,6 @@ class SignupWithAdminConfirmAndEmailVerificationTest : AbstractIntegrationTest()
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var verifications: UserVerificationRepository
-    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
 
     @Test
     fun `이메일 인증 링크를 열어도 관리자 승인 전에는 잠긴 채로 남는다`() {
