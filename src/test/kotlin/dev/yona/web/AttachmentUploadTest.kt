@@ -1,5 +1,6 @@
 package dev.yona.web
 
+import dev.yona.domain.apitoken.ApiTokenRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
@@ -16,6 +17,7 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.ApiTokenSupport
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -58,6 +60,7 @@ class AttachmentUploadTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
+    @Autowired private lateinit var apiTokens: ApiTokenRepository
     @Autowired private lateinit var cleaner: TemporaryFileCleaner
 
     private var sequence = 0
@@ -68,12 +71,12 @@ class AttachmentUploadTest : AbstractIntegrationTest() {
         File("build/tmp/it-upload").deleteRecursively()
     }
 
-    private fun newUser(token: String? = null): User {
+    private fun newUser(): User {
         val n = ++sequence
         val salt = LegacyPasswordHasher.generateSalt()
         return users.save(
             User(
-                loginId = "up$n", name = "up$n", email = "up$n@example.com", state = UserState.ACTIVE, token = token,
+                loginId = "up$n", name = "up$n", email = "up$n@example.com", state = UserState.ACTIVE,
                 passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)
             )
         )
@@ -83,9 +86,9 @@ class AttachmentUploadTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234"))
     }
 
-    private fun upload(session: MockHttpSession?, name: String = "사진.png", bytes: ByteArray = png, accept: String? = null, token: String? = null, field: String = "filePath", params: Map<String, String> = emptyMap()): ResultActions =
+    private fun upload(session: MockHttpSession?, name: String = "사진.png", bytes: ByteArray = png, accept: String? = null, token: String? = null, field: String = "filePath", params: Map<String, String> = emptyMap(), path: String = "/files"): ResultActions =
         mockMvc.perform(
-            multipart("/files").file(MockMultipartFile(field, name, "image/png", bytes)).apply {
+            multipart(path).file(MockMultipartFile(field, name, "image/png", bytes)).apply {
                 params.forEach { (key, value) -> param(key, value) }
                 session?.let { session(it) }
                 accept?.let { accept(it) }
@@ -217,9 +220,11 @@ class AttachmentUploadTest : AbstractIntegrationTest() {
 
     @Test
     fun `웹 경로 files는 세션 전용이라 토큰 헤더를 인정하지 않는다 (X-5, D-36)`() {
-        newUser(token = "tok-abc")
+        val user = newUser(); ApiTokenSupport.grant(apiTokens, user, "tok-abc")
         upload(null, token = "tok-abc").andExpect(status().isForbidden)
         assertEquals(0, attachmentRepository.findAll().size)
+        upload(null, token = "tok-abc", path = "/-_-api/v1/files").andExpect(status().isCreated)
+        assertEquals(user.id, attachmentRepository.findAll().single().containerId, "같은 토큰이 외부 API에서는 유효하다")
     }
 
     // --- 목록 ---

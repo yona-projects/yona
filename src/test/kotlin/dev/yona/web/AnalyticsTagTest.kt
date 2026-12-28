@@ -40,8 +40,8 @@ class AnalyticsTagTest : AbstractIntegrationTest() {
         }
         assertTrue(html.contains("pullRequests|closedPullRequests|sentPullRequests"))
         assertTrue(html.contains("organizations"))
-        // 토글 이벤트에도 어느 화면에서 눌렀는지를 싣는다
-        assertTrue(Regex("two_column_on.*?screen: twoColumnScreen\\(location.pathname\\)", RegexOption.DOT_MATCHES_ALL).containsMatchIn(html))
+        // 토글 이벤트에도 어느 화면에서 눌렀는지를 싣는다. 뒤에 오는 다른 이벤트의 값과 섞이지 않도록 같은 객체 안에서만 찾는다
+        assertTrue(Regex("two_column_on'[^}]*screen: twoColumnScreen\\(location\\.pathname\\)").containsMatchIn(html))
     }
 
     @Test
@@ -57,6 +57,6 @@ class AnalyticsTagTest : AbstractIntegrationTest() {
         val html = login()
         assertTrue(html.contains("two_column_open"))
         assertTrue(html.contains(".title, .twoColumeModeTarget"))
-        assertTrue(Regex("two_column_open.*?screen: twoColumnScreen\\(location.pathname\\).*?in_frame", RegexOption.DOT_MATCHES_ALL).containsMatchIn(html))
+        assertTrue(Regex("two_column_open'[^}]*screen: twoColumnScreen\\(location\\.pathname\\)[^}]*in_frame").containsMatchIn(html))
     }
 }
