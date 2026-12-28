@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional
  *
  * @property key 기본 키
  * @property failures 잠금 전까지 연달아 틀린 횟수
- * @property lockedUntil 잠금이 풀리는 시각(에폭 밀리초). 잠겨 있지 않으면 0
+ * @property lockedUntil 잠금이 풀리는 시각(에폭 밀리초). 잠겨 있지 않으면 0이거나, 횟수를 센 마지막 시도의 시각을 음수로 바꾼 값이다. 두 시각은 함께 필요한 때가 없고, 잠금을 확인하는 쪽은
+ * 지금보다 큰지만 보므로 음수는 잠기지 않은 것이다
  */
 @Entity
 @Table(name = "attempt_record")
@@ -68,13 +69,25 @@ class AttemptStore(
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     fun lockedUntil(key: String): Long = records.findById(key).orElse(null)?.lockedUntil ?: 0
 
-    /** 실패를 하나 더하고, [limit]에 닿으면 [lockMillis] 동안 잠근 뒤 `true`를 돌려준다. 이미 풀린 잠금은 먼저 지우고 센다. */
+    /**
+     * 이어서 셀 수 없는 횟수를 0으로 되돌린다. 이미 풀린 잠금과, 마지막 시도로부터 [lockMillis]가 지난 횟수이다([TokenFailureLimiter]와 같은 규칙). 잊지 않으면 몇 달에 걸친 실패가 합쳐져
+     * 한 번만 틀려도 잠긴다. 잠금 시간만큼 쉬어야 하므로 이 규칙으로 할 수 있는 시도는 잠금을 기다리는 것보다 많지 않다. 시각을 모르는 옛 기록(0)은 그대로 센다.
+     */
+    private fun forgetOld(entry: AttemptRecord, now: Long, lockMillis: Long) {
+        val expiredLock = entry.lockedUntil in 1..now
+        val oldAttempt = entry.lockedUntil < 0 && now + entry.lockedUntil >= lockMillis
+        if (expiredLock || oldAttempt) { entry.failures = 0; entry.lockedUntil = 0 }
+    }
+
+    /** 실패를 하나 더하고, [limit]에 닿으면 [lockMillis] 동안 잠근 뒤 `true`를 돌려준다. 이미 풀린 잠금과 오래된 횟수는 먼저 지우고 센다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun fail(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
         val existing = records.findForUpdate(key)
         val entry = existing ?: AttemptRecord(key)
-        if (entry.lockedUntil in 1..now) { entry.failures = 0; entry.lockedUntil = 0 }
+        forgetOld(entry, now, lockMillis)
         entry.failures++
+        // 잠긴 동안의 실패는 잠금이 풀리는 시각을 지우지 않는다
+        if (entry.lockedUntil <= 0) entry.lockedUntil = -now
         var locked = false
         if (entry.failures >= limit) { entry.lockedUntil = now + lockMillis; entry.failures = 0; locked = true }
         write(entry, existing == null)
@@ -91,13 +104,14 @@ class AttemptStore(
         val existing = records.findForUpdate(key)
         val entry = existing ?: AttemptRecord(key)
         if (entry.lockedUntil > now) return false
-        if (entry.lockedUntil in 1..now) { entry.failures = 0; entry.lockedUntil = 0 }
+        forgetOld(entry, now, lockMillis)
         if (entry.failures >= limit) {
             entry.lockedUntil = now + lockMillis; entry.failures = 0
             write(entry, existing == null)
             return false
         }
         entry.failures++
+        entry.lockedUntil = -now
         write(entry, existing == null)
         return true
     }

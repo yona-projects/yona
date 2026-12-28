@@ -1,6 +1,7 @@
 package dev.yona.domain.user
 
 import org.hibernate.annotations.ColumnDefault
+import org.hibernate.annotations.DynamicUpdate
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.Organization
@@ -9,8 +10,13 @@ import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
 import java.util.Date
 
-/** 사용자이다. v1.6의 테이블 이름은 `n4user`이다. */
+/**
+ * 사용자이다. v1.6의 테이블 이름은 `n4user`이다.
+ *
+ * 바뀐 열만 저장한다(`@DynamicUpdate`). 모든 열을 쓰면 로그인이 언어를 바꾸는 것 같은 작은 변경이, 읽은 뒤 다른 요청이 확정한 잠금이나 비밀번호 재설정을 옛 값으로 되돌린다.
+ */
 @Entity
+@DynamicUpdate
 @Table(
     name = "n4user",
     indexes = [

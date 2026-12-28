@@ -136,4 +136,30 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
             assertFalse(records.existsById("revoked:old")); assertTrue(records.existsById("revoked:live")); assertTrue(records.existsById("test:purge"))
         } finally { store.clear("revoked:live"); attempts.clear("test:purge") }
     }
+
+    @Test
+    fun `마지막 시도로부터 잠금 시간이 지난 횟수는 잊는다`() {
+        val key = "test:expiry"
+        try {
+            repeat(TwoFactorAttempts.LIMIT - 1) { assertFalse(attempts.recordFailure(key)); attempts.advanceClock(Duration.ofMinutes(14)) }
+            assertEquals(TwoFactorAttempts.LIMIT - 1, records.findById(key).get().failures, "잠금 시간 안에 이어진 실패는 쌓인다")
+            assertFalse(attempts.isLocked(key))
+            attempts.advanceClock(Duration.ofMinutes(2))
+            assertFalse(attempts.recordFailure(key), "오래된 실패와 합치지 않는다"); assertEquals(1, records.findById(key).get().failures)
+            attempts.clear(key)
+            repeat(TwoFactorAttempts.LIMIT) { assertTrue(attempts.reserve(key)); attempts.advanceClock(Duration.ofMinutes(16)) }
+            assertTrue(attempts.reserve(key), "드물게 한 시도는 한도에 닿지 않는다"); assertEquals(1, records.findById(key).get().failures)
+        } finally { attempts.resetClock(); attempts.clear(key) }
+    }
+
+    @Test
+    fun `맞은 시도를 되돌려도 남은 실패의 시각은 그대로이고 시각을 모르는 옛 기록은 다음 시도부터 센다`() {
+        val key = "test:expiry-release"
+        try {
+            repeat(2) { attempts.reserve(key) }; attempts.release(key); assertEquals(1, records.findById(key).get().failures)
+            attempts.advanceClock(Duration.ofMinutes(16)); attempts.reserve(key); assertEquals(1, records.findById(key).get().failures)
+            attempts.release(key); assertEquals(0, records.findById(key).get().failures); assertFalse(attempts.isLocked(key))
+            records.saveAndFlush(AttemptRecord(key, 3, 0)); attempts.reserve(key); assertEquals(4, records.findById(key).get().failures)
+        } finally { attempts.resetClock(); attempts.clear(key) }
+    }
 }

@@ -81,4 +81,18 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
         YonaPasswordAuthenticationProvider(users, properties, ldap, UserPasswordService(), siteSettings, siteAdmins).authenticate(UsernamePasswordAuthenticationToken.unauthenticated(target.loginId!!, "1234"))
         assertTrue(users.findById(target.id!!).get().password!!.startsWith("\$argon2id\$"))
     }
+
+    @Autowired private lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
+
+    @Test
+    fun `트랜잭션 안에서 읽은 사용자로 로그인을 끝내도 그 사이의 잠금과 비밀번호 재설정을 되돌리지 않는다`() {
+        val id = user().id!!; LocaleContextHolder.setLocale(Locale.KOREA)
+        val separate = org.springframework.transaction.support.TransactionTemplate(transactions).also { it.propagationBehavior = org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW }
+        org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult {
+            val managed = users.findById(id).get()
+            separate.executeWithoutResult { lockAndReset(id) }
+            completion.complete(MockHttpServletRequest(), MockHttpServletResponse(), managed, rememberMe = false, twoFactorVerified = true)
+        }
+        assertOnlyLanguageChanged(id)
+    }
 }
