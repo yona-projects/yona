@@ -91,4 +91,16 @@ export const tests = [
       }
     },
   },
+  {
+    name: '미리보기 머리글은 어느 언어에서나 한 줄이고 제 칸을 넘지 않는다. 한국어와 영어와 일본어는 다 보인다',
+    async run() {
+      for (const width of [1360, 1000]) {
+        const page = await open(width);
+        for (const [label, whole] of [['미리보기', true], ['Preview', true], ['プレビュー', true], ['предварительный просмотр', false], ['Oldindan ko`rish', false]]) {
+          const r = await page.evaluate((t) => { const e = document.querySelector('.header-preview'); e.textContent = t; const range = document.createRange(); range.selectNodeContents(e); const text = range.getBoundingClientRect(); const cell = e.getBoundingClientRect(); return { lines: Math.round(text.height / parseFloat(getComputedStyle(e).fontSize)), over: Math.round(text.right - cell.right), hidden: getComputedStyle(e).overflowX !== 'visible', cut: e.scrollWidth > e.clientWidth }; }, label);
+          assert.ok(r.lines === 1 && (r.over <= 0 || r.hidden) && !(whole && r.cut), `${width} ${label} ${JSON.stringify(r)}`);
+        }
+      }
+    },
+  },
 ];

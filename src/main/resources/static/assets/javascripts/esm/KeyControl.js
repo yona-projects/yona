@@ -75,7 +75,8 @@
 
         if (start === end) { // single line
 
-            const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+            // lastIndexOf는 음수 자리를 0으로 보므로 맨 앞에서는 찾지 않는다
+            const lineStart = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
 
             // 줄 처음의 들여쓰기만 지운다. 들여쓰기가 없으면 글도 커서도 그대로 둔다
             if (value.startsWith(tabCharacter, lineStart)) {

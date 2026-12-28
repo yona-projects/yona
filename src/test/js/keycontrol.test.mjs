@@ -22,7 +22,7 @@ const run = (page, fn, value, start, end) => page.evaluate(([fn, value, start, e
 const CASES = [
   ['abc', 3, 3], ['abc', 0, 0], ['abc', 1, 2], ['abc', 0, 3], ['a\nb\nc', 0, 5], ['a\nb\nc', 2, 3], ['한글 줄\n둘째 줄', 0, 8], ['한글 줄\n둘째 줄', 4, 4],
   ['    abc', 7, 7], ['    abc', 5, 5], ['    abc', 0, 7], ['    a\n    b\n    c', 0, 17], ['    a\nb\n    c', 0, 13], ['  ab', 4, 4], ['x    y', 6, 6],
-  ['', 0, 0], ['첫 줄\n    둘째 줄', 7, 7], ['a\n\nb', 0, 4], ['    a\n    b', 6, 6],
+  ['', 0, 0], ['첫 줄\n    둘째 줄', 7, 7], ['a\n\nb', 0, 4], ['    a\n    b', 6, 6], ['\n    abc', 0, 0],
 ];
 
 /**

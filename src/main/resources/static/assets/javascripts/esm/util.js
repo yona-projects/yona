@@ -136,9 +136,13 @@ export function refreshMessage(failure) {
   return `[${failure.statusText || failure.status || "error"}] ${reason}\n\n${Messages("common.refreshPage")}`;
 }
 
+/** 프로젝트 이름의 최대 바이트 수(UTF-8)이다. 서버의 `ProjectNameRules.MAX_BYTES`와 같다. */
+const PROJECT_NAME_MAX_BYTES = 246;
+
 /**
  * 프로젝트 이름을 쓸 수 없으면 그 이유의 메시지 키를, 쓸 수 있으면 `null`을 돌려준다. 새 프로젝트와 프로젝트 설정이 함께 쓴다.
- * 서버의 `ProjectNameRules`와 같게 본다: 예약어는 대소문자를 가리지 않고, `.wiki`로 끝나는 이름은 위키 저장소와 겹쳐 쓸 수 없다.
+ * 서버의 `ProjectNameRules`와 같게 본다: 예약어는 대소문자를 가리지 않고, `.wiki`로 끝나는 이름은 위키 저장소와 겹쳐 쓸 수 없으며,
+ * 저장소 폴더의 이름이 되므로 길이는 UTF-8 바이트로 센다.
  *
  * @param {string} name 프로젝트 이름
  * @returns {string|null} 메시지 키
@@ -147,7 +151,10 @@ export function projectNameError(name) {
   if (!/^[0-9A-Za-z-_\.가-힣]+$/.test(name)) {
     return "project.name.alert";
   }
-  return [".", "..", ".git"].includes(name.toLowerCase()) || /\.wiki$/i.test(name) ? "project.name.reserved.alert" : null;
+  if ([".", "..", ".git"].includes(name.toLowerCase()) || /\.wiki$/i.test(name)) {
+    return "project.name.reserved.alert";
+  }
+  return new TextEncoder().encode(name).length > PROJECT_NAME_MAX_BYTES ? "project.name.tooLong" : null;
 }
 
 register("yona.util", { debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });

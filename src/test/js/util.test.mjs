@@ -33,4 +33,8 @@ export const tests = [
     const r = await run(async () => { const calls = []; const f = yona.util.rafThrottle(() => calls.push(1)); f(); f.cancel(); await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x))); return calls; });
     assert.deepEqual(r, []);
   } },
+  { name: '프로젝트 이름: 서버와 같게 UTF-8로 246바이트까지 쓸 수 있다', run: async () => {
+    const page = await pageWith({}); const r = await page.evaluate(() => ['a'.repeat(246), 'a'.repeat(247), '가'.repeat(82), '가'.repeat(83), 'a b'].map((n) => yona.util.projectNameError(n)));
+    await page.close(); assert.deepEqual(r, [null, 'project.name.tooLong', null, 'project.name.tooLong', 'project.name.alert']);
+  } },
 ];

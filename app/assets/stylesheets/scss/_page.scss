@@ -6974,6 +6974,12 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
         background-color: #f1f1f1;
         border-radius: 5px;
         margin-bottom: 6px;
+        // 언어에 따라 머리글이 칸보다 길면 다음 칸을 침범하지 않게 줄인다. 전체 글자는 title에 있다.
+        .header-preview {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
         .header-file-name {
             text-align: center;
         }
@@ -6991,7 +6997,7 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
     // A-499: 큰 화면에서는 열 폭을 내용에 맞춘다. 내려받기와 크기, 날짜 열은 고정 폭, 파일 이름은 남는 폭을 모두 쓰고, 올린 위치는 비율 폭이다.
     // 예전의 12칸 비율(`col-lg-*`)에서는 파일 이름이 `.p`와 `ng`로 끊기고 날짜가 두 줄이 되었다. 좁은 화면(992px 미만)은 열이 한 줄씩 쌓이는 기본 동작이다.
     @media (min-width: 992px) {
-        .row > .header-preview, .row > .file-preview { flex: 0 0 56px; width: 56px; max-width: 56px; }
+        .row > .header-preview, .row > .file-preview { flex: 0 0 90px; width: 90px; max-width: 90px; }
         .row > .header-file-name, .row > .file-name { flex: 1 1 0; width: auto; max-width: none; min-width: 0; }
         .row > .header-size, .row > .file-size { flex: 0 0 72px; width: 72px; max-width: 72px; }
         .row > .header-download, .row > .file-download { flex: 0 0 52px; width: 52px; max-width: 52px; padding-left: 0; padding-right: 0; }
