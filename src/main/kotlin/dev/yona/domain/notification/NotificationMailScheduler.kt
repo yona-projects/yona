@@ -1,5 +1,7 @@
 package dev.yona.domain.notification
 
+import dev.yona.domain.user.UserRepository
+import jakarta.mail.internet.MimeMessage
 import dev.yona.access.ResourceLookup
 import dev.yona.config.YonaProperties
 import org.slf4j.LoggerFactory
@@ -25,7 +27,8 @@ class NotificationMailScheduler(
     private val lookup: ResourceLookup,
     private val properties: YonaProperties,
     private val transactions: TransactionTemplate,
-    private val jobs: dev.yona.observability.JobMetrics
+    private val jobs: dev.yona.observability.JobMetrics,
+    private val users: UserRepository
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -49,7 +52,8 @@ class NotificationMailScheduler(
      *
      * 1. 만든 지 지연 시간이 지난 알림의 대기열 행을 지우고 알림 번호를 모은다.
      * 2. 알림을 읽어 같은 사용자의 상태 변경과 댓글을 묶는다.
-     * 3. 대상 리소스가 아직 있는 알림만 보낸다. 하나가 실패해도 나머지는 계속 보낸다.
+     * 3. 대상 리소스가 아직 있는 알림만 보낸다. 하나가 실패해도 나머지는 계속 보낸다. 묶음마다 짧은 트랜잭션에서 메일을 만들고 트랜잭션 밖에서 보내, 메일 서버가 느려도
+     *    데이터베이스 연결을 쥐지 않는다.
      *
      * @param now 기준 시각. 테스트에서 지정한다
      */
@@ -57,17 +61,29 @@ class NotificationMailScheduler(
         val until = Date(now.time - properties.notificationMailDelay.toMillis())
         val ids = transactions.execute { extractEventIdsAndDelete(until) }.orEmpty()
         if (ids.isEmpty()) return
-        transactions.executeWithoutResult {
-            val due = events.findAllById(ids).sortedWith(compareBy({ it.created }, { it.id }))
-            for (notification in merger.merge(due)) {
-                try {
-                    val main = notification.main
-                    if (lookup.exists(requireNotNull(main.resourceType), requireNotNull(main.resourceId))) sender.send(notification)
-                } catch (e: Exception) {
-                    log.warn("알림 메일을 보내는 중 오류가 발생했다", e)
-                }
+        val bundles = transactions.execute {
+            merger.merge(events.findAllById(ids).sortedWith(compareBy({ it.created }, { it.id })))
+                .map { Bundle(requireNotNull(it.main.id), it.sources.mapNotNull { e -> e.id }, it.receivers.mapNotNull { u -> u.id }) }
+        }.orEmpty()
+        for (bundle in bundles) {
+            try {
+                transactions.execute { compose(bundle) }.orEmpty().forEach(sender::deliver)
+            } catch (e: Exception) {
+                log.warn("알림 메일을 보내는 중 오류가 발생했다", e)
             }
         }
+    }
+
+    /** 묶은 알림 한 건([MergedNotification])의 번호들이다. 묶은 트랜잭션이 끝난 뒤 다시 읽는 데 쓴다. */
+    private class Bundle(val mainId: Long, val sourceIds: List<Long>, val receiverIds: List<Long>)
+
+    /** [bundle]을 다시 읽어 메일을 만든다. 그 사이 알림이나 대상 리소스가 지워졌으면 비어 있다. */
+    private fun compose(bundle: Bundle): List<MimeMessage> {
+        val found = events.findAllById(bundle.sourceIds + bundle.mainId).associateBy { it.id }
+        val main = found[bundle.mainId] ?: return emptyList()
+        if (!lookup.exists(requireNotNull(main.resourceType), requireNotNull(main.resourceId))) return emptyList()
+        val receivers = users.findAllById(bundle.receiverIds).associateBy { it.id }
+        return sender.prepare(MergedNotification(main, bundle.sourceIds.mapNotNullTo(mutableListOf()) { found[it] }, bundle.receiverIds.mapNotNullTo(LinkedHashSet()) { receivers[it] }))
     }
 
     private fun extractEventIdsAndDelete(until: Date): List<Long> {

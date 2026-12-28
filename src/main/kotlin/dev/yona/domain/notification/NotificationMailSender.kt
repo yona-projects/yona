@@ -72,44 +72,55 @@ class NotificationMailSender(
     }
 
     /**
-     * [notification]을 받을 사용자에게 보낸다. 보낼 사람이 없거나 메일 서버를 설정하지 않았으면 아무것도 하지 않는다.
-     * 메일 한 통을 보내다 실패하면 경고를 남기고 다음 메일을 계속 보낸다.
+     * [notification]을 받을 사용자에게 보낼 메일을 만든다. 보내지는 않는다. 보낼 사람이 없거나 메일 서버를 설정하지 않았으면 비어 있다. 메일 한 통을 만들다 실패하면 경고를 남기고 다음 메일을
+     * 계속 만든다. 만들기와 보내기([deliver])를 나눈 까닭은 메일 서버를 기다리는 동안 트랜잭션과 데이터베이스 연결을 쥐지 않기 위해서이다.
      */
     @Transactional(readOnly = true)
-    fun send(notification: MergedNotification) {
+    fun prepare(notification: MergedNotification): List<MimeMessage> {
         val receivers = MailRecipients.eligible(notification.receivers, properties.allowedSendingMailDomains)
-        if (receivers.isEmpty()) return
+        if (receivers.isEmpty()) return emptyList()
         val size = MailRecipients.partialSize(receivers.size, properties.notificationMailRecipientLimit, properties.notificationMailHideAddress)
-        if (size <= 0) return
+        if (size <= 0) return emptyList()
+        val messages = mutableListOf<MimeMessage>()
         for ((lang, byLang) in MailRecipients.byLanguage(receivers)) {
             for (group in byLang.chunked(size)) {
                 val to = if (properties.notificationMailHideAddress) setOf(Recipient(fromAddress().orEmpty(), properties.siteName)) else recipients(group)
                 val bcc = if (properties.notificationMailHideAddress) recipients(group) else emptySet()
-                sendMail(notification, to, bcc, lang)
+                compose(notification, to, bcc, lang)?.let { messages += it }
             }
         }
+        return messages
     }
 
     private fun recipients(users: List<User>): Set<Recipient> = users.mapTo(LinkedHashSet()) { Recipient(it.email.orEmpty(), it.name) }
 
-    private fun sendMail(notification: MergedNotification, to: Set<Recipient>, bcc: Set<Recipient>, lang: String) {
-        if (to.isEmpty()) return
+    private fun compose(notification: MergedNotification, to: Set<Recipient>, bcc: Set<Recipient>, lang: String): MimeMessage? {
+        if (to.isEmpty()) return null
         if (!transport.canSend) {
             metrics.mail("skipped")
             log.warn("메일 서버(spring.mail.host)가 설정되지 않아 알림 메일을 보내지 않았다: {}", notification.main.title)
-            return
+            return null
         }
-        val main = notification.main
+        return try {
+            buildMessage(notification, to, bcc, lang)
+        } catch (e: Exception) {
+            metrics.mail("failure")
+            log.warn("알림 메일을 만들지 못했다: {}", notification.main.title, e)
+            null
+        }
+    }
+
+    /** [prepare]가 만든 메일 한 통을 보낸다. 트랜잭션 밖에서 부른다. 실패하면 경고를 남기고 예외를 던지지 않는다. */
+    fun deliver(message: MimeMessage) {
         try {
-            val message = buildMessage(notification, to, bcc, lang) ?: return
             transport.send(message)
             metrics.mail("success")
-            val title = (main.title ?: "").replace("\"", "\\\"")
+            val title = message.subject.orEmpty().replace("\"", "\\\"")
             // v1.6는 받는 사람, 참조, 숨은 참조의 InternetAddress 집합을 그대로 기록한다("이름 <주소>")
             mailOut.info("\"{}\" {}", title, message.allRecipients.orEmpty().toCollection(LinkedHashSet()))
         } catch (e: Exception) {
             metrics.mail("failure")
-            log.warn("알림 메일을 보내지 못했다: {}", main.title, e)
+            log.warn("알림 메일을 보내지 못했다: {}", message.subject, e)
         }
     }
 

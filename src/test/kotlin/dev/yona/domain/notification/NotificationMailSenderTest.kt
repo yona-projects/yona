@@ -91,10 +91,13 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         return parts
     }
 
+    /** 메일을 만들어 보낸다. 스케줄러가 하는 일이다. */
+    private fun send(notification: MergedNotification) = sender.prepare(notification).forEach(sender::deliver)
+
     @Test
     fun `새 이슈 알림은 주소를 숨겨 숨은참조로 보내고 제목, 보낸 사람, 메시지 식별자를 정한다`() {
         val author = user(name = "writer"); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "**굵게** 본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "**굵게** 본문", receiver)))
         val mail = sent().single()
         assertEquals("[p] 제목 (#1)", mail.subject)
         assertEquals(listOf(receiver.email), mail.getRecipients(Message.RecipientType.BCC).map { (it as jakarta.mail.internet.InternetAddress).address })
@@ -110,7 +113,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     fun `메일을 보내면 성공으로 센다 (X-10 C5d)`() {
         val before = mailCount("success")
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         assertEquals(before + 1, mailCount("success"))
     }
 
@@ -119,14 +122,14 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         val before = mailCount("failure")
         Mockito.doThrow(org.springframework.mail.MailSendException("down")).`when`(mailSender).send(Mockito.any(MimeMessage::class.java))
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         assertEquals(before + 1, mailCount("failure"))
     }
 
     @Test
     fun `메일의 MIME 구조는 mixed 안에 alternative(text, html)이고 related는 없다 (v1_6 commons-email HtmlEmail)`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         val types = mutableListOf<String>()
         fun walk(p: jakarta.mail.Part) {
             types += p.contentType.substringBefore(';').trim().lowercase()
@@ -139,7 +142,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     @Test
     fun `일반 텍스트 본문의 안내는 수신자 언어로 쓰고 회신이 안 되는 메일에는 회신 안내를 넣지 않는다 (R-33)`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         val text = bodyParts(sent().single()).first { !it.contains("<") }
         // v1.6는 한국어 문장이 고정이고 회신이 되지 않아도 "직접 회신" 안내가 붙었다
         assertTrue(!text.contains("직접 회신"), text)
@@ -150,7 +153,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     @Test
     fun `메일 본문은 마크다운을 렌더링하고 보기 링크와 구독 해제 링크를 덧붙인다`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "**굵게** 본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "**굵게** 본문", receiver)))
         val parts = bodyParts(sent().single())
         val text = parts.first { !it.contains("<") }
         val html = parts.first { it.contains("<") }
@@ -165,7 +168,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     fun `댓글 알림의 메시지 식별자는 댓글이고 참조 헤더는 이슈이다`() {
         val author = user(); val receiver = user(); val i = issue(author)
         val comment = IssueComment(contents = "댓글", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, issue = i, projectId = i.project!!.id!!).also { entityManager.persist(it); entityManager.flush() }
-        sender.send(MergedNotification(event(author, i, EventType.NEW_COMMENT, "\n\n이전", "댓글", receiver, resourceType = ResourceType.ISSUE_COMMENT, resourceId = comment.id!!)))
+        send(MergedNotification(event(author, i, EventType.NEW_COMMENT, "\n\n이전", "댓글", receiver, resourceType = ResourceType.ISSUE_COMMENT, resourceId = comment.id!!)))
         val mail = sent().single()
         assertEquals("<issue_comment/${comment.id}@${hostname.name()}>", mail.messageID)
         assertEquals("<issue_post/${i.id}@${hostname.name()}>", mail.getHeader("References")!!.single())
@@ -178,7 +181,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         val first = ReviewComment(contents = "첫", createdDate = Date(1_000), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = thread).also { entityManager.persist(it) }
         val second = ReviewComment(contents = "둘째", createdDate = Date(2_000), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, thread = thread).also { entityManager.persist(it) }
         entityManager.flush()
-        sender.send(MergedNotification(event(author, i, EventType.NEW_REVIEW_COMMENT, null, "둘째", receiver, resourceType = ResourceType.REVIEW_COMMENT, resourceId = second.id!!)))
+        send(MergedNotification(event(author, i, EventType.NEW_REVIEW_COMMENT, null, "둘째", receiver, resourceType = ResourceType.REVIEW_COMMENT, resourceId = second.id!!)))
         val mail = sent().single()
         assertEquals("<review_comment/${second.id}@${hostname.name()}>", mail.messageID)
         // v1.6 NotificationMail: 컨테이너가 COMMENT_THREAD이면 스레드의 첫 리뷰 댓글의 메시지 식별자를 References에 단다
@@ -191,7 +194,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         val project = i.project!!
         val comment = CommitComment(project = project, commitId = "abc123", contents = "코멘트", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name)
             .also { entityManager.persist(it); entityManager.flush() }
-        sender.send(MergedNotification(event(author, i, EventType.NEW_COMMENT, null, "코멘트", receiver, resourceType = ResourceType.COMMIT_COMMENT, resourceId = comment.id!!)))
+        send(MergedNotification(event(author, i, EventType.NEW_COMMENT, null, "코멘트", receiver, resourceType = ResourceType.COMMIT_COMMENT, resourceId = comment.id!!)))
         val mail = sent().single()
         assertEquals("<code_comment/${comment.id}@${hostname.name()}>", mail.messageID)
         // 컨테이너 = 커밋 리소스(COMMIT, 아이디 "프로젝트번호:커밋")
@@ -201,14 +204,14 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     @Test
     fun `상태 변경은 새 메시지 식별자를 받는다`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.ISSUE_STATE_CHANGED, "open", "closed", receiver)))
+        send(MergedNotification(event(author, i, EventType.ISSUE_STATE_CHANGED, "open", "closed", receiver)))
         assertTrue(!sent().single().messageID.startsWith("<issue_post/"))
     }
 
     @Test
     fun `본문 변경은 마크다운이 아니라 변경 차이를 HTML 그대로 보낸다`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.ISSUE_BODY_CHANGED, "a", "b", receiver)))
+        send(MergedNotification(event(author, i, EventType.ISSUE_BODY_CHANGED, "a", "b", receiver)))
         val parts = bodyParts(sent().single())
         assertTrue(parts.first { it.contains("<") }.contains("background-color: #abdd52"))
         assertTrue(parts.first { !it.contains("<") }.startsWith("--- a\n+++ b\n"))
@@ -217,14 +220,14 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     @Test
     fun `활성 사용자가 아닌 받는 사람은 제외하고 아무도 남지 않으면 보내지 않는다`() {
         val author = user(); val locked = user(state = UserState.LOCKED); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "x", locked)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "x", locked)))
         assertEquals(0, sent().size)
     }
 
     @Test
     fun `선호 언어가 다른 받는 사람은 언어별로 따로 보낸다`() {
         val author = user(); val ko = user("ko"); val en = user("en"); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.ISSUE_STATE_CHANGED, "open", "closed", ko, en)))
+        send(MergedNotification(event(author, i, EventType.ISSUE_STATE_CHANGED, "open", "closed", ko, en)))
         val mails = sent()
         assertEquals(2, mails.size)
         assertEquals(setOf(ko.email, en.email), mails.flatMap { m -> m.getRecipients(Message.RecipientType.BCC).map { (it as jakarta.mail.internet.InternetAddress).address } }.toSet())
@@ -237,7 +240,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         val first = event(author, i, EventType.NEW_COMMENT, "", "처음 댓글", receiver, resourceType = ResourceType.ISSUE_COMMENT,
             resourceId = IssueComment(contents = "처음 댓글", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, issue = i, projectId = i.project!!.id!!).also { entityManager.persist(it); entityManager.flush() }.id!!)
         val second = event(author, i, EventType.ISSUE_STATE_CHANGED, "open", "closed", receiver)
-        sender.send(MergedNotification(second, mutableListOf(first, second)))
+        send(MergedNotification(second, mutableListOf(first, second)))
         val text = bodyParts(sent().single()).first { !it.contains("<") }
         assertTrue(text.contains("처음 댓글\n\n---\n\n"), text)
     }
@@ -246,7 +249,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     fun `수신 주소가 있으면 Reply-To에 리소스의 세부 주소를 달고 본문 안내가 회신 문구가 된다`() {
         Mockito.doReturn("yona@yona.local").`when`(mailboxAddress).address()
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         val mail = sent().single()
         val expected = "yona+${i.project!!.owner}/${i.project!!.name}/issue_post/${i.id}@yona.local"
         assertEquals(expected, (mail.replyTo.single() as jakarta.mail.internet.InternetAddress).address)
@@ -259,7 +262,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
         Mockito.doReturn("yona@yona.local").`when`(mailboxAddress).address()
         val author = user(); val receiver = user(); val i = issue(author)
         val comment = IssueComment(contents = "댓글", createdDate = Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, issue = i, projectId = i.project!!.id!!).also { entityManager.persist(it); entityManager.flush() }
-        sender.send(MergedNotification(event(author, i, EventType.NEW_COMMENT, "\n\n이전", "댓글", receiver, resourceType = ResourceType.ISSUE_COMMENT, resourceId = comment.id!!)))
+        send(MergedNotification(event(author, i, EventType.NEW_COMMENT, "\n\n이전", "댓글", receiver, resourceType = ResourceType.ISSUE_COMMENT, resourceId = comment.id!!)))
         val mail = sent().single()
         assertEquals("yona+${i.project!!.owner}/${i.project!!.name}/issue_post/${i.id}@yona.local", (mail.replyTo.single() as jakarta.mail.internet.InternetAddress).address)
     }
@@ -267,7 +270,7 @@ class NotificationMailSenderTest : AbstractIntegrationTest() {
     @Test
     fun `수신 주소가 없으면 Reply-To가 없고 본문은 보기 링크만 안내한다`() {
         val author = user(); val receiver = user(); val i = issue(author)
-        sender.send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
+        send(MergedNotification(event(author, i, EventType.NEW_ISSUE, null, "본문", receiver)))
         val mail = sent().single()
         assertNull(mail.getHeader("Reply-To"))
         assertTrue(!bodyParts(mail).first { it.contains("<") }.contains("Reply to this email directly"))

@@ -47,6 +47,23 @@ springdoc:
     path: /-_-api/docs
 
 spring:
+  # 메일 서버의 연결, 읽기, 쓰기 제한 시간(밀리초)이다. Jakarta Mail의 기본은 무한 대기라, 메일 서버가 연결만 받고 응답하지 않으면 보내는 스레드가 영원히 멈춘다. 접두어는 프로토콜을 따른다.
+  mail:
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 10000
+          timeout: 60000
+          writetimeout: 60000
+        smtps:
+          connectiontimeout: 10000
+          timeout: 60000
+          writetimeout: 60000
+  # 주기 작업(`@Scheduled`)이 쓰는 스레드 수이다. 기본값 1이면 한 작업이 외부 서버를 기다리는 동안 알림 메일, 감사 스트리밍, 임시 파일 정리 같은 다른 작업이 모두 멈춘다.
+  task:
+    scheduling:
+      pool:
+        size: 4
   # MCP 서버(X-6, `decisions.md` D-72): Spring AI 스타터가 Streamable HTTP를 맡는다. 첫 구현은 세션 없이 일반 JSON으로 답하는 STATELESS이다(SSE 응답은 필요해질 때 더한다).
   ai:
     mcp:
