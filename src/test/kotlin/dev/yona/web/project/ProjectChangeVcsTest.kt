@@ -199,7 +199,7 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `README 글의 표시를 풀 때 v1_6 posting_save처럼 제목 머리말을 더하고 멘션을 맞춘다`() {
+    fun `README 글의 표시를 풀 때 멘션을 맞추고 제목 머리말은 더하지 않는다 (R-29)`() {
         val project = newProject()
         dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("readme", mapOf("README.md" to "# hi".toByteArray())))
         val mentioned = newUser()
@@ -207,7 +207,7 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/${project.owner}/${project.name}/changeVCS").session(login(manager(project)))).andExpect(status().isNoContent)
         projects.flush()
         assertEquals(false, postings.findById(posting.id!!).get().readme)
-        assertEquals(1, titleHeads.findAll().single { it.project?.id == project.id && it.headKeyword == "문서" }.frequency)
+        assertEquals(0, titleHeads.findAll().count { it.project?.id == project.id }, "제목이 바뀌지 않았으므로 개수도 그대로이다")
         assertEquals(listOf(mentioned.loginId), mentionRepository.findAll().filter { it.resourceType == dev.yona.domain.enumeration.ResourceType.BOARD_POST && it.resourceId == posting.id.toString() }.mapNotNull { it.user?.loginId })
     }
 
