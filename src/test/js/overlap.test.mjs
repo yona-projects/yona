@@ -47,6 +47,22 @@ const ASSIGNEE = '<select id="assignee"><option value="a" selected>a</option><op
 const SAVE_CASES = [[500, 200, 'c'], [200, 500, 'b'], [500, 500, 'a'], [200, 200, 'c']];
 
 export const tests = [
+  {
+    name: 'saveInOrder: 차례를 기다리던 저장은 화면을 떠나기 직전에 모두 보내고 그 뒤의 저장은 다시 순서를 지킨다',
+    async run() {
+      const page = await pageWith({ stubs: false });
+      const sent = await page.evaluate(async () => {
+        const sent = []; const never = () => new Promise(() => {}); const wait = () => new Promise((r) => setTimeout(r, 20));
+        const save = yona.util.saveInOrder(() => {}); const other = yona.util.saveInOrder(() => {});
+        save([], () => { sent.push('a1'); return never(); }); save([], () => { sent.push('a2'); return never(); }); save([], () => { sent.push('a3'); return never(); });
+        other([], () => { sent.push('b1'); return never(); }); other([], () => { sent.push('b2'); return never(); });
+        await wait(); const before = sent.slice(); window.dispatchEvent(new Event('beforeunload')); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); const leaving = sent.slice();
+        const third = yona.util.saveInOrder(() => {}); third([], () => { sent.push('c1'); return never(); }); third([], () => { sent.push('c2'); return never(); }); await wait();
+        return { before, leaving: leaving.sort(), after: sent.slice(5) };
+      });
+      assert.deepEqual(sent, { before: ['a1', 'b1'], leaving: ['a1', 'a2', 'a3', 'b1', 'b2'], after: ['c1'] });
+    },
+  },
   { name: '저장 순서: 앞 요청이 끝난 뒤에 다음 요청을 보내고, 마지막으로 고른 것이 실패했을 때만 서버에 저장된 값으로 되돌린다', run: async () => {
     for (const [first, second, shown] of SAVE_CASES) {
       const r = await inPage('', [], async ([first, second]) => {

@@ -213,8 +213,21 @@ export function sendOnce(target, send, leaves = false) {
   });
 }
 
+/** 화면을 떠날 때 이행하는 약속과 이행시키는 함수이다. 내려받기처럼 떠나지 않는 이동에서도 이벤트가 나므로 그때마다 새로 만든다. */
+let leaving;
+let leave;
+function awaitLeaving() {
+  leaving = new Promise((resolve) => { leave = resolve; });
+}
+awaitLeaving();
+window.addEventListener("beforeunload", () => {
+  leave();
+  awaitLeaving();
+});
+
 /**
  * 고르는 즉시 저장하는 입력의 요청을 고른 순서대로 하나씩 보낸다. 한꺼번에 보내면 서버가 처리하는 순서가 고른 순서와 달라질 수 있다.
+ * 차례를 기다리던 요청은 화면을 떠나기 직전에 모두 보낸다. 기다리게 두면 고른 것이 저장되지 않고 사라진다.
  * 실패하면 서버에 저장된 값으로 되돌린다. 그 사이에 같은 항목을 다시 바꾸었으면 되돌리지 않고 나중 요청의 결과를 따른다.
  *
  * @param {function(*, *, *)} [restore] 되돌릴 항목의 `(키, 저장된 값, 저장하지 못한 값)`을 받아 화면을 고치는 함수
@@ -240,7 +253,7 @@ export function saveInOrder(restore) {
     const current = previous = new Promise((resolve) => { finish = resolve; });
     try {
       if (waiting) {
-        await waiting;
+        await Promise.race([waiting, leaving]);
       }
       const response = await send();
       changes.forEach(({ key, value }) => saved.set(key, value));
