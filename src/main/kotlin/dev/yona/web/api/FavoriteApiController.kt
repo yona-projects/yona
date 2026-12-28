@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.ResponseBody
 /**
  * 이슈 즐겨찾기 API이다. v1.6 `UserApi.toggleFoveriteIssue`, `getFoveriteIssues`(`app/controllers/api/UserApi.java:92-126`)에 해당한다.
  * 익명은 `403`, 숫자가 아닌 번호는 `400`이다(v1.6은 예외로 `500`이었으나 화면에서 닿지 않는다).
+ *
+ * 켜고 끄는 메서드에는 트랜잭션을 걸지 않는다. 서비스가 던진 예외를 잡아 `400`으로 바꾸는데, 바깥 트랜잭션이 있으면 그 트랜잭션이 이미 롤백 전용이 되어 `500`이 된다.
  */
 @Controller
 class FavoriteApiController(
@@ -37,7 +39,6 @@ class FavoriteApiController(
 
     @PostMapping("/user/favoriteIssues/{issueId}")
     @ResponseBody
-    @Transactional
     fun toggle(@PathVariable issueId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
         val id = issueId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong issue id")
@@ -66,7 +67,6 @@ class FavoriteApiController(
     /** 프로젝트 즐겨찾기를 뒤집고 `{projectId, favored}`를 돌려준다. 끄면 그 프로젝트의 최근 방문 기록도 지운다. */
     @PostMapping("/user/favoriteProjects/{projectId}")
     @ResponseBody
-    @Transactional
     fun toggleProject(@PathVariable projectId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
         val id = projectId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong project id")
@@ -91,7 +91,6 @@ class FavoriteApiController(
     /** 조직 즐겨찾기를 뒤집고 `{organizationId, favored}`를 돌려준다. */
     @PostMapping("/user/favoriteOrganizations/{organizationId}")
     @ResponseBody
-    @Transactional
     fun toggleOrganization(@PathVariable organizationId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
         val id = organizationId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong organization id")
