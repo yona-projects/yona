@@ -28,11 +28,9 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
  * 사용자 현황 REST이다(로드맵 X-37e, `decisions.md` D-52). `gh status`처럼 토큰 주인에게 걸린 일을 한 번에 준다: 담당 이슈, 담당 풀 리퀘스트, 리뷰 요청, 멘션된 이슈, 최근 알림.

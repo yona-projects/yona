@@ -5,7 +5,6 @@ import dev.yona.access.ProjectResource
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.repository.RepositoryService
 import dev.yona.repository.TagCreateError
 import dev.yona.repository.TagInfo
 import dev.yona.repository.TagService
@@ -23,16 +22,15 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
- * Git 태그 REST이다(로드맵 X-37c, `decisions.md` D-52). 목록과 지우기는 웹의 태그 화면([dev.yona.web.code.TagController], X-18)에 있고, 만들기는 REST에만 있다.
+ * 태그 REST이다(로드맵 X-37c, `decisions.md` D-52). 목록과 지우기는 웹의 태그 화면([dev.yona.web.code.TagController], X-18)에 있고, 만들기는 REST에만 있다.
  * 읽기는 코드를 읽을 수 있어야 하고(코드를 구성원에게만 여는 프로젝트는 구성원), 만들기는 코드를 고칠 수 있는 사용자(푸시할 수 있는 구성원)이며, 지우기는 웹처럼 프로젝트를
- * 지울 수 있는 사용자(프로젝트 관리자)이다. Git 프로젝트만 된다. 범위는 `repo`나 공개 프로젝트의 `public_repo`이다(표는 `ApiScopeRules`).
+ * 지울 수 있는 사용자(프로젝트 관리자)이다. Git과 Mercurial 프로젝트만 된다. 범위는 `repo`나 공개 프로젝트의 `public_repo`이다(표는 `ApiScopeRules`).
  */
 @Controller
 @AnonymousCheck
@@ -50,7 +48,8 @@ class ExternalTagApiController(
     /** 태그 목록이다. 태그 시각이 최근인 순서이다. 결과: `{"tags": [...]}`. */
     @ApiOperation(operationId = "listTags", tags = [ApiTags.PROJECT], summary = "태그 목록", description = "저장소의 태그를 태그 시각이 최근인 순서로 돌려준다. 코드를 읽을 수 있어야 한다(코드를 구성원에게만 여는 프로젝트는 구성원). Git과 Mercurial 프로젝트만 된다.")
     @ApiResponse(responseCode = "200", description = "태그 목록", content = [Content(schema = Schema(implementation = TagList::class))])
-    @ApiResponse(responseCode = "400", description = "Git 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/tags")
     @Transactional(readOnly = true)
     fun list(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -66,11 +65,12 @@ class ExternalTagApiController(
      * 주석 태그(태그를 단 사람과 시각이 남는다), 없으면 경량 태그이다. 이름 규칙 위반, 없는 대상, 커밋이 없는 저장소는 400이고 같은 이름이 있으면 409이다.
      * 성공하면 201과 만든 태그이다.
      */
-    @ApiOperation(operationId = "createTag", tags = [ApiTags.PROJECT], summary = "Git 태그 만들기", description = "대상(브랜치, 태그, 커밋 번호, 생략하면 기본 브랜치의 끝)에 태그를 만든다. `message`가 있으면 주석 태그, 없으면 경량 태그이다. 이름 규칙 위반, 없는 대상, 커밋이 없는 저장소는 400이고 같은 이름이 있으면 409이다. 코드를 고칠 수 있는 사용자(푸시할 수 있는 구성원)만 한다.")
+    @ApiOperation(operationId = "createTag", tags = [ApiTags.PROJECT], summary = "태그 만들기", description = "대상(브랜치, 태그, 커밋 번호, 생략하면 기본 브랜치의 끝)에 태그를 만든다. `message`가 있으면 주석 태그, 없으면 경량 태그이다. 이름 규칙 위반, 없는 대상, 커밋이 없는 저장소는 400이고 같은 이름이 있으면 409이다. 코드를 고칠 수 있는 사용자(푸시할 수 있는 구성원)만 한다. Mercurial의 태그는 `default`에 커밋을 만들며 규칙 묶음이 막으면 403이다.")
     @BodyDoc(description = "만들 태그", required = true, content = [Content(schema = Schema(implementation = TagCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 태그", content = [Content(schema = Schema(implementation = TagResult::class))])
-    @ApiResponse(responseCode = "400", description = "이름이나 대상이 틀렸거나 커밋이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "이름이나 대상이 틀렸거나 커밋이 없거나 Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "같은 이름의 태그가 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/tags")
     @Transactional
     fun create(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -78,7 +78,7 @@ class ExternalTagApiController(
         target.error?.let { return it }
         val project = requireNotNull(target.project)
         val user = requireNotNull(target.user)
-        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git projects can create tags")
+        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git and Mercurial projects can create tags")
         if (!accessControl.isAllowed(user, ProjectResource(requireNotNull(project.id).toString(), ResourceType.CODE, project), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val body = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val name = body.get("name")?.takeIf { it.isString }?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "name is required")
@@ -99,16 +99,18 @@ class ExternalTagApiController(
     }
 
     /** 태그를 지운다. 프로젝트를 지울 수 있는 사용자만 한다. 이름에 슬래시가 들어 있어도 된다(`release/1.0`). 없는 태그나 태그가 아닌 이름은 404이다. 성공하면 204이다. */
-    @ApiOperation(operationId = "deleteTag", tags = [ApiTags.PROJECT], summary = "Git 태그 지우기", description = "태그를 지운다. 이름에 슬래시가 있어도 된다(`.../tags/release/1.0`). 웹의 태그 화면처럼 프로젝트를 지울 수 있는 사용자(프로젝트 관리자)만 한다. 없는 태그나 브랜치 이름은 404이다.")
+    @ApiOperation(operationId = "deleteTag", tags = [ApiTags.PROJECT], summary = "태그 지우기", description = "태그를 지운다. 이름에 슬래시가 있어도 된다(`.../tags/release/1.0`). 웹의 태그 화면처럼 프로젝트를 지울 수 있는 사용자(프로젝트 관리자)만 한다. 없는 태그나 브랜치 이름은 404이다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
+    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "태그가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/tags/{*name}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, request: HttpServletRequest): Any {
         val target = support.target(owner, projectName, null, request)
         target.error?.let { return it }
         val project = requireNotNull(target.project)
-        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git projects can delete tags")
+        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git and Mercurial projects can delete tags")
         if (!accessControl.isAllowed(requireNotNull(target.user), project.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val remover = requireNotNull(target.user).let { u -> dev.yona.repository.TagAuthor(u.name.orEmpty().ifBlank { u.loginId.orEmpty() }, u.email.orEmpty().ifBlank { "${u.loginId}@localhost" }) }
         if (hgTagPolicy.blocks(project, requireNotNull(target.user))) return requests.message(HttpStatus.FORBIDDEN, PROTECTED)

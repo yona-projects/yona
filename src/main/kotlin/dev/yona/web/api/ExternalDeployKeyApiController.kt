@@ -6,7 +6,6 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.sshkey.DeployKey
 import dev.yona.domain.sshkey.DeployKeyAddition
 import dev.yona.domain.sshkey.DeployKeyService
-import dev.yona.repository.RepositoryService
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.web.access.AnonymousCheck
@@ -31,7 +30,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 /**
  * 배포 키 REST이다(추가 개발 항목 X-3, `decisions.md` D-66). GitHub의 `/repos/{owner}/{repo}/keys`에 해당하며 프로젝트의 배포 키 목록, 한 건 조회, 등록, 삭제가 있다.
  * 범위는 읽기 `read:deploy_key`, 등록 `write:deploy_key`, 삭제 `admin:deploy_key`이고 앞의 범위는 뒤의 범위가 포함한다. 토큰이 할 수 있는 일은 범위와 사용자의 실제 권한의
- * 교집합이므로 토큰 주인이 프로젝트 관리자(설정을 고칠 수 있는 사용자)여야 한다. Git 프로젝트에서만 쓴다. 웹의 [dev.yona.web.project.DeployKeyController]와 같은 서비스를 쓴다.
+ * 교집합이므로 토큰 주인이 프로젝트 관리자(설정을 고칠 수 있는 사용자)여야 한다. Git과 Mercurial 프로젝트에서만 쓴다. 웹의 [dev.yona.web.project.DeployKeyController]와 같은 서비스를 쓴다.
  */
 @Controller
 @AnonymousCheck
@@ -47,7 +46,7 @@ class ExternalDeployKeyApiController(
 
     @ApiOperation(operationId = "listDeployKeys", tags = [ApiTags.PROJECT], summary = "프로젝트의 배포 키 목록", description = "프로젝트의 배포 키를 최근에 등록한 순서로 돌려준다. 프로젝트 관리자만 읽는다. Git이나 Mercurial 프로젝트가 아니면 400이다. 필요한 범위는 `read:deploy_key`이다.")
     @ApiResponse(responseCode = "200", description = "키 목록", content = [Content(schema = Schema(implementation = DeployKeyList::class))])
-    @ApiResponse(responseCode = "400", description = "Git 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -60,6 +59,7 @@ class ExternalDeployKeyApiController(
 
     @ApiOperation(operationId = "getDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 한 건", description = "프로젝트의 배포 키 한 개를 돌려준다. 없거나 다른 프로젝트의 키이면 404이다. 필요한 범위는 `read:deploy_key`이다.")
     @ApiResponse(responseCode = "200", description = "키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
+    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
     @ApiResponse(responseCode = "404", description = "프로젝트나 키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -74,7 +74,7 @@ class ExternalDeployKeyApiController(
     @ApiOperation(operationId = "createDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 등록", description = "본문 `{\"name\", \"publicKey\"(필수), \"readOnly\"}`로 배포 키를 등록한다. `readOnly`를 생략하면 읽기 전용이다. 받을 수 없는 키는 400이고 이미 등록된 키(지문이 같은 키, 사용자 키 포함)는 409이다. 저장소당 50개까지이다. 필요한 범위는 `write:deploy_key`이다.")
     @BodyDoc(description = "등록할 키", required = true, content = [Content(schema = Schema(implementation = DeployKeyCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "등록한 키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
-    @ApiResponse(responseCode = "400", description = "받을 수 없는 키이거나 본문이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "받을 수 없는 키이거나 본문이 틀렸거나 Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -98,6 +98,7 @@ class ExternalDeployKeyApiController(
 
     @ApiOperation(operationId = "deleteDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 삭제", description = "프로젝트의 배포 키를 지운다. 이 키를 쓰는 서버는 저장소에 접근할 수 없게 된다. 없거나 다른 프로젝트의 키이면 404이다. 필요한 범위는 `admin:deploy_key`이다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
+    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "범위가 모자라거나 프로젝트 관리자가 아니다.")
     @ApiResponse(responseCode = "404", description = "프로젝트나 키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
