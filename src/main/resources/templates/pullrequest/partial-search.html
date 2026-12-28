@@ -124,7 +124,7 @@
                                     </div>
                                     <div th:if="${r.reviewerCount != null}" th:class="'infos-item' + (${r.reviewedByMe} ? ' over' : '')" style="margin-top:-1px;">
                                         <i class="infos-icon yobicon-preview vmiddle"></i>
-                                        <a th:href="${r.href + '#reviewers'}" data-bs-toggle="tooltip" data-bs-html="true" th:attr="data-title=${r.reviewerNames}">
+                                        <a th:href="${r.href + '#reviewers'}" data-bs-toggle="tooltip" data-bs-html="true" th:attr="data-bs-title=${r.reviewerNames}">
                                             <span class="vmiddle" th:text="${r.reviewerCount}"></span>
                                         </a>
                                     </div>

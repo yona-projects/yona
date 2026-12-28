@@ -93,7 +93,8 @@ class CommitHistoryController(
         val base = siteUrls.path(UrlPaths.projectPath(project.owner, project.name))
         val branchSegment = branch?.let { UrlPaths.routeSegment(it) }
         val historyUrl = if (branchSegment != null) "$base/commits/$branchSegment/" else "$base/commits"
-        val rows = commits.map { row(project, it, branch, path, base) }
+        val threadCounts = if (dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds) emptyMap() else reviewThreads.counts(commits.map { it.id }, path)
+        val rows = commits.map { row(project, it, branch, path, base, threadCounts) }
         return ModelAndView("code/history")
             .addObject("title", "title.commitHistory")
             .addObject("projectView", views.of(project))
@@ -127,7 +128,7 @@ class CommitHistoryController(
         }
     }
 
-    private fun row(project: Project, commit: CommitInfo, branch: String?, path: String?, base: String): HistoryRow {
+    private fun row(project: Project, commit: CommitInfo, branch: String?, path: String?, base: String, threadCounts: Map<String, Int>): HistoryRow {
         val showUrl = if (branch != null) {
             var url = "$base/commit/${UrlPaths.routeSegment(commit.id)}?branch=${URLEncoder.encode(branch, Charsets.UTF_8)}"
             if (path != null) url += "&path=$path#" + path.replace("/", "-").replace(".", "-")
@@ -144,7 +145,7 @@ class CommitHistoryController(
             id = commit.id, shortId = commit.shortId, showUrl = showUrl, shortMessageHtml = HtmlUtils.htmlEscape(commit.shortMessage),
             moreHtml = if (hasMore) rendered.replace(lines[0] + "\n", "") else "", hasMore = hasMore,
             browseUrl = path?.let { "$base/code/${UrlPaths.routeSegment(commit.shortId)}/$it" },
-            commentCount = if (subversion) commentCount(project, commit.id, path) else reviewThreads.count(commit.id, path), date = helper.agoOrDateString(commit.authorDate),
+            commentCount = if (subversion) commentCount(project, commit.id, path) else threadCounts[commit.id] ?: 0, date = helper.agoOrDateString(commit.authorDate),
             authorHref = user?.let { siteUrls.path("/${it.loginId}") }, authorLoginId = user?.loginId, authorName = user?.name ?: commit.authorName.takeIf { it.isNotEmpty() },
             avatarUrl = if (user != null) avatars.avatarUrl(user) else if (subversion) null else avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE),
             authorEmail = if (subversion) null else commit.authorEmail, signature = signatureBadges.of(commit)

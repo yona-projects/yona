@@ -258,4 +258,10 @@ class ReviewListTest : AbstractIntegrationTest() {
         // 첫 댓글과 글이 같은 응답도 응답 줄이다. v1.6은 내용이 같으면 제목 줄로 써서 응답이 빠졌다(R-65-3)
         assertEquals(listOf("", "", "제목 글", me.name), listOf(3, 4, 5, 6).map { sheet.getCell(it, 3).contents })
     }
+
+    @Test
+    fun `아주 큰 쪽 번호는 오류가 아니라 빈 쪽이다`() {
+        val p = project(); thread(p, "리뷰"); val session = login(user())
+        for (page in listOf(200_000_000, Int.MAX_VALUE)) assertTrue(contents(page(url(p, "?pageNum=$page"), session)).isEmpty())
+    }
 }

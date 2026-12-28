@@ -175,7 +175,7 @@ class PullRequestPageAssembler(
             countText = if (pullRequest.requiredReviewerCount > 0) text("pullRequest.review.count", pullRequest.countedApprovals, pullRequest.requiredReviewerCount) else null,
             authorNote = pullRequest.requiredReviewerCount > 0 && pullRequest.reviewers.any { it.id == pullRequest.contributor?.id },
             pending = pendingRows, requestUrl = if (canRequest) "$base/reviewRequests" else null, candidatesUrl = if (canRequest) "$base/reviewRequestCandidates" else null,
-            pendingCount = pendingComments, discardUrl = if (pendingComments > 0) "$base/pendingReview/discard" else null, changesUrl = "$base/changes"
+            pendingCount = pendingComments, discardUrl = if (pendingComments > 0) "$base/pendingReview/discard" else null, changesUrl = "$base/changes", checkedCommitId = pullRequest.checkedCommitId
         )
     }
 
@@ -224,12 +224,37 @@ class PullRequestPageAssembler(
     }
 
     /** 타임라인이다. 새 풀 리퀘스트 이벤트처럼 화면에 나오지 않는 종류는 뺀다. */
-    fun timeline(pullRequest: PullRequest): List<TimelineEvent> =
-        eventRepository.findByPullRequestIdOrderByCreatedAscIdAsc(requireNotNull(pullRequest.id)).mapNotNull { event(pullRequest, it) }
+    fun timeline(pullRequest: PullRequest): List<TimelineEvent> {
+        val events = eventRepository.findByPullRequestIdOrderByCreatedAscIdAsc(requireNotNull(pullRequest.id))
+        val context = timelineContext(pullRequest, events)
+        return events.mapNotNull { event(pullRequest, it, context) }
+    }
 
-    private fun event(pullRequest: PullRequest, event: PullRequestEvent): TimelineEvent? {
-        val sender = event.senderLoginId?.let { users.findByLoginId(it) }
-        val user = userHtml(sender, event.senderLoginId)
+    /** 타임라인의 이벤트들이 가리키는 사용자, 리뷰, 커밋, 라벨이다. 이벤트마다 따로 조회하지 않도록 한 번에 읽어 둔다. */
+    private class TimelineContext(
+        val users: Map<String, User>, val avatarUrls: Map<Long, String>, val reviews: Map<Long, dev.yona.domain.pullrequest.PullRequestReview>, val commits: Map<Long, PullRequestCommit>,
+        val authors: Map<String, User>, val labels: List<dev.yona.domain.issue.IssueLabel>
+    )
+
+    private fun timelineContext(pullRequest: PullRequest, events: List<PullRequestEvent>): TimelineContext {
+        fun of(vararg types: EventType) = events.filter { it.eventType in types }
+        val named = of(EventType.PULL_REQUEST_ASSIGNEE_CHANGED, EventType.PULL_REQUEST_REVIEW_REQUESTED, EventType.PULL_REQUEST_REVIEW_UNREQUESTED).flatMap { listOf(it.oldValue, it.newValue) } +
+            of(EventType.PULL_REQUEST_REVIEW_DISMISSED).map { it.oldValue }
+        val people = (events.map { it.senderLoginId } + named).filterNotNull().distinct().chunked(1000).flatMap { users.findByLoginIdIn(it) }
+        val reviewIds = of(EventType.PULL_REQUEST_REVIEW_SUBMITTED, EventType.PULL_REQUEST_REVIEW_DISMISSED).mapNotNull { it.newValue?.toLongOrNull() }.distinct()
+        val commitIds = of(EventType.PULL_REQUEST_COMMIT_CHANGED).flatMap { it.newValue.orEmpty().split(PullRequestEventService.DELIMITER) }.mapNotNull { it.toLongOrNull() }.distinct()
+        val commitRows = commitIds.chunked(1000).flatMap { commits.findAllById(it) }
+        val authors = userLookup.findAllByEmail(commitRows.map { it.authorEmail })
+        return TimelineContext(
+            people.associateBy { it.loginId.orEmpty() }, avatars.avatarUrls(people + authors.values), reviewIds.chunked(1000).flatMap { reviewRepository.findAllById(it) }.associateBy { requireNotNull(it.id) },
+            commitRows.associateBy { requireNotNull(it.id) }, authors,
+            if (of(EventType.PULL_REQUEST_LABEL_CHANGED).isEmpty()) emptyList() else labelService.labels(requireNotNull(pullRequest.toProject))
+        )
+    }
+
+    private fun event(pullRequest: PullRequest, event: PullRequestEvent, context: TimelineContext): TimelineEvent? {
+        fun userHtml(login: String?) = userHtml(login?.let { context.users[it] }, login, context)
+        val user = userHtml(event.senderLoginId)
         val ago = helper.agoOrDateString(event.created)
         val agoTitle = helper.dateString(event.created)
         val id = requireNotNull(event.id)
@@ -241,31 +266,31 @@ class PullRequestPageAssembler(
                 else TimelineEvent(id, "changed", "pullRequest.unreview", text("notification.pullrequest.unreviewed", user), ago, agoTitle, null, emptyList())
             EventType.PULL_REQUEST_STATE_CHANGED ->
                 if (new == "merged") {
-                    val commit = pullRequest.mergedCommitIdTo.orEmpty()
-                    val link = "<a class=\"link\" href=\"${siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/commit/$commit")}\" title=\"${HtmlUtils.htmlEscape(text("code.showCommit"))}\">${commit.take(dev.yona.domain.vcs.VcsType.of(to.vcs)?.shortIdLength ?: SHORT_ID)}</a>"
+                    val link = commitLink(to, pullRequest.mergedCommitIdTo.orEmpty())
                     TimelineEvent(id, new, "pullRequest.event.$new", text("pullRequest.event.message.$new" + (event.oldValue?.takeIf { it == "squash" || it == "rebase" }?.let { ".$it" } ?: ""), user, link), ago, agoTitle, null, emptyList())
                 } else TimelineEvent(id, new.orEmpty(), "pullRequest.event.$new", text("pullRequest.event.message.$new", user), ago, agoTitle, null, emptyList())
             EventType.PULL_REQUEST_MERGED ->
-                TimelineEvent(id, new.orEmpty(), "pullRequest.event.$new", text("pullRequest.event.message.$new", user), ago, agoTitle, null, emptyList())
+                // 보낼 커밋이 이미 받는 브랜치에 있어 병합된 것이면 병합 커밋이 없으므로 그 커밋을 가리킨다. 충돌과 해결의 문구에는 커밋이 없다
+                TimelineEvent(id, new.orEmpty(), "pullRequest.event.$new", text("pullRequest.event.message.$new", user, commitLink(to, (pullRequest.checkedCommitId ?: pullRequest.mergedCommitIdTo).orEmpty())), ago, agoTitle, null, emptyList())
             EventType.PULL_REQUEST_COMMIT_CHANGED -> {
                 val compare = event.oldValue?.split(PullRequestEventService.DELIMITER)?.let { siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/compare/${it[0]}..${it[1]}") }
-                TimelineEvent(id, "changed", "pullRequest.event.commit", text("pullRequest.event.message.commit", user), ago, agoTitle, compare, commitsOf(pullRequest, event))
+                TimelineEvent(id, "changed", "pullRequest.event.commit", text("pullRequest.event.message.commit", user), ago, agoTitle, compare, commitsOf(pullRequest, event, context))
             }
             // 추가 항목 X-14(D-34): 담당자와 라벨 변경
             EventType.PULL_REQUEST_ASSIGNEE_CHANGED -> {
                 val assigned = event.newValue
-                val target = (assigned ?: event.oldValue)?.let { login -> userHtml(users.findByLoginId(login), login) }.orEmpty()
+                val target = (assigned ?: event.oldValue)?.let { userHtml(it) }.orEmpty()
                 TimelineEvent(id, "changed", "pullRequest.event.assignee", text(if (assigned != null) "pullRequest.event.message.assigned" else "pullRequest.event.message.unassigned", user, target), ago, agoTitle, null, emptyList())
             }
             EventType.PULL_REQUEST_LABEL_CHANGED -> {
                 val adding = event.oldValue.isNullOrBlank() && !event.newValue.isNullOrBlank()
-                val box = labelBox(if (adding) event.newValue else event.oldValue, to)
+                val box = labelBox(if (adding) event.newValue else event.oldValue, context)
                 TimelineEvent(id, if (adding) "label-added" else "label-deleted", if (adding) "issue.event.label.added.title" else "issue.event.label.deleted.title", text(if (adding) "issue.event.label.added" else "issue.event.label.deleted", user, box), ago, agoTitle, null, emptyList())
             }
             // 추가 항목 X-27(D-37): 리뷰를 요청했거나 요청을 취소했다
             EventType.PULL_REQUEST_REVIEW_REQUESTED, EventType.PULL_REQUEST_REVIEW_UNREQUESTED -> {
                 val requested = event.eventType == EventType.PULL_REQUEST_REVIEW_REQUESTED
-                val target = (if (requested) event.newValue else event.oldValue)?.let { login -> userHtml(users.findByLoginId(login), login) }.orEmpty()
+                val target = (if (requested) event.newValue else event.oldValue)?.let { userHtml(it) }.orEmpty()
                 TimelineEvent(id, "changed", "pullRequest.event.reviewRequest", text(if (requested) "pullRequest.event.message.reviewRequested" else "pullRequest.event.message.reviewUnrequested", user, target), ago, agoTitle, null, emptyList())
             }
             // 추가 항목 X-12(D-35): 리뷰 판정을 제출했거나 해제했다
@@ -281,7 +306,7 @@ class PullRequestPageAssembler(
             }
             EventType.PULL_REQUEST_REVIEW_DISMISSED -> {
                 val review = new?.toLongOrNull()?.let { reviewRepository.findById(it).orElse(null) }
-                val target = event.oldValue?.let { login -> userHtml(users.findByLoginId(login), login) }.orEmpty()
+                val target = event.oldValue?.let { userHtml(it) }.orEmpty()
                 val system = event.senderLoginId == null
                 TimelineEvent(
                     id, "review-dismissed", "pullRequest.review.state.dismissed",
@@ -295,29 +320,32 @@ class PullRequestPageAssembler(
         }
     }
 
+    private fun commitLink(project: Project, commit: String): String =
+        "<a class=\"link\" href=\"${siteUrls.path("${UrlPaths.projectPath(project.owner, project.name)}/commit/$commit")}\" title=\"${HtmlUtils.htmlEscape(text("code.showCommit"))}\">${commit.take(dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: SHORT_ID)}</a>"
+
     /** `분류 - 이름 색` 형태의 값을 색 상자로 바꾼다. 형식이 다르거나 라벨이 지워졌으면 이름(또는 값)만 보인다(이슈 라벨 이벤트와 같다). */
-    private fun labelBox(value: String?, project: dev.yona.domain.project.Project): String {
+    private fun labelBox(value: String?, context: TimelineContext): String {
         val text = value.orEmpty()
         val parts = text.split(" - ")
         if (parts.size != 2) return HtmlUtils.htmlEscape(text)
         val category = parts[0].trim()
         val name = parts[1].split(" #")[0].trim()
-        val label = labelService.labels(project).firstOrNull { it.category?.name == category && it.name == name } ?: return HtmlUtils.htmlEscape(name)
+        val label = context.labels.firstOrNull { it.category?.name == category && it.name == name } ?: return HtmlUtils.htmlEscape(name)
         return "<div class='label issue-label' style='background-color: ${dev.yona.domain.issue.IssueLabelStyles.safeColor(label.color)}'>${HtmlUtils.htmlEscape(name)}</div>"
     }
 
-    private fun commitsOf(pullRequest: PullRequest, event: PullRequestEvent): List<TimelineCommit> {
+    private fun commitsOf(pullRequest: PullRequest, event: PullRequestEvent, context: TimelineContext): List<TimelineCommit> {
         val to = requireNotNull(pullRequest.toProject)
-        return event.newValue.orEmpty().split(PullRequestEventService.DELIMITER).mapNotNull { it.toLongOrNull()?.let { id -> commits.findById(id).orElse(null) } }
+        return event.newValue.orEmpty().split(PullRequestEventService.DELIMITER).mapNotNull { it.toLongOrNull()?.let(context.commits::get) }
             .sortedByDescending { it.created }.map { commit ->
-                val author = userLookup.findByEmail(commit.authorEmail)
+                val author = commit.authorEmail?.let(context.authors::get)
                 val message = commit.commitMessage.orEmpty()
                 val short = message.split("\n")[0]
                 val url = siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/pullRequest/${pullRequest.number}/changes/${commit.commitId}")
                 TimelineCommit(
                     commitUrl = url, shortId = commit.commitShortId.orEmpty(), outdated = commit.state == PullRequestCommitState.PRIOR,
                     authorHref = author?.let { siteUrls.path("/${it.loginId}") }, authorName = author?.name,
-                    avatarUrl = author?.let { avatars.avatarUrl(it) } ?: avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE), authorEmail = commit.authorEmail.orEmpty(),
+                    avatarUrl = author?.let { context.avatarUrls[it.id] } ?: avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE), authorEmail = commit.authorEmail.orEmpty(),
                     date = helper.agoOrDateString(commit.authorDate), dateTitle = helper.dateString(commit.authorDate), shortMessageHtml = HtmlUtils.htmlEscape(short),
                     hasMore = message.split("\n").dropLastWhile { it.isEmpty() }.size > 1, moreHtml = HtmlUtils.htmlEscape(message.replace(short + "\n", ""))
                 )
@@ -380,12 +408,12 @@ class PullRequestPageAssembler(
         "<a href=\"${siteUrls.path("/${user.loginId}")}\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"${HtmlUtils.htmlEscape(user.name.orEmpty())}\">" +
             "<img src=\"${avatars.avatarUrl(user)}\" class=\"avatar-wrap small\"></a>"
 
-    private fun userHtml(user: User?, loginId: String?): String {
+    private fun userHtml(user: User?, loginId: String?, context: TimelineContext): String {
         if (user == null) return "Anonymous"
         val id = HtmlUtils.htmlEscape(loginId.orEmpty())
         val href = siteUrls.path("/$loginId")
         val name = HtmlUtils.htmlEscape(UserDisplay.of(user, LocaleContextHolder.getLocale().toLanguageTag()))
-        return "<a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\"><img src=\"${avatars.avatarUrl(user)}\" class=\"avatar-wrap small\"></a>" +
+        return "<a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\"><img src=\"${context.avatarUrls[user.id]}\" class=\"avatar-wrap small\"></a>" +
             "\n        <a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\">\n            <strong>$name</strong>\n        </a>"
     }
 

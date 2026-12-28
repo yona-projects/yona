@@ -90,4 +90,24 @@ class ReviewCommentEditTest : AbstractIntegrationTest() {
         assertTrue(reader.comment(c.id!!, a)!!.isPending)
         assertEquals(1L, reader.count(em.find(PullRequest::class.java, pr.id), a))
     }
+
+    @Autowired private lateinit var attachments: dev.yona.domain.misc.AttachmentRepository
+    @Autowired private lateinit var commitComments: CommitCommentRepository
+
+    private fun attach(type: dev.yona.domain.enumeration.ResourceType, id: Long) = attachments.save(dev.yona.domain.misc.Attachment(name = "a.txt", hash = "none$id$type", containerType = type, containerId = id))
+    private fun remaining(type: dev.yona.domain.enumeration.ResourceType, id: Long) = attachments.findByContainerTypeAndContainerIdOrderById(type, id).size
+
+    @Test
+    fun `리뷰 댓글과 커밋 코멘트를 지우면 첨부도 지운다`() {
+        val p = project(); val a = user(); val pr = pullRequest(p)
+        val c = comments.commentOnPullRequest(p, pr, null, a, "첨부가 있다", null, range); val id = c.id!!
+        attach(dev.yona.domain.enumeration.ResourceType.REVIEW_COMMENT, id)
+        comments.delete(c); assertEquals(0, remaining(dev.yona.domain.enumeration.ResourceType.REVIEW_COMMENT, id))
+        for (inProject in listOf(true, false)) {
+            val cc = commitComments.save(CommitComment(commitId = "7", contents = "코멘트", createdDate = java.util.Date(), authorId = a.id, authorLoginId = a.loginId, project = p)).id!!
+            attach(dev.yona.domain.enumeration.ResourceType.COMMIT_COMMENT, cc)
+            if (inProject) assertTrue(comments.deleteCommitCommentIn(p, "7", cc)) else comments.deleteCommitComment(cc)
+            assertEquals(0, remaining(dev.yona.domain.enumeration.ResourceType.COMMIT_COMMENT, cc))
+        }
+    }
 }

@@ -87,7 +87,7 @@ class PullRequestChangesService(
         val from = pullRequest.mergedCommitIdFrom ?: return false
         val to = pullRequest.mergedCommitIdTo ?: return false
         if (thread.prevCommitId.isNullOrEmpty()) {
-            return commits.findByPullRequestId(requireNotNull(pullRequest.id)).none { it.commitId == thread.commitId }
+            return !commits.existsByPullRequestIdAndCommitId(requireNotNull(pullRequest.id), requireNotNull(thread.commitId))
         }
         val path = thread.path.orEmpty().removePrefix("/")
         val project = requireNotNull(pullRequest.toProject)
@@ -105,13 +105,33 @@ class PullRequestChangesService(
     private fun noChangesBetween(project: dev.yona.domain.project.Project, rev1: String?, rev2: String?, path: String?): Boolean {
         require(!rev1.isNullOrEmpty()) { "rev must not be empty" }
         require(!rev2.isNullOrEmpty()) { "rev must not be empty" }
-        val commits = backends.commits(project.vcs)
-        if (commits.commit(project, rev1) == null) throw MissingCommitException(rev1)
-        if (commits.commit(project, rev2) == null) throw MissingCommitException(rev2)
-        val code = backends.code(project.vcs)
         val file = path.orEmpty().removePrefix("/")
-        val a = code.rawFile(project, rev1, file)
-        val b = code.rawFile(project, rev2, file)
-        return if (a == null || b == null) a == null && b == null else a.contentEquals(b)
+        return fileId(project, rev1, file) == fileId(project, rev2, file)
+    }
+
+    private data class FileKey(val projectId: Long?, val commitId: String, val path: String)
+
+    /**
+     * 최근에 견준 (커밋, 경로)의 파일 번호이다. 한 화면이 같은 기준 커밋을 스레드, 리뷰 카드, 링크마다 되풀이해 견주므로 저장소를 다시 읽지 않게 한다. 커밋의 내용은 바뀌지 않으므로 지울
+     * 필요가 없고, 개수만 [MAX_FILE_IDS]개로 제한한다. 파일이 없으면 빈 문자열이다.
+     */
+    private val fileIds = object : LinkedHashMap<FileKey, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FileKey, String>) = size > MAX_FILE_IDS
+    }
+
+    private fun fileId(project: dev.yona.domain.project.Project, rev: String, file: String): String {
+        val key = FileKey(project.id, rev, file)
+        // 브랜치처럼 움직이는 이름은 기억하지 않는다
+        val fixed = project.id != null && FULL_ID.matches(rev)
+        if (fixed) synchronized(fileIds) { fileIds[key] }?.let { return it }
+        if (backends.commits(project.vcs).commit(project, rev) == null) throw MissingCommitException(rev)
+        val id = backends.code(project.vcs).fileId(project, rev, file).orEmpty()
+        if (fixed) synchronized(fileIds) { fileIds[key] = id }
+        return id
+    }
+
+    private companion object {
+        const val MAX_FILE_IDS = 10_000
+        val FULL_ID = Regex("[0-9a-f]{40}")
     }
 }

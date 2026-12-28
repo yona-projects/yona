@@ -11,6 +11,10 @@ interface EmailRepository : JpaRepository<Email, Long> {
     /** 이메일 주소와 인증 여부가 같은 행을 조회한다. */
     fun findByEmailIgnoreCaseAndValid(email: String, valid: Boolean): List<Email>
 
+    /** 소문자로 바꾼 주소가 [addresses]에 있는 인증된 보조 이메일이다. */
+    @org.springframework.data.jpa.repository.Query("select e from Email e where lower(e.email) in :addresses and e.valid = true order by e.id")
+    fun findValidByLowerEmailIn(addresses: Collection<String>): List<Email>
+
     /** 사용자의 보조 이메일을 조회한다. */
     fun findByUserIdOrderById(userId: Long): List<Email>
 }

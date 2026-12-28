@@ -122,7 +122,7 @@ class PullRequestCreateController(
             .addObject("mergeResultUrl", "$base/newPullRequest/mergeResult")
             .addObject("mentionUrl", "$base/mentionList")
             .addObject("fromProjects", associated.filter { projectUsers.existsByUserIdAndProjectId(requireNotNull(viewer.id), requireNotNull(it.id)) }.map { option(it, from) })
-            .addObject("toProjects", associated.map { option(it, to) })
+            .addObject("toProjects", associated.filter { !unreadable(viewer, it) }.map { option(it, to) })
             .addObject("fromBranches", fromBranches.map { BranchChoice(it.name, it.name == fromBranch) })
             .addObject("toBranches", toBranches.map { BranchChoice(it.name, it.name == toBranch) })
             .addObject("state", "OPEN")
@@ -146,8 +146,10 @@ class PullRequestCreateController(
         val from = selectedProject(project, request.getParameter("fromProjectId"), false) ?: return ErrorViews.notFound()
         val to = selectedProject(project, request.getParameter("toProjectId"), true) ?: return ErrorViews.notFound()
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
-        val fromBranch = request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).first().name
-        val toBranch = request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).first { !HgTopics.isTopicBranch(to.vcs, it.name) }.name
+        // 만들 때와 같이 있는 브랜치만 받는다. 빈 저장소이면 고를 브랜치가 없다
+        val fromBranch = pullRequestBranches.canonical(from, request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).firstOrNull()?.name)
+        val toBranch = pullRequestBranches.canonical(to, request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).firstOrNull { !HgTopics.isTopicBranch(to.vcs, it.name) }?.name)
+        if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val pullRequest = PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch)
 
         val attempt = merger.attempt(pullRequest)
@@ -238,9 +240,6 @@ class PullRequestCreateController(
     }
 
     /**
-     * 선택한 프로젝트이다. 번호를 주지 않으면 보내는 쪽은 현재 프로젝트, 받는 쪽은 포크이고 원본이 풀 리퀘스트를 받으면 원본이다 (v1.6 `getSelectedProject`).
-     */
-    /**
      * 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없는 사용자인지 본다. 경로의 프로젝트만 검사하면 프로젝트 번호만 바꿔 비공개 프로젝트의
      * 브랜치와 커밋을 보거나, 그 저장소를 자기 저장소로 가져오는 요청을 만들 수 있다(v1.6은 경로의 프로젝트만 검사했다. 보안 보강, A-459).
      * 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 읽을 수 있다.
@@ -250,8 +249,11 @@ class PullRequestCreateController(
             (it.isCodeAccessibleMemberOnly == true && !projectService.hasMember(it, viewer))
     }
 
+    /**
+     * 선택한 프로젝트이다. 번호를 주지 않으면 보내는 쪽은 현재 프로젝트, 받는 쪽은 포크이고 원본이 풀 리퀘스트를 받으면 원본이다 (v1.6 `getSelectedProject`).
+     */
     private fun selectedProject(project: Project, projectId: String?, isToProject: Boolean): Project? {
-        if (!projectId.isNullOrEmpty() && projectId.all { it.isDigit() }) return projects.findById(projectId.toLong()).orElse(null)
+        if (!projectId.isNullOrEmpty() && projectId.all { it.isDigit() }) return projectId.toLongOrNull()?.let { projects.findById(it).orElse(null) }
         val original = project.originalProject
         return if (isToProject && original != null && usesPullRequest(original)) original else project
     }

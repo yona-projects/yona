@@ -256,4 +256,32 @@ class PullRequestListTest : AbstractIntegrationTest() {
         val p = project(); p.isCodeAccessibleMemberOnly = true; projects.save(p)
         mockMvc.perform(get("/${p.owner}/${p.name}/pullRequests").session(login(user()))).andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `보냄 목록과 개수에는 받는 프로젝트를 읽을 수 없는 요청이 나오지 않는다`() {
+        val secret = project(scope = ProjectScope.PRIVATE); val open = project(); val limited = project().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
+        val fork = project(original = secret); val member = user()
+        for (p in listOf(secret, limited)) projectUsers.save(ProjectUser(user = member, project = p, role = roles.findById(RoleType.MEMBER.id).get()))
+        pr(secret, from = fork, number = 1, title = "비공개로 보낸 것", state = State.MERGED); pr(limited, from = fork, number = 1, title = "코드를 제한한 곳으로"); pr(open, from = fork, number = 1, title = "공개로 보낸 것")
+        fun sent(session: MockHttpSession?) = page("/${fork.owner}/${fork.name}/sentPullRequests", session).let { titles(it).toSet() to it.select("ul.pullrequeset-tab-menu li a[data-type=state]")[2].selectFirst(".num-badge")!!.text() }
+        assertEquals(setOf("공개로 보낸 것") to "0 / 1", sent(login(user()))); assertEquals(setOf("공개로 보낸 것") to "0 / 1", sent(null))
+        assertEquals(setOf("비공개로 보낸 것", "코드를 제한한 곳으로", "공개로 보낸 것") to "1 / 3", sent(login(member)))
+    }
+
+    @Test
+    fun `최근 푸시 줄의 주소는 브랜치 이름의 특수 문자를 인코딩한다`() {
+        val origin = project().also { repositories.createRepository(it) }; val fork = project(original = origin)
+        pushedBranches.save(PushedBranch(pushedDate = Date(), name = "refs/heads/feature#1&a+b", project = fork))
+        val href = page("/${fork.owner}/${fork.name}/pullRequests").selectFirst(".alert-info a:not(.btn-close)")!!.attr("href")
+        assertEquals("/${fork.owner}/${fork.name}/newPullRequestForm?fromBranch=refs/heads/feature%231%26a%2Bb&toBranch=refs/heads/master", href)
+    }
+
+    @Test
+    fun `리뷰어 이름의 태그는 도구 설명에서 글자로 보인다`() {
+        val p = project(); val r = pr(p, number = 1); val a = user().also { it.name = "<img src=x>"; users.save(it) }; val b = user()
+        r.reviewers.addAll(listOf(a, b)); pullRequests.save(r)
+        val shown = page("/${p.owner}/${p.name}/pullRequests").selectFirst(".infos-icon.yobicon-preview")!!.parent()!!.selectFirst("a")!!
+        // Bootstrap 5는 data-bs-title을 읽는다
+        assertEquals(setOf("&lt;img src=x&gt;", b.name), shown.attr("data-bs-title").split("<br>").toSet())
+    }
 }

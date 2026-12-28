@@ -12,7 +12,6 @@ import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestBranchService
 import dev.yona.domain.pullrequest.PullRequestChangesService
 import dev.yona.domain.pullrequest.PullRequestCommitRepository
-import dev.yona.domain.pullrequest.PullRequestReviewService
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.pullrequest.closed
 import dev.yona.domain.pullrequest.diffable
@@ -49,8 +48,8 @@ import org.springframework.web.servlet.ModelAndView
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 풀 리퀘스트 보기, 상태 조각, 변경 내용, 리뷰이다. v1.6 `PullRequestApp.pullRequest`, `pullRequestState`, `pullRequestChanges`, `specificChange`
- * (`app/controllers/PullRequestApp.java:369-420`)와 `ReviewApp`에 해당한다. 모두 풀 리퀘스트 읽기 권한이 필요하고, 리뷰는 받아들일 권한이 필요하다.
+ * 풀 리퀘스트 보기, 상태 조각, 변경 내용이다. v1.6 `PullRequestApp.pullRequest`, `pullRequestState`, `pullRequestChanges`, `specificChange`
+ * (`app/controllers/PullRequestApp.java:369-420`)와 `ReviewApp`에 해당한다. 모두 풀 리퀘스트 읽기 권한이 필요하다. 리뷰 판정의 제출과 해제는 [PullRequestReviewController]가 맡는다.
  *
  * 보기 화면은 본문, 상태, 타임라인, 구독과 닫기 단추를 보여 준다. 상태 조각은 화면이 주기적으로 다시 불러 병합 검사 결과를 반영하며, Ajax 요청에는
  * 상태 값을 담은 JSON을 돌려준다. 변경 화면은 병합 기준 커밋 사이의 전체 변경이나 커밋 하나의 변경을 코드 리뷰 스레드와 함께 보여 준다.
@@ -62,7 +61,6 @@ class PullRequestViewController(
     private val pullRequestService: PullRequestService,
     private val branches: PullRequestBranchService,
     private val changes: PullRequestChangesService,
-    private val reviews: PullRequestReviewService,
     private val commits: PullRequestCommitRepository,
     private val receivers: NotificationReceivers,
     private val assembler: PullRequestPageAssembler,

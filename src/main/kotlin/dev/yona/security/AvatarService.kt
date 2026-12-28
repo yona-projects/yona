@@ -39,6 +39,13 @@ class AvatarService(
         return if (avatar == null) gravatarUrl(user.email, size) else "/files/${avatar.id}"
     }
 
+    /** 사용자 여러 명의 아바타 주소를 한 번에 조회한다. 키는 사용자 번호이고 값은 [avatarUrl]과 같다. */
+    fun avatarUrls(users: Collection<User>, size: Int = DEFAULT_SIZE): Map<Long, String> {
+        val distinct = users.associateBy { requireNotNull(it.id) }
+        val uploaded = distinct.keys.chunked(1000).flatMap { attachments.findByContainerTypeAndContainerIdInOrderById(ResourceType.USER_AVATAR, it) }.associateBy { it.containerId }
+        return distinct.mapValues { (id, user) -> uploaded[id]?.let { "/files/${it.id}" } ?: gravatarUrl(user.email, size) }
+    }
+
     /** 이메일 주소의 Gravatar 주소이다. Gravatar에 접속할 수 없으면 기본 아바타이다 (v1.6 `GravatarUtil.getAvatar`). */
     fun gravatarUrl(email: String?, size: Int, defaultImage: String = DEFAULT_GRAVATAR_IMAGE): String {
         if (!gravatarReachable) return DEFAULT_AVATAR_URL

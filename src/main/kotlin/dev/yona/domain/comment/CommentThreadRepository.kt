@@ -18,13 +18,13 @@ interface CommentThreadRepository : JpaRepository<CommentThread, Long> {
     @Query("select t from NonRangedCodeCommentThread t where t.project.id = :projectId and t.commitId = :commitId order by t.createdDate desc")
     fun findNonRangedThreads(projectId: Long, commitId: String): List<NonRangedCodeCommentThread>
 
-    /** 프로젝트를 가리지 않고 커밋에 달린 코드 범위 스레드를 조회한다. */
-    @Query("select t from CodeCommentThread t where t.commitId = :commitId")
-    fun findCodeThreadsOfCommit(commitId: String): List<CodeCommentThread>
+    /** 프로젝트를 가리지 않고 [commitIds]에 달린 코드 범위 스레드마다 커밋 번호와 경로를 읽는다. 세는 데 쓰므로 스레드 전체는 읽지 않는다. */
+    @Query("select t.commitId, t.path from CodeCommentThread t where t.commitId in :commitIds")
+    fun findCodeThreadPlaces(commitIds: Collection<String>): List<Array<Any?>>
 
-    /** 프로젝트를 가리지 않고 커밋에 달린 파일 단위 스레드를 조회한다. */
-    @Query("select t from NonRangedCodeCommentThread t where t.commitId = :commitId")
-    fun findNonRangedThreadsOfCommit(commitId: String): List<NonRangedCodeCommentThread>
+    /** 프로젝트를 가리지 않고 [commitIds]에 달린 파일 단위 스레드마다 커밋 번호를 읽는다. */
+    @Query("select t.commitId from NonRangedCodeCommentThread t where t.commitId in :commitIds")
+    fun findNonRangedThreadCommits(commitIds: Collection<String>): List<String>
 
     /** 풀 리퀘스트가 없는 프로젝트의 커밋 코드 범위 스레드이다. */
     @Query("select t from CodeCommentThread t where t.project.id = :projectId and t.commitId = :commitId and t.pullRequest is null")
@@ -33,6 +33,14 @@ interface CommentThreadRepository : JpaRepository<CommentThread, Long> {
     /** 풀 리퀘스트가 없는 프로젝트의 커밋 파일 단위 스레드이다. */
     @Query("select t from NonRangedCodeCommentThread t where t.project.id = :projectId and t.commitId = :commitId and t.pullRequest is null")
     fun findNonRangedThreadsNotOnPullRequest(projectId: Long, commitId: String): List<NonRangedCodeCommentThread>
+
+    /** 풀 리퀘스트 없이 프로젝트의 커밋에 달린 코드 범위 스레드마다 경로를 읽는다. */
+    @Query("select t.path from CodeCommentThread t where t.project.id = :projectId and t.commitId = :commitId and t.pullRequest is null")
+    fun findCodeThreadPathsNotOnPullRequest(projectId: Long, commitId: String): List<String?>
+
+    /** 풀 리퀘스트 없이 프로젝트의 커밋에 달린 파일 단위 스레드의 수이다. */
+    @Query("select count(t) from NonRangedCodeCommentThread t where t.project.id = :projectId and t.commitId = :commitId and t.pullRequest is null")
+    fun countNonRangedThreadsNotOnPullRequest(projectId: Long, commitId: String): Long
 
     /** 풀 리퀘스트에 달린 스레드 수이다 (v1.6 `PullRequest.commentThreads.size`). */
     fun countByPullRequestId(pullRequestId: Long): Long

@@ -31,6 +31,10 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     /** 받는 프로젝트와 번호로 풀 리퀘스트를 조회한다 (v1.6 `PullRequest.findOne`). */
     fun findByToProjectIdAndNumber(projectId: Long, number: Long): PullRequest?
 
+    /** [projectId]번 프로젝트가 보낸 풀 리퀘스트를 받는 프로젝트들이다. */
+    @Query("select p from Project p where p.id in (select r.toProject.id from PullRequest r where r.fromProject.id = :projectId)")
+    fun findReceivingProjects(projectId: Long): List<dev.yona.domain.project.Project>
+
     /** 받는 프로젝트가 받은 풀 리퀘스트를 [pageable]의 정렬과 크기로 조회한다 (v1.6 `PullRequest.findRecentlyReceived`). */
     fun findByToProjectId(projectId: Long, pageable: org.springframework.data.domain.Pageable): List<PullRequest>
 

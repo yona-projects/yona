@@ -43,12 +43,15 @@ class PullRequestDiscussionService(private val threads: dev.yona.domain.comment.
             "select r from PullRequestReview r where r.pullRequest.toProject.id = :p and r.authorLoginId is not null" + (if (login != null) " and r.authorLoginId = :login" else "") +
                 " and r.createdDate >= :since and r.createdDate < :until order by r.createdDate asc, r.id asc", PullRequestReview::class.java
         ).setParameter("p", projectId).apply { if (login != null) setParameter("login", login) }.setParameter("since", since).setParameter("until", until).resultList
+        // (풀 리퀘스트, 쓴 사람)마다 창 안의 줄 댓글 수를 한 번에 센다
+        val inlineCounts = em.createQuery(
+            "select rc.thread.pullRequest.id, rc.authorLoginId, count(rc) from ReviewComment rc where rc.thread.pullRequest.toProject.id = :p and rc.authorLoginId is not null" +
+                (if (login != null) " and rc.authorLoginId = :login" else "") + " and rc.createdDate >= :since and rc.createdDate < :until group by rc.thread.pullRequest.id, rc.authorLoginId", Array<Any>::class.java
+        ).setParameter("p", projectId).apply { if (login != null) setParameter("login", login) }.setParameter("since", since).setParameter("until", until).resultList
+            .associate { ((it[0] as Number).toLong() to it[1] as String) to (it[2] as Number).toInt() }
         return reviewRows.groupBy { requireNotNull(it.pullRequest) to it.authorLoginId.orEmpty() }.map { (key, rows) ->
             val (pull, reviewer) = key
-            val inline = em.createQuery(
-                "select count(rc) from ReviewComment rc where rc.thread.pullRequest.id = :pr and rc.authorLoginId = :login and rc.createdDate >= :since and rc.createdDate < :until", Long::class.javaObjectType
-            ).setParameter("pr", pull.id).setParameter("login", reviewer).setParameter("since", since).setParameter("until", until).singleResult
-            ReviewActivity(requireNotNull(pull.number), reviewer, requireNotNull(rows.first().createdDate), rows.sumOf { it.contents.orEmpty().length }, inline.toInt(), pull.labels.map { it.name.orEmpty() }.sorted())
+            ReviewActivity(requireNotNull(pull.number), reviewer, requireNotNull(rows.first().createdDate), rows.sumOf { it.contents.orEmpty().length }, inlineCounts[requireNotNull(pull.id) to reviewer] ?: 0, pull.labels.map { it.name.orEmpty() }.sorted())
         }.sortedBy { it.firstReviewAt }
     }
 

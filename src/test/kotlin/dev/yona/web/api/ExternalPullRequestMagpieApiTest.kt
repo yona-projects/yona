@@ -188,4 +188,22 @@ class ExternalPullRequestMagpieApiTest : AbstractIntegrationTest() {
         call(get("${f.api}/activity/reviews").param("since", "2026-02-01").param("until", "2026-03-01").param("membersOnly", "true"), t)
             .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].reviewer").value(f.manager.loginId))
     }
+
+    @Autowired private lateinit var discussions: dev.yona.domain.pullrequest.PullRequestDiscussionService
+
+    @Test
+    fun `리뷰 활동은 요청과 사람이 늘어도 질의가 늘지 않고 창 안의 줄 댓글만 센다`() {
+        val f = project(); val author = user()
+        fun more(count: Int) = repeat(count) {
+            val by = user(); val pr = pull(f, author, "2026-01-01T00:00:00Z")
+            em.persist(PullRequestReview(pullRequest = pr, authorId = by.id, authorLoginId = by.loginId, verdict = ReviewVerdict.APPROVED, contents = "리뷰", createdDate = at("2026-02-02T00:00:00Z")))
+            val thread = SimpleCommentThread().apply { project = f.project; pullRequest = pr; authorId = by.id; authorLoginId = by.loginId; authorName = by.name; createdDate = at("2026-02-02T01:00:00Z") }
+            em.persist(thread)
+            for (day in listOf("2026-02-02", "2026-02-03", "2026-03-05")) em.persist(ReviewComment(contents = "인라인", createdDate = at("${day}T01:00:00Z"), authorId = by.id, authorLoginId = by.loginId, authorName = by.name, thread = thread))
+        }
+        var found = emptyList<dev.yona.domain.pullrequest.PullRequestDiscussionService.ReviewActivity>()
+        fun queries(): Long { em.flush(); em.clear(); return dev.yona.support.QueryCounter.count(em.entityManagerFactory) { found = discussions.reviewsGiven(f.project.id!!, null, at("2026-02-01T00:00:00Z"), at("2026-03-01T00:00:00Z")) } }
+        more(2); val few = queries(); more(6); val many = queries()
+        kotlin.test.assertEquals(8, found.size); kotlin.test.assertTrue(found.all { it.inlineCommentCount == 2 }); kotlin.test.assertTrue(many - few < 6, "사람마다 따로 센다: $few, $many")
+    }
 }

@@ -326,4 +326,57 @@ class PullRequestViewTest : AbstractIntegrationTest() {
         }
         mockMvc.perform(get(url(s, pr)).session(login(s.manager))).andExpect(status().isOk)
     }
+
+    @Test
+    fun `보낼 커밋이 없어 병합된 요청의 타임라인에는 이미 들어간 커밋의 링크가 나온다`() {
+        val s = withCommit(setup()); val pr = open(s); val sent = pullRequests.findById(pr.id!!).get().checkedCommitId!!
+        // 같은 커밋이 받는 브랜치에 직접 들어왔다
+        repositories.openGitRepository(s.origin).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(org.eclipse.jgit.lib.ObjectId.fromString(sent)); isForceUpdate = true }.update() }
+        processor.process(pr.id!!, s.manager.id!!, false)
+        assertEquals(State.MERGED, pullRequests.findById(pr.id!!).get().state)
+        val timeline = page(url(s, pr)).selectFirst("#comments")!!
+        assertTrue("{1}" !in timeline.text(), timeline.text()); assertNotNull(timeline.selectFirst("a[href='/${s.origin.owner}/${s.origin.name}/commit/$sent']"))
+    }
+
+    @Autowired private lateinit var processor: dev.yona.domain.pullrequest.PullRequestMergeProcessor
+    @Autowired private lateinit var assembler: PullRequestPageAssembler
+    @Autowired private lateinit var commits: dev.yona.domain.pullrequest.PullRequestCommitRepository
+    @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelRepository
+    @Autowired private lateinit var categories: dev.yona.domain.issue.IssueLabelCategoryRepository
+    @Autowired private lateinit var reviews: dev.yona.domain.pullrequest.PullRequestReviewRepository
+    @Autowired private lateinit var changes: dev.yona.domain.pullrequest.PullRequestChangesService
+
+    @Test
+    fun `타임라인은 이벤트가 늘어도 질의가 늘지 않는다`() {
+        val s = withCommit(setup()); val pr = open(s)
+        val category = categories.save(dev.yona.domain.issue.IssueLabelCategory(project = s.origin, name = "분류")); labels.save(dev.yona.domain.issue.IssueLabel(project = s.origin, category = category, name = "버그", color = "#ff0000"))
+        fun event(type: dev.yona.domain.enumeration.EventType, sender: User, old: String?, new: String?) = pullRequestEvents.save(dev.yona.domain.pullrequest.PullRequestEvent(created = java.util.Date(), senderLoginId = sender.loginId, pullRequest = pullRequests.findById(pr.id!!).get(), eventType = type, oldValue = old, newValue = new))
+        fun more(count: Int) = repeat(count) {
+            val by = user(); val target = user()
+            event(dev.yona.domain.enumeration.EventType.PULL_REQUEST_LABEL_CHANGED, by, null, "분류 - 버그 #ff0000")
+            event(dev.yona.domain.enumeration.EventType.PULL_REQUEST_ASSIGNEE_CHANGED, by, null, target.loginId)
+            val commit = commits.save(dev.yona.domain.pullrequest.PullRequestCommit(pullRequest = pullRequests.findById(pr.id!!).get(), commitId = "c$it", commitShortId = "c$it", commitMessage = "m", authorEmail = target.email, created = java.util.Date(), state = dev.yona.domain.enumeration.PullRequestCommitState.CURRENT))
+            event(dev.yona.domain.enumeration.EventType.PULL_REQUEST_COMMIT_CHANGED, by, null, commit.id.toString())
+            val review = reviews.save(dev.yona.domain.pullrequest.PullRequestReview(pullRequest = pullRequests.findById(pr.id!!).get(), authorId = by.id, authorLoginId = by.loginId, verdict = dev.yona.domain.enumeration.ReviewVerdict.COMMENTED, contents = "의견 $it", createdDate = java.util.Date()))
+            event(dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_SUBMITTED, by, "COMMENTED", review.id.toString())
+        }
+        var shown = emptyList<TimelineEvent>()
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); val fresh = pullRequests.findById(pr.id!!).get(); return dev.yona.support.QueryCounter.count(entityManager.entityManagerFactory) { shown = assembler.timeline(fresh) } }
+        more(2); val few = queries(); more(8); val many = queries()
+        assertEquals(few, many, "이벤트마다 따로 읽는 질의가 있다"); assertEquals(10, shown.count { it.stateClass == "label-added" && "issue-label" in it.messageHtml }); assertEquals(10, shown.count { it.commits.singleOrNull()?.authorHref != null }); assertEquals(10, shown.count { it.bodyHtml?.contains("의견") == true })
+    }
+
+    @Test
+    fun `스레드가 늘어도 같은 파일과 커밋을 저장소에서 다시 읽지 않는다`() {
+        val s = withCommit(setup()); val pr = open(s).let { pullRequests.findById(it.id!!).get() }
+        val old = repositories.openGitRepository(s.origin).use { r -> r.resolve("${pr.mergedCommitIdTo}^2").name }
+        repeat(6) { n -> threads.save(dev.yona.domain.comment.CodeCommentThread(prevCommitId = pr.mergedCommitIdFrom, commitId = old, path = "a.txt", startLine = 1).also { it.project = s.origin; it.pullRequest = pr; it.state = dev.yona.domain.enumeration.ThreadState.OPEN; it.createdDate = java.util.Date(1000L * n); it.authorId = s.manager.id; it.authorLoginId = s.manager.loginId }) }
+        val real = dev.yona.support.CountingBackends(backends, "GIT")
+        val service = dev.yona.domain.pullrequest.PullRequestChangesService(diffs, real.backends, threads, commits)
+        val found = service.codeThreads(pr, null); assertEquals(6, found.size); found.forEach { assertEquals(false, service.isOutdated(it)) }
+        assertTrue(real.reads <= 12, "저장소를 ${real.reads}번 읽었다")
+    }
+
+    @Autowired private lateinit var diffs: dev.yona.repository.diff.DiffService
+    @Autowired private lateinit var backends: dev.yona.repository.VcsBackends
 }

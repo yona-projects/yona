@@ -152,13 +152,14 @@ class ReviewCommentService(
     }
 
     /**
-     * 코드 리뷰 댓글을 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
+     * 코드 리뷰 댓글을 첨부와 함께 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
      * 스레드를 남기며, 임시 답글까지 지우면 [PendingReviewService]가 스레드를 지운다.
      */
     @Transactional
     fun delete(comment: ReviewComment) {
         val thread = comment.thread
         thread?.reviewComments?.remove(comment)
+        attachments.deleteAll(ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         reviewComments.delete(comment)
         reviewComments.flush()
         if (thread != null && reviewComments.countWithPendingByThreadId(requireNotNull(thread.id)) == 0L) {
@@ -175,6 +176,7 @@ class ReviewCommentService(
     fun deleteCommitCommentIn(project: dev.yona.domain.project.Project, commitId: String, id: Long): Boolean {
         val comment = commitComments.findById(id).orElse(null) ?: return false
         if (comment.project?.id != project.id || comment.commitId != commitId) return false
+        attachments.deleteAll(ResourceType.COMMIT_COMMENT, id)
         commitComments.delete(comment)
         return true
     }
@@ -182,6 +184,7 @@ class ReviewCommentService(
     /** 커밋 코멘트를 번호로 지운다(코멘트 종류와 번호만 받는 공용 삭제 주소가 쓴다). */
     @Transactional
     fun deleteCommitComment(id: Long) {
+        attachments.deleteAll(ResourceType.COMMIT_COMMENT, id)
         commitComments.deleteById(id)
     }
 

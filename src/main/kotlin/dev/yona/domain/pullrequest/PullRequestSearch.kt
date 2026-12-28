@@ -39,6 +39,7 @@ enum class PullRequestCategory(val code: String, val projectField: String, val o
  * @property pageNum 1부터 시작하는 쪽 번호
  * @property project 프로젝트를 지정하면 분류의 프로젝트 필드가 이 프로젝트인 요청만 찾는다. 조직 목록은 `null`이다
  * @property organizationProjectIds 조직 목록이 쓴다. 받는 쪽과 보내는 쪽 프로젝트가 모두 이 목록에 있어야 한다 (v1.6 `condition.organization`)
+ * @property toProjectIds 받는 프로젝트가 이 목록에 있는 요청만 찾는다. `null`이면 가리지 않는다
  * @property noAssignee 담당자가 없는 요청만 보인다
  * @property assigneeId 담당자. v1.6에 없는 추가 항목이다(로드맵 X-14, `decisions.md` D-34)
  * @property reviewRequestedId 리뷰가 요청된 사람. 이 사람에게 대기 중인 리뷰 요청이 있는 요청만 찾는다(로드맵 X-27, `decisions.md` D-37, GitHub의 `review-requested`)
@@ -67,7 +68,8 @@ data class PullRequestSearchCondition(
     /** 이 시각 미만에 병합(받은)된 것만 */
     val mergedUntil: java.util.Date? = null,
     /** 정렬 필드를 분류의 기본 대신 쓴다(`updated`, `created`). 내림차순이다 */
-    val orderBy: String? = null
+    val orderBy: String? = null,
+    val toProjectIds: Collection<Long>? = null
 ) {
     fun withCategory(category: PullRequestCategory) = copy(category = category)
 }
@@ -110,6 +112,7 @@ class PullRequestSearchService(private val pullRequests: PullRequestRepository) 
                 predicates += root.get<Project>("toProject").get<Long>("id").`in`(ids)
             }
         }
+        condition.toProjectIds?.let { ids -> predicates += if (ids.isEmpty()) cb.disjunction() else root.get<Project>("toProject").get<Long>("id").`in`(ids) }
         if (condition.category.states.isNotEmpty()) predicates += root.get<State>("state").`in`(condition.category.states.toList())
         condition.contributorId?.let { predicates += cb.equal(root.get<Any>("contributor").get<Long>("id"), it) }
         condition.createdSince?.let { predicates += cb.greaterThanOrEqualTo(root.get("created"), it) }

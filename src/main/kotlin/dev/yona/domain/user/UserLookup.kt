@@ -19,4 +19,19 @@ class UserLookup(private val users: UserRepository, private val emails: EmailRep
         emails.findByEmailIgnoreCaseAndValid(email, true).firstOrNull { it.email == email }?.user?.let { return it }
         return users.findFirstByEmailIgnoreCaseOrderById(email)
     }
+
+    /** 이메일 여러 개를 [findByEmail]과 같은 순서로 한꺼번에 찾는다. 찾지 못한 이메일은 담지 않는다. */
+    @Transactional(readOnly = true)
+    fun findAllByEmail(addresses: Collection<String?>): Map<String, User> {
+        val found = HashMap<String, User>()
+        for (chunk in addresses.filterNot { it.isNullOrEmpty() }.filterNotNull().distinct().chunked(1000)) {
+            val lowered = chunk.map { it.lowercase() }.distinct()
+            val candidates = users.findAllByLowerEmailIn(lowered)
+            val exact = candidates.associateBy { it.email }
+            val valid = emails.findValidByLowerEmailIn(lowered).filter { it.user != null }.groupBy { it.email }.mapValues { it.value.first().user }
+            val ignoringCase = candidates.groupBy { it.email.orEmpty().lowercase() }.mapValues { it.value.first() }
+            for (address in chunk) (exact[address] ?: valid[address] ?: ignoringCase[address.lowercase()])?.let { found[address] = it }
+        }
+        return found
+    }
 }

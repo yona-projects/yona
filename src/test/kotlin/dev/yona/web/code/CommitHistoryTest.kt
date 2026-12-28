@@ -183,4 +183,27 @@ class CommitHistoryTest : AbstractIntegrationTest() {
         assertTrue("htKeyMap.A" in html, "이전 쪽 단축키가 있어야 시험이 된다"); assertTrue("\"-alert(1)-\"" !in html, html.lines().first { "htKeyMap.A" in it })
         assertTrue("/commits/HEAD/x%22-alert%281%29-%22?page=0" in html.replace("\\/", "/"), html.lines().first { "htKeyMap.A" in it })
     }
+
+    @Autowired private lateinit var codeThreads: dev.yona.domain.comment.CommentThreadRepository
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `댓글 수는 커밋이 늘어도 질의가 늘지 않고 경로를 정하면 그 파일의 스레드만 센다`() {
+        fun history(p: Project) = repositories.openGitRepository(p).use { r -> org.eclipse.jgit.api.Git(r).use { git -> git.log().call().map { it.name } } }
+        val small = history(3); val large = history(12)
+        for (p in listOf(small, large)) {
+            val last = history(p).first()
+            codeThreads.save(dev.yona.domain.comment.CodeCommentThread(commitId = last, path = "common.txt").also { it.project = p; it.state = dev.yona.domain.enumeration.ThreadState.OPEN; it.createdDate = java.util.Date() })
+            codeThreads.save(dev.yona.domain.comment.CodeCommentThread(commitId = last, path = "other.txt").also { it.project = p; it.state = dev.yona.domain.enumeration.ThreadState.OPEN; it.createdDate = java.util.Date() })
+            codeThreads.save(dev.yona.domain.comment.NonRangedCodeCommentThread(commitId = last).also { it.project = p; it.state = dev.yona.domain.enumeration.ThreadState.OPEN; it.createdDate = java.util.Date() })
+        }
+        fun queries(p: Project): Long { page("/${p.owner}/${p.name}/commits"); return dev.yona.support.QueryCounter.count(emf) { page("/${p.owner}/${p.name}/commits") } }
+        fun count(path: String) = page(path).selectFirst("tbody tr")!!.text()
+        assertTrue("3" in count("/${large.owner}/${large.name}/commits"))
+        val counts = reviewThreads.counts(history(large), "common.txt"); assertEquals(2, counts[history(large).first()]); assertEquals(null, counts[history(large)[1]])
+        val few = queries(small); val many = queries(large)
+        assertTrue(many - few < 9, "커밋마다 댓글 수를 따로 센다: 3건 $few, 12건 $many")
+    }
+
+    @Autowired private lateinit var reviewThreads: dev.yona.domain.comment.ReviewThreadService
 }

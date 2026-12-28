@@ -86,6 +86,13 @@ interface UserRepository : JpaRepository<User, Long> {
     /** 로그인 ID로 정확히 일치하는 사용자를 조회한다 (v1.6 `User.findByLoginId`는 `eq`). */
     fun findByLoginId(loginId: String): User?
 
+    /** 로그인 ID가 [loginIds]에 있는 사용자를 한꺼번에 조회한다. 없는 로그인 ID는 건너뛴다. */
+    fun findByLoginIdIn(loginIds: Collection<String>): List<User>
+
+    /** 소문자로 바꾼 대표 이메일이 [addresses]에 있는 사용자를 번호 순으로 조회한다. */
+    @org.springframework.data.jpa.repository.Query("select u from User u where lower(u.email) in :addresses order by u.id")
+    fun findAllByLowerEmailIn(addresses: Collection<String>): List<User>
+
     /** 개인 API 토큰(`n4user.token`)으로 사용자를 조회한다 (v1.6 `User.findByUserToken`). */
     fun findByToken(token: String): User?
 

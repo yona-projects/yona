@@ -403,4 +403,30 @@ class PullRequestCreateTest : AbstractIntegrationTest() {
         mockMvc.perform(send(s, login(s.owner)).param("labelIds", foreign.id.toString())).andExpect(status().isBadRequest)
         assertNull(pullRequests.findByToProjectIdAndNumber(s.origin.id!!, 1))
     }
+
+    @Test
+    fun `받는 프로젝트 선택지에는 읽을 수 없는 포크가 나오지 않는다`() {
+        val s = setup(); val member = user()
+        projectUsers.save(ProjectUser(user = member, project = s.origin, role = roles.findById(RoleType.MEMBER.id).get()))
+        val hidden = projects.save(Project(owner = "hidden${++sequence}", name = "비공개", vcs = "GIT", projectScope = ProjectScope.PRIVATE, originalProject = s.origin))
+        fun options(who: User) = page("/${s.origin.owner}/${s.origin.name}/newPullRequestForm", login(who)).select("#toProjectId option").map { it.attr("value") }.filter { it.isNotEmpty() }
+        assertEquals(listOf(s.origin.id.toString(), s.fork.id.toString()), options(member))
+        projectUsers.save(ProjectUser(user = member, project = hidden, role = roles.findById(RoleType.MEMBER.id).get()))
+        assertTrue(hidden.id.toString() in options(member))
+    }
+
+    @Test
+    fun `병합 결과는 잘못된 프로젝트 번호와 없는 브랜치와 빈 저장소를 오류 없이 거절한다`() {
+        val s = setup(); val session = login(s.owner)
+        fun result(from: String = s.fork.id.toString(), fromBranch: String? = "refs/heads/master", toBranch: String? = "refs/heads/master") = mockMvc.perform(
+            get("/${s.fork.owner}/${s.fork.name}/newPullRequest/mergeResult").session(session).param("fromProjectId", from).param("toProjectId", s.origin.id.toString())
+                .apply { fromBranch?.let { param("fromBranch", it) }; toBranch?.let { param("toBranch", it) } }
+        ).andReturn().response.status
+        assertEquals(404, result(from = "99999999999999999999"))
+        assertEquals(400, result(fromBranch = "refs/heads/none")); assertEquals(400, result(toBranch = "refs/heads/none"))
+        assertEquals(200, result(fromBranch = null, toBranch = null))
+        val empty = projects.save(Project(owner = s.owner.loginId, name = "empty${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(empty)
+        assertEquals(400, result(from = empty.id.toString(), fromBranch = null))
+        mockMvc.perform(get("/${s.fork.owner}/${s.fork.name}/newPullRequestForm").session(session).param("fromProjectId", "99999999999999999999")).andExpect(status().isNotFound)
+    }
 }

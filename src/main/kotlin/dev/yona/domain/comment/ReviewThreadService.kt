@@ -19,12 +19,13 @@ class ReviewThreadService(private val threads: CommentThreadRepository) {
     }
 
     /**
-     * 커밋(프로젝트와 풀 리퀘스트를 가리지 않음)에 달린 스레드 수이다. [path]가 있으면 코드 범위 스레드는 그 경로의 것만 센다
+     * 커밋(프로젝트와 풀 리퀘스트를 가리지 않음)마다 달린 스레드 수이다. 스레드가 없는 커밋은 담지 않는다. [path]가 있으면 코드 범위 스레드는 그 경로의 것만 센다
      * (파일 단위 스레드는 경로와 상관없이 센다). 커밋 이력의 댓글 수에 쓴다 (v1.6 `CommentThread.count(null, commitId, path)`).
      */
     @Transactional(readOnly = true)
-    fun count(commitId: String, path: String?): Int =
-        threads.findCodeThreadsOfCommit(commitId).count { path == null || it.path == path } + threads.findNonRangedThreadsOfCommit(commitId).size
+    fun counts(commitIds: Collection<String>, path: String?): Map<String, Int> = commitIds.chunked(1000).flatMap { ids ->
+        threads.findCodeThreadPlaces(ids).filter { path == null || it[1] == path }.map { it[0] as String } + threads.findNonRangedThreadCommits(ids)
+    }.groupingBy { it }.eachCount()
 
     /**
      * 풀 리퀘스트 없이 프로젝트의 커밋에 달린 스레드 수이다. 파일 보기의 댓글 수에 쓴다.
@@ -34,6 +35,6 @@ class ReviewThreadService(private val threads: CommentThreadRepository) {
     @Transactional(readOnly = true)
     fun countOnCommit(project: Project, commitId: String, path: String?): Int {
         val projectId = requireNotNull(project.id)
-        return threads.findCodeThreadsNotOnPullRequest(projectId, commitId).count { path == null || it.path == path } + threads.findNonRangedThreadsNotOnPullRequest(projectId, commitId).size
+        return threads.findCodeThreadPathsNotOnPullRequest(projectId, commitId).count { path == null || it == path } + threads.countNonRangedThreadsNotOnPullRequest(projectId, commitId).toInt()
     }
 }

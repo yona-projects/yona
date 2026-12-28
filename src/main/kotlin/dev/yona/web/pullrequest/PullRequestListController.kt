@@ -20,6 +20,7 @@ import dev.yona.repository.RepositoryService
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
+import dev.yona.util.UrlPaths
 import dev.yona.web.TemplateHelper
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.servlet.ModelAndView
+import org.springframework.web.util.HtmlUtils
 import java.util.Date
 
 /** 목록 한 줄이 보여 줄 보낸 사람이다. */
@@ -62,10 +64,10 @@ data class PullRequestRow(
 /** 최근 푸시한 브랜치 한 줄이다. */
 data class PushedBranchRow(val label: String, val ago: String, val newPullRequestUrl: String, val deleteUrl: String, val deletable: Boolean = true)
 
-/** 보낸 사람 선택지 하나이다. */
 /** 담당자 필터에서 "담당자 없음"을 뜻하는 `assigneeId` 값이다(GitHub의 `no:assignee`). */
 private const val NO_ASSIGNEE = "none"
 
+/** 보낸 사람 선택지 하나이다. */
 data class ContributorOption(val value: String, val label: String, val avatarUrl: String?, val loginId: String?, val selected: Boolean)
 
 /**
@@ -79,6 +81,7 @@ data class ContributorOption(val value: String, val label: String, val avatarUrl
 class PullRequestListController(
     private val projectService: ProjectService,
     private val search: PullRequestSearchService,
+    private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository,
     private val users: UserRepository,
     private val threads: CommentThreadRepository,
     private val pushedBranches: PushedBranchRepository,
@@ -134,11 +137,15 @@ class PullRequestListController(
             reviewRequestedId = request.getParameter("reviewRequestedId")?.toLongOrNull()
         )
         val projectLabels = labelService.labels(project)
-        val page = search.search(condition)
+        // 보낸 요청은 받는 프로젝트의 것이라, 보내는 프로젝트를 볼 수 있어도 받는 프로젝트를 읽을 수 없으면 제목과 주소를 알리지 않는다
+        val sentCondition = condition.withCategory(PullRequestCategory.SENT).copy(
+            toProjectIds = pullRequests.findReceivingProjects(requireNotNull(project.id)).filter { canRead(it, viewer) }.mapNotNull { it.id }
+        )
+        val page = search.search(if (category == PullRequestCategory.SENT) sentCondition else condition)
         val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
         val defaultBranch = repositories.defaultBranch(project)
         val projectView = views.of(project)
-        val sentLabel = "${search.count(condition.withCategory(PullRequestCategory.ACCEPTED))} / ${search.count(condition.withCategory(PullRequestCategory.SENT))}"
+        val sentLabel = "${search.count(sentCondition.withCategory(PullRequestCategory.ACCEPTED))} / ${search.count(sentCondition)}"
 
         val view = if (AjaxRequests.isHtmx(request)) "pullrequest/partial-search :: search" else "pullrequest/list"
         if (view != "pullrequest/list") response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
@@ -179,6 +186,10 @@ class PullRequestListController(
         pushedBranches.findById(id).orElse(null)?.takeIf { it.project?.id == project?.id }?.let { pushedBranches.delete(it) }
         return ResponseEntity.ok().build()
     }
+
+    /** [viewer]가 [project]의 풀 리퀘스트를 볼 수 있는지이다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 본다. */
+    private fun canRead(project: Project, viewer: User?): Boolean =
+        accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && (project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, viewer))
 
     private fun searchAction(base: String, category: PullRequestCategory) = when (category) {
         PullRequestCategory.SENT -> "$base/sentPullRequests"
@@ -224,7 +235,7 @@ class PullRequestListController(
             val target = repositories.defaultBranch(from.originalProject ?: from)
             PushedBranchRow(
                 "${from.owner}/${from.name}:${CodePageAssembler.branchItemName(branch.name.orEmpty())}", helper.agoOrDateString(branch.pushedDate),
-                "$base/newPullRequestForm?fromBranch=${branch.name}&toBranch=$target", "$base/pushedBranch/${branch.id}/delete",
+                "$base/newPullRequestForm?fromBranch=${UrlPaths.encodeEach(branch.name.orEmpty())}&toBranch=${UrlPaths.encodeEach(target)}", "$base/pushedBranch/${branch.id}/delete",
                 // v1.6은 닫기 단추를 누구에게나 보였지만 삭제 요청은 포크의 삭제 권한이 필요해 눌러도 403이었다(pullrequest-F9). 지울 수 있는 사용자에게만 보인다.
                 deletable = accessControl.isAllowed(viewer, from.asResource(), Operation.DELETE)
             )
@@ -248,7 +259,7 @@ class PullRequestListController(
             contributor = pr.contributor?.let { person(it, viewer, true) }, ago = helper.agoOrDateString(pr.created), agoTitle = helper.dateString(pr.created),
             progress = if (total > 0) PullRequestReviewProgress(closed, total, helper.percent(closed.toDouble(), total.toDouble()), "$base/changes") else null,
             reviewerCount = if (pr.reviewers.isNotEmpty()) pr.reviewers.size else null,
-            reviewerNames = pr.reviewers.joinToString("<br>") { it.name.orEmpty() }, reviewedByMe = viewer != null && pr.reviewers.any { it.id == viewer.id },
+            reviewerNames = pr.reviewers.joinToString("<br>") { HtmlUtils.htmlEscape(it.name.orEmpty()) }, reviewedByMe = viewer != null && pr.reviewers.any { it.id == viewer.id },
             toBranch = toBranch, toDefaultBranch = CodePageAssembler.branchItemName(defaultBranch) == toBranch,
             receiver = pr.receiver?.let { person(it, viewer, false) }, stateClass = if (conflict) "conflict" else state, stateKey = if (conflict) "pullRequest.state.conflict" else "pullRequest.state.$state",
             assignee = pr.assignees.firstOrNull()?.let { person(it, viewer, false) },

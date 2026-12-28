@@ -2,6 +2,7 @@ package dev.yona.domain.comment
 
 import dev.yona.domain.enumeration.ThreadState
 import dev.yona.domain.project.Project
+import dev.yona.util.page
 import jakarta.persistence.EntityManager
 import jakarta.persistence.TypedQuery
 import org.springframework.stereotype.Service
@@ -110,8 +111,6 @@ class ReviewSearchService(private val entityManager: EntityManager) {
             return typed
         }
     }
-
-    /** `like`의 특수 문자(`%`, `_`)와 이스케이프 문자(`!`)를 그대로 찾도록 이스케이프한다. */
 
     companion object {
         /** 정렬 기준으로 쓸 수 있는 스레드 속성이다. 화면은 `createdDate`만 보낸다. */
