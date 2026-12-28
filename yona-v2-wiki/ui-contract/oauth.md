@@ -158,7 +158,7 @@ updated: 2026-11-11
 
 코드 해석(`findByUserCode`, `DeviceAuthorizationService.kt:117-122`): 입력에서 글자(`isLetter`)만 남겨 대문자로 바꾸고 정확히 8글자가 아니면 못 찾은 것, 4글자씩 `XXXX-XXXX`로 찾고, 만료 전이며 상태 `PENDING`인 것만 인정한다. 그래서 하이픈, 공백, 소문자 입력이 모두 통한다.
 
-코드 조회에는 사용자별 잠금이 있다(`DeviceAuthorizationController.kt:67-73`, `oauth-F5`). 조회(`GET /users/device?user_code=`, `POST /users/device/approve`, `POST /users/device/deny`가 모두 같은 `lookup`을 쓴다)가 못 찾으면 키 `device:<로그인한 사용자 번호>`의 실패를 하나 센다. 연달아 5번 못 찾으면 15분 동안 잠기고(`TwoFactorAttempts.LIMIT`=5, `LOCK`=15분, 횟수는 `attempt_record` 표에 저장, [user-security.md](user-security.md) 2.6절), 잠긴 동안은 맞는 코드를 넣어도 찾지 못한 것으로 보아 `429`를 돌려준다. 코드를 찾으면 횟수를 지운다. 5번째 실패의 응답이 이미 `429`이다(실패를 센 뒤 잠겼는지 다시 본다).
+코드 조회에는 사용자별 잠금이 있다(`DeviceAuthorizationController.withRequest`, `oauth-F5`). 조회(`GET /users/device?user_code=`, `POST /users/device/approve`, `POST /users/device/deny`가 모두 같은 `withRequest`를 쓴다)가 못 찾으면 키 `device:<로그인한 사용자 번호>`의 실패를 하나 센다. 연달아 5번 못 찾으면 15분 동안 잠기고(`TwoFactorAttempts.LIMIT`=5, `LOCK`=15분, 횟수는 `attempt_record` 표에 저장, [user-security.md](user-security.md) 2.6절), 잠긴 동안은 맞는 코드를 넣어도 찾지 못한 것으로 보아 `429`를 돌려준다. 코드를 찾아도 그 전에 틀린 횟수는 남는다(자기 코드를 조회해 횟수를 지우며 끝없이 추측하는 것을 막는다). 5번째 실패의 응답이 이미 `429`이다(실패를 센 뒤 잠겼는지 다시 본다).
 
 ### 4.3 모양 `consent`: 요청 확인과 승인
 

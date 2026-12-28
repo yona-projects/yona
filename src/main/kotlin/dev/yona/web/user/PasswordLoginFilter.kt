@@ -23,7 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate
  * - 성공과 실패의 응답은 [PasswordLoginSuccessHandler], [PasswordLoginFailureHandler]가 만든다(폼은 리다이렉트와 안내, AJAX는 JSON).
  * - **스프링이 성공한 인증을 세션에 저장하지 않게 한다**(`NullSecurityContextRepository`). 세션 시작은 2단계 인증 관문과 세션 식별자 회전을 거치는
  *   [dev.yona.security.LoginSessionService]가 맡는다. 그래야 2단계 인증을 켠 사용자가 비밀번호만으로 로그인되지 않는다.
- * - 판정은 트랜잭션 밖에서 하고 성공과 실패의 처리만 각각 한 트랜잭션으로 묶는다. LDAP을 쓰는 사이트의 판정은 LDAP 서버의 응답을 기다리므로, 트랜잭션을 열어 두면 그동안 데이터베이스
+ * - 판정은 트랜잭션 밖에서 하고 성공의 처리만 한 트랜잭션으로 묶는다(실패의 처리는 묶지 않는다). LDAP을 쓰는 사이트의 판정은 LDAP 서버의 응답을 기다리므로, 트랜잭션을 열어 두면 그동안 데이터베이스
  *   연결을 쥐어 연결 풀이 바닥난다.
  *
  * **스프링 빈이 아니다.** 서블릿 필터 빈은 부트가 보안 체인과 따로 한 번 더 등록해 로그인이 두 번 처리된다. 보안 설정이 직접 만들어 체인에 넣는다.

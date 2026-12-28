@@ -110,10 +110,13 @@ class PasswordLoginSuccessHandler(
 
     /**
      * 2단계 인증을 켜지 않은 사용자의 로그인을 끝내고 성공을 남긴다. 켠 사용자의 성공은 2단계를 마친 뒤에 남긴다(X-2, D-69).
-     * 비밀번호를 판정한 뒤에 계정이 잠겼으면 [LoginDeniedException]을 던져 [PasswordLoginFailureHandler]가 잠김으로 거절하게 한다(로그인 필터가 받아 넘긴다).
+     * 비밀번호를 판정한 뒤에 계정이 잠기거나 지워졌으면 [LoginDeniedException]을 던져 [PasswordLoginFailureHandler]가 거절하게 한다(로그인 필터가 받아 넘긴다).
      */
     private fun finish(request: HttpServletRequest, response: HttpServletResponse, user: dev.yona.domain.user.User, rememberMe: Boolean) {
-        if (!completion.complete(request, response, user, rememberMe, twoFactorVerified = false)) throw LoginDeniedException(LoginResult.LockedAfterAuthentication)
+        if (!completion.complete(request, response, user, rememberMe, twoFactorVerified = false)) {
+            val gone = users.currentState(requireNotNull(user.id)).let { it == null || it == dev.yona.domain.enumeration.UserState.DELETED }
+            throw LoginDeniedException(if (gone) LoginResult.Deleted else LoginResult.LockedAfterAuthentication)
+        }
         audit.loginSuccess(user, "password")
     }
 }

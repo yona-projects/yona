@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
 /**
@@ -70,7 +71,7 @@ class SingleConnectionTest : AbstractIntegrationTest() {
     @AfterEach
     fun restorePool() {
         pool.hikariConfigMXBean.maximumPoolSize = size; pool.hikariConfigMXBean.connectionTimeout = timeout
-        attempts.deleteAllInBatch(); rows.deleteNew(); clearLogs()
+        attempts.deleteAllByIdInBatch(listOf("login", "password-change", "password-reset").map { "$it:u${user.id}" } + "device:${user.id}"); rows.deleteNew(); clearLogs()
     }
 
     private fun clearLogs() { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
@@ -89,7 +90,7 @@ class SingleConnectionTest : AbstractIntegrationTest() {
         login("wrong"); login(); val session = session()
         send(get("/users/logout"), session)
         assertEquals(listOf("auth.login_failure", "auth.login_success", "auth.login_success", "auth.logout"), actions())
-        assertEquals(0, attempts.count { it.key.orEmpty().startsWith("login:") }, "성공하면 횟수를 지운다")
+        assertFalse(attempts.existsById("login:u${user.id}"), "성공하면 횟수를 지운다")
     }
 
     @Test
@@ -115,7 +116,7 @@ class SingleConnectionTest : AbstractIntegrationTest() {
         val token = tokens.issue(user.loginId!!)
         assertEquals(200, send(post("/resetPassword").param("hashString", token).param("password", "Xk9#mQ2v").param("retypedPassword", "Xk9#mQ2v")).status)
         assertEquals("/", login("Xk9#mQ2v").getHeader("Location"))
-        assertEquals(0, attempts.count { it.key.orEmpty().startsWith("password-reset:") }, "재설정하면 횟수를 지운다")
+        assertFalse(attempts.existsById("password-reset:u${user.id}"), "재설정하면 횟수를 지운다")
     }
 
     @Test
@@ -129,6 +130,4 @@ class SingleConnectionTest : AbstractIntegrationTest() {
         assertEquals(200, send(post("/users/device/deny").param("user_code", code()), session).status)
         assertEquals(1, assertNotNull(attempts.findById("device:${user.id}").orElse(null)).failures, "틀린 횟수는 맞은 뒤에도 남는다")
     }
-
-    private fun AttemptRecordRepository.count(predicate: (dev.yona.security.AttemptRecord) -> Boolean) = findAll().count(predicate)
 }

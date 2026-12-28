@@ -138,6 +138,9 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
         val authentication = dev.yona.security.YonaAuthentication.of(judged).also { it.details = dev.yona.security.PasswordLoginDetails(judged) }
         val denied = kotlin.test.assertFailsWith<dev.yona.security.LoginDeniedException> { successHandler.onAuthenticationSuccess(request, response, authentication) }
         assertEquals(dev.yona.security.LoginResult.LockedAfterAuthentication, denied.result)
+        before.state = UserState.DELETED; users.saveAndFlush(before)
+        val gone = kotlin.test.assertFailsWith<dev.yona.security.LoginDeniedException> { successHandler.onAuthenticationSuccess(request, response, authentication) }
+        assertEquals(dev.yona.security.LoginResult.Deleted, gone.result, "지워진 계정은 있었다는 사실을 알리지 않는다")
         assertEquals(emptyList(), eventsOf("auth.login_success")); assertEquals(0, response.cookies.size, "로그인 유지 쿠키도 만들지 않는다")
     }
 

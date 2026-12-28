@@ -16,6 +16,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -26,6 +28,7 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var completion: LoginCompletion
+    @Autowired private lateinit var loginSession: LoginSessionService
     @Autowired private lateinit var properties: dev.yona.config.YonaProperties
     @Autowired private lateinit var ldap: dev.yona.domain.ldap.LdapAuthService
     @Autowired private lateinit var siteSettings: dev.yona.domain.site.SiteSettingService
@@ -45,6 +48,8 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
     /** 관리자가 그 사이 잠그고 비밀번호를 다시 정한 상태로 만든다. */
     private fun lockAndReset(id: Long) { users.findById(id).get().let { it.state = UserState.LOCKED; it.password = "reset-by-admin"; users.save(it) } }
 
+    private fun reset(id: Long) { users.findById(id).get().let { it.password = "reset-by-admin"; users.save(it) } }
+
     private fun assertOnlyLanguageChanged(id: Long) {
         val now = users.findById(id).get()
         assertEquals(UserState.LOCKED to "reset-by-admin", now.state to now.password, "잠금과 재설정이 남아야 한다"); assertEquals("ko-KR", now.lang)
@@ -59,10 +64,22 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `로그인을 끝낼 때 그 사이의 잠금과 비밀번호 재설정을 되돌리지 않는다`() {
-        val stale = user(); lockAndReset(stale.id!!); LocaleContextHolder.setLocale(Locale.KOREA)
-        completion.complete(MockHttpServletRequest(), MockHttpServletResponse(), stale, rememberMe = false, twoFactorVerified = true)
-        assertOnlyLanguageChanged(stale.id!!)
+    fun `로그인을 끝낼 때 그 사이의 비밀번호 재설정을 되돌리지 않는다`() {
+        val stale = user(); reset(stale.id!!); LocaleContextHolder.setLocale(Locale.KOREA)
+        assertTrue(completion.complete(MockHttpServletRequest(), MockHttpServletResponse(), stale, rememberMe = false, twoFactorVerified = true))
+        val now = users.findById(stale.id!!).get(); assertEquals(listOf(UserState.ACTIVE, "reset-by-admin", "ko-KR"), listOf(now.state, now.password, now.lang))
+    }
+
+    /** 비밀번호, 2단계 코드, SSO를 확인한 뒤에 잠긴 경우이다. 어느 입구도 읽어 둔 사용자의 상태만 믿으면 안 된다. */
+    @Test
+    fun `읽은 뒤에 잠기거나 지워진 사용자는 로그인시키지 않는다`() {
+        for (state in listOf(UserState.LOCKED, UserState.DELETED)) {
+            val stale = user(); users.findById(stale.id!!).get().let { it.state = state; users.save(it) }
+            val request = MockHttpServletRequest(); val response = MockHttpServletResponse()
+            assertFalse(completion.complete(request, response, stale, rememberMe = true, twoFactorVerified = true), "$state")
+            assertFalse(loginSession.start(request, response, stale, twoFactorVerified = true, viaSso = true), "$state")
+            assertNull(request.getSession(false)); assertEquals(0, response.cookies.size); assertEquals("en-US", users.findById(stale.id!!).get().lang)
+        }
     }
 
     @Test
@@ -85,14 +102,16 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
     @Autowired private lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
 
     @Test
-    fun `트랜잭션 안에서 읽은 사용자로 로그인을 끝내도 그 사이의 잠금과 비밀번호 재설정을 되돌리지 않는다`() {
+    fun `트랜잭션 안에서 읽은 사용자로 로그인을 끝내도 그 사이의 비밀번호 재설정을 되돌리지 않는다`() {
         val id = user().id!!; LocaleContextHolder.setLocale(Locale.KOREA)
         val separate = org.springframework.transaction.support.TransactionTemplate(transactions).also { it.propagationBehavior = org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW }
         org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult {
             val managed = users.findById(id).get()
             separate.executeWithoutResult { lockAndReset(id) }
+            assertFalse(loginSession.start(MockHttpServletRequest(), MockHttpServletResponse(), managed, twoFactorVerified = true), "같은 트랜잭션에서 읽어 둔 값이 아니라 지금 값을 본다")
+            separate.executeWithoutResult { users.findById(id).get().let { it.state = UserState.ACTIVE; users.save(it) } }
             completion.complete(MockHttpServletRequest(), MockHttpServletResponse(), managed, rememberMe = false, twoFactorVerified = true)
         }
-        assertOnlyLanguageChanged(id)
+        val now = users.findById(id).get(); assertEquals(listOf(UserState.ACTIVE, "reset-by-admin", "ko-KR"), listOf(now.state, now.password, now.lang))
     }
 }

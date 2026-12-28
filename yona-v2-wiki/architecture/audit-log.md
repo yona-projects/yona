@@ -40,7 +40,7 @@ server:
 - `YonaAuthentication`에 `tokenId`를 더해 어느 토큰으로 한 일인지 남긴다.
 - 번호는 DB 자동 증가가 아니라 사슬의 끝(`audit_chain_head`)을 비관적 잠금으로 잡고 `last_id + 1`로 매긴다. 잠금이 커밋까지 이어져 사슬 순서가 커밋 순서이다. 시각은 DB 정밀도 차이가 해시를 깨지 않게 에폭 밀리초(`created_at`)이다.
 - 비밀 값 가리기: 키 이름이 비밀번호, secret, credential, authorization, signature, API 키, `token`(그 자체나 `...Token`)인 값을 `[redacted]`로 바꾼다. `tokenId`나 접두사는 그대로 둔다.
-- 시험: `AuditRecorderTest` 20건.
+- 시험: `AuditRecorderTest`.
 
 ## A3 경계 이벤트 (구현)
 
@@ -75,7 +75,7 @@ server:
 - **쓰는 시점**: 웹 요청의 트랜잭션 안에서 생긴 경계 이벤트는 요청 처리가 끝난 뒤 같은 스레드에서 쓴다(A-756). 바로 쓰면 요청 하나가 DB 연결을 두 개 쥐어 연결 풀의 크기만큼 동시에 올 때 서로 기다리며 멈춘다. 행위자와 접속 정보는 이벤트가 생긴 때의 것이다. 트랜잭션 밖이면 바로 쓴다.
 - **교착 방지**: 웹 요청이 아닌데 상태 변경 기록(`record`)이 사슬의 끝을 이미 잠갔으면 바깥 트랜잭션이 끝난 뒤(`afterCompletion`)에 새 트랜잭션으로 남긴다. 어느 쪽이든 바깥이 롤백해도 남는다.
 - **연결 풀(A-675)**: 사슬의 끝 행이 있는지는 서버가 시작할 때 한 번만 별도 트랜잭션으로 확인한다. 기록할 때마다 확인하면 요청 하나가 연결을 두 개 쥐어, 연결 풀의 크기(기본 10)만큼 동시에 기록할 때 서로 기다리며 최대 30초 멈춘다.
-- 시험: `AuditBoundaryTest` 16건, `AuditRecorderTest` 27건.
+- 시험: `AuditBoundaryTest`, `AuditRecorderTest`.
 
 ## A4 계정과 토큰 (구현)
 
@@ -94,7 +94,7 @@ server:
 | `deploy_key.added`, `deploy_key.deleted` | 배포 키 등록과 삭제(X-3, D-66). 프로젝트를 가리켜 프로젝트의 감사 화면에 보인다 | 이름(대상), 지문, 종류, 읽기 전용 여부, `소유자/이름`. 공개키 본문은 남기지 않는다 |
 | `token.device_approved`, `token.device_denied` | 기기 인증 승인과 거절 | 기기 이름(대상), 범위 |
 
-시험: `AuditAccountTest` 14건.
+시험: `AuditAccountTest`.
 
 ## A5 도메인 변경과 사이트 관리 (구현)
 
@@ -123,7 +123,7 @@ server:
 | `site.webhook_block_internal_changed` | `SiteSettingService` | 내부 주소로 가는 웹훅을 막는지(`from`, `to`) |
 
 - 사이트 데이터 내보내기와 가져오기(`DataService`)에는 감사 테이블이 들어 있지 않다. 가져오기가 사용자와 프로젝트를 교체해도 기록은 그대로 남는다.
-- 시험: `AuditProjectTest` 10건, `AuditOrganizationSiteTest` 9건, `AuditSiteDataTest` 3건.
+- 시험: `AuditProjectTest`, `AuditOrganizationSiteTest`, `AuditSiteDataTest`.
 - 시험 환경은 파일 쓰기를 끄고(`yona.audit-file-enabled=false`) 파일 시험만 켠다. 켜 두면 기본 데이터 디렉터리(`.`)에 `audit/`이 생긴다.
 
 ## A6 조회, 화면, 내보내기 (구현)
@@ -142,7 +142,7 @@ server:
 | `GET /-_-api/v1/user/audit` | `read:user` 범위, 본인 기록만 |
 
   응답은 `{"total", "page", "size", "events"}`이고 `page`는 1부터이다. 기록의 필드 이름은 줄 파일과 같은 snake_case이고 `details`는 JSON 글 그대로이다(외부에서 해시를 다시 계산할 수 있게).
-- 시험: `AuditQueryTest` 12건, `AuditViewTest` 14건, `AuditApiTest` 9건. 탭이나 사이드바 개수를 단언하던 기존 시험 4건과 OpenAPI 계약 검증(`application/x-ndjson`은 건너뜀)을 갱신했다.
+- 시험: `AuditQueryTest`, `AuditViewTest`, `AuditApiTest`. 탭이나 사이드바 개수를 단언하던 기존 시험 4건과 OpenAPI 계약 검증(`application/x-ndjson`은 건너뜀)을 갱신했다.
 
 ## A7 보존 (구현)
 
@@ -151,7 +151,7 @@ server:
 - 사슬의 끝 행(`audit_chain_head`)에 지운 마지막 번호와 해시(`pruned_through_id`, `pruned_hash`)를 남겨 남은 첫 기록의 이전 해시가 그 해시와 같게 이어진다. 무결성 검증은 이 값에서 시작한다. 전부 지워도 사슬은 이어진다.
 - 지운 일은 시스템 행위자의 `audit.purged` 이벤트(건수, 번호 범위, 보관 파일 이름)로 남고, 사슬의 끝 행이 사라져 남은 기록에서 다시 만든 일은 `audit.chain_rebuilt`(남은 처음과 끝 번호)로 남는다. 검증 결과의 `rebuiltId`가 그 기록을 가리키며, 이때는 사슬이 이어져 있어도 끝의 기록이 지워졌을 수 있다. 내려받은 일은 `audit.exported`로 남는다.
 - `AuditRetentionScheduler`가 서버를 띄운 10분 뒤 처음, 이후 6시간마다 돌린다. 보관 파일은 지우지 않는다(관리자가 관리한다).
-- 시험: `AuditRetentionTest` 10건(시계를 바꿔 옛 기록을 만든다).
+- 시험: `AuditRetentionTest`(시계를 바꿔 옛 기록을 만든다).
 
 ## A8 구조 시험 (구현)
 

@@ -124,9 +124,9 @@ updated: 2026-12-28
 
 모든 실패는 감사 기록에 남는다(`audit.loginFailure(키, 이유, denied)`, `:149-158`, 이유: `sso_only`, `locked`, `deleted`, `too_many_attempts`, `locked_after_authentication`, `invalid_credentials`). 감사 이유는 `deleted`가 그대로 남지만 응답은 위 표처럼 일반 실패와 같다.
 
-실패 횟수 규칙(`PasswordLoginHandlers.kt:169`, 성공 때 지우는 곳 `:84`): 결과가 `InvalidCredentials`, `InvalidWithNotice`, `Deleted`(없는 계정, 틀린 비밀번호, 삭제된 계정)일 때만 로그인 키별 횟수를 하나 올린다. `SsoOnly`, `Locked`, `LockedAfterAuthentication`과 잠겨서 거절한 요청은 세지 않는다. 5번째 실패에서 15분 잠금이 걸리고 그 응답은 아직 일반 실패이며, 다음 요청부터 `TooManyAttempts`이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
+실패 횟수 규칙(`PasswordLoginHandlers.kt:169`, 성공 때 지우는 곳 `PasswordLoginFilter.successfulAuthentication`): 결과가 `InvalidCredentials`, `InvalidWithNotice`, `Deleted`(없는 계정, 틀린 비밀번호, 삭제된 계정)일 때만 로그인 키별 횟수를 하나 올린다. `SsoOnly`, `Locked`, `LockedAfterAuthentication`과 잠겨서 거절한 요청은 세지 않는다. 5번째 실패에서 15분 잠금이 걸리고 그 응답은 아직 일반 실패이며, 다음 요청부터 `TooManyAttempts`이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
 
-로그인 성공 처리(`LoginCompletion.complete`, `K/security/TwoFactorLogin.kt:36-43`): `rememberMe`이면 쿠키 발급, 사용자 `lang`을 요청 로캘로 저장, 세션 시작 순서이다. `rememberMe` 값은 `true`, `on`, `yes`, `1`을 받는다(`PasswordLoginHandlers.kt:28`). 로그인 화면의 체크박스는 `value` 속성이 없어 체크 시 `on`이 간다.
+로그인 성공 처리(`LoginCompletion.complete`, `K/security/TwoFactorLogin.kt:36-43`): 세션 시작, `rememberMe`이면 쿠키 발급, 사용자 `lang`을 요청 로캘로 저장하는 순서이다. 비밀번호나 코드를 확인하는 사이에 계정이 잠기거나 지워졌으면 세션을 시작하지 않고 나머지도 하지 않는다. `rememberMe` 값은 `true`, `on`, `yes`, `1`을 받는다(`PasswordLoginHandlers.kt:28`). 로그인 화면의 체크박스는 `value` 속성이 없어 체크 시 `on`이 간다.
 
 ### 2.4 이동 주소(`redirectUrl`) 규칙
 
@@ -159,7 +159,7 @@ updated: 2026-12-28
 |---|---|---|---|---|
 | 비밀번호 로그인 | 입력한 로그인 키(아이디 또는 이메일, 앞뒤 공백을 자르고 소문자로 바꿈)마다 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 비밀번호도 받지 않는다. 같은 키로 성공하면 횟수를 지운다. 없는 계정과 삭제된 계정도 센다(계정이 있는지 드러나지 않게) | `K/security/TwoFactorAttempts.kt:41-42`(`LIMIT`=5, `LOCK`=15분) | DB 테이블 `attempt_record`(키 `login:<소문자 키>`) | `TT/security/AttemptLimiterStoreTest.kt`, `TT/web/user/LoginControllerTest.kt` |
 | 2단계 코드(앱 코드, 백업 코드, 보안 키 공통 카운터) | 사용자별 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않고(`isLocked`가 먼저), 진행 중이던 로그인을 버린다. 실패 횟수는 잠금이 끝난 뒤 첫 실패에서 0으로 시작, 성공하면 지운다 | `K/security/TwoFactorAttempts.kt:41-42` | DB 테이블 `attempt_record`(키 `2fa:<사용자 번호>`). 재시작해도 잠금이 남고 여러 서버가 나눠 쓴다 | `TT/web/user/TwoFactorLoginTest.kt:131` |
-| 기기 승인 코드 입력([oauth.md](oauth.md) 4절) | 로그인한 사용자마다 5회 연속으로 없는 코드를 넣으면 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않는다. 맞는 코드를 찾으면 횟수를 지운다 | 같음 | DB 테이블 `attempt_record`(키 `device:<사용자 번호>`) | `TT/web/user/DeviceAuthorizationPageTest.kt` |
+| 기기 승인 코드 입력([oauth.md](oauth.md) 4절) | 로그인한 사용자마다 5회 연속으로 없는 코드를 넣으면 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않는다. 맞는 코드를 찾아도 그 전에 틀린 횟수는 남는다(자기 코드를 조회해 횟수를 지우며 끝없이 추측하는 것을 막는다) | 같음 | DB 테이블 `attempt_record`(키 `device:<사용자 번호>`) | `TT/web/user/DeviceAuthorizationPageTest.kt` |
 | 진행 중인 2단계 로그인 | 비밀번호 통과 뒤 10분 안에 코드를 넣어야 한다. 넘으면 `Expired` | `K/security/TwoFactorAttempts.kt:45`, `K/security/TwoFactorLogin.kt:87-92` | 세션 속성 | `TwoFactorLoginTest.kt:144` |
 | 2단계 사이에 계정이 잠김 | `Expired`로 처리 | `K/security/TwoFactorLogin.kt:121` | | `TwoFactorLoginTest.kt:156` |
 | 외부 API와 Git/SVN 기본 인증 토큰 추측 | 주소별 5회 실패 시 15분 차단(`apiTokenFailureLimit`=5, `apiTokenBlockMinutes`=15). 차단 중 `429 {"message":"too many failed token attempts"}`(API) | `K/config/YonaProperties.kt:110-112`, `K/security/TokenFailureLimiter.kt` | 서버 메모리, 최대 10,000개 주소 | `TT/security/TokenFailureLimiterTest.kt` |
