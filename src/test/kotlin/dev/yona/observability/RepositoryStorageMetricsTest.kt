@@ -31,6 +31,7 @@ class RepositoryStorageMetricsTest {
     fun `꺼져 있으면 지표를 만들지 않는다`() {
         val m = metrics(false); m.bindTo(registry); m.scheduled()
         assertNull(gauge("git")); assertNull(gauge("svn"))
+        assertNull(registry.find("yona.job.last.success").tag("task", "storage_scan").gauge(), "값이 0으로 남으면 멈춘 작업으로 보인다")
     }
 
     @Test

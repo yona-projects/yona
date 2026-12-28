@@ -222,19 +222,27 @@ RULES = [
     rule("yona-audit-stream-backlog", "감사 로그 스트리밍 밀림", f'max(yona_audit_stream_backlog{{{J}}})', "gt", 1000, "10m", "warning", "감사 기록 1000건 넘게 외부로 보내지 못했다. 웹훅이나 syslog 대상을 확인한다(막힌 동안 DB가 커진다)."),
     rule("yona-audit-stream-failing", "감사 로그 스트리밍 연속 실패", f'max(yona_audit_stream_failures{{{J}}})', "gt", 5, "5m", "warning", "감사 로그 스트리밍이 5번 넘게 연속 실패했다."),
 ]
-# 스케줄 작업이 조용히 멈춘 것: 작업마다 주기가 달라 임계값(초)을 따로 둔다. 성공한 적이 없으면(값 0) 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다.
+# 스케줄 작업이 조용히 멈춘 것: 작업마다 주기가 달라 임계값(초)을 따로 둔다. 성공한 적이 없으면(값 0) 서버가 켜진 시간으로 판단한다. 설정으로 끈 작업은 지표를 내보내지 않는다(JobMetrics.exclude).
 STALL = [
-    ("notification_mail", 3600, "알림 메일 스케줄러"), ("audit_stream", 300, "감사 스트리밍"), ("audit_retention", 43200, "감사 보존"),
-    ("notification_cleanup", 172800, "알림 정리"), ("temporary_files_cleanup", 172800, "임시 첨부 정리"),
+    ("audit_stream", 300, "감사 스트리밍"), ("audit_retention", 43200, "감사 보존"), ("notification_cleanup", 172800, "알림 정리"),
     ("lfs_uploads_cleanup", 14400, "LFS 업로드 정리"), ("oauth_authorization_purge", 172800, "OAuth 인가 정리"), ("revoked_cookie_purge", 172800, "폐기한 로그인 쿠키 정리"),
     ("import_uploads_cleanup", 14400, "가져오기 업로드 정리"),
 ]
-for task, seconds, label in STALL:
-    RULES.append(rule(
-        f"yona-job-stalled-{task.replace('_', '-')}", f"{label} 작업이 멈춤", f'time() - yona_job_last_success_seconds{{{J},task="{task}"}} and yona_job_last_success_seconds{{{J},task="{task}"}} > 0 '
-        f'or process_uptime_milliseconds{{{J}}} / 1000 and on (job, instance) yona_job_last_success_seconds{{{J},task="{task}"}} == 0',
-        "gt", seconds, "5m", "warning", f"{label}({task})이 {seconds}초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다.",
-    ))
+# 주기를 설정으로 정하는 작업이다. 서버가 내보내는 주기(yona.job.period)의 두 배를 뺀 나머지를 임계값과 견준다. 첫 실행도 한 주기 뒤이므로 주기가 길어도 정상인 서버를 멈춘 것으로 보지 않는다.
+STALL_BY_PERIOD = [("notification_mail", 3600, "알림 메일 스케줄러"), ("temporary_files_cleanup", 3600, "임시 첨부 정리")]
+
+
+def stalled(task, seconds, label, by_period=False):
+    last = f'yona_job_last_success_seconds{{{J},task="{task}"}}'
+    since = f'time() - {last} and {last} > 0 or process_uptime_milliseconds{{{J}}} / 1000 and on (job, instance) {last} == 0'
+    limit = f"설정한 주기의 두 배보다 {seconds}초" if by_period else f"{seconds}초"
+    return rule(
+        f"yona-job-stalled-{task.replace('_', '-')}", f"{label} 작업이 멈춤", f'({since}) - on (job, instance) 2 * yona_job_period_seconds{{{J},task="{task}"}}' if by_period else since,
+        "gt", seconds, "5m", "warning", f"{label} 작업({task})이 {limit} 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다.",
+    )
+
+
+RULES += [stalled(*job, by_period=True) for job in STALL_BY_PERIOD] + [stalled(*job) for job in STALL]
 
 
 def yaml_dump(obj, indent=0):

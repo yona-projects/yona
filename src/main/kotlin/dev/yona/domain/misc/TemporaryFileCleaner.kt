@@ -25,6 +25,10 @@ class TemporaryFileCleaner(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    init {
+        jobs.period("temporary_files_cleanup", properties.temporaryFilesKeepUpTime)
+    }
+
     @Scheduled(
         initialDelayString = "#{@schedulingDelays.temporaryFilesKeepUpMillis}",
         fixedDelayString = "#{@schedulingDelays.temporaryFilesKeepUpMillis}"

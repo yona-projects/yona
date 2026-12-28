@@ -601,7 +601,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "알림 메일 스케줄러(notification_mail)이 3600초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "알림 메일 스케줄러 작업(notification_mail)이 설정한 주기의 두 배보다 3600초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -612,7 +612,56 @@ groups:
               to: 0
             datasourceUid: "prometheus"
             model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} == 0"
+              expr: "(time() - yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} and yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"notification_mail\"} == 0) - on (job, instance) 2 * yona_job_period_seconds{job=\"yona\",task=\"notification_mail\"}"
+              instant: true
+              refId: "A"
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+              refId: "B"
+              settings:
+                mode: "dropNN"
+              datasource:
+                type: "__expr__"
+                uid: "__expr__"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              type: "threshold"
+              expression: "B"
+              refId: "C"
+              conditions:
+                - evaluator:
+                    type: "gt"
+                    params:
+                      - 3600
+              datasource:
+                type: "__expr__"
+                uid: "__expr__"
+      - uid: "yona-job-stalled-temporary-files-cleanup"
+        title: "임시 첨부 정리 작업이 멈춤"
+        condition: "C"
+        for: "5m"
+        noDataState: "OK"
+        execErrState: "Error"
+        annotations:
+          summary: "임시 첨부 정리 작업(temporary_files_cleanup)이 설정한 주기의 두 배보다 3600초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+        labels:
+          severity: "warning"
+          app: "yona"
+        data:
+          - refId: "A"
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: "prometheus"
+            model:
+              expr: "(time() - yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} == 0) - on (job, instance) 2 * yona_job_period_seconds{job=\"yona\",task=\"temporary_files_cleanup\"}"
               instant: true
               refId: "A"
               intervalMs: 1000
@@ -650,7 +699,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "감사 스트리밍(audit_stream)이 300초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "감사 스트리밍 작업(audit_stream)이 300초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -699,7 +748,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "감사 보존(audit_retention)이 43200초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "감사 보존 작업(audit_retention)이 43200초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -748,7 +797,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "알림 정리(notification_cleanup)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "알림 정리 작업(notification_cleanup)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -790,55 +839,6 @@ groups:
               datasource:
                 type: "__expr__"
                 uid: "__expr__"
-      - uid: "yona-job-stalled-temporary-files-cleanup"
-        title: "임시 첨부 정리 작업이 멈춤"
-        condition: "C"
-        for: "5m"
-        noDataState: "OK"
-        execErrState: "Error"
-        annotations:
-          summary: "임시 첨부 정리(temporary_files_cleanup)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
-        labels:
-          severity: "warning"
-          app: "yona"
-        data:
-          - refId: "A"
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: "prometheus"
-            model:
-              expr: "time() - yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} and yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} > 0 or process_uptime_milliseconds{job=\"yona\"} / 1000 and on (job, instance) yona_job_last_success_seconds{job=\"yona\",task=\"temporary_files_cleanup\"} == 0"
-              instant: true
-              refId: "A"
-              intervalMs: 1000
-              maxDataPoints: 43200
-          - refId: "B"
-            datasourceUid: "__expr__"
-            model:
-              type: "reduce"
-              expression: "A"
-              reducer: "last"
-              refId: "B"
-              settings:
-                mode: "dropNN"
-              datasource:
-                type: "__expr__"
-                uid: "__expr__"
-          - refId: "C"
-            datasourceUid: "__expr__"
-            model:
-              type: "threshold"
-              expression: "B"
-              refId: "C"
-              conditions:
-                - evaluator:
-                    type: "gt"
-                    params:
-                      - 172800
-              datasource:
-                type: "__expr__"
-                uid: "__expr__"
       - uid: "yona-job-stalled-lfs-uploads-cleanup"
         title: "LFS 업로드 정리 작업이 멈춤"
         condition: "C"
@@ -846,7 +846,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "LFS 업로드 정리(lfs_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "LFS 업로드 정리 작업(lfs_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -895,7 +895,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "OAuth 인가 정리(oauth_authorization_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "OAuth 인가 정리 작업(oauth_authorization_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -944,7 +944,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "폐기한 로그인 쿠키 정리(revoked_cookie_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "폐기한 로그인 쿠키 정리 작업(revoked_cookie_purge)이 172800초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"
@@ -993,7 +993,7 @@ groups:
         noDataState: "OK"
         execErrState: "Error"
         annotations:
-          summary: "가져오기 업로드 정리(import_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
+          summary: "가져오기 업로드 정리 작업(import_uploads_cleanup)이 14400초 넘게 성공하지 못했다. 작업이 조용히 멈췄거나 매번 실패한다."
         labels:
           severity: "warning"
           app: "yona"

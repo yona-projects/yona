@@ -71,6 +71,15 @@ class JobMetricsTest {
     }
 
     @Test
+    fun `설정으로 정하는 주기를 초로 내보내고 끈 작업의 주기는 치운다`() {
+        fun period() = registry.find("yona.job.period").tag("task", "temporary_files_cleanup").gauge()
+        assertEquals(null, period())
+        jobs.period("temporary_files_cleanup", java.time.Duration.ofDays(7))
+        assertEquals(604_800.0, period()!!.value()); assertEquals("seconds", period()!!.id.baseUnit)
+        jobs.exclude("temporary_files_cleanup"); assertEquals(null, period())
+    }
+
+    @Test
     fun `모르는 작업 이름도 쓸 수 있다`() {
         jobs.run("another") { }
         assertEquals(1, count("another", "success"))

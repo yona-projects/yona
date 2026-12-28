@@ -33,7 +33,10 @@ class UpdateCheckScheduler(
         val interval = properties.update.interval.toMillis()
         // 비밀 키를 정하기 전에는 시작하지 않는다 (v1.6 `Global.onStart`).
         // `check`가 꺼져 있으면 시작하지 않는다. v1.6은 이 설정과 관계없이 돌았다(R-55-1)
-        if (interval <= 0 || secret.invalid || !properties.update.check) return
+        if (interval <= 0 || secret.invalid || !properties.update.check) {
+            jobs.exclude("update_check")
+            return
+        }
         executor = Executors.newSingleThreadScheduledExecutor { runnable -> Thread(runnable, "update-check").apply { isDaemon = true } }.also {
             it.scheduleWithFixedDelay({
                 try {

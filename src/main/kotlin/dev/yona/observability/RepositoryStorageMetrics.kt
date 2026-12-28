@@ -32,6 +32,10 @@ class RepositoryStorageMetrics(
     private val log = LoggerFactory.getLogger(javaClass)
     private val sizes = mapOf("git" to AtomicLong(), "svn" to AtomicLong(), "hg" to AtomicLong())
 
+    init {
+        if (!properties.observabilityStorageScan) jobs.exclude("storage_scan")
+    }
+
     override fun bindTo(registry: MeterRegistry) {
         if (!properties.observabilityStorageScan) return
         sizes.forEach { (vcs, size) -> Gauge.builder("yona.storage.repositories", size) { it.get().toDouble() }.tag("vcs", vcs).baseUnit("bytes").description("저장소 디렉터리의 총 바이트").register(registry) }

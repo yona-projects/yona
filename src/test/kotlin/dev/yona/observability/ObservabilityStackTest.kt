@@ -38,7 +38,24 @@ class ObservabilityStackTest {
     @Test
     fun `한 번도 성공하지 않은 작업은 서버가 켜진 시간으로 멈춤을 판단한다`() {
         val stalled = rules().filterKeys { it.startsWith("yona-job-stalled-") }; assertEquals(9, stalled.size)
-        stalled.forEach { (uid, expr) -> assertTrue(Regex("or process_uptime_milliseconds\\{[^}]*} / 1000 and on \\(job, instance\\) yona_job_last_success_seconds\\{[^}]*} == 0$").containsMatchIn(expr), "$uid: $expr") }
+        stalled.forEach { (uid, expr) -> assertTrue(Regex("or process_uptime_milliseconds\\{[^}]*} / 1000 and on \\(job, instance\\) yona_job_last_success_seconds\\{[^}]*} == 0\\)?").containsMatchIn(expr), "$uid: $expr") }
+    }
+
+    @Test
+    fun `주기를 설정으로 정하는 작업은 내보낸 주기만큼 기다린 뒤에 멈춘 것으로 본다`() {
+        val stalled = rules().filterKeys { it.startsWith("yona-job-stalled-") }
+        for (task in listOf("notification_mail", "temporary_files_cleanup")) {
+            val expr = stalled.getValue("yona-job-stalled-" + task.replace('_', '-'))
+            assertTrue(Regex("^\\(.*\\) - on \\(job, instance\\) 2 \\* yona_job_period_seconds\\{[^}]*task=\"$task\"}$").containsMatchIn(expr), expr)
+        }
+        assertEquals(2, stalled.values.count { "yona_job_period_seconds" in it })
+    }
+
+    @Test
+    fun `작업 정지 알림의 문구는 이름의 받침과 관계없이 조사가 맞는다`() {
+        val summaries = Regex("summary: \"([^\"]*조용히 멈췄거나[^\"]*)\"").findAll(File(root, "grafana/provisioning/alerting/alert-rules.yaml").readText()).map { it.groupValues[1] }.toList()
+        assertEquals(9, summaries.size)
+        summaries.forEach { assertTrue(Regex(" 작업\\([a-z_]+\\)이 ").containsMatchIn(it), it) }
     }
 
     @Test

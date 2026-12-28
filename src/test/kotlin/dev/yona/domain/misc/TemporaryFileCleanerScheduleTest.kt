@@ -5,6 +5,7 @@ import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.util.Date
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -54,5 +55,12 @@ class TemporaryFileCleanerScheduleTest : AbstractIntegrationTest() {
         } finally {
             if (attachments.existsById(moved.id!!)) attachments.deleteById(moved.id!!)
         }
+    }
+
+    @Autowired private lateinit var registry: io.micrometer.core.instrument.MeterRegistry
+
+    @Test
+    fun `보관 기간을 작업의 주기로 알린다`() {
+        assertEquals(properties.temporaryFilesKeepUpTime.toSeconds().toDouble(), registry.find("yona.job.period").tag("task", "temporary_files_cleanup").gauge()?.value())
     }
 }
