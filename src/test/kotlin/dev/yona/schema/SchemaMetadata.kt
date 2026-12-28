@@ -61,7 +61,7 @@ object SchemaMetadata {
      * - X-26 임시 저장 리뷰(D-38): `comment_thread.pending_date`, `review_comment.pending_date`, `review_comment.edited_date`(리뷰 댓글 고치기, D-38 7번)
      * - X-17 프로젝트 위키 켜기와 끄기(D-61): `project_menu_setting.wiki`
      */
-    val INTENDED_ADDED_COLUMNS: Map<String, Set<String>> = mapOf("pull_request" to setOf("rebase_blocked"), "project" to setOf("is_dismissing_stale_approvals", "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge", "default_merge_method"), "comment_thread" to setOf("pending_date"), "review_comment" to setOf("pending_date", "edited_date"), "project_menu_setting" to setOf("wiki"))
+    val INTENDED_ADDED_COLUMNS: Map<String, Set<String>> = mapOf("pull_request" to setOf("rebase_blocked", "checked_commit_id", "checked_to_branch"), "project" to setOf("is_dismissing_stale_approvals", "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge", "default_merge_method"), "comment_thread" to setOf("pending_date"), "review_comment" to setOf("pending_date", "edited_date"), "project_menu_setting" to setOf("wiki"))
 
     /** v1.6 컬럼 타입 문자열(MariaDB `column_type`)을 [ColumnType]으로 바꾼다. */
     private fun parseV16Type(columnType: String): ColumnType = when {

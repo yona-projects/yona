@@ -64,9 +64,10 @@ class HgPullRequestBackend(
         MergeUpdate(attempt, node)
     }
 
-    override fun merge(pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?): MergeUpdate? = locked(pullRequest) {
+    override fun merge(pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?, expectedSource: String?): MergeUpdate? = locked(pullRequest) {
         if (targetMissing(pullRequest)) return@locked null
         val merged = prepare(pullRequest, refName = headRef(pullRequest))
+        if (expectedSource != null && merged.right != expectedSource) throw SourceMovedException(pullRequest.fromBranch.orEmpty())
         if (merged.conflict) return@locked null
         if (method == MergeMethod.MERGE && publishesIntoTopic(pullRequest, merged)) return@locked null
         val to = requireNotNull(pullRequest.toProject)
@@ -104,11 +105,12 @@ class HgPullRequestBackend(
         MergeUpdate(attempt, node)
     }
 
-    override fun sourceUnchecked(pullRequest: PullRequest): Boolean {
-        val from = requireNotNull(pullRequest.fromProject); val to = requireNotNull(pullRequest.toProject)
-        val now = repositories.open(owner(from), name(from)).use { hg -> HgRevisions.resolve(hg, pullRequest.fromBranch) }
-        return now != refs.resolve(owner(to), name(to), headRef(pullRequest))
+    override fun sourceTip(pullRequest: PullRequest): String? {
+        val from = requireNotNull(pullRequest.fromProject)
+        return repositories.open(owner(from), name(from)).use { hg -> HgRevisions.resolve(hg, pullRequest.fromBranch) }
     }
+
+    override fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = parentsOf(requireNotNull(pullRequest.toProject), mergeCommitId).getOrNull(1)
 
     /** 이름표 [branch]를 [from]에서 [target]으로 옮긴다. 그사이 다른 곳으로 움직였으면 옮기지 않고 [rejected]를 부른 뒤 [TargetMovedException]이다. */
     private fun moveBookmark(hg: Hg, branch: String, from: String, target: String, rejected: () -> Unit) {

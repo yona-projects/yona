@@ -55,6 +55,12 @@ class PullRequest(
      */
     @Column(name = "rebase_blocked", length = 13)
     var rebaseBlocked: String? = null,
+    /** 끝까지 마친 마지막 병합 검사가 본 보내는 브랜치의 커밋이다. 새 커밋의 저장과 승인 해제가 같은 트랜잭션에서 끝나야 바뀐다(A-714). */
+    @Column(name = "checked_commit_id")
+    var checkedCommitId: String? = null,
+    /** 그 검사가 본 받는 브랜치이다. */
+    @Column(name = "checked_to_branch")
+    var checkedToBranch: String? = null,
     @Column(name = "is_merging")
     @ColumnDefault("false")
     var isMerging: Boolean? = false,

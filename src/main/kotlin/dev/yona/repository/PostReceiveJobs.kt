@@ -8,7 +8,7 @@ import dev.yona.domain.notification.CommitsPushedActivity
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.pullrequest.BackgroundJobRunner
-import dev.yona.domain.pullrequest.PullRequestMergeProcessor
+import dev.yona.domain.pullrequest.PullRequestCheckRunner
 import dev.yona.domain.pullrequest.PullRequestRepository
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.user.User
@@ -40,7 +40,7 @@ class PostReceiveJobs(
     private val issueEvents: IssueEventRepository,
     private val pullRequests: PullRequestRepository,
     private val pullRequestService: PullRequestService,
-    private val processor: PullRequestMergeProcessor,
+    private val checks: PullRequestCheckRunner,
     private val runner: BackgroundJobRunner,
     private val publisher: ApplicationEventPublisher
 ) {
@@ -99,9 +99,7 @@ class PostReceiveJobs(
         val sender = senderId ?: return
         val updated = dev.yona.domain.vcs.RefUpdates.updated(pushed)
         val ids = updated.flatMap { branch -> pullRequests.findRelated(projectId, branch).mapNotNull { it.id } }
-        if (ids.isNotEmpty()) {
-            runner.run("merging of pull requests related to the pushed branches", { ids.forEach { processor.start(it) } }, { ids.forEach { processor.process(it, sender, false) } })
-        }
+        checks.checkAll("merging of pull requests related to the pushed branches", ids, sender)
         val deleted = dev.yona.domain.vcs.RefUpdates.deleted(pushed)
         for (branch in deleted) {
             // 요청마다 따로 지운다. 하나가 실패해도(리뷰 스레드가 달려 있는 경우 등) 로그만 남고 나머지는 계속 지운다.

@@ -72,12 +72,13 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
      * @param commitMessage 병합 커밋과 스쿼시 커밋의 본문. 비우면 기본 본문이다(리베이스는 쓰지 않는다)
      */
     override fun merge(
-        pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?
+        pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?, expectedSource: String?
     ): MergeUpdate? = locked(pullRequest) { repository ->
         val who = PersonIdent(sender.name, sender.email)
         val head = headRef(pullRequest)
         fetch(repository, pullRequest, head)
         val (attempt, treeId) = merge(repository, requireNotNull(pullRequest.toBranch), head)
+        if (expectedSource != null && attempt.rightParent != expectedSource) throw SourceMovedException(pullRequest.fromBranch.orEmpty())
         if (attempt.conflict) return@locked null
         val toBranch = requireNotNull(pullRequest.toBranch)
         val commitId = when (method) {
@@ -175,10 +176,15 @@ class GitPullRequestBackend(private val repositories: RepositoryService, private
             commits(repository, sinceId, untilId)
         }
 
-    override fun sourceUnchecked(pullRequest: PullRequest): Boolean {
-        val now = repositories.openGitRepository(requireNotNull(pullRequest.fromProject)).use { it.resolve(requireNotNull(pullRequest.fromBranch)) }
-        val checked = repositories.openGitRepository(requireNotNull(pullRequest.toProject)).use { it.exactRef(headRef(pullRequest))?.objectId }
-        return now != checked
+    override fun sourceTip(pullRequest: PullRequest): String? =
+        repositories.openGitRepository(requireNotNull(pullRequest.fromProject)).use { it.resolve(requireNotNull(pullRequest.fromBranch))?.name }
+
+    override fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = repositories.openGitRepository(requireNotNull(pullRequest.toProject)).use { repository ->
+        try {
+            RevWalk(repository).use { walk -> walk.parseCommit(ObjectId.fromString(mergeCommitId)).takeIf { it.parentCount == 2 }?.getParent(1)?.name }
+        } catch (e: org.eclipse.jgit.errors.MissingObjectException) {
+            null
+        }
     }
 
     /** 이 풀 리퀘스트 보내는 브랜치의 참조 이름이다 (v1.6 `getRefNameToFetchedSource`). */

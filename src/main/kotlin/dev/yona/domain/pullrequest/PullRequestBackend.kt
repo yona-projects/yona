@@ -44,8 +44,9 @@ interface PullRequestBackend : VcsPart {
      *
      * @param commitTitle 병합 커밋과 스쿼시 커밋의 제목. 비우면 기본 제목이다(리베이스는 쓰지 않는다)
      * @param commitMessage 병합 커밋과 스쿼시 커밋의 본문. 비우면 기본 본문이다(리베이스는 쓰지 않는다)
+     * @param expectedSource 확인을 마친 보내는 브랜치의 커밋. 가져온 커밋이 이와 다르면 받는 브랜치를 바꾸지 않고 [SourceMovedException]이다. `null`이면 견주지 않는다
      */
-    fun merge(pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?): MergeUpdate?
+    fun merge(pullRequest: PullRequest, sender: MergePerson, method: MergeMethod, commitTitle: String?, commitMessage: String?, expectedSource: String?): MergeUpdate?
 
     /** 리베이스 병합을 할 수 없는 이유이다. 할 수 있으면 `null`, 커밋 하나라도 충돌하면 `conflict`, 병합 커밋이 섞여 있으면 `merge-commits`이다. */
     fun rebaseBlocked(pullRequest: PullRequest): String?
@@ -62,8 +63,11 @@ interface PullRequestBackend : VcsPart {
      */
     fun targetMissing(pullRequest: PullRequest): Boolean = false
 
-    /** 보내는 브랜치의 끝이 마지막 병합 검사([update])에서 가져온 것과 다르면 `true`이다. 한 번도 검사하지 않았어도 그렇다. */
-    fun sourceUnchecked(pullRequest: PullRequest): Boolean
+    /** 보내는 브랜치의 지금 끝이다. 브랜치가 없으면 `null`이다. */
+    fun sourceTip(pullRequest: PullRequest): String?
+
+    /** 병합 검사가 만든 병합 커밋 [mergeCommitId]의 둘째 부모, 곧 그때 본 보내는 브랜치의 커밋이다. 커밋이 없거나 병합 커밋이 아니면 `null`이다. */
+    fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String?
 
     /**
      * [method] 방식으로 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다. 그 브랜치의 규칙도 병합을 막을 수 있어야 한다(A-712). Git은 없고, Mercurial은 이름표로 병합해도 새 커밋이

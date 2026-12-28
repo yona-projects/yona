@@ -29,9 +29,11 @@ class HgSignedCommits(private val repositories: HgRepositories, private val veri
         val self = update.ref.removePrefix(HgRepositories.HEADS)
         // 옛 값과, 서명을 요구하는 다른 브랜치에서 이미 닿는 체인지셋은 이번에 들어온 것이 아니다. 서명을 요구하지 않는 브랜치까지 빼면 거기에 먼저 올려 규칙을 피할 수 있다(A-715)
         val creating = update.old == RefUpdate.NULL_ID
+        // 훅이 건넨 [hg]의 `default` 끝은 이번에 올린 체인지셋일 수 있으므로 확정된 저장소에서 읽는다
+        val heads = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { HgRevisions.branchHeads(it) }
         val known = buildList {
             if (!creating) add(update.old)
-            addAll(HgRevisions.branchHeads(hg).filterKeys { name ->
+            addAll(heads.filterKeys { name ->
                 name != self && !name.startsWith(HgTopics.PREFIX) &&
                     (project.rulesetsFor(HgRepositories.HEADS + name).any { it.requireSignedCommits == true } || (creating && name == HgRepositories.DEFAULT_BRANCH))
             }.values)

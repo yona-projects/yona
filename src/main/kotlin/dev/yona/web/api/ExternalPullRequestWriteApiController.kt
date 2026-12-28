@@ -11,7 +11,7 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.AcceptResult
 import dev.yona.domain.pullrequest.MergeMethod
 import dev.yona.domain.pullrequest.PullRequestForm
-import dev.yona.domain.pullrequest.PullRequestMergeProcessor
+import dev.yona.domain.pullrequest.PullRequestCheckRunner
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.repository.BranchService
@@ -71,8 +71,7 @@ class ExternalPullRequestWriteApiController(
     private val menuSettings: ProjectMenuSettingRepository,
     private val pullRequestService: PullRequestService,
     private val branches: BranchService,
-    private val processor: PullRequestMergeProcessor,
-    private val runner: dev.yona.domain.pullrequest.BackgroundJobRunner,
+    private val checks: PullRequestCheckRunner,
     private val attachments: PostAttachments,
     private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository,
     transactions: org.springframework.transaction.PlatformTransactionManager
@@ -138,7 +137,7 @@ class ExternalPullRequestWriteApiController(
         if (labels.isNotEmpty()) labelService.change(pullRequest, labels, emptyList(), viewer)
         val pullRequestId = requireNotNull(pullRequest.id)
         val senderId = requireNotNull(viewer.id)
-        runner.run("merging of pull request $pullRequestId", { processor.start(pullRequestId) }, { processor.process(pullRequestId, senderId, true) })
+        checks.check(pullRequestId, senderId, newPullRequest = true)
         val node = json.of(pullRequest)
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).header("Location", node["url"].toString()).body(node)
     }

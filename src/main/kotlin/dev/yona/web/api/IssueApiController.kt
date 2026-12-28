@@ -86,8 +86,7 @@ class IssueApiController(
         @RequestParam(name = "query", defaultValue = "") query: String, @RequestParam(name = "type", required = false) type: String?, request: HttpServletRequest
     ): Any {
         if (!nodesOf.acceptsJson(request)) return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build<Void>()
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
-        val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
+        val (project, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         val nodes = mutableListOf<Map<String, Any?>>()
 

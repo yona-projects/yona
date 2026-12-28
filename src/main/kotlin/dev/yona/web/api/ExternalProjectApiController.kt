@@ -289,7 +289,9 @@ class ExternalProjectApiController(
         if (type != "issues" && type != "posts") return ResponseEntity.ok().build<Void>()
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
         val watchers = if (type == "issues") {
-            receivers.issueWatchers(issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound())
+            // 남의 초안은 없는 이슈와 같게 본다(A-711)
+            val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.takeUnless { it.asResource().isHiddenDraftFrom(currentUserProvider.get().user) }
+            receivers.issueWatchers(issue ?: return ErrorViews.notFound())
         } else {
             val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
             receivers.actualWatchers(ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), listOfNotNull(posting.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }))

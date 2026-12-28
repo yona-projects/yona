@@ -407,4 +407,92 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         assertTrue(current().reviewers.isEmpty()); assertTrue(reviewsOf(pr).any { it.dismissedReason == PullRequestReviewService.NEW_BRANCHES_REASON })
         approve(); assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(current(), s.member))
     }
+
+    @Autowired private lateinit var merger: dev.yona.domain.pullrequest.PullRequestMerger
+
+    private fun approved(s: Setup): PullRequest {
+        val pr = open(s)
+        val rule = branchProtections.findAll().first { it.project?.id == s.origin.id }; if (s.origin.rulesets.none { it.id == rule.id }) s.origin.rulesets.add(rule)
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        return pullRequests.findById(pr.id!!).get()
+    }
+
+    private fun target(s: Setup, branch: String = "refs/heads/master") = repositories.openGitRepository(s.origin).use { it.resolve(branch) }
+
+    @Test
+    fun `병합 조건을 확인하는 사이에 올라온 커밋은 병합하지 않는다 (A-714)`() {
+        val s = setup(usingReviewers = true); val pr = open(s)
+        val rule = branchProtections.findAll().first { it.project?.id == s.origin.id }; if (s.origin.rulesets.none { it.id == rule.id }) s.origin.rulesets.add(rule)
+        val before = target(s)
+        // 우회 권한을 묻는 때는 새 커밋을 확인한 뒤이고 병합하기 전이다
+        val result = workflow.accept(pullRequests.findById(pr.id!!).get(), s.manager, canBypass = {
+            GitTestSupport.appendCommits(repositories, s.fork, TestCommit("끼어든 커밋", mapOf("late.txt" to "x\n".toByteArray()))); true
+        })
+        assertEquals(before, target(s)); assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, result)
+        kotlin.test.assertFalse(pullRequests.findById(pr.id!!).get().isMerging == true)
+    }
+
+    @Test
+    fun `병합 검사가 중간에 실패하면 새 커밋을 확인한 것으로 보지 않는다 (A-714)`() {
+        val s = setup(usingReviewers = true); val pr = approved(s); val before = target(s)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("보지 않은 커밋", mapOf("unseen.txt" to "x\n".toByteArray())))
+        // 검사가 저장소의 참조까지 옮긴 뒤 커밋과 승인을 저장하지 못한 것과 같다
+        merger.update(pr)
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, workflow.accept(pr, s.member))
+        assertEquals(before, target(s)); assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
+    }
+
+    @Test
+    fun `다른 받는 브랜치로 한 병합 검사는 쓰지 않는다 (A-714)`() {
+        val s = setup(usingReviewers = true)
+        GitTestSupport.appendCommits(repositories, s.origin, TestCommit("side의 커밋", mapOf("side.txt" to "s\n".toByteArray())), branch = "side")
+        val pr = approved(s)
+        // 받는 브랜치를 바꾼 뒤의 검사가 아직 돌지 않은 것과 같다
+        pr.toBranch = "refs/heads/side"; pullRequests.save(pr)
+        s.origin.rulesets.first().pattern = "**"
+        val before = target(s, "refs/heads/side")
+        assertEquals(dev.yona.domain.pullrequest.AcceptResult.IN_PROGRESS, workflow.accept(pr, s.member))
+        assertEquals(before, target(s, "refs/heads/side"))
+    }
+
+    @Test
+    fun `커밋을 되돌려 없애도 승인을 해제한다 (A-714)`() {
+        val s = setup(usingReviewers = true)
+        val first = repositories.openGitRepository(s.fork).use { it.resolve("refs/heads/master") }
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("고침", mapOf("fix.txt" to "x\n".toByteArray())))
+        val pr = approved(s)
+        repositories.openGitRepository(s.fork).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(first); isForceUpdate = true }.update() }
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
+        assertTrue(reviewsOf(pr).all { it.dismissedDate != null })
+    }
+
+    @Test
+    fun `커밋만 저장하고 실패한 검사 뒤의 검사가 승인을 해제한다 (A-714)`() {
+        val s = setup(usingReviewers = true); val pr = approved(s); val checked = pr.checkedCommitId
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("보지 않은 커밋", mapOf("unseen.txt" to "x\n".toByteArray())))
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        // 커밋은 저장했지만 승인을 해제하기 전에 실패한 것과 같게 되돌린다
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        pullRequests.findById(pr.id!!).get().let { it.checkedCommitId = checked; pullRequests.save(it) }
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
+    }
+
+    @Autowired private lateinit var mergeProcessor: dev.yona.domain.pullrequest.PullRequestMergeProcessor
+
+    @Test
+    fun `검사 기록이 없는 기존 요청도 커밋이 사라졌으면 승인을 해제하고 그대로이면 유지한다 (A-714)`() {
+        val s = setup(usingReviewers = true)
+        val first = repositories.openGitRepository(s.fork).use { it.resolve("refs/heads/master") }
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("고침", mapOf("fix.txt" to "x\n".toByteArray())))
+        val pr = approved(s)
+        // 업데이트하기 전에 만든 요청에는 검사 기록이 없다
+        fun forget() = pullRequests.findById(pr.id!!).get().let { it.checkedCommitId = null; it.checkedToBranch = null; pullRequests.save(it) }
+        forget(); mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertEquals(1, pullRequests.findById(pr.id!!).get().reviewers.size)
+        forget(); repositories.openGitRepository(s.fork).use { r -> r.updateRef("refs/heads/master").apply { setNewObjectId(first); isForceUpdate = true }.update() }
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
+    }
 }

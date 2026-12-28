@@ -36,7 +36,13 @@ class BackgroundJobRunner(private val properties: YonaProperties, transactionMan
      * [steps]를 차례로 실행한다. 비동기이면 별개의 스레드에서, 아니면 지금 스레드에서 한다. 단계마다 트랜잭션이 따로이므로 앞 단계(병합 중 표시)가
      * 뒤 단계(검사)가 끝나기 전에 커밋되어 화면에 보인다. 한 단계가 실패하면 경고를 남기고 나머지는 실행하지 않는다.
      */
-    fun run(description: String, vararg steps: () -> Unit) {
+    fun run(description: String, vararg steps: () -> Unit) = run(description, steps.map { Step(action = it) })
+
+    /** 단계 하나이다. [around]는 트랜잭션을 열기 전과 끝낸 뒤를 감싼다. 차례를 기다리는 일은 여기서 해야 기다리는 동안 데이터베이스 연결을 잡지 않는다. */
+    class Step(val around: (() -> Unit) -> Unit = { it() }, val action: () -> Unit)
+
+    /** 단계마다 [Step.around]로 감싸 실행한다. 나머지는 위의 [run]과 같다. */
+    fun run(description: String, steps: List<Step>) {
         if (properties.backgroundAsync) {
             // 호출한 쪽 트랜잭션이 커밋되기 전에 다른 스레드가 시작하면 아직 저장되지 않은 행을 찾지 못해 일이 조용히 건너뛰어진다
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -51,12 +57,12 @@ class BackgroundJobRunner(private val properties: YonaProperties, transactionMan
         }
     }
 
-    private fun execute(description: String, steps: Array<out () -> Unit>) {
+    private fun execute(description: String, steps: List<Step>) {
         active.incrementAndGet()
         val sample = io.micrometer.core.instrument.Timer.start(registry)
         var result = "success"
         try {
-            steps.forEach { step -> transaction.executeWithoutResult { step() } }
+            steps.forEach { step -> step.around { transaction.executeWithoutResult { step.action() } } }
         } catch (e: Exception) {
             result = "failure"
             log.error("Failed to run {}", description, e)

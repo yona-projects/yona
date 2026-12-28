@@ -19,6 +19,8 @@ import java.io.File
 @Component
 class GitRepositories @Autowired constructor(private val dataDirectory: DataDirectory, private val properties: YonaProperties) {
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     /** 단위 시험용이다. 기본 브랜치는 기본 설정(`main`)을 따른다. */
     constructor(dataDirectory: DataDirectory) : this(dataDirectory, YonaProperties())
 
@@ -121,7 +123,7 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         delete(owner, name)
         val credentials = if (authId.isNullOrEmpty() && authPw.isNullOrEmpty()) null
         else org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider(authId.orEmpty(), authPw.orEmpty())
-        cloneFrom(url, owner, name, credentials, if (properties.importAllowLocalSources) null else GuardedHttpConnections.callback)
+        cloneFrom(url, owner, name, credentials, if (properties.importAllowLocalSources) null else GuardedHttpConnections(properties.importTrustProxyDns).callback)
     }
 
     /**
@@ -175,6 +177,38 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
         url
     }
 
+    /**
+     * 예전에 가져온 저장소의 설정과 `FETCH_HEAD`에 남은 비밀번호를 지우고, 고친 저장소 수를 돌려준다(A-716). 전에는 주소에 적은 비밀번호를 그대로 저장했다. 멱등하다.
+     * 한 저장소를 고치지 못해도 나머지는 계속한다.
+     */
+    fun removeStoredCredentials(): Int = File(dataDirectory.root(), REPO_PREFIX).listFiles().orEmpty().filter { it.isDirectory }
+        .flatMap { owner -> owner.listFiles().orEmpty().filter { it.isDirectory && it.name.endsWith(".git") } }
+        .count { directory ->
+            try {
+                removeStoredCredentials(directory)
+            } catch (e: Exception) {
+                log.warn("저장소 설정에 남은 비밀번호를 지우지 못했다: {}", directory, e)
+                false
+            }
+        }
+
+    private fun removeStoredCredentials(directory: File): Boolean {
+        val file = File(directory, "config")
+        val fetchHead = File(directory, Constants.FETCH_HEAD)
+        val fetched = fetchHead.isFile && URL_WITH_USER.containsMatchIn(fetchHead.readText())
+        if (fetched) java.nio.file.Files.delete(fetchHead.toPath())
+        if (!file.isFile || !URL_WITH_USER.containsMatchIn(file.readText())) return fetched
+        val config = org.eclipse.jgit.storage.file.FileBasedConfig(file, org.eclipse.jgit.util.FS.DETECTED).apply { load() }
+        var changed = false
+        for (remote in config.getSubsections("remote")) {
+            val url = config.getString("remote", remote, "url") ?: continue
+            val clean = withoutCredentials(url)
+            if (clean != url) { config.setString("remote", remote, "url", clean); changed = true }
+        }
+        if (changed) config.save()
+        return changed || fetched
+    }
+
     /** 저장소의 브랜치, 태그, 원격 참조 이름을 이름순으로 돌려준다 (v1.6 `GitRepository.getRefNames`). */
     fun refNames(owner: String, name: String): List<String> = openForRead(owner, name).use { repository ->
         repository.refDatabase.refs.map { it.name }.filter { ref -> WELL_KNOWN_PREFIXES.any { ref.startsWith(it) } }.sorted()
@@ -200,6 +234,9 @@ class GitRepositories @Autowired constructor(private val dataDirectory: DataDire
     }
 
     private companion object {
+        /** 사용자 이름이나 비밀번호가 든 주소이다. */
+        val URL_WITH_USER = Regex("://[^/\\s]*@")
+
         /** 브랜치, 태그, 원격 참조의 접두어이다. */
         val WELL_KNOWN_PREFIXES = listOf(Constants.R_HEADS, Constants.R_TAGS, Constants.R_REMOTES)
 

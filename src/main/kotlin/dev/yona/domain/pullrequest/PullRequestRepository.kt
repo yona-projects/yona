@@ -12,6 +12,16 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     @Query("select p.state from PullRequest p where p.id = :id")
     fun findStateById(id: Long): State?
 
+    /** [id]번 요청의 병합 중 표시만 바꾼다. 앞서 읽은 엔티티를 통째로 저장하면 그사이 병합 검사가 해제한 승인이 되살아난다(A-714). */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update PullRequest p set p.isMerging = :merging where p.id = :id")
+    fun updateMerging(id: Long, merging: Boolean): Int
+
+    /** [id]번 요청을 받는 프로젝트의 번호이다. */
+    @Query("select p.toProject.id from PullRequest p where p.id = :id")
+    fun findToProjectIdById(id: Long): Long?
+
     /** [id]번 요청의 병합 중 표시가 지금 데이터베이스에 켜져 있는지이다. */
     @Query("select p.isMerging from PullRequest p where p.id = :id")
     fun findMergingById(id: Long): Boolean?

@@ -523,7 +523,20 @@ class IssueApiTest : AbstractIntegrationTest() {
             json(post(api(project, "issues/1/detectChange")), s, """{"issueBodyChecksum":"x","numOfComments":0}""").andExpect(status().`is`(expected))
             json(post(api(project, "issues/1/commentNotiReceivers")), s, """{"comment":"hi"}""").andExpect(status().`is`(expected))
             mockMvc.perform(get(api(project, "issues/1/findSharer")).param("query", author.loginId!!).session(s).accept(MediaType.APPLICATION_JSON)).andExpect(status().`is`(expected))
+            mockMvc.perform(get(api(project, "issues/1/assignableUsers")).session(s).accept(MediaType.APPLICATION_JSON)).andExpect(status().`is`(expected))
         }
         check(other, 404); check(author, 200)
+    }
+
+    @Test
+    fun `남의 초안과 그 댓글에는 추천할 수 없다 (A-711)`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project)
+        val i = issue(project, author = author, body = "비밀").also { it.isDraft = true; issues.save(it) }
+        val comment = comments.save(IssueComment(contents = "댓글", createdDate = java.util.Date(), authorId = author.id, authorLoginId = author.loginId, authorName = author.name, issue = i, projectId = project.id!!))
+        fun vote(user: User, path: String) = mockMvc.perform(post("/${project.owner}/${project.name}/issue/1/$path").session(login(user))).andReturn().response.status
+        assertEquals(listOf(404, 404), listOf("vote", "unvote").map { vote(other, it) })
+        assertEquals(listOf(303, 303), listOf("vote", "unvote").map { vote(author, it) })
+        vote(other, "comment/${comment.id}/vote"); entityManager.flush(); entityManager.clear()
+        assertTrue(comments.findById(comment.id!!).get().voters.isEmpty())
     }
 }

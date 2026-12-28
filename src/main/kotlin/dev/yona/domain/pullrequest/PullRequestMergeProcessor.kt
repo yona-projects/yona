@@ -69,6 +69,10 @@ class PullRequestMergeProcessor(
         val oldMergeCommitId = pullRequest.mergedCommitIdTo
         val wasConflict = pullRequest.isConflict ?: false
 
+        // 이 기록을 두기 전에 만든 요청은 앞선 병합 결과에서 그때 본 커밋을 찾는다. 찾지 못하면 어떤 커밋과도 다른 값을 두어 승인을 해제한다. 아래에서 실패해도 남아 다음 검사가 견준다(A-714)
+        if (pullRequest.checkedCommitId == null && !newPullRequest) {
+            pullRequest.checkedCommitId = oldMergeCommitId?.let { merger.sourceOf(pullRequest, it) } ?: UNKNOWN_SOURCE
+        }
         val update = merger.update(pullRequest)
         pullRequest.isConflict = update.attempt.conflict
         // 추가 항목(X-28, D-41 7번): 리베이스 병합이 가능한지도 이 검사에서 함께 계산해 둔다. 계산에 실패하면 할 수 있는 것으로 둔다
@@ -90,12 +94,14 @@ class PullRequestMergeProcessor(
                 pullRequest.updated = Date()
                 if (!newPullRequest) publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_COMMIT_CHANGED, null, null, sender))
                 events.addCommits(sender, pullRequest, newCommits, commitEventOldValue(oldMergeCommitId, pullRequest.mergedCommitIdTo))
-                // v1.6은 새 커밋이 들어오면 리뷰어를 모두 비운다. 추가 항목(X-12, D-35 5번)으로 프로젝트가 끌 수 있고(`isDismissingStaleApprovals`), 켜져 있으면
-                // 현재 승인들을 사유와 함께 해제 처리한 뒤 보정 전의 옛 승인 집합도 비운다
-                if (pullRequest.toProject?.isDismissingStaleApprovals != false) {
-                    reviewService.dismissStaleApprovals(pullRequest)
-                    pullRequest.reviewers.clear()
-                }
+            }
+            // v1.6은 새 커밋이 들어오면 리뷰어를 모두 비운다. 추가 항목(X-12, D-35 5번)으로 프로젝트가 끌 수 있고(`isDismissingStaleApprovals`), 켜져 있으면
+            // 현재 승인들을 사유와 함께 해제 처리한 뒤 보정 전의 옛 승인 집합도 비운다. 새 커밋이 없어도 끝이 앞선 검사와 다르면 승인한 코드가 아니다: 커밋을 강제 푸시로 없앴거나,
+            // 앞선 검사가 커밋만 저장하고 실패한 것이다(A-714)
+            val moved = pullRequest.checkedCommitId.let { it != null && it != update.attempt.rightParent }
+            if ((newCommits.isNotEmpty() || moved) && pullRequest.toProject?.isDismissingStaleApprovals != false) {
+                reviewService.dismissStaleApprovals(pullRequest)
+                pullRequest.reviewers.clear()
             }
         } else {
             // v1.6은 상태를 MERGED로 바꾼 뒤 "상태가 MERGED가 아니면" 이벤트를 쌓는 조건을 걸어 이벤트와 알림이 한 번도 남지 않았다.
@@ -119,6 +125,9 @@ class PullRequestMergeProcessor(
             publishMerge(pullRequest, State.RESOLVED, sender)
         }
 
+        // 여기까지 왔으면 새 커밋을 저장하고 승인도 해제했다. 중간에 실패하면 남기지 않아 받아들이기 전에 다시 검사한다(A-714)
+        pullRequest.checkedCommitId = update.attempt.rightParent
+        pullRequest.checkedToBranch = pullRequest.toBranch
         pullRequest.isMerging = false
         pullRequests.save(pullRequest)
     }
@@ -153,4 +162,9 @@ class PullRequestMergeProcessor(
 
     private fun commitEventOldValue(oldMergeCommitId: String?, newMergeCommitId: String?): String? =
         if (oldMergeCommitId == null) null else oldMergeCommitId + PullRequestEventService.DELIMITER + newMergeCommitId
+
+    private companion object {
+        /** 앞선 검사가 본 커밋을 알 수 없다는 표시이다. */
+        const val UNKNOWN_SOURCE = "unknown"
+    }
 }

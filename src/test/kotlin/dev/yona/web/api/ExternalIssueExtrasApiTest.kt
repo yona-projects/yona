@@ -161,6 +161,14 @@ class ExternalIssueExtrasApiTest : AbstractIntegrationTest() {
     // --- 지켜보기 ---
 
     @Test
+    fun `남의 초안을 지켜보는 사람은 없는 이슈처럼 404이다 (A-711)`() {
+        val project = newProject(ProjectScope.PRIVATE); val (author, mine) = joined(project); val (_, others) = joined(project)
+        issue(project, author).also { it.isDraft = true; issues.save(it) }
+        fun watchers(token: String) = json(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(api(project, "posts/1/watchers?type=issues")), token, null)
+        watchers(others).andExpect(status().isNotFound); watchers(mine).andExpect(status().isOk)
+    }
+
+    @Test
     fun `지켜보기와 해제는 읽을 수 있으면 누구나 하고 되풀이해도 그대로이다`() {
         val project = newProject(ProjectScope.PRIVATE); val (member, token) = joined(project); val i = issue(project, member)
         val userId = member.id!!

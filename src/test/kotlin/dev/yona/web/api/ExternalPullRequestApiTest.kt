@@ -326,7 +326,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         val s = setup()
         // 코틀린의 널 불가 인자에는 Mockito 매처가 돌려주는 null을 그대로 넘길 수 없어 형 소거를 이용한 도우미를 쓴다
         @Suppress("UNCHECKED_CAST") fun <T> anything(): T { org.mockito.ArgumentMatchers.any<Any>(); return null as T }
-        org.mockito.Mockito.doThrow(IllegalStateException("저장소를 읽지 못했다")).`when`(mergerSpy).merge(anything(), anything(), anything(), anything(), anything())
+        org.mockito.Mockito.doThrow(IllegalStateException("저장소를 읽지 못했다")).`when`(mergerSpy).merge(anything(), anything(), anything(), anything(), anything(), anything())
         try {
             call(post("${s.api}/${s.pr.number}/merge"), token(s.manager))
         } catch (expected: Exception) {

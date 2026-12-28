@@ -239,6 +239,17 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `확인한 커밋이 아니면 병합하지 않고 받는 이름표를 그대로 둔다 (A-714)`() {
+        val (origin, fork) = originAndFork()
+        commit(fork, "확인한 커밋", mapOf("b.txt" to "b\n")); val pr = pullRequest(origin, fork)
+        val checked = merger.sourceTip(pr); val before = node(origin, "main")
+        commit(fork, "끼어든 커밋", mapOf("c.txt" to "c\n"))
+        kotlin.test.assertFailsWith<SourceMovedException> { merger.merge(pr, MergePerson("n", "e@example.com"), expectedSource = checked) }
+        assertEquals(before, node(origin, "main"))
+        assertNotNull(merger.merge(pr, MergePerson("n", "e@example.com"), expectedSource = merger.sourceTip(pr)))
+    }
+
+    @Test
     fun `병합하면 받는 이름표가 병합 커밋으로 옮겨지고 공개로 올라 pull로 복제하는 사용자에게 보인다`() {
         val (origin, fork) = originAndFork()
         commit(fork, "새 파일", mapOf("b.txt" to "b\n"))

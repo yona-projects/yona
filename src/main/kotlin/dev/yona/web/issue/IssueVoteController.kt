@@ -1,5 +1,6 @@
 package dev.yona.web.issue
 
+import dev.yona.access.asResource
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueCommentService
@@ -77,13 +78,14 @@ class IssueVoteController(
      */
     private fun belongs(comment: dev.yona.domain.comment.IssueComment, owner: String, name: String, number: Long): Boolean {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return false
-        return comment.issue?.number == number && comment.issue?.project?.id == project.id
+        return comment.issue?.number == number && comment.issue?.project?.id == project.id && !comment.asResource().isHiddenDraftFrom(currentUserProvider.get().user)
     }
 
     private fun voteIssue(owner: String, name: String, number: Long, request: HttpServletRequest, response: HttpServletResponse, vote: Boolean): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
         val viewer = requireNotNull(currentUserProvider.get().user)
+        if (issue.asResource().isHiddenDraftFrom(viewer)) return ErrorViews.notFound() // 남의 초안은 없는 이슈와 같게 본다(A-711)
         if (vote) commentService.vote(issue, viewer) else commentService.unvote(issue, viewer)
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/$number")
     }

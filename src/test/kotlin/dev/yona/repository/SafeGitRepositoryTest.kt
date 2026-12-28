@@ -79,9 +79,9 @@ class SafeGitRepositoryTest {
     @Test
     fun `가져올 때 내부 주소로는 연결하지 않고 Java가 스스로 넘겨받은 주소를 따라가지 않는다 (A-716)`() {
         for (url in listOf("http://127.0.0.1/x", "http://169.254.169.254/latest", "http://10.0.0.1/", "http://[::1]/")) {
-            assertFailsWith<java.io.IOException>(url) { GuardedHttpConnections.create(java.net.URI(url).toURL()) }
+            assertFailsWith<java.io.IOException>(url) { GuardedHttpConnections().create(java.net.URI(url).toURL()) }
         }
-        GuardedHttpConnections.create(java.net.URI("http://8.8.8.8/").toURL()) // 만들기만 하고 연결하지 않는다
+        GuardedHttpConnections().create(java.net.URI("http://8.8.8.8/").toURL()) // 만들기만 하고 연결하지 않는다
         // 실제 복제 명령에 걸려 있는지는 이 서버의 주소로 확인한다. 연결을 한 번도 받지 않아야 한다
         var requests = 0
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
@@ -98,5 +98,27 @@ class SafeGitRepositoryTest {
         assertEquals("https://host.example/a.git", of("https://host.example/a.git")); assertEquals("git@host.example:a/b.git", of("git@host.example:a/b.git"))
         setUp(); git.cloneRemote("mallory", "copy", git.directoryOf("victim", "secret").toURI().toString(), null, null)
         assertFalse(File(git.directoryOf("mallory", "copy"), "FETCH_HEAD").exists())
+    }
+
+    @Test
+    fun `이 서버가 풀지 못하는 이름은 프록시가 내부 주소로 풀 수 있으므로 가져오지 않는다 (A-716)`() {
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved("proxy.invalid", 3128))
+        assertFailsWith<java.io.IOException> { GuardedHttpConnections().create(java.net.URI("http://git.corp.invalid/a.git").toURL(), proxy) }
+        // 프록시로만 나가는 망은 설정으로 허용한다. 풀 수 있는 내부 주소는 그래도 막는다
+        val trusting = GuardedHttpConnections(trustProxyDns = true)
+        trusting.create(java.net.URI("http://unknown-host.invalid/a.git").toURL(), proxy) // 만들기만 하고 연결하지 않는다
+        assertFailsWith<java.io.IOException> { trusting.create(java.net.URI("http://169.254.169.254/").toURL(), proxy) }
+        assertFailsWith<java.io.IOException> { trusting.create(java.net.URI("http://unknown-host.invalid/a.git").toURL(), java.net.Proxy.NO_PROXY) }
+    }
+
+    @Test
+    fun `예전에 가져온 저장소에 남은 비밀번호를 지운다 (A-716)`() {
+        setUp()
+        val directory = git.directoryOf("victim", "secret"); val config = File(directory, "config"); val fetchHead = File(directory, "FETCH_HEAD")
+        git.open("victim", "secret").use { it.config.setString("remote", "origin", "url", "https://user:s3cret@host.example/a.git"); it.config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/heads/*"); it.config.save() }
+        fetchHead.writeText("0000 branch 'master' of https://user:s3cret@host.example/a\n")
+        assertEquals(1, git.removeStoredCredentials())
+        assertFalse("s3cret" in config.readText()); assertTrue("https://host.example/a.git" in config.readText()); assertTrue("refs/heads/*" in config.readText()); assertFalse(fetchHead.exists())
+        assertEquals(0, git.removeStoredCredentials())
     }
 }

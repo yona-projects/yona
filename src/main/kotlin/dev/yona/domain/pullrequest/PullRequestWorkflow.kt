@@ -41,8 +41,7 @@ enum class AcceptResult {
 class PullRequestWorkflow(
     private val pullRequests: PullRequestRepository,
     private val merger: PullRequestMerger,
-    private val processor: PullRequestMergeProcessor,
-    private val runner: BackgroundJobRunner,
+    private val checks: PullRequestCheckRunner,
     private val events: PullRequestEventService,
     private val service: PullRequestService,
     private val branches: PullRequestBranchService,
@@ -87,14 +86,22 @@ class PullRequestWorkflow(
         return true
     }
 
-    /** 병합 검사가 돌고 있거나, 보내는 브랜치에 아직 검사하지 않은 커밋이 있으면 `true`이다. 돌고 있지 않으면 검사를 시작한다. */
-    private fun awaitingCheck(pullRequest: PullRequest, accepter: User): Boolean {
-        val id = requireNotNull(pullRequest.id)
-        if (pullRequests.findMergingById(id) == true) return true
-        if (!merger.sourceUnchecked(pullRequest)) return false
-        val accepterId = requireNotNull(accepter.id)
-        runner.run("merging of pull request $id", { processor.start(id) }, { processor.process(id, accepterId, false) })
-        return true
+    /**
+     * 보내는 브랜치의 지금 끝을 병합 검사가 이미 보았으면 그 커밋이다. 검사가 돌고 있거나, 끝까지 마친 검사가 본 커밋이나 받는 브랜치가 지금과 다르면 `null`이고 검사를 시작한다.
+     * 넘겨받은 [pullRequest]의 승인과 견주는 것이므로 검사 기록도 다시 조회하지 않고 같은 엔티티의 값을 쓴다.
+     */
+    private fun checkedSource(pullRequest: PullRequest, accepter: User): String? {
+        if (pullRequests.findMergingById(requireNotNull(pullRequest.id)) == true) return null
+        fun short(branch: String?) = branch.orEmpty().removePrefix("refs/heads/")
+        val tip = merger.sourceTip(pullRequest)
+        if (tip != null && tip == pullRequest.checkedCommitId && short(pullRequest.checkedToBranch) == short(pullRequest.toBranch)) return tip
+        checks.check(requireNotNull(pullRequest.id), requireNotNull(accepter.id))
+        return null
+    }
+
+    private fun markMerging(pullRequest: PullRequest, merging: Boolean) {
+        pullRequest.isMerging = merging
+        pullRequests.updateMerging(requireNotNull(pullRequest.id), merging)
     }
 
     /** 지금 받아들이고 있는 요청의 번호이다. */
@@ -116,7 +123,7 @@ class PullRequestWorkflow(
         }
         val rules = rulesWith(moves)
         // 새 커밋의 승인 해제는 푸시 뒤의 병합 검사가 한다. 검사가 끝나기 전에 병합하면 보지 않은 커밋이 옛 승인으로 들어간다(A-714)
-        if (rules.isNotEmpty() && awaitingCheck(pullRequest, accepter)) return AcceptResult.IN_PROGRESS
+        val source = if (rules.isEmpty()) null else checkedSource(pullRequest, accepter) ?: return AcceptResult.IN_PROGRESS
         if (chosen !in pullRequest.allowedMergeMethods(rules)) return AcceptResult.METHOD_NOT_ALLOWED
         // 추가 항목(X-12, D-35 11번): 프로젝트 관리자와 사이트 관리자는 리뷰어 수와 변경 요청에 막혀도 병합할 수 있다(`canBypass`)
         // 추가 항목(X-32, D-42): 받는 브랜치에 보호 규칙이 있을 때만 승인 수와 변경 요청으로 막는다
@@ -129,19 +136,20 @@ class PullRequestWorkflow(
 
         // 병합 조건을 모두 확인한 뒤에 병합 중 표시를 먼저 저장한다(v1.6처럼 병합하는 동안 표시가 보이게 한다). v1.6은 표시를 먼저 저장해 조건에 막혀 돌아가거나 병합 중 예외가 나면 표시가 남아
         // 요청이 병합 중으로 굳었다. 선생님이 개선을 승인했다(`refactoring-backlog.md` R-76, 2026-11-02): 조건에 막힌 경로는 표시를 저장하지 않고, 병합기가 예외를 던지면 표시를 거둔다
-        pullRequest.isMerging = true
-        pullRequests.save(pullRequest)
+        markMerging(pullRequest, true)
 
         val result = try {
-            merger.merge(pullRequest, MergePerson(accepter.name.orEmpty(), accepter.email.orEmpty()), chosen, commitTitle, commitMessage)
+            merger.merge(pullRequest, MergePerson(accepter.name.orEmpty(), accepter.email.orEmpty()), chosen, commitTitle, commitMessage, source)
+        } catch (e: SourceMovedException) {
+            markMerging(pullRequest, false)
+            checks.check(requireNotNull(pullRequest.id), requireNotNull(accepter.id))
+            return AcceptResult.IN_PROGRESS
         } catch (e: Exception) {
-            pullRequest.isMerging = false
-            pullRequests.save(pullRequest)
+            markMerging(pullRequest, false)
             throw e
         }
-        pullRequest.isMerging = false
+        markMerging(pullRequest, false)
         if (result == null) {
-            pullRequests.save(pullRequest)
             return AcceptResult.CONFLICT
         }
 
@@ -185,7 +193,7 @@ class PullRequestWorkflow(
         }
         val id = requireNotNull(pullRequest.id)
         val actorId = requireNotNull(actor.id)
-        runner.run("merging of pull request $id", { processor.start(id) }, { processor.process(id, actorId, false) })
+        checks.check(id, actorId)
         return true
     }
 
@@ -213,7 +221,7 @@ class PullRequestWorkflow(
         if (branchChanged) {
             val id = requireNotNull(pullRequest.id)
             val actorId = requireNotNull(actor.id)
-            runner.run("merging of pull request $id", { processor.start(id) }, { processor.process(id, actorId, false) })
+            checks.check(id, actorId)
         }
     }
 
@@ -246,7 +254,6 @@ class PullRequestWorkflow(
     /** 병합으로 받는 브랜치가 바뀌었으므로 그 브랜치와 관련된 다른 요청의 병합 검사를 다시 한다 (v1.6 `RelatedPullRequestMergingActor`). */
     private fun recheckRelated(projectId: Long, branch: String, accepterId: Long) {
         val ids = pullRequests.findRelated(projectId, branch).mapNotNull { it.id }
-        if (ids.isEmpty()) return
-        runner.run("merging of pull requests related to $branch", { ids.forEach { processor.start(it) } }, { ids.forEach { processor.process(it, accepterId, false) } })
+        checks.checkAll("merging of pull requests related to $branch", ids, accepterId)
     }
 }

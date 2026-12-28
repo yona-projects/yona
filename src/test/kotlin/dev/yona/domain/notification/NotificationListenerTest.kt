@@ -152,6 +152,15 @@ class NotificationListenerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `초안의 공유자를 더하거나 빼도 공유자에게 제목을 알리지 않는다 (A-711)`() {
+        val p = project(); val author = user(); val sharer = user()
+        val i = issue(p, author).also { it.isDraft = true; issues.save(it) }
+        publisher.publishEvent(IssueChangedActivity(i, EventType.ISSUE_SHARER_CHANGED, "", sharer.loginId, author))
+        publisher.publishEvent(IssueChangedActivity(i, EventType.ISSUE_SHARER_CHANGED, sharer.loginId, "", author))
+        assertEquals(0, eventRepository.count())
+    }
+
+    @Test
     fun `이슈 이동은 활동이 가져온 이전 구독자가 받는다`() {
         val p = project(); val author = user(); val previousWatcher = user(); val actor = user(); val i = issue(p, author)
         publisher.publishEvent(IssueChangedActivity(i, EventType.ISSUE_MOVED, "a/b", "${p.owner}/${p.name}", actor, setOf(previousWatcher)))

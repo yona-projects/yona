@@ -107,6 +107,7 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 | `project` | `default_merge_method` | `merge` (병합 커밋만 허용하는 v1.6 동작) |
 | `project_menu_setting` | `wiki` | 끔 (프로젝트 위키 메뉴는 새로 켜야 보인다) |
 | `pull_request` | `rebase_blocked` | `NULL` |
+| `pull_request` | `checked_commit_id`, `checked_to_branch` | `NULL` (보호 규칙이 있는 브랜치로 처음 병합할 때 검사를 다시 한다) |
 | `comment_thread` | `pending_date` | `NULL` |
 | `review_comment` | `pending_date`, `edited_date` | `NULL` |
 

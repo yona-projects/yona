@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component
 /** 병합을 계산하는 사이에 받는 브랜치 [ref]가 움직여 갱신하지 않았다. */
 class TargetMovedException(ref: String, cause: Throwable? = null) : IllegalStateException("병합하는 사이에 받는 브랜치가 바뀌었다: $ref", cause)
 
+/** 병합 조건을 확인한 뒤에 보내는 브랜치 [ref]에 새 커밋이 올라와 병합하지 않았다(A-714). */
+class SourceMovedException(ref: String) : IllegalStateException("병합하는 사이에 보내는 브랜치가 바뀌었다: $ref")
+
 /**
  * 풀 리퀘스트를 받는 프로젝트의 저장소에서 병합을 시도하고 실행한다. v1.6 `PullRequest.Merger`, `attemptMerge`, `updateMerge`, `merge`,
  * `fetchSourceBranch`(`app/models/PullRequest.java:356-570,872-950`)에 해당한다.
@@ -39,19 +42,20 @@ class PullRequestMerger(backends: List<PullRequestBackend>) {
     /**
      * 요청을 받아들인다. 보내는 브랜치를 가져와 [method] 방식으로 병합하고 받는 브랜치를 갱신한다. 새 커밋은 [sender] 이름으로 만든다. 충돌하면 `null`이다
      * ([PullRequestBackend.merge]). 병합을 계산하는 사이에 받는 브랜치가 움직이면 새 끝에서 다시 병합하며, [MAX_MERGE_TRIES]번 모두 움직이면 [TargetMovedException]이다.
+     * [expectedSource]를 주면 보내는 브랜치가 그 커밋일 때만 병합하고, 아니면 [SourceMovedException]이다.
      */
     fun merge(
-        pullRequest: PullRequest, sender: MergePerson, method: MergeMethod = MergeMethod.MERGE, commitTitle: String? = null, commitMessage: String? = null
+        pullRequest: PullRequest, sender: MergePerson, method: MergeMethod = MergeMethod.MERGE, commitTitle: String? = null, commitMessage: String? = null, expectedSource: String? = null
     ): MergeUpdate? {
         val backend = backend(pullRequest)
         repeat(MAX_MERGE_TRIES - 1) {
             try {
-                return backend.merge(pullRequest, sender, method, commitTitle, commitMessage)
+                return backend.merge(pullRequest, sender, method, commitTitle, commitMessage, expectedSource)
             } catch (e: TargetMovedException) {
                 log.info("{} 다시 병합한다", e.message)
             }
         }
-        return backend.merge(pullRequest, sender, method, commitTitle, commitMessage)
+        return backend.merge(pullRequest, sender, method, commitTitle, commitMessage, expectedSource)
     }
 
     /** 리베이스 병합을 할 수 없는 이유이다. 할 수 있으면 `null`이다([PullRequestBackend.rebaseBlocked]). */
@@ -60,8 +64,11 @@ class PullRequestMerger(backends: List<PullRequestBackend>) {
     /** 병합 커밋 방식을 할 수 없으면 `true`이다([PullRequestBackend.mergeCommitBlocked]). */
     fun mergeCommitBlocked(pullRequest: PullRequest): Boolean = backend(pullRequest).mergeCommitBlocked(pullRequest)
 
-    /** 보내는 브랜치에 아직 병합 검사를 하지 않은 커밋이 있으면 `true`이다([PullRequestBackend.sourceUnchecked]). */
-    fun sourceUnchecked(pullRequest: PullRequest): Boolean = backend(pullRequest).sourceUnchecked(pullRequest)
+    /** 보내는 브랜치의 지금 끝이다([PullRequestBackend.sourceTip]). */
+    fun sourceTip(pullRequest: PullRequest): String? = backend(pullRequest).sourceTip(pullRequest)
+
+    /** 병합 검사가 만든 병합 커밋 [mergeCommitId]가 담은 보내는 브랜치의 커밋이다([PullRequestBackend.sourceOf]). */
+    fun sourceOf(pullRequest: PullRequest, mergeCommitId: String): String? = backend(pullRequest).sourceOf(pullRequest, mergeCommitId)
 
     /** 병합하면 받는 브랜치와 함께 움직이는 다른 브랜치이다([PullRequestBackend.alsoMoves]). */
     fun alsoMoves(pullRequest: PullRequest, method: MergeMethod): List<dev.yona.domain.vcs.MovedRef> = backend(pullRequest).alsoMoves(pullRequest, method)

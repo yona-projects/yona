@@ -759,6 +759,39 @@ class HgHttpTest {
         assertFalse("서명 없는 커밋" in HgTestSupport.hg(serverDir(project), "log", "--template", "{desc|firstline}\\n"))
     }
 
+    /** 서명 없는 커밋 하나를 이름표 [bookmark]와 함께 만든 [user]의 작업 복사본이다. */
+    private fun cloneWithUnsigned(user: User, bookmark: String): File {
+        val (dir, cloned) = clone(project, user)
+        assertEquals(0, cloned.first, cloned.second)
+        assertEquals(0, hg(dir, "bookmark", bookmark).first)
+        File(dir, "side.txt").writeText("unsigned\n"); hg(dir, "add", "side.txt")
+        assertEquals(0, hg(dir, "commit", "-m", "서명 없는 커밋", "-u", "Signer <${user.email}>", "-d", "2026-11-04 10:00 +0900").first)
+        return dir
+    }
+
+    @Test
+    fun `서명 없는 커밋을 규칙이 없는 이름표에 먼저 올려도 보호된 이름표로 옮길 수 없다 (A-715)`() {
+        protect("main") { requireSignedCommits = true }
+        HgTestSupport.hg(serverDir(project), "bookmark", "-r", "0", "main")
+        val before = serverBookmarks().lines().single { it.startsWith("main ") }
+        val (plain, _) = signer()
+        val dir = cloneWithUnsigned(plain, "side")
+        val side = hg(dir, "push", "-B", "side", url(project, plain))
+        assertEquals(0, side.first, side.second)
+        hg(dir, "bookmark", "-f", "-r", "side", "main")
+        val moved = hg(dir, "push", "-B", "main", url(project, plain))
+        assertEquals(before, serverBookmarks().lines().single { it.startsWith("main ") }, moved.second)
+    }
+
+    @Test
+    fun `서명을 요구하는 이름표를 서명 없는 커밋으로 새로 만들 수 없다 (A-715)`() {
+        protect("main") { requireSignedCommits = true }
+        val (plain, _) = signer()
+        val pushed = hg(cloneWithUnsigned(plain, "main"), "push", "-B", "main", url(project, plain))
+        assertFalse(serverBookmarks().lines().any { it.startsWith("main ") }, pushed.second)
+        assertFalse("서명 없는 커밋" in serverLog(), pushed.second)
+    }
+
     @Test
     fun `서명한 커밋과 서명을 담은 hgsigs 커밋을 함께 올리면 허용한다`() {
         protect("main") { requireSignedCommits = true }

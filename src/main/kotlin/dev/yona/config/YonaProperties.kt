@@ -87,6 +87,11 @@ data class YonaProperties(
     val mailboxRequireSenderAuthentication: Boolean = true,
     /** `true`이면 프로젝트 가져오기가 `file:` 주소, 경로, 서버 안의 주소도 받는다. 기본은 `false`이며 시험이나 폐쇄망의 미러 저장소에서만 켠다(R-46-3). */
     val importAllowLocalSources: Boolean = false,
+    /**
+     * Git 가져오기에서, 이 서버가 풀지 못하는 이름을 프록시에 맡길지이다(A-716). 프록시로만 외부에 나가고 DNS가 외부 이름을 풀지 못하는 망에서 켠다. 프록시가 내부 주소로 가는 연결을
+     * 막아야 안전하다.
+     */
+    val importTrustProxyDns: Boolean = false,
     val sendYonaUsage: Boolean = true,
     val showUserEmail: Boolean = true,
     val navbarCustomLinkName: String = "",

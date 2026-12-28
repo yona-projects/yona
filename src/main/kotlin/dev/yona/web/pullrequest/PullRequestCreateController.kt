@@ -12,8 +12,7 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestForm
-import dev.yona.domain.pullrequest.PullRequestMergeProcessor
-import dev.yona.domain.pullrequest.BackgroundJobRunner
+import dev.yona.domain.pullrequest.PullRequestCheckRunner
 import dev.yona.domain.pullrequest.PullRequestMerger
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.user.User
@@ -78,8 +77,7 @@ class PullRequestCreateController(
     private val repositories: RepositoryService,
     private val merger: PullRequestMerger,
     private val pullRequestService: PullRequestService,
-    private val processor: PullRequestMergeProcessor,
-    private val runner: BackgroundJobRunner,
+    private val checks: PullRequestCheckRunner,
     private val commitComments: CommitCommentRepository,
     private val users: UserRepository,
     private val avatars: AvatarService,
@@ -209,7 +207,7 @@ class PullRequestCreateController(
         if (labels.isNotEmpty()) labelService.change(pullRequest, labels, emptyList(), viewer)
         val pullRequestId = requireNotNull(pullRequest.id)
         val senderId = requireNotNull(viewer.id)
-        runner.run("merging of pull request $pullRequestId", { processor.start(pullRequestId) }, { processor.process(pullRequestId, senderId, true) })
+        checks.check(pullRequestId, senderId, newPullRequest = true)
         return RedirectSupport.see(request, response, siteUrls.path(location), flash)
     }
 
