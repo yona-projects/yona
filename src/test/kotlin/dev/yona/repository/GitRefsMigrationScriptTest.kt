@@ -83,6 +83,29 @@ class GitRefsMigrationScriptTest {
     }
 
     @Test
+    fun `새 서버가 이미 만든 참조는 옛 커밋으로 되돌리지 않고 옛 참조만 지운다`() {
+        val old = repo("alice", "e", "refs/yobi/pull/5/head", "refs/yobi/pull/6/head")
+        val fresh = Git.open(File(data, "repo/git/alice/e.git")).use { g ->
+            val person = org.eclipse.jgit.lib.PersonIdent("t", "t@example.com")
+            val id = g.repository.newObjectInserter().use { i -> i.insert(org.eclipse.jgit.lib.CommitBuilder().apply { setTreeId(g.repository.resolve("HEAD^{tree}")); setParentId(g.repository.resolve("HEAD")); author = person; committer = person; message = "second" }).also { i.flush() } }
+            g.repository.updateRef("refs/yona/pull/5/head").apply { setNewObjectId(id); update() }; id.name
+        }
+        val (code, out) = run(data.path)
+        assertEquals(0, code, out)
+        assertEquals(mapOf("refs/yona/pull/5/head" to fresh, "refs/yona/pull/6/head" to old), refs("alice", "e", "refs/yona/"))
+        assertEquals(emptyMap(), refs("alice", "e", "refs/yobi/")); assertTrue("refs/yona/pull/5/head" in out, "지킨 참조를 알려야 한다: $out")
+    }
+
+    @Test
+    fun `참조를 읽지 못한 저장소는 실패로 센다`() {
+        repo("alice", "broken", "refs/yobi/pull/1/head", pack = true); repo("bob", "ok", "refs/yobi/pull/2/head")
+        File(data, "repo/git/alice/broken.git/packed-refs").writeText("깨진 내용\n")
+        val (code, out) = run(data.path)
+        assertEquals(1, code, out); assertTrue("실패한 저장소 1곳" in out, out)
+        assertEquals(1, refs("bob", "ok", "refs/yona/").size, "나머지는 계속한다")
+    }
+
+    @Test
     fun `dry-run은 아무것도 바꾸지 않는다`() {
         repo("alice", "d", "refs/yobi/pull/1/head")
         val (code, out) = run("--dry-run", data.path)
