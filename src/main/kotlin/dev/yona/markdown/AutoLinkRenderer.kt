@@ -19,6 +19,7 @@ import org.jsoup.nodes.TextNode
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.stereotype.Component
+import org.springframework.web.util.HtmlUtils
 import org.springframework.web.util.UriUtils
 import java.util.regex.Matcher
 import java.util.regex.Pattern
@@ -54,9 +55,10 @@ class AutoLinkRenderer(
     private val accessControl: dev.yona.access.AccessControl
 ) {
 
+    /** 만들 링크이다. [displayName]은 HTML이므로 부르는 쪽이 값을 이스케이프해 넣고, [href]는 여기서 이스케이프한다. */
     private data class Link(val href: String?, val className: String?, val displayName: String?) {
         /** v1.6 `Link.toString`: 값이 없으면 빈 문자열로 쓴다. */
-        override fun toString(): String = "<a href='${href.orEmpty()}' class='${className.orEmpty()}'>${displayName.orEmpty()}</a>"
+        override fun toString(): String = "<a href='${escapeText(href)}' class='${className.orEmpty()}'>${displayName.orEmpty()}</a>"
     }
 
     private fun interface ToLink {
@@ -140,7 +142,7 @@ class AutoLinkRenderer(
         // v1.6는 접두어가 있을 때 링크 문구에 접두어와 문구를 한 번 더 붙여 문구가 두 번 나왔다(R-15-1). 접두어는 반환할 때 한 번만 붙인다
         val state = issue.state
         val label = state?.let { messages.getMessage("issue.state.${it.state}", null, "issue.state.${it.state}", LocaleContextHolder.getLocale()) }
-        linkText += "<span class='issue-state ${state?.state?.lowercase()}'>$label</span>"
+        linkText += "<span class='issue-state ${state?.state?.lowercase()}'>${escapeText(label)}</span>"
         return Link(issueUrl(issue.project ?: project, requireNotNull(issue.number)), "issueLink", prefix + linkText)
     }
 
@@ -194,14 +196,15 @@ class AutoLinkRenderer(
 
     private fun userLink(loginId: String, lang: String?): Link? {
         val org = organizations.findByNameIgnoreCase(loginId)
-        if (org != null) return Link("/organizations/${segment(org.name)}", null, "<span class='org-link'>@${org.name}</span>")
+        if (org != null) return Link("/organizations/${segment(org.name)}", null, "<span class='org-link'>@${escapeText(org.name)}</span>")
 
         val user = users.findByLoginId(loginId) ?: return null
         val avatarUrl = avatars.avatarUrl(user, AVATAR_SIZE)
         val avatarImage = if (avatarUrl == AvatarService.DEFAULT_AVATAR_URL) "" else
-            "<img src='$avatarUrl' class='avatar-wrap smaller no-margin-no-padding vertical-top' alt='@${user.name} ${user.loginId}'> "
-        val userName = pureName(user, lang)
-        val content = escapeHtml(avatarImage + user.name + " " + user.loginId)
+            "<img src='${escapeText(avatarUrl)}' class='avatar-wrap smaller no-margin-no-padding vertical-top' alt='@${escapeText(user.name)} ${escapeText(user.loginId)}'> "
+        val userName = escapeText(pureName(user, lang))
+        // 팝오버의 내용은 HTML이다. 값을 먼저 이스케이프해 HTML을 만들고, 그 HTML을 속성 값으로 한 번 더 이스케이프한다
+        val content = escapeHtml(avatarImage + escapeText(user.name) + " " + escapeText(user.loginId))
         return Link(
             "/${segment(user.loginId)}", "no-text-decoration user-link",
             "<span data-bs-toggle='popover' data-bs-placement='top' data-bs-trigger='hover' data-bs-html='true' data-bs-content=\"$content\">@$userName</span>"
@@ -210,7 +213,7 @@ class AutoLinkRenderer(
 
     private fun projectLink(ownerName: String, projectName: String): Link? {
         val project = projectService.findByOwnerAndProjectName(ownerName, projectName) ?: return null
-        return Link(projectUrl(project), null, "<span class='project-link'>@${project.owner}/${project.name}</span>")
+        return Link(projectUrl(project), null, "<span class='project-link'>@${escapeText(project.owner)}/${escapeText(project.name)}</span>")
     }
 
     /**
@@ -265,5 +268,11 @@ class AutoLinkRenderer(
 
         val WORD: Pattern = Pattern.compile("\\w")
         val IGNORE_TAG_NAMES = setOf("CODE", "A")
+
+        /**
+         * 값을 HTML 글자로 이스케이프한다. 자동 링크의 결과는 다시 정화되지 않으므로 HTML에 넣는 모든 값에 쓴다. 사용자 이름은 정화를 거치며 `&amp;` 같은 엔티티로 저장되어 있을 수 있어,
+         * 두 번 이스케이프되지 않도록 되돌린 뒤 이스케이프한다.
+         */
+        fun escapeText(value: String?): String = HtmlUtils.htmlEscape(HtmlUtils.htmlUnescape(value.orEmpty()))
     }
 }

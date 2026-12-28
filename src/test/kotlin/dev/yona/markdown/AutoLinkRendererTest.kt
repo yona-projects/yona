@@ -302,4 +302,38 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
         val millis = kotlin.system.measureTimeMillis { assertEquals(html, render(html, project)) }
         assertTrue(millis < 1_000, "${millis}ms 걸렸다")
     }
+
+    @Test
+    fun `사용자 이름의 HTML은 링크 문구와 소개 팝오버에서 태그로 해석되지 않는다`() {
+        val p = project()
+        user("xssuser", name = "<img src=x onerror=alert(1)>' onmouseover='alert(2)", english = "<svg onload=alert(3)>")
+        for (lang in listOf(null, "ko-KR", "en-US")) {
+            val span = org.jsoup.Jsoup.parse(render("<p>@xssuser</p>", p, lang)).selectFirst("a.user-link > span")!!
+            assertEquals(0, span.children().size, span.outerHtml())
+            val popover = org.jsoup.Jsoup.parse(span.attr("data-bs-content"))
+            assertEquals(0, popover.select("[onerror], [onmouseover], [onload], svg").size, span.attr("data-bs-content"))
+            assertTrue(popover.text().contains("<img src=x onerror=alert(1)>"), popover.text())
+        }
+    }
+
+    @Test
+    fun `이미 엔티티로 저장된 이름은 한 번만 이스케이프한다`() {
+        val p = project()
+        user("ampuser", name = "R&amp;D 팀")
+        val span = org.jsoup.Jsoup.parse(render("<p>@ampuser</p>", p)).selectFirst("a.user-link > span")!!
+        assertEquals("@R&D 팀", span.text())
+    }
+
+    @Test
+    fun `프로젝트와 조직의 이름도 이스케이프한다`() {
+        val owner = "al${++sequence}"
+        project(owner = owner, name = "it's")
+        organizations.save(Organization(name = "o'org"))
+        val p = project()
+        issue(p, 1); issue(projects.findAll().single { it.name == "it's" }, 7)
+        for (body in listOf("<p>@$owner/it's</p>", "<p>$owner/it's#7</p>", "<p>@o'org</p>")) {
+            val doc = org.jsoup.Jsoup.parse(render(body, p))
+            doc.select("a").forEach { a -> assertEquals(setOf("href", "class"), a.attributes().map { it.key }.toSet(), a.outerHtml()) }
+        }
+    }
 }

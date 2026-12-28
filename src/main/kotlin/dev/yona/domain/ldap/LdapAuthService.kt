@@ -1,5 +1,6 @@
 package dev.yona.domain.ldap
 
+import dev.yona.util.HtmlSanitizer
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.LoginIdRules
@@ -106,11 +107,15 @@ class LdapAuthService(
         val local = lookup.findByEmail(ldapUser.email) ?: linked(ldapUser) ?: return create(ldapUser, password)
         // v1.6은 입력한 비밀번호가 로컬과 다르면 로컬 비밀번호를 LDAP 비밀번호로 바꿨다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
         // 이름은 LDAP 값이 다를 때만 쓴다. LDAP이 이름의 기준이라 로컬에서 고친 이름은 다음 LDAP 로그인에 LDAP 값으로 돌아온다
-        if (local.name != ldapUser.displayNameWithDepartment) local.name = ldapUser.displayNameWithDepartment
-        if (ldapUser.englishName.isNotBlank()) local.englishName = ldapUser.englishName
+        val name = clean(ldapUser.displayNameWithDepartment)
+        if (local.name != name) local.name = name
+        if (ldapUser.englishName.isNotBlank()) local.englishName = clean(ldapUser.englishName)
         local.isGuest = isGuestUser(ldapUser)
         return LdapAuthResult(users.save(local))
     }
+
+    /** 디렉터리의 이름도 사용자가 고칠 수 있는 값이므로 태그가 있으면 정화한다. 태그가 없으면 그대로 둔다. 정화기는 `&`를 문자 참조로 바꾸는데 이름은 화면에 쓸 때 이스케이프하므로 그대로 보인다. */
+    private fun clean(name: String): String = if ('<' in name) HtmlSanitizer.defaultSanitize(name) else name
 
     /**
      * 앞서 이 LDAP 로그인 ID로 만든 로컬 사용자이다. 이메일이 없는 LDAP 사용자는 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다. 로그인 ID가 같다는 것만으로 붙이면 로컬에서 만든 남의
