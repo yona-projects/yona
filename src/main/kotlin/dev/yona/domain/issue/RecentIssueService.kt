@@ -1,5 +1,6 @@
 package dev.yona.domain.issue
 
+import dev.yona.domain.misc.AfterRequestRecorder
 import dev.yona.domain.misc.RecentIssue
 import dev.yona.domain.misc.RecentIssueRepository
 import dev.yona.domain.user.User
@@ -12,10 +13,11 @@ import java.util.Date
  * (`app/models/RecentIssue.java:47-140`)에 해당한다. 같은 이슈의 이전 기록은 지우고 새로 남기며 사용자당 100개를 넘으면
  * 가장 오래된 것부터 지운다.
  *
- * v1.6은 이 작업을 비동기로 실행했다. v2는 요청 트랜잭션 안에서 처리한다([decisions.md] A-15).
+ * v1.6은 이 작업을 비동기로 실행했다. v2는 최근 방문한 프로젝트처럼 요청의 처리가 끝난 뒤에 기록한다([AfterRequestRecorder]). 같은 사용자가 같은 글을 동시에 열면 기록이 유일 제약에
+ * 걸릴 수 있는데, 요청의 트랜잭션에서 쓰면 보기 화면 전체가 500이 된다. 웹 요청이 아니면 부르는 쪽의 트랜잭션에서 기록한다.
  */
 @Service
-class RecentIssueService(private val recentIssues: RecentIssueRepository, private val siteUrls: dev.yona.util.SiteUrls) {
+class RecentIssueService(private val recentIssues: RecentIssueRepository, private val siteUrls: dev.yona.util.SiteUrls, private val afterRequest: AfterRequestRecorder) {
 
     /**
      * 이슈나 게시글의 주소이다. v1.6은 리버스 라우트(`routes.IssueApp.issue`)로 주소를 만들어 컨텍스트 경로를 앞에 붙이고 경로 조각을 퍼센트 인코딩한다.
@@ -27,13 +29,9 @@ class RecentIssueService(private val recentIssues: RecentIssueRepository, privat
     @Transactional
     fun visits(user: User?, issue: Issue) {
         val userId = user?.id ?: return
-        recentIssues.findByUserIdAndIssueId(userId, requireNotNull(issue.id)).forEach { recentIssues.delete(it) }
-        recentIssues.flush()
-        val project = requireNotNull(issue.project)
-        recentIssues.save(
-            RecentIssue(user = user, issue = issue, title = issue.title, url = routeUrl(project, "issue", issue.number), createdDate = Date())
-        )
-        recentIssues.findByUserIdOrderByIdAsc(userId).let { all -> all.take(maxOf(0, all.size - MAX_RECENT_ISSUES)).forEach { recentIssues.delete(it) } }
+        val issueId = requireNotNull(issue.id)
+        val recent = RecentIssue(user = user, issue = issue, title = issue.title, url = routeUrl(requireNotNull(issue.project), "issue", issue.number), createdDate = Date())
+        record("issue.$userId.$issueId", userId, recent) { recentIssues.findByUserIdAndIssueId(userId, issueId) }
     }
 
     /**
@@ -44,13 +42,18 @@ class RecentIssueService(private val recentIssues: RecentIssueRepository, privat
     fun visits(user: User?, posting: dev.yona.domain.board.Posting) {
         val userId = user?.id ?: return
         val postingId = requireNotNull(posting.id)
-        recentIssues.findByUserIdAndPostingId(userId, postingId).forEach { recentIssues.delete(it) }
-        recentIssues.flush()
-        val project = requireNotNull(posting.project)
-        recentIssues.save(
-            RecentIssue(user = user, postingId = postingId, title = posting.title, url = routeUrl(project, "post", posting.number), createdDate = Date())
-        )
-        recentIssues.findByUserIdOrderByIdAsc(userId).let { all -> all.take(maxOf(0, all.size - MAX_RECENT_ISSUES)).forEach { recentIssues.delete(it) } }
+        val recent = RecentIssue(user = user, postingId = postingId, title = posting.title, url = routeUrl(requireNotNull(posting.project), "post", posting.number), createdDate = Date())
+        record("posting.$userId.$postingId", userId, recent) { recentIssues.findByUserIdAndPostingId(userId, postingId) }
+    }
+
+    /** [previous]를 지우고 [recent]를 남긴다. 다른 요청이 먼저 지웠어도 실패하지 않게 행 수를 확인하지 않는 삭제문을 쓴다. */
+    private fun record(name: String, userId: Long, recent: RecentIssue, previous: () -> List<RecentIssue>) {
+        fun write() {
+            recentIssues.deleteAllInBatch(previous())
+            recentIssues.save(recent)
+            recentIssues.deleteAllInBatch(recentIssues.findByUserIdOrderByIdAsc(userId).dropLast(MAX_RECENT_ISSUES))
+        }
+        if (!afterRequest.afterRequest("${javaClass.name}.$name", ::write)) write()
     }
 
     companion object {

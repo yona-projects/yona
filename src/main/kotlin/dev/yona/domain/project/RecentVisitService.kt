@@ -3,17 +3,12 @@ package dev.yona.domain.project
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import dev.yona.domain.user.User
-import org.slf4j.LoggerFactory
-import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.dao.TransientDataAccessException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.web.context.request.RequestAttributes
-import org.springframework.web.context.request.RequestContextHolder
 
 /**
  * 사용자가 최근 방문한 프로젝트를 기록한다. v1.6 `User.visits(Project)`와 `RecentProject.addNew`에 해당한다.
@@ -24,9 +19,7 @@ import org.springframework.web.context.request.RequestContextHolder
  */
 @Service
 @Transactional
-class RecentVisitService(private val recentProjects: RecentProjectRepository, private val transactionManager: PlatformTransactionManager) {
-
-    private val log = LoggerFactory.getLogger(javaClass)
+class RecentVisitService(private val recentProjects: RecentProjectRepository, private val transactionManager: PlatformTransactionManager, private val afterRequest: dev.yona.domain.misc.AfterRequestRecorder) {
 
     private val lastVisited: Cache<Long, Long> = Caffeine.newBuilder().maximumSize(MAX_TRACKED_USERS).build()
 
@@ -46,24 +39,12 @@ class RecentVisitService(private val recentProjects: RecentProjectRepository, pr
         val projectId = requireNotNull(project.id)
         if (lastVisited.getIfPresent(userId) == projectId) return
         lastVisited.put(userId, projectId)
-        val request = RequestContextHolder.getRequestAttributes()
-        if (request != null) {
-            project.owner // 지연 로딩 대리 객체이면 세션이 열려 있을 때 읽어 둔다
-            request.registerDestructionCallback("${javaClass.name}.$userId.$projectId", { recordQuietly(user, project) }, RequestAttributes.SCOPE_REQUEST)
-        } else if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+        project.owner // 지연 로딩 대리 객체이면 세션이 열려 있을 때 읽어 둔다
+        if (afterRequest.afterRequest("${javaClass.name}.$userId.$projectId") { record(user, project) }) return
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             TransactionTemplate(transactionManager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW }.executeWithoutResult { record(user, project) }
         } else {
             record(user, project)
-        }
-    }
-
-    /** 요청이 끝난 뒤의 기록이다. 같은 사용자의 다른 요청과 겹쳐 실패하면 그쪽이 이미 기록한 것이므로 넘어간다. */
-    private fun recordQuietly(user: User, project: Project) {
-        try {
-            TransactionTemplate(transactionManager).executeWithoutResult { record(user, project) }
-        } catch (e: Exception) {
-            if (e is DataIntegrityViolationException || e is TransientDataAccessException) log.debug("최근 방문 기록이 다른 요청과 겹쳤다: 프로젝트 {}", project.id, e)
-            else log.warn("최근 방문을 기록하지 못했다: 프로젝트 {}", project.id, e)
         }
     }
 
