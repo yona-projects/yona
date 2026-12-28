@@ -229,8 +229,8 @@ class McpRestBridge(
         const val DEFAULT_PAGE_SIZE = 30
         const val MAX_PAGE_SIZE = 100
 
-        /** 경로 한 조각을 주소에 쓸 수 있게 인코딩한다. */
-        fun seg(value: String): String = UriUtils.encodePathSegment(value, Charsets.UTF_8)
+        /** 경로 한 조각을 주소에 쓸 수 있게 인코딩한다. 스프링이 경로 매개변수의 시작으로 읽는 `;`도 인코딩해야 이름이 잘리지 않으므로 예약 문자를 모두 인코딩한다. */
+        fun seg(value: String): String = UriUtils.encode(value, Charsets.UTF_8)
 
         /** 쪽 크기를 한도 안으로 맞춘다. */
         fun pageSize(requested: Int?): Int = (requested ?: DEFAULT_PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)

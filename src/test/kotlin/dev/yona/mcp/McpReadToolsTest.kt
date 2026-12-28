@@ -102,4 +102,21 @@ class McpReadToolsTest : AbstractIntegrationTest() {
         ).andReturn().response
         assertEquals(403, response.status)
     }
+
+    @Test
+    fun `검색 도구의 설명에 적힌 종류는 모두 쓸 수 있고 위키를 찾는다고 적지 않는다`() {
+        val method = McpReadTools::class.java.methods.single { it.name == "searchProject" }
+        val description = method.getAnnotation(org.springframework.ai.tool.annotation.Tool::class.java).description
+        assertTrue("list_wiki_pages" in description, description)
+        assertFalse("and wiki" in description || "위키에서" in description, description)
+        val type = method.parameters.map { it.getAnnotation(org.springframework.ai.tool.annotation.ToolParam::class.java).description }.single { it.startsWith("Result kind") }
+        val kinds = type.substringAfter(": ").substringBefore(" (").split(", ")
+        val f = support.project(); val token = support.token(f.member, "read:repo")
+        for (kind in kinds) {
+            val result = support.call(mockMvc, token, "search_project", mapOf("owner" to f.project.owner, "project" to f.project.name, "keyword" to "x", "type" to kind))
+            assertFalse(result.error, "$kind: ${result.text}")
+        }
+        val available = dev.yona.domain.search.SearchType.entries.filter { it != dev.yona.domain.search.SearchType.NA && it != dev.yona.domain.search.SearchType.PROJECT }.map { it.type }
+        assertEquals(available.toSet(), kinds.toSet())
+    }
 }

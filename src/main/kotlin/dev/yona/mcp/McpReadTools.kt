@@ -76,11 +76,11 @@ class McpReadTools(private val bridge: McpRestBridge) {
         @ToolParam(description = "Page name / 페이지 이름") name: String, @ToolParam(description = "Revision (optional) / 리비전(생략 가능)", required = false) revision: String?
     ): Any? = bridge.call("get_wiki_page", "GET", "${project(owner, project)}/wiki/pages/${seg(name)}", mapOf("revision" to revision), target = "$owner/$project")
 
-    @Tool(name = "search_project", description = "Search words in a project's issues, board posts, comments and wiki. / 프로젝트의 이슈, 게시글, 댓글, 위키에서 낱말을 찾는다.")
+    @Tool(name = "search_project", description = "Search words in a project's issues, board posts, milestones, comments, code reviews and members. It does not search the wiki; use list_wiki_pages. / 프로젝트의 이슈, 게시글, 마일스톤, 댓글, 코드 리뷰, 구성원에서 낱말을 찾는다. 위키는 찾지 않으므로 list_wiki_pages를 쓴다.")
     fun searchProject(
         @ToolParam(description = "Owner / 소유자") owner: String, @ToolParam(description = "Project name / 프로젝트 이름") project: String,
         @ToolParam(description = "Words to search / 찾을 낱말") keyword: String,
-        @ToolParam(description = "Result kind: auto, issue, post, comment, milestone, code (optional) / 결과 종류", required = false) type: String?,
+        @ToolParam(description = "Result kind: auto, issue, post, milestone, issue_comment, post_comment, review, user (optional) / 결과 종류", required = false) type: String?,
         @ToolParam(description = "Page, from 1 / 쪽 번호", required = false) page: Int?
     ): Any? = bridge.call("search_project", "GET", "${project(owner, project)}/search", mapOf("keyword" to keyword, "searchType" to type, "pageNum" to page), target = "$owner/$project")
 }

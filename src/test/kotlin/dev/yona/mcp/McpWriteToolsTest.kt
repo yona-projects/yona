@@ -137,4 +137,28 @@ class McpWriteToolsTest : AbstractIntegrationTest() {
             assertTrue(result.error && result.text.contains("403"), "$tool: ${result.text}")
         }
     }
+
+    @Test
+    fun `이름에 세미콜론이 든 위키 페이지를 고쳐도 다른 페이지를 건드리지 않는다`() {
+        val f = support.project()
+        repositories.createRepository(f.project)
+        val token = support.token(f.manager, "repo"); val stem = "배포${System.nanoTime()}"
+        for (name in listOf(stem, "$stem;운영")) assertFalse(support.call(mockMvc, token, "create_wiki_page", args(f) + mapOf("title" to name, "content" to "$name 처음")).also { assertFalse(it.error, it.text) }.error)
+        val updated = support.call(mockMvc, token, "update_wiki_page", args(f) + mapOf("name" to "$stem;운영", "content" to "바뀐 운영"))
+        assertFalse(updated.error, updated.text)
+        assertEquals("$stem 처음", support.call(mockMvc, token, "get_wiki_page", args(f) + mapOf("name" to stem)).json!!.get("page").get("content").asString())
+        assertEquals("바뀐 운영", support.call(mockMvc, token, "get_wiki_page", args(f) + mapOf("name" to "$stem;운영")).json!!.get("page").get("content").asString())
+    }
+
+    @Test
+    fun `읽은 리비전을 보내면 그 뒤에 바뀐 위키 페이지를 덮어쓰지 않는다`() {
+        val f = support.project()
+        repositories.createRepository(f.project)
+        val token = support.token(f.manager, "repo"); val page = "Rev${System.nanoTime()}"
+        support.call(mockMvc, token, "create_wiki_page", args(f) + mapOf("title" to page, "content" to "1"))
+        val revision = support.call(mockMvc, token, "get_wiki_page", args(f) + mapOf("name" to page)).json!!.get("page").get("lastCommit").get("id").asString()
+        assertFalse(support.call(mockMvc, token, "update_wiki_page", args(f) + mapOf("name" to page, "content" to "2")).error)
+        val stale = support.call(mockMvc, token, "update_wiki_page", args(f) + mapOf("name" to page, "content" to "3", "revision" to revision))
+        assertTrue(stale.error && stale.text.contains("409"), stale.text)
+    }
 }
