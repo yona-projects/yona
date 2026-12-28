@@ -167,6 +167,17 @@ class IssueApiTest : AbstractIntegrationTest() {
         mockMvc.perform(get(api(project, "issues/1/assignableUsers")).session(login(me)).accept(MediaType.TEXT_HTML)).andExpect(status().isNotAcceptable)
     }
 
+    @Test
+    fun `비공개 프로젝트의 담당자 검색은 뒤에 가입한 구성원도 찾는다`() {
+        val project = newProject(ProjectScope.PRIVATE)
+        repeat(11) { newUser() }
+        val member = join(newUser(), project)
+        issue(project, author = member)
+        val everyone = "ia"
+        mockMvc.perform(get(api(project, "issues/1/assignableUsers")).param("query", everyone).session(login(member)).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].loginId").value(member.loginId)).andExpect(header().doesNotExist("Content-Range"))
+    }
+
     // --- 담당자 변경 ---
 
     @Test

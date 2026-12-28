@@ -7,6 +7,10 @@ import dev.yona.domain.issue.IssueLabel
 import dev.yona.domain.issue.IssueLabelCategory
 import dev.yona.domain.issue.IssueLabelCategoryRepository
 import dev.yona.domain.issue.IssueLabelRepository
+import dev.yona.domain.project.Organization
+import dev.yona.domain.project.OrganizationRepository
+import dev.yona.domain.project.OrganizationUser
+import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUser
@@ -48,6 +52,9 @@ class IssueFormApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var titleHeads: TitleHeadRepository
     @Autowired private lateinit var labels: IssueLabelRepository
     @Autowired private lateinit var categories: IssueLabelCategoryRepository
+
+    @Autowired private lateinit var organizations: OrganizationRepository
+    @Autowired private lateinit var organizationUsers: OrganizationUserRepository
 
     private var sequence = 0
 
@@ -161,6 +168,27 @@ class IssueFormApiTest : AbstractIntegrationTest() {
         mockMvc.perform(get(api(project, "assignableUsers")).param("query", "멤버후보").session(login(member)).header(HttpHeaders.ACCEPT, "application/json"))
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].loginId").value(member.loginId))
+    }
+
+    @Test
+    fun `비공개 프로젝트의 담당자 검색은 구성원으로 좁힌 뒤 열 명으로 자르고 전체 수도 구성원만 센다`() {
+        val organization = organizations.save(Organization(name = "forg${++sequence}", created = java.util.Date()))
+        val project = newProject(ProjectScope.PRIVATE).also { it.organization = organization; projects.save(it) }
+        // 번호가 앞선 비구성원이 한 쪽을 채워도 뒤에 가입한 구성원이 나와야 한다
+        (1..12).forEach { newUser("앞선가입자$it") }
+        val member = join(newUser("앞선가입자구성원"), project); val colleague = newUser("앞선가입자조직원")
+        organizationUsers.save(OrganizationUser(user = colleague, organization = organization, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
+        join(newUser("앞선가입자잠김", UserState.LOCKED), project)
+        val session = login(member)
+        fun search(query: String, type: String? = null) = mockMvc.perform(
+            get(api(project, "assignableUsers")).param("query", query).apply { type?.let { param("type", it) } }.session(session).header(HttpHeaders.ACCEPT, "application/json")
+        )
+        search("앞선가입자").andExpect(status().isOk).andExpect(header().doesNotExist("Content-Range"))
+            .andExpect(jsonPath("$.length()").value(2)).andExpect(jsonPath("$[0].loginId").value(member.loginId)).andExpect(jsonPath("$[1].loginId").value(colleague.loginId))
+        search("앞선가입자구성원", "name").andExpect(jsonPath("$.length()").value(1))
+        search("앞선가입자1", "name").andExpect(jsonPath("$.length()").value(0))
+        (1..11).forEach { join(newUser("앞선가입자추가$it"), project) }
+        search("앞선가입자").andExpect(jsonPath("$.length()").value(10)).andExpect(header().string("Content-Range", "items 10/13"))
     }
 
     @Test

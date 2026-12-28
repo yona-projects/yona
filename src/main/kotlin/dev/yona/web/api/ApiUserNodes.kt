@@ -1,9 +1,7 @@
 package dev.yona.web.api
 
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.security.AvatarService
@@ -24,8 +22,6 @@ import org.springframework.stereotype.Component
 @Component
 class ApiUserNodes(
     private val avatars: AvatarService,
-    private val projectUsers: ProjectUserRepository,
-    private val organizationUsers: OrganizationUserRepository,
     private val entityManager: EntityManager,
     private val messages: MessageSource
 ) {
@@ -34,7 +30,25 @@ class ApiUserNodes(
      * 활성 사용자를 로그인 ID, 이름, 영문 이름에서 찾는다. [type]이 있으면 그 항목이 [query]와 같은 사용자만이다. 자판을 누를 때마다 부르므로 보여 줄 [MAX_FETCH_USERS]명까지만 읽고
      * 전체 수는 따로 센다(v1.6 `setMaxRows`).
      */
-    fun search(query: String, type: String?): Found<User> {
+    fun search(query: String, type: String?): Found<User> = search(query, type, "", emptyMap())
+
+    /**
+     * [search]와 같이 찾되 [project]의 담당자가 될 수 있는 사용자만이다. 공개 프로젝트는 누구나 되고, 그 밖에는 구성원과 조직 구성원만 된다.
+     * v1.6은 전체 사용자에서 앞의 [MAX_FETCH_USERS]명을 고른 뒤 구성원을 걸러, 뒤에 가입한 구성원은 이름을 정확히 넣어도 나오지 않고 전체 수에 구성원이 아닌 사람까지 셌다.
+     */
+    fun searchCandidates(project: Project, query: String, type: String?): Found<User> {
+        if (project.isPublic()) return search(query, type)
+        val projectId = requireNotNull(project.id)
+        val inProject = "exists (select 1 from ProjectUser pu where pu.user = u and pu.project.id = :projectId)"
+        val organizationId = project.organization?.id ?: return search(query, type, " and $inProject", mapOf("projectId" to projectId))
+        return search(
+            query, type, " and ($inProject or exists (select 1 from OrganizationUser ou where ou.user = u and ou.organization.id = :organizationId))",
+            mapOf("projectId" to projectId, "organizationId" to organizationId)
+        )
+    }
+
+    /** [narrowing]은 `u`에 더할 조건(` and ...`)이고 [parameters]는 그 조건의 값이다. */
+    private fun search(query: String, type: String?, narrowing: String, parameters: Map<String, Any>): Found<User> {
         val where = if (type.isNullOrBlank()) {
             "(lower(u.loginId) like lower(concat('%', :q, '%')) escape '\\' or lower(u.name) like lower(concat('%', :q, '%')) escape '\\' or lower(u.englishName) like lower(concat('%', :q, '%')) escape '\\')"
         } else {
@@ -42,7 +56,7 @@ class ApiUserNodes(
             "u.$field = :q"
         }
         val value = if (type.isNullOrBlank()) dev.yona.util.LikeEscape.escape(query) else query
-        return found("User u where u.state = :state and $where", "u", User::class.java, mapOf("state" to UserState.ACTIVE, "q" to value))
+        return found("User u where u.state = :state and $where$narrowing", "u", User::class.java, mapOf<String, Any>("state" to UserState.ACTIVE, "q" to value) + parameters)
     }
 
     /** 이름에 [query]가 들어 있는 공개 프로젝트를 번호 순서로 [MAX_FETCH_USERS]개까지 찾는다. */
@@ -59,15 +73,6 @@ class ApiUserNodes(
         // 한 쪽을 다 채우지 못했으면 그것이 전부이다
         if (items.size < MAX_FETCH_USERS) return Found(items, items.size.toLong())
         return Found(items, entityManager.createQuery("select count($alias) from $from", java.lang.Long::class.java).also { q -> parameters.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong())
-    }
-
-    /** 검색 결과 중 이 프로젝트의 담당자나 공유자 후보가 될 수 있는지 본다. 공개 프로젝트는 누구나, 비공개는 구성원(과 조직 구성원)이다. */
-    fun isCandidate(project: Project, user: User): Boolean {
-        if (project.isPublic()) return true
-        val userId = requireNotNull(user.id)
-        val organizationId = project.organization?.id
-        return projectUsers.existsByUserIdAndProjectId(userId, requireNotNull(project.id)) ||
-            (organizationId != null && organizationUsers.existsByOrganizationIdAndUserId(organizationId, userId))
     }
 
     /** 사용자 노드를 이미 같은 노드가 없을 때만 덧붙인다. */
