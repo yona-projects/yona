@@ -21,6 +21,13 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
+import java.io.File
+import java.time.Instant
+import java.time.ZoneOffset
+import org.eclipse.jgit.lib.CommitBuilder
+import org.eclipse.jgit.lib.PersonIdent
+import org.eclipse.jgit.lib.TreeFormatter
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -54,6 +61,9 @@ class ExternalCommitActivityApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var failures: dev.yona.security.TokenFailureLimiter
 
     private var sequence = (System.nanoTime() % 1_000_000_000L).toInt()
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-commit-activity").deleteRecursively() }
 
     private fun user(email: String? = null): User {
         val n = ++sequence; val salt = LegacyPasswordHasher.generateSalt()
@@ -106,13 +116,40 @@ class ExternalCommitActivityApiTest : AbstractIntegrationTest() {
     @Test
     fun `limit은 1에서 100이고 기본은 30이다`() {
         val person = user("many@corp.example")
-        val commits = (1..5).map { TestCommit("커밋 $it", mapOf("f$it.txt" to "$it".toByteArray()), authorEmail = "many@corp.example") }.toTypedArray()
-        val f = project(ProjectScope.PUBLIC, *commits)
+        val f = project(ProjectScope.PUBLIC)
+        emptyCommits(f.project, 101, "many@corp.example")
         val t = token(user())
-        call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "2"), t).andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.items[0].message").value("커밋 5"))
-        call(get("${f.api}/activity/commits").param("author", person.loginId!!), t).andExpect(jsonPath("$.items.length()").value(5))
-        call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "1000"), t).andExpect(status().isOk)
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "2"), t).andExpect(jsonPath("$.items.length()").value(2)).andExpect(jsonPath("$.items[0].message").value("커밋 101"))
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!), t).andExpect(jsonPath("$.items.length()").value(30))
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "1000"), t).andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(100)).andExpect(jsonPath("$.capped").value(false))
         call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "0"), t).andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `최근 3000개 안에서 다 채우지 못하고 이력이 더 있을 때만 capped가 true이다`() {
+        val person = user("rare@corp.example"); val t = token(user())
+        val f = project(ProjectScope.PUBLIC)
+        emptyCommits(f.project, 3000, "other@corp.example")
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!), t).andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(0)).andExpect(jsonPath("$.capped").value(false))
+        emptyCommits(f.project, 1, "rare@corp.example")
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!), t).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.capped").value(true))
+        call(get("${f.api}/activity/commits").param("author", person.loginId!!).param("limit", "1"), t).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.capped").value(false))
+    }
+
+    /** `master`에 빈 커밋 [count]개를 이어 붙인다. 작업 폴더를 거치지 않아 수천 개도 빠르게 만든다. 메시지는 "커밋 1"부터이다. */
+    private fun emptyCommits(project: Project, count: Int, email: String) = repositories.openGitRepository(project).use { repository ->
+        val before = repository.resolve("refs/heads/master")
+        repository.newObjectInserter().use { inserter ->
+            val tree = inserter.insert(TreeFormatter()); var parent = before
+            for (n in 1..count) {
+                parent = inserter.insert(CommitBuilder().apply {
+                    setTreeId(tree); parent?.let { setParentId(it) }; message = "커밋 $n"
+                    author = PersonIdent("작성자", email, Instant.ofEpochSecond(1_700_000_000L + n), ZoneOffset.UTC); committer = author
+                })
+            }
+            inserter.flush()
+            repository.updateRef("refs/heads/master").apply { setNewObjectId(parent) }.update()
+        }
     }
 
     @Test
