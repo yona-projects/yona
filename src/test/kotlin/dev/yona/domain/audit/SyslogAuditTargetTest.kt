@@ -87,4 +87,43 @@ class SyslogAuditTargetTest {
         assertFalse(target(host = null).configured()); assertFalse(target(host = "").configured()); assertFalse(target(protocol = "carrier-pigeon").configured())
         assertTrue(target().configured()); assertTrue(target(protocol = "TCP").configured()); assertTrue(target(protocol = "tls").configured())
     }
+
+    /** 이름이 [dnsName]인 자체 서명 인증서를 쓰는 TLS 수집기를 띄우고, 그 인증서를 믿는 기본 설정으로 [block]을 실행한다. 받은 글을 돌려준다. */
+    private fun withTlsCollector(dnsName: String, block: (Int) -> Unit): String {
+        val keys = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val name = org.bouncycastle.asn1.x500.X500Name("CN=$dnsName"); val now = System.currentTimeMillis()
+        val certificate = org.bouncycastle.cert.jcajce.JcaX509CertificateConverter().getCertificate(
+            org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(name, java.math.BigInteger.ONE, java.util.Date(now - 60_000), java.util.Date(now + 3_600_000), name, keys.public)
+                .addExtension(org.bouncycastle.asn1.x509.Extension.subjectAlternativeName, false, org.bouncycastle.asn1.x509.GeneralNames(org.bouncycastle.asn1.x509.GeneralName(org.bouncycastle.asn1.x509.GeneralName.dNSName, dnsName)))
+                .build(org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withRSA").build(keys.private))
+        )
+        val store = java.security.KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("key", keys.private, CharArray(0), arrayOf(certificate)); setCertificateEntry("ca", certificate) }
+        val context = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+            init(
+                javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, CharArray(0)) }.keyManagers,
+                javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }.trustManagers, null
+            )
+        }
+        val previous = javax.net.ssl.SSLContext.getDefault()
+        javax.net.ssl.SSLContext.setDefault(context)
+        try {
+            context.serverSocketFactory.createServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+                val received = CompletableFuture.supplyAsync { runCatching { server.accept().use { s -> String(s.getInputStream().readAllBytes(), Charsets.UTF_8) } }.getOrDefault("") }
+                block(server.localPort)
+                return received.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        } finally { javax.net.ssl.SSLContext.setDefault(previous) }
+    }
+
+    @Test
+    fun `TLS는 인증서의 이름이 수집기의 호스트와 다르면 보내지 않는다`() {
+        val received = withTlsCollector("attacker.example") { port -> assertFailsWith<javax.net.ssl.SSLException> { target(host = "localhost", port = port, protocol = "tls").send(listOf(entry(1))) } }
+        assertEquals("", received, "신뢰하는 인증 기관이 내준 다른 도메인의 인증서로 감사 기록을 받아 갈 수 있으면 안 된다")
+    }
+
+    @Test
+    fun `TLS는 인증서의 이름이 맞으면 보낸다`() {
+        val received = withTlsCollector("localhost") { port -> target(host = "localhost", port = port, protocol = "tls").send(listOf(entry(1))) }
+        assertTrue(received.contains(" yona - 1 "), received)
+    }
 }

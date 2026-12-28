@@ -197,7 +197,7 @@ class WebhookAuditTarget(private val properties: YonaProperties) : AuditStreamTa
 /**
  * syslog로 보낸다(RFC 5424). 메시지는 `<우선순위>1 시각 호스트 yona - 기록번호 [audit@32473 action outcome actor ip] {내보내기 JSON}`이다.
  * 우선순위는 시설 13(log audit)과 심각도(성공 6 정보, 그 밖의 결과 4 경고)이다. 구조화 데이터의 이름 `audit@32473`은 문서용 사설 기업 번호를 쓴 것이다.
- * UDP는 기록마다 데이터그램 하나이고 TCP와 TLS는 옥텟 세기 틀(`길이 메시지`, RFC 6587)로 묶음을 한 연결에 보낸다.
+ * UDP는 기록마다 데이터그램 하나이고 TCP와 TLS는 옥텟 세기 틀(`길이 메시지`, RFC 6587)로 묶음을 한 연결에 보낸다. TLS는 수집기의 인증서가 믿을 수 있고 이름이 설정한 호스트와 같아야 보낸다.
  */
 @Component
 class SyslogAuditTarget(private val properties: YonaProperties) : AuditStreamTarget {
@@ -221,6 +221,11 @@ class SyslogAuditTarget(private val properties: YonaProperties) : AuditStreamTar
                 socket.use {
                     it.connect(java.net.InetSocketAddress(host, port), CONNECT_TIMEOUT_MILLIS)
                     it.soTimeout = WRITE_TIMEOUT_MILLIS
+                    if (it is javax.net.ssl.SSLSocket) {
+                        // 기본 설정은 인증서 사슬만 보고 이름은 보지 않는다. 이름이 수집기의 호스트와 다르면 기록을 쓰기 전에 끊는다
+                        it.sslParameters = it.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+                        it.startHandshake()
+                    }
                     val out = it.getOutputStream()
                     messages.forEach { m -> out.write("${m.size} ".toByteArray(Charsets.US_ASCII)); out.write(m) }
                     out.flush()
