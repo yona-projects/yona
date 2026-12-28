@@ -7,7 +7,7 @@ updated: 2026-10-25
 
 # 이전(Migration) 화면
 
-코드: `web/migration/MigrationController`, `domain/migration/MigrationService`, `GithubTokenClient`. 템플릿은 `migration/home`. 화면은 AngularJS 앱(`yona.Migration.js`)이 그리고 GitHub에 쓰는 일도 브라우저가 맡는다. 서버는 화면, 토큰 교환, 옮길 데이터 JSON만 제공한다.
+코드: `web/migration/MigrationController`, `domain/migration/MigrationService`, `GithubTokenClient`. 템플릿은 `migration/home`. 화면은 Vue 3 앱(`esm/service/Migration.js`, D-120. v1.6은 AngularJS)이 그리고 GitHub에 쓰는 일도 브라우저가 맡는다. 서버는 화면, 토큰 교환, 옮길 데이터 JSON만 제공한다.
 
 ## 주소
 | 주소 | 설명 |
@@ -28,4 +28,4 @@ A-94(구현 판단), R-58(재현한 v1.6 결함).
 
 ## 화면 문구의 다국어 (R-58-4, A-372)
 
-v1.6은 화면(`home.html`)과 스크립트(`yona.Migration.js`)의 문구를 한국어로 고정했다. v2는 `migration.*` 키(화면)와 `migration.js.*` 키(스크립트, `/messages.js`의 `Messages()`)로 옮겼다. 한국어 번들은 v1.6 문구 그대로이고 영어 번들에 번역을 두었다. 일본어, 러시아어, 우즈베크어 번들은 아직 번역하지 않아 영어와 같다. 화면 문구에 Angular 표현(`{{...}}`)이 든 것은 `{0}` 자리표시자로 받고 화면에서 표현을 문자열로 넘긴다. 스크립트가 GitHub 이슈에 남기는 기록 값(`logToIssue`의 "이슈", "마일스톤", "게시글")과 라벨 이름 `게시글`은 화면 문구가 아니라 데이터라 한국어 그대로 둔다.
+v1.6은 화면(`home.scala.html`)과 스크립트(`yona.Migration.js`)의 문구를 한국어로 고정했다. v2는 `migration.*` 키(화면)와 `migration.js.*` 키(스크립트, `/messages.js`의 `Messages()`)로 옮겼다. 한국어 번들은 v1.6 문구 그대로이고 영어 번들에 번역을 두었다. 일본어, 러시아어, 우즈베크어 번들은 아직 번역하지 않아 영어와 같다. 화면 문구에 화면이 계산하는 표현(`{{...}}`)이 든 것은 `{0}` 자리표시자로 받고 화면에서 표현을 문자열로 넘긴다. 스크립트가 GitHub 이슈에 남기는 기록 값(`logToIssue`의 "이슈", "마일스톤", "게시글")과 라벨 이름 `게시글`은 화면 문구가 아니라 데이터라 한국어 그대로 둔다.
