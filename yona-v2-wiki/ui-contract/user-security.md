@@ -150,8 +150,8 @@ updated: 2026-12-28
 - 쿠키의 사용자가 없거나 잠김, 삭제 상태이거나 서명이 맞지 않으면 쿠키를 지우고 익명이다(`YonaRememberMeServices.kt:27-35`). 이 점은 `refactoring-backlog.md` R-107 표의 "v2는 같게 따른다"와 어긋난다(`usersec-F9`).
 - 2단계 인증을 켠 사용자는 `yona_device` 쿠키가 알려진 기기와 일치할 때만 `yona.token`을 인정한다. 아니면 쿠키는 지우지 않고 익명으로 둔다(`:36-37`).
 - 쿠키로 복원되면 세션에 보안 컨텍스트를 저장한다. 서버에 따로 두는 사용자 캐시는 없다.
-- 세션 보안 컨텍스트가 있어도 매 요청마다 사용자가 없거나 `LOCKED`, `DELETED`이면 컨텍스트를 비운다(`hasValidSession`, `:100-110`). 그래서 관리자가 계정을 잠그면 진행 중인 세션도 다음 요청에서 끊긴다.
-- 비밀번호를 바꾸면 쿠키 서명에 비밀번호 해시가 들어 있어 모든 기기의 `yona.token`이 무효가 되지만, 이미 만들어진 다른 세션(`JSESSIONID`)은 끊기지 않는다(`AccountController.resetPassword`는 현재 세션만 `loginSession.end`, `K/web/user/AccountController.kt:146-147`).
+- 세션 보안 컨텍스트가 있어도 매 요청마다 사용자가 없거나 `LOCKED`, `DELETED`이거나 로그인할 때의 로그인 ID나 비밀번호 지문(`PasswordStamp`)과 다르면 컨텍스트를 비운다(`hasValidSession`). 그래서 관리자가 계정을 잠그면 진행 중인 세션도 다음 요청에서 끊긴다.
+- 비밀번호를 바꾸면 쿠키 서명에 비밀번호 해시가 들어 있어 모든 기기의 `yona.token`이 무효가 되고, 이미 만들어진 다른 세션(`JSESSIONID`)도 다음 요청에서 무효가 된다(`PasswordStamp`).
 
 ### 2.6 시도 제한과 잠금 값
 

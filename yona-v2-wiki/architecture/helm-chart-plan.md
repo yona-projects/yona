@@ -72,7 +72,7 @@ H2는 개발과 시험용으로만 안내하고 운영 값으로 쓰지 않도�
 - `helm template`으로 배포하는 도구(Argo CD 등)는 기존 Secret을 읽지 못해 매번 새 비밀번호를 만든다. 이때는 `existingSecret`을 준다.
 - 비밀번호는 볼륨이 빈 첫 시작에만 적용된다. 나중에 바꾸려면 데이터베이스에서 `ALTER ROLE`을 먼저 실행하고 Secret을 맞춘다.
 - 이미지의 주 버전을 올리면 기존 볼륨을 읽지 못한다. 덤프한 뒤 새 볼륨에 복원한다.
-- 외부 데이터베이스인데 비밀번호도 `database.existingSecret`도 없으면 설치와 업그레이드가 오류로 멈춘다.
+- 외부 데이터베이스인데 비밀번호도 `database.existingSecret`도 없으면 설치와 업그레이드가 오류로 멈춘다. 차트가 쓰는 이름(`<전체 이름>-db`)으로 Secret을 직접 만들어 두었으면 클러스터에서 찾아 받아들인다. 클러스터에 접속하지 않는 렌더링(`helm template`, Argo CD)은 찾을 수 없으므로 `database.existingSecret`에 그 이름을 준다.
 - 배포 이름이 길면 StatefulSet의 이름을 52자로 줄인다(파드 이름과 레이블의 한도). 이미 설치한 StatefulSet은 `lookup`으로 찾아 이름을 유지한다.
 - 자동 백업과 이중화는 없다. 필요하면 외부 DB나 PostgreSQL 오퍼레이터를 쓴다.
 - `helm upgrade --reuse-values`로 올린 예전 설치에는 `postgresql` 값이 없으므로 템플릿이 없는 경우를 받아들인다.
