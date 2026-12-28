@@ -107,7 +107,12 @@ class ProjectSettingService(
             warning = DescriptionRules.TOO_LONG
             errors.reject("overview", DescriptionRules.TOO_LONG)
         }
-        newDefaultBranch(project, form)?.let { if (!it.startsWith(BRANCH_PREFIX) || it !in repositories.refNames(project)) errors.reject("defaultBranch", "error.invalid") }
+        newDefaultBranch(project, form)?.let {
+            if (!it.startsWith(BRANCH_PREFIX) || it !in repositories.refNames(project)) {
+                warning = "error.notfound.branch"
+                errors.reject("defaultBranch", "error.notfound.branch")
+            }
+        }
         // 폼 검증 단계 (validateWhenUpdate)
         val name = form.name
         if (name != null && !isNameChangeable(project, name)) {

@@ -675,9 +675,13 @@ class ProjectSettingTest : AbstractIntegrationTest() {
     fun `없는 브랜치나 브랜치가 아닌 이름은 기본 브랜치로 받지 않고 400이다 (07-18)`() {
         val project = newProject(); val session = login(manager(project))
         GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "a".toByteArray()))
+        // 실제로 있는 태그도 브랜치가 아니므로 받지 않는다
+        GitTestSupport.createRef(repositories, project, "refs/tags/v1")
         val before = repositories.defaultBranch(project)
         for (branch in listOf("refs/heads/none", "foo", "HEAD", "refs/tags/v1")) {
-            assertEquals(400, save(project, session, "name" to project.name!!, "defaultBranch" to branch, *allMenus).response.status, branch)
+            val response = save(project, session, "name" to project.name!!, "defaultBranch" to branch, *allMenus).response
+            assertEquals(400, response.status, branch)
+            assertTrue("Branch does not exist" in response.contentAsString, "$branch: 저장하지 않은 까닭을 알려야 한다")
             assertEquals(before, repositories.defaultBranch(project), branch)
         }
     }
