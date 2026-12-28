@@ -75,7 +75,7 @@ class LfsService(private val storage: LfsStorage, private val settings: SiteSett
         val maxObject = settings.lfsMaxObjectSize()
         val quota = settings.lfsProjectQuota()
         val pending = if (operation == UPLOAD && quota > 0) HashMap(storage.pendingUploads(project)) else HashMap()
-        var committed = if (operation == UPLOAD && quota > 0) storage.usage(project).bytes + pending.values.sum() else 0L
+        var committed = if (operation == UPLOAD && quota > 0) storage.knownUsage(project).bytes + pending.values.sum() else 0L
         return objects.map { item ->
             when {
                 !LfsStorage.validOid(item.oid) -> LfsPlan.Failure(item, 422, "Invalid oid")
@@ -114,13 +114,13 @@ class LfsService(private val storage: LfsStorage, private val settings: SiteSett
         val maxObject = settings.lfsMaxObjectSize()
         if (quota <= 0) return maxObject
         val pending = storage.pendingUploads(project).filterKeys { it != oid }.values.sum()
-        return minOf(maxObject, (quota - storage.usage(project).bytes - pending).coerceAtLeast(0))
+        return minOf(maxObject, (quota - storage.knownUsage(project).bytes - pending).coerceAtLeast(0))
     }
 
     /** 다 받은 [size] 바이트를 객체로 저장해도 한도를 넘지 않으면 `true`이다. 업로드를 만든 뒤 한도나 사용량이 바뀌었을 수 있어 저장하기 직전에 다시 본다. */
     fun accepts(project: Project, size: Long): Boolean {
         val quota = settings.lfsProjectQuota()
-        return size <= settings.lfsMaxObjectSize() && (quota <= 0 || storage.usage(project).bytes + size <= quota)
+        return size <= settings.lfsMaxObjectSize() && (quota <= 0 || storage.knownUsage(project).bytes + size <= quota)
     }
 
     companion object {

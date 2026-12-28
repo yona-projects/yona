@@ -94,14 +94,29 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
      * 한도를 넘지 못한다. 옮기지 않았으면 `false`이다.
      */
     private fun commit(project: Project, file: File, target: File, size: Long, accepts: (Long) -> Boolean): Boolean =
-        synchronized(commitLocks.computeIfAbsent(directoryOf(project).path) { Any() }) {
-            if (!target.isFile && !accepts(size)) return false
+        commitLocks.locked(directoryOf(project).path) {
+            if (!target.isFile && !accepts(size)) return@locked false
+            val added = !target.isFile
             target.parentFile.mkdirs()
             Files.move(file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            if (added) counted.computeIfPresent(directoryOf(project).path) { _, known -> known.copy(usage = Usage(known.usage.objects + 1, known.usage.bytes + size)) }
             true
         }
 
-    private val commitLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val commitLocks = KeyedLocks()
+
+    /** 세어 둔 사용량과 센 시각이다. */
+    private data class Counted(val usage: Usage, val at: Long)
+
+    private val counted = java.util.concurrent.ConcurrentHashMap<String, Counted>()
+
+    /**
+     * 용량 한도를 판단할 때 쓰는 프로젝트의 사용량이다. 올릴 때마다 모든 객체를 훑지 않게 한 번 센 값에 새로 저장한 크기를 더해 둔다. 서버 밖에서 파일을 지운 것도
+     * 반영되게 [COUNT_KEEP]마다 다시 센다.
+     */
+    fun knownUsage(project: Project): Usage = commitLocks.locked(directoryOf(project).path) {
+        counted[directoryOf(project).path]?.takeIf { System.currentTimeMillis() - it.at < COUNT_KEEP.toMillis() }?.usage ?: usage(project)
+    }
 
     /**
      * 프로젝트의 LFS 디렉터리를 새 소유자와 이름 위치로 옮긴다(개명, 이전). 옮길 것이 없으면 `true`이다. 새 위치에 이미 있으면 `false`이다.
@@ -113,12 +128,13 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         val target = directoryOf(newOwner, newName)
         if (target.exists()) return false
         target.parentFile.mkdirs()
+        counted.remove(source.path); counted.remove(target.path)
         Files.move(source.toPath(), target.toPath())
         return true
     }
 
     /** 프로젝트의 LFS 디렉터리를 지운다. 없으면 아무 일도 하지 않는다. */
-    fun delete(project: Project) { directoryOf(project).deleteRecursively() }
+    fun delete(project: Project) { counted.remove(directoryOf(project).path); directoryOf(project).deleteRecursively() }
 
     /**
      * [from]의 객체 가운데 [to]에 없는 것을 [to]로 가져간다. 같은 파일 시스템이면 하드 링크로 디스크를 더 쓰지 않고, 안 되면 복사한다.
@@ -131,8 +147,20 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
             val target = objectFile(to, source.name)
             if (target.exists()) return@forEach
             target.parentFile.mkdirs()
-            try { Files.createLink(target.toPath(), source.toPath()) } catch (e: Exception) { Files.copy(source.toPath(), target.toPath()) }
+            try {
+                Files.createLink(target.toPath(), source.toPath())
+            } catch (e: Exception) {
+                // 복사하다 끊겨도 잘린 객체가 제자리에 남지 않게 다른 이름으로 쓴 뒤 옮긴다
+                val copying = File(directoryOf(to), "tmp/${UUID.randomUUID()}").also { it.parentFile.mkdirs() }
+                try {
+                    Files.copy(source.toPath(), copying.toPath())
+                    Files.move(copying.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                } finally {
+                    copying.delete()
+                }
+            }
         }
+        counted.remove(directoryOf(to).path)
     }
 
     // --- tus(이어올리기) ---
@@ -164,12 +192,28 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         data object NotFound : TusAppend
     }
 
-    private val tusLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val tusLocks = KeyedLocks()
 
-    private val reservationLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private val reservationLocks = KeyedLocks()
+
+    /** 이름마다 따로 잠그는 잠금이다. 쓰는 사람이 없는 이름은 바로 지워 메모리에 쌓이지 않는다. 같은 스레드는 다시 들어갈 수 있다. */
+    private class KeyedLocks {
+        private class Entry { var users = 0 }
+
+        private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
+
+        fun <T> locked(key: String, block: () -> T): T {
+            val entry = requireNotNull(entries.compute(key) { _, found -> (found ?: Entry()).also { it.users++ } })
+            try {
+                return synchronized(entry) { block() }
+            } finally {
+                entries.computeIfPresent(key) { _, found -> found.takeIf { --it.users > 0 } }
+            }
+        }
+    }
 
     /** 남은 용량을 보고 업로드를 만드는 일을 프로젝트마다 한 번에 하나씩 한다. 동시에 온 요청이 같은 남은 용량을 나눠 쓰지 못하게 한다. */
-    fun <T> reserving(project: Project, block: () -> T): T = synchronized(reservationLocks.computeIfAbsent(directoryOf(project).path) { Any() }) { block() }
+    fun <T> reserving(project: Project, block: () -> T): T = reservationLocks.locked(directoryOf(project).path, block)
 
     /** 받는 중인 업로드의 oid와 올리기로 한 전체 길이이다. 아직 객체가 아니어서 [usage]에는 들어가지 않는다. */
     fun pendingUploads(project: Project): Map<String, Long> =
@@ -187,7 +231,7 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
 
     private fun <T> tusLocked(project: Project, oid: String, block: () -> T): T = tusLocked(directoryOf(project), oid, block)
 
-    private fun <T> tusLocked(directory: File, oid: String, block: () -> T): T = synchronized(tusLocks.computeIfAbsent("${directory.path}:$oid") { Any() }) { block() }
+    private fun <T> tusLocked(directory: File, oid: String, block: () -> T): T = tusLocks.locked("${directory.path}:$oid", block)
 
     /** 업로드의 상태이다. 객체가 이미 있으면 다 받은 것으로 본다. 만들지 않았으면 `null`이다. */
     fun tusState(project: Project, oid: String): TusState? = tusLocked(project, oid) {
@@ -258,17 +302,15 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
     fun siteUsage(): Usage {
         val root = File(dataDirectory.root(), "repo/lfs")
         if (!root.isDirectory) return Usage(0, 0)
-        val files = root.walkTopDown().filter { it.isFile && "/objects/" in it.path.replace(File.separatorChar, '/') }.toList()
-        return Usage(files.size.toLong(), files.sumOf { it.length() })
+        return count(root.walkTopDown().filter { it.isFile && "/objects/" in it.path.replace(File.separatorChar, '/') })
     }
 
-    /** 프로젝트의 객체 수와 바이트이다. */
-    fun usage(project: Project): Usage {
-        val objects = File(directoryOf(project), "objects")
-        if (!objects.isDirectory) return Usage(0, 0)
-        val files = objects.walkTopDown().filter { it.isFile }.toList()
-        return Usage(files.size.toLong(), files.sumOf { it.length() })
+    /** 프로젝트의 객체 수와 바이트를 새로 센다. 화면에 보일 때 쓰고, 한도를 판단할 때는 [knownUsage]를 쓴다. */
+    fun usage(project: Project): Usage = commitLocks.locked(directoryOf(project).path) {
+        count(File(directoryOf(project), "objects").walkTopDown().filter { it.isFile }).also { counted[directoryOf(project).path] = Counted(it, System.currentTimeMillis()) }
     }
+
+    private fun count(files: Sequence<File>): Usage = files.fold(Usage(0, 0)) { sum, file -> Usage(sum.objects + 1, sum.bytes + file.length()) }
 
     companion object {
         private const val BUFFER = 64 * 1024
@@ -276,6 +318,9 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         /** tus로 받는 중인 내용과 전체 길이를 적은 파일의 확장자이다. */
         private const val PART = ".part"
         private const val LENGTH = ".length"
+
+        /** 세어 둔 사용량을 믿는 기간이다. */
+        private val COUNT_KEEP: java.time.Duration = java.time.Duration.ofMinutes(10)
 
         /** 이어지지 않은 업로드를 남겨 두는 기간이다. */
         val UNFINISHED_KEEP: java.time.Duration = java.time.Duration.ofDays(1)

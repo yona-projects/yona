@@ -116,4 +116,36 @@ class LfsStorageTest : AbstractIntegrationTest() {
         assertNull(storage.tusState(project, "a".repeat(64))); assertEquals(LfsStorage.TusState(10, 0), storage.tusState(project, "b".repeat(64)))
         assertTrue(File(tmp, "new").exists() && storage.exists(project, oidOf(data)))
     }
+
+    @Test
+    fun `물어본 적 있는 객체마다 잠금을 쌓아 두지 않는다`() {
+        repeat(300) { assertNull(storage.tusState(project, oidOf("$it".toByteArray()))) }
+        val maps = LfsStorage::class.java.declaredFields.onEach { it.isAccessible = true }.map { it.get(storage) }.filterIsInstance<Map<*, *>>()
+        assertTrue(maps.sumOf { it.size } < 50, "잠금 ${maps.sumOf { it.size }}개")
+    }
+
+    @Autowired private lateinit var lfs: LfsService
+    @Autowired private lateinit var settings: dev.yona.domain.site.SiteSettingService
+
+    @Test
+    fun `올릴 때마다 저장한 객체를 모두 훑지 않고도 한도를 지킨다`() {
+        val project = Project(id = 2, owner = "acme", name = "counted", vcs = "GIT"); val quota = settings.lfsProjectQuota(); val objects = (1..5).map { ByteArray(100) { i -> (it * 31 + i).toByte() } }
+        fun put(data: ByteArray) = storage.store(project, oidOf(data), ByteArrayInputStream(data), lfs.maxUploadBytes(project, oidOf(data))) { lfs.accepts(project, it) }
+        settings.setLfsProjectQuota(450)
+        try {
+            assertIs<LfsStorage.StoreResult.Stored>(put(objects[0]))
+            // 세어 둔 뒤에는 폴더를 읽지 못해도(훑지 않으므로) 사용량을 안다
+            val folder = File(storage.directoryOf(project), "objects"); val hidden = File(folder.parentFile, "hidden")
+            assertTrue(folder.renameTo(hidden))
+            assertEquals(350, lfs.maxUploadBytes(project, oidOf(objects[1])))
+            assertTrue(hidden.renameTo(folder))
+            for (data in objects.subList(1, 4)) assertIs<LfsStorage.StoreResult.Stored>(put(data))
+            assertIs<LfsStorage.StoreResult.TooLarge>(put(objects[4]))
+            assertEquals(LfsStorage.Usage(4, 400), storage.usage(project))
+            storage.delete(project)
+            assertEquals(450, lfs.maxUploadBytes(project, oidOf(objects[4])))
+        } finally {
+            settings.setLfsProjectQuota(quota)
+        }
+    }
 }

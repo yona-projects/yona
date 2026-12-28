@@ -135,4 +135,13 @@ class LfsLockApiTest : AbstractIntegrationTest() {
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> anyArg(): T { org.mockito.ArgumentMatchers.any<T>(); return null as T }
+
+    @Test
+    fun `올바르지 않은 번호로 거르면 비어 있고 경로는 잠글 때와 같이 정리해 찾는다`() {
+        val p = project(ProjectScope.PUBLIC); val a = user(); join(p, a, RoleType.MEMBER)
+        mockMvc.perform(lock(p, basic(a), "dir\\\\a.txt")).andExpect(status().isCreated).andExpect(jsonPath("$.lock.path").value("dir/a.txt"))
+        for (id in listOf("abc", "0", "-1", "99999999999999999999")) mockMvc.perform(get("${base(p)}/locks").param("id", id)).andExpect(status().isOk).andExpect(jsonPath("$.locks.length()").value(0))
+        mockMvc.perform(get("${base(p)}/locks").param("path", "dir\\a.txt")).andExpect(jsonPath("$.locks.length()").value(1))
+        mockMvc.perform(get("${base(p)}/locks").param("path", "../a.txt")).andExpect(jsonPath("$.locks.length()").value(0))
+    }
 }

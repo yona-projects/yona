@@ -128,12 +128,14 @@ class LfsLockService(private val locks: LfsLockRepository, private val audit: Au
         return Released(lock)
     }
 
-    /** 잠금 목록이다. [path]나 [id]로 거르고, [cursor](앞 쪽의 마지막 번호)부터 [limit]개를 돌려준다. */
+    /** 잠금 목록이다. [path]나 [id]로 거르고(경로는 잠글 때와 같이 정리해 견준다. 잠글 수 없는 경로나 1보다 작은 번호이면 비어 있다), [cursor](앞 쪽의 마지막 번호)부터 [limit]개를 돌려준다. */
     @Transactional(readOnly = true)
     fun list(project: Project, path: String?, id: Long?, cursor: String?, limit: Int): LockPage {
         val projectId = requireNotNull(project.id)
         val size = limit.coerceIn(1, MAX_LIMIT)
-        val found = locks.page(projectId, cursor?.toLongOrNull() ?: 0L, path.orEmpty(), id ?: 0L, org.springframework.data.domain.PageRequest.ofSize(size + 1))
+        val wanted = if (path == null) "" else normalize(path) ?: return LockPage(emptyList(), null)
+        if (id != null && id < 1) return LockPage(emptyList(), null)
+        val found = locks.page(projectId, cursor?.toLongOrNull() ?: 0L, wanted, id ?: 0L, org.springframework.data.domain.PageRequest.ofSize(size + 1))
         val pageItems = found.take(size)
         return LockPage(pageItems, if (found.size > size) pageItems.last().id.toString() else null)
     }

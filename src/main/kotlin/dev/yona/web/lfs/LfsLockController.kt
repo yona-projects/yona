@@ -63,7 +63,7 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
     ): ResponseEntity<*> = support.measured("lock_list") {
         val context = support.resolve(owner, project, request, response, write = false)
         if (context.failure != null) return@measured context.failure
-        val page = locks.list(requireNotNull(context.project), path?.takeIf { it.isNotEmpty() }, id?.toLongOrNull(), cursor, limit)
+        val page = locks.list(requireNotNull(context.project), path?.takeIf { it.isNotEmpty() }, id?.takeIf { it.isNotEmpty() }?.let { it.toLongOrNull() ?: NO_LOCK }, cursor, limit)
         val body = linkedMapOf<String, Any?>("locks" to page.locks.map { lockJson(it) })
         page.nextCursor?.let { body["next_cursor"] = it }
         support.lfsJson(HttpStatus.OK, body)
@@ -107,4 +107,9 @@ class LfsLockController(private val support: LfsRequestSupport, private val lock
         "locked_at" to lock.lockedDate?.toInstant()?.atOffset(ZoneOffset.UTC)?.truncatedTo(ChronoUnit.SECONDS)?.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         "owner" to mapOf("name" to lock.ownerUserId?.let { users.findById(it).orElse(null)?.loginId })
     )
+
+    private companion object {
+        /** 번호로 읽을 수 없는 값이다. 어느 잠금과도 맞지 않는다. */
+        const val NO_LOCK = -1L
+    }
 }
