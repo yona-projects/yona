@@ -351,4 +351,46 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
         val later = java.time.Instant.now().plusSeconds(3500)
         assertTrue(!replay.firstUse("${idp.entityId}|$id", later.plusSeconds(60), later), "어설션이 아직 유효한 동안에는 잊지 않는다")
     }
+
+    // --- 진행 중인 요청이 있는데 요청 번호 없이 온 응답 ---
+
+    /** 로그인을 시작한 브라우저가 [saml]을 다른 사이트에서 POST로 받는다. 요청을 묶는 쿠키만 실리고 세션은 이어지지 않는다. */
+    private fun arrive(started: Started, saml: String, relayState: String? = null): Pair<MockHttpSession, org.springframework.mock.web.MockHttpServletResponse> {
+        val session = MockHttpSession()
+        return session to mockMvc.perform(post("/sso/saml2/acs").session(session).cookie(*started.cookies).param("SAMLResponse", saml).apply { relayState?.let { param("RelayState", it) } }).andReturn().response
+    }
+
+    @Test
+    fun `진행 중인 요청의 쿠키가 있어도 IdP 시작 로그인을 꺼 두면 요청 번호 없는 응답을 받지 않는다`() {
+        configure(initiate = false); val s = start(returnTo = "/user/editform")
+        val saml = idp.response(null, acs, spEntityId, "attacker", attributes("attacker-$stamp@corp.example"))
+        val (session, response) = arrive(s, saml)
+        assertRejected(response, session)
+        assertEquals(null, users.findByEmail("attacker-$stamp@corp.example"), "계정도 만들지 않는다"); assertTrue(failureRecorded())
+    }
+
+    @Test
+    fun `진행 중인 요청의 쿠키가 있고 IdP 시작 로그인을 켰으면 요청 번호 없는 응답은 IdP가 시작한 로그인이다`() {
+        fun initiatedLogins() = logs.findAll().count { it.action == "auth.login_success" && "idp" in it.details.orEmpty() }
+        configure(initiate = true); val before = initiatedLogins()
+        val relayed = arrive(start(returnTo = "/user/editform"), idp.response(null, acs, spEntityId, "portal-1", attributes("portal1-$stamp@corp.example")), relayState = "/user/editform/emails")
+        assertEquals("/user/editform/emails", relayed.second.getHeader("Location")); assertTrue(loggedIn(relayed.first))
+        // 돌아갈 곳을 알리지 않으면 그만둔 로그인이 가려던 곳이 아니라 첫 화면이다
+        val plain = arrive(start(returnTo = "/user/editform"), idp.response(null, acs, spEntityId, "portal-2", attributes("portal2-$stamp@corp.example")))
+        assertEquals("/", plain.second.getHeader("Location")); assertTrue(loggedIn(plain.first))
+        flushAudit()
+        assertEquals(before + 2, initiatedLogins())
+    }
+
+    @Test
+    fun `진행 중인 요청의 번호를 담은 응답은 IdP 시작 로그인을 켜고 끄는 것과 관계없이 받고 다른 번호이면 거절한다`() {
+        for (initiate in listOf(false, true)) {
+            configure(initiate = initiate)
+            val s = start(returnTo = "/user/editform")
+            val (session, response) = arrive(s, idp.response(s.requestId, acs, spEntityId, "asked-$initiate", attributes("asked-$initiate-$stamp@corp.example")), relayState = "/user/editform/emails")
+            assertEquals("/user/editform", response.getHeader("Location"), "요청한 로그인은 RelayState를 따르지 않는다"); assertTrue(loggedIn(session))
+            val (other, wrong) = arrive(start(), idp.response("_someone-else", acs, spEntityId, "x", attributes("wrong-$initiate-$stamp@corp.example")))
+            assertRejected(wrong, other)
+        }
+    }
 }
