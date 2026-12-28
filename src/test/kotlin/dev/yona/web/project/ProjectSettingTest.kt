@@ -419,6 +419,10 @@ class ProjectSettingTest : AbstractIntegrationTest() {
     @Test
     fun `허용한 방식이 하나도 없거나 기본 방식이 허용되지 않았거나 모르는 값이면 거절한다 (X-28, D-41)`() {
         val project = newProject(); val session = login(manager(project))
+        for (params in listOf(
+            listOf("allowMergeCommit" to "false", "allowSquashMerge" to "false", "allowRebaseMerge" to "false"), listOf("allowMergeCommit" to "false", "defaultMergeMethod" to "merge"), listOf("defaultMergeMethod" to "fast-forward"), listOf("allowSquashMerge" to "maybe")
+        )) assertTrue("At least one method must be allowed and the default method must be one of them." in warningOf(save(project, session, "name" to project.name!!, *params.toTypedArray(), *allMenus)).orEmpty(), "$params")
+        for (name in listOf("projectScope", "isCodeAccessibleMemberOnly", "isDismissingStaleApprovals")) assertTrue("Input validation check error" in warningOf(save(project, session, "name" to project.name!!, name to "maybe", *allMenus)).orEmpty(), name)
         assertEquals(400, save(project, session, "name" to project.name!!, "allowMergeCommit" to "false", "allowSquashMerge" to "false", "allowRebaseMerge" to "false", *allMenus).response.status)
         assertEquals(400, save(project, session, "name" to project.name!!, "allowMergeCommit" to "false", "defaultMergeMethod" to "merge", *allMenus).response.status, "기본 방식이 허용되지 않았다")
         assertEquals(400, save(project, session, "name" to project.name!!, "defaultMergeMethod" to "fast-forward", *allMenus).response.status)

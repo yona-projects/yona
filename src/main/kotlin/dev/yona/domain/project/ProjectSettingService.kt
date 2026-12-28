@@ -102,7 +102,8 @@ class ProjectSettingService(
         if (form.projectScope != null && scopeOf(form.projectScope) == null) errors.reject("projectScope", "error.invalid")
         form.isCodeAccessibleMemberOnly?.let { if (booleanOf(it) == null) errors.reject("isCodeAccessibleMemberOnly", "error.invalid") }
         form.isDismissingStaleApprovals?.let { if (booleanOf(it) == null) errors.reject("isDismissingStaleApprovals", "error.invalid") }
-        validateMergeMethods(project, form, errors)
+        if (errors.hasErrors()) warning = "error.validation"
+        if (!validateMergeMethods(project, form, errors)) warning = "project.merge.description"
         if (DescriptionRules.isTooLong(form.overview)) {
             warning = DescriptionRules.TOO_LONG
             errors.reject("overview", DescriptionRules.TOO_LONG)
@@ -169,22 +170,25 @@ class ProjectSettingService(
 
     /**
      * 병합 방식 설정을 검사한다(추가 개발 항목 X-28, `decisions.md` D-41). 모르는 값은 거절하고, 보내지 않은 항목은 지금 값으로 채워 본 결과가 허용하는 방식이 하나 이상이고
-     * 기본 방식이 그 안에 있어야 한다. 이 항목을 하나도 보내지 않으면 검사하지 않는다.
+     * 기본 방식이 그 안에 있어야 한다. 이 항목을 하나도 보내지 않으면 검사하지 않는다. 틀린 것이 없으면 `true`이다.
      */
-    private fun validateMergeMethods(project: Project, form: ProjectSettingForm, errors: FormErrors) {
+    private fun validateMergeMethods(project: Project, form: ProjectSettingForm, errors: FormErrors): Boolean {
         val flags = listOf("allowMergeCommit" to form.allowMergeCommit, "allowSquashMerge" to form.allowSquashMerge, "allowRebaseMerge" to form.allowRebaseMerge)
-        flags.forEach { (name, value) -> value?.let { if (booleanOf(it) == null) errors.reject(name, "error.invalid") } }
-        form.defaultMergeMethod?.let { if (dev.yona.domain.pullrequest.MergeMethod.of(it) == null) errors.reject("defaultMergeMethod", "error.invalid") }
-        if (errors.hasErrors() || (flags.all { it.second == null } && form.defaultMergeMethod == null)) return
+        val unknown = flags.filter { (_, value) -> value != null && booleanOf(value) == null }.map { it.first } +
+            listOfNotNull("defaultMergeMethod".takeIf { form.defaultMergeMethod != null && dev.yona.domain.pullrequest.MergeMethod.of(form.defaultMergeMethod) == null })
+        unknown.forEach { errors.reject(it, "error.invalid") }
+        if (unknown.isNotEmpty()) return false
+        if (flags.all { it.second == null } && form.defaultMergeMethod == null) return true
         val merge = form.allowMergeCommit?.let { booleanOf(it) } ?: (project.allowMergeCommit != false)
         val squash = form.allowSquashMerge?.let { booleanOf(it) } ?: (project.allowSquashMerge == true)
         val rebase = form.allowRebaseMerge?.let { booleanOf(it) } ?: (project.allowRebaseMerge == true)
-        if (!merge && !squash && !rebase) { errors.reject("allowMergeCommit", "error.invalid"); return }
+        if (!merge && !squash && !rebase) { errors.reject("allowMergeCommit", "error.invalid"); return false }
         val default = dev.yona.domain.pullrequest.MergeMethod.of(form.defaultMergeMethod ?: project.defaultMergeMethod) ?: dev.yona.domain.pullrequest.MergeMethod.MERGE
         val allowed = setOfNotNull(
             dev.yona.domain.pullrequest.MergeMethod.MERGE.takeIf { merge }, dev.yona.domain.pullrequest.MergeMethod.SQUASH.takeIf { squash }, dev.yona.domain.pullrequest.MergeMethod.REBASE.takeIf { rebase }
         )
         if (default !in allowed) errors.reject("defaultMergeMethod", "error.invalid")
+        return default in allowed
     }
 
     /**
