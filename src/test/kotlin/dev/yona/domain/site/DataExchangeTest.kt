@@ -708,7 +708,7 @@ class DataExchangeTest : AbstractIntegrationTest() {
         insertWithId("insert into linked_account(id, user_credential_id, provider_user_id, provider_key) values (?, ?, ?, ?)", 881302L, 881301L, "kim", "ldap")
         insertWithId("insert into user_verification(id, user_id, login_id, verification_code) values (?, ?, ?, ?)", 881301L, 881301L, "ssoold", "code")
         insertWithId("insert into device_authorization(id, device_code_hash, user_code, status, user_id, interval_seconds) values (?, ?, ?, ?, ?, ?)", 881301L, "hash881301", "ABCD-EFGH", "APPROVED", 881301L, 5)
-        jdbc.update("insert into device_authorization_scope(device_authorization_id, scope, position) values (?, ?, ?)", 881301L, "repo", 0)
+        jdbc.update("insert into device_authorization_scope(device_authorization_id, scope, ${q("position")}) values (?, ?, ?)", 881301L, "repo", 0)
         // 파일의 881301번은 다른 사이트의 다른 사람이다
         val row = DataTables.find("N4USER")!!.columns.joinToString(", ") { c ->
             val value = when (c.name) {
