@@ -31,6 +31,8 @@ object RedirectSupport {
         val host = request.getHeader(HttpHeaders.HOST) ?: (request.serverName + if (request.serverPort == defaultPort) "" else ":${request.serverPort}")
         if (!authority.equals(host, ignoreCase = true)) return null
         val path = uri.rawPath.orEmpty().ifEmpty { "/" }
+        // 경로만 떼어 내면 `//호스트`가 될 수 있다. 상대 값과 같은 기준으로 거절한다
+        if (path.startsWith("//")) return null
         return path + (uri.rawQuery?.let { "?$it" } ?: "")
     }
 

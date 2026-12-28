@@ -39,4 +39,12 @@ class RedirectTargetTest {
             assertEquals(false, RedirectSupport.isSafeRelativePath(bad), bad)
         }
     }
+
+    @Test
+    fun `이 서버 주소라도 경로가 두 슬래시로 시작하면 다른 사이트로 가므로 거절한다`() {
+        for (bad in listOf("http://yona.test:9000//evil.example.com/x", "http://yona.test:9000///evil.example.com", "https://yona.test:9000//evil.example.com?a=1")) {
+            assertNull(RedirectSupport.localTarget(bad, request()), bad)
+        }
+        assertEquals("/a//b", RedirectSupport.localTarget("http://yona.test:9000/a//b", request()))
+    }
 }
