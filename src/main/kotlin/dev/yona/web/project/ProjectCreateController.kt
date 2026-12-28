@@ -51,7 +51,7 @@ class ProjectCreateController(
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     fun form(request: HttpServletRequest): ModelAndView {
         // v1.6은 폼을 owner 파라미터만 묶고 오류는 버린다.
-        return formView(ProjectForm(owner = request.getParameter("owner")), FormErrors())
+        return formView(ProjectForm(owner = request.getParameter("owner"), menus = defaultMenus()), FormErrors())
     }
 
     @PostMapping("/projects")
@@ -77,6 +77,9 @@ class ProjectCreateController(
 
     // --- 입력과 화면 ---
 
+    /** 처음 여는 폼에서 켜 두는 메뉴이다(`yona.project-default-menus`). 설정을 비우면 하나도 켜지 않는다. */
+    private fun defaultMenus(): Set<String> = properties.projectDefaultMenus.replace(" ", "").split(",").toCollection(LinkedHashSet())
+
     /** 요청 파라미터를 폼으로 묶는다. 메뉴 체크박스는 `true`, `on`, `yes`, `1`이면 켠 것으로 본다. */
     private fun bind(request: HttpServletRequest): ProjectForm = ProjectForm(
         owner = request.getParameter("owner"),
@@ -84,7 +87,7 @@ class ProjectCreateController(
         overview = request.getParameter("overview"),
         projectScope = request.getParameter("projectScope"),
         vcs = request.getParameter("vcs"),
-        menus = ProjectForm.MENU_NAMES.filter { isOn(request.getParameter(it)) }.toSet()
+        menus = ProjectForm.MENU_NAMES.filterTo(LinkedHashSet()) { isOn(request.getParameter(it)) }
     )
 
     private fun isOn(value: String?): Boolean = value?.lowercase() in setOf("true", "on", "yes", "1")
@@ -114,7 +117,6 @@ class ProjectCreateController(
             .addObject("organizations", adminOrganizations)
             .addObject("ownerIsOrganization", form.owner?.let { owner -> adminOrganizations.any { it.name.equals(owner, ignoreCase = true) } } ?: false)
             .addObject("privateIsDefault", properties.projectDefaultScope.equals("private", ignoreCase = true))
-            .addObject("defaultMenus", properties.projectDefaultMenus.replace(" ", "").split(",").toSet())
             .addObject("vcsTypes", VCS_TYPES)
     }
 

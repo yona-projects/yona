@@ -6,7 +6,7 @@
 
   이식 원본: app/views/project/create.scala.html
   모델: title, form(ProjectForm), fieldErrors(필드별 번역된 오류), errorsJson(오류 JSON), ownerAvatarUrl,
-        organizations(관리하는 조직), ownerIsOrganization, privateIsDefault, defaultMenus, vcsTypes
+        organizations(관리하는 조직), ownerIsOrganization, privateIsDefault, vcsTypes
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/site-layout :: siteLayout(${title}, 'NEW_PROJECT', ~{::createPage})}">
@@ -83,7 +83,7 @@
             <div class="col-lg-10">
               <ul class="list-unstyled project-scopes mt10">
                 <li>
-                  <input type="radio" id="public" name="projectScope" value="PUBLIC" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PUBLIC' or form.projectScope == null} ? 'checked'">
+                  <input type="radio" id="public" name="projectScope" value="PUBLIC" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PUBLIC' or (form.projectScope == null and !privateIsDefault)} ? 'checked'">
                   <label for="public">
                     <strong class="ml5" th:text="#{project.public}"></strong>
                     <p class="note" th:utext="#{project.public.notice}">
@@ -101,7 +101,7 @@
                 </li>
 
                 <li class="mt10">
-                  <input type="radio" id="private" name="projectScope" value="PRIVATE" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PRIVATE' or privateIsDefault} ? 'checked'">
+                  <input type="radio" id="private" name="projectScope" value="PRIVATE" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PRIVATE' or (form.projectScope == null and privateIsDefault)} ? 'checked'">
                   <label for="private">
                     <strong class="ml5" th:text="#{project.private}"></strong>
                     <p class="note" th:utext="#{project.private.notice}">
@@ -140,31 +140,31 @@
             </div>
             <div class="col-lg-10">
                 <label for="menuSettingCode" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingCode" name="code" th:attr="value=${defaultMenus.contains('code')} ? 'true', checked=${defaultMenus.contains('code')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingCode" name="code" value="true" th:checked="${form.menus.contains('code')}">
                   <th:block th:text="#{menu.code}"></th:block>
                 </label>
                 <label for="menuSettingIssue" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingIssue" name="issue" th:attr="value=${defaultMenus.contains('issue')} ? 'true', checked=${defaultMenus.contains('issue')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingIssue" name="issue" value="true" th:checked="${form.menus.contains('issue')}">
                   <th:block th:text="#{menu.issue}"></th:block>
                 </label>
                 <label for="menuSettingPullRequest" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingPullRequest" name="pullRequest" th:attr="value=${defaultMenus.contains('pullRequest')} ? 'true', checked=${defaultMenus.contains('pullRequest')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingPullRequest" name="pullRequest" value="true" th:checked="${form.menus.contains('pullRequest')}">
                   <th:block th:text="#{menu.pullRequest}"></th:block>
                 </label>
                 <label for="menuSettingReview" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingReview" name="review" th:attr="value=${defaultMenus.contains('review')} ? 'true', checked=${defaultMenus.contains('review')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingReview" name="review" value="true" th:checked="${form.menus.contains('review')}">
                   <th:block th:text="#{menu.review}"></th:block>
                 </label>
                 <label for="menuSettingMilestone" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingMilestone" name="milestone" th:attr="value=${defaultMenus.contains('milestone')} ? 'true', checked=${defaultMenus.contains('milestone')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingMilestone" name="milestone" value="true" th:checked="${form.menus.contains('milestone')}">
                   <th:block th:text="#{milestone}"></th:block>
                 </label>
                 <label for="menuSettingBoard" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingBoard" name="board" th:attr="value=${defaultMenus.contains('board')} ? 'true', checked=${defaultMenus.contains('board')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingBoard" name="board" value="true" th:checked="${form.menus.contains('board')}">
                   <th:block th:text="#{menu.board}"></th:block>
                 </label>
                 <label for="menuSettingWiki" class="bg-radiobtn label-public inline-list">
-                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingWiki" name="wiki" th:attr="value=${defaultMenus.contains('wiki')} ? 'true', checked=${defaultMenus.contains('wiki')} ? 'checked'" >
+                  <input type="checkbox" class="radio-btn form-check-input" id="menuSettingWiki" name="wiki" value="true" th:checked="${form.menus.contains('wiki')}">
                   <th:block th:text="#{menu.wiki}"></th:block>
                 </label>
             </div>

@@ -47,13 +47,13 @@
               <dl class="col-lg-6">
                 <dt th:text="#{project.import.auth.userid}"></dt>
                 <dd>
-                  <input type="text" name="authId" class="text form-control w-100" th:value="${form.authId}" th:placeholder="#{project.import.auth.userid.desc}">
+                  <input type="text" name="authId" class="text form-control w-100" th:value="${form.authId}" th:placeholder="#{project.import.auth.userid.desc}" th:aria-label="#{project.import.auth.userid}">
                 </dd>
               </dl>
               <dl class="col-lg-6">
                 <dt th:text="#{project.import.auth.userpw}"></dt>
                 <dd>
-                  <input type="password" name="authPw" class="text form-control w-100">
+                  <input type="password" name="authPw" class="text form-control w-100" th:aria-label="#{project.import.auth.userpw}">
                 </dd>
               </dl>
               </div>
@@ -117,7 +117,7 @@
             <div class="col-lg-10">
               <ul class="list-unstyled project-scopes mt10">
                 <li>
-                  <input type="radio" id="public" name="projectScope" value="PUBLIC" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PUBLIC' or form.projectScope == null} ? 'checked'">
+                  <input type="radio" id="public" name="projectScope" value="PUBLIC" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PUBLIC' or (form.projectScope == null and !privateIsDefault)} ? 'checked'">
                   <label for="public">
                     <strong class="ml5" th:text="#{project.public}"></strong>
                     <p class="note" th:utext="#{project.public.notice}">
@@ -135,7 +135,7 @@
                 </li>
 
                 <li class="mt10">
-                  <input type="radio" id="private" name="projectScope" value="PRIVATE" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PRIVATE' or privateIsDefault} ? 'checked'">
+                  <input type="radio" id="private" name="projectScope" value="PRIVATE" class="radio-btn float-start form-check-input" th:attr="checked=${form.projectScope == 'PRIVATE' or (form.projectScope == null and privateIsDefault)} ? 'checked'">
                   <label for="private">
                     <strong class="ml5" th:text="#{project.private}"></strong>
                     <p class="note" th:utext="#{project.private.notice}">

@@ -5,7 +5,7 @@
   https://yona.io
 
   추가 개발 항목 X-5(decisions.md D-36): 개인용 API 토큰 만들기 화면(이름, 만료, 범위). 목록(edit-token.html)과 따로 둔다
-  모델: title, account, scopeOptions, maxDays, tokenError(입력 오류의 메시지 키)
+  모델: title, account, scopeOptions, maxDays, tokenError(입력 오류의 메시지 키), submitted(입력 오류로 다시 그릴 때 제출한 값. 처음 열 때는 null)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/site-layout :: siteLayout(${title}, 'USER', ~{::tokenPage})}">
@@ -25,9 +25,9 @@
             <div class="token-card">
                 <div class="token-card-head" th:text="#{apiToken.create}"></div>
                 <div class="token-card-body">
-                    <div th:replace="~{user/partial-token-form :: nameField('')}"></div>
-                    <div th:replace="~{user/partial-token-form :: expiryField(${maxDays})}"></div>
-                    <div th:replace="~{user/partial-token-form :: scopeField(${scopeOptions}, ${ {} })}"></div>
+                    <div th:replace="~{user/partial-token-form :: nameField(${submitted?.name})}"></div>
+                    <div th:replace="~{user/partial-token-form :: expiryField(${maxDays}, ${submitted?.expiration}, ${submitted?.expiresDate})}"></div>
+                    <div th:replace="~{user/partial-token-form :: scopeField(${scopeOptions}, ${submitted?.scopes})}"></div>
                     <div class="token-actions">
                         <button type="submit" class="ybtn ybtn-success" th:text="#{apiToken.create}"></button>
                         <a th:href="@{/user/editform/token}" class="ybtn" th:text="#{button.cancel}"></a>

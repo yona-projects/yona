@@ -36,7 +36,7 @@
             <div class="token-card">
                 <div class="token-card-head" th:text="#{apiToken.edit}"></div>
                 <div class="token-card-body">
-                    <div th:replace="~{user/partial-token-form :: nameField(${token.name})}"></div>
+                    <div th:replace="~{user/partial-token-form :: nameField(${submitted?.name ?: token.name})}"></div>
                     <div th:replace="~{user/partial-token-form :: scopeField(${scopeOptions}, ${tokenScopes})}"></div>
                     <div class="token-actions">
                         <button type="submit" class="ybtn ybtn-success" th:text="#{apiToken.save}"></button>
@@ -52,7 +52,7 @@
                 <div class="token-card-head" th:text="#{apiToken.regenerate}"></div>
                 <div class="token-card-body">
                     <p class="token-help mb-3" th:text="#{apiToken.regenerate.description}"></p>
-                    <div th:replace="~{user/partial-token-form :: expiryField(${maxDays})}"></div>
+                    <div th:replace="~{user/partial-token-form :: expiryField(${maxDays}, ${submitted?.expiration}, ${submitted?.expiresDate})}"></div>
                     <div class="token-actions">
                         <button type="submit" class="ybtn" th:text="#{apiToken.regenerate}"></button>
                     </div>

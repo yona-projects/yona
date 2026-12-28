@@ -287,16 +287,16 @@ class AccountController(
         val scopes = try {
             request.getParameterValues("scopes").orEmpty().toList().let { dev.yona.domain.apitoken.ApiScopes.parse(it.joinToString(",")) }
         } catch (e: IllegalArgumentException) {
-            return newTokenView(user, "apiToken.error.scope").also { it.status = HttpStatus.BAD_REQUEST }
+            return newTokenView(user, "apiToken.error.scope", submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         val expires = try {
             expiresOf(request.getParameter("expiration"), request.getParameter("expiresDate"))
         } catch (e: IllegalArgumentException) {
-            return newTokenView(user, "apiToken.error.expires").also { it.status = HttpStatus.BAD_REQUEST }
+            return newTokenView(user, "apiToken.error.expires", submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         return when (val result = apiTokens.create(user, request.getParameter("name").orEmpty(), scopes, expires.value, accessControl.isSiteManager(user), properties.apiTokenMaxDays)) {
             is dev.yona.domain.apitoken.TokenCreation.Created -> newlyIssuedView(user, result.value, response)
-            is dev.yona.domain.apitoken.TokenCreation.Rejected -> newTokenView(user, result.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
+            is dev.yona.domain.apitoken.TokenCreation.Rejected -> newTokenView(user, result.messageKey, submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
         }
     }
 
@@ -310,11 +310,11 @@ class AccountController(
         val scopes = try {
             dev.yona.domain.apitoken.ApiScopes.parse(request.getParameterValues("scopes").orEmpty().joinToString(","))
         } catch (e: IllegalArgumentException) {
-            return editTokenView(user, token, "apiToken.error.scope").also { it.status = HttpStatus.BAD_REQUEST }
+            return editTokenView(user, token, "apiToken.error.scope", submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         return when (val result = apiTokens.update(user, id, request.getParameter("name").orEmpty(), scopes, accessControl.isSiteManager(user))) {
             is dev.yona.domain.apitoken.TokenEdit.Done -> RedirectSupport.see(request, response, "/user/editform/token")
-            is dev.yona.domain.apitoken.TokenEdit.Rejected -> editTokenView(user, token, result.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
+            is dev.yona.domain.apitoken.TokenEdit.Rejected -> editTokenView(user, token, result.messageKey, submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
             dev.yona.domain.apitoken.TokenEdit.NotFound -> ErrorViews.notFound()
         }
     }
@@ -329,11 +329,11 @@ class AccountController(
         val expires = try {
             expiresOf(request.getParameter("expiration"), request.getParameter("expiresDate"))
         } catch (e: IllegalArgumentException) {
-            return editTokenView(user, token, "apiToken.error.expires").also { it.status = HttpStatus.BAD_REQUEST }
+            return editTokenView(user, token, "apiToken.error.expires", submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
         }
         return when (val result = apiTokens.regenerate(user, id, expires.value, properties.apiTokenMaxDays, siteManager = accessControl.isSiteManager(user))) {
             is dev.yona.domain.apitoken.TokenCreation.Created -> newlyIssuedView(user, result.value, response)
-            is dev.yona.domain.apitoken.TokenCreation.Rejected -> editTokenView(user, token, result.messageKey).also { it.status = HttpStatus.BAD_REQUEST }
+            is dev.yona.domain.apitoken.TokenCreation.Rejected -> editTokenView(user, token, result.messageKey, submittedToken(request)).also { it.status = HttpStatus.BAD_REQUEST }
             null -> ErrorViews.notFound()
         }
     }
@@ -381,18 +381,27 @@ class AccountController(
     )
 
     /** 토큰 편집 화면이다. [error]는 입력 오류의 메시지 키이다. */
-    private fun editTokenView(user: User, token: dev.yona.domain.apitoken.ApiToken, error: String?): ModelAndView = tabView("user/edit-token-edit", user, "token")
+    private fun editTokenView(user: User, token: dev.yona.domain.apitoken.ApiToken, error: String?, submitted: SubmittedToken? = null): ModelAndView = tabView("user/edit-token-edit", user, "token")
         .addObject("token", rowOf(token))
-        .addObject("tokenScopes", token.scopes.toList())
+        .addObject("tokenScopes", if (submitted?.name != null) submitted.scopes else token.scopes.toList())
         .addObject("scopeOptions", (dev.yona.domain.apitoken.ApiScopes.selectable(accessControl.isSiteManager(user)) + token.scopes).distinct())
         .addObject("maxDays", properties.apiTokenMaxDays)
         .addObject("tokenError", error)
+        .addObject("submitted", submitted)
 
-    /** 토큰 만들기 화면이다. [error]는 입력 오류의 메시지 키이다. */
-    private fun newTokenView(user: User, error: String?): ModelAndView = tabView("user/edit-token-new", user, "token")
+    /** 토큰 폼이 제출한 값이다. 입력 오류로 폼을 다시 그릴 때 되돌려 준다. 다시 만들기 폼은 만료만 보내므로 [name]이 `null`이다. */
+    data class SubmittedToken(val name: String?, val scopes: List<String>, val expiration: String?, val expiresDate: String?)
+
+    private fun submittedToken(request: HttpServletRequest) = SubmittedToken(
+        request.getParameter("name"), request.getParameterValues("scopes").orEmpty().toList(), request.getParameter("expiration"), request.getParameter("expiresDate")
+    )
+
+    /** 토큰 만들기 화면이다. [error]는 입력 오류의 메시지 키이고, [submitted]는 그때 되돌려 줄 값이다. */
+    private fun newTokenView(user: User, error: String?, submitted: SubmittedToken? = null): ModelAndView = tabView("user/edit-token-new", user, "token")
         .addObject("scopeOptions", dev.yona.domain.apitoken.ApiScopes.selectable(accessControl.isSiteManager(user)))
         .addObject("maxDays", properties.apiTokenMaxDays)
         .addObject("tokenError", error)
+        .addObject("submitted", submitted)
 
 
     /** 메시지 키를 보여 줄 문구로 바꾼다. v1.6의 이메일 추가는 중복 안내를 번역한 문구로 flash에 남긴다. */
