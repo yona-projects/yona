@@ -5,6 +5,8 @@ import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 프로젝트를 지운다. v1.6 `Project.delete()`(`app/models/Project.java:695-740`)와 `deletePullRequests`,
@@ -29,18 +31,46 @@ class ProjectDeletionService(
     private val projectService: ProjectService,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val lfs: dev.yona.domain.lfs.LfsService,
-    private val locks: dev.yona.domain.lfs.LfsLockService
+    private val locks: dev.yona.domain.lfs.LfsLockService,
+    private val repositories: dev.yona.repository.RepositoryService,
+    private val nameLocks: ProjectNameLocks
 ) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     @PersistenceContext
     private lateinit var em: EntityManager
 
-    /** [project]와 딸린 데이터를 모두 지운다. 저장소 디렉터리는 호출한 쪽이 지운다. */
+    /**
+     * [project]와 딸린 데이터를 지우고, 커밋한 뒤에 저장소, 위키, LFS 디렉터리를 지운다. 프로젝트를 지우는 화면과 API가 모두 이것을 쓴다.
+     *
+     * 디렉터리를 먼저 지우면 커밋이 실패했을 때 프로젝트는 살아나고 저장소는 되살릴 수 없다. 커밋한 뒤에는 되돌릴 수 없으므로 디렉터리를 지우지 못해도 로그만 남긴다. 디렉터리를 지울 때까지 이름을
+     * 잠가 그 사이 같은 이름으로 만든 프로젝트의 저장소를 지우지 않는다. 이름은 한 트랜잭션에서 한 번만 잠글 수 있으므로 한 트랜잭션에서 프로젝트 하나만 지운다.
+     */
+    fun deleteWithDirectories(project: Project) {
+        nameLocks.holdUntilCompletion(requireNotNull(project.owner), requireNotNull(project.name))
+        // 지운 뒤에는 엔티티를 쓸 수 없으므로 디렉터리를 찾는 데 필요한 값만 담아 둔다
+        val target = Project(owner = project.owner, name = project.name, vcs = project.vcs)
+        delete(project)
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() {
+                for ((kind, remove) in listOf<Pair<String, (Project) -> Unit>>("repository" to repositories::deleteRepository, "wiki" to repositories::deleteWiki, "LFS objects" to repositories::deleteLfs)) {
+                    try {
+                        remove(target)
+                    } catch (e: Exception) {
+                        log.error("Could not delete the {} of the deleted project {}/{}", kind, target.owner, target.name, e)
+                    }
+                }
+            }
+        })
+    }
+
+    /** [project]와 딸린 데이터를 모두 지운다. 저장소 디렉터리는 지우지 않는다([deleteWithDirectories]). */
     fun delete(project: Project) {
         val projectId = requireNotNull(project.id)
         // 지우기 전에 이름과 소속을 담아 남긴다(같은 트랜잭션이라 지우기가 실패하면 기록도 사라진다)
         audit.record(dev.yona.domain.audit.auditProject("project.deleted", project, mapOf("scope" to project.projectScope?.name, "vcs" to project.vcs)))
-        // 이 프로젝트를 원본으로 둔 포크가 빌려 쓰던 LFS 객체를 포크로 옮겨 둔다(X-8, D-79 4번). 디렉터리는 저장소와 함께 호출한 쪽이 지운다
+        // 이 프로젝트를 원본으로 둔 포크가 빌려 쓰던 LFS 객체를 포크로 옮겨 둔다(X-8, D-79 4번). 디렉터리는 저장소와 함께 [deleteWithDirectories]가 지운다
         lfs.adoptForForks(project)
         locks.deleteOfProject(project)
         projectService.forget(project)

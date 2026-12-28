@@ -5,7 +5,6 @@ import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.misc.FavoriteProjectRepository
 import dev.yona.domain.project.ProjectDeletionService
 import dev.yona.domain.project.ProjectService
-import dev.yona.repository.RepositoryService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
@@ -32,7 +31,6 @@ import org.springframework.web.servlet.ModelAndView
 class ProjectDeleteController(
     private val projectService: ProjectService,
     private val deletion: ProjectDeletionService,
-    private val repositories: RepositoryService,
     private val favorites: FavoriteProjectRepository,
     private val views: ProjectViewFactory,
     private val currentUserProvider: CurrentUserProvider
@@ -56,10 +54,7 @@ class ProjectDeleteController(
             favorites.findByUserIdAndProjectId(userId, projectId).forEach { favorites.delete(it) }
             favorites.flush()
         }
-        deletion.delete(project)
-        repositories.deleteRepository(project)
-        repositories.deleteWiki(project)
-        repositories.deleteLfs(project)
+        deletion.deleteWithDirectories(project)
 
         // v1.6은 Ajax 요청이면 303 대신 Location 헤더와 204를 돌려준다.
         if (AjaxRequests.isXhr(request)) {

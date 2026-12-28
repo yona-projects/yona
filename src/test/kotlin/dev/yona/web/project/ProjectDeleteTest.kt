@@ -195,6 +195,8 @@ class ProjectDeleteTest : AbstractIntegrationTest() {
             .andExpect(header().string("Location", "/"))
         projects.flush()
         assertFalse(projects.findById(project.id!!).isPresent)
+        // 디렉터리는 커밋한 뒤에 지운다. 이 시험의 트랜잭션은 되돌려지므로 커밋 뒤의 처리를 직접 부른다
+        org.springframework.transaction.support.TransactionSynchronizationUtils.triggerAfterCommit()
         assertFalse(repositoryDir.exists())
     }
 

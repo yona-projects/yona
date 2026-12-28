@@ -187,10 +187,7 @@ class ExternalProjectManageApiController(
         // 지우는 사용자의 즐겨찾기를 먼저 정리한다 (웹의 `ProjectDeleteController`와 같다)
         favorites.findByUserIdAndProjectId(requireNotNull(user.id), projectId).forEach { favorites.delete(it) }
         favorites.flush()
-        deletion.delete(project)
-        repositories.deleteRepository(project)
-        repositories.deleteWiki(project)
-        repositories.deleteLfs(project)
+        deletion.deleteWithDirectories(project)
         return ResponseEntity.noContent().build<Void>()
     }
 

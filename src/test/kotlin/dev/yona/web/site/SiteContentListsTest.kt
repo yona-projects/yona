@@ -143,6 +143,8 @@ class SiteContentListsTest : AbstractIntegrationTest() {
         val dir = java.io.File("build/tmp/it-site-content/repo/git/${p.owner}/${p.name}.git")
         assertTrue(dir.isDirectory, "시험 준비: 저장소가 만들어져 있어야 한다")
         mockMvc.perform(delete("/sites/project/delete/${p.id}").session(admin())).andExpect(status().isSeeOther)
+        // 디렉터리는 커밋한 뒤에 지운다. 이 시험의 트랜잭션은 되돌려지므로 커밋 뒤의 처리를 직접 부른다
+        org.springframework.transaction.support.TransactionSynchronizationUtils.triggerAfterCommit()
         assertFalse(dir.exists(), "저장소 디렉터리가 남아 있다")
     }
 
