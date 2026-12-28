@@ -97,7 +97,7 @@ class SingleConnectionTest : AbstractIntegrationTest() {
     fun `가입과 이메일 확인 링크`() {
         val token = "%010d".format(Instant.now().epochSecond) + "1".repeat(40)
         val email = emails.save(Email(user = user, email = "link$stamp@example.com", valid = false, token = token))
-        assertEquals(303, send(get("/user/email/confirm/${email.id}/$token")).status)
+        assertEquals(303, send(post("/user/email/confirm/${email.id}/$token")).status)
         assertEquals(303, send(post("/users/signup").param("loginId", "two$stamp").param("name", "둘").param("email", "two$stamp@example.com").param("password", "Xk9#mQ2v").param("retypedPassword", "Xk9#mQ2v")).status)
         assertEquals(2, actions().count { it == "auth.login_success" })
     }

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+  Copyright Yona & Yobi Authors & NAVER Corp.
+  https://yona.io
+
+  v1.6에 없는 화면이다(D-166). 확인 메일의 링크를 열면 나오고, 단추를 눌러야 이메일이 확인된다.
+  모델: title, pending(AccountService.PendingConfirmation), confirmPath(단추가 보내는 주소)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/site-layout :: siteLayout(${title}, 'NONE', ~{::confirmEmailPage})}">
+<th:block th:fragment="confirmEmailPage">
+<div class="page-wrap-outer">
+    <div class="page-wrap">
+        <form method="post" data-submit-once class="device-card" th:action="@{${confirmPath}}">
+            <h3 class="device-card-title" th:text="#{user.email.confirm.title}"></h3>
+            <p class="device-card-help mb-2" th:text="${pending.toMain} ? #{user.email.confirm.main(${pending.loginId})} : #{user.email.confirm.sub(${pending.loginId})}"></p>
+            <p class="fs-5 fw-bold text-break" th:text="${pending.address}"></p>
+            <p class="device-card-help" th:text="#{user.email.confirm.notYou}"></p>
+            <button type="submit" class="ybtn ybtn-success device-card-submit" th:text="#{button.confirm}"></button>
+        </form>
+    </div>
+</div>
+</th:block>
+</html>

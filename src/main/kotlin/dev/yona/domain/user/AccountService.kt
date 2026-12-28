@@ -64,7 +64,7 @@ class AccountService(
      * 이름과 이메일, 아바타를 저장한다. 이메일이 비었거나 형식이 틀리거나 열보다 길면 `user.wrongEmail.alert`, 바꾸는 이메일이 이미 쓰이고 있으면
      * `user.email.duplicate`로 거부한다.
      *
-     * **새 이메일은 바로 대표 이메일이 되지 않는다**(D-165). 인증 전 보조 이메일로 두고 확인 메일을 보내며, 링크를 열면 대표 이메일이 된다([confirmEmail]). SSO와 LDAP은 대표 이메일이 같은
+     * **새 이메일은 바로 대표 이메일이 되지 않는다**(D-165). 인증 전 보조 이메일로 두고 확인 메일을 보내며, 링크를 열어 확인하면 대표 이메일이 된다([confirmEmail]). SSO와 LDAP은 대표 이메일이 같은
      * 계정에 연결하고 커밋 서명도 대표 이메일을 믿으므로, 확인하지 않은 주소를 받으면 남의 회사 이메일을 먼저 적어 그 사람의 첫 로그인을 자기 계정으로 끌어올 수 있다. v1.6은 바로 바꿨다.
      * 이미 인증한 자기 보조 이메일, 연결된 SSO가 확인한 주소, 대소문자만 다른 주소는 확인할 것이 없으므로 바로 바꾼다.
      * 메일을 보낼 수 없는 사이트에서는 확인할 방법이 없으므로 `user.email.cannotConfirm`으로 거부한다.
@@ -186,7 +186,7 @@ class AccountService(
     /**
      * 확인용 숫자 50자 토큰을 만들어 저장하고 확인 메일 요청을 알린다. 앞 10자리는 발급 시각(에폭 초)이고 뒤 40자리는 난수이다.
      * 이메일 표에는 발급 시각을 둘 열이 없으므로(v1.6 표와 같아야 한다) 토큰 안에 담아 만료를 가린다(보안 점검 M-2, `decisions.md` A-664).
-     * [main]이면 링크를 열어 확인한 뒤 대표 이메일로도 올린다. 이 뜻도 저장할 열이 없으므로 발급 시각에 [MAIN_MARK]를 더해 토큰에 담는다. 그래서 확인 메일을 다시 보내도 이어진다.
+     * [main]이면 링크에서 확인한 뒤 대표 이메일로도 올린다. 이 뜻도 저장할 열이 없으므로 발급 시각에 [MAIN_MARK]를 더해 토큰에 담는다. 그래서 확인 메일을 다시 보내도 이어진다.
      *
      * @return 메일을 요청했으면 `true`. 이미 확인했거나 지워진 이메일이면 보내지 않고 `false`이다
      */
@@ -216,13 +216,27 @@ class AccountService(
         subEmails(user).filter { it.id != except?.id && it.valid != true && isForMain(it.token) }.forEach { it.token = null; emails.save(it) }
 
     /**
+     * 아직 쓸 수 있는 확인 링크가 하려는 일이다. 아무것도 바꾸지 않는다.
+     *
+     * @property toMain 확인하면 대표 이메일로도 올린다
+     */
+    data class PendingConfirmation(val address: String, val loginId: String, val toMain: Boolean)
+
+    /** [email]의 확인 링크를 열었을 때 화면에 보일 내용이다. [confirmEmail]이 거부할 링크이면 `null`이다. */
+    @Transactional(readOnly = true)
+    fun pendingConfirmation(email: Email, token: String): PendingConfirmation? =
+        if (isUsable(email, token)) PendingConfirmation(requireNotNull(email.email), email.user?.loginId.orEmpty(), isForMain(token)) else null
+
+    private fun isUsable(email: Email, token: String): Boolean =
+        email.token == token && email.valid != true && isFresh(token) && !emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)
+
+    /**
      * 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리거나, 이미 인증되었거나(다른 사용자가 인증한 주소도 그렇다), 발급한 지
      * [TOKEN_VALID]가 지났으면 `false`이다. 대표 이메일로 올리려고 보낸 링크([requestValidationEmail])이면 대표 이메일로도 올린다. 그 사이 다른 사용자가 같은 주소를 대표 이메일로 쓰게 되었으면 보조 이메일로만 둔다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
      */
     fun confirmEmail(target: Email, token: String): Boolean {
         val email = locked(target) ?: return false
-        if (email.token != token || email.valid == true || !isFresh(token)) return false
-        if (emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)) return false
+        if (!isUsable(email, token)) return false
         email.valid = true
         emails.save(email)
         emails.deleteUnverified(requireNotNull(email.email))

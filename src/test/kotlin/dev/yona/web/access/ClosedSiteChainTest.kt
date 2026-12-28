@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -52,8 +53,9 @@ class ClosedSiteChainTest : AbstractIntegrationTest() {
             val r = mockMvc.perform(it).andReturn().response
             assertTrue(r.status != 303 || !isLoginForm(r.getHeader("Location")), "${r.status} ${r.getHeader("Location")}")
         }
-        val confirm = mockMvc.perform(get("/user/email/confirm/1/nothing")).andReturn().response
-        assertTrue(confirm.status != 303 || !isLoginForm(confirm.getHeader("Location")), "이메일 확인 링크가 로그인 폼으로 갔다")
+        for (request in listOf(get("/user/email/confirm/1/nothing"), post("/user/email/confirm/1/nothing"))) {
+            assertEquals(403, mockMvc.perform(request).andReturn().response.status, "이메일 확인 링크가 로그인 폼으로 갔다")
+        }
     }
 
     @Test

@@ -236,14 +236,25 @@ class AccountController(
         return RedirectSupport.see(request, response, "/user/editform", mapOf(RedirectSupport.WARNING to "user.email.validationSent"))
     }
 
+    /**
+     * 확인 메일의 링크를 열면 무엇을 확인하는지 보이는 화면이다. 여기서는 아무것도 바꾸지 않는다(D-166). 메일을 검사하는 보안 장비가 받는 사람보다 먼저 링크를 여는 회사가 있어, v1.6처럼 여는
+     * 것만으로 확인하면 주인이 모르는 사이에 남의 계정에 주소가 등록된다. 쓸 수 없는 링크이면 확인할 때와 같이 403이다.
+     */
     @GetMapping("/user/email/confirm/{emailId}/{token}")
+    fun confirmEmailForm(@PathVariable emailId: Long, @PathVariable token: String): ModelAndView {
+        val pending = transactions.execute { emails.findById(emailId).orElse(null)?.let { account.pendingConfirmation(it, token) } } ?: return forbiddenNotFound()
+        return ModelAndView("user/confirm-email").addObject("title", "user.email.confirm.title").addObject("pending", pending).addObject("confirmPath", "/user/email/confirm/$emailId/$token")
+    }
+
+    /** 확인 화면의 단추이다. 이메일을 확인하고 그 이메일의 사용자로 로그인시킨다. */
+    @PostMapping("/user/email/confirm/{emailId}/{token}")
     @Transactional
     fun confirmEmail(@PathVariable emailId: Long, @PathVariable token: String, request: HttpServletRequest, response: HttpServletResponse): Any {
         val email = emails.findById(emailId).orElse(null) ?: return forbiddenNotFound()
         val user = email.user
         // 프로필에서 바꾼 이메일이면 확인한 뒤 대표 이메일로도 올린다(D-165)
         if (!account.confirmEmail(email, token)) return forbiddenNotFound()
-        // 확인 링크를 연 사람은 그 이메일의 사용자로 로그인된다 (v1.6 `addUserInfoToSession`).
+        // 확인한 사람은 그 이메일의 사용자로 로그인된다 (v1.6 `addUserInfoToSession`).
         // 그 사용자가 2단계 인증을 켰을 때만 코드를 확인한 뒤에 로그인된다(X-2, D-69). 켜지 않았으면 v1.6 그대로이다
         // SSO 전용 모드에서 IdP를 거치지 않고 로그인할 수 있는 사람은 비상 로그인을 하는 사이트 관리자뿐이다(D-80 12번). 이메일 확인은 그대로 되고 로그인 화면으로 보낸다
         if (siteSettings.ssoOnly() && !accessControl.isSiteManager(user)) return RedirectSupport.see(request, response, "/users/loginform")

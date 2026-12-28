@@ -109,7 +109,7 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
             val u = user()
             val token = "%010d".format(java.time.Instant.now().epochSecond) + "1".repeat(40)
             val email = emails.save(Email(user = u, email = "link-$stamp@example.com", valid = false, token = token))
-            mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
+            mockMvc.perform(post("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
             val byLink = eventsOf("auth.login_success").single()
             assertEquals(u.id, byLink.actorId); assertTrue(byLink.details!!.contains("\"method\":\"email_link\""), byLink.details)
 
@@ -121,7 +121,7 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
 
             val locked = user(UserState.LOCKED)
             val other = emails.save(Email(user = locked, email = "locked-$stamp@example.com", valid = false, token = token))
-            mockMvc.perform(get("/user/email/confirm/${other.id}/$token")).andExpect(status().isSeeOther)
+            mockMvc.perform(post("/user/email/confirm/${other.id}/$token")).andExpect(status().isSeeOther)
             assertEquals(2, eventsOf("auth.login_success").size, "잠긴 사용자는 로그인되지 않으므로 남기지 않는다")
         } finally {
             rows.deleteNew(); clearAudit()

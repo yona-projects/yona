@@ -109,7 +109,7 @@ class MessageParityTest {
         // 비밀번호 재설정 요청과 비밀번호 변경의 현재 비밀번호 확인이 시도 제한에 걸렸을 때의 안내 문구
         "site.resetPasswordEmail.tooMany", "user.wrongPassword.tooMany",
         // 프로필에서 바꾼 이메일을 확인 메일로 확인한 뒤에 적용한다는 안내 문구(D-165)
-        "user.email.changeRequested", "user.email.cannotConfirm", "project.changedMeanwhile", "emails.confirm.main",
+        "user.email.changeRequested", "user.email.cannotConfirm", "user.email.confirm.title", "user.email.confirm.main", "user.email.confirm.sub", "user.email.confirm.notYou", "project.changedMeanwhile", "emails.confirm.main",
         // SSO 전용 모드에서 마지막 SSO를 끄려 할 때의 안내 문구
         "sso.admin.error.lastProvider",
         // SSO와 LDAP 설정의 값이 열보다 길거나 범위가 틀릴 때, 다른 클레임을 이메일로 쓸 때의 안내 문구

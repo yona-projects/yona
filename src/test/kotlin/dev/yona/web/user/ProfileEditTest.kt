@@ -149,7 +149,7 @@ class ProfileEditTest : AbstractIntegrationTest() {
         assertEquals("새 이름", saved.name); assertEquals(before, saved.email, "확인하기 전에는 대표 이메일이 그대로이다")
         assertEquals(listOf("changed@example.com" to false), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid })
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("changed@example.com")))).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(confirmPath("changed@example.com")))).andExpect(status().isSeeOther)
         users.flush(); emails.flush()
         assertEquals("changed@example.com", users.findById(user.id!!).get().email)
         assertEquals(listOf(before to false), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid }, "앞의 대표 이메일은 보조 이메일로 남는다")
@@ -183,7 +183,7 @@ class ProfileEditTest : AbstractIntegrationTest() {
         assertEquals(1, emails.findByUserIdOrderById(user.id!!).size)
         assertEquals(2, events.stream(dev.yona.domain.notification.EmailValidationRequestedEvent::class.java).count())
         assertTrue(first != confirmPath("again@example.com"), "앞의 링크는 쓸 수 없다")
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(first))).andExpect(status().isForbidden)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(first))).andExpect(status().isForbidden)
     }
 
     @Test
@@ -199,7 +199,7 @@ class ProfileEditTest : AbstractIntegrationTest() {
         val user = newUser(); val before = user.email
         edit(login(user), "x", "taken@example.com"); val path = confirmPath("taken@example.com")
         newUser().let { it.email = "taken@example.com"; users.saveAndFlush(it) }
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(path))).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(path))).andExpect(status().isSeeOther)
         users.flush(); emails.flush(); assertEquals(before, users.findById(user.id!!).get().email)
         assertEquals(listOf("taken@example.com" to true), emails.findByUserIdOrderById(user.id!!).map { it.email to it.valid }, "확인한 보조 이메일로는 남는다")
         // 두 사용자의 대표 이메일이 같아지면 이메일로 사용자를 찾는 모든 곳이 실패하므로 나중에도 올릴 수 없다
@@ -224,7 +224,7 @@ class ProfileEditTest : AbstractIntegrationTest() {
         val user = newUser(); val session = login(user)
         edit(session, "x", "resend@example.com"); val id = emails.findByUserIdOrderById(user.id!!).single().id
         mockMvc.perform(post("/user/email/sendValidationEmail/$id").session(session)).andExpect(status().isSeeOther)
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("resend@example.com")))).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(confirmPath("resend@example.com")))).andExpect(status().isSeeOther)
         users.flush(); assertEquals("resend@example.com", users.findById(user.id!!).get().email)
     }
 
@@ -233,8 +233,8 @@ class ProfileEditTest : AbstractIntegrationTest() {
         val user = newUser(); val session = login(user)
         edit(session, "x", "typo@example.com"); val typo = confirmPath("typo@example.com")
         edit(session, "x", "right@example.com")
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(confirmPath("right@example.com")))).andExpect(status().isSeeOther)
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(java.net.URI(typo))).andExpect(status().isForbidden)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(confirmPath("right@example.com")))).andExpect(status().isSeeOther)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(java.net.URI(typo))).andExpect(status().isForbidden)
         users.flush(); assertEquals("right@example.com", users.findById(user.id!!).get().email)
     }
 

@@ -255,12 +255,38 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `인증 링크를 열면 인증되고 그 사용자로 로그인된다`() {
+    fun `인증 링크를 열기만 해서는 아무것도 바뀌지 않고 확인 화면이 나온다 (D-166, 메일 보안 장비가 링크를 미리 연다)`() {
+        val user = newUser(); val plain = freshToken(); val main = (5_000_000_000L + plain.take(10).toLong()).toString() + plain.drop(10)
+        for ((address, token, text) in listOf(Triple("open-sub@example.com", plain, "will be added to the account ${user.loginId}"), Triple("open-main@example.com", main, "primary email address of the account ${user.loginId} will change"))) {
+            val email = sub(user, address, false, token = token); val session = MockHttpSession(); val path = "/user/email/confirm/${email.id}/$token"
+            repeat(2) {
+                val page = Jsoup.parse(mockMvc.perform(get(path).session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
+                assertEquals(path, page.selectFirst("form.device-card[method=post]")?.attr("action")); assertNotNull(page.selectFirst("form.device-card button[type=submit]"))
+                assertTrue(page.text().contains(address) && page.text().contains(text), page.selectFirst(".device-card")?.text())
+            }
+            emails.flush()
+            assertFalse(emails.findById(email.id!!).get().valid == true)
+            mockMvc.perform(get("/user/editform").session(session)).andExpect(status().is3xxRedirection)
+        }
+    }
+
+    @Test
+    fun `쓸 수 없는 인증 링크는 확인 화면도 403이다`() {
+        val user = newUser(); val old = freshToken(ageSeconds = 25 * 3600); val used = freshToken(); val good = freshToken()
+        val expired = sub(user, "page-old@example.com", false, token = old); val verified = sub(user, "page-used@example.com", true, token = used); val open = sub(user, "page-open@example.com", false, token = good)
+        for (path in listOf("${expired.id}/$old", "${verified.id}/$used", "${open.id}/wrong", "99999/12345")) mockMvc.perform(get("/user/email/confirm/$path")).andExpect(status().isForbidden)
+        // 다른 사용자가 그 사이 같은 주소를 확인했으면 이 링크도 쓸 수 없다
+        sub(newUser(), "page-open@example.com", true)
+        mockMvc.perform(get("/user/email/confirm/${open.id}/$good")).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `확인 단추를 누르면 인증되고 그 사용자로 로그인된다`() {
         val user = newUser()
         val token = freshToken()
         val email = sub(user, "confirm@example.com", false, token = token)
         val session = MockHttpSession()
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(session))
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$token").session(session))
             .andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/editform"))
         emails.flush()
         assertEquals(true, emails.findById(email.id!!).get().valid)
@@ -268,13 +294,13 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `인증 링크를 연 사용자가 2단계 인증을 켰으면 코드를 확인한 뒤에 로그인된다 (X-2)`() {
+    fun `확인 단추를 누른 사용자가 2단계 인증을 켰으면 코드를 확인한 뒤에 로그인된다 (X-2)`() {
         val user = newUser()
         val secret = enableTwoFactor(user)
         val token = freshToken()
         val email = sub(user, "tfconfirm@example.com", false, token = token)
         val session = MockHttpSession()
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/users/login/2fa"))
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$token").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/users/login/2fa"))
         emails.flush()
         assertEquals(true, emails.findById(email.id!!).get().valid, "이메일 확인 자체는 끝난다")
         mockMvc.perform(get("/user/editform").session(session)).andExpect(status().is3xxRedirection)
@@ -287,10 +313,10 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         val user = newUser()
         val token = freshToken()
         val email = sub(user, "reuse@example.com", false, token = token)
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
         emails.flush()
         val second = MockHttpSession()
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$token").session(second)).andExpect(status().isForbidden)
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$token").session(second)).andExpect(status().isForbidden)
         mockMvc.perform(get("/user/editform").session(second)).andExpect(status().is3xxRedirection)
     }
 
@@ -299,13 +325,13 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         val user = newUser()
         val old = freshToken(ageSeconds = 25 * 3600)
         val email = sub(user, "old@example.com", false, token = old)
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$old")).andExpect(status().isForbidden)
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$old")).andExpect(status().isForbidden)
         emails.flush()
         assertFalse(emails.findById(email.id!!).get().valid == true)
         // 23시간이 지난 링크는 아직 유효하다
         val recent = freshToken(ageSeconds = 23 * 3600)
         val other = sub(user, "recent@example.com", false, token = recent)
-        mockMvc.perform(get("/user/email/confirm/${other.id}/$recent")).andExpect(status().isSeeOther)
+        mockMvc.perform(post("/user/email/confirm/${other.id}/$recent")).andExpect(status().isSeeOther)
     }
 
     @Test
@@ -317,15 +343,15 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         val token = emails.findById(email.id!!).get().token!!
         assertEquals(50, token.length)
         assertTrue(kotlin.math.abs(java.time.Instant.now().epochSecond - token.take(10).toLong()) < 60)
-        mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
+        mockMvc.perform(post("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
     }
 
     @Test
     fun `토큰이 틀리거나 없는 이메일이면 403이다`() {
         val user = newUser()
         val email = sub(user, "no@example.com", false, token = "12345")
-        mockMvc.perform(get("/user/email/confirm/${email.id}/wrong")).andExpect(status().isForbidden)
-        mockMvc.perform(get("/user/email/confirm/99999/12345")).andExpect(status().isForbidden)
+        mockMvc.perform(post("/user/email/confirm/${email.id}/wrong")).andExpect(status().isForbidden)
+        mockMvc.perform(post("/user/email/confirm/99999/12345")).andExpect(status().isForbidden)
         emails.flush()
         assertFalse(emails.findById(email.id!!).get().valid == true)
         assertNotNull(user.id)
@@ -359,7 +385,7 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         val user = newUser(); val admin = newUser().also { siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = it)) }
         fun open(u: User): Pair<String?, Boolean> {
             val email = sub(u, "sso-${u.id}@example.com", false, freshToken()); val session = MockHttpSession()
-            val location = mockMvc.perform(get("/user/email/confirm/${email.id}/${email.token}").session(session)).andExpect(status().isSeeOther).andReturn().response.getHeader("Location")
+            val location = mockMvc.perform(post("/user/email/confirm/${email.id}/${email.token}").session(session)).andExpect(status().isSeeOther).andReturn().response.getHeader("Location")
             assertEquals(true, emails.findById(email.id!!).get().valid)
             return location to (mockMvc.perform(get("/user/editform").session(session)).andReturn().response.status == 200)
         }
@@ -411,7 +437,7 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     @Test
     fun `다른 사용자가 이미 인증한 주소의 확인 링크를 열면 오류가 아니라 거절이고 인증되지 않는다`() {
         val token = freshToken(); val mine = sub(newUser(), "taken@example.com", false, token = token); val theirs = sub(newUser(), "Taken@example.com", true)
-        mockMvc.perform(get("/user/email/confirm/${mine.id}/$token")).andExpect(status().isForbidden)
+        mockMvc.perform(post("/user/email/confirm/${mine.id}/$token")).andExpect(status().isForbidden)
         emails.flush(); assertEquals(false, emails.findById(mine.id!!).get().valid); assertEquals(true, emails.findById(theirs.id!!).get().valid)
     }
 }
