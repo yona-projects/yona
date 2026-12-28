@@ -193,4 +193,34 @@ class SpringLdapDirectoryTest {
         assertEquals("앨리스 [개발]", LdapUser("앨리스", "a@e.com", "alice", "개발", "").displayNameWithDepartment)
         assertEquals("앨리스", LdapUser("앨리스", "a@e.com", "alice", "", "").displayNameWithDepartment)
     }
+
+    @Test
+    fun `연결은 받지만 응답하지 않는 서버는 통신 예외이고 다시 시도하지 않는다`() {
+        java.net.ServerSocket(0).use { silent ->
+            val accepted = java.util.concurrent.atomic.AtomicInteger()
+            val thread = Thread.ofVirtual().start { runCatching { while (true) { silent.accept(); accepted.incrementAndGet() } } }
+            assertFailsWith<CommunicationException> { directory(port = silent.localPort).authenticate("alice", "secret-alice") }
+            assertEquals(1, accepted.get(), "한 번 기다린 뒤 다시 바인드하면 로그인이 두 배로 오래 걸린다")
+            silent.close(); thread.join(1000)
+        }
+    }
+
+    @Test
+    fun `서버가 지금은 응답할 수 없다고 답하면 통신 예외이다`() {
+        for (code in listOf(com.unboundid.ldap.sdk.ResultCode.UNAVAILABLE, com.unboundid.ldap.sdk.ResultCode.BUSY)) {
+            val binds = java.util.concurrent.atomic.AtomicInteger()
+            val config = InMemoryDirectoryServerConfig("dc=example,dc=com").apply {
+                setListenerConfigs(InMemoryListenerConfig.createLDAPConfig("default", 0))
+                addInMemoryOperationInterceptor(object : com.unboundid.ldap.listener.interceptor.InMemoryOperationInterceptor() {
+                    override fun processSearchRequest(request: com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSearchRequest) = throw com.unboundid.ldap.sdk.LDAPException(code, "maintenance")
+                    override fun processSimpleBindRequest(request: com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSimpleBindRequest) { if (request.request.bindDN.isNotEmpty()) binds.incrementAndGet(); throw com.unboundid.ldap.sdk.LDAPException(code, "maintenance") }
+                })
+            }
+            val down = InMemoryDirectoryServer(config).also { it.startListening() }
+            try {
+                assertFailsWith<CommunicationException>("$code") { directory(port = down.listenPort).authenticate("alice", "secret-alice") }
+                assertEquals(0, binds.get(), "$code: 서버가 쉬고 있으면 두 번째 방식으로 다시 시도하지 않는다")
+            } finally { down.shutDown(true) }
+        }
+    }
 }

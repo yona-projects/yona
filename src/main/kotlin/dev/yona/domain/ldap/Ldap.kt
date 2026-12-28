@@ -85,6 +85,7 @@ class LdapQueries(
  * (v1.6은 이스케이프 없이 이어 붙이고 연결 제한 시간만 있었다, R-60-2, R-60-10).
  *
  * 예외는 JNDI 예외로 알린다. 스프링 LDAP는 JNDI 예외를 감싸 던지므로 원인을 꺼내 다시 던진다([LdapAuthService]가 `AuthenticationException`, `CommunicationException`으로 가린다).
+ * 서버가 바쁘거나 쉬고 있다는 응답(`ServiceUnavailableException`)과 닫힌 연결도 `CommunicationException`으로 알려 서버에 연결하지 못한 것과 같게 다룬다.
  * 조회용 계정의 바인드 실패는 사용자의 잘못된 비밀번호로 오해하지 않도록 `AuthenticationException`이 아닌 일반 [javax.naming.NamingException]으로 알린다.
  */
 class SpringLdapDirectory(private val config: YonaProperties.Ldap, private val protocol: String) : LdapDirectory {
@@ -121,10 +122,14 @@ class SpringLdapDirectory(private val config: YonaProperties.Ldap, private val p
         data object Unavailable : Lookup
     }
 
-    override fun authenticate(username: String, password: String): LdapUser? = when (val found = lookup(username)) {
-        is Lookup.Found -> authenticateAs(found.dn, password)
-        Lookup.Ambiguous, Lookup.Missing -> null
-        Lookup.Unavailable -> bindThenSearch(username, password)
+    override fun authenticate(username: String, password: String): LdapUser? = try {
+        when (val found = lookup(username)) {
+            is Lookup.Found -> authenticateAs(found.dn, password)
+            Lookup.Ambiguous, Lookup.Missing -> null
+            Lookup.Unavailable -> bindThenSearch(username, password)
+        }
+    } catch (e: javax.naming.ServiceUnavailableException) {
+        throw javax.naming.CommunicationException(e.message).also { it.initCause(e) }
     }
 
     private val serviceAccount: Boolean get() = config.bindDn.isNotBlank()
@@ -163,7 +168,7 @@ class SpringLdapDirectory(private val config: YonaProperties.Ldap, private val p
 
     /** 검색 단계의 실패를 정한다. 서버에 연결하지 못한 것은 그대로 알리고, 조회용 계정의 실패는 설정 오류이고, 익명 검색의 실패는 이전 방식으로 되돌아간다. */
     private fun failedLookup(cause: javax.naming.NamingException): Lookup {
-        if (cause is javax.naming.CommunicationException) throw cause
+        if (cause is javax.naming.CommunicationException || cause is javax.naming.ServiceUnavailableException) throw cause
         if (serviceAccount) throw javax.naming.NamingException("LDAP 조회용 계정으로 사용자를 찾지 못했습니다: ${cause.message}").also { it.initCause(cause) }
         return Lookup.Unavailable
     }

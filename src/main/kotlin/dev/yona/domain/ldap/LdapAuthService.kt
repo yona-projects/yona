@@ -9,7 +9,8 @@ import dev.yona.domain.user.UserLookup
 import dev.yona.domain.user.UserRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import javax.naming.AuthenticationException
 import javax.naming.CommunicationException
 import javax.naming.NamingException
@@ -29,9 +30,11 @@ data class LdapAuthResult(val user: User? = null, val flash: Map<String, String>
  * 로컬 사용자가 이미 있으면(이메일로 찾는다) 이름, 영문 이름을 LDAP 값으로 고치고 비밀번호가 다르면 입력한 비밀번호로 바꾼다.
  * 없으면 입력한 비밀번호로 새로 만든다. 서버에 연결하지 못하거나 인증에 실패했을 때 `fallbackToLocalLogin`이 켜져 있으면 로컬
  * 비밀번호로 다시 시도한다.
+ *
+ * LDAP 서버와 통신하는 동안에는 트랜잭션을 열지 않는다. 열어 두면 서버가 응답하지 않을 때 로그인 요청마다 데이터베이스 연결을 쥐고 기다려 연결 풀이 바닥난다. 로컬 사용자를 읽고 쓰는
+ * 부분만 짧은 트랜잭션으로 묶는다. 이 클래스를 부르는 쪽도 바깥 트랜잭션을 열지 않아야 한다.
  */
 @Service
-@Transactional
 class LdapAuthService(
     private val directory: LdapDirectory,
     private val users: UserRepository,
@@ -41,8 +44,11 @@ class LdapAuthService(
     private val settings: LdapSettingsService,
     private val passwords: dev.yona.security.UserPasswordService,
     private val credentials: dev.yona.domain.user.UserCredentialRepository,
-    private val linkedAccounts: dev.yona.domain.user.LinkedAccountRepository
+    private val linkedAccounts: dev.yona.domain.user.LinkedAccountRepository,
+    transactionManager: PlatformTransactionManager
 ) {
+
+    private val transactions = TransactionTemplate(transactionManager)
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val config get() = settings.effective()
@@ -64,10 +70,10 @@ class LdapAuthService(
                 // LDAP이 응답했는데 사용자가 없으면 폴백하지 않는다. 해지된 사용자가 예전 로컬 비밀번호로 계속 들어오던 결함이다(보안 점검 M-5)
                 return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
             }
-            return synchronize(ldapUser, password)
+            return inTransaction { synchronize(ldapUser, password) }
         } catch (e: CommunicationException) {
             log.error("Cannot connect to ldap server: {}", e.message)
-            return fallback(loginIdOrEmail, password, emptyMap())
+            return inTransaction { fallback(loginIdOrEmail, password, emptyMap()) }
         } catch (e: AuthenticationException) {
             log.warn("login failed: {}", e.message)
             // LDAP이 인증을 거부했으면 폴백하지 않는다. v1.6은 폴백해서 LDAP에서 해지되거나 비밀번호를 바꾼 사용자가 로컬에 남은 옛 비밀번호로 계속 로그인했다(보안 점검 M-5).
@@ -78,6 +84,8 @@ class LdapAuthService(
             return LdapAuthResult()
         }
     }
+
+    private fun inTransaction(action: () -> LdapAuthResult): LdapAuthResult = requireNotNull(transactions.execute { action() })
 
     /** `useEmailBaseLogin`이면 로그인 ID로 찾은 사용자의 이메일로 바꿔 인증한다 (v1.6 `guessedUser`). */
     private fun guessedUser(username: String): String =

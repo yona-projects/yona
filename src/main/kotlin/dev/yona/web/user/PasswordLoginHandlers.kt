@@ -75,12 +75,14 @@ class PasswordLoginSuccessHandler(
     private val attemptKey: LoginAttemptKey,
     private val twoFactorLogin: TwoFactorLogin,
     private val webAuthn: dev.yona.domain.twofactor.WebAuthnService,
-    private val audit: dev.yona.domain.audit.AuditBoundary
+    private val audit: dev.yona.domain.audit.AuditBoundary,
+    private val users: dev.yona.domain.user.UserRepository
 ) : AuthenticationSuccessHandler {
 
     override fun onAuthenticationSuccess(request: HttpServletRequest, response: HttpServletResponse, authentication: Authentication) {
         val details = authentication.details as PasswordLoginDetails
-        val user = details.user
+        // 판정한 트랜잭션은 이미 끝났으므로 다시 읽는다. 판정에서 읽은 객체를 그대로 저장하면 그 사이 다른 요청이 바꾼 값(잠금 등)을 되돌린다
+        val user = details.user.id?.let { users.findById(it).orElse(null) } ?: details.user
         attempts.clear(attemptKey.of(request))
         val twoFactor = twoFactorLogin.required(user, request)
         // 2단계 인증을 켠 사용자의 로그인 성공은 2단계를 마친 뒤에 남긴다(X-2, D-69)
