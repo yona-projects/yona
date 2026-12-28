@@ -296,7 +296,7 @@ class ExternalApiInputRulesTest : AbstractIntegrationTest() {
         val (admin, token) = newUser().also { siteAdmins.save(SiteAdmin(admin = it.first)) }
         val path = "/-_-api/v1/admin/users/${f.user.loginId}"
         call(patch("/-_-api/v1/admin/users/nobody-${admin.id}"), token, """{"state":"locked"}""").andExpect(status().isUnauthorized).andExpect(content().string(""))
-        call(patch(path), token, "{").andExpect(status().isBadRequest).andExpect(content().string("Empty json body"))
+        call(patch(path), token, "{").andExpect(status().isBadRequest).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN)).andExpect(content().string("Empty json body"))
         call(patch(path), token, """{"state":"nonsense"}""").andExpect(status().isBadRequest).andExpect(content().string(""))
         call(patch(path), token, """{"state":"SITE_ADMIN"}""").andExpect(status().isForbidden).andExpect(content().string(""))
     }

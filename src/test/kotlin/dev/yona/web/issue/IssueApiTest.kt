@@ -398,8 +398,8 @@ class IssueApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `번역 API를 설정하지 않았으면 412이다`() {
-        mockMvc.perform(post("/translation").session(login(newUser())).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"a","projectName":"b","type":"issue","number":1}"""))
-            .andExpect(status().isPreconditionFailed).andExpect(content().string("Precondition Failed"))
+        mockMvc.perform(post("/translation").session(login(newUser())).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content("""{"owner":"a","projectName":"b","type":"issue","number":1}"""))
+            .andExpect(status().isPreconditionFailed).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN)).andExpect(content().string("Precondition Failed"))
     }
 
     // --- 가중치 ---

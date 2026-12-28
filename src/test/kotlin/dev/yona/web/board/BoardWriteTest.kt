@@ -316,8 +316,10 @@ class BoardWriteTest : AbstractIntegrationTest() {
         val mine = labels.save(dev.yona.domain.issue.IssueLabel(name = "mine", color = "#fff", project = project))
         val foreign = labels.save(dev.yona.domain.issue.IssueLabel(name = "foreign", color = "#fff", project = other))
         val session = login(member)
-        fun label(id: Long?) = mockMvc.perform(post("${base(project)}/post/1/label").session(session).contentType(MediaType.APPLICATION_JSON).content("[\"$id\"]"))
-        label(foreign.id).andExpect(status().isBadRequest)
+        fun label(id: Long?) = mockMvc.perform(post("${base(project)}/post/1/label").session(session).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content("[\"$id\"]"))
+        for (wrong in listOf(foreign.id, null, 999_999_999L)) {
+            label(wrong).andExpect(status().isBadRequest).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN)).andExpect(content().string("Wrong label id"))
+        }
         label(mine.id).andExpect(status().isOk)
     }
 

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -54,6 +55,6 @@ class FavoriteApiRollbackTest : AbstractIntegrationTest() {
         for ((path, message) in listOf(
             "favoriteIssues/999999999" to "Wrong issue id", "favoriteIssues/${issue.id}" to "Wrong issue id", "favoriteProjects/999999999" to "Wrong project id",
             "favoriteProjects/${hidden.id}" to "Wrong project id", "favoriteOrganizations/999999999" to "Wrong organization id"
-        )) mockMvc.perform(post("/user/$path").session(session)).andExpect(status().isBadRequest).andExpect(content().string(message))
+        )) mockMvc.perform(post("/user/$path").session(session).accept(MediaType.APPLICATION_JSON)).andExpect(status().isBadRequest).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN)).andExpect(content().string(message))
     }
 }

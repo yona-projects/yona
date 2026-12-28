@@ -11,6 +11,7 @@ import dev.yona.security.CurrentUserProvider
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
@@ -41,8 +42,8 @@ class FavoriteApiController(
     @ResponseBody
     fun toggle(@PathVariable issueId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
-        val id = issueId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong issue id")
-        val favored = try { favoriteService.toggleIssue(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().body("Wrong issue id") }
+        val id = issueId.toLongOrNull() ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong issue id")
+        val favored = try { favoriteService.toggleIssue(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong issue id") }
         val key = if (favored) "issue.favorite.added" else "issue.favorite.deleted"
         return ResponseEntity.ok(linkedMapOf("issueId" to issueId, "favored" to favored, "message" to messages.getMessage(key, null, key, LocaleContextHolder.getLocale())))
     }
@@ -69,8 +70,8 @@ class FavoriteApiController(
     @ResponseBody
     fun toggleProject(@PathVariable projectId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
-        val id = projectId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong project id")
-        val favored = try { favoriteService.toggleProject(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().body("Wrong project id") }
+        val id = projectId.toLongOrNull() ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong project id")
+        val favored = try { favoriteService.toggleProject(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong project id") }
         return ResponseEntity.ok(linkedMapOf("projectId" to projectId, "favored" to favored))
     }
 
@@ -93,8 +94,8 @@ class FavoriteApiController(
     @ResponseBody
     fun toggleOrganization(@PathVariable organizationId: String): ResponseEntity<Any> {
         val user = currentUserProvider.get().user ?: return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
-        val id = organizationId.toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong organization id")
-        val favored = try { favoriteService.toggleOrganization(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().body("Wrong organization id") }
+        val id = organizationId.toLongOrNull() ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong organization id")
+        val favored = try { favoriteService.toggleOrganization(user, id) } catch (e: NoSuchElementException) { return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong organization id") }
         return ResponseEntity.ok(linkedMapOf("organizationId" to organizationId, "favored" to favored))
     }
 

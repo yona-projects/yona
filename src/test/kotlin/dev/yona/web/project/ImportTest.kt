@@ -23,6 +23,7 @@ import org.jsoup.Jsoup
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -91,6 +92,8 @@ class ImportTest : AbstractIntegrationTest() {
     @Test
     fun `가져오기 폼은 로그인이 필요하고 소유자를 미리 고를 수 있다`() {
         mockMvc.perform(get("/_import")).andExpect(status().is3xxRedirection)
+        val refused = mockMvc.perform(post("/_import").accept(MediaType.TEXT_HTML)).andExpect(status().isForbidden).andReturn().response
+        assertTrue(refused.contentType!!.startsWith("text/plain"), refused.contentType); assertTrue(refused.contentAsString.endsWith("has no permission"), refused.contentAsString)
         val me = user(); val org = organizations.save(Organization(name = "imorg${++sequence}", created = Date()))
         organizationUsers.save(OrganizationUser(user = me, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
         val doc = Jsoup.parse(mockMvc.perform(get("/_import").param("owner", org.name!!).session(login(me))).andExpect(status().isOk).andReturn().response.contentAsString)

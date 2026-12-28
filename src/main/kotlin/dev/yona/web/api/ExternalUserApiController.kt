@@ -201,7 +201,7 @@ class ExternalUserApiController(
     @Transactional
     fun updateUserState(@PathVariable("user") loginId: String, request: HttpServletRequest): Any {
         val target = users.findByLoginIdIgnoreCase(loginId) ?: return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build<Void>()
-        val json = requests.json(request) ?: return ResponseEntity.badRequest().body("Empty json body")
+        val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Empty json body")
         val state = UserState.entries.firstOrNull { it.name.equals(json.findValue("state")?.asString("").orEmpty(), ignoreCase = true) } ?: return ResponseEntity.badRequest().build<Void>()
         if (state == UserState.SITE_ADMIN) return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
         // 게스트는 상태가 아니라 따로 있는 표시(`isGuest`)이다. 상태로 저장하면 활성도 잠김도 아닌 계정이 된다

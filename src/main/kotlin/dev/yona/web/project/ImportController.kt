@@ -20,6 +20,7 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.web.bind.annotation.GetMapping
@@ -61,7 +62,7 @@ class ImportController(
     fun create(request: HttpServletRequest, response: HttpServletResponse): Any {
         val creator = currentUserProvider.get().user
         if (!accessControl.isGlobalResourceCreatable(creator)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("'${creator?.name ?: messages.getMessage("user.notExists.name", null, java.util.Locale.getDefault())}' has no permission")
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType("text", "plain", Charsets.UTF_8)).body("'${creator?.name ?: messages.getMessage("user.notExists.name", null, java.util.Locale.getDefault())}' has no permission")
         }
         val form = ProjectImportForm(
             request.getParameter("owner"), request.getParameter("name"), request.getParameter("overview"), request.getParameter("projectScope"),

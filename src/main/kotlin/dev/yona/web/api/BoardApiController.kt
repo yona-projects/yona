@@ -52,16 +52,16 @@ class BoardApiController(
     @PostMapping("/{owner}/{projectName}/post/{number}/label")
     @Transactional
     fun updatePostLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = requests.json(request) ?: return ResponseEntity.badRequest().body("Expecting Json data")
+        val json = requests.json(request) ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Expecting Json data")
         val (project, posting) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         if (viewer == null || !accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
         val ids = mutableListOf<Long>()
-        for (node in json) ids += node.asString("").toLongOrNull() ?: return ResponseEntity.badRequest().body("Wrong label id")
+        for (node in json) ids += node.asString("").toLongOrNull() ?: return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong label id")
         val found = labels.findAllById(ids.toSet()).toMutableSet()
-        if (found.size != ids.toSet().size) return ResponseEntity.badRequest().body("Wrong label id")
+        if (found.size != ids.toSet().size) return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong label id")
         // 다른 프로젝트의 라벨은 붙이지 못한다. v1.6은 번호로만 찾아 아무 프로젝트의 라벨이나 붙었다(board-F11)
-        if (found.any { it.project?.id != project.id }) return ResponseEntity.badRequest().body("Wrong label id")
+        if (found.any { it.project?.id != project.id }) return ResponseEntity.badRequest().contentType(MediaType("text", "plain", Charsets.UTF_8)).body("Wrong label id")
         postingService.replaceLabels(posting, found)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to project.owner, "labels" to posting.labels.size))
     }
