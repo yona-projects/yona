@@ -83,7 +83,6 @@ class IssueListAssembler(
         val comments = listService.commentCounts(ids)
         val voters = listService.voterCounts(ids)
         val sharers = listService.sharerCounts(ids)
-        val childCounts = listService.childCounts(ids)
         val withChildren = listService.parentsWithChildren(ids)
         val authorOf = users.lookupByLoginIds(visible.map { it.authorLoginId })
         val avatarUrls = avatars.avatarUrls(visible.mapNotNull { it.assignee?.user })
@@ -94,15 +93,16 @@ class IssueListAssembler(
         return visible.map { issue ->
             val id = requireNotNull(issue.id)
             val author = authorOf(issue.authorLoginId)
-            val open = childCounts[id to State.OPEN] ?: 0
-            val closed = childCounts[id to State.CLOSED] ?: 0
+            // 진행 막대는 펼친 목록과 같은 것을 센다. 볼 수 없는 하위 이슈를 세면 그런 이슈가 있다는 것과 닫힌 수가 드러난다
+            val children = if (id in withChildren) childItems(issue, comments, voters, language, readable) else emptyList()
+            val closed = children.count { it.state == "closed" }
             val title = issue.title.orEmpty()
             IssueListItem(
                 id = id, number = issue.number ?: 0, draft = issue.isDraft == true, weight = issue.weight ?: 0, title = title,
                 headerWordsHtml = helper.headerWordsHtml(title), titleWithoutHeaders = helper.removeHeaderWords(title),
                 authorLoginId = author?.loginId, authorName = author?.name, authorDisplayName = author?.let { UserDisplay.of(it, language) },
                 createdTitle = helper.dateString(issue.createdDate), createdAgo = helper.agoOrDateString(issue.createdDate),
-                subtask = if (id in withChildren) SubtaskProgress(closed, open + closed, helper.percent(closed, open + closed)) else null,
+                subtask = if (children.isNotEmpty()) SubtaskProgress(closed, children.size, helper.percent(closed, children.size)) else null,
                 parent = issue.parent?.takeIf(readable)?.let { parent ->
                     val text = parent.title.orEmpty()
                     ParentLink(
@@ -113,7 +113,7 @@ class IssueListAssembler(
                 milestoneId = issue.milestone?.id, milestoneTitle = issue.milestone?.title,
                 commentCount = comments[id] ?: 0, voterCount = voters[id] ?: 0, sharerCount = sharers[id] ?: 0,
                 labels = labelTags(issue), labelsData = labelsData(issue),
-                children = if (id in withChildren) childItems(issue, comments, voters, language, readable) else emptyList(),
+                children = children,
                 assigneeLoginId = issue.assignee?.user?.loginId, assigneeName = issue.assignee?.user?.name,
                 assigneeAvatarUrl = issue.assignee?.user?.id?.let { avatarUrls[it] },
                 due = dueInfo(issue),

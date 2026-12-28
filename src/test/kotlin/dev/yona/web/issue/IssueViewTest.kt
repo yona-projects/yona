@@ -863,6 +863,17 @@ class IssueViewTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `목록의 진행 막대는 볼 수 있는 하위 이슈만 세고 하나도 없으면 보이지 않는다`() {
+        val project = newProject(); val secret = newProject(ProjectScope.PRIVATE); val member = join(newUser(), secret)
+        val parent = issue(project, 1); issue(secret, 5, title = "비밀 하위", parent = parent, state = State.CLOSED); issue(project, 2, title = "공개 하위", parent = parent)
+        val hidden = issue(project, 3); issue(secret, 6, title = "비밀 하위 둘", parent = hidden, state = State.CLOSED)
+        fun ratios(session: MockHttpSession?) = Jsoup.parse(mockMvc.perform(get("${base(project)}/issues").apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
+            .select(".completion-ratio").map { it.text().replace(" ", "") }.sorted()
+        assertEquals(1, ratios(null).size, "${ratios(null)}"); assertTrue("0/1" in ratios(null).single(), "${ratios(null)}")
+        assertEquals(2, ratios(login(member)).size); assertTrue("1/2" in ratios(login(member)).joinToString(" "), "${ratios(login(member))}")
+    }
+
+    @Test
     fun `코드를 구성원에게만 연 프로젝트의 풀 리퀘스트가 여러 번 언급해도 볼 수 있는지는 한 번만 묻는다`() {
         val now = newProject(); val member = newUser(); val place = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; join(member, place); val i = issue(now); val session = login(member); var at = 1_700_000_300_000L
         fun more(count: Int) = repeat(count) {

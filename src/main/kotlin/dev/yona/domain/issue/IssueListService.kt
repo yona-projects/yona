@@ -77,16 +77,6 @@ class IssueListService(private val entityManager: EntityManager) {
     @Transactional(readOnly = true)
     fun sharerCounts(issueIds: Collection<Long>): Map<Long, Int> = counts("select s.issue.id, count(s) from IssueSharer s where s.issue.id in :ids group by s.issue.id", issueIds)
 
-    /** 부모 이슈별로 초안이 아닌 하위 이슈를 상태(열림, 닫힘)별로 센다. 키는 부모 이슈 번호와 상태이다. */
-    @Transactional(readOnly = true)
-    fun childCounts(parentIds: Collection<Long>): Map<Pair<Long, State>, Int> {
-        if (parentIds.isEmpty()) return emptyMap()
-        return entityManager.createQuery(
-            "select i.parent.id, i.state, count(i) from Issue i where i.parent.id in :ids and i.state in :states and (i.isDraft is null or i.isDraft = false) group by i.parent.id, i.state", Array<Any>::class.java
-        ).setParameter("ids", parentIds).setParameter("states", listOf(State.OPEN, State.CLOSED)).resultList
-            .associate { Pair((it[0] as Number).toLong(), it[1] as State) to (it[2] as Number).toInt() }
-    }
-
     /** 초안이 아닌 하위 이슈가 있는 부모 이슈 번호를 모은다 (v1.6 `Issue.hasChildIssue`). */
     @Transactional(readOnly = true)
     fun parentsWithChildren(parentIds: Collection<Long>): Set<Long> {

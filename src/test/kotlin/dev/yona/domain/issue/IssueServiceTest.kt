@@ -547,7 +547,7 @@ class IssueServiceTest : AbstractIntegrationTest() {
         val project = project(); val author = user(); val parent = service.create(project, author, input("부모")); val other = service.create(project, author, input("다른 부모"))
         fun child(of: Issue, number: Long, state: State, draft: Boolean?) { entityManager.persist(Issue(project = project, number = number, title = "하위$number", state = state, isDraft = draft, parent = of, authorId = author.id, authorLoginId = author.loginId)); entityManager.flush() }
         child(parent, 11, State.OPEN, false); child(parent, 12, State.CLOSED, true); child(other, 13, State.OPEN, null)
-        assertEquals(mapOf((parent.id!! to State.OPEN) to 1, (other.id!! to State.OPEN) to 1), listService.childCounts(listOf(parent.id!!, other.id!!)))
+        assertEquals(listOf(1, 0, 1, 0), listOf(parent, other).flatMap { of -> listOf(State.OPEN, State.CLOSED).map { listService.children(of.id!!, it).size } })
         assertEquals(setOf(parent.id, other.id), listService.parentsWithChildren(listOf(parent.id!!, other.id!!)))
     }
 
