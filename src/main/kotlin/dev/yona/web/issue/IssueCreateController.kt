@@ -140,10 +140,10 @@ class IssueCreateController(
                 return mav.also { it.status = org.springframework.http.HttpStatus.BAD_REQUEST }
             }
             if (!accessControl.isProjectResourceCreatable(viewer, target, ResourceType.ISSUE_POST)) {
-                return ErrorViews.forbidden("error.forbidden", formSupport.projectView(target))
+                return ErrorViews.forbidden("error.forbidden", formSupport.refusedView(target, pathProject, viewer))
             }
             // 이슈 메뉴를 끈 프로젝트의 이슈는 볼 수 없으므로 그 프로젝트의 주소로 연 것과 같이 404로 답한다
-            if (!formSupport.usesIssues(target)) return ErrorViews.notFound("error.notfound", formSupport.projectView(target), null)
+            if (!formSupport.usesIssues(target)) return ErrorViews.notFound("error.notfound", formSupport.refusedView(target, pathProject, viewer), null)
             project = target
         }
 
@@ -219,13 +219,13 @@ class IssueCreateController(
     /** 입력이 틀려 등록 폼을 다시 그린다. 사용자가 쓴 값을 잃지 않도록 받은 값을 그대로 채운다. */
     private fun refill(project: Project, title: String, request: HttpServletRequest, errors: Map<String, List<String>>): ModelAndView {
         val labelIds = request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
-        val mav = createView(project, title, null, request.getParameter("parentIssueId")?.toLongOrNull(), request.getParameter("referCommentId"), errors, fromGlobalMenu = false, labelIds)
+        val mav = createView(project, title, null, request.getParameter("parentIssueId")?.toLongOrNull(), request.getParameter("referCommentId"), errors, fromGlobalMenu = false, labelIds, request.getParameter("targetProjectId")?.toLongOrNull())
         return mav.addObject("bodyValue", request.getParameter("body").orEmpty()).addObject("titleValue", request.getParameter("title")).addObject("dueDateValue", request.getParameter("dueDate"))
             .addObject("assigneeLoginId", request.getParameter("assigneeLoginId")).addObject("milestoneId", request.getParameter("milestoneId")?.toLongOrNull())
     }
 
     private fun createView(
-        project: Project, title: String, bodyValue: String?, parentIssueId: Long?, commentId: String?, errors: Map<String, List<String>>, fromGlobalMenu: Boolean, selectedLabelIds: Set<Long> = emptySet()
+        project: Project, title: String, bodyValue: String?, parentIssueId: Long?, commentId: String?, errors: Map<String, List<String>>, fromGlobalMenu: Boolean, selectedLabelIds: Set<Long> = emptySet(), targetProjectId: Long? = null
     ): ModelAndView {
         val viewer = currentUserProvider.get().user
         val mav = ModelAndView("issue/create")
@@ -234,7 +234,7 @@ class IssueCreateController(
             .addObject("commentId", commentId)
             .addObject("errors", errors)
             .addObject("fromGlobalMenu", fromGlobalMenu)
-        return formSupport.fill(mav, project, viewer, null, parentIssueId, selectedLabelIds)
+        return formSupport.fill(mav, project, viewer, null, parentIssueId, selectedLabelIds, targetProjectId)
     }
 
     private fun parseDate(value: String?, onError: () -> Unit): Date? {

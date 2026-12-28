@@ -88,10 +88,8 @@ class IssueListAssembler(
         val authorOf = users.lookupByLoginIds(visible.map { it.authorLoginId })
         val avatarUrls = avatars.avatarUrls(visible.mapNotNull { it.assignee?.user })
         val language = viewer?.lang
-        val readableProjects = HashMap<Long?, Boolean>()
-        // 하위 이슈만 공유받은 사람에게는 부모의 제목과 번호를 알리지 않는다. 프로젝트를 읽을 수 있으면 부모마다 따로 확인하지 않는다
-        fun parentReadable(parent: Issue): Boolean = !parent.asResource().isHiddenDraftFrom(viewer) &&
-            (readableProjects.getOrPut(parent.project?.id) { parent.project?.let { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) } == true } || accessControl.isAllowed(viewer, parent.asResource(), Operation.READ))
+        // 하위 이슈만 공유받은 사람에게는 부모의 제목과 번호를 알리지 않고, 하위 이슈가 다른 프로젝트에 있으면 그 프로젝트의 권한을 따른다
+        val readable = readableBy(viewer)
 
         return visible.map { issue ->
             val id = requireNotNull(issue.id)
@@ -105,7 +103,7 @@ class IssueListAssembler(
                 authorLoginId = author?.loginId, authorName = author?.name, authorDisplayName = author?.let { UserDisplay.of(it, language) },
                 createdTitle = helper.dateString(issue.createdDate), createdAgo = helper.agoOrDateString(issue.createdDate),
                 subtask = if (id in withChildren) SubtaskProgress(closed, open + closed, helper.percent(closed, open + closed)) else null,
-                parent = issue.parent?.takeIf(::parentReadable)?.let { parent ->
+                parent = issue.parent?.takeIf(readable)?.let { parent ->
                     val text = parent.title.orEmpty()
                     ParentLink(
                         parent.project?.owner.orEmpty(), parent.project?.name.orEmpty(), parent.number ?: 0,
@@ -115,12 +113,24 @@ class IssueListAssembler(
                 milestoneId = issue.milestone?.id, milestoneTitle = issue.milestone?.title,
                 commentCount = comments[id] ?: 0, voterCount = voters[id] ?: 0, sharerCount = sharers[id] ?: 0,
                 labels = labelTags(issue), labelsData = labelsData(issue),
-                children = if (id in withChildren) childItems(issue, comments, voters, language) else emptyList(),
+                children = if (id in withChildren) childItems(issue, comments, voters, language, readable) else emptyList(),
                 assigneeLoginId = issue.assignee?.user?.loginId, assigneeName = issue.assignee?.user?.name,
                 assigneeAvatarUrl = issue.assignee?.user?.id?.let { avatarUrls[it] },
                 due = dueInfo(issue),
                 state = if (issue.state == State.CLOSED) "closed" else "open"
             )
+        }
+    }
+
+    /**
+     * [viewer]가 이슈를 읽을 수 있는지 판단하는 함수이다. 남의 초안은 읽을 수 없다. 프로젝트를 읽을 수 있으면 그 이슈도 모두 읽을 수 있으므로 프로젝트마다 한 번만 확인하고, 읽을 수 없는
+     * 프로젝트의 이슈만 하나씩 확인한다.
+     */
+    fun readableBy(viewer: User?): (Issue) -> Boolean {
+        val projects = HashMap<Long?, Boolean>()
+        return { issue ->
+            !issue.asResource().isHiddenDraftFrom(viewer) &&
+                (projects.getOrPut(issue.project?.id) { issue.project?.let { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) } == true } || accessControl.isAllowed(viewer, issue.asResource(), Operation.READ))
         }
     }
 
@@ -143,10 +153,10 @@ class IssueListAssembler(
     )
 
     /** 부모 이슈(없으면 이슈 자신)의 열린 하위 이슈, 닫힌 하위 이슈를 차례로 담는다 (v1.6 `partial_view_childIssueListOnly`). */
-    private fun childItems(issue: Issue, comments: Map<Long, Int>, voters: Map<Long, Int>, viewerLang: String?): List<ChildIssueItem> {
+    private fun childItems(issue: Issue, comments: Map<Long, Int>, voters: Map<Long, Int>, viewerLang: String?, readable: (Issue) -> Boolean): List<ChildIssueItem> {
         val parentId = issue.parent?.id ?: requireNotNull(issue.id)
-        val open = listService.children(parentId, State.OPEN)
-        val closed = listService.children(parentId, State.CLOSED)
+        val open = listService.children(parentId, State.OPEN).filter(readable)
+        val closed = listService.children(parentId, State.CLOSED).filter(readable)
         val childIds = (open + closed).map { requireNotNull(it.id) }.filter { it !in comments }
         val childComments = comments + listService.commentCounts(childIds)
         val childVoters = voters + listService.voterCounts(childIds)

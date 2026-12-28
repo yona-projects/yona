@@ -83,7 +83,8 @@ class IssueService(
     private val attachments: AttachmentService,
     private val labelService: IssueLabelService,
     private val projectUsers: dev.yona.domain.project.ProjectUserRepository,
-    private val notificationReceivers: dev.yona.domain.notification.NotificationReceivers
+    private val notificationReceivers: dev.yona.domain.notification.NotificationReceivers,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /**
@@ -281,7 +282,9 @@ class IssueService(
             moveToProject(issue, requireNotNull(target), actor)
         } else if (edit.changeParent) {
             // 다른 프로젝트의 이슈는 부모로 삼지 않는다. v1.6은 번호만 보고 붙여 비공개 이슈의 제목이 화면에 실렸다(보안 점검 H-5)
-            if (issue.parent?.id != edit.parentIssueId && !makesNestedParent(issue, edit.parentIssueId)) issue.parent = parentIn(requireNotNull(issue.project), edit.parentIssueId, actor)
+            // 볼 수 없는 부모는 폼에 보이지 않아 비어 온다. 고친 사람이 뗀 것이 아니므로 그대로 둔다
+            val hiddenParent = edit.parentIssueId == null && issue.parent?.let { accessControl.isAllowed(actor, it.asResource(), dev.yona.domain.enumeration.Operation.READ) } == false
+            if (!hiddenParent && issue.parent?.id != edit.parentIssueId && !makesNestedParent(issue, edit.parentIssueId)) issue.parent = parentIn(requireNotNull(issue.project), edit.parentIssueId, actor)
         }
         if (edit.publish) {
             val number = nextIssueNumber(requireNotNull(issue.project))
@@ -429,11 +432,12 @@ class IssueService(
 
     /** 이슈와 그 하위 이슈를 [target] 프로젝트로 옮긴다 (v1.6 `IssueApp.moveIssueToOtherProject`). */
     private fun moveToProject(issue: Issue, target: Project, actor: User) {
-        val source = requireNotNull(issue.project)
         val subtasks = entityManager.createQuery("select i from Issue i where i.parent.id = :id", Issue::class.java).setParameter("id", issue.id).resultList
         // 부모가 다른 프로젝트에 남으면 끊는다. 이어 두면 옮긴 곳의 독자에게 원래 프로젝트의 부모와 형제 이슈의 제목이 보인다(A-689)
         if (issue.parent?.project?.id != target.id) issue.parent = null
         (listOf(issue) + subtasks).forEach { moved ->
+            // 하위 이슈는 부모와 다른 프로젝트에 있을 수 있고(R-102) 이미 옮길 곳에 있을 수도 있다
+            val source = requireNotNull(moved.project)
             // 번호를 먼저 받아야 한다. 번호를 올리는 중에 일어나는 flush가 (대상 프로젝트, 옛 번호)를 쓰면 번호가 겹친다.
             val number = nextIssueNumber(target)
             moved.project = target
@@ -452,7 +456,7 @@ class IssueService(
             if (moved !== issue) moved.assignee = findOrCreateAssignee(target, moved.assignee?.user?.loginId)
             issues.save(moved)
             // 제목 머리말은 프로젝트마다 센다. 옮기는 이슈 자신의 것은 [update]가 새 제목으로 옮긴다. 초안의 머리말은 센 적이 없다
-            if (moved !== issue && moved.isDraft != true) {
+            if (moved !== issue && moved.isDraft != true && source.id != target.id) {
                 titleHeads.save(target, moved.title)
                 titleHeads.delete(source, moved.title)
             }

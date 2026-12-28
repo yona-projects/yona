@@ -5,7 +5,7 @@
 
   이식 원본: app/views/issue/partial_select_subtask.scala.html
   매개변수: showOption(펼칠지), hasChildIssue(수정 중인 이슈가 이미 부모인지)
-  모델: projectView, movableProjects, parentOptions, selectedParent
+  모델: projectView, movableProjects, parentOptions, selectedParent, targetProjectId(처음 고를 프로젝트. 없으면 현재 프로젝트), hiddenParent(수정 중인 이슈의 부모를 볼 수 없는지. 등록이면 없음)
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="selectSubtask(showOption, hasChildIssue)" th:with="project=${projectView.project}">
 <div class="subtask-wrap w-100" th:classappend="${showOption} ? 'show'">
@@ -15,13 +15,14 @@
             <!--/* 현재 프로젝트도 다른 선택지처럼 "소유자 / 프로젝트"로 보이도록 소유자와 로고를 넘긴다(A-567) */-->
             <option th:value="${project.id}" th:attr="data-owner=${project.owner} + ' /', data-avatar-url=@{${projectView.logoUrl}}" th:text="${project.name}"></option>
             <th:block th:each="movable : ${movableProjects}">
-                <option th:if="${movable.id != project.id}" th:value="${movable.id}" th:attr="data-owner=${movable.owner} + ' /', data-avatar-url=@{${movable.logoUrl}}" th:text="${movable.name}"></option>
+                <option th:if="${movable.id != project.id}" th:value="${movable.id}" th:selected="${movable.id == targetProjectId}" th:attr="data-owner=${movable.owner} + ' /', data-avatar-url=@{${movable.logoUrl}}" th:text="${movable.name}"></option>
             </th:block>
         </select>
     </div>
-    <div class="col-lg-6">
-        <select class="form-select" id="parentId" name="parentIssueId" data-format="issues" th:attr="data-placeholder=${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}" th:aria-label="#{issue.subtask.select}">
-            <option value="" selected th:text="${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select}"></option>
+    <!--/* 볼 수 없는 부모는 비워 보내도 그대로 이어져 있으므로 이어져 있다는 것만 알린다. 안내 글자는 첫 빈 option의 글자와 같아야 한다(select2 4는 placeholder로 덮는다) */-->
+    <div class="col-lg-6 subtask-parent" th:with="prompt=${hiddenParent} ? #{issue.subtask.hiddenParent} : (${hasChildIssue} ? #{issue.subtask.alreadyParent} : #{issue.subtask.select})">
+        <select class="form-select" id="parentId" name="parentIssueId" data-format="issues" th:attr="data-placeholder=${prompt}" data-toggle="select2" data-width="100%" th:disabled="${!showOption}" th:aria-label="#{issue.subtask.select}">
+            <option value="" selected th:text="${prompt}"></option>
             <option th:if="${selectedParent != null}" th:value="${selectedParent.id}" selected th:text="'#' + ${selectedParent.number} + '. ' + ${selectedParent.title}"></option>
             <th:block th:unless="${hasChildIssue}">
                 <option th:each="candidate : ${parentOptions}" th:value="${candidate.id}" th:text="'#' + ${candidate.number} + '. ' + ${candidate.title} + ' '"></option>

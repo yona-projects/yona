@@ -7,8 +7,8 @@
   이식 원본: app/views/issue/edit.scala.html
   모델: title, projectView, errors, issueNumber, issueId, draft, titleValue, bodyValue, authorId, dueDateValue, stateName, assigneeLoginId, milestoneId,
         hasChild, canUpdate, canUpdateState, canUpdateAssignee, canUpdateMilestone, authoredByViewer, openMilestones, labelGroups, selectedLabelIds,
-        movableProjects, parentOptions, selectedParent, showSubtask, logoUrl
-  오류로 다시 보여 줄 때 제목과 본문은 고치기 전의 값이다.
+        movableProjects, parentOptions, selectedParent, showSubtask, logoUrl, targetProjectId, notifiesByMail, hiddenParent
+  오류로 다시 보여 줄 때는 사용자가 보낸 값으로 채운다.
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${#messages.msg(title)}, ${projectView}, 'ISSUE', ~{::editPage})}">
@@ -58,7 +58,7 @@
                     <div class=" actrow right-txt">
                         <span th:if="${!draft and authoredByViewer}" class="send-notification-check">
                             <div class="form-check form-check-inline"><label class="form-check-label">
-                                <input type="checkbox" name="notificationMail" id="notificationMail" value="yes" checked class="form-check-input">
+                                <input type="checkbox" name="notificationMail" id="notificationMail" value="yes" th:checked="${notifiesByMail}" class="form-check-input">
                                 <strong th:text="#{notification.send.mail}"></strong>
                             </label></div>
                         </span>

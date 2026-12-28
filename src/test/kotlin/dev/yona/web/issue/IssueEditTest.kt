@@ -484,4 +484,67 @@ class IssueEditTest : AbstractIntegrationTest() {
         val doc = Jsoup.parse(submit(project, login(me), 1, "title" to "가".repeat(256), "body" to "b").andExpect(status().isBadRequest).andReturn().response.contentAsString)
         assertTrue(!doc.selectFirst("select[name=labelIds] option[value=${label.id}]")!!.hasAttr("selected"))
     }
+
+    /** [issue]를 [who]에게 공유한다. */
+    private fun share(issue: Issue, who: User) { entityManager.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = who.loginId, user = who, issue = issue)); entityManager.flush() }
+
+    private fun refused(project: Project, session: MockHttpSession, number: Long, vararg params: Pair<String, String>): Document =
+        Jsoup.parse(submit(project, session, number, *params).andExpect(status().isBadRequest).andReturn().response.contentAsString)
+
+    private fun selected(doc: Document, name: String): List<String> = doc.select("select[name=$name] option[selected]").map { it.attr("value") }.filter { it.isNotEmpty() }
+
+    @Test
+    fun `이슈 하나만 공유받은 비구성원의 수정 폼에는 프로젝트의 다른 이슈, 마일스톤, 라벨이 없고 그 이슈의 것만 남는다`() {
+        val project = newProject(ProjectScope.PRIVATE); val outsider = newUser(); val member = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false))
+        fun label(name: String) = labels.save(IssueLabel(project = project, category = category, name = name, color = "#fff"))
+        fun milestone(title: String) = milestones.save(Milestone(project = project, title = title, state = State.OPEN))
+        val mine = label("내 라벨"); label("비밀 라벨"); val current = milestone("내 마일스톤"); milestone("비밀 마일스톤"); issue(project, 1, author = member)
+        val shared = issue(project, 2, author = outsider, milestone = current, issueLabels = setOf(mine)); share(shared, outsider); val session = login(outsider)
+        for (doc in listOf(form(project, 2, session), refused(project, session, 2, "title" to "", "labelIds" to mine.id.toString(), "milestoneId" to current.id.toString()))) {
+            for (secret in listOf("제목 1", "비밀 라벨", "비밀 마일스톤")) assertFalse(secret in doc.html(), secret)
+            assertEquals(listOf(mine.id.toString()), selected(doc, "labelIds")); assertEquals(listOf(current.id.toString()), selected(doc, "milestoneId"))
+        }
+        val inside = form(project, 2, login(member)).html(); for (shown in listOf("제목 1", "비밀 라벨", "비밀 마일스톤")) assertTrue(shown in inside, shown)
+        val view = mockMvc.perform(get("${base(project)}/issue/2").session(session)).andExpect(status().isOk).andReturn().response.contentAsString
+        for (secret in listOf("비밀 라벨", "비밀 마일스톤")) assertFalse(secret in view, secret); assertTrue("내 라벨" in view && "내 마일스톤" in view)
+    }
+
+    @Test
+    fun `읽을 수 없는 프로젝트를 옮길 곳으로 보내도 거절 화면에 그 프로젝트의 이름이 나오지 않는다`() {
+        val project = newProject(); val secret = newProject(ProjectScope.PRIVATE).also { it.overview = "비밀 설명"; projects.save(it) }; val me = join(newUser(), project); issue(project, author = me); val session = login(me)
+        for (path in listOf("/issue/1/edit", "/issues/latest")) {
+            val html = mockMvc.perform(multipart(base(project) + path).session(session).param("title", "t").param("body", "b").param("targetProjectId", secret.id.toString())).andExpect(status().isForbidden).andReturn().response.contentAsString
+            assertFalse("${secret.owner}/${secret.name}" in html, path); assertFalse("비밀 설명" in html, path)
+        }
+    }
+
+    @Test
+    fun `볼 수 없는 부모가 있는 이슈는 다른 것만 고쳐 저장해도 부모와 이어져 있고 볼 수 있는 부모로는 바꿀 수 있다`() {
+        val project = newProject(); val author = join(newUser(), project); val other = join(newUser(), project); val session = login(other)
+        val hidden = issue(project, 1, author = author, draft = true); val child = issue(project, 2, author = other, parent = hidden); val open = issue(project, 3, author = author)
+        val doc = form(project, 2, session); assertFalse("제목 1" in doc.html()); assertTrue("parent issue that you cannot see" in doc.select("#parentId option").first()!!.text())
+        fun save(parent: String) { submit(project, session, 2, "title" to "t", "body" to "b", "targetProjectId" to project.id.toString(), "parentIssueId" to parent).andExpect(status().isSeeOther); entityManager.flush(); entityManager.clear() }
+        save(""); assertEquals(hidden.id, issues.findById(child.id!!).get().parent?.id)
+        save(open.id.toString()); assertEquals(open.id, issues.findById(child.id!!).get().parent?.id)
+        save(""); assertNull(issues.findById(child.id!!).get().parent, "볼 수 있는 부모는 비우면 풀린다")
+    }
+
+    @Test
+    fun `다시 그린 수정 폼에 고른 부모, 옮길 프로젝트, 상태, 알림 여부가 남는다`() {
+        val project = newProject(); val target = newProject(); val me = join(join(newUser(), project), target); val session = login(me)
+        val parent = issue(project, 1, author = me); val chosen = issue(project, 2, author = me); issue(project, 3, author = me, parent = parent); val here = project.id.toString()
+        val doc = refused(project, session, 3, "title" to "", "targetProjectId" to here, "parentIssueId" to chosen.id.toString(), "state" to "CLOSED")
+        assertEquals(listOf(chosen.id.toString()), selected(doc, "parentIssueId")); assertEquals(listOf("CLOSED"), doc.select("#state li[data-selected]").map { it.attr("data-value") }); assertFalse(doc.selectFirst("#notificationMail")!!.hasAttr("checked"))
+        assertTrue(refused(project, session, 3, "title" to "", "notificationMail" to "yes").selectFirst("#notificationMail")!!.hasAttr("checked")); assertTrue(form(project, 3, session).selectFirst("#notificationMail")!!.hasAttr("checked"))
+        assertEquals(emptyList(), selected(refused(project, session, 3, "title" to "", "targetProjectId" to here, "parentIssueId" to ""), "parentIssueId"), "비운 부모가 되살아나지 않는다")
+        val moving = refused(project, session, 3, "title" to "", "targetProjectId" to target.id.toString()); assertEquals(listOf(target.id.toString()), selected(moving, "targetProjectId")); assertEquals(listOf(parent.id.toString()), selected(moving, "parentIssueId"), "옮기지 않기로 하면 있던 부모를 다시 고른다")
+        assertEquals(listOf(parent.id.toString()), selected(refused(project, session, 3, "title" to ""), "parentIssueId"), "부모 선택을 접고 보내면 저장된 부모이다")
+    }
+
+    @Test
+    fun `다시 그린 수정 폼에 읽을 수 없는 이슈를 부모로 보내도 제목이 나오지 않는다`() {
+        val project = newProject(); val me = join(newUser(), project); issue(project, 1, author = me); val secret = issue(newProject(ProjectScope.PRIVATE), 77)
+        val doc = refused(project, login(me), 1, "title" to "", "targetProjectId" to project.id.toString(), "parentIssueId" to secret.id.toString())
+        assertFalse("제목 77" in doc.html()); assertEquals(emptyList(), selected(doc, "parentIssueId"))
+    }
 }

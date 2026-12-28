@@ -566,4 +566,15 @@ class IssueServiceTest : AbstractIntegrationTest() {
         service.update(parent, author, edit("[부모] 옮길 이슈"), target = to); entityManager.flush()
         assertEquals(mapOf<String?, Int?>("인수" to 1), heads(from)); assertEquals(mapOf<String?, Int?>("부모" to 1, "인수" to 1), heads(to))
     }
+
+    @Test
+    fun `함께 옮기는 하위 이슈의 머리말은 하위 이슈가 있던 프로젝트에서 빼고 이미 옮길 곳에 있으면 그대로 둔다`() {
+        val a = project(); val b = project(); val c = project(); val author = user()
+        fun count(p: Project, head: String) = titleHeads.findAll().filter { it.project?.id == p.id && it.headKeyword == head }.sumOf { it.frequency ?: 0 }
+        val parent = service.create(a, author, input("부모")); service.create(a, author, input("[버그] A의 글"))
+        for (p in listOf(b, c)) service.create(p, author, input("[버그] x")).parent = parent
+        entityManager.flush()
+        service.update(parent, author, edit("부모"), target = c)
+        assertEquals(listOf(1, 0, 2), listOf(a, b, c).map { count(it, "버그") })
+    }
 }

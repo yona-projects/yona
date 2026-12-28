@@ -515,4 +515,11 @@ class IssueCreateTest : AbstractIntegrationTest() {
         assertTrue(byDate.selectFirst("#issueDueDate")!!.closest("dd")!!.select(".message").text().isNotBlank()); assertTrue(byDate.selectFirst("select[name=milestoneId] option[value=${milestone.id}]")!!.hasAttr("selected")); assertTrue(byDate.selectFirst("select[name=labelIds] option[value=${label.id}]")!!.hasAttr("selected"))
         assertEquals("오래 쓴 <본문>", refused("title" to "가".repeat(256)).selectFirst("textarea[name=body]")!!.text()); assertEquals("오래 쓴 <본문>", refused("title" to "제목", "targetProjectId" to "999999999").selectFirst("textarea[name=body]")!!.text())
     }
+
+    @Test
+    fun `다시 그린 등록 폼에 고른 옮길 프로젝트가 남고 프로젝트 선택이 펼쳐진다`() {
+        val project = newProject(); val target = newProject(); val me = join(join(newUser(), project), target)
+        val doc = Jsoup.parse(submit(project, login(me), "title" to "", "body" to "b", "targetProjectId" to target.id.toString()).andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        assertEquals(listOf(target.id.toString()), doc.select("#targetProjectId option[selected]").map { it.attr("value") }); assertTrue(doc.selectFirst(".subtask-wrap")!!.hasClass("show")); assertTrue(!doc.selectFirst("#targetProjectId")!!.hasAttr("disabled"))
+    }
 }

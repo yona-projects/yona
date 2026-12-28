@@ -17,18 +17,27 @@ $(() => {
     });
 
     const initialProject = $("#targetProjectId");
-    const initialProjectId = initialProject.val();
+    // 첫 선택지가 현재 프로젝트이다. 입력이 틀려 다시 그린 폼에서는 다른 프로젝트가 골라져 있을 수 있다
+    const initialProjectId = initialProject.find("option:first").val();
+    const parentId = $("#parentId");
+    // 다른 프로젝트로 옮기면 부모를 고를 수 없으므로 선택 상자를 끄고 감춘다
+    const toggleParent = (selectable) => {
+        parentId.prop("disabled", !selectable || initialProject.prop("disabled"));
+        parentId.parent().toggle(selectable);
+    };
+    toggleParent(initialProject.val() === initialProjectId);
+
+    let chosenParent = parentId.val();
     initialProject.on("change", (selected) =>{
-        const parentId = $("#parentId");
         const targetProjectName = selected.target.selectedOptions[0].innerText;
         if($(selected.target).val() === initialProjectId){
-            parentId.prop("disabled", false);
-            parentId.next(".select2-container").show();
+            toggleParent(true);
+            parentId.val(chosenParent);
             parentId.trigger('change.select2');
         } else {
+            if (!parentId.prop("disabled")) chosenParent = parentId.val();
             parentId.val(parentId.find("option:first").val());
-            parentId.prop("disabled", true);
-            parentId.next(".select2-container").hide();
+            toggleParent(false);
             parentId.trigger('change.select2');
             $yona.notify(Messages("issue.subtask.willMove", $yona.escapeHtml(targetProjectName)), 4000);
         }

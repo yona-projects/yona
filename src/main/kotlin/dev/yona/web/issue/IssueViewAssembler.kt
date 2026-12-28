@@ -10,7 +10,6 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueEvent
 import dev.yona.domain.issue.IssueEventRepository
-import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueListService
 import dev.yona.domain.issue.IssueService
 import dev.yona.domain.misc.UnwatchRepository
@@ -42,7 +41,6 @@ class IssueViewAssembler(
     private val comments: IssueCommentRepository,
     private val events: IssueEventRepository,
     private val listService: IssueListService,
-    private val labelService: IssueLabelService,
     private val users: UserRepository,
     private val watches: WatchRepository,
     private val unwatches: UnwatchRepository,
@@ -57,7 +55,6 @@ class IssueViewAssembler(
     private val messages: MessageSource,
     private val entityManager: EntityManager,
     private val clock: Clock,
-    private val milestoneService: dev.yona.domain.issue.MilestoneService,
     private val formOptions: IssueFormOptions
 ) {
 
@@ -81,7 +78,7 @@ class IssueViewAssembler(
         val overdue = issue.state == State.OPEN && due != null && clock.instant().isAfter(due.toInstant())
         val labels = listAssembler.labelTagsById(issue)
         val history = issue.history
-        val allMilestones = if (project.id != null) milestoneService.list(project, State.ALL, "dueDate", false) else emptyList()
+        val allMilestones = formOptions.milestones(project, viewer, issue)
 
         return IssueDetail(
             id = issueId, number = issue.number ?: 0, title = issue.title.orEmpty(), body = body,
@@ -105,13 +102,13 @@ class IssueViewAssembler(
             hasMilestones = allMilestones.isNotEmpty(),
             openMilestones = allMilestones.filter { it.state == State.OPEN }.map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), "OPEN") },
             closedMilestones = allMilestones.filter { it.state == State.CLOSED }.map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), "CLOSED") },
-            projectLabels = formOptions.labelGroups(labelService.labels(project)),
+            projectLabels = formOptions.labelGroups(formOptions.labels(project, viewer, issue)),
             dueDateString = due?.let { java.text.SimpleDateFormat("yyyy-MM-dd").apply { timeZone = java.util.TimeZone.getTimeZone(clock.zone) }.format(it) },
             dueDateText = if (due != null && issue.state == State.OPEN) (if (overdue) message("issue.dueDate.overdue") else until(due)) else null,
             dueOver = overdue, labels = labels, selectedLabelIds = LinkedHashSet(labels.map { it.id }),
             attachmentsJson = attachmentListing.fileListJson(ResourceType.ISSUE_POST, issueId), bodyChecksum = sha1Hex(body),
             numOfComments = allComments.size, nextStateName = if (issue.state == State.CLOSED) "open" else "closed",
-            subtasks = subtasks(project, issue, viewer), timeline = timeline, commentCount = allComments.size, index = indexComments(timeline.mapNotNull { it.comment }, allComments, viewer),
+            subtasks = subtasks(issue, viewer), timeline = timeline, commentCount = allComments.size, index = indexComments(timeline.mapNotNull { it.comment }, allComments, viewer),
             hasCommentsOrEvents = allComments.size + allEvents.size > 0
         )
     }
@@ -225,10 +222,9 @@ class IssueViewAssembler(
 
     /** 부모 이슈와 하위 이슈 목록이다. 하위 이슈가 없으면 `null`이다 (v1.6 `partial_view_childIssueList`). 이슈 하나만 공유받았거나 담당해 부모를 읽을 수 없는 사람에게는 보이지 않고,
      * 읽을 수 없는 형제 이슈도 뺀다. */
-    private fun subtasks(project: Project, issue: Issue, viewer: User?): SubtaskView? {
-        // 프로젝트를 읽을 수 있으면 이슈도 모두 읽을 수 있으므로 하나씩 확인하지 않는다
-        val readsProject = accessControl.isAllowed(viewer, project.asResource(), Operation.READ)
-        fun readable(other: Issue) = readsProject || other.id == issue.id || accessControl.isAllowed(viewer, other.asResource(), Operation.READ)
+    private fun subtasks(issue: Issue, viewer: User?): SubtaskView? {
+        val isReadable = listAssembler.readableBy(viewer)
+        fun readable(other: Issue) = other.id == issue.id || isReadable(other)
         if (issue.parent?.let { !readable(it) } == true) return null
         val parentId = issue.parent?.id ?: requireNotNull(issue.id)
         val open = listService.children(parentId, State.OPEN).filter(::readable)
