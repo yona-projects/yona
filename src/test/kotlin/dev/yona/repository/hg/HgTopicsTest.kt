@@ -139,4 +139,22 @@ class HgTopicsTest {
         assertThat(defaultHeads()).containsExactly("태그 커밋")
         assertThat(HgTestSupport.hg(dir, "log", "-r", "default^", "--template", "{desc}")).isEqualTo("끼어든 커밋")
     }
+
+    @Test
+    fun `갈라진 default의 머리와 끝은 관련 없는 topic이 있어도 그대로이다`() {
+        // a의 커밋 시각이 더 늦지만 나중에 생긴 b가 끝이다
+        val a = HgTestSupport.commit(dir, "a", mapOf("x.txt" to "a\n"), "2026-11-09 10:00 +0900")
+        HgTestSupport.hg(dir, "update", "-C", "-r", base)
+        val b = HgTestSupport.commit(dir, "b", mapOf("y.txt" to "b\n"), "2026-11-05 10:00 +0900")
+        HgTestSupport.hg(dir, "phase", "-p", "-r", "$a+$b")
+        fun heads() = repos.open("tester", "proj").use { HgTopics.plainHeads(it, "default") }
+        assertThat(heads()).containsExactly(b, a)
+        HgTestSupport.hg(dir, "update", "-C", "-r", base)
+        HgTestSupport.commitTopic(dir, "aside", "관련 없는 작업", mapOf("t.txt" to "1\n"))
+        assertThat(heads()).containsExactly(b, a); assertThat(resolve("default")).isEqualTo(b)
+        // 끝을 가리는 topic이 있어도 같다
+        HgTestSupport.hg(dir, "update", "-C", "-r", b)
+        HgTestSupport.commitTopic(dir, "over", "끝 위의 작업", mapOf("t.txt" to "2\n"))
+        assertThat(heads()).containsExactly(b, a); assertThat(resolve("default")).isEqualTo(b)
+    }
 }

@@ -12,8 +12,8 @@ import io.github.search5.hg4j.api.Hg
  *
  * - 이름표의 생성, 이동, 삭제는 `refs/heads/<이름표>`의 [RefUpdate]이다. 옛 값이 조상이 아닌 곳으로의 이동은 강제 갱신이다.
  * - draft topic의 새 머리는 `refs/heads/topic/<브랜치>/<topic>`에 올린다([HgTopics]).
- * - 이름표가 가리키지 않는 새 머리는 그 머리의 이름 붙은 브랜치(named branch, 기본 `default`) 이름으로 `refs/heads/<브랜치>`에 올린다. 옛 번호는 이번
- *   푸시가 가져온 가장 오래된 체인지셋의 첫째 부모이고, 부모가 없으면(저장소의 첫 체인지셋) 영 번호이다.
+ * - 이름표가 가리키지 않는 새 머리는 그 머리의 이름 붙은 브랜치(named branch, 기본 `default`) 이름으로 `refs/heads/<브랜치>`에 올린다. 옛 번호와
+ *   종류는 푸시 전의 그 브랜치 머리와 견주어 정한다([head]).
  */
 object HgPushUpdates {
 
@@ -40,10 +40,13 @@ object HgPushUpdates {
      *
      * @param nodes 체인지그룹으로 새로 들어온 체인지셋의 40자 노드(적용된 순서)
      * @param moves 같은 푸시의 이름표 이동([bookmark]의 결과)
+     * @param headsBefore push 전의 이름 붙은 브랜치 머리([HgTopics.plainHeads])를 브랜치 이름별로 담는다. 없는 브랜치는 이번 푸시가 처음 만든 것으로 본다
      * @param topicsBefore push 전의 topic 브랜치 머리([HgTopics.branches]). 저장소를 바꾼 트랜잭션이 없었으면 `null`이며 topic을 견주지 않는다
      * @return 이름표 이동 다음에, 이름표가 가리키지 않는 새 머리마다 하나씩이고, 마지막은 바뀐 topic 브랜치이다
      */
-    fun of(hg: Hg, nodes: List<String>, moves: List<RefUpdate>, topicsBefore: Map<String, String>? = null): List<RefUpdate> {
+    fun of(
+        hg: Hg, nodes: List<String>, moves: List<RefUpdate>, headsBefore: Map<String, List<String>> = emptyMap(), topicsBefore: Map<String, String>? = null
+    ): List<RefUpdate> {
         val pushed = HgChangesets.readAll(hg, nodes)
         val pointed = moves.map { it.new }.toSet()
         val parents = pushed.values.flatMap { it.parents }.toSet()
@@ -52,20 +55,23 @@ object HgPushUpdates {
         for (head in nodes.distinct().mapNotNull { pushed[it] }.filter { it.node !in parents }) {
             // topic 브랜치는 부모 관계가 아니라 push 전후의 머리로 견준다([topics])
             if (head.node in pointed || head.draftTopic != null) continue
-            // 새 머리에서 이번에 올라온 부모만 따라 내려가 가장 오래된 것의 첫 부모가 옛 머리이다
-            val reached = LinkedHashSet<String>()
-            val queue = ArrayDeque(listOf(head.node))
-            while (queue.isNotEmpty()) {
-                val node = queue.removeFirst()
-                if (reached.add(node)) pushed.getValue(node).parents.filter { it in pushed }.forEach { queue.add(it) }
-            }
-            val oldest = nodes.first { it in reached }
-            val old = pushed.getValue(oldest).parents.firstOrNull()
-            updates += RefUpdate(
-                "refs/heads/${head.branch}", old ?: RefUpdate.NULL_ID, head.node, if (old == null) RefUpdateType.CREATE else RefUpdateType.UPDATE
-            )
+            updates += head(hg, head.branch, head.node, headsBefore[head.branch].orEmpty())
         }
         return updates + topicsBefore?.let { topics(hg, it) }.orEmpty()
+    }
+
+    /**
+     * 이름 붙은 브랜치 [branch]에 새 머리 [node]가 생긴 것의 [RefUpdate]이다. [oldHeads]는 푸시 전의 머리이다. 그 가운데 하나를 이으면 갱신이고, 어느 것도 잇지
+     * 않으면(옛 커밋에서 갈라진 머리) 강제 갱신이며, 머리가 없었으면 만들기이다. 푸시를 받을지 따질 때와 받은 뒤 알릴 때 같은 기준을 쓴다.
+     */
+    fun head(hg: Hg, branch: String, node: String, oldHeads: List<String>): RefUpdate {
+        val followed = oldHeads.firstOrNull { HgChangesets.isAncestor(hg, it, node) }
+        val type = when {
+            oldHeads.isEmpty() -> RefUpdateType.CREATE
+            followed == null -> RefUpdateType.FORCE_UPDATE
+            else -> RefUpdateType.UPDATE
+        }
+        return RefUpdate(refOf(branch), followed ?: oldHeads.firstOrNull() ?: RefUpdate.NULL_ID, node, type)
     }
 
     /**

@@ -141,7 +141,7 @@ class HgCodeReader(
         val user = authors.find(email, userLookup::findByEmail)
         val shortId = changeset.node.take(SHORT_ID)
         entry["msg"] = changeset.message.substringBefore("\n\n").replace('\n', ' ').trim()
-        entry["avatar"] = avatar(user, email)
+        entry["avatar"] = authors.avatar(user, email) { avatar(user, email) }
         entry["userName"] = user?.name ?: messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale())
         entry["userLoginId"] = user?.loginId.orEmpty()
         entry["createdDate"] = changeset.timestamp * 1000L
@@ -197,7 +197,7 @@ class HgCodeReader(
         val short = changeset.message.substringBefore("\n\n").replace('\n', ' ').trim()
         val result = linkedMapOf<String, Any?>("type" to "file", "msg" to short)
         result["author"] = authorName
-        result["avatar"] = avatar(user, email)
+        result["avatar"] = authors.avatar(user, email) { avatar(user, email) }
         result["userName"] = user?.name ?: messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale())
         result["userLoginId"] = user?.loginId.orEmpty()
         result["createdDate"] = time

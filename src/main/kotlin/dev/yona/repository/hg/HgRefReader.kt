@@ -3,6 +3,7 @@ package dev.yona.repository.hg
 import io.github.search5.hg4j.api.Hg
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
+import dev.yona.repository.DefaultBranchDeletionException
 import dev.yona.repository.RefHead
 import dev.yona.repository.RefReader
 import dev.yona.repository.TagAuthor
@@ -39,11 +40,11 @@ class HgRefReader(private val hg: HgRepositories, private val tagWriter: HgTagWr
         head(h, "HEAD", node)
     }
 
-    /** 이름표를 지운다. 이름 붙은 브랜치 `default`는 지울 수 있는 대상이 아니므로 아무것도 하지 않는다. */
+    /** 이름표를 지운다. 이름 붙은 브랜치 `default`는 지울 수 없으므로 [DefaultBranchDeletionException]이다. */
     override fun deleteBranch(project: Project, branchName: String) {
         val name = branchName.removePrefix(HgRepositories.HEADS)
         open(project).use { h ->
-            if (name == HgRepositories.DEFAULT_BRANCH && name !in HgRevisions.bookmarks(h)) return
+            if (name == HgRepositories.DEFAULT_BRANCH && name !in HgRevisions.bookmarks(h)) throw DefaultBranchDeletionException(branchName)
             h.includingSecret().bookmark().setName(name).setDelete(true).call()
         }
     }

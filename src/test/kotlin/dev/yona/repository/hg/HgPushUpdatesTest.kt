@@ -59,14 +59,14 @@ class HgPushUpdatesTest {
 
     @Test
     fun `이름표가 가리키지 않는 새 머리는 이름 붙은 브랜치 ref로 올린다`() = withRepository { hg ->
-        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = emptyList())
+        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = emptyList(), headsBefore = mapOf("default" to listOf(c0)))
         assertThat(updates).containsExactly(RefUpdate("refs/heads/default", c0, c2, RefUpdateType.UPDATE))
     }
 
     @Test
     fun `이름표가 이미 가리키는 머리는 이름표 갱신으로만 센다`() = withRepository { hg ->
         val move = HgPushUpdates.bookmark(hg, "main", c0, c2)
-        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = listOf(move))
+        val updates = HgPushUpdates.of(hg, nodes = listOf(c1, c2), moves = listOf(move), headsBefore = mapOf("default" to listOf(c0)))
         assertThat(updates).containsExactly(move)
     }
 

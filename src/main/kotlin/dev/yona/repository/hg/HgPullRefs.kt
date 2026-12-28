@@ -41,28 +41,35 @@ class HgPullRefs(private val repositories: HgRepositories) {
     }
 
     private fun transfer(target: Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File) {
-        val file = java.io.File.createTempFile("yona-pull-", ".hg")
+        val folder = repositories.temporaryDirectory()
+        val file = java.io.File(folder, "pull.hg")
         try {
             repositories.open(fromOwner, fromName).use { fork ->
                 copyLfsBlobs(fork, fromOwner, fromName, node, targetDir, target)
                 // 받는 저장소에 이미 있는 것은 담지 않는다. 받은 체인지셋은 처음부터 secret이라 `clone`, `pull`에 보이지 않는다
-                file.delete()
                 fork.bundle().setSpec(BundleSpec.parse("none-v3")).setOutput(file.toPath())
                     .setRevisions(listOf(RevisionSelector.Node(NodeId.fromHex(node)))).setDestinationPath(targetDir.toPath()).call()
             }
             target.unbundle().setSource(file.toPath()).setNewAsSecret(true).call()
         } finally {
-            file.delete()
+            folder.deleteRecursively()
         }
     }
 
     private fun copyLfsBlobs(fork: Hg, fromOwner: String, fromName: String, node: String, targetDir: java.io.File, target: Hg) {
         val source = repositories.directoryOf(fromOwner, fromName)
         if (!HgLfsBlobs.objectsDir(source).isDirectory) return
-        for (changeset in HgChangesets.history(fork, node)) {
-            if (HgChangesets.exists(target, changeset.node)) continue
-            fork.includingSecret().lfsFiles().setRevision(NodeId.fromHex(changeset.node)).setMode(LfsMode.CHANGED_BY).call()
-                .forEach { file -> file.oid()?.let { HgLfsBlobs.copy(source, targetDir, it) } }
+        // 받는 저장소에 있는 체인지셋에서 멈추며 거슬러 오른다. 비용은 이력 전체가 아니라 새 체인지셋의 수에 비례한다
+        val seen = HashSet<String>()
+        var frontier = listOf(node)
+        while (frontier.isNotEmpty()) {
+            val known = HgChangesets.readAll(target, frontier)
+            val fresh = frontier.filter { it !in known && seen.add(it) }
+            for (added in fresh) {
+                fork.includingSecret().lfsFiles().setRevision(NodeId.fromHex(added)).setMode(LfsMode.CHANGED_BY).call()
+                    .forEach { file -> file.oid()?.let { HgLfsBlobs.copy(source, targetDir, it) } }
+            }
+            frontier = HgChangesets.readAll(fork, fresh).values.flatMap { it.parents }.filter { it !in seen }.distinct()
         }
     }
 

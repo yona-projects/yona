@@ -354,7 +354,12 @@ class HgSshServerTest {
     }
 
     @Test
-    fun `push를 확정한 뒤 응답을 쓰다 연결이 끊겨도 뒤처리를 한다`() {
+    fun `push를 확정한 뒤 응답을 비우다 연결이 끊겨도 뒤처리를 한다`() = pushThenCut(brokenFlush = true)
+
+    @Test
+    fun `push를 확정한 뒤 응답을 쓰다 연결이 끊겨도 뒤처리를 한다`() = pushThenCut(brokenFlush = false)
+
+    private fun pushThenCut(brokenFlush: Boolean) {
         val dir = File(work, "cut"); HgTestSupport.hg(work, "clone", "-q", serverDir().absolutePath, dir.path); commitMore(dir, "끊긴 푸시")
         val node = HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")
         java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { listener ->
@@ -383,17 +388,20 @@ class HgSshServerTest {
                             if (node in HgTestSupport.hg(serverDir(), "log", "--template", "{node}\\n")) throw java.io.IOException("Broken pipe")
                             out.write(bytes, offset, length)
                         }
-                        override fun flush() = out.flush()
+                        override fun flush() {
+                            if (brokenFlush && node in HgTestSupport.hg(serverDir(), "log", "--template", "{node}\\n")) throw java.io.IOException("Broken pipe")
+                            out.flush()
+                        }
                     }
                     val request = SshRepositoryRequest("Mercurial", project.owner!!, project.name!!, write = false, service = "serve", writeOptional = true)
-                    exit = handler.execute(SshAuthorization.Allowed(project, member, writable = true), request, "", SshStreams(socket.getInputStream(), output, java.io.OutputStream.nullOutputStream()))
+                    exit = runCatching { handler.execute(SshAuthorization.Allowed(project, member, writable = true), request, "", SshStreams(socket.getInputStream(), output, java.io.OutputStream.nullOutputStream())) }.getOrDefault(-1)
                 }
             }
             val client = ProcessBuilder("hg", "--config", "ui.ssh=python3 ${relay.path}", "push", "ssh://git@localhost/${project.owner}/${project.name}").directory(dir).redirectErrorStream(true)
                 .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start().inputStream.readBytes().decodeToString()
             serving.join(60_000)
             assertTrue("stream ended" in client, client)
-            assertEquals(0, exit, "확정한 뒤 끊긴 접속은 hg4j가 오류로 알리지 않아 뒤처리까지 간다")
+            if (!brokenFlush) assertEquals(0, exit, "확정한 뒤 끊긴 접속은 hg4j가 오류로 알리지 않아 뒤처리까지 간다")
         }
         assertEquals("public", HgTestSupport.phase(serverDir(), node))
         assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)

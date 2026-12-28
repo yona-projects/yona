@@ -184,4 +184,15 @@ class HgRepositoriesTest {
         assertThat(HgTestSupport.phase(imported, plain)).isEqualTo("public")
         assertThat(HgTestSupport.phase(imported, topic)).isEqualTo("draft")
     }
+
+    @Test
+    fun `가져오기가 제한 시간을 넘기면 멈추고 만들다 만 저장소를 남기지 않는다`() {
+        val source = File(dataDir, "slow"); HgTestSupport.init(source); HgTestSupport.commit(source, "첫째", mapOf("a.txt" to "a\n"))
+        val settings = mapOf("yona.data-dir" to dataDir.path, "yona.import-allow-local-sources" to "true", "yona.import-timeout" to "1ns")
+        val properties = org.springframework.boot.context.properties.bind.Binder(org.springframework.boot.context.properties.source.MapConfigurationPropertySource(settings))
+            .bind("yona", YonaProperties::class.java).get()
+        assertThatThrownBy { HgRepositories(DataDirectory(properties), properties).cloneRemote("tester", "slow", source.canonicalPath, null, null) }
+            .isInstanceOf(io.github.search5.hg4j.errors.HgCancelledException::class.java)
+        assertThat(hg.directoryOf("tester", "slow")).doesNotExist()
+    }
 }

@@ -75,7 +75,9 @@ class HgSignatureVerificationTest : AbstractIntegrationTest() {
         repositories.create("hvo$stamp", "forge"); val dir = repositories.directoryOf("hvo$stamp", "forge")
         val project = Project(owner = "hvo$stamp", name = "forge", vcs = "Mercurial")
         val base = HgTestSupport.commit(dir, "기준", mapOf("a.txt" to "a\n"))
-        fun unverified(old: String, new: String) = signed.unverified(project, dev.yona.domain.vcs.RefUpdate("refs/heads/default", old, new, dev.yona.domain.vcs.RefUpdateType.UPDATE)).map { it.first }
+        fun unverified(old: String, new: String) = repositories.open("hvo$stamp", "forge").use { hg ->
+            signed.unverified(project, hg, dev.yona.domain.vcs.RefUpdate("refs/heads/default", old, new, dev.yona.domain.vcs.RefUpdateType.UPDATE)).map { it.first }
+        }
         val sigs = HgTestSupport.commit(dir, "서명 파일만", mapOf(".hgsigs" to "x\n"))
         assertEquals(emptyList(), unverified(base, sigs))
         HgTestSupport.commit(dir, "몰래 바꿈", mapOf("a.txt" to "evil\n", ".hgsigs" to "y\n"))

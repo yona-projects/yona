@@ -17,12 +17,8 @@ import org.springframework.stereotype.Component
 @Component
 class HgSignedCommits(private val repositories: HgRepositories, private val verification: GpgVerificationService) {
 
-    /** 이번 이동이 더하는 체인지셋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 비어 있으면 모두 통과이다. */
-    fun unverified(project: Project, update: RefUpdate): List<Pair<String, String>> =
-        repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { unverified(project, it, update) }
-
     /**
-     * 이미 연 [hg]로 판정한다. push 훅 안에서는 아직 확정되지 않은 체인지셋이 훅이 건넨 핸들에만 보이므로 이 핸들을 넘긴다.
+     * 이번 이동이 더하는 체인지셋 가운데 Verified 서명이 아닌 것의 (짧은 번호, 이유 코드) 목록이다. 비어 있으면 모두 통과이다. 이미 연 [hg]로 판정한다. push 훅 안에서는 아직 확정되지 않은 체인지셋이 훅이 건넨 핸들에만 보이므로 이 핸들을 넘긴다.
      */
     fun unverified(project: Project, hg: Hg, update: RefUpdate): List<Pair<String, String>> {
         if (!HgChangesets.exists(hg, update.new)) return listOf(update.new.take(SHORT_ID) to UNVERIFIABLE)

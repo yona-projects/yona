@@ -164,4 +164,40 @@ class HgRefReaderTest {
         org.assertj.core.api.Assertions.assertThatThrownBy { reader.createBranch(project, "default", c0) }.isInstanceOf(IllegalArgumentException::class.java)
         assertThat(reader.branches(project).first { it.name == "refs/heads/release" }.headCommitId).isEqualTo(c0)
     }
+
+    @Test
+    fun `예약 이름표와 브랜치를 가리는 이름표는 짧은 이름으로도 풀리지 않는다`() {
+        val hidden = File(dir, ".hg/bookmarks"); hidden.writeText("$c0 yona/pull/7/head\n$c0 topic/default/x\n$c0 ok\n")
+        repos.open("tester", "proj").use { hg ->
+            assertThat(HgRevisions.resolve(hg, "yona/pull/7/head")).isNull()
+            assertThat(HgRevisions.resolve(hg, "topic/default/x")).isNull()
+            assertThat(HgRevisions.resolve(hg, "ok")).isEqualTo(c0)
+            assertThat(HgRevisions.resolve(hg, "0")).isEqualTo(c0); assertThat(HgRevisions.resolve(hg, c0.take(9))).isEqualTo(c0); assertThat(HgRevisions.resolve(hg, c0)).isEqualTo(c0)
+            assertThat(HgRevisions.resolve(hg, "null")).isNull(); assertThat(HgRevisions.resolve(hg, "99")).isNull()
+        }
+    }
+
+    @Test
+    fun `default나 topic의 이름을 가진 태그는 브랜치를 가리지 못하고 새로 만들 수도 없다`() {
+        val topic = HgTestSupport.commitTopic(dir, "work", "작업", mapOf("t.txt" to "1\n", ".hgtags" to "$c0 default\n$c0 topic/default/work\n"))
+        repos.open("tester", "proj").use { hg ->
+            assertThat(HgRevisions.resolve(hg, "default")).isEqualTo(c1)
+            assertThat(HgRevisions.resolve(hg, "topic/default/work")).isEqualTo(topic)
+            assertThat(HgRevisions.resolve(hg, "refs/tags/default")).isEqualTo(c0)
+        }
+        for (name in listOf("default", "topic/default/new")) assertThat(reader.createTag(project, name, c0, null, author).error).describedAs(name).isEqualTo(dev.yona.repository.TagCreateError.INVALID_NAME)
+    }
+
+    @Test
+    fun `공개하지 않은 커밋에는 태그를 달지 않는다`() {
+        val secret = HgTestSupport.commit(dir, "숨은 커밋", mapOf("s.txt" to "s\n"))
+        HgTestSupport.hg(dir, "phase", "-f", "-s", "-r", secret)
+        assertThat(reader.createTag(project, "v1", secret, null, author).error).isEqualTo(dev.yona.repository.TagCreateError.NO_TARGET)
+        assertThat(reader.findTag(project, "v1")).isNull()
+    }
+
+    @Test
+    fun `default는 지울 수 없다고 알린다`() {
+        org.assertj.core.api.Assertions.assertThatThrownBy { reader.deleteBranch(project, "refs/heads/default") }.isInstanceOf(IllegalArgumentException::class.java)
+    }
 }

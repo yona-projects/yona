@@ -95,4 +95,27 @@ class HgLfsLifecycleTest {
         assertThat(repos.directoryOf("t", "origin")).doesNotExist()
         assertThat(store.usage("t", "origin")).isEqualTo(HgLfsStore.Usage(0, 0))
     }
+
+    @Test
+    fun `전에 복사하다 끊겨 잘린 LFS 본문은 다시 옮길 때 고쳐진다`() {
+        repos.cloneLocal("t", "origin", "u", "fork")
+        val fork = repos.directoryOf("u", "fork"); val more = "새로 올린 큰 파일 ".repeat(40)
+        HgTestSupport.hg(fork, "update", "-C", "main"); lfsCommit(fork, "assets/new.bin", more)
+        val head = HgTestSupport.hg(fork, "log", "-r", ".", "--template", "{node}")
+        val source = HgLfsBlobs.objectsDir(fork).walkTopDown().filter { it.isFile }.first { it.readText() == more }
+        val target = File(HgLfsBlobs.objectsDir(origin), source.relativeTo(HgLfsBlobs.objectsDir(fork)).path)
+        target.parentFile.mkdirs(); target.writeText(more.take(10))
+
+        refs.fetch("t", "origin", "u", "fork", head, null)
+
+        assertThat(target.readText()).isEqualTo(more); assertThat(source.readText()).isEqualTo(more)
+        assertThat(target.parentFile.list()).containsExactly(target.name)
+    }
+
+    @Test
+    fun `사이트 사용량은 모든 저장소의 LFS 본문만 더한다`() {
+        repos.create("other", "second"); lfsCommit(repos.directoryOf("other", "second"), "b.bin", "다른 본문 ".repeat(40))
+        val each = listOf(store.usage("t", "origin"), store.usage("other", "second"))
+        assertThat(store.siteUsage()).isEqualTo(HgLfsStore.Usage(each.sumOf { it.objects }, each.sumOf { it.bytes })); assertThat(store.siteUsage().objects).isEqualTo(2)
+    }
 }

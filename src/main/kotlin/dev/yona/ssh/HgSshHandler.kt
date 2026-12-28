@@ -4,7 +4,6 @@ import io.github.search5.hg4j.errors.HgException
 import io.github.search5.hg4j.server.HgSshServer
 import dev.yona.repository.hg.HgHooks
 import dev.yona.repository.hg.HgRepositories
-import dev.yona.repository.hg.use
 import dev.yona.repository.hg.HgRevisions
 import org.springframework.stereotype.Component
 import java.io.IOException
@@ -29,7 +28,14 @@ class HgSshHandler(private val repositories: HgRepositories, private val hooks: 
         return try {
             val owner = requireNotNull(project.owner)
             val name = requireNotNull(project.name)
-            repositories.open(owner, name).use { hg ->
+            val opened = try {
+                repositories.open(owner, name)
+            } catch (e: IOException) {
+                log.error("hg serve --stdio failed", e)
+                rejectProtocol(request, "ERROR: Repository not found.", streams)
+                return 1
+            }
+            opened.use { hg ->
                 val session = hooks.session(project, grant.sender, grant.pusher)
                 val server = HgSshServer.builder(hg, session.policy()).build()
                 try {
@@ -37,9 +43,10 @@ class HgSshHandler(private val repositories: HgRepositories, private val hooks: 
                 } catch (e: org.apache.sshd.common.channel.exception.SshChannelClosedException) {
                     // 클라이언트가 응답을 다 받고 채널을 먼저 닫은 정상 교환이다
                     log.debug("hg 클라이언트가 먼저 연결을 닫았다", e)
+                } finally {
+                    // 푸시를 확정한 뒤 응답을 쓰다 끊겨도 뒤처리는 한다. 서버가 저장소를 다시 여므로 새로 연 핸들로 한다
+                    if (grant.writable) repositories.open(owner, name).use { session.finish(it) }
                 }
-                // 서버가 저장소를 다시 여므로 푸시 뒤 처리는 새로 연 핸들로 한다
-                if (grant.writable) repositories.open(owner, name).use { session.finish(it) }
             }
             0
         } catch (e: IOException) {

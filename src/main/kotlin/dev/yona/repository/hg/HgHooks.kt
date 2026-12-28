@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component
  *   확정하기 전(`pretxnchangegroup`)에 `default`의 보호 규칙도 따진다(D-147). 이름표를 단 푸시라도 커밋이 `default`에 쌓이면 걸린다. 거부 사유는 훅이 [io.github.search5.hg4j.errors.HgHookAbortException]을 던져 클라이언트 화면에 보이고
  *   감사 기록(`hg.push_rejected`)에도 남는다.
  * - **topic**(D-148, [HgTopics]): 서버는 non-publishing이라 topic 커밋은 draft로 남고 `default`의 보호 규칙에 걸리지 않는다. public으로 바꾸는
- *   요청([publishing])에서 따진다. topic 없는 커밋은 푸시 뒤에 public으로 바꾼다.
+ *   요청([publishing])에서 따진다. topic 브랜치의 이름(`topic/…`)에 건 규칙은 그 topic의 push에 적용한다. topic 없는 커밋은 푸시 뒤에 public으로 바꾼다.
  * - **푸시 뒤**: 요청 하나 동안의 체인지그룹(`changegroup`)과 이름표 이동(`pushkey`)을 모았다가 요청이 끝난 뒤 한 번에 [PushEvents.afterPush]로 넘긴다.
  */
 @Component
@@ -39,8 +39,15 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
 
         /** push를 적용하기 전의 topic 브랜치 머리이다. 저장소를 바꾸는 요청에서만 채워진다. */
         private var topicsBefore: Map<String, String>? = null
-        /** 이 요청이 draft에서 public으로 바꾼 `default` 갱신이다. 새 체인지셋 없이 phase만 바꾼 push를 뒤처리에 알리는 데 쓴다. */
-        private val published = mutableListOf<RefUpdate>()
+
+        /** push를 적용하기 전의 이름 붙은 브랜치 머리이다. 이번에 체인지셋이 들어온 브랜치만 담는다. */
+        private val headsBefore = mutableMapOf<String, List<String>>()
+
+        /**
+         * 이 요청이 draft에서 public으로 바꾸려는 `default` 갱신이다. 허용한 뒤에도 다른 검사가 요청 전체를 거절할 수 있으므로, [finish]가 정말 public이 된 것만
+         * 알린다. 새 체인지셋 없이 phase만 바꾼 push를 뒤처리에 알리는 데 쓴다.
+         */
+        private val publishing = mutableListOf<RefUpdate>()
 
         /** 이 푸시에 쓸 서버 정책이다. 보호 규칙은 이름표(`bookmarks`) pushkey와 `default`에 쌓이는 체인지셋에 적용한다. */
         fun policy(): HgServerPolicy = HgServerPolicy.builder()
@@ -51,7 +58,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             .hooks(
             ServerHooks.builder()
                 .named(HgRepositories.RECEIVE_HOOK) { context -> receivable(context.repository()) }
-                .named(HgRepositories.CLOSE_HOOK) { context -> closable(context.repository()) }
+                .named(HgRepositories.CLOSE_HOOK) { context -> closable(context.repository(), PHASES_MOVED in context.env()) }
                 .onPrePushkey { context -> allowed(context) }
                 .onPostPushkey { context -> if (isBookmark(context)) moves += update(context) }
                 .onPostChangegroup { context -> nodes += (context.revealedNodes() + context.nodes()).map(NodeId::toHex) }
@@ -71,7 +78,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 if (rejection != null) {
                     Decision.reject(rejection.message)
                 } else {
-                    published += updates
+                    publishing += updates
                     Decision.allow()
                 }
             }
@@ -108,12 +115,16 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
         }
 
         /**
-         * 받은 내용을 모두 적용한 [view]를 확정해도 되는지 따진다. 같은 요청의 phase 변경(직접 publish)이 반영된 뒤라야 하는 검사를 둔다.
+         * 받은 내용을 모두 적용한 [view]를 확정해도 되는지 따진다. 같은 요청의 phase 변경(직접 publish)이 반영된 뒤라야 하는 검사를 둔다. [phasesMoved]는 이번 요청이
+         * 있던 체인지셋의 phase를 바꾸었는지이다. 바꾸지 않았으면 숨은 체인지셋을 훑지 않는다.
          */
-        private fun closable(view: Hg): Boolean = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
-            if (topicsBefore == null) topicsBefore = HgTopics.branches(committed)
+        private fun closable(view: Hg, phasesMoved: Boolean): Boolean = repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
+            val drafts = HgTopics.drafts(committed)
+            val topics = HgTopics.branches(committed, drafts)
+            if (topicsBefore == null) topicsBefore = topics
             val arrived = incoming(view, committed)
-            val revealed = revealed(view, committed)
+            val revealed = if (phasesMoved) revealed(view, committed) else emptyList()
+            for (branch in HgChangesets.readAll(view, arrived + revealed).values.map { it.branch }.distinct()) headsBefore.getOrPut(branch) { HgTopics.plainHeads(committed, branch, drafts) }
             checkUnreviewedTopic(view, arrived + revealed)
             if (revealed.isNotEmpty()) {
                 // 새로 받은 체인지셋이 아니라 [receivable]이 불리지 않거나, 불려도 이 체인지셋을 새것으로 보지 않는다
@@ -121,8 +132,24 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 checkIssueTemplate(view, all)
                 checkDefaultBranch(view, committed, all)
             }
-            checkPublished(view, committed, revealed)
+            checkPublished(view, committed, drafts, revealed)
+            checkTopics(view, topics, arrived + revealed)
             true
+        }
+
+        /**
+         * topic 브랜치의 이름에 맞는 규칙을 따진다. [before]는 이번 요청 전의 머리이고 [nodes]는 이번에 들어온 체인지셋이다. `default`와 같이 옛 머리를 잇지 않는 새
+         * 머리(amend나 rebase로 다시 쓴 것)는 강제 갱신이다. `default`의 규칙은 topic이 공개될 때 따지므로([checkPublished]) 여기서는 보지 않는다.
+         */
+        private fun checkTopics(view: Hg, before: Map<String, String>, nodes: List<String>) {
+            val added = HgChangesets.readAll(view, nodes).values.filter { it.draftTopic != null }
+            val parents = added.flatMap { it.parents }.toSet()
+            val updates = added.filter { it.node !in parents }.map { head -> HgTopics.name(head).let { HgPushUpdates.head(view, it, head.node, listOfNotNull(before[it])) } }
+            // amend로 바꾼 옛 머리는 가려져 있어 뺄 기준이 되지 못한다. 새로 만든 브랜치처럼 `default`에 없는 커밋을 모두 확인한다
+            val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { update ->
+                signed.unverified(project, view, if (update.type == RefUpdateType.FORCE_UPDATE) update.copy(old = RefUpdate.NULL_ID) else update)
+            }.firstOrNull()
+            if (rejection != null) throw HgHookAbortException(rejection.message)
         }
 
         /**
@@ -135,10 +162,10 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 all.branches().setBranch(branch.branch).setIncludeClosed(true).call().map { it.node.toHex() }
             }
             while (frontier.isNotEmpty()) {
-                val secret = HgChangesets.secret(committed, frontier).filter { hidden.add(it) }
-                frontier = HgChangesets.readAll(committed, secret).values.flatMap { it.parents }.filter { it !in hidden }.distinct()
+                val secret = HgChangesets.readAll(committed, frontier).values.filter { it.secret && hidden.add(it.node) }
+                frontier = secret.flatMap { it.parents }.filter { it !in hidden }.distinct()
             }
-            val still = HgChangesets.secret(view, hidden).toSet()
+            val still = HgChangesets.readAll(view, hidden).values.filter { it.secret }.mapTo(HashSet()) { it.node }
             return hidden.filter { it !in still }.asReversed()
         }
 
@@ -146,17 +173,16 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
          * draft topic이 public이 되는 것을 확정하기 직전에 다시 따진다. [publishing]은 `hg push --publish`처럼 꾸러미로 온 요청에서만 불리고, `pushkey` 명령 하나로 phase만
          * 바꾸는 요청에서는 불리지 않는다.
          */
-        private fun checkPublished(view: Hg, committed: Hg, revealed: List<String>) {
+        private fun checkPublished(view: Hg, committed: Hg, drafts: List<HgChangeset>, revealed: List<String>) {
             // 풀 리퀘스트가 미리 가져와 secret이던 topic 커밋은 draft를 거치지 않고 바로 public이 될 수 있다
-            val before = (HgTopics.drafts(committed).filter { it.branch == HgRepositories.DEFAULT_BRANCH }.map { it.node } + revealed).distinct()
+            val before = (drafts.filter { it.branch == HgRepositories.DEFAULT_BRANCH }.map { it.node } + revealed).distinct()
             if (before.isEmpty()) return
-            val still = HgChangesets.unpublished(view, before).toSet()
-            val moved = HgChangesets.readAll(view, before.filter { it !in still }).values.filter { it.branch == HgRepositories.DEFAULT_BRANCH }
+            val moved = HgChangesets.readAll(view, before).values.filter { !it.draft && !it.secret && it.branch == HgRepositories.DEFAULT_BRANCH }
             if (moved.isEmpty()) return
             val updates = defaultUpdates(view, committed, moved)
             val rejection = evaluate(view, updates).firstOrNull()
             if (rejection != null) throw HgHookAbortException(rejection.message)
-            published += updates.filter { it !in published }
+            publishing += updates.filter { it !in publishing }
         }
 
         /**
@@ -199,31 +225,18 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             if (changesets.isEmpty()) return emptyList()
             val parents = changesets.flatMap { it.parents }.toSet()
             val oldHeads = HgTopics.plainHeads(committed, HgRepositories.DEFAULT_BRANCH)
-            return changesets.filter { it.node !in parents }.map { head ->
-                val old = oldHeads.firstOrNull { HgChangesets.isAncestor(view, it, head.node) }
-                val type = when {
-                    oldHeads.isEmpty() -> RefUpdateType.CREATE
-                    old == null -> RefUpdateType.FORCE_UPDATE
-                    else -> RefUpdateType.UPDATE
-                }
-                RefUpdate(HgPushUpdates.refOf(HgRepositories.DEFAULT_BRANCH), old ?: oldHeads.firstOrNull() ?: RefUpdate.NULL_ID, head.node, type)
-            }
+            return changesets.filter { it.node !in parents }.map { HgPushUpdates.head(view, HgRepositories.DEFAULT_BRANCH, it.node, oldHeads) }
         }
 
-        /** [view]의 모든 머리에서 확정된 저장소에 있는 체인지셋까지 거슬러 내려가며 이번에 들어온 것을 오래된 것부터 모은다. */
+        /**
+         * 이번에 들어온 체인지셋을 오래된 것부터 모은다. 체인지셋은 저장소의 끝에만 붙으므로 [view]의 끝에서 확정된 저장소에 있는 것이 나올 때까지만 읽는다. 풀 리퀘스트가
+         * 쌓아 둔 숨은 체인지셋의 수와 관계없다. 들어오자마자 가려진(obsolete) 것은 뺀다.
+         */
         private fun incoming(view: Hg, committed: Hg): List<String> {
-            val all = view.includingSecret()
-            val heads = all.branches().setIncludeClosed(true).call().flatMap { branch ->
-                all.branches().setBranch(branch.branch).setIncludeClosed(true).call().map { it.node.toHex() }
-            }
-            val found = LinkedHashSet<String>()
-            var frontier = heads
-            while (frontier.isNotEmpty()) {
-                val known = HgChangesets.readAll(committed, frontier)
-                val fresh = frontier.filter { it !in known && found.add(it) }
-                frontier = HgChangesets.readAll(view, fresh).values.flatMap { it.parents }.filter { it !in found }.distinct()
-            }
-            return found.toList().asReversed()
+            val known = committed.includingSecretAndHidden()
+            val added = HgRevisions.fromEnd(view).takeWhile { !HgChangesets.exists(known, it) }.toList().asReversed()
+            val visible = HgChangesets.readAll(view, added)
+            return added.filter { it in visible }
         }
 
         private fun isBookmark(context: PushkeyContext) = context.namespace() == "bookmarks"
@@ -248,9 +261,10 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             // topic 없는 커밋은 public으로 바꾼다. 새 머리를 topic으로 볼지 브랜치로 볼지는 바꾼 뒤의 phase로 정한다
             HgTopics.publishPlain(hg, nodes)
             HgTopics.publishLeftovers(hg)
-            val pushed = HgPushUpdates.of(hg, nodes, moves, topicsBefore)
+            val pushed = HgPushUpdates.of(hg, nodes, moves, headsBefore, topicsBefore)
+            val public = HgChangesets.published(hg, publishing.map { it.new })
             // 새 체인지셋 없이 topic을 public으로만 바꾼 push도 `default`의 갱신으로 알린다
-            val updates = pushed + published.filter { update -> pushed.none { it.ref == update.ref } }
+            val updates = pushed + publishing.filter { update -> update.new in public && pushed.none { it.ref == update.ref } }
             if (updates.isNotEmpty()) events.afterPush(project, pusher, VCS_TAG, updates)
         }
     }
@@ -267,5 +281,8 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
 
         /** 안내에 적는 노드의 길이이다. */
         const val SHORT_ID = 12
+
+        /** 있던 체인지셋의 phase가 바뀐 트랜잭션의 훅에 hg4j가 넣어 주는 변수이다. */
+        const val PHASES_MOVED = "HG_PHASES_MOVED"
     }
 }

@@ -84,9 +84,10 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         val before = nodeA?.let { manifest(a, it) } ?: emptyMap()
         val after = nodeB?.let { manifest(b, it) } ?: emptyMap()
         val added = after.keys.filter { it !in before }
-        val removed = before.keys.filter { it !in after }
+        val removed = before.keys.filterTo(HashSet()) { it !in after }
         // 이름 바꿈과 복사: 추가된 파일의 복사 원본이 앞쪽에 있으면 원본에서 온 것이다
-        val copies = added.mapNotNull { path -> copySource(b, nodeB, path)?.takeIf { it in before }?.let { path to it } }.toMap()
+        // 앞쪽이 비었으면(첫 커밋) 복사 원본이 있을 수 없으므로 묻지 않는다
+        val copies = (if (before.isEmpty()) emptyList() else added).mapNotNull { path -> copySource(b, nodeB, path)?.takeIf { it in before }?.let { path to it } }.toMap()
         val renamedSources = copies.filter { (_, from) -> from in removed }.values.toSet()
 
         val changes = ArrayList<FileChange>()

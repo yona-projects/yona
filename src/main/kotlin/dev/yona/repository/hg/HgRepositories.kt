@@ -18,10 +18,10 @@ import java.io.IOException
  * 저장소는 `<데이터 디렉터리>/repo/hg/<소유자>/<이름>` 디렉터리이고 그 안의 `.hg`가 실제 저장소이다. 서버 저장소라 작업 파일은 두지 않는다.
  *
  * Yona는 Mercurial의 이름표(bookmark)를 브랜치로 보인다(D-86 1번): 참조 이름은 이름표가 `refs/heads/<이름>`, 태그가 `refs/tags/<이름>`이다. 이름표가
- * 하나도 없는 저장소의 기본 위치는 `HEAD`이다([HgRevisions]가 `default` 브랜치의 끝으로 푼다).
+ * 있어도 기본 브랜치는 이름 붙은 브랜치 `default`이고(D-147) 이것도 `refs/heads/default`로 보인다([HgRevisions]).
  */
 @Component
-class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaProperties = YonaProperties()) {
+class HgRepositories(private val dataDirectory: DataDirectory, private val properties: YonaProperties = YonaProperties()) {
 
     /**
      * 모든 저장소 핸들과 wire 서버가 함께 쓰는 hg4j 환경이다. 동시 요청 한도는 환경 객체마다 세므로 응용에 하나만 둔다.
@@ -41,13 +41,19 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
 
     private fun options(owner: String, name: String): OpenOptions = OpenOptions.defaults().environment(environment).displayName("$owner/$name").evolutionExchange(true)
 
-    /** 저장소 디렉터리이다. 소유자와 이름은 URL 디코딩이 끝난 값이다. */
-    /** 임시 작업 사본을 두는 폴더이다(태그 만들기와 지우기가 쓴다). 저장소 폴더(`repo/hg`) 밖이라 저장소 목록에 섞이지 않는다. */
-    fun scratchDirectory(): File = File(dataDirectory.root(), "tmp/hg")
+    /**
+     * 저장소 사이에 옮기는 내용을 잠시 두는 새 폴더이다. 쓴 뒤 호출한 쪽이 지운다. 비공개 저장소의 내용이 담기므로 서버의 다른 계정이 읽는 공용 임시 폴더가 아니라
+     * 데이터 디렉터리 아래에 이 프로세스의 계정만 읽을 수 있게 만든다.
+     */
+    fun temporaryDirectory(): File {
+        val parent = File(dataDirectory.root(), "tmp/hg").also { it.mkdirs() }
+        return java.nio.file.Files.createTempDirectory(parent.toPath(), "transfer-").toFile()
+    }
 
     /** Mercurial 저장소들이 모여 있는 폴더이다(`repo/hg`). */
     fun rootDirectory(): File = File(dataDirectory.root(), REPO_PREFIX)
 
+    /** 저장소 디렉터리이다. 소유자와 이름은 URL 디코딩이 끝난 값이다. */
     fun directoryOf(owner: String, name: String): File = File(File(dataDirectory.root(), REPO_PREFIX), "$owner/$name")
 
     /** 저장소를 만든다. 이미 있으면 hg4j가 예외를 던진다. */
@@ -94,12 +100,16 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         }
     }
 
+    /**
+     * 다른 Mercurial 저장소를 [url]에서 가져온다. [authId]나 [authPw]가 있으면 그것으로 인증한다. 실패하거나 제한 시간([YonaProperties.importTimeout])을 넘기면
+     * 만들다 만 저장소를 지우고 예외를 던진다. 응답이 멈춘 원격은 hg4j의 읽기 제한 시간이 먼저 끊고, 이 제한은 아주 느리게 계속 보내는 원격을 막는다.
+     */
     fun cloneRemote(owner: String, name: String, url: String, authId: String?, authPw: String?) {
         delete(owner, name)
         create(owner, name)
         try {
             open(owner, name).use { hg ->
-                val pull = hg.pull().setSource(url)
+                val pull = hg.pull().setSource(url).setTimeout(properties.importTimeout)
                 if (!authId.isNullOrEmpty() || !authPw.isNullOrEmpty()) {
                     pull.setCredentials(Credentials.password(authId.orEmpty(), authPw.orEmpty().toCharArray()))
                 }
@@ -173,13 +183,13 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         private fun addressPolicy(allowLocal: Boolean): AddressPolicy =
             if (allowLocal) AddressPolicy.builder().allowLocalSources(true).allow("127.0.0.0/8").allow("::1").build() else AddressPolicy.defaults()
 
-        /** 데이터 디렉터리 아래의 Mercurial 저장소 위치이다. */
         /** 받은 체인지셋을 확정하기 전에 부르는 hg4j 훅 이름이다. */
         const val RECEIVE_HOOK = "yona-receive"
 
         /** 받은 내용을 모두 적용하고 트랜잭션을 닫기 전에 부르는 hg4j 훅 이름이다. */
         const val CLOSE_HOOK = "yona-close"
 
+        /** 데이터 디렉터리 아래의 Mercurial 저장소 위치이다. */
         const val REPO_PREFIX = "repo/hg"
 
         /** 이름표를 브랜치로 나타내는 접두어이다. */
@@ -195,6 +205,3 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
         const val DEFAULT_BRANCH = "default"
     }
 }
-
-/** [Hg]를 `use { }`로 쓰게 한다. hg4j의 `Hg`는 [AutoCloseable]이 아니라 `close()`만 있다. */
-inline fun <T> Hg.use(block: (Hg) -> T): T = try { block(this) } finally { close() }

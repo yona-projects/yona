@@ -1,6 +1,7 @@
 package dev.yona.repository.hg
 
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -14,25 +15,33 @@ object HgLfsBlobs {
     /** 저장소 디렉터리 [repository]의 LFS 본문 폴더이다. */
     fun objectsDir(repository: File): File = File(repository, ".hg/store/lfs/objects")
 
-    /** [source]의 모든 LFS 본문을 [target]으로 옮긴다. 이미 있는 것은 건너뛴다. 옮긴 개수를 돌려준다. */
-    fun copyAll(source: File, target: File): Int {
-        val root = objectsDir(source)
-        if (!root.isDirectory) return 0
-        return root.walkTopDown().filter { it.isFile }.count { copy(source, target, it.parentFile.name + it.name) }
-    }
-
-    /** [source] 저장소의 본문 [oid](64자)를 [target] 저장소로 옮긴다. 없거나 이미 있으면 `false`이다. */
+    /**
+     * [source] 저장소의 본문 [oid](64자)를 [target] 저장소로 옮긴다. 원본에 없거나 이미 있으면 `false`이다. 크기가 원본과 다르면 전에 복사하다 끊긴 것으로 보고 다시 옮긴다.
+     * 복사는 다른 이름으로 다 쓴 뒤 바꾸므로 중간에 끊겨도 잘린 본문이 남지 않는다.
+     */
     fun copy(source: File, target: File, oid: String): Boolean {
         if (oid.length != OID_LENGTH) return false
         val from = File(File(objectsDir(source), oid.substring(0, 2)), oid.substring(2))
         val to = File(File(objectsDir(target), oid.substring(0, 2)), oid.substring(2))
-        if (!from.isFile || to.exists()) return false
+        if (!from.isFile || (to.isFile && to.length() == from.length())) return false
         to.parentFile.mkdirs()
+        if (!to.exists()) {
+            try {
+                Files.createLink(to.toPath(), from.toPath())
+                return true
+            } catch (e: FileAlreadyExistsException) {
+                // 그사이 다른 요청이 같은 본문을 옮겼다
+                return false
+            } catch (e: Exception) {
+                // 다른 디스크이거나 하드 링크를 못 만들면 복사한다
+            }
+        }
+        val copying = Files.createTempFile(to.parentFile.toPath(), ".copy-", null)
         try {
-            Files.createLink(to.toPath(), from.toPath())
-        } catch (e: Exception) {
-            // 다른 디스크이거나 하드 링크를 못 만들면 복사한다
-            Files.copy(from.toPath(), to.toPath(), StandardCopyOption.COPY_ATTRIBUTES)
+            Files.copy(from.toPath(), copying, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+            Files.move(copying, to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(copying)
         }
         return true
     }

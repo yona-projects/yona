@@ -6,11 +6,11 @@ import io.github.search5.hg4j.model.Changeset
 
 /**
  * 화면과 정책이 쓰는 체인지셋 값이다. [timestamp]는 초 단위 시각, [parents]는 부모 노드(0개에서 2개)이다. [topic]은 체인지셋에 적힌 topic이고
- * [draft]는 phase가 draft인지이다.
+ * [draft]와 [secret]은 phase가 draft나 secret인지이다. 둘 다 아니면 public이다.
  */
 class HgChangeset(
     val node: String, val author: String, val timestamp: Long, val files: List<String>, val message: String, val parents: List<String>, val branch: String,
-    val topic: String? = null, val draft: Boolean = false
+    val topic: String? = null, val draft: Boolean = false, val secret: Boolean = false
 ) {
     /** draft인 동안의 topic이다. public이거나 topic이 없으면 `null`이다. */
     val draftTopic: String? get() = topic.takeIf { draft }
@@ -25,7 +25,8 @@ object HgChangesets {
     fun of(changeset: Changeset): HgChangeset = HgChangeset(
         changeset.node().toHex(), changeset.user().text(), changeset.date().toEpochSecond(), changeset.files(), changeset.description(),
         listOf(changeset.parent1(), changeset.parent2()).filter { !it.isZero }.map { it.toHex() }, changeset.branch().value,
-        changeset.extra()["topic"]?.takeIf { it.isNotEmpty() }, changeset.phase() == Phase.DRAFT
+        changeset.extra()["topic"]?.takeIf { it.isNotEmpty() }, changeset.phase() == Phase.DRAFT,
+        changeset.phase() == Phase.SECRET
     )
 
     /** [node]의 체인지셋이며 저장소에 없으면 `null`이다. */
@@ -38,19 +39,11 @@ object HgChangesets {
         return hg.includingSecret().changesets().setNodes(ids).call().values.map(::of).associateBy { it.node }
     }
 
-    /** [nodes] 가운데 public이 아닌(draft나 secret인) 것이다. */
-    fun unpublished(hg: Hg, nodes: Collection<String>): List<String> {
-        val ids = nodes.mapNotNull { HgRevisions.nodeId(it) }
-        if (ids.isEmpty()) return emptyList()
-        return hg.includingSecret().changesets().setNodes(ids).call().values.filter { it.phase() != Phase.PUBLIC }.map { it.node().toHex() }
-    }
+    /** [nodes] 가운데 public이 아닌(draft나 secret인) 것이다. 저장소에 없는 노드는 결과에 없다. */
+    fun unpublished(hg: Hg, nodes: Collection<String>): List<String> = readAll(hg, nodes).values.filter { it.draft || it.secret }.map { it.node }
 
-    /** [nodes] 가운데 secret인 것이다. 저장소에 없는 노드는 결과에 없다. */
-    fun secret(hg: Hg, nodes: Collection<String>): List<String> {
-        val ids = nodes.mapNotNull { HgRevisions.nodeId(it) }
-        if (ids.isEmpty()) return emptyList()
-        return hg.includingSecret().changesets().setNodes(ids).call().values.filter { it.phase() == Phase.SECRET }.map { it.node().toHex() }
-    }
+    /** [nodes] 가운데 public인 것이다. 저장소에 없는 노드는 결과에 없다. */
+    fun published(hg: Hg, nodes: Collection<String>): Set<String> = readAll(hg, nodes).values.filter { !it.draft && !it.secret }.mapTo(HashSet()) { it.node }
 
     /** [node]가 저장소에 있으면 `true`이다. */
     fun exists(hg: Hg, node: String): Boolean = read(hg, node) != null

@@ -92,6 +92,8 @@ data class YonaProperties(
      * 막아야 안전하다.
      */
     val importTrustProxyDns: Boolean = false,
+    /** Mercurial 저장소 하나를 가져오는 데 쓰는 전체 제한 시간이다(`yona.import-timeout`, 기본 2시간). 넘기면 가져오기를 멈추고 만들던 저장소를 지운다. */
+    @DurationUnit(ChronoUnit.MILLIS) val importTimeout: Duration = Duration.ofHours(2),
     val sendYonaUsage: Boolean = true,
     val showUserEmail: Boolean = true,
     val navbarCustomLinkName: String = "",

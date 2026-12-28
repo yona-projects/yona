@@ -1064,4 +1064,72 @@ class HgHttpTest {
         HgTestSupport.hg(dir, "update", "-C", "-r", "desc('옛 자리의 커밋')"); HgTestSupport.hg(dir, "merge", "-r", "desc('템플릿 4')"); HgTestSupport.hg(dir, "commit", "-m", "바른 병합")
         val accepted = hg(dir, "push", "-r", ".", url(project, developer)); assertEquals(0, accepted.first, accepted.second)
     }
+
+    /** 감사 기록 [action]이 남을 때까지 최대 10초 기다린다. */
+    private fun awaitAudit(action: String) = assertEventually(true) { auditLogs.findAll().any { it.action == action } }
+
+    @Test
+    fun `옛 커밋에서 갈라진 default 머리를 올리면 강제 푸시로 기록한다`() {
+        assertEquals(0, hg(cloneWithCommit(), "push", url(project, member)).first)
+        awaitAudit("hg.push"); assertFalse(auditLogs.findAll().any { it.action == "hg.force_push" })
+        val diverged = hg(cloneWithCommit(branchPoint = "0"), "push", "-f", url(project, member))
+        assertEquals(0, diverged.first, diverged.second)
+        awaitAudit("hg.force_push")
+    }
+
+    @Test
+    fun `먼저 올린 topic 위에 커밋을 더해 공개하면 topic 커밋도 새 커밋 알림에 담긴다`() {
+        val watcher = user("hwatch")
+        projectUsers.save(ProjectUser(user = watcher, project = project, role = roles.findById(RoleType.MEMBER.id).get()))
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first); awaitPushed("refs/heads/topic/default/feature")
+        watchService.watch(watcher, dev.yona.domain.enumeration.ResourceType.PROJECT, project.id.toString())
+        HgTestSupport.hg(dir, "phase", "-p", "-r", ".")
+        HgTestSupport.commit(dir, "공개한 뒤의 커밋", mapOf("p.txt" to "p\n"))
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        fun notes() = notificationEvents.findAll().filter { it.eventType == dev.yona.domain.enumeration.EventType.NEW_COMMIT }.mapNotNull { it.newValue }.filter { "공개한 뒤의 커밋" in it }
+        assertEventually(true) { notes().isNotEmpty() }
+        assertTrue(notes().all { "topic 커밋" in it }, notes().toString())
+    }
+
+    @Test
+    fun `거절한 push가 공개하려던 topic을 default의 갱신으로 알리지 않는다`() {
+        val dir = cloneWithTopic("a"); val a = HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")
+        assertEquals(0, hg(dir, "push", url(project, member)).first); awaitPushed("refs/heads/topic/default/a")
+        val before = projects.findById(project.id!!).get().lastPushedDate
+        HgTestSupport.hg(dir, "phase", "-p", "-r", a)
+        HgTestSupport.hg(dir, "update", "-r", "desc('서버의 첫 커밋')")
+        HgTestSupport.commitTopic(dir, "b", "리뷰 전인 커밋", mapOf("b.txt" to "b\n"))
+        HgTestSupport.commit(dir, "그 위의 커밋", mapOf("c.txt" to "c\n"))
+        val pushed = hg(dir, "push", "-f", url(project, member))
+        assertFalse(pushed.first == 0, pushed.second); assertTrue("unreviewed topic 'b'" in pushed.second, pushed.second)
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), a))
+        Thread.sleep(1_000)
+        assertEquals(before, projects.findById(project.id!!).get().lastPushedDate)
+        assertFalse("refs/heads/default" in pushedBranches.findAll().filter { it.project?.id == project.id }.map { it.name })
+    }
+
+    @Test
+    fun `topic 이름에 건 규칙은 topic push에 적용된다`() {
+        protect("topic/**") { requireSignedCommits = true }
+        val unsigned = hg(cloneWithTopic(), "push", url(project, member))
+        assertFalse(unsigned.first == 0, unsigned.second); assertTrue("verified signatures" in unsigned.second, unsigned.second)
+        assertFalse("topic 커밋" in serverLog())
+        // 규칙에 맞지 않는 브랜치의 push는 그대로 받는다
+        assertEquals(0, hg(cloneWithCommit(), "push", url(project, member)).first)
+    }
+
+    @Test
+    fun `topic의 강제 푸시를 막으면 이어 쌓기는 받고 amend한 topic은 거절한다`() {
+        val evolution = arrayOf("--config", "experimental.evolution=all", "--config", "experimental.evolution.exchange=True")
+        protect("topic/default/feature")
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, *evolution, "push", url(project, member)).first)
+        HgTestSupport.commitTopic(dir, "feature", "이어 쌓은 커밋", mapOf("n.txt" to "n\n"), "2026-11-03 10:00 +0900")
+        val followed = hg(dir, *evolution, "push", url(project, member)); assertEquals(0, followed.first, followed.second)
+        HgTestSupport.hg(dir, *evolution, *HgTestSupport.topicArgs("feature"), "commit", "--amend", "-m", "고친 커밋")
+        val pushed = hg(dir, *evolution, "push", url(project, member))
+        assertFalse(pushed.first == 0, pushed.second); assertTrue("force" in pushed.second, pushed.second)
+        assertFalse("고친 커밋" in serverLog())
+    }
 }

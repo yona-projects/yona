@@ -58,8 +58,9 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
     ): Map<String, CommitInfo> {
         if (ids.isEmpty()) return emptyMap()
         return open(project).use { h ->
-            val found = ids.distinct().mapNotNull { id -> runCatching { HgRewrites.readable(h, id) }.getOrNull()?.let { id to it } }
-            val nodes = found.map { (id, one) -> id to one.node }
+            // 전체 번호는 한 번에 읽는다. 이름이나 짧은 번호, 다시 쓴 커밋만 하나씩 푼다. 푸는 데마다 이름표와 태그와 머리를 모두 읽는다
+            val direct = HgChangesets.readAll(h, ids)
+            val nodes = ids.distinct().mapNotNull { id -> (if (id in direct) id else runCatching { HgRewrites.readable(h, id) }.getOrNull()?.node)?.let { id to it } }
             val all = h.includingSecretAndHidden()
             val changesets = HgChangesets.readAll(all, nodes.map { it.second })
             val signatures = signaturesOf(h, changesets)

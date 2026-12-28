@@ -71,7 +71,7 @@ class HgDefaultBranchTest {
     fun `default 브랜치는 지울 수 없고 요청은 아무것도 바꾸지 않는다`() {
         val tip = HgTestSupport.commit(dir, "첫째", mapOf("a.txt" to "a\n"), "2026-11-01 10:00 +0900")
 
-        reader.deleteBranch(project, "refs/heads/default")
+        org.assertj.core.api.Assertions.assertThatThrownBy { reader.deleteBranch(project, "refs/heads/default") }.isInstanceOf(dev.yona.repository.DefaultBranchDeletionException::class.java)
 
         assertThat(head()).isEqualTo(tip)
         assertThat(reader.branches(project).map { it.name }).containsExactly("refs/heads/default")

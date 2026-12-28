@@ -45,15 +45,16 @@ object HgTopics {
     fun name(changeset: HgChangeset): String = "$PREFIX${changeset.branch}/${changeset.draftTopic}"
 
     /**
-     * 이름 붙은 브랜치 [branch]에서 draft topic을 뺀 머리들이며 가장 늦게 커밋한 것이 앞이다. draft topic이 없는 저장소에서는 Mercurial이 말하는
-     * 브랜치 끝 하나이다. 그런 커밋이 없으면 비어 있다.
+     * 이름 붙은 브랜치 [branch]에서 draft topic을 뺀 머리들이며 나중에 생긴(로컬 리비전 번호가 큰) 것이 앞이다. 맨 앞이 Mercurial이 말하는 브랜치 끝이다.
+     * topic이 가려 머리가 아니게 된 커밋도 머리로 본다. 관련 없는 topic이 있고 없음에 따라 끝이나 머리의 수가 달라지지 않는다. 그런 커밋이 없으면 비어 있다.
      */
     fun plainHeads(hg: Hg, branch: String, drafts: List<HgChangeset> = drafts(hg)): List<String> {
-        if (drafts.isEmpty()) return listOfNotNull(hg.branches().call().firstOrNull { it.branch.value == branch }?.node?.toHex())
-        val candidates = HgChangesets.readAll(hg, (heads(hg) + drafts.flatMap { it.parents }).distinct()).values
-            .filter { it.branch == branch && it.draftTopic == null }
-        return candidates.filter { one -> candidates.none { other -> other.node != one.node && HgChangesets.isAncestor(hg, one.node, other.node) } }
-            .sortedByDescending { it.timestamp }.map { it.node }
+        val open = hg.branches().call().firstOrNull { it.branch.value == branch }?.let { found -> hg.branches().setBranch(found.branch).call().map { it.node.toHex() } }.orEmpty()
+        if (drafts.isEmpty()) return open
+        val candidates = HgChangesets.readAll(hg, (open + drafts.flatMap { it.parents }).distinct()).values
+            .filter { it.branch == branch && it.draftTopic == null }.map { it.node }
+        val heads = candidates.filter { one -> candidates.none { other -> other != one && HgChangesets.isAncestor(hg, one, other) } }
+        return if (heads.all { it in open }) open.filter { it in heads } else HgRevisions.newestFirst(hg, heads)
     }
 
     /** 이름 붙은 브랜치 [branch]의 열린 머리 가운데 draft topic이 아닌 것 전부이다. [plainHeads]와 달리 갈라진 머리도 모두 담는다. */

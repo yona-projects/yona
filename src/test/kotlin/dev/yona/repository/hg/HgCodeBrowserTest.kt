@@ -199,4 +199,35 @@ class HgCodeBrowserTest : AbstractIntegrationTest() {
         HgTestSupport.commit(dir(p), "처음", mapOf("a.txt" to "1\n"))
         assertEquals(false, service.isEmpty(p))
     }
+
+    @Test
+    fun `아주 큰 파일은 메모리에 올리지 않고 흘려보낸다`() {
+        val p = project(); val size = 50 * 1024 * 1024 + 1
+        HgTestSupport.commitBytes(dir(p), "처음", mapOf("huge.bin" to ByteArray(size), "small.txt" to "s".toByteArray()))
+        assertNull(service.largeRawFile(p, "default", "small.txt")); assertNull(service.largeRawFile(p, "default", "none")); assertNull(service.largeRawFile(p, "none", "huge.bin"))
+        service.largeRawFile(p, "default", "huge.bin")!!.use { large ->
+            assertEquals(size.toLong(), large.size); assertEquals(65536, large.prefix.size)
+            assertEquals(size.toLong(), large.open().use { it.transferTo(java.io.OutputStream.nullOutputStream()) })
+        }
+    }
+
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `폴더 목록과 상위 폴더 목록은 같은 작성자를 한 번만 찾는다`() {
+        val p = project()
+        HgTestSupport.commit(dir(p), "처음", (1..4).associate { "f$it.txt" to "$it" } + mapOf("d/a.txt" to "a", "d/e/g.txt" to "g", "d/e/h.txt" to "h"), user = "남 <stranger@example.com>")
+        // 등록하지 않은 이메일 하나를 찾는 데 질의 세 번이다
+        assertEquals(3L, dev.yona.support.QueryCounter.count(emf) { assertEquals(5, entries(service.metaData(p, null, "")).size) })
+        assertEquals(3L, dev.yona.support.QueryCounter.count(emf) { assertEquals(4, service.ancestors(p, null, "d/e/g.txt")!!.size) })
+    }
+
+    @Test
+    fun `여러 폴더의 중간 폴더를 저마다 건너뛴다`() {
+        val p = project()
+        HgTestSupport.commit(dir(p), "처음", mapOf("a/b/c/f" to "1", "d/e/f" to "1", "d/g/f" to "1", "h/i/j/k" to "1", "h/i/l" to "1", "m/f" to "1", "z.txt" to "z"))
+        assertEquals(listOf("a/b/c", "d", "h/i", "m", "z.txt"), entries(service.metaData(p, null, "")).keys.toList())
+        assertEquals(listOf("e", "g"), entries(service.metaData(p, null, "d")).keys.toList())
+        assertEquals(listOf("b/c"), entries(service.metaData(p, null, "a")).keys.toList())
+    }
 }
