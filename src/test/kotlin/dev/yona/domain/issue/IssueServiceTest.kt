@@ -536,6 +536,34 @@ class IssueServiceTest : AbstractIntegrationTest() {
         val organization = dev.yona.domain.project.Organization(name = "org${++sequence}"); entityManager.persist(organization)
         val project = project().also { it.organization = organization }; val role = roles.findById(dev.yona.domain.enumeration.RoleType.ORG_MEMBER.id).get()
         val members = listOf("다", "가", "나").map { user(it + sequence) }; members.forEach { entityManager.persist(dev.yona.domain.project.OrganizationUser(user = it, organization = organization, role = role)) }; entityManager.flush()
-        assertEquals(members.sortedBy { it.name }.map { it.id }, listService.assignableUsers(project, null, false).map { it.id })
+        val before = listService.usersPerQuery; listService.usersPerQuery = 2
+        try {
+            assertEquals(members.sortedBy { it.name }.map { it.id }, listService.assignableUsers(project, null, false).map { it.id })
+        } finally { listService.usersPerQuery = before }
+    }
+
+    @Test
+    fun `하위 이슈의 수는 상태가 열림이나 닫힘인 초안을 세지 않고 초안 표시가 빈 것은 센다`() {
+        val project = project(); val author = user(); val parent = service.create(project, author, input("부모")); val other = service.create(project, author, input("다른 부모"))
+        fun child(of: Issue, number: Long, state: State, draft: Boolean?) { entityManager.persist(Issue(project = project, number = number, title = "하위$number", state = state, isDraft = draft, parent = of, authorId = author.id, authorLoginId = author.loginId)); entityManager.flush() }
+        child(parent, 11, State.OPEN, false); child(parent, 12, State.CLOSED, true); child(other, 13, State.OPEN, null)
+        assertEquals(mapOf((parent.id!! to State.OPEN) to 1, (other.id!! to State.OPEN) to 1), listService.childCounts(listOf(parent.id!!, other.id!!)))
+        assertEquals(setOf(parent.id, other.id), listService.parentsWithChildren(listOf(parent.id!!, other.id!!)))
+    }
+
+    @Test
+    fun `만들 때도 이미 하위 이슈인 이슈를 부모로 삼지 않는다`() {
+        val project = project(); val author = user()
+        val top = service.create(project, author, input("위")); val middle = service.create(project, author, input("가운데", parent = top.id))
+        assertEquals(top.id, middle.parent?.id); assertNull(service.create(project, author, input("아래", parent = middle.id)).parent?.id)
+    }
+
+    @Test
+    fun `이슈를 옮기면 함께 옮긴 하위 이슈의 제목 머리말도 새 프로젝트에서 센다`() {
+        val from = project(); val to = project(); val author = user()
+        service.create(from, author, input("[인수] 남는 이슈")); val parent = service.create(from, author, input("[부모] 옮길 이슈"))
+        service.create(from, author, input("[인수] 검토", parent = parent.id)); service.create(from, author, input("[초안] 비밀", parent = parent.id, draft = true))
+        service.update(parent, author, edit("[부모] 옮길 이슈"), target = to); entityManager.flush()
+        assertEquals(mapOf<String?, Int?>("인수" to 1), heads(from)); assertEquals(mapOf<String?, Int?>("부모" to 1, "인수" to 1), heads(to))
     }
 }

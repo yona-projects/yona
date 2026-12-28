@@ -98,7 +98,8 @@ class IssueService(
             createdDate = now, updatedDate = now, numOfComments = 0, isDraft = input.draft, weight = 0,
             authorId = author.id, authorLoginId = author.loginId, authorName = author.name,
             dueDate = MilestoneService.lastSecondOfDay(input.dueDate),
-            parent = parentIn(project, input.parentIssueId, author),
+            // 고른 이슈가 그사이 하위 이슈가 되었으면 받지 않는다. 두 단계가 되면 하위 이슈가 부모의 화면에 나오지 않고 옮길 때 남겨진다
+            parent = if (makesNestedParent(null, input.parentIssueId)) null else parentIn(project, input.parentIssueId, author),
             assignee = findOrCreateAssignee(project, input.assigneeLoginId),
             // 다른 프로젝트의 마일스톤 번호는 없는 것으로 본다. v1.6은 번호만 보고 붙였다(issue-F11)
             milestone = input.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id },
@@ -413,11 +414,12 @@ class IssueService(
 
     /**
      * [parentId]를 부모로 삼으면 하위 이슈가 두 단계 이상이 되거나 서로를 부모로 삼게 되는지이다: 자기 자신이거나, 고른 부모가 이미 하위 이슈이거나, [issue]에 하위 이슈가 있을 때이다.
-     * 화면은 그런 이슈를 후보에 두지 않지만 두 탭에서 저장하면 생길 수 있다. 그러면 있던 부모를 그대로 둔다.
+     * 화면은 그런 이슈를 후보에 두지 않지만 두 탭에서 저장하면 생길 수 있다. 그러면 있던 부모를 그대로 둔다. 새로 만드는 이슈이면 [issue]가 `null`이다.
      */
-    private fun makesNestedParent(issue: Issue, parentId: Long?): Boolean {
+    private fun makesNestedParent(issue: Issue?, parentId: Long?): Boolean {
         if (parentId == null) return false
-        if (parentId == issue.id || issues.findById(parentId).orElse(null)?.parent != null) return true
+        if (parentId == issue?.id || issues.findById(parentId).orElse(null)?.parent != null) return true
+        if (issue == null) return false
         return entityManager.createQuery("select count(i) from Issue i where i.parent.id = :id", java.lang.Long::class.java).setParameter("id", issue.id).singleResult.toLong() > 0
     }
 
@@ -427,6 +429,7 @@ class IssueService(
 
     /** 이슈와 그 하위 이슈를 [target] 프로젝트로 옮긴다 (v1.6 `IssueApp.moveIssueToOtherProject`). */
     private fun moveToProject(issue: Issue, target: Project, actor: User) {
+        val source = requireNotNull(issue.project)
         val subtasks = entityManager.createQuery("select i from Issue i where i.parent.id = :id", Issue::class.java).setParameter("id", issue.id).resultList
         // 부모가 다른 프로젝트에 남으면 끊는다. 이어 두면 옮긴 곳의 독자에게 원래 프로젝트의 부모와 형제 이슈의 제목이 보인다(A-689)
         if (issue.parent?.project?.id != target.id) issue.parent = null
@@ -448,6 +451,11 @@ class IssueService(
             // 담당자 행은 프로젝트마다 따로이다. 옮기는 이슈 자신의 담당자는 [update]가 폼의 값으로 정한다
             if (moved !== issue) moved.assignee = findOrCreateAssignee(target, moved.assignee?.user?.loginId)
             issues.save(moved)
+            // 제목 머리말은 프로젝트마다 센다. 옮기는 이슈 자신의 것은 [update]가 새 제목으로 옮긴다. 초안의 머리말은 센 적이 없다
+            if (moved !== issue && moved.isDraft != true) {
+                titleHeads.save(target, moved.title)
+                titleHeads.delete(source, moved.title)
+            }
         }
     }
 

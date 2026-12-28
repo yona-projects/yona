@@ -36,6 +36,9 @@ class IssueListService(private val entityManager: EntityManager) {
         viewer
     )
 
+    /** 사용자를 한 질의에 몇 명까지 넣어 읽는지이다. 시험만 바꾼다. */
+    internal var usersPerQuery = 1000
+
     /**
      * 이슈 담당자로 정할 수 있는 사람이다. 프로젝트 구성원(사이트 관리자 역할 제외)과 소속 조직의 구성원(비공개 프로젝트는 조직 관리자만),
      * 사이트 관리자인 [viewer]를 이름 순으로 모은다 (v1.6 `User.findUsersByProjectAndOrganization`).
@@ -58,7 +61,7 @@ class IssueListService(private val entityManager: EntityManager) {
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()
         // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704). 나누지 않아도 되면 순서는 데이터베이스가 정한다
-        val chunks = ids.chunked(1000).map { entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", it).resultList }
+        val chunks = ids.chunked(usersPerQuery).map { entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", it).resultList }
         return chunks.singleOrNull() ?: chunks.flatten().sortedBy { it.name.orEmpty() }
     }
 
@@ -79,7 +82,7 @@ class IssueListService(private val entityManager: EntityManager) {
     fun childCounts(parentIds: Collection<Long>): Map<Pair<Long, State>, Int> {
         if (parentIds.isEmpty()) return emptyMap()
         return entityManager.createQuery(
-            "select i.parent.id, i.state, count(i) from Issue i where i.parent.id in :ids and i.state in :states group by i.parent.id, i.state", Array<Any>::class.java
+            "select i.parent.id, i.state, count(i) from Issue i where i.parent.id in :ids and i.state in :states and (i.isDraft is null or i.isDraft = false) group by i.parent.id, i.state", Array<Any>::class.java
         ).setParameter("ids", parentIds).setParameter("states", listOf(State.OPEN, State.CLOSED)).resultList
             .associate { Pair((it[0] as Number).toLong(), it[1] as State) to (it[2] as Number).toInt() }
     }
@@ -89,7 +92,7 @@ class IssueListService(private val entityManager: EntityManager) {
     fun parentsWithChildren(parentIds: Collection<Long>): Set<Long> {
         if (parentIds.isEmpty()) return emptySet()
         return entityManager.createQuery(
-            "select distinct i.parent.id from Issue i where i.parent.id in :ids and i.isDraft = false", java.lang.Long::class.java
+            "select distinct i.parent.id from Issue i where i.parent.id in :ids and (i.isDraft is null or i.isDraft = false)", java.lang.Long::class.java
         ).setParameter("ids", parentIds).resultList.map { it.toLong() }.toSet()
     }
 
