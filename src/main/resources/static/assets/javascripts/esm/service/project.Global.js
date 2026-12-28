@@ -26,7 +26,6 @@
 import { register } from "../namespace.js";
 
 const Global = function(htOptions){
-    const htVar = {};
     const htElement = {};
 
     const clientErrorStatus = /^4[0-9][0-9]$/
@@ -37,7 +36,6 @@ const Global = function(htOptions){
      * initialize
      */
     function _init(htOptions) {
-        _initVar(htOptions);
         _initElement();
         _attachEvent();
 
@@ -48,21 +46,11 @@ const Global = function(htOptions){
     }
 
     /**
-     * initialize normal variables
-     */
-    function _initVar(htOptions){
-
-    }
-
-    /**
      * initialize element variables
      */
     function _initElement() {
         htElement.welBtnWatch   = $(".watchBtn, #btnWatch");
         htElement.welBtnEnroll  = $("#enrollBtn");
-
-        htElement.welForkedFrom = $("#forkedFrom");
-        htElement.weBtnHeaderToggle = $('.project-header-toggle-btn');
     }
 
     /**
@@ -84,8 +72,8 @@ const Global = function(htOptions){
             "success": function(){
                 document.location.reload();
             },
-            "error": function(){
-                $yona.notify("Server Error");
+            "error": function(oXHR){
+                $yona.notify(Messages("error.failedTo", Messages("project.watch"), oXHR.status, oXHR.statusText));
             }
         })
 

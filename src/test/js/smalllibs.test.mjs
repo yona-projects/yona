@@ -31,11 +31,11 @@ export const elevatorTests = [
   { name: '엘리베이터: 오른쪽 아래에 고정된 요소가 만들어지고 위, 아래 단추가 순서대로 있다(둥근 모양, 툴팁은 span)', run: async () => {
     const page = await openElevator(); const r = await page.evaluate(() => { const e = document.querySelector('.jq-elevator'); return { cls: [...e.classList].sort(), pos: getComputedStyle(e).position, kids: [...e.children].map((a) => [a.tagName, a.getAttribute('href'), a.firstChild.textContent, a.querySelector('.jq-title').textContent, a.hasAttribute('title')]), inBody: e.parentNode === document.body }; });
     assert.deepEqual(r.cls, ['align-bottom', 'align-right', 'jq-elevator', 'rounded']); assert.equal(r.pos, 'fixed'); assert.equal(r.inBody, true);
-    assert.deepEqual(r.kids, [['A', '#', '▲', 'Move to Top', false], ['A', '#', '▼', 'Move to Bottom', false]]); assert.deepEqual(page.errors, []); await page.close();
+    assert.deepEqual(r.kids, [['A', '#', '▲', 'common.moveToTop', false], ['A', '#', '▼', 'common.moveToBottom', false]]); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '엘리베이터: 툴팁을 끄면 span 대신 title 속성이 붙는다', run: async () => {
     const page = await openElevator("{ shape: 'square', tooltips: false }"); const r = await page.evaluate(() => [...document.querySelectorAll('.jq-elevator a')].map((a) => [a.getAttribute('title'), !!a.querySelector('.jq-title')]));
-    assert.deepEqual(r, [['Move to Top', false], ['Move to Bottom', false]]); assert.ok((await elevClasses(page, '.jq-elevator')).includes('square')); await page.close();
+    assert.deepEqual(r, [['common.moveToTop', false], ['common.moveToBottom', false]]); assert.ok((await elevClasses(page, '.jq-elevator')).includes('square')); await page.close();
   } },
   { name: '엘리베이터: 문서 맨 위에서는 위 단추가 작고 아래 단추가 크다. 중간에서는 둘 다 중간, 맨 아래에서는 반대가 된다', run: async () => {
     const page = await openElevator(); const state = () => page.evaluate(() => [...document.querySelector('.jq-top').classList].filter((c) => /^jq-(sml|mid|big)$/.test(c)).concat('|', [...document.querySelector('.jq-bottom').classList].filter((c) => /^jq-(sml|mid|big)$/.test(c))));

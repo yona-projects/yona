@@ -6,6 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
+import { serverUrl } from "./util.js";
 
 const Attachments = function(htOptions) {
     const htVar = {};
@@ -110,7 +111,7 @@ const Attachments = function(htOptions) {
     }
 
     /**
-     * attach Uploader custom event handlers
+     * 붙인 업로더 이벤트 처리기를 모두 뗀다.
      *
      * @param {String} sUploaderId
      */
@@ -121,6 +122,7 @@ const Attachments = function(htOptions) {
             "successUpload" : _onSuccessUpload,
             "errorUpload"   : _onErrorUpload,
             "pasteFile"     : _onPasteFile,
+            "pasteMarkdownTable"  : _onPasteMarkdownTable,
             "dropFile"      : _onDropFile
         }, sUploaderId);
     }
@@ -200,7 +202,7 @@ const Attachments = function(htOptions) {
         const welItem = $yona.render(htVar.sTplFileItem, {
             "fileId"  : htFile.id,
             "fileName": htFile.name,
-            "fileHref": htFile.url,
+            "fileHref": serverUrl(htFile.url),
             "fileSize": htFile.size,
             "fileSizeReadable": $yona.formatFileSize(htFile.size),
             "mimeType": htFile.mimeType
@@ -230,7 +232,7 @@ const Attachments = function(htOptions) {
 
         welItem.attr({
             "data-id"  : oRes.id,
-            "data-href": oRes.url,
+            "data-href": serverUrl(oRes.url),
             "data-name": oRes.name,
             "data-mime": oRes.mimeType
         });
@@ -254,15 +256,17 @@ const Attachments = function(htOptions) {
         }, 500);
     }
 
-    function _addUploadFileIdToListAndForm(sFileId) {
+    // 응답의 번호는 숫자이고 요소에서 읽은 번호는 글자일 수 있으므로 목록에는 글자로만 담고 글자로 찾는다
+    function _addUploadFileIdToListAndForm(vFileId) {
+        const sFileId = String(vFileId);
         if(htVar.aTemporaryFileIds.indexOf(sFileId) === -1) {
             htVar.aTemporaryFileIds.push(sFileId);
             htElements.welTemporaryUploadFileList.val(htVar.aTemporaryFileIds.join(","));
         }
     }
 
-    function _removeDeletedFileIdFromListAndForm(sFileId) {
-        const nIndex = htVar.aTemporaryFileIds.indexOf(sFileId.toString());
+    function _removeDeletedFileIdFromListAndForm(vFileId) {
+        const nIndex = htVar.aTemporaryFileIds.indexOf(String(vFileId));
         if( nIndex !== -1){
             htVar.aTemporaryFileIds.splice(nIndex, 1);
             htElements.welTemporaryUploadFileList.val(htVar.aTemporaryFileIds.join(","));

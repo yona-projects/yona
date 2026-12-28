@@ -112,14 +112,14 @@ export const blockTests = [
     },
   })),
   {
-    name: 'code/svn-diff.html의 세 템플릿은 요소를 그린다',
+    name: 'code/svn-diff.html의 댓글 단추 템플릿은 요소를 그린다',
     async run() {
       const page = await open();
       const tags = [];
-      for (const id of ['comment-icon-template', 'linenum-column-template', 'comment-button-template']) {
+      for (const id of ['comment-button-template']) {
         tags.push(await page.evaluate((t) => $yona.render(t, {}).filter('*').prop('tagName'), block('code/svn-diff.html', id)));
       }
-      assert.deepEqual(tags, ['I', 'TD', 'BUTTON']);
+      assert.deepEqual(tags, ['BUTTON']);
     },
   },
 ];

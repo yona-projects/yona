@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { serverUrl } from "../util.js";
 
 const Setting = function(htOptions){
 
@@ -145,7 +146,7 @@ const Setting = function(htOptions){
 
         if(oRes.mimeType.indexOf("image/") !== 0){
             _onAvatarUploadError(Messages("user.avatar.onlyImage"));
-            yona.Files.deleteFile({"sURL": oRes.url});
+            yona.Files.deleteFile({"sURL": serverUrl(oRes.url)});
             return false;
         }
 
@@ -177,8 +178,9 @@ const Setting = function(htOptions){
     function _showCropper(oRes){
         _clearCropper();
 
-        htElement.welAvatarCropImg.attr("src", oRes.url);
-        htElement.welAvatarCropPreviewImg.attr("src", oRes.url);
+        const sImageURL = serverUrl(oRes.url);
+        htElement.welAvatarCropImg.attr("src", sImageURL);
+        htElement.welAvatarCropPreviewImg.attr("src", sImageURL);
         bootstrap.Modal.getOrCreateInstance(htElement.welAvatarCropWrap[0]).show();
     }
 

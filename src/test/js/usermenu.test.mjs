@@ -90,7 +90,7 @@ export const tests = [
     await page.evaluate(() => document.querySelectorAll('.star-project i')[1].classList.add('starred'));
     await page.dispatchEvent('.star-project[data-project-id="7"]', 'click'); await page.dispatchEvent('.star-project[data-project-id="8"]', 'click'); await page.waitForTimeout(100);
     assert.deepEqual((await calls(page)).filter((c) => c.startsWith('POST')), ['POST /fp/7', 'POST /fp/8']);
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.star-project i')].map((i) => i.classList.contains('starred'))), [true, false]); await page.close();
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.star-project i')].map((i) => i.classList.contains('starred'))), [true, false]); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.star-project')].map((e) => e.getAttribute('aria-pressed'))), ['true', 'false'], '화면 읽기 도구에도 켜진 상태를 알린다'); await page.close();
   } },
   { name: '프로젝트 즐겨찾기: 요청이 실패하면 서버가 준 reason으로 알림창을 띄운다', run: async () => {
     const page = await open({ responses: { '/fp/7': { ok: false, data: { reason: '권한 없음' } } } });

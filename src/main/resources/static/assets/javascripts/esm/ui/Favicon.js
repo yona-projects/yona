@@ -21,7 +21,8 @@
  * - `bgColor`: 배지의 배경색(기본 `#d00`)
  * - `textColor`: 글자색(기본 `#fff`)
  *
- * 배지는 아이콘 한 변의 0.6배인 원이고 글자는 가운데에 굵게 쓴다. 아이콘을 읽어 오지 못하면(주소가 없거나 다른 출처) 아이콘 없이 배지만 그린다.
+ * 배지는 아이콘 한 변의 0.6배인 원이고 글자는 가운데에 굵게 쓴다. 아이콘을 읽어 오지 못했거나(주소가 없거나 틀림) 다른 출처의 아이콘이라
+ * 그린 결과를 꺼낼 수 없으면 아이콘 없이 배지만 그린다.
  */
 
 import { register } from "../namespace.js";
@@ -59,41 +60,59 @@ function Favicon(htOptions) {
     }
 
     /**
+     * 아이콘 위에 배지를 그린 PNG를 돌려준다.
+     *
+     * @param {Image|null} elIcon 바탕에 그릴 아이콘. 없으면 배지만 그린다
+     * @param {String} sText 배지에 쓸 글자
+     * @return {String} data URL
+     * @throws {DOMException} 다른 출처의 아이콘을 그려 캔버스를 읽을 수 없을 때(`SecurityError`)
+     */
+    function draw(elIcon, sText) {
+        const nWidth = (elIcon && elIcon.naturalWidth) || 32;
+        const nHeight = (elIcon && elIcon.naturalHeight) || 32;
+        const elCanvas = document.createElement("canvas");
+        elCanvas.width = nWidth;
+        elCanvas.height = nHeight;
+        const oContext = elCanvas.getContext("2d");
+
+        if (elIcon) {
+            oContext.drawImage(elIcon, 0, 0, nWidth, nHeight);
+        }
+
+        const nSize = Math.floor(Math.min(nWidth, nHeight) * 0.6);
+        const nLeft = sPosition.indexOf("left") >= 0 ? 0 : nWidth - nSize;
+        const nTop = sPosition.indexOf("up") >= 0 ? 0 : nHeight - nSize;
+
+        oContext.beginPath();
+        oContext.arc(nLeft + nSize / 2, nTop + nSize / 2, nSize / 2, 0, Math.PI * 2);
+        oContext.closePath();
+        oContext.fillStyle = sBgColor;
+        oContext.fill();
+
+        oContext.fillStyle = sTextColor;
+        oContext.font = "bold " + Math.round(nSize * 0.9) + "px sans-serif";
+        oContext.textAlign = "center";
+        oContext.textBaseline = "middle";
+        oContext.fillText(sText, nLeft + nSize / 2, nTop + nSize / 2 + nSize * 0.05);
+
+        return elCanvas.toDataURL("image/png");
+    }
+
+    /**
      * 배지를 그린다.
      *
      * @param {String|Number} vText 배지에 쓸 글자(예: "N")
      */
     this.badge = function (vText) {
         loadIcon((elIcon) => {
-            const nWidth = (elIcon && elIcon.naturalWidth) || 32;
-            const nHeight = (elIcon && elIcon.naturalHeight) || 32;
-            const elCanvas = document.createElement("canvas");
-            elCanvas.width = nWidth;
-            elCanvas.height = nHeight;
-            const oContext = elCanvas.getContext("2d");
-
-            if (elIcon) {
-                oContext.drawImage(elIcon, 0, 0, nWidth, nHeight);
+            let sDataURL;
+            try {
+                sDataURL = draw(elIcon, String(vText));
+            } catch (e) {
+                sDataURL = draw(null, String(vText));
             }
-
-            const nSize = Math.floor(Math.min(nWidth, nHeight) * 0.6);
-            const nLeft = sPosition.indexOf("left") >= 0 ? 0 : nWidth - nSize;
-            const nTop = sPosition.indexOf("up") >= 0 ? 0 : nHeight - nSize;
-
-            oContext.beginPath();
-            oContext.arc(nLeft + nSize / 2, nTop + nSize / 2, nSize / 2, 0, Math.PI * 2);
-            oContext.closePath();
-            oContext.fillStyle = sBgColor;
-            oContext.fill();
-
-            oContext.fillStyle = sTextColor;
-            oContext.font = "bold " + Math.round(nSize * 0.9) + "px sans-serif";
-            oContext.textAlign = "center";
-            oContext.textBaseline = "middle";
-            oContext.fillText(String(vText), nLeft + nSize / 2, nTop + nSize / 2 + nSize * 0.05);
-
             elLink.setAttribute("type", "image/png");
-            elLink.setAttribute("href", elCanvas.toDataURL("image/png"));
+            elLink.setAttribute("href", sDataURL);
         });
     };
 

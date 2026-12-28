@@ -63,4 +63,19 @@ export function rafThrottle(fn) {
   return throttled;
 }
 
-register("yona.util", { debounce, rafThrottle });
+/**
+ * 서버의 JSON이 준 주소(`/files/12`, `/assets/images/...`)를 화면에서 쓸 수 있는 주소로 바꾼다. JSON의 주소에는 서버를 하위 경로에 올렸을 때의
+ * 접두어(`window.yonaContextPath`)가 없으므로 여기서 붙인다. 이미 접두어가 있는 주소, 외부 주소(`https://...`, `//...`), 빈 값은 그대로 돌려준다.
+ *
+ * @param {string} [url] 서버가 준 주소
+ * @returns {string|undefined} 화면에서 쓸 주소
+ */
+export function serverUrl(url) {
+  const context = window.yonaContextPath || "";
+  if (!context || !url || !url.startsWith("/") || url.startsWith("//") || url.startsWith(`${context}/`)) {
+    return url;
+  }
+  return context + url;
+}
+
+register("yona.util", { debounce, rafThrottle, serverUrl });

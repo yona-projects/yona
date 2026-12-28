@@ -12,6 +12,7 @@ import dev.yona.web.TemplateHelper
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -125,11 +126,13 @@ class IssueListAssembler(
         IssueLabelTag(requireNotNull(it.id), it.category?.id, it.category?.name.orEmpty(), it.category?.isExclusive == true, it.name.orEmpty(), it.color.orEmpty())
     }
 
-    private val json = tools.jackson.databind.json.JsonMapper.builder().build()
-
-    /** 일괄 처리 화면(`issue.MassUpdate.js`)이 읽는 라벨 정보이다. 이름에 어떤 글자가 있어도 나뉘지 않게 JSON 배열로 내보낸다. */
-    private fun labelsData(issue: Issue): String =
-        json.writeValueAsString(labelTags(issue).map { linkedMapOf("category" to it.categoryName, "id" to it.id, "name" to it.name, "categoryId" to it.categoryId, "exclusive" to it.categoryExclusive) })
+    /**
+     * 일괄 처리 화면(`issue.MassUpdate.js`)이 읽는 라벨 정보이다. `[{"categoryId", "category", "exclusive", "id", "name"}]` 모양의 JSON이다.
+     * 이름에는 쉼표나 세로줄도 쓸 수 있으므로 구분 글자로 잇지 않는다.
+     */
+    private fun labelsData(issue: Issue): String = JSON.writeValueAsString(
+        labelTags(issue).map { mapOf("categoryId" to it.categoryId, "category" to it.categoryName, "exclusive" to it.categoryExclusive, "id" to it.id, "name" to it.name) }
+    )
 
     /** 부모 이슈(없으면 이슈 자신)의 열린 하위 이슈, 닫힌 하위 이슈를 차례로 담는다 (v1.6 `partial_view_childIssueListOnly`). */
     private fun childItems(issue: Issue, comments: Map<Long, Int>, voters: Map<Long, Int>, viewerLang: String?): List<ChildIssueItem> {
@@ -180,4 +183,8 @@ class IssueListAssembler(
     }
 
     private fun message(key: String): String = messages.getMessage(key, null, key, LocaleContextHolder.getLocale()) ?: key
+
+    private companion object {
+        val JSON: JsonMapper = JsonMapper.shared()
+    }
 }

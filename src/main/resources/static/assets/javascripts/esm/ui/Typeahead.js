@@ -366,7 +366,8 @@
         * @param {Function} fProcess
         */
         function _onTypeAhead(sQuery, fProcess) {
-            if (sQuery.match(htVar.sLastQuery) && htVar.bIsLastRangeEntire) {
+            // 직전에 모두 받아 둔 후보는 그 검색어를 이어 친 동안 다시 쓴다
+            if (htVar.bIsLastRangeEntire && sQuery.includes(htVar.sLastQuery)) {
                 fProcess(htVar.htCachedUsers);
             } else {
                 htVar.htData.query = sQuery;
@@ -384,6 +385,9 @@
 
                         fProcess(oData);
                         sContentRange = null;
+                    },
+                    "fOnError"    : function(){
+                        fProcess([]); // 입력은 계속할 수 있어야 하므로 후보만 비운다
                     }
                 });
             }

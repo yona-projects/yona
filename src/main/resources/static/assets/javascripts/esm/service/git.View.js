@@ -36,7 +36,6 @@ const View = function(htOptions){
         _initElement(htOptions);
         _attachEvent();
 
-        _initFileUploader();
         _initFileDownloader();
         _setStateUpdateTimer();
     }
@@ -45,8 +44,6 @@ const View = function(htOptions){
      * initialize variables except HTML Element
      */
     function _initVar(htOptions){
-        htVar.sTplFileItem = $('#tplAttachedFile').text();
-        htVar.bCommentable = htOptions.bCommentable;
         htVar.sWatchUrl = htOptions.sWatchUrl;
         htVar.sUnwatchUrl = htOptions.sUnwatchUrl;
 
@@ -60,13 +57,8 @@ const View = function(htOptions){
      * initialize HTML Element variables
      */
     function _initElement(htOptions){
-        htElement.welUploader = $("#upload");
-        htElement.welTextarea = $('textarea[data-editor-mode="content-body"]');
         htElement.welAttachments = $(".attachments");
         htElement.welBtnWatch = $('#watch-button');
-        htElement.welComment = $('#comments');
-        htElement.welBtnHelp = $('#helpBtn');
-        htElement.welMsgHelp = $('#helpMessage');
         htElement.welState = $("#state");
         htElement.welBtnAccept = $("#btnAccept");
 
@@ -78,11 +70,6 @@ const View = function(htOptions){
      * attach event handlers
      */
     function _attachEvent(){
-        htElement.welBtnHelp.click((e) =>{
-            e.preventDefault();
-            htElement.welMsgHelp.toggle();
-        });
-
         htElement.welBtnWatch.click((weEvt) => {
             const welTarget = $(weEvt.target);
             const bWatched = (welTarget.attr("data-watching") === "true");
@@ -96,48 +83,14 @@ const View = function(htOptions){
                         .html(Messages(!bWatched ? "project.unwatch" : "project.watch")).blur();
                         
                     $yona.notify(Messages(bWatched ? "pullRequest.unwatch.start" : "pullRequest.watch.start"), 3000);
+                },
+                "fOnError": function(oXHR){
+                    welTarget.removeClass("active"); // Bootstrap이 누를 때 켠 눌린 모양을 처음 상태로 되돌린다
+                    $yona.notify(Messages("error.failedTo", Messages(bWatched ? "project.unwatch" : "project.watch"), oXHR.status, oXHR.statusText));
                 }
             });
         });
 
-        $("button.more").click(function(){
-            $(this).next("pre").toggleClass("hidden");
-        });
-
-        $("a#toggle").click((weEvt) =>{
-            weEvt.preventDefault();
-            $("#outdatedCommits").toggle();
-        });
-
-        htElement.welComment.on('click','[data-toggle="more"]', function(){
-          $(this).parent().next('p.desc').toggleClass('hide');
-        });
-
-        if (htVar.bCommentable) {
-            yona.CodeCommentBox.init({
-                fCallbackAfterHideCommentBox: function(welCommentBox) {
-                    $('ul#comments').after(welCommentBox);
-                },
-                welDiff: htOptions.htDiff
-            });
-        }
-
-    }
-
-    /**
-     * initialize fileUploader
-     */
-    function _initFileUploader(){
-        const oUploader = yona.Files.getUploader(htElement.welUploader, htElement.welTextarea);
-
-        if(oUploader){
-            (new yona.Attachments({
-                "elContainer"  : htElement.welUploader,
-                "elTextarea"   : htElement.welTextarea,
-                "sTplFileItem" : htVar.sTplFileItem,
-                "sUploaderId"  : oUploader.attr("data-namespace")
-            }));
-        }
     }
 
     /**
@@ -146,9 +99,7 @@ const View = function(htOptions){
     function _initFileDownloader(){
         htElement.welAttachments.each((n, elContainer) =>{
             if(!$(elContainer).data("isYobiAttachment")){
-                if(!$(elContainer).data("isYobiAttachment")){
-                    (new yona.Attachments({"elContainer": elContainer}));
-                }
+                (new yona.Attachments({"elContainer": elContainer}));
             }
         });
     }

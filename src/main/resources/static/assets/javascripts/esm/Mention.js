@@ -184,7 +184,7 @@
         let htContext = oContexts.get(elExpander);
         if(!htContext){
             htContext = {
-                "url": elExpander.getAttribute(URL_ATTRIBUTE),
+                "expander": elExpander,
                 "timer": null,
                 "waiting": []
             };
@@ -193,6 +193,11 @@
             oContexts.set(elExpander, htContext);
         }
         return htContext;
+    }
+
+    /** 후보를 물을 주소이다. 같은 입력란에 다른 주소로 다시 부를 수 있으므로 검색할 때마다 읽는다. */
+    function _urlOf(htContext) {
+        return htContext.expander.getAttribute(URL_ATTRIBUTE);
     }
 
     /**
@@ -307,7 +312,7 @@
             htContext.timer = setTimeout(() =>{
                 const aResolvers = htContext.waiting;
                 htContext.waiting = [];
-                _fetch(htContext.url, "user", sQuery).then((aResult) =>{
+                _fetch(_urlOf(htContext), "user", sQuery).then((aResult) =>{
                     const htResult = {"query": sQuery, "items": _sortUsers(sQuery, aResult)};
                     aResolvers.forEach((fResolve) =>{ fResolve(htResult); });
                 });
@@ -319,7 +324,7 @@
      * 이슈 후보. 입력 지연 없이 바로 묻는다.
      */
     function _searchIssues(htContext, sQuery) {
-        return _fetch(htContext.url, "issue", sQuery).then((aResult) =>{
+        return _fetch(_urlOf(htContext), "issue", sQuery).then((aResult) =>{
             return {"query": sQuery, "items": _sortIssues(sQuery, aResult).slice(0, LIMIT)};
         });
     }
@@ -409,15 +414,15 @@
     }
 
     /**
-     * 글자에서 질의와 일치하는 부분을 굵게 보이도록 감싼다(At.js의 강조와 같다). 값은 모두 이스케이프한다.
+     * 글자에서 질의와 일치하는 부분을 굵게 보이도록 감싼다(At.js의 강조와 같다).
+     * 이스케이프한 뒤에 찾으면 `&amp;` 같은 문자 참조의 가운데를 자르므로, 원래 글자를 나눈 뒤 조각마다 이스케이프한다.
      */
     function _highlight(sText, sQuery) {
-        const sEscaped = _escape(sText);
         if(!sQuery){
-            return sEscaped;
+            return _escape(sText);
         }
-        const oRegExp = new RegExp("(" + _escape(sQuery).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig");
-        return sEscaped.replace(oRegExp, "<strong>$1</strong>");
+        const oRegExp = new RegExp("(" + sQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig");
+        return String(sText).split(oRegExp).map((sPart, i) => (i % 2) ? "<strong>" + _escape(sPart) + "</strong>" : _escape(sPart)).join("");
     }
 
     /**
@@ -436,7 +441,7 @@
             elItem.setAttribute("role", "option");
             if(sKey === "@"){
                 elItem.setAttribute("data-value", "@" + htItem.loginid);
-                elItem.innerHTML = (htItem.image ? "<img style='width:20px;height:20px;' src='" + _escape(htItem.image) + "'> " : "")
+                elItem.innerHTML = (htItem.image ? "<img style='width:20px;height:20px;' src='" + _escape(yona.util.serverUrl(htItem.image)) + "'> " : "")
                     + _highlight(htItem.name, sQuery) + " <small>" + _highlight(htItem.loginid, sQuery) + "</small>";
             } else if(sKey === "#"){
                 elItem.setAttribute("data-value", "#" + htItem.issueNo);

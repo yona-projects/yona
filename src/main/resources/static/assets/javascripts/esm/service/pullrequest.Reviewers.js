@@ -16,6 +16,7 @@
  */
 
 import { contentReplaced } from "../content.js";
+import { refreshTimeline } from "./pullrequest.Timeline.js";
 
 // ES 모듈은 문서 분석이 끝난 뒤 DOMContentLoaded 전에 실행된다. 아래 처리기는 문서 전체(`document`)나 준비 완료 시점에 단다.
 function formatter(result) {
@@ -36,24 +37,16 @@ function failed(xhr) {
 /** 변경 뒤 리뷰 영역과 타임라인만 다시 읽는다. */
 function refresh(timelineUrl) {
     yona.http.get(window.location.href, (html) => {
-        // 읽어 온 문서는 DOMParser로 읽어 스크립트를 실행하지 않는다. `#review-area`가 없으면(jQuery `.html(undefined)`처럼) 바꾸지 않는다
+        // 읽어 온 문서는 DOMParser로 읽어 스크립트를 실행하지 않는다. `#review-area`가 없으면(로그인 화면 등) 바꾸지 않고, 선택 상자도 그대로이므로 다시 묶지 않는다
         const fresh = new DOMParser().parseFromString(html, "text/html").querySelector("#review-area");
         if (fresh) {
             fresh.querySelectorAll("script").forEach((script) => { script.remove(); });
             $("#review-area").html(fresh.innerHTML);
             contentReplaced($("#review-area")[0]);
+            bindRequestBox();
         }
-        bindRequestBox();
     });
-    if (timelineUrl) {
-        yona.http.get(timelineUrl, (html) => {
-            const $comments = $("#comments");
-            if ($comments.length) {
-                $comments.html(html);
-                contentReplaced($comments[0]);
-            }
-        });
-    }
+    refreshTimeline(timelineUrl);
 }
 
 async function send(url, data, done) {

@@ -64,11 +64,11 @@ export const tests = [
     assert.deepEqual((await state()).slice(0, 3), [true, true, false]); await page.close();
   } },
 
-  { name: '프로젝트 전역: 관심 단추는 href로 POST하고 기본 동작을 막는다. 실패하면 "Server Error"를 알린다', run: async () => {
+  { name: '프로젝트 전역: 관심 단추는 href로 POST하고 기본 동작을 막는다. 실패하면 하려던 일과 상태를 알린다', run: async () => {
     const page = await base(`<a class="watchBtn" href="/watch/1">w</a><a id="enrollBtn" href="/enroll/1">e</a>`, 'esm/service/project.Global.js', 'yona.project.Global');
     assert.equal(await clickResult(page, '.watchBtn'), true);
     const [url, o] = (await get(page, '__ajax'))[0]; assert.deepEqual([url, o.method], ['/watch/1', 'post']);
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__notes'), ['Server Error']); await page.close();
+    await page.evaluate(() => { window.__ajax[0][1].error({ status: 500, statusText: '' }); }); assert.equal((await get(page, '__notes')).length, 1); assert.match((await get(page, '__notes'))[0], /^error\.failedTo/); await page.close();
   } },
   { name: '프로젝트 전역: 가입 신청 실패 문구는 네트워크(readyState 0), 403, 4xx, 5xx, 그 밖으로 나뉜다', run: async () => {
     const page = await base(`<a id="enrollBtn" href="/enroll/1">e</a>`, 'esm/service/project.Global.js', 'yona.project.Global');

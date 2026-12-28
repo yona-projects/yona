@@ -79,10 +79,6 @@ const SvnDiff = function(htOptions){
             .append(welHidden.clone().attr('name', 'side'));
         htElement.welComments = $('ul.comments');
 
-        if (htVar.bCommentable) {
-            htElement.welIcon = $yona.renderElement('#comment-icon-template');
-        }
-        htElement.welEmptyLineNumColumn = $yona.renderElement('#linenum-column-template');
         htElement.welEmptyCommentButton = $yona.renderElement('#comment-button-template');
 
         htElement.welBtnWatch = $('#watch-button');
@@ -109,17 +105,20 @@ const SvnDiff = function(htOptions){
                     bWatched = !bWatched;
                     welTarget.toggleClass("active", bWatched);
                 },
-                "fOnError": function(){
+                "fOnError": function(oXHR){
                     welTarget.toggleClass("active", bWatched);
+                    $yona.notify(Messages("error.failedTo", Messages("notification.watch"), oXHR.status, oXHR.statusText));
                 }
             });
         });
 
         _attachMiniMapEvent();
 
-        $('.diff-wrap').on('click','td.linenum',_onClickLineNumA);
-
-        $('.diff-wrap').on('click','[data-toggle="commentBoxToggle"]',_onClickCommentBoxToggleBtn);
+        // 댓글을 쓸 수 없으면 댓글 상자(`#comment-form`)가 없다
+        if(htVar.bCommentable){
+            $('.diff-wrap').on('click','td.linenum',_onClickLineNumA);
+            $('.diff-wrap').on('click','[data-toggle="commentBoxToggle"]',_onClickCommentBoxToggleBtn);
+        }
     }
 
     /**
@@ -129,7 +128,7 @@ const SvnDiff = function(htOptions){
         const sDiff = htElement.welDiff.text();
 
         htElement.welDiff.text("");
-        htElement.welDiff.append(_renderDiff(sDiff));
+        _renderDiff(sDiff);
         htElement.welDiff.show();
         htElement.welComments.show(); // Show the remain comments
 
@@ -178,7 +177,8 @@ const SvnDiff = function(htOptions){
     function _initToggleCommentsButton() {
         $('#toggle-comments').on('click',() => {
             $('.diff-container').toggleClass('show-comments');
-            $("#minimap").toggle();
+            htVar.bCommentsHidden = !htVar.bCommentsHidden;
+            _updateMiniMap();
         });
     }
 
@@ -198,11 +198,6 @@ const SvnDiff = function(htOptions){
      * @param {Object} welUl
      */
     function _appendCommentToggle(welTr, welUl) {
-        const welTd = $('<td colspan=3>')
-            .data("line", welTr.data("line"))
-            .data("side", welTr.data("side"))
-            .data("path", welTr.data("path"));
-
         if (htVar.bCommentable) {
             const welCommentBoxToggleButton = htElement.welEmptyCommentButton.clone()
                 .text(Messages("code.openCommentBox"))
@@ -309,8 +304,9 @@ const SvnDiff = function(htOptions){
     }
 
     /**
+     * 변경 내용을 파일마다 표로 그려 `.diff-body`에 붙인다.
+     *
      * @param {String} sDiff
-     * @return {Object} 렌더링한 결과로 만들어진 HTML 테이블
      */
     function _renderDiff(sDiff) {
         const rxDiff = /^Index: .+\n=+\n/gm;
@@ -318,7 +314,6 @@ const SvnDiff = function(htOptions){
         const aDiffPath = sDiff.split(rxDiff).slice(1);
         const rxHunkHeader = /@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@/;
         const rxFileHeader = /^(---|\+\+\+) (.+)\t[^\t]+$/; // http://en.wikipedia.org/wiki/Diff#Unified_format
-        let sPath;
 
         aDiffPath.forEach((sDiffRow,nIndex) =>{
             const welDiffWrapOuter = $('<div/>',{class:'diff-partial-outer'});
@@ -334,8 +329,6 @@ const SvnDiff = function(htOptions){
             let sPath;
             let nLineA=1;
             let nLineB=1;
-            let nLastLineA=1;
-            let nLastLineB=1;
             let nCodeLineA;
             let nCodeLineB;
             let bInHunk = false;
@@ -405,19 +398,14 @@ const SvnDiff = function(htOptions){
                             welDiffCodeTableBody.append(_makeCodeLine('...','...','range',sLine));
 
                             nLineA = aHunkRange[1];
-                            if (isNaN(aHunkRange[2])) {
-                                nLastLineA = nLineA + 1;
-                            } else {
-                                nLastLineA = nLineA + aHunkRange[2];
-                            }
                             nLineB = aHunkRange[3];
-                            if (isNaN(aHunkRange[4])) {
-                                nLastLineB = nLineB + 1;
-                            } else {
-                                nLastLineB = nLineB + aHunkRange[4];
-                            }
                             break;
                         default:
+                            // `\ No newline at end of file`은 파일의 줄이 아니라 안내이므로 번호를 올리지 않는다
+                            if(sLine[0] === '\\'){
+                                welDiffCodeTableBody.append(_makeCodeLine(null, null, 'range', sLine));
+                                break;
+                            }
                             var sLineType = (sLine[0]=='+')
                                             ? 'add' : (sLine[0]=='-')
                                             ? 'remove' : 'context';
@@ -457,9 +445,9 @@ const SvnDiff = function(htOptions){
     }
 
     function _makeCommitLink(sPath,sCommitId) {
-        const sURL = htVar.sCodeURL + "/" + sCommitId + "/" + sPath;
+        const sURL = htVar.sCodeURL + "/" + sCommitId + "/" + sPath.split("/").map(encodeURIComponent).join("/");
         const welCommit = $('<div/>',{class:'diff-partial-commit-id'});
-        const welCommitLink = $('<a/>',{href:sURL,target:'_blink'}).text(sCommitId);
+        const welCommitLink = $('<a/>',{href:sURL,target:'_blank'}).text(sCommitId);
         welCommit.append(welCommitLink);
 
         return welCommit;
@@ -538,7 +526,8 @@ const SvnDiff = function(htOptions){
         let welTarget, nTop;
         const waTargets = $(htVar.sQueryMiniMap);
 
-        if(waTargets.length > 0){
+        // 댓글 보기를 껐으면 문서 높이가 바뀌어 다시 불려도 숨긴 채로 둔다
+        if(waTargets.length > 0 && !htVar.bCommentsHidden){
             waTargets.each((i, el) =>{
                 welTarget = $(el);
 

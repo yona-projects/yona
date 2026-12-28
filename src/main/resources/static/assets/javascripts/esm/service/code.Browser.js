@@ -21,6 +21,7 @@
 
 import { register } from "../namespace.js";
 import { fromNow } from "../dates.js";
+import { serverUrl } from "../util.js";
 
 const Browser = function(htOptions){
 
@@ -331,11 +332,11 @@ const Browser = function(htOptions){
     }
 
     function _getFileInfoForTpl(htFile, sTargetPath){
-        const sAuthorURL = (htFile.userLoginId) ? '/'+ htFile.userLoginId : 'javascript:void(0); return false;';
+        const sAuthorURL = (htFile.userLoginId) ? (window.yonaContextPath || '') + '/' + htFile.userLoginId : 'javascript:void(0); return false;';
 
         htFile.commitDate = (typeof htFile.createdDate !=='undefined') ? fromNow(new Date(htFile.createdDate)) : '';
         htFile.fileClass = (htFile.fileName ==='..') ? 'updir' : (htFile.type === "folder" ? 'dynatree-ico-cf' : 'dynatree-ico-c');
-        htFile.avatarImg = (typeof htFile.avatar !== 'undefined') ? '<a href="'+ sAuthorURL + '" class="avatar-wrap smaller"><img src="' + htFile.avatar + '"></a>' : '';
+        htFile.avatarImg = (typeof htFile.avatar !== 'undefined') ? '<a href="'+ sAuthorURL + '" class="avatar-wrap smaller"><img src="' + serverUrl(htFile.avatar) + '"></a>' : '';
         htFile.commitMsg = $yona.htmlspecialchars(htFile.msg || '');
         htFile.listPath = sTargetPath;
         htFile.targetPath = _getCorrectedPath(sTargetPath, htFile.fileName);

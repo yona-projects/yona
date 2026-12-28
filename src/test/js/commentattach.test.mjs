@@ -79,4 +79,9 @@ export const tests = [
     assert.deepEqual(r.errors, [], r.errors.join(' / '));
     assert.equal(r.posts.length, 1, '삭제 요청이 ' + r.posts.length + '번 나갔다');
   } },
+  { name: '댓글 첨부: 하위 경로에 올린 서버에서 본문 링크와 지우기 주소에 접두어를 붙인다', async run() {
+    const page = await pageWith({ html: HTML, scripts: [STUBS, { content: 'window.yonaContextPath = "/yona";' }, 'esm/CommentAttachmentsUpdate.js'] });
+    const r = await page.evaluate(async () => { yona.http.ajax = () => Promise.resolve({ id: 5, name: 'a.txt', url: '/files/5', mimeType: 'text/plain', size: 1 }); const input = $('.file-upload__input')[0]; const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); input.files = dt.files; $(input).trigger('change'); await new Promise((x) => setTimeout(x, 30)); return [$('textarea').val().trim(), $('.attached-file').attr('data-href')]; });
+    await page.close(); assert.deepEqual(r, ['[a.txt](/yona/files/5)', '/yona/files/5']);
+  } },
 ];

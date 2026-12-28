@@ -23,7 +23,7 @@ import { register } from "../namespace.js";
 
 const Fork = function(htOptions){
 
-    let htElement = {};
+    const htElement = {};
 
     /**
      * initialize
@@ -50,13 +50,6 @@ const Fork = function(htOptions){
 
     function _onChangeProjectOwner() {
         document.location.href = $(this).find("option:selected").data("url");
-    }
-
-    /**
-     * destroy this module
-     */
-    function destroy(){
-        htElement = null;
     }
 
     _init();

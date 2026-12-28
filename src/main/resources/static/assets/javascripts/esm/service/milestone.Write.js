@@ -37,7 +37,7 @@ const Write = function(htOptions){
      */
     function _initVar(htOptions){
         htVar.sDateFormat  = htOptions.sDateFormat  || "YYYY-MM-DD";
-        htVar.rxDateFormat = htOptions.rxDateFormat || /\d{4}-\d{2}-\d{2}$/;
+        htVar.rxDateFormat = htOptions.rxDateFormat || /^\d{4}-\d{2}-\d{2}$/;
         htVar.sTplFileItem = $('#tplAttachedFile').text();
     }
 
@@ -65,8 +65,14 @@ const Write = function(htOptions){
      * on submit form
      */
     function _onSubmitForm(weEvt){
+        if(!_validateForm()){
+            return false;
+        }
+
+        // 기다리던 저장도 취소해야 응답을 기다리는 동안 초안이 되살아나지 않는다
+        cancelAllDraftTimers();
         removeCurrentPageTemprarySavedContent();
-        return _validateForm();
+        return true;
     }
 
     function _validateForm(){

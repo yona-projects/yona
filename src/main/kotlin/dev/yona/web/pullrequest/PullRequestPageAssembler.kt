@@ -404,16 +404,19 @@ class PullRequestPageAssembler(
         return AcceptButton(if (chosen.code == default) url else "$url?method=${chosen.code}", true, null, bypassNote, label, options, chosen.code)
     }
 
+    /** 화면에 직접 쓰는 아바타 이미지의 주소이다. 이 서버의 이미지에는 하위 경로 접두어를 붙이고 외부(Gravatar) 주소는 그대로 둔다. */
+    private fun avatarSrc(url: String): String = if (url.startsWith("/")) siteUrls.path(url) else url
+
     private fun avatarLink(user: User): String =
         "<a href=\"${siteUrls.path("/${user.loginId}")}\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"${HtmlUtils.htmlEscape(user.name.orEmpty())}\">" +
-            "<img src=\"${avatars.avatarUrl(user)}\" class=\"avatar-wrap small\"></a>"
+            "<img src=\"${avatarSrc(avatars.avatarUrl(user))}\" class=\"avatar-wrap small\"></a>"
 
     private fun userHtml(user: User?, loginId: String?, context: TimelineContext): String {
         if (user == null) return "Anonymous"
         val id = HtmlUtils.htmlEscape(loginId.orEmpty())
         val href = siteUrls.path("/$loginId")
         val name = HtmlUtils.htmlEscape(UserDisplay.of(user, LocaleContextHolder.getLocale().toLanguageTag()))
-        return "<a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\"><img src=\"${context.avatarUrls[user.id]}\" class=\"avatar-wrap small\"></a>" +
+        return "<a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\"><img src=\"${avatarSrc(context.avatarUrls[user.id].orEmpty())}\" class=\"avatar-wrap small\"></a>" +
             "\n        <a href=\"$href\" class=\"usf-group\" data-bs-toggle=\"tooltip\" data-bs-placement=\"top\" title=\"$id\">\n            <strong>$name</strong>\n        </a>"
     }
 

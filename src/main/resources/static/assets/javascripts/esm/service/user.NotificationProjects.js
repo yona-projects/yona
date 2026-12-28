@@ -19,7 +19,8 @@ const NotificationProjects = function(){
         htElement.welEmpty = $("#notification-project-empty");
         htElement.welTitle = $("#notification-project-title");
         htElement.welInput.on("input", _filter);
-        $(document).on("shown.bs.tab", "#notification-projects a", function(){
+        // 사이드바로 드나들면 이 모듈이 다시 시작하지만 문서는 그대로이므로 앞에 건 것을 떼고 건다
+        $(document).off("shown.bs.tab.notificationProjects").on("shown.bs.tab.notificationProjects", "#notification-projects a", function(){
             htElement.welTitle.text($(this).text().replace(/\s+/g, " ").trim());
         });
     }

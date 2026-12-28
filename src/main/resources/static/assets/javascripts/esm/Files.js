@@ -126,7 +126,7 @@ const Files = (function(){
             if(oResult.error){
                 _onErrorSubmit(nSubmitId, oResult.error, sNamespace);
             } else {
-                _onSuccessSubmit(nSubmitId, oResult.data, sNamespace);
+                _onSuccessSubmit(nSubmitId, oResult.data, sNamespace, oXHR);
             }
         });
         const fOnFail = function(){
@@ -176,16 +176,18 @@ const Files = (function(){
     }
 
     /**
-     * On success to submit temporary form created in onChangeFile()
+     * 2xx 응답을 받았을 때 부른다. 로그인 화면의 HTML처럼 파일 정보가 아닌 본문이면 올리지 못한 것으로 다룬다.
      *
-     * @param {Hash Table} htData
-     * @return
+     * @param {Number} nSubmitId
+     * @param {*} oRes 해석한 본문
+     * @param {String} sNamespace
+     * @param {XMLHttpRequest} oXHR
      */
-    function _onSuccessSubmit(nSubmitId, oRes, sNamespace){
+    function _onSuccessSubmit(nSubmitId, oRes, sNamespace, oXHR){
         // Validate server response
         if(!(oRes instanceof Object) || !oRes.name || !oRes.url){
             // v1.6은 이름 공간을 빠뜨려 이름 공간에 붙인 오류 처리기가 불리지 않았다(C004)
-            return _onErrorSubmit(nSubmitId, oRes, sNamespace);
+            return _onErrorSubmit(nSubmitId, {"status": oXHR.status, "statusText": "parsererror", "responseText": oXHR.responseText}, sNamespace);
         }
 
         // clear inputFile
@@ -627,13 +629,21 @@ const Files = (function(){
 
     /**
      * Detach custom event handler
-     * clears all handler of sEventName when fHandler is empty
+     * clears all handler of sEventName when fHandler is empty.
+     * `attach`처럼 `{이벤트 이름: 처리기}` 객체와 이름 공간을 받을 수도 있다.
      *
-     * @param {String} sEventName
+     * @param {String|Object} sEventName
      * @param {Function} fHandler
      * @param {String} sNamespace
      */
     function _detachCustomEvent(sEventName, fHandler, sNamespace){
+        if(typeof sEventName === "object"){
+            for(const sKey in sEventName){
+                _detachCustomEvent(sKey, sEventName[sKey], fHandler);
+            }
+            return;
+        }
+
         sNamespace = sNamespace ? (sNamespace+".") : "";
 
         if(!fHandler){

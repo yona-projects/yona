@@ -22,23 +22,6 @@
 import { register } from "./namespace.js";
 
 const OriginalMessage = (function(htOptions){
-    function _setToggle(elem, f1, f2) {
-        let a;
-        let b;
-
-        a = function() {
-            f1();
-            elem.click(b);
-        }
-
-        b = function() {
-            f2();
-            elem.click(a);
-        }
-
-        elem.click(a);
-    }
-
     /**
      * Hide original message part from the given elements
      *
@@ -78,9 +61,11 @@ const OriginalMessage = (function(htOptions){
                     .css('padding-right', '5px')
                     .attr('type', 'button')
                     .text('...');
-                _setToggle(buttonToHideOriginalMessage,
-                        () => { originalMessage.show(); },
-                        () => { originalMessage.hide(); });
+                let isShown = false;
+                buttonToHideOriginalMessage.on("click", () => {
+                    isShown = !isShown;
+                    originalMessage[isShown ? "show" : "hide"]();
+                });
                 delimiterLine.before(buttonToHideOriginalMessage);
             }
         });

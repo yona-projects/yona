@@ -10,7 +10,7 @@ async function open(html, file, ctor, options, { extra = '' } = {}) {
   const page = await pageWith({ stubs: false, html, scripts: [{ content: 'window.Messages = function (k) { return k; };' }, 'common/yona.Common.js'] });
   await page.evaluate((extra) => {
     window.__alerts = []; window.__notes = []; window.__cleared = 0; window.__saved = 0; window.__dd = [];
-    window.temporarySaveHandler = () => { window.__saved++; }; window.removeCurrentPageTemprarySavedContent = () => { window.__cleared++; };
+    window.temporarySaveHandler = () => { window.__saved++; }; window.cancelAllDraftTimers = () => {}; window.removeCurrentPageTemprarySavedContent = () => { window.__cleared++; };
     yona.Files = { getUploader: () => null }; yona.Attachments = function () {};
     yona.ui = yona.ui || {}; yona.ui.Dropdown = function (o) { window.__dd.push(o.elContainer); };
     $yona.alert = (m, cb) => { window.__alerts.push(m); if (cb) cb(); }; $yona.showAlert = $yona.alert; $yona.notify = (m) => window.__notes.push(m);
@@ -107,7 +107,7 @@ export const tests = [
     await page.evaluate(() => { $('textarea').val('내용'); $('#due').val('2030/01/01'); }); assert.equal(await submitResult(page, '#milestone-form'), false);
     assert.deepEqual(await get(page, '__alerts'), ['milestone.error.title', 'milestone.error.content', 'milestone.error.duedateFormat']); await page.close();
   } },
-  { name: '마일스톤 작성: 모두 올바르면 통과하고(제출 때마다 임시 저장 정리는 검증 전에 호출된다)', run: async () => {
+  { name: '마일스톤 작성: 모두 올바르면 임시 저장을 지우고 통과시킨다', run: async () => {
     const page = await open(MILE, 'esm/service/milestone.Write.js', 'yona.milestone.Write', { elDatePicker: '#dp', elDueDate: '#due' });
     await page.evaluate(() => { $('#title').val('제목'); $('textarea').val('내용'); $('#due').val('2030-01-01'); });
     assert.equal(await submitResult(page, '#milestone-form'), true); assert.equal(await get(page, '__cleared'), 1); await page.close();

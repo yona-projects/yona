@@ -126,7 +126,6 @@ const MassMail = function(htOptions){
                 for (let i = 0; i < data.length; i++) {
                     mailto += data[i] + ',';
                 }
-                console.log(mailto);
                 form.attr('method', 'POST');
                 form.attr('action', mailto);
                 form.attr('enctype', 'text/plain');

@@ -299,7 +299,7 @@ export const remoteTests = [
     async run() {
       const { page, calls } = await open2(
         `<div id="review-area"><select id="review-request" data-placeholder="요청" style="width:300px" data-candidates-url="${API}/cand" data-request-url="${API}/req" data-timeline-url=""><option value=""></option></select></div>`,
-        ['esm/service/pullrequest.Reviewers.js'], { '/cand': () => [LEE], '/req': () => ({}) });
+        ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Reviewers.js'], { '/cand': () => [LEE], '/req': () => ({}) });
       await page.click('.select2-selection');
       await page.fill('.select2-search__field', 'l');
       await page.locator('.select2-results__option[role="option"] .usf-group').first().click();
@@ -319,7 +319,7 @@ export const remoteTests = [
                <option value="11" data-category-id="1" data-category-is-exclusive="true" selected>S</option>
                <option value="12" data-category-id="1" data-category-is-exclusive="true">L</option></optgroup></select></div>
          <ul class="board-comment-wrap"></ul>`,
-        ['esm/service/pullrequest.Meta.js'], { '/assignees': () => ({}), '/labels': () => ({}), '/timeline': () => '' });
+        ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Meta.js'], { '/assignees': () => ({}), '/labels': () => ({}), '/timeline': () => '' });
       await page.waitForSelector('#assignee + .select2-container .usf-group .name');
       assert.equal(await page.locator('#assignee + .select2-container .usf-group .name').textContent(), '김철수', '담당자는 option의 data-*로 채워진다');
       // 라벨: S → L (같은 배타 분류라 S가 빠진다)
@@ -339,7 +339,7 @@ export const remoteTests = [
     async run() {
       const { page } = await open2(
         `<div id="review-area"><select id="review-request" data-placeholder="요청" style="width:300px" data-candidates-url="${API}/cand" data-request-url="${API}/req" data-timeline-url=""><option value=""></option></select></div>`,
-        ['esm/service/pullrequest.Reviewers.js'], { '/cand': () => [LEE], '/req': () => ({}) });
+        ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Reviewers.js'], { '/cand': () => [LEE], '/req': () => ({}) });
       await page.evaluate(() => { window.__ran = 0; ((window.yona = window.yona || {}).http = (window.yona.http || {})).get = function (url, cb) { window.__got = url; cb('<!doctype html><html><head><script>window.__ran++</script></head><body><div id="other">x</div><div id="review-area"><p class="fresh">새 리뷰 영역</p><script>window.__ran++</script></div></body></html>'); }; });
       await page.click('.select2-selection');
       await page.fill('.select2-search__field', 'l');
@@ -370,7 +370,7 @@ const revertTests = [
     const state = { fail: true };
     const { page, calls } = await open2(`<div id="pr-meta" data-assignees-url="${API}/assignees" data-labels-url="${API}/labels" data-timeline-url="${API}/timeline" data-candidates-url="${API}/cand">
       <select id="assignee" data-placeholder="없음" style="width:300px"><option value=""></option><option value="kim" selected data-name="김철수" data-avatar-url="/a/kim.png">김철수</option></select>${LABELS}</div><ul class="board-comment-wrap"></ul>`,
-    ['esm/service/pullrequest.Meta.js'], { '/assignees': () => (state.fail ? 500 : {}), '/labels': () => (state.fail ? 500 : {}), '/timeline': () => '', '/cand': () => [LEE] });
+    ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Meta.js'], { '/assignees': () => (state.fail ? 500 : {}), '/labels': () => (state.fail ? 500 : {}), '/timeline': () => '', '/cand': () => [LEE] });
     await checkLabelRevert(page, () => calls.filter((c) => c.path === '/labels').map((c) => c.body), state);
     state.fail = true; await page.click('#assignee + .select2-container .select2-selection__clear'); await page.waitForFunction(() => window.__notes.length === 4);
     assert.equal(await page.evaluate(() => $('#assignee').val()), 'kim'); assert.equal(await page.locator('#assignee + .select2-container .usf-group .name').textContent(), '김철수'); assert.deepEqual(page.errors, []); await page.close();
@@ -398,4 +398,23 @@ const revertTests = [
     assert.deepEqual(await page.evaluate(() => [$('#issueSharer').val(), $('.issue-sharer-count').text()]), [['kim'], '1']); assert.deepEqual(page.errors, []); await page.close();
   } },
 ];
-tests.push(...remoteTests, ...revertTests);
+/** 리뷰를 요청하면 현재 화면은 [page]로, 타임라인은 라벨 줄로 답하는 풀 리퀘스트 보기를 연다. */
+async function reviewRefresh(pageHtml, comments, scripts = ['esm/service/pullrequest.Timeline.js', 'esm/service/pullrequest.Reviewers.js']) {
+  const { page, calls } = await open2(`<div id="review-area"><select id="review-request" style="width:300px" data-candidates-url="${API}/cand" data-request-url="${API}/req" data-timeline-url="/tl"><option value=""></option><option value="lee">lee</option></select></div><div class="board-comment-wrap">${comments}</div>`, scripts, { '/cand': () => [LEE], '/req': () => ({}) });
+  await page.evaluate((html) => { yona.http.get = (url, cb) => cb(url === '/tl' ? '<li class="event" id="e2"><span class="label white" style="background:#ffff99">밝은 라벨</span></li>' : html); $yona.getContrastColor = (c) => (c === 'rgb(255, 255, 153)' ? 'dimgray' : 'white'); }, pageHtml);
+  const pick = async () => { const n = calls.length; await page.evaluate(() => { $('#review-request').val('lee').trigger('change'); }); await page.waitForTimeout(150); return calls.length - n; };
+  return { page, pick };
+}
+const reviewerTests = [
+  { name: '리뷰 요청: 새로 읽은 화면에 리뷰 영역이 없으면 선택 상자를 다시 묶지 않아 다음 요청도 한 번만 나간다', async run() {
+    const { page, pick } = await reviewRefresh('<html><body>로그인</body></html>', '<ul id="comments"></ul>');
+    assert.deepEqual([await pick(), await pick()], [1, 1]); await page.close();
+  } },
+  { name: '리뷰 요청: 바꾼 타임라인의 라벨 글자색을 배경에 맞추고, 비어 있던 타임라인에도 새 이벤트를 보인다', async run() {
+    for (const comments of ['<ul class="comments" id="comments"></ul>', '']) {
+      const { page, pick } = await reviewRefresh('<html></html>', comments); await pick();
+      assert.deepEqual(await page.evaluate(() => $('.board-comment-wrap #comments #e2 .label').map((i, e) => e.className).get()), ['label dimgray']); await page.close();
+    }
+  } },
+];
+tests.push(...remoteTests, ...revertTests, ...reviewerTests);

@@ -89,10 +89,10 @@ export function init(htOptions) {
     });
     elDiv.classList.add(htOpt.shape === "square" || htOpt.shape === "rounded" ? htOpt.shape : "circle");
 
-    const elTop = createLink("jq-top", "▲", "Move to Top", htOpt.tooltips, () => {
+    const elTop = createLink("jq-top", "▲", Messages("common.moveToTop"), htOpt.tooltips, () => {
         window.scrollTo({"top": 0, "behavior": "smooth"});
     });
-    const elBottom = createLink("jq-bottom", "▼", "Move to Bottom", htOpt.tooltips, () => {
+    const elBottom = createLink("jq-bottom", "▼", Messages("common.moveToBottom"), htOpt.tooltips, () => {
         window.scrollTo({"top": document.documentElement.scrollHeight, "behavior": "smooth"});
     });
     elDiv.appendChild(elTop);

@@ -23,18 +23,9 @@ window.yona = (typeof yona == "undefined") ? {} : yona;
 $yona = yona.Common = (function(){
 
     const htVar = {
-        "sScriptPath":"",
         "rxTrim": /\s+/g
     };
     const htModuleInstance = {};
-
-    /**
-     * set JavaScript asset path for loadScript
-     * @param {String} sPath
-     */
-    function setScriptPath(sPath){
-        htVar.sScriptPath = sPath;
-    }
 
     /**
      * Create namespace object from String
@@ -69,28 +60,19 @@ $yona = yona.Common = (function(){
     }
 
     /**
-     * load module
-     * @param {String} sName
-     * @param {Hash Table} htOptions
-     * @param {Function} fCallback
+     * 등록된 화면 모듈(`yona.이름`)을 시작한다. 모듈은 `register()`로 먼저 등록되어 있어야 하며, 없으면 콘솔 오류로 알린다.
+     *
+     * @param {String} sName `yona.` 뒤의 이름(예: `issue.View`)
+     * @param {Hash Table} htOptions 모듈에 넘길 옵션
+     * @param {Function} fCallback 시작한 뒤에 부를 함수(선택)
+     * @return {Boolean|undefined} 등록되지 않은 모듈이면 false
      */
     function loadModule(sName, htOptions, fCallback){
         htOptions = htOptions || {};
 
         if(registerModule(sName, htOptions) === false){
-            htVar.htTryLoad = htVar.htTryLoad || {};
-            htVar.htTryLoad[sName] = (typeof htVar.htTryLoad[sName] == "undefined") ? 1 : (++htVar.htTryLoad[sName]);
-
-            if(htVar.htTryLoad[sName] > 3){
-                console.log("[Yobi] fail to load module " + sName);
-                return false;
-            }
-
-            const sURL = htVar.sScriptPath + "service/yona." + sName + ".js";
-            const fOnLoad = function(){
-                loadModule(sName, htOptions, fCallback);
-            };
-            return loadScript(sURL, fOnLoad);
+            console.error("[Yona] module is not registered: " + sName);
+            return false;
         }
 
         if(typeof fCallback == "function"){
@@ -126,42 +108,6 @@ $yona = yona.Common = (function(){
             oInstance.init();
         }
         return htModuleInstance[sName] = oInstance;
-    }
-
-    /**
-     * load JavaScript
-     * @param {String} sURL
-     * @param {Function} fCallback callback function on load
-     */
-    function loadScript(sURL, fCallback){
-        let elScript = document.createElement("script");
-        elScript.type = "text/javascript";
-        elScript.async = true;
-        elScript.src = sURL;
-
-        // run callback and free memory on load
-        let fOnLoad = function(){
-            if(typeof fCallback == "function"){
-                fCallback();
-            }
-            document.body.removeChild(elScript);
-            elScript = fOnLoad = null;
-        };
-
-        // attach onLoad event handler
-        if(elScript.addEventListener) { // for FF
-            elScript.addEventListener("load", fOnLoad, false);
-        } else if(typeof elScript.onload == "undefined"){
-            elScript.onreadystatechange = function(){ // for IE
-                if(this.readyState === "complete" || this.readyState === "loaded"){
-                    fOnLoad();
-                }
-            };
-        } else { // and for other polite browsers
-            elScript.onload = fOnLoad;
-        }
-
-        document.body.appendChild(elScript);
     }
 
     /**
@@ -344,6 +290,11 @@ $yona = yona.Common = (function(){
             }
         }
 
+        // 응답 머리를 받은 뒤 본문을 읽다가 끊긴 것도 응답이 없는 네트워크 오류이다
+        function onNetworkError(oError){
+            fail({"status": 0, "statusText": "", "responseText": "", "getResponseHeader": function(){ return null; }}, "error", oError && oError.message || "");
+        }
+
         fetch(sURL, htInit).then((oResponse) =>{
             return oResponse.text().then((sText) =>{
                 const oXHR = {
@@ -374,10 +325,8 @@ $yona = yona.Common = (function(){
                 if(typeof htOptions.fOnLoad === "function"){
                     htOptions.fOnLoad.call(htOptions, vData, "success", oXHR);
                 }
-            });
-        }, (oError) =>{
-            fail({"status": 0, "statusText": "", "responseText": "", "getResponseHeader": function(){ return null; }}, "error", oError && oError.message || "");
-        });
+            }, onNetworkError);
+        }, onNetworkError);
     }
 
     /**
@@ -762,13 +711,11 @@ $yona = yona.Common = (function(){
 
     /* public Interface */
     return {
-        "setScriptPath"   : setScriptPath,
         "createNamespace" : createNamespace,
         "getContrastColor": getContrastColor,
         "getHexColor": getHexColor,
         "formatFileSize": formatFileSize,
         "loadModule": loadModule,
-        "loadScript": loadScript,
         "stopEvent" : stopEvent,
         "sendForm"  : sendForm,
         "getTrim"   : getTrim,

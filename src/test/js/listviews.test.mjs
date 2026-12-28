@@ -30,11 +30,10 @@ const BOARD_VIEW = `<button id="watch-button" data-watching="false" type="button
 const REVIEW_EDIT = `<ul><li class="comment"><div class="meta-info"><span class="ago">1분 전</span></div><div class="comment-body">원문</div><textarea class="comment-raw">raw</textarea><button class="comment-edit" data-url="/rc/1">수정</button></li></ul>`;
 
 export const tests = [
-  { name: '게시글 목록: 쪽 번호를 누르면 pageNum을 넣고 폼을 제출하며, 쪽 표시를 갱신하고 2단 보기를 시작한다', run: async () => {
+  { name: '게시글 목록: 쪽 표시를 갱신하고 2단 보기를 시작한다', run: async () => {
     const page = await base(BOARD_LIST, 'esm/service/board.List.js', () => { new yona.board.List({ nTotalPages: 5 }); });
     assert.deepEqual(await get(page, '__pg'), [['pagination', 5]]); assert.equal(await get(page, '__two'), true);
-    const r = await page.evaluate(() => { let n; $('#option_form').on('submit', (e) => { n = $('[name=pageNum]').val(); e.preventDefault(); }); const e = $.Event('click'); $('#pagination a').trigger(e); return [n, e.isDefaultPrevented()]; });
-    assert.deepEqual(r, ['2', true]); assert.deepEqual(page.errors, []); await page.close();
+    assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '게시글 목록: 제목 머리말을 누르면 filter 입력에 그 글자를 넣고 폼을 제출한다', run: async () => {
     const page = await base(BOARD_LIST, 'esm/service/board.List.js', () => { new yona.board.List({ nTotalPages: 1 }); });

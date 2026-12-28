@@ -43,10 +43,8 @@ const List = function(htOptions){
         htElement.welForm = $(htOptions.sOptionForm || "#option_form");
         htElement.welInputOrderBy = htElement.welForm.find("input[name=orderBy]");
         htElement.welInputOrderDir = htElement.welForm.find("input[name=orderDir]");
-        htElement.welInputPageNum = htElement.welForm.find("input[name=pageNum]");
         htElement.welIssueWrap = $(htOptions.welIssueWrap || '.post-list-wrap');
 
-        htElement.welPages = $(htOptions.sQueryPages || "#pagination a");
         htElement.welPagination = $(htOptions.elPagination || '#pagination');
     }
 
@@ -54,17 +52,7 @@ const List = function(htOptions){
      * attach event handlers
      */
     function _attachEvent() {
-        htElement.welPages.click(_onClickPage);
         htElement.welIssueWrap.on("click", "a[data-label-id][data-category-id]", _onClickLabelOnList);
-    }
-
-    /**
-     * onClick PageNum
-     */
-    function _onClickPage(){
-        htElement.welInputPageNum.val($(this).attr("pageNum"));
-        htElement.welForm.submit();
-        return false;
     }
 
     /**
@@ -92,7 +80,6 @@ const List = function(htOptions){
         }
 
         target.val(newValue).trigger("change");
-        console.log("labelId", labelId);
     }
 
     function _initPagination(htOptions){

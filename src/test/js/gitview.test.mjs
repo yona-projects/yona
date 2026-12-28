@@ -19,7 +19,7 @@ async function open({ pending = false } = {}) {
       if (pending) return new Promise(function () {});
       return Promise.resolve(JSON.parse(JSON.stringify(window.__resp)));
     };
-    new yona.git.View({ sStateUrl: '/state', bCommentable: false });
+    new yona.git.View({ sStateUrl: '/state' });
   }, pending);
   return page;
 }
@@ -38,7 +38,7 @@ export const tests = [
     const page = await pageWith({ html: HTML.replace('<div id="state">', '<div id="state">\n  <p id="s"\n class="a">A</p>\n <button data-request-method="delete" style="cursor: pointer;">x</button>\n'), scripts: ['esm/service/git.View.js'] });
     await page.clock.install();
     await page.evaluate(() => { window.__resp = { html: '<p id="s" class="a">A</p><button data-request-method="delete">x</button>', isConflict: false }; yona.Files = { getUploader: () => null }; yona.http.get = () => Promise.resolve({ ...window.__resp });
-      window.__first = document.getElementById('s'); new yona.git.View({ sStateUrl: '/state', bCommentable: false }); });
+      window.__first = document.getElementById('s'); new yona.git.View({ sStateUrl: '/state' }); });
     await page.clock.runFor(10000); assert.equal(await page.evaluate(() => document.getElementById('s') === window.__first), true, '같은 상태인데 다시 그렸다');
     await page.evaluate(() => { window.__resp.html = '<p id="s" class="a">B</p>'; }); await page.clock.runFor(10000); assert.equal((await page.locator('#state').textContent()).trim(), 'B'); await page.close();
   } },

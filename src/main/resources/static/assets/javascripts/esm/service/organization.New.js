@@ -29,7 +29,6 @@ const New = function(htOptions){
     function _init(htOptions){
         _initVar(htOptions);
         _initElement(htOptions);
-        _attachEvent();
 
         _initFormValidator();
     }
@@ -48,13 +47,6 @@ const New = function(htOptions){
     function _initElement(htOptions){
         htElement.welInputOrgName = $("#name");
         htElement.welInputOrgName.focus();
-    }
-
-    /**
-     * attach event handler
-     */
-    function _attachEvent(){
-
     }
 
     /**

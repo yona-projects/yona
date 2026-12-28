@@ -187,8 +187,8 @@ const CodeCommentBlock = (function(){
             "sPathB"      : welTable.data("pathB"),
             "sPrevCommitId": welTable.data("commitA"),
             "sCommitId"    : welTable.data("commitB"),
-            "sFilePath"   : welTable.data("filePath"),
-            "sPath"   : welTable.data("filePath")
+            "sFilePath"   : welTable.attr("data-file-path"),
+            "sPath"   : welTable.attr("data-file-path")
         };
     }
 
@@ -336,12 +336,12 @@ const CodeCommentBlock = (function(){
      */
     function _getElementsByOffsetOptions(htOffset){
         const htResult = {};
-        const sContainerProp = htOffset.sPath ? "[data-file-path='" + htOffset.sPath + "']": "";
         const sStartProp = [htOffset.nStartLine ? "[data-line=" + htOffset.nStartLine + "]": "",
             htOffset.sStartSide ? "[data-side=" + htOffset.sStartSide + "]" : ""].join("");
         const sEndProp = [htOffset.nEndLine ? "[data-line=" + htOffset.nEndLine + "]": "",
             htOffset.sEndSide ? "[data-side=" + htOffset.sEndSide + "]": ""].join("");
-        const welContainer = $("table.diff-container" + sContainerProp);
+        // 경로에 따옴표가 있어도 선택자가 깨지지 않도록 속성 값을 직접 비교한다. 숫자뿐인 경로는 jQuery의 data()가 숫자로 준다
+        const welContainer = $("table.diff-container").filter((i, el) => !htOffset.sPath || el.getAttribute("data-file-path") === String(htOffset.sPath));
 
         htResult.welStartLine = welContainer.find("tr" + sStartProp);
         htResult.welEndLine = welContainer.find("tr" + sEndProp);

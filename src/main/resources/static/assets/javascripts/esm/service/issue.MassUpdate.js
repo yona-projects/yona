@@ -239,65 +239,59 @@ const MassUpdate = function(htOptions){
      * @param {Wrapped Array} waChecked
      */
     function _makeLabelListByChecked(waChecked){
-        const htLabels = _getLabelsByChecked(waChecked);
+        const labelsByCategory = _getLabelsByChecked(waChecked);
 
         _restoreLabelList();
-        _setAttachLabelList(htLabels, waChecked.length);
-        _setDetachLabelList(htLabels);
+        _setAttachLabelList(labelsByCategory, waChecked.length);
+        _setDetachLabelList(labelsByCategory);
     }
 
     /**
      * set AttachLabels list
      * make list without labels on checked issue
      *
-     * @param {Hash Table} htLabels
+     * @param {Map} labelsByCategory `_getLabelsByChecked`의 결과
      * @param {Number} nLength Numbers of checked issues
      */
-    function _setAttachLabelList(htLabels, nLength){
-        let sCategory, sLabelId, aCategoryIds, htLabel;
-        let bVisible = false;
+    function _setAttachLabelList(labelsByCategory, nLength){
+        let sLabelId, htLabel;
 
         // Reset
         htVar.htExclusiveLabels = {};
 
-        for(sCategory in htLabels){
-            for(sLabelId in htLabels[sCategory]){
-                htLabel = htLabels[sCategory][sLabelId];
+        for(const [sCategoryId, htCategory] of labelsByCategory){
+            for(sLabelId in htCategory.labels){
+                htLabel = htCategory.labels[sLabelId];
 
                 if(htLabel.issues.length === nLength){
                     htElement.welAttachLabels.find('[data-value="' + sLabelId + '"]').hide();
                 }
 
-                if(htLabels[sCategory][sLabelId].exclusive){
-                    aCategoryIds = htVar.htExclusiveLabels[htLabels[sCategory][sLabelId].categoryId] || [];
-                    aCategoryIds.push(sLabelId);
-                    htVar.htExclusiveLabels[htLabels[sCategory][sLabelId].categoryId] = aCategoryIds;
+                if(htLabel.exclusive){
+                    htVar.htExclusiveLabels[sCategoryId] = (htVar.htExclusiveLabels[sCategoryId] || []).concat(sLabelId);
                 }
             } // end-for-label
 
-            bVisible = _getLabelCategoryVisibility(htElement.welAttachLabels, sCategory) || bVisible;
+            _hideCategoryWithoutVisibleLabels(htElement.welAttachLabels, sCategoryId);
         } // end-for-category
 
         // v1.6은 `htLabels.hasOwnProperty()`에 인자가 없어 항상 false라 단추가 늘 켜져 있었다(C011).
         // 위의 반복은 체크한 이슈가 가진 라벨의 분류만 훑는다. 라벨이 없는 이슈만 골라도 프로젝트에 붙일 라벨이 있으면 단추는 켜져야 하므로,
         // 켜짐 여부는 목록 전체에서 숨겨지지 않은 라벨이 하나라도 남았는지로 정한다.
-        bVisible = htElement.welAttachLabels.find('li').filter((i, el) => typeof $(el).data("value") !== "undefined" && $(el).css("display") !== "none").length > 0;
+        const bVisible = htElement.welAttachLabels.find('li').filter((i, el) => typeof $(el).data("value") !== "undefined" && $(el).css("display") !== "none").length > 0;
         htElement.welBtnAttachingLabel.attr("disabled", !bVisible);
     }
 
     /**
-     * Hide category itself if all items are invisible
+     * 분류의 라벨이 모두 숨었으면 분류 제목과 구분선도 숨긴다.
      *
-     * @param {Wrapped Element} welList Target Label List
-     * @param {String} sCategory CategoryName
-     *
-     * @return {Boolean} Returns does category visible
+     * @param {Wrapped Element} welList 라벨 목록
+     * @param {String} sCategoryId 분류 번호
      */
-    function _getLabelCategoryVisibility(welList, sCategory){
+    function _hideCategoryWithoutVisibleLabels(welList, sCategoryId){
         let welItem;
         let bHidden = true;
-        // 분류 이름에 따옴표가 있어도 선택자가 깨지지 않도록 속성 값을 직접 비교한다
-        const waCategoryItems = welList.find('li').filter((i, el) => $(el).attr("data-category") === sCategory);
+        const waCategoryItems = welList.find('li[data-category="' + sCategoryId + '"]');
 
         waCategoryItems.each((i, el) =>{
             welItem = $(el);
@@ -310,8 +304,6 @@ const MassUpdate = function(htOptions){
         if(bHidden){
             waCategoryItems.hide();
         }
-
-        return !bHidden;
     }
 
     /**
@@ -319,21 +311,21 @@ const MassUpdate = function(htOptions){
      * make list with labels on checked issue
      * make detaching button disabled if no labels on checked issue
      *
-     * @param {Hash Table} htLabels
+     * @param {Map} labelsByCategory `_getLabelsByChecked`의 결과
      */
-    function _setDetachLabelList(htLabels){
+    function _setDetachLabelList(labelsByCategory){
         const aHTML = [];
-        let sCategory, sLabelId, htLabel;
+        let sLabelId, htLabel;
         const sTpl = $("#labelListItem").text();
 
         // Category
-        for(sCategory in htLabels){
+        for(const htCategory of labelsByCategory.values()){
             // 분류 이름은 사용자가 정한 글자이므로 이스케이프해서 넣는다(HTML이 든 이름이 실행되던 저장형 XSS)
-            aHTML.push($yona.tmpl('<li class="disabled" data-category="${category}"><span>${category}</span></li>', {"category": $yona.escapeHtml(sCategory)}));
+            aHTML.push($yona.tmpl('<li class="disabled" data-category="${category}"><span>${category}</span></li>', {"category": $yona.escapeHtml(htCategory.name)}));
 
             // Label
-            for(sLabelId in htLabels[sCategory]){
-                htLabel = htLabels[sCategory][sLabelId];
+            for(sLabelId in htCategory.labels){
+                htLabel = htCategory.labels[sLabelId];
                 aHTML.push($yona.tmpl(sTpl, {
                     "id"      : $yona.escapeHtml(htLabel.id),
                     "category": $yona.escapeHtml(htLabel.category),
@@ -352,37 +344,28 @@ const MassUpdate = function(htOptions){
     }
 
     /**
-     * Get labels by checked issue item
+     * 고른 이슈들이 가진 라벨을 분류별로 모은다. 서버가 체크 상자의 `data-issue-labels`에 라벨 목록을 JSON으로 담아 둔다.
      *
      * @param {Wrapped Array} waChecked
-     * @return {Hash Table}
+     * @return {Map} 분류 번호 → `{name, labels: {라벨 번호: {id, name, category, exclusive, issues}}}`
      */
     function _getLabelsByChecked(waChecked){
-        const htLabels = {};
-        let welCheck, sIssueLabels;
-        let sCategory, sLabelId;
+        const labelsByCategory = new Map(); // 서버가 정렬한 분류 순서를 지킨다
 
         waChecked.each((i, el) =>{
-            welCheck = $(el);
-            // 이름에 구분 문자가 있어도 나뉘지 않게 서버가 JSON 배열로 준다
-            sIssueLabels = welCheck.attr("data-issue-labels");
+            const sIssueId = $(el).data("issue-id");
 
-            if(!sIssueLabels){
-                return;
-            }
-
-            JSON.parse(sIssueLabels).forEach((htLabel) =>{
-                sCategory = htLabel.category;
-                sLabelId  = String(htLabel.id);
-
-                htLabels[sCategory] = htLabels[sCategory] || {}; // category
-                htLabels[sCategory][sLabelId] = htLabels[sCategory][sLabelId] || {"id":sLabelId, "name":htLabel.name, "category":sCategory, "categoryId":String(htLabel.categoryId), "exclusive":htLabel.exclusive === true}; // label
-                htLabels[sCategory][sLabelId].issues = htLabels[sCategory][sLabelId].issues || []; // issues to count
-                htLabels[sCategory][sLabelId].issues.push(welCheck.data("issue-id"));
+            JSON.parse(el.getAttribute("data-issue-labels") || "[]").forEach((label) =>{
+                if(!labelsByCategory.has(label.categoryId)){
+                    labelsByCategory.set(label.categoryId, {"name": label.category, "labels": {}});
+                }
+                const htCategory = labelsByCategory.get(label.categoryId);
+                const htLabel = htCategory.labels[label.id] = htCategory.labels[label.id] || {"id": label.id, "name": label.name, "category": label.category, "exclusive": label.exclusive, "issues": []};
+                htLabel.issues.push(sIssueId);
             });
         });
 
-        return htLabels;
+        return labelsByCategory;
     }
 
     /**

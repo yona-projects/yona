@@ -135,7 +135,7 @@ $(() => {
                     $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
                     return;
                 }
-                that.find('i').toggleClass("starred", !!data.favored);
+                showStar(that, !!data.favored);
             });
 
         // A-498(R-150 수정): 이슈 번호(data-issue-id)가 있는 별에만 연결한다. 내 이슈 화면의 "즐겨 찾는 이슈" 필터 라벨도 같은 클래스인데
@@ -152,7 +152,7 @@ $(() => {
                     $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
                     return;
                 }
-                that.find('i').toggleClass("starred", !!data.favored);
+                showStar(that, !!data.favored);
                 $yona.notify(Messages(data.message), 3000);
 
             });
@@ -194,7 +194,7 @@ $(() => {
                     $yona.alert(Messages("common.updateFailed", $yona.escapeHtml(failureReason(failure))));
                     return;
                 }
-                that.find('i').toggleClass("starred", !!data.favored);
+                showStar(that, !!data.favored);
             });
 
 
@@ -275,6 +275,11 @@ $(() => {
         $("#" + name).addClass("active");
     }
 
+    /** 별 단추의 모양과 화면 읽기 도구에 알리는 상태(`aria-pressed`)를 함께 바꾼다. */
+    function showStar($star, starred) {
+        $star.attr("aria-pressed", String(starred)).find("i").toggleClass("starred", starred);
+    }
+
     // This method intended to sync sub tab list of projects
     async function updateStar() {
         let data;
@@ -284,8 +289,7 @@ $(() => {
             return; // 실패하면 별 표시를 그대로 둔다(예전에도 .fail 처리기가 없었다)
         }
         $(".star-project").each(function () {
-            const $this = $(this);
-            $this.find("i").toggleClass("starred", data.projectIds.includes($this.data("projectId")));
+            showStar($(this), data.projectIds.includes($(this).data("projectId")));
         });
     }
 

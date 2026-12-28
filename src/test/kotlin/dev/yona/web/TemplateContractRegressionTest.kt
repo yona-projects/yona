@@ -55,10 +55,10 @@ class TemplateContractRegressionTest {
 
     @Test
     fun `풀 리퀘스트 타임라인을 Ajax로 다시 읽어도 라벨 글자색과 더 보기가 그대로 동작한다 (pullrequest-F13, F14)`() {
-        val meta = File("src/main/resources/static/assets/javascripts/esm/service/pullrequest.Meta.js").readText()
-        // 전체 화면 스크립트(view.html)가 쓰는 선택자와 같아야 다시 읽은 라벨에도 글자색이 붙는다
-        assertTrue(meta.contains("\".event > .label\""), "다시 읽은 타임라인의 라벨을 `.label`로 찾지 않는다")
-        assertFalse(meta.contains("\".event > .badge\""))
+        // 처음 그린 라벨과 다시 읽은 라벨의 글자색을 한 곳에서 맞춘다
+        val timeline = File("src/main/resources/static/assets/javascripts/esm/service/pullrequest.Timeline.js").readText()
+        assertTrue(timeline.contains("#comments .event > .label"), "다시 읽은 타임라인의 라벨을 `.label`로 찾지 않는다")
+        assertFalse(timeline.contains(".event > .badge"))
         val view = template("pullrequest/view.html")
         assertFalse(view.contains("\$(\"button.moreBtn\").on(\"click\""), "다시 읽은 타임라인의 더 보기 단추에는 처리기가 걸리지 않는다")
         assertTrue(view.contains("on(\"click\", \"button.moreBtn\""), "문서에 위임해 다시 그린 단추에도 건다")

@@ -27,7 +27,8 @@ export const COMMON_STUBS = `
     },
     escapeHtml: function (v) { return ('' + v).split('<').join('&lt;').split('>').join('&gt;').split('"').join('&#34;').split("'").join('&#39;'); },
     alert: function (m) { (window.__alerts = window.__alerts || []).push(m); },
-    showAlert: function (m) { (window.__alerts = window.__alerts || []).push(m); }
+    showAlert: function (m) { (window.__alerts = window.__alerts || []).push(m); },
+    notify: function (m) { (window.__notified = window.__notified || []).push(m); }
   };
   // 실제 yona.Common.js의 render, renderElement와 같은 동작의 대역이다(실제 구현은 template.test.mjs가 검증한다)
   Mustache.escape = function (v) { return ('' + v).split('<').join('&lt;').split('>').join('&gt;').split('"').join('&#34;').split("'").join('&#39;'); };
@@ -69,6 +70,8 @@ export function classicFromEsm(relativePath) {
     .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm, 'const { $1 } = window.yona.$2;')
     // 화면 수명주기(`core/page.js`)는 TypeScript 산출물이라 여기서는 같은 모양의 대역(`PAGE_LIFECYCLE`)을 쓴다
     .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/core\/page\.js";$/gm, 'const { $1 } = window.__pageLifecycle;')
+    // 풀 리퀘스트 화면 모듈끼리 함께 쓰는 함수이다. 시험은 `pullrequest.Timeline.js`를 먼저 불러온다
+    .replace(/^import \{ ([^}]*) \} from "\.\/pullrequest\.Timeline\.js";$/gm, 'const { $1 } = window.yona.pullrequest.Timeline;')
     .replace(/^import .*$/gm, '')
     .replace(/^export default (\w+);\s*$/gm, '')
     .replace(/^export \{[^}]*\};?\s*$/gm, '')

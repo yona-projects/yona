@@ -139,6 +139,8 @@ export function ajax(urlOrOptions, maybeOptions) {
     return settle(Promise.reject({ xhr: aborted, textStatus: "canceled", error: "canceled" }), aborted, options, context);
   }
 
+  // 응답 머리를 받은 뒤 본문을 읽다가 끊긴 것도 응답이 없는 네트워크 오류이다
+  const networkError = () => { throw { xhr: createXhr(null, ""), textStatus: "error", error: "" }; };
   const run = fetch(url, { method, headers, body, credentials: "same-origin" }).then(
     (response) => response.text().then((text) => {
       const xhr = createXhr(response, text);
@@ -167,8 +169,8 @@ export function ajax(urlOrOptions, maybeOptions) {
         }
       }
       return { data, textStatus, xhr };
-    }),
-    (e) => { throw { xhr: createXhr(null, ""), textStatus: "error", error: "" }; }
+    }, networkError),
+    networkError
   );
   return settle(run, null, options, context);
 }

@@ -73,4 +73,11 @@ export const tests = [
     const r = await page.evaluate(() => ({ withHandler: [...document.querySelectorAll('*')].filter((e) => [...e.attributes].some((a) => /^on/i.test(a.name))).length, inList: document.querySelectorAll('.list-wrap img').length, xss: window.__xss === 1 }));
     assert.equal(r.withHandler, 0, '이벤트 속성이 붙은 요소가 있다'); assert.equal(r.inList, 0); assert.equal(r.xss, false); await page.close();
   } },
+  { name: '코드 목록: 하위 경로에 올린 서버에서 작성자 그림과 링크, 커밋 링크에 접두어를 붙인다. 외부 그림 주소는 그대로 둔다', run: async () => {
+    const file = (avatar) => ({ type: 'file', msg: 'm', userLoginId: 'kim', avatar, commitUrl: '/yona/o/p/commit/1', createdDate: 0 });
+    const page = await pageWith({ stubs: false, html: HTML, scripts: [{ content: 'window.yonaContextPath = "/yona"; window.Messages = function (k) { return k; };' }, 'lib/xss.js', 'common/yona.Common.js', { content: STUBS }, 'esm/service/code.Browser.js'] });
+    await page.evaluate((l) => { window.__listing = l; history.replaceState(null, '', '#dir/sub'); new yona.code.Browser({ sProjectName: 'p', sMetaInfoURL: '/m', sBasePathURL: '/b', sInitialPath: 'dir' }); }, { a: file('/files/1'), b: file('https://g.test/x') });
+    await page.waitForTimeout(100); const r = await page.evaluate(() => $('.commitMsg').map((i, e) => [[e.querySelector('img').getAttribute('src'), e.querySelector('a').getAttribute('href'), e.querySelector('.ml5 a').getAttribute('href')]]).get());
+    await page.close(); assert.deepEqual(r, [['/yona/files/1', '/yona/kim', '/yona/o/p/commit/1'], ['https://g.test/x', '/yona/kim', '/yona/o/p/commit/1']]);
+  } },
 ];

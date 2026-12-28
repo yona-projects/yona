@@ -59,21 +59,26 @@ function detectPageChange(url){
         } catch (failure) {
             return; // 예전에도 실패 처리기가 없어 조용히 넘어갔다
         }
-        if (data.numOfComments - numOfComments === 1) {
-            numOfComments = data.numOfComments;
-            $yona.notify(`<a href="javascript:location.reload(true)" class="reload-page-link">Reload page</a>`, 0, "New comment by " + $yona.escapeHtml(data.commentAuthorName));
-            getFavicon().badge('N');
-        } else if (data.numOfComments - numOfComments > 1) {
-            numOfComments = data.numOfComments;
-            $yona.notify(`<a href="javascript:location.reload(true)" class="reload-page-link">Reload page</a>`, 0, "New comments added!");
-            getFavicon().badge('N');
+        const added = data.numOfComments - numOfComments;
+        if (added !== 0) {
+            numOfComments = data.numOfComments;   // 지워진 만큼 기준도 낮춰야 그 뒤의 새 댓글을 알 수 있다
+        }
+        if (added === 1) {
+            notifyChange(Messages("issue.changed.newComment", $yona.escapeHtml(data.commentAuthorName)));
+        } else if (added > 1) {
+            notifyChange(Messages("issue.changed.newComments"));
         }
 
         if (data.issueBodyChanged) {
             issueBodyChecksum = data.issueBodyChecksum;
-            $yona.notify(`<a href="javascript:location.reload(true)" class="reload-page-link">Reload page</a>`, 0, "Issue updated!");
-            getFavicon().badge('N');
+            notifyChange(Messages("issue.changed.updated"));
         }
+    }
+
+    /** 바뀐 내용을 새로 고침 링크와 함께 알리고 탭 아이콘에 배지를 단다. */
+    function notifyChange(title) {
+        $yona.notify(`<a href="javascript:location.reload(true)" class="reload-page-link">${Messages("issue.changed.reload")}</a>`, 0, title);
+        getFavicon().badge('N');
     }
 }
 

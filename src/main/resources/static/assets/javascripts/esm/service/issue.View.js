@@ -70,6 +70,7 @@ const View = function(options){
 
         // for auto-update
         vars.isTimelineUpdating = false;
+        vars.isTimelineStale = false;
         vars.isTextareaOnFocused = false;
         vars.timelineHTML = elements.timelineList.html();
         vars.timelineItems = _countTimelineItems();
@@ -106,9 +107,25 @@ const View = function(options){
                 location.reload();
             },
             "error" : function(res){
-                $yona.notify(Messages(res.responseText), 3000);
+                // 댓글이 없거나 추천할 수 없으면 서버가 메시지 키를 글자로 준다. 권한 오류의 HTML 화면 등 그 밖의 본문은 보이지 않는다
+                if(/^[\w-]+(\.[\w-]+)+$/.test(res.responseText || "")){
+                    $yona.notify(Messages(res.responseText), 3000);
+                } else {
+                    _notifyFailure(Messages("common.comment.vote"), res);
+                }
             }
         });
+    }
+
+    /**
+     * 요청이 실패했음을 응답의 상태와 함께 알린다.
+     *
+     * @param {String} title 하려던 일
+     * @param {Object} res 실패한 응답
+     * @private
+     */
+    function _notifyFailure(title, res){
+        $yona.notify(Messages("error.failedTo", title, res.status, res.statusText));
     }
 
     /**
@@ -176,9 +193,7 @@ const View = function(options){
                 "data"    : _getUpdateIssueRequestData(fieldName, fieldValue, labelChanges)
             });
         } catch (failure) {
-            $yona.notify(Messages("error.failedTo",
-                Messages("issue.update." + fieldName),
-                failure.status, failure.statusText));
+            _notifyFailure(Messages("issue.update." + fieldName), failure);
             _restoreField(field, fieldValue, labelChanges);
             return;
         }
@@ -295,14 +310,14 @@ const View = function(options){
         const watching = button.data("watching");
         const url = watching ? vars.urls.unwatch : vars.urls.watch;
 
-        yona.http.post(url, () =>{
+        yona.http.post(url).then(() =>{
             button.data("watching", !watching)
                 .toggleClass('ybtn-watching')
                 .html(Messages(!watching ? "issue.unwatch" : "issue.watch"))
                 .blur();
 
             $yona.notify(Messages(watching ? "issue.unwatch.start" : "issue.watch.start"), 3000);
-        });
+        }, (failure) =>{ _notifyFailure(Messages(watching ? "issue.unwatch" : "issue.watch"), failure); });
     }
 
     /**
@@ -338,12 +353,13 @@ const View = function(options){
     }
 
     /**
-     * Update issue timeline
+     * 타임라인을 다시 읽는다. 읽는 중에 다시 부르면 먼저 보낸 요청의 응답에 새 변경이 없을 수 있으므로 끝난 뒤 한 번 더 읽는다.
      *
      * @private
      */
     async function _updateTimeline(){
         if(vars.isTimelineUpdating){
+            vars.isTimelineStale = true;
             return;
         }
 
@@ -359,6 +375,10 @@ const View = function(options){
             _onLoadTimeline(resultHTML);
         } finally {
             vars.isTimelineUpdating = false;
+            if(vars.isTimelineStale){
+                vars.isTimelineStale = false;
+                _updateTimeline();
+            }
         }
     }
 
@@ -531,7 +551,8 @@ const View = function(options){
             } else {
                 withStateTransitionInput.val("");
                 // 상태를 바꾸는 요청이라 GET 이동이 아니라 POST로 보낸다. 서버가 보기 화면으로 보내므로 끝나면 새로 고친다(issue-F7)
-                yona.http.post(vars.urls.nextState).then(() => { location.reload(); });
+                yona.http.post(vars.urls.nextState).then(() => { location.reload(); },
+                    (failure) => { _notifyFailure(Messages("button.nextState." + vars.nextState), failure); });
             }
         });
 

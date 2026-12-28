@@ -239,8 +239,9 @@ const Diff = function(htOptions){
                 htVar.bWatched = !htVar.bWatched;
                 welTarget.toggleClass("active ybtn-watching", htVar.bWatched);
             },
-            "fOnError": function(){
+            "fOnError": function(oXHR){
                 welTarget.toggleClass("active ybtn-watching", htVar.bWatched);
+                $yona.notify(Messages("error.failedTo", Messages("notification.watch"), oXHR.status, oXHR.statusText));
             }
         });
     }
@@ -296,7 +297,8 @@ const Diff = function(htOptions){
     function _initToggleCommentsButton(){
         $('#toggle-comments').on('click', () =>{
             htElement.waDiffContainers.toggleClass('show-comments');
-            htElement.welMiniMap.toggle();
+            htVar.bCommentsHidden = !htVar.bCommentsHidden;
+            _updateMiniMap();
         });
     }
 
@@ -350,9 +352,8 @@ const Diff = function(htOptions){
         const welButton = $(weEvt.currentTarget);
         const welActions = welButton.closest(".thread-actrow");
 
-        $(window).on("CodeCommentBox:afterhide", function(){
+        $(window).one("CodeCommentBox:afterhide", () =>{
             welActions.show();
-            $(window).off("CodeCommentBox:afterhide", arguments.callee);
         });
         yona.CodeCommentBox.show(welButton);
 
@@ -427,7 +428,8 @@ const Diff = function(htOptions){
 
         const sLineNum = htBlockInfo.bIsReversed ? htBlockInfo.nStartLine : htBlockInfo.nEndLine;
         const sLineType = htBlockInfo.bIsReversed ? htBlockInfo.sStartType : htBlockInfo.sEndType;
-        const welContainer = $('.diff-container[data-file-path="' + htBlockInfo.sFilePath + '"]');
+        // 경로에 따옴표가 있어도 선택자가 깨지지 않도록 속성 값을 직접 비교한다
+        const welContainer = $('.diff-container').filter((i, el) => el.getAttribute("data-file-path") === String(htBlockInfo.sFilePath));
         const welTR = welContainer.find('tr[data-line="' + sLineNum + '"][data-type="' + sLineType + '"]');
         welTR.data("blockInfo", htBlockInfo);
 
@@ -625,7 +627,8 @@ const Diff = function(htOptions){
         let welTarget, nTop;
         const waTargets = $(htVar.sQueryMiniMap);
 
-        if(waTargets.length > 0){
+        // 댓글 보기를 껐으면 문서 높이가 바뀌어 다시 불려도 숨긴 채로 둔다
+        if(waTargets.length > 0 && !htVar.bCommentsHidden){
             waTargets.each((i, el) =>{
                 welTarget = $(el);
 

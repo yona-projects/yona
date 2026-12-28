@@ -84,6 +84,8 @@ const Write = function(htOptions){
 
         $(window).off("beforeunload", _onBeforeUnload);
 
+        // 기다리던 저장도 취소해야 응답을 기다리는 동안 초안이 되살아나지 않는다
+        cancelAllDraftTimers();
         removeCurrentPageTemprarySavedContent();
 
         return true;

@@ -39,7 +39,7 @@ const ShortcutKey = (function(htOptions){
      */
     function _initVar(){
         htVar.rxTrim = /\s+/g;
-        htVar.aFormTags = ["INPUT", "TEXTAREA"];
+        htVar.aFormTags = ["INPUT", "TEXTAREA", "SELECT"];
         htVar.aCombinationKeys = ["CTRL", "ALT", "SHIFT"];
         // KeyboardEvent.key 가 이름이 있는 키(이동, 편집 키)일 때의 이름. 글자(A~Z)와 숫자, 기호, F1~F12는 _getMainKey 가 따로 만든다
         htVar.htNamedKeys = {
@@ -95,7 +95,7 @@ const ShortcutKey = (function(htOptions){
             "welTarget" : $(elTarget),
             "sTagName"  : sTagName,
             "sKeyInput" : sKeyInput,
-            "bFormInput": (htVar.aFormTags.indexOf(sTagName) > -1)
+            "bFormInput": (htVar.aFormTags.indexOf(sTagName) > -1) || elTarget.isContentEditable === true
         };
 
         try {

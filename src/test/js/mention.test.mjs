@@ -207,4 +207,13 @@ export const tests = [
     assert.deepEqual(await menu(page), ['Bob Lee bob']);
     await page.close();
   } },
+  { name: '강조: 이름과 제목의 특수 문자는 질의와 겹쳐도 글자 그대로 보인다', run: async () => {
+    const page = await open({ issues: [{ issueNo: '1', title: 'A & B <amp>' }] }); await typeAfter(page, '', '#a', 300);
+    assert.deepEqual(await menu(page), ['#1 A & B <amp>']); assert.deepEqual(await page.evaluate(() => $('.mention-menu strong').map((i, e) => e.textContent).get()), ['A', 'a']); await page.close();
+  } },
+  { name: '주소: 같은 입력란에 다른 주소로 다시 부르면 그 뒤의 검색은 새 주소로 묻는다. 하위 경로의 서버에서는 그림에 접두어를 붙인다', run: async () => {
+    const page = await open(); await page.evaluate(() => { window.yonaContextPath = '/yona'; }); await typeAfter(page, '', '#1', 300); await page.evaluate(() => { yona.Mention({ target: '#t', url: '/other' }); }); await typeAfter(page, '', '#1', 300); await typeAfter(page, '', '@al', 900);
+    assert.deepEqual(await page.evaluate(() => [...new Set(window.__calls.map((c) => c.url))]), ['/mention', '/other']); assert.equal(await page.evaluate(() => window.__calls.at(-1).url), '/other');
+    assert.equal(await page.evaluate(() => document.querySelector('.mention-menu img').getAttribute('src')), '/yona/a.png'); await page.close();
+  } },
 ];

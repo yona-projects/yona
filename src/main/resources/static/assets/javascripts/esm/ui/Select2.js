@@ -250,7 +250,7 @@
             },
             "processResults": function(users){
                 return {"results": users.map((user) =>{
-                    return Object.assign({"id": user.loginId, "text": user.name}, user);
+                    return Object.assign({"id": user.loginId, "text": user.name}, user, {"avatarUrl": yona.util.serverUrl(user.avatarUrl)});
                 })};
             }
         };
@@ -271,7 +271,7 @@
             }).remove();
 
             const option = $(new Option(user.name, user.loginId, true, true));
-            option.attr({"data-name": user.name, "data-login-id": user.loginId, "data-avatar-url": user.avatarUrl, "data-type": user.type});
+            option.attr({"data-name": user.name, "data-login-id": user.loginId, "data-avatar-url": yona.util.serverUrl(user.avatarUrl), "data-type": user.type});
             selectElement.append(option);
         });
         selectElement.trigger("change.select2");

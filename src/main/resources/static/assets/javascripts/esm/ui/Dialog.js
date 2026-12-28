@@ -25,7 +25,7 @@
  * var oDialog = new yona.ui.Dialog("#yobiDialog")
  * oDialog.show("메시지");
  *
- * @require bootstrap-modal.js
+ * @require bootstrap.Modal(bootstrap.bundle.min.js)
  */
 (function(ns){
 

@@ -12,6 +12,9 @@ const Markdown = (function(htOptions){
 
     const htVar = {};
 
+    /** 영역마다 마지막으로 보낸 미리보기 요청의 순번이다. */
+    const renderSequences = new WeakMap();
+
     /**
      * initialize
      * @param {Hash Table} htOptions
@@ -57,8 +60,8 @@ const Markdown = (function(htOptions){
     /**
      * Render as Markdown document
      *
-     * @require showdown.js
-     * @require hljs.js
+     * @require lib/marked.js, lib/marked-yona.js
+     * @require highlight.js
      * @param {String} sText
      * @return {String}
      */
@@ -73,16 +76,23 @@ const Markdown = (function(htOptions){
      * @private
      */
     function _replaceAutoLink(welTarget, sContentBody){
-        /**
-         * If this ajax request is failed, do anything.
-         * Because, the content body not replaced is shown to user before this request.
-         */
         if(htVar.sMarkdownRendererUrl){
             _render(welTarget, sContentBody);
         }
     }
 
+    /**
+     * 서버에서 마크다운을 HTML로 바꿔 영역에 넣는다. 응답의 순서가 바뀌어도 마지막 요청의 결과만 보이고, 그 요청이 실패하면 알린다.
+     *
+     * @param {Wrapped Element} welTarget
+     * @param {String} sContentBody
+     */
     function _render(welTarget, sContentBody) {
+        const elTarget = welTarget.get(0);
+        const nSequence = (renderSequences.get(elTarget) || 0) + 1;
+        renderSequences.set(elTarget, nSequence);
+        const isLatest = () => renderSequences.get(elTarget) === nSequence;
+
         const source = {
             "body": sContentBody,
             "breaks": (welTarget.hasClass('readme-body') ? false : true)
@@ -92,7 +102,15 @@ const Markdown = (function(htOptions){
             "type": "post",
             "contentType":"application/json; charset=utf-8",
             "data": JSON.stringify(source),
+            "error": function(oXHR){
+                if(isLatest()){
+                    $yona.notify(Messages("error.failedTo", Messages("common.editor.preview"), oXHR.status, oXHR.statusText));
+                }
+            },
             "success": function(data){
+                if(!isLatest()){
+                    return;
+                }
                 welTarget.html(data);
                 $('pre code').each((i, block) => {
                     hljs.highlightElement(block);
@@ -111,18 +129,6 @@ const Markdown = (function(htOptions){
         const sContentBody  = (sMarkdownText) ? _renderMarkdown(sMarkdownText) : welTarget.html();
         $('.markdown-loader').remove();
         welTarget.html(sContentBody).removeClass('markdown-before');
-    }
-
-    // Deprecated. so never call this method
-    function _postMarkdownRender(){
-        // Make first li font bold when multi-depth list is used
-        const ul = $(".markdown-wrap > ul");
-        ul.find("> li > ul").parent().closest('ul').css('font-weight', 'bold');  //ul > ul
-        ul.find("> li > ol").parent().closest('ul').css('font-weight', 'bold');  //ul > ol
-
-        const ol = $(".markdown-wrap > ol");
-        ol.find("> li > ul").parent().closest('ol').css('font-weight', 'bold');  //ol > ul
-        ol.find("> li > ol").parent().closest('ol').css('font-weight', 'bold');  //ol > ol
     }
 
     /**

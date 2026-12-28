@@ -247,7 +247,7 @@ class PullRequestAssigneeLabelWebTest : AbstractIntegrationTest() {
     fun `밝은 라벨 색의 글자색을 보정하는 스크립트가 있다`() {
         val s = setup(); label(s.origin, "bug")
         val html = mockMvc.perform(get(s.url).session(login(s.manager))).andReturn().response.contentAsString
-        assertTrue(html.contains("getContrastColor"), "타임라인 라벨의 글자색을 배경색에 맞춘다(이슈 화면과 같다)")
+        assertTrue(html.contains("/assets/javascripts/esm/service/pullrequest.Timeline.js"), "타임라인 라벨의 글자색을 배경색에 맞춘다(이슈 화면과 같다)")
     }
 
     // --- 목록 ---

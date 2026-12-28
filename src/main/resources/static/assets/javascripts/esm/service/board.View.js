@@ -78,6 +78,9 @@ const View = function(htOptions){
                         .html(Messages(!bWatched ? "post.unwatch" : "post.watch")).blur();
                     
                     $yona.notify(Messages(bWatched ? "post.unwatch.start" : "post.watch.start"), 3000);
+                },
+                "fOnError": function(oXHR){
+                    $yona.notify(Messages("error.failedTo", Messages(bWatched ? "post.unwatch" : "post.watch"), oXHR.status, oXHR.statusText));
                 }
             });
         });

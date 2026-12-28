@@ -1,4 +1,5 @@
 import { onContent } from "./content.js";
+import { serverUrl } from "./util.js";
 
 // 댓글 수정 폼의 첨부이다. 타임라인을 다시 읽으면 폼이 새로 그려지므로 새 영역에도 건다
 onContent((root) => {
@@ -165,7 +166,7 @@ onContent((root) => {
     function getAttachmentCard(data) {
         // 파일 이름은 올린 사람이 정한 글이므로 HTML 문자열에 잇지 않고 글자와 속성으로 넣는다
         return $('<div class="attached-file attached-file-marker">')
-            .attr({"data-mime": data.mimeType.trim(), "data-name": data.name, "data-href": data.url})
+            .attr({"data-mime": data.mimeType.trim(), "data-name": data.name, "data-href": serverUrl(data.url)})
             .append(
                 $('<strong class="name">').text(data.name), "\n",
                 $('<span class="size">').text($yona.formatFileSize(data.size)), "\n",
@@ -192,7 +193,7 @@ onContent((root) => {
 
     function insertLinkIntoTextarea($textarea, data, caretPos) {
         const textAreaTxt = $textarea.val();
-        let txtToAdd = "[" + data.name + "](" + data.url + ")";
+        let txtToAdd = "[" + data.name + "](" + serverUrl(data.url) + ")";
         if (data.mimeType.startsWith("image")) {
             txtToAdd = "!" + txtToAdd;
         }

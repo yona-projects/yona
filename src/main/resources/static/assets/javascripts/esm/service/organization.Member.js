@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { serverUrl } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -54,10 +55,13 @@ const Member = function(htOptions){
     }
 
     /**
-     * 목록에 그릴 항목 하나의 HTML이다. 서버가 준 `info`(아바타 이미지와 이름)를 그대로 보여 준다.
+     * 목록에 그릴 항목 하나의 HTML이다. 서버가 준 `info`(아바타 이미지와 이름)를 보여 주며, 이미지 주소에는 서버의 하위 경로를 붙인다.
      */
     function _render(item) {
-        return item;
+        const template = document.createElement("template");
+        template.innerHTML = item;
+        template.content.querySelectorAll("img").forEach((image) =>{ image.setAttribute("src", serverUrl(image.getAttribute("src"))); });
+        return template.innerHTML;
     }
 
     function _updater(item) {
@@ -71,7 +75,8 @@ const Member = function(htOptions){
      * @param {Function} fProcess
      */
     function _source(sQuery, fProcess) {
-        if (sQuery.match(htVar.sLastQuery) && htVar.bIsLastRangeEntire) {
+        // 직전에 모두 받아 둔 후보는 그 검색어를 이어 친 동안 다시 쓴다
+        if (htVar.bIsLastRangeEntire && sQuery.includes(htVar.sLastQuery)) {
             fProcess(htVar.htCachedUsers);
         } else {
             htVar.htData.query = sQuery;
@@ -97,6 +102,9 @@ const Member = function(htOptions){
                     htVar.htCachedUsers = userInfos;
                     fProcess(userInfos);
                     sContentRange = null;
+                },
+                "fOnError"    : function(){
+                    fProcess([]); // 입력은 계속할 수 있어야 하므로 후보만 비운다
                 }
             });
         }
@@ -257,7 +265,6 @@ const Member = function(htOptions){
                 _restoreRole(welApply);
             },
             "fOnLoad" : function(oData, oStatus, oXHR) {
-                console.log("oXHR.responseText:" + oXHR.responseText);
                 if (oXHR.responseText != "") {
                     const htData = JSON.parse(oXHR.responseText);
                     document.location.replace(htData.location);
