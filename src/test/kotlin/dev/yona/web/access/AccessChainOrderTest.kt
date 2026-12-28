@@ -1,6 +1,5 @@
 package dev.yona.web.access
 
-import dev.yona.access.AccessControl
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState

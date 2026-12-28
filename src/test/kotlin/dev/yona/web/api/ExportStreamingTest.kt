@@ -32,6 +32,7 @@ import jakarta.servlet.ServletOutputStream
 import jakarta.servlet.WriteListener
 import jakarta.servlet.http.HttpServletResponse
 import jakarta.servlet.http.HttpServletResponseWrapper
+import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -73,6 +74,9 @@ class ExportStreamingTest : AbstractIntegrationTest() {
 
     private lateinit var rows: CommittedRows
     private val stamp = System.nanoTime()
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-export-streaming").deleteRecursively() }
 
     @BeforeEach
     fun rememberRows() { rows = CommittedRows(dataSource, entityManagerFactory) }

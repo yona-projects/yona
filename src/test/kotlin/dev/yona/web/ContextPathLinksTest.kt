@@ -17,7 +17,9 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -53,6 +55,9 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: dev.yona.repository.RepositoryService
 
     private val context = "/yona"
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-context-path").deleteRecursively() }
 
     private fun fixture(): Pair<Project, MockHttpSession> {
         val salt = LegacyPasswordHasher.generateSalt()

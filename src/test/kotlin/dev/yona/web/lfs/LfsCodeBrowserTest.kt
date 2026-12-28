@@ -1,17 +1,13 @@
 package dev.yona.web.lfs
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.lfs.LfsStorage
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.site.SiteSettingService
-import dev.yona.domain.user.User
-import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
-import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
@@ -21,11 +17,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -47,7 +41,6 @@ import kotlin.test.assertTrue
 class LfsCodeBrowserTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
-    @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var repositories: RepositoryService
@@ -56,11 +49,11 @@ class LfsCodeBrowserTest : AbstractIntegrationTest() {
 
     private var n = 0
 
-    @BeforeEach
-    fun enable() { settings.setLfsEnabled(true) }
-
     @AfterEach
     fun clean() { File("build/tmp/it-lfs-code").deleteRecursively() }
+
+    @BeforeEach
+    fun enable() { settings.setLfsEnabled(true) }
 
     private fun project(scope: ProjectScope = ProjectScope.PUBLIC): Project {
         val k = ++n

@@ -29,8 +29,10 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.GitTestSupport
 import jakarta.persistence.EntityManager
+import java.io.File
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -77,6 +79,9 @@ class IssueCreateTest : AbstractIntegrationTest() {
     @Autowired private lateinit var entityManager: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/issue-create-test").deleteRecursively() }
 
     private fun newUser(name: String? = null): User {
         val n = ++sequence

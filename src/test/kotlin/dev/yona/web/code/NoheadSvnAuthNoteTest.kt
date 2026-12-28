@@ -15,7 +15,9 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -28,7 +30,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** SSH를 켜지 않은 사이트의 Subversion 빈 저장소 안내는 HTTP 인증(토큰) 설명만 보여 주고 SSH 설명은 없다(X-55). */
 @AutoConfigureMockMvc
@@ -43,6 +44,9 @@ class NoheadSvnAuthNoteTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var repositories: RepositoryService
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-nohead-svn-auth").deleteRecursively() }
 
     @Test
     fun `SSH를 끈 사이트의 Subversion 안내에는 토큰 설명만 있다`() {

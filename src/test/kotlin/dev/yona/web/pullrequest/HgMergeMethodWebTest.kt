@@ -23,7 +23,9 @@ import dev.yona.repository.hg.HgRepositories
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -63,6 +65,9 @@ class HgMergeMethodWebTest : AbstractIntegrationTest() {
 
     private var sequence = 0
     private val stamp = System.nanoTime()
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-merge-method-web").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence

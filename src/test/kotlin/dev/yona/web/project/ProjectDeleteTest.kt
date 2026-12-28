@@ -35,7 +35,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**

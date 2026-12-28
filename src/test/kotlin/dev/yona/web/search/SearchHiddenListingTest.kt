@@ -15,12 +15,8 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.issue.Assignee
-import dev.yona.domain.issue.AssigneeRepository
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.issue.Milestone
-import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OrganizationUser
@@ -37,7 +33,6 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -49,8 +44,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * 사이트가 프로젝트 목록을 숨기면(`yona.hide-project-listing`) 이슈 검색도 공개 프로젝트의 글을 구성원에게만 보인다(R-50-4).

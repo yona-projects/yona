@@ -26,7 +26,9 @@ import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.ApiTokenSupport
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -67,6 +69,9 @@ class HiddenOriginalProjectTest : AbstractIntegrationTest() {
     private lateinit var organizationFork: Project
     private lateinit var owner: User
     private lateinit var insider: User
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hidden-original").deleteRecursively() }
 
     private fun user(name: String): User {
         val salt = LegacyPasswordHasher.generateSalt()

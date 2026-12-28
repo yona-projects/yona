@@ -3,6 +3,8 @@ package dev.yona.web.code
 import dev.yona.domain.project.Project
 import dev.yona.repository.RepositoryService
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
@@ -17,6 +19,9 @@ class DefaultBranchMainTest : AbstractIntegrationTest() {
 
     @Autowired
     private lateinit var repositories: RepositoryService
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-default-branch-main").deleteRecursively() }
 
     @Test
     fun `새로 만든 저장소의 기본 브랜치는 main이다`() {

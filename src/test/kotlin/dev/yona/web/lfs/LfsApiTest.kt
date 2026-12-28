@@ -37,7 +37,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
-import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -63,11 +62,11 @@ class LfsApiTest : AbstractIntegrationTest() {
     private val stamp = System.nanoTime() % 1_000_000
     private val lfsJson = MediaType.parseMediaType("application/vnd.git-lfs+json")
 
-    @BeforeEach
-    fun defaults() { settings.setLfsEnabled(true); settings.setLfsMaxObjectSize(SiteSettingService.DEFAULT_LFS_MAX_OBJECT_SIZE); settings.setLfsProjectQuota(0) }
-
     @AfterEach
     fun clean() { File("build/tmp/it-lfs-api").deleteRecursively() }
+
+    @BeforeEach
+    fun defaults() { settings.setLfsEnabled(true); settings.setLfsMaxObjectSize(SiteSettingService.DEFAULT_LFS_MAX_OBJECT_SIZE); settings.setLfsProjectQuota(0) }
 
     private fun user(): User {
         val k = ++n; val salt = LegacyPasswordHasher.generateSalt()

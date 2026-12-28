@@ -4,19 +4,11 @@ import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
-import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.issue.Assignee
-import dev.yona.domain.issue.AssigneeRepository
-import dev.yona.domain.issue.Issue
-import dev.yona.domain.issue.IssueEvent
 import dev.yona.domain.issue.IssueLabel
 import dev.yona.domain.issue.IssueLabelCategory
 import dev.yona.domain.issue.IssueLabelCategoryRepository
 import dev.yona.domain.issue.IssueLabelRepository
-import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.issue.Milestone
-import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.misc.Attachment
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.project.Project
@@ -44,7 +36,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -56,7 +47,6 @@ import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingRepository
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**

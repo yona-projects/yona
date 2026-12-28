@@ -2,7 +2,6 @@ package dev.yona.web.api
 
 import dev.yona.domain.apitoken.ApiTokenService
 import dev.yona.domain.apitoken.TokenCreation
-import dev.yona.domain.comment.CommentThreadRepository
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
@@ -28,6 +27,8 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -77,8 +78,11 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     /** 데이터를 확정한 시험에만 있는, 시험이 끝나면 지울 행이다. */
     private var committed: dev.yona.support.CommittedRows? = null
 
-    @org.junit.jupiter.api.AfterEach
+    @AfterEach
     fun deleteCommittedRows() { committed?.deleteNew() }
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-external-pr").deleteRecursively() }
 
     /** 준비한 데이터를 확정하고 시험 트랜잭션을 끝낸다. [before]는 데이터를 준비하기 전에 기억한 것이고, 그 뒤에 생긴 행은 시험이 끝나면 지운다. */
     private fun commit(before: dev.yona.support.CommittedRows) {

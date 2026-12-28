@@ -11,7 +11,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.domain.project.ProjectUser
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User

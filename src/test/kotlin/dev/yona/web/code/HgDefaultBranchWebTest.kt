@@ -1,6 +1,5 @@
 package dev.yona.web.code
 
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
@@ -20,6 +19,7 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -57,6 +57,9 @@ class HgDefaultBranchWebTest : AbstractIntegrationTest() {
     private lateinit var project: Project
     private lateinit var dir: File
     private lateinit var manager: MockHttpSession
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-default-branch").deleteRecursively() }
 
     @BeforeEach
     fun setUp() {

@@ -1,16 +1,15 @@
 package dev.yona.web.project
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.domain.user.User
-import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -21,7 +20,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -34,12 +32,14 @@ import kotlin.test.assertTrue
 class ProjectHomeSshTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
-    @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var repositories: RepositoryService
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-project-home-ssh").deleteRecursively() }
 
     private fun project(vcs: String = "GIT"): Project {
         val n = ++sequence

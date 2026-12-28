@@ -4,7 +4,6 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.IssueLabel
-import dev.yona.domain.issue.IssueLabelCategory
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -24,9 +23,10 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import java.io.File
 import org.jsoup.Jsoup
-import java.util.Date
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -66,6 +66,9 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
     @PersistenceContext private lateinit var em: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-pending-web").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence

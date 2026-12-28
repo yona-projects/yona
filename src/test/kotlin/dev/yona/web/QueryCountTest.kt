@@ -1,6 +1,5 @@
 package dev.yona.web
 
-import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState

@@ -25,6 +25,8 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -58,6 +60,10 @@ class ExternalPullRequestMagpieApiTest : AbstractIntegrationTest() {
     @PersistenceContext private lateinit var em: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-pr-magpie").deleteRecursively() }
+
     private fun at(iso: String) = Date.from(Instant.parse(iso))
 
     private fun user(): User {

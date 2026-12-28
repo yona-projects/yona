@@ -1,9 +1,7 @@
 package dev.yona.web.code
 
 import dev.yona.domain.comment.CodeCommentThread
-import dev.yona.domain.comment.CommentThread
 import dev.yona.domain.comment.CommentThreadRepository
-import dev.yona.domain.comment.NonRangedCodeCommentThread
 import dev.yona.domain.comment.ReviewComment
 import dev.yona.domain.comment.ReviewCommentRepository
 import dev.yona.domain.enumeration.ProjectScope
@@ -17,9 +15,6 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
-import jxl.Workbook
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -27,14 +22,11 @@ import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.mockito.Mockito
-import java.io.ByteArrayInputStream
 import java.util.Date
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**

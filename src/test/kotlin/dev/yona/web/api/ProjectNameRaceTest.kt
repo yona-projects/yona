@@ -19,6 +19,7 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.ApiTokenSupport
 import dev.yona.support.CommittedRows
+import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -68,6 +69,9 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
     private lateinit var rows: CommittedRows
     private lateinit var user: User
     private lateinit var token: String
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-name-race").deleteRecursively() }
 
     @BeforeEach
     fun prepare() {

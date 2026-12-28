@@ -36,6 +36,8 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import jakarta.persistence.EntityManager
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -84,6 +86,9 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var entityManager: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-external-project").deleteRecursively() }
 
     /** 구독자 목록 API는 토큰 전용이다(X-5, D-36). 시험용 토큰을 만든다. */
     private fun watchToken(): String = newUser("wt${++sequence}").token!!

@@ -3,8 +3,6 @@ package dev.yona.web.pullrequest
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.issue.IssueLabel
-import dev.yona.domain.issue.IssueLabelCategory
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -24,9 +22,10 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
+import java.io.File
 import org.jsoup.Jsoup
-import java.util.Date
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -65,6 +64,9 @@ class PullRequestReviewRequestWebTest : AbstractIntegrationTest() {
 
     private var sequence = 0
 
+    @AfterEach
+    fun clean() { File("build/tmp/it-review-request").deleteRecursively() }
+
     private fun user(): User {
         val n = ++sequence
         val salt = LegacyPasswordHasher.generateSalt()
@@ -99,18 +101,6 @@ class PullRequestReviewRequestWebTest : AbstractIntegrationTest() {
 
     private fun page(path: String, session: MockHttpSession? = null): Document =
         Jsoup.parse(mockMvc.perform(get(path).apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString)
-
-    /** 담당자 지정 요청이다(이슈 화면과 같은 JSON: `{"assignees":["로그인ID"]}`). 비우면 해제한다. */
-    private fun assign(s: Setup, who: User?, by: User) =
-        post("${s.url}/assignees").session(login(by)).contentType("application/json").content("""{"assignees":[${who?.let { "\"${it.loginId}\"" } ?: ""}]}""")
-
-    /** 라벨 요청이다(이슈 화면의 일괄 변경과 같은 `attachingLabelIds`, `detachingLabelIds`). */
-    private fun changeLabels(s: Setup, by: User, attach: List<IssueLabel> = emptyList(), detach: List<IssueLabel> = emptyList()) =
-        post("${s.url}/labels").session(login(by)).apply {
-            attach.forEach { param("attachingLabelIds", it.id.toString()) }
-            detach.forEach { param("detachingLabelIds", it.id.toString()) }
-        }
-
 
     /** 리뷰 요청이다. 본문은 `{"reviewer":"로그인ID"}`이다. */
     private fun requestReview(s: Setup, who: User, by: User) =

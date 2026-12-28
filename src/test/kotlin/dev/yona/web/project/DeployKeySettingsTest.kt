@@ -18,8 +18,10 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -56,6 +58,9 @@ class DeployKeySettingsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var keys: DeployKeyRepository
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-deploy-key").deleteRecursively() }
 
     private fun newUser(): User {
         val n = ++sequence

@@ -1,7 +1,6 @@
 package dev.yona.web.lfs
 
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -53,7 +52,10 @@ class HgLfsCodeBrowserTest : AbstractIntegrationTest() {
     fun setUp() { assumeTrue(HgTestSupport.available, "hg가 설치되어 있어야 한다"); settings.setLfsEnabled(true) }
 
     @AfterEach
-    fun clean() { settings.setLfsEnabled(true) }
+    fun clean() {
+        settings.setLfsEnabled(true)
+        File("build/tmp/it-hg-lfs-code").deleteRecursively()
+    }
 
     private fun project(scope: ProjectScope = ProjectScope.PUBLIC): Project {
         val p = projects.save(Project(owner = "hlco$stamp", name = "hlcp${++n}", vcs = "Mercurial", projectScope = scope))
@@ -73,8 +75,6 @@ class HgLfsCodeBrowserTest : AbstractIntegrationTest() {
     }
 
     private fun page(path: String): Document = Jsoup.parse(mockMvc.perform(get(path)).andExpect(status().isOk).andReturn().response.contentAsString)
-
-    private fun oidOf(p: Project) = File(hgRepositories.directoryOf(p.owner!!, p.name!!), ".hg/store/lfs/objects").walkTopDown().single { it.isFile }.let { it.parentFile.name + it.name }
 
     @Test
     fun `코드 화면은 LFS 파일을 포인터가 아니라 실제 본문으로 보여 주고 LFS 안내는 더하지 않는다`() {

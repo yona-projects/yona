@@ -16,6 +16,8 @@ import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -51,6 +53,9 @@ class ExternalDeployKeyApiTest : AbstractIntegrationTest() {
     private val mapper = JsonMapper.builder().build()
     private var sequence = 0
     private val stamp = System.nanoTime()
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-deploy-key-api").deleteRecursively() }
 
     private fun newUser(scopes: Collection<String>): Pair<User, String> {
         val n = ++sequence

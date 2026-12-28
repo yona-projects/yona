@@ -15,8 +15,10 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -55,6 +57,9 @@ class SiteContentListsTest : AbstractIntegrationTest() {
     private var sequence = 0
     private var clock = 1_700_000_000_000L
     private var number = 0L
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-site-content").deleteRecursively() }
 
     private fun newUser(): User {
         val n = ++sequence

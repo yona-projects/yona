@@ -18,6 +18,7 @@ import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.HgTestSupport
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -57,6 +58,9 @@ class HgRepositoryMaintenanceTest : AbstractIntegrationTest() {
     private lateinit var project: Project
     private lateinit var dir: File
     private lateinit var manager: MockHttpSession
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-hg-maintenance").deleteRecursively() }
 
     @BeforeEach
     fun setUp() {

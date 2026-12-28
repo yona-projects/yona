@@ -15,6 +15,7 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -49,6 +50,9 @@ class MissingRepositoryWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-missing-repository").deleteRecursively() }
 
     private fun manager(project: Project): User {
         val n = ++sequence

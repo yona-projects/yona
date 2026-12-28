@@ -17,8 +17,10 @@ import dev.yona.repository.svn.SvnFixtures
 import dev.yona.repository.svn.SvnRepositories
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -53,6 +55,9 @@ class SvnCodeBrowserWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var svn: SvnRepositories
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-svn-web").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence

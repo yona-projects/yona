@@ -5,10 +5,6 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
-import dev.yona.domain.issue.Issue
-import dev.yona.domain.issue.IssueEventRepository
-import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.notification.NotificationEventRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -25,25 +21,22 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
-import dev.yona.support.ruleset
 import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
+import java.io.File
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import org.jsoup.Jsoup
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -58,22 +51,18 @@ class PullRequestMergeMethodWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
-    @Autowired private lateinit var branchProtections: dev.yona.domain.project.RulesetRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var forks: ForkService
     @Autowired private lateinit var pullRequests: PullRequestRepository
-    @Autowired private lateinit var pushedBranches: dev.yona.domain.project.PushedBranchRepository
     @Autowired private lateinit var pullRequestEvents: PullRequestEventRepository
-    @Autowired private lateinit var notificationEvents: NotificationEventRepository
-    @Autowired private lateinit var issues: IssueRepository
-    @Autowired private lateinit var issueEvents: IssueEventRepository
-
-    @jakarta.persistence.PersistenceContext private lateinit var entityManager: jakarta.persistence.EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-merge-method-web").deleteRecursively() }
 
     private fun user(): User {
         val n = ++sequence
@@ -85,10 +74,9 @@ class PullRequestMergeMethodWebTest : AbstractIntegrationTest() {
 
     private class Setup(val origin: Project, val fork: Project, val contributor: User, val manager: User, val managerSession: MockHttpSession)
 
-    private fun setup(usingReviewers: Boolean = false): Setup {
+    private fun setup(): Setup {
         val n = ++sequence
         val origin = projects.save(Project(owner = "pao$n", name = "pap$n", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
-        if (usingReviewers) branchProtections.save(ruleset(origin))
         menuSettings.save(ProjectMenuSetting(project = origin, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
         repositories.createRepository(origin)
         GitTestSupport.pushCommits(repositories, origin, TestCommit("기반", mapOf("a.txt" to "line1\nline2\nline3\n".toByteArray())))

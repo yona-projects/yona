@@ -15,7 +15,9 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import java.io.File
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -27,7 +29,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -48,6 +49,9 @@ class NoheadSshTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-nohead-ssh").deleteRecursively() }
 
     private fun manager(vcs: String = "GIT"): Pair<Project, MockHttpSession> {
         val n = ++sequence

@@ -16,8 +16,10 @@ import dev.yona.support.GitTestSupport
 import dev.yona.support.GitTestSupport.TestCommit
 import dev.yona.support.ruleset
 import jakarta.persistence.EntityManager
+import java.io.File
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -43,6 +45,9 @@ class TemplateDetailsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var entityManager: EntityManager
 
     private var sequence = 0
+
+    @AfterEach
+    fun clean() { File("build/tmp/it-template-details").deleteRecursively() }
 
     private fun <T : Any> save(entity: T): T = entity.also { entityManager.persist(it); entityManager.flush() }
 

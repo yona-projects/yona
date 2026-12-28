@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.HttpHeaders
-import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
@@ -64,11 +63,11 @@ class LfsTusApiTest : AbstractIntegrationTest() {
     private val lfsJson = MediaType.parseMediaType("application/vnd.git-lfs+json")
     private val offsetStream = MediaType.parseMediaType("application/offset+octet-stream")
 
-    @BeforeEach
-    fun defaults() { settings.setLfsEnabled(true); settings.setLfsMaxObjectSize(0); settings.setLfsProjectQuota(0) }
-
     @AfterEach
     fun clean() { File("build/tmp/it-lfs-tus").deleteRecursively() }
+
+    @BeforeEach
+    fun defaults() { settings.setLfsEnabled(true); settings.setLfsMaxObjectSize(0); settings.setLfsProjectQuota(0) }
 
     private fun user(): User {
         val k = ++n; val salt = LegacyPasswordHasher.generateSalt()
