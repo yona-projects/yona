@@ -10,12 +10,10 @@ import java.nio.charset.Charset
  * 이름과 내용으로 파일 종류를 감지한다. v1.6 `utils.FileUtil.detectMediaType`과 `new Tika().detect(...)`에 해당한다.
  *
  * v1.6은 Tika 1.2를 썼으므로 그 mime 표(`/mime/tika-mimetypes-1.2.xml`)와 판정 규칙([V16MimeDetector])으로 감지한다.
- * 텍스트이면 문자 집합(`charset`)을 덧붙이는데, v1.6은 Tika가 읽은 앞부분(65536바이트)을 건너뛴 나머지로 감지하므로
- * 65536바이트 이하의 파일은 항상 UTF-8이 된다 ([refactoring-backlog.md] R-17).
+ * 텍스트이면 파일 전체로 감지한 문자 집합(`charset`)을 덧붙인다. v1.6은 앞의 65536바이트를 건너뛴 나머지로 감지해 그 이하의 파일은 항상
+ * UTF-8이었다([refactoring-backlog.md] R-17).
  */
 object MediaTypes {
-
-    /** Tika `MimeTypes.getMinLength()`이다. 1.2와 3.x가 같다. */
 
     private val detector: V16MimeDetector by lazy {
         val xml = requireNotNull(MediaTypes::class.java.getResourceAsStream("/mime/tika-mimetypes-1.2.xml")) { "tika-mimetypes-1.2.xml이 없다" }

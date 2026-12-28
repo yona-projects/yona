@@ -33,7 +33,7 @@ enum class SearchType(val type: String) {
 
 /**
  * 검색 범위이다. 둘 다 없으면 전체, [organization]이 있으면 조직, [project]가 있으면 프로젝트이다.
- * [deniedOrganizations]는 조직의 OAuth 앱 정책(X-39)이 이 요청의 앱을 막는 조직의 번호이다. 그 조직의 비공개와 보호 프로젝트에 속한 결과는 빼고, 내가 쓴 글도 마찬가지이다.
+ * [deniedOrganizations]는 조직의 OAuth 앱 정책(X-39)이 이 요청의 앱을 막는 조직의 번호이다. 그 조직의 비공개와 보호 프로젝트에 속한 결과는 뺀다.
  */
 data class SearchScope(val organization: Organization? = null, val project: Project? = null, val deniedOrganizations: Set<Long> = emptySet())
 
@@ -63,8 +63,8 @@ data class SearchPage<T>(val items: List<T>, val pageIndex: Int, val totalPageCo
  * 통합 검색이다. v1.6 `models.Search`(`app/models/Search.java`)와 `SearchResult.updateSearchType`에 해당한다.
  *
  * 키워드는 대소문자를 구분하지 않고 필드 안에 통째로 포함되는지만 본다. `%`와 `_`는 글자 그대로 찾는다.
- * 볼 수 있는 프로젝트의 기준은 범위마다 다르다. 전체와 조직 범위의 이슈, 게시글, 댓글에서는 내가 쓴 글(이슈는 담당한 이슈 포함)이
- * 권한을 잃은 프로젝트에 있어도 찾는다. 프로젝트 범위는 라우트에서 읽기 권한을 확인하므로 프로젝트와 키워드만 본다.
+ * 볼 수 있는 프로젝트의 기준은 범위마다 다르다. 권한을 잃은 프로젝트의 것은 내가 쓴 글이나 내가 담당한 이슈라도 찾지 않는다
+ * (v1.6은 찾았다, R-50-5). 프로젝트 범위는 라우트에서 읽기 권한을 확인하므로 프로젝트와 키워드만 본다.
  *
  * 로그인한 사용자의 결과는 위 기준에 더해 [dev.yona.access.ReadConditions]의 읽기 조건도 맞아야 한다(게스트는 구성원이 아닌 공개 프로젝트를 읽지 못한다). 코드 리뷰는 코드 접근을 구성원으로 제한한
  * 프로젝트이면 어느 범위에서든 구성원만 찾는다.
@@ -124,23 +124,19 @@ class SearchService(
      *
      * @property projectPath 항목이 속한 프로젝트를 가리키는 경로. 사용자와 프로젝트 검색은 `null`이다
      * @property fields 키워드를 찾을 필드
-     * @property authorPath 작성자 번호 경로. 작성자 개념이 없으면 `null`이다
-     * @property assignee 담당자 조건도 나의 항목으로 칠지(이슈만)
+     * @property order 정렬 기준
      */
-    private data class Spec(
-        val entity: String, val alias: String, val projectPath: String?, val fields: List<String>, val authorPath: String?,
-        val order: String, val assignee: Boolean = false
-    )
+    private data class Spec(val entity: String, val alias: String, val projectPath: String?, val fields: List<String>, val order: String)
 
     private fun spec(type: SearchType): Spec = when (type) {
-        SearchType.ISSUE -> Spec(Issue::class.simpleName!!, "i", "i.project", listOf("i.title", "i.body"), "i.authorId", "i.createdDate desc, i.id desc", assignee = true)
-        SearchType.POST -> Spec(Posting::class.simpleName!!, "i", "i.project", listOf("i.title", "i.body"), "i.authorId", "i.createdDate desc, i.id desc")
-        SearchType.MILESTONE -> Spec(Milestone::class.simpleName!!, "i", "i.project", listOf("i.title", "i.contents"), null, "i.dueDate desc nulls last, i.id desc")
-        SearchType.ISSUE_COMMENT -> Spec(IssueComment::class.simpleName!!, "i", "i.issue.project", listOf("i.contents"), "i.authorId", "i.createdDate desc, i.id desc")
-        SearchType.POST_COMMENT -> Spec(PostingComment::class.simpleName!!, "i", "i.posting.project", listOf("i.contents"), "i.authorId", "i.createdDate desc, i.id desc")
-        SearchType.REVIEW -> Spec(ReviewComment::class.simpleName!!, "i", "i.thread.project", listOf("i.contents"), "i.authorId", "i.createdDate desc, i.id desc")
-        SearchType.USER -> Spec(User::class.simpleName!!, "i", null, listOf("i.name", "i.loginId"), null, "i.name asc, i.id asc")
-        SearchType.PROJECT -> Spec(Project::class.simpleName!!, "i", null, listOf("i.overview", "i.name"), null, "i.name asc, i.id asc")
+        SearchType.ISSUE -> Spec(Issue::class.simpleName!!, "i", "i.project", listOf("i.title", "i.body"), "i.createdDate desc, i.id desc")
+        SearchType.POST -> Spec(Posting::class.simpleName!!, "i", "i.project", listOf("i.title", "i.body"), "i.createdDate desc, i.id desc")
+        SearchType.MILESTONE -> Spec(Milestone::class.simpleName!!, "i", "i.project", listOf("i.title", "i.contents"), "i.dueDate desc nulls last, i.id desc")
+        SearchType.ISSUE_COMMENT -> Spec(IssueComment::class.simpleName!!, "i", "i.issue.project", listOf("i.contents"), "i.createdDate desc, i.id desc")
+        SearchType.POST_COMMENT -> Spec(PostingComment::class.simpleName!!, "i", "i.posting.project", listOf("i.contents"), "i.createdDate desc, i.id desc")
+        SearchType.REVIEW -> Spec(ReviewComment::class.simpleName!!, "i", "i.thread.project", listOf("i.contents"), "i.createdDate desc, i.id desc")
+        SearchType.USER -> Spec(User::class.simpleName!!, "i", null, listOf("i.name", "i.loginId"), "i.name asc, i.id asc")
+        SearchType.PROJECT -> Spec(Project::class.simpleName!!, "i", null, listOf("i.overview", "i.name"), "i.name asc, i.id asc")
         else -> throw IllegalArgumentException("검색할 수 없는 종류입니다: $type")
     }
 
@@ -265,8 +261,6 @@ class SearchService(
     private fun isOrganizationMember(organizationId: Long, userId: Long): Boolean =
         entityManager.createQuery("select count(ou) from OrganizationUser ou where ou.organization.id = :org and ou.user.id = :user", java.lang.Long::class.java)
             .setParameter("org", organizationId).setParameter("user", userId).singleResult > 0
-
-    /** `like`의 특수 문자(`%`, `_`)와 이스케이프 문자(`!`)를 그대로 찾도록 이스케이프한다. */
 
     companion object {
         private const val PAGE_SIZE = 20
