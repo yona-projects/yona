@@ -81,11 +81,11 @@ class MessageParityTest {
         "pullRequest.merge.merge.topic", "pullRequest.merge.target.missing")
 
     /**
-     * 일본어 번들에만 채운 키이다. v1.6 일본어 번들에 없어 영어로 나오던 풀 리퀘스트 화면 문구 7개이다(UI 계약 재조사, code-F15).
+     * 일본어 번들에만 채운 키이다. `title.loginFor`는 v1.6 일본어 번들이 `title.signupFor`라는 이름으로 잘못 적은 로그인 화면의 제목이다. v1.6 일본어 번들에 없어 영어로 나오던 풀 리퀘스트 화면 문구 7개이다(UI 계약 재조사, code-F15).
      * 러시아어와 우즈베크어 번들의 같은 누락은 이번에 다루지 않았으므로 일본어 번들에만 기대한다.
      */
     private val japaneseOnlyFixKeys = setOf(
-        "pullRequest.additional.changes", "pullRequest.changes.all", "pullRequest.error.newPullRequestForm", "pullRequest.merge", "pullRequest.review", "pullRequest.review.closed", "pullRequest.review.total"
+        "pullRequest.additional.changes", "pullRequest.changes.all", "pullRequest.error.newPullRequestForm", "pullRequest.merge", "pullRequest.review", "pullRequest.review.closed", "pullRequest.review.total", "title.loginFor"
     )
 
     private val defectFixKeys = setOf(
