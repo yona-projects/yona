@@ -8,12 +8,10 @@ import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.Issue
-import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.PullRequest
-import dev.yona.domain.pullrequest.PullRequestRepository
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
@@ -39,8 +37,7 @@ import java.util.Locale
 @Component
 class UserPageAssembler(
     private val accessControl: AccessControl,
-    private val issues: IssueRepository,
-    private val pullRequests: PullRequestRepository,
+    private val recent: dev.yona.domain.user.RecentActivityQueries,
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
     private val users: UserRepository,
@@ -68,6 +65,8 @@ class UserPageAssembler(
     /**
      * 활동 탭의 값이다. 사이트가 프로젝트 목록을 숨기고(`hideProjectListing`) 보는 사람이 익명이면 모두 비어 있다.
      *
+     * 이슈와 풀 리퀘스트는 최근에 갱신한 것부터 각각 [MAX_ITEMS]개까지만 담고, 더 있으면 잘렸다고 알린다.
+     *
      * @param daysAgo 이슈와 풀 리퀘스트를 거슬러 올라갈 일수
      */
     fun activity(user: User, viewer: User?, daysAgo: Int, hidden: Boolean): UserActivity {
@@ -83,10 +82,13 @@ class UserPageAssembler(
             .sortedWith(PROJECT_ORDER)
         // v1.6은 초안을 거르지 않아 남이 쓴 초안도 이슈 건수에 들어갔다(R-48-1). 본인 초안은 열림과 닫힘 어느 목록에도 나오지 않는데
         // 건수에만 들어가 배지와 목록 합이 어긋났다(user-F10). 초안은 건수에서도 모두 뺀다. 초안은 프로젝트의 초안 목록에서 본다.
-        val recentIssues = issues.findRecentlyByUser(userId, since).filter { readable(it.project) }
-            .filter { !(it.isDraft == true || it.state == State.DRAFT) }
-        val recentPullRequests = pullRequests.findRecentlyByContributor(userId, since).filter { readable(it.toProject) }
-        return UserActivity(issueRows(recentIssues, viewer), pullRequestRows(recentPullRequests, viewer), memberProjects.map { projectRow(it, user, viewer) })
+        // 잘렸는지 알 수 있도록 하나 더 읽는다. 읽기 조건은 질의에 있고 여기서는 사이트의 익명 접근 설정까지 한 번 더 확인한다
+        val recentIssues = recent.issues(userId, since, viewer, MAX_ITEMS + 1).filter { readable(it.project) }
+        val recentPullRequests = recent.pullRequests(userId, since, viewer, MAX_ITEMS + 1).filter { readable(it.toProject) }
+        return UserActivity(
+            issueRows(recentIssues.take(MAX_ITEMS), viewer), pullRequestRows(recentPullRequests.take(MAX_ITEMS), viewer), memberProjects.map { projectRow(it, user, viewer) },
+            issuesTruncated = recentIssues.size > MAX_ITEMS, pullRequestsTruncated = recentPullRequests.size > MAX_ITEMS
+        )
     }
 
     /**
@@ -164,15 +166,18 @@ class UserPageAssembler(
         )
     }
 
-    private companion object {
+    companion object {
+        /** 활동 탭에 담는 이슈와 풀 리퀘스트의 최대 개수이다. 각각 센다. */
+        const val MAX_ITEMS = 200
+
         /** 프로필 큰 사진의 크기이다 (v1.6 `user.avatarUrl(256)`). */
-        const val AVATAR_SIZE = 256
+        private const val AVATAR_SIZE = 256
 
         /** 한 질의에 넣는 번호의 최대 개수이다(A-704). */
-        const val IN_LIMIT = 1000
+        private const val IN_LIMIT = 1000
 
         /** 마지막 푸시가 최근인 프로젝트가 앞이고, 푸시 기록이 없는 것은 뒤이다. 같으면 이름 순이다 (v1.6 `sortByLastPushedDateAndName`). */
-        val PROJECT_ORDER = Comparator<Project> { a, b ->
+        private val PROJECT_ORDER = Comparator<Project> { a, b ->
             val left = a.lastPushedDate
             val right = b.lastPushedDate
             when {

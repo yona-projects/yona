@@ -356,10 +356,56 @@ class UserPageTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `시각으로 나타낼 수 없을 만큼 큰 daysAgo도 오류 없이 가장 긴 기간으로 본다 (08-22)`() {
-        val u = newUser(); val p = project(u, "long-ago"); issue(p, "아주 오래된 이슈", u, updated = Date(946_684_800_000L))
-        val doc = page("/${u.loginId}", null, "daysAgo" to Int.MAX_VALUE.toString())
-        assertTrue("아주 오래된 이슈" in doc.text())
-        assertEquals("36500", doc.selectFirst("#daysAgoBtn")!!.attr("value"))
+    fun `daysAgo는 365일까지로 자르고 잘렸으면 알린다 (08-22)`() {
+        val u = newUser(); val p = project(u, "long-ago")
+        issue(p, "한 해 안의 이슈", u, updated = daysAgo(364)); issue(p, "아주 오래된 이슈", u, updated = daysAgo(400))
+        for (value in listOf("366", "36500", Int.MAX_VALUE.toString())) {
+            val result = mockMvc.perform(get("/${u.loginId}").param("daysAgo", value)).andExpect(status().isOk).andReturn().response
+            val doc = Jsoup.parse(result.contentAsString)
+            assertEquals(listOf("한 해 안의 이슈"), titles(doc, "#openIssues"), value)
+            assertEquals("365", doc.selectFirst("#daysAgoBtn")!!.attr("value")); assertEquals("365", doc.selectFirst("#daysAgoBtn")!!.attr("max"))
+            assertEquals("365", result.getCookie("daysAgo")!!.value)
+            assertTrue("365" in doc.selectFirst("#daysAgoLimited")!!.text())
+        }
+        assertNull(page("/${u.loginId}", null, "daysAgo" to "365").selectFirst("#daysAgoLimited"))
+    }
+
+    @Test
+    fun `전에 저장한 쿠키의 일수도 365일과 1일 사이로 자르고 고친 값을 저장한다`() {
+        val u = newUser()
+        for ((old, days) in listOf("36500" to "365", "-5" to "1")) {
+            val result = mockMvc.perform(get("/${u.loginId}").cookie(Cookie("daysAgo", old))).andExpect(status().isOk).andReturn().response
+            assertEquals(days, Jsoup.parse(result.contentAsString).selectFirst("#daysAgoBtn")!!.attr("value"))
+            assertEquals(days, result.getCookie("daysAgo")!!.value)
+        }
+    }
+
+    @Test
+    fun `이슈와 풀 리퀘스트는 최근에 갱신한 200개까지만 보이고 잘렸으면 알린다 (08-22)`() {
+        val u = newUser(); val other = newUser(); val open = project(other, "many"); val hidden = project(other, "secret", ProjectScope.PRIVATE)
+        val base = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(2)
+        for (i in 1..201) { issue(open, "이슈 $i", u, updated = Date(base + i * 1000L)); pullRequest(open, open, u, "요청 $i", updated = Date(base + i * 1000L)) }
+        val exact = newUser(); for (i in 1..200) issue(open, "꼭 맞는 이슈 $i", exact)
+        // 더 최근이지만 읽을 수 없는 것이 자리를 차지하지 않는다
+        repeat(5) { issue(hidden, "비공개 이슈", u); pullRequest(hidden, hidden, u, "비공개 요청") }
+        issue(open, "초안", u, state = State.DRAFT)
+        for (session in listOf(null, login(newUser()))) {
+            val doc = page("/${u.loginId}", session)
+            assertEquals((201 downTo 2).map { "이슈 $it" }, titles(doc, "#openIssues"))
+            assertEquals((201 downTo 2).map { "요청 $it" }, doc.select("#pullRequests li.post-item a.title").map { it.text().trim() }.filter { it.startsWith("요청") })
+            assertTrue("200" in doc.selectFirst("#issues .activity-truncated")!!.text()); assertTrue("200" in doc.selectFirst("#pullRequests .activity-truncated")!!.text())
+            assertEquals(listOf("200+", "200+"), doc.select(".user-stream-box > ul.nav-tabs li .num-badge").take(2).map { it.text() })
+        }
+        val whole = page("/${exact.loginId}")
+        assertEquals(200, titles(whole, "#openIssues").size); assertNull(whole.selectFirst(".activity-truncated"))
+        assertEquals("200", whole.selectFirst(".user-stream-box > ul.nav-tabs li .num-badge")!!.text())
+    }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 구성원이 아니면 보이지 않는다 (R-159와 같다)`() {
+        val u = newUser(); val member = newUser(); val closed = project(newUser(), "code-closed").also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
+        join(member, closed); pullRequest(closed, closed, u, "숨은 요청")
+        fun shown(session: MockHttpSession?) = "숨은 요청" in page("/${u.loginId}", session).text()
+        assertEquals(listOf(false, false, true), listOf(shown(null), shown(login(newUser())), shown(login(member))))
     }
 }

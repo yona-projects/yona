@@ -71,9 +71,15 @@ data class UserProfileView(
     val ownPage: Boolean
 )
 
-/** 사용자 페이지 활동 탭에 담을 값이다. 숨겨야 하면 모두 비어 있다. */
+/**
+ * 사용자 페이지 활동 탭에 담을 값이다. 숨겨야 하면 모두 비어 있다.
+ *
+ * @property issuesTruncated 이슈가 더 있지만 최대 개수([UserPageAssembler.MAX_ITEMS])까지만 담았으면 `true`이다
+ * @property pullRequestsTruncated 풀 리퀘스트가 더 있지만 최대 개수까지만 담았으면 `true`이다
+ */
 data class UserActivity(
-    val issues: List<UserIssueRow>, val pullRequests: List<UserPullRequestRow>, val projects: List<UserProjectRow>
+    val issues: List<UserIssueRow>, val pullRequests: List<UserPullRequestRow>, val projects: List<UserProjectRow>,
+    val issuesTruncated: Boolean = false, val pullRequestsTruncated: Boolean = false
 ) {
     /** 페이지 주인의 이름 아래에 있는 프로젝트이다. */
     val personalProjects: List<UserProjectRow> get() = projects.filter { it.personal }
