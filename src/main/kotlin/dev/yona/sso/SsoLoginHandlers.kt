@@ -56,7 +56,7 @@ class SsoSignInCompleter(
                 val extra = mapOf("created" to result.created, "linked" to result.linked)
                 audit.loginSuccess(result.user, "sso-$protocol", if (initiated) extra + ("initiated" to "idp") else extra)
                 request.getSession(false)?.removeAttribute(SsoReturn.INITIATED)
-                response.sendRedirect(response.encodeRedirectURL(request.contextPath.orEmpty() + SsoReturn.pop(request)))
+                response.sendRedirect(response.encodeRedirectURL(SsoReturn.withContext(request, SsoReturn.pop(request))))
             }
         }
     }

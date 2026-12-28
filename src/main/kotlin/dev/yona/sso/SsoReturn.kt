@@ -33,6 +33,14 @@ object SsoReturn {
         return safePath((uri.rawPath ?: "/") + (uri.rawQuery?.let { "?$it" } ?: ""))
     }
 
+    /**
+     * [path]에 컨텍스트 경로를 붙인다. 로그인 창과 Referer에서 온 주소처럼 이미 붙어 있으면 그대로이다([dev.yona.web.LocationEncodingFilter]와 같은 규칙).
+     */
+    fun withContext(request: HttpServletRequest, path: String): String {
+        val context = request.contextPath.orEmpty()
+        return if (path == context || path.startsWith("$context/") || path.startsWith("$context?")) path else context + path
+    }
+
     /** 세션에서 돌아갈 곳을 꺼내고 지운다. 없으면 `/`이다. */
     fun pop(request: HttpServletRequest): String {
         // IdP가 시작한 SAML 로그인은 세션이 없어 요청 속성에 둔다
