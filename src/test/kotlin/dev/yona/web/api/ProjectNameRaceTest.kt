@@ -62,6 +62,7 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var transactions: PlatformTransactionManager
     @Autowired private lateinit var dataSource: DataSource
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
     @MockitoSpyBean private lateinit var nameLocks: ProjectNameLocks
 
     private lateinit var rows: CommittedRows
@@ -70,7 +71,7 @@ class ProjectNameRaceTest : AbstractIntegrationTest() {
 
     @BeforeEach
     fun prepare() {
-        rows = CommittedRows(dataSource)
+        rows = CommittedRows(dataSource, entityManagerFactory)
         val id = "race${System.nanoTime()}"; val salt = LegacyPasswordHasher.generateSalt()
         user = users.save(User(loginId = id, name = id, email = "$id@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
         token = "tk-$id"; ApiTokenSupport.grant(tokens, user, token)

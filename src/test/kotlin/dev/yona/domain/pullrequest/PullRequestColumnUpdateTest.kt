@@ -16,20 +16,13 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
     @Autowired private lateinit var pullRequestService: PullRequestService
 
     /** 커밋한 행이 남으면 같은 데이터베이스를 쓰는 다른 시험(번호를 정해 넣거나 전체를 세는 시험)이 실패한다. */
-    @org.junit.jupiter.api.AfterEach
-    fun removeCommittedRows() = TransactionTemplate(transactions).executeWithoutResult {
-        pullRequests.findAll().filter { it.id !in existing }.forEach(pullRequestService::delete)
-        val sent = notifications.findAll().filter { it.id !in existingNotifications }
-        sent.forEach { mails.deleteAll(mails.findByNotificationEventId(it.id!!)) }; notifications.deleteAll(sent)
-    }
-
-    @Autowired private lateinit var notifications: dev.yona.domain.notification.NotificationEventRepository
-    @Autowired private lateinit var mails: dev.yona.domain.notification.NotificationMailRepository
-    private lateinit var existing: Set<Long?>
-    private lateinit var existingNotifications: Set<Long?>
+    private lateinit var rows: dev.yona.support.CommittedRows
 
     @org.junit.jupiter.api.BeforeEach
-    fun rememberExistingRows() { existing = pullRequests.findAll().map { it.id }.toSet(); existingNotifications = notifications.findAll().map { it.id }.toSet() }
+    fun rememberRows() { rows = dev.yona.support.CommittedRows(dataSource, entityManagerFactory) }
+
+    @org.junit.jupiter.api.AfterEach
+    fun deleteRows() = rows.deleteNew()
 
     @Autowired private lateinit var processor: PullRequestMergeProcessor
     @Autowired private lateinit var transactions: PlatformTransactionManager
@@ -125,6 +118,7 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
     }
 
     @Autowired private lateinit var dataSource: javax.sql.DataSource
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     @Test
     fun `모든 데이터베이스에서 다른 트랜잭션이 커밋한 값을 다시 읽을 수 있는 격리 수준을 쓴다`() {

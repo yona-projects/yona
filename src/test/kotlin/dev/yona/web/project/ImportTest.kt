@@ -146,8 +146,9 @@ class ImportTest : AbstractIntegrationTest() {
     fun `조직 소유로 가져오면 조직에 연결되고 만든 사람은 매니저가 되지 않는다`() {
         val me = user(); val org = organizations.save(Organization(name = "imorg${++sequence}", created = Date()))
         organizationUsers.save(OrganizationUser(user = me, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
-        mockMvc.perform(send(login(me), org.name!!, "orgimport", source())).andExpect(status().isSeeOther)
+        mockMvc.perform(send(login(me), org.name!!.uppercase(), "orgimport", source())).andExpect(status().isSeeOther)
         val project = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(org.name!!, "orgimport")!!
+        assertEquals(org.name, project.owner, "입력한 표기가 아니라 등록된 이름이다")
         assertEquals(org.id, project.organization?.id)
         assertTrue(!projectUsers.existsByUserIdAndProjectIdAndRoleId(me.id!!, project.id!!, RoleType.MANAGER.id))
     }
