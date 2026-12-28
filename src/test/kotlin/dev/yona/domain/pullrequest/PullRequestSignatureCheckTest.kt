@@ -36,6 +36,7 @@ class PullRequestSignatureCheckTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var repositories: RepositoryService
+    @Autowired private lateinit var hgRepositories: dev.yona.repository.hg.HgRepositories
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var keyService: GpgKeyService
     @Autowired private lateinit var rulesetRepository: dev.yona.domain.project.RulesetRepository
@@ -84,5 +85,30 @@ class PullRequestSignatureCheckTest : AbstractIntegrationTest() {
         val p = project(signed = true)
         SignedGitObjects.commit(repositories, p, null, "a@example.com")
         assertEquals(1, check.unverifiedCount(pullRequest(p, "0".repeat(40))))
+    }
+
+    @Test
+    fun `Mercurial은 풀 리퀘스트에 담긴 서명 파일로 판정하고 서명 파일만 바꾼 커밋은 세지 않는다`() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(dev.yona.support.HgTestSupport.available, "hg가 설치되어 있어야 한다")
+        val n = ++sequence
+        val p = projects.save(Project(owner = "psh$n", name = "psh$n", vcs = "Mercurial", projectScope = ProjectScope.PUBLIC))
+        repositories.createRepository(p)
+        rulesetRepository.save(ruleset(p, "default", signedCommits = true, approvals = 0, noChangesRequested = false))
+        val owner = user("hgsigner@example.com"); val author = "Signer <hgsigner@example.com>"
+        val key = TestGpgKey.generate(userId = author).also { keyService.add(owner, "k", it.publicArmored) }
+        val dir = hgRepositories.directoryOf(p.owner!!, p.name!!)
+        val base = dev.yona.support.HgTestSupport.commit(dir, "기준", mapOf("a.txt" to "a\n")); dev.yona.support.HgTestSupport.hg(dir, "phase", "-p", "-r", base)
+        fun topic(message: String, file: String, text: String): String {
+            java.io.File(dir, file).writeText(text); dev.yona.support.HgTestSupport.hg(dir, "addremove")
+            dev.yona.support.HgTestSupport.hg(dir, *dev.yona.support.HgTestSupport.topicArgs("work"), "commit", "-m", message, "-u", author)
+            return dev.yona.support.HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")
+        }
+        val work = topic("작업", "b.txt", "b\n")
+        val binary = org.bouncycastle.openpgp.PGPUtil.getDecoderStream(key.sign("$work\n".toByteArray()).toByteArray().inputStream()).readAllBytes()
+        val signature = topic("서명", ".hgsigs", "$work 0 ${java.util.Base64.getEncoder().encodeToString(binary)}\n")
+        fun request(number: Long, vararg ids: String) = pullRequest(p, *ids).also { it.number = number; it.toBranch = "refs/heads/default"; it.fromBranch = "refs/heads/topic/default/work" }
+        assertEquals(0, check.unverifiedCount(request(1, work, signature)))
+        val plain = topic("서명 없음", "c.txt", "c\n")
+        assertEquals(1, check.unverifiedCount(request(2, work, signature, plain)))
     }
 }

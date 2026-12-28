@@ -65,6 +65,12 @@ interface CommitReader : VcsPart {
     /** 커밋 번호 [ids]에 해당하는 커밋을 한 번에 읽는다. 풀 수 없거나 커밋이 아닌 번호는 결과에서 빠진다. */
     fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo>
 
+    /**
+     * 서명을 요구하는 규칙을 판정할 커밋 [ids]를 읽는다. 풀 리퀘스트에 담긴 커밋처럼 아직 기본 브랜치에 없는 것들이다. 서명이 커밋 자신에 들어 있지 않은 종류는
+     * 이 커밋들에 함께 담긴 서명으로 판정하고, 서명할 수 없는 커밋에는 [CommitInfo.signatureExempt]를 표시한다.
+     */
+    fun commitsToVerify(project: Project, ids: Collection<String>): Map<String, CommitInfo> = commits(project, ids)
+
     /** 커밋의 첫 부모이다. 부모가 없으면 `null`이다. */
     fun parentOf(project: Project, revision: String): CommitInfo?
 

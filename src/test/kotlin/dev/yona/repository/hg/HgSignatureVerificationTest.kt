@@ -33,6 +33,7 @@ class HgSignatureVerificationTest : AbstractIntegrationTest() {
     @Autowired private lateinit var keys: GpgKeyService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var repositories: HgRepositories
+    @Autowired private lateinit var signed: HgSignedCommits
 
     private val stamp = System.nanoTime() % 1_000_000
 
@@ -66,5 +67,19 @@ class HgSignatureVerificationTest : AbstractIntegrationTest() {
         assertEquals(GpgReason.BAD_EMAIL, reasonOf(others), "다른 사람의 커밋에 내 서명을 붙여도 Verified가 아니다")
         assertEquals(GpgReason.UNSIGNED, reasonOf(unsigned))
         assertTrue(verification.verifyCommit(reader.commit(project, mine)!!.signature, "나 <x>").reason != GpgReason.VALID)
+    }
+
+    @Test
+    fun `바뀐 파일 목록에 서명 파일만 적었어도 내용이 다른 파일을 바꾼 커밋은 서명해야 한다`() {
+        assumeTrue(HgTestSupport.available, "hg가 설치되어 있어야 한다")
+        repositories.create("hvo$stamp", "forge"); val dir = repositories.directoryOf("hvo$stamp", "forge")
+        val project = Project(owner = "hvo$stamp", name = "forge", vcs = "Mercurial")
+        val base = HgTestSupport.commit(dir, "기준", mapOf("a.txt" to "a\n"))
+        fun unverified(old: String, new: String) = signed.unverified(project, dev.yona.domain.vcs.RefUpdate("refs/heads/default", old, new, dev.yona.domain.vcs.RefUpdateType.UPDATE)).map { it.first }
+        val sigs = HgTestSupport.commit(dir, "서명 파일만", mapOf(".hgsigs" to "x\n"))
+        assertEquals(emptyList(), unverified(base, sigs))
+        HgTestSupport.commit(dir, "몰래 바꿈", mapOf("a.txt" to "evil\n", ".hgsigs" to "y\n"))
+        val forged = HgTestSupport.forgeCommit(dir, "서명", "나 <a@example.com>", ".hgsigs")
+        assertEquals(listOf(forged.take(12)), unverified(sigs, forged))
     }
 }

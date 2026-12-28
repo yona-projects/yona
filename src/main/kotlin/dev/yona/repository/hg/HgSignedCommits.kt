@@ -40,7 +40,7 @@ class HgSignedCommits(private val repositories: HgRepositories, private val veri
         }
         val signatures = HgSignatures.visibleAt(hg, update.new)
         return HgChangesets.range(hg, update.new, known)
-            .filterNot { HgSignatures.onlySigns(it.files) }
+            .filterNot { HgSignatures.onlySigns(hg, it) }
             .mapNotNull { changeset ->
                 val email = HgAuthors.parse(changeset.author).second
                 val result = verification.verifyCommit(signatures[changeset.node], email)

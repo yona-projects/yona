@@ -1,5 +1,6 @@
 package dev.yona.repository.hg
 
+import io.github.search5.hg4j.NodeId
 import io.github.search5.hg4j.RevisionSelector
 import io.github.search5.hg4j.api.Hg
 import io.github.search5.hg4j.errors.HgException
@@ -33,8 +34,15 @@ object HgSignatures {
         return result
     }
 
-    /** 체인지셋이 서명 파일(`.hgsigs`)만 바꾸는 커밋이면 `true`이다. 이런 커밋은 자기 자신을 서명할 수 없다(D-88 3번). */
-    fun onlySigns(files: List<String>): Boolean = files.isNotEmpty() && files.all { it == SIGS_FILE }
+    /**
+     * 체인지셋이 서명 파일(`.hgsigs`)만 바꾸는 커밋이면 `true`이다. 이런 커밋은 자기 자신을 서명할 수 없다(D-88 3번). 체인지셋에 적힌 바뀐 파일 목록은
+     * 클라이언트가 쓴 글이라 사실과 다를 수 있으므로, 첫 부모와 매니페스트를 견주어 실제로 바뀐 파일도 확인한다.
+     */
+    fun onlySigns(hg: Hg, changeset: HgChangeset): Boolean {
+        if (changeset.files.isEmpty() || changeset.files.any { it != SIGS_FILE }) return false
+        val parent = changeset.parents.firstOrNull()?.let { HgRevisions.nodeId(it)!! } ?: NodeId.zero()
+        return hg.includingSecret().status().setFrom(parent).setTo(HgRevisions.nodeId(changeset.node)!!).call().use { changed -> changed.all { it.path() == SIGS_FILE } }
+    }
 
     /** 서명 파일의 이름이다. */
     const val SIGS_FILE = ".hgsigs"

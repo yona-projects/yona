@@ -105,4 +105,10 @@ object HgTestSupport {
 
     /** 실제 `hg verify`가 통과하면 `true`이다. */
     fun verifies(dir: File): Boolean = runCatching { hg(dir, "verify"); true }.getOrDefault(false)
+
+    /** 지금 커밋과 내용이 같지만 바뀐 파일 목록에는 [files]만 적은 커밋을 만들고 노드를 돌려준다(시험 전용 확장 `hg/yona_test_forge.py`). */
+    fun forgeCommit(dir: File, message: String, user: String, vararg files: String): String = hg(
+        dir, "--config", "extensions.yonatestforge=" + File(HgTestSupport::class.java.getResource("/hg/yona_test_forge.py")!!.toURI()).absolutePath,
+        "forgecommit", "-m", message, "-u", user, *files
+    ).trim()
 }

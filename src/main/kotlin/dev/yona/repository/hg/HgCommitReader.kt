@@ -4,6 +4,7 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
 import dev.yona.repository.CommitInfo
 import dev.yona.repository.CommitReader
+import io.github.search5.hg4j.api.Hg
 import org.springframework.stereotype.Component
 import java.util.Date
 
@@ -39,14 +40,30 @@ class HgCommitReader(private val hg: HgRepositories) : CommitReader {
         if (HgRevisions.resolve(h, revision) != null) emptyList() else HgRewrites.rewritten(h, revision)?.successors.orEmpty()
     }
 
-    override fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo> {
+    override fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo> =
+        commits(project, ids) { h, _ -> HgSignatures.visibleAt(h, HgRevisions.head(h)) }
+
+    /**
+     * 서명은 서명한 커밋의 후손에 담기므로 [ids] 가운데 머리에서 보이는 `.hgsigs`로 판정한다(푸시의 [HgSignedCommits]와 같은 기준). 풀 리퀘스트의 서명은 병합하기
+     * 전에는 `default`에서 보이지 않는다. 서명 파일만 바꾸는 커밋은 서명하지 않아도 되는 것으로 표시한다.
+     */
+    override fun commitsToVerify(project: Project, ids: Collection<String>): Map<String, CommitInfo> =
+        commits(project, ids, markExempt = true) { h, changesets ->
+            val parents = changesets.values.flatMap { it.parents }.toSet()
+            changesets.keys.filter { it !in parents }.fold(emptyMap()) { all, head -> HgSignatures.visibleAt(h, head) + all }
+        }
+
+    private fun commits(
+        project: Project, ids: Collection<String>, markExempt: Boolean = false, signaturesOf: (Hg, Map<String, HgChangeset>) -> Map<String, dev.yona.domain.gpgkey.SignedPayload>
+    ): Map<String, CommitInfo> {
         if (ids.isEmpty()) return emptyMap()
         return open(project).use { h ->
-            val signatures = HgSignatures.visibleAt(h, HgRevisions.head(h))
             val found = ids.distinct().mapNotNull { id -> runCatching { HgRewrites.readable(h, id) }.getOrNull()?.let { id to it } }
             val nodes = found.map { (id, one) -> id to one.node }
-            val changesets = HgChangesets.readAll(h.includingSecretAndHidden(), nodes.map { it.second })
-            nodes.mapNotNull { (id, node) -> changesets[node]?.let { id to info(it, signatures) } }.toMap()
+            val all = h.includingSecretAndHidden()
+            val changesets = HgChangesets.readAll(all, nodes.map { it.second })
+            val signatures = signaturesOf(h, changesets)
+            nodes.mapNotNull { (id, node) -> changesets[node]?.let { id to info(it, signatures).copy(signatureExempt = markExempt && HgSignatures.onlySigns(all, it)) } }.toMap()
         }
     }
 

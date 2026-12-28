@@ -22,7 +22,7 @@ class PullRequestSignatureCheck(
         if (rules.none { it.requireSignedCommits == true }) return 0
         val project = pullRequest.toProject ?: return 0
         val ids = commits.findByPullRequestIdAndStateOrderByCreatedDesc(requireNotNull(pullRequest.id), PullRequestCommitState.CURRENT).mapNotNull { it.commitId }
-        val infos = history.commits(project, ids)
-        return ids.count { id -> infos[id]?.let { !verification.verifyCommit(it.signature, it.committerEmail).verified } ?: true }
+        val infos = history.commitsToVerify(project, ids)
+        return ids.count { id -> infos[id]?.let { !it.signatureExempt && !verification.verifyCommit(it.signature, it.committerEmail).verified } ?: true }
     }
 }

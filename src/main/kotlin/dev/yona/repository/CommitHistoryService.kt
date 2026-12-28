@@ -13,10 +13,12 @@ import java.util.Date
  * @property message 메시지 전체
  * @property parentCount 부모 커밋 수. 0이면 첫 커밋이다
  * @property signature GPG 서명과 서명 대상 바이트(X-4). 서명이 없는 커밋과 Subversion은 `null`이다
+ * @property signatureExempt 서명을 요구하는 규칙이 있어도 서명하지 않아도 되는 커밋이다. [CommitReader.commitsToVerify]만 채운다
  */
 data class CommitInfo(
     val id: String, val shortId: String, val shortMessage: String, val message: String, val authorName: String, val authorEmail: String, val authorDate: Date,
-    val committerName: String, val committerEmail: String, val commitTime: Date, val parentCount: Int, val signature: dev.yona.domain.gpgkey.SignedPayload? = null
+    val committerName: String, val committerEmail: String, val commitTime: Date, val parentCount: Int, val signature: dev.yona.domain.gpgkey.SignedPayload? = null,
+    val signatureExempt: Boolean = false
 )
 
 /**
@@ -49,6 +51,9 @@ class CommitHistoryService(
      * 풀 리퀘스트 커밋 목록처럼 여러 커밋의 서명 판정이 필요할 때 쓴다(X-4).
      */
     fun commits(project: Project, ids: Collection<String>): Map<String, CommitInfo> = reader(project).commits(project, ids)
+
+    /** [commits]와 같지만 서명을 요구하는 규칙을 판정할 때 쓴다([CommitReader.commitsToVerify]). */
+    fun commitsToVerify(project: Project, ids: Collection<String>): Map<String, CommitInfo> = reader(project).commitsToVerify(project, ids)
 
     /** 커밋의 첫 부모이다. 첫 커밋이면 `null`이다. Subversion은 바로 앞 리비전이다 (v1.6 `getParentCommitOf`). */
     fun parentOf(project: Project, revision: String): CommitInfo? = reader(project).parentOf(project, revision)
