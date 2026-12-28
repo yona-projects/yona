@@ -111,10 +111,15 @@ export const tests = CASES.map(([name, source]) => ({ name: `yona.http: ${name}`
         const got = [];
         await api.ajax({ url: '/api/json', dataType: 'json' }).then((d) => got.push(['ok', d.a]));
         await api.ajax({ url: '/api/404' }).then(() => got.push('bad'), (x) => got.push(['fail', x.status]));
+        await api.ajax({ url: '/api/404' }).catch((x) => got.push(['catch', x.status]));
+        got.push(await api.ajax({ url: '/api/json' }).catch(() => got.push('bad')).then((d) => d && d.a));
+        // 실패 처리기가 없는 then을 지나온 실패도 xhr 그대로이다. 보안 키 등록과 로그인이 이렇게 이어 부르고 마지막 catch에서 서버의 message를 읽는다
+        await api.ajax({ url: '/api/500json' }).then(() => got.push('bad')).then(() => got.push('bad')).catch((x) => got.push(['chain', x.status, x.responseJSON && x.responseJSON.error]));
         out[name] = got;
       }
       return out;
     });
-    await page.closeAll(); assert.deepEqual(r.yona, r.jquery);
+    await page.closeAll(); assert.deepEqual(r.jquery, [['ok', 1], ['fail', 404], ['catch', 404], 1, ['chain', 500, 'x']]); assert.deepEqual(r.yona, r.jquery);
+    const sent = ['/api/json', '/api/404', '/api/404', '/api/json', '/api/500json']; assert.deepEqual(requests.map((q) => q.url), [...sent, ...sent]);
   } },
 ]);

@@ -196,7 +196,8 @@ function settle(promise, fallbackXhr, options, context) {
   jq.done = (fn) => { done.then((r) => { if (r.ok) call(fn, [r.data, r.textStatus, r.xhr]); }); return jq; };
   jq.fail = (fn) => { done.then((r) => { if (!r.ok) call(fn, [r.xhr, r.textStatus, r.error]); }); return jq; };
   jq.always = (fn) => { done.then((r) => call(fn, r.ok ? [r.data, r.textStatus, r.xhr] : [r.xhr, r.textStatus, r.error])); return jq; };
-  jq.then = (onOk, onFail) => done.then((r) => (r.ok ? (onOk ? call(onOk, [r.data, r.textStatus, r.xhr]) : r) : (onFail ? call(onFail, [r.xhr, r.textStatus, r.error]) : Promise.reject(r))));
+  // 처리기를 주지 않은 쪽은 jQuery처럼 받은 값(성공은 data, 실패는 xhr)을 그대로 다음으로 넘긴다
+  jq.then = (onOk, onFail) => done.then((r) => (r.ok ? (onOk ? call(onOk, [r.data, r.textStatus, r.xhr]) : r.data) : (onFail ? call(onFail, [r.xhr, r.textStatus, r.error]) : Promise.reject(r.xhr))));
   jq.catch = (onFail) => jq.then(undefined, onFail);
   jq.promise = () => jq;
   ["readyState", "status", "statusText", "responseText", "responseJSON"].forEach((key) => Object.defineProperty(jq, key, { get: () => (lastXhr ? lastXhr[key] : (key === "readyState" ? 1 : undefined)) }));
