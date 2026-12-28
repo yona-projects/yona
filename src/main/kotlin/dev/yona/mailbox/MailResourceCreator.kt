@@ -96,12 +96,12 @@ class MailResourceCreator(
         return issue
     }
 
-    /** 메일로 [target](이슈 또는 게시글)에 댓글을 단다. */
+    /** 메일로 [target](이슈 또는 게시글)에 댓글을 단다. 권한은 웹에서 댓글을 달 때와 같게 그 글로 판단하므로, 비공개 프로젝트의 이슈를 공유받은 사람도 답장할 수 있다. v1.6은 프로젝트의 권한만 보아 거절했다(D-162). */
     @Transactional
     fun saveComment(message: MimeMessage, author: User, target: Resource): MailComment {
         val sender = managed(author)
         val project = requireNotNull(target.project)
-        if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, target.type) || target.isHiddenDraftFrom(sender)) {
+        if (sender == null || !accessControl.isResourceCreatable(sender, target, if (target.type == ResourceType.ISSUE_POST) ResourceType.ISSUE_COMMENT else ResourceType.NONISSUE_COMMENT)) {
             throw PermissionDenied(cannotCreate(sender, project, target.type))
         }
         requireMenu(sender, project, target.type)

@@ -58,6 +58,7 @@ class MailHandlerTest : AbstractIntegrationTest() {
     @Autowired private lateinit var reviewComments: ReviewCommentRepository
     @Autowired private lateinit var originalEmails: OriginalEmailRepository
     @Autowired private lateinit var menus: dev.yona.domain.project.ProjectMenuSettingRepository
+    @jakarta.persistence.PersistenceContext private lateinit var em: jakarta.persistence.EntityManager
     @MockitoBean private lateinit var dispatcher: MailDispatcher
 
     private var sequence = 0
@@ -394,6 +395,20 @@ class MailHandlerTest : AbstractIntegrationTest() {
         handle(MailFixtures.mail("<h-moved2@m>", sender.email!!, listOf(yona("${old.owner}/${old.name}/issue_post/${moved.id}")), "Re: 옮긴 이슈", "답장"))
         assertEquals(0, issueComments.findAll().count { it.issue?.id == moved.id }); assertEquals(0, issues.findAll().count { it.project?.id == old.id })
         assertTrue(textOf(replies().single()).contains("<issue_post/${moved.id}>"), textOf(replies().single()))
+    }
+
+    @Test
+    fun `비공개 프로젝트의 이슈를 공유받은 사람은 메일로 답장해 댓글을 단다 (10b-15)`() {
+        val owner = user(); val shared = user(); val stranger = user(); val p = project(owner); member(owner, p); val i = issue(p, owner)
+        em.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = shared.loginId, user = shared, issue = i)); em.flush(); em.clear()
+        val address = yona("${p.owner}/${p.name}/issue_post/${i.id}")
+        handle(MailFixtures.mail("<h-shared@m>", shared.email!!, listOf(address), "Re: 기존", "공유받은 답장"))
+        assertTrue(replies().isEmpty(), replies().joinToString { textOf(it) })
+        assertEquals(listOf("공유받은 답장"), issueComments.findAll().filter { it.issue?.id == i.id }.map { it.contents })
+        // 공유받지 않은 사람은 그대로 거절하고, 공유받은 사람도 새 이슈는 만들지 못한다
+        handle(MailFixtures.mail("<h-stranger@m>", stranger.email!!, listOf(address), "Re: 기존", "남의 답장")); assertEquals(1, replies().size)
+        handle(MailFixtures.mail("<h-shared2@m>", shared.email!!, listOf(toProject(p)), "새 이슈", "본문")); assertEquals(2, replies().size)
+        assertEquals(1, issueComments.findAll().count { it.issue?.id == i.id }); assertEquals(1, issues.findAll().count { it.project?.id == p.id })
     }
 
     @Test

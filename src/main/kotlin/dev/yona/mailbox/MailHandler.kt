@@ -166,7 +166,7 @@ class MailHandler(
         val addressedWrongly = errors.isNotEmpty()
         val replyable = threads.filter { it.type in REPLYABLE }
         // 한 메일이 여러 리소스를 만들 수 있다.
-        val projects = findProjects(message, sender, errors)
+        val projects = findProjects(message, sender, errors, replyable)
         for (project in projects) {
             var commented = addressedWrongly
             for (thread in replyable) {
@@ -214,7 +214,8 @@ class MailHandler(
         addresses.orEmpty().filterIsInstance<InternetAddress>().filter { !it.isGroup && it.address?.contains('@') == true }
             .map { EmailAddressWithDetail(it.address) }.filter { it.isToYona(yonaAddress()) }
 
-    private fun findProjects(message: MimeMessage, sender: User, errors: MutableList<String>): Set<Project> {
+    /** 받는 주소가 가리키는 프로젝트 가운데 [sender]가 읽을 수 있는 것이다. 읽을 수 없어도 주소가 읽을 수 있는 글([replyable])을 직접 가리켰으면 오류로 보지 않는다. 그 글에는 [createResources]가 댓글을 단다. */
+    private fun findProjects(message: MimeMessage, sender: User, errors: MutableList<String>, replyable: List<ReplyTarget>): Set<Project> {
         val projects = LinkedHashSet<Project>()
         for (address in toYona(message.allRecipients)) {
             val detail = address.detail
@@ -230,6 +231,7 @@ class MailHandler(
                 continue
             }
             val project = transactions.execute { projectService.findByOwnerAndProjectName(segments[0], segments[1])?.takeIf { accessControl.isAllowed(sender, it.asResource(), Operation.READ) } }
+            if (project == null && segments.size > 2 && transactions.execute { replyable.any { it.addressed && detail.endsWith("/${it.path}") && accessControl.isAllowed(sender, resources.get(it.type, it.id), Operation.READ) } } == true) continue
             if (project == null) {
                 errors += messages.getMessage("viaEmail.error.forbidden.or.notfound", arrayOf<Any>(address.toString()), lang)
                 continue

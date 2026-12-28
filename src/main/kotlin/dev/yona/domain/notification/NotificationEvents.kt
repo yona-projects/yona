@@ -46,7 +46,7 @@ class NotificationEvents(
 
     /**
      * 이벤트를 저장한다. 같은 리소스의 직전 이벤트가 설정한 시간(`notificationDraftTime`) 안에 같은 사용자가 만든 같은 종류이면 합친다.
-     * A→B 다음에 B→C이면 A→C 하나가 되고, B→A이면 둘 다 없어진다. 리뷰 판정, 해제, 요청([NEVER_MERGED])은 합치지 않는다. 거른 수신자가 없으면 저장하지 않는다.
+     * A→B 다음에 B→C이면 A→C 하나가 되고, B→A이면 둘 다 없어진다. 서로 다른 일을 알리는 종류([NEVER_MERGED])는 합치지 않는다. 거른 수신자가 없으면 저장하지 않는다.
      *
      * @return 저장한 이벤트. 저장하지 않았으면 `null`
      */
@@ -139,7 +139,11 @@ class NotificationEvents(
     }
 
     private companion object {
-        /** 이전 값이 바뀌기 전의 상태가 아니라 판정이나 리뷰어이고 본문이 있는 이력이라 합치면 앞의 알림을 잃는 종류이다(`decisions.md` D-35 10번). 리뷰 요청은 받는 사람이 요청마다 다르므로 합치면 앞사람이 받지 못한다. */
-        val NEVER_MERGED = setOf(EventType.PULL_REQUEST_REVIEW_SUBMITTED, EventType.PULL_REQUEST_REVIEW_DISMISSED, EventType.PULL_REQUEST_REVIEW_REQUESTED)
+        /** 이전 값이 바뀌기 전의 상태가 아니라 판정이나 리뷰어이고 본문이 있는 이력이라 합치면 앞의 알림을 잃는 종류이다(`decisions.md` D-35 10번). 리뷰 요청은 받는 사람이 요청마다 다르므로 합치면 앞사람이 받지 못한다.
+         * 삭제, 새 커밋, 가입 승인은 프로젝트나 조직에 걸리는 알림이라 리소스가 같아도 서로 다른 일이다. v1.6은 합쳐서 앞의 알림이 지워졌다(D-162). */
+        val NEVER_MERGED = setOf(
+            EventType.PULL_REQUEST_REVIEW_SUBMITTED, EventType.PULL_REQUEST_REVIEW_DISMISSED, EventType.PULL_REQUEST_REVIEW_REQUESTED,
+            EventType.RESOURCE_DELETED, EventType.NEW_COMMIT, EventType.MEMBER_ENROLL_ACCEPT, EventType.ORGANIZATION_MEMBER_ENROLL_ACCEPT
+        )
     }
 }

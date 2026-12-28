@@ -174,6 +174,16 @@ class NotificationEventsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `프로젝트의 삭제와 새 커밋과 가입 승인 알림은 연달아 일어나도 합치지 않는다 (10a-4)`() {
+        val sender = user(); val receiver = user(); val project = project()
+        fun note(type: EventType, new: String) = NewNotification(sender, ResourceType.PROJECT, project.id.toString(), type, "제목 $new", null, new, setOf(receiver))
+        for (type in listOf(EventType.RESOURCE_DELETED, EventType.NEW_COMMIT, EventType.MEMBER_ENROLL_ACCEPT)) {
+            kotlin.test.assertNotNull(events.add(note(type, "첫째"))); kotlin.test.assertNotNull(events.add(note(type, "둘째")))
+            assertEquals(listOf("첫째", "둘째"), eventRepository.findByResourceTypeAndResourceId(ResourceType.PROJECT, project.id.toString()).filter { it.eventType == type }.sortedBy { it.id }.map { it.newValue }, type.name)
+        }
+    }
+
+    @Test
     fun `리뷰 판정과 해제 알림은 연달아 일어나도 합치지 않는다 (D-35 10번)`() {
         val p = project(); val reviewer = user(); val receiver = user(); val i = issue(p, reviewer)
         events.add(note(reviewer, i, listOf(receiver), "COMMENTED", "먼저 남긴 의견", EventType.PULL_REQUEST_REVIEW_SUBMITTED))
