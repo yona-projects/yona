@@ -111,7 +111,7 @@ const Setting = function(htOptions){
         yona.Files.attach({
             "beforeUpload"  : _onAvatarBeforeUpload,
             "successUpload" : _onAvatarUploaded,
-            "errorUpload"   : _onAvatarUploadError,
+            "errorUpload"   : _onAvatarUploadFailed,
             "uploadProgress": _onAvatarUploading
         }, "avatarUpload");
         yona.Files.getUploader(".avatar-frm", undefined, "avatarUpload");
@@ -123,7 +123,7 @@ const Setting = function(htOptions){
         yona.Files.attach({
            "beforeUpload" : (htData) => { htVar.nCropSubmitId = htData.nSubmitId; },
            "successUpload": _onAvatarCroppedImageUploaded,
-           "errorUpload"  : _onAvatarUploadError
+           "errorUpload"  : _onAvatarCropUploadFailed
         }, "avatarCropUpload");
     }
 
@@ -134,7 +134,7 @@ const Setting = function(htOptions){
      */
     function _onAvatarBeforeUpload(htData){
         if($yona.isImageFile(htData.oFile) === false){
-            _onAvatarUploadError(Messages("user.avatar.onlyImage"));
+            _showAvatarError(Messages("user.avatar.onlyImage"));
             return false;
         }
         htVar.nAvatarSubmitId = htData.nSubmitId; // 올리는 동안 다른 그림을 고르면 마지막에 고른 것만 쓴다
@@ -152,7 +152,7 @@ const Setting = function(htOptions){
         }
 
         if(oRes.mimeType.indexOf("image/") !== 0){
-            _onAvatarUploadError(Messages("user.avatar.onlyImage"));
+            _showAvatarError(Messages("user.avatar.onlyImage"));
             yona.Files.deleteFile({"sURL": serverUrl(oRes.url)});
             return false;
         }
@@ -312,18 +312,42 @@ const Setting = function(htOptions){
      */
     function _onAvatarCroppedImageUploaded(htData){
         if(htData.nSubmitId !== htVar.nCropSubmitId){
-            return; // 기다리는 동안 자르기 창을 닫았다
+            yona.Files.deleteFile({"sURL": serverUrl(htData.oRes.url)}); // 기다리는 동안 자르기 창을 닫았다
+            return;
         }
         // 설정 폼에 avatarId 설정하고 submit
         _setAvatarIdOnForm(htData.oRes.id);
         htElement.welFormAvatar.submit();
     }
 
-    function _onAvatarUploadError(vParam){
-        const sMessage = (vParam.oRes) ? Messages("user.avatar.uploadError") +
-            "<br>(" + vParam.oRes.status + " " + vParam.oRes.statusText + ")" : vParam;
+    /**
+     * 고른 그림을 올리지 못했다. 그 사이 다른 그림을 골랐으면 지금 올리는 그림과 상관없으므로 알리지 않는다.
+     *
+     * @param {Hash Table} htData
+     */
+    function _onAvatarUploadFailed(htData){
+        if(htData.nSubmitId === htVar.nAvatarSubmitId){
+            _showAvatarError(_getUploadErrorMessage(htData.oRes));
+        }
+    }
 
-        htVar.bCropSending = false;
+    /**
+     * 자른 그림을 올리지 못했다. 자르기 창이 열려 있으면 알리고 다시 누를 수 있게 한다.
+     *
+     * @param {Hash Table} htData
+     */
+    function _onAvatarCropUploadFailed(htData){
+        if(htData.nSubmitId === htVar.nCropSubmitId){
+            htVar.bCropSending = false;
+            _showAvatarError(_getUploadErrorMessage(htData.oRes));
+        }
+    }
+
+    function _getUploadErrorMessage(oRes){
+        return Messages("user.avatar.uploadError") + "<br>(" + oRes.status + " " + oRes.statusText + ")";
+    }
+
+    function _showAvatarError(sMessage){
         $yona.alert(sMessage);
         _setAvatarProgressBar(0);
     }

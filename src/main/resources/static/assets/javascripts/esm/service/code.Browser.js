@@ -62,6 +62,7 @@ const Browser = function(htOptions){
         htVar.rxScala = /\.scala\.html$/i;
         htVar.sPath = htOptions.sInitialPath;
         htVar.nFontSize = 12;
+        htVar.aWelList = [];
         htVar.aPathQueue = [];
         htVar.fBeginPath = latestRequest();
         htVar.aMarkdownExtension = ['markdown', 'mdown', 'mkdn', 'mkd', 'md', 'mdwn'];
@@ -170,7 +171,7 @@ const Browser = function(htOptions){
         let sCheckPath = "";
         htVar.fIsLatestPath = htVar.fBeginPath();
         htVar.aPathQueue = [];
-        htVar.aWelList = [];
+        _showFolderLists(); // 읽던 경로를 그만두어도 이미 읽은 목록은 보인다
 
         sTargetPath.split("/").forEach((sPath) =>{
             sCheckPath = (sCheckPath === "") ? sPath : (sCheckPath + "/" + sPath);
@@ -190,12 +191,18 @@ const Browser = function(htOptions){
 
     }
 
+    /** 경로의 끝까지 읽을 때까지 감춰 둔 목록을 보인다. */
+    function _showFolderLists(){
+        htVar.aWelList.forEach((welList) =>{
+            welList.css("display", "block");
+        });
+        htVar.aWelList = [];
+    }
+
     function _requestFolderList(){
         if(htVar.aPathQueue.length === 0){
             NProgress.done();
-            htVar.aWelList.forEach((welList) =>{
-                welList.css("display", "block");
-            });
+            _showFolderLists();
             return false;
         }
 
@@ -238,13 +245,12 @@ const Browser = function(htOptions){
                 }
 
                 _setCurrentPathBold(sTargetPath);
-                htVar.aWelList.forEach((welList) =>{
-                    welList.css("display", "block");
-                });
+                _showFolderLists();
                 NProgress.done();
             },
             "error"  : function(oXHR){
                 if(fIsLatestPath()){
+                    _showFolderLists();
                     NProgress.done();
                 }
                 $yona.notify(statusMessage(oXHR.status));

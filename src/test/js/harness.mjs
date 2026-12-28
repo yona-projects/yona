@@ -45,20 +45,21 @@ export const JQUERY4_REMOVALS = `
   delete jQuery.expr.filters;
 `;
 
+/** 공통 도우미 모듈의 `import`이다. 시험에서는 이 모듈들이 등록한 전역에서 읽는다. */
+const UTIL_IMPORT = /^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm;
+
 /**
  * ES 모듈 `esm/http.js`를 클래식 스크립트로 바꿔 돌려준다. 클래식 스크립트 시험이 모듈 로더 없이도 실제 `yona.http`(fetch 구현)를 쓰게 하려는 것이다.
  * `import`와 `export`를 걷어내고 `register("yona.http", http)`를 전역 대입으로 바꾼다.
  */
 export function classicHttpSource() {
   const src = fs.readFileSync(path.join(JS, 'esm/http.js'), 'utf8')
-    .replace(/^import .*$/m, '')
+    .replace(UTIL_IMPORT, 'const { $1 } = window.yona.$2;')
+    .replace(/^import .*$/gm, '')
     .replace(/^export (function|const) /gm, '$1 ')
     .replace('register("yona.http", http);', 'window.yona = window.yona || {}; window.yona.http = http;');
   return `(function () {\n${src}\n})();`;
 }
-
-/** 공통 도우미 모듈의 `import`이다. 시험에서는 이 모듈들이 등록한 전역에서 읽는다. */
-const UTIL_IMPORT = /^import \{ ([^}]*) \} from "\.{1,2}\/(util|dates|content)\.js";$/gm;
 
 /**
  * `esm/` 아래 ES 모듈을 클래식 스크립트로 바꿔 돌려준다(모듈 로더 없이 시험하려는 것이다). `import`를 걷어내고 `export`를 지우며, `register`는 같은 일을 하는 지역 함수로 바꾼다.
@@ -104,8 +105,8 @@ export async function pageWith({ html = '', scripts = [], stubs = true, jq4 = tr
     await page.addScriptTag({ path: path.join(JS, 'lib/mustache.js') });
     await page.addScriptTag({ content: COMMON_STUBS });
   }
-  await page.addScriptTag({ content: classicHttpSource() });
   await page.addScriptTag({ content: classicFromEsm('esm/util.js') });
+  await page.addScriptTag({ content: classicHttpSource() });
   await page.addScriptTag({ content: classicFromEsm('esm/dates.js') });
   await page.addScriptTag({ content: PAGE_LIFECYCLE });
   await page.addScriptTag({ content: classicFromEsm('esm/content.js') });

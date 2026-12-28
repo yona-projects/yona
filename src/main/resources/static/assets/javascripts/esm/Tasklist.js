@@ -97,6 +97,8 @@ onContent((root) => {
 
     // 앞의 저장이 끝난 원문을 기준으로 다음 저장을 보낸다. 저장하지 못하면 그 상자만 서버에 저장된 상태로 되돌린다
     const save = saveInOrder((checkbox, checked) => { checkbox.checked = checked; });
+    /** 원문을 고치는 폼마다 마지막에 누른 것(`click`)과, 화면을 떠나며 뒤의 요청에 합친 변경이 고치기 전의 원문(`original`)이다. */
+    const latest = new Map();
 
     $markdownWrap.find(inputCheckBox).on("click", async function () {
         const $this = $(this);
@@ -108,15 +110,25 @@ onContent((root) => {
         const changes = $changed.get().map((checkbox) => ({ key: checkbox, value: isChecked, before: checkbox === this ? !isChecked : checkbox.checked }));
         $changed.prop("checked", isChecked);
 
+        const click = {};
+        latest.set($form[0], { click });
         let text;
         try {
-            await save(changes, async () => {
-                const originalText = $textarea.val();
-                text = markTasks(originalText, $this.closest(".markdown-wrap").find(inputCheckBox), $changed, isChecked);
+            await save(changes, async (leaving) => {
+                const previousText = $textarea.val();
+                const forForm = latest.get($form[0]);
+                const originalText = forForm.original ?? previousText;
+                text = markTasks(previousText, $this.closest(".markdown-wrap").find(inputCheckBox), $changed, isChecked);
                 if (text === null) {
                     throw new TaskMismatch();
                 }
                 $textarea.val(text);
+                if (leaving && forForm.click !== click) {
+                    // 원문을 통째로 보내므로 함께 보내면 뒤의 것이 충돌로 거절된다. 마지막 요청이 앞의 변경까지 담아 간다
+                    forForm.original = originalText;
+                    return new Promise(() => {});
+                }
+                forForm.original = undefined;
                 NProgress.start();
                 try {
                     await yona.http.ajax({

@@ -41,6 +41,7 @@
 
 import { register } from "./namespace.js";
 import { onContent } from "./content.js";
+import { releaseIfStayed } from "./util.js";
 
 const Request = (function(){
 
@@ -52,13 +53,6 @@ const Request = (function(){
 
     /** 답을 기다리는 요청(방식과 주소)과 그 결과이다. 두 번 눌러도 같은 요청을 다시 보내지 않는다. */
     const oPending = new Map();
-
-    // 뒤로 가기로 돌아오면 떠날 때의 화면이 되살아나므로 떠나며 남겨 둔 것을 비운다
-    window.addEventListener("pageshow", (weEvt) =>{
-        if(weEvt.persisted){
-            oPending.clear();
-        }
-    });
 
     /** 이미 처리기를 단 요소 */
     const oBound = new WeakSet();
@@ -94,7 +88,7 @@ const Request = (function(){
 
     /**
      * 서버에 요청을 보낸다. 같은 방식과 주소의 요청이 아직 끝나지 않았으면 다시 보내지 않고 그 요청의 결과를 돌려준다.
-     * 성공해 화면을 떠나는 요청은 새 화면이 열릴 때까지 끝나지 않은 것으로 본다.
+     * 성공해 화면을 떠나는 요청은 새 화면이 열리거나 이탈을 취소할 때까지 끝나지 않은 것으로 본다.
      *
      * @param {String} sMethod post, put, delete 등(대소문자 무관)
      * @param {String} sUrl
@@ -123,6 +117,7 @@ const Request = (function(){
                 return {"ok": false, "status": oResponse.status};
             }
             if(_dispatch(elSource, "request:load", {"status": oResponse.status, "response": oResponse}) !== false){
+                releaseIfStayed(() =>{ oPending.delete(sKey); });
                 const sLocation = oResponse.headers.get("Location");
                 if(oResponse.status === 204 && sLocation){
                     yona.Request.navigation.to(sLocation);

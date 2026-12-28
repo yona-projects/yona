@@ -1,5 +1,5 @@
 import { onContent } from "./content.js";
-import { serverUrl } from "./util.js";
+import { rewriteText, serverUrl } from "./util.js";
 
 // 댓글 수정 폼의 첨부이다. 타임라인을 다시 읽으면 폼이 새로 그려지므로 새 영역에도 건다
 onContent((root) => {
@@ -35,7 +35,9 @@ onContent((root) => {
         $attachfiles.val($attachfiles.val().split(",").filter((item) => {
             return item != id;
         }).join(","));
-        $textarea.val($textarea.val().split(linkStr).join(""));
+        if ($textarea.length > 0) {
+            rewriteText($textarea[0], (text) => text.split(linkStr).join(""));
+        }
         $parent.remove();
     }
 

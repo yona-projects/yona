@@ -21,6 +21,15 @@
  * 알려진 차이: 취소(`xhr.abort()`)와 `async: false`, `jsonp`, `xhrFields`는 지원하지 않는다(쓰는 곳이 없다).
  */
 import { register } from "./namespace.js";
+import { isLeaving } from "./util.js";
+
+/** 브라우저가 `keepalive` 요청에 허용하는 본문의 크기(바이트)이다. 넘으면 요청이 거부된다. */
+const KEEPALIVE_LIMIT = 64 * 1024;
+
+/** 화면이 사라지며 보내는 요청을 브라우저가 끊지 않게 할 수 있는지이다. */
+function survivesLeaving(body) {
+  return isLeaving() && (body == null || (typeof body === "string" && new TextEncoder().encode(body).length < KEEPALIVE_LIMIT));
+}
 
 /** `jQuery.param`과 같은 규칙으로 값을 `key=value&...` 글자로 만든다. [traditional]이 참이면 배열을 `key[]`가 아니라 `key=1&key=2`로 쓴다. */
 export function param(data, traditional = false) {
@@ -141,7 +150,7 @@ export function ajax(urlOrOptions, maybeOptions) {
 
   // 응답 머리를 받은 뒤 본문을 읽다가 끊긴 것도 응답이 없는 네트워크 오류이다
   const networkError = () => { throw { xhr: createXhr(null, ""), textStatus: "error", error: "" }; };
-  const run = fetch(url, { method, headers, body, credentials: "same-origin" }).then(
+  const run = fetch(url, { method, headers, body, credentials: "same-origin", keepalive: survivesLeaving(body) }).then(
     (response) => response.text().then((text) => {
       const xhr = createXhr(response, text);
       const ok = (response.status >= 200 && response.status < 300) || response.status === 304;

@@ -23,7 +23,7 @@ $(() => {
     // 다른 프로젝트로 옮기면 부모를 고를 수 없으므로 선택 상자를 끄고 감춘다
     const toggleParent = (selectable) => {
         parentId.prop("disabled", !selectable || initialProject.prop("disabled"));
-        parentId.parent().toggle(selectable);
+        parentId.closest(".subtask-parent").toggle(selectable);
     };
     toggleParent(initialProject.val() === initialProjectId);
 

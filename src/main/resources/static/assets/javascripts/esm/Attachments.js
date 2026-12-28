@@ -6,7 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
-import { sendOnce, serverUrl } from "./util.js";
+import { rewriteText, sendOnce, serverUrl } from "./util.js";
 
 const Attachments = function(htOptions) {
     const htVar = {};
@@ -36,7 +36,6 @@ const Attachments = function(htOptions) {
         } else if ((htVar.sResourceType && htVar.sResourceId) || htVar.attachments) {
             _requestList();
         }
-
 
         if(htOptions.sUploaderId){
             _attachUploaderEvent(htOptions.sUploaderId);
@@ -479,7 +478,7 @@ const Attachments = function(htOptions) {
         }
 
         const sLink = (typeof vLink === "string") ? vLink : _getLinkText(vLink);
-        _rewriteText(welTextarea, (sText) => sText.split(sLink).join('').split(sLink.trim()).join(''));
+        rewriteText(welTextarea[0], (sText) => sText.split(sLink).join('').split(sLink.trim()).join(''));
     }
 
     /**
@@ -493,25 +492,7 @@ const Attachments = function(htOptions) {
             return false;
         }
 
-        _rewriteText(welTextarea, (sText) => sText.split(sLink1).join(sLink2));
-    }
-
-    /**
-     * 입력란의 글을 바꾸고 커서를 쓰던 글자 옆에 그대로 둔다. 올리기와 삭제의 답은 글을 쓰는 중에 올 수 있다.
-     *
-     * @param {Wrapped Element} welTextarea
-     * @param {function(String): String} fRewrite 글을 받아 바꾼 글을 돌려주는 함수
-     */
-    function _rewriteText(welTextarea, fRewrite){
-        const sText = welTextarea.val();
-        const sNewText = fRewrite(sText);
-        if(sNewText === sText){
-            return;
-        }
-
-        const sBeforeCursor = fRewrite(sText.substring(0, _getCursorPosition(welTextarea)));
-        welTextarea.val(sNewText);
-        _setCursorPosition(welTextarea, sBeforeCursor.length);
+        rewriteText(welTextarea[0], (sText) => sText.split(sLink1).join(sLink2));
     }
 
     /**
@@ -531,15 +512,6 @@ const Attachments = function(htOptions) {
             oRange.moveStart("character", nPos);
             oRange.select();
         }
-    }
-
-    /**
-     * @param welTextarea
-     * @return {Number}
-     * @private
-     */
-    function _getCursorPosition(welTextarea){
-        return welTextarea.prop("selectionStart");
     }
 
     /**
