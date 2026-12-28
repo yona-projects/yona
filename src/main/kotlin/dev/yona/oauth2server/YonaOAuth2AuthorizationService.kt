@@ -46,7 +46,7 @@ class YonaOAuth2AuthorizationService(
      *
      * - 새 액세스 토큰을 발급하는 저장: 그 사이 인가가 지워졌거나(접근 취소, 재사용 감지) 바뀌었으면(다른 요청의 갱신, 폐기) `invalid_grant`로 거절한다.
      *   그대로 저장하면 취소한 인가가 되살아나거나 같은 토큰으로 두 번 발급된다.
-     * - 발급하지 않는 저장(폐기 등): 이미 지워졌으면 할 일이 없으므로 조용히 끝낸다. 그 사이 갱신되었으면 덮어써 새 토큰도 쓸 수 없게 한다.
+     * - 발급하지 않는 저장(폐기, 발급한 요청이 재사용을 알아채고 자기 토큰을 취소하는 것 등): 이미 지워졌으면 할 일이 없으므로 조용히 끝낸다. 그 사이 갱신되었으면 덮어써 새 토큰도 쓸 수 없게 한다.
      */
     @Transactional
     override fun save(authorization: OAuth2Authorization) {
@@ -54,7 +54,8 @@ class YonaOAuth2AuthorizationService(
         val loaded = authorization.getAttribute<String>(LOADED)
         if (loaded != null) {
             val issued = authorization.accessToken?.token?.tokenValue?.let(::hashOf)
-            val issuing = issued != null && issued != loaded.substringBefore(':')
+            // 이미 저장된 토큰이면 이 요청이 방금 발급한 인가를 다시 저장하는 것(재사용을 알아챈 취소)이므로 발급이 아니다
+            val issuing = issued != null && issued != loaded.substringBefore(':') && issued != before?.accessTokenHash
             if (issuing && (before == null || snapshotOf(before) != loaded)) throw OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT)
             if (before == null) return
         }

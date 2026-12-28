@@ -108,6 +108,22 @@ class OAuthAuthorizationRaceTest : AbstractIntegrationTest() {
         assertNull(service.findByToken("access-loser", OAuth2TokenType.ACCESS_TOKEN))
     }
 
+    @RepeatedTest(10)
+    fun `같은 갱신 토큰으로 읽은 여러 요청이 동시에 저장하면 정확히 하나만 발급한다`() {
+        val threads = 8; val barrier = CyclicBarrier(threads); val pool = Executors.newFixedThreadPool(threads)
+        val loaded = (1..threads).map { load() }
+        val issued = try {
+            loaded.mapIndexed { i, authorization ->
+                pool.submit<String?> {
+                    barrier.await(30, TimeUnit.SECONDS)
+                    try { service.save(issue(authorization, access = "access-$id-$i")); "access-$id-$i" } catch (e: OAuth2AuthenticationException) { assertEquals("invalid_grant", e.error.errorCode); null }
+                }
+            }.mapNotNull { it.get(60, TimeUnit.SECONDS) }
+        } finally { pool.shutdownNow() }
+        assertEquals(1, issued.size, "먼저 저장한 하나만 발급되어야 한다: $issued")
+        assertNotNull(service.findByToken(issued.single(), OAuth2TokenType.ACCESS_TOKEN))
+    }
+
     @Test
     fun `갱신하는 도중에 토큰이 폐기되면 새 토큰을 발급하지 않는다`() {
         val refreshing = load(); val revoking = load()
@@ -125,6 +141,16 @@ class OAuthAuthorizationRaceTest : AbstractIntegrationTest() {
         apps.revoke(owner, clientRowId)
         service.save(OAuth2Authorization.from(late).invalidate(late.refreshToken!!.token).build())
         assertNull(rows.findById(id).orElse(null))
+    }
+
+    @Test
+    fun `발급한 요청이 같은 값의 재사용을 알아채고 방금 발급한 토큰을 취소하면 취소한 상태로 남는다`() {
+        val issued = issue(load(), refresh = "refresh-new-$id", access = "access-new-$id")
+        service.save(issued)
+        // Spring Security는 발급하는 도중에 같은 토큰이 또 왔으면 저장한 인가를 다시 읽지 않고 그대로 취소해 저장한다
+        service.save(OAuth2Authorization.from(issued).invalidate(issued.refreshToken!!.token).build())
+        val left = load("refresh-new-$id")
+        assertTrue(left.refreshToken!!.isInvalidated); assertTrue(left.accessToken!!.isInvalidated)
     }
 
     @Test
