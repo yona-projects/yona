@@ -10,7 +10,7 @@ class UserCreateItem(val loginId: String, val name: String, val email: String)
 
 @Schema(description = "사용자 만들기 결과의 한 항목. `status`는 201(만듦), 403(허용하지 않는 메일 도메인), 409(이미 있는 이메일이나 아이디)이다")
 class UserCreatedItem(
-    @get:Schema(description = "201, 403, 409") val status: Int,
+    @get:Schema(description = "201, 400, 403, 409") val status: Int,
     @get:Schema(example = "Created") val reason: String,
     @get:Schema(description = "실패한 이유. 만들었으면 없다") val message: String?,
     @get:Schema(description = "만든 사용자나 요청한 값") val user: UserCreatedRef

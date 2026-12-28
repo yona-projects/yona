@@ -175,4 +175,12 @@ class ExternalForkApiTest : AbstractIntegrationTest() {
         fork(original, tokenOf(guest), """{}""").andExpect(status().isForbidden)
         assertTrue(projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(guest.loginId!!).isEmpty())
     }
+
+    @Test
+    fun `본문 없이 부르면 기본값으로 포크하고 본문이 JSON이 아니면 400이다`() {
+        val original = newProject(); val user = newUser(); val path = "/-_-api/v1/owners/${original.owner}/projects/${original.name}/forks"
+        mockMvc.perform(post(path).header("Authorization", "token ${tokenOf(user)}")).andExpect(status().isCreated).andExpect(jsonPath("$.result.name").value(original.name))
+        mockMvc.perform(post(path).header("Authorization", "token ${tokenOf(user)}").contentType(MediaType.APPLICATION_JSON).content("{")).andExpect(status().isBadRequest)
+        mockMvc.perform(post(path).header("Authorization", "token ${tokenOf(user)}").contentType(MediaType.TEXT_PLAIN).content("x")).andExpect(status().isBadRequest)
+    }
 }

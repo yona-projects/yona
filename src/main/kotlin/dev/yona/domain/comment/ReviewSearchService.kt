@@ -57,7 +57,7 @@ class ReviewSearchService(private val entityManager: EntityManager) {
     fun search(project: Project, condition: ReviewSearchCondition): ReviewPage {
         val query = Query(project, condition)
         val items = query.typed("select t from CommentThread t ${query.where()} order by ${orderBy(condition)}", CommentThread::class.java)
-            .setFirstResult((condition.pageNum - 1).coerceAtLeast(0) * itemsPerPage).setMaxResults(itemsPerPage).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of((condition.pageNum - 1).coerceAtLeast(0), itemsPerPage)).setMaxResults(itemsPerPage).resultList
         return ReviewPage(items, condition.pageNum - 1, itemsPerPage, count(project, condition))
     }
 

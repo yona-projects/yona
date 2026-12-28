@@ -14,7 +14,6 @@ import dev.yona.domain.issue.MilestoneService
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.web.access.AnonymousCheck
-import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -27,7 +26,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -72,13 +70,13 @@ class ExternalProjectWriteApiController(
     fun patchLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val (project, label) = findLabel(owner, projectName, labelId) ?: return ErrorViews.notFound()
+        val (project, label) = findLabel(owner, projectName, labelId) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, label.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("labelName") && !json.has("labelColor") && !json.has("category")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: labelName, labelColor, category")
-        val name = if (json.has("labelName")) text(json.get("labelName"), MAX_LENGTH) ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName must be 1 to $MAX_LENGTH characters") else label.name.orEmpty()
-        val color = if (json.has("labelColor")) text(json.get("labelColor"), null) ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor must not be empty") else label.color.orEmpty()
+        val name = if (json.has("labelName")) trimmed(json.get("labelName"), "labelName") ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName must be 1 to $MAX_LENGTH characters") else label.name.orEmpty()
+        val color = if (json.has("labelColor")) trimmed(json.get("labelColor"), "labelColor") ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be 1 to $MAX_LENGTH characters") else label.color.orEmpty()
         if (json.has("labelColor") && !dev.yona.domain.issue.IssueLabelStyles.isColor(color)) return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be a HEX, RGB or named color")
-        val categoryName = if (json.has("category")) text(json.get("category"), MAX_LENGTH) ?: return requests.message(HttpStatus.BAD_REQUEST, "category must be 1 to $MAX_LENGTH characters") else null
+        val categoryName = if (json.has("category")) trimmed(json.get("category"), "category") ?: return requests.message(HttpStatus.BAD_REQUEST, "category must be 1 to $MAX_LENGTH characters") else null
         val existing = categoryName?.let { labelService.findCategory(project, it) } ?: label.category.takeIf { categoryName == null }
         if (existing != null) {
             val same = labelService.findLabel(project, existing, name)
@@ -99,7 +97,7 @@ class ExternalProjectWriteApiController(
     @Transactional
     fun deleteLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val (_, label) = findLabel(owner, projectName, labelId) ?: return ErrorViews.notFound()
+        val (_, label) = findLabel(owner, projectName, labelId) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, label.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         issueService.deleteLabel(label)
         return ResponseEntity.noContent().build<Void>()
@@ -122,20 +120,20 @@ class ExternalProjectWriteApiController(
     fun patchMilestone(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable milestoneId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val (project, milestone) = findMilestone(owner, projectName, milestoneId) ?: return ErrorViews.notFound()
+        val (project, milestone) = findMilestone(owner, projectName, milestoneId) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, milestone.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("title") && !json.has("description") && !json.has("due_on") && !json.has("state")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, description, due_on, state")
-        val title = if (json.has("title")) text(json.get("title"), null) ?: return requests.message(HttpStatus.BAD_REQUEST, "title must not be empty") else milestone.title.orEmpty()
-        val state = if (json.has("state")) when (json.get("state").asString("").lowercase()) {
+        val title = if (json.has("title")) trimmed(json.get("title"), "title") ?: return requests.message(HttpStatus.BAD_REQUEST, "title must be 1 to $MAX_LENGTH characters") else milestone.title.orEmpty()
+        val state = if (json.has("state")) when (json.get("state").text("state")?.lowercase()) {
             "open" -> State.OPEN
             "closed" -> State.CLOSED
             else -> return requests.message(HttpStatus.BAD_REQUEST, "state must be open or closed")
         } else milestone.state ?: State.OPEN
         val dueDate = if (json.has("due_on")) {
             val node = json.get("due_on")
-            if (node.isNull) null else ApiDueDates.parse(node.asString("")) ?: return requests.message(HttpStatus.BAD_REQUEST, "due_on must be a date such as 2030-01-02")
+            if (node.isNull) null else ApiDueDates.parse(node.text("due_on").orEmpty()) ?: return requests.message(HttpStatus.BAD_REQUEST, "due_on must be a date such as 2030-01-02")
         } else milestone.dueDate
-        val contents = if (json.has("description")) json.get("description").let { if (it.isNull) "" else it.asString("") } else milestone.contents
+        val contents = if (json.has("description")) json.get("description").text("description").orEmpty() else milestone.contents
         if (title != milestone.title && !milestoneService.isUniqueTitle(project, title)) return requests.message(HttpStatus.CONFLICT, "a milestone with the same title exists")
         milestoneService.update(milestone, title, contents, state, dueDate)
         return ok(linkedMapOf("result" to projectJson.milestone(milestone)))
@@ -149,15 +147,14 @@ class ExternalProjectWriteApiController(
     @Transactional
     fun deleteMilestone(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable milestoneId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val (_, milestone) = findMilestone(owner, projectName, milestoneId) ?: return ErrorViews.notFound()
+        val (_, milestone) = findMilestone(owner, projectName, milestoneId) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, milestone.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         milestoneService.delete(milestone)
         return ResponseEntity.noContent().build<Void>()
     }
 
-    /** 문자열 값이다. 앞뒤 공백을 지우고 비었거나 [max]를 넘으면 `null`이다. */
-    private fun text(node: tools.jackson.databind.JsonNode, max: Int?): String? =
-        node.takeIf { !it.isNull }?.asString("")?.trim()?.takeIf { it.isNotEmpty() && (max == null || it.length <= max) }
+    /** 문자열 값이다. 앞뒤 공백을 지우고 비었거나 [MAX_LENGTH]를 넘으면 `null`이다. */
+    private fun trimmed(node: tools.jackson.databind.JsonNode, name: String): String? = node.text(name)?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_LENGTH }
 
     private fun findLabel(owner: String, projectName: String, id: Long): Pair<Project, IssueLabel>? {
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return null

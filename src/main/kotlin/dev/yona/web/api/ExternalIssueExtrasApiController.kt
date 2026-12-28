@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -106,7 +105,7 @@ class ExternalIssueExtrasApiController(
         val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val loginIds = list(json, "sharers") { it.asString("").takeIf { text -> text.isNotBlank() } } ?: return requests.message(HttpStatus.BAD_REQUEST, "sharers must be a list of login ids")
-        val projectIds = list(json, "projects") { if (it.isNumber) it.asLong() else null } ?: return requests.message(HttpStatus.BAD_REQUEST, "projects must be a list of project numbers")
+        val projectIds = list(json, "projects") { it.integer() } ?: return requests.message(HttpStatus.BAD_REQUEST, "projects must be a list of project numbers")
         if (loginIds.isEmpty() && projectIds.isEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "sharers or projects is required")
         loginIds.firstOrNull { users.findByLoginIdIgnoreCase(it) == null }?.let { return requests.message(HttpStatus.BAD_REQUEST, "no user by request: $it") }
         projectIds.forEach { id ->
@@ -146,7 +145,7 @@ class ExternalIssueExtrasApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val issue = find(owner, projectName, number) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val delta = json.get("delta")?.takeIf { it.isNumber }?.asInt()?.takeIf { it == 1 || it == -1 } ?: return requests.message(HttpStatus.BAD_REQUEST, "delta must be 1 or -1")
+        val delta = json.get("delta")?.integer()?.takeIf { it == 1L || it == -1L }?.toInt() ?: return requests.message(HttpStatus.BAD_REQUEST, "delta must be 1 or -1")
         return ok(linkedMapOf("result" to linkedMapOf("weight" to issueService.adjustWeight(issue, delta))))
     }
 

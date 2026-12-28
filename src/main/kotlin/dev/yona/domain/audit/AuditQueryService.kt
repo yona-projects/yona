@@ -62,7 +62,7 @@ class AuditQueryService(private val logs: AuditLogRepository) {
     fun search(filter: AuditFilter, scope: AuditScope, page: Int = 0, size: Int = DEFAULT_PAGE_SIZE): AuditPage {
         val safeSize = size.coerceIn(1, MAX_PAGE_SIZE)
         val safePage = page.coerceAtLeast(0)
-        val found = logs.findAll(specification(filter, scope), PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id")))
+        val found = logs.findAll(specification(filter, scope), PageRequest.of(dev.yona.util.PageOffsets.index(safePage, safeSize), safeSize, Sort.by(Sort.Direction.DESC, "id")))
         return AuditPage(found.content, found.totalElements, safePage, safeSize)
     }
 

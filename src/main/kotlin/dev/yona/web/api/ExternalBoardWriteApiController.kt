@@ -16,7 +16,6 @@ import dev.yona.domain.issue.IssueService
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.UserRepository
 import dev.yona.web.access.AnonymousCheck
-import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -32,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -79,7 +77,7 @@ class ExternalBoardWriteApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "page", description = "쪽 번호(1부터)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "1")
     @io.swagger.v3.oas.annotations.Parameter(name = "pageSize", description = "한 쪽의 개수(1에서 100)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "15")
     @ApiResponse(responseCode = "200", description = "글 목록", content = [Content(schema = Schema(implementation = PostListResponse::class))])
-    @ApiResponse(responseCode = "400", description = "`sort`나 `order`가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`sort`, `order`, `labelIds`가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/posts")
     @Transactional(readOnly = true)
@@ -88,11 +86,11 @@ class ExternalBoardWriteApiController(
         @RequestParam(defaultValue = "desc") order: String, @RequestParam(defaultValue = "1") page: Int, @RequestParam(required = false) pageSize: Int?, request: HttpServletRequest
     ): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
+        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, project.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (sort !in PostingSearchService.ORDERABLE) return requests.message(HttpStatus.BAD_REQUEST, "sort must be one of ${PostingSearchService.ORDERABLE.joinToString(", ")}")
         if (order != "asc" && order != "desc") return requests.message(HttpStatus.BAD_REQUEST, "order must be asc or desc")
-        val labelIds = request.getParameterValues("labelIds").orEmpty().flatMap { it.split(",") }.mapNotNull { it.trim().toLongOrNull() }.toSet()
+        val labelIds = requests.ids(request, "labelIds")
         val size = (pageSize ?: DEFAULT_PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
         val current = page.coerceAtLeast(1)
         val result = search.search(project, PostingSearchCondition(orderBy = sort, orderDir = order, filter = q.orEmpty(), pageNum = current - 1, labelIds = labelIds), size, withNotices = true)
@@ -108,7 +106,7 @@ class ExternalBoardWriteApiController(
     @Transactional(readOnly = true)
     fun get(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }
@@ -122,18 +120,18 @@ class ExternalBoardWriteApiController(
     @ApiOperation(operationId = "patchPost", tags = [ApiTags.BOARD], summary = "게시글 부분 수정", description = "`title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 두고 본문이 바뀌면 변경 이력이 쌓인다. 제목이 비면 400이다. 구성원은 남의 글도 고친다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = PostPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 게시글", content = [Content(schema = Schema(implementation = PostResult::class))])
-    @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 제목이 비었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 제목이 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트나 글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/posts/{number:[0-9]+}")
     @Transactional
     fun patch(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("title") && !json.has("body")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, body")
-        val title = if (json.has("title")) json.get("title").asString("").takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "title must not be empty") else posting.title.orEmpty()
-        val body = if (json.has("body")) json.get("body").let { if (it.isNull) "" else it.asString("") } else posting.body.orEmpty()
+        val title = if (json.has("title")) ApiTitles.of(json.get("title")) else posting.title.orEmpty()
+        val body = if (json.has("body")) json.get("body").text("body").orEmpty() else posting.body.orEmpty()
         postingService.update(posting, user, PostForm(title, body, posting.notice == true, posting.readme == true), false)
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }
@@ -146,7 +144,7 @@ class ExternalBoardWriteApiController(
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         postingService.delete(posting, user)
         return ResponseEntity.noContent().build<Void>()
@@ -162,7 +160,7 @@ class ExternalBoardWriteApiController(
     @Transactional(readOnly = true)
     fun listComments(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return ok(linkedMapOf("result" to issueJson.commentsOf(posting)))
     }
@@ -178,10 +176,10 @@ class ExternalBoardWriteApiController(
     fun editComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
-        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return requests.notFound()
         if (!accessControl.isAllowed(user, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val text = json.get("body")?.asString("")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "body is required")
+        val text = json.get("body").text("body")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "body is required")
         commentService.update(comment, user, text, false)
         val node = linkedMapOf<String, Any?>(
             "id" to comment.id, "body" to comment.contents, "createdAt" to issueJson.iso(comment.createdDate),
@@ -198,8 +196,8 @@ class ExternalBoardWriteApiController(
     @Transactional
     fun deleteComment(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
-        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
+        val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return requests.notFound()
         if (!accessControl.isAllowed(user, comment.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         commentService.delete(comment)
         return ResponseEntity.noContent().build<Void>()
@@ -221,11 +219,9 @@ class ExternalBoardWriteApiController(
     fun addLabels(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val node = json.get("labels")
-        if (node == null || !node.isArray || node.size() == 0 || node.toList().any { !it.isNumber }) return requests.message(HttpStatus.BAD_REQUEST, "labels must be a non-empty list of label numbers")
-        val added = node.toList().map { it.asLong() }.toSet()
+        val added = json.get("labels").integers()?.takeIf { it.isNotEmpty() } ?: return requests.message(HttpStatus.BAD_REQUEST, "labels must be a non-empty list of label numbers")
         val project = requireNotNull(posting.project)
         val found = labelService.findByIds(project, added)
         if (found.size != added.size) return requests.message(HttpStatus.BAD_REQUEST, "no label by request")
@@ -243,7 +239,7 @@ class ExternalBoardWriteApiController(
     @Transactional
     fun removeLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable labelId: Long, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val posting = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        val posting = find(owner, projectName, number) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         postingService.setLabels(posting, posting.labels.filter { it.id != labelId }.toSet())
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))

@@ -113,7 +113,7 @@ class SearchService(
         val query = Query(type, scope, keyword, viewer)
         val total = query.count()
         val items = query.typed("select ${query.spec.alias} from ${query.spec.entity} ${query.spec.alias} ${query.where()} order by ${query.spec.order}", Any::class.java)
-            .setFirstResult(pageIndex * PAGE_SIZE).setMaxResults(PAGE_SIZE).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(pageIndex, PAGE_SIZE)).setMaxResults(PAGE_SIZE).resultList
         return SearchPage(items, pageIndex, Math.ceil(total.toDouble() / PAGE_SIZE).toInt())
     }
 

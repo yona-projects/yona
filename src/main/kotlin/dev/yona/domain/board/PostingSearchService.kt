@@ -58,7 +58,7 @@ class PostingSearchService(private val entityManager: EntityManager) {
             .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong()
         val items = entityManager.createQuery("select p from Posting p $where order by p.$field $direction, p.id desc", Posting::class.java)
             .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }
-            .setFirstResult(condition.pageNum * pageSize).setMaxResults(pageSize).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(condition.pageNum, pageSize)).setMaxResults(pageSize).resultList
         return PostingPage(items, condition.pageNum, pageSize, total)
     }
 
@@ -81,7 +81,7 @@ class PostingSearchService(private val entityManager: EntityManager) {
             .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong()
         val items = entityManager.createQuery("select p from Posting p $where order by p.$field $direction, p.id desc", Posting::class.java)
             .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }
-            .setFirstResult(condition.pageNum * pageSize).setMaxResults(pageSize).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(condition.pageNum, pageSize)).setMaxResults(pageSize).resultList
         return PostingPage(items, condition.pageNum, pageSize, total)
     }
 

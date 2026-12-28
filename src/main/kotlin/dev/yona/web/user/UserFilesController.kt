@@ -43,7 +43,7 @@ class UserFilesController(
         // v1.6은 숫자가 아니거나 0 이하이면 500이었다(R-48-6). 읽을 수 없는 값은 첫 쪽으로 본다
         val number = pageNum?.toIntOrNull()?.takeIf { it >= 1 } ?: 1
         val loginId = currentUserProvider.get().user?.loginId ?: ANONYMOUS_LOGIN_ID
-        val page = attachments.findByUser(loginId, filter.orEmpty(), PageRequest.of(number - 1, PAGE_SIZE))
+        val page = attachments.findByUser(loginId, filter.orEmpty(), PageRequest.of(dev.yona.util.PageOffsets.index(number - 1, PAGE_SIZE), PAGE_SIZE))
         val rows = page.content.map { rowOf(it) }
         return ModelAndView("user/files")
             .addObject("title", "User Files")

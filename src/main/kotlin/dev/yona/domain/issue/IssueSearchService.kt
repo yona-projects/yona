@@ -93,7 +93,7 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
         val query = Query(project, condition, viewer)
         val total = count(project, condition, viewer)
         val items = query.typed("select i from Issue i ${query.where()} order by ${orderBy(condition)}", Issue::class.java)
-            .setFirstResult(condition.pageNum * pageSize).setMaxResults(pageSize).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(condition.pageNum, pageSize)).setMaxResults(pageSize).resultList
         return IssuePage(items, condition.pageNum, pageSize, total)
     }
 
@@ -122,7 +122,7 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
         val query = Query(null, condition, viewer)
         val total = countAll(condition, viewer)
         val items = query.typed("select i from Issue i ${query.where()} order by ${orderBy(condition)}", Issue::class.java)
-            .setFirstResult(condition.pageNum * pageSize).setMaxResults(pageSize).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(condition.pageNum, pageSize)).setMaxResults(pageSize).resultList
         return IssuePage(items, condition.pageNum, pageSize, total)
     }
 
@@ -146,7 +146,7 @@ class IssueSearchService(private val entityManager: EntityManager, private val r
         val query = Query(null, condition.copy(commenterId = null), viewer, projectIds)
         val total = countIn(projectIds, condition, viewer)
         val items = query.typed("select i from Issue i ${query.where()} order by ${orderBy(condition)}", Issue::class.java)
-            .setFirstResult(condition.pageNum * pageSize).setMaxResults(pageSize).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(condition.pageNum, pageSize)).setMaxResults(pageSize).resultList
         return IssuePage(items, condition.pageNum, pageSize, total)
     }
 

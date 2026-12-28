@@ -70,7 +70,7 @@ class MilestoneDetail(
     @get:Schema(description = "제목", example = "1.0") val title: String,
     @get:Schema(description = "상태", allowableValues = ["open", "closed"]) val state: String,
     @get:Schema(description = "설명") val description: String?,
-    @get:Schema(description = "마감일. 없으면 빈 문자열", example = "2026-11-30T23:59:59+0900") val dueDate: String?
+    @get:Schema(description = "마감일. 없으면 `null`", example = "2026-11-30T23:59:59+0900", nullable = true) val dueDate: String?
 )
 
 @Schema(description = "마일스톤 목록 응답")
@@ -116,7 +116,8 @@ class ProjectCreateRequest(
     @get:Schema(description = "설명") val projectDescription: String? = null,
     @get:Schema(description = "저장소 종류. 기본 `GIT`", allowableValues = ["GIT", "Subversion", "Mercurial"]) val projectVcs: String? = null,
     @get:Schema(description = "공개 범위. 기본 `PRIVATE`", allowableValues = ["PUBLIC", "PROTECTED", "PRIVATE"]) val projectScope: String? = null,
-    @get:Schema(description = "구성원. 이메일로 찾고 못 찾으면 건너뛴다") val members: List<ProjectMemberRequest>? = null
+    @get:Schema(description = "구성원. 이메일로 찾고 못 찾으면 건너뛴다") val members: List<ProjectMemberRequest>? = null,
+    @get:Schema(description = "만든 시각(긴 형식 `yyyy-MM-dd a hh:mm:ss Z`). 없거나 읽을 수 없으면 지금 시각", example = "2026-10-30 AM 10:15:30 +0900") val projectCreatedDate: String? = null
 )
 
 @Schema(description = "프로젝트를 만들 때 넣을 구성원")

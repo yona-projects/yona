@@ -2,15 +2,12 @@ package dev.yona.web.api
 
 import dev.yona.access.AccessControl
 import dev.yona.config.YonaProperties
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.Issue
-import dev.yona.domain.notification.MentionRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
-import dev.yona.web.error.ErrorViews
 import jakarta.persistence.EntityManager
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -24,10 +21,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.time.LocalDateTime
-import java.util.Base64
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -48,24 +41,21 @@ class ExternalUserApiController(
     private val apiUsers: ApiUsers,
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
-    private val mentions: MentionRepository,
     private val issueJson: IssueJson,
     private val properties: YonaProperties,
     private val entityManager: EntityManager,
     private val issueSearch: dev.yona.domain.issue.IssueSearchService,
-    private val loginSession: dev.yona.security.LoginSessionService,
     private val readConditions: dev.yona.access.ReadConditions,
     private val siteUsers: dev.yona.domain.site.SiteUserService
 ) {
-    private val random = SecureRandom()
 
     // --- 사용자 만들기 ---
 
     /**
      * 사용자 여러 명을 만든다(사이트 관리자만). 본문 `{"users": [{"loginId", "name", "email"}]}`. 응답은 사용자마다 `{status, reason, user}`이고
-     * 허용하지 않는 메일 도메인은 `403`, 이미 있는 이메일(이나 아이디)은 `409`로 알린다. 비밀번호는 무작위이다.
+     * 허용하지 않는 메일 도메인은 `403`, 이미 있는 이메일(이나 아이디)은 `409`, 없거나 형식이 틀린 항목은 `400`으로 알린다. 비밀번호는 무작위이다.
      */
-    @ApiOperation(operationId = "createUsers", tags = [ApiTags.USER], summary = "사용자 여러 명 만들기(사이트 관리자)", description = "사용자를 한 번에 여러 명 만든다. 비밀번호는 무작위이다. 항목마다 결과를 모아 `201`로 답한다: 허용하지 않는 메일 도메인은 `status` 403, 이미 있는 이메일이나 아이디는 409이다.")
+    @ApiOperation(operationId = "createUsers", tags = [ApiTags.USER], summary = "사용자 여러 명 만들기(사이트 관리자)", description = "사용자를 한 번에 여러 명 만든다. 비밀번호는 무작위이다. 항목마다 결과를 모아 `201`로 답한다: 허용하지 않는 메일 도메인은 `status` 403, 이미 있는 이메일이나 아이디는 409, 아이디나 이름이나 이메일이 없거나 형식이 틀리면 400이다.")
     @BodyDoc(description = "만들 사용자", required = true, content = [Content(schema = Schema(implementation = UsersCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 결과", content = [Content(array = ArraySchema(schema = Schema(implementation = UserCreatedItem::class)))])
     @ApiResponse(responseCode = "400", description = "사이트 관리자가 아니거나 `users`가 배열이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -124,7 +114,7 @@ class ExternalUserApiController(
         readable.bind(query)
         // 한 쪽의 개수에 상한을 둔다. 값이 크면 한 번에 모든 이슈를 읽어 서버가 느려진다(보안 점검 M-14)
         val size = pageNum.coerceIn(1, MAX_PAGE_SIZE)
-        val items = query.setFirstResult(maxOf(page - 1, 0) * size).setMaxResults(size).resultList
+        val items = query.setFirstResult(dev.yona.util.PageOffsets.of(maxOf(page, 1) - 1, size)).setMaxResults(size).resultList
         val base = properties.hostname.ifEmpty { "http://localhost" }
         val result = items.map { issue ->
             val project = requireNotNull(issue.project)

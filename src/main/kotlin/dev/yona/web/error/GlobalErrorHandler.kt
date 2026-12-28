@@ -8,6 +8,9 @@ import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import org.springframework.web.HttpRequestMethodNotSupportedException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ControllerAdvice
@@ -16,6 +19,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.servlet.ModelAndView
 import org.springframework.web.servlet.NoHandlerFoundException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import tools.jackson.databind.exc.JsonNodeException
 
 /**
  * 처리하지 못한 예외를 v1.6의 오류 화면으로 바꾼다. `Global.onHandlerNotFound`, `onError`, `onBadRequest`
@@ -25,6 +29,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException
  * - 그 밖의 처리하지 못한 예외는 500 화면. 쿼리 제한 시간을 넘긴 경우에는 전용 문구(`error.timeout`)를 쓴다.
  *   v1.6은 운영 모드에서만 이 화면을 보여 주고 개발 모드에서는 Play의 개발용 화면을 보여 준다. v2는 항상
  *   이 화면을 보여 주고 원인은 로그에 남긴다.
+ *
+ * 외부 REST(`/-_-api/`)의 요청에는 화면 대신 같은 상태의 `{"message": 문장}` JSON을 돌려준다. 부르는 쪽이 사람이 아니라 프로그램이라 HTML에서는 이유를 읽을 수 없다.
  */
 @ControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
@@ -33,7 +39,22 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(ViewResultException::class)
-    fun viewResult(e: ViewResultException, request: HttpServletRequest): ModelAndView = withLayout(e.view, request)
+    fun viewResult(e: ViewResultException, request: HttpServletRequest): Any =
+        if (isApi(request)) apiError(HttpStatus.valueOf(e.view.status?.value() ?: HttpStatus.OK.value())) else withLayout(e.view, request)
+
+    /** 외부 REST의 입력이 틀렸다. 문장은 부르는 쪽에 보여 줄 수 있는 것만 담는다. */
+    @ExceptionHandler(ApiBadRequestException::class)
+    fun apiBadRequest(e: ApiBadRequestException): ResponseEntity<Map<String, String>> = apiError(HttpStatus.BAD_REQUEST, e.message)
+
+    /**
+     * JSON 값이 읽으려는 형식이 아니다(문자열 자리의 객체, 범위를 넘는 수). 외부 REST는 본문의 값을 읽는 도중에 나므로 400이고, 그 밖에는 서버 오류이다.
+     */
+    @ExceptionHandler(JsonNodeException::class)
+    fun jsonValue(e: JsonNodeException, request: HttpServletRequest, response: HttpServletResponse): Any {
+        if (!isApi(request)) return internalServerError(e, request, response)
+        log.warn("잘못된 JSON 값: {}", e.message)
+        return apiError(HttpStatus.BAD_REQUEST, "a value in the JSON body has the wrong type")
+    }
 
     /**
      * 일치하는 처리기가 없을 때이다. GET이고 경로가 `/`로 끝나면(경로가 `/`뿐인 경우는 제외) 마지막 슬래시를 뗀 경로로 `303` 이동한다.
@@ -56,6 +77,7 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         // v1.6의 `Cache-Control: no-cache`는 맨 아래 포괄 라우트(GET)의 액션이 붙인다. 다른 방식의 라우트 없음은 액션 밖이라 붙지 않는다.
         // 주소는 있으나 방식이 맞지 않는 GET은 매핑 단계에서 예외가 나 인터셉터가 헤더를 붙이지 못하므로 여기서 붙인다
         if (readOnly) response.setHeader("Cache-Control", "no-cache") else if (!response.isCommitted) response.reset()
+        if (isApi(request)) return apiError(HttpStatus.NOT_FOUND)
         return withLayout(ErrorViews.notFound(), request)
     }
 
@@ -71,18 +93,23 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
 
     /** 필수 요청 파라미터가 없거나 경로 변수, 파라미터의 타입이 맞지 않으면 400 화면이다 (v1.6 `Global.onBadRequest`). */
     @ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class, BindFailureException::class)
-    fun badRequest(e: Exception, request: HttpServletRequest, response: HttpServletResponse): ModelAndView {
+    fun badRequest(e: Exception, request: HttpServletRequest, response: HttpServletResponse): Any {
         log.warn("잘못된 요청: {}", e.message)
         // Play는 라우트 바인더 실패를 기본 액션 밖(`Global.onBadRequest`)에서 처리하므로 `Cache-Control: no-cache`가 붙지 않는다
         if (!response.isCommitted) response.reset()
+        if (isApi(request)) {
+            val name = when (e) { is MethodArgumentTypeMismatchException -> e.name; is MissingServletRequestParameterException -> e.parameterName; else -> null }
+            return apiError(HttpStatus.BAD_REQUEST, name?.let { "$it is missing or has the wrong type" })
+        }
         return withLayout(ErrorViews.badRequest(), request)
     }
 
     @ExceptionHandler(Exception::class)
-    fun internalServerError(e: Exception, request: HttpServletRequest, response: HttpServletResponse): ModelAndView {
+    fun internalServerError(e: Exception, request: HttpServletRequest, response: HttpServletResponse): Any {
         log.error("요청을 처리하지 못했습니다.", e)
         // v1.6 `Global.onError`는 기본 액션(Cache-Control: no-cache를 붙인다) 밖에서 오류 화면을 만든다. 이미 붙은 헤더를 없앤다.
         if (!response.isCommitted) response.reset()
+        if (isApi(request)) return apiError(HttpStatus.INTERNAL_SERVER_ERROR)
         // v1.6는 예외 자체의 메시지만 봤다. Play가 원인의 메시지를 감싸 전달했기 때문에, 여기서는 원인의 메시지도 함께 본다.
         val cause = e.cause
         val timedOut = cause is PersistenceException &&
@@ -90,6 +117,19 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         return withLayout(
             ErrorViews.internalServerError(if (timedOut) "error.timeout" else "error.internalServerError"), request
         )
+    }
+
+    /** 외부 REST의 요청인지이다. */
+    private fun isApi(request: HttpServletRequest): Boolean = request.requestURI.removePrefix(request.contextPath.orEmpty()).startsWith("/-_-api/")
+
+    /** 외부 REST의 오류 응답이다. [text]가 없으면 상태에 맞는 문장을 쓴다. */
+    private fun apiError(status: HttpStatus, text: String? = null): ResponseEntity<Map<String, String>> {
+        val message = text ?: when (status) {
+            HttpStatus.FORBIDDEN -> "forbidden or not found"
+            HttpStatus.NOT_FOUND -> "not found"
+            else -> status.reasonPhrase.lowercase()
+        }
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(mapOf("message" to message))
     }
 
     /** 예외 처리기가 그린 화면에는 컨트롤러 어드바이스가 적용되지 않으므로 공통 모델 값을 직접 채운다. */

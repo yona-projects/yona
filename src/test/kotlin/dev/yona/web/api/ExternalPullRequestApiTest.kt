@@ -718,4 +718,23 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         call(get("${s.api}/${s.pr.number}"), t).andExpect(status().isOk)
         kotlin.test.assertTrue(org.mockito.Mockito.mockingDetails(mergerSpy).invocations.isNotEmpty())
     }
+
+    @Test
+    fun `줄 댓글의 커밋은 이 풀 리퀘스트의 것이어야 하고 스레드 번호는 숫자여야 한다`() {
+        val s = setup(); val t = token(s.member); val path = "${s.api}/${s.pr.number}/comments"
+        for (commit in listOf("없는커밋", "a^{zz", "0".repeat(40))) call(json(post(path), lineBody("x", ""","commitId":"$commit"""")), t).andExpect(status().isBadRequest)
+        for (thread in listOf("\"abc\"", "1.5", "99999999999999999999", "{}")) call(json(post(path), """{"body":"x","threadId":$thread}"""), t).andExpect(status().isBadRequest)
+        call(get(path), t).andExpect(jsonPath("$.threads.length()").value(0))
+        val listed = call(get("${s.api}/${s.pr.number}/commits"), t).andReturn().response.contentAsString
+        val commit = com.jayway.jsonpath.JsonPath.read<String>(listed, "$.commits[0].commitId")
+        call(json(post(path), lineBody("x", ""","commitId":"$commit"""")), t).andExpect(status().isCreated)
+        call(json(post(path), """{"body":"x","threadId":null}"""), t).andExpect(status().isCreated)
+    }
+
+    @Test
+    fun `방식을 생략한 병합이 허용되지 않으면 오류 문장에 null을 적지 않는다`() {
+        val s = setup(); s.origin.allowSquashMerge = false; s.origin.allowRebaseMerge = false; em.persist(s.origin)
+        rulesetRepository.save(dev.yona.support.ruleset(s.origin, approvals = 0, bypassAdmins = false, noChangesRequested = false, linearHistory = true)); em.flush()
+        call(post("${s.api}/${s.pr.number}/merge"), token(s.manager)).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("Merge method not allowed"))
+    }
 }

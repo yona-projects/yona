@@ -92,7 +92,7 @@ class PullRequestSearchService(private val pullRequests: PullRequestRepository) 
     @Transactional(readOnly = true)
     fun search(condition: PullRequestSearchCondition, pageSize: Int = itemsPerPage): PullRequestPage {
         val sort = Sort.by(Sort.Order.desc(condition.orderBy ?: condition.category.order).nullsLast(), Sort.Order.desc("id"))
-        val page: Page<PullRequest> = pullRequests.findAll(specification(condition), PageRequest.of((condition.pageNum - 1).coerceAtLeast(0), pageSize, sort))
+        val page: Page<PullRequest> = pullRequests.findAll(specification(condition), PageRequest.of(dev.yona.util.PageOffsets.index((condition.pageNum - 1).coerceAtLeast(0), pageSize), pageSize, sort))
         return PullRequestPage(page.content, page.totalPages, page.totalElements)
     }
 

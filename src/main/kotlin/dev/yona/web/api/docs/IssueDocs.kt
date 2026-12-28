@@ -107,12 +107,12 @@ class IssueCreateItem(
     @get:Schema(description = "본문") val body: String? = null,
     @get:Schema(description = "상태. `OPEN`이면 열림, 그 밖은 닫힘", example = "OPEN") val state: String? = null,
     @get:Schema(description = "작성자. 이메일로 찾고 없으면 익명 사용자(번호 -1)로 기록한다. 생략하면 토큰 주인") val author: AuthorByEmail? = null,
-    @get:Schema(description = "만든 시각(긴 형식 `yyyy-MM-dd a hh:mm:ss Z`)", example = "2026-10-30 AM 10:15:30 +0900") val createdAt: String? = null,
-    @get:Schema(description = "고친 시각(같은 형식)") val updatedAt: String? = null,
+    @get:Schema(description = "만든 시각. ISO-8601(`2026-10-30T10:15:30+09:00`, 시간대가 없으면 UTC)이나 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`). 없거나 읽을 수 없으면 지금 시각", example = "2026-10-30 AM 10:15:30 +0900") val createdAt: String? = null,
+    @get:Schema(description = "고친 시각(같은 형식). 없거나 읽을 수 없으면 만든 시각") val updatedAt: String? = null,
     @get:Schema(description = "담당자의 이메일 목록") val assignees: List<AssigneeByEmail>? = null,
-    @get:Schema(description = "마일스톤 제목. 없는 제목이면 새로 만든다") val milestoneTitle: String? = null,
-    @get:Schema(description = "마감일(같은 형식)") val dueDate: String? = null,
-    @get:Schema(description = "라벨 목록. 없는 라벨은 만든다") val labels: List<LabelByName>? = null,
+    @get:Schema(description = "마일스톤 제목. 프로젝트에 없는 제목이면 마일스톤 없이 만든다. 마일스톤을 먼저 만들어야 한다") val milestoneTitle: String? = null,
+    @get:Schema(description = "마감일(같은 형식). 읽을 수 없으면 비워 둔다") val dueDate: String? = null,
+    @get:Schema(description = "라벨 목록. 프로젝트에 없는 라벨은 건너뛴다. 라벨을 먼저 만들어야 한다") val labels: List<LabelByName>? = null,
     @get:Schema(description = "이 번호로 만든다(가져오기). 생략하면 다음 번호") val number: Long? = null,
     @get:Schema(description = "먼저 올린 첨부(`POST /files`)의 번호들") val temporaryUploadFiles: List<String>? = null
 )

@@ -48,7 +48,7 @@ class SiteContentService(private val entityManager: EntityManager) {
     private fun <T> page(select: String, count: String, params: Map<String, Any>, size: Int, pageIndex: Int, type: Class<T>): ContentPage<T> {
         val total = entityManager.createQuery(count, java.lang.Long::class.java).also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong()
         val items = entityManager.createQuery("select ${alias(select)} $select", type)
-            .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.setFirstResult(pageIndex * size).setMaxResults(size).resultList
+            .also { q -> params.forEach { (k, v) -> q.setParameter(k, v) } }.setFirstResult(dev.yona.util.PageOffsets.of(pageIndex, size)).setMaxResults(size).resultList
         return ContentPage(items, pageIndex, Math.ceil(total.toDouble() / size).toInt())
     }
 

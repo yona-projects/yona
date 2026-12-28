@@ -24,8 +24,6 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.ResponseBody
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 
 /**
@@ -44,10 +42,9 @@ class BoardApiController(
     private val labels: IssueLabelRepository,
     private val issueJson: IssueJson,
     private val accessControl: AccessControl,
-    private val currentUserProvider: CurrentUserProvider
+    private val currentUserProvider: CurrentUserProvider,
+    private val requests: ApiRequests
 ) {
-    private val mapper = JsonMapper.builder().build()
-
     /**
      * 글의 라벨을 본문의 번호 배열(`["1","2"]`)로 바꾸고 `{"id": 소유자, "labels": 개수}`를 돌려준다.
      * v1.6은 권한을 확인하지 않았으나 화면은 수정할 수 있는 사용자에게만 선택기를 보이므로 수정 권한을 요구한다([decisions.md] A-24).
@@ -55,7 +52,7 @@ class BoardApiController(
     @PostMapping("/{owner}/{projectName}/post/{number}/label")
     @Transactional
     fun updatePostLabel(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = body(request) ?: return ResponseEntity.badRequest().body("Expecting Json data")
+        val json = requests.json(request) ?: return ResponseEntity.badRequest().body("Expecting Json data")
         val (project, posting) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         if (viewer == null || !accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return ResponseEntity.status(HttpStatus.FORBIDDEN).build<Void>()
@@ -73,10 +70,10 @@ class BoardApiController(
     @PatchMapping("/{owner}/{projectName}/post/{number}/content")
     @Transactional
     fun updatePostingContent(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val viewer = currentUserProvider.get().user ?: return message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, posting) = find(owner, projectName, number) ?: return ErrorViews.notFound()
-        if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (modifiedByOthers(posting.body.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(posting.body.orEmpty())
         postingService.replaceBody(posting, json.findValue("content")?.asString("").orEmpty())
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(issueJson.ofPosting(posting))
@@ -88,11 +85,11 @@ class BoardApiController(
     fun updatePostingComment(
         @PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest
     ): Any {
-        val viewer = currentUserProvider.get().user ?: return message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, posting) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val comment = postingComments.findById(commentId).orElse(null)?.takeIf { it.posting?.id == posting.id } ?: return ErrorViews.notFound()
-        if (!accessControl.isAllowed(viewer, comment.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(viewer, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (modifiedByOthers(comment.contents.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(comment.contents.orEmpty())
         commentService.replaceContents(comment, json.findValue("content")?.asString("").orEmpty())
         val node = linkedMapOf<String, Any?>("id" to comment.id, "contents" to comment.contents, "createdDate" to issueJson.iso(comment.createdDate))
@@ -105,14 +102,6 @@ class BoardApiController(
         val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return null
         return project to posting
     }
-
-    private fun body(request: HttpServletRequest): JsonNode? {
-        if (request.contentType?.contains("json", ignoreCase = true) != true) return null
-        return try { mapper.readTree(request.inputStream) } catch (e: Exception) { null }
-    }
-
-    private fun message(status: HttpStatus, text: String): ResponseEntity<Map<String, String>> =
-        ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(mapOf("message" to text))
 
     private fun conflicted(stored: String): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(mapOf("message" to "Already modified by someone.", "storedContent" to stored))

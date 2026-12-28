@@ -5,8 +5,6 @@ import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueLabelRepository
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectMenuSettingRepository
-import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.AcceptResult
 import dev.yona.domain.pullrequest.MergeMethod
@@ -41,7 +39,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -50,7 +47,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 /**
  * 외부용 풀 리퀘스트 REST API의 쓰기이다(로드맵 X-15, `decisions.md` D-39). 화면과 같은 동작(닫기, 다시 열기, 병합, 출발 브랜치 지우기와 되살리기, 담당자, 라벨, 리뷰 요청)을
  * 같은 서비스와 같은 권한(`AccessControl`)으로 노출하고, 성공하면 바뀐 풀 리퀘스트 전체(`GET .../pullrequests/{number}`의 모양)를 돌려준다.
- * 상태가 맞지 않아 할 수 없는 일은 409, 입력이 잘못되면 400이다. 풀 리퀘스트 만들기와 고치기도 이 컨트롤러가 한다. 병합은 `method` 필드를 받지만 지금은 `merge`만 받는다(스쿼시와 리베이스는 로드맵 X-28).
+ * 상태가 맞지 않아 할 수 없는 일은 409, 입력이 잘못되면 400이다. 풀 리퀘스트 만들기와 고치기도 이 컨트롤러가 한다. 병합은 `method`로 병합 커밋(`merge`), 스쿼시(`squash`), 리베이스(`rebase`)를 고른다(X-28).
  */
 @Controller
 @AnonymousCheck
@@ -67,8 +64,6 @@ class ExternalPullRequestWriteApiController(
     private val requests: ApiRequests,
     private val json: PullRequestJson,
     private val projectService: ProjectService,
-    private val projects: ProjectRepository,
-    private val menuSettings: ProjectMenuSettingRepository,
     private val pullRequestService: PullRequestService,
     private val branches: BranchService,
     private val checks: PullRequestCheckRunner,
@@ -107,10 +102,10 @@ class ExternalPullRequestWriteApiController(
         val to = requireNotNull(target.project)
         val viewer = requireNotNull(target.user)
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
-        val title = body.get("title")?.asString()
+        val title = body.get("title").text("title")
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromNode = body.get("fromProject")
-        val from = if (fromNode == null) to else projectService.findByOwnerAndProjectName(fromNode.get("owner")?.asString().orEmpty(), fromNode.get("name")?.asString().orEmpty()) ?: return support.badRequest("no fromProject by request")
+        val from = if (fromNode == null) to else projectService.findByOwnerAndProjectName(fromNode.get("owner").text("fromProject.owner").orEmpty(), fromNode.get("name").text("fromProject.name").orEmpty()) ?: return support.badRequest("no fromProject by request")
         if (!isAssociated(from, to)) return support.badRequest("fromProject must be this project or its fork or original")
         if (!accessControl.isAllowed(viewer, from.asResource(), Operation.READ) || projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
@@ -118,11 +113,11 @@ class ExternalPullRequestWriteApiController(
         if (isCodeHidden(from, viewer)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         // 보내는 프로젝트의 커밋이 받는 프로젝트에 드러나므로 토큰의 범위도 보내는 프로젝트에 닿아야 한다
         scopeGuard.deny(from, request)?.let { return it }
-        val fromBranch = branchName(body.get("fromBranch")?.asString(), from) ?: return support.badRequest("no fromBranch by request")
-        val toBranch = branchName(body.get("toBranch")?.asString(), to) ?: return support.badRequest("no toBranch by request")
+        val fromBranch = branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request")
+        val toBranch = branchName(body.get("toBranch").text("toBranch"), to) ?: return support.badRequest("no toBranch by request")
         val triage = accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), Operation.UPDATE)
-        val logins = body.get("assignees")?.toList().orEmpty().mapNotNull { it.asString() }.filter { it.isNotBlank() }
-        val labelIds = body.get("labelIds")?.toList().orEmpty().map { it.asLong(0) }
+        val logins = body.get("assignees")?.toList().orEmpty().mapNotNull { it.text("assignees") }.filter { it.isNotBlank() }
+        val labelIds = body.get("labelIds")?.takeUnless { it.isNull }?.let { it.integers() ?: return support.badRequest("labelIds must be a list of label numbers") }.orEmpty().toList()
         if ((logins.isNotEmpty() || labelIds.isNotEmpty()) && !triage) return requests.message(HttpStatus.FORBIDDEN, "forbidden to set assignees or labels")
         if (logins.size > PullRequestAssigneeService.MAX_ASSIGNEES) return support.badRequest("too many assignees")
         val assignee = logins.firstOrNull()?.let { login -> candidate(login, to, viewer) }
@@ -130,7 +125,7 @@ class ExternalPullRequestWriteApiController(
         val labels = labelsOf(labelIds, to)
         if (labels == null) return support.badRequest("no label of this project by the given ids")
 
-        val creation = pullRequestService.create(PullRequestForm(title, body.get("body")?.asString().orEmpty(), from, to, fromBranch, toBranch), viewer)
+        val creation = pullRequestService.create(PullRequestForm(title, body.get("body").text("body").orEmpty(), from, to, fromBranch, toBranch), viewer)
         val pullRequest = creation.pullRequest
         if (!creation.created) {
             return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
@@ -169,11 +164,11 @@ class ExternalPullRequestWriteApiController(
         val editor = requireNotNull(target.user)
         if (body.has("fromBranch") && (!accessControl.isAllowed(editor, from.asResource(), Operation.READ) || isCodeHidden(from, editor))) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         if (body.has("fromBranch")) scopeGuard.deny(from, request)?.let { return it }
-        val title = if (body.has("title")) body.get("title").asString() else pullRequest.title
+        val title = if (body.has("title")) body.get("title").text("title") else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
-        val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").asString(), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
-        val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").asString(), to) ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
-        val text = if (body.has("body")) body.get("body").asString().orEmpty() else pullRequest.body.orEmpty()
+        val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
+        val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").text("toBranch"), to) ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
+        val text = if (body.has("body")) body.get("body").text("body").orEmpty() else pullRequest.body.orEmpty()
         if (fromBranch != pullRequest.fromBranch || toBranch != pullRequest.toBranch) {
             val duplicate = pullRequestService.findDuplicate(PullRequestForm(title, text, from, to, fromBranch, toBranch))
             if (duplicate != null && duplicate.id != pullRequest.id) {
@@ -215,7 +210,7 @@ class ExternalPullRequestWriteApiController(
     private fun isAssociated(from: Project, to: Project): Boolean =
         from.id == to.id || from.originalProject?.id == to.id || to.originalProject?.id == from.id
 
-    private fun ids(node: JsonNode?): List<String> = if (node == null || !node.isArray) emptyList() else node.toList().map { it.asString() }.filter { it.isNotBlank() }
+    private fun ids(node: JsonNode?): List<String> = if (node == null || !node.isArray) emptyList() else node.toList().mapNotNull { it.text("temporaryUploadFiles") }.filter { it.isNotBlank() }
 
     /** 풀 리퀘스트를 닫는다. 병합된 것은 409이고 이미 닫힌 것은 그대로 성공이다. */
     @ApiOperation(operationId = "closePullRequest", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 닫기", description = "풀 리퀘스트를 닫는다. 병합된 것은 409이고 이미 닫힌 것은 그대로 성공이다.")
@@ -259,30 +254,30 @@ class ExternalPullRequestWriteApiController(
     @ApiOperation(operationId = "mergePullRequest", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트 병합", description = "본문은 모두 생략할 수 있다. 방식을 생략하면 프로젝트의 기본 방식이고, 모르는 값이나 프로젝트가 허용하지 않은 방식은 400이다. 제목과 본문은 병합 커밋과 스쿼시 커밋에만 쓴다. 리베이스는 원래 커밋을 그대로 옮기며 충돌하거나 병합 커밋이 섞여 있으면 409이다. 열려 있지 않거나 병합 중이거나 충돌하거나 규칙 묶음의 리뷰 조건과 푸시 제한에 걸리면 409이다. 프로젝트 관리자와 사이트 관리자는 규칙 묶음의 우회 대상일 때 리뷰 조건을 건너뛴다.")
     @BodyDoc(description = "병합 방식과 메시지", required = false, content = [Content(schema = Schema(implementation = MergeRequest::class))])
     @ApiResponse(responseCode = "200", description = "병합한 풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
-    @ApiResponse(responseCode = "400", description = "모르는 병합 방식이거나 허용하지 않은 방식이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "모르는 병합 방식이거나 허용하지 않은 방식이거나 본문이 JSON이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "열려 있지 않거나 병합 중이거나 충돌하거나 병합 조건을 채우지 못했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$BASE/merge")
     fun merge(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val target = support.target(owner, projectName, number, request, Operation.ACCEPT)
         target.error?.let { return it }
-        val body = requests.json(request)
-        val methodName = body?.get("method")?.takeUnless { it.isNull }?.asString()
+        val body = requests.optionalJson(request) ?: return support.badRequest("Expecting Json data")
+        val methodName = body.get("method").text("method")
         val method = MergeMethod.of(methodName)
         if (methodName != null && method == null) return support.badRequest("Unsupported merge method: $methodName")
         val pullRequest = requireNotNull(target.pullRequest)
         if (!pullRequest.open) return support.conflict("pull request is not open")
         if (pullRequest.isConflict == true) return support.conflict("pull request has conflicts")
         val user = requireNotNull(target.user)
-        val title = body?.get("commitTitle")?.takeUnless { it.isNull }?.asString()
-        val message = body?.get("commitMessage")?.takeUnless { it.isNull }?.asString()
+        val title = body.get("commitTitle").text("commitTitle")
+        val message = body.get("commitMessage").text("commitMessage")
         val targetProject = requireNotNull(target.project)
         val bypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean = { blocking -> accessControl.canBypass(user, targetProject, blocking) }
         val result = workflow.accept(pullRequest, user, bypass, method, title, message)
         return when (result) {
             // 이 메서드에는 트랜잭션이 없어 지연 컬렉션을 읽는 응답 조립은 읽기 전용 트랜잭션에서 한다
             AcceptResult.MERGED -> support.ok(readOnly.execute { json.of(requireNotNull(pullRequests.findById(requireNotNull(pullRequest.id)).orElse(null))) })
-            AcceptResult.METHOD_NOT_ALLOWED -> support.badRequest("Merge method not allowed: $methodName")
+            AcceptResult.METHOD_NOT_ALLOWED -> support.badRequest("Merge method not allowed" + method?.let { ": ${it.code}" }.orEmpty())
             AcceptResult.CONFLICT -> support.conflict("pull request has conflicts")
             AcceptResult.NOT_REVIEWED -> support.conflict("not enough review approvals")
             AcceptResult.IN_PROGRESS -> support.conflict("a merge or merge check of this pull request is running, try again later")
@@ -338,7 +333,7 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val node: JsonNode = requests.json(request)?.get("assignees")?.takeIf { it.isArray } ?: return support.badRequest("assignees must be an array")
-        val logins = node.toList().mapNotNull { it.asString() }.filter { it.isNotBlank() }
+        val logins = node.toList().mapNotNull { it.text("assignees") }.filter { it.isNotBlank() }
         if (logins.size > PullRequestAssigneeService.MAX_ASSIGNEES) return support.badRequest("too many assignees")
         val assignee = logins.firstOrNull()?.let { users.findByLoginId(it) ?: return support.badRequest("no user by $it") }
         val pullRequest = requireNotNull(target.pullRequest)
@@ -361,7 +356,10 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
-        fun labelsOf(key: String): List<dev.yona.domain.issue.IssueLabel>? = body.get(key)?.toList().orEmpty().map { issueLabels.findById(it.asLong(0)).orElse(null) ?: return null }
+        fun labelsOf(key: String): List<dev.yona.domain.issue.IssueLabel>? {
+            val node = body.get(key)?.takeUnless { it.isNull } ?: return emptyList()
+            return (node.integers() ?: return null).map { issueLabels.findById(it).orElse(null) ?: return null }
+        }
         val attach = labelsOf("attachingLabelIds") ?: return support.badRequest("no label by attachingLabelIds")
         val detach = labelsOf("detachingLabelIds") ?: return support.badRequest("no label by detachingLabelIds")
         val pullRequest = requireNotNull(target.pullRequest)
@@ -380,7 +378,7 @@ class ExternalPullRequestWriteApiController(
     fun requestReview(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
-        val login = requests.json(request)?.get("reviewer")?.asString()?.takeIf { it.isNotBlank() } ?: return support.badRequest("reviewer is required")
+        val login = requests.json(request)?.get("reviewer").text("reviewer")?.takeIf { it.isNotBlank() } ?: return support.badRequest("reviewer is required")
         val reviewer = users.findByLoginId(login) ?: return support.badRequest("no user by $login")
         val pullRequest = requireNotNull(target.pullRequest)
         val result = reviewRequests.request(pullRequest, reviewer, requireNotNull(target.user))

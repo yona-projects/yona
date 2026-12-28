@@ -53,7 +53,7 @@ class SiteUserService(
         fun <T> typed(jpql: String, type: Class<T>) = entityManager.createQuery(jpql, type).also { q -> params.forEach { (k, v) -> if (Regex(":$k\\b").containsMatchIn(jpql)) q.setParameter(k, v) } }
         val total = typed("select count(u) from User u where $where", java.lang.Long::class.java).singleResult.toLong()
         val items = typed("select u from User u where $where order by u.createdDate desc, u.id desc", User::class.java)
-            .setFirstResult(pageIndex * PAGE_SIZE).setMaxResults(PAGE_SIZE).resultList
+            .setFirstResult(dev.yona.util.PageOffsets.of(pageIndex, PAGE_SIZE)).setMaxResults(PAGE_SIZE).resultList
         return UserPage(items, pageIndex, Math.ceil(total.toDouble() / PAGE_SIZE).toInt())
     }
 

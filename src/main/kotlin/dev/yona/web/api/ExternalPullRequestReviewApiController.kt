@@ -19,6 +19,7 @@ import dev.yona.domain.pullrequest.PullRequestReviewRepository
 import dev.yona.domain.pullrequest.PullRequestReviewService
 import dev.yona.domain.pullrequest.ReviewResult
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.error.ApiBadRequestException
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -33,7 +34,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -58,7 +58,8 @@ class ExternalPullRequestReviewApiController(
     private val accessControl: AccessControl,
     private val requests: ApiRequests,
     private val json: PullRequestJson,
-    private val attachments: dev.yona.web.PostAttachments
+    private val attachments: dev.yona.web.PostAttachments,
+    private val commits: dev.yona.domain.pullrequest.PullRequestCommitRepository
 ) {
 
     private companion object {
@@ -82,13 +83,13 @@ class ExternalPullRequestReviewApiController(
         val target = support.target(owner, projectName, number, request)
         target.error?.let { return it }
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
-        val verdict = body.get("verdict")?.asString()?.let { raw -> ReviewVerdict.entries.firstOrNull { it.name == raw } } ?: return support.badRequest("verdict must be APPROVED, CHANGES_REQUESTED or COMMENTED")
+        val verdict = body.get("verdict").text("verdict")?.let { raw -> ReviewVerdict.entries.firstOrNull { it.name == raw } } ?: return support.badRequest("verdict must be APPROVED, CHANGES_REQUESTED or COMMENTED")
         val pullRequest = requireNotNull(target.pullRequest)
         val viewer = requireNotNull(target.user)
         val resource = ProjectResource(requireNotNull(pullRequest.id).toString(), ResourceType.PULL_REQUEST, requireNotNull(target.project), authorId = pullRequest.contributor?.id)
         if (verdict != ReviewVerdict.COMMENTED && !accessControl.isAllowed(viewer, resource, Operation.ACCEPT)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val pendingCount = pendingReader.count(pullRequest, viewer)
-        return when (reviewService.submit(pullRequest, viewer, verdict, body.get("body")?.asString())) {
+        return when (reviewService.submit(pullRequest, viewer, verdict, body.get("body").text("body"))) {
             ReviewResult.SUBMITTED -> {
                 val review = pullRequest.reviewHistory.filter { it.authorId == viewer.id }.maxWithOrNull(compareBy({ it.createdDate }, { it.id }))
                 ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("review" to review?.let { json.review(it) }, "publishedComments" to pendingCount))
@@ -113,7 +114,7 @@ class ExternalPullRequestReviewApiController(
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
         val review = reviewRepository.findById(reviewId).orElse(null) ?: return requests.message(HttpStatus.NOT_FOUND, "no review by request")
-        return when (reviewService.dismiss(pullRequest, review, requireNotNull(target.user), requests.json(request)?.get("message")?.asString())) {
+        return when (reviewService.dismiss(pullRequest, review, requireNotNull(target.user), requests.json(request)?.get("message").text("message"))) {
             DismissResult.DISMISSED -> support.ok(linkedMapOf("review" to json.review(review)))
             DismissResult.NOT_FOUND -> requests.message(HttpStatus.NOT_FOUND, "no review by request")
             DismissResult.ALREADY_DISMISSED -> support.badRequest("review is already dismissed")
@@ -129,7 +130,7 @@ class ExternalPullRequestReviewApiController(
     @ApiOperation(operationId = "createPullRequestComment", tags = [ApiTags.PULL_REQUEST_REVIEW], summary = "코드 리뷰 줄 댓글 달기", description = "`threadId`가 있으면 그 스레드에 이어 달고, 없으면 새 스레드를 만든다(줄 범위를 모두 주면 줄 스레드, 아니면 변경 전체 스레드). `pending: true`는 \"리뷰 시작이나 리뷰에 추가\"이며 내 임시 스레드의 답글은 항상 임시이다. 첨부는 `POST /files`로 먼저 올린 번호를 `temporaryUploadFiles`에 담는다.")
     @BodyDoc(description = "댓글", required = true, content = [Content(schema = Schema(implementation = ReviewCommentCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 댓글과 스레드 번호", content = [Content(schema = Schema(implementation = ReviewCommentCreated::class))])
-    @ApiResponse(responseCode = "400", description = "내용이 비었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "내용이 비었거나 `commitId`가 이 풀 리퀘스트의 커밋이 아니거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트나 스레드가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "병합 검사가 끝나지 않았거나 충돌해 기준 커밋이 없다. `commitId`를 주면 달 수 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$BASE/comments")
@@ -141,17 +142,21 @@ class ExternalPullRequestReviewApiController(
         val viewer = requireNotNull(target.user)
         if (!accessControl.isProjectResourceCreatable(viewer, project, ResourceType.REVIEW_COMMENT)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
-        val text = body.get("body")?.asString()?.takeIf { it.isNotBlank() } ?: return support.badRequest("body is required")
+        val text = body.get("body").text("body")?.takeIf { it.isNotBlank() } ?: return support.badRequest("body is required")
         val pullRequest = requireNotNull(target.pullRequest)
-        val threadId = body.get("threadId")?.asLong(0)?.takeIf { it > 0 }
+        val threadId = body.get("threadId")?.takeUnless { it.isNull }?.let { it.integer() ?: return support.badRequest("threadId must be a number") }?.takeIf { it > 0 }
         if (threadId != null && threads.findById(threadId).orElse(null)?.pullRequest?.id != pullRequest.id && pendingReader.thread(threadId, pullRequest, viewer) == null) {
             return requests.message(HttpStatus.NOT_FOUND, "no thread by request")
         }
-        val commitId = body.get("commitId")?.asString()?.takeIf { it.isNotEmpty() }
+        val commitId = body.get("commitId").text("commitId")?.takeIf { it.isNotEmpty() }
+        // 다른 커밋에 건 스레드는 어느 변경 화면에도 나오지 않는다
+        if (commitId != null && commitId != pullRequest.mergedCommitIdTo && commitId != pullRequest.mergedCommitIdFrom && commits.findByPullRequestId(requireNotNull(pullRequest.id)).none { it.commitId == commitId }) {
+            return support.badRequest("commitId must be a commit of this pull request")
+        }
         // 새 스레드는 커밋에 걸리는데 병합 검사가 끝나지 않았거나 처음부터 충돌한 요청에는 기준 커밋이 없다. 서비스가 던진 예외를 여기서 잡으면 트랜잭션이 이미 롤백 전용이라 500이 된다
         if (threadId == null && commitId == null && pullRequest.mergedCommitIdTo == null) return support.conflict("the pull request has no merge result yet, commitId is required")
         val comment = comments.commentOnPullRequest(project, pullRequest, commitId, viewer, text, threadId, range(body), pending = body.get("pending")?.asBoolean(false) == true)
-        attachments.attachIds(viewer, body.get("temporaryUploadFiles")?.takeIf { it.isArray }?.toList().orEmpty().map { it.asString() }.filter { it.isNotBlank() }, ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
+        attachments.attachIds(viewer, body.get("temporaryUploadFiles")?.takeIf { it.isArray }?.toList().orEmpty().mapNotNull { it.text("temporaryUploadFiles") }.filter { it.isNotBlank() }, ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("comment" to json.comment(comment), "threadId" to comment.thread?.id))
     }
 
@@ -170,7 +175,7 @@ class ExternalPullRequestReviewApiController(
         val pullRequest = requireNotNull(target.pullRequest)
         val comment = findComment(commentId, pullRequest.id, viewer) ?: return requests.message(HttpStatus.NOT_FOUND, "no comment by request")
         if (!comment.isPending && !accessControl.isAllowed(viewer, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
-        val text = requests.json(request)?.get("body")?.asString()?.takeIf { it.isNotBlank() } ?: return support.badRequest("body is required")
+        val text = requests.json(request)?.get("body").text("body")?.takeIf { it.isNotBlank() } ?: return support.badRequest("body is required")
         return support.ok(linkedMapOf("comment" to json.comment(comments.edit(comment, text))))
     }
 
@@ -244,8 +249,8 @@ class ExternalPullRequestReviewApiController(
 
     /** 줄 범위이다. 시작과 끝의 줄과 열이 모두 숫자로 있어야 범위이고 아니면 `null`(변경 전체)이다. */
     private fun range(body: JsonNode): CodeRange? {
-        fun number(key: String) = body.get(key)?.takeIf { it.isNumber }?.asInt()
-        fun side(key: String) = body.get(key)?.asString()?.let { value -> Side.entries.firstOrNull { it.name == value } }
-        return CodeRange(body.get("path")?.asString(), side("startSide"), number("startLine") ?: return null, number("startColumn") ?: return null, side("endSide"), number("endLine") ?: return null, number("endColumn") ?: return null)
+        fun number(key: String) = body.get(key)?.takeIf { it.isNumber }?.let { it.integer()?.takeIf { n -> n in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() ?: throw ApiBadRequestException("$key must be an integer") }
+        fun side(key: String) = body.get(key).text(key)?.let { value -> Side.entries.firstOrNull { it.name == value } }
+        return CodeRange(body.get("path").text("path"), side("startSide"), number("startLine") ?: return null, number("startColumn") ?: return null, side("endSide"), number("endLine") ?: return null, number("endColumn") ?: return null)
     }
 }
