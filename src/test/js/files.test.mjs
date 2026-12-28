@@ -53,8 +53,8 @@ export const tests = [
     });
     await page.close(); assert.equal(new Set(ids).size, 3, ids.join(', ')); ids.forEach((id) => assert.match(id, /^[\w-]+$/, '요소 id와 선택자로 쓸 수 있어야 한다'));
   } },
-  { name: '표와 이미지를 함께 붙이면(글자가 이미지보다 앞) 오류 없이 마크다운 표가 들어간다. 한 칸짜리도 같다', async run() {
-    assert.deepEqual(await pasteTable('5'), { errors: [], table: '| 5 |\n|---|', prevented: true });
+  { name: '표와 이미지를 함께 붙이면(글자가 이미지보다 앞) 오류 없이 마크다운 표가 들어간다. 탭이 없는 한 칸짜리는 브라우저가 글로 붙인다', async run() {
+    assert.deepEqual(await pasteTable('5'), { errors: [], table: null, prevented: false });
     assert.deepEqual(await pasteTable('이름\t값\r\na\tb'), { errors: [], table: '| 이름 | 값 |\n|----|---|\n| a  | b |', prevented: true });
   } },
   { name: '첫 줄보다 칸이 많은 줄이 있는 표도 붙는다. 모자란 칸은 비운다', async run() {

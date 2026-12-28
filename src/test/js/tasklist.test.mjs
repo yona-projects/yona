@@ -70,11 +70,11 @@ export const tests = [
     assert.deepEqual(await get(page, '__np'), ['done']); // beforeSend는 http가 부르지 않는 가짜라 start가 없다
     assert.equal((await info(page))[0], '(2/3)'); await page.close();
   } },
-  { name: '체크리스트: 체크를 해제하면 [ ]로 되돌리고, 실패하면 서버 메시지와 "Refresh the page!" 안내를 알림으로 띄운다', run: async () => {
+  { name: '체크리스트: 체크를 해제하면 [ ]로 되돌리고, 실패하면 서버 메시지와 새로 고치라는 안내를 알림으로 띄운다', run: async () => {
     const page = await base(TASKS(true), 'esm/Tasklist.js');
     await page.evaluate(() => { window.__fail = { statusText: 'Conflict', responseText: '{"message":"changed"}' }; }); await page.click('input[type=checkbox] >> nth=1'); await page.waitForTimeout(60);
     assert.equal(JSON.parse((await get(page, '__ajax'))[0].data).content, '- [ ] one\n- [ ] two\n- [ ] three');
-    assert.deepEqual(await get(page, '__alerts'), ['[Conflict] changed\n\nRefresh the page!']); assert.deepEqual(await get(page, '__np'), ['done']); await page.close();
+    assert.deepEqual(await get(page, '__alerts'), ['[Conflict] changed\n\ncommon.refreshPage']); assert.deepEqual(await get(page, '__np'), ['done']); await page.close();
   } },
 
   { name: '댓글: 삭제 단추는 요청 주소를 기억하고 모달을 연다. 확인 단추는 그 주소로 delete 요청을 보낸다', run: async () => {
@@ -83,7 +83,7 @@ export const tests = [
     assert.deepEqual(await get(page, '__modal'), [['show', 'comment-delete-modal']]); assert.deepEqual(await get(page, '__req'), [['delete', '/c/1']]); assert.equal(await get(page, '__prev'), true); await page.close();
   } },
   { name: '댓글: 수정 단추와 취소 단추는 수정 폼과 본문을 서로 바꿔 보이고, 새 댓글 칸을 숨기며 autosize를 갱신한다. 수정 폼마다 임시 저장을 건다', run: async () => {
-    const page = await base(`<div id="comments"><button data-toggle="comment-edit" data-comment-id="5">수정</button><div id="comment-editform-5" style="display:none"><textarea></textarea><button class="ybtn-cancel" data-comment-id="5">취소</button></div><div id="comment-body-5">본문</div></div><div class="add-a-comment">c</div><div data-bs-toggle="popover"></div>`, 'esm/Comment.js', () => { yona.Comment.init({}); });
+    const page = await base(`<div id="comments"><div class="comment"><button data-toggle="comment-edit" data-comment-id="5">수정</button><div id="comment-editform-5" style="display:none"><textarea></textarea><button class="ybtn-cancel" data-comment-id="5">취소</button></div><div id="comment-body-5">본문</div><div class="add-a-comment">c</div></div></div><div data-bs-toggle="popover"></div>`, 'esm/Comment.js', () => { yona.Comment.init({}); });
     const vis = () => page.evaluate(() => [$('#comment-editform-5').css('display'), $('#comment-body-5').css('display'), $('.add-a-comment').css('display')]);
     assert.deepEqual(await get(page, '__saved'), [[1, false]]);
     await page.evaluate(() => { $('[data-toggle=comment-edit]').trigger('click'); }); assert.deepEqual(await vis(), ['block', 'none', 'none']);
@@ -100,7 +100,7 @@ export const tests = [
   { name: '하위 작업: 처음과 다른 프로젝트를 고르면 부모 이슈를 첫 값으로 되돌리고 비활성화하며 이동 알림을 띄운다. 처음 프로젝트로 돌아오면 다시 활성화한다', run: async () => {
     const page = await base(`<select id="targetProjectId"><option value="1">p1</option><option value="2">p2</option></select><select id="parentId"><option value="0">none</option><option value="9">i</option></select>`, 'esm/Subtask.js');
     await page.evaluate(() => { $('#parentId').val('9'); $('#targetProjectId').val('2').trigger('change'); });
-    assert.deepEqual(await page.evaluate(() => [$('#parentId').val(), $('#parentId').prop('disabled')]), ['0', true]); assert.deepEqual(await get(page, '__notes'), [["Issue will be moved or written to 'p2'"]]);
+    assert.deepEqual(await page.evaluate(() => [$('#parentId').val(), $('#parentId').prop('disabled')]), ['0', true]); assert.deepEqual(await get(page, '__notes'), [['issue.subtask.willMove']]);
     await page.evaluate(() => { $('#targetProjectId').val('1').trigger('change'); }); assert.equal(await page.evaluate(() => $('#parentId').prop('disabled')), false); await page.close();
   } },
 

@@ -32,20 +32,24 @@ onContent((root) =>{
         }).on('keyup.subcomment', (e) => {
             // Cancel input. `visibility`는 건드리지 않는다: 다시 "대댓글 추가"를 눌러 `toggle()`이 `display`만 되돌려도 입력란이 보이게 한다(R-143)
             if ($yona.isEscapeKey(e)) {
-                $(".child-comment-input-form").css("display", "none");
-                $(".add-a-comment").show();
+                parent.find(".child-comment-input-form").css("display", "none");
+                parent.find(".add-a-comment").show();
             }
         }).focus();
     });
 
-    $root.find(".comment").on("mouseenter tab", function () {
+    // 마우스를 올리거나 키보드의 초점이 들어오면 댓글의 단추를 보이고, 나가면 숨긴다
+    $root.find(".comment").on("mouseenter focusin", function () {
         const $this = $(this);
         if(!$this.find(".textarea-box > textarea").is(":visible")) {
             $this.find(".add-a-comment").fadeIn(300);
             $this.find(".new-issue-by").fadeIn(300);
             $this.find(".share-link").fadeIn(300);
         }
-    }).on("mouseleave", function () {
+    }).on("mouseleave focusout", function (e) {
+        if (e.type === "focusout" && (this.contains(e.relatedTarget) || this.matches(":hover"))) {
+            return; // 초점이 댓글 안에서 옮겨 갔거나 마우스가 아직 위에 있다
+        }
         $(this).find(".add-a-comment").fadeOut(300);
         $(this).find(".new-issue-by").fadeOut(300);
         $(this).find(".share-link").fadeOut(300);

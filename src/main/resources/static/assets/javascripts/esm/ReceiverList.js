@@ -6,7 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
-import { debounce } from "./util.js";
+import { debounce, refreshMessage } from "./util.js";
 
 function findNotiReceiversHandler($textarea, url) {
     const MAX_DISPLAY = 10
@@ -29,9 +29,7 @@ function findNotiReceiversHandler($textarea, url) {
                 data: JSON.stringify({ comment: $textarea.val(), parentCommentId: parentCommentId || "" }),
             });
         } catch (jqXHR) {
-            const response = JSON.parse(jqXHR.responseText);
-            const message = '[' + jqXHR.statusText + '] ' + response.message + '\n\nRefresh the page!';
-            $yona.showAlert(message);
+            $yona.showAlert(refreshMessage(jqXHR));
             return;
         }
         NProgress.done();

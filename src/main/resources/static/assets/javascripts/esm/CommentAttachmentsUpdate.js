@@ -5,6 +5,7 @@ import { serverUrl } from "./util.js";
 onContent((root) => {
     const $root = $(root);
 
+    /** 첨부를 지운다. 서버가 지운 뒤에 본문의 링크와 목록에서 빼고, 실패하면 그대로 두고 알린다. */
     async function deleteAttachment() {
         const $this = $(this);
         const $parent = $this.parent(".attached-file-marker");
@@ -22,26 +23,33 @@ onContent((root) => {
         const $textarea = $form.find("textarea");
         const $attachfiles = $form.find(".temporaryUploadFiles");
 
+        $this.prop("disabled", true); // 답을 기다리는 동안 거듭 누르지 못하게 한다
+        try {
+            await yona.http.post(url);
+        } catch (failure) {
+            $this.prop("disabled", false);
+            $yona.notify(Messages("common.attach.error.delete", failure.status, failure.statusText));
+            return;
+        }
+
         $attachfiles.val($attachfiles.val().split(",").filter((item) => {
             return item != id;
         }).join(","));
         $textarea.val($textarea.val().split(linkStr).join(""));
-
-        try {
-            await yona.http.post(url);
-        } catch (data) {
-            console.log(data);
-            return;
-        }
         $parent.remove();
     }
 
     $root.find(".attached-file-marker").on("click", ".btn-delete", deleteAttachment);
     $root.find(".file-upload__input").on("change", function (e) {
+        const $attachmentInput = $(this);
+        const files = Array.from(this.files);
+        if (files.length === 0) {
+            return;
+        }
+        // 고른 파일은 아래에서 따로 올린다. 입력에 남겨 두면 폼을 저장할 때 한 번 더 보내고, 같은 파일을 다시 고를 수 없다
+        this.value = "";
         NProgress.start();
 
-        const $attachmentInput = $(this);
-        const files = $attachmentInput[0].files;
         let caretPos = getCaretPos($attachmentInput);
         let doneCount = 0;
 
@@ -76,19 +84,33 @@ onContent((root) => {
         }
     });
 
+    /** 끌고 있는 것이 파일인지 본다. 글자나 링크를 끄는 동작은 브라우저에 맡긴다. */
+    function isDraggingFiles(e) {
+        return Array.from(e.originalEvent.dataTransfer.types).includes("Files");
+    }
+
     let rememberBorder = "";
     $root.find(".textarea-box")
         .on("dragenter", "textarea", function (e) {
+            if (!isDraggingFiles(e)) {
+                return;
+            }
             e.stopPropagation();
             e.preventDefault();
             rememberBorder = $(this).css("border");
             $(this).css("border", "1px dashed orange");
         })
         .on("dragover", "textarea", (e) => {
+            if (!isDraggingFiles(e)) {
+                return;
+            }
             e.stopPropagation();
             e.preventDefault();
         })
         .on("drop", "textarea", function (e) {
+            if (!isDraggingFiles(e)) {
+                return;
+            }
             e.stopPropagation();
             e.preventDefault();
 
@@ -102,6 +124,9 @@ onContent((root) => {
             attachmentInput.trigger("change");
         })
         .on("dragleave", "textarea", function (e) {
+            if (!isDraggingFiles(e)) {
+                return;
+            }
             $(this).css("border", rememberBorder);
         })
         .on("paste", "textarea", function (event) {

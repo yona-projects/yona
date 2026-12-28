@@ -58,16 +58,15 @@ $(() =>{
             return false;
         }
 
-        // 실제로 올릴 때만 초안을 지우고 입력란의 처리기를 뗀다. 빈 글이라 막힌 때는 계속 쓸 수 있어야 한다
-        removeCurrentPageTemprarySavedContent();
-        elements.textarea.off();
-        cancelAllDraftTimers();
-
         elements.commentForm.data("onsubmit", true);
 
         NProgress.start();
 
-        setTimeout(() => {
+        elements.submitTimer = setTimeout(() => {
+            // 실제로 올릴 때만 초안을 지우고 입력란의 처리기를 뗀다. 빈 글이라 막히거나 Esc로 그만두었으면 계속 쓸 수 있어야 한다
+            removeCurrentPageTemprarySavedContent();
+            elements.textarea.off();
+            cancelAllDraftTimers();
             that.submit();
         }, 300);
     }
@@ -93,12 +92,13 @@ $(() =>{
 
     /**
      * Handles keydown event of window
-     * Hide spinner when form submit has cancelled with ESC key in WebBrowser.
+     * 등록을 누른 뒤 Esc를 누르면 아직 보내지 않은 제출을 그만두고 진행 표시를 걷는다. 이미 보낸 요청은 브라우저가 Esc로 취소한다.
      *
      * @param evt
      */
     function onKeydownWindow(evt){
         if (isEscapeKeyPressed(evt) && isOnSubmit()){
+            clearTimeout(elements.submitTimer);
             NProgress.done();
             elements.commentForm.data("onsubmit", false);
         }

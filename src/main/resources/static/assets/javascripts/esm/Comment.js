@@ -58,10 +58,11 @@ const Comment = (function(){
     function _toggleEditForm(){
         const commentId = $(this).data("commentId");
 
-        $('#comment-editform-' + commentId).toggle();
+        const $editForm = $('#comment-editform-' + commentId).toggle();
         $('#comment-body-' + commentId).toggle();
         $("[data-bs-toggle='popover']").each(function(){ bootstrap.Popover.getOrCreateInstance(this); });
-        $(".add-a-comment").hide();
+        // 고치는 동안에는 그 댓글의 답글 단추를 숨긴다
+        $editForm.closest(".comment").find(".add-a-comment").toggle($editForm.css("display") === "none");
         autosize.update($('textarea'));
     }
 

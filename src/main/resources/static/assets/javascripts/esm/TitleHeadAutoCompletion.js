@@ -55,7 +55,7 @@ function yonaTitleHeadModule(htOptions){
 
     /**
      * 후보를 골랐을 때. 라벨이면 select에서 고르고 글자는 남기지 않는다(이벤트를 취소하면 컴포넌트는 `[질의`만 지운다).
-     * 라벨이 아니거나 라벨 select가 없는 화면이면 취소하지 않아 `[이름]`이 들어간다.
+     * 라벨이 아니거나 라벨 select가 없는 화면이거나 select에 없는 라벨(화면을 연 뒤에 만든 것)이면 취소하지 않아 `[이름]`이 들어간다.
      *
      * @param {Event} eEvt `title-input-select`. `detail.item`은 서버가 준 후보
      */
@@ -66,11 +66,14 @@ function yonaTitleHeadModule(htOptions){
         if (!item.category || $labelField.length === 0) {
             return;
         }
+        const $selectedLabel = $labelField.find("option").filter((i, option) => option.value === String(item.id));
+        if ($selectedLabel.length === 0) {
+            return;
+        }
 
         eEvt.originalEvent.preventDefault();
 
         let issueLabels = $labelField.val() || [];
-        const $selectedLabel = $labelField.find("option[value=" + item.id + "]");
         $selectedLabel.prop('selected', true);
 
         if (item.isExclusive) {

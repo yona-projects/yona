@@ -78,4 +78,76 @@ export function serverUrl(url) {
   return context + url;
 }
 
-register("yona.util", { debounce, rafThrottle, serverUrl });
+/**
+ * 퍼센트 인코딩을 푼다. 올바르지 않은 인코딩(이름에 `%`가 그대로 든 주소 등)이면 받은 글자를 그대로 돌려준다.
+ *
+ * @param {string} text 주소의 해시나 경로 조각
+ * @returns {string} 푼 글자
+ */
+export function decodeSafely(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch (e) {
+    return text;
+  }
+}
+
+/**
+ * 파일 경로를 주소에 넣을 수 있게 `/`로 나눈 조각마다 인코딩한다. 서버의 `UrlPaths.encodeEach`와 같은 일을 한다.
+ *
+ * @param {string} path 인코딩하지 않은 경로
+ * @returns {string} 인코딩한 경로
+ */
+export function encodePath(path) {
+  return path.split("/").map(encodeURIComponent).join("/");
+}
+
+/**
+ * 새 탭이나 새 창으로 여는 클릭인지 본다. 링크의 클릭을 가로채는 화면은 이런 클릭을 브라우저에 맡긴다.
+ *
+ * @param {MouseEvent|jQuery.Event} event 클릭 이벤트
+ * @returns {boolean} Ctrl, Command, Shift를 누른 클릭이면 참
+ */
+export function opensNewTab(event) {
+  return event.ctrlKey || event.metaKey || event.shiftKey;
+}
+
+/**
+ * 실패한 요청의 상태에 맞는 일반 안내 문구이다. 서버가 이유를 글자로 주지 않은 응답(오류 화면의 HTML, 네트워크 오류)에 쓴다.
+ *
+ * @param {number} status HTTP 상태(네트워크 오류는 0)
+ * @returns {string} 번역된 안내 문구
+ */
+export function statusMessage(status) {
+  return Messages(status === 403 ? "error.forbidden" : (status === 404 ? "error.notfound" : "error.internalServerError"));
+}
+
+/**
+ * 화면의 내용이 서버와 달라 저장하지 못했을 때의 안내이다. 서버가 JSON으로 이유를 주었으면 함께 보이고, 새로 고치라고 알린다.
+ *
+ * @param {{statusText: string, responseText: string}} failure 실패한 응답
+ * @returns {string} 안내 문구
+ */
+export function refreshMessage(failure) {
+  let reason = "";
+  try {
+    reason = JSON.parse(failure.responseText).message || "";
+  } catch (e) { /* JSON이 아닌 응답(오류 화면, 네트워크 오류)에는 읽을 이유가 없다 */ }
+  return `[${failure.statusText || failure.status || "error"}] ${reason}\n\n${Messages("common.refreshPage")}`;
+}
+
+/**
+ * 프로젝트 이름을 쓸 수 없으면 그 이유의 메시지 키를, 쓸 수 있으면 `null`을 돌려준다. 새 프로젝트와 프로젝트 설정이 함께 쓴다.
+ * 서버의 `ProjectNameRules`와 같게 본다: 예약어는 대소문자를 가리지 않고, `.wiki`로 끝나는 이름은 위키 저장소와 겹쳐 쓸 수 없다.
+ *
+ * @param {string} name 프로젝트 이름
+ * @returns {string|null} 메시지 키
+ */
+export function projectNameError(name) {
+  if (!/^[0-9A-Za-z-_\.가-힣]+$/.test(name)) {
+    return "project.name.alert";
+  }
+  return [".", "..", ".git"].includes(name.toLowerCase()) || /\.wiki$/i.test(name) ? "project.name.reserved.alert" : null;
+}
+
+register("yona.util", { debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });

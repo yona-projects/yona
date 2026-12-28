@@ -10,7 +10,7 @@ const IMPL = process.env.TC_IMPL === 'old' ? 'old' : 'new';
 const CSS = path.join(ROOT, 'build/generated/sass/static/assets/stylesheets');
 const SCRIPTS = IMPL === 'old'
   ? [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), path.join(OLD, 'jquery.pageslide.js'), path.join(OLD, 'yona.twoColumnMode.js')]
-  : [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), path.join(ROOT, 'src/main/resources/static/assets/bootstrap/js/bootstrap.bundle.min.js'), path.join(JS, 'esm/service/twoColumnMode.js')];
+  : [path.join(JS, 'lib/jquery/jquery-3.7.1.js'), path.join(ROOT, 'src/main/resources/static/assets/bootstrap/js/bootstrap.bundle.min.js'), path.join(JS, 'esm/util.js'), path.join(JS, 'esm/service/twoColumnMode.js')];
 const LIST = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/__css/bootstrap.css"><link rel="stylesheet" href="/__css/yobi.css"></head><body>
 <div class="project-page-wrap" style="width:1000px"><div class="left-menu" id="lm">메뉴</div><div class="user-info-box" id="ui">사용자</div>
 <label><input type="checkbox" id="two-column-mode"> 2단 보기</label>

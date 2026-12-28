@@ -490,9 +490,13 @@ const Files = (function(){
 
 
         if( hasBothTextAndImage(oClipboardData.items)){
+            const sText = oClipboardData.getData("text/plain").trim();
+            if(!sText.includes("\t")){
+                return; // 표가 아닌 글이다. 브라우저가 글로 붙인다
+            }
             _fireEvent("pasteMarkdownTable", {
                 "nSubmitId": _getSubmitId(),
-                "markdownTableText": getPlainText(oClipboardData.items, weEvt)
+                "markdownTableText": toMarkdownTable(sText)
             }, sNamespace);
             return weEvt.preventDefault();
         }
@@ -535,16 +539,9 @@ const Files = (function(){
             return hasStringData && hasImageData;
         }
 
-        // v1.6은 인자 대신 전역 `window.event`를 읽었다(C010). 받은 이벤트를 쓴다
-        function getPlainText(items, weEvt) {
-            const hasPlainText = Array.from(items).some((item) => item.kind === 'string' && item.type.match('^text/plain'));
-
-            return hasPlainText ? toMarkdownTable(weEvt.originalEvent.clipboardData.getData('text/plain').trim()) : undefined;
-        }
-
         /**
          * 탭으로 칸을, 줄바꿈으로 줄을 나눈 글을 마크다운 표로 바꾼다. 첫 줄은 머리글이고, 머리글 앞의 `^l`, `^c`, `^r`은 정렬이다.
-         * 칸 수가 줄마다 다르면 가장 긴 줄에 맞추고 모자란 칸은 비운다.
+         * 칸 수가 줄마다 다르면 가장 긴 줄에 맞추고 모자란 칸은 비운다. 줄을 `\r\n`으로 나눈 글의 `\n`은 칸 안의 줄바꿈이므로 공백으로 바꾼다.
          *
          * The rest of this block codes are derived from
          * https://github.com/jonmagic/copy-excel-paste-markdown/blob/master/script.js
@@ -553,7 +550,8 @@ const Files = (function(){
          * @return {String}
          */
         function toMarkdownTable(text) {
-            const rows = text.split((/[\u0085\u2028\u2029]|\r\n?/g)).map((row) => row.replace('\n', ' ').split("\t"));
+            const rxRowBreak = text.includes("\r") ? /[\u0085\u2028\u2029]|\r\n?/ : /[\n\u0085\u2028\u2029]/;
+            const rows = text.split(rxRowBreak).map((row) => row.replace(/\n/g, " ").replace(/\|/g, "\\|").split("\t"));
             const columnCount = Math.max(...rows.map((row) => row.length));
 
             rows.forEach((row) => {
@@ -660,29 +658,19 @@ const Files = (function(){
     }
 
     /**
-     * Run specified custom event handlers
+     * 이름 공간 없이 건 처리기와 [sNamespace]에 건 처리기를 차례로 모두 부른다.
      *
      * @param {String} sEventName
      * @param {Object} oData
      * @param {String} sNamespace
+     * @return {Boolean} 하나라도 `false`(취소)를 돌려주었으면 `false`
      */
     function _fireEvent(sEventName, oData, sNamespace){
-        sNamespace = sNamespace ? (sNamespace+".") : "";
-
         const aGlobalHandlers = htHandlers[sEventName] || [];
-        const aLocalHandlers = htHandlers[sNamespace + sEventName] || [];
-        const aHandlers = aGlobalHandlers.concat(aLocalHandlers);
+        const aLocalHandlers = (sNamespace && htHandlers[sNamespace + "." + sEventName]) || [];
+        const aResults = aGlobalHandlers.concat(aLocalHandlers).map((fHandler) => fHandler(oData));
 
-        if((aHandlers instanceof Array) === false){
-            return;
-        }
-
-        let bResult;
-        aHandlers.forEach((fHandler) =>{
-            bResult = bResult || fHandler(oData);
-        });
-
-        return bResult;
+        return !aResults.includes(false);
     }
 
     // public interface

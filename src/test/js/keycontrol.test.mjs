@@ -25,15 +25,27 @@ const CASES = [
   ['', 0, 0], ['첫 줄\n    둘째 줄', 7, 7], ['a\n\nb', 0, 4], ['    a\n    b', 6, 6],
 ];
 
+/**
+ * 내어쓰기가 v1.6과 일부러 다른 경우의 결과이다(값, 커서). v1.6은 들여쓰기가 없어도 커서를 세 칸 앞으로 옮기고, 줄 가운데의 공백을 지우고,
+ * 커서가 들여쓰기 안에 있으면 지우지 못했다.
+ */
+const UNTAB_FIXED = new Map([['abc|3', ['abc', 3]], ['한글 줄\n둘째 줄|4', ['한글 줄\n둘째 줄', 4]], ['  ab|4', ['  ab', 4]], ['x    y|6', ['x    y', 6]],
+  ['첫 줄\n    둘째 줄|7', ['첫 줄\n둘째 줄', 4]], ['    a\n    b|6', ['    a\nb', 6]]]);
+/** 내어쓰기의 기대 결과이다. 고친 경우가 아니면 v1.6 구현을 실행한 결과이다. */
+async function expectedUntab(page, v, s, e) {
+  const fixed = s === e && UNTAB_FIXED.get(v + '|' + s);
+  return fixed ? { value: fixed[0], start: fixed[1], end: fixed[1] } : run(page, '_refUntab', v, s, e);
+}
+
 export const tests = [
   { name: '결과(값과 선택 범위)가 v1.6 구현과 모든 경우에서 같다: _tab', run: async () => {
     const page = await open(); const diffs = [];
     for (const [v, s, e] of CASES) { const a = await run(page, '_tab', v, s, e), b = await run(page, '_refTab', v, s, e); if (a.value !== b.value || a.start !== b.start || a.end !== b.end) diffs.push({ v, s, e, a, b }); }
     assert.deepEqual(diffs, []); assert.deepEqual(page.errors, []); await page.close();
   } },
-  { name: '결과(값과 선택 범위)가 v1.6 구현과 모든 경우에서 같다: _untab', run: async () => {
+  { name: '결과(값과 선택 범위)가 v1.6 구현과 같고, 결함을 고친 경우만 다르다: _untab', run: async () => {
     const page = await open(); const diffs = [];
-    for (const [v, s, e] of CASES) { const a = await run(page, '_untab', v, s, e), b = await run(page, '_refUntab', v, s, e); if (a.value !== b.value || a.start !== b.start || a.end !== b.end) diffs.push({ v, s, e, a, b }); }
+    for (const [v, s, e] of CASES) { const a = await run(page, '_untab', v, s, e), b = await expectedUntab(page, v, s, e); if (a.value !== b.value || a.start !== b.start || a.end !== b.end) diffs.push({ v, s, e, a, b }); }
     assert.deepEqual(diffs, []); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: 'input 이벤트가 동작마다 한 번 온다(임시 저장 등 구독자가 알 수 있게)', run: async () => {
@@ -79,7 +91,7 @@ export const tests = [
       const diffs = [];
       for (const [v, s, e] of CASES) {
         const a = await run(page, '_tab', v, s, e), b = await run(page, '_refTab', v, s, e); if (a.value !== b.value || a.start !== b.start || a.end !== b.end) diffs.push({ mode, v, s, e, a, b });
-        const c = await run(page, '_untab', v, s, e), d = await run(page, '_refUntab', v, s, e); if (c.value !== d.value || c.start !== d.start || c.end !== d.end) diffs.push({ mode, fn: 'untab', v, s, e, c, d });
+        const c = await run(page, '_untab', v, s, e), d = await expectedUntab(page, v, s, e); if (c.value !== d.value || c.start !== d.start || c.end !== d.end) diffs.push({ mode, fn: 'untab', v, s, e, c, d });
       }
       assert.deepEqual(diffs, [], mode);
     }

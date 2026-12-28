@@ -29,10 +29,10 @@ export const tests = [
     await page.keyboard.press('Escape'); await page.waitForTimeout(100); await page.click('#c1 .add-a-comment'); await page.waitForTimeout(100); assert.equal(shown(await state(page, 'f1')), true, '몇 번을 닫고 열어도 열린다');
     assert.deepEqual(page.errors, []); await page.close();
   } },
-  { name: '하위 댓글: Esc는 열린 모든 입력란을 닫고(v1.6 동작), 닫은 뒤 다른 댓글의 입력란도 다시 열 수 있다', run: async () => {
+  { name: '하위 댓글: Esc는 누른 댓글의 입력란만 닫고, 닫은 뒤 다시 열 수 있다', run: async () => {
     const page = await open(); await page.click('#c1 .add-a-comment'); await page.click('#c2 .add-a-comment'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
-    assert.deepEqual([shown(await state(page, 'f1')), shown(await state(page, 'f2'))], [false, false]);
-    await page.click('#c2 .add-a-comment'); await page.waitForTimeout(100); assert.deepEqual([shown(await state(page, 'f1')), shown(await state(page, 'f2'))], [false, true]); await page.close();
+    assert.deepEqual([shown(await state(page, 'f1')), shown(await state(page, 'f2'))], [true, false], '다른 댓글에 쓰던 입력란은 남는다(v1.6은 모두 닫았다)');
+    await page.click('#c2 .add-a-comment'); await page.waitForTimeout(100); assert.deepEqual([shown(await state(page, 'f1')), shown(await state(page, 'f2'))], [true, true]); await page.close();
   } },
   { name: '하위 댓글: 한글 조합 중의 Esc(조합 취소)는 입력란을 닫지 않는다', run: async () => {
     const page = await open(); await page.click('#c1 .add-a-comment'); await page.waitForTimeout(100);

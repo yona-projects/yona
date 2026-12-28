@@ -72,6 +72,8 @@ export function classicFromEsm(relativePath) {
     .replace(/^import \{ ([^}]*) \} from "\.{1,2}\/core\/page\.js";$/gm, 'const { $1 } = window.__pageLifecycle;')
     // 풀 리퀘스트 화면 모듈끼리 함께 쓰는 함수이다. 시험은 `pullrequest.Timeline.js`를 먼저 불러온다
     .replace(/^import \{ ([^}]*) \} from "\.\/pullrequest\.Timeline\.js";$/gm, 'const { $1 } = window.yona.pullrequest.Timeline;')
+    // 프로젝트와 조직의 구성원 화면이 함께 쓰는 함수이다. 화면 모듈의 시험이 따로 불러오지 않아도 되게 본문을 그대로 넣는다
+    .replace(/^import \{ [^}]* \} from "\.\/member\.Role\.js";$/gm, () => fs.readFileSync(path.join(JS, 'esm/service/member.Role.js'), 'utf8'))
     .replace(/^import .*$/gm, '')
     .replace(/^export default (\w+);\s*$/gm, '')
     .replace(/^export \{[^}]*\};?\s*$/gm, '')

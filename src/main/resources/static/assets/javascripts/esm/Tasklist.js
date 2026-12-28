@@ -6,6 +6,7 @@
  **/
 
 import { onContent } from "./content.js";
+import { refreshMessage } from "./util.js";
 
 /**
  * 원문에서 화면의 체크 상자마다 그 상자가 적힌 줄을 찾는다. 결과의 순서는 화면에 그려진 순서와 같다.
@@ -104,9 +105,11 @@ onContent((root) => {
         if (text === null) {
             // 원문이 화면과 다르면 어느 줄인지 알 수 없다. 다른 항목을 바꾸지 않도록 저장하지 않는다
             $this.prop("checked", !isChecked);
-            $yona.showAlert("Refresh the page!");
+            $yona.showAlert(Messages("common.refreshPage"));
             return;
         }
+        // 하위 항목은 저마다 상태가 다를 수 있으므로 저장하지 못했을 때 되돌릴 값을 하나씩 기억한다
+        const before = $changed.get().map((checkbox) => (checkbox === this ? !isChecked : checkbox.checked));
         $changed.prop("checked", isChecked);
         $textarea.val(text);
 
@@ -121,13 +124,15 @@ onContent((root) => {
                 }
             });
         } catch (jqXHR) {
-            const response = JSON.parse(jqXHR.responseText);
-            const message = '[' + jqXHR.statusText + '] ' + response.message + '\n\nRefresh the page!';
-            $yona.showAlert(message);
-            NProgress.done();
+            $changed.each((i, checkbox) => { checkbox.checked = before[i]; });
+            if ($textarea.val() === text) { // 그 사이 쓴 글은 지우지 않는다
+                $textarea.val(originalText);
+            }
+            $yona.showAlert(refreshMessage(jqXHR));
             return;
+        } finally {
+            NProgress.done();
         }
-        NProgress.done();
         $textarea.prop("defaultValue", text); // 저장된 내용이므로 쓰던 글로 보지 않는다(타임라인 교체)
         checkTasklistDoneCount($markdownWrap);
 

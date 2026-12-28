@@ -69,41 +69,30 @@
     };
 
     window._untab = function (target) {
-        let start = target.selectionStart,
+        const start = target.selectionStart,
             end = target.selectionEnd,
-            value = target.value,
-            pattern = new RegExp(tabCharacter),
-            edits = 0;
+            value = target.value;
 
         if (start === end) { // single line
 
-            while (start > 0) {
-                if (value.charAt(start - 1) === '\n' || value.charAt(start - 1) === '\r') {
-                    break;
-                }
-                start--;
+            const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+
+            // 줄 처음의 들여쓰기만 지운다. 들여쓰기가 없으면 글도 커서도 그대로 둔다
+            if (value.startsWith(tabCharacter, lineStart)) {
+                replaceRange(target, lineStart, lineStart + tabCharacter.length, "");
+                const caret = Math.max(lineStart, start - tabCharacter.length);
+                select(caret, caret, target);
             }
-
-            const portion = value.substring(start, end),
-                matches = portion.match(pattern);
-
-            if (matches) {
-                replaceRange(target, start, end, portion.replace(pattern, ""));
-                end--;
-            }
-
-            // set caret position after tabbing
-            const selectEnd = end <= start ? end : end - tabCharacter.length + 1;
-            select(selectEnd, selectEnd, target);
 
         } else { // multiline
 
             const selections = value.substring(start, end).split('\n');
+            let edits = 0;
 
             for (let i = 0, len = selections.length; i < len; ++i) {
-                if (selections[i].match(pattern)) {
+                if (selections[i].startsWith(tabCharacter)) {
                     edits++;
-                    selections[i] = selections[i].replace(pattern, "");
+                    selections[i] = selections[i].substring(tabCharacter.length);
                 }
             }
 
