@@ -55,8 +55,8 @@ class PostCreateItem(
     @get:Schema(description = "제목", requiredMode = Schema.RequiredMode.REQUIRED) val title: String,
     @get:Schema(description = "본문") val body: String? = null,
     @get:Schema(description = "작성자. 이메일로 찾고 없으면 익명 사용자(번호 -1)로 기록한다. 생략하면 토큰 주인") val author: AuthorByEmail? = null,
-    @get:Schema(description = "만든 시각(긴 형식 `yyyy-MM-dd a hh:mm:ss Z`)", example = "2026-10-30 AM 10:15:30 +0900") val createdAt: String? = null,
-    @get:Schema(description = "고친 시각(같은 형식)") val updatedAt: String? = null,
+    @get:Schema(description = "만든 시각. ISO-8601(`2026-10-30T10:15:30+09:00`, 시간대가 없으면 UTC)이나 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`). 없거나 읽을 수 없으면 지금 시각", example = "2026-10-30 AM 10:15:30 +0900") val createdAt: String? = null,
+    @get:Schema(description = "고친 시각(같은 형식). 없거나 읽을 수 없으면 만든 시각") val updatedAt: String? = null,
     @get:Schema(description = "이 번호로 만든다(가져오기). 생략하면 다음 번호") val number: Long? = null,
     @get:Schema(description = "먼저 올린 첨부(`POST /files`)의 번호들") val temporaryUploadFiles: List<String>? = null
 )
@@ -64,7 +64,7 @@ class PostCreateItem(
 @Schema(description = "게시글 댓글 달기 요청(가져오기용). 알림은 보내지 않는다")
 class PostCommentCreateRequest(
     @get:Schema(description = "댓글 내용") val body: String? = null,
-    @get:Schema(description = "작성 시각(긴 형식)") val createdAt: String? = null,
+    @get:Schema(description = "작성 시각. ISO-8601(`2026-10-30T10:15:30+09:00`, 시간대가 없으면 UTC)이나 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`). 없거나 읽을 수 없으면 지금 시각") val createdAt: String? = null,
     @get:Schema(description = "작성자. 생략하면 토큰 주인") val author: AuthorByEmail? = null,
     @get:Schema(description = "먼저 올린 첨부의 번호들") val temporaryUploadFiles: List<String>? = null
 )

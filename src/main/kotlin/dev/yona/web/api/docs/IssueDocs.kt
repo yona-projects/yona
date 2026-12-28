@@ -136,7 +136,7 @@ class IssueCommentCreateRequest(
     @get:Schema(description = "댓글 내용(일반 흐름)") val comment: String? = null,
     @get:Schema(description = "댓글 내용(가져오기 흐름)") val body: String? = null,
     @get:Schema(description = "작성자(가져오기 흐름)") val author: AuthorByEmail? = null,
-    @get:Schema(description = "작성 시각(가져오기 흐름, 긴 형식)") val createdAt: String? = null,
+    @get:Schema(description = "작성 시각(가져오기 흐름). ISO-8601(`2026-10-30T10:15:30+09:00`, 시간대가 없으면 UTC)이나 긴 형식(`yyyy-MM-dd a hh:mm:ss Z`). 없거나 읽을 수 없으면 지금 시각") val createdAt: String? = null,
     @get:Schema(description = "먼저 올린 첨부의 번호들(가져오기 흐름)") val temporaryUploadFiles: List<String>? = null
 )
 

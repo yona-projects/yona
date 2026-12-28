@@ -45,10 +45,7 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
-import java.text.ParseException
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -523,12 +520,7 @@ class ExternalIssueApiController(
         return if (node.text("state").equals("OPEN", ignoreCase = true)) State.OPEN else State.CLOSED
     }
 
-    /** `yyyy-MM-dd a hh:mm:ss Z` 형식(영어)의 시각이다. 없거나 읽을 수 없으면 `null`이다 (v1.6 `parseDateString`). */
-    private fun parseDate(node: JsonNode?): Date? {
-        val text = node.text("date") ?: return null
-        // v1.6 형식을 먼저 읽고, 읽을 수 없으면 ISO-8601을 받는다(D-83, 추가). 둘 다 읽을 수 없으면 `null`이다
-        return try { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).parse(text) } catch (e: ParseException) { ApiInstants.parse(text) }
-    }
+    private fun parseDate(node: JsonNode?): Date? = ApiInstants.parseImported(node.text("date"))
 
     /** 담당자 배열의 첫 항목을 이메일로 찾는다 (v1.6 `findAssginee`). 없으면 `null`이다. */
     private fun assigneeByEmail(node: JsonNode?): User? {

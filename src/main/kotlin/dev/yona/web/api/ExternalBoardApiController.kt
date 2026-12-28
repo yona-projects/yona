@@ -22,10 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
-import java.text.ParseException
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -56,7 +53,7 @@ class ExternalBoardApiController(
      * 게시글 여러 개를 만든다. 본문: `{"posts": [{"title", "body", "author", "createdAt", "updatedAt", "number", "temporaryUploadFiles"}]}`.
      * 항목마다 `{"status": 201, "location": 주소}`를 모아 `201`로 답한다.
      */
-    @ApiOperation(operationId = "createPosts", tags = [ApiTags.BOARD], summary = "게시글 여러 개 만들기(가져오기용)", description = "게시글을 한 번에 여러 개 만든다. `number`를 주면 그 번호로 만들고, `author`는 이메일로 찾으며 없으면 익명 사용자(번호 -1)로 기록한다. 가져오기용이라 알림은 보내지 않는다. 항목마다 만든 글의 주소를 모아 `201`로 답한다. 글을 만들 수 있어야 한다.")
+    @ApiOperation(operationId = "createPosts", tags = [ApiTags.BOARD], summary = "게시글 여러 개 만들기(가져오기용)", description = "게시글을 한 번에 여러 개 만든다. `number`를 주면 그 번호로 만들고, `author`는 이메일로 찾으며 없으면 익명 사용자(번호 -1)로 기록한다. `createdAt`과 `updatedAt`은 이슈 가져오기처럼 읽고, 없거나 읽을 수 없으면 만든 시각은 지금, 고친 시각은 만든 시각이다. 가져오기용이라 알림은 보내지 않는다. 항목마다 만든 글의 주소를 모아 `201`로 답한다. 글을 만들 수 있어야 한다.")
     @BodyDoc(description = "만들 글", required = true, content = [Content(schema = Schema(implementation = PostsCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 만든 글의 주소", content = [Content(array = ArraySchema(schema = Schema(implementation = CreatedLocation::class)))])
     @ApiResponse(responseCode = "400", description = "`posts`가 배열이 아니거나 `title`이 없거나 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -119,10 +116,7 @@ class ExternalBoardApiController(
     private fun mayImport(viewer: User, project: dev.yona.domain.project.Project, author: User, numberGiven: Boolean): Boolean =
         (author.id == viewer.id && !numberGiven) || accessControl.isAllowed(viewer, project.asResource(), dev.yona.domain.enumeration.Operation.UPDATE)
 
-    private fun parseDate(node: JsonNode?): Date? {
-        val text = node.text("date") ?: return null
-        return try { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).parse(text) } catch (e: ParseException) { null }
-    }
+    private fun parseDate(node: JsonNode?): Date? = ApiInstants.parseImported(node.text("date"))
 
     private fun ids(node: JsonNode?): List<String> = if (node == null || !node.isArray) emptyList() else node.toList().map { it.asString("") }
 

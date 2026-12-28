@@ -144,6 +144,14 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `프로젝트의 만든 시각도 이슈 가져오기처럼 ISO-8601을 받는다`() {
+        val a = admin(); owner("xpiso")
+        json(post(api("owners/xpiso/projects")), a.token, """{"projectName":"iso","projectCreatedDate":"2020-01-02T15:04:05+09:00"}""").andExpect(status().isCreated)
+        entityManager.flush(); entityManager.clear()
+        assertEquals(java.time.Instant.parse("2020-01-02T06:04:05Z").toEpochMilli(), projects.findByOwnerIgnoreCaseAndNameIgnoreCase("xpiso", "iso")!!.createdDate!!.time)
+    }
+
+    @Test
     fun `REST로 만든 프로젝트에는 SITEMANAGER 역할 행이 한 개만 들어간다 (C130)`() {
         val a = admin(); owner("xpnew3")
         json(post(api("owners/xpnew3/projects")), a.token, """{"projectName":"twice"}""").andExpect(status().isCreated)

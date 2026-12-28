@@ -32,7 +32,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -87,7 +86,7 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
     fun `글 여러 개를 번호와 작성자, 시각과 함께 등록한다`() {
         val (user, project) = member(role = RoleType.MANAGER)
         val author = newUser()
-        val created = dateFormat.format(Date(1_600_000_000_000L))
+        val created = dateFormat.format(Date(1_600_000_000_000L)); val before = System.currentTimeMillis() - 2000
         val body = """{"posts":[{"title":"가져온 글","body":"내용 @${user.loginId}","author":{"email":"${author.email}"},"createdAt":"$created","updatedAt":"$created","number":5},{"title":"다음 글"}]}"""
         json(post(api(project, "posts")), user.token, body).andExpect(status().isCreated)
             .andExpect(jsonPath("$[0].status").value(201)).andExpect(jsonPath("$[0].location").value("/${project.owner}/${project.name}/post/5"))
@@ -97,8 +96,8 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
         val saved = postings.findAll().filter { it.project?.id == project.id }.associateBy { it.number }
         assertEquals("가져온 글", saved[5]!!.title); assertEquals(author.loginId, saved[5]!!.authorLoginId); assertEquals(1_600_000_000_000L / 1000, saved[5]!!.createdDate!!.time / 1000)
         assertEquals(user.loginId, saved[6]!!.authorLoginId)
-        // v1.6 BoardApi는 createdAt, updatedAt을 생략하면 생성자의 기본값을 null로 덮어쓴다. v2도 비워 두되 화면은 오류 없이 그린다.
-        assertNull(saved[6]!!.createdDate); assertNull(saved[6]!!.updatedDate)
+        // v1.6 BoardApi는 createdAt, updatedAt을 생략하면 생성자의 기본값을 null로 덮어써 최근 순 정렬에서 빠졌다. v2는 이슈 가져오기처럼 지금 시각으로 채운다
+        assertTrue(saved[6]!!.createdDate!!.time in before..System.currentTimeMillis() + 2000); assertEquals(saved[6]!!.createdDate, saved[6]!!.updatedDate)
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/${project.owner}/${project.name}/post/6")).andExpect(status().isOk)
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/${project.owner}/${project.name}/posts")).andExpect(status().isOk)
         assertEquals(0, events.stream(dev.yona.domain.board.PostingCreatedActivity::class.java).count())
@@ -125,6 +124,24 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
         val saved = comments.findAll().single()
         assertEquals(author.loginId, saved.authorLoginId); assertEquals(1_600_000_000_000L / 1000, saved.createdDate!!.time / 1000)
         assertEquals(1, postings.findAll().single { it.project?.id == project.id }.numOfComments)
+    }
+
+    @Test
+    fun `글과 댓글의 시각은 ISO-8601도 받고 없거나 읽을 수 없으면 지금 시각으로 채운다`() {
+        val (user, project) = member(); val before = System.currentTimeMillis() - 2000
+        fun now(date: Date?) = assertTrue(date != null && date.time in before..System.currentTimeMillis() + 2000, "$date")
+        val iso = java.time.Instant.parse("2026-02-01T09:00:00Z").toEpochMilli()
+        json(post(api(project, "posts")), user.token, """{"posts":[{"title":"ISO","createdAt":"2026-02-01T18:00:00+0900","updatedAt":"2026-02-02"},{"title":"만든 시각만","createdAt":"2026-02-01T09:00:00Z"},{"title":"깨진 시각","createdAt":"어제 오후","updatedAt":"오늘"}]}""")
+            .andExpect(status().isCreated)
+        for (createdAt in listOf("\"2026-02-01T09:00:00Z\"", "\"어제 오후\"", "null")) json(post(api(project, "posts/1/comments")), user.token, """{"body":"댓글","createdAt":$createdAt}""").andExpect(status().isCreated)
+        json(post(api(project, "posts/1/comments")), user.token, """{"body":"시각 없음"}""").andExpect(status().isCreated)
+        entityManager.flush(); entityManager.clear()
+        val saved = postings.findAll().filter { it.project?.id == project.id }.associateBy { it.title }
+        assertEquals(iso, saved["ISO"]!!.createdDate!!.time); assertEquals(java.time.Instant.parse("2026-02-02T00:00:00Z").toEpochMilli(), saved["ISO"]!!.updatedDate!!.time)
+        assertEquals(iso, saved["만든 시각만"]!!.createdDate!!.time); assertEquals(iso, saved["만든 시각만"]!!.updatedDate!!.time)
+        now(saved["깨진 시각"]!!.createdDate); assertEquals(saved["깨진 시각"]!!.createdDate, saved["깨진 시각"]!!.updatedDate)
+        val made = comments.findAll().filter { it.posting?.project?.id == project.id }.sortedBy { it.id }
+        assertEquals(iso, made[0].createdDate!!.time); assertEquals(4, made.size); made.drop(1).forEach { now(it.createdDate) }
     }
 
     @Test

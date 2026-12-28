@@ -45,12 +45,9 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
-import java.text.ParseException
-import java.text.SimpleDateFormat
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
 import io.swagger.v3.oas.annotations.media.ArraySchema
@@ -145,9 +142,8 @@ class ExternalProjectApiController(
         return created(projectNode(project))
     }
 
-    /** 요청의 `projectCreatedDate`(`yyyy-MM-dd a hh:mm:ss Z`, 영어)이다. 없거나 형식이 틀리면 `null`이라 지금 시각을 쓴다. */
-    private fun createdDate(json: JsonNode): java.util.Date? =
-        json.findValue("projectCreatedDate").text("projectCreatedDate")?.let { text -> try { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).parse(text) } catch (e: ParseException) { null } }
+    /** 요청의 `projectCreatedDate`이다. 이슈 가져오기와 같은 형식([ApiInstants.parseImported])을 받고, 없거나 형식이 틀리면 `null`이라 지금 시각을 쓴다. */
+    private fun createdDate(json: JsonNode): java.util.Date? = ApiInstants.parseImported(json.findValue("projectCreatedDate").text("projectCreatedDate"))
 
     private fun scope(json: JsonNode): ProjectScope = when (json.findValue("projectScope").text("projectScope")) {
         "PUBLIC" -> ProjectScope.PUBLIC
