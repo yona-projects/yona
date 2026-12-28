@@ -208,14 +208,34 @@ class SvnRepositories(private val dataDirectory: DataDirectory) {
      * 최신 리비전부터 거슬러 오르며 [limit]개 단위의 [page]쪽 이력이다. [path]로 좁힐 수 있다.
      *
      * 한 쪽은 [limit]개이다. v1.6은 시작과 끝 리비전을 모두 포함해서 한 쪽에 `limit + 1`개가 나오고 다음 쪽의 첫 리비전과 겹쳤다(R-62-1).
+     * 경로를 주면 그 경로를 바꾼 커밋만 세어 쪽을 나눈다. 최신 리비전에 없는 경로이면 비어 있다.
      */
     fun history(owner: String, name: String, page: Int, limit: Int, path: String?): List<SvnCommit> = session(owner, name) { repository ->
-        val paths = arrayOf(if (path != null) "/$path" else "/")
+        if (path != null) return pathHistory(repository, page, limit, path)
+        val paths = arrayOf("/")
         val start = repository.latestRevision - page.toLong() * limit
         var end = start - limit + 1
         if (end < 1) end = 1
         if (start < end) return emptyList()
         repository.log(paths, null, start, end, false, false).map { SvnCommit.of(it as SVNLogEntry) }
+    }
+
+    /**
+     * [path]를 바꾼 커밋의 [page]쪽이다. 리비전 번호로 구간을 나누면 구간의 시작에 경로가 없어 오류가 나거나 변경이 없는 빈 쪽이 생기므로, 늘 최신에서
+     * 시작해 앞쪽만큼 건너뛴다.
+     */
+    private fun pathHistory(repository: SVNRepository, page: Int, limit: Int, path: String): List<SvnCommit> {
+        val latest = repository.latestRevision
+        if (latest < 1) return emptyList()
+        val skipped = page.toLong() * limit
+        val found = ArrayList<SvnCommit>()
+        var count = 0L
+        try {
+            repository.log(arrayOf("/$path"), latest, 1, false, false, skipped + limit) { entry -> if (count++ >= skipped) found += SvnCommit.of(entry) }
+        } catch (e: SVNException) {
+            if (e.errorMessage.errorCode != SVNErrorCode.FS_NOT_FOUND) throw e
+        }
+        return found
     }
 
     /** 리비전 하나의 커밋이다. 없는 리비전이면 `null`이다. */

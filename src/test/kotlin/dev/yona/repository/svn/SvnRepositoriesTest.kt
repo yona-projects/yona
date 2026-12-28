@@ -129,6 +129,32 @@ class SvnRepositoriesTest {
     }
 
     @Test
+    fun `경로의 이력은 그 경로를 바꾼 커밋만 세어 쪽을 나눈다`() {
+        svn.create("own", "proj")
+        commit("old", mapOf("old.txt" to "1"))
+        (2..6).forEach { commit("other $it", mapOf("other.txt" to "$it")) }
+        commit("late", mapOf("late.txt" to "1"))
+        commit("late2", mapOf("late.txt" to "2"))
+        // 최신 쪽 구간에 변경이 없어도 옛 변경이 첫 쪽에 나온다
+        assertEquals(listOf("1"), svn.history("own", "proj", 0, 2, "old.txt").map { it.id })
+        // 다음 쪽의 시작 리비전에는 이 파일이 아직 없었다
+        assertEquals(listOf("8", "7"), svn.history("own", "proj", 0, 2, "late.txt").map { it.id })
+        assertEquals(emptyList(), svn.history("own", "proj", 1, 2, "late.txt"))
+        assertEquals(listOf("4", "3"), svn.history("own", "proj", 1, 2, "other.txt").map { it.id })
+        assertEquals(listOf("2"), svn.history("own", "proj", 2, 2, "other.txt").map { it.id })
+    }
+
+    @Test
+    fun `없거나 지운 경로의 이력은 오류가 아니라 비어 있다`() {
+        svn.create("own", "proj")
+        assertEquals(emptyList(), svn.history("own", "proj", 0, 2, "none.txt"))
+        commit("a", mapOf("a.txt" to "1"))
+        commit("지운다", deletes = listOf("a.txt"))
+        assertEquals(emptyList(), svn.history("own", "proj", 0, 2, "a.txt"))
+        assertEquals(emptyList(), svn.history("own", "proj", 0, 2, "none.txt"))
+    }
+
+    @Test
     fun `리비전 하나의 커밋을 읽는다`() {
         svn.create("own", "proj")
         commit("hello", mapOf("a.txt" to "x"), author = "carol")
