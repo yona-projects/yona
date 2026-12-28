@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.io.ByteArrayInputStream
 import java.util.zip.ZipInputStream
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -97,11 +98,36 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `폴더 안 항목의 링크는 폴더 경로를 인코딩하지 않고 파일 이름만 인코딩한다 (v1_6 와일드카드 역방향 라우트는 날것이다)`() {
+    fun `화면의 모든 링크는 폴더와 파일의 이름을 인코딩해 특수 문자가 든 경로로 이어진다`() {
         val p = project()
-        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("한글 폴더/파일 이름.txt" to "x".toByteArray())))
-        val doc = page("/${p.owner}/${p.name}/code/master/%ED%95%9C%EA%B8%80%20%ED%8F%B4%EB%8D%94")
-        assertEquals("/${p.owner}/${p.name}/code/master/한글 폴더/%ED%8C%8C%EC%9D%BC%20%EC%9D%B4%EB%A6%84.txt", doc.selectFirst("a[title=파일 이름.txt]")!!.attr("href"))
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a#b 100%/c?d/e&f#1%.txt" to "x".toByteArray())))
+        val base = "/${p.owner}/${p.name}"
+        val folder = "a%23b%20100%25/c%3Fd"
+        val file = "$folder/e%26f%231%25.txt"
+        val doc = page("$base/code/master/$folder")
+        assertEquals("$base/code/master/$file", doc.selectFirst(".listitem a[title='e&f#1%.txt']")!!.attr("href"))
+        assertEquals("$base/code/master/$folder", doc.selectFirst("select#branches option")!!.attr("value"))
+        val view = page("$base/code/master/$file")
+        val links = view.select(".code-viewer-wrap a[href]").map { it.attr("href") }.filter { "e&f" in it || "e%26f" in it }
+        assertTrue(links.size >= 3, links.toString())
+        for (link in links) assertTrue(file in link, link)
+        for (link in links.filter { "/rawcode/" in it || "/files/" in it || "/commits/" in it }) mockMvc.perform(get(java.net.URI.create(link))).andExpect(status().isOk)
+        assertTrue(links.any { "/rawcode/" in it } && links.any { "/files/" in it } && links.any { "/commits/" in it }, links.toString())
+    }
+
+    @Test
+    fun `커밋 이력의 링크는 경로를 인코딩한다`() {
+        val p = project()
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a#b/c&d 1%.txt" to "x".toByteArray())))
+        val base = "/${p.owner}/${p.name}"
+        val file = "a%23b/c%26d%201%25.txt"
+        val links = page("$base/commits/master/$file").select("a[href]").map { it.attr("href") }.filter { "a#b" in it || "a%23b" in it }
+        for (prefix in listOf("$base/commits/", "$base/code/", "$base/commit/")) assertTrue(links.any { it.startsWith(prefix) }, "$prefix $links")
+        for (link in links) {
+            assertTrue("a%23b" in link.replace("%2F", "/"), link)
+            mockMvc.perform(get(java.net.URI.create(link.substringBefore('#')))).andExpect(status().isOk)
+        }
+        assertTrue(links.any { "path=a%23b/c%26d%201%25.txt#" in it }, links.toString())
     }
 
     @Test
@@ -125,12 +151,14 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `스크립트의 프로젝트 이름과 처음 경로는 JS가 아니라 HTML 이스케이프로 나온다 (v1_6 view에서 따옴표 안에 곧바로 쓴다)`() {
-        // v1.6 code/view.scala.html은 `"sInitialPath": "@path"`처럼 Twirl 값을 문자열에 넣어 `&`, `<`, `'`가 `&amp;`, `&lt;`, `&#x27;`로 나온다
+    fun `스크립트의 프로젝트 이름과 처음 경로는 자바스크립트 문자열로 이스케이프해 원래 값 그대로 전한다`() {
+        // v1.6은 따옴표 안에 HTML 이스케이프한 값을 넣어 `&`가 든 경로가 `&amp;`로 전해지고 목록에서 그 항목을 찾지 못했다
         val p = project()
         GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a&b/it's <i>.txt" to "x".toByteArray())))
         val html = mockMvc.perform(get(java.net.URI.create("/${p.owner}/${p.name}/code/master/a&b/it's%20%3Ci%3E.txt"))).andExpect(status().isOk).andReturn().response.contentAsString
-        assertTrue(html.contains(""""sInitialPath": "a&amp;b/it&#x27;s &lt;i&gt;.txt","""), html.lines().firstOrNull { it.contains("sInitialPath") })
+        val literal = Regex("\"sInitialPath\": (\".*?\"),\n").find(html)!!.groupValues[1]
+        assertFalse("&amp;" in literal || "<" in literal, literal)
+        assertEquals("a&b/it's <i>.txt", tools.jackson.databind.json.JsonMapper.builder().build().readTree(literal.replace("\\'", "'")).asString(), literal)
         assertTrue(html.contains(""""sProjectName": "${p.name}","""))
     }
 

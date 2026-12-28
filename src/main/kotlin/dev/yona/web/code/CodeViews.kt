@@ -86,10 +86,4 @@ data class CodePage(
 
     /** 브랜치 선택 상자의 구역이다(D-30). */
     val branchGroups: List<BranchGroup> get() = branches.toGroups()
-
-    /** 스크립트 문자열에 그대로 쓰는 프로젝트 이름. v1.6은 Twirl 값을 JS 이스케이프 없이 넣어 HTML 이스케이프로 나온다. */
-    val scriptProjectName: String get() = dev.yona.web.TemplateHelper.escapeHtml(projectName)
-
-    /** 스크립트 문자열에 그대로 쓰는 처음 경로(위와 같다). */
-    val scriptInitialPath: String get() = dev.yona.web.TemplateHelper.escapeHtml(initialPath)
 }

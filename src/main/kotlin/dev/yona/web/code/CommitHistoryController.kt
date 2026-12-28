@@ -111,7 +111,7 @@ class CommitHistoryController(
             }.toGroups())
             // 역방향 라우트는 경로가 비면 끝에 `/`가 없다
             .addObject("filesTabUrl", "$base/code/${if (branchSegment != null) branchSegment else "HEAD"}")
-            .addObject("commitsTabUrl", if (path != null && branchSegment != null) "$base/commits/$branchSegment/$path" else historyUrl)
+            .addObject("commitsTabUrl", if (path != null && branchSegment != null) "$base/commits/$branchSegment/${UrlPaths.encodeEach(path)}" else historyUrl)
             .addObject("branchesTabUrl", "$base/branches")
             .addObject("tagsTabUrl", "$base/tags")
             .addObject("newerUrl", if (page > 0) pageUrl(historyUrl, path, branchSegment, page - 1) else null)
@@ -127,14 +127,14 @@ class CommitHistoryController(
         var partial = ""
         return path.split("/").map { part ->
             partial = if (partial.isEmpty()) part else "$partial/$part"
-            Crumb(if (root.endsWith("/")) root + partial else "$root/$partial", part)
+            Crumb(root + UrlPaths.encodeEach(partial), part)
         }
     }
 
     private fun row(project: Project, commit: CommitInfo, branch: String?, path: String?, base: String, threadCounts: Map<String, Int>, authors: Map<String, dev.yona.domain.user.User>, avatarUrls: Map<Long, String>): HistoryRow {
         val showUrl = if (branch != null) {
             var url = "$base/commit/${UrlPaths.routeSegment(commit.id)}?branch=${URLEncoder.encode(branch, Charsets.UTF_8)}"
-            if (path != null) url += "&path=$path#" + path.replace("/", "-").replace(".", "-")
+            if (path != null) url += "&path=${UrlPaths.encodeEach(path)}#" + UrlPaths.encode(path.replace("/", "-").replace(".", "-"))
             url
         } else "$base/commit/${UrlPaths.routeSegment(commit.id)}"
         val subversion = dev.yona.domain.vcs.VcsSupport(project.vcs).authorLoginIds
@@ -147,7 +147,7 @@ class CommitHistoryController(
         return HistoryRow(
             id = commit.id, shortId = commit.shortId, showUrl = showUrl, shortMessageHtml = HtmlUtils.htmlEscape(commit.shortMessage),
             moreHtml = if (hasMore) rendered.replace(lines[0] + "\n", "") else "", hasMore = hasMore,
-            browseUrl = path?.let { "$base/code/${UrlPaths.routeSegment(commit.shortId)}/$it" },
+            browseUrl = path?.let { "$base/code/${UrlPaths.routeSegment(commit.shortId)}/${UrlPaths.encodeEach(it)}" },
             commentCount = if (subversion) commentCount(project, commit.id, path) else threadCounts[commit.id] ?: 0, date = helper.agoOrDateString(commit.authorDate),
             authorHref = user?.let { siteUrls.path("/${it.loginId}") }, authorLoginId = user?.loginId, authorName = user?.name ?: commit.authorName.takeIf { it.isNotEmpty() },
             avatarUrl = if (user != null) avatarUrls[user.id] ?: avatars.avatarUrl(user) else if (subversion) null else avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE),

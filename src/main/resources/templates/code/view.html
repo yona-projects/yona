@@ -168,8 +168,8 @@
         $("#open-in-browser").each(function(){ new bootstrap.Popover(this, {trigger: "hover", placement: "top"}); });
 
         $yona.loadModule("code.Browser", {
-            "sProjectName": "[(${page.scriptProjectName})]",
-            "sInitialPath": "[(${page.scriptInitialPath})]",
+            "sProjectName": /*[[${page.projectName}]]*/ "",
+            "sInitialPath": /*[[${page.initialPath}]]*/ "",
             "sMetaInfoURL": /*[[${page.metaInfoUrl}]]*/ "",
             "sBasePathURL": /*[[${page.basePathUrl}]]*/ ""
         });

@@ -76,6 +76,14 @@ class DiffHtmlRendererTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `커밋 번호의 링크는 특수 문자가 든 파일 경로를 인코딩한다`() {
+        val p = project()
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a#b/c?1%.txt" to "x\n".toByteArray())), TestCommit("수정", mapOf("a#b/c?1%.txt" to "y\n".toByteArray())))
+        val links = html(p).select("a[target=_blank][href*='/code/']").map { it.attr("href") }
+        assertTrue(links.size >= 2 && links.all { it.endsWith("/a%23b/c%3F1%25.txt") }, links.toString())
+    }
+
+    @Test
     fun `추가한 파일과 지운 파일은 전체 줄을 그리고 머리글에 종류를 쓴다`() {
         val p = project()
         GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("gone.txt" to lines("x", "y").toByteArray())),

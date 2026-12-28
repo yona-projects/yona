@@ -43,8 +43,8 @@ class CodePageAssembler(
         val base = siteUrls.path(UrlPaths.projectPath(owner, name))
         val branchSegment = UrlPaths.routeSegment(branch)
         // v1.6 역방향 라우트는 경로가 비어 있으면 `path=""` 고정값을 가진 `/code/:branch` 라우트를 골라 끝에 `/`가 없다.
-        // `*path` 자리는 인코딩하지 않고 그대로 찍는다(한글, 공백, `#`, `?`가 든 이름도 그대로 나간다)
-        val codeUrl = { segment: String, rest: String -> if (rest.isEmpty()) "$base/code/$segment" else "$base/code/$segment/$rest" }
+        // `*path` 자리는 `/`로 나뉜 부분마다 인코딩한다(v1.6은 그대로 찍어 `#`, `?`, `%`가 든 이름의 링크가 끊겼다)
+        val codeUrl = { segment: String, rest: String -> if (rest.isEmpty()) "$base/code/$segment" else "$base/code/$segment/${UrlPaths.encodeEach(rest)}" }
         val lastType = chain.last()["type"]
         val dir = if (lastType == "folder" && path.isNotEmpty()) "$path/" else path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
         val branches = selectorRefs(repositories.refNames(project)).map { ref ->
@@ -86,8 +86,7 @@ class CodePageAssembler(
     private fun folder(project: Project, info: Map<String, Any?>, branchSegment: String, base: String): FolderView {
         val listPath = info["path"] as? String ?: ""
         @Suppress("UNCHECKED_CAST") val data = info["data"] as Map<String, Map<String, Any?>>
-        // v1.6 `routes.CodeApp.codeBrowserWithBranch(..., listPath)`는 와일드카드를 인코딩하지 않으므로 폴더 경로는 날것이고 파일 이름만 인코딩한다
-        val filePath = "$base/code/$branchSegment/" + listPath
+        val filePath = "$base/code/$branchSegment/" + UrlPaths.encodeEach(listPath)
         val rows = data.map { (fileName, file) ->
             val folder = file["type"] == "folder"
             val loginId = file["userLoginId"] as? String ?: ""
@@ -108,6 +107,7 @@ class CodePageAssembler(
         val revId = (if (git) info["commitId"] else info["revisionNo"]) as? String ?: ""
         // 열기 주소의 리비전은 Git은 브랜치 이름, Subversion은 리비전 번호이다 (v1.6 `partial_view_file`의 `getRevIdString`).
         val revSegment = if (git) UrlPaths.routeSegment(branchItemName(branch)) else UrlPaths.routeSegment(revId)
+        val encodedPath = UrlPaths.encodeEach(path)
         val binary = info["isBinary"] == true
         val data = info["data"] as? String
         val size = (info["size"] as? Number)?.toLong() ?: 0L
@@ -123,11 +123,10 @@ class CodePageAssembler(
         }
         return FileView(
             fileName = path.substringAfterLast('/'), path = path, revId = revId,
-            // 역방향 라우트의 `*path`는 인코딩하지 않는다(v1.6 `routes.CodeApp.showRawFile` 등)
-            rawUrl = "$base/rawcode/${UrlPaths.routeSegment(revId)}/$path",
-            openUrl = "$base/files/$revSegment/$path",
-            historyUrl = "$base/commits/${UrlPaths.routeSegment(branch)}/$path",
-            commitUrl = "$base/commit/${UrlPaths.routeSegment(revId)}" + (if (branch.isNotEmpty()) "?branch=${URLEncoder.encode(branch, Charsets.UTF_8)}" else "") + "#$path",
+            rawUrl = "$base/rawcode/${UrlPaths.routeSegment(revId)}/$encodedPath",
+            openUrl = "$base/files/$revSegment/$encodedPath",
+            historyUrl = "$base/commits/${UrlPaths.routeSegment(branch)}/$encodedPath",
+            commitUrl = "$base/commit/${UrlPaths.routeSegment(revId)}" + (if (branch.isNotEmpty()) "?branch=${URLEncoder.encode(branch, Charsets.UTF_8)}" else "") + "#$encodedPath",
             userHref = userLink(info["userLoginId"] as? String ?: ""), avatarUrl = info["avatar"] as? String ?: "", author = info["author"] as? String ?: "",
             ago = (info["createdDate"] as? Long)?.let { helper.agoOrDateString(Date(it)) }.orEmpty(), commitMessage = info["commitMessage"] as? String ?: "",
             lineEnding = if (binary) "" else LineEnding.find(data.orEmpty()).name, commentCount = if (dev.yona.domain.vcs.VcsSupport(project.vcs).lineCommentThreads) reviewThreads.countOnCommit(project, revId, path).toLong() else 0L, binary = binary, mode = mode, size = size, mimeType = mimeType,
