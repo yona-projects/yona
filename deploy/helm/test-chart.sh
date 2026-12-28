@@ -103,8 +103,17 @@ PY
 fail=$((fail | $?))
 mine="$(render --set database.existingSecret=mine)"
 check "기존 Secret을 주면 PostgreSQL과 Yona가 모두 그것을 쓴다" "2 0" "$(echo "$mine" | grep -c 'secretName: mine') $(echo "$mine" | grep -c '^kind: Secret')"
+nopw="$(render --set database.type=mariadb --set database.url=jdbc:mariadb://db/yona)"
+check "외부 DB에 비밀번호도 기존 Secret도 주지 않으면 오류" "yes" "$(echo "$nopw" | grep -q 'database.existingSecret or database.password is required' && echo yes || echo no)"
 long="$(helm template "$(printf 'a%.0s' $(seq 1 53))" "$CHART" 2>&1)"
 check "배포 이름이 길어도 이름이 63자를 넘지 않는다" "0 yes" "$(echo "$long" | grep -E '^  name: ' | awk 'length($2) > 63' | wc -l) $(echo "$long" | grep -q 'kind: StatefulSet' && echo yes || echo no)"
+# StatefulSet 컨트롤러는 파드 레이블에 <이름>-<해시 10자>를 넣는다. 이름이 52자를 넘으면 레이블이 63자를 넘어 파드가 만들어지지 않는다
+sts_names() { helm template "$1" "$CHART" | python3 -c 'import sys, yaml; print(" ".join(sorted(d["metadata"]["name"] for d in yaml.safe_load_all(sys.stdin) if d and d["kind"] == "StatefulSet")))'; }
+for n in 36 45 53; do
+  check "배포 이름이 ${n}자여도 StatefulSet의 이름은 52자를 넘지 않고 서로 다르다" "2" "$(sts_names "$(printf 'a%.0s' $(seq 1 "$n"))" | tr ' ' '\n' | awk 'length($1) <= 52' | sort -u | wc -l)"
+done
+check "짧은 배포 이름의 StatefulSet 이름은 그대로이다" "git-yona git-yona-postgresql" "$(sts_names git)"
+check "길이 제한에 걸리지 않는 가장 긴 이름도 그대로이다" "$(printf 'a%.0s' $(seq 1 36))-yona $(printf 'a%.0s' $(seq 1 36))-yona-postgresql" "$(sts_names "$(printf 'a%.0s' $(seq 1 36))")"
 echo "== kubectl 클라이언트 검증(서버 없이)"
 if command -v kubectl >/dev/null 2>&1; then
   echo "$pg" | kubectl apply --dry-run=client --validate=false -f - >/dev/null 2>&1 && echo "  ok   kubectl apply --dry-run=client" || echo "  건너뜀: kubectl이 클러스터 없이 검증하지 못했다"

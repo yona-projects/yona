@@ -1,5 +1,18 @@
+{{/*
+StatefulSet의 이름을 정한다. 인자: (list 최상위 문맥, 원래 이름, 줄인 이름).
+StatefulSet 컨트롤러는 파드 레이블에 <이름>-<해시 10자>를 넣는다. 레이블 값은 63자까지라서 이름이 52자를 넘으면 파드가 만들어지지 않는다.
+다만 원래 이름으로 이미 설치한 StatefulSet이 있으면 그 이름을 그대로 쓴다. 이름이 바뀌면 새 볼륨으로 시작해 데이터가 없는 것처럼 보인다.
+*/}}
+{{- define "yona.statefulSetName" -}}
+{{- $root := index . 0 -}}{{- $full := index . 1 -}}{{- $name := index . 2 -}}
+{{- if ne $full $name -}}{{- if lookup "apps/v1" "StatefulSet" $root.Release.Namespace $full -}}{{- $name = $full -}}{{- end -}}{{- end -}}
+{{ $name }}
+{{- end -}}
+
 {{- define "yona.fullname" -}}
-{{- if contains .Chart.Name .Release.Name -}}{{ .Release.Name | trunc 63 | trimSuffix "-" }}{{- else -}}{{ printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" }}{{- end -}}
+{{- $full := .Release.Name -}}
+{{- if not (contains .Chart.Name .Release.Name) -}}{{- $full = printf "%s-%s" .Release.Name .Chart.Name -}}{{- end -}}
+{{- include "yona.statefulSetName" (list . ($full | trunc 63 | trimSuffix "-") ($full | trunc 52 | trimSuffix "-")) -}}
 {{- end -}}
 
 {{- define "yona.labels" -}}
@@ -19,9 +32,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
 
-{{/* 비밀번호가 든 Secret의 이름: 기존 Secret이 있으면 그것을, 아니면 차트가 만든 것을 쓴다. */}}
+{{/*
+비밀번호가 든 Secret의 이름: 기존 Secret이 있으면 그것을, 아니면 차트가 만든 것을 쓴다.
+외부 데이터베이스인데 둘 다 주지 않으면 없는 Secret 때문에 파드가 시작하지 못하므로 렌더링에서 멈춘다. 같은 이름의 Secret을 직접 만들어 둔 설치는 그대로 받아들인다.
+*/}}
 {{- define "yona.dbSecretName" -}}
-{{- if .Values.database.existingSecret -}}{{ .Values.database.existingSecret }}{{- else -}}{{ include "yona.fullname" . }}-db{{- end -}}
+{{- if .Values.database.existingSecret -}}{{ .Values.database.existingSecret }}
+{{- else -}}
+{{- $name := printf "%s-db" (include "yona.fullname" .) -}}
+{{- if and (not .Values.database.password) (ne (include "yona.bundledPostgresql" .) "true") -}}
+{{- if not (lookup "v1" "Secret" .Release.Namespace $name) -}}{{- fail "database.existingSecret or database.password is required when an external database (database.url) is used" -}}{{- end -}}
+{{- end -}}
+{{ $name }}
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -33,7 +56,8 @@ helm upgrade --reuse-values로 올린 예전 설치에는 postgresql 값이 없�
 {{- end -}}
 
 {{- define "yona.postgresqlName" -}}
-{{ include "yona.fullname" . | trunc 52 | trimSuffix "-" }}-postgresql
+{{- $base := include "yona.fullname" . -}}
+{{- include "yona.statefulSetName" (list . (printf "%s-postgresql" ($base | trunc 52 | trimSuffix "-")) (printf "%s-postgresql" ($base | trunc 41 | trimSuffix "-"))) -}}
 {{- end -}}
 
 {{/* Yona 서비스의 선택자와 겹치지 않아야 한다. */}}
