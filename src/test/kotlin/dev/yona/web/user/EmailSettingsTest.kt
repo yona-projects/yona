@@ -407,4 +407,11 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         add(login(user), "a".repeat(250) + "@example.com").andExpect(status().isSeeOther).andExpect(flash().attribute("warning", "Valid email required"))
         assertTrue(emails.findByUserIdOrderById(user.id!!).isEmpty())
     }
+
+    @Test
+    fun `다른 사용자가 이미 인증한 주소의 확인 링크를 열면 오류가 아니라 거절이고 인증되지 않는다`() {
+        val token = freshToken(); val mine = sub(newUser(), "taken@example.com", false, token = token); val theirs = sub(newUser(), "Taken@example.com", true)
+        mockMvc.perform(get("/user/email/confirm/${mine.id}/$token")).andExpect(status().isForbidden)
+        emails.flush(); assertEquals(false, emails.findById(mine.id!!).get().valid); assertEquals(true, emails.findById(theirs.id!!).get().valid)
+    }
 }

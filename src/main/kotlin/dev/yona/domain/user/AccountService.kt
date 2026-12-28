@@ -140,11 +140,12 @@ class AccountService(
     }
 
     /**
-     * 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리거나, 이미 인증되었거나, 발급한 지 [TOKEN_VALID]가
-     * 지났으면 `false`이다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
+     * 토큰이 맞으면 보조 이메일을 인증 상태로 바꾸고 같은 주소의 다른 인증 전 행을 지운다. 틀리거나, 이미 인증되었거나(다른 사용자가 인증한 주소도 그렇다), 발급한 지
+     * [TOKEN_VALID]가 지났으면 `false`이다. v1.6은 사용한 뒤에도, 시간이 지나도 같은 링크가 계속 유효했다(보안 점검 M-2).
      */
     fun confirmEmail(email: Email, token: String): Boolean {
         if (email.token != token || email.valid == true || !isFresh(token)) return false
+        if (emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)) return false
         email.valid = true
         emails.save(email)
         emails.flush()
