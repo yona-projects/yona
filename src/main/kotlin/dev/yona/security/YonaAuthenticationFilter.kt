@@ -53,7 +53,7 @@ class YonaAuthenticationFilter(
 
     /** 요청이 외부 API 경로(`/-_-api` 자신과 그 아래)인지이다. 홈의 별칭 `/-_-api`도 같은 이름 공간이라 세션을 보지 않는다. */
     private fun isApiPath(request: HttpServletRequest): Boolean {
-        val path = request.requestURI.removePrefix(request.contextPath.orEmpty())
+        val path = dev.yona.util.RequestPaths.withinApplication(request)
         return path == API_PREFIX || path.startsWith("$API_PREFIX/")
     }
 

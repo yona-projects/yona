@@ -87,7 +87,7 @@ class McpAccessFilter(
 
         /** 요청이 MCP 서버 경로(`/mcp` 자신과 그 아래)인지이다. */
         fun isMcpPath(request: HttpServletRequest): Boolean {
-            val path = request.requestURI.removePrefix(request.contextPath.orEmpty())
+            val path = dev.yona.util.RequestPaths.withinApplication(request)
             return path == PATH || path.startsWith("$PATH/")
         }
     }

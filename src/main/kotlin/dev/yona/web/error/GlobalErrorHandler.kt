@@ -124,7 +124,7 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     }
 
     /** 외부 REST의 요청인지이다. */
-    private fun isApi(request: HttpServletRequest): Boolean = request.requestURI.removePrefix(request.contextPath.orEmpty()).startsWith("/-_-api/")
+    private fun isApi(request: HttpServletRequest): Boolean = dev.yona.util.RequestPaths.withinApplication(request).startsWith("/-_-api/")
 
     /** 외부 REST의 오류 응답이다. [text]가 없으면 상태에 맞는 문장을 쓴다. */
     private fun apiError(status: HttpStatus, text: String? = null): ResponseEntity<Map<String, String>> {

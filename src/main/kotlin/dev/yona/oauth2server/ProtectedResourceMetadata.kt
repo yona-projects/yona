@@ -58,7 +58,7 @@ class McpProtectedResourceMetadataController {
  */
 class ProtectedResourceChallengeFilter : OncePerRequestFilter() {
 
-    override fun shouldNotFilter(request: HttpServletRequest): Boolean = !request.requestURI.removePrefix(request.contextPath.orEmpty()).startsWith("/-_-api")
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean = !dev.yona.util.RequestPaths.withinApplication(request).startsWith("/-_-api")
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val origin = WebAuthnContexts.of(request).origin + request.contextPath.orEmpty()

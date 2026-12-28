@@ -168,4 +168,25 @@ class McpAccessTest : AbstractIntegrationTest() {
             .andExpect(jsonPath("$.resource").value("http://localhost/mcp")).andExpect(jsonPath("$.authorization_servers[0]").value("http://localhost"))
             .andExpect(jsonPath("$.scopes_supported").isArray)
     }
+
+    @Test
+    fun `경로 매개변수를 붙이거나 글자를 인코딩한 주소에도 같은 규칙을 적용한다`() {
+        fun send(uri: String) = mockMvc.perform(
+            post(java.net.URI.create(uri)).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM).content(initialize).header("Authorization", "x")
+        )
+        val paths = listOf("/mcp", "/mcp;x", "/mcp;a=b", "/%6dcp", "/%6Dcp;x")
+        for (path in paths) send(path).andExpect(status().isUnauthorized).andExpect(header().exists("WWW-Authenticate"))
+        settings.setMcpEnabled(false)
+        for (path in paths) send(path).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `외부 API도 다른 표기의 주소로 세션을 쓰지 않는다`() {
+        val session = org.springframework.mock.web.MockHttpSession().also {
+            it.setAttribute(org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, org.springframework.security.core.context.SecurityContextImpl(dev.yona.security.YonaAuthentication.of(user())))
+        }
+        for (path in listOf("/-_-api/v1/user/projects", "/-_-api;x/v1/user/projects", "/-_-%61pi/v1/user/projects")) {
+            mockMvc.perform(get(java.net.URI.create(path)).session(session)).andExpect(status().isUnauthorized).andExpect(header().exists("WWW-Authenticate"))
+        }
+    }
 }
