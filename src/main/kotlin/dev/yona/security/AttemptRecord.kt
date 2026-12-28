@@ -28,6 +28,15 @@ class AttemptRecord(
     var lockedUntil: Long = 0
 )
 
+/**
+ * 확인하기 전에 예약해 둔 시도 하나이다([AttemptStore.reserve]).
+ *
+ * @property key 예약한 기록의 키
+ * @property at 예약한 시각(에폭 밀리초)
+ * @property before 예약하기 전의 [AttemptRecord.lockedUntil]. 앞선 실패가 있었으면 그 시각을 음수로 바꾼 값이고 없었으면 0이다
+ */
+class AttemptReservation internal constructor(val key: String, internal val at: Long, internal val before: Long)
+
 /** [AttemptRecord] 저장소이다. */
 interface AttemptRecordRepository : JpaRepository<AttemptRecord, String> {
     /** 행을 쓰기 잠금으로 읽는다. 같은 키의 동시 갱신이 서로 덮어쓰지 못하게 한다(보안 점검 M-4). */
@@ -95,33 +104,38 @@ class AttemptStore(
     }
 
     /**
-     * 비밀번호나 코드를 확인하기 **전에** 시도를 하나 예약한다. 허용하면 `true`이다. 행을 잠그고 읽어 동시에 몰린 요청도 한도([limit])만큼만 통과한다.
+     * 비밀번호나 코드를 확인하기 **전에** 시도를 하나 예약한다. 허용하지 않으면 `null`이다. 행을 잠그고 읽어 동시에 몰린 요청도 한도([limit])만큼만 통과한다.
      * 한도를 넘은 시도는 거절하고 [lockMillis] 동안 잠근다. 맞았을 때는 호출하는 쪽이 [clear]로 지운다. 확인한 뒤에 실패를 세던 방식은 확인이 끝나기 전에
      * 들어온 요청이 모두 잠금 검사를 통과해 병렬 요청으로 한도를 넘길 수 있었다(보안 점검 M-4).
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun reserve(key: String, now: Long, limit: Int, lockMillis: Long): Boolean {
+    fun reserve(key: String, now: Long, limit: Int, lockMillis: Long): AttemptReservation? {
         val existing = records.findForUpdate(key)
         val entry = existing ?: AttemptRecord(key)
-        if (entry.lockedUntil > now) return false
+        if (entry.lockedUntil > now) return null
         forgetOld(entry, now, lockMillis)
         if (entry.failures >= limit) {
             entry.lockedUntil = now + lockMillis; entry.failures = 0
             write(entry, existing == null)
-            return false
+            return null
         }
+        val before = entry.lockedUntil
         entry.failures++
         entry.lockedUntil = -now
         write(entry, existing == null)
-        return true
+        return AttemptReservation(key, now, before)
     }
 
-    /** 예약한 시도 하나를 되돌린다. 그 전에 센 실패는 남는다. */
+    /**
+     * [reservation]으로 예약한 시도를 되돌린다. 그 전에 센 실패는 그 시각과 함께 남는다. 시각을 되살리지 않으면 맞은 시도가 앞선 실패를 새것으로 만들어 [forgetOld]가 제때 잊지 못한다.
+     * 예약한 뒤에 다른 시도가 있었으면 그 시도의 시각을 그대로 둔다.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun release(key: String) {
-        val entry = records.findForUpdate(key) ?: return
+    fun release(reservation: AttemptReservation) {
+        val entry = records.findForUpdate(reservation.key) ?: return
         if (entry.failures == 0) return
         entry.failures--
+        if (entry.lockedUntil == -reservation.at) entry.lockedUntil = reservation.before
         records.saveAndFlush(entry)
     }
 

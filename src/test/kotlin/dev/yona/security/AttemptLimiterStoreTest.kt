@@ -156,9 +156,13 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
     fun `맞은 시도를 되돌려도 남은 실패의 시각은 그대로이고 시각을 모르는 옛 기록은 다음 시도부터 센다`() {
         val key = "test:expiry-release"
         try {
-            repeat(2) { attempts.reserve(key) }; attempts.release(key); assertEquals(1, records.findById(key).get().failures)
-            attempts.advanceClock(Duration.ofMinutes(16)); attempts.reserve(key); assertEquals(1, records.findById(key).get().failures)
-            attempts.release(key); assertEquals(0, records.findById(key).get().failures); assertFalse(attempts.isLocked(key))
+            attempts.reserve(key); attempts.advanceClock(Duration.ofMinutes(10)); attempts.release(attempts.tryReserve(key)!!); assertEquals(1, records.findById(key).get().failures)
+            // 맞은 시도에서는 6분이 지났을 뿐이지만 틀린 시도에서는 16분이 지났으므로 그 실패를 잊는다
+            attempts.advanceClock(Duration.ofMinutes(6)); val only = attempts.tryReserve(key)!!; assertEquals(1, records.findById(key).get().failures)
+            attempts.release(only); assertEquals(0, records.findById(key).get().failures); assertFalse(attempts.isLocked(key))
+            // 확인하는 사이에 다른 시도가 틀렸으면 그 시각을 옛것으로 되돌리지 않는다
+            attempts.recordFailure(key); attempts.advanceClock(Duration.ofMinutes(10)); val slow = attempts.tryReserve(key)!!; attempts.advanceClock(Duration.ofMinutes(4)); attempts.recordFailure(key); attempts.release(slow)
+            attempts.advanceClock(Duration.ofMinutes(5)); attempts.recordFailure(key); assertEquals(3, records.findById(key).get().failures)
             records.saveAndFlush(AttemptRecord(key, 3, 0)); attempts.reserve(key); assertEquals(4, records.findById(key).get().failures)
         } finally { attempts.resetClock(); attempts.clear(key) }
     }

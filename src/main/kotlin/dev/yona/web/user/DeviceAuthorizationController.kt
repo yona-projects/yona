@@ -67,9 +67,9 @@ class DeviceAuthorizationController(
     private fun lookup(userCode: String?): DeviceAuthorization? {
         val key = limitKey()
         // 찾기 전에 시도를 예약한다(보안 점검 M-4)
-        if (!attempts.reserve(key)) return null
+        val attempt = attempts.tryReserve(key) ?: return null
         val auth = service.findByUserCode(userCode)
-        if (auth != null) attempts.release(key) else attempts.settleFailure(key)
+        if (auth != null) attempts.release(attempt) else attempts.settleFailure(key)
         return auth
     }
 

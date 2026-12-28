@@ -31,7 +31,10 @@ class TwoFactorAttempts(private val store: AttemptStore) {
      * 확인하기 전에 시도를 예약한다. 허용하면 `true`, 잠겼거나 한도를 넘으면 `false`이다(보안 점검 M-4). 새 키를 동시에 처음 만드는 요청이 기본 키 충돌을
      * 내면 잠시 뒤 다시 읽어 센다.
      */
-    fun reserve(key: String): Boolean = retrying { store.reserve(key, now(), LIMIT, LOCK.toMillis()) }
+    fun reserve(key: String): Boolean = tryReserve(key) != null
+
+    /** [reserve]와 같되 [release]로 되돌릴 수 있는 예약을 돌려준다. 허용하지 않으면 `null`이다. */
+    fun tryReserve(key: String): AttemptReservation? = retrying { store.reserve(key, now(), LIMIT, LOCK.toMillis()) }
 
     /** 같은 키를 동시에 처음 만들어 기본 키가 충돌하거나 잠금 대기 시간을 넘으면 다시 시도한다. */
     private fun <T> retrying(action: () -> T): T {
@@ -49,7 +52,7 @@ class TwoFactorAttempts(private val store: AttemptStore) {
     fun settleFailure(key: String): Boolean = store.lockIfExhausted(key, now(), LIMIT, LOCK.toMillis())
 
     /** 예약한 시도가 맞았지만 그 전의 실패는 남겨 두어야 할 때 부른다. 맞는 값을 누구나 만들 수 있으면 [clear]로 횟수를 지우는 일이 한도를 없앤다. */
-    fun release(key: String) = store.release(key)
+    fun release(reservation: AttemptReservation) = store.release(reservation)
 
     /** 성공했거나 관리자가 풀었을 때 기록을 지운다. */
     fun clear(key: String) = store.clear(key)
