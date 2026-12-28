@@ -14,6 +14,8 @@
  * 서버가 내려 주는 값(토큰, 로그인 아이디, 이메일, OAuth state)은 `#migration-app`의 `data-*` 속성으로 받는다.
  */
 
+import { latestRequest } from "../util.js";
+
 // ES 모듈로 불러온다(<script type="module">). 모듈은 지연 실행되어 head의 클래식 스크립트(jQuery, vue.global.prod.js, yona.Common.js)가 먼저 준비된다.
 const CONFIG = {
     // 서버를 하위 경로(`https://서버/yona/`)에 올렸으면 그 경로이다. 레이아웃이 `window.yonaContextPath`로 알려 준다(shell-F16)
@@ -84,6 +86,7 @@ function http(config) {
 
 ////////////////////////////// 서비스
 
+/** 만든 마일스톤의 번호표이다. 대상 저장소(`소유자/이름`)마다 원본 마일스톤의 아이디를 GitHub의 번호로 잇는다. */
 const milestoneMapper = {};
 const labelOfPost = "게시글";
 // 화면과 서비스가 같이 쓰는 가져오기 결과이다. 서비스가 `count`를 올릴 때 화면이 바뀌도록 반응형으로 만든다.
@@ -289,10 +292,10 @@ const migrationService = {
         }
 
         function milestoneMapping(data, response) {
-            if (!milestoneMapper[destination.projectName]) {
-                milestoneMapper[destination.projectName] = {};
+            if (!milestoneMapper[destination.full_name]) {
+                milestoneMapper[destination.full_name] = {};
             }
-            milestoneMapper[destination.projectName][data.milestone.id] = response.data.number;
+            milestoneMapper[destination.full_name][data.milestone.id] = response.data.number;
         }
 
         return http({"method": "GET", "url": sourceProjectUrl}).then((response) => {
@@ -409,7 +412,6 @@ const migrationService = {
 };
 
 function preprocessIssueData(data, destination, issueLabelMap) {
-    const projectName = destination.projectName;
     // 담당자 매핑
     if (destination.assignees && destination.assignees[data.issue.assignee]) {
         data.issue.assignee = destination.assignees[data.issue.assignee].login;
@@ -430,8 +432,8 @@ function preprocessIssueData(data, destination, issueLabelMap) {
 
     // 마일스톤 매핑
     if ("milestoneId" in data.issue) {
-        if (milestoneMapper[projectName]) {
-            data.issue.milestone = milestoneMapper[projectName][data.issue.milestoneId];
+        if (milestoneMapper[destination.full_name]) {
+            data.issue.milestone = milestoneMapper[destination.full_name][data.issue.milestoneId];
         } else {
             delete data.issue.milestone;
         }
@@ -539,6 +541,8 @@ const MigrationApp = {
         this.yobiUser = root.getAttribute("data-login-id");
         this.yobiUserEmail = root.getAttribute("data-email");
         this.testNotiMsg = Messages("migration.js.destinationOnly");
+        this.beginSource = latestRequest();
+        this.assigneeTimers = {};
         this.activate();
         this.setUserToken(this.token);
     },
@@ -654,11 +658,16 @@ const MigrationApp = {
             }).catch(logUnexpected);
         },
 
+        /** 고른 원본의 자료를 읽는다. 읽는 동안에는 원본을 비워 앞에 고른 프로젝트를 옮기지 못하게 하고, 마지막에 고른 프로젝트의 답만 쓴다. */
         "getSourceProject": function (owner, projectName) {
             const vm = this;
+            const isLatest = this.beginSource();
+            this.source = {};
             this.loadingBar.start();
             migrationService.getSourceProject(owner, projectName).then((data) => {
-                vm.source = data;
+                if (isLatest()) {
+                    vm.source = data;
+                }
             }).catch(logUnexpected).finally(vm.loadingBar.end);
         },
 
@@ -743,13 +752,14 @@ const MigrationApp = {
         },
 
         "checkIfDestinationHaveDataAlready": function () {
-            const vm = this;
-            const milestones = migrationService.haveMilestonesAlready(this.destination);
-            const posts = migrationService.havePostsAlready(this.destination);
-            const issues = migrationService.haveIssuesAlready(this.destination);
-            if (milestones) { milestones.then((response) => { vm.destination.milestones = response.data; }); }
-            if (posts) { posts.then((response) => { vm.destination.posts = response.data; }); }
-            if (issues) { issues.then((response) => { vm.destination.issues = response.data; }); }
+            // 답을 기다리는 사이 다른 대상을 고를 수 있으므로 물어본 대상에 적는다
+            const destination = this.destination;
+            const milestones = migrationService.haveMilestonesAlready(destination);
+            const posts = migrationService.havePostsAlready(destination);
+            const issues = migrationService.haveIssuesAlready(destination);
+            if (milestones) { milestones.then((response) => { destination.milestones = response.data; }); }
+            if (posts) { posts.then((response) => { destination.posts = response.data; }); }
+            if (issues) { issues.then((response) => { destination.issues = response.data; }); }
         },
 
         /** 담당자 입력칸의 값(`destination.assignees[원본 로그인].login`). 없으면 빈 글자. */
@@ -816,15 +826,16 @@ const MigrationApp = {
 
             function checkUserExisted() {
                 migrationService.userExistAtDestinationProject(destination.owner, destination.projectName, destUser).then((response) => {
+                    // 담당자 목록은 대상을 바꿔도 이어 쓴다. 답을 기다리는 사이 대상이나 계정을 바꿨으면 그 답은 쓰지 않는다
+                    const assignee = destination.assignees[sourceUser];
+                    if (vm.destination.full_name !== destination.full_name || assignee.login !== destUser) {
+                        return;
+                    }
                     if (response.status === 204) {
-                        if (!vm.destination.assignees) {
-                            vm.destination.assignees = {};
-                        }
-                        vm.destination.assignees[sourceUser].confirmed = true;
-                        vm.destination.assignees[sourceUser].login = destUser;
+                        assignee.confirmed = true;
                         vm.addAssigneeToLocal(sourceUser, destUser);
                     } else {
-                        vm.destination.assignees[sourceUser].confirmed = false;
+                        assignee.confirmed = false;
                         vm.removeAssigneeFromLocal(sourceUser);
                     }
                 });
@@ -834,11 +845,9 @@ const MigrationApp = {
                 checkUserExisted();
                 return;
             }
-            if (this.filterTextTimeout) {
-                clearTimeout(this.filterTextTimeout);
-            }
+            clearTimeout(this.assigneeTimers[sourceUser]);
             const defaultDelayMillis = 300;
-            this.filterTextTimeout = setTimeout(checkUserExisted, delay > defaultDelayMillis ? delay : defaultDelayMillis);
+            this.assigneeTimers[sourceUser] = setTimeout(checkUserExisted, delay > defaultDelayMillis ? delay : defaultDelayMillis);
         },
 
         "delegateAttachmentsMigration": function (force, source = this.source, destination = this.destination) {

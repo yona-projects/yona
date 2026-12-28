@@ -68,6 +68,8 @@ async function mount(options = {}) {
   await page.waitForTimeout(300);
   return page;
 }
+/** 주소에 [part]가 든 요청의 응답을 붙잡아 둔다. 시험이 `window.__held[주소]()`로 보낸다. */
+const hold = (page, part) => page.evaluate((part) => { window.__held = {}; const real = window.fetch; window.fetch = async (url, init) => { if (String(url).includes(part)) await new Promise((r) => { window.__held[String(url)] = r; }); return real(url, init); }; }, part);
 const calls = (page) => page.evaluate(() => window.__calls.map((c) => ({ ...c })));
 const urls = (page) => page.evaluate(() => window.__calls.map((c) => c.method + ' ' + c.url));
 const clickSource = async (page, i = 0) => { await page.locator('.source-project .project-list').nth(i).click(); await page.waitForTimeout(200); };
@@ -244,5 +246,32 @@ export const tests = [
       const log = (await calls(page)).filter((c) => /yona-migration-log\/issues$/.test(c.url)).map((c) => c.body); assert.deepEqual(page.errors, []); await page.close();
       assert.deepEqual(sent, [['repoA', list === 'issues' ? 'a' : 'p']], button); assert.equal(log.length, 1); assert.ok(log[0].includes('alpha/one') && !log[0].includes('alpha/two'), log[0]);
     }
+  } },
+  { name: '원본 고르기: 늦게 온 앞 프로젝트의 자료가 나중에 고른 원본을 덮지 않고, 읽는 동안에는 앞 원본으로 이전할 수 없다(두 응답 순서)', run: async () => {
+    const two = { ...SOURCE_DETAIL, projectName: 'two', full_name: 'alpha/two' };
+    for (const order of [['one', 'two'], ['two', 'one']]) {
+      const page = await mount({ routes: { ...ORG_ADMIN, '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, '/migration/alpha/projects/two': { body: two }, ...NO_DATA } });
+      await clickSource(page); await clickDestination(page, 0); await hold(page, '/migration/alpha/projects/');
+      await clickSource(page, 0); await clickSource(page, 1); const waiting = await page.locator('button.btn-danger:enabled').count();
+      for (const name of order) { await page.evaluate((n) => window.__held['/migration/alpha/projects/' + n](), name); await page.waitForTimeout(60); }
+      const shown = await page.locator('.project-name').first().innerText(); assert.deepEqual(page.errors, []); await page.close(); assert.equal(waiting, 0, '읽는 동안 이전 단추가 켜져 있다'); assert.equal(shown, 'alpha/two', order.join());
+    }
+  } },
+  { name: '대상 고르기: 앞 저장소에 물어본 기존 자료와 담당자 확인이 늦게 와도 지금 고른 저장소와 입력을 바꾸지 않는다', run: async () => {
+    const page = await mount({ routes: { ...ORG_ADMIN, '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, 'https://api.github.com/repos/myorg/repoA/issues': { body: [] }, 'https://api.github.com/repos/myorg/repoB/issues': { body: [{ id: 1 }] }, 'https://api.github.com/repos/myorg/repoA/collaborators/': { status: 204 }, 'https://api.github.com/repos/myorg/repoB/collaborators/': { status: 404 }, 'https://api.github.com/repos/myorg/': { body: [] } } });
+    await clickSource(page); await clickDestination(page, 0); const input = page.locator('.assignee input').first(); await hold(page, '/repoA/'); await input.fill('octo'); await input.press('End'); await page.waitForTimeout(400); await input.fill('octocat');
+    await page.evaluate(() => Object.values(window.__held).forEach((f) => f())); await page.waitForTimeout(80); assert.equal(await input.inputValue(), 'octocat', '확인하는 동안 고친 계정을 앞 응답이 되돌린다');
+    await input.press('End'); await clickDestination(page, 0); await clickDestination(page, 1); const before = await page.locator('.alert-icon:visible').count(); assert.ok(before > 0, '이슈가 있는 저장소의 경고가 없다');
+    await page.evaluate(() => Object.values(window.__held).forEach((f) => f())); await page.waitForTimeout(80); assert.equal(await page.locator('.alert-icon:visible').count(), before, '앞 저장소의 빈 목록이 경고를 지웠다');
+    assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: '마일스톤 대응: 소유자가 다르고 이름이 같은 저장소의 마일스톤 번호를 이슈에 싣지 않는다', run: async () => {
+    const repos = { 'https://api.github.com/user/repos?per_page': { body: [repo('org1', 'User', 'app'), repo('org2', 'User', 'app')] } };
+    const page = await mount({ clock: true, routes: { 'POST https://api.github.com/repos/org1/app/milestones': { status: 201, body: { number: 5 } }, '/migration/alpha/projects/one/milestones': { body: { milestones: [{ milestone: { id: 9, title: 'v1' } }] } },
+      '/migration/alpha/projects/one/labels': { body: { labels: {} } }, '/migration/alpha/projects/one/issuelabel': { body: { issueLabelPairs: [] } }, '/migration/alpha/projects/one/issues': { body: { issues: [{ issue: { id: 11, title: 'a', body: 'b', milestoneId: 9 }, comments: [] }] } },
+      'https://api.github.com/repos/org2/app/import/issues': { status: 202, body: {} }, 'https://api.github.com/repos/': { body: [] }, '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, ...repos } });
+    await clickSource(page); await clickDestination(page, 0); await page.getByRole('button').filter({ hasText: 'migration.moveMilestones' }).click(); await page.waitForTimeout(150); await page.clock.runFor(1500); await page.waitForTimeout(100);
+    await clickDestination(page, 1); await page.getByRole('button').filter({ hasText: 'migration.moveIssues' }).click(); await page.waitForTimeout(300); await page.clock.runFor(1500); await page.waitForTimeout(150);
+    const cs = await calls(page); assert.ok(cs.some((c) => c.method === 'POST' && /org1\/app\/milestones$/.test(c.url))); const issue = JSON.parse(cs.find((c) => /org2\/app\/import\/issues$/.test(c.url)).body).issue; assert.equal(issue.milestone, undefined); assert.deepEqual(page.errors, []); await page.close();
   } },
 ];
