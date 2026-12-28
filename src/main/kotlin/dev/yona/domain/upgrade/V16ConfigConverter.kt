@@ -5,12 +5,13 @@ package dev.yona.domain.upgrade
  * 이관 스크립트(`scripts/migrate-v16.sh --v16-conf=...`)가 [V16ConfigMain]으로 호출한다. 키 대응은 `architecture/configuration-keys.md`를 따른다.
  *
  * 읽을 수 있는 문법은 v1.6 설정 파일이 실제로 쓰는 HOCON의 부분집합이다.
- * - `a.b = 값`, `a.b : 값` 없이 `=`만 쓴다. 값은 따옴표 문자열이거나 따옴표 없는 한 줄이다.
+ * - `a.b = 값`과 `a.b : 값`. 값은 따옴표 문자열이거나 따옴표 없는 한 줄이다.
  * - `a { b = 1 }`처럼 중괄호로 묶은 키(여러 줄, 한 줄, 중첩 모두)는 `a.b`로 펼친다.
  * - `#`과 `//` 주석(따옴표 밖), `include "파일"`(이름만 기록하고 읽지 않는다).
  * - `%prod.키`는 `키`를 덮어쓴다(Play 2.3의 모드별 설정). 다른 모드의 키는 건너뛴다.
  *
  * 목록(`[ ... ]`)이나 치환(`${...}`) 같은 나머지 문법은 해석하지 않고 값 문자열 그대로 둔다. v1.6 기본 설정 파일에서는 Akka 설정에만 나타나며 v2가 쓰지 않는다.
+ * 치환이 든 키와 키, 값으로 나눌 수 없는 줄은 [Converted.notes]로 알린다.
  */
 object V16ConfigConverter {
 
@@ -20,8 +21,12 @@ object V16ConfigConverter {
      * @property values 펼친 키(`application.navbar.custom.link.name`)와 값. `%prod.` 키가 반영되어 있다
      * @property includes `include`로 포함한 파일 이름들
      * @property skippedModes `%test.`처럼 prod가 아닌 모드의 키들(적용하지 않았다)
+     * @property unreadable 키와 값으로 나눌 수 없어 버린 줄의 첫 낱말. 값에는 비밀이 있을 수 있어 담지 않는다
+     * @property substituted 따옴표 밖에 치환(`${...}`)이 든 키
      */
-    data class Parsed(val values: Map<String, String>, val includes: List<String>, val skippedModes: List<String>)
+    data class Parsed(
+        val values: Map<String, String>, val includes: List<String>, val skippedModes: List<String>, val unreadable: List<String> = emptyList(), val substituted: Set<String> = emptySet()
+    )
 
     /**
      * 변환 결과이다.
@@ -145,6 +150,9 @@ object V16ConfigConverter {
     private val IGNORED_PREFIXES = listOf("play.", "akka.", "ebean", "applyEvolutions.", "logger.", "application.log", "application.mode")
     private val IGNORED_KEYS = setOf("application.global", "db.default.driver", "db.default.jndiName", "smtp.archive.size")
 
+    /** 설정 키로 읽을 수 있는 낱말이다. */
+    private val KEY = Regex("[A-Za-z%][A-Za-z0-9_.%-]*")
+
     /** `slack.<이벤트>` 키의 접두어이다. 값이 비어 있으면 옮기지 않는다. */
     private const val SLACK = "slack."
 
@@ -199,6 +207,8 @@ object V16ConfigConverter {
         val prod = LinkedHashMap<String, String>()
         val includes = mutableListOf<String>()
         val skipped = mutableListOf<String>()
+        val unreadable = mutableListOf<String>()
+        val substituted = linkedSetOf<String>()
         val stack = ArrayDeque<String>()
 
         fun statement(raw: String) {
@@ -208,10 +218,16 @@ object V16ConfigConverter {
                 includes += line.removePrefix("include").trim().trim('"')
                 return
             }
-            val eq = indexOfOutsideQuotes(line, '=')
-            if (eq < 0) return
+            val eq = indexOfOutsideQuotes(line) { it == '=' || it == ':' }
+            if (eq < 0) {
+                // 여러 줄 목록의 이어지는 줄(`"값",`, `]`)은 키로 시작하지 않는다
+                KEY.matchAt(line, 0)?.let { unreadable += it.value }
+                return
+            }
             val key = (stack + line.substring(0, eq).trim()).filter { it.isNotEmpty() }.joinToString(".")
-            val value = readValue(line.substring(eq + 1).trim())
+            val rawValue = line.substring(eq + 1).trim()
+            val value = readValue(rawValue)
+            if (indexOfOutsideQuotes(rawValue) { it == '$' } >= 0 && "\${" in rawValue) substituted += key.removePrefix("%prod.")
             when {
                 key.startsWith("%prod.") -> prod[key.removePrefix("%prod.")] = value
                 key.startsWith("%") -> skipped += key
@@ -234,6 +250,12 @@ object V16ConfigConverter {
                     while (i < text.length && text[i] != '\n') i++
                     continue
                 }
+                // 치환(`${이름}`)의 중괄호는 묶음이 아니라 값이다
+                c == '$' && text.startsWith("\${", i) -> {
+                    val end = text.indexOf('}', i).takeIf { it >= 0 && '\n' !in text.substring(i, it) } ?: (i + 1)
+                    buffer.append(text, i, end + 1)
+                    i = end
+                }
                 c == '\n' -> { statement(buffer.toString()); buffer.setLength(0) }
                 c == '{' -> {
                     val name = buffer.toString().trim().removeSuffix("=").removeSuffix(":").trim()
@@ -247,7 +269,7 @@ object V16ConfigConverter {
         }
         statement(buffer.toString())
         base.putAll(prod)
-        return Parsed(base, includes, skipped)
+        return Parsed(base, includes, skipped, unreadable, substituted)
     }
 
     /** 값 문자열을 읽는다. 따옴표로 시작하면 닫는 따옴표까지를 풀어 쓰고, 아니면 따옴표 없는 한 줄 그대로이다. */
@@ -273,12 +295,13 @@ object V16ConfigConverter {
         return out.toString()
     }
 
-    private fun indexOfOutsideQuotes(line: String, target: Char): Int {
+    /** 따옴표 밖에서 [matches]에 처음 맞는 글자의 위치이다. 없으면 -1이다. */
+    private fun indexOfOutsideQuotes(line: String, matches: (Char) -> Boolean): Int {
         var quoted = false
         var i = 0
         while (i < line.length) {
             val c = line[i]
-            if (quoted) { if (c == '\\') i++ else if (c == '"') quoted = false } else if (c == '"') quoted = true else if (c == target) return i
+            if (quoted) { if (c == '\\') i++ else if (c == '"') quoted = false } else if (c == '"') quoted = true else if (matches(c)) return i
             i++
         }
         return -1
@@ -315,6 +338,9 @@ object V16ConfigConverter {
         }
         if (parsed.skippedModes.isNotEmpty()) notes += "prod가 아닌 모드의 키는 적용하지 않았습니다: ${parsed.skippedModes.joinToString()}"
         if (parsed.includes.isNotEmpty()) notes += "포함 파일은 읽지 않았습니다(소셜 로그인은 v2에서 없어졌습니다): ${parsed.includes.joinToString()}"
+        if (parsed.unreadable.isNotEmpty()) notes += "해석하지 못한 줄이 있습니다. 직접 확인하세요(각 줄의 첫 낱말): ${parsed.unreadable.distinct().joinToString()}"
+        val substituted = parsed.substituted.filter { it in RENAMES || it.startsWith(SLACK) }
+        if (substituted.isNotEmpty()) notes += "값에 치환(\${...})이 있어 글자 그대로 옮겼습니다. v2는 이 표기를 v1.6과 다르게 읽으므로 실제 값으로 바꾸세요: ${substituted.joinToString()}"
         val pinned = V16_DEFAULTS.filterKeys { it !in out }
         out.putAll(pinned)
         if (pinned.isNotEmpty()) notes += "설정 파일에 없던 키를 v1.6 코드의 기본값으로 고정했습니다(v2 기본값과 달라 그대로 두면 동작이 바뀝니다): " + pinned.entries.joinToString { "${it.key}=${it.value}" }

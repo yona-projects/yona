@@ -28,13 +28,23 @@ class V16MigrationCommand(
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun run(args: ApplicationArguments) {
-        val code = try {
+        val code = execute()
+        exitProcess(SpringApplication.exit(context, ExitCodeGenerator { code }))
+    }
+
+    /** 이관을 한 번 돌리고 종료 코드를 돌려준다. 시험에서 부르기 위해 [run]과 나눴다. */
+    internal fun execute(): Int {
+        var importing = false
+        var imported = false
+        return try {
             // v1.6가 H2를 쓰던 설치: tools/h2-export가 만든 가져오기 파일을 먼저 넣는다(scripts/migrate-v16-h2.sh). 실패하면 보정을 돌리지 않는다
             if (importFilePath.isNotBlank()) {
-                val imported = importFile.import(importFilePath)
-                report("가져오기 파일", "$importFilePath 에서 ${imported.imported.size}개 테이블을 가져왔습니다")
-                if (imported.ignored.isNotEmpty()) {
-                    report("가져오지 않은 테이블(v2가 쓰지 않는 테이블이며 행이 있었습니다)", imported.ignored.entries.joinToString(", ") { "${it.key} ${it.value}행" })
+                importing = true
+                val result = importFile.import(importFilePath)
+                imported = true
+                report("가져오기 파일", "$importFilePath 에서 ${result.imported.size}개 테이블을 가져왔습니다")
+                if (result.ignored.isNotEmpty()) {
+                    report("가져오지 않은 테이블(v2가 쓰지 않는 테이블이며 행이 있었습니다)", result.ignored.entries.joinToString(", ") { "${it.key} ${it.value}행" })
                 }
             }
             report("이관 전 미적용", migration.pending().toString())
@@ -47,11 +57,16 @@ class V16MigrationCommand(
             System.err.println("v1.6 가져오기 파일을 넣지 못했습니다: ${e.message}. 같은 파일로 다시 실행하면 같은 결과이며, 보정 단계는 돌리지 않았습니다.")
             1
         } catch (e: Exception) {
-            log.error("Migration failed; nothing was changed", e)
-            System.err.println("v1.6 데이터 이관에 실패했습니다. 아무것도 바꾸지 않았습니다: ${e.message}")
+            // 보정은 한 트랜잭션이라 실패하면 모두 되돌리지만, 가져오기는 테이블마다 따로 커밋한다
+            val state = when {
+                imported -> "가져오기 파일은 이미 넣었습니다. 보정만 되돌렸으므로 원인을 고친 뒤 같은 명령을 다시 실행하세요"
+                importing -> "가져오는 도중에 멈춰 일부 테이블이 이미 바뀌었을 수 있습니다. 원인을 고친 뒤 같은 파일로 다시 실행하세요"
+                else -> "아무것도 바꾸지 않았습니다"
+            }
+            log.error("Migration failed: importStarted={}, importFinished={}", importing, imported, e)
+            System.err.println("v1.6 데이터 이관에 실패했습니다. $state: ${e.message}")
             1
         }
-        exitProcess(SpringApplication.exit(context, ExitCodeGenerator { code }))
     }
 
     /** 운영자가 명령 창에서 바로 볼 수 있게 로그와 함께 표준 출력에도 적는다. 로그 파일 설정과 상관없이 결과가 보인다. */

@@ -19,7 +19,7 @@ class V16ImportFile(private val data: DataService) {
     /**
      * [path]의 파일을 가져온다.
      *
-     * @throws V16ImportException 파일이 없거나 읽을 수 없을 때, 또는 가져오지 못한 테이블이 있을 때
+     * @throws V16ImportException 파일이 없거나 읽을 수 없을 때, 가져오지 못한 테이블이 있을 때, 또는 가져온 테이블이 하나도 없을 때
      */
     fun import(path: String): V16ImportReport {
         val file = File(path)
@@ -29,6 +29,8 @@ class V16ImportFile(private val data: DataService) {
             throw V16ImportException("가져오지 못한 테이블이 있습니다: ${result.failed.joinToString(", ")}", result.failed)
         }
         if (result.aborted) throw V16ImportException("가져오기 파일이 도중에 깨졌거나 JSON 객체가 아니어서 끝까지 가져오지 못했습니다: $path")
+        // 빈 목록이나 다른 모양의 JSON은 가져오기가 오류 없이 끝난다. 이관이 끝난 것으로 보지 않도록 실패로 알린다
+        if (result.imported.isEmpty()) throw V16ImportException("가져온 테이블이 하나도 없습니다. 데이터 가져오기 형식의 파일인지 확인하세요: $path")
         // v2가 모르는 테이블(옛 DB의 스키마 변경 기록, 쓰이지 않는 연결 테이블 등)은 가져오지 않는다. 행이 있는 것은 조용히 버리지 않고 알린다
         val known = result.imported.map { it.uppercase() }.toSet()
         val ignored = tableRowCounts(file).filter { (name, rows) -> rows > 0 && name.uppercase() !in known }

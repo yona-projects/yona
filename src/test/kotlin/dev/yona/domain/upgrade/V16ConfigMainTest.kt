@@ -53,4 +53,16 @@ class V16ConfigMainTest {
         val sources = org.springframework.boot.env.PropertiesPropertySourceLoader().load("v16", org.springframework.core.io.FileSystemResource(output))
         assertEquals("요나 é 저장소", sources.single().getProperty("yona.site-name").toString())
     }
+
+    @Test
+    fun `덮어쓸 때 다른 계정이 이미 열어 둔 파일에는 비밀을 쓰지 않는다`() {
+        val input = conf("application.secret = \"top-secret\"")
+        val output = dir.resolve("out.properties").also { Files.writeString(it, "old") }
+        Files.setPosixFilePermissions(output, PosixFilePermissions.fromString("rw-r--r--"))
+        Files.newInputStream(output).use { opened ->
+            assertEquals(0, V16ConfigMain.run(listOf(input.toString(), output.toString(), "--force"), {}))
+            assertEquals("old", opened.readAllBytes().toString(Charsets.UTF_8))
+        }
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(output)))
+    }
 }

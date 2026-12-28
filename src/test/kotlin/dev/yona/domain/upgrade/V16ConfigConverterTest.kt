@@ -316,4 +316,26 @@ class V16ConfigConverterTest {
         if (path.size == 1) return true
         return exists(property.returnType.classifier as? KClass<*> ?: return false, path.drop(1))
     }
+
+    @Test
+    fun `콜론으로 적은 값도 읽고 해석하지 못한 줄은 이름만 알린다`() {
+        val result = convert("ldap.host : \"ldap.corp\"\nldap { port : 636 }\nyona.site = \"http://a:9000\"\ndb.default.password secret-value\nakka.loggers = [\"a\",\n  \"b\"]")
+        assertEquals("ldap.corp", result.properties["yona.ldap.host"])
+        assertEquals("636", result.properties["yona.ldap.port"])
+        assertTrue("yona.site" in result.unmapped, "값의 콜론에서 나누지 않는다: ${result.unmapped}")
+        val note = result.notes.single { "해석하지 못한" in it }
+        assertTrue("db.default.password" in note, note)
+        assertTrue("secret-value" !in result.notes.joinToString(), "값은 비밀일 수 있어 알리지 않는다")
+        assertTrue("\"b\"" !in note, "목록의 이어지는 줄은 알리지 않는다: $note")
+    }
+
+    @Test
+    fun `치환이 든 값은 그대로 두고 어느 키인지 알린다`() {
+        val result = convert("db.default.password = \${?DB_PASSWORD}\nsmtp { host = \${SMTP_HOST} }\napplication.siteName = \"\${그대로}\"")
+        assertEquals("\${?DB_PASSWORD}", result.properties["spring.datasource.password"])
+        assertEquals("\${SMTP_HOST}", result.properties["spring.mail.host"])
+        assertEquals("\${그대로}", result.properties["yona.site-name"])
+        val note = result.notes.single { "치환" in it }
+        assertTrue("db.default.password" in note && "smtp.host" in note, note)
+    }
 }

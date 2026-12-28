@@ -89,4 +89,12 @@ class V16ImportFileTest : AbstractIntegrationTest() {
         val file = File(work, "cut.json").also { it.writeText("""{"LABEL":[{"id":1,"name":"a","category":"c"}],""") }
         assertFailsWith<V16ImportException> { importFile.import(file.path) }
     }
+
+    @Test
+    fun `가져온 테이블이 하나도 없으면 실패한다`() {
+        for (text in listOf("[]", "{}", """{"PLAY_EVOLUTIONS":[{"id":1}]}""")) {
+            val file = File(work, "empty.json").also { it.writeText(text) }
+            assertFailsWith<V16ImportException>(text) { importFile.import(file.path) }
+        }
+    }
 }
