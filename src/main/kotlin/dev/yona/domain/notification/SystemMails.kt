@@ -120,13 +120,14 @@ class SystemMails(
         transfer.destination?.let { organizations.findByNameIgnoreCase(it) }?.let { org ->
             bccUsers.addAll(users.findUsersByOrganizationRole(requireNotNull(org.id), RoleType.ORG_ADMIN.id))
         }
-        syncInRequest("프로젝트 이전 요청 메일") { transferMessage(transfer, bccUsers) }
+        // 이메일이 없는 관리자 한 명 때문에 나머지도 받지 못하는 일이 없게 뺀다
+        syncInRequest("프로젝트 이전 요청 메일") { transferMessage(transfer, bccUsers.filter { MailRecipients.hasUsableEmail(it.email) }) }
     }
 
     private fun transferMessage(transfer: ProjectTransfer, bccUsers: Collection<User>): MimeMessage {
         val project = requireNotNull(transfer.project)
         val sender = requireNotNull(transfer.sender)
-        val acceptUrl = siteUrls.absolute(siteUrls.path("/project/transfer/${transfer.id}/${transfer.confirmKey}"))
+        val acceptUrl = siteUrls.mailOrigin() + siteUrls.path("/project/transfer/${transfer.id}/${transfer.confirmKey}")
         val message = text("transfer.message.hello", transfer.destination) + "\n\n" +
             text("transfer.message.detail", project.name, transfer.newProjectName, project.owner, transfer.destination) + "\n" +
             text("transfer.message.link") + "\n\n" + acceptUrl + "\n\n" + text("transfer.message.deadline") + "\n\n" + text("transfer.message.thank")
@@ -163,12 +164,12 @@ class SystemMails(
     }
 
     /**
-     * 메일 만들기와 보내기를 모두 전용 스레드에 맡긴다(v1.6 보조 이메일 확인, D-19). 요청 스레드의 사이트 주소를 미리 구해 그 스레드에서 쓰게 한다.
+     * 메일 만들기와 보내기를 모두 전용 스레드에 맡긴다(v1.6 보조 이메일 확인, D-19). 사이트 주소는 요청의 Host 헤더를 쓰지 않는 값([SiteUrls.mailOrigin])을 미리 구해 그 스레드에서 쓰게 한다.
      * 언어는 요청이 아니라 서버 기본 언어이다. v1.6은 액터 스레드에서 `Messages.get(key)`를 불러 HTTP 문맥이 없으면 `Locale.getDefault()`를 쓴다.
      * 만들 필요가 없으면([build]가 `null`) 보내지 않는다. 요청을 실패시키지 않는다.
      */
     private fun guarded(description: String, build: () -> MimeMessage?) {
-        val origin = siteUrls.origin()
+        val origin = siteUrls.mailOrigin()
         dispatcher.dispatch(description) {
             LocaleContextHolder.setLocale(java.util.Locale.getDefault())
             try { siteUrls.withOrigin(origin, build) } finally { LocaleContextHolder.resetLocaleContext() }

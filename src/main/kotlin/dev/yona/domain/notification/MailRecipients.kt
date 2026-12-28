@@ -11,11 +11,21 @@ import java.util.Locale
 object MailRecipients {
 
     /**
-     * 메일을 받을 수 있는 사용자만 남긴다. 활성 상태가 아닌 사용자는 빼고, [allowedDomains]를 정했으면
+     * 메일을 받을 수 있는 사용자만 남긴다. 활성 상태가 아니거나 이메일을 쓸 수 없는([hasUsableEmail]) 사용자는 빼고, [allowedDomains]를 정했으면
      * 이메일 도메인이 그 목록에 없는 사용자도 뺀다.
      */
     fun eligible(users: Collection<User>, allowedDomains: String): List<User> =
-        users.filter { it.state == UserState.ACTIVE && isAllowedDomain(it.email, allowedDomains) }
+        users.filter { it.state == UserState.ACTIVE && hasUsableEmail(it.email) && isAllowedDomain(it.email, allowedDomains) }
+
+    /**
+     * [email]이 받는 사람 칸에 넣을 수 있는 주소이면 `true`이다. 여러 사람을 한 통에 넣으므로, 비었거나 형식이 틀린 주소가 하나라도 있으면 메일 서버가 거절해 아무도 받지 못한다.
+     */
+    fun hasUsableEmail(email: String?): Boolean = !email.isNullOrBlank() && email.contains('@') && try {
+        jakarta.mail.internet.InternetAddress(email, true)
+        true
+    } catch (e: jakarta.mail.internet.AddressException) {
+        false
+    }
 
     /**
      * 이메일 도메인이 허용 목록(쉼표로 이은 도메인, 대소문자와 앞뒤 공백 무시)에 있으면 `true`이다.

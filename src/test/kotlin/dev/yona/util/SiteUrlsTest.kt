@@ -63,4 +63,15 @@ class SiteUrlsTest {
         assertEquals(default, urls.urlToList("http://yona.example.com:8080/o/p/other", default))
         assertEquals(default, urls.urlToList("http://bad host/", default))
     }
+
+    @Test
+    fun `비밀 값이 든 메일의 주소는 설정한 스킴과 호스트로 만들고 Host 헤더를 쓰지 않는다`() {
+        val request = org.springframework.mock.web.MockHttpServletRequest().apply { addHeader("Host", "evil.example"); serverName = "evil.example" }
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(org.springframework.web.context.request.ServletRequestAttributes(request))
+        try {
+            assertEquals("https://yona.example.com", SiteUrls(YonaProperties(scheme = "https", hostname = "yona.example.com")).mailOrigin())
+            assertEquals("https://yona.example.com:8443", SiteUrls(YonaProperties(scheme = "https", hostname = "yona.example.com", port = 8443)).mailOrigin())
+            assertEquals("http://localhost:9000", SiteUrls(YonaProperties()).mailOrigin())
+        } finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes() }
+    }
 }

@@ -52,4 +52,11 @@ class MailRecipientsTest {
         assertEquals(listOf(ko), grouped["ko-KR"])
         assertEquals(listOf(none), grouped[java.util.Locale.getDefault().language])
     }
+
+    @Test
+    fun `이메일이 없거나 형식이 틀린 사용자는 뺀다`() {
+        val ok = user(1, "a@x.com"); val local = user(2, "b@localhost")
+        val broken = listOf(null, "", "  ", "not-an-email", "a b@x.com", "a@", "@x.com", "a@x.com, b@x.com").mapIndexed { i, email -> user(10L + i, email) }
+        assertEquals(listOf(ok, local), MailRecipients.eligible(broken + ok + local, ""))
+    }
 }

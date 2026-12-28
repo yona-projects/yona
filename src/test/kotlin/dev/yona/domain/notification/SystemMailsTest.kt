@@ -185,7 +185,7 @@ class SystemMailsTest : AbstractIntegrationTest() {
         assertEquals(listOf(dest.email), addresses(mail, Message.RecipientType.TO))
         assertEquals(emptyList(), addresses(mail, Message.RecipientType.BCC))
         assertTrue(texts(mail).first { !it.contains("<") }.contains("/project/transfer/9/key9"))
-        assertEquals("<${siteUrls.absolute("/project/transfer/9/key9")}@${hostname.name()}>", mail.getHeader("References").single())
+        assertEquals("<${siteUrls.mailOrigin()}${siteUrls.path("/project/transfer/9/key9")}@${hostname.name()}>", mail.getHeader("References").single())
     }
 
     @Test
@@ -197,5 +197,32 @@ class SystemMailsTest : AbstractIntegrationTest() {
         val p = projects.save(Project(owner = sender.loginId, name = "mv${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
         publisher.publishEvent(ProjectTransferRequestedEvent(ProjectTransfer(id = 10, sender = sender, destination = org.name, project = p, requested = Date(), confirmKey = "k10", newProjectName = "x")))
         assertEquals(listOf(admin.email), addresses(sentMails().single(), Message.RecipientType.TO))
+    }
+
+    /** 공격자가 보낸 Host 헤더가 있는 요청 안에서 [block]을 실행한다. */
+    private fun withForgedHost(block: () -> Unit) {
+        val request = org.springframework.mock.web.MockHttpServletRequest().apply { addHeader("Host", "evil.example"); serverName = "evil.example" }
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(org.springframework.web.context.request.ServletRequestAttributes(request))
+        try { block() } finally { org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes() }
+    }
+
+    @Test
+    fun `보조 이메일 확인 링크는 요청의 Host 헤더로 만들지 않는다`() {
+        val u = user()
+        withForgedHost { publisher.publishEvent(EmailValidationRequestedEvent(Email(user = u, email = "forged@example.com", valid = false, token = "t3"), "/user/email/confirm/7/t3")) }
+        val body = texts(sentMails().single()).single()
+        assertFalse(body.contains("evil.example"), body); assertTrue(body.contains("/user/email/confirm/7/t3"), body)
+    }
+
+    @Test
+    fun `프로젝트 이전 수락 링크는 요청의 Host 헤더로 만들지 않고 이메일이 없는 관리자가 있어도 나머지에게 보낸다`() {
+        val sender = user(); val admin = user(); val noEmail = user().also { it.email = null; users.save(it) }
+        val org = organizations.save(Organization(name = "smorg${++sequence}", descr = "d", created = Date()))
+        listOf(admin, noEmail).forEach { organizationUsers.save(OrganizationUser(user = it, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get())) }
+        val p = projects.save(Project(owner = sender.loginId, name = "mv${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        withForgedHost { publisher.publishEvent(ProjectTransferRequestedEvent(ProjectTransfer(id = 11, sender = sender, destination = org.name, project = p, requested = Date(), confirmKey = "k11", newProjectName = "x"))) }
+        val mail = sentMails().single()
+        assertEquals(listOf(admin.email), addresses(mail, Message.RecipientType.TO))
+        assertTrue(texts(mail).none { it.contains("evil.example") }); assertFalse(mail.getHeader("References").single().contains("evil.example"))
     }
 }

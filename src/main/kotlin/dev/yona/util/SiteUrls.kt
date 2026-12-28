@@ -52,6 +52,12 @@ class SiteUrls(private val properties: YonaProperties) {
         return "$scheme://$host"
     }
 
+    /**
+     * 비밀 값이 든 링크를 담는 메일(보조 이메일 확인, 프로젝트 이전 수락)의 사이트 주소이다. 요청의 `Host` 헤더를 쓰지 않는다. 헤더를 쓰면 공격자가 자기 서버를 가리키는 링크를
+     * 사이트가 보낸 메일에 넣어 링크의 비밀 값을 받을 수 있다. 설정 호스트(`yona.hostname`)와 설정 스킴으로 만들고, 설정 호스트가 없으면 [signupMailOrigin]과 같다.
+     */
+    fun mailOrigin(): String = if (properties.hostname.isNotEmpty()) "${scheme()}://${hostport()}" else signupMailOrigin()
+
     /** 컨텍스트 경로가 이미 붙은 [path]로 절대 주소를 만든다. */
     fun absolute(path: String): String = origin() + path
 
