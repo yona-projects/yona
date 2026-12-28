@@ -4,6 +4,7 @@ import dev.yona.config.YonaProperties
 import dev.yona.util.SiteUrls
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.net.URI
@@ -53,7 +54,10 @@ class MailHtml(private val siteUrls: SiteUrls, private val properties: YonaPrope
     private fun handleImages(doc: Document) {
         for (img in doc.select("img")) {
             img.attr("style", "max-width:1024px;" + img.attr("style"))
-            img.wrap("<a href=\"${img.attr("src")}\" target=\"_blank\" style=\"border:0;outline:0;\"></a>")
+            // 주소를 HTML 문자열에 이어 붙이지 않는다. 정화기가 문자 참조로 바꾼 따옴표를 jsoup이 원래 글자로 돌려주므로 주소 안의 태그가 되살아난다
+            val link = Element("a").attr("href", img.attr("src")).attr("target", "_blank").attr("style", "border:0;outline:0;")
+            img.replaceWith(link)
+            link.appendChild(img)
         }
     }
 

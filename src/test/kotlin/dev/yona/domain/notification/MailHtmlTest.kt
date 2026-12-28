@@ -62,4 +62,13 @@ class MailHtmlTest {
         assertTrue(result.startsWith("<html>"), result)
         assertTrue(result.contains("<p>a</p>\n<p>b</p>"), result)
     }
+
+    @Test
+    fun `이미지 주소에 든 따옴표와 태그가 본문의 태그가 되지 않는다`() {
+        val src = "https://other.com/x\"><form/action=\"https://evil.example/\"><button>로그인</button>"
+        val result = org.jsoup.Jsoup.parse(html().finish(org.jsoup.nodes.Element("img").attr("src", src).outerHtml()))
+        assertEquals(0, result.select("form, button").size, result.html())
+        assertEquals(1, result.select("a > img").size, result.html())
+        assertEquals(result.selectFirst("img")!!.attr("src"), result.selectFirst("a")!!.attr("href"))
+    }
 }
