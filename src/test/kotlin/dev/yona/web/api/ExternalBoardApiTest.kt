@@ -153,7 +153,6 @@ class ExternalBoardApiTest : AbstractIntegrationTest() {
         val (owner, secret) = member(ProjectScope.PRIVATE)
         json(post(api(secret, "posts")), owner.token, """{"posts":[{"title":"비밀"}]}""").andExpect(status().isCreated)
         json(post(api(secret, "posts/1/comments")), user.token, """{"body":"x"}""").andExpect(status().isForbidden)
-        assertTrue(true)
     }
 
     @Test

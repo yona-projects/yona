@@ -14,7 +14,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionSystemException
 import java.io.File
-import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFalse
@@ -26,7 +25,7 @@ import kotlin.test.assertFalse
 class SiteSecretCommitTest : AbstractIntegrationTest() {
 
     companion object {
-        private val tempDir: String = Files.createTempDirectory("yona-secret-commit-test").toString()
+        private val tempDir: String = File("build/tmp/yona-secret-commit-test").apply { deleteRecursively(); mkdirs() }.absolutePath
 
         @JvmStatic
         @DynamicPropertySource

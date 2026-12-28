@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
-import java.nio.file.Files
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -39,7 +38,7 @@ class SiteSecretTest : AbstractIntegrationTest() {
 
     companion object {
         /** 설정 파일이 쓰이는 데이터 디렉터리이다. 값 공급자가 여러 번 불리므로 한 번만 만든다. */
-        private val tempDir: String = Files.createTempDirectory("yona-secret-test").toString()
+        private val tempDir: String = File("build/tmp/yona-secret-test").apply { deleteRecursively(); mkdirs() }.absolutePath
 
         @JvmStatic
         @DynamicPropertySource
