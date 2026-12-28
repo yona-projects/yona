@@ -64,8 +64,12 @@ class InitialDataLoaderTest : AbstractIntegrationTest() {
 
     @Test
     fun `이미 사용자가 있으면 다시 적재하지 않는다`() {
+        // 데이터베이스를 함께 쓰는 다른 시험이 남긴 사용자가 있을 수 있으므로 전후의 수를 비교한다
+        fun users() = jdbc.queryForObject("select count(*) from n4user", Int::class.java)!!
+        val before = users()
+        assertTrue(before >= 1, "시작할 때 관리자 계정이 적재되어 있다")
         loader.load()
-        assertEquals(1, jdbc.queryForObject("select count(*) from n4user", Int::class.java))
+        assertEquals(before, users())
         assertEquals(7, jdbc.queryForObject("select count(*) from ${TestDatabase.q("role")}", Int::class.java))
     }
 }

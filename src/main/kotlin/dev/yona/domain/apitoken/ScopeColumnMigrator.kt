@@ -2,6 +2,8 @@ package dev.yona.domain.apitoken
 
 import jakarta.persistence.EntityManager
 import org.hibernate.Session
+import org.hibernate.community.dialect.CUBRIDDialect
+import org.hibernate.engine.spi.SessionImplementor
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -26,6 +28,14 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
         Target("device_authorization", "device_authorization_scope", "device_authorization_id", hasLegacyFlag = false, ordered = true)
     )
 
+    /**
+     * 직접 쓴 SQL에 넣을 순서 열의 이름이다. `position`은 Cubrid의 예약어라 대괄호로 감싼다. `hibernate.auto_quote_keyword`는 하이버네이트가 만든 SQL에만 적용되어
+     * 네이티브 SQL의 열 이름은 감싸지 않는다.
+     */
+    private val positionColumn: String by lazy {
+        if (entityManager.unwrap(SessionImplementor::class.java).factory.jdbcServices.dialect is CUBRIDDialect) "[position]" else "position"
+    }
+
     /** 아직 문자열로 남은 행의 수이다. 옛 열이 없으면 0이다. */
     @Transactional(readOnly = true)
     fun pending(): Long = targets.sumOf { target ->
@@ -48,7 +58,7 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
                 val existing = (entityManager.createNativeQuery("select count(*) from ${target.scopeTable} where ${target.foreignKey} = :id").setParameter("id", id).singleResult as Number).toLong()
                 if (existing == 0L) {
                     scopes.forEachIndexed { index, scope ->
-                        val sql = if (target.ordered) "insert into ${target.scopeTable} (${target.foreignKey}, scope, position) values (:id, :scope, :position)"
+                        val sql = if (target.ordered) "insert into ${target.scopeTable} (${target.foreignKey}, scope, $positionColumn) values (:id, :scope, :position)"
                         else "insert into ${target.scopeTable} (${target.foreignKey}, scope) values (:id, :scope)"
                         val query = entityManager.createNativeQuery(sql).setParameter("id", id).setParameter("scope", scope)
                         if (target.ordered) query.setParameter("position", index)
