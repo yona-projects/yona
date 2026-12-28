@@ -26,7 +26,7 @@ object UrlPaths {
      * 경로 조각을 한 번 더 디코딩한다. `+`는 글자 그대로 둔다(파일 이름에 `+`가 들어갈 수 있다). 주소의 경로 변수는 서버가 한 번 디코딩해서 받으므로,
      * 링크가 조각을 인코딩해 만들었다면 이 디코딩으로 원래 값이 된다 (v1.6 `HttpUtil.decodePathSegment`).
      */
-    fun decodeSegment(value: String): String = URLDecoder.decode(value.replace("+", "*"), Charsets.UTF_8).replace("*", "+")
+    fun decodeSegment(value: String): String = URLDecoder.decode(value.replace("+", "%2B"), Charsets.UTF_8)
 
     /**
      * 주소의 경로 변수 자리(브랜치 이름 등)에 넣을 값이다. v1.6은 값을 `URLEncoder`로 인코딩한 뒤 라우트 역변환이 한 번 더 인코딩해 두 번

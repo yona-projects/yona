@@ -5,7 +5,6 @@ import org.springframework.stereotype.Component
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
-import java.net.InetAddress
 
 /**
  * 요청 밖(스케줄러가 만드는 메일 등)에서 사이트의 절대 주소를 만든다. v1.6 `utils.Url.create(String)`과

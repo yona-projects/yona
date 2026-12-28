@@ -34,4 +34,11 @@ class UrlPathsTest {
         kotlin.test.assertEquals("/yona/%ED%95%9C/p", UrlPaths.withContext("/yona", "/한/p"))
         kotlin.test.assertEquals("/a/b", UrlPaths.withContext("", "/a/b"))
     }
+
+    @Test
+    fun `디코딩은 더하기와 별표를 글자 그대로 둔다`() {
+        assertEquals("rel*1", UrlPaths.decodeSegment("rel*1"))
+        assertEquals("a+b*c d", UrlPaths.decodeSegment("a+b*c%20d"))
+        assertEquals("a*b", UrlPaths.decodeSegment("a%2Ab"))
+    }
 }
