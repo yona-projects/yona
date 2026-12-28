@@ -190,11 +190,6 @@ const Files = (function(){
             return _onErrorSubmit(nSubmitId, {"status": oXHR.status, "statusText": "parsererror", "responseText": oXHR.responseText}, sNamespace);
         }
 
-        // clear inputFile
-        if(sNamespace && htElements[sNamespace] && htElements[sNamespace].welInputFile){
-            htElements[sNamespace].welInputFile.val("");
-        }
-
         // fireEvent: onSuccessSubmit
         _fireEvent("successUpload", {
             "nSubmitId": nSubmitId,
@@ -443,10 +438,14 @@ const Files = (function(){
      * @param {String} sNamespace
      */
     function _onChangeFile(sNamespace){
-        const oFiles = htElements[sNamespace].welInputFile[0].files;
-        if(!oFiles || oFiles.length === 0){
+        const elInput = htElements[sNamespace].welInputFile[0];
+        const oFiles = Array.from(elInput.files || []);
+        if(oFiles.length === 0){
             return;
         }
+
+        // 입력란은 글을 저장하는 폼 안에 있다. 올리지 못한 파일이 남으면 폼이 그 파일을 함께 보내고, 같은 파일을 다시 골라도 change가 나지 않으므로 바로 비운다
+        elInput.value = "";
 
         _uploadFile(oFiles, sNamespace);
     }
@@ -490,7 +489,8 @@ const Files = (function(){
 
 
         if( hasBothTextAndImage(oClipboardData.items)){
-            const sText = oClipboardData.getData("text/plain").trim();
+            // 첫 줄 맨 앞의 탭은 빈 칸이므로 앞뒤의 줄바꿈만 걷어 낸다
+            const sText = oClipboardData.getData("text/plain").replace(/^[\r\n]+|[\r\n]+$/g, "");
             if(!sText.includes("\t")){
                 return; // 표가 아닌 글이다. 브라우저가 글로 붙인다
             }

@@ -146,5 +146,19 @@ export const tests = [
     });
     assert.deepEqual(out, { pastable: true, pasted: 'image/png', uploads: 1 }); assert.deepEqual(page.errors, []); await page.close();
   } },
+  { name: '파일 고르기: 크기 제한에 걸리거나 올리지 못한 파일도 입력란에 남지 않아 폼과 함께 보내지 않고, 같은 파일을 다시 고를 수 있다', async run() {
+    const page = await pageWith({ html: '<form id="f"><div id="c"><input type="file" name="filePath" multiple></div><textarea id="t"></textarea></form>', scripts: [STUBS, XHR, 'esm/Files.js'] });
+    const r = await page.evaluate(() => {
+      yona.Files.init({ sUploadURL: '/up', maxFileSize: 3 }); yona.Files.getUploader($('#c'), $('#t'), 'ns'); const seen = []; yona.Files.attach({ beforeUpload: (d) => { seen.push(d.oFile.name); }, errorUpload: () => { seen.push('error'); } }, 'ns');
+      const input = document.querySelector('input'); const choose = (...files) => { const dt = new DataTransfer(); files.forEach(([n, c]) => dt.items.add(new File([c], n))); input.files = dt.files; $(input).trigger('change'); return new FormData(document.getElementById('f')).getAll('filePath').map((x) => x.name).filter(Boolean); };
+      const big = choose(['big.txt', '12345']); const many = choose(['a.txt', '1'], ['b.txt', '2']); window.__xhrs[0].finish(500, 'Err', 'text/plain', ''); return { big, many, seen, sent: window.__xhrs.map((x) => x.body.get('filePath').name) };
+    });
+    assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, { big: [], many: [], seen: ['big.txt', 'error', 'a.txt', 'b.txt', 'error'], sent: ['a.txt', 'b.txt'] });
+  } },
+  { name: '왼쪽 위 칸이 빈 표를 붙여도 머리글이 밀리지 않고, 앞뒤의 줄바꿈만 걷어 낸다', async run() {
+    assert.equal((await pasteTable('\tQ1\tQ2\r\n매출\t10\t20\r\n')).table, '|    | Q1 | Q2 |\n|----|----|----|\n| 매출 | 10 | 20 |');
+    assert.equal((await pasteTable('a\tb\r\n1\t\r\n')).table, '| a | b |\n|---|---|\n| 1 |   |');
+    assert.deepEqual(await pasteTable('글\n'), { errors: [], table: null, prevented: false });
+  } },
 ];
 

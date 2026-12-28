@@ -16,7 +16,7 @@ async function open({ state = 'OPEN', html = null, fail = null, fb = 'feature', 
   await page.evaluate(({ html, fail, fb, tb }) => {
     window.__ajax = []; window.__alerts = []; window.__confirms = []; window.__np = [];
     $('#fb').val(fb); $('#tb').val(tb);
-    window.temporarySaveHandler = () => {}; window.NProgress = { start: () => window.__np.push('start'), done: () => window.__np.push('done') };
+    window.temporarySaveHandler = window.cancelAllDraftTimers = window.removeCurrentPageTemprarySavedContent = () => {}; window.NProgress = { start: () => window.__np.push('start'), done: () => window.__np.push('done') };
     yona.Files = { getUploader: () => null, destroyUploader() {} }; yona.Attachments = function () {};
     $yona.alert = (m) => window.__alerts.push(m); $yona.confirm = (m, cb) => window.__confirms.push({ m, cb });
     yona.http = { ajax: (url, o) => { window.__ajax.push([url, o.data]); const h = { done(cb) { if (html !== null) setTimeout(() => cb(html), 0); return h; }, fail(cb) { if (fail) setTimeout(() => cb(fail), 0); return h; }, always(cb) { setTimeout(cb, 5); return h; },
@@ -78,5 +78,19 @@ export const tests = [
     const page = await open({ html: result(false, 1) });
     await page.evaluate(() => { $('button.moreBtn').trigger('click'); }); assert.equal(await page.evaluate(() => $('pre.commitMsg').hasClass('hidden')), false);
     await page.evaluate(() => { $('button.moreBtn').trigger('click'); }); assert.equal(await page.evaluate(() => $('pre.commitMsg').hasClass('hidden')), true); await page.close();
+  } },
+  { name: '초안: 제출하면 지우므로 다음 풀 리퀘스트에는 새 커밋의 본문이 채워진다. 막힌 제출은 초안을 남기고, 충돌을 확인한 뒤의 제출도 지운다', run: async () => {
+    const page = await open({ html: result(true, 2) });
+    await page.clock.install();
+    await page.evaluate(() => { const store = new Map(); Object.defineProperty(window, "localStorage", { value: { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] || null, get length() { return store.size; } } }); });
+    await page.addScriptTag({ content: classicFromEsm('esm/service/temporarySaveHandler.js') });
+    const start = () => page.evaluate(() => { $('form.nm').off(); $('#title, textarea').off(); $('#title').val(''); $('textarea').val(''); $('#title, textarea').removeData('isUserHasTyped');
+      window.__w = new yona.git.Write({ mergeResultURL: '/mr', fromProject: $('#fp'), toProject: $('#tp'), fromBranch: $('#fb'), toBranch: $('#tb'), state: 'OPEN' }); $('form.nm').on('submit', (e) => e.preventDefault()); });
+    const draft = () => page.evaluate(() => localStorage.getItem(location.pathname));
+    await start(); await page.clock.runFor(100);
+    await page.evaluate(() => { $('textarea').val('직접 쓴 본문').trigger('keyup'); }); await page.clock.runFor(6000); assert.equal(await draft(), '직접 쓴 본문');
+    await page.evaluate(() => { window.__confirms = []; $('textarea').val('더 쓴 본문').trigger('keyup'); $('form.nm').trigger('submit'); }); assert.equal(await draft(), '직접 쓴 본문', '충돌 확인을 기다리는 제출은 초안을 남긴다');
+    await page.evaluate(() => { HTMLFormElement.prototype.submit = () => {}; window.__confirms[0].cb({ nButtonIndex: 1 }); }); await page.clock.runFor(6000); assert.equal(await draft(), null, '제출한 뒤에는 기다리던 저장도 없다');
+    await start(); await page.clock.runFor(100); assert.equal(await page.evaluate(() => $('textarea').val()), '본문'); assert.deepEqual(page.errors, []); await page.close();
   } },
 ];

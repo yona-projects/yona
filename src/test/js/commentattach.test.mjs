@@ -84,4 +84,9 @@ export const tests = [
     const r = await page.evaluate(async () => { yona.http.ajax = () => Promise.resolve({ id: 5, name: 'a.txt', url: '/files/5', mimeType: 'text/plain', size: 1 }); const input = $('.file-upload__input')[0]; const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); input.files = dt.files; $(input).trigger('change'); await new Promise((x) => setTimeout(x, 30)); return [$('textarea').val().trim(), $('.attached-file').attr('data-href')]; });
     await page.close(); assert.deepEqual(r, ['[a.txt](/yona/files/5)', '/yona/files/5']);
   } },
+  { name: '방금 올린 첨부의 지우기 단추에는 화면 읽기 도구가 읽을 이름이 있다', async run() {
+    const page = await pageWith({ html: HTML, scripts: [STUBS] }); await page.addScriptTag({ content: classicFromEsm('esm/CommentAttachmentsUpdate.js') });
+    const r = await page.evaluate(async () => { yona.http.ajax = () => Promise.resolve({ id: 1, name: 'a.txt', url: '/f/1', mimeType: 'text/plain', size: 1 }); const input = $('.file-upload__input')[0]; const dt = new DataTransfer(); dt.items.add(new File(['x'], 'a.txt')); input.files = dt.files; $(input).trigger('change'); await new Promise((x) => setTimeout(x, 30)); return $('.attachment-files .btn-delete').attr('aria-label'); });
+    assert.deepEqual(page.errors, []); await page.close(); assert.equal(r, 'button.delete');
+  } },
 ];

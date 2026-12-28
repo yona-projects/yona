@@ -228,12 +228,20 @@ const SvnDiff = function(htOptions){
     }
 
     function _hideCommentBox() {
-        htElement.welCommentTr.remove();
+        _removeCommentRow();
         htElement.welEmptyCommentForm.find('[name=path]').removeAttr('value');
         htElement.welEmptyCommentForm.find('[name=line]').removeAttr('value');
         htElement.welEmptyCommentForm.find('[name=side]').removeAttr('value');
         htElement.welComments.after(htElement.welEmptyCommentForm);
         _updateMiniMap();
+    }
+
+    /** 댓글 상자가 든 줄을 지운다. jQuery의 `remove()`는 안쪽 요소의 처리기와 자료도 지우므로 다시 쓸 폼을 먼저 떼어 낸다. */
+    function _removeCommentRow() {
+        if (htElement.welCommentTr) {
+            htElement.welEmptyCommentForm.detach();
+            htElement.welCommentTr.remove();
+        }
     }
 
     /**
@@ -287,9 +295,7 @@ const SvnDiff = function(htOptions){
         let welCommentTr;
         const sSide = (sType == 'remove') ? 'A' : 'B';
 
-        if (htElement.welCommentTr) {
-            htElement.welCommentTr.remove();
-        }
+        _removeCommentRow();
 
         htElement.welCommentTr = $("<tr>")
             .append(welTd.append(htElement.welEmptyCommentForm));

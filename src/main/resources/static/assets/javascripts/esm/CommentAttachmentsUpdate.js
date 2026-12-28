@@ -195,7 +195,7 @@ onContent((root) => {
             .append(
                 $('<strong class="name">').text(data.name), "\n",
                 $('<span class="size">').text($yona.formatFileSize(data.size)), "\n",
-                $('<button type="button" class="btn-transparent btn-delete">&times;</button>').attr("data-id", data.id));
+                $('<button type="button" class="btn-transparent btn-delete">&times;</button>').attr({"data-id": data.id, "aria-label": Messages("button.delete")}));
     }
 
     function setTemporaryUploadFileIds($attachmentFiles, fileId) {

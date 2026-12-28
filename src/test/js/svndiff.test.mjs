@@ -104,6 +104,17 @@ export const tests = [
     assert.equal(links.text, ''); assert.deepEqual(links.items.map((x) => x[0]), ['#comment-1', '#comment-2']);
     assert.ok(links.items.every(([, top, height]) => /px$/.test(top) && /px$/.test(height)), JSON.stringify(links.items));
   } },
+  { name: '댓글 상자: 다른 줄로 옮기거나 닫았다 다시 열어도 폼의 처리기와 자료가 남는다', async run() {
+    const page = await pageWith({ html: '<div class="diff-wrap"><div id="commit"></div><div class="diff-body"></div></div><ul class="comments"></ul><div id="comment-form"><form><input name="path"><input name="line"><input name="side"><textarea></textarea></form></div>', scripts: [STUBS, 'esm/service/code.SvnDiff.js'] });
+    const r = await page.evaluate((d) => {
+      $('#commit').text(d); new yona.code.SvnDiff({ sCodeURL: '/c', sCommitId: '2', sParentCommitId: '1', bCommentable: true });
+      window.__submits = 0; $('#comment-form form').on('submit', (e) => { e.preventDefault(); window.__submits++; }); $('#comment-form textarea').data('isYobiUploader', true);
+      const lines = $('td.linenum:first-child').filter((i, e) => $(e).closest('tr').data('line')); const out = [];
+      const probe = () => { const n = window.__submits; $('#comment-form form').trigger('submit'); out.push([$('#comment-form').length, $('#comment-form').closest('tr').prev().data('line') || null, $('.diff-comment-box').length, window.__submits - n, $('#comment-form textarea').data('isYobiUploader') === true]); };
+      lines.eq(0).trigger('click'); probe(); lines.eq(1).trigger('click'); probe(); lines.eq(1).trigger('click'); probe(); lines.eq(0).trigger('click'); probe(); return out;
+    }, HEADER + '@@ -1,2 +1,2 @@\n one\n two\n');
+    assert.deepEqual(page.errors, []); await page.close(); assert.deepEqual(r, [[1, 1, 1, 1, true], [1, 2, 1, 1, true], [1, null, 0, 1, true], [1, 1, 1, 1, true]]);
+  } },
 ];
 
 const MINIMAP_HTML = '<style>body{margin:0}.minimap-wrap{height:200px;position:relative}.minimap-curr{position:absolute;left:0;width:10px;background:#0a0}</style><div class="diff-wrap"><div id="commit"></div><div class="diff-body"></div></div><ul class="comments"></ul><div id="minimap"><div class="minimap-wrap"><div class="minimap-curr"></div><div class="minimap-links"></div></div></div><div style="height:4000px">긴 문서</div>';

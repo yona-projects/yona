@@ -232,13 +232,21 @@ const Write = function(options){
 
     /**
      * "submit" event handler of the form.
-     * Returns false if validate fails.
+     * Returns false if validate fails. 검사를 통과해 제출하면 초안을 지운다.
      *
      * @returns {Boolean}
      * @private
      */
     function _onSubmitForm(){
-        return _validateForm();
+        if(!_validateForm()){
+            return false;
+        }
+
+        // 기다리던 저장도 취소해야 응답을 기다리는 동안 초안이 되살아나지 않는다
+        cancelAllDraftTimers();
+        removeCurrentPageTemprarySavedContent();
+
+        return true;
     }
 
     /**
