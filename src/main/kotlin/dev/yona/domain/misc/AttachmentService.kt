@@ -115,8 +115,14 @@ class AttachmentService(
         attachments.flush()
         val hash = attachment.hash ?: return
         if (attachments.existsByHash(hash)) return
+        deleteFilesAfterCommit(setOf(hash))
+    }
+
+    /** 커밋한 뒤 [hashes]의 파일을 지운다. */
+    private fun deleteFilesAfterCommit(hashes: Set<String>) {
+        if (hashes.isEmpty()) return
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            override fun afterCommit() {
+            override fun afterCommit() = hashes.forEach { hash ->
                 // 그사이 같은 내용을 다시 올렸으면 남긴다. 파일을 지우지 못해도 이미 커밋한 삭제를 실패로 만들지 않는다
                 try {
                     if (!attachments.existsByHash(hash)) Files.deleteIfExists(File(uploadDirectory(), hash).toPath())
@@ -137,6 +143,14 @@ class AttachmentService(
     /** 컨테이너에 붙은 첨부를 모두 지운다 (v1.6 `Attachment.deleteAll`). */
     fun deleteAll(containerType: ResourceType, containerId: Long) {
         findByContainer(containerType, containerId).forEach { delete(it) }
+    }
+
+    /** 여러 컨테이너에 붙은 첨부를 모두 지운다. 결과는 컨테이너마다 [deleteAll]을 부른 것과 같지만 컨테이너와 첨부마다 질의하지 않는다. */
+    fun deleteAll(containerType: ResourceType, containerIds: Collection<Long>) {
+        val found = containerIds.chunked(IN_LIMIT).flatMap { attachments.findByContainerTypeAndContainerIdInOrderById(containerType, it) }
+        found.mapNotNull { it.id }.chunked(IN_LIMIT).forEach { attachments.deleteRows(it) }
+        val hashes = found.mapNotNull { it.hash }.toSet()
+        deleteFilesAfterCommit(hashes - hashes.chunked(IN_LIMIT).flatMap { attachments.findUsedHashes(it) }.toSet())
     }
 
     /** 해당 해시의 첨부가 하나라도 있는지 확인한다. */
@@ -217,5 +231,8 @@ class AttachmentService(
         /** 종류를 감지할 때 읽는 최대 바이트이다. */
         const val DETECT_BYTES = 16 * 1024 * 1024
         const val UPLOAD_DIRECTORY = "uploads"
+
+        /** 한 질의에 넣는 값의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
     }
 }

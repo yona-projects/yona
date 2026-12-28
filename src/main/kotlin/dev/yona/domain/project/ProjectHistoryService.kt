@@ -35,7 +35,7 @@ data class ProjectHistoryItem(
  *
  * 최근 커밋, 이슈, 게시글, 받은 풀 리퀘스트를 각 10개씩 모아 시각 내림차순으로 정렬한다(같은 시각은 이 순서를 유지한다).
  * 코드를 볼 수 없는 사용자에게는 커밋과 풀 리퀘스트를 뺀다. 두 목록 화면이 같은 사용자에게 403이기 때문이다.
- * 주소의 소유자는 프로젝트의 실제 소유자가 아니라 호출한 쪽이 요청 주소에서 가져온 값이다.
+ * 항목의 주소에는 프로젝트의 실제 소유자와 이름을 쓴다. 요청 주소의 대소문자를 따르지 않는다(R-68-2).
  */
 @Service
 class ProjectHistoryService(
@@ -51,7 +51,7 @@ class ProjectHistoryService(
 
     /** [codeAccessible]은 보는 사람이 이 프로젝트의 코드를 볼 수 있는지이다. */
     @Transactional(readOnly = true)
-    fun history(owner: String, project: Project, codeAccessible: Boolean): List<ProjectHistoryItem> {
+    fun history(project: Project, codeAccessible: Boolean): List<ProjectHistoryItem> {
         val projectId = requireNotNull(project.id)
         val newest = { column: String -> PageRequest.of(0, LIMIT, Sort.by(Sort.Order.desc(column), Sort.Order.desc("id"))) }
         // v1.6은 요청 주소에 쓴 소유자(대소문자 포함)를 그대로 써서 대문자로 열면 이력 링크도 대문자였다(R-68-2). 프로젝트의 실제 소유자 이름을 쓴다

@@ -90,8 +90,9 @@ class MentionListService(
                     "select c.authorLoginId from ReviewComment c join c.thread t where t.commitId = :commitId and t.project.id = :projectId and t.pullRequest is null order by c.id", String::class.java
                 ).setParameter("commitId", commitId).setParameter("projectId", fromProject.id).resultList
             }
+            val byLoginId = users.lookupByLoginIds(commenterLoginIds)
             for (loginId in commenterLoginIds) {
-                val author = loginId?.let { users.findByLoginId(it) } ?: continue
+                val author = byLoginId(loginId) ?: continue
                 ordered.removeAll { it.id == author.id }
                 ordered += author
             }
@@ -122,8 +123,9 @@ class MentionListService(
             val comments = entityManager.createQuery(
                 "select c from ReviewComment c join c.thread t where t.pullRequest.id = :id order by t.id, c.id", dev.yona.domain.comment.ReviewComment::class.java
             ).setParameter("id", pullRequest.id).resultList
+            val byLoginId = users.lookupByLoginIds(comments.map { it.authorLoginId })
             for (comment in comments) {
-                val author = comment.authorLoginId?.let { users.findByLoginId(it) } ?: continue
+                val author = byLoginId(comment.authorLoginId) ?: continue
                 ordered.removeAll { it.id == author.id }
                 ordered += author
             }
@@ -191,14 +193,15 @@ class MentionListService(
             else -> return result
         }
         // 댓글을 쓴 순서대로 넣되 이미 있으면 뒤로 옮기고, 마지막에 뒤집어 최근 작성자가 먼저 오게 한다.
-        val commenters = mutableListOf<User?>()
+        val byLoginId = users.lookupByLoginIds(commentAuthors + postAuthorLoginId)
+        val commenters = linkedSetOf<User>()
         for (loginId in commentAuthors) {
-            val user = loginId?.let { users.findByLoginIdIgnoreCase(it) }
+            val user = byLoginId(loginId) ?: continue
             commenters.remove(user)
             commenters += user
         }
-        commenters.reversed().forEach { if (it != null) result += it }
-        users.findByLoginIdIgnoreCase(postAuthorLoginId.orEmpty())?.let { if (it !in result) result += it }
+        result += commenters.reversed()
+        byLoginId(postAuthorLoginId)?.let { if (it !in result) result += it }
         return result
     }
 
@@ -227,7 +230,7 @@ class MentionListService(
         entityManager.createQuery(
             "select distinct w.user.id from Watch w where w.resourceType = :type and w.resourceId = :id", java.lang.Long::class.java
         ).setParameter("type", ResourceType.PROJECT).setParameter("id", project.id.toString()).resultList.forEach { it?.let { id -> ids += id.toLong() } }
-        return ids.sorted().mapNotNull { users.findById(it).orElse(null) }
+        return ids.sorted().chunked(IN_LIMIT).flatMap { users.findAllById(it) }.sortedBy { it.id }
     }
 
     /** 남의 초안은 없는 이슈와 같게 본다. 후보의 순서로도 초안에 관련된 사람이 드러난다(A-711). */
@@ -254,5 +257,8 @@ class MentionListService(
     private companion object {
         const val SITE_MANAGER_ID = 1L
         const val USER_COUNT_PER_PAGE = 30
+
+        /** 한 질의에 넣는 번호의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
     }
 }

@@ -14,15 +14,14 @@ import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestRepository
-import dev.yona.domain.user.LinkedAccountRepository
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
-import dev.yona.domain.user.UserCredentialRepository
 import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.AvatarService
 import dev.yona.web.TemplateHelper
 import dev.yona.web.issue.IssueListAssembler
+import dev.yona.web.project.ProjectViewContext
 import dev.yona.web.project.ProjectViewFactory
 import org.springframework.stereotype.Component
 import java.text.SimpleDateFormat
@@ -87,7 +86,7 @@ class UserPageAssembler(
         val recentIssues = issues.findRecentlyByUser(userId, since).filter { readable(it.project) }
             .filter { !(it.isDraft == true || it.state == State.DRAFT) }
         val recentPullRequests = pullRequests.findRecentlyByContributor(userId, since).filter { readable(it.toProject) }
-        return UserActivity(issueRows(recentIssues, viewer), recentPullRequests.map { pullRequestRow(it, viewer) }, memberProjects.map { projectRow(it, user, viewer) })
+        return UserActivity(issueRows(recentIssues, viewer), pullRequestRows(recentPullRequests, viewer), memberProjects.map { projectRow(it, user, viewer) })
     }
 
     /**
@@ -98,17 +97,20 @@ class UserPageAssembler(
     fun issueRows(list: List<Issue>, viewer: User?): List<UserIssueRow> {
         val items = issueItems.assemble(null, list, viewer, includeOthersDrafts = true).associateBy { it.id }
         val language = viewer?.lang
+        // 줄마다 작성자와 프로젝트의 메뉴 설정을 따로 읽지 않게 한 번에 읽거나 프로젝트마다 한 번만 읽는다
+        val authorOf = users.lookupByLoginIds(list.map { it.authorLoginId })
+        val views = HashMap<Long, ProjectViewContext>()
         return list.mapNotNull { issue ->
             val item = items[issue.id] ?: return@mapNotNull null
             val project = requireNotNull(issue.project)
-            val author = issue.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
+            val author = authorOf(issue.authorLoginId)
             val changed = issue.createdDate != issue.updatedDate
             UserIssueRow(
                 item = item, owner = project.owner.orEmpty(), project = project.name.orEmpty(), open = issue.state == State.OPEN, closed = issue.state == State.CLOSED,
                 authorLoginId = author?.loginId ?: dev.yona.web.NullUserDisplay.LOGIN_ID,
                 authorPureName = if (author == null) nullUser.name() else author.takeIf { !it.name.isNullOrEmpty() }?.let { UserDisplay.pureName(it, language) },
                 assigneePureName = issue.assignee?.user?.let { UserDisplay.pureName(it, language) },
-                milestoneVisible = issue.milestone != null && projectViews.of(project).menuSetting.milestone == true,
+                milestoneVisible = issue.milestone != null && views.getOrPut(requireNotNull(project.id)) { projectViews.of(project) }.menuSetting.milestone == true,
                 timeTitle = if (changed) "Last Updated ${helper.dateString(issue.updatedDate)}" else "Created at ${helper.dateString(issue.createdDate)}",
                 timeText = helper.agoOrDateString(if (changed) issue.updatedDate else issue.createdDate),
                 dueDateString = issue.dueDate?.let { SimpleDateFormat("yyyy-MM-dd").format(it) }
@@ -116,20 +118,29 @@ class UserPageAssembler(
         }
     }
 
-    private fun pullRequestRow(request: PullRequest, viewer: User?): UserPullRequestRow {
+    private fun pullRequestRows(list: List<PullRequest>, viewer: User?): List<UserPullRequestRow> {
+        val threadCounts = list.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { commentThreads.countByPullRequests(it) }.associate { it[0] as Long to it[1] as Long }
+        val logos = HashMap<Long, String>()
+        return list.map { request ->
+            val project = requireNotNull(request.toProject)
+            pullRequestRow(request, viewer, logos.getOrPut(requireNotNull(project.id)) { projectViews.of(project).logoUrl }, threadCounts[request.id] ?: 0)
+        }
+    }
+
+    private fun pullRequestRow(request: PullRequest, viewer: User?, logoUrl: String, threadCount: Long): UserPullRequestRow {
         val project = requireNotNull(request.toProject)
-        val contributor = request.contributor?.loginId?.let { users.findByLoginIdIgnoreCase(it) }
+        val contributor = request.contributor
         val conflict = request.isConflict == true
         val state = request.state?.name?.lowercase().orEmpty()
         val receiver = request.receiver
         return UserPullRequestRow(
-            projectOwner = project.owner.orEmpty(), projectName = project.name.orEmpty(), projectLogoUrl = projectViews.of(project).logoUrl,
+            projectOwner = project.owner.orEmpty(), projectName = project.name.orEmpty(), projectLogoUrl = logoUrl,
             number = request.number ?: 0, title = request.title.orEmpty(), conflict = conflict,
             stateKey = if (conflict) "pullRequest.state.conflict" else "pullRequest.state.$state", stateClass = if (conflict) "conflict" else state,
             contributorLoginId = contributor?.loginId.orEmpty(),
             contributorName = contributor?.takeIf { !it.name.isNullOrEmpty() }?.let { UserDisplay.of(it, viewer?.lang) },
             createdTitle = helper.dateString(request.created), createdText = helper.agoOrDateString(request.created),
-            threadCount = commentThreads.countByPullRequestId(requireNotNull(request.id)),
+            threadCount = threadCount,
             receiverLoginId = receiver?.loginId, receiverName = receiver?.name, receiverAvatarUrl = receiver?.let { avatars.avatarUrl(it) },
             labels = dev.yona.web.pullrequest.labelTagsOf(request), assigneeLoginId = request.assignees.firstOrNull()?.loginId, assigneeName = request.assignees.firstOrNull()?.name,
             assigneeAvatarUrl = request.assignees.firstOrNull()?.let { avatars.avatarUrl(it) }
@@ -156,6 +167,9 @@ class UserPageAssembler(
     private companion object {
         /** 프로필 큰 사진의 크기이다 (v1.6 `user.avatarUrl(256)`). */
         const val AVATAR_SIZE = 256
+
+        /** 한 질의에 넣는 번호의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
 
         /** 마지막 푸시가 최근인 프로젝트가 앞이고, 푸시 기록이 없는 것은 뒤이다. 같으면 이름 순이다 (v1.6 `sortByLastPushedDateAndName`). */
         val PROJECT_ORDER = Comparator<Project> { a, b ->

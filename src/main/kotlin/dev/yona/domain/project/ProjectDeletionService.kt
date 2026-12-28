@@ -20,14 +20,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 구성원, 메뉴 설정, 푸시된 브랜치, 이전 요청, 알림 설정, 가입 신청, 즐겨찾기, 최근 방문, 제목 머리말, 코드 코멘트, 프로젝트 라벨 연결.
  * 포크는 지우지 않고 원본 연결만 끊는다. 다른 프로젝트 이슈의 부모 연결은 끊긴다(외래 키의 `SET NULL`).
  *
- * 이슈, 게시글, 댓글의 첨부와 알림 이벤트는 v1.6 `issue.delete()`, `posting.delete()`처럼 함께 지운다. v1.6과 같이 프로젝트 로고 같은
- * 프로젝트 자체의 첨부는 지우지 않는다([refactoring-backlog.md] R-18). 프로젝트와 풀 리퀘스트의 구독 기록은 v1.6 `ResourcePersistAdapter`처럼 지운다.
+ * 이슈, 게시글, 댓글의 첨부와 알림 이벤트는 v1.6 `issue.delete()`, `posting.delete()`처럼 함께 지운다. 프로젝트 로고(R-18), 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 마일스톤의 첨부와
+ * 알림 이벤트, 그리고 모든 글의 멘션도 지운다. v1.6은 남겨 두어 원본 파일과 행이 주인 없이 쌓였다. 구독 기록은 v1.6 `ResourcePersistAdapter`처럼 지운다.
+ * 이 기록들은 외래 키가 아니라 종류와 번호로 이어지므로 대상의 번호를 먼저 모은다. 대상마다 질의하면 댓글이 많은 프로젝트에서 요청이 시간 초과되므로 [MAX_IDS]개씩 묶는다.
  */
 @Service
 @Transactional
 class ProjectDeletionService(
     private val attachments: dev.yona.domain.misc.AttachmentService,
-    private val issueService: dev.yona.domain.issue.IssueService,
     private val projectService: ProjectService,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val lfs: dev.yona.domain.lfs.LfsService,
@@ -78,8 +78,9 @@ class ProjectDeletionService(
         // 이 프로젝트와 포크(원본 연결이 이 프로젝트인 프로젝트)의 풀 리퀘스트를 지운다.
         val forkIds = ids("select p.id from Project p where p.originalProject.id = :id", projectId)
         deletePullRequests(listOf(projectId) + forkIds)
-        // v1.6 `ResourcePersistAdapter.postDelete`는 프로젝트(`Project.delete`)와 풀 리퀘스트(`PullRequest.delete`)의 구독, 구독 해제 기록도 지운다
-        issueService.deleteWatchRows(ResourceType.PROJECT, projectId.toString())
+        // v1.6 `ResourcePersistAdapter.postDelete`는 프로젝트(`Project.delete`)와 풀 리퀘스트(`PullRequest.delete`)의 구독, 구독 해제 기록도 지운다.
+        // 프로젝트 자체의 첨부(로고)는 v1.6이 지우지 않아 파일과 attachment 행이 고아로 남았다(R-18)
+        removeRelated(ResourceType.PROJECT, listOf(projectId))
         if (forkIds.isNotEmpty()) update("update Project p set p.originalProject = null where p.originalProject.id = :id", projectId)
 
         // 임시 저장 리뷰(X-26, D-38)의 숨겨진 스레드와 댓글도 지워야 하므로 엔티티의 숨김 조건을 타지 않는 SQL로 찾는다
@@ -87,9 +88,8 @@ class ProjectDeletionService(
         deleteIssues(projectId)
         deletePostings(projectId)
 
-        // 프로젝트 자체의 첨부(로고)이다. v1.6은 지우지 않아 파일과 attachment 행이 고아로 남았다(R-18)
-        attachments.deleteAll(ResourceType.PROJECT, projectId)
-
+        removeRelated(ResourceType.MILESTONE, ids("select m.id from Milestone m where m.project.id = :id", projectId))
+        removeRelated(ResourceType.COMMIT_COMMENT, ids("select c.id from CommitComment c where c.project.id = :id", projectId))
         // 웹훅
         native("delete from webhook_thread where webhook_id in (select id from webhook where project_id = :id)", projectId)
         native("delete from webhook where project_id = :id", projectId)
@@ -123,14 +123,16 @@ class ProjectDeletionService(
         ).setParameter("ids", projectIds).resultList
         if (rows.isEmpty()) return
         val allIds = rows.map { it[0] as Long }
-        allIds.forEach { issueService.deleteWatchRows(ResourceType.PULL_REQUEST, it.toString()) }
+        removeRelated(ResourceType.PULL_REQUEST, allIds)
 
         // 풀 리퀘스트를 가리키는 이슈 이벤트
-        rows.forEach { (id, loginId) ->
-            em.createQuery(
-                "delete from IssueEvent e where e.eventType = :type and e.newValue = :value and e.senderLoginId = :login"
-            ).setParameter("type", dev.yona.domain.enumeration.EventType.ISSUE_REFERRED_FROM_PULL_REQUEST)
-                .setParameter("value", id.toString()).setParameter("login", loginId).executeUpdate()
+        rows.groupBy({ it[1] as String? }, { it[0].toString() }).forEach { (loginId, values) ->
+            for (chunk in values.chunked(MAX_IDS)) {
+                em.createQuery(
+                    "delete from IssueEvent e where e.eventType = :type and e.newValue in :values and e.senderLoginId = :login"
+                ).setParameter("type", dev.yona.domain.enumeration.EventType.ISSUE_REFERRED_FROM_PULL_REQUEST)
+                    .setParameter("values", chunk).setParameter("login", loginId).executeUpdate()
+            }
         }
 
         for (prIds in allIds.chunked(MAX_IDS)) deletePullRequestRows(prIds)
@@ -152,6 +154,10 @@ class ProjectDeletionService(
 
     /** 코멘트 스레드와 그 리뷰 코멘트, 코드 작성자 연결을 지운다 (v1.6 `CommentThread.delete`). */
     private fun deleteThreads(all: List<Long>) = all.chunked(MAX_IDS).forEach { threadIds ->
+        removeRelated(ResourceType.COMMENT_THREAD, threadIds)
+        removeRelated(
+            ResourceType.REVIEW_COMMENT, em.createNativeQuery("select id from review_comment where thread_id in (:ids)").setParameter("ids", threadIds).resultList.map { (it as Number).toLong() }
+        )
         em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id in (:ids)").setParameter("ids", threadIds).executeUpdate()
         // 엔티티의 숨김 조건(`pending_date is null`)이 붙으면 임시 행이 남으므로 SQL로 지운다
         em.createNativeQuery("delete from review_comment where thread_id in (:ids)").setParameter("ids", threadIds).executeUpdate()
@@ -166,8 +172,8 @@ class ProjectDeletionService(
         val issueIds = ids("select i.id from Issue i where i.project.id = :id", projectId)
         if (issueIds.isEmpty()) return
         // v1.6 `issue.delete()`는 댓글과 이슈의 첨부, 알림 이벤트를 지운다 (`Comment.delete`, `AbstractPosting.delete`).
-        ids("select c.id from IssueComment c where c.issue.project.id = :id", projectId).forEach { removeAttachmentsAndEvents(ResourceType.ISSUE_COMMENT, it) }
-        issueIds.forEach { removeAttachmentsAndEvents(ResourceType.ISSUE_POST, it) }
+        removeRelated(ResourceType.ISSUE_COMMENT, ids("select c.id from IssueComment c where c.issue.project.id = :id", projectId))
+        removeRelated(ResourceType.ISSUE_POST, issueIds)
         issueIds.chunked(MAX_IDS).forEach { deleteIssueRows(it) }
         em.createQuery("delete from Issue i where i.project.id = :id").setParameter("id", projectId).executeUpdate()
     }
@@ -187,17 +193,32 @@ class ProjectDeletionService(
 
     private fun deletePostings(projectId: Long) {
         // v1.6 `posting.delete()`도 댓글과 게시글의 첨부, 알림 이벤트를 지운다.
-        ids("select c.id from PostingComment c where c.projectId = :id", projectId).forEach { removeAttachmentsAndEvents(ResourceType.NONISSUE_COMMENT, it) }
-        ids("select p.id from Posting p where p.project.id = :id", projectId).forEach { removeAttachmentsAndEvents(ResourceType.BOARD_POST, it) }
+        removeRelated(ResourceType.NONISSUE_COMMENT, ids("select c.id from PostingComment c where c.projectId = :id", projectId))
+        removeRelated(ResourceType.BOARD_POST, ids("select p.id from Posting p where p.project.id = :id", projectId))
         native("delete from posting_issue_label where posting_id in (select id from posting where project_id = :id)", projectId)
         native("delete from posting_comment where project_id = :id", projectId)
         native("delete from posting where project_id = :id", projectId)
     }
 
-    /** 컨테이너에 붙은 첨부(같은 해시가 남지 않으면 파일도)와 알림 이벤트를 지운다 (v1.6 `Attachment.deleteAll`, `NotificationEvent.deleteBy`). */
-    private fun removeAttachmentsAndEvents(type: ResourceType, id: Long) {
-        attachments.deleteAll(type, id)
-        issueService.deleteResourceRelations(type, id.toString())
+    /**
+     * [resourceIds]에 종류와 번호로 이어진 것을 지운다: 첨부(같은 해시가 남지 않으면 파일도), 구독과 구독 해제, 멘션, 알림 이벤트와 그 수신자와 메일 대기열
+     * (v1.6 `Attachment.deleteAll`, `ResourcePersistAdapter.postDelete`, `NotificationEvent.deleteBy`).
+     */
+    private fun removeRelated(type: ResourceType, resourceIds: List<Long>) {
+        attachments.deleteAll(type, resourceIds)
+        for (keys in resourceIds.map { it.toString() }.chunked(MAX_IDS)) {
+            for (entity in listOf("Watch", "Unwatch", "Mention")) {
+                em.createQuery("delete from $entity r where r.resourceType = :type and r.resourceId in :keys").setParameter("type", type).setParameter("keys", keys).executeUpdate()
+            }
+            val events = em.createQuery("select e.id from NotificationEvent e where e.resourceType = :type and e.resourceId in :keys", Long::class.javaObjectType)
+                .setParameter("type", type).setParameter("keys", keys).resultList
+            for (chunk in events.chunked(MAX_IDS)) {
+                for (table in listOf("notification_event_n4user", "notification_mail")) {
+                    em.createNativeQuery("delete from $table where notification_event_id in (:ids)").setParameter("ids", chunk).executeUpdate()
+                }
+                em.createQuery("delete from NotificationEvent e where e.id in :ids").setParameter("ids", chunk).executeUpdate()
+            }
+        }
     }
 
     private fun ids(jpql: String, projectId: Long): List<Long> =

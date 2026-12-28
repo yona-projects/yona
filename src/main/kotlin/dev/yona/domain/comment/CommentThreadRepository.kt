@@ -45,6 +45,10 @@ interface CommentThreadRepository : JpaRepository<CommentThread, Long> {
     /** 풀 리퀘스트에 달린 스레드 수이다 (v1.6 `PullRequest.commentThreads.size`). */
     fun countByPullRequestId(pullRequestId: Long): Long
 
+    /** 풀 리퀘스트마다 달린 스레드 수를 `(풀 리퀘스트 번호, 수)`로 센다. 스레드가 없는 풀 리퀘스트는 빠진다. */
+    @Query("select t.pullRequest.id, count(t) from CommentThread t where t.pullRequest.id in :pullRequestIds group by t.pullRequest.id")
+    fun countByPullRequests(pullRequestIds: Collection<Long>): List<Array<Any>>
+
     /** 풀 리퀘스트에 달린 스레드 중 [state]인 것의 수이다 (v1.6 `PullRequest.countCommentThreadsByState`). */
     fun countByPullRequestIdAndState(pullRequestId: Long, state: ThreadState): Long
 

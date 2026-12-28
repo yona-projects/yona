@@ -311,4 +311,43 @@ class ProjectDeletionServiceTest : AbstractIntegrationTest() {
         service.delete(em.find(Project::class.java, p.id))
         assertEquals(0, count("issue", "project_id = ${p.id}")); assertEquals(0, count("project", "id = ${p.id}"))
     }
+
+    @Test
+    fun `리뷰 댓글, 커밋 댓글, 마일스톤의 첨부와 알림과 이슈의 멘션도 지운다 (07-22)`() {
+        val p = project(); val other = project(); val member = user(); val pid = p.id!!
+        val issue = persist(Issue(project = p, number = 1, title = "t", state = State.OPEN, authorId = member.id))
+        val comment = persist(IssueComment(contents = "c", createdDate = Date(), issue = issue, projectId = pid))
+        val posting = persist(Posting(project = p, number = 1, title = "post", body = "b", createdDate = Date()))
+        val postingComment = persist(PostingComment(contents = "c", createdDate = Date(), posting = posting, projectId = pid))
+        val milestone = persist(Milestone(title = "m", state = State.OPEN, project = p))
+        val commitComment = persist(CommitComment(project = p, path = "a", line = 1, contents = "c", createdDate = Date(), authorId = member.id))
+        val thread = persist(SimpleCommentThread().apply { project = p; state = ThreadState.OPEN; createdDate = Date() })
+        val review = persist(ReviewComment(contents = "r", createdDate = Date(), thread = thread))
+        val sent = persist(PullRequest(title = "sent", fromProject = p, toProject = other, contributor = member, created = Date(), state = State.OPEN, number = 1))
+        val prThread = persist(SimpleCommentThread().apply { pullRequest = sent; project = other; state = ThreadState.OPEN; createdDate = Date() })
+        val prReview = persist(ReviewComment(contents = "pr", createdDate = Date(), thread = prThread))
+        em.flush()
+        val targets = listOf(
+            ResourceType.ISSUE_POST to issue.id!!, ResourceType.ISSUE_COMMENT to comment.id!!, ResourceType.BOARD_POST to posting.id!!, ResourceType.NONISSUE_COMMENT to postingComment.id!!,
+            ResourceType.MILESTONE to milestone.id!!, ResourceType.COMMIT_COMMENT to commitComment.id!!, ResourceType.REVIEW_COMMENT to review.id!!, ResourceType.REVIEW_COMMENT to prReview.id!!,
+            ResourceType.PULL_REQUEST to sent.id!!, ResourceType.COMMENT_THREAD to thread.id!!
+        )
+        targets.forEach { (type, id) ->
+            persist(dev.yona.domain.misc.Attachment(name = "f$type", hash = "h-$type-$id-${++sequence}", containerType = type, containerId = id, mimeType = "text/plain", size = 1L, createdDate = Date(), ownerLoginId = member.loginId))
+            persist(dev.yona.domain.notification.NotificationEvent(title = "e", senderId = member.id, created = Date(), resourceType = type, resourceId = id.toString(), eventType = EventType.NEW_COMMENT))
+            persist(dev.yona.domain.notification.Mention(resourceType = type, resourceId = id.toString(), user = member))
+        }
+        val kept = persist(dev.yona.domain.notification.Mention(resourceType = ResourceType.ISSUE_POST, resourceId = "99999", user = member))
+        em.flush()
+
+        service.delete(p)
+        em.flush(); em.clear()
+
+        targets.forEach { (type, id) ->
+            assertEquals(0, count("attachment", "container_type = '${type.name}' and container_id = $id"), "$type 첨부")
+            assertEquals(0, count("notification_event", "resource_type = '${type.name}' and resource_id = '$id'"), "$type 알림 이벤트")
+            assertEquals(0, count("mention", "resource_type = '${type.name}' and resource_id = '$id'"), "$type 멘션")
+        }
+        assertEquals(1, count("mention", "id = ${kept.id}"))
+    }
 }

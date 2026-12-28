@@ -50,11 +50,11 @@ class ProjectHomeTabsAssembler(
     private val messages: org.springframework.context.MessageSource
 ) {
 
-    /** [owner]는 요청 주소에 쓴 소유자이다. 이력 항목의 주소가 이 값을 쓴다. [codeAccessible]이 거짓이면 커밋과 풀 리퀘스트를 뺀다. */
-    fun historyRows(owner: String, project: Project, codeAccessible: Boolean): List<HistoryRow> {
+    /** 이력 탭의 줄이다. [codeAccessible]이 거짓이면 커밋과 풀 리퀘스트를 뺀다. */
+    fun historyRows(project: Project, codeAccessible: Boolean): List<HistoryRow> {
         val locale = org.springframework.context.i18n.LocaleContextHolder.getLocale()
         fun text(key: String) = HtmlUtils.htmlEscape(messages.getMessage(key, null, key, locale) ?: key)
-        return history.history(owner, project, codeAccessible).map { item ->
+        return history.history(project, codeAccessible).map { item ->
             val page = item.userPageUrl ?: "#"
             val who = """<a href="${HtmlUtils.htmlEscape(page)}" class="actor">${HtmlUtils.htmlEscape(item.who.orEmpty())}</a>"""
             val how = """<span class="whereis"><a href="${HtmlUtils.htmlEscape(item.url)}" class="where">${HtmlUtils.htmlEscape(item.shortTitle)}</a> """ +
@@ -77,7 +77,7 @@ class ProjectHomeTabsAssembler(
         val pulls = if (pullRequestArea) dashboard.pullRequests(project) else null
         return DashboardView(
             issueMenu = issueMenu, pullRequestArea = pullRequestArea, owner = owner, name = name, issueBase = siteUrls.path("${dev.yona.util.UrlPaths.projectPath(owner, name)}/issues?state=open"),
-            assignee = assignee, assigneeAvatars = assignee?.rows?.associate { requireNotNull(it.user.id) to avatars.avatarUrl(it.user, SMALL_AVATAR) }.orEmpty(),
+            assignee = assignee, assigneeAvatars = avatars.avatarUrls(assignee?.rows.orEmpty().map { it.user }, SMALL_AVATAR),
             milestone = if (issueMenu) dashboard.byMilestone(project) else null,
             pullRequests = pulls?.recent.orEmpty().map { row(it, owner, name) }, pullRequestOpenCount = pulls?.openCount ?: 0,
             labels = if (issueMenu) dashboard.byLabel(project) else emptyList()

@@ -14,6 +14,18 @@ interface UserRepository : JpaRepository<User, Long> {
     fun findByLoginIdIgnoreCase(loginId: String): User? =
         findAllByLoginIdIgnoreCaseOrderById(loginId).let { found -> found.firstOrNull { it.loginId == loginId } ?: found.firstOrNull() }
 
+    /**
+     * 여러 로그인 ID의 사용자를 한 번에 찾아, 로그인 ID로 사용자를 돌려주는 함수를 만든다. 찾는 규칙은 [findByLoginIdIgnoreCase]와 같다. 줄마다 작성자를 읽는 화면이 쓴다.
+     */
+    fun lookupByLoginIds(loginIds: Collection<String?>): (String?) -> User? {
+        val found = loginIds.mapNotNull { it?.lowercase() }.distinct().chunked(IN_LIMIT).flatMap { findAllByLowerLoginIds(it) }.groupBy { it.loginId?.lowercase() }
+        return { loginId -> loginId?.let { id -> found[id.lowercase()]?.let { same -> same.firstOrNull { it.loginId == id } ?: same.first() } } }
+    }
+
+    /** 소문자로 바꾼 로그인 ID가 [loginIds]에 있는 사용자를 만든 순서로 조회한다. */
+    @Query("select u from User u where lower(u.loginId) in :loginIds order by u.id")
+    fun findAllByLowerLoginIds(loginIds: Collection<String>): List<User>
+
     /** 대소문자를 구별하지 않고 로그인 ID가 같은 사용자를 만든 순서로 모두 조회한다. */
     fun findAllByLoginIdIgnoreCaseOrderById(loginId: String): List<User>
 
@@ -86,6 +98,10 @@ interface UserRepository : JpaRepository<User, Long> {
     )
     fun findMembersOfProject(projectId: Long, excludedRoleId: Long): List<User>
 
+    /** 여러 프로젝트의 구성원을 `(프로젝트 번호, 사용자)`로 이름 순으로 조회한다. 대상은 [findMembersOfProject]와 같지만 구성원 행이 둘이면 두 번 나온다. */
+    @Query("select pu.project.id, u from ProjectUser pu join pu.user u where pu.project.id in :projectIds and pu.role.id <> :excludedRoleId order by u.name asc")
+    fun findMembersOfProjects(projectIds: Collection<Long>, excludedRoleId: Long): List<Array<Any>>
+
     /** 프로젝트에서 [roleId] 역할인 사용자이다 (v1.6 `User.findUsersByProject(projectId, roleType)`). */
     @Query("select u from User u where u.id in (select pu.user.id from ProjectUser pu where pu.project.id = :projectId and pu.role.id = :roleId) order by u.name asc")
     fun findUsersByProjectRole(projectId: Long, roleId: Long): List<User>
@@ -104,13 +120,15 @@ interface UserRepository : JpaRepository<User, Long> {
     @org.springframework.data.jpa.repository.Query("select u from User u where lower(u.email) in :addresses order by u.id")
     fun findAllByLowerEmailIn(addresses: Collection<String>): List<User>
 
-    /** 개인 API 토큰(`n4user.token`)으로 사용자를 조회한다 (v1.6 `User.findByUserToken`). */
-    fun findByToken(token: String): User?
-
     /**
      * 로그인 ID 또는 이메일로 사용자를 찾는다. 로그인 ID가 우선이고, 없을 때만 이메일로 찾는다
      * (v1.6 `User.findByLoginKey`).
      */
     fun findByLoginKey(loginIdOrEmail: String): User? =
         findByLoginIdIgnoreCase(loginIdOrEmail) ?: findByEmail(loginIdOrEmail)
+
+    private companion object {
+        /** 한 질의에 넣는 값의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
+    }
 }

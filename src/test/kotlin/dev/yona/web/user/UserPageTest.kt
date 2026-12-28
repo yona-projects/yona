@@ -354,4 +354,12 @@ class UserPageTest : AbstractIntegrationTest() {
         issue(p, "라벨 있음", u, assignee = u).also { it.labels.add(label); issues.save(it) }
         assertEquals("/${u.loginId}/lbl/issues?state=open&labelIds=${label.id}", page("/${u.loginId}").selectFirst("a.issue-label.list-label")!!.attr("href"))
     }
+
+    @Test
+    fun `시각으로 나타낼 수 없을 만큼 큰 daysAgo도 오류 없이 가장 긴 기간으로 본다 (08-22)`() {
+        val u = newUser(); val p = project(u, "long-ago"); issue(p, "아주 오래된 이슈", u, updated = Date(946_684_800_000L))
+        val doc = page("/${u.loginId}", null, "daysAgo" to Int.MAX_VALUE.toString())
+        assertTrue("아주 오래된 이슈" in doc.text())
+        assertEquals("36500", doc.selectFirst("#daysAgoBtn")!!.attr("value"))
+    }
 }

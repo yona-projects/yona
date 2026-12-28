@@ -442,4 +442,13 @@ class ProjectHomeTest : AbstractIntegrationTest() {
                 .content("""{"body":"**진하게**","breaks":true}""")
         ).andExpect(status().isOk).andExpect(content().string(org.hamcrest.Matchers.containsString("<strong>진하게</strong>")))
     }
+
+    @Test
+    fun `설명이 열의 길이를 넘으면 500이 아니라 400이고 바꾸지 않는다 (07-16)`() {
+        val project = newProject()
+        val manager = newUser().also { join(it, project, RoleType.MANAGER) }
+        val before = project.overview
+        updateOverview(project, login(manager), "가".repeat(256)).andExpect(status().isBadRequest)
+        assertEquals(before, projects.findById(project.id!!).get().overview)
+    }
 }

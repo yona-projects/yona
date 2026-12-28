@@ -135,11 +135,13 @@ class MentionListController(
 
     /** 사용자 후보에 프로젝트 전체와 조직 전체 항목을 더한다. 열 명을 넘으면 열 번째 근처에 끼워 넣는다(v1.6 동작). */
     private fun userList(project: Project, candidates: List<User>, viewer: User?): List<Map<String, String>> {
-        val list = candidates.filter { !it.loginId.isNullOrEmpty() && it.loginId != ADMIN_LOGIN_ID }.map {
+        val people = candidates.filter { !it.loginId.isNullOrEmpty() && it.loginId != ADMIN_LOGIN_ID }
+        val images = avatars.avatarUrls(people)
+        val list = people.map {
             val displayName = UserDisplay.of(it, viewer?.lang)
             mapOf(
                 "loginid" to it.loginId.orEmpty(), "searchText" to it.name.orEmpty() + displayName + it.loginId.orEmpty(),
-                "name" to displayName, "image" to avatars.avatarUrl(it)
+                "name" to displayName, "image" to images.getValue(requireNotNull(it.id))
             )
         }.toMutableList()
 

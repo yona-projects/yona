@@ -30,10 +30,6 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     /** 프로젝트에서 가장 최근에 만든 이슈이다. 상태와 초안을 가리지 않는다 (v1.6 `Issue.findRecentlyCreated`). */
     fun findByProjectId(projectId: Long, pageable: org.springframework.data.domain.Pageable): List<Issue>
 
-    /** 담당자(프로젝트의 담당자 행)가 맡은 지정한 상태의 이슈 수이다. 하위 이슈도 센다 (v1.6 `Issue.countOpenIssuesByAssignee`). */
-    @Query("select count(i) from Issue i where i.project.id = :projectId and i.assignee.id = :assigneeId and i.state = :state and $NOT_DRAFT")
-    fun countByProjectIdAndAssigneeIdAndState(projectId: Long, assigneeId: Long, state: State): Long
-
     /** 담당자가 없는 지정한 상태의 이슈 수이다 (v1.6 `countOpenIssuesByAssignee(project, null)`). */
     @Query("select count(i) from Issue i where i.project.id = :projectId and i.assignee is null and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndAssigneeIsNullAndState(projectId: Long, state: State): Long
@@ -42,13 +38,17 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     @Query("select count(i) from Issue i where i.project.id = :projectId and i.milestone is null and i.state = :state and $NOT_DRAFT")
     fun countByProjectIdAndMilestoneIsNullAndState(projectId: Long, state: State): Long
 
-    /** 프로젝트에서 마일스톤이 [milestoneId]인 지정한 상태의 이슈 수이다 (v1.6 `Issue.countOpenIssuesByMilestone`). */
-    @Query("select count(i) from Issue i where i.project.id = :projectId and i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT")
-    fun countByProjectIdAndMilestoneIdAndState(projectId: Long, milestoneId: Long, state: State): Long
+    /** 담당자(프로젝트의 담당자 행)마다 지정한 상태의 이슈 수를 `(담당자 번호, 수)`로 센다. 하위 이슈도 세고, 이슈가 없는 담당자는 빠진다 (v1.6 `Issue.countOpenIssuesByAssignee`). */
+    @Query("select i.assignee.id, count(i) from Issue i where i.project.id = :projectId and i.assignee is not null and i.state = :state and $NOT_DRAFT group by i.assignee.id")
+    fun countGroupedByAssignee(projectId: Long, state: State): List<Array<Any>>
 
-    /** 프로젝트에서 라벨이 붙은 지정한 상태의 이슈 수이다 (v1.6 `Issue.countOpenIssuesByLabel`). */
-    @Query("select count(i) from Issue i join i.labels l where i.project.id = :projectId and l.id = :labelId and i.state = :state and $NOT_DRAFT")
-    fun countByLabel(projectId: Long, labelId: Long, state: State): Long
+    /** 마일스톤마다 지정한 상태의 이슈 수를 `(마일스톤 번호, 수)`로 센다. 이슈가 없는 마일스톤은 빠진다 (v1.6 `Issue.countOpenIssuesByMilestone`). */
+    @Query("select i.milestone.id, count(i) from Issue i where i.project.id = :projectId and i.milestone is not null and i.state = :state and $NOT_DRAFT group by i.milestone.id")
+    fun countGroupedByMilestone(projectId: Long, state: State): List<Array<Any>>
+
+    /** 라벨마다 지정한 상태의 이슈 수를 `(라벨 번호, 수)`로 센다. 이슈가 없는 라벨은 빠진다 (v1.6 `Issue.countOpenIssuesByLabel`). */
+    @Query("select l.id, count(i) from Issue i join i.labels l where i.project.id = :projectId and i.state = :state and $NOT_DRAFT group by l.id")
+    fun countGroupedByLabel(projectId: Long, state: State): List<Array<Any>>
 
     /** 프로젝트에서 하위 이슈를 포함해 지정한 상태인 이슈 수이다. 담당자별 비율의 분모에 쓴다(R-68-1). */
     @Query("select count(i) from Issue i where i.project.id = :projectId and i.state = :state and $NOT_DRAFT")

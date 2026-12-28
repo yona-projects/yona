@@ -82,12 +82,13 @@ class IssueListAssembler(
         val sharers = listService.sharerCounts(ids)
         val childCounts = listService.childCounts(ids)
         val withChildren = listService.parentsWithChildren(ids)
-        val authors = HashMap<String, User?>()
+        val authorOf = users.lookupByLoginIds(visible.map { it.authorLoginId })
+        val avatarUrls = avatars.avatarUrls(visible.mapNotNull { it.assignee?.user })
         val language = viewer?.lang
 
         return visible.map { issue ->
             val id = requireNotNull(issue.id)
-            val author = issue.authorLoginId?.let { login -> authors.getOrPut(login) { users.findByLoginIdIgnoreCase(login) } }
+            val author = authorOf(issue.authorLoginId)
             val open = childCounts[id to State.OPEN] ?: 0
             val closed = childCounts[id to State.CLOSED] ?: 0
             val title = issue.title.orEmpty()
@@ -109,7 +110,7 @@ class IssueListAssembler(
                 labels = labelTags(issue), labelsData = labelsData(issue),
                 children = if (id in withChildren) childItems(issue, comments, voters, language) else emptyList(),
                 assigneeLoginId = issue.assignee?.user?.loginId, assigneeName = issue.assignee?.user?.name,
-                assigneeAvatarUrl = issue.assignee?.user?.let { avatars.avatarUrl(it) },
+                assigneeAvatarUrl = issue.assignee?.user?.id?.let { avatarUrls[it] },
                 due = dueInfo(issue),
                 state = if (issue.state == State.CLOSED) "closed" else "open"
             )

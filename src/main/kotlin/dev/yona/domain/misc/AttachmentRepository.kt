@@ -18,6 +18,15 @@ interface AttachmentRepository : JpaRepository<Attachment, Long> {
     /** 같은 해시의 첨부가 있는지 확인한다 (v1.6 `Attachment.exists`). */
     fun existsByHash(hash: String): Boolean
 
+    /** [hashes] 가운데 첨부가 남아 있는 해시이다. */
+    @Query("select distinct a.hash from Attachment a where a.hash in :hashes")
+    fun findUsedHashes(hashes: Collection<String>): List<String>
+
+    /** 번호로 첨부 행을 한 문장으로 지운다. 이미 읽은 엔티티는 바뀌지 않으므로 지운 뒤에는 쓰지 않는다. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("delete from Attachment a where a.id in :ids")
+    fun deleteRows(ids: Collection<Long>): Int
+
     /** 이름, 해시, 컨테이너가 모두 같은 첨부를 찾는다 (v1.6 `Attachment.findBy`). */
     fun findByNameAndHashAndContainerTypeAndContainerId(name: String, hash: String, containerType: ResourceType, containerId: Long): List<Attachment>
 

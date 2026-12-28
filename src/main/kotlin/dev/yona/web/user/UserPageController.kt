@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam
  *
  * - 조직 이름이면 조직 페이지로 보낸다. 없는 사용자는 404이다.
  * - 이슈와 풀 리퀘스트를 거슬러 올라갈 일수(`daysAgo`)는 쿼리 값이 우선이다. 쿼리에 없으면(0) 쿠키 `daysAgo`를 쓰고,
- *   쿠키도 없으면 14일이며 쿠키에 저장한다. 쿼리 값이 음수이면 1이다. 쿼리 값은 쿠키에 저장한다.
+ *   쿠키도 없으면 14일이며 쿠키에 저장한다. 쿼리 값이 음수이면 1이고 [MAX_DAYS_AGO]를 넘으면 그 값이다. 쿼리 값은 쿠키에 저장한다.
  * - `selected`는 처음 열 탭(`issues`, `pullRequests`, `projects`)이다. 기본은 `issues`이다.
  * - 게스트가 보면 활동 탭이 없다. 사이트가 프로젝트 목록을 숨기고 보는 사람이 익명이면 활동이 비어 있다.
  */
@@ -66,11 +66,11 @@ class UserPageController(
         if (daysAgo == UNDEFINED) {
             val cookie = request.cookies?.firstOrNull { it.name == COOKIE }?.value
             // v1.6은 쿠키 값을 그대로 정수로 바꿔 숫자가 아니면 500이었다(R-48-5). 읽을 수 없는 값은 쿠키가 없는 것으로 본다
-            cookie?.toIntOrNull()?.let { return it }
+            cookie?.toIntOrNull()?.let { return it.coerceAtMost(MAX_DAYS_AGO) }
             saveCookie(response, DEFAULT_DAYS_AGO)
             return DEFAULT_DAYS_AGO
         }
-        val days = if (daysAgo < 0) 1 else daysAgo
+        val days = if (daysAgo < 0) 1 else daysAgo.coerceAtMost(MAX_DAYS_AGO)
         saveCookie(response, days)
         return days
     }
@@ -85,6 +85,9 @@ class UserPageController(
 
         /** 기본 일수이다 (v1.6 `UserApp.DAYS_AGO`). */
         const val DEFAULT_DAYS_AGO = 14
+
+        /** 거슬러 올라갈 수 있는 최대 일수(약 100년)이다. 더 크면 데이터베이스가 나타낼 수 없는 시각이 된다. 있는 활동을 가리지는 않는다. */
+        const val MAX_DAYS_AGO = 36_500
 
         /** 일수를 저장하는 쿠키 이름이다 (v1.6 `UserApp.DAYS_AGO_COOKIE`). */
         const val COOKIE = "daysAgo"

@@ -4,7 +4,7 @@ import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.project.Organization
+import dev.yona.domain.user.User
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.user.UserRepository
 import dev.yona.domain.enumeration.RoleType
@@ -49,10 +49,14 @@ class OrganizationController(
         val viewer = currentUserProvider.get().user
         val visible = organizationService.visibleProjects(organization, viewer)
         val labels = organizationService.labelsOf(visible)
+        val members = visible.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { users.findMembersOfProjects(it, RoleType.SITEMANAGER.id) }
+            .groupBy({ it[0] as Long }, { it[1] as User })
+        val images = avatars.avatarUrls(members.values.flatten())
         val rows = visible.map { project ->
+            val people = members[project.id].orEmpty().distinctBy { it.id }
             ProjectRow(
                 projectViews.of(project),
-                users.findMembersOfProject(requireNotNull(project.id), RoleType.SITEMANAGER.id).map { Person(it.loginId.orEmpty(), it.name.orEmpty(), avatars.avatarUrl(it)) },
+                people.map { Person(it.loginId.orEmpty(), it.name.orEmpty(), images.getValue(requireNotNull(it.id))) },
                 labels[project.id].orEmpty()
             )
         }
@@ -86,4 +90,9 @@ class OrganizationController(
 
     /** 목록의 조직 한 줄이다. [readable]이 거짓이면 접근 불가 안내 줄로 보여 준다. */
     data class OrgRow(val view: OrganizationViewContext, val readable: Boolean)
+
+    private companion object {
+        /** 한 질의에 넣는 번호의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
+    }
 }

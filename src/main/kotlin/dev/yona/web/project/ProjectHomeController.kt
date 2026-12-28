@@ -1,8 +1,7 @@
 package dev.yona.web.project
 
-import dev.yona.access.AccessControl
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ResourceType
+import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.ProjectHomeService
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectService
@@ -46,7 +45,6 @@ class ProjectHomeController(
     private val projectMarkdown: ProjectMarkdownRenderer,
     private val recentVisits: RecentVisitService,
     private val currentUserProvider: CurrentUserProvider,
-    private val accessControl: AccessControl,
     private val avatars: AvatarService,
     private val messages: MessageSource,
     private val tabs: ProjectHomeTabsAssembler
@@ -83,7 +81,7 @@ class ProjectHomeController(
             })
             .addObject("milestone", if (view.menuSetting.milestone == true) homeService.firstOpenMilestone(project) else null)
         // v1.6은 README가 아닌 탭이면 이력을 만들고, 이력 탭에서만 쓴다. 대시보드는 자기 영역을 따로 그린다.
-        if (tabId == "history") mav.addObject("history", tabs.historyRows(ownerId, project, view.codeAccessible))
+        if (tabId == "history") mav.addObject("history", tabs.historyRows(project, view.codeAccessible))
         if (tabId == "dashboard") {
             mav.addObject("dashboard", tabs.dashboard(project, view.menuSetting.issue == true, view.menuSetting.pullRequest == true && view.codeAccessible, view.vcs.pullRequests))
         }
@@ -100,7 +98,9 @@ class ProjectHomeController(
         @RequestBody body: JsonNode
     ): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound("error.notfound")
-        project.overview = body.path("overview").takeIf { it.isString }?.stringValue()
+        val overview = body.path("overview").takeIf { it.isString }?.stringValue()
+        if (DescriptionRules.isTooLong(overview)) return ResponseEntity.badRequest().build<Void>()
+        project.overview = overview
         projects.save(project)
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
             .body(mapOf("overview" to project.overview))
