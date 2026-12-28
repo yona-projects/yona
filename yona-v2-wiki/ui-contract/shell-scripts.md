@@ -56,7 +56,7 @@ updated: 2026-11-11
 | 66-68, 77 | `window.yona.language`와 `window.yonaLanguage`에 요청 언어(`#locale.language`)를 넣는다(달력과 상대 시각이 쓴다). 66행과 76행은 `/*[- ... -]*/` Thymeleaf 주석이라 렌더링 결과에 없다 |
 | 72-74 | `body`에 위임: `[data-bs-toggle=tooltip]`에 마우스가 들어오면 그때 `bootstrap.Tooltip`을 만들어 보인다 |
 | 81-86 | `.btn-group[data-name]`마다 `new yona.ui.Dropdown({elContainer})`(`data-activate="manual"`이면 건너뜀) |
-| 90-94 | 전역 단축키 `CTRL+ENTER`: 입력란(`INPUT`, `TEXTAREA`)에서 가장 가까운 `form`을 `$(form).submit()` |
+| 90-94 | 전역 단축키 `CTRL+ENTER`: 입력란(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소)에서 가장 가까운 `form`을 `$(form).submit()` |
 | 95-99 | 로그인 세션 ID가 있으면 `U` -> `/<로그인 ID>`(`currentUser.sessionLoginId`, 토큰 인증이면 없음. `@{'/' + ...}`로 접두어 포함) |
 | 101-103 | `A` -> `@{/user/issues}` |
 | 106-110 | `yona.Files.init({sListURL:@{/files}, sUploadURL:@{/files}, maxFileSize:"<site.maxFileSize>"})` |
@@ -201,7 +201,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 전역 | `A` | `/user/issues` | 모든 화면, `scripts.html:101-103`(마지막) | 코드 이력의 `A`(이전 쪽)를 **덮는다** |
 | 전역 | `U` | `/<세션 로그인 ID>` | 로그인 세션이 있을 때, `scripts.html:95-99` | |
 | 전역 | `F`, `ㄹ` | 사용자 패널 열기 + 검색란 초점 | 소문자 `f`/`ㄹ`, `metaKey` 없음, 초점 없음, 패널 목록 읽기가 끝난 뒤(실패해도), `keypress`(`ShortcutKey` 밖), `Usermenu.js:32-38,214-218` | 단축키 표와 별개 |
-| 전역 | `CTRL+ENTER`(⌘) | 입력란에서 가장 가까운 폼 제출(jQuery `.submit()`) | `INPUT`, `TEXTAREA`일 때, `scripts.html:90-94` | 화면의 `CTRL+ENTER`는 없음 |
+| 전역 | `CTRL+ENTER`(⌘) | 입력란에서 가장 가까운 폼 제출(jQuery `.submit()`) | `INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소일 때, `scripts.html` | 화면의 `CTRL+ENTER`는 없음 |
 | 전역(브라우저) | `ALT+S`(Mac `CTRL+ALT+S`) | 검색 입력 초점 | HTML `accesskey="S"`, `navbar.html:69` | |
 | 한 줄 댓글 | `CTRL|⌘+ENTER`, `Esc` | 제출, 닫기 | `keydown`/`keyup` 직접 처리, `SubComment.js` | `ShortcutKey` 밖 |
 | 프로젝트 맥락 | `H` | 프로젝트 홈 | `project/menu.html:76`(항상) | |
