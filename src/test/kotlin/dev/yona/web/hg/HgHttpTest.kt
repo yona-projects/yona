@@ -185,6 +185,25 @@ class HgHttpTest {
     }
 
     @Test
+    fun `이름을 바꾸기 전 주소로 복제하고 가져오고 올린다`() {
+        val old = project.name!!
+        val (dir, _) = clone(project, member)
+        val renamed = "renamed${System.nanoTime()}"
+        assertTrue(repositories.renameRepository(project, renamed))
+        project.recordPreviousPlaceIfLastChangePassed24Hours()
+        project.name = renamed; project = projects.save(project)
+        val address = "http://${member.loginId}:${tokenOf(member)}@localhost:$port/${project.owner}/$old"
+        val fresh = File(work, "old-address"); val cloned = hg(work, "clone", address, fresh.path)
+        assertEquals(0, cloned.first, cloned.second); assertEquals("hello\n", File(fresh, "a.txt").readText())
+        HgTestSupport.commit(serverDir(project), "이름을 바꾼 뒤", mapOf("b.txt" to "b\n"), "2026-11-02 10:00 +0900")
+        val pulled = hg(dir, "pull", "-u", address)
+        assertEquals(0, pulled.first, pulled.second); assertEquals("b\n", File(dir, "b.txt").readText())
+        HgTestSupport.commit(dir, "올리기", mapOf("c.txt" to "c\n"), "2026-11-03 10:00 +0900")
+        val pushed = hg(dir, "push", address)
+        assertEquals(0, pushed.first, pushed.second); assertTrue("올리기" in HgTestSupport.hg(serverDir(project), "log", "--template", "{desc}\n"))
+    }
+
+    @Test
     fun `서버에 새 커밋이 생기면 pull로 가져온다`() {
         val (dir, _) = clone(project)
         HgTestSupport.commit(serverDir(project), "둘째 커밋", mapOf("b.txt" to "b\n"), "2026-11-02 10:00 +0900")
