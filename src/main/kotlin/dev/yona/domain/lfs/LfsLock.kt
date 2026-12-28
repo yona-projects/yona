@@ -65,11 +65,12 @@ interface LfsLockRepository : JpaRepository<LfsLock, Long> {
     fun findByIdAndProjectId(id: Long, projectId: Long): LfsLock?
 
     /**
-     * 번호가 [after]보다 큰 잠금을 번호 순으로 가져온다. [path]가 빈 문자열이면 경로로 거르지 않고, [id]가 0이면 번호로 거르지 않는다
-     * (널 매개변수는 데이터베이스마다 자료형 추론이 달라 쓰지 않는다).
+     * 번호가 [after]보다 큰 잠금을 번호 순으로 가져온다. [pathHash]가 빈 문자열이면 경로로 거르지 않고, [id]가 0이면 번호로 거르지 않는다
+     * (널 매개변수는 데이터베이스마다 자료형 추론이 달라 쓰지 않는다). 경로는 글자가 아니라 해시로 비교한다. 글자로 비교하면 대소문자를 무시하는 정렬 규칙의 데이터베이스(SQL Server의 기본값 등)에서
+     * 대소문자만 다른 파일의 잠금도 함께 나온다.
      */
-    @Query("select l from LfsLock l where l.projectId = :projectId and l.id > :after and (:path = '' or l.path = :path) and (:id = 0 or l.id = :id) order by l.id asc")
-    fun page(@Param("projectId") projectId: Long, @Param("after") after: Long, @Param("path") path: String, @Param("id") id: Long, pageable: org.springframework.data.domain.Pageable): List<LfsLock>
+    @Query("select l from LfsLock l where l.projectId = :projectId and l.id > :after and (:pathHash = '' or l.pathHash = :pathHash) and (:id = 0 or l.id = :id) order by l.id asc")
+    fun page(@Param("projectId") projectId: Long, @Param("after") after: Long, @Param("pathHash") pathHash: String, @Param("id") id: Long, pageable: org.springframework.data.domain.Pageable): List<LfsLock>
 
     @Modifying
     @Query("delete from LfsLock l where l.ownerUserId = :userId")
@@ -133,7 +134,7 @@ class LfsLockService(private val locks: LfsLockRepository, private val audit: Au
     fun list(project: Project, path: String?, id: Long?, cursor: String?, limit: Int): LockPage {
         val projectId = requireNotNull(project.id)
         val size = limit.coerceIn(1, MAX_LIMIT)
-        val wanted = if (path == null) "" else normalize(path) ?: return LockPage(emptyList(), null)
+        val wanted = if (path == null) "" else hashOf(normalize(path) ?: return LockPage(emptyList(), null))
         if (id != null && id < 1) return LockPage(emptyList(), null)
         val found = locks.page(projectId, cursor?.toLongOrNull() ?: 0L, wanted, id ?: 0L, org.springframework.data.domain.PageRequest.ofSize(size + 1))
         val pageItems = found.take(size)

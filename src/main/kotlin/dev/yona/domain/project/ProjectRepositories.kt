@@ -181,8 +181,11 @@ interface TitleHeadRepository : JpaRepository<TitleHead, Long> {
 /** 최근 푸시된 브랜치 저장소이다. */
 interface PushedBranchRepository : JpaRepository<PushedBranch, Long> {
 
-    /** 프로젝트에서 이름이 [name]인 푸시 기록이다 (v1.6 `PushedBranch.find.where().eq("project").eq("name")`). */
-    fun findFirstByProjectIdAndName(projectId: Long, name: String): PushedBranch?
+    /** 프로젝트에서 이름이 [name]인 푸시 기록이다 (v1.6 `PushedBranch.find.where().eq("project").eq("name")`). 데이터베이스의 정렬 규칙이 대소문자를 무시해도 이름이 그대로 같은 것만 돌려준다. */
+    fun findFirstByProjectIdAndName(projectId: Long, name: String): PushedBranch? = findByProjectIdAndNameOrderById(projectId, name).firstOrNull { it.name == name }
+
+    /** [findFirstByProjectIdAndName]의 질의이다. 이름의 대소문자까지 같은지는 확인하지 않는다. */
+    fun findByProjectIdAndNameOrderById(projectId: Long, name: String): List<PushedBranch>
 
     /** 프로젝트에서 [since] 이후에 푸시한 기록이다 (v1.6 `Project.getRecentlyPushedBranches`). */
     fun findByProjectIdAndPushedDateAfter(projectId: Long, since: java.util.Date): List<PushedBranch>

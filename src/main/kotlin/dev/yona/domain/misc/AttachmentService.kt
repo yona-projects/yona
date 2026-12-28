@@ -217,7 +217,7 @@ class AttachmentService(
         )
         val same = attachments.findByNameAndHashAndContainerTypeAndContainerId(
             requireNotNull(attachment.name), requireNotNull(attachment.hash), containerType, containerId
-        ).firstOrNull()
+        ).firstOrNull { it.name == attachment.name } // 정렬 규칙에 따라 대소문자만 다른 이름도 찾아온다
         if (same != null) return Stored(same, false)
         return Stored(attachments.save(attachment), true)
     }

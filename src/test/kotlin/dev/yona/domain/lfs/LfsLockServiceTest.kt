@@ -81,6 +81,17 @@ class LfsLockServiceTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `경로는 대소문자를 구별해 잠그고 찾는다`() {
+        val p = project(); val a = user()
+        val upper = assertIs<LfsLockService.Created>(service.create(p, a, "art/Logo.psd", null)).lock.id
+        assertTrue(service.list(p, "art/logo.psd", null, null, 100).locks.isEmpty(), "대소문자만 다른 파일의 잠금을 대상으로 삼지 않는다")
+        val lower = assertIs<LfsLockService.Created>(service.create(p, a, "art/logo.psd", null)).lock.id
+        assertEquals(listOf(upper), service.list(p, "art/Logo.psd", null, null, 100).locks.map { it.id })
+        assertEquals(listOf(lower), service.list(p, "art/logo.psd", null, null, 100).locks.map { it.id })
+        assertEquals(listOf(lower), service.list(p, " art\\logo.psd ", null, null, 100).locks.map { it.id }, "잠글 때와 같이 정리한 경로로 찾는다")
+    }
+
+    @Test
     fun `verify는 내 잠금과 남의 잠금을 나눈다`() {
         val p = project(); val me = user(); val other = user()
         service.create(p, me, "mine.bin", null); service.create(p, other, "theirs.bin", null)
