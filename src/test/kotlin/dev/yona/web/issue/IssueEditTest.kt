@@ -311,6 +311,17 @@ class IssueEditTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `게시와 초안 저장이 함께 오면 게시한다`() {
+        // 둘을 모두 받아들이면 새 번호를 쓰고 새 이슈 알림까지 낸 뒤 초안으로 남는다
+        val project = newProject(); val author = join(newUser(), project)
+        val draft = issue(project, 1, author = author, draft = true)
+        submit(project, login(author), 1, "title" to "t", "body" to "b", "isPublish" to "true", "isDraft" to "true").andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        val saved = issues.findById(draft.id!!).get()
+        assertEquals(State.OPEN, saved.state); assertEquals(false, saved.isDraft)
+    }
+
+    @Test
     fun `부모 이슈를 고르면 하위 이슈가 되고 비우면 풀린다`() {
         val project = newProject()
         val author = join(newUser(), project)

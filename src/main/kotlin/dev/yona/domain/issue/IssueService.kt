@@ -293,9 +293,11 @@ class IssueService(
         issue.assignee = findOrCreateAssignee(project, edit.assigneeLoginId)
         issue.milestone = if (moved) null else edit.milestoneId?.let { milestones.findById(it).orElse(null) }?.takeIf { it.project?.id == project.id }
         if (!moved) issue.labels = projectLabels(project, edit.labelIds)
-        issue.isDraft = edit.draft
+        // 게시와 초안 저장이 함께 오면 게시이다. 둘 다 받으면 새 이슈 알림까지 낸 뒤 초안으로 남는다
+        val draft = edit.draft && !edit.publish
+        issue.isDraft = draft
         issue.state = when {
-            edit.draft -> State.DRAFT
+            draft -> State.DRAFT
             edit.state != null -> edit.state
             oldState == State.DRAFT -> State.OPEN
             else -> oldState

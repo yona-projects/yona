@@ -1,6 +1,6 @@
 // 글쓰기 화면 3종(`esm/service/issue.Write.js`, `board.Write.js`, `milestone.Write.js`): 제목 Enter 이동, 제출 검증, 임시 저장 정리, 떠날 때 경고, 마일스톤 새로고침을 고정한다(시험 채우기, D-123).
 import assert from 'node:assert/strict';
-import { pageWith, classicFromEsm } from './harness.mjs';
+import { pageWith, classicFromEsm, templateSnippet } from './harness.mjs';
 
 const ISSUE = `<form id="f"><input id="title"><textarea id="body"></textarea><input id="issueDueDate"></form><div id="upload"></div><div id="options"><a class="icon-refresh">r</a></div><div id="milestoneOption">old</div><script id="tplAttachedFile" type="text/x-tpl">TPL</script>`;
 const BOARD = `<form><input id="title"><textarea id="body"></textarea></form><div id="upload"></div>`;
@@ -35,6 +35,23 @@ const common = (name, file, ctor, html, opts, titleSel) => [
   } },
 ];
 
+/** 단추 처리기 조각을 실제 폼에 걸고, [steps]의 단추를 차례로 눌러 제출에 성공했을 때의 폼 값을 돌려준다. 제목이 비면 제출이 막힌다. */
+async function draftSubmits(template, from, to, steps) {
+  const page = await pageWith({ html: `<form id="issue-form"><input id="title" name="title"><input type="hidden" id="isDraft" name="isDraft" value="false"><input type="hidden" id="isPublish" name="isPublish" value="false">
+    <button type="button" id="button-save">s</button><button type="submit" id="button-draft-publish">p</button><button type="button" id="draft-save-btn">d</button></form>` });
+  const sent = await page.evaluate(([code, steps]) => {
+    const sent = []; window.confirm = () => true; window.tippy = () => {};
+    $('#issue-form').on('submit', () => $('#title').val() !== '');
+    // jQuery의 제출은 처리기를 부른 뒤 폼의 submit()을 직접 부르고, 폼 값은 그 순간에 모인다
+    HTMLFormElement.prototype.submit = function () { sent.push(Object.fromEntries(new FormData(this))); };
+    new Function(code)();
+    for (const [title, button] of steps) { $('#title').val(title); $(button).prop('disabled', false).trigger('click'); }
+    return sent.map((s) => `draft=${s.isDraft} publish=${s.isPublish}`);
+  }, [templateSnippet(template, from, to).replace(/\[\(\$\{.*?\}\)\]/g, 'x'), steps]);
+  await page.close();
+  return sent;
+}
+
 export const tests = [
   ...[['이슈 작성', 'issue.Write', ISSUE], ['게시글 작성', 'board.Write', BOARD]].map(([name, module, html]) => ({ name: `${name}: 상단의 검색 폼은 글 저장으로 다루지 않는다(제목이 비어도 막지 않고, 쓰던 글의 초안과 이탈 경고를 지우지 않는다)`, run: async () => {
     const page = await open('<form name="gnb-search-form" id="search"><input name="keyword"></form>' + html, `esm/service/${module}.js`, `yona.${module}`, {});
@@ -43,6 +60,14 @@ export const tests = [
     assert.equal(await submitResult(page, '#search'), true); assert.equal(await get(page, '__cleared'), 0, '초안을 지우면 안 된다');
     assert.match(await page.evaluate(() => { const e = $.Event('beforeunload'); $(window).trigger(e); return String(e.result); }), /beforeunload/); await page.close();
   } })),
+  { name: '이슈 작성: 막힌 초안 저장 뒤에 저장을 누르면 초안이 아니라 이슈로 보낸다', run: async () => {
+    assert.deepEqual(await draftSubmits('issue/create.html', 'function submitWith(', '    });\n</script>', [['', '#draft-save-btn'], ['제목', '#button-save'], ['제목', '#draft-save-btn']]), ['draft=false publish=false', 'draft=true publish=false']);
+  } },
+  { name: '이슈 수정: 막힌 게시와 초안 저장은 다음 단추에 영향을 주지 않는다', run: async () => {
+    const run = (steps) => draftSubmits('issue/edit.html', 'function submitWith(', '    });\n</script>', steps);
+    assert.deepEqual(await run([['', '#button-draft-publish'], ['제목', '#draft-save-btn']]), ['draft=true publish=false']);
+    assert.deepEqual(await run([['', '#draft-save-btn'], ['제목', '#button-draft-publish']]), ['draft=false publish=true']);
+  } },
   ...common('이슈 작성', 'esm/service/issue.Write.js', 'yona.issue.Write', ISSUE, {}),
   ...common('게시글 작성', 'esm/service/board.Write.js', 'yona.board.Write', BOARD, {}),
   ...common('마일스톤 작성', 'esm/service/milestone.Write.js', 'yona.milestone.Write', MILE, { elDatePicker: '#dp', elDueDate: '#due' }),

@@ -136,6 +136,13 @@
             "url"   : /*[[@{${'/' + #paths.segment(project.owner) + '/' + #paths.segment(project.name) + '/titleHeads'}}]]*/ ""
         });
 
+        // 단추가 정한 값은 이번 제출에만 쓴다. 제목이 비어 제출이 막히면 값이 남아 다음에 누른 단추의 뜻이 바뀐다
+        function submitWith(flag) {
+            $(flag).val('true');
+            $('#issue-form').submit();
+            $(flag).val('false');
+        }
+
         $('#button-save').on('click', function(){
             var $this = $(this);
             $this.prop('disabled', true);
@@ -159,8 +166,7 @@
                 $this.prop('disabled', false);
             }, 3000);
 
-            $('#isDraft').val('true');
-            $('#issue-form').submit();
+            submitWith('#isDraft');
         });
     });
 </script>

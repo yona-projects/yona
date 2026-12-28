@@ -114,6 +114,16 @@ class IssueCreateTest : AbstractIntegrationTest() {
     // --- 폼 ---
 
     @Test
+    fun `첨부 줄의 삽입 단추와 끌어다 놓기 안내에 문구가 있다`() {
+        val project = newProject()
+        val html = mockMvc.perform(get("/${project.owner}/${project.name}/issueform").header("Accept-Language", "ko-KR").session(login(join(newUser(), project)))).andExpect(status().isOk).andReturn().response.contentAsString
+        val doc = Jsoup.parse(html)
+        val item = doc.selectFirst("script#tplAttachedFile")!!.data(); val drop = doc.selectFirst("script#tplDropFilesHere")!!.data()
+        assertTrue("본문에 넣기</span>" in item, item); assertTrue("{{fileName}}" in item && "{{fileId}}" in item, "Mustache 자리는 그대로 남아야 한다")
+        assertTrue("여기에 파일을 끌어다 놓으면 업로드 됩니다</div>" in drop, drop); assertFalse("th:" in item + drop)
+    }
+
+    @Test
     fun `등록 폼은 로그인해야 열리고 공개 프로젝트는 아무 사용자나 쓸 수 있다`() {
         val project = newProject()
         mockMvc.perform(get("${base(project)}/issueform")).andExpect(status().is3xxRedirection)

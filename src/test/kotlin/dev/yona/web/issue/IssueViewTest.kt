@@ -256,7 +256,9 @@ class IssueViewTest : AbstractIntegrationTest() {
         val member = join(newUser(), project)
         issue(project, history = "<b>이력</b>")
         val anonymous = view(project)
-        assertTrue(anonymous.select(".posting-history a[data-bs-toggle=modal][href*=login]").isNotEmpty() || anonymous.select(".posting-history a[href*=redirectUrl]").isNotEmpty())
+        // 대상 모달이 없는 링크에 모달 토글이 있으면 Bootstrap이 이동을 막는다
+        val link = anonymous.selectFirst(".posting-history a")!!
+        assertEquals("/users/loginform?redirectUrl=${base(project)}/issue/1", link.attr("href")); assertFalse(link.hasAttr("data-bs-toggle"))
         assertTrue(anonymous.select("#-yona-posting-history").isEmpty())
         val logged = view(project, session = login(member))
         assertTrue(logged.select(".posting-history a[href=#-yona-posting-history]").isNotEmpty())
