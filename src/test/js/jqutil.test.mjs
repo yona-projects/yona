@@ -1,6 +1,6 @@
 // jQuery 정적 유틸(`$.each`, `$.extend`, `$.proxy`, `$.inArray`, `$.map`, `$.isEmptyObject`, `$.parseHTML`)을 표준 JS로 바꾼 것을 확인한다(S-13, A-427).
-// 1) 원래 API와 표준 대체식이 같은 값을 내는지 값으로 비교한다. 다른 경우(undefined, 평탄화, 스크립트)는 다르다는 것을 시험으로 남기고, 앱 호출처가 그 경우를 만나지 않음을 아래에서 확인한다.
-// 2) 앱 소스(common, service)에 정적 유틸 호출이 남아 있지 않다.
+// 1) 원래 API와 표준 대체식이 같은 값을 내는지 값으로 비교한다. 다른 경우(undefined, 평탄화, 스크립트)는 다르다는 것을 시험으로 남긴다. 앱 호출처가 그 경우를 만나는지는 이 파일이 확인하지 않으므로 새로 바꿀 때 호출처를 직접 본다.
+// 2) 앱 소스(common, esm의 모든 하위 폴더)에 정적 유틸 호출이 남아 있지 않다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,8 +16,8 @@ async function diff(page, original, replacement, values) {
 }
 const open = (html = '') => pageWith({ jq4: false, stubs: false, html });
 
-// `service/`는 화면 모듈이 `esm/service/`로 옮겨 가 비어 있어 지웠다(shell-F14). 없는 디렉터리는 건너뛴다
-const sourceFiles = () => ['common', 'service'].filter((d) => fs.existsSync(path.join(JS, d))).flatMap((d) => fs.readdirSync(path.join(JS, d)).filter((f) => f.endsWith('.js')).map((f) => path.join(JS, d, f)));
+/** 앱이 직접 쓴 스크립트 파일이다. 화면 모듈은 `esm/`의 하위 폴더에 있으므로 모두 훑는다. 외부 라이브러리(`lib/`)와 묶음 파일은 뺀다. */
+const sourceFiles = () => ['common', 'esm'].flatMap((d) => { const found = fs.readdirSync(path.join(JS, d), { recursive: true }).filter((f) => f.endsWith('.js')); assert.ok(found.length > 0, `${d}에서 읽은 파일이 없다`); return found.map((f) => path.join(JS, d, f)); });
 
 export const tests = [
   { name: '표준 JS 대체: $.extend(대상, 원본)은 undefined가 없는 값에서 Object.assign과 같다', run: async () => {
@@ -26,7 +26,7 @@ export const tests = [
     assert.deepEqual(await diff(page, '$.extend(v[0], v[1])', 'Object.assign(v[0], v[1])', '[[{a:1},{b:2}],[{a:1},null],[{a:1},undefined]]'), [], '원본이 null, undefined여도 같다');
     await page.close();
   } },
-  { name: '표준 JS 대체: $.extend는 원본의 undefined 값을 건너뛰지만 Object.assign은 복사한다(다른 경우, 호출처 확인은 아래)', run: async () => {
+  { name: '표준 JS 대체: $.extend는 원본의 undefined 값을 건너뛰지만 Object.assign은 복사한다(다른 경우)', run: async () => {
     const page = await open();
     const d = await diff(page, '$.extend({a:1,b:2}, v)', 'Object.assign({a:1,b:2}, v)', '[{a:undefined,b:3}]');
     assert.equal(d.length, 1, '다른 경우가 실제로 있다'); assert.equal(d[0].original, '{"a":1,"b":3}'); assert.equal(d[0].replacement, '{"b":3}', 'a가 undefined로 덮인다(JSON에서는 사라짐)');
@@ -88,8 +88,9 @@ export const tests = [
       const a = $('<div>').append($.parseHTML(html)).find('#review-area').html(); const b = new DOMParser().parseFromString(html, 'text/html').querySelector('#review-area'); b.querySelectorAll('script').forEach((s) => s.remove()); return [a, b.innerHTML]; });
     assert.equal(r[0], r[1]); await page.close();
   } },
-  { name: '앱 소스(common, service)에는 jQuery 정적 유틸(each, extend, proxy, inArray, map, isEmptyObject, parseHTML) 호출이 없다', run: async () => {
+  { name: '앱 소스(common, esm)에는 jQuery 정적 유틸(each, extend, proxy, inArray, map, isEmptyObject, parseHTML) 호출이 없다', run: async () => {
     const rx = /(?:\$|jQuery)\.(each|extend|proxy|inArray|map|isEmptyObject|parseHTML)\(/;
+    assert.ok(sourceFiles().some((f) => f.endsWith(path.join('esm', 'service', 'code.Browser.js'))), '화면 모듈까지 읽는다');
     const hits = sourceFiles().flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').map((line, i) => (rx.test(line) && !/^\s*(\/\/|\*)/.test(line) ? `${path.basename(f)}:${i + 1} ${line.trim().slice(0, 70)}` : null)).filter(Boolean));
     assert.deepEqual(hits, []);
   } },

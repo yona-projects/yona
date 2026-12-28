@@ -345,7 +345,7 @@ const Browser = function(htOptions){
      * @return {Hash Table}
      */
     function _escapeFileInfo(htFile){
-        const htEscaped = $.extend({}, htFile);
+        const htEscaped = Object.assign({}, htFile);
         ["fileName", "listPath", "targetPath", "path", "fileClass", "type", "commitUrl"].forEach((sKey) =>{
             if(typeof htEscaped[sKey] === "string"){
                 htEscaped[sKey] = $yona.escapeHtml(htEscaped[sKey]);
