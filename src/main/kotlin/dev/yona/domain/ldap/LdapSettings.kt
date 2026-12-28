@@ -21,7 +21,7 @@ import java.util.Date
 
 /**
  * 사이트의 LDAP 설정이다(추가 개발 항목, `decisions.md` D-82). 사이트에 한 행(번호 1)이며, 행이 없으면 설정 파일(`yona.ldap.*`, `yona.protocol`)의 값을 그대로 쓴다.
- * 각 열의 뜻은 [YonaProperties.Ldap]과 같다. [protocol]은 `ldap` 또는 `ldaps`이다.
+ * 열이 `null`이면 화면에서 비운 것이 아니라 정한 적이 없는 것이라 설정 파일의 값을 쓰고, 빈 글이면 비운 그대로이다. 각 열의 뜻은 [YonaProperties.Ldap]과 같다. [protocol]은 `ldap` 또는 `ldaps`이다.
  */
 @Entity
 @Table(name = "ldap_settings")
@@ -127,6 +127,7 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
 
     /**
      * 설정을 저장한다. 켤 때는 서버 주소(글자, 숫자, `.`, `-`, `_`, `:`, 대괄호만), 포트(1~65535), 기준 DN이 맞아야 하고 프로토콜은 `ldap`이나 `ldaps`여야 한다. 끄는 저장은 서버 정보가 비어 있어도 된다.
+     * 열보다 긴 값은 받지 않는다. 비운 서버 정보는 빈 값으로 저장해 설정 파일의 값으로 되돌아가지 않게 하고, 비울 수 없는 속성 이름은 설정 파일의 값(없으면 기본값)으로 채운다.
      */
     @Transactional
     fun save(form: LdapSettingsForm, actor: User?): SsoSaveResult {
@@ -137,25 +138,38 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
             if (host.isEmpty() || !HOST.matches(host)) return SsoSaveResult.Rejected(SsoSaveError.LDAP_HOST_REQUIRED)
             if (port.toIntOrNull()?.let { it in 1..65535 } != true) return SsoSaveResult.Rejected(SsoSaveError.LDAP_PORT_INVALID)
             if (baseDn.isEmpty()) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BASE_DN_REQUIRED)
-        } else if (host.isNotEmpty() && !HOST.matches(host)) return SsoSaveResult.Rejected(SsoSaveError.LDAP_HOST_REQUIRED)
+        } else {
+            if (host.isNotEmpty() && !HOST.matches(host)) return SsoSaveResult.Rejected(SsoSaveError.LDAP_HOST_REQUIRED)
+            if (port.isNotEmpty() && port.toIntOrNull()?.let { it in 1..65535 } != true) return SsoSaveResult.Rejected(SsoSaveError.LDAP_PORT_INVALID)
+        }
+        val file = properties.ldap
+        fun property(value: String, default: String) = value.trim().ifEmpty { default }
+        val postfix = form.distinguishedNamePostfix.trim(); val login = property(form.loginProperty, file.loginProperty); val displayName = property(form.displayNameProperty, file.displayNameProperty)
+        val userName = property(form.userNameProperty, file.userNameProperty); val email = property(form.emailProperty, file.emailProperty); val englishName = form.englishNameAttributeName.trim()
         val existing = repository.findById(ROW).orElse(null)
         val bindDn = form.bindDn.trim()
         val newPassword = form.bindPassword?.takeIf { it.isNotEmpty() }
+        val sealedPassword = newPassword?.takeIf { bindDn.isNotEmpty() }?.let { cipher.encrypt(it.toByteArray()) }
+        if (host.length > 255 || port.length > 10 || listOf(baseDn, postfix, bindDn).any { it.length > 500 } || listOf(login, displayName, userName, email, englishName).any { it.length > 100 } || (sealedPassword?.length ?: 0) > 1000) {
+            return SsoSaveResult.Rejected(SsoSaveError.TOO_LONG)
+        }
         if (bindDn.isNotEmpty() && newPassword == null && (existing?.bindPassword.isNullOrBlank() || (form.enabled && !hasBindPassword()))) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED)
         val row = existing ?: LdapSettings()
-        row.enabled = form.enabled; row.protocol = protocol; row.host = host.ifEmpty { null }; row.port = port.ifEmpty { null }; row.baseDn = baseDn.ifEmpty { null }
-        row.distinguishedNamePostfix = form.distinguishedNamePostfix.trim().ifEmpty { null }; row.loginProperty = form.loginProperty.trim().ifEmpty { null }
-        row.displayNameProperty = form.displayNameProperty.trim().ifEmpty { null }; row.userNameProperty = form.userNameProperty.trim().ifEmpty { null }; row.emailProperty = form.emailProperty.trim().ifEmpty { null }
-        row.useEmailBaseLogin = form.useEmailBaseLogin; row.fallbackToLocalLogin = form.fallbackToLocalLogin; row.englishNameAttributeName = form.englishNameAttributeName.trim()
+        row.enabled = form.enabled; row.protocol = protocol; row.host = host; row.port = port; row.baseDn = baseDn
+        row.distinguishedNamePostfix = postfix; row.loginProperty = login; row.displayNameProperty = displayName; row.userNameProperty = userName; row.emailProperty = email
+        row.useEmailBaseLogin = form.useEmailBaseLogin; row.fallbackToLocalLogin = form.fallbackToLocalLogin; row.englishNameAttributeName = englishName
         row.bindDn = bindDn.ifEmpty { null }
         // DN을 비우면 비밀번호도 지운다. 비밀번호 칸이 비어 있으면 저장된 값을 유지한다
-        if (bindDn.isEmpty()) row.bindPassword = null else newPassword?.let { row.bindPassword = cipher.encrypt(it.toByteArray()) }
+        if (bindDn.isEmpty()) row.bindPassword = null else sealedPassword?.let { row.bindPassword = it }
         row.updatedDate = Date()
         repository.save(row)
         audit.record(
             AuditEvent(
                 "site.sso_changed", targetType = "site", details = mapOf("protocol" to "ldap", "enabled" to form.enabled, "host" to host, "port" to port, "base_dn" to baseDn, "ldap_protocol" to protocol,
-                    "use_email_base_login" to form.useEmailBaseLogin, "fallback_to_local_login" to form.fallbackToLocalLogin, "bind_dn" to bindDn),
+                    "use_email_base_login" to form.useEmailBaseLogin, "fallback_to_local_login" to form.fallbackToLocalLogin, "bind_dn" to bindDn,
+                    // 이메일 속성이 바뀌면 LDAP 사용자가 붙는 로컬 계정이 달라지므로 속성 이름도 남긴다. 비밀번호는 바꿨는지만 남긴다
+                    "bind_password_changed" to (sealedPassword != null), "dn_postfix" to postfix, "login_property" to login, "user_name_property" to userName, "display_name_property" to displayName,
+                    "email_property" to email, "english_name_attribute" to englishName),
                 actor = actor?.let { AuditActor(AuditActorType.USER, it.id, it.loginId) }
             )
         )

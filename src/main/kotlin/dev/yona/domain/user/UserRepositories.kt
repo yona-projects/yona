@@ -44,4 +44,8 @@ interface LinkedAccountRepository : JpaRepository<LinkedAccount, Long> {
 
     /** 자격 증명에 연결된 계정을 조회한다. */
     fun findByUserCredentialId(userCredentialId: Long): List<LinkedAccount>
+
+    /** [userIds] 가운데 SSO(`sso-`로 시작하는 제공자)로 연결된 사용자의 번호이다. */
+    @org.springframework.data.jpa.repository.Query("select distinct u.id from LinkedAccount a join a.userCredential c join c.user u where u.id in :userIds and a.providerKey like 'sso-%'")
+    fun findSsoUserIds(userIds: Collection<Long>): List<Long>
 }

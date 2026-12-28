@@ -84,7 +84,7 @@ class OAuthResumeAfterLoginTest : AbstractIntegrationTest() {
     @Test
     fun `SAML로 로그인하면 승인 요청이 이어진다`() {
         val idp = FakeSamlIdp(); val flow = flow(); val session = MockHttpSession()
-        sso.saveSaml2(Saml2SsoForm(true, "사내 SAML", idp.entityId, idp.ssoUrl, idp.certificatePem, "", "", "email", "name", "", true, true, false, false, false, false, 60), null)
+        sso.saveSaml2(Saml2SsoForm(true, "사내 SAML", idp.entityId, idp.ssoUrl, idp.certificatePem, "", "", "email", "name", "", true, true, false, false, false, 60), null)
         val page = flow.begin(session)
         val href = Jsoup.parse(mockMvc.perform(get(page).session(session)).andReturn().response.contentAsString).selectFirst(".page.full a.sso-login-btn[href*=saml2]")!!.attr("href")
         val first = mockMvc.perform(get(href).session(session)).andReturn().response.getHeader("Location")!!

@@ -113,6 +113,8 @@ class MessageParityTest {
         "site.resetPasswordEmail.tooMany", "user.wrongPassword.tooMany",
         // SSO 전용 모드에서 마지막 SSO를 끄려 할 때의 안내 문구
         "sso.admin.error.lastProvider",
+        // SSO와 LDAP 설정의 값이 열보다 길거나 범위가 틀릴 때, 다른 클레임을 이메일로 쓸 때의 안내 문구
+        "sso.admin.error.tooLong", "sso.admin.error.invalidScopes", "site.sso.claim.email.help",
         // R-58-4: 이전(Migration) 화면 문구
         "migration.selectSource", "migration.selectDestination", "migration.sourceCount", "migration.repoMembers", "migration.destinationCount", "migration.notAdmin", "migration.cannotNonAdmin", "migration.target", "migration.milestone", "migration.moveMilestones", "migration.issue", "migration.milestoneFirst", "migration.moveIssues", "migration.post", "migration.postsBecomeIssues", "migration.postsWait", "migration.movePosts", "migration.caution", "migration.readGuide", "migration.assignees", "migration.assigneeHelp", "migration.notAssigned",
         "migration.js.destinationOnly", "migration.js.readingPosts", "migration.js.sendingPosts", "migration.js.delayNotice", "migration.js.closeBrowserOk", "migration.js.selectSourceFirst", "migration.js.labeledIssues", "migration.js.working", "migration.js.labelCount", "migration.js.arrangingLabels", "migration.js.readingGithub", "migration.js.readingIssues", "migration.js.sendingIssues", "migration.js.confirmStart", "migration.js.projectNotSet", "migration.js.copyMilestones", "migration.js.leavePage", "migration.js.warnExists", "migration.js.warnAdds")

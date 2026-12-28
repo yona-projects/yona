@@ -14,7 +14,7 @@ import java.util.Date
  * @property issuerUri IdP 발급자 주소(발견 문서는 이 주소 뒤에 `/.well-known/openid-configuration`)
  * @property clientSecret 클라이언트 비밀 값. `SecretCipher`로 암호화한 글(`v1.…`)이다
  * @property scopes 요청할 범위(공백으로 나눔)
- * @property emailClaim 이메일을 읽을 클레임 이름
+ * @property emailClaim 이메일을 읽을 클레임 이름. `email`이 아니면 그 값이 확인된 `email` 클레임과 같을 때만 확인된 이메일로 본다
  * @property nameClaim 이름을 읽을 클레임 이름
  * @property loginIdClaim 로그인 ID 후보를 읽을 클레임 이름(비우면 이메일 앞부분)
  * @property initiateEnabled IdP(회사 포털)가 여는 로그인 시작 주소(`/sso/oidc/initiate`)를 받는다(`decisions.md` D-80 14번, 23번, 기본 끔)
@@ -75,6 +75,12 @@ enum class SsoSaveError(val messageKey: String) {
     LDAP_BIND_PASSWORD_REQUIRED("sso.admin.error.ldapBindPasswordRequired"),
     LDAP_BIND_FAILED("sso.admin.error.ldapBindFailed"),
 
+    /** OIDC 범위에 `openid`가 없거나 범위에 쓸 수 없는 글자가 있다. */
+    INVALID_SCOPES("sso.admin.error.invalidScopes"),
+
+    /** 저장할 수 있는 길이보다 긴 값이 있다. */
+    TOO_LONG("sso.admin.error.tooLong"),
+
     /** SSO 전용 모드에서 마지막으로 켜진 SSO를 끄려 했다. */
     LAST_PROVIDER("sso.admin.error.lastProvider")
 }
@@ -98,6 +104,7 @@ data class OidcDiscovery(val issuer: String, val authorizationEndpoint: String, 
  * @property spEntityId 이 사이트(SP)의 Entity ID. 비우면 SP 메타데이터 주소를 쓴다
  * @property nameIdFormat 요청할 NameID 형식(비우면 요청하지 않는다)
  * @property signRequests 로그인 요청(AuthnRequest)에 서명한다(SP 키가 있어야 한다, 기본 끔)
+ * @property allowUnverifiedEmail 쓰지 않는 열이다. SAML의 이메일은 관리자가 신뢰하기로 한 IdP의 값이라 늘 확인된 것으로 본다(`decisions.md` A-344). 이미 만든 표와 맞추려고 남겨 둔다
  * @property spPrivateKey SP 비밀 키. `SecretCipher`로 암호화한 글(`v1.…`)이다. [spCertificate]와 짝이다
  * @property spPreviousPrivateKey 교체 중인 이전 SP 비밀 키(암호화). IdP가 새 인증서를 올릴 때까지 함께 공개한다
  */
@@ -137,7 +144,7 @@ interface Saml2SsoSettingsRepository : JpaRepository<Saml2SsoSettings, Long>
 /** 관리자 화면이 보내는 SAML 2 설정 입력이다. */
 data class Saml2SsoForm(
     val enabled: Boolean, val displayName: String, val idpEntityId: String, val idpSsoUrl: String, val idpCertificates: String, val spEntityId: String, val nameIdFormat: String,
-    val emailAttribute: String, val nameAttribute: String, val loginIdAttribute: String, val autoCreate: Boolean, val linkByEmail: Boolean, val allowUnverifiedEmail: Boolean,
+    val emailAttribute: String, val nameAttribute: String, val loginIdAttribute: String, val autoCreate: Boolean, val linkByEmail: Boolean,
     val nameSync: Boolean, val initiateEnabled: Boolean, val signRequests: Boolean, val clockSkewSeconds: Int, val idpSsoBinding: String = "REDIRECT"
 )
 

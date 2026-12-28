@@ -92,10 +92,10 @@ class SsoSettingsServiceTest : AbstractIntegrationTest() {
     fun `바꾼 설정은 감사 기록에 남지만 비밀 값은 남기지 않는다`() {
         service.saveOidc(form(), null)
         val event = logs.findAll().single { it.action == "site.sso_changed" }
-        assertTrue(event.details!!.contains("oidc")); assertFalse(event.details!!.contains(idp.clientSecret)); assertFalse((event.details + event.targetLabel).contains("v1."))
+        assertTrue(event.details!!.contains("oidc")); assertTrue(event.details!!.contains("\"secret_changed\":true"), "바꿨는지는 알 수 있어야 한다"); assertFalse(event.details!!.contains(idp.clientSecret)); assertFalse((event.details + event.targetLabel).contains("v1."))
     }
 
-    private fun saml2(enabled: Boolean) = dev.yona.support.FakeSamlIdp().let { Saml2SsoForm(enabled, "사내 SAML", it.entityId, it.ssoUrl, it.certificatePem, "", "", "email", "name", "", true, true, false, false, false, false, 60) }
+    private fun saml2(enabled: Boolean) = dev.yona.support.FakeSamlIdp().let { Saml2SsoForm(enabled, "사내 SAML", it.entityId, it.ssoUrl, it.certificatePem, "", "", "email", "name", "", true, true, false, false, false, 60) }
 
     @Test
     fun `SSO 전용 모드에서는 마지막으로 켜진 SSO를 끌 수 없다`() {
@@ -110,5 +110,34 @@ class SsoSettingsServiceTest : AbstractIntegrationTest() {
         // 전용 모드를 끄면 모두 끌 수 있다
         assertTrue(siteSettings.setSsoOnly(false))
         assertIs<SsoSaveResult.Saved>(service.saveSaml2(saml2(enabled = false), null))
+    }
+
+    private fun rejected(form: OidcSsoForm) = assertIs<SsoSaveResult.Rejected>(service.saveOidc(form, null)).error.messageKey
+
+    @Test
+    fun `켤 때 범위에 openid가 없거나 쓸 수 없는 글자가 있으면 거절한다`() {
+        for (scopes in listOf("profile email", "openid \"x\"", "openid 한글")) assertEquals("sso.admin.error.invalidScopes", rejected(form().copy(scopes = scopes)), scopes)
+        assertIs<SsoSaveResult.Saved>(service.saveOidc(form().copy(scopes = "openid,email"), null))
+        assertIs<SsoSaveResult.Saved>(service.saveOidc(form(enabled = false).copy(scopes = "profile"), null))
+    }
+
+    @Test
+    fun `열보다 긴 값은 500이 아니라 안내로 거절한다`() {
+        val base = form(enabled = false)
+        for (long in listOf(
+            base.copy(issuerUri = "https://idp.example/" + "a".repeat(500)), base.copy(clientId = "a".repeat(256)), base.copy(scopes = "openid " + "a".repeat(255)), base.copy(emailClaim = "a".repeat(101)),
+            base.copy(nameClaim = "a".repeat(101)), base.copy(loginIdClaim = "a".repeat(101)), base.copy(clientSecret = "s".repeat(2000))
+        )) assertEquals("sso.admin.error.tooLong", rejected(long))
+        assertTrue(repository.findAll().isEmpty())
+    }
+
+    @Test
+    fun `끄는 저장은 확인 시각을 바꾸지 않고 발급자를 바꾸면 이전 발견 값을 지운다`() {
+        service.saveOidc(form(), null)
+        val checked = java.util.Date(1_000_000_000_000L); repository.findAll().single().let { it.discoveryCheckedDate = checked; repository.saveAndFlush(it) }
+        service.saveOidc(form(enabled = false), null)
+        assertEquals(checked.time, service.oidc().discoveryCheckedDate!!.time, "연결을 확인하지 않았다"); assertTrue(service.oidcDiscovery() != null)
+        service.saveOidc(form(enabled = false, issuer = "https://other.example"), null)
+        assertNull(service.oidcDiscovery()); assertNull(service.oidc().discoveryCheckedDate)
     }
 }

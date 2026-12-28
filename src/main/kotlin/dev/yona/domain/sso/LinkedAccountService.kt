@@ -51,6 +51,10 @@ class LinkedAccountService(
     @Transactional(readOnly = true)
     fun hasSso(user: User): Boolean = accountsOf(user).any { isSso(it) }
 
+    /** [userIds] 가운데 SSO 연결이 있는 사용자의 번호이다. 목록 화면이 줄마다 묻지 않게 한다. */
+    @Transactional(readOnly = true)
+    fun ssoUserIds(userIds: Collection<Long>): Set<Long> = userIds.distinct().chunked(1000).flatMap { linked.findSsoUserIds(it) }.toSet()
+
     private fun accountsOf(user: User): List<LinkedAccount> =
         // LDAP 연결은 로그인할 때 계정을 찾는 기록이라 화면에 보이거나 해제하지 않는다. 해제하면 다음 로그인에 새 계정이 생긴다
         credentials.findByUserId(requireNotNull(user.id)).flatMap { linked.findByUserCredentialId(requireNotNull(it.id)) }.filter { it.providerKey != "ldap" }
@@ -59,6 +63,8 @@ class LinkedAccountService(
 
     private fun remove(owner: User, account: LinkedAccount, by: String, actor: User) {
         linked.delete(account)
+        // 연결마다 자격 증명을 새로 만들므로 남은 연결이 없으면 함께 지운다. 두면 해제한 IdP 계정의 이름과 이메일이 계속 남고 다시 연결할 때마다 쌓인다
+        account.userCredential?.let { credential -> if (linked.findByUserCredentialId(requireNotNull(credential.id)).none { it.id != account.id }) credentials.delete(credential) }
         audit.record(
             AuditEvent(
                 "auth.sso_unlinked", targetType = "user", targetId = owner.id?.toString(), targetLabel = owner.loginId,

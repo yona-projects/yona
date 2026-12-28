@@ -75,14 +75,15 @@ class LdapAuthService(
             return inTransaction { synchronize(ldapUser, password) }
         } catch (e: CommunicationException) {
             log.error("Cannot connect to ldap server: {}", e.message)
-            return inTransaction { fallback(loginIdOrEmail, password, emptyMap()) }
+            return inTransaction { fallback(loginIdOrEmail, password) }
         } catch (e: AuthenticationException) {
             log.warn("login failed: {}", e.message)
             // LDAP이 인증을 거부했으면 폴백하지 않는다. v1.6은 폴백해서 LDAP에서 해지되거나 비밀번호를 바꾼 사용자가 로컬에 남은 옛 비밀번호로 계속 로그인했다(보안 점검 M-5).
             // 폴백은 LDAP 서버에 연결하지 못했을 때의 장애 대비로만 쓴다
             return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
         } catch (e: NamingException) {
-            log.error("Cannot connect to ldap server: {}", e.message)
+            // 연결은 되었지만 조회용 계정의 비밀번호나 기준 DN 같은 설정이 틀린 경우이다. 연결 실패와 나눠 적어야 운영자가 원인을 바로 짚는다
+            log.error("LDAP error: {}", e.message)
             return LdapAuthResult()
         }
     }
@@ -93,14 +94,14 @@ class LdapAuthService(
     private fun guessedUser(username: String): String =
         if (config.useEmailBaseLogin) users.findByLoginId(username)?.email ?: username else username
 
-    private fun fallback(loginIdOrEmail: String, password: String, flash: Map<String, String>): LdapAuthResult {
-        if (!config.fallbackToLocalLogin) return LdapAuthResult(null, flash)
+    /** LDAP 서버에 연결하지 못했을 때 로컬 비밀번호로 확인한다. 설정이 꺼져 있거나 맞지 않으면 사용자가 없는 결과이고, 화면은 틀린 비밀번호와 같게 안내한다. */
+    private fun fallback(loginIdOrEmail: String, password: String): LdapAuthResult {
+        if (!config.fallbackToLocalLogin) return LdapAuthResult()
         log.warn("fallback to local login: {}", loginIdOrEmail)
         // v1.6 `authenticateWithPlainPassword`는 로그인 ID로만 찾고 계정 상태는 보지 않았다. 로그인 ID나 이메일로 찾고 활성 계정만 받는다(R-60-7)
         val user = users.findByLoginKey(loginIdOrEmail)?.takeIf { it.state == UserState.ACTIVE }
             ?.takeIf { passwords.matchesLenient(it, password) }
-        // v1.6는 폴백이 성공해도 인증 실패 안내를 남겼다(R-60-6). 로그인되었으면 안내를 남기지 않는다
-        return LdapAuthResult(user, if (user == null) flash else emptyMap())
+        return LdapAuthResult(user)
     }
 
     private fun synchronize(ldapUser: LdapUser, password: String): LdapAuthResult {
@@ -149,6 +150,8 @@ class LdapAuthService(
         val created = signup.create(SignupForm(loginId, ldapUser.displayNameWithDepartment, ldapUser.email, password))
         // v1.6 createNewUser: 게스트 여부는 사용자를 만들 때 함께 저장한다. 잠긴 사용자(가입 승인 대기)도 마찬가지이다
         created.isGuest = isGuestUser(ldapUser)
+        // 가입은 이름의 `&`를 문자 참조로 바꿔 저장한다. 다음 로그인의 이름 맞추기와 같은 방식으로 정해 두 번째 로그인에서 이름이 바뀌지 않게 한다
+        created.name = clean(ldapUser.displayNameWithDepartment)
         users.save(created)
         if (ldapUser.email.isBlank()) link(created, ldapUser)
         if (created.state == UserState.LOCKED) return LdapAuthResult(null, mapOf("info" to "user.signup.requested"))

@@ -114,7 +114,7 @@ class SiteSsoController(
         val form = Saml2SsoForm(
             enabled = flag("enabled"), displayName = text("displayName"), idpEntityId = text("idpEntityId"), idpSsoUrl = text("idpSsoUrl"), idpCertificates = request.getParameter("idpCertificates").orEmpty(),
             spEntityId = text("spEntityId"), nameIdFormat = text("nameIdFormat"), emailAttribute = text("emailAttribute"), nameAttribute = text("nameAttribute"), loginIdAttribute = text("loginIdAttribute"),
-            autoCreate = flag("autoCreate"), linkByEmail = flag("linkByEmail"), allowUnverifiedEmail = flag("allowUnverifiedEmail"), nameSync = flag("nameSync"), initiateEnabled = flag("initiateEnabled"),
+            autoCreate = flag("autoCreate"), linkByEmail = flag("linkByEmail"), nameSync = flag("nameSync"), initiateEnabled = flag("initiateEnabled"),
             signRequests = flag("signRequests"), clockSkewSeconds = text("clockSkewSeconds").toIntOrNull() ?: 60, idpSsoBinding = text("idpSsoBinding").ifEmpty { "REDIRECT" }
         )
         return result(request, response, settings.saveSaml2(form, actor()), "saml2")

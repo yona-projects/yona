@@ -168,7 +168,8 @@ class SiteUserController(
 
     private fun listView(pageIndex: Int, query: String?, state: UserState): ModelAndView {
         val page = service.findUsers(pageIndex, query, state)
-        val rows = page.items.map { row(it, query) }
+        val ssoUsers = linkedAccounts.ssoUserIds(page.items.mapNotNull { it.id })
+        val rows = page.items.map { row(it, query, it.id in ssoUsers) }
         return ModelAndView("site/user-list")
             .addObject("title", "title.siteSetting")
             .addObject("rows", rows)
@@ -181,7 +182,7 @@ class SiteUserController(
     /**
      * 목록 한 줄이다. 조작 주소는 v1.6 역방향 라우터가 만들던 모양이다: 쿼리가 없으면 `query`를 뺀다.
      */
-    private fun row(user: User, query: String?): UserRow {
+    private fun row(user: User, query: String?, ssoLinked: Boolean): UserRow {
         val loginId = user.loginId.orEmpty()
         val state = user.state?.name.orEmpty()
         fun toggle(path: String): String {
@@ -196,7 +197,7 @@ class SiteUserController(
             guestUrl = toggle("/sites/toggleGuestMode"), lockUrl = toggle("/sites/toggleAccountLock"),
             siteAdminUrl = "/sites/toggleSiteAdminRole/$loginId", resetPasswordUrl = "/$loginId?action=resetPassword",
             deleteUrl = "/sites/user/delete${user.id}",
-            twoFactorEnabled = twoFactor.isEnabled(user), twoFactorResetUrl = toggle("/sites/resetTwoFactor"), ssoLinked = linkedAccounts.hasSso(user), ssoUnlinkUrl = toggle("/sites/unlinkSso")
+            twoFactorEnabled = twoFactor.isEnabled(user), twoFactorResetUrl = toggle("/sites/resetTwoFactor"), ssoLinked = ssoLinked, ssoUnlinkUrl = toggle("/sites/unlinkSso")
         )
     }
 

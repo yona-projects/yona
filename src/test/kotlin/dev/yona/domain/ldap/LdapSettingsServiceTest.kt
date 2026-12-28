@@ -190,4 +190,47 @@ class LdapSettingsServiceTest : AbstractIntegrationTest() {
         assertIs<SsoSaveResult.Saved>(service.save(form().copy(enabled = false, bindDn = "cn=svc,dc=corp,dc=example"), null))
         assertEquals(false, service.enabled()); assertEquals("풀 수 없는 글", repository.findById(1L).get().bindPassword)
     }
+
+    private fun rejected(form: LdapSettingsForm) = assertIs<SsoSaveResult.Rejected>(service.save(form, null)).error.messageKey
+
+    @Test
+    fun `열보다 긴 값은 500이 아니라 안내로 거절하고 포트는 끄는 저장에서도 확인한다`() {
+        val long = "sso.admin.error.tooLong"
+        assertEquals(long, rejected(form(baseDn = "ou=" + "a".repeat(500))))
+        assertEquals(long, rejected(form(host = "a".repeat(256))))
+        assertEquals(long, rejected(form().copy(distinguishedNamePostfix = "a".repeat(501))))
+        assertEquals(long, rejected(form().copy(loginProperty = "a".repeat(101)))); assertEquals(long, rejected(form().copy(displayNameProperty = "a".repeat(101))))
+        assertEquals(long, rejected(form().copy(userNameProperty = "a".repeat(101)))); assertEquals(long, rejected(form().copy(emailProperty = "a".repeat(101))))
+        assertEquals(long, rejected(form().copy(englishNameAttributeName = "a".repeat(101))))
+        assertEquals(long, rejected(form().copy(bindDn = "a".repeat(501), bindPassword = "pw")))
+        assertEquals(long, rejected(form().copy(bindDn = "cn=a", bindPassword = "p".repeat(1000))), "암호화한 비밀번호가 열에 들어가야 한다")
+        assertEquals("sso.admin.error.ldapPort", rejected(form(enabled = false, port = "12345678901")))
+        assertFalse(service.isSaved())
+    }
+
+    @Test
+    fun `화면에서 비운 값은 설정 파일 값으로 되돌아가지 않고 필요한 속성은 기본값을 채워 저장한다`() {
+        assertIs<SsoSaveResult.Saved>(service.save(form(enabled = false, host = "", port = "", baseDn = "").copy(distinguishedNamePostfix = "", loginProperty = "", emailProperty = ""), null))
+        repository.flush()
+        val shown = service.forForm()
+        assertEquals(listOf("", "", "", ""), listOf(shown.host, shown.port, shown.baseDn, shown.distinguishedNamePostfix))
+        val file = dev.yona.config.YonaProperties.Ldap()
+        assertEquals(file.loginProperty to file.emailProperty, shown.loginProperty to shown.emailProperty)
+        assertEquals(file.loginProperty, repository.findById(1L).get().loginProperty)
+    }
+
+    @Test
+    fun `이전에 빈 값을 null로 저장한 행은 계속 설정 파일 값을 쓴다`() {
+        repository.saveAndFlush(LdapSettings(id = 1, enabled = true, host = "ldap.corp.example", port = "389", baseDn = "dc=corp"))
+        val file = dev.yona.config.YonaProperties.Ldap()
+        assertEquals(file.distinguishedNamePostfix to file.loginProperty, service.effective().let { it.distinguishedNamePostfix to it.loginProperty })
+    }
+
+    @Test
+    fun `감사 기록에 속성 이름과 DN 뒷부분과 조회용 비밀번호를 바꿨는지를 남긴다`() {
+        service.save(form().copy(emailProperty = "otherMail", distinguishedNamePostfix = "ou=new", bindDn = "cn=svc", bindPassword = "svc-pw-secret"), null)
+        val details = logs.findAll().single { it.action == "site.sso_changed" }.details!!
+        for (expected in listOf("otherMail", "ou=new", "\"login_property\":\"uid\"", "\"user_name_property\":\"uid\"", "\"display_name_property\":\"displayName\"", "\"english_name_attribute\":\"givenName\"", "\"bind_password_changed\":true")) assertTrue(details.contains(expected), "$expected: $details")
+        assertFalse(details.contains("svc-pw-secret"))
+    }
 }

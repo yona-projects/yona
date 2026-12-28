@@ -21,4 +21,9 @@ class LdapQueriesTest {
         assertEquals("CN=x\\,OU=evil,OU=user,DC=abc,DC=com", queries.principalOf("x,OU=evil").replace("\\=", "="))
         assertEquals("bob@corp.test", queries.principalOf("bob@corp.test"))
     }
+
+    @Test
+    fun `DN 뒷부분이 비어 있으면 쉼표를 붙이지 않는다`() {
+        assertEquals("uid=kim", LdapQueries("uid", "", "uid", "mail").principalOf("kim"))
+    }
 }

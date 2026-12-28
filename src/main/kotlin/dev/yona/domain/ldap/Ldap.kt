@@ -52,7 +52,7 @@ class LdapQueries(
     private val emailProperty: String
 ) {
     /** 바인드 주체이다. */
-    fun principalOf(username: String): String = if (username.contains("@")) username else "$userNameProperty=${escapeDnValue(username)},$distinguishedNamePostfix"
+    fun principalOf(username: String): String = if (username.contains("@")) username else "$userNameProperty=${escapeDnValue(username)}" + if (distinguishedNamePostfix.isBlank()) "" else ",$distinguishedNamePostfix"
 
     /** 검색에 쓸 속성 이름이다. */
     fun filterAttributeOf(username: String): String = if (username.contains("@")) emailProperty else loginProperty

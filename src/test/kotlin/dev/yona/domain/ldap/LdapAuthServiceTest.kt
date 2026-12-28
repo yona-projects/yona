@@ -209,4 +209,27 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         Mockito.`when`(directory.authenticate("xssldap", "pw")).thenReturn(ldapUser(login = "xssldap", email = "xss@corp.test", name = "홍길동 [R&D팀]", english = "Hong \"Gil\" & Co"))
         val plain = assertNotNull(ldap.authenticate("xssldap", "pw").user); assertEquals("홍길동 [R&D팀]" to "Hong \"Gil\" & Co", plain.name to plain.englishName)
     }
+
+    @Test
+    fun `이름은 처음 만들 때와 그 뒤 로그인에서 같은 방식으로 저장한다`() {
+        for ((login, name, department, expected) in listOf(listOf("rnd", "홍길동", "R&D", "홍길동 [R&D]"), listOf("tagged", "김<b>철수</b>&", "", null))) {
+            Mockito.`when`(directory.authenticate(login!!, "pw")).thenReturn(ldapUser(login = login, name = name!!, department = department!!))
+            val first = assertNotNull(ldap.authenticate(login, "pw").user).name
+            val second = assertNotNull(ldap.authenticate(login, "pw").user).name
+            assertEquals(second, first, "두 번째 로그인에서 이름이 바뀌지 않는다")
+            expected?.let { assertEquals(it, first) }
+        }
+    }
+
+    @Test
+    fun `연결은 되었지만 LDAP이 다른 오류를 내면 로그에 연결 실패라고 적지 않는다`() {
+        val logger = org.slf4j.LoggerFactory.getLogger(LdapAuthService::class.java) as ch.qos.logback.classic.Logger
+        val appender = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>().also { it.start(); logger.addAppender(it) }
+        try {
+            Mockito.`when`(directory.authenticate("misconfigured", "pw")).thenThrow(NamingException("LDAP 조회용 계정으로 사용자를 찾지 못했습니다"))
+            ldap.authenticate("misconfigured", "pw")
+            val message = appender.list.single { it.level == ch.qos.logback.classic.Level.ERROR }.formattedMessage
+            assertTrue("connect" !in message && "조회용 계정" in message, message)
+        } finally { logger.detachAppender(appender) }
+    }
 }

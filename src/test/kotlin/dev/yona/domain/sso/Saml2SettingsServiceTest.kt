@@ -26,7 +26,7 @@ class Saml2SettingsServiceTest : AbstractIntegrationTest() {
 
     private fun form(enabled: Boolean = true, entityId: String = "https://idp.corp.example/metadata", ssoUrl: String = "https://idp.corp.example/sso", certificates: String = idpCertificate.certificatePem) = Saml2SsoForm(
         enabled = enabled, displayName = "회사 SAML", idpEntityId = entityId, idpSsoUrl = ssoUrl, idpCertificates = certificates, spEntityId = "", nameIdFormat = "", emailAttribute = "email", nameAttribute = "name",
-        loginIdAttribute = "", autoCreate = true, linkByEmail = true, allowUnverifiedEmail = false, nameSync = false, initiateEnabled = false, signRequests = false, clockSkewSeconds = 60
+        loginIdAttribute = "", autoCreate = true, linkByEmail = true, nameSync = false, initiateEnabled = false, signRequests = false, clockSkewSeconds = 60
     )
 
     private fun metadataXml(entityId: String = "https://idp.corp.example/metadata", location: String = "https://idp.corp.example/sso", certificate: String = idpCertificate.certificatePem) = """
@@ -129,5 +129,22 @@ class Saml2SettingsServiceTest : AbstractIntegrationTest() {
         val all = logs.findAll().filter { it.action == "site.sso_changed" }
         assertTrue(all.any { it.details!!.contains("saml2") }); assertTrue(all.any { it.details!!.contains("sp_keys") })
         assertTrue(all.none { (it.details + it.targetLabel).contains("PRIVATE KEY") || (it.details + "").contains("v1.") })
+    }
+
+    @Test
+    fun `열보다 긴 값은 500이 아니라 안내로 거절한다`() {
+        val base = form(enabled = false)
+        for (long in listOf(
+            base.copy(idpEntityId = "a".repeat(501)), base.copy(idpSsoUrl = "https://idp.corp.example/" + "a".repeat(1000)), base.copy(spEntityId = "a".repeat(501)), base.copy(nameIdFormat = "a".repeat(201)),
+            base.copy(emailAttribute = "a".repeat(201)), base.copy(nameAttribute = "a".repeat(201)), base.copy(loginIdAttribute = "a".repeat(201))
+        )) assertEquals("sso.admin.error.tooLong", assertIs<SsoSaveResult.Rejected>(service.saveSaml2(long, null)).error.messageKey)
+        val imported = Saml2MetadataImport.Imported("a".repeat(501), "https://idp.corp.example/sso", "REDIRECT", listOf(idpCertificate.certificatePem))
+        assertEquals("sso.admin.error.tooLong", assertIs<SsoSaveResult.Rejected>(service.applySaml2Metadata(imported, null)).error.messageKey)
+    }
+
+    @Test
+    fun `메타데이터의 로그인 주소가 틀리면 실제 이유를 알린다`() {
+        fun apply(url: String) = assertIs<SsoSaveResult.Rejected>(service.applySaml2Metadata(Saml2MetadataImport.Imported("https://idp.corp.example", url, "REDIRECT", listOf(idpCertificate.certificatePem)), null)).error
+        assertEquals(SsoSaveError.INVALID_ISSUER, apply("https://idp.corp.example/sso#x")); assertEquals(SsoSaveError.INVALID_ISSUER, apply("https:///sso")); assertEquals(SsoSaveError.HTTPS_REQUIRED, apply("http://idp.corp.example/sso"))
     }
 }

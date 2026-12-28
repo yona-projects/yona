@@ -62,7 +62,7 @@ class SsoLoginPageTest : AbstractIntegrationTest() {
     )
 
     private fun enableSaml(name: String = "회사 SAML") = sso.saveSaml2(
-        Saml2SsoForm(true, name, samlIdp.entityId, samlIdp.ssoUrl, samlIdp.certificatePem, "", "", "email", "name", "", true, true, false, false, false, false, 60), null
+        Saml2SsoForm(true, name, samlIdp.entityId, samlIdp.ssoUrl, samlIdp.certificatePem, "", "", "email", "name", "", true, true, false, false, false, 60), null
     )
 
     private fun loginPage(query: String = "") = Jsoup.parse(mockMvc.perform(get("/users/loginform$query")).andReturn().response.contentAsString)

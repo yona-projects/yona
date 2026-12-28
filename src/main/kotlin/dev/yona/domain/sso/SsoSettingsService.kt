@@ -9,8 +9,8 @@ import dev.yona.domain.twofactor.SecretCipher
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
-import java.net.URI
 import java.util.Date
 
 /**
@@ -24,7 +24,8 @@ class SsoSettingsService(
     private val discoveryClient: OidcDiscoveryClient,
     private val properties: YonaProperties,
     private val audit: AuditRecorder,
-    private val siteSettings: dev.yona.domain.site.SiteSettingRepository
+    private val siteSettings: dev.yona.domain.site.SiteSettingRepository,
+    private val transactions: TransactionTemplate
 ) {
 
     private val cipher by lazy { SecretCipher(properties.secret, "yona.sso.secret") }
@@ -58,27 +59,46 @@ class SsoSettingsService(
     fun oidcDiscovery(): OidcDiscovery? = oidc().discoveryJson?.let { runCatching { mapper.readValue(it, OidcDiscovery::class.java) }.getOrNull() }
 
     /**
-     * OIDC 설정을 저장한다. 사용을 켤 때는 발급자 주소 형식(https, 루프백만 http), 클라이언트 ID와 비밀 값, 연결 확인(발견 문서)이 모두 맞아야 한다. 끄는 저장은 연결을 확인하지 않는다.
+     * OIDC 설정을 저장한다. 사용을 켤 때는 발급자 주소 형식(https, 루프백만 http), 클라이언트 ID와 비밀 값, 범위(`openid`를 담아야 한다), 연결 확인(발견 문서)이 모두 맞아야 한다. 끄는 저장은 연결을 확인하지 않는다.
+     * 확인한 발견 값과 확인 시각은 실제로 확인했을 때만 바꾸고, 발급자가 바뀌면 이전 발급자의 값을 지운다. 열보다 긴 값은 받지 않는다.
+     * 발견 문서를 받는 동안에는 트랜잭션을 열지 않는다. 열어 두면 응답하지 않는 IdP를 기다리는 동안 데이터베이스 연결을 쥔다. 값의 확인은 저장하는 트랜잭션에서 다시 한다.
      * SSO 전용 모드에서 마지막으로 켜진 SSO이면 끌 수 없다([SsoSaveError.LAST_PROVIDER]).
      * [actor]는 바꾼 관리자이다(감사 기록의 행위자).
      */
-    @Transactional
     fun saveOidc(form: OidcSsoForm, actor: User?): SsoSaveResult {
+        inTransaction { oidcProblem(form) }?.let { return SsoSaveResult.Rejected(it) }
+        val discovery = if (form.enabled) discoveryClient.fetch(form.issuerUri.trim()).let { it.discovery ?: return SsoSaveResult.Rejected(requireNotNull(it.error)) } else null
+        return requireNotNull(transactions.execute { storeOidc(form, discovery, actor) })
+    }
+
+    private fun <T> inTransaction(action: () -> T): T? = transactions.execute { action() }
+
+    /** 연결을 확인하지 않고 알 수 있는 [form]의 문제이다. 없으면 `null`이다. */
+    private fun oidcProblem(form: OidcSsoForm): SsoSaveError? {
         val issuer = form.issuerUri.trim()
-        validateIssuer(issuer)?.let { if (form.enabled || issuer.isNotEmpty()) return SsoSaveResult.Rejected(it) }
+        SsoAddresses.problem(issuer)?.let { if (form.enabled || issuer.isNotEmpty()) return it }
+        if (issuer.length > 500 || form.clientId.trim().length > 255 || form.scopes.trim().length > 255 || listOf(form.emailClaim, form.nameClaim, form.loginIdClaim).any { it.trim().length > 100 }) return SsoSaveError.TOO_LONG
+        if (form.clientSecret?.takeIf { it.isNotBlank() }?.let { cipher.encrypt(it.toByteArray()).length > 2000 } == true) return SsoSaveError.TOO_LONG
+        val scopes = scopesOf(form)
+        if (form.enabled && ("openid" !in scopes || scopes.any { !SCOPE.matches(it) })) return SsoSaveError.INVALID_SCOPES
         val existing = oidcSettings.findById(ROW).orElse(null)
-        if (turnsOffLastProvider(form.enabled, existing?.enabled, saml2().enabled)) return SsoSaveResult.Rejected(SsoSaveError.LAST_PROVIDER)
-        val secret = form.clientSecret?.takeIf { it.isNotBlank() }
-        if (form.enabled && (form.clientId.isBlank() || (secret == null && existing?.clientSecret.isNullOrBlank()))) return SsoSaveResult.Rejected(SsoSaveError.MISSING_CLIENT)
-        var discovery: OidcDiscovery? = existing?.discoveryJson?.let { runCatching { mapper.readValue(it, OidcDiscovery::class.java) }.getOrNull() }
-        if (form.enabled) {
-            val found = discoveryClient.fetch(issuer)
-            discovery = found.discovery ?: return SsoSaveResult.Rejected(requireNotNull(found.error))
-        }
+        if (turnsOffLastProvider(form.enabled, existing?.enabled, saml2().enabled)) return SsoSaveError.LAST_PROVIDER
+        if (form.enabled && (form.clientId.isBlank() || (form.clientSecret.isNullOrBlank() && existing?.clientSecret.isNullOrBlank()))) return SsoSaveError.MISSING_CLIENT
+        return null
+    }
+
+    /** 범위를 나눈 것이다. 비어 있으면 기본값이다. */
+    private fun scopesOf(form: OidcSsoForm): List<String> = form.scopes.ifBlank { DEFAULT_SCOPES }.split(' ', ',').filter { it.isNotBlank() }
+
+    private fun storeOidc(form: OidcSsoForm, discovery: OidcDiscovery?, actor: User?): SsoSaveResult {
+        oidcProblem(form)?.let { return SsoSaveResult.Rejected(it) }
+        val issuer = form.issuerUri.trim(); val secret = form.clientSecret?.takeIf { it.isNotBlank() }
+        val existing = oidcSettings.findById(ROW).orElse(null)
         val row = existing ?: OidcSsoSettings()
+        if (row.issuerUri != issuer) { row.discoveryJson = null; row.discoveryCheckedDate = null }
         row.enabled = form.enabled; row.displayName = form.displayName.trim().take(100); row.issuerUri = issuer; row.clientId = form.clientId.trim()
         secret?.let { row.clientSecret = cipher.encrypt(it.toByteArray()) }
-        row.scopes = form.scopes.trim().ifEmpty { "openid profile email" }; row.emailClaim = form.emailClaim.trim().ifEmpty { "email" }; row.nameClaim = form.nameClaim.trim().ifEmpty { "name" }
+        row.scopes = form.scopes.trim().ifEmpty { DEFAULT_SCOPES }; row.emailClaim = form.emailClaim.trim().ifEmpty { "email" }; row.nameClaim = form.nameClaim.trim().ifEmpty { "name" }
         row.loginIdClaim = form.loginIdClaim.trim(); row.autoCreate = form.autoCreate; row.linkByEmail = form.linkByEmail; row.allowUnverifiedEmail = form.allowUnverifiedEmail
         row.nameSync = form.nameSync; row.initiateEnabled = form.initiateEnabled; row.clockSkewSeconds = form.clockSkewSeconds.coerceIn(0, 600)
         if (discovery != null) { row.discoveryJson = mapper.writeValueAsString(discovery); row.discoveryCheckedDate = Date() }
@@ -98,13 +118,19 @@ class SsoSettingsService(
 
     /**
      * 저장된 OIDC 설정의 연결을 다시 확인한다(발견 문서를 받아 발급자를 맞춰 본다). 맞으면 캐시한 발견 값과 확인 시각을 새로 고치고 `null`을, 아니면 오류를 돌려준다.
+     * 문서를 받는 동안에는 트랜잭션을 열지 않는다.
      */
-    @Transactional
     fun checkOidc(): SsoSaveError? {
-        val row = oidcSettings.findById(ROW).orElse(null) ?: return SsoSaveError.INVALID_ISSUER
-        val found = discoveryClient.fetch(row.issuerUri.orEmpty())
+        val issuer = inTransaction { oidcSettings.findById(ROW).orElse(null)?.issuerUri.orEmpty() }.orEmpty()
+        SsoAddresses.problem(issuer)?.let { return it }
+        val found = discoveryClient.fetch(issuer)
         val discovery = found.discovery ?: return found.error
-        row.discoveryJson = mapper.writeValueAsString(discovery); row.discoveryCheckedDate = Date(); oidcSettings.save(row)
+        transactions.executeWithoutResult {
+            // 기다리는 동안 관리자가 발급자를 바꿨으면 이전 발급자의 값을 새 발급자에 붙이지 않는다
+            oidcSettings.findById(ROW).orElse(null)?.takeIf { it.issuerUri == issuer }?.let { row ->
+                row.discoveryJson = mapper.writeValueAsString(discovery); row.discoveryCheckedDate = Date(); oidcSettings.save(row)
+            }
+        }
         return null
     }
 
@@ -114,9 +140,9 @@ class SsoSettingsService(
     @Transactional(readOnly = true)
     fun saml2(): Saml2SsoSettings = saml2Settings.findById(ROW).orElseGet { Saml2SsoSettings() }
 
-    /** 계정을 맞추는 규칙이다. */
+    /** 계정을 맞추는 규칙이다. SAML의 이메일은 늘 확인된 것으로 보므로 확인되지 않은 이메일의 허용 여부는 쓰지 않는다. */
     @Transactional(readOnly = true)
-    fun saml2Policy(): SsoPolicy = saml2().let { SsoPolicy(it.autoCreate != false, it.linkByEmail != false, it.allowUnverifiedEmail == true, it.nameSync == true) }
+    fun saml2Policy(): SsoPolicy = saml2().let { SsoPolicy(autoCreate = it.autoCreate != false, linkByEmail = it.linkByEmail != false, nameSync = it.nameSync == true) }
 
     /** IdP가 서명에 쓰는 인증서들이다. */
     @Transactional(readOnly = true)
@@ -142,7 +168,8 @@ class SsoSettingsService(
         if (form.enabled) {
             if (entityId.isEmpty() || ssoUrl.isEmpty()) return SsoSaveResult.Rejected(SsoSaveError.MISSING_IDP)
         }
-        if (ssoUrl.isNotEmpty()) validateIssuer(ssoUrl, allowQuery = true)?.let { return SsoSaveResult.Rejected(it) }
+        if (ssoUrl.isNotEmpty()) SsoAddresses.problem(ssoUrl, allowQuery = true)?.let { return SsoSaveResult.Rejected(it) }
+        if (tooLong(entityId, ssoUrl) || form.spEntityId.trim().length > 500 || listOf(form.nameIdFormat, form.emailAttribute, form.nameAttribute, form.loginIdAttribute).any { it.trim().length > 200 }) return SsoSaveResult.Rejected(SsoSaveError.TOO_LONG)
         val certificates = form.idpCertificates.trim()
         if (form.enabled || certificates.isNotEmpty()) {
             val parsed = parseCertificates(certificates)
@@ -154,7 +181,7 @@ class SsoSettingsService(
         row.idpSsoBinding = if (form.idpSsoBinding.equals("POST", ignoreCase = true)) "POST" else "REDIRECT"; row.idpCertificates = certificates
         row.spEntityId = form.spEntityId.trim().ifEmpty { null }; row.nameIdFormat = form.nameIdFormat.trim().ifEmpty { null }
         row.emailAttribute = form.emailAttribute.trim().ifEmpty { "email" }; row.nameAttribute = form.nameAttribute.trim().ifEmpty { "name" }; row.loginIdAttribute = form.loginIdAttribute.trim().ifEmpty { null }
-        row.autoCreate = form.autoCreate; row.linkByEmail = form.linkByEmail; row.allowUnverifiedEmail = form.allowUnverifiedEmail; row.nameSync = form.nameSync
+        row.autoCreate = form.autoCreate; row.linkByEmail = form.linkByEmail; row.nameSync = form.nameSync
         row.initiateEnabled = form.initiateEnabled; row.signRequests = form.signRequests; row.clockSkewSeconds = form.clockSkewSeconds.coerceIn(0, 600); row.updatedDate = Date()
         saml2Settings.save(row)
         record(actor, mapOf("protocol" to "saml2", "enabled" to form.enabled, "idp_entity_id" to entityId, "idp_sso_url" to ssoUrl, "sign_requests" to form.signRequests, "initiate_enabled" to form.initiateEnabled,
@@ -191,7 +218,8 @@ class SsoSettingsService(
      */
     @Transactional
     fun applySaml2Metadata(imported: Saml2MetadataImport.Imported, actor: User?): SsoSaveResult {
-        if (validateIssuer(imported.ssoUrl, allowQuery = true) != null) return SsoSaveResult.Rejected(SsoSaveError.HTTPS_REQUIRED)
+        SsoAddresses.problem(imported.ssoUrl, allowQuery = true)?.let { return SsoSaveResult.Rejected(it) }
+        if (tooLong(imported.entityId, imported.ssoUrl)) return SsoSaveResult.Rejected(SsoSaveError.TOO_LONG)
         val row = saml2Settings.findById(ROW).orElseGet { Saml2SsoSettings() }
         row.idpEntityId = imported.entityId; row.idpSsoUrl = imported.ssoUrl; row.idpSsoBinding = imported.binding; row.idpCertificates = imported.certificatesPem.joinToString("\n"); row.updatedDate = Date()
         saml2Settings.save(row)
@@ -246,18 +274,15 @@ class SsoSettingsService(
         AuditEvent("site.sso_changed", targetType = "site", details = details, actor = actor?.let { AuditActor(AuditActorType.USER, it.id, it.loginId) })
     )
 
-    /** 발급자 주소의 형식 오류를 돌려준다. 맞으면 `null`이다. https여야 하고 루프백 주소만 http를 받는다. */
-    private fun validateIssuer(issuer: String, allowQuery: Boolean = false): SsoSaveError? {
-        val uri = runCatching { URI(issuer) }.getOrNull()
-        val host = uri?.host
-        if (uri == null || host == null || uri.scheme?.lowercase() !in setOf("http", "https") || (!allowQuery && uri.rawQuery != null) || uri.rawFragment != null) return SsoSaveError.INVALID_ISSUER
-        if (uri.scheme.equals("http", ignoreCase = true) && host !in LOOPBACK) return SsoSaveError.HTTPS_REQUIRED
-        return null
-    }
+    /** IdP의 발급자나 로그인 주소가 열보다 길면 `true`이다. */
+    private fun tooLong(entityId: String, ssoUrl: String): Boolean = entityId.length > 500 || ssoUrl.length > 1000
 
     private companion object {
         const val ROW = 1L
         const val MAX_METADATA = 1024 * 1024
-        val LOOPBACK = setOf("localhost", "127.0.0.1", "[::1]", "::1")
+        const val DEFAULT_SCOPES = "openid profile email"
+
+        /** 범위 하나에 쓸 수 있는 글자이다(RFC 6749 3.3). */
+        val SCOPE = Regex("[\\x21\\x23-\\x5B\\x5D-\\x7E]+")
     }
 }
