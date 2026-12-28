@@ -4,6 +4,9 @@ import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
+import dev.yona.domain.apitoken.ApiTokenRepository
+import dev.yona.domain.project.ProjectMenuSetting
+import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestRepository
@@ -11,13 +14,20 @@ import dev.yona.domain.pullrequest.PullRequestReviewService
 import dev.yona.domain.enumeration.ReviewVerdict
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.ApiTokenSupport
 import dev.yona.support.CommittedRows
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.mock.web.MockHttpSession
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.Date
@@ -33,12 +43,17 @@ import kotlin.test.assertTrue
  * 스레드의 마지막 공개 댓글을 지우는 일이 답글을 달거나 임시 답글을 제출하는 일과 겹쳐도 공개 답글이 숨은 스레드에 갇히지 않는지 검증한다. 두 트랜잭션이 겹쳐야 하므로 바깥 트랜잭션 없이
  * 돌리고 만든 행은 끝에 지운다.
  */
+@AutoConfigureMockMvc
 class ReviewCommentRaceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var comments: ReviewCommentService
     @Autowired private lateinit var pending: PendingReviewService
     @Autowired private lateinit var reviews: PullRequestReviewService
     @Autowired private lateinit var reviewComments: ReviewCommentRepository
+    @Autowired private lateinit var threads: CommentThreadRepository
+    @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
+    @Autowired private lateinit var tokens: ApiTokenRepository
     @Autowired private lateinit var pullRequests: PullRequestRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var users: UserRepository
@@ -107,9 +122,46 @@ class ReviewCommentRaceTest : AbstractIntegrationTest() {
     @Test
     fun `마지막 공개 댓글을 지우는 동안 단 공개 답글은 숨은 스레드에 들어가지 않는다`() {
         val pr = pullRequest(); val b = user(); val (last, thread) = comment(pr, user(), "마지막 공개 댓글"); comment(pr, user(), "임시 답글", thread, asPending = true)
-        // 웹 요청처럼 스레드를 먼저 읽어 둔 뒤에 단다
-        val refused = overlap({ comments.delete(reviewComments.findById(last).get()) }) { comment(pr, b, "공개 답글", thread) }
+        // 웹 요청처럼 같은 트랜잭션에서 스레드를 먼저 읽어 둔 뒤에 단다. 읽어 둔 스레드는 잠금을 얻은 뒤에도 공개로 보인다
+        val refused = overlap({ comments.delete(reviewComments.findById(last).get()) }) {
+            tx { assertEquals(null, threads.findById(thread).get().pendingDate); val request = pullRequests.findById(pr).get(); comments.commentOnPullRequest(request.toProject!!, request, null, b, "공개 답글", thread, null) }
+        }
         assertTrue(refused is IllegalArgumentException, "$refused"); assertEquals(true, isHidden(thread)); assertEquals(0, countOf(thread, "pending_date is null"))
+    }
+
+    /** 로그인할 수 있고 개인용 토큰(`token-아이디`)이 있는 사용자이다. */
+    private fun account(): User {
+        val salt = LegacyPasswordHasher.generateSalt(); val login = "ra${++sequence}-$stamp"
+        return users.save(User(loginId = login, name = login, email = "$login@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
+            .also { ApiTokenSupport.grant(tokens, it, "token-$login") }
+    }
+
+    private fun session(user: User) = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", "1234")) }
+
+    private fun open(pr: Long): Project = tx { pullRequests.findById(pr).get().toProject!!.let { projects.findById(it.id!!).get() } }.also {
+        menuSettings.save(ProjectMenuSetting(project = it, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+    }
+
+    @Test
+    fun `마지막 공개 댓글을 지우는 동안 웹과 REST로 단 답글은 오류 화면이 아니라 거절로 답한다`() {
+        for (rest in listOf(false, true)) {
+            val pr = pullRequest(); val project = open(pr); val b = account(); val session = session(b)
+            val (last, thread) = comment(pr, user(), "마지막 공개 댓글"); comment(pr, user(), "임시 답글", thread, asPending = true)
+            var status = 0
+            val failure = overlap({ comments.delete(reviewComments.findById(last).get()) }) {
+                val request = if (rest) post("/-_-api/v1/owners/${project.owner}/projects/${project.name}/pullrequests/1/comments").header("Authorization", "token token-${b.loginId}").contentType(MediaType.APPLICATION_JSON).content("""{"body":"공개 답글","threadId":$thread}""")
+                else post("/${project.owner}/${project.name}/pullRequest/$pr/comments").session(session).param("contents", "공개 답글").param("thread.id", thread.toString())
+                status = mockMvc.perform(request).andReturn().response.status
+            }
+            assertEquals(null, failure); assertEquals(if (rest) 404 else 400, status); assertEquals(0, countOf(thread, "pending_date is null"))
+        }
+    }
+
+    @Test
+    fun `병합 기준 커밋이 없는 요청에 웹으로 새 댓글을 달면 거절로 답한다`() {
+        val pr = pullRequest(); val project = open(pr); val session = session(account())
+        jdbc.update("update pull_request set merged_commit_id_to = null, merged_commit_id_from = null where id = ?", pr)
+        assertEquals(400, mockMvc.perform(post("/${project.owner}/${project.name}/pullRequest/$pr/comments").session(session).param("contents", "새 댓글")).andReturn().response.status)
     }
 
     @Test

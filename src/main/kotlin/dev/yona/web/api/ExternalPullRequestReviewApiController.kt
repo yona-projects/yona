@@ -153,9 +153,14 @@ class ExternalPullRequestReviewApiController(
         if (commitId != null && commitId != pullRequest.mergedCommitIdTo && commitId != pullRequest.mergedCommitIdFrom && commits.findByPullRequestId(requireNotNull(pullRequest.id)).none { it.commitId == commitId }) {
             return support.badRequest("commitId must be a commit of this pull request")
         }
-        // 새 스레드는 커밋에 걸리는데 병합 검사가 끝나지 않았거나 처음부터 충돌한 요청에는 기준 커밋이 없다. 서비스가 던진 예외를 여기서 잡으면 트랜잭션이 이미 롤백 전용이라 500이 된다
+        // 새 스레드는 커밋에 걸리는데 병합 검사가 끝나지 않았거나 처음부터 충돌한 요청에는 기준 커밋이 없다
         if (threadId == null && commitId == null && pullRequest.mergedCommitIdTo == null) return support.conflict("the pull request has no merge result yet, commitId is required")
-        val comment = comments.commentOnPullRequest(project, pullRequest, commitId, viewer, text, threadId, range(body), pending = body.get("pending")?.asBoolean(false) == true)
+        val comment = try {
+            comments.commentOnPullRequest(project, pullRequest, commitId, viewer, text, threadId, range(body), pending = body.get("pending")?.asBoolean(false) == true)
+        } catch (e: dev.yona.domain.comment.ReviewCommentRefusedException) {
+            // 위에서 확인한 뒤에 마지막 공개 댓글이 지워져 남의 임시 스레드만 남았다. 보이지 않는 스레드이므로 없는 것과 같게 답한다
+            return requests.message(HttpStatus.NOT_FOUND, "no thread by request")
+        }
         attachments.attachIds(viewer, body.get("temporaryUploadFiles")?.takeIf { it.isArray }?.toList().orEmpty().mapNotNull { it.text("temporaryUploadFiles") }.filter { it.isNotBlank() }, ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("comment" to json.comment(comment), "threadId" to comment.thread?.id))
     }

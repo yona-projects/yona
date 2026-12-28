@@ -144,7 +144,7 @@ class ReviewCommentController(
         // `pending=true`는 "리뷰 시작"과 "리뷰에 추가" 단추이다(추가 개발 항목 X-26, `decisions.md` D-38). 알림은 리뷰를 제출할 때 하나로 나간다
         val comment = try {
             service.commentOnPullRequest(project, pullRequest, commitId, author, contents, threadId(request), range(request), pending = request.getParameter("pending") == "true")
-        } catch (e: IllegalArgumentException) {
+        } catch (e: dev.yona.domain.comment.ReviewCommentRefusedException) {
             return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         }
         val flash = postAttachments.attach(request, author, ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))

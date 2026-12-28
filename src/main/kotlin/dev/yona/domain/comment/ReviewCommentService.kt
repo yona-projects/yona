@@ -25,6 +25,9 @@ data class CodeRange(
     val path: String?, val startSide: Side?, val startLine: Int, val startColumn: Int, val endSide: Side?, val endLine: Int, val endColumn: Int
 )
 
+/** 코드 리뷰 댓글을 받을 수 없어 거절했음을 알린다. 아무것도 저장하기 전에 던지므로 부르는 쪽이 잡아 거절로 답해도 부르는 쪽의 트랜잭션이 되돌려지지 않는다. */
+class ReviewCommentRefusedException(message: String) : IllegalArgumentException(message)
+
 /** 코드 리뷰 댓글을 새로 달았음을 알리는 애플리케이션 이벤트이다. v1.6 `NotificationEvent.afterNewCommitComment`, `afterNewComment`를 부르던 지점에서 발행한다. */
 data class ReviewCommentedActivity(val comment: ReviewComment, val pullRequest: PullRequest?, val commitId: String?, val actor: User)
 
@@ -67,9 +70,9 @@ class ReviewCommentService(
      * 풀 리퀘스트에 코드 리뷰 댓글을 단다. [commitId]가 없으면 풀 리퀘스트 전체 변경(병합 기준 커밋 사이)에 단 것이고, 있으면 그 커밋 하나에 단 것이다.
      * 새 스레드는 풀 리퀘스트에 연결한다. 새 코드 리뷰 댓글 알림을 내보낸다. 있는 스레드에 달 때는 마지막 공개 댓글의 삭제([delete])와 엇갈리지 않게 풀 리퀘스트의 행을 잠근다.
      *
-     * @throws IllegalArgumentException [threadId]가 다른 사람의 임시 스레드일 때
+     * @throws ReviewCommentRefusedException [threadId]가 다른 사람의 임시 스레드이거나, 새 스레드를 걸 커밋이 없을 때(병합 검사가 끝나지 않았거나 처음부터 충돌한 요청)
      */
-    @Transactional
+    @Transactional(noRollbackFor = [ReviewCommentRefusedException::class])
     fun commentOnPullRequest(
         project: Project, pullRequest: PullRequest, commitId: String?, author: User, contents: String, threadId: Long?, range: CodeRange?, pending: Boolean = false
     ): ReviewComment {
@@ -79,13 +82,13 @@ class ReviewCommentService(
         val inPending = threadId != null && pendingReader.isPendingThread(threadId)
         val existing = when {
             threadId == null || !pendingReader.exists(threadId) -> null
-            inPending -> pendingReader.thread(threadId, pullRequest, author) ?: throw IllegalArgumentException("다른 사람의 임시 스레드입니다")
+            inPending -> pendingReader.thread(threadId, pullRequest, author) ?: throw ReviewCommentRefusedException("다른 사람의 임시 스레드입니다")
             else -> threads.findById(threadId).orElse(null)
         }
         comment.thread = existing ?: run {
-            val targetCommit = commitId ?: pullRequest.mergedCommitIdTo
+            val targetCommit = commitId ?: pullRequest.mergedCommitIdTo ?: throw ReviewCommentRefusedException("병합 기준 커밋이 없습니다")
             val previous = if (commitId != null) "" else pullRequest.mergedCommitIdFrom
-            newThread(project, requireNotNull(targetCommit), previous, range, author, comment.createdDate).also { it.pullRequest = pullRequest }
+            newThread(project, targetCommit, previous, range, author, comment.createdDate).also { it.pullRequest = pullRequest }
         }
         // 임시 스레드의 답글은 공개로 달 수 없다. 임시 저장 리뷰(추가 개발 항목 X-26, `decisions.md` D-38)로 달면 새 스레드도 임시이다
         val asPending = pending || inPending
