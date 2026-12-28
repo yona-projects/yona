@@ -309,6 +309,12 @@ class ExternalIssueWriteApiTest : AbstractIntegrationTest() {
         assertEquals(setOf(c.id), reload(i).labels.map { it.id }.toSet())
         json(delete(api(project, "issues/1/labels/${a.id}")), token, null).andExpect(status().isOk)
         json(post(api(project, "issues/1/labels")), tokenOf(newUser("x")), """{"labels":[${a.id}]}""").andExpect(status().isForbidden)
+        // 가져오거나 옮겨 이미 둘이 달린 이슈에도 다른 라벨을 더하고 뗄 수 있다
+        reload(i).labels.addAll(listOf(a, b).map { labels.findById(it.id!!).get() }); entityManager.flush(); entityManager.clear()
+        json(delete(api(project, "issues/1/labels/${c.id}")), token, null).andExpect(status().isOk)
+        json(post(api(project, "issues/1/labels")), token, """{"labels":[${c.id}]}""").andExpect(status().isOk)
+        json(patch(api(project, "issues/1")), token, """{"labels":[${a.id},${b.id}]}""").andExpect(status().isOk)
+        assertEquals(setOf(a.id, b.id), reload(i).labels.map { it.id }.toSet())
     }
 
     @Test

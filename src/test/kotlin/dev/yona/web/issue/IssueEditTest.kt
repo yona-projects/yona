@@ -282,6 +282,17 @@ class IssueEditTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `이미 달린 같은 분류의 라벨 둘은 그대로 저장되고 하나를 더 고르면 거절한다`() {
+        val project = newProject(); val author = join(newUser(), project); val category = categories.save(IssueLabelCategory(project = project, name = "c", isExclusive = true))
+        val (a, b, c) = listOf("a", "b", "c").map { labels.save(IssueLabel(project = project, category = category, name = it, color = "#fff")) }
+        val i = issue(project, author = author); i.labels = mutableSetOf(a, b); issues.save(i); entityManager.flush(); entityManager.clear()
+        fun send(title: String, vararg chosen: IssueLabel) = submit(project, login(author), 1, "title" to title, "body" to "본문", *chosen.map { "labelIds" to it.id.toString() }.toTypedArray())
+        send("고친 제목", a, b).andExpect(status().isSeeOther); entityManager.flush(); entityManager.clear()
+        assertEquals("고친 제목" to setOf("a", "b"), issues.findById(i.id!!).get().let { it.title to it.labels.map { label -> label.name }.toSet() })
+        send("또 고친 제목", a, b, c).andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `알림 메일을 고르거나 작성자가 아니면 변경 이벤트가 남는다`() {
         val project = newProject()
         val author = join(newUser(), project); val other = join(newUser(), project)

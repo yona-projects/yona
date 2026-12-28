@@ -106,6 +106,18 @@ export const tests = [
     });
     assert.deepEqual(r, { seen: [false, false, true, true, false], kept: ['a'], sent: ['a', 'b', 'c'] });
   } },
+  { name: '댓글 등록: 끝나지 않은 저장이 있으면 다 끝난 뒤에 등록해 저장이 끊기지 않고, 기다리는 동안 Esc를 누르면 등록하지 않는다', run: async () => {
+    const r = await inPage('<form id="comment-form"><textarea>댓글</textarea></form>', [{ content: 'window.submits = 0; window.drafts = 1; HTMLFormElement.prototype.submit = function () { submits++; }; window.removeCurrentPageTemprarySavedContent = function () { drafts = 0; };' }, 'esm/CommentForm.js'], async () => {
+      await tick(); const done = []; const save = yona.util.saveInOrder(() => {}); const go = () => save([], () => new Promise((ok) => { done.push(ok); })); const submit = () => $('#comment-form').trigger('submit'); const seen = [];
+      go(); go(); submit(); await tick(400); seen.push([submits, drafts]); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true })); done[0](); await tick(); seen.push([submits, drafts]);
+      go(); submit(); await tick(400); seen.push([submits, drafts]); done[1](); await tick(); seen.push([submits, drafts]); done[2](); await tick(); seen.push([submits, drafts]); return seen;
+    });
+    assert.deepEqual(r, [[0, 1], [0, 1], [0, 1], [0, 1], [1, 0]]);
+  } },
+  { name: 'rewriteText: 지우는 링크 뒤에 비슷한 링크가 이어져도 커서가 다음 링크 안으로 들어가지 않는다', run: async () => {
+    const r = await inPage('<textarea></textarea>', [], () => { const t = document.querySelector('textarea'); return [['![a.png](/3)![b.png](/4)', 5], ['x![a.png](/3)y![a.png](/3)z', 18]].map(([text, at]) => { t.value = text; t.setSelectionRange(at, at); yona.util.rewriteText(t, (x) => x.split('![a.png](/3)').join('')); return t.value.slice(0, t.selectionStart) + '|' + t.value.slice(t.selectionStart); }); });
+    assert.deepEqual(r, ['|![b.png](/4)', 'xy|z']);
+  } },
   { name: 'rewriteText: 커서가 지우는 글의 안이나 앞뒤에 있어도 쓰던 자리에 남는다', run: async () => {
     const r = await inPage('<textarea></textarea>', [], () => { const t = document.querySelector('textarea'); return [1, 3, 10, 20, 22].map((at) => { t.value = 'ab [f.txt](/files/3) cd'; t.setSelectionRange(at, at); yona.util.rewriteText(t, (x) => x.split('[f.txt](/files/3)').join('')); return t.value.slice(0, t.selectionStart) + '|' + t.value.slice(t.selectionStart); }); });
     assert.deepEqual(r, ['a|b  cd', 'ab | cd', 'ab | cd', 'ab | cd', 'ab  c|d']);

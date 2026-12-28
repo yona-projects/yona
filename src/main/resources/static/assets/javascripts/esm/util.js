@@ -253,6 +253,19 @@ export function sendOnce(target, send, leaves = false) {
 
 /** 앞 요청이 끝나기를 기다리느라 아직 보내지 않은 저장의 수이다. */
 let waitingSaves = 0;
+/** 기다리거나 응답을 받지 못한 저장의 수이다. */
+let unfinishedSaves = 0;
+/** 저장이 모두 끝나면 부를 함수들이다. */
+let onSavesFinished = [];
+
+/**
+ * {@link saveInOrder}의 저장이 성공이든 실패든 모두 끝난 뒤에 이행하는 약속을 돌려준다. 남은 것이 없으면 바로 이행한다. 화면을 옮기는 폼을 제출하기 전에 기다리면 고른 것이 사라지지 않는다.
+ *
+ * @returns {Promise<void>}
+ */
+export function savesFinished() {
+  return unfinishedSaves === 0 ? Promise.resolve() : new Promise((resolve) => { onSavesFinished.push(resolve); });
+}
 
 // 아직 보내지 않은 저장은 화면을 떠나면 사라지므로 떠날지 묻는다. 머무르면 순서대로 이어서 보낸다
 window.addEventListener("beforeunload", (event) => {
@@ -285,6 +298,7 @@ export function saveInOrder(restore) {
       lastChange.set(key, mine);
     });
 
+    unfinishedSaves++;
     const waiting = previous;
     let finish;
     const current = previous = new Promise((resolve) => { finish = resolve; });
@@ -309,6 +323,11 @@ export function saveInOrder(restore) {
         previous = null;
       }
       finish();
+      unfinishedSaves--;
+      if (unfinishedSaves === 0) {
+        onSavesFinished.forEach((resolve) => { resolve(); });
+        onSavesFinished = [];
+      }
     }
   };
 }
@@ -325,17 +344,13 @@ export function rewriteText(textarea, rewrite) {
   if (rewritten === text) {
     return;
   }
-  const at = textarea.selectionStart;
-  const before = rewrite(text.substring(0, at));
-  let cursor = before.length;
-  if (before + rewrite(text.substring(at)) !== rewritten) { // 커서가 바뀌는 글의 안에 있다
-    cursor = 0;
-    while (cursor < at && text[cursor] === rewritten[cursor]) {
-      cursor++;
-    }
+  let at = textarea.selectionStart;
+  while (rewrite(text.substring(0, at)) + rewrite(text.substring(at)) !== rewritten) {
+    at--; // 커서가 바뀌는 글의 안에 있다. 그 글의 앞까지 물러난다(0이면 언제나 같다)
   }
+  const cursor = rewrite(text.substring(0, at)).length;
   textarea.value = rewritten;
   textarea.setSelectionRange(cursor, cursor);
 }
 
-register("yona.util", { releaseIfStayed, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });
+register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });

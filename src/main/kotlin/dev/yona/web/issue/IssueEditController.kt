@@ -119,7 +119,7 @@ class IssueEditController(
 
         val labelIds = request.getParameterValues("labelIds").orEmpty().filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }.toSet()
         // 정할 수 없는 라벨은 없는 번호와 같으므로 겹치는지도 알리지 않는다
-        if (issueService.violatesExclusiveCategory(project, issueService.choosableLabels(issue, viewer, labelIds).mapNotNull { it.id }.toSet())) {
+        if (issueService.violatesExclusiveCategory(project, issueService.choosableLabels(issue, viewer, labelIds).mapNotNull { it.id }.toSet(), issue.labels)) {
             return refill(request, project, issue, viewer, emptyMap(), "issue.massUpdate.exclusiveLabels").also { it.status = HttpStatus.BAD_REQUEST }
         }
 

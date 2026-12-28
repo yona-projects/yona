@@ -401,10 +401,11 @@ class IssueService(
 
     /**
      * [project]의 라벨 [labelIds]를 함께 달면 한 분류에서 하나만 고르는 분류의 라벨이 둘 이상이 되는지이다 (v1.6 `Issue.checkLabels`). 다른 프로젝트의 라벨은 달리지 않으므로 보지 않는다. 보면 볼 수 없는
-     * 프로젝트의 라벨이 한 분류에 속하는지 알 수 있다.
+     * 프로젝트의 라벨이 한 분류에 속하는지 알 수 있다. 이미 달린 [attached]만으로 둘 이상인 분류는 새로 고른 것이 아니므로 어긋난 것으로 보지 않는다. v1.6에서 옮겨 왔거나 이슈를 가져오고 옮기며 그렇게 된 이슈도 다른 항목을 고칠 수 있어야 한다.
      */
-    fun violatesExclusiveCategory(project: Project, labelIds: Set<Long>): Boolean =
-        labels.findAllById(labelIds).filter { it.project?.id == project.id && it.category?.isExclusive == true }.groupBy { it.category?.id }.any { it.value.size > 1 }
+    fun violatesExclusiveCategory(project: Project, labelIds: Set<Long>, attached: Set<IssueLabel> = emptySet()): Boolean =
+        labels.findAllById(labelIds).filter { it.project?.id == project.id && it.category?.isExclusive == true }.groupBy { it.category?.id }.values
+            .any { chosen -> chosen.size > 1 && chosen.any { label -> attached.none { it.id == label.id } } }
 
     /**
      * 바뀐 것을 이벤트로 남기고 알린다. 이동 이벤트는 [moveToProject]가 이미 남겼으므로 알리기만 한다. [oldBody]가 `null`이면 본문의 변경을 남기지 않는다. 옛 본문을 남기지 않고 옮겼을 때이다.

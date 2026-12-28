@@ -151,7 +151,7 @@ class IssueCreateController(
         val labelIds = if (project.id == pathProject.id) {
             request.getParameterValues("labelIds").orEmpty().filter { it.isNotEmpty() }.mapNotNull { it.toLongOrNull() }.toSet()
         } else emptySet()
-        // 한 분류에서 하나만 고르는 분류의 라벨은 수정과 같이 둘 이상 받지 않는다. 받으면 그 뒤로 수정이 저장되지 않는다
+        // 한 분류에서 하나만 고르는 분류의 라벨은 수정과 같이 둘 이상 새로 고를 수 없다
         if (issueService.violatesExclusiveCategory(project, labelIds)) {
             val mav = refill(pathProject, "error.validation", request, emptyMap())
             RedirectSupport.flashNow(mapOf(RedirectSupport.WARNING to "issue.massUpdate.exclusiveLabels"))

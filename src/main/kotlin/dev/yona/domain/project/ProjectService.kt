@@ -112,7 +112,7 @@ class ProjectService(
      * [at]에 `[owner]/[name]`이던 프로젝트이다. 이름은 다시 쓰일 수 있으므로 지금 그 이름인 프로젝트가 그때도 그 이름이었는지 확인한다: [at] 뒤에 그 이름에서 옮겨 간 프로젝트가 있으면 그것이고, 없으면
      * 지금 그 이름인 프로젝트 가운데 [at]보다 먼저 만들고 그 뒤로 이름이나 소유자를 바꾸지 않은 것이다. 옛 위치는 프로젝트마다 하나만 남고
      * 이름을 바꾼 지 25시간 안에 다시 바꾼 것은 남지 않으므로([Project.recordPreviousPlaceIfLastChangePassed24Hours]), 기록된 변경에서 25시간이 지나지 않은 때이면 알 수 없는 것으로 보고 `null`이다. 조직의 이름을 바꾼 것은
-     * 기록되지 않아 가릴 수 없다. 시각은 저장된 정밀도에 맞춰 초 단위로 견준다.
+     * 기록되지 않고, 이름을 여러 번 바꾼 프로젝트는 마지막 옛 이름을 언제 얻었는지 남지 않아, 그런 프로젝트가 그 이름을 나중에 얻었으면 가려내지 못한다. 시각은 저장된 정밀도에 맞춰 초 단위로 견준다.
      */
     fun findByPlaceAt(owner: String, name: String, at: java.util.Date): Project? {
         val moment = at.time / MILLIS_PER_SECOND
