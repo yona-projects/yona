@@ -153,6 +153,10 @@ class HgRepositories(private val dataDirectory: DataDirectory, properties: YonaP
     fun committingIf(owner: String, name: String, unchanged: (Hg) -> Boolean): io.github.search5.hg4j.hooks.HgHooks =
         io.github.search5.hg4j.hooks.HgHooks.builder().onPreCommitChangeset { open(owner, name).use(unchanged) }.build()
 
+    /** [committingIf]와 같되 커밋이 아니라 phase를 바꾸는 명령처럼 트랜잭션을 확정하는 명령에 쓴다. */
+    fun closingIf(owner: String, name: String, unchanged: (Hg) -> Boolean): io.github.search5.hg4j.hooks.HgHooks =
+        io.github.search5.hg4j.hooks.HgHooks.builder().named(RECEIVE_HOOK) { true }.named(CLOSE_HOOK) { open(owner, name).use(unchanged) }.build()
+
     /** 브랜치(`default`와 이름표, `refs/heads/<이름>`)와 태그(`refs/tags/<이름>`)를 이름순으로 모은다. 가상 태그 `tip`은 뺀다. */
     fun refNames(owner: String, name: String): List<String> = open(owner, name).use { hg ->
         (HgRevisions.branchNames(hg).map { HEADS + it } + HgRevisions.tags(hg).keys.map { TAGS + it }).sorted()

@@ -551,11 +551,47 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         @Suppress("UNCHECKED_CAST") fun <T> anything(): T { org.mockito.ArgumentMatchers.any<Any>(); return null as T }
         fun backend(stub: (dev.yona.repository.hg.HgPullRefs) -> Unit) = HgPullRequestBackend(hgRepositories, org.mockito.Mockito.spy(pullRefs).also(stub), commitReader, identity)
         val sender = MergePerson("n", "e@example.com")
-        val unpublished = backend { org.mockito.Mockito.doThrow(IllegalStateException("공개하지 못했다")).`when`(it).publish(anything(), anything(), anything()) }
+        val unpublished = backend { org.mockito.Mockito.doThrow(IllegalStateException("공개하지 못했다")).`when`(it).publish(anything(), anything(), anything(), anything()) }
         kotlin.test.assertFails { unpublished.merge(pr, sender, MergeMethod.MERGE, null, null, null) }
         assertEquals(checked, merger.fetchedSource(pr)); assertEquals(before, node(origin, "main"))
         val unrecorded = backend { org.mockito.Mockito.doThrow(IllegalStateException("이름표를 쓰지 못했다")).`when`(it).point(anything(), anything(), anything(), anything()) }
         val merged = assertNotNull(unrecorded.merge(pr, sender, MergeMethod.MERGE, null, null, null)?.mergeCommitId)
         assertEquals(merged, node(origin, "main")); assertEquals("public", phase(origin, merged))
+    }
+
+    /** `clone`하는 사람에게 보이는 `default`의 머리들이다. 숨긴(secret) 커밋은 뺀다. */
+    private fun defaultHeads(p: Project) = hg(p, "log", "-r", "heads(branch(default) and not secret())", "--template", "{node}\\n").lines().filter { it.isNotBlank() }
+
+    @Test
+    fun `default로 병합해 공개하는 사이에 다른 푸시가 끝나도 머리가 갈라지지 않고 새 끝에서 다시 병합한다 (A-720)`() {
+        for (method in MergeMethod.entries) {
+            val (origin, fork) = originAndFork(); hg(origin, "bookmark", "-d", "main"); hg(fork, "bookmark", "-d", "main")
+            commit(fork, "보내는 커밋", mapOf("sent-$method.txt" to "s\n"), bookmark = "default"); val pr = pullRequest(origin, fork, fromBranch = "refs/heads/default").apply { toBranch = "refs/heads/default" }
+            var pushed: String? = null
+            // 병합 커밋을 만든 뒤 공개하기 직전에 다른 푸시가 끝난 것과 같다
+            val racing = org.mockito.Mockito.spy(pullRefs); val backend = HgPullRequestBackend(hgRepositories, racing, commitReader, identity)
+            org.mockito.Mockito.doAnswer { call ->
+                if (pushed == null) { commit(origin, "끼어든 푸시", mapOf("pushed-$method.txt" to "p\n"), bookmark = "0"); pushed = node(origin, "desc('끼어든 푸시')"); hg(origin, "phase", "-p", "-r", pushed!!) }
+                call.callRealMethod()
+            }.`when`(racing).publish(anyArgument(), anyArgument(), anyArgument(), anyArgument())
+            val sender = MergePerson("n", "e@example.com")
+            kotlin.test.assertFailsWith<TargetMovedException>(method.name) { backend.merge(pr, sender, method, null, null, null) }
+            assertEquals(listOf(pushed), defaultHeads(origin), "$method: 만들다 만 병합 커밋이 보이지 않아야 한다")
+            val merged = assertNotNull(backend.merge(pr, sender, method, null, null, null)?.mergeCommitId)
+            assertEquals(listOf(merged), defaultHeads(origin), method.name); assertEquals("public", phase(origin, merged))
+            assertEquals(setOf("sent-$method.txt", "pushed-$method.txt"), hg(origin, "files", "-r", merged).lines().filter { it.startsWith("sent-") || it.startsWith("pushed-") }.toSet())
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST") private fun <T> anyArgument(): T { org.mockito.ArgumentMatchers.any<Any>(); return null as T }
+
+    @Test
+    fun `전부터 갈라져 있던 default에도 병합할 수 있다 (A-720)`() {
+        val (origin, fork) = originAndFork(); hg(origin, "bookmark", "-d", "main"); hg(fork, "bookmark", "-d", "main")
+        // 강제 푸시로 이미 머리가 둘인 저장소이다
+        for (n in 1..2) { commit(origin, "머리 $n", mapOf("h$n.txt" to "h\n"), bookmark = "0"); hg(origin, "phase", "-p", "-r", "desc('머리 $n')") }
+        commit(fork, "보내는 커밋", mapOf("sent.txt" to "s\n"), bookmark = "default")
+        val pr = pullRequest(origin, fork, fromBranch = "refs/heads/default").apply { toBranch = "refs/heads/default" }
+        assertNotNull(merger.merge(pr, MergePerson("n", "e@example.com"))); assertEquals(2, defaultHeads(origin).size)
     }
 }

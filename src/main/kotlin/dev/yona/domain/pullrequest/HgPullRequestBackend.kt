@@ -45,7 +45,7 @@ class HgPullRequestBackend(
     private val locks = ConcurrentHashMap<Long, ReentrantLock>()
 
     /** 병합 시험의 결과와 두 머리이다. */
-    private class Merged(val conflict: Boolean, val commits: List<CommitInfo>, val left: String, val right: String)
+    private class Merged(val conflict: Boolean, val commits: List<CommitInfo>, val left: String, val right: String, val defaultHeads: Set<String>)
 
     override fun attempt(pullRequest: PullRequest): MergeAttempt = locked(pullRequest) {
         val merged = prepare(pullRequest, refName = null)
@@ -99,7 +99,13 @@ class HgPullRequestBackend(
             (branch != HgRepositories.DEFAULT_BRANCH || branch in HgRevisions.bookmarks(hg)).also { if (it) moveBookmark(hg, branch, merged.left, node, abandon) }
         }
         try {
-            refs.publish(owner(to), name(to), node)
+            // `default`는 이름표가 없어 옮기면서 견줄 수 없다. 공개하는 순간 끝이 되므로, 병합을 계산한 뒤 다른 머리가 생겼으면 공개하지 않는다(A-720)
+            refs.publish(owner(to), name(to), node, if (moved) null else { hg -> !divergedSince(hg, merged.defaultHeads, node) })
+        } catch (e: io.github.search5.hg4j.errors.HgRejectedException) {
+            runCatching(abandon).onFailure { e.addSuppressed(it) }
+            if (!moved && (e.kind() == io.github.search5.hg4j.errors.HgErrorKind.HOOK || e.kind() == io.github.search5.hg4j.errors.HgErrorKind.CONCURRENT)) throw TargetMovedException(branch, e)
+            if (moved) runCatching { repositories.open(owner(to), name(to)).use { hg -> moveBookmark(hg, branch, node, merged.left) {} } }.onFailure { e.addSuppressed(it) }
+            throw e
         } catch (e: Exception) {
             // 이름표만 옮겨 두면 공개되지 않은 커밋을 가리킨 채 요청은 열려 있게 된다. 이름표를 되돌린다
             if (moved) runCatching { repositories.open(owner(to), name(to)).use { hg -> moveBookmark(hg, branch, node, merged.left) {} } }.onFailure { e.addSuppressed(it) }
@@ -109,6 +115,10 @@ class HgPullRequestBackend(
         recordSource(pullRequest, merged.right)
         MergeUpdate(attempt, node)
     }
+
+    /** 병합을 계산할 때의 머리 [before]에 없던 `default`의 머리가 생겼고, 그것이 병합 결과 [node]의 조상도 아니면 `true`이다. 전부터 갈라져 있던 머리는 따지지 않는다. */
+    private fun divergedSince(hg: Hg, before: Set<String>, node: String): Boolean =
+        HgTopics.openPlainHeads(hg, HgRepositories.DEFAULT_BRANCH).any { it !in before && it != node && !HgChangesets.isAncestor(hg.includingSecret(), it, node) }
 
     /** 병합한 커밋을 숨은 이름표에 적는다. 병합은 끝났으므로 실패해도 병합을 실패로 알리지 않는다. */
     private fun recordSource(pullRequest: PullRequest, node: String) {
@@ -263,12 +273,14 @@ class HgPullRequestBackend(
         val fromNode = repositories.open(owner(from), name(from)).use { hg -> HgRevisions.resolve(hg, pullRequest.fromBranch) }
             ?: throw IllegalArgumentException("Ref '${pullRequest.fromBranch}' does not exist in Mercurial repository '${owner(from)}/${name(from)}'")
         refs.fetch(owner(to), name(to), owner(from), name(from), fromNode, refName)
-        val toNode = repositories.open(owner(to), name(to)).use { hg -> HgRevisions.resolve(hg, pullRequest.toBranch) }
+        // 받는 머리와 한 번에 읽는다. 나누어 읽으면 그사이 생긴 머리를 전부터 있던 것으로 안다
+        val (target, defaultHeads) = repositories.open(owner(to), name(to)).use { hg -> HgRevisions.resolve(hg, pullRequest.toBranch) to HgTopics.openPlainHeads(hg, HgRepositories.DEFAULT_BRANCH) }
+        val toNode = target
             ?: throw IllegalArgumentException("Ref '${pullRequest.toBranch}' does not exist in Mercurial repository '${owner(to)}/${name(to)}'")
         val conflict = repositories.open(owner(to), name(to)).use { hg ->
             hg.includingSecret().treeMerge().setOurs(NodeId.fromHex(toNode)).setTheirs(NodeId.fromHex(fromNode)).call().conflicts().isNotEmpty()
         }
-        return Merged(conflict, commits.range(to, toNode, fromNode), toNode, fromNode)
+        return Merged(conflict, commits.range(to, toNode, fromNode), toNode, fromNode, defaultHeads)
     }
 
     /** 병합 체인지셋을 만든다. 부모는 (받는 쪽 머리, 보내는 쪽 머리) 둘이다. */

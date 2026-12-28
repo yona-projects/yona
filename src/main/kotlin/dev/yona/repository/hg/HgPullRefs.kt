@@ -104,10 +104,16 @@ class HgPullRefs(private val repositories: HgRepositories) {
         }
     }
 
-    /** 체인지셋 [node]와 그 조상을 공개 단계로 올려 `clone`, `pull`에 보이게 한다. 병합할 때 쓴다. */
-    fun publish(owner: String, name: String, node: String) {
+    /**
+     * 체인지셋 [node]와 그 조상을 공개 단계로 올려 `clone`, `pull`에 보이게 한다. 병합할 때 쓴다.
+     *
+     * @param unchanged 확정하기 직전에 저장소 잠금 안에서 부른다. 확정된 저장소를 받아 거짓을 돌려주면 공개하지 않고 [io.github.search5.hg4j.errors.HgErrorKind.HOOK]으로 거절한다
+     */
+    fun publish(owner: String, name: String, node: String, unchanged: ((Hg) -> Boolean)? = null) {
         repositories.open(owner, name).use { hg ->
-            hg.includingSecret().phase().setRevisions(listOf(NodeId.fromHex(node))).setPhase(Phase.PUBLIC).call()
+            val command = hg.includingSecret().phase().setRevisions(listOf(NodeId.fromHex(node))).setPhase(Phase.PUBLIC)
+            if (unchanged != null) command.setHooks(repositories.closingIf(owner, name, unchanged))
+            command.call()
         }
     }
 }

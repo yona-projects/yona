@@ -56,6 +56,12 @@ object HgTopics {
             .sortedByDescending { it.timestamp }.map { it.node }
     }
 
+    /** 이름 붙은 브랜치 [branch]의 열린 머리 가운데 draft topic이 아닌 것 전부이다. [plainHeads]와 달리 갈라진 머리도 모두 담는다. */
+    fun openPlainHeads(hg: Hg, branch: String): Set<String> {
+        val open = hg.branches().call().filter { it.branch.value == branch }.flatMap { found -> hg.branches().setBranch(found.branch).call().map { it.node.toHex() } }
+        return HgChangesets.readAll(hg, open).values.filter { it.draftTopic == null }.mapTo(HashSet()) { it.node }
+    }
+
     /** [nodes] 가운데 topic이 없는 draft를 public으로 바꾼다. 그 조상도 함께 public이 된다. */
     fun publishPlain(hg: Hg, nodes: Collection<String>) {
         val plain = HgChangesets.readAll(hg, nodes).values.filter { it.draft && it.draftTopic == null }.map { it.node }
