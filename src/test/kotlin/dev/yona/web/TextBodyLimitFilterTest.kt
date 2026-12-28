@@ -121,4 +121,10 @@ class TextBodyLimitFilterTest : AbstractIntegrationTest() {
         assertEquals(mapOf("q" to listOf("1", "2"), "title" to listOf("제목 +")), throughFilter("q=1", "q=2&title=%EC%A0%9C%EB%AA%A9+%2B"))
         assertEquals(mapOf("q" to listOf("1")), throughFilter("q=1", "title=x&body=" + "b".repeat(102_400)))
     }
+
+    @Test
+    fun `인코딩하지 않은 이모지도 그대로 읽는다`() {
+        assertEquals(mapOf("제목😀" to listOf("배포 😀 끝"), "body" to listOf("x")), throughFilter("제목😀=배포+😀%20끝", "body=x"))
+        assertEquals(mapOf("title" to listOf("배포 😀🇰🇷 +")), throughFilter(null, "title=배포 😀🇰🇷+%2B"))
+    }
 }

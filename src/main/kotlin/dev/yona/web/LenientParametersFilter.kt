@@ -65,14 +65,19 @@ class LenientParametersFilter : OncePerRequestFilter() {
             val bytes = ByteArrayOutputStream(text.length)
             var i = 0
             while (i < text.length) {
-                when (val c = text[i]) {
+                when (text[i]) {
                     '+' -> { bytes.write(' '.code); i++ }
                     '%' -> {
                         val hex = text.substring(i + 1, minOf(i + 3, text.length))
                         if (hex.length < 2 || !hex.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }) throw BindFailureException("잘못된 퍼센트 열: $text")
                         bytes.write(hex.toInt(16)); i += 3
                     }
-                    else -> { c.toString().toByteArray(StandardCharsets.UTF_8).forEach { bytes.write(it.toInt()) }; i++ }
+                    else -> {
+                        // 이모지처럼 두 글자(서로게이트 쌍)로 된 문자가 깨지지 않게 이어진 글자를 한꺼번에 바꾼다
+                        var end = i + 1
+                        while (end < text.length && text[end] != '+' && text[end] != '%') end++
+                        bytes.writeBytes(text.substring(i, end).toByteArray(StandardCharsets.UTF_8)); i = end
+                    }
                 }
             }
             return String(bytes.toByteArray(), StandardCharsets.UTF_8)
