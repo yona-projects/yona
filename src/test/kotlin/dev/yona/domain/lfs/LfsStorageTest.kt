@@ -120,8 +120,12 @@ class LfsStorageTest : AbstractIntegrationTest() {
     @Test
     fun `물어본 적 있는 객체마다 잠금을 쌓아 두지 않는다`() {
         repeat(300) { assertNull(storage.tusState(project, oidOf("$it".toByteArray()))) }
-        val maps = LfsStorage::class.java.declaredFields.onEach { it.isAccessible = true }.map { it.get(storage) }.filterIsInstance<Map<*, *>>()
-        assertTrue(maps.sumOf { it.size } < 50, "잠금 ${maps.sumOf { it.size }}개")
+        val locks = LfsStorage::class.java.declaredFields.filter { it.type.simpleName == "KeyedLocks" }.map { it.isAccessible = true; it.get(storage) }
+        assertTrue(locks.isNotEmpty(), "잠금을 찾지 못하면 아무것도 확인하지 못한다")
+        for (lock in locks) {
+            val entries = lock.javaClass.getDeclaredField("entries").also { it.isAccessible = true }.get(lock) as Map<*, *>
+            assertEquals(0, entries.size, "쓰지 않는 잠금은 남지 않는다")
+        }
     }
 
     @Autowired private lateinit var lfs: LfsService
@@ -146,6 +150,34 @@ class LfsStorageTest : AbstractIntegrationTest() {
             assertEquals(450, lfs.maxUploadBytes(project, oidOf(objects[4])))
         } finally {
             settings.setLfsProjectQuota(quota)
+        }
+    }
+
+    @Test
+    fun `느리게 올리는 객체가 있어도 같은 객체와 다른 객체의 업로드를 만드는 요청이 기다리지 않는다`() {
+        val project = Project(id = 3, owner = "acme", name = "slow", vcs = "GIT"); val data = "느린 내용".toByteArray(); val slow = oidOf(data); val other = oidOf("다른 객체".toByteArray())
+        storage.tusCreate(project, slow, data.size.toLong())
+        val reading = java.util.concurrent.CountDownLatch(1); val release = java.util.concurrent.CountDownLatch(1)
+        // 본문이 다 오지 않은 채로 멈춘 PATCH이다
+        val body = object : java.io.InputStream() {
+            private val source = ByteArrayInputStream(data)
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int { reading.countDown(); release.await(); return source.read(buffer, offset, length) }
+        }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val patch = pool.submit<LfsStorage.TusAppend> { storage.tusAppend(project, slow, 0, body) }
+            assertTrue(reading.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            fun planned(oid: String, size: Long) = pool.submit<LfsPlan> { lfs.planResumable(project, listOf(LfsObjectRequest(oid, size))).single() }.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            assertIs<LfsPlan.Upload>(planned(slow, data.size.toLong()))
+            assertIs<LfsPlan.Upload>(planned(slow, data.size + 1L), "길이를 다르게 알려도 받는 중인 업로드를 기다리지 않는다")
+            assertIs<LfsPlan.Upload>(planned(other, 5)); assertEquals(LfsStorage.TusState(5, 0), storage.tusState(project, other))
+            assertTrue(pool.submit<Boolean> { lfs.reserve(project, slow, data.size.toLong()) }.get(10, java.util.concurrent.TimeUnit.SECONDS))
+            release.countDown()
+            // 받는 중인 업로드는 다른 요청이 건드리지 않아 그대로 끝난다
+            assertIs<LfsStorage.TusAppend.Completed>(patch.get(10, java.util.concurrent.TimeUnit.SECONDS)); assertTrue(storage.exists(project, slow))
+        } finally {
+            release.countDown(); pool.shutdownNow()
         }
     }
 }

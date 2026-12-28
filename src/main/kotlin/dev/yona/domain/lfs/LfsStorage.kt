@@ -194,22 +194,38 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
 
     private val tusLocks = KeyedLocks()
 
+    /** 요청 본문을 받는 중인 업로드의 잠금 이름이다. 본문이 다 올 때까지 [tusLocks]의 잠금을 쥐므로, 기다리면 안 되는 쪽이 이것으로 알아본다. */
+    private val receiving: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     private val reservationLocks = KeyedLocks()
 
     /** 이름마다 따로 잠그는 잠금이다. 쓰는 사람이 없는 이름은 바로 지워 메모리에 쌓이지 않는다. 같은 스레드는 다시 들어갈 수 있다. */
     private class KeyedLocks {
-        private class Entry { var users = 0 }
+        private class Entry { var users = 0; val lock = java.util.concurrent.locks.ReentrantLock() }
 
         private val entries = java.util.concurrent.ConcurrentHashMap<String, Entry>()
 
-        fun <T> locked(key: String, block: () -> T): T {
+        fun <T> locked(key: String, block: () -> T): T = using(key) { lock ->
+            lock.lock()
+            try { block() } finally { lock.unlock() }
+        }
+
+        /** 잠그고 [block]을 실행한다. 다른 쪽이 쥐고 있으면 기다리다가 [giveUp]이 참이 되면 실행하지 않고 돌아간다. */
+        fun lockedUnless(key: String, giveUp: () -> Boolean, block: () -> Unit) = using(key) { lock ->
+            while (!lock.tryLock(RETRY_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)) if (giveUp()) return@using
+            try { block() } finally { lock.unlock() }
+        }
+
+        private fun <T> using(key: String, action: (java.util.concurrent.locks.ReentrantLock) -> T): T {
             val entry = requireNotNull(entries.compute(key) { _, found -> (found ?: Entry()).also { it.users++ } })
             try {
-                return synchronized(entry) { block() }
+                return action(entry.lock)
             } finally {
                 entries.computeIfPresent(key) { _, found -> found.takeIf { --it.users > 0 } }
             }
         }
+
+        private companion object { const val RETRY_MILLIS = 20L }
     }
 
     /** 남은 용량을 보고 업로드를 만드는 일을 프로젝트마다 한 번에 하나씩 한다. 동시에 온 요청이 같은 남은 용량을 나눠 쓰지 못하게 한다. */
@@ -231,7 +247,9 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
 
     private fun <T> tusLocked(project: Project, oid: String, block: () -> T): T = tusLocked(directoryOf(project), oid, block)
 
-    private fun <T> tusLocked(directory: File, oid: String, block: () -> T): T = tusLocks.locked("${directory.path}:$oid", block)
+    private fun <T> tusLocked(directory: File, oid: String, block: () -> T): T = tusLocks.locked(tusKey(directory, oid), block)
+
+    private fun tusKey(directory: File, oid: String) = "${directory.path}:$oid"
 
     /** 업로드의 상태이다. 객체가 이미 있으면 다 받은 것으로 본다. 만들지 않았으면 `null`이다. */
     fun tusState(project: Project, oid: String): TusState? = tusLocked(project, oid) {
@@ -240,13 +258,21 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
         if (!part.isFile || !length.isFile) null else length.readText().trim().toLongOrNull()?.let { TusState(it, part.length()) }
     }
 
-    /** [length] 바이트짜리 업로드를 만든다. 이미 받고 있으면 그대로 둔다(같은 길이일 때). 이미 객체가 있으면 아무것도 하지 않는다. */
-    fun tusCreate(project: Project, oid: String, length: Long) = tusLocked(project, oid) {
-        if (exists(project, oid)) return@tusLocked
+    /**
+     * [length] 바이트짜리 업로드를 만든다. 이미 받고 있으면 그대로 둔다(같은 길이일 때). 이미 객체가 있으면 아무것도 하지 않는다.
+     *
+     * 다른 요청이 본문을 받는 중이면 길이와 관계없이 그 업로드를 그대로 두고 바로 돌아간다. 부르는 쪽은 프로젝트의 예약 잠금([reserving])을 쥐고 있어, 느린 업로드 하나를
+     * 기다리면 그 프로젝트의 모든 업로드 준비가 함께 멈춘다. 용량은 받는 중인 업로드가 이미 잡아 두었다.
+     */
+    fun tusCreate(project: Project, oid: String, length: Long) {
         val (part, lengthFile) = tusFiles(project, oid)
-        part.parentFile.mkdirs()
-        if (part.isFile && lengthFile.isFile && lengthFile.readText().trim().toLongOrNull() == length) return@tusLocked
-        part.writeBytes(ByteArray(0)); lengthFile.writeText(length.toString())
+        val key = tusKey(directoryOf(project), oid)
+        tusLocks.lockedUnless(key, { key in receiving }) {
+            if (exists(project, oid)) return@lockedUnless
+            part.parentFile.mkdirs()
+            if (part.isFile && lengthFile.isFile && lengthFile.readText().trim().toLongOrNull() == length) return@lockedUnless
+            part.writeBytes(ByteArray(0)); lengthFile.writeText(length.toString())
+        }
     }
 
     /**
@@ -254,11 +280,18 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
      * [accepts]는 [store]와 같이 다 받은 크기를 저장해도 되는지 마지막으로 묻는다. 거짓이면 조각을 버리고 [TusAppend.OverQuota]이다.
      */
     fun tusAppend(project: Project, oid: String, offset: Long, input: InputStream, accepts: (Long) -> Boolean = { true }): TusAppend = tusLocked(project, oid) {
+        try { append(project, oid, offset, input, accepts) } finally { receiving.remove(tusKey(directoryOf(project), oid)) }
+    }
+
+    /** [tusAppend]의 본체이다. 업로드의 잠금을 쥔 채로 부른다. */
+    private fun append(project: Project, oid: String, offset: Long, input: InputStream, accepts: (Long) -> Boolean): TusAppend {
         val (part, lengthFile) = tusFiles(project, oid)
-        if (!part.isFile || !lengthFile.isFile) return@tusLocked TusAppend.NotFound
-        val length = lengthFile.readText().trim().toLongOrNull() ?: return@tusLocked TusAppend.NotFound
+        if (!part.isFile || !lengthFile.isFile) return TusAppend.NotFound
+        val length = lengthFile.readText().trim().toLongOrNull() ?: return TusAppend.NotFound
         val current = part.length()
-        if (offset != current) return@tusLocked TusAppend.OffsetMismatch(current)
+        if (offset != current) return TusAppend.OffsetMismatch(current)
+        // 여기부터 본문이 다 올 때까지 잠금을 쥔다. 없는 업로드이면 바로 끝나므로 표시하지 않는다
+        receiving.add(tusKey(directoryOf(project), oid))
         var written = 0L
         java.io.RandomAccessFile(part, "rw").use { file ->
             file.seek(current)
@@ -266,18 +299,18 @@ class LfsStorage(private val dataDirectory: DataDirectory) {
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
-                if (current + written + read > length) { file.setLength(current); return@tusLocked TusAppend.TooLong }
+                if (current + written + read > length) { file.setLength(current); return TusAppend.TooLong }
                 file.write(buffer, 0, read); written += read
             }
         }
         val total = current + written
-        if (total < length) return@tusLocked TusAppend.Progress(total)
+        if (total < length) return TusAppend.Progress(total)
         val digest = MessageDigest.getInstance("SHA-256")
         part.inputStream().use { stream -> val buffer = ByteArray(BUFFER); while (true) { val read = stream.read(buffer); if (read < 0) break; digest.update(buffer, 0, read) } }
-        if (digest.digest().joinToString("") { "%02x".format(it) } != oid) { part.delete(); lengthFile.delete(); return@tusLocked TusAppend.HashMismatch }
-        if (!commit(project, part, objectFile(project, oid), total, accepts)) { part.delete(); lengthFile.delete(); return@tusLocked TusAppend.OverQuota }
+        if (digest.digest().joinToString("") { "%02x".format(it) } != oid) { part.delete(); lengthFile.delete(); return TusAppend.HashMismatch }
+        if (!commit(project, part, objectFile(project, oid), total, accepts)) { part.delete(); lengthFile.delete(); return TusAppend.OverQuota }
         lengthFile.delete()
-        TusAppend.Completed(total)
+        return TusAppend.Completed(total)
     }
 
     /**
