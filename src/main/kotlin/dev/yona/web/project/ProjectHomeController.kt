@@ -83,9 +83,9 @@ class ProjectHomeController(
             })
             .addObject("milestone", if (view.menuSetting.milestone == true) homeService.firstOpenMilestone(project) else null)
         // v1.6은 README가 아닌 탭이면 이력을 만들고, 이력 탭에서만 쓴다. 대시보드는 자기 영역을 따로 그린다.
-        if (tabId == "history") mav.addObject("history", tabs.historyRows(ownerId, project))
+        if (tabId == "history") mav.addObject("history", tabs.historyRows(ownerId, project, view.codeAccessible))
         if (tabId == "dashboard") {
-            mav.addObject("dashboard", tabs.dashboard(project, view.menuSetting.issue == true, view.menuSetting.pullRequest == true, view.vcs.pullRequests))
+            mav.addObject("dashboard", tabs.dashboard(project, view.menuSetting.issue == true, view.menuSetting.pullRequest == true && view.codeAccessible, view.vcs.pullRequests))
         }
         return mav
     }

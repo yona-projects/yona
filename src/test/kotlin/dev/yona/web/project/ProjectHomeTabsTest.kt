@@ -67,6 +67,8 @@ class ProjectHomeTabsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var labelCategories: IssueLabelCategoryRepository
     @Autowired private lateinit var issueLabels: IssueLabelRepository
     @Autowired private lateinit var repositories: RepositoryService
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var roles: dev.yona.domain.user.RoleRepository
 
     private var sequence = 0
     private var number = 0L
@@ -335,5 +337,31 @@ class ProjectHomeTabsTest : AbstractIntegrationTest() {
         val doc = home(project(), "dashboard")
         assertEquals("Dashboard", doc.selectFirst(".project-page-wrap .nav-tabs a.nav-link.active")!!.text().trim())
         assertEquals(1, doc.select(".project-overview-home").size)
+    }
+
+    // --- 코드를 구성원에게만 연 프로젝트 (07-7) ---
+
+    private fun homeAs(p: Project, tab: String, viewer: User): Document {
+        val session = org.springframework.mock.web.MockHttpSession()
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(session).param("loginIdOrEmail", viewer.loginId!!).param("password", "1234"))
+        return Jsoup.parse(mockMvc.perform(get("/${p.owner}/${p.name}?tabId=$tab").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
+    }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 이력과 대시보드는 비구성원에게 커밋과 풀 리퀘스트를 보이지 않는다`() {
+        val p = project().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
+        val writer = user(); val outsider = user()
+        val member = user().also { projectUsers.save(dev.yona.domain.project.ProjectUser(user = it, project = p, role = roles.findById(dev.yona.domain.enumeration.RoleType.MEMBER.id).get())) }
+        GitTestSupport.pushCommits(repositories, p, GitTestSupport.TestCommit("비밀 커밋", mapOf("a.txt" to "a".toByteArray()), authorName = "외부인", authorEmail = "outsider@example.com"))
+        issue(p, "공개 이슈", writer); pullRequest(p, "비밀 요청", writer)
+        fun titles(doc: Document) = doc.select("li.activity-stream .whereis a.title").map { it.text() }.toSet()
+
+        assertEquals(setOf("공개 이슈"), titles(home(p, "history")), "비로그인")
+        assertEquals(setOf("공개 이슈"), titles(homeAs(p, "history", outsider)), "비구성원")
+        assertEquals(setOf("공개 이슈", "비밀 요청", "비밀 커밋"), titles(homeAs(p, "history", member)), "구성원")
+
+        assertTrue(homeAs(p, "dashboard", outsider).select(".overview-pullrequest").isEmpty())
+        assertEquals(1, homeAs(p, "dashboard", outsider).select(".overview-assignee").size)
+        assertTrue(homeAs(p, "dashboard", member).text().contains("비밀 요청"))
     }
 }
