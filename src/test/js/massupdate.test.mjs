@@ -55,7 +55,7 @@ export const tests = [
       yona.ShortcutKey = { attach: () => {}, detach: () => {} }; const start = () => new yona.issue.MassUpdate({ sIssueCheckBoxesSelector: '.chk', welState: '#st', welAssignee: '#as', welMilestone: '#ms', welAttachingLabel: $('#al'), welDetachingLabel: $('#dl'), welMassUpdateForm: $('#mf'), welMassUpdateButtons: $('#btns button'), sURL: '/x', nTotalPages: 1 });
       start(); const once = [widths, watchers]; start(); start(); const again = [widths, watchers]; window.__pageLifecycle.runPageLeave(); return { once, again, left: [widths, watchers] };
     });
-    assert.deepEqual(r.once.map((n) => n <= 1), [true, true]); assert.deepEqual(r, { once: [1, r.once[1]], again: [1, r.once[1]], left: [0, r.once[1] - 1] }); await page.close();
+    assert.deepEqual(r, { once: [1, 1], again: [1, 1], left: [0, 0] }); await page.close();
   } },
   { name: '일괄 수정: 체크한 이슈의 라벨로 "라벨 떼기" 목록을 분류, 라벨 순서로 만든다', run: async () => {
     const page = await open(issueLabels('Bug', 1, 'Crash') + ',' + issueLabels('Bug', 2, 'UI'));

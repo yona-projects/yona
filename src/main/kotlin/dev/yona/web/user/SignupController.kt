@@ -32,6 +32,7 @@ class SignupController(
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
     private val loginSession: LoginSessionService,
+    private val audit: dev.yona.domain.audit.AuditBoundary,
     private val siteSettings: dev.yona.domain.site.SiteSettingService
 ) {
 
@@ -75,7 +76,7 @@ class SignupController(
         if (user.state == UserState.LOCKED && signupService.requiresAdminConfirm()) {
             flash[RedirectSupport.INFO] = "user.signup.requested"
         } else {
-            loginSession.start(request, response, user)
+            if (loginSession.start(request, response, user)) audit.loginSuccess(user, "signup")
         }
         return RedirectSupport.see(request, response, "/", flash)
     }

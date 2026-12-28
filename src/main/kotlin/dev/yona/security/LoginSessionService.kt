@@ -23,21 +23,22 @@ class LoginSessionService(
     private val securityContextRepository = HttpSessionSecurityContextRepository()
 
     /**
-     * [user]를 현재 요청의 세션에 로그인시킨다. 잠겼거나 지워진 사용자이면 아무것도 하지 않는다.
+     * [user]를 현재 요청의 세션에 로그인시킨다. 잠겼거나 지워진 사용자이면 아무것도 하지 않고 거짓을 돌려준다.
      *
      * **2단계 인증을 켠 사용자는 [twoFactorVerified]가 참이어야 한다**(추가 개발 항목 X-2, `decisions.md` D-69). 2단계를 거치지 않은 채 이 메서드를 부르는 로그인 입구는 만들 수 없도록,
      * 거치지 않았으면 [IllegalStateException]을 던진다(프로그래밍 오류이다). 입구는 [TwoFactorLogin]을 거쳐야 한다.
      *
      * [viaSso]는 IdP가 인증한 로그인이라는 뜻이다. 세션에 적어 두고 2단계 인증 강제에서 뺀다([TwoFactorEnforcementInterceptor]).
      */
-    fun start(request: HttpServletRequest, response: HttpServletResponse, user: User, twoFactorVerified: Boolean = false, viaSso: Boolean = false) {
-        if (user.state.isLockedOut()) return
+    fun start(request: HttpServletRequest, response: HttpServletResponse, user: User, twoFactorVerified: Boolean = false, viaSso: Boolean = false): Boolean {
+        if (user.state.isLockedOut()) return false
         check(twoFactorVerified || gate.passes(user, request)) { "2단계 인증을 켠 사용자를 2단계 없이 로그인시킬 수 없다" }
         if (request.getSession(false) != null) request.changeSessionId()
         val context = SecurityContextHolder.createEmptyContext()
         context.authentication = YonaAuthentication.of(user, viaSso = viaSso)
         SecurityContextHolder.setContext(context)
         securityContextRepository.saveContext(context, request, response)
+        return true
     }
 
     /** 세션의 인증 정보와 remember-me 쿠키를 지운다 (v1.6 `UserApp.processLogout`). */

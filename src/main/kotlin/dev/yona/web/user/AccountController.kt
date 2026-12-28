@@ -51,6 +51,7 @@ class AccountController(
     private val accessControl: AccessControl,
     private val avatars: AvatarService,
     private val loginSession: LoginSessionService,
+    private val audit: dev.yona.domain.audit.AuditBoundary,
     private val twoFactorLogin: dev.yona.security.TwoFactorLogin,
     private val flashTranslator: FlashMessageTranslator,
     private val projectNotifications: ProjectNotificationService,
@@ -230,7 +231,7 @@ class AccountController(
             twoFactorLogin.begin(request, user, "email_link", false, "/user/editform")
             return RedirectSupport.see(request, response, dev.yona.security.TwoFactorLogin.CHALLENGE_PATH)
         }
-        user?.let { loginSession.start(request, response, it) }
+        if (user != null && loginSession.start(request, response, user)) audit.loginSuccess(user, "email_link")
         return RedirectSupport.see(request, response, "/user/editform")
     }
 

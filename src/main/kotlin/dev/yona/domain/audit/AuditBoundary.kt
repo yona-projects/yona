@@ -14,6 +14,7 @@ class AuditBoundary(private val recorder: AuditRecorder, private val metrics: de
     /** 주소마다 마지막으로 차단 이벤트를 남긴 시각이다. 막힌 주소가 요청을 계속 보내도 기록이 쏟아지지 않게 한다. */
     private val blockedLogged = ConcurrentHashMap<String, Long>()
 
+    /** 로그인에 성공했다. [method]는 `password`, `sso-oidc`, `sso-saml2`, `email_link`(이메일 확인 링크), `signup`(가입 직후)이고, 2단계 인증을 거쳤으면 뒤에 `+two_factor`가 붙는다. */
     fun loginSuccess(user: User, method: String, extra: Map<String, Any?> = emptyMap()) {
         metrics.event("login_success")
         recordLoginSuccess(user, method, extra)
@@ -26,7 +27,10 @@ class AuditBoundary(private val recorder: AuditRecorder, private val metrics: de
         )
     )
 
-    /** 로그인 실패이다. 이유는 `invalid_credentials`(없는 사용자와 틀린 비밀번호를 같게 보여 존재 여부를 드러내지 않는다), `locked`, `deleted`, `locked_after_authentication`이다. */
+    /**
+     * 로그인 실패이다. 이유는 `invalid_credentials`(없는 사용자와 틀린 비밀번호를 같게 보여 존재 여부를 드러내지 않는다), `locked`, `deleted`,
+     * `locked_after_authentication`, `sso_only`(SSO 전용 모드), `too_many_attempts`, `two_factor_invalid`, `two_factor_locked`이다.
+     */
     fun loginFailure(loginKey: String?, reason: String, denied: Boolean) {
         metrics.event("login_failure", denied = denied)
         recordLoginFailure(loginKey, reason, denied)
@@ -69,7 +73,7 @@ class AuditBoundary(private val recorder: AuditRecorder, private val metrics: de
         AuditEvent("auth.token_failure", AuditOutcome.FAILURE, details = mapOf("channel" to channel), actor = AuditActor(AuditActorType.ANONYMOUS, null, null))
     )
 
-    /** git HTTP 같은 Basic 인증의 실패이다. [reason]은 `invalid_credentials`나 `invalid_token`이다. */
+    /** Git HTTP와 SSH의 인증 실패이다. [reason]은 HTTP면 `invalid_token`, SSH면 `unknown_key`, `invalid_user`, `unproven_key`이다. */
     fun basicFailure(loginId: String?, channel: String, reason: String) {
         metrics.event("basic_failure", channel)
         recordBasicFailure(loginId, channel, reason)

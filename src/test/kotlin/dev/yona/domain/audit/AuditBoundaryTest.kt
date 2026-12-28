@@ -7,12 +7,15 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
+import dev.yona.domain.user.Email
+import dev.yona.domain.user.EmailRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.security.TokenFailureLimiter
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.ApiTokenSupport
+import dev.yona.support.CommittedRows
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -26,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import kotlin.test.assertEquals
@@ -52,6 +56,9 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
     @Autowired private lateinit var apiTokenRepository: dev.yona.domain.apitoken.ApiTokenRepository
     @Autowired private lateinit var properties: YonaProperties
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
+    @Autowired private lateinit var emails: EmailRepository
+    @Autowired private lateinit var dataSource: javax.sql.DataSource
+    @Autowired private lateinit var entityManagerFactory: jakarta.persistence.EntityManagerFactory
 
     private var sequence = 0
     private val stamp = System.nanoTime()
@@ -89,6 +96,35 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
         assertTrue(e.details!!.contains("\"method\":\"password\""), e.details)
         assertEquals("user", e.targetType); assertEquals(u.loginId, e.targetLabel)
         assertNotNull(e.ip); assertNotNull(e.requestId)
+    }
+
+    /** 이메일 확인은 같은 트랜잭션에서 다른 감사 기록도 남겨 로그인 기록이 커밋 뒤로 미뤄지므로, 시험 트랜잭션 없이 실제로 커밋하며 확인한다. */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `이메일 확인 링크와 가입 직후의 로그인도 방식을 남긴다`() {
+        clearAudit()
+        val rows = CommittedRows(dataSource, entityManagerFactory)
+        try {
+            val u = user()
+            val token = "%010d".format(java.time.Instant.now().epochSecond) + "1".repeat(40)
+            val email = emails.save(Email(user = u, email = "link-$stamp@example.com", valid = false, token = token))
+            mockMvc.perform(get("/user/email/confirm/${email.id}/$token")).andExpect(status().isSeeOther)
+            val byLink = eventsOf("auth.login_success").single()
+            assertEquals(u.id, byLink.actorId); assertTrue(byLink.details!!.contains("\"method\":\"email_link\""), byLink.details)
+
+            val id = "fresh$stamp"
+            mockMvc.perform(post("/users/signup").param("loginId", id).param("name", "신규").param("email", "$id@example.com").param("password", "Xk9#mQ2v").param("retypedPassword", "Xk9#mQ2v"))
+                .andExpect(status().isSeeOther)
+            val bySignup = eventsOf("auth.login_success").last()
+            assertEquals(users.findByLoginId(id)!!.id, bySignup.actorId); assertTrue(bySignup.details!!.contains("\"method\":\"signup\""), bySignup.details)
+
+            val locked = user(UserState.LOCKED)
+            val other = emails.save(Email(user = locked, email = "locked-$stamp@example.com", valid = false, token = token))
+            mockMvc.perform(get("/user/email/confirm/${other.id}/$token")).andExpect(status().isSeeOther)
+            assertEquals(2, eventsOf("auth.login_success").size, "잠긴 사용자는 로그인되지 않으므로 남기지 않는다")
+        } finally {
+            rows.deleteNew(); clearAudit()
+        }
     }
 
     @Test

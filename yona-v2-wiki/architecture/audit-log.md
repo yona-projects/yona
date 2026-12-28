@@ -48,14 +48,14 @@ server:
 
 | 조치 | 결과 | 언제 | 연결 지점 |
 |---|---|---|---|
-| `auth.login_success` | 성공 | 로그인 성공(`details.method`: `password`, SSO의 `sso-oidc`와 `sso-saml2`. 2단계를 거쳤으면 `password+two_factor`처럼 붙는다) | 비밀번호는 `PasswordLoginHandlers.kt`, 2단계는 `TwoFactorLogin`, SSO는 `SsoLoginHandlers.kt` |
-| `auth.login_failure` | 실패 또는 거부 | 틀린 비밀번호와 없는 사용자(같은 이유 `invalid_credentials`), 잠김(`locked_after_authentication`), 삭제됨(`deleted`) | `LoginController`(폼과 AJAX) |
+| `auth.login_success` | 성공 | 로그인 성공(`details.method`: `password`, SSO의 `sso-oidc`와 `sso-saml2`, 이메일 확인 링크의 `email_link`, 가입 직후의 `signup`. 2단계를 거쳤으면 `password+two_factor`처럼 붙는다) | 비밀번호는 `PasswordLoginHandlers.kt`, 2단계는 `TwoFactorLogin`, SSO는 `SsoLoginHandlers.kt`, 확인 링크는 `AccountController`, 가입은 `SignupController` |
+| `auth.login_failure` | 실패 또는 거부 | 틀린 비밀번호와 없는 사용자(같은 이유 `invalid_credentials`), 잠김(`locked`, `locked_after_authentication`), 삭제됨(`deleted`), SSO 전용 모드(`sso_only`), 시도 횟수 초과(`too_many_attempts`), 2단계 코드 불일치와 잠금(`two_factor_invalid`, `two_factor_locked`) | `PasswordLoginHandlers.kt`(폼과 AJAX), `TwoFactorLogin` |
 | `auth.sso_failure` | 거부 | SSO 로그인을 거절했다(`details.protocol`: `oidc`, `saml2`, `details.reason`: `email_unverified`, `locked`, `invalid_id_token`, `invalid_nonce`, `authorization_request_not_found`, `access_denied` 등). 시도한 이메일만 남기고 토큰과 응답 내용은 남기지 않는다(X-16) | `AuditBoundary` |
 | `auth.sso_unlinked` | 성공 | SSO 연결을 해제했다(`details.by`: `self` 본인, `admin` 사이트 관리자, `details.provider`: `sso-oidc`, `sso-saml2`. v1.6에서 옮겨 온 소셜 연결은 `github`, `google`). 대상은 연결의 주인이다(X-16) | `LinkedAccountService` |
 | `site.sso_changed` | 성공 | 관리자가 SSO 설정을 바꿨다(`details.protocol`, `enabled`, `issuer`, `client_id`, `secret_changed`, 계정 맞추기 규칙). 비밀 값은 남기지 않는다(X-16) | `SsoSettingsService` |
 | `auth.logout` | 성공 | 로그인한 사용자의 로그아웃 | `LoginController` |
-| `auth.token_failure` | 실패 | 외부 API의 틀린 토큰 | `YonaAuthenticationFilter` |
-| `auth.basic_failure` | 실패 | git HTTP의 틀린 비밀번호나 토큰(`details.channel`, `reason`) | `BasicAuthResolver` |
+| `auth.token_failure` | 실패 | 외부 API와 MCP의 틀린 토큰(`details.channel`: `api`, `oauth`, `mcp`) | `YonaAuthenticationFilter`, MCP는 `McpAccessFilter` |
+| `auth.basic_failure` | 실패 | git HTTP의 틀린 토큰(`details.channel` `git_http`, `reason` `invalid_token`)과 SSH의 인증 실패(`channel` `ssh`, `reason` `unknown_key`, `invalid_user`, `unproven_key`). git HTTP는 비밀번호를 받지 않으므로 비밀번호를 보낸 요청은 확인하지도 남기지도 않는다(D-70) | `BasicAuthResolver`, SSH는 `SshServerLifecycle` |
 | `two_factor.enabled`, `two_factor.disabled`, `two_factor.method_removed`, `two_factor.backup_code_used`, `two_factor.backup_codes_regenerated`, `site.two_factor_enforcement_changed` | 성공 | 2단계 인증의 켜기, 끄기(`by`: user, admin, emergency), 수단 삭제, 백업 코드, 강제 방식 변경(X-2, D-69). 비밀 값과 코드는 남기지 않는다. 로그인 실패 이유에 `two_factor_invalid`, `two_factor_locked`가 더해진다 | `TwoFactorService`, `SiteSettingService`, `TwoFactorLogin` |
 | `oauth.client_created`, `oauth.client_updated`, `oauth.client_secret_regenerated`, `oauth.client_deleted` | 성공 | OAuth 앱을 만들고 고치고 비밀 값을 다시 만들고 지운다(`details.by`: owner, admin, owner_deleted). 비밀 값은 남기지 않는다. 조직이 소유한 앱이면 `organizationId`를 채워 조직 감사 로그에 나타난다(X-1, X-39, D-71, D-78) |
 | `oauth.org_policy_changed`, `oauth.org_app_decided` | 성공 | 조직의 OAuth 앱 정책을 바꾸고 앱에 승인 또는 거부를 정한다. 조직에 속한다(X-39, D-78) | `OAuthOrgPolicyService` |
@@ -68,7 +68,7 @@ server:
 | `lfs.lock_created`, `lfs.lock_released` | 성공 | LFS 파일을 잠그고 푼다(`details.path`, 풀 때 `force`, `owner_id`). 프로젝트에 속한다(X-8) | `LfsLockService` |
 | `site.mcp_enabled_changed`, `site.mcp_write_changed` | 성공 | 관리자가 MCP 서버 사용과 쓰기 도구 허용을 바꿨다(`details.from`, `to`, X-6) | `SiteSettingService` |
 | `mcp.tool_called` | 성공, 실패 | MCP 쓰기 도구를 불렀다(`details.tool`, 실패면 `details.error`, `targetLabel`은 `소유자/프로젝트`). 읽기 도구는 남기지 않고 지표로 센다. 도구가 부른 REST의 변경 기록은 따로 남는다(X-6) | `McpRestBridge` |
-| `auth.token_blocked` | 거부 | 인증 실패가 쌓여 주소가 막힘(같은 주소는 1분에 한 번만) | 인증 필터, `BasicAuthResolver` |
+| `auth.token_blocked` | 거부 | 인증 실패가 쌓여 주소가 막힘(같은 주소는 1분에 한 번만) | `YonaAuthenticationFilter`, `BasicAuthResolver`, `SshServerLifecycle`, `McpAccessFilter` |
 | `access.denied` | 거부 | 응답이 403인 모든 요청(대상은 `메서드 경로`, 질의 문자열 제외) | `AccessDeniedAuditFilter`(인증 필터 뒤) |
 | `access.api_scope_denied` | 거부 | 토큰 범위가 모자란 외부 API 요청. `access.denied`로 또 남기지 않는다 | `ApiScopeInterceptor` |
 
