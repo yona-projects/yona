@@ -197,4 +197,10 @@ class WatchAndFavoriteTest : AbstractIntegrationTest() {
     fun `숫자가 아닌 번호는 400이다`() {
         mockMvc.perform(post("/user/favoriteIssues/abc").session(login(newUser()))).andExpect(status().isBadRequest)
     }
+
+    @Test
+    fun `프로젝트가 없는 대상의 구독 해제를 거절할 때도 403 화면을 보인다`() {
+        val target = users.save(User(loginId = "wfglobal", name = "wfglobal", email = "wfglobal@example.com", state = UserState.ACTIVE))
+        mockMvc.perform(get("/unwatch").queryParam("resource.type", "user").queryParam("resource.id", target.id.toString())).andExpect(status().isForbidden)
+    }
 }

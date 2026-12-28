@@ -1,6 +1,7 @@
 package dev.yona.web
 
 import dev.yona.access.AccessControl
+import dev.yona.access.GlobalResource
 import dev.yona.access.Resource
 import dev.yona.access.ResourceLookup
 import dev.yona.domain.enumeration.Operation
@@ -52,13 +53,18 @@ class WatchController(
     fun unwatch(request: HttpServletRequest, response: HttpServletResponse): Any {
         val resource = resolve(request) ?: throw dev.yona.web.error.BindFailureException()
         val user = currentUserProvider.get().user
-        val project = resource.project
-        if (user == null) return ErrorViews.forbidden("issue.error.unwatch.anonymous", views.of(requireNotNull(project)))
-        if (!accessControl.isAllowed(user, resource, Operation.READ)) return ErrorViews.forbidden("issue.error.unwatch.permission", views.of(requireNotNull(project)))
+        if (user == null) return refused("issue.error.unwatch.anonymous", resource)
+        if (!accessControl.isAllowed(user, resource, Operation.READ)) return refused("issue.error.unwatch.permission", resource)
         val first = watchService.unwatch(user, resource.type, resource.id)
         if (HttpPreference.isJsonPreferred(request.getHeader("Accept"))) return ResponseEntity.ok().build<Void>()
         val flash = if (first) unwatchMessage(resource.type)?.let { mapOf<String, Any>(RedirectSupport.SUCCESS to it) }.orEmpty() else emptyMap()
         return RedirectSupport.see(request, response, urls.urlOf(resource.type, resource.id) ?: "/", flash)
+    }
+
+    /** 구독 해제를 거절하는 403 화면이다. 사용자나 조직처럼 프로젝트에 속하지 않는 대상([GlobalResource])이면 프로젝트 머리말 없이 보인다. */
+    private fun refused(messageKey: String, resource: Resource): Any {
+        val project = if (resource is GlobalResource) null else resource.project
+        return project?.let { ErrorViews.forbidden(messageKey, views.of(it)) } ?: ErrorViews.forbidden(messageKey)
     }
 
     private fun resolve(request: HttpServletRequest): Resource? {
