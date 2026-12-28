@@ -73,6 +73,8 @@ class SiteSecretInterceptor(
         if (loginId != SiteSecret.DEFAULT_ADMIN_LOGIN_ID) reject("loginId", "user.wrongloginId.alert")
         // v1.6은 이름을 읽지도 않고 그대로 저장했다. 이름은 비어 있으면 안 된다(R-57-2)
         if (request.getParameter("name").isNullOrBlank()) reject("name", "error.required")
+        // 열의 길이를 넘으면 저장할 때 데이터베이스 오류(500)가 난다
+        if (request.getParameter("name").orEmpty().length > MAX_LENGTH) reject("name", "user.name.tooLong")
         val password = request.getParameter("password")
         val email = request.getParameter("email")
         if (password.isNullOrBlank()) reject("password", "user.wrongPassword.alert")
@@ -81,7 +83,7 @@ class SiteSecretInterceptor(
         if (password != request.getParameter("retypedPassword")) reject("retypedPassword", "user.confirmPassword.alert")
         if (email.isNullOrBlank()) reject("email", "validation.invalidEmail")
         // v1.6는 User.email의 @Constraints.Email 검사를 폼 바인딩이 먼저 하므로 형식이 틀린 이메일은 user.wrongEmail.alert로 거절한다
-        if (!email.isNullOrBlank() && !dev.yona.domain.user.SignupService.isValidEmailFormat(email)) reject("email", "user.wrongEmail.alert")
+        if (!email.isNullOrBlank() && (email.length > MAX_LENGTH || !dev.yona.domain.user.SignupService.isValidEmailFormat(email))) reject("email", "user.wrongEmail.alert")
         // 기본 관리자 자신의 이메일은 중복이 아니다. v1.6은 기본값을 그대로 두면 이미 쓰는 이메일이라고 거절했다(R-57-3)
         if (!email.isNullOrBlank() && signup.isEmailExist(email) && !email.equals(users.findByLoginIdIgnoreCase(SiteSecret.DEFAULT_ADMIN_LOGIN_ID)?.email, ignoreCase = true)) reject("email", "user.email.duplicate")
         return errors
@@ -96,4 +98,9 @@ class SiteSecretInterceptor(
 
     private fun restartView() = ModelAndView("welcome/restart")
         .addObject("siteName", properties.siteName)
+
+    private companion object {
+        /** `n4user.name`과 `n4user.email` 열의 길이이다. */
+        const val MAX_LENGTH = 255
+    }
 }

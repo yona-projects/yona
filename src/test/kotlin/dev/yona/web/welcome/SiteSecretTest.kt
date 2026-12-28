@@ -180,6 +180,16 @@ class SiteSecretTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `이름이나 이메일이 저장할 수 있는 길이를 넘으면 오류이고 비밀 키를 쓰지 않는다`() {
+        configFile().delete()
+        val name = Jsoup.parse(submit(*with("name", "가".repeat(256))).andExpect(status().isBadRequest).andReturn().response.contentAsString)
+        assertEquals("The name must be 255 characters or fewer.", name.select("dt:has(label[for=uname]) span.bg-danger").text())
+        submit(*with("email", "a".repeat(250) + "@example.com")).andExpect(status().isBadRequest)
+        assertFalse(configFile().exists())
+        submit(*with("name", "가".repeat(255))).andExpect(status().isOk)
+    }
+
+    @Test
     fun `기본 관리자 자신의 이메일은 중복이 아니다 (R-57-3, v1_6은 기본값을 그대로 두면 이미 쓰는 이메일이라고 했다)`() {
         val own = users.findByLoginIdIgnoreCase("admin")!!.email!!
         submit(*with("email", own)).andExpect(status().isOk)
@@ -248,6 +258,7 @@ class SiteSecretTest : AbstractIntegrationTest() {
     }
 
     @Test
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED) // 되돌린 결과를 보려면 요청이 자기 트랜잭션을 끝내야 한다
     fun `설정 파일에 쓰지 못하면 계정을 바꾸지 않고 다시 시도하라는 안내와 함께 폼을 다시 보인다 (R-57-5, v1_6은 계정만 바꾸고 직접 고치라고 했다)`() {
         val config = File(environment.getProperty("yona.data-dir")!!, "config")
         config.deleteRecursively()
