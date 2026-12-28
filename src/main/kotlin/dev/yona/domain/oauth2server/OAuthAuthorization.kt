@@ -78,6 +78,13 @@ class OAuthAuthorization(
     var createdDate: Date? = null
 )
 
+/** 승인 기록 없이 토큰만 받은 인가에서 앱 목록에 필요한 값이다. */
+interface IssuedWithoutConsent {
+    val clientRowId: Long
+    val authorizedScopes: String?
+    val createdDate: Date?
+}
+
 /** [OAuthAuthorization] 저장소이다. */
 interface OAuthAuthorizationRepository : JpaRepository<OAuthAuthorization, String> {
 
@@ -111,7 +118,12 @@ interface OAuthAuthorizationRepository : JpaRepository<OAuthAuthorization, Strin
     @Query("delete from OAuthAuthorization a where a.accessTokenExpiresDate < :before and (a.refreshTokenExpiresDate is null or a.refreshTokenExpiresDate < :before)")
     fun deleteExpiredBefore(@Param("before") before: Date): Int
 
-    fun findByUserIdOrderByCreatedDateDescIdDesc(userId: Long): List<OAuthAuthorization>
+    /** 사용자가 승인 기록 없이 토큰만 받은 앱의 인가이다. 최근에 만든 순서이고 목록에 필요한 열만 읽는다. */
+    @Query(
+        "select a.clientRowId as clientRowId, a.authorizedScopes as authorizedScopes, a.createdDate as createdDate from OAuthAuthorization a where a.userId = :userId and a.accessTokenHash is not null and a.clientRowId is not null " +
+            "and not exists (select c.id from OAuthConsent c where c.userId = a.userId and c.clientRowId = a.clientRowId) order by a.createdDate desc, a.id desc"
+    )
+    fun findIssuedWithoutConsent(@Param("userId") userId: Long): List<IssuedWithoutConsent>
 
     @Modifying
     @Query("delete from OAuthAuthorization a where a.clientRowId = :clientRowId")
@@ -152,13 +164,24 @@ class OAuthConsent(
     var createdDate: Date? = null
 )
 
+/** 앱 하나와 그 앱을 승인한 조직 구성원 수이다. */
+interface ClientMembers {
+    val clientRowId: Long
+    val members: Long
+}
+
 /** [OAuthConsent] 저장소이다. */
 interface OAuthConsentRepository : JpaRepository<OAuthConsent, Long> {
 
     fun findByClientRowIdAndUserId(clientRowId: Long, userId: Long): OAuthConsent?
 
-    /** [userIds] 사용자들의 승인이다(조직 정책 화면의 후보를 구한다, X-39). */
-    fun findByUserIdIn(userIds: Collection<Long>): List<OAuthConsent>
+    /** 조직 구성원이 승인한 앱마다 승인한 구성원 수를 센다(조직 정책 화면의 후보, X-39). */
+    @Query("select c.clientRowId as clientRowId, count(distinct c.userId) as members from OAuthConsent c where c.clientRowId is not null and c.userId in (select u.user.id from OrganizationUser u where u.organization.id = :organizationId) group by c.clientRowId")
+    fun countMembersByClient(@Param("organizationId") organizationId: Long): List<ClientMembers>
+
+    /** 조직 구성원 가운데 앱을 승인한 사람이 있으면 `true`이다. */
+    @Query("select count(c) > 0 from OAuthConsent c where c.clientRowId = :clientRowId and c.userId in (select u.user.id from OrganizationUser u where u.organization.id = :organizationId)")
+    fun existsByMember(@Param("organizationId") organizationId: Long, @Param("clientRowId") clientRowId: Long): Boolean
 
     fun countByClientRowId(clientRowId: Long): Long
 

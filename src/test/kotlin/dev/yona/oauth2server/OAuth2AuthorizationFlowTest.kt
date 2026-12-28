@@ -43,6 +43,7 @@ class OAuth2AuthorizationFlowTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var clientService: OAuthClientService
     @Autowired private lateinit var authorizations: OAuthAuthorizationRepository
+    @Autowired private lateinit var consents: dev.yona.domain.oauth2server.OAuthConsentRepository
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var meters: io.micrometer.core.instrument.MeterRegistry
     @Autowired private lateinit var purger: dev.yona.oauth2server.OAuthAuthorizationPurger
@@ -299,5 +300,33 @@ class OAuth2AuthorizationFlowTest : AbstractIntegrationTest() {
         val unknown = "yona_ort_" + "A".repeat(70)
         assertEquals(400, mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token").param("refresh_token", unknown).param("client_id", client.clientId!!)).andReturn().response.status)
         assertEquals(1, authorizations.count())
+    }
+
+    /** 승인 화면의 거부 단추가 보내는 요청이다. */
+    private fun denyExtra(scope: String): Pair<String, List<dev.yona.domain.oauth2server.OAuthConsent>> {
+        val owner = user(); val (client) = app(owner); val s = login(owner); approve(s, client)
+        val before = authorizations.count()
+        val consent = mockMvc.perform(get(java.net.URI.create("/oauth2/authorize?response_type=code&client_id=${client.clientId}&scope=$scope&state=xyz&redirect_uri=$redirect&code_challenge=${challenge(verifier)}&code_challenge_method=S256")).session(s)).andReturn().response.getHeader("Location")!!
+        assertTrue(consent.contains("/oauth2/consent"), consent)
+        val location = mockMvc.perform(post("/oauth2/authorize").session(s).param("client_id", client.clientId!!).param("state", query(consent)["state"]!!)).andReturn().response.getHeader("Location")!!
+        assertEquals(before, authorizations.count(), "거부한 요청의 인가는 지운다")
+        return location to consents.findAll()
+    }
+
+    @Test
+    fun `이미 승인한 앱이 범위를 더 요청했을 때 거부하면 코드를 주지 않고 이전 승인은 남긴다`() {
+        for (scope in listOf("read:user%20repo", "repo")) {
+            val (location, rows) = denyExtra(scope)
+            assertEquals("access_denied", query(location)["error"], location); assertEquals("xyz", query(location)["state"]); assertTrue(location.startsWith("$redirect?") && "code=" !in location, location)
+            assertEquals("read:user", rows.last().scopes)
+        }
+    }
+
+    @Test
+    fun `공개 앱의 요청에 확인하지 않는 키 인증 값이 있으면 인증하지 않는다`() {
+        val owner = user(); val (client) = app(owner); val s = login(owner); val token = body(exchange(client, approve(s, client)))["refresh_token"] as String
+        fun refresh(vararg extra: Pair<String, String>) = mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token").param("refresh_token", token).param("client_id", client.clientId!!).apply { extra.forEach { param(it.first, it.second) } }).andReturn().response.status
+        assertTrue(refresh("client_assertion" to "a.b.c", "client_assertion_type" to "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") in 400..401)
+        assertEquals(200, refresh(), "거절한 요청이 토큰을 쓰지 않는다")
     }
 }

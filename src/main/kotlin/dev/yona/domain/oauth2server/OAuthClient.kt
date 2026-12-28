@@ -70,6 +70,14 @@ class OAuthClient(
 /** [OAuthClient] 저장소이다. */
 interface OAuthClientRepository : JpaRepository<OAuthClient, Long> {
 
+    /** [before]보다 먼저 만료되었고 인가와 승인과 조직의 결정이 모두 없는 CIMD 앱을 지운다. 다시 쓰이면 문서를 새로 가져온다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(
+        "delete from OAuthClient c where c.registration = 'CIMD' and c.expiresDate < :before and not exists (select a.id from OAuthAuthorization a where a.clientRowId = c.id) " +
+            "and not exists (select s.id from OAuthConsent s where s.clientRowId = c.id) and not exists (select p.id from OrganizationOAuthApproval p where p.clientRowId = c.id)"
+    )
+    fun deleteUnusedCimdBefore(@org.springframework.data.repository.query.Param("before") before: java.util.Date): Int
+
     fun findByClientId(clientId: String): OAuthClient?
 
     fun findByOwnerTypeAndOwnerIdOrderByCreatedDateDescIdDesc(ownerType: String, ownerId: Long): List<OAuthClient>

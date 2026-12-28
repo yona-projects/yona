@@ -9,7 +9,7 @@ import java.net.URI
 
 /**
  * 클라이언트 ID 메타데이터 문서(CIMD, IETF 초안 draft-ietf-oauth-client-id-metadata-document-02)의 검증이다(추가 개발 항목 X-1, `decisions.md` D-71). 클라이언트 ID는 `https://` 주소이고
- * 그 주소의 문서가 앱의 이름과 리디렉션 주소를 알린다. 공개 앱만 받는다(공유 비밀 값 인증과 `client_secret`, 개인 키가 든 문서는 거부한다).
+ * 그 주소의 문서가 앱의 이름과 리디렉션 주소를 알린다. 공개 앱만 받는다. 공유 비밀 값이나 키로 인증한다고 알린 문서와 `client_secret`, 개인 키가 든 문서는 거부한다. 키 인증(`private_key_jwt`)은 구현하지 않았으므로 받으면 앱이 알린 인증이 없는 채로 토큰을 내주게 된다.
  */
 object CimdDocument {
 
@@ -18,7 +18,6 @@ object CimdDocument {
     private const val MAX_URL = 500
     private val mapper = JsonMapper()
     private val ALLOWED_GRANTS = setOf("authorization_code", "refresh_token")
-    private val SECRET_METHODS = setOf("client_secret_basic", "client_secret_post", "client_secret_jwt")
 
     sealed interface Result {
         data class Valid(val name: String, val homeUrl: String, val redirectUris: List<String>, val scopes: Set<String>) : Result
@@ -50,7 +49,7 @@ object CimdDocument {
         if (!root.isObject) return Result.Invalid("객체가 아니다")
         if (root.path("client_id").asString("") != clientUrl) return Result.Invalid("client_id가 문서 주소와 다르다")
         for (forbidden in listOf("client_secret", "client_secret_expires_at")) if (root.has(forbidden)) return Result.Invalid("$forbidden 은(는) 쓸 수 없다")
-        if (root.path("token_endpoint_auth_method").asString("none").let { it in SECRET_METHODS || (it != "none" && it.isNotEmpty() && it != "private_key_jwt") }) return Result.Invalid("공유 비밀 값 인증은 쓸 수 없다")
+        if (root.path("token_endpoint_auth_method").asString("none").let { it != "none" && it.isNotEmpty() }) return Result.Invalid("인증이 없는 공개 앱만 받는다")
         root.path("jwks").path("keys").let { keys -> if (keys.isArray && keys.values().any { k -> listOf("d", "p", "q", "dp", "dq", "qi", "k").any { f -> k.has(f) } }) return Result.Invalid("개인 키가 들어 있다") }
         if (root.has("grant_types") && !root.path("grant_types").let { n -> n.isArray && n.values().all { it.asString("") in ALLOWED_GRANTS } }) return Result.Invalid("지원하지 않는 grant_types")
         if (root.has("response_types") && !root.path("response_types").let { n -> n.isArray && n.values().all { it.asString("") == "code" } }) return Result.Invalid("지원하지 않는 response_types")

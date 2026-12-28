@@ -31,8 +31,9 @@ object RedirectUris {
         }
     }
 
-    /** [requested]가 [registered] 가운데 하나와 맞으면 `true`이다. */
+    /** [requested]가 [registered] 가운데 하나와 맞으면 `true`이다. 등록할 수 없는 모양(조각, 사용자 정보 등)의 요청은 루프백이라도 받지 않는다(RFC 6749 3.1.2). */
     fun matches(registered: List<String>, requested: String): Boolean {
+        if (problem(requested) != null) return false
         val target = parse(requested) ?: return false
         return registered.any { entry ->
             val candidate = parse(entry) ?: return@any false

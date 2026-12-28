@@ -6,7 +6,7 @@ import java.net.InetAddress
 
 /**
  * CIMD 문서를 가져올 때 연결해도 되는 주소를 가른다(추가 개발 항목 X-1, `decisions.md` D-71, IETF 초안 8.6절). 특수 용도 주소(RFC 6890: 루프백, 사설, 링크 로컬, 공유 주소 공간, 문서용, 예약,
- * 멀티캐스트 등)로 풀리는 이름은 가져오지 않는다. 이것이 서버가 내부 자원을 대신 읽게 하는 공격(SSRF)을 막는 핵심이다. IPv4 매핑 IPv6 주소는 안쪽 IPv4 주소로 판정한다.
+ * 멀티캐스트 등)로 풀리는 이름은 가져오지 않는다. 이것이 서버가 내부 자원을 대신 읽게 하는 공격(SSRF)을 막는 핵심이다. IPv4 매핑과 NAT64 IPv6 주소는 안쪽 IPv4 주소로 판정한다.
  */
 object AddressPolicy {
 
@@ -29,20 +29,20 @@ object AddressPolicy {
             )
     }
 
+    /**
+     * 인터넷에 할당된 유니캐스트 대역(2000::/3)만 공인으로 보고 그 안의 특수 용도 대역을 뺀다. 막을 대역을 하나씩 적으면 새로 정해지거나 빠뜨린 대역(로컬 NAT64 `64:ff9b:1::/48`, IPv4 호환 `::/96`, 폐기 전용 `100::/64` 등)이 열린다.
+     */
     private fun publicV6(a: ByteArray): Boolean {
-        if (a.all { it.toInt() == 0 }) return false
-        // IPv4 매핑(::ffff:a.b.c.d)은 안쪽 IPv4 주소로 판정한다
+        // IPv4 매핑(::ffff:a.b.c.d)과 NAT64(64:ff9b::/96)는 안쪽 IPv4 주소로 판정한다
         if (a.take(10).all { it.toInt() == 0 } && u(a[10]) == 0xFF && u(a[11]) == 0xFF) return publicV4(a.copyOfRange(12, 16))
-        // NAT64(64:ff9b::/96)도 안쪽 IPv4 주소로 판정한다
         if (u(a[0]) == 0x00 && u(a[1]) == 0x64 && u(a[2]) == 0xFF && u(a[3]) == 0x9B && a.slice(4..11).all { it.toInt() == 0 }) return publicV4(a.copyOfRange(12, 16))
-        val b0 = u(a[0]); val b1 = u(a[1])
+        val b0 = u(a[0]); val b1 = u(a[1]); val b2 = u(a[2]); val b3 = u(a[3])
+        if ((b0 and 0xE0) != 0x20) return false
         return !(
-            (a.take(15).all { it.toInt() == 0 } && u(a[15]) == 1) || // ::1
-                (b0 and 0xFE) == 0xFC || // fc00::/7 고유 로컬
-                (b0 == 0xFE && (b1 and 0xC0) == 0x80) || // fe80::/10 링크 로컬
-                (b0 == 0xFE && (b1 and 0xC0) == 0xC0) || // fec0::/10 옛 사이트 로컬
-                b0 == 0xFF || // ff00::/8 멀티캐스트
-                (b0 == 0x20 && b1 == 0x01 && u(a[2]) == 0x0D && u(a[3]) == 0xB8) // 2001:db8::/32 문서용
+            (b0 == 0x20 && b1 == 0x01 && b2 < 0x02) || // 2001::/23 프로토콜 할당(Teredo 2001::/32 포함)
+                (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) || // 2001:db8::/32 문서용
+                (b0 == 0x20 && b1 == 0x02) || // 2002::/16 6to4(안쪽 IPv4로 이어진다)
+                (b0 == 0x3F && b1 == 0xFF && b2 < 0x10) // 3fff::/20 문서용
             )
     }
 }

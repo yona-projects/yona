@@ -6,7 +6,6 @@ import dev.yona.domain.user.User
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.net.URI
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Date
 
@@ -136,11 +135,17 @@ class OAuthClientService(
     fun updateFor(owner: ClientOwner, actor: User, id: Long, name: String, description: String, homeUrl: String, redirectUris: String, scopes: Set<String>, now: Date = Date()): ClientEdit {
         val client = owned(owner, id) ?: return ClientEdit.Rejected("oauth.error.notFound")
         invalid(name, description, homeUrl, redirectUris, scopes)?.let { return ClientEdit.Rejected(it) }
+        val before = auditedFields(client)
         client.name = name.trim(); client.description = description.trim(); client.homeUrl = homeUrl.trim()
         client.redirectUris = RedirectUris.format(RedirectUris.parse(redirectUris)); client.allowedScopes = ApiScopes.format(scopes); client.updatedDate = now
-        audit.record(clientEvent("oauth.client_updated", client, actor, mapOf("scopes" to scopes.sorted())))
+        audit.record(clientEvent("oauth.client_updated", client, actor, mapOf("scopes" to scopes.sorted(), "changes" to dev.yona.domain.audit.AuditDetails.diff(before, auditedFields(client)))))
         return ClientEdit.Done(clients.save(client))
     }
+
+    /** 앱을 고친 감사 기록에서 이전 값과 견줄 항목이다. 인가 코드를 받는 리디렉션 주소가 기록이 길어 잘려도 남도록 맨 앞에 둔다. */
+    private fun auditedFields(client: OAuthClient): Map<String, Any?> = linkedMapOf(
+        "redirect_uris" to RedirectUris.parse(client.redirectUris), "home_url" to client.homeUrl.orEmpty(), "name" to client.name.orEmpty(), "description" to client.description.orEmpty()
+    )
 
     /** 기밀 앱의 비밀 값을 새로 만든다. 새 값을 돌려주고 이전 값은 쓸 수 없다. 남의 앱이거나 공개 앱이면 `null`이다. */
     @Transactional
@@ -190,11 +195,11 @@ class OAuthClientService(
         return ClientTransfer.Done(client)
     }
 
-    /** 비밀 값이 [clientId] 기밀 앱의 것이면 `true`이다(상수 시간 비교). 공개 앱이거나 앱이 없으면 `false`이다. */
+    /** 비밀 값이 [clientId] 기밀 앱의 것이면 `true`이다. 공개 앱이거나 앱이 없으면 `false`이다. 토큰 엔드포인트의 앱 인증과 같은 비교([dev.yona.oauth2server.SecretHashEncoder])를 쓴다. */
     @Transactional(readOnly = true)
     fun verifySecret(clientId: String, secret: String): Boolean {
         val stored = clients.findByClientId(clientId)?.takeIf { it.confidential == true }?.secretHash ?: return false
-        return MessageDigest.isEqual(stored.toByteArray(), TokenHasher.sha256Hex(secret).toByteArray())
+        return dev.yona.oauth2server.SecretHashEncoder.matches(secret, stored)
     }
 
     /** 사이트 전체의 앱이다(관리자 화면). */

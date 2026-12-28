@@ -28,4 +28,10 @@ class AddressPolicyTest {
         for (bad in listOf("::1", "::", "fc00::1", "fd12:3456::1", "fe80::1", "ff02::1", "2001:db8::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254", "64:ff9b::7f00:1")) assertFalse(AddressPolicy.isPublic(ip(bad)), bad)
         assertTrue(AddressPolicy.isPublic(ip("::ffff:8.8.8.8")))
     }
+
+    @Test
+    fun `IPv6의 NAT64와 6to4와 Teredo와 폐기와 예약 대역도 막는다`() {
+        for (bad in listOf("64:ff9b:1::a00:1", "2002:a00:1::1", "2001::1", "2001:0:a00:1::1", "2001:10::1", "2001:20::1", "100::1", "::a00:1", "::8.8.8.8", "3fff::1", "5f00::1", "fec0::1", "4000::1")) assertFalse(AddressPolicy.isPublic(ip(bad)), bad)
+        for (ok in listOf("64:ff9b::808:808", "2001:200::1", "2a00:1450:4001::1", "2400:cb00::1")) assertTrue(AddressPolicy.isPublic(ip(ok)), ok)
+    }
 }

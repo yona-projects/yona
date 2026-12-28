@@ -20,6 +20,7 @@ import kotlin.test.assertTrue
  * 관리자는 조직 구성원이 승인한 적이 있는 앱 목록에서 앱마다 승인과 거부를 정한다. 조직이나 앱을 지우면 정책 행도 지워진다.
  */
 @Transactional
+@org.springframework.test.context.TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 class OAuthOrgPolicyServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: OAuthOrgPolicyService
@@ -108,5 +109,45 @@ class OAuthOrgPolicyServiceTest : AbstractIntegrationTest() {
         assertEquals(listOf(b.id), approvals.findAll().map { it.clientRowId })
         management.delete(org); em.flush(); em.clear()
         assertEquals(0, approvals.findAll().size); assertNull(policies.findById(org.id!!).orElse(null))
+    }
+
+    @Test
+    fun `결정을 내린 앱은 승인한 구성원이 없어져도 목록에 남아 결정을 되돌릴 수 있다`() {
+        val admin = user(); val member = user(); val org = organization(admin); management.addMember(org, admin, member.loginId!!)
+        val client = app(user()); consent(member, client); service.setRestricted(org, true, admin)
+        assertTrue(service.decide(org, client.id!!, ApprovalState.APPROVED, admin))
+        consents.deleteByUserAndClient(member.id!!, client.id!!)
+        val row = service.candidates(org).single()
+        assertEquals(client.id, row.client.id); assertEquals(ApprovalState.APPROVED, row.state); assertEquals(0, row.members)
+        assertTrue(service.decide(org, client.id!!, null, admin)); assertFalse(service.allows(org.id!!, client.id!!)); assertTrue(service.candidates(org).isEmpty())
+    }
+
+    private fun queries(action: () -> Unit): Long {
+        em.flush(); em.clear()
+        val statistics = em.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics
+        val before = statistics.prepareStatementCount
+        action()
+        return statistics.prepareStatementCount - before
+    }
+
+    @Test
+    fun `막히는 조직을 가려내는 질의는 제한한 조직이 늘어도 같다`() {
+        val admin = user(); val client = app(user())
+        fun restrictedOrganization() = organization(admin).also { service.setRestricted(it, true, admin) }.id!!
+        val organizations = mutableListOf(restrictedOrganization())
+        val one = queries { assertEquals(organizations.toSet(), service.deniedOrganizations(client.id!!, organizations)) }
+        repeat(5) { organizations += restrictedOrganization() }
+        assertEquals(one, queries { assertEquals(organizations.toSet(), service.deniedOrganizations(client.id!!, organizations)) })
+    }
+
+    @Test
+    fun `정책 화면의 앱 목록과 결정은 앱이 늘어도 질의가 늘지 않는다`() {
+        val admin = user(); val member = user(); val org = organization(admin); management.addMember(org, admin, member.loginId!!)
+        val first = app(user(), "앱 0"); consent(member, first)
+        val list = queries { assertEquals(1, service.candidates(org).size) }
+        val decide = queries { assertTrue(service.decide(org, first.id!!, ApprovalState.APPROVED, admin)) }
+        repeat(4) { consent(member, app(user(), "앱 ${it + 1}")) }
+        assertEquals(list, queries { assertEquals(5, service.candidates(org).size) })
+        assertTrue(queries { assertTrue(service.decide(org, first.id!!, ApprovalState.DENIED, admin)) } <= decide)
     }
 }

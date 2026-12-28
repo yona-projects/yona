@@ -27,8 +27,7 @@ class OAuthOrgPolicyGuard(private val policy: OAuthOrgPolicyService, private val
         val request = (RequestContextHolder.getRequestAttributes() as? ServletRequestAttributes)?.request
         @Suppress("UNCHECKED_CAST")
         (request?.getAttribute(ATTRIBUTE) as? Set<Long>)?.let { return it }
-        val restricted = policy.restrictedOrganizationIds()
-        val denied = if (restricted.isEmpty()) emptySet() else policy.deniedOrganizations(client, restricted)
+        val denied = policy.deniedOrganizations(client)
         request?.setAttribute(ATTRIBUTE, denied)
         return denied
     }

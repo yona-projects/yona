@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
 
 /** 승인한 앱 목록과 취소(X-1 6단계, `decisions.md` D-71), 앱 변경의 감사 기록을 검증한다. */
 @Transactional
+@org.springframework.test.context.TestPropertySource(properties = ["spring.jpa.properties.hibernate.generate_statistics=true"])
 class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: OAuthAuthorizedAppsService
@@ -26,6 +27,7 @@ class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
     @Autowired private lateinit var consents: OAuthConsentRepository
     @Autowired private lateinit var authorizations: OAuthAuthorizationRepository
     @Autowired private lateinit var users: UserRepository
+    @Autowired private lateinit var em: jakarta.persistence.EntityManager
     @Autowired private lateinit var logs: AuditLogRepository
 
     private var n = 0
@@ -47,7 +49,7 @@ class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
         approve(me, a, "read:user,repo"); approve(other, b)
         val list = service.list(me)
         assertEquals(1, list.size)
-        assertEquals("내가 승인한 앱", list[0].name); assertEquals(owner.loginId, list[0].ownerLoginId); assertEquals(listOf("read:user", "repo"), list[0].scopes); assertTrue(list[0].activeTokens)
+        assertEquals("내가 승인한 앱", list[0].name); assertEquals(owner.loginId, list[0].ownerLoginId); assertEquals(listOf("read:user", "repo"), list[0].scopes)
     }
 
     @Test
@@ -103,7 +105,22 @@ class OAuthAuthorizedAppsServiceTest : AbstractIntegrationTest() {
         val pending = app(owner, "승인하지 않은 앱")
         authorizations.save(OAuthAuthorization(id = "p-${System.nanoTime()}", clientRowId = pending.id, userId = me.id, grantType = "authorization_code", attributes = "{}", createdDate = Date()))
         val row = service.list(me).single()
-        assertEquals("승인 화면을 거치지 않은 앱", row.name); assertEquals(listOf("openid"), row.scopes); assertTrue(row.activeTokens)
+        assertEquals("승인 화면을 거치지 않은 앱", row.name); assertEquals(listOf("openid"), row.scopes)
         assertTrue(service.revoke(me, a.id!!)); assertTrue(service.list(me).isEmpty())
+    }
+
+    @Test
+    fun `승인한 앱 목록은 앱이 늘어도 질의가 늘지 않고 쓰지 않는 인가를 모두 읽지 않는다`() {
+        val statistics = em.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics
+        fun measure(user: User): Pair<Long, Long> {
+            em.flush(); em.clear()
+            val statements = statistics.prepareStatementCount; val loads = statistics.entityLoadCount
+            service.list(user)
+            return statistics.prepareStatementCount - statements to statistics.entityLoadCount - loads
+        }
+        val me = user(); approve(me, app(user())); val (oneStatements, _) = measure(me)
+        repeat(4) { approve(me, app(user())) }
+        val (statements, loads) = measure(me)
+        assertEquals(oneStatements, statements); assertEquals(15, loads, "승인과 앱과 만든 사용자만 읽는다")
     }
 }

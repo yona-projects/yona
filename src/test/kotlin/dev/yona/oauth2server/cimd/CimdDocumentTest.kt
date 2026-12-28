@@ -79,4 +79,9 @@ class CimdDocumentTest {
     fun `홈 주소가 http 또는 https가 아니면 비워 둔다`() {
         assertEquals("", assertIs<CimdDocument.Result.Valid>(parse(doc(""","client_uri":"javascript:alert(1)""""))).homeUrl)
     }
+
+    @Test
+    fun `키로 인증한다고 알린 문서는 인증이 없는 공개 앱으로 받지 않고 거부한다`() {
+        assertIs<CimdDocument.Result.Invalid>(parse(doc(""","token_endpoint_auth_method":"private_key_jwt","jwks_uri":"https://claude.example/jwks"""")))
+    }
 }

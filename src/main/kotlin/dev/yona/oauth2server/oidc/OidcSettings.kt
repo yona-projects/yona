@@ -20,7 +20,9 @@ import java.util.Base64
 @Component
 class OidcSettings(properties: YonaProperties) {
 
-    /** 공개키만 담은 서명 키이다(JWKS로 알린다). 꺼져 있으면 `null`이다. */
+    /**
+     * ID 토큰에 서명하는 키이다. 꺼져 있으면 `null`이다. **개인키가 들어 있으므로** 밖으로 낼 때(JWKS)는 `toPublicJWK()`로 공개키만 꺼내야 한다.
+     */
     val signingKey: RSAKey? = properties.oauth2.oidc.signingKeyFile.takeIf { it.isNotBlank() }?.let { load(File(it)) }
 
     val enabled: Boolean get() = signingKey != null

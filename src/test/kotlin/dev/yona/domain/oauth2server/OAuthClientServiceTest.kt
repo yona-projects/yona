@@ -243,4 +243,14 @@ class OAuthClientServiceTest : AbstractIntegrationTest() {
         assertEquals("oauth.error.limit", assertIs<ClientTransfer.Rejected>(service.transfer(ClientOwner.of(admin), admin, id, ClientOwner.of(org), client.name!!)).messageKey)
         assertEquals(admin.id, clients.findById(id).get().ownerId); assertTrue(logs.findAll().none { it.action == "oauth.client_transferred" })
     }
+
+    @Test
+    fun `앱을 고치면 바뀐 항목과 리디렉션 주소의 이전 값과 새 값을 감사 기록에 남긴다`() {
+        val owner = user(); val client = assertIs<ClientCreation.Created>(create(owner)).client
+        assertIs<ClientEdit.Done>(service.update(owner, client.id!!, "내 앱", "", "https://home.example", "https://evil.example/cb", setOf("read:user")))
+        val details = logs.findAll().single { it.action == "oauth.client_updated" }.details!!
+        assertTrue(details.contains("https://app.example.com/callback") && details.contains("https://evil.example/cb"), details)
+        assertTrue(details.contains("home_url") && details.contains("redirect_uris"), details)
+        assertFalse(details.contains("\"description\""), "바뀌지 않은 항목은 적지 않는다: $details")
+    }
 }

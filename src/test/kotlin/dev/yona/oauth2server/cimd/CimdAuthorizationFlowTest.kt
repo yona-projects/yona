@@ -120,4 +120,17 @@ class CimdAuthorizationFlowTest : AbstractIntegrationTest() {
         val s = login(user())
         assertEquals(400, authorize(s, clientId = "https://nowhere.example/c.json").response.status)
     }
+
+    @Test
+    fun `로그인하지 않은 승인 요청은 문서를 가져오지 않고 먼저 로그인 화면으로 보낸다`() {
+        val anonymous = MockHttpSession(); val first = authorize(anonymous)
+        assertTrue(first.response.getHeader("Location").orEmpty().endsWith("/users/loginform?redirectUrl=/oauth2/resume"), "${first.response.status} ${first.response.getHeader("Location")}")
+        assertTrue(transport.fetched.isEmpty(), "익명이 문서를 가져오게 하면 한도를 모두 쓰고 행을 쌓을 수 있다")
+        val u = user(); mockMvc.perform(post("/users/login").session(anonymous).param("loginIdOrEmail", u.loginId!!).param("password", "1234"))
+        val resumed = mockMvc.perform(get("/oauth2/resume").session(anonymous)).andReturn().response.getHeader("Location")!!
+        assertTrue(mockMvc.perform(get(java.net.URI.create(resumed)).session(anonymous)).andReturn().response.getHeader("Location")!!.contains("/oauth2/consent"))
+        mockMvc.perform(post("/oauth2/token").param("grant_type", "authorization_code").param("code", "x").param("client_id", "https://unknown.example/c.json").param("code_verifier", verifier))
+        mockMvc.perform(post("/oauth2/token").param("grant_type", "refresh_token").param("refresh_token", "x").param("client_id", "https://unknown.example/c.json"))
+        assertTrue(transport.fetched.none { "unknown" in it })
+    }
 }

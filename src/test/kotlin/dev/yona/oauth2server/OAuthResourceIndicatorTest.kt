@@ -131,4 +131,13 @@ class OAuthResourceIndicatorTest : AbstractIntegrationTest() {
         val fragment = authorize(session(), "$mcp#frag")
         assertEquals("invalid_target", query(fragment)["error"])
     }
+
+    @Test
+    fun `리디렉션 주소를 적지 않은 요청의 틀린 자원도 등록한 주소로 알린다`() {
+        val s = session()
+        val response = mockMvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", s.client.clientId!!).queryParam("scope", "read:repo").queryParam("state", "st")
+            .queryParam("code_challenge", challenge()).queryParam("code_challenge_method", "S256").queryParam("resource", "https://other.example/mcp").session(s.http)).andReturn().response
+        val location = response.getHeader("Location").orEmpty()
+        assertTrue(location.startsWith("$redirect?") && query(location)["error"] == "invalid_target", "${response.status} $location")
+    }
 }

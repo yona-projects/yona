@@ -243,4 +243,12 @@ class OidcProviderTest : AbstractIntegrationTest() {
         assertEquals(listOf("openid"), authorizedApps.list(l.user).single().scopes)
         assertTrue(authorize().startsWith(redirect), "이미 승인한 범위는 다시 묻지 않는다")
     }
+
+    @Test
+    fun `openid 범위를 요청하면 리디렉션 주소를 꼭 적어야 한다`() {
+        val l = login()
+        fun authorize(scope: String) = mockMvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", l.client.clientId!!).queryParam("scope", scope).queryParam("state", "st")
+            .queryParam("code_challenge", challenge()).queryParam("code_challenge_method", "S256").session(l.session)).andReturn().response
+        assertEquals(400, authorize("openid").status); assertEquals(302, authorize("read:user").status)
+    }
 }

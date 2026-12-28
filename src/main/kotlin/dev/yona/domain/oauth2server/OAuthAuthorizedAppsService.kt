@@ -15,7 +15,7 @@ import java.util.Date
  * 사용자가 승인한 앱 한 개이다(설정의 "승인한 앱" 목록). [ownerLoginId]는 앱을 만든 사용자이고 CIMD 앱과 조직 앱은 없다. [ownerOrganization]은 조직이 소유한 앱의 조직 이름이다(X-39). [host]는 CIMD 앱이면 클라이언트 ID의 호스트이다.
  */
 data class AuthorizedApp(
-    val clientRowId: Long, val clientId: String, val name: String, val ownerLoginId: String?, val host: String?, val scopes: List<String>, val approvedDate: Date?, val activeTokens: Boolean,
+    val clientRowId: Long, val clientId: String, val name: String, val ownerLoginId: String?, val host: String?, val scopes: List<String>, val approvedDate: Date?,
     val ownerOrganization: String? = null
 )
 
@@ -40,20 +40,21 @@ class OAuthAuthorizedAppsService(
     @Transactional(readOnly = true)
     fun list(user: User): List<AuthorizedApp> {
         val userId = requireNotNull(user.id)
-        val issued = authorizations.findByUserIdOrderByCreatedDateDescIdDesc(userId).filter { it.accessTokenHash != null && it.clientRowId != null }
-        val tokenOwners = issued.mapNotNull { it.clientRowId }.toSet()
-        val approved = consents.findByUserIdOrderByCreatedDateDescIdDesc(userId)
-        val approvedClients = approved.mapNotNull { it.clientRowId }.toSet()
-        val withoutConsent = issued.filter { it.clientRowId !in approvedClients }.groupBy { it.clientRowId }.map { (clientRowId, rows) ->
+        val withoutConsent = authorizations.findIssuedWithoutConsent(userId).groupBy { it.clientRowId }.map { (clientRowId, rows) ->
             OAuthConsent(clientRowId = clientRowId, userId = userId, scopes = rows.flatMap { it.authorizedScopes.orEmpty().split(',') }.distinct().joinToString(","), createdDate = rows.first().createdDate)
         }
-        return (approved + withoutConsent).mapNotNull { consent ->
-            val client = consent.clientRowId?.let { clients.findById(it).orElse(null) } ?: return@mapNotNull null
+        val approved = consents.findByUserIdOrderByCreatedDateDescIdDesc(userId) + withoutConsent
+        val apps = approved.mapNotNull { it.clientRowId }.distinct().chunked(CHUNK).flatMap { clients.findAllById(it) }.associateBy { it.id }
+        fun ownerIds(type: String) = apps.values.filter { it.ownerType == type }.mapNotNull { it.ownerId }.distinct().chunked(CHUNK)
+        val ownerUsers = ownerIds(OAuthClient.USER).flatMap { users.findAllById(it) }.associate { it.id to it.loginId }
+        val ownerOrganizations = ownerIds(OAuthClient.ORGANIZATION).flatMap { organizations.findAllById(it) }.associate { it.id to it.name }
+        return approved.mapNotNull { consent ->
+            val client = apps[consent.clientRowId] ?: return@mapNotNull null
             AuthorizedApp(
-                requireNotNull(client.id), requireNotNull(client.clientId), client.name.orEmpty(), client.ownerId?.takeIf { client.ownerType == OAuthClient.USER }?.let { users.findById(it).orElse(null)?.loginId },
+                requireNotNull(client.id), requireNotNull(client.clientId), client.name.orEmpty(), client.ownerId?.takeIf { client.ownerType == OAuthClient.USER }?.let { ownerUsers[it] },
                 if (client.registration == OAuthClient.CIMD) runCatching { URI(client.clientId.orEmpty()).host }.getOrNull() else null,
-                consent.scopes.orEmpty().split(',').filter { it.isNotEmpty() }, consent.createdDate, client.id in tokenOwners,
-                client.ownerId?.takeIf { client.ownerType == OAuthClient.ORGANIZATION }?.let { organizations.findById(it).orElse(null)?.name }
+                consent.scopes.orEmpty().split(',').filter { it.isNotEmpty() }, consent.createdDate,
+                client.ownerId?.takeIf { client.ownerType == OAuthClient.ORGANIZATION }?.let { ownerOrganizations[it] }
             )
         }
     }
@@ -72,5 +73,10 @@ class OAuthAuthorizedAppsService(
             )
         )
         return true
+    }
+
+    private companion object {
+        /** `in` 절 하나에 넣는 번호의 수이다. 데이터베이스마다 매개변수 수의 한도가 있다. */
+        const val CHUNK = 1000
     }
 }

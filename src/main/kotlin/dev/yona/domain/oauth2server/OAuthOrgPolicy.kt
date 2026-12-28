@@ -83,12 +83,16 @@ interface OrganizationOAuthApprovalRepository : JpaRepository<OrganizationOAuthA
 
     fun findByOrganizationId(organizationId: Long): List<OrganizationOAuthApproval>
 
+    /** 앱을 승인한 조직의 번호들이다. */
+    @Query("select a.organizationId from OrganizationOAuthApproval a where a.clientRowId = :clientRowId and a.state = 'APPROVED'")
+    fun approvedOrganizationIds(@Param("clientRowId") clientRowId: Long): List<Long>
+
     @org.springframework.data.jpa.repository.Modifying
     @Query("delete from OrganizationOAuthApproval a where a.clientRowId = :clientRowId")
     fun deleteByClient(@Param("clientRowId") clientRowId: Long): Int
 }
 
-/** 정책 화면의 앱 한 줄이다. [state]가 `null`이면 대기, [members]는 그 앱을 승인한 조직 구성원 수이다. */
+/** 정책 화면의 앱 한 줄이다. [state]가 `null`이면 대기, [members]는 그 앱을 승인한 조직 구성원 수이다(결정만 남고 쓰는 구성원이 없으면 0). */
 data class PolicyApp(val client: OAuthClient, val state: ApprovalState?, val members: Int)
 
 /**
@@ -115,26 +119,26 @@ class OAuthOrgPolicyService(
 
     /** 앱 [clientRowId]가 조직 [organizationId]의 자원을 쓸 수 있으면 `true`이다. */
     @Transactional(readOnly = true)
-    fun allows(organizationId: Long, clientRowId: Long): Boolean = !denied(organizationId, clientRowId)
+    fun allows(organizationId: Long, clientRowId: Long): Boolean = deniedOrganizations(clientRowId, listOf(organizationId)).isEmpty()
 
-    /** [clientRowId] 앱이 막히는 조직의 번호들이다([organizationIds] 가운데). */
+    /**
+     * [clientRowId] 앱이 막히는 조직의 번호들이다. [among]을 주면 그 가운데에서만 고른다. 제한을 켠 조직이 많아도 질의 수가 늘지 않도록 앱과 승인을 한 번씩만 읽는다. 앱이 없으면 제한을 켠 조직에서 모두 막힌다.
+     */
     @Transactional(readOnly = true)
-    fun deniedOrganizations(clientRowId: Long, organizationIds: Collection<Long>): Set<Long> = organizationIds.filter { denied(it, clientRowId) }.toSet()
-
-    private fun denied(organizationId: Long, clientRowId: Long): Boolean {
-        if (!restricted(organizationId)) return false
-        val client = clients.findById(clientRowId).orElse(null) ?: return true
-        if (client.ownerType == OAuthClient.ORGANIZATION && client.ownerId == organizationId) return false
-        return approvals.findByOrganizationIdAndClientRowId(organizationId, clientRowId)?.state != ApprovalState.APPROVED.name
+    fun deniedOrganizations(clientRowId: Long, among: Collection<Long>? = null): Set<Long> {
+        val restricted = restrictedOrganizationIds().let { all -> among?.let { all.intersect(it.toSet()) } ?: all }
+        if (restricted.isEmpty()) return emptySet()
+        val client = clients.findById(clientRowId).orElse(null) ?: return restricted
+        val owner = client.ownerId.takeIf { client.ownerType == OAuthClient.ORGANIZATION }
+        return restricted - approvals.approvedOrganizationIds(clientRowId).toSet() - setOfNotNull(owner)
     }
 
     /** [user]가 속한 조직 가운데 제한을 켰고 [clientRowId] 앱을 승인하지 않은 조직의 이름이다(승인 화면의 경고, D-78 3번). */
     @Transactional(readOnly = true)
     fun restrictedUnapprovedOrganizationNames(user: User, clientRowId: Long): List<String> {
-        val restricted = restrictedOrganizationIds()
-        if (restricted.isEmpty()) return emptyList()
-        val mine = organizationUsers.findByUserId(requireNotNull(user.id)).mapNotNull { it.organization }.filter { it.id in restricted }
-        return mine.filter { denied(requireNotNull(it.id), clientRowId) }.mapNotNull { it.name }.sortedBy { it.lowercase() }
+        val denied = deniedOrganizations(clientRowId)
+        if (denied.isEmpty()) return emptyList()
+        return organizationUsers.findByUserId(requireNotNull(user.id)).mapNotNull { it.organization }.filter { it.id in denied }.mapNotNull { it.name }.sortedBy { it.lowercase() }
     }
 
     /** 앱의 공개 클라이언트 ID이다(감사 기록용). 없으면 `null`이다. */
@@ -152,39 +156,45 @@ class OAuthOrgPolicyService(
     }
 
     /**
-     * 조직 구성원이 승인한 적이 있는 앱이다(정책 화면의 목록). 그 조직이 소유한 앱은 뺀다. 이름과 번호 순으로 돌려준다.
+     * 조직 구성원이 승인한 앱과 조직이 이미 결정을 내린 앱이다(정책 화면의 목록). 결정을 내린 앱은 승인한 구성원이 없어져도 남긴다. 빼면 관리자가 결정을 보거나 되돌릴 수 없고, 나중에 다른 구성원이
+     * 그 앱을 허용할 때 남아 있던 승인이 그대로 쓰인다. 그 조직이 소유한 앱은 뺀다. 이름과 번호 순으로 돌려준다.
      */
     @Transactional(readOnly = true)
     fun candidates(organization: Organization): List<PolicyApp> {
         val id = requireNotNull(organization.id)
-        val memberIds = organizationUsers.findMembers(id).mapNotNull { it.user?.id }.toSet()
-        if (memberIds.isEmpty()) return emptyList()
         val decided = approvals.findByOrganizationId(id).associate { it.clientRowId to it.state }
-        return consents.findByUserIdIn(memberIds).groupBy { it.clientRowId }.mapNotNull { (clientRowId, rows) ->
-            val client = clientRowId?.let { clients.findById(it).orElse(null) } ?: return@mapNotNull null
-            if (client.ownerType == OAuthClient.ORGANIZATION && client.ownerId == id) return@mapNotNull null
-            PolicyApp(client, decided[clientRowId]?.let { runCatching { ApprovalState.valueOf(it) }.getOrNull() }, rows.mapNotNull { it.userId }.toSet().size)
-        }.sortedWith(compareBy({ it.client.name?.lowercase() }, { it.client.id }))
+        val members = consents.countMembersByClient(id).associate { it.clientRowId to it.members.toInt() }
+        return (decided.keys + members.keys).filterNotNull().chunked(CHUNK).flatMap { clients.findAllById(it) }.filterNot { ownedBy(it, id) }
+            .map { client -> PolicyApp(client, decided[client.id]?.let { runCatching { ApprovalState.valueOf(it) }.getOrNull() }, members[client.id] ?: 0) }
+            .sortedWith(compareBy({ it.client.name?.lowercase() }, { it.client.id }))
     }
 
+    private fun ownedBy(client: OAuthClient, organizationId: Long) = client.ownerType == OAuthClient.ORGANIZATION && client.ownerId == organizationId
+
     /**
-     * 앱 [clientRowId]에 결정을 내린다. [state]가 `null`이면 결정을 지워 대기로 돌린다. 후보(조직 구성원이 승인한 적이 있는 앱)가 아니면 `false`이다.
+     * 앱 [clientRowId]에 결정을 내린다. [state]가 `null`이면 결정을 지워 대기로 돌린다. 후보([candidates])가 아니면 `false`이다.
      */
     @Transactional
     fun decide(organization: Organization, clientRowId: Long, state: ApprovalState?, actor: User, now: Date = Date()): Boolean {
         val id = requireNotNull(organization.id)
-        val candidate = candidates(organization).firstOrNull { it.client.id == clientRowId } ?: return false
+        val client = clients.findById(clientRowId).orElse(null)?.takeUnless { ownedBy(it, id) } ?: return false
         val row = approvals.findByOrganizationIdAndClientRowId(id, clientRowId)
+        if (row == null && !consents.existsByMember(id, clientRowId)) return false
         if (state == null) row?.let { approvals.delete(it) }
         else approvals.save((row ?: OrganizationOAuthApproval(organizationId = id, clientRowId = clientRowId)).also { it.state = state.name; it.decidedBy = actor.id; it.decidedDate = now })
         audit.record(
             AuditEvent(
-                "oauth.org_app_decided", targetType = "oauth_client", targetId = clientRowId.toString(), targetLabel = candidate.client.clientId, organizationId = id,
-                details = mapOf("state" to (state?.name ?: "PENDING"), "name" to candidate.client.name), actor = actorOf(actor)
+                "oauth.org_app_decided", targetType = "oauth_client", targetId = clientRowId.toString(), targetLabel = client.clientId, organizationId = id,
+                details = mapOf("state" to (state?.name ?: "PENDING"), "name" to client.name), actor = actorOf(actor)
             )
         )
         return true
     }
 
     private fun actorOf(user: User) = dev.yona.domain.audit.AuditActor(dev.yona.domain.audit.AuditActorType.USER, user.id, user.loginId)
+
+    private companion object {
+        /** `in` 절 하나에 넣는 번호의 수이다. 데이터베이스마다 매개변수 수의 한도가 있다. */
+        const val CHUNK = 1000
+    }
 }

@@ -63,4 +63,10 @@ class RedirectUrisTest {
         assertEquals(emptyList(), RedirectUris.parse(null))
         assertEquals("https://a.example/cb\nhttp://localhost/cb", RedirectUris.format(listOf("https://a.example/cb", "http://localhost/cb")))
     }
+
+    @Test
+    fun `루프백이라도 요청한 주소에 조각이나 사용자 정보가 있으면 맞지 않는다`() {
+        for (bad in listOf("http://127.0.0.1:5000/cb#x", "http://127.0.0.1:5000/cb#", "http://user@127.0.0.1:5000/cb")) assertFalse(RedirectUris.matches(listOf("http://127.0.0.1/cb"), bad), bad)
+        assertTrue(RedirectUris.matches(listOf("http://127.0.0.1/cb"), "http://127.0.0.1:5000/cb"))
+    }
 }

@@ -3,7 +3,6 @@ package dev.yona.oauth2server
 import dev.yona.domain.apitoken.TokenHasher
 import dev.yona.domain.oauth2server.OAuthAuthorization
 import dev.yona.domain.oauth2server.OAuthAuthorizationRepository
-import org.springframework.dao.DataRetrievalFailureException
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.jackson.SecurityJacksonModules
 import org.springframework.security.oauth2.core.AuthorizationGrantType
@@ -159,12 +158,12 @@ class YonaOAuth2AuthorizationService(
 
     /**
      * 저장한 행을 인가 객체로 바꾼다. 토큰 값 자리에는 `h:<해시>`를 넣되, 조회에 쓴 진짜 값([presented])의 해시와 같은 토큰은 그 진짜 값을 넣는다
-     * (라이브러리가 취소할 때 값으로 토큰을 찾기 때문이다).
+     * (라이브러리가 취소할 때 값으로 토큰을 찾기 때문이다). 앱이 지워져 없으면 그 인가로 할 수 있는 일이 없으므로 없는 인가(`null`)로 본다.
      */
-    private fun toObject(entity: OAuthAuthorization, presented: String? = null): OAuth2Authorization {
+    private fun toObject(entity: OAuthAuthorization, presented: String? = null): OAuth2Authorization? {
         val presentedHash = presented?.let { TokenHasher.sha256Hex(it) }
         fun valueOf(hash: String) = if (presented != null && hash == presentedHash) presented else "$MARK$hash"
-        val client = registeredClients.findById(entity.clientRowId.toString()) ?: throw DataRetrievalFailureException("앱이 없다: ${entity.clientRowId}")
+        val client = registeredClients.findById(entity.clientRowId.toString()) ?: return null
         val builder = OAuth2Authorization.withRegisteredClient(client).id(requireNotNull(entity.id)).principalName(entity.userId.toString())
             .authorizationGrantType(AuthorizationGrantType(requireNotNull(entity.grantType))).authorizedScopes(entity.authorizedScopes.orEmpty().split(',').filter { it.isNotEmpty() }.toSet())
             .attributes { it.putAll(read(entity.attributes)); it[LOADED] = snapshotOf(entity) }

@@ -23,12 +23,15 @@ import org.springframework.security.core.AuthenticationException
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes
+import org.springframework.security.oauth2.core.oidc.OidcScopes
 import org.springframework.security.oauth2.server.authorization.authentication.ClientSecretAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationProvider
+import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationConsentAuthenticationToken
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings
 import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator
 import org.springframework.security.web.AuthenticationEntryPoint
@@ -65,7 +68,7 @@ class AuthorizationServerConfig {
                     .tokenGenerator(DelegatingOAuth2TokenGenerator(*listOfNotNull(YonaTokenGenerator(), idTokenGenerator.getIfAvailable()).toTypedArray()))
                     // 클라이언트 ID 메타데이터 문서(CIMD)를 받는지 알린다(IETF 초안 6절). 관리자 설정을 따른다
                     .authorizationServerMetadataEndpoint { metadata -> metadata.authorizationServerMetadataCustomizer { builder -> builder.claim("client_id_metadata_document_supported", siteSettings.oauthCimdEnabled()) } }
-                    .authorizationEndpoint { endpoint -> endpoint.consentPage(CONSENT_PAGE).authorizationRequestConverters { it.add(0, ResourceJoiningConverter()) }.authenticationProviders { providers -> providers.forEach { useRequestValidator(it) } } }
+                    .authorizationEndpoint { endpoint -> endpoint.consentPage(CONSENT_PAGE).authorizationRequestConverters { it.add(0, ResourceJoiningConverter()) }.authenticationProviders { providers -> providers.forEach { useRequestValidator(it); useDenial(it, authorizations) } } }
                     .clientAuthentication { auth ->
                         auth.authenticationConverters { it.add(0, PublicClientTokenConverter()) }
                             .authenticationProviders { providers -> providers.forEach { provider -> useSecretHash(provider) }; providers.add(0, PublicClientTokenProvider(registeredClients)) }
@@ -80,6 +83,7 @@ class AuthorizationServerConfig {
                 exceptions.authenticationEntryPoint(DelegatingAuthenticationEntryPoint(entryPoints).also { it.setDefaultEntryPoint(Http403ForbiddenEntryPoint()) })
             }
             .addFilterAfter(YonaAuthenticationFilter(users, sessionUsers, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
+            .addFilterAfter(CimdLoginFirstFilter(), YonaAuthenticationFilter::class.java)
         // 동의 폼 제출(POST /oauth2/authorize)만 요청 위조 방지를 건다(oauth-F4). 다른 사이트가 로그인한 사용자 대신 동의를 누르게 하는 길을 막는다.
         // 인가 서버 설정기는 자기 엔드포인트를 CSRF 검사에서 빼므로 설정이 아니라 같은 필터를 이 경로에만 직접 단다. 토큰 교환처럼 외부 클라이언트가 부르는
         // 엔드포인트는 브라우저 요청이 아니므로 대상이 아니다. 동의 화면은 기존 체인이 그리며 같은 쿠키 토큰(XSRF-TOKEN)을 쓴다
@@ -105,6 +109,25 @@ class AuthorizationServerConfig {
         }
     }
 
+    /**
+     * 승인 화면의 거부를 처리한다. 거부는 범위 없이 제출된다(허용은 요청한 범위 전체를 보낸다, D-71 10번). 라이브러리는 전에 승인한 범위가 있으면 그것을 합쳐 거부로 보지 않고 인가 코드를 내주므로,
+     * 범위가 없으면 그 요청의 인가를 지우고 `access_denied`를 앱에 돌려보낸다. 전에 승인한 범위는 그대로 둔다.
+     */
+    private fun useDenial(provider: AuthenticationProvider, authorizations: YonaOAuth2AuthorizationService) {
+        if (provider !is OAuth2AuthorizationConsentAuthenticationProvider) return
+        provider.setAuthorizationConsentCustomizer { context ->
+            val submitted = context.getAuthentication<OAuth2AuthorizationConsentAuthenticationToken>()
+            if (submitted.scopes.isNotEmpty()) return@setAuthorizationConsentCustomizer
+            authorizations.remove(requireNotNull(context.authorization))
+            val request = requireNotNull(context.authorizationRequest)
+            throw OAuth2AuthorizationCodeRequestAuthenticationException(
+                OAuth2Error(OAuth2ErrorCodes.ACCESS_DENIED, "OAuth 2.0 Parameter: client_id", ERROR_URI),
+                OAuth2AuthorizationCodeRequestAuthenticationToken(request.authorizationUri, request.clientId, submitted.principal as org.springframework.security.core.Authentication,
+                    request.redirectUri?.takeIf { it.isNotBlank() } ?: requireNotNull(context.registeredClient).redirectUris.first(), request.state, request.scopes, null)
+            )
+        }
+    }
+
     /** 기밀 앱의 비밀 값은 SHA-256 해시로 저장하므로 같은 방식으로 비교한다(비밀 값이 충분히 무작위라 느린 해시가 필요 없다). */
     private fun useSecretHash(provider: AuthenticationProvider) {
         if (provider is ClientSecretAuthenticationProvider) provider.setPasswordEncoder(SecretHashEncoder)
@@ -112,23 +135,24 @@ class AuthorizationServerConfig {
 
     /**
      * 승인 요청 검증이다. 요청한 리디렉션 주소가 등록한 주소와 맞아야 하고(루프백은 포트를 무시한다, [RedirectUris.matches]), 틀리면 사용자를 그 주소로 보내지 않고 오류 화면을 낸다.
+     * 주소를 적지 않으면 등록한 주소가 하나일 때만 그 주소로 보고, `openid` 범위를 요청하면 꼭 적어야 한다(OpenID Connect Core 3.1.2.1).
      * 범위 검증은 라이브러리 기본 규칙(앱의 허용 범위 안)을 그대로 쓴다.
      */
     private fun authorizationRequestValidator(): Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> = Consumer { context ->
         val request = context.getAuthentication<OAuth2AuthorizationCodeRequestAuthenticationToken>()
         val registered = context.registeredClient.redirectUris.toList()
         val requested = request.redirectUri
-        val accepted = if (requested.isNullOrBlank()) registered.size == 1 else RedirectUris.matches(registered, requested)
+        val accepted = if (requested.isNullOrBlank()) registered.size == 1 && OidcScopes.OPENID !in request.scopes else RedirectUris.matches(registered, requested)
         if (!accepted) throw redirectUriError(request)
         OAuth2AuthorizationCodeRequestAuthenticationValidator.DEFAULT_SCOPE_VALIDATOR.accept(context)
         val resources = ProtectedResources.requested(request.additionalParameters)
-        if (resources.isNotEmpty() && !ProtectedResources.allowed(resources)) throw invalidTarget(request)
+        if (resources.isNotEmpty() && !ProtectedResources.allowed(resources)) throw invalidTarget(request, requested?.takeIf { it.isNotBlank() } ?: registered.single())
     }
 
     /** 요청한 `resource`가 이 서버의 보호 자원이 아니면 앱의 리디렉션 주소로 `invalid_target` 오류를 돌려보낸다(RFC 8707 2절). */
-    private fun invalidTarget(request: OAuth2AuthorizationCodeRequestAuthenticationToken) = OAuth2AuthorizationCodeRequestAuthenticationException(
+    private fun invalidTarget(request: OAuth2AuthorizationCodeRequestAuthenticationToken, redirectUri: String) = OAuth2AuthorizationCodeRequestAuthenticationException(
         OAuth2Error("invalid_target", "OAuth 2.0 Parameter: resource", ERROR_URI),
-        OAuth2AuthorizationCodeRequestAuthenticationToken(request.authorizationUri, request.clientId, request.principal as org.springframework.security.core.Authentication, request.redirectUri, request.state, request.scopes, request.additionalParameters)
+        OAuth2AuthorizationCodeRequestAuthenticationToken(request.authorizationUri, request.clientId, request.principal as org.springframework.security.core.Authentication, redirectUri, request.state, request.scopes, request.additionalParameters)
     )
 
     private fun redirectUriError(request: OAuth2AuthorizationCodeRequestAuthenticationToken) = OAuth2AuthorizationCodeRequestAuthenticationException(
@@ -166,6 +190,25 @@ class OAuthLoginEntryPoint : AuthenticationEntryPoint {
     companion object {
         const val SAVED_REQUEST = "dev.yona.oauth2server.SavedAuthorizationRequest"
         const val RESUME_PATH = "/oauth2/resume"
+    }
+}
+
+/**
+ * 로그인하지 않은 승인 요청의 클라이언트 ID가 문서 주소(CIMD)이면 앱을 찾기 전에 로그인 화면으로 보낸다. 라이브러리는 로그인 여부보다 앱을 먼저 확인하므로, 그대로 두면 처음 보는 앱은
+ * 없는 앱이라는 오류가 된다(처음 보는 문서는 로그인한 사용자의 요청에서만 가져온다, [dev.yona.oauth2server.cimd.CimdClientResolver]).
+ */
+class CimdLoginFirstFilter : org.springframework.web.filter.OncePerRequestFilter() {
+
+    private val authorize = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/oauth2/authorize")
+    private val login = OAuthLoginEntryPoint()
+
+    override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: jakarta.servlet.FilterChain) {
+        val signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().authentication is dev.yona.security.YonaAuthentication
+        if (!signedIn && authorize.matches(request) && dev.yona.oauth2server.cimd.CimdDocument.isClientIdUrl(request.getParameter("client_id").orEmpty())) {
+            login.commence(request, response, org.springframework.security.authentication.InsufficientAuthenticationException("로그인이 필요하다"))
+            return
+        }
+        chain.doFilter(request, response)
     }
 }
 
