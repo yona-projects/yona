@@ -221,4 +221,25 @@ class NotificationListenerTest : AbstractIntegrationTest() {
         assertEquals(ResourceType.NONISSUE_COMMENT, comment.resourceType); assertEquals("Re: [${p.name}] 글 (1)", comment.title); assertEquals(setOf(author.loginId), logins(comment))
         assertTrue(true)
     }
+
+    @Test
+    fun `비공개 프로젝트의 이슈와 글을 지워도 읽을 수 없는 사용자는 본문에서 멘션되었더라도 받지 않는다`() {
+        val p = projects.save(project().also { it.projectScope = ProjectScope.PRIVATE }); val author = user(); val outsider = user()
+        val i = issue(p, author).also { it.body = "@${outsider.loginId} 비밀"; issues.save(it) }
+        val post = posting(p, author).also { it.body = "@${outsider.loginId} 비밀"; postings.save(it) }
+        entityManager.flush()
+        publisher.publishEvent(IssueDeletedActivity(p.id!!, i.number!!, "제목", "본문", author))
+        publisher.publishEvent(PostingDeletedActivity(p.id!!, post.number!!, "글", "글 본문", author))
+        entityManager.flush()
+        assertEquals(emptyList(), eventRepository.findAll().filter { e -> outsider.loginId in logins(e) }.map { it.title }, "만들 때 받지 못한 사람은 지울 때도 제목을 알 수 없어야 한다")
+    }
+
+    @Test
+    fun `읽을 수 있는 멘션된 사용자는 삭제 알림을 받는다`() {
+        val p = project(); val author = user(); val mentioned = user()
+        val i = issue(p, author).also { it.body = "@${mentioned.loginId} 확인"; issues.save(it) }
+        entityManager.flush()
+        publisher.publishEvent(IssueDeletedActivity(p.id!!, i.number!!, "제목", "본문", author))
+        assertEquals(setOf(mentioned.loginId), logins(only()))
+    }
 }

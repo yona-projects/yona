@@ -268,18 +268,27 @@ class NotificationReceivers(
 
     // --- 글 ---
 
-    /** 새 글이나 삭제를 받을 사용자이다. 실제 구독자와 본문에서 멘션된 사용자에서 [except]를 뺀다 (v1.6 `getReceivers(abstractPosting, except)`). */
+    /**
+     * 새 글이나 삭제를 받을 사용자이다. 실제 구독자와 본문에서 멘션된 사용자에서 [except]를 뺀다 (v1.6 `getReceivers(abstractPosting, except)`).
+     * 글을 읽을 수 없는 멘션된 사용자는 뺀다. 삭제 알림은 프로젝트에 걸려 [NotificationEvents]가 읽기 권한으로 거르지 않으므로 여기서 거르지 않으면 비공개 글의 제목이 나간다.
+     */
     @Transactional(readOnly = true)
     fun forPosting(posting: Posting, except: User?): Set<User> = Group().also {
         it.addAll(actualWatchers(ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), listOfNotNull(author(posting.authorLoginId))))
-        it.addAll(mentions.mentionedUsers(posting.body.orEmpty())); it.remove(except)
+        it.addAll(readableMentions(ResourceType.BOARD_POST, requireNotNull(posting.id), posting.body)); it.remove(except)
     }.toSet()
 
     /** 이슈 삭제를 받을 사용자이다 ([forPosting]과 같은 규칙). */
     @Transactional(readOnly = true)
     fun forDeletedIssue(issue: Issue, except: User?): Set<User> = Group().also {
-        it.addAll(issueWatchers(issue)); it.addAll(mentions.mentionedUsers(issue.body.orEmpty())); it.remove(except)
+        it.addAll(issueWatchers(issue)); it.addAll(readableMentions(ResourceType.ISSUE_POST, requireNotNull(issue.id), issue.body)); it.remove(except)
     }.toSet()
+
+    /** [body]에서 멘션된 사용자 가운데 [type], [id] 리소스를 읽을 수 있는 사용자이다. */
+    private fun readableMentions(type: ResourceType, id: Long, body: String?): List<User> {
+        val resource = lookup.get(type, id.toString())
+        return mentions.mentionedUsers(body.orEmpty()).filter { accessControl.isAllowed(it, resource, Operation.READ) }
+    }
 
     /** 글 본문이 바뀔 때 받을 필수 수신자이다. 글을 직접 구독한 사용자, 작성자와 프로젝트에서 이 이벤트를 받겠다고 한 사용자에서 구독 해제자 등을 뺀다. */
     @Transactional(readOnly = true)
