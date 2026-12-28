@@ -116,7 +116,3 @@ $theme-colour: #FFF;
 .dark-pink:before     { @include brighten-if-needed($dark-pink, 5%); }
 
 
-// Utility class to provide JavaScript with a reliable brightness indicator
-.theme-colour-check{
-	background: $theme-colour;
-}

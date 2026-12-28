@@ -239,8 +239,8 @@ export const tests = [
     const page = await openSetting(); const r = await page.evaluate(() => ['.GIT', 'foo.wiki', 'foo.WIKI', 'wiki', 'foo'].map((v) => { $('#project-name').val(v); return $('#save').triggerHandler('click'); })); const n = await notes(page); await finish(page);
     assert.deepEqual(r, [false, false, false, true, true]); assert.deepEqual(n, Array(3).fill('project.name.reserved.alert'));
   } },
-  { name: '프로젝트 설정: 코드를 끈 뒤 풀 리퀘스트나 리뷰를 켜면 기본 브랜치와 저장소 종류 설정도 다시 보인다', run: async () => {
-    for (const id of ['menuSettingPullRequest', 'menuSettingReview']) { const page = await openSetting(); await page.click('#menuSettingCode'); await page.click('#' + id); const r = await page.evaluate(() => ['menuSettingCode'].map((i) => document.getElementById(i).checked).concat(['defaultBranceSettingPanel', 'subMenuProjectChangeVCS'].map((i) => $('#' + i).css('display')))); await finish(page); assert.deepEqual(r, [true, 'block', 'block'], id); }
+  { name: '프로젝트 설정: 코드를 끈 뒤 풀 리퀘스트나 리뷰를 켜면 기본 브랜치 설정도 다시 보인다', run: async () => {
+    for (const id of ['menuSettingPullRequest', 'menuSettingReview']) { const page = await openSetting(); await page.click('#menuSettingCode'); await page.click('#' + id); const r = await page.evaluate(() => ['menuSettingCode'].map((i) => document.getElementById(i).checked).concat($('#defaultBranceSettingPanel').css('display'))); await finish(page); assert.deepEqual(r, [true, 'block'], id); }
   } },
   { name: '되돌릴 수 없는 요청: "예"를 거듭 눌러도 한 번만 보내고, 실패하면 다시 보낼 수 있다(저장소 종류, 프로젝트 삭제, 조직 삭제)', run: async () => {
     for (const [file, name, button, input, modal, key] of [['project.ChangeVCS', 'project.ChangeVCS', 'btnChangeVCSExec', 'vcsConfirmName', 'alertChangeVCS', 'sProjectName'], ['project.Delete', 'project.Delete', 'btnDeleteExec', 'deleteConfirmName', 'alertDeletion', 'sProjectName'], ['organization.Delete', 'organization.Delete', 'btnDeleteExec', 'deleteConfirmName', 'alertDeletion', 'sOrgName']]) {
@@ -405,6 +405,6 @@ async function openMembers() {
 }
 
 async function openSetting() {
-  const page = await open('<form id="saveSetting"><input id="project-name"><button id="save" type="button">저장</button><input type="checkbox" id="menuSettingCode" checked><input type="checkbox" id="menuSettingPullRequest" checked><input type="checkbox" id="menuSettingReview" checked><div id="reviewerCountSettingPanel"></div><div id="defaultBranceSettingPanel"></div><div id="subMenuProjectChangeVCS"></div></form>', ['esm/service/project.Setting.js']);
+  const page = await open('<form id="saveSetting"><input id="project-name"><button id="save" type="button">저장</button><input type="checkbox" id="menuSettingCode" checked><input type="checkbox" id="menuSettingPullRequest" checked><input type="checkbox" id="menuSettingReview" checked><div id="reviewerCountSettingPanel"></div><div id="defaultBranceSettingPanel"></div></form>', ['esm/service/project.Setting.js']);
   await page.evaluate(() => { new yona.project.Setting({}); }); return page;
 }

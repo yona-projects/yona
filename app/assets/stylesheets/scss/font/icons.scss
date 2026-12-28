@@ -25,18 +25,8 @@
 	-webkit-font-smoothing: antialiased;
 }
 
-// Tweak Atom's default icon classes
-.header > .icon-repo:before            { top: 1px; text-align: left; }
-.header > .icon-file-directory:before  { top: 1px }
-
 // Avoid enforcing fixed-width icons in tabs
 .tab > .icon:before { width: auto; }
-
-// Turn off antialiasing for Mac OS
-.thicken { @include thicken; }
-
-// Accentuate an icon's edges
-.sharpen { @include sharpen; }
 
 
 

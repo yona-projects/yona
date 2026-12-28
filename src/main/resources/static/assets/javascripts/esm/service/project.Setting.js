@@ -50,7 +50,6 @@ const Setting = function(htOptions){
         htElement.welMenuSettingReview = $("#menuSettingReview");
         htElement.welReviewerCountSettingPanel = $("#reviewerCountSettingPanel");
         htElement.welDefaultBranceSettingPanel = $("#defaultBranceSettingPanel");
-        htElement.welSubMenuProjectChangeVCS = $("#subMenuProjectChangeVCS");
     }
 
     /**
@@ -108,7 +107,6 @@ const Setting = function(htOptions){
 
             htElement.welReviewerCountSettingPanel.hide();
             htElement.welDefaultBranceSettingPanel.hide();
-            htElement.welSubMenuProjectChangeVCS.hide();
         } else {
             htElement.welMenuSettingPullRequest.prop("checked", htVar.bRememberedPullRequest === true);
             htElement.welMenuSettingReview.prop("checked", htVar.bRememberedReview === true);
@@ -119,12 +117,11 @@ const Setting = function(htOptions){
     }
 
     /**
-     * 코드 메뉴를 켜고, 코드를 끌 때 숨긴 기본 브랜치와 저장소 종류 설정을 다시 보인다. 풀 리퀘스트나 리뷰를 켜도 코드가 함께 켜진다.
+     * 코드 메뉴를 켜고, 코드를 끌 때 숨긴 기본 브랜치 설정을 다시 보인다. 풀 리퀘스트나 리뷰를 켜도 코드가 함께 켜진다.
      */
     function _turnOnCode() {
         htElement.welMenuSettingCode.prop("checked", true);
         htElement.welDefaultBranceSettingPanel.show();
-        htElement.welSubMenuProjectChangeVCS.show();
     }
 
     function _onClickMenuSettingPullRequest() {

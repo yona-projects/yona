@@ -23,7 +23,7 @@ const clickResult = (page, sel) => page.evaluate((sel) => { const e = $.Event('c
 
 const SETTING = `<form id="saveSetting"><input id="logoPath" type="file"><input id="project-name" value=""><button id="save" type="button">저장</button>
 <input type="checkbox" id="menuSettingCode" checked><input type="checkbox" id="menuSettingPullRequest" checked><input type="checkbox" id="menuSettingReview" checked>
-<div id="reviewerCountSettingPanel"></div><div id="defaultBranceSettingPanel"></div><div id="subMenuProjectChangeVCS"></div></form>`;
+<div id="reviewerCountSettingPanel"></div><div id="defaultBranceSettingPanel"></div></form>`;
 
 export const tests = [
   { name: '프로젝트 설정: 이름은 영숫자, 하이픈, 밑줄, 점, 한글만 허용하고 ".", "..", ".git"은 예약어로 막는다', run: async () => {

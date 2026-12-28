@@ -126,10 +126,6 @@ input[type="search"], input[type="tel"], input[type="color"] {
     .loginid     { color:#999; }
 }
 
-/** buttons **/
-.icon-refresh {
-  cursor: pointer;
-}
 .nbtn:disabled{
     background-color: #dadada !important;
     color:gray;
@@ -264,8 +260,6 @@ button.nbtn {
 
     &.active {
         @include border-radius(1px);
-        &.active-white   { color:#fff; }
-        &.active-dimgray { color:#696969; }
     }
 
     &:hover {
@@ -319,10 +313,6 @@ span.issue-label {
 }
 /* */
 
-/** input **/
-/* 검색버튼 스타일 */
-.btn-search { @include btn-search; }
-
 /** Avatar Wraps **/
 .avatar-wrap {
     width:32px; height:32px; /* default size: medium */
@@ -334,7 +324,6 @@ span.issue-label {
     -moz-border-radius: 3px !important;
     border-radius: 3px !important;
 
-    &.mini    { width:12px; height:12px; }
     &.smaller { width:20px; height:20px; }
     &.small   { width:24px; height:24px; box-sizing: content-box; }
     &.medium  { width:32px; height:32px; }
@@ -381,13 +370,6 @@ span.issue-label {
 
         .editor-notice-label {
             padding:4px 15px;
-
-            .unsaved {
-                border: 1px solid $state-rejected;
-                border-radius: 3px;
-                color: $state-rejected;
-                padding: 2px 4px;
-            }
 
             .saved {
                 border: 1px solid #8bc34a;
@@ -579,10 +561,6 @@ span.issue-label {
 
     i { line-height:1.25rem;}
 
-    &.ybtn-medium {
-        padding:4px 12px;
-    }
-
     &:first-child {
         margin-left:0;
     }
@@ -604,11 +582,6 @@ span.issue-label {
         font-size: 1rem !important;
     }
 
-    &.ybtn-middle {
-        padding: 7px 15px !important;
-        font-size: 0.875rem !important;
-    }
-
     &.ybtn-mini {
         padding: 0 6px !important;
         font-size: 0.65625rem !important;
@@ -620,11 +593,6 @@ span.issue-label {
         line-height: 1rem !important;
 
          i { line-height:1rem;}
-    }
-
-    &.ybtn-maximum {
-        padding: 20px 30px !important;
-        font-size: 1.625rem !important;
     }
 
     &.ybtn-fullsize {
@@ -639,16 +607,8 @@ span.issue-label {
     }
 
 
-    &.ybtn-primary, &.ybtn-success,&.ybtn-info, &.ybtn-danger,&.ybtn-inverse, &.ybtn-disabled, &.ybtn-transparent, &.ybtn-watching  {
+    &.ybtn-primary, &.ybtn-success, &.ybtn-info, &.ybtn-danger, &.ybtn-inverse, &.ybtn-disabled, &.ybtn-watching {
         color:$yobi-white;
-    }
-
-    &.ybtn-gray {
-        backgroun-color: $yobi-white-dark;
-
-        &:hover, &:focus, &:active, &:focus {
-            background-color: $yobi-white !important;
-        }
     }
 
     &.ybtn-primary {
@@ -719,14 +679,6 @@ span.issue-label {
         }
     }
 
-    &.ybtn-transparent {
-        background-color : rgba(0,0,0, 0.25);
-
-        &:hover, &:focus {
-            background-color: rgba(0,0,0, 0.45);
-        }
-    }
-
     &.ybtn-disabled, &[disabled] {
         background-color : $yobi-btn-disabled !important;
         border:none;
@@ -744,15 +696,6 @@ span.issue-label {
 
         &:hover, &:focus {
             background-color: #e0dad4 !important;
-        }
-    }
-
-    &.ybtn-unwatching {
-        background-color : $yobi-btn-disabled !important;
-        border:none;
-
-        &:hover, &:focus {
-            background-color:  !important;
         }
     }
 
@@ -793,13 +736,6 @@ span.issue-label {
 
     }
 
-    &.round-left {
-        @include border-radius(6px 0 0 6px);
-    }
-
-    &.round-right {
-        @include border-radius(0 6px 6px 0);
-    }
 }
 
 .dropdown-menu {

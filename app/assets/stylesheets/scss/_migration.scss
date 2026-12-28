@@ -5,10 +5,6 @@
     border-top: 1px solid rgba(85, 85, 85, 0.53);
     border-bottom: 1px solid #ccc;
   }
-  .title-text {
-    font-family: 'Montserrat', sans-serif;
-    font-size: 1.25rem;
-  }
   .left-border {
     border-left: 1px solid #ccc;
   }
@@ -188,11 +184,6 @@
     font-size: 0.8125rem;
     color: #999;
   }
-  .metainfo {
-    font-size: 0.875rem;
-    color: #999;
-  }
-
   .project-list {
     margin: 5px 10px;
   }
@@ -228,17 +219,6 @@
     overflow: auto;
     border: 1px solid #ccc;
     border-left: none !important;
-  }
-
-  .dl-horizontal {
-    font-size: 0.75rem !important;
-    dd {
-      margin-left: 120px !important;
-      width: 100% !important;
-    }
-    dt {
-      width: 100px !important;
-    }
   }
 
   .text-align-left {
@@ -283,8 +263,5 @@
   }
   .table-bordered {
     width: 100%;
-  }
-  .warn-no-worker, .warn-user-project {
-    color: red;
   }
 }
