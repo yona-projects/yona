@@ -141,7 +141,7 @@ class SiteDataController(
     /** 가져오기가 예외로 끝났다. 테이블을 이미 바꾼 뒤일 수 있으므로 실패도 감사 기록에 남긴다. */
     private fun importFailed(e: Exception, via: String): Any {
         log.error("Failed to import data", e)
-        audit.recordIndependent(AuditEvent("site.data_imported", AuditOutcome.FAILURE, targetType = "site", details = mapOf("via" to via, "error" to e.javaClass.simpleName)))
+        audit.record(AuditEvent("site.data_imported", AuditOutcome.FAILURE, targetType = "site", details = mapOf("via" to via, "error" to e.javaClass.simpleName)))
         return ErrorViews.badRequest()
     }
 
