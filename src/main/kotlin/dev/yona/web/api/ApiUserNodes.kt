@@ -30,16 +30,35 @@ class ApiUserNodes(
     private val messages: MessageSource
 ) {
 
-    /** 활성 사용자를 로그인 ID, 이름, 영문 이름에서 찾는다. [type]이 있으면 그 항목이 [query]와 같은 사용자만이다. */
-    fun search(query: String, type: String?): List<User> {
+    /**
+     * 활성 사용자를 로그인 ID, 이름, 영문 이름에서 찾는다. [type]이 있으면 그 항목이 [query]와 같은 사용자만이다. 자판을 누를 때마다 부르므로 보여 줄 [MAX_FETCH_USERS]명까지만 읽고
+     * 전체 수는 따로 센다(v1.6 `setMaxRows`).
+     */
+    fun search(query: String, type: String?): Found<User> {
         val where = if (type.isNullOrBlank()) {
             "(lower(u.loginId) like lower(concat('%', :q, '%')) escape '\\' or lower(u.name) like lower(concat('%', :q, '%')) escape '\\' or lower(u.englishName) like lower(concat('%', :q, '%')) escape '\\')"
         } else {
-            val field = TYPES[type] ?: return emptyList()
+            val field = TYPES[type] ?: return Found(emptyList(), 0)
             "u.$field = :q"
         }
-        return entityManager.createQuery("select u from User u where u.state = :state and $where order by u.id", User::class.java)
-            .setParameter("state", UserState.ACTIVE).setParameter("q", if (type.isNullOrBlank()) dev.yona.util.LikeEscape.escape(query) else query).resultList
+        val value = if (type.isNullOrBlank()) dev.yona.util.LikeEscape.escape(query) else query
+        return found("User u where u.state = :state and $where", "u", User::class.java, mapOf("state" to UserState.ACTIVE, "q" to value))
+    }
+
+    /** 이름에 [query]가 들어 있는 공개 프로젝트를 번호 순서로 [MAX_FETCH_USERS]개까지 찾는다. */
+    fun searchPublicProjects(query: String): Found<Project> = found(
+        "Project p where p.projectScope = :scope and lower(p.name) like lower(concat('%', :q, '%')) escape '\\'", "p", Project::class.java,
+        mapOf("scope" to dev.yona.domain.enumeration.ProjectScope.PUBLIC, "q" to dev.yona.util.LikeEscape.escape(query))
+    )
+
+    /** 검색 결과의 앞부분과 조건에 맞는 전체 수이다. */
+    class Found<T>(val items: List<T>, val total: Long)
+
+    private fun <T : Any> found(from: String, alias: String, type: Class<T>, parameters: Map<String, Any>): Found<T> {
+        val items = entityManager.createQuery("select $alias from $from order by $alias.id", type).also { q -> parameters.forEach { (k, v) -> q.setParameter(k, v) } }.setMaxResults(MAX_FETCH_USERS).resultList
+        // 한 쪽을 다 채우지 못했으면 그것이 전부이다
+        if (items.size < MAX_FETCH_USERS) return Found(items, items.size.toLong())
+        return Found(items, entityManager.createQuery("select count($alias) from $from", java.lang.Long::class.java).also { q -> parameters.forEach { (k, v) -> q.setParameter(k, v) } }.singleResult.toLong())
     }
 
     /** 검색 결과 중 이 프로젝트의 담당자나 공유자 후보가 될 수 있는지 본다. 공개 프로젝트는 누구나, 비공개는 구성원(과 조직 구성원)이다. */

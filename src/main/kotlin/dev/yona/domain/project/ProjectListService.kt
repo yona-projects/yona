@@ -33,15 +33,27 @@ class ProjectListService(
     private val users: UserRepository,
     private val properties: YonaProperties,
     private val favorites: dev.yona.domain.misc.FavoriteProjectRepository,
-    private val accessControl: dev.yona.access.AccessControl
+    private val accessControl: dev.yona.access.AccessControl,
+    private val readConditions: dev.yona.access.ReadConditions,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
+
+    /** [owner](대소문자 무시)가 소유한 프로젝트 가운데 [viewer]가 읽을 수 있고 목록에 보일 수 있는 것을 최근에 만든 순서로 돌려준다. */
+    @Transactional(readOnly = true)
+    fun listedByOwner(owner: String, viewer: dev.yona.domain.user.User): List<Project> {
+        val readable = readConditions.project(viewer, "p")
+        val listed = readConditions.listedProject(viewer, "p")
+        return entityManager.createQuery(
+            "select p from Project p left join fetch p.organization left join fetch p.originalProject where lower(p.owner) = lower(:owner) and ${readable.clause} and ${listed.clause} order by p.createdDate desc, p.id desc", Project::class.java
+        ).setParameter("owner", owner).also { readable.bind(it); listed.bind(it) }.resultList
+    }
 
     /** 쪽 번호는 1부터이다. 한 쪽에 [PAGE_SIZE]개씩 돌려준다. [mine]이 있으면 그 사용자의 [ProjectListTab] 목록이고 비공개 프로젝트도 나온다. */
     @Transactional(readOnly = true)
     fun page(query: String?, labelIds: Set<Long>, pageNum: Int, canSeeAll: Boolean, mine: MyProjects? = null): Page<ProjectListItem> {
         val page = projects.findAll(
             if (mine == null) specification(query, labelIds, canSeeAll) else specification(query, labelIds, true).and(belongsTo(mine)),
-            PageRequest.of(pageNum - 1, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdDate"))
+            PageRequest.of(dev.yona.util.PageOffsets.index(pageNum - 1, PAGE_SIZE), PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdDate"))
         )
         return page.map { toItem(it) }
     }

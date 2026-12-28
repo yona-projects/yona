@@ -32,11 +32,9 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
  * 검색 REST이다(로드맵 X-30c, `decisions.md` D-49). 웹 검색([dev.yona.web.search.SearchController])과 같은 서비스와 가시성 규칙을 쓰고 결과를 JSON으로 돌려준다.
@@ -136,15 +134,16 @@ class ExternalSearchApiController(
         val page = request.getParameter("pageNum")?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: return requests.message(HttpStatus.BAD_REQUEST, "pageNum must be 1 or more") } ?: 1
 
         val readable = readConditions.pullRequestProject(user, "pr.toProject")
-        val where = StringBuilder("where (lower(pr.title) like :kw escape '\\' or lower(cast(pr.body as string)) like :kw escape '\\') and ${readable.clause}")
+        val listed = readConditions.listedProject(user, "pr.toProject")
+        val where = StringBuilder("where (lower(pr.title) like :kw escape '\\' or lower(cast(pr.body as string)) like :kw escape '\\') and ${readable.clause} and ${listed.clause}")
         if (states.isNotEmpty()) where.append(" and pr.state in :states")
         fun <T> query(jpql: String, type: Class<T>) = entityManager.createQuery(jpql, type).also { q ->
             q.setParameter("kw", dev.yona.util.LikeEscape.contains(keyword))
             if (states.isNotEmpty()) q.setParameter("states", states)
-            readable.bind(q)
+            readable.bind(q); listed.bind(q)
         }
         val total = query("select count(pr) from PullRequest pr $where", java.lang.Long::class.java).singleResult.toLong()
-        val items = query("select pr from PullRequest pr $where order by pr.created desc, pr.id desc", PullRequest::class.java).setFirstResult((page - 1) * PULL_REQUEST_PAGE_SIZE).setMaxResults(PULL_REQUEST_PAGE_SIZE).resultList
+        val items = query("select pr from PullRequest pr $where order by pr.created desc, pr.id desc", PullRequest::class.java).setFirstResult(dev.yona.util.PageOffsets.of(page - 1, PULL_REQUEST_PAGE_SIZE)).setMaxResults(PULL_REQUEST_PAGE_SIZE).resultList
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(
             linkedMapOf(
                 "keyword" to keyword, "state" to state, "items" to pullRequestJson.summaries(items), "page" to page, "pageSize" to PULL_REQUEST_PAGE_SIZE,

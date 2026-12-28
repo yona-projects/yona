@@ -290,6 +290,16 @@ class ExternalProjectApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `내보내기에는 내 초안만 들어가고 남의 초안과 그 작성자는 들어가지 않는다`() {
+        val project = newProject(); val manager = member(project, RoleType.MANAGER, "mgr-draft-tk"); val other = newUser()
+        fun draft(number: Long, author: User) = issues.save(Issue(project = project, number = number, title = "초안$number", body = "b", state = State.DRAFT, isDraft = true, authorId = author.id, authorLoginId = author.loginId, authorName = author.name, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        draft(1, other); draft(2, manager)
+        json(get(api("owners/${project.owner}/projects/${project.name}/exports")), manager.token, null).andExpect(status().isOk)
+            .andExpect(jsonPath("$.issueCount").value(1)).andExpect(jsonPath("$.issues.length()").value(1)).andExpect(jsonPath("$.issues[0].title").value("초안2"))
+            .andExpect(jsonPath("$.authors.length()").value(1)).andExpect(jsonPath("$.authors[0].loginId").value(manager.loginId))
+    }
+
+    @Test
     fun `내보내기는 프로젝트를 지울 수 있는 사용자만 한다`() {
         val project = newProject(); val m = member(project)
         json(get(api("owners/${project.owner}/projects/${project.name}/exports")), m.token, null).andExpect(status().isForbidden)

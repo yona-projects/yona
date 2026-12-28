@@ -86,10 +86,9 @@ class IssueFormApiController(
         }
 
         val found = nodesOf.search(query, type)
-        val shown = found.take(ApiUserNodes.MAX_FETCH_USERS)
-        shown.filter { nodesOf.isCandidate(project, it) }.forEach { nodesOf.userNode(it, viewer, nodes) }
+        found.items.filter { nodesOf.isCandidate(project, it) }.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
-        if (found.size > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.size}")
+        if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")
         return builder.body(nodes)
     }
 

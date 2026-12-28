@@ -23,10 +23,20 @@ class ReadCondition(val clause: String, val parameters: Map<String, Any>) {
  * [AccessControl.isAllowed]의 읽기 규칙을 바꾸면 여기도 함께 바꿔야 한다. 이슈의 초안은 다루지 않으므로 부르는 쪽이 뺀다.
  */
 @Component
-class ReadConditions(private val accessControl: AccessControl, private val orgPolicy: OAuthOrgPolicyGuard) {
+class ReadConditions(private val accessControl: AccessControl, private val orgPolicy: OAuthOrgPolicyGuard, private val properties: dev.yona.config.YonaProperties) {
 
     /** [viewer]가 읽을 수 있는 프로젝트이다. [path]는 질의에서 프로젝트를 가리키는 경로(`p`, `i.project` 등)이다. */
     fun project(viewer: User, path: String): ReadCondition = Builder(viewer).run { build(path, if (siteManager) null else readableProject(path)) }
+
+    /**
+     * [viewer]에게 목록으로 보일 수 있는 프로젝트이다. 읽을 수 있어도 사이트가 프로젝트 목록을 숨기면(`yona.hide-project-listing`) 공개 프로젝트는 구성원과 소속 조직의 구성원에게만
+     * 목록과 검색에 나온다(R-50-4). 이름을 아는 프로젝트를 여는 것은 막지 않으므로 한 건을 읽는 판정에는 쓰지 않는다. 숨기지 않으면 항상 참이다.
+     */
+    fun listedProject(viewer: User, path: String): ReadCondition = Builder(viewer).run {
+        if (!properties.hideProjectListing || siteManager) return ReadCondition("(1 = 1)", emptyMap())
+        parameters["readPublic"] = ProjectScope.PUBLIC
+        ReadCondition("($path.projectScope <> :readPublic or ${member(path)} or ${organizationMember(path)})", parameters)
+    }
 
     /**
      * [viewer]가 읽을 수 있는 이슈이다. 프로젝트를 읽을 수 있는 사람에 더해 공유자(부모 이슈의 공유자 포함), 공개 프로젝트에서 이슈를 쓰거나 맡은 게스트도 읽는다.
@@ -62,6 +72,11 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
             return "exists (select 1 from ProjectUser readMember where readMember.project.id = $path.id and readMember.user.id = :readUser)"
         }
 
+        fun organizationMember(path: String): String {
+            parameters["readUser"] = requireNotNull(viewer.id)
+            return "$path.organization.id in (select readOrg.organization.id from OrganizationUser readOrg where readOrg.user.id = :readUser)"
+        }
+
         /** 공개 프로젝트(게스트는 뺀다), 구성원인 프로젝트, 관리하는 조직의 프로젝트, 속한 조직의 비공개가 아닌 프로젝트이다. */
         fun readableProject(path: String): String {
             parameters["readOrgAdmin"] = RoleType.ORG_ADMIN.id
@@ -69,7 +84,7 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
             val public = if (viewer.isGuest == true) "" else "$path.projectScope = :readPublic or ".also { parameters["readPublic"] = ProjectScope.PUBLIC }
             return public + member(path) +
                 " or $path.organization.id in (select readAdmin.organization.id from OrganizationUser readAdmin where readAdmin.user.id = :readUser and readAdmin.role.id = :readOrgAdmin)" +
-                " or ($path.projectScope <> :readPrivate and $path.organization.id in (select readOrg.organization.id from OrganizationUser readOrg where readOrg.user.id = :readUser))"
+                " or ($path.projectScope <> :readPrivate and ${organizationMember(path)})"
         }
 
         /** 읽기 조건에 조직의 OAuth 앱 정책(X-39, D-78)을 더한다. 막힌 조직의 프로젝트는 사이트 관리자에게도 익명에게 보이는 만큼만 보인다. */

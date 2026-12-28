@@ -39,6 +39,7 @@ class ExternalPullRequestDiscussionApiController(
     @io.swagger.v3.oas.annotations.Operation(operationId = "getPullRequestDiscussion", tags = [ApiTags.PULL_REQUEST], summary = "풀 리퀘스트의 토론", description = "댓글과 리뷰를 시각 순으로 담는다(Magpie 연동). 종류는 comment, review, approval, change-request이다.")
     @ApiResponse(responseCode = "200", description = "토론", content = [Content(schema = Schema(implementation = PullRequestDiscussionResponse::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 코드를 볼 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/pullrequests/{number}/discussion")
     @Transactional(readOnly = true)
     fun discussion(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -65,13 +66,14 @@ class ExternalPullRequestDiscussionApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "until", description = "창의 끝(미만). 생략하면 지금", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "리뷰 활동", content = [Content(schema = Schema(implementation = ReviewActivityResponse::class))])
     @ApiResponse(responseCode = "400", description = "`reviewer`가 없는 사용자이다. `since`나 `until`을 읽을 수 없거나 `since`가 `until`보다 늦다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 코드를 볼 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/activity/reviews")
     @Transactional(readOnly = true)
     fun reviewActivity(
         @PathVariable owner: String, @PathVariable projectName: String, @RequestParam(required = false) reviewer: String?, @RequestParam(required = false) since: String?,
         @RequestParam(required = false) until: String?, @RequestParam(required = false) membersOnly: Boolean?, request: HttpServletRequest
     ): Any {
-        val target = support.target(owner, projectName, null, request, requireCodeAccess = false)
+        val target = support.target(owner, projectName, null, request)
         target.error?.let { return it }
         val project = requireNotNull(target.project)
         val login = reviewer?.trim()?.takeIf { it.isNotEmpty() }

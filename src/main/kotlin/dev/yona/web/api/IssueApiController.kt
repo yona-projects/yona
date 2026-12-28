@@ -6,7 +6,6 @@ import dev.yona.access.asResource
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueCommentService
 import dev.yona.domain.issue.IssueListService
@@ -18,14 +17,12 @@ import dev.yona.domain.issue.IssueService
 import dev.yona.domain.issue.MassEdit
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
-import jakarta.persistence.EntityManager
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -40,8 +37,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
-import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 import java.security.MessageDigest
 
 /**
@@ -68,10 +63,8 @@ class IssueApiController(
     private val users: UserRepository,
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
-    private val entityManager: EntityManager
+    private val requests: ApiRequests
 ) {
-    private val mapper = JsonMapper.builder().build()
-
     // --- 담당자 ---
 
     /**
@@ -109,9 +102,9 @@ class IssueApiController(
         }
 
         val found = nodesOf.search(query, type)
-        found.take(ApiUserNodes.MAX_FETCH_USERS).filter { nodesOf.isCandidate(project, it) }.forEach { nodesOf.userNode(it, viewer, nodes) }
+        found.items.filter { nodesOf.isCandidate(project, it) }.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
-        if (found.size > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.size}")
+        if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")
         return builder.body(nodes)
     }
 
@@ -122,20 +115,17 @@ class IssueApiController(
     @PostMapping("/{owner}/{projectName}/issue/{number}/assignees")
     @Transactional
     fun updateAssignees(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (project, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
-        // 수정 권한이 없으면 403이다. v1.6은 아무것도 바꾸지 않고 200으로 이슈 주소만 돌려줬다(보안 보강, A-459)
-        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Forbidden")
+        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden")
         val result = linkedMapOf<String, Any?>()
-        if (viewer != null && accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) {
-            val assignees = json.findValue("assignees")
-            if (assignees == null || assignees.size() == 0) return message(HttpStatus.BAD_REQUEST, "No assignee")
-            for (item in assignees) {
-                val target = users.findByLoginIdIgnoreCase(item.asString(""))
-                massService.apply(issue, viewer, MassEdit(assigneeId = target?.id ?: MassEdit.NONE))
-                result["assignee"] = linkedMapOf("loginId" to target?.loginId.orEmpty(), "name" to (target?.let { UserDisplay.of(it, viewer.lang) } ?: nodesOf.message("common.none")))
-            }
+        val assignees = json.findValue("assignees")
+        if (assignees == null || assignees.size() == 0) return requests.message(HttpStatus.BAD_REQUEST, "No assignee")
+        for (item in assignees) {
+            val target = users.findByLoginIdIgnoreCase(item.asString(""))
+            massService.apply(issue, viewer, MassEdit(assigneeId = target?.id ?: MassEdit.NONE))
+            result["assignee"] = linkedMapOf("loginId" to target?.loginId.orEmpty(), "name" to (target?.let { UserDisplay.of(it, viewer.lang) } ?: nodesOf.message("common.none")))
         }
         // v1.6 IssueApi.updateAssginees: 요청 경로 변수로 역방향 라우트를 만들어 구간마다 퍼센트 인코딩한다
         result["issue"] = dev.yona.util.UrlPaths.projectPath(owner, projectName) + "/issue/$number"
@@ -171,14 +161,12 @@ class IssueApiController(
         if (!nodesOf.acceptsJson(request)) return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build<Void>()
         val viewer = currentUserProvider.get().user
         val foundUsers = nodesOf.search(query, type)
-        val foundProjects = entityManager.createQuery(
-            "select p from Project p where p.projectScope = :scope and lower(p.name) like lower(concat('%', :q, '%')) escape '\\' order by p.id", Project::class.java
-        ).setParameter("scope", ProjectScope.PUBLIC).setParameter("q", dev.yona.util.LikeEscape.escape(query)).resultList
-        val total = foundUsers.size + foundProjects.size
+        val foundProjects = nodesOf.searchPublicProjects(query)
+        val total = foundUsers.total + foundProjects.total
         val limit = if (total > ApiUserNodes.MAX_FETCH_USERS) ApiUserNodes.MAX_FETCH_USERS / 2 else Int.MAX_VALUE
         val nodes = mutableListOf<Map<String, Any?>>()
-        foundUsers.take(limit).forEach { nodesOf.userNode(it, viewer, nodes) }
-        foundProjects.take(limit).forEach {
+        foundUsers.items.take(limit).forEach { nodesOf.userNode(it, viewer, nodes) }
+        foundProjects.items.take(limit).forEach {
             val node = linkedMapOf<String, Any?>("loginId" to it.id, "name" to "${it.owner}/${it.name}", "avatarUrl" to "", "type" to "project")
             if (node !in nodes) nodes += node
         }
@@ -191,17 +179,17 @@ class IssueApiController(
     @PostMapping("/{owner}/{projectName}/issue/{number}/share")
     @Transactional
     fun updateSharer(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
-        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Permission denied")
+        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Permission denied")
         val sharer = json.findValue("sharer")
-        if (sharer == null || sharer.size() == 0) return message(HttpStatus.BAD_REQUEST, "No sharer")
+        if (sharer == null || sharer.size() == 0) return requests.message(HttpStatus.BAD_REQUEST, "No sharer")
         val action = json.findValue("action")?.asString("").orEmpty()
         val add = when {
             action.equals("add", ignoreCase = true) -> true
             action.equals("delete", ignoreCase = true) -> false
-            else -> return message(HttpStatus.BAD_REQUEST, "Unsupported action: $action")
+            else -> return requests.message(HttpStatus.BAD_REQUEST, "Unsupported action: $action")
         }
         val loginId = sharer.findValue("loginId")?.asString("").orEmpty()
         val change = if (sharer.findValue("type")?.asString("") == "project") {
@@ -210,7 +198,7 @@ class IssueApiController(
                 ?.let { sharerService.changeByProject(issue, viewer, it, add) }
         } else {
             sharerService.changeByUser(issue, viewer, loginId, add, viewer.lang)
-        } ?: return message(HttpStatus.BAD_REQUEST, "Wrong sharer: $loginId")
+        } ?: return requests.message(HttpStatus.BAD_REQUEST, "Wrong sharer: $loginId")
         return nodesOf.json(linkedMapOf("action" to change.action, "sharer" to change.name))
     }
 
@@ -227,7 +215,7 @@ class IssueApiController(
     private fun weight(owner: String, projectName: String, number: Long, delta: Int): Any {
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
-        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Permission denied")
+        if (viewer == null || !accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Permission denied")
         return nodesOf.json(linkedMapOf("weight" to issueService.adjustWeight(issue, delta)))
     }
 
@@ -238,20 +226,20 @@ class IssueApiController(
     @IsAllowed(Operation.READ)
     @Transactional(readOnly = true)
     fun detectChange(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val viewer = currentUserProvider.get().user ?: return message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val result = linkedMapOf<String, Any?>()
         val received = json.findValue("issueBodyChecksum")?.asString("").orEmpty()
         val receivedCount = json.findValue("numOfComments")?.asInt(0) ?: 0
-        val all = comments.findByIssueIdOrderByCreatedDateAscIdAsc(requireNotNull(issue.id))
-        if (receivedCount < all.size) {
-            val last = all.last()
-            result["commentAuthorName"] = last.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }?.let { UserDisplay.of(it, viewer.lang) }
+        // 열어 둔 화면마다 주기적으로 부르므로 댓글은 세기만 하고, 늘었을 때만 마지막 하나를 읽는다
+        val count = comments.countByIssueId(requireNotNull(issue.id)).toInt()
+        if (receivedCount < count) {
+            result["commentAuthorName"] = comments.findFirstByIssueIdOrderByCreatedDateDescIdDesc(requireNotNull(issue.id))?.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }?.let { UserDisplay.of(it, viewer.lang) }
         }
         val hex = sha1(issue.body.orEmpty())
         result["issueBodyChanged"] = hex != received
-        result["numOfComments"] = all.size
+        result["numOfComments"] = count
         result["issueBodyChecksum"] = hex
         result["issueUpdateDate"] = issue.updatedDate?.time
         result["result"] = "ok"
@@ -268,7 +256,7 @@ class IssueApiController(
     @IsAllowed(Operation.READ)
     @Transactional(readOnly = true)
     fun commentNotiReceivers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         val parentId = json.findValue("parentCommentId")?.asString("")?.takeIf { it.isNotBlank() }?.toLongOrNull()
@@ -285,10 +273,10 @@ class IssueApiController(
     @PatchMapping("/{owner}/{projectName}/issue/{number}/content")
     @Transactional
     fun updateIssueContent(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
-        val viewer = currentUserProvider.get().user ?: return message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
-        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (modifiedByOthers(issue.body.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(issue.body.orEmpty())
         issueService.replaceBody(issue, json.findValue("content")?.asString("").orEmpty())
         return nodesOf.json(issueJson.of(issue, request))
@@ -311,12 +299,12 @@ class IssueApiController(
     private fun replaceComment(
         @PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest
     ): Any {
-        val viewer = currentUserProvider.get().user ?: return message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val json = body(request) ?: return message(HttpStatus.BAD_REQUEST, "Expecting Json data")
+        val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
+        val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         val comment = comments.findById(commentId).orElse(null)?.takeIf { it.issue?.id == issue.id } ?: return ErrorViews.notFound()
         // 권한 검사를 충돌 검사보다 먼저 한다. v1.6은 순서가 반대라 권한이 없어도 409와 함께 댓글 원문을 돌려주었다(C093, C056)
-        if (!accessControl.isAllowed(viewer, comment.asResource(), Operation.UPDATE)) return message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(viewer, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (modifiedByOthers(comment.contents.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(comment.contents.orEmpty())
         commentService.replaceContents(comment, json.findValue("content")?.asString("").orEmpty())
         val node = linkedMapOf<String, Any?>("id" to comment.id, "contents" to comment.contents, "createdDate" to issueJson.iso(comment.createdDate))
@@ -333,15 +321,6 @@ class IssueApiController(
         if (issue.asResource().isHiddenDraftFrom(currentUserProvider.get().user)) return null
         return project to issue
     }
-
-    /** JSON 본문을 읽는다. 내용 형식이 JSON이 아니거나 읽을 수 없으면 `null`이다 (Play의 `request().body().asJson()`). */
-    private fun body(request: HttpServletRequest): JsonNode? {
-        if (request.contentType?.contains("json", ignoreCase = true) != true) return null
-        return try { mapper.readTree(request.inputStream) } catch (e: Exception) { null }
-    }
-
-    private fun message(status: HttpStatus, text: String): ResponseEntity<Map<String, String>> =
-        ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(mapOf("message" to text))
 
     private fun conflicted(stored: String): ResponseEntity<Map<String, String>> =
         ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON).body(mapOf("message" to "Already modified by someone.", "storedContent" to stored))

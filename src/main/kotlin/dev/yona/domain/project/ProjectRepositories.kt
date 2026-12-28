@@ -120,6 +120,9 @@ interface ProjectMenuSettingRepository : JpaRepository<ProjectMenuSetting, Long>
 
     /** 프로젝트의 메뉴 설정을 조회한다. 프로젝트마다 하나가 있다. */
     fun findFirstByProjectId(projectId: Long): ProjectMenuSetting?
+
+    /** 여러 프로젝트의 메뉴 설정을 한 번에 조회한다. */
+    fun findByProjectIdIn(projectIds: Collection<Long>): List<ProjectMenuSetting>
 }
 
 /** 최근 방문한 프로젝트 저장소이다. */

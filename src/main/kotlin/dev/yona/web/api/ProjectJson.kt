@@ -19,8 +19,15 @@ import org.springframework.stereotype.Component
 class ProjectJson(private val menuSettings: ProjectMenuSettingRepository, private val pullRequestJson: PullRequestJson, private val siteUrls: SiteUrls) {
 
     /** 프로젝트 한 건이다. `menus`는 켜 둔 메뉴이고, 포크이면 `originalProject`, 조직 소유이면 `organization`이 있다. */
-    fun project(project: Project): Map<String, Any?> {
-        val menu = project.id?.let { menuSettings.findFirstByProjectId(it) }
+    fun project(project: Project): Map<String, Any?> = project(project, project.id?.let { menuSettings.findFirstByProjectId(it) })
+
+    /** 프로젝트 여러 건이다. 모양은 [project]와 같고 메뉴 설정을 한 번에 읽는다. */
+    fun projects(projects: List<Project>): List<Map<String, Any?>> {
+        val menus = projects.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { menuSettings.findByProjectIdIn(it) }.associateBy { it.project?.id }
+        return projects.map { project(it, menus[it.id]) }
+    }
+
+    private fun project(project: Project, menu: dev.yona.domain.project.ProjectMenuSetting?): Map<String, Any?> {
         return linkedMapOf(
             "id" to project.id, "owner" to project.owner, "name" to project.name, "overview" to project.overview, "vcs" to project.vcs, "scope" to project.projectScope?.name,
             "createdAt" to pullRequestJson.iso(project.createdDate), "url" to siteUrls.path(UrlPaths.projectPath(project.owner, project.name)),
@@ -62,5 +69,10 @@ class ProjectJson(private val menuSettings: ProjectMenuSettingRepository, privat
             "createdAt" to pullRequestJson.iso(posting.createdDate), "updatedAt" to pullRequestJson.iso(posting.updatedDate ?: posting.createdDate),
             "numOfComments" to (posting.numOfComments ?: 0), "url" to siteUrls.path("${UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}")
         )
+    }
+
+    private companion object {
+        /** 한 질의의 `in`에 넣는 번호의 최대 개수이다(SQL Server는 한 질의의 매개변수가 2,100개까지이다). */
+        const val IN_LIMIT = 1000
     }
 }

@@ -2,6 +2,7 @@ package dev.yona.domain.project
 
 import dev.yona.security.SessionPermissions
 import dev.yona.config.YonaProperties
+import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.user.LoginIdRules
 import dev.yona.domain.user.RoleRepository
@@ -28,7 +29,8 @@ class OrganizationService(
     private val roles: RoleRepository,
     private val permissions: SessionPermissions,
     private val properties: YonaProperties,
-    private val audit: dev.yona.domain.audit.AuditRecorder
+    private val audit: dev.yona.domain.audit.AuditRecorder,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
 
     /** 조직 이름 검증에서 걸린 이유이다. [messageKey]는 사용자에게 보여 줄 메시지 키이다. */
@@ -69,7 +71,7 @@ class OrganizationService(
     /** 이름이나 설명에 [query]가 들어 있는 조직을 최신순으로 한 쪽(30개) 조회한다. [pageNum]은 1부터이다. */
     @Transactional(readOnly = true)
     fun search(query: String, pageNum: Int): Page<Organization> =
-        organizations.findByNameContainingIgnoreCaseOrDescrContainingIgnoreCaseOrderByIdDesc(query, query, PageRequest.of(pageNum - 1, PAGE_SIZE))
+        organizations.findByNameContainingIgnoreCaseOrDescrContainingIgnoreCaseOrderByIdDesc(query, query, PageRequest.of(dev.yona.util.PageOffsets.index(pageNum - 1, PAGE_SIZE), PAGE_SIZE))
 
     /**
      * 프로젝트마다 붙은 라벨을 돌려준다. 라벨은 지연 로딩 연관이라 `open-in-view`가 꺼진 운영에서는 트랜잭션 밖(템플릿)에서
@@ -90,19 +92,35 @@ class OrganizationService(
      */
     @Transactional(readOnly = true)
     fun visibleProjects(organization: Organization, viewer: User?): List<Project> {
-        val all = projects.findByOrganizationId(requireNotNull(organization.id))
+        val (where, parameters) = visible(organization, viewer) ?: return emptyList()
+        return entityManager.createQuery("select p from Project p where $where", Project::class.java)
+            .also { query -> parameters.forEach { (name, value) -> query.setParameter(name, value) } }.resultList.sortedBy { it.name.orEmpty().lowercase() }
+    }
+
+    /** [visibleProjects]가 돌려줄 프로젝트의 수이다. 프로젝트를 읽지 않고 센다. */
+    @Transactional(readOnly = true)
+    fun countVisibleProjects(organization: Organization, viewer: User?): Long {
+        val (where, parameters) = visible(organization, viewer) ?: return 0
+        return entityManager.createQuery("select count(p) from Project p where $where", java.lang.Long::class.java)
+            .also { query -> parameters.forEach { (name, value) -> query.setParameter(name, value) } }.singleResult.toLong()
+    }
+
+    /** [visibleProjects]의 조건절과 매개변수이다. 아무것도 보이지 않으면 `null`이다. */
+    private fun visible(organization: Organization, viewer: User?): Pair<String, Map<String, Any>>? {
         val orgId = requireNotNull(organization.id)
         val userId = viewer?.id
-        fun isProjectMember(project: Project) = userId != null && projectUsers.existsByUserIdAndProjectId(userId, requireNotNull(project.id))
-
-        val result = when {
-            userId != null && (organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_ADMIN.id) || permissions.siteManager(userId)) -> all
+        val parameters = linkedMapOf<String, Any>("org" to orgId)
+        fun projectMember(): String { parameters["user"] = requireNotNull(userId); return "exists (select 1 from ProjectUser pu where pu.project.id = p.id and pu.user.id = :user)" }
+        val condition = when {
+            userId != null && (organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_ADMIN.id) || permissions.siteManager(userId)) -> null
             userId != null && organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_MEMBER.id) ->
-                all.filter { !it.isPrivate() || isProjectMember(it) }
-            properties.hideProjectListing -> emptyList()
-            else -> all.filter { (it.isPublic() && viewer?.isGuest != true) || isProjectMember(it) }
+                "p.projectScope is null or p.projectScope <> :scope or ${projectMember()}".also { parameters["scope"] = ProjectScope.PRIVATE }
+            properties.hideProjectListing -> return null
+            userId == null -> "p.projectScope = :scope".also { parameters["scope"] = ProjectScope.PUBLIC }
+            viewer.isGuest == true -> projectMember()
+            else -> "p.projectScope = :scope or ${projectMember()}".also { parameters["scope"] = ProjectScope.PUBLIC }
         }
-        return result.sortedBy { it.name.orEmpty().lowercase() }
+        return ("p.organization.id = :org" + condition?.let { " and ($it)" }.orEmpty()) to parameters
     }
 
     companion object {

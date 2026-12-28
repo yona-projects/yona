@@ -32,11 +32,21 @@ class IssueJson(
 ) {
 
     /** 이슈 하나의 JSON이다. 값이 없는 항목(담당자, 라벨, 마일스톤, 마감일, 첨부, 댓글)은 키를 뺀다. */
-    fun of(issue: Issue, request: HttpServletRequest): Map<String, Any?> {
+    fun of(issue: Issue, request: HttpServletRequest): Map<String, Any?> = of(listOf(issue), request).single()
+
+    /** 이슈 여러 개의 JSON이다. 모양은 하나일 때와 같고 댓글, 첨부, 작성자를 한 번에 읽는다. */
+    fun of(issues: List<Issue>, request: HttpServletRequest): List<Map<String, Any?>> {
+        val ids = issues.mapNotNull { it.id }
+        val context = context(issues.mapNotNull { it.authorId }, ids.chunked(IN_LIMIT).flatMap { comments.findByIssueIdInOrderByCreatedDateAscIdAsc(it) }.map(::row), ResourceType.ISSUE_COMMENT)
+        val files = attachmentJson.lists(ResourceType.ISSUE_POST, ids)
+        return issues.map { of(it, request, context, files[it.id].orEmpty()) }
+    }
+
+    private fun of(issue: Issue, request: HttpServletRequest, context: Context, files: List<Map<String, Any?>>): Map<String, Any?> {
         val project = requireNotNull(issue.project)
         val node = linkedMapOf<String, Any?>(
             "number" to issue.number, "id" to issue.id, "title" to issue.title, "type" to ResourceType.ISSUE_POST.name,
-            "author" to author(issue.authorId?.let { users.findById(it).orElse(null) }),
+            "author" to author(context.users[issue.authorId]),
             "createdAt" to iso(issue.createdDate), "updatedAt" to iso(issue.updatedDate), "body" to issue.body, "owner" to project.owner, "projectName" to project.name
         )
         issue.assignee?.user?.let { node["assignees"] = listOf(person(it)) }
@@ -47,26 +57,32 @@ class IssueJson(
         issue.milestone?.let { node["milestoneId"] = it.id; node["milestoneTitle"] = it.title }
         issue.dueDate?.let { node["dueDate"] = longDate(it) }
         node["refUrl"] = "${urls.origin(request)}${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/${issue.number}"
-        val files = attachmentJson.list(ResourceType.ISSUE_POST, requireNotNull(issue.id))
         if (files.isNotEmpty()) node["attachments"] = files
-        val plain = plainComments(requireNotNull(issue.id))
+        val plain = context.comments(requireNotNull(issue.id))
         if (plain.isNotEmpty()) node["comments"] = plain
         return node
     }
 
     /** 게시글 하나의 JSON이다. 이슈 항목(담당자, 상태, 라벨, 마일스톤, 마감일, `refUrl`)은 없다. */
-    fun ofPosting(posting: Posting): Map<String, Any?> {
+    fun ofPosting(posting: Posting): Map<String, Any?> = ofPostings(listOf(posting)).single()
+
+    /** 게시글 여러 개의 JSON이다. 모양은 하나일 때와 같고 댓글, 첨부, 작성자를 한 번에 읽는다. */
+    fun ofPostings(postings: List<Posting>): List<Map<String, Any?>> {
+        val ids = postings.mapNotNull { it.id }
+        val context = context(postings.mapNotNull { it.authorId }, ids.chunked(IN_LIMIT).flatMap { postingComments.findByPostingIdInOrderByCreatedDateAscIdAsc(it) }.map(::row), ResourceType.NONISSUE_COMMENT)
+        val files = attachmentJson.lists(ResourceType.BOARD_POST, ids)
+        return postings.map { ofPosting(it, context, files[it.id].orEmpty()) }
+    }
+
+    private fun ofPosting(posting: Posting, context: Context, files: List<Map<String, Any?>>): Map<String, Any?> {
         val project = requireNotNull(posting.project)
         val node = linkedMapOf<String, Any?>(
             "number" to posting.number, "id" to posting.id, "title" to posting.title, "type" to ResourceType.BOARD_POST.name,
-            "author" to author(posting.authorId?.let { users.findById(it).orElse(null) }),
+            "author" to author(context.users[posting.authorId]),
             "createdAt" to iso(posting.createdDate), "updatedAt" to iso(posting.updatedDate), "body" to posting.body, "owner" to project.owner, "projectName" to project.name
         )
-        val files = attachmentJson.list(ResourceType.BOARD_POST, requireNotNull(posting.id))
         if (files.isNotEmpty()) node["attachments"] = files
-        val plain = plainComments(
-            postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id)).map { Row(it.id, it.authorId, it.createdDate, it.contents, it.parentComment?.id, ResourceType.NONISSUE_COMMENT) }
-        )
+        val plain = context.comments(requireNotNull(posting.id))
         if (plain.isNotEmpty()) node["comments"] = plain
         return node
     }
@@ -81,44 +97,54 @@ class IssueJson(
 
     /** 게시글의 댓글 목록이다. 부모 댓글에 한 줄 댓글을 `childComments`로 묶고 오래된 순서이다. 외부 REST의 댓글 목록(X-29b)이 쓴다. */
     fun commentsOf(posting: Posting): List<Map<String, Any?>> =
-        plainComments(postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id)).map { Row(it.id, it.authorId, it.createdDate, it.contents, it.parentComment?.id, ResourceType.NONISSUE_COMMENT) })
+        context(emptyList(), postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id)).map(::row), ResourceType.NONISSUE_COMMENT).comments(requireNotNull(posting.id))
 
-    /** 이슈 댓글과 게시글 댓글을 같은 모양으로 다루기 위한 값이다. */
-    private data class Row(val id: Long?, val authorId: Long?, val created: Date?, val contents: String?, val parentId: Long?, val type: ResourceType)
+    /** 이슈 댓글과 게시글 댓글을 같은 모양으로 다루기 위한 값이다. [containerId]는 댓글이 달린 이슈나 게시글의 번호이다. */
+    private data class Row(val id: Long?, val containerId: Long?, val authorId: Long?, val created: Date?, val contents: String?, val parentId: Long?, val type: ResourceType)
+
+    private fun row(it: dev.yona.domain.comment.IssueComment) = Row(it.id, it.issue?.id, it.authorId, it.createdDate, it.contents, it.parentComment?.id, ResourceType.ISSUE_COMMENT)
+
+    private fun row(it: dev.yona.domain.board.PostingComment) = Row(it.id, it.posting?.id, it.authorId, it.createdDate, it.contents, it.parentComment?.id, ResourceType.NONISSUE_COMMENT)
+
+    /** 한 응답을 만드는 데 쓰는 작성자와 댓글, 댓글의 첨부를 미리 읽어 둔 것이다. */
+    private inner class Context(val users: Map<Long, User>, rows: List<Row>, val files: Map<Long, List<Map<String, Any?>>>) {
+        private val byContainer = rows.groupBy { it.containerId }
+
+        /** 이슈나 게시글 [containerId]의 댓글 목록이다. 부모 댓글에 한 줄 댓글을 `childComments`로 묶고 오래된 순서를 지킨다. */
+        fun comments(containerId: Long): List<Map<String, Any?>> {
+            val rows = byContainer[containerId].orEmpty()
+            val children = rows.filter { it.parentId != null }.groupBy { it.parentId }
+            return rows.filter { it.parentId == null }.map { parent -> comment(parent).also { node -> children[parent.id]?.let { node["childComments"] = it.map(::comment) } } }
+        }
+
+        private fun comment(row: Row): LinkedHashMap<String, Any?> {
+            val node = linkedMapOf<String, Any?>("id" to row.id, "type" to row.type.name, "author" to author(users[row.authorId]), "createdAt" to iso(row.created), "body" to row.contents)
+            files[row.id]?.let { node["attachments"] = it }
+            return node
+        }
+    }
+
+    private fun context(authorIds: List<Long>, rows: List<Row>, type: ResourceType): Context {
+        val people = (authorIds + rows.mapNotNull { it.authorId }).distinct().chunked(IN_LIMIT).flatMap { users.findAllById(it) }.associateBy { requireNotNull(it.id) }
+        return Context(people, rows, attachmentJson.lists(type, rows.mapNotNull { it.id }))
+    }
 
     /** 이슈의 댓글 목록이다. 부모 댓글에 한 줄 댓글을 `childComments`로 묶고 오래된 순서이다(이슈 JSON의 `comments`와 같다). 외부 REST의 댓글 목록(X-29a)이 쓴다. */
-    fun commentsOf(issue: Issue): List<Map<String, Any?>> = plainComments(requireNotNull(issue.id))
-
-    private fun plainComments(issueId: Long): List<Map<String, Any?>> =
-        plainComments(comments.findByIssueIdOrderByCreatedDateAscIdAsc(issueId).map { Row(it.id, it.authorId, it.createdDate, it.contents, it.parentComment?.id, ResourceType.ISSUE_COMMENT) })
-
-    /** 부모 댓글에 한 줄 댓글을 `childComments`로 묶은 댓글 목록이다. */
-    private fun plainComments(all: List<Row>): List<Map<String, Any?>> {
-        val nodes = all.filter { it.parentId == null }.associate { requireNotNull(it.id) to comment(it) }
-        all.filter { it.parentId != null }.groupBy { requireNotNull(it.parentId) }.forEach { (parentId, children) ->
-            nodes[parentId]?.set("childComments", children.map { comment(it) })
-        }
-        return nodes.toSortedMap().values.toList()
-    }
-
-    private fun comment(row: Row): LinkedHashMap<String, Any?> {
-        val node = linkedMapOf<String, Any?>(
-            "id" to row.id, "type" to row.type.name, "author" to author(row.authorId?.let { users.findById(it).orElse(null) }),
-            "createdAt" to iso(row.created), "body" to row.contents
-        )
-        val files = attachmentJson.list(row.type, requireNotNull(row.id))
-        if (files.isNotEmpty()) node["attachments"] = files
-        return node
-    }
+    fun commentsOf(issue: Issue): List<Map<String, Any?>> =
+        context(emptyList(), comments.findByIssueIdOrderByCreatedDateAscIdAsc(requireNotNull(issue.id)).map(::row), ResourceType.ISSUE_COMMENT).comments(requireNotNull(issue.id))
 
     private fun author(user: User?): Map<String, Any?> = linkedMapOf("loginId" to user?.loginId.orEmpty(), "name" to (user?.name ?: nullUser.name()), "email" to user?.email.orEmpty())
 
     private fun person(user: User): Map<String, Any?> = linkedMapOf("loginId" to user.loginId, "name" to user.name, "email" to user.email)
-
 
     /** 외부 API가 쓰는 긴 날짜 형식 `yyyy-MM-dd a hh:mm:ss Z`(영어)이다 (v1.6 `getDateString`). */
     fun longDate(date: Date?): String? = date?.let { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone(clock.zone) }.format(it) }
 
     /** `yyyy-MM-dd'T'HH:mm:ssZ` 형식이다 (v1.6 `JodaDateUtil.ISO_FORMAT`). 날짜가 없으면 빈 문자열이다 (`getDateString`은 `null`에서 `""`를 돌려준다). */
     fun iso(date: Date?): String = date?.let { SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ").apply { timeZone = TimeZone.getTimeZone(clock.zone) }.format(it) }.orEmpty()
+
+    private companion object {
+        /** 한 질의의 `in`에 넣는 번호의 최대 개수이다(SQL Server는 한 질의의 매개변수가 2,100개까지이다). */
+        const val IN_LIMIT = 1000
+    }
 }

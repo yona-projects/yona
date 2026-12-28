@@ -28,7 +28,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -175,11 +174,11 @@ class ExternalOrganizationApiController(
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         if (user.isGuest == true) return requests.message(HttpStatus.FORBIDDEN, "guests cannot create organizations")
-        val name = json.get("name")?.asString("")
+        val name = json.get("name").text("name")
         organizationService.validateNewName(name)?.let { error ->
             return if (error == OrganizationService.NameError.DUPLICATE) requests.message(HttpStatus.CONFLICT, "the name is already used") else requests.message(HttpStatus.BAD_REQUEST, "invalid organization name")
         }
-        val descr = if (json.has("description")) json.get("description").let { if (it.isNull) null else it.asString("") } else null
+        val descr = description(json)
         val organization = organizationService.create(requireNotNull(name), descr, user)
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to organizationNode(organization, user)))
     }
@@ -202,10 +201,10 @@ class ExternalOrganizationApiController(
         val organization = organizationService.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("name") && !json.has("description")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: name, description")
-        val name = if (json.has("name")) json.get("name").asString("").takeIf { it.isNotEmpty() && LoginIdRules.isValidFormat(it) && !LoginIdRules.isReserved(it) }
+        val name = if (json.has("name")) json.get("name").text("name").orEmpty().takeIf { it.isNotEmpty() && LoginIdRules.isValidFormat(it) && !LoginIdRules.isReserved(it) }
             ?: return requests.message(HttpStatus.BAD_REQUEST, "invalid organization name") else organization.name.orEmpty()
         if (management.isDuplicateName(organization, name)) return requests.message(HttpStatus.CONFLICT, "the name is already used")
-        val descr = if (json.has("description")) json.get("description").let { if (it.isNull) null else it.asString("") } else organization.descr
+        val descr = if (json.has("description")) description(json) else organization.descr
         management.update(organization, name, descr, null, null, user.loginId)
         return ok(linkedMapOf("result" to organizationNode(organization, user)))
     }
@@ -228,6 +227,11 @@ class ExternalOrganizationApiController(
     }
 
     // --- 도우미 ---
+
+    /** 본문의 설명이다. 없거나 `null`이면 `null`이고 열의 길이를 넘으면 400이다. */
+    private fun description(json: JsonNode): String? = json.get("description").text("description")?.also {
+        if (it.length > MAX_DESCRIPTION) throw dev.yona.web.error.ApiBadRequestException("description must be at most $MAX_DESCRIPTION characters")
+    }
 
     /** 서비스가 돌려주는 거부 이유(메시지 키)를 HTTP 응답으로 바꾼다. 성공(`null`)이면 `null`이다. */
     private fun denial(key: String?): ResponseEntity<*>? = when (key) {
@@ -254,7 +258,7 @@ class ExternalOrganizationApiController(
     private fun organizationNode(organization: Organization, viewer: User): Map<String, Any?> {
         val node = linkedMapOf<String, Any?>(
             "name" to organization.name, "description" to organization.descr, "createdAt" to pullRequestJson.iso(organization.created),
-            "projectCount" to organizationService.visibleProjects(organization, viewer).size
+            "projectCount" to organizationService.countVisibleProjects(organization, viewer)
         )
         organizationUsers.findFirstByOrganizationIdAndUserId(requireNotNull(organization.id), requireNotNull(viewer.id))?.let { node["role"] = roleName(it.role?.id) }
         return node
@@ -267,4 +271,9 @@ class ExternalOrganizationApiController(
         linkedMapOf("loginId" to user.loginId, "name" to user.name, "role" to roleName(organizationUsers.findFirstByOrganizationIdAndUserId(requireNotNull(organization.id), requireNotNull(user.id))?.role?.id))
 
     private fun ok(body: Map<String, Any?>): ResponseEntity<Map<String, Any?>> = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body)
+
+    private companion object {
+        /** 조직 설명 열의 길이이다. */
+        const val MAX_DESCRIPTION = 255
+    }
 }

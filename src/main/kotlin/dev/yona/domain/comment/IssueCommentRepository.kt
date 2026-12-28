@@ -8,8 +8,14 @@ interface IssueCommentRepository : JpaRepository<IssueComment, Long> {
     /** 이슈의 댓글을 작성 시각 순으로 조회한다 (v1.6 `Issue.getComments`, `Comment.comparator`). */
     fun findByIssueIdOrderByCreatedDateAscIdAsc(issueId: Long): List<IssueComment>
 
+    /** 여러 이슈의 댓글을 오래된 순서로 한 번에 조회한다. */
+    fun findByIssueIdInOrderByCreatedDateAscIdAsc(issueIds: Collection<Long>): List<IssueComment>
+
     /** 이슈의 댓글 수이다. */
     fun countByIssueId(issueId: Long): Long
+
+    /** 이슈에 마지막으로 단 댓글이다. 없으면 `null`이다. */
+    fun findFirstByIssueIdOrderByCreatedDateDescIdDesc(issueId: Long): IssueComment?
 
     /** 댓글에 달린 한 줄 댓글을 조회한다 (v1.6 `IssueComment.getChildComments`). */
     fun findByParentCommentIdOrderByIdAsc(parentCommentId: Long): List<IssueComment>

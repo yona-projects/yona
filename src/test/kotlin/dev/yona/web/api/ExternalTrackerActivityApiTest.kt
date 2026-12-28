@@ -229,4 +229,28 @@ class ExternalTrackerActivityApiTest : AbstractIntegrationTest() {
         call(get("${priv.api}/activity").param("actor", priv.member.loginId!!).param("since", "2026-02-01"), token(priv.member, "user")).andExpect(status().isForbidden)
         call(get("${f.api}/activity").param("actor", f.member.loginId!!).param("since", "2026-02-01"), null).andExpect(status().isUnauthorized)
     }
+
+    @Test
+    fun `활동과 첫 기여는 남의 초안을 드러내지 않는다`() {
+        val f = project(); val t = token(user())
+        val draft = issue(f, "초안", f.member, "2026-01-01T00:00:00Z", state = State.DRAFT).also { it.isDraft = true; em.flush() }
+        val open = issue(f, "공개", f.member, "2026-01-05T00:00:00Z")
+        comment(draft, f.member, "2026-02-02T00:00:00Z"); comment(open, f.member, "2026-02-03T00:00:00Z"); comment(draft, f.manager, "2026-02-04T00:00:00Z")
+        call(get("${f.api}/activity").param("actor", f.member.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01"), t)
+            .andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].number").value(open.number!!.toInt()))
+        call(get("${f.api}/activity").param("actor", f.manager.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01").param("kind", "triaged"), t).andExpect(jsonPath("$.items.length()").value(0))
+        call(get("${f.api}/issues").param("state", "all"), t).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].authorFirstTime").value(true))
+    }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 풀 리퀘스트 활동은 구성원에게만 보인다`() {
+        val f = project(); f.project.isCodeAccessibleMemberOnly = true; projects.save(f.project)
+        val open = issue(f, "이슈", f.manager, "2026-01-05T00:00:00Z"); comment(open, f.member, "2026-02-03T00:00:00Z")
+        prComment(f, pullRequest(f, f.manager, "2026-01-05T00:00:00Z"), f.member, "2026-02-04T00:00:00Z")
+        val path = { get("${f.api}/activity").param("actor", f.member.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01") }
+        call(path(), token(user())).andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].isPullRequest").value(false))
+        call(path(), token(f.manager)).andExpect(status().isOk).andExpect(jsonPath("$.items.length()").value(2))
+        call(get("${f.api}/activity/reviews").param("since", "2026-01-01"), token(user())).andExpect(status().isForbidden)
+        call(get("${f.api}/activity/reviews").param("since", "2026-01-01"), token(f.manager)).andExpect(status().isOk)
+    }
 }

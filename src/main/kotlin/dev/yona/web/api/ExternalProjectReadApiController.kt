@@ -1,8 +1,6 @@
 package dev.yona.web.api
 
 import dev.yona.access.AccessControl
-import dev.yona.access.asResource
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueListService
@@ -25,11 +23,9 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
  * 외부용 일반 REST API 1차의 조회이다(로드맵 X-19, `decisions.md` D-40): 프로젝트 정보와 목록, 구성원과 담당자 후보, 라벨, 마일스톤, 이슈 목록과 검색.
@@ -43,6 +39,7 @@ class ExternalProjectReadApiController(
     private val support: PullRequestApiSupport,
     private val json: ProjectJson,
     private val projects: ProjectRepository,
+    private val projectLists: dev.yona.domain.project.ProjectListService,
     private val members: ProjectMemberService,
     private val listService: IssueListService,
     private val labelService: IssueLabelService,
@@ -66,7 +63,7 @@ class ExternalProjectReadApiController(
     /** 프로젝트 정보이다. 읽을 수 있는 프로젝트만 보인다. */
     @ApiOperation(operationId = "getProject", tags = [ApiTags.PROJECT], summary = "프로젝트 한 건 조회", description = "프로젝트 정보(소유자, 이름, 설명, 저장소 종류, 공개 범위, 켜 둔 메뉴, 포크 원본, 소속 조직)를 돌려준다. 읽을 수 있는 프로젝트만 보인다.")
     @ApiResponse(responseCode = "200", description = "프로젝트", content = [Content(schema = Schema(implementation = ProjectDetail::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping(PROJECT)
     @Transactional(readOnly = true)
     fun get(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -83,24 +80,24 @@ class ExternalProjectReadApiController(
     fun mine(request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val found = projects.findProjectsByMember(requireNotNull(user.id)).distinctBy { it.id }
-        return support.ok(linkedMapOf("projects" to found.filter { visibleToToken(it) && orgPolicy.visible(it) }.sortedBy { it.id }.map { json.project(it) }))
+        return support.ok(linkedMapOf("projects" to found.filter { visibleToToken(it) && orgPolicy.visible(it) }.sortedBy { it.id }.let { json.projects(it) }))
     }
 
     /** 소유자(사용자나 조직)의 프로젝트 가운데 토큰 사용자가 읽을 수 있는 것이다. 응답은 `{"projects": [...]}`이다. */
-    @ApiOperation(operationId = "listOwnerProjects", tags = [ApiTags.PROJECT], summary = "소유자의 프로젝트", description = "사용자나 조직이 소유한 프로젝트 가운데 토큰 주인이 읽을 수 있는 것이다. 조직의 프로젝트 목록도 이것으로 얻는다.")
+    @ApiOperation(operationId = "listOwnerProjects", tags = [ApiTags.PROJECT], summary = "소유자의 프로젝트", description = "사용자나 조직이 소유한 프로젝트 가운데 토큰 주인이 읽을 수 있는 것이다. 조직의 프로젝트 목록도 이것으로 얻는다. 사이트가 프로젝트 목록을 숨기면 구성원이거나 그 조직에 속한 프로젝트만 나온다.")
     @ApiResponse(responseCode = "200", description = "프로젝트 목록", content = [Content(schema = Schema(implementation = ProjectListResponse::class))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects")
     @Transactional(readOnly = true)
     fun ofOwner(@PathVariable owner: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val found = projects.findByOwnerIgnoreCaseOrderByCreatedDateDesc(owner).filter { accessControl.isAllowed(user, it.asResource(), Operation.READ) && visibleToToken(it) }
-        return support.ok(linkedMapOf("projects" to found.map { json.project(it) }))
+        val found = projectLists.listedByOwner(owner, user).filter { visibleToToken(it) }
+        return support.ok(linkedMapOf("projects" to json.projects(found)))
     }
 
     /** 프로젝트 구성원과 역할(`manager`, `member`)이다. 사이트 관리자 역할은 뺀다. 응답은 `{"members": [{"loginId", "name", "role"}]}`이다. */
     @ApiOperation(operationId = "listProjectMembers", tags = [ApiTags.PROJECT], summary = "프로젝트 구성원", description = "구성원과 역할(`manager`, `member`)이다. 사이트 관리자 역할은 뺀다.")
     @ApiResponse(responseCode = "200", description = "구성원 목록", content = [Content(schema = Schema(implementation = ProjectMemberList::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/members")
     @Transactional(readOnly = true)
     fun members(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -117,7 +114,7 @@ class ExternalProjectReadApiController(
     @ApiOperation(operationId = "listAssignableUsers", tags = [ApiTags.PROJECT], summary = "담당자 후보", description = "담당자나 리뷰어로 정할 수 있는 사람(프로젝트 구성원과 소속 조직의 구성원)이다. 풀 리퀘스트를 만들기 전에 담당자를 고르는 데 쓴다. 최대 100명이다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "query", description = "이름이나 로그인 ID의 일부. 생략하면 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = AssignableUserList::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/assignableusers")
     @Transactional(readOnly = true)
     fun assignableUsers(@PathVariable owner: String, @PathVariable projectName: String, @RequestParam(required = false, defaultValue = "") query: String, request: HttpServletRequest): Any {
@@ -134,7 +131,7 @@ class ExternalProjectReadApiController(
     /** 프로젝트의 라벨이다(분류 이름, 라벨 이름 순서). 풀 리퀘스트와 이슈의 라벨 번호(`id`)를 알아내는 데 쓴다. 응답은 `{"labels": [...]}`이다. */
     @ApiOperation(operationId = "listLabels", tags = [ApiTags.LABEL], summary = "라벨 목록", description = "프로젝트의 라벨이다(분류 이름, 라벨 이름 순서). 이슈와 풀 리퀘스트의 라벨 번호(`id`)를 알아내는 데 쓴다.")
     @ApiResponse(responseCode = "200", description = "라벨 목록", content = [Content(schema = Schema(implementation = LabelListResponse::class))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/labels")
     @Transactional(readOnly = true)
     fun labels(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -148,7 +145,7 @@ class ExternalProjectReadApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "state", description = "마일스톤 상태", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "open", schema = Schema(allowableValues = ["open", "closed", "all"]))
     @ApiResponse(responseCode = "200", description = "마일스톤 목록", content = [Content(schema = Schema(implementation = MilestoneListResponse::class))])
     @ApiResponse(responseCode = "400", description = "`state`가 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/milestones")
     @Transactional(readOnly = true)
     fun milestones(@PathVariable owner: String, @PathVariable projectName: String, @RequestParam(defaultValue = "open") state: String, request: HttpServletRequest): Any {
@@ -177,8 +174,8 @@ class ExternalProjectReadApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "createdSince", description = "이 시각 이상에 만든 이슈만(Magpie 연동). `2026-02-01`(UTC 0시) 또는 ISO-8601", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "createdUntil", description = "이 시각 미만에 만든 이슈만(Magpie 연동)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "이슈 목록", content = [Content(schema = Schema(implementation = IssueListResponse::class))])
-    @ApiResponse(responseCode = "400", description = "`state`, `sort`, `order`가 틀렸거나 없는 사용자이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`state`, `sort`, `order`, `labelIds`, 기간이 틀렸거나 없는 사용자이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/issues")
     @Transactional(readOnly = true)
     fun issues(
@@ -198,7 +195,7 @@ class ExternalProjectReadApiController(
         if (order != "asc" && order != "desc") return support.badRequest("order must be asc or desc")
         val assigneeId = assignee?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginId(login)?.id ?: return support.badRequest("no user by $login") }
         val authorId = author?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginId(login)?.id ?: return support.badRequest("no user by $login") }
-        val labelIds = request.getParameterValues("labelIds").orEmpty().flatMap { it.split(",") }.mapNotNull { it.trim().toLongOrNull() }.toSet()
+        val labelIds = requests.ids(request, "labelIds")
         val size = (pageSize ?: DEFAULT_PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
         val current = page.coerceAtLeast(1)
         val condition = IssueSearchCondition(

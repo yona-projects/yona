@@ -14,7 +14,6 @@ import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.MilestoneRepository
 import dev.yona.domain.issue.MilestoneService
-import dev.yona.domain.misc.Watch
 import dev.yona.domain.notification.NotificationReceivers
 import dev.yona.domain.project.ExternalProject
 import dev.yona.domain.project.ExternalProjectService
@@ -28,10 +27,9 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
-import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.access.IsCreatable
-import dev.yona.web.error.ErrorViews
+import dev.yona.web.error.ApiBadRequestException
 import jakarta.persistence.EntityManager
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.MessageSource
@@ -90,7 +88,8 @@ class ExternalProjectApiController(
     private val currentUserProvider: CurrentUserProvider,
     private val siteUrls: SiteUrls,
     private val messages: MessageSource,
-    private val entityManager: EntityManager
+    private val entityManager: EntityManager,
+    private val mapper: tools.jackson.databind.json.JsonMapper
 ) {
 
     private fun created(body: Any) = ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(body)
@@ -120,7 +119,7 @@ class ExternalProjectApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val viewer = currentUserProvider.get().user
         if (viewer == null || !accessControl.isSiteManager(viewer)) return requests.message(HttpStatus.BAD_REQUEST, "User creation with api is allowed by Site admin only.")
-        val name = json.findValue("projectName")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "projectName is required")
+        val name = json.findValue("projectName").text("projectName") ?: return requests.message(HttpStatus.BAD_REQUEST, "projectName is required")
         projectService.findByOwnerAndProjectName(owner, name)?.let { existing ->
             return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("status" to 409, "reason" to "Conflict", "project" to projectNode(existing)))
         }
@@ -131,14 +130,16 @@ class ExternalProjectApiController(
         // 저장소를 만들 때 같은 위치의 디렉터리를 먼저 지우므로, 다른 저장소를 가리킬 수 있는 이름은 여기서 거절한다
         if (dev.yona.domain.project.ProjectNameRules.violations(name).isNotEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "invalid project name")
         if (organization == null && users.findByLoginIdIgnoreCase(owner) == null) return requests.message(HttpStatus.BAD_REQUEST, "no owner by request")
-        val vcs = json.findValue("projectVcs")?.asString() ?: dev.yona.domain.vcs.VcsType.GIT.columnValue
+        val vcs = json.findValue("projectVcs").text("projectVcs") ?: dev.yona.domain.vcs.VcsType.GIT.columnValue
         if (dev.yona.domain.vcs.VcsType.of(vcs) == null) return requests.message(HttpStatus.BAD_REQUEST, "projectVcs must be GIT, Subversion or Mercurial")
         val members = json.findValue("members")?.takeIf { it.isArray }?.toList().orEmpty().mapNotNull { node ->
-            val user = node.findValue("email")?.asString()?.let { userLookup.findByEmail(it) } ?: return@mapNotNull null
-            user to node.findValue("role")?.asString().orEmpty()
+            val user = node.findValue("email").text("email")?.let { userLookup.findByEmail(it) } ?: return@mapNotNull null
+            user to node.findValue("role").text("role").orEmpty()
         }
+        val overview = json.findValue("projectDescription").text("projectDescription").orEmpty()
+        if (overview.length > MAX_LENGTH) return requests.message(HttpStatus.BAD_REQUEST, "projectDescription must be at most $MAX_LENGTH characters")
         val project = externalProjects.create(
-            ExternalProject(owner, name, json.findValue("projectDescription")?.asString().orEmpty(), vcs, scope(json), members, createdDate(json)),
+            ExternalProject(owner, name, overview, vcs, scope(json), members, createdDate(json)),
             viewer
         )
         return created(projectNode(project))
@@ -146,9 +147,9 @@ class ExternalProjectApiController(
 
     /** 요청의 `projectCreatedDate`(`yyyy-MM-dd a hh:mm:ss Z`, 영어)이다. 없거나 형식이 틀리면 `null`이라 지금 시각을 쓴다. */
     private fun createdDate(json: JsonNode): java.util.Date? =
-        json.findValue("projectCreatedDate")?.asString()?.let { text -> try { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).parse(text) } catch (e: ParseException) { null } }
+        json.findValue("projectCreatedDate").text("projectCreatedDate")?.let { text -> try { SimpleDateFormat("yyyy-MM-dd a hh:mm:ss Z", Locale.ENGLISH).parse(text) } catch (e: ParseException) { null } }
 
-    private fun scope(json: JsonNode): ProjectScope = when (json.findValue("projectScope")?.asString()) {
+    private fun scope(json: JsonNode): ProjectScope = when (json.findValue("projectScope").text("projectScope")) {
         "PUBLIC" -> ProjectScope.PUBLIC
         "PROTECTED" -> ProjectScope.PROTECTED
         else -> ProjectScope.PRIVATE
@@ -165,7 +166,7 @@ class ExternalProjectApiController(
     @ApiOperation(operationId = "createLabels", tags = [ApiTags.LABEL], summary = "라벨 여러 개 만들기", description = "라벨을 한 번에 여러 개 만든다. 분류가 없으면 `isExclusive`(없으면 `false`)를 단일 선택 여부로 하여 만든다. 이미 있는 분류는 바꾸지 않는다. 항목마다 만들었으면 `status` 201, 이미 있으면 409를 모아 `201`로 답한다. 라벨을 만들 수 있어야 한다.")
     @BodyDoc(description = "만들 라벨", required = true, content = [Content(schema = Schema(implementation = LabelsCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 결과", content = [Content(array = ArraySchema(schema = Schema(implementation = LabelCreatedItem::class)))])
-    @ApiResponse(responseCode = "400", description = "`labels`가 배열이 아니거나 항목에 필수 값이 없거나 `labelColor`가 색이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`labels`가 배열이 아니거나 항목의 필수 값이 없거나 비었거나 255자를 넘거나 `labelColor`가 색이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/labels")
     @IsCreatable(ResourceType.ISSUE_LABEL)
@@ -174,16 +175,14 @@ class ExternalProjectApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val labelsNode = json.findValue("labels")
         if (labelsNode == null || !labelsNode.isArray) return requests.message(HttpStatus.BAD_REQUEST, "No issues key exists or value wasn't array!")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
-        // 하나라도 필수 값이 없으면 아무것도 만들지 않는다(이슈의 일괄 등록과 같다, A-700)
-        for (key in listOf("labelName", "labelColor", "category")) {
-            if (labelsNode.toList().any { it.findValue(key)?.asString() == null }) return requests.message(HttpStatus.BAD_REQUEST, "$key is required")
+        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
+        // 하나라도 틀리면 아무것도 만들지 않도록 먼저 모두 읽는다(이슈의 일괄 등록과 같다, A-700)
+        val checked = labelsNode.toList().map { node ->
+            val (name, color, categoryName) = listOf("labelName", "labelColor", "category").map { required(node, it) }
+            if (!dev.yona.domain.issue.IssueLabelStyles.isColor(color)) return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be a HEX, RGB or named color")
+            NewLabel(node, name, color, categoryName)
         }
-        if (labelsNode.toList().any { !dev.yona.domain.issue.IssueLabelStyles.isColor(it.findValue("labelColor").asString()) }) return requests.message(HttpStatus.BAD_REQUEST, "labelColor must be a HEX, RGB or named color")
-        val result = labelsNode.toList().map { node ->
-            val name = node.findValue("labelName")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelName is required")
-            val color = node.findValue("labelColor")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "labelColor is required")
-            val categoryName = node.findValue("category")?.asString() ?: return requests.message(HttpStatus.BAD_REQUEST, "category is required")
+        val result = checked.map { (node, name, color, categoryName) ->
             val label = labelService.createLabel(project, name, color, categoryName, node.findValue("isExclusive")?.asBoolean(false) ?: false)
             if (label == null) {
                 linkedMapOf("status" to 409, "reason" to "Conflict", "message" to messages.getMessage("label.error.duplicated", null, LocaleContextHolder.getLocale()), "user" to node)
@@ -192,6 +191,17 @@ class ExternalProjectApiController(
             }
         }
         return created(result)
+    }
+
+    /** 등록할 라벨 한 개이다. [node]는 응답에 되돌려 줄 입력이다. */
+    private data class NewLabel(val node: JsonNode, val name: String, val color: String, val category: String)
+
+    /** 비어 있지 않고 열의 길이를 넘지 않는 [key] 항목의 글이다. 아니면 400이다. */
+    private fun required(node: JsonNode, key: String): String {
+        val value = node.findValue(key).text(key)
+        if (value.isNullOrBlank()) throw ApiBadRequestException("$key is required")
+        if (value.length > MAX_LENGTH) throw ApiBadRequestException("$key must be at most $MAX_LENGTH characters")
+        return value
     }
 
     // --- 마일스톤 만들기 ---
@@ -203,7 +213,7 @@ class ExternalProjectApiController(
     @ApiOperation(operationId = "createMilestones", tags = [ApiTags.MILESTONE], summary = "마일스톤 여러 개 만들기", description = "마일스톤을 한 번에 여러 개 만든다. 같은 제목이 있으면 만들지 않고 안내를 담는다. `due_on`은 그날의 마지막 초로 맞춘다. 모두 `201`로 답한다.")
     @BodyDoc(description = "만들 마일스톤", required = true, content = [Content(schema = Schema(implementation = MilestonesCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "항목마다 만든 마일스톤이나 안내", content = [Content(array = ArraySchema(schema = Schema(implementation = MilestoneCreatedItem::class)))])
-    @ApiResponse(responseCode = "400", description = "`milestones`가 배열이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`milestones`가 배열이 아니거나 `title`이 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/milestones")
     @IsCreatable(ResourceType.MILESTONE)
@@ -212,14 +222,15 @@ class ExternalProjectApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val milestonesNode = json.findValue("milestones")
         if (milestonesNode == null || !milestonesNode.isArray) return requests.message(HttpStatus.BAD_REQUEST, "No milestones key exists or value wasn't array!")
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
-        val result = milestonesNode.toList().map { node ->
-            val title = node.findValue("title")?.asString() ?: "No title"
+        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
+        // 하나라도 틀리면 아무것도 만들지 않도록 제목을 먼저 모두 읽는다. 제목 항목이 없으면 v1.6처럼 `No title`이다
+        val checked = milestonesNode.toList().map { node -> node to (if (node.findValue("title") == null) "No title" else required(node, "title")) }
+        val result = checked.map { (node, title) ->
             if (milestones.existsByProjectIdAndTitle(requireNotNull(project.id), title)) {
                 linkedMapOf("milestone" to node, "message" to messages.getMessage("milestone.title.duplicated", null, LocaleContextHolder.getLocale()))
             } else {
-                val state = if (node.findValue("state")?.asString().equals("closed", ignoreCase = true)) State.CLOSED else State.OPEN
-                val milestone = milestoneService.create(project, title, node.findValue("description")?.asString().orEmpty(), state, node.findValue("due_on")?.asString()?.let { ApiDueDates.parse(it) })
+                val state = if (node.findValue("state").text("state").equals("closed", ignoreCase = true)) State.CLOSED else State.OPEN
+                val milestone = milestoneService.create(project, title, node.findValue("description").text("description").orEmpty(), state, node.findValue("due_on").text("due_on")?.let { ApiDueDates.parse(it) })
                 milestoneNode(milestone)
             }
         }
@@ -234,49 +245,82 @@ class ExternalProjectApiController(
 
     // --- 내보내기 ---
 
-    /** 프로젝트의 구성원, 라벨, 이슈, 글, 마일스톤을 모두 내보낸다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다. */
+    /**
+     * 프로젝트의 구성원, 라벨, 이슈, 글, 마일스톤을 모두 내보낸다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다. 이슈와 글은 [EXPORT_CHUNK]건씩 읽어 바로 응답에 쓰므로
+     * 큰 프로젝트도 전체를 메모리에 올리지 않는다. 쓰는 도중에 실패하면 응답이 중간에서 끊긴 JSON이 된다.
+     */
     @ApiOperation(operationId = "exportProject", tags = [ApiTags.PROJECT], summary = "프로젝트 내보내기", description = "프로젝트의 구성원, 라벨, 이슈(본문과 댓글 포함), 글, 마일스톤을 모두 내보낸다. 이슈 이전 도구가 쓴다. 프로젝트를 지울 수 있는 사용자만 쓸 수 있다.")
     @ApiResponse(responseCode = "200", description = "프로젝트 전체", content = [Content(schema = Schema(implementation = ProjectExport::class))])
     @ApiResponse(responseCode = "404", description = "프로젝트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/exports")
     @IsAllowed(Operation.DELETE)
     @Transactional(readOnly = true)
-    fun exports(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
+    fun exports(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest, response: jakarta.servlet.http.HttpServletResponse): Any? {
+        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
         val projectId = requireNotNull(project.id)
+        val viewerId = requireNotNull(currentUserProvider.get().user?.id)
         val members = memberService.members(project)
-        val allIssues = issues.findByProjectIdOrderByIdAsc(projectId)
-        val allPosts = postings.findByProjectIdOrderByIdAsc(projectId)
         val allMilestones = milestones.findByProjectId(projectId, org.springframework.data.domain.Sort.by("id"))
         val node = linkedMapOf<String, Any?>(
             "owner" to project.owner, "projectName" to project.name, "projectDescription" to project.overview, "projectCreatedDate" to issueJson.longDate(project.createdDate),
             "projectVcs" to project.vcs, "projectScope" to project.projectScope?.name,
             "assignees" to assignees.findByProjectIdOrderByIdAsc(projectId).mapNotNull { it.user }.map { person(it) },
-            "authors" to authors(projectId).map { person(it) },
+            "authors" to authors(projectId, viewerId).map { person(it) },
             "memberCount" to members.size,
             "members" to members.mapNotNull { pu -> pu.user?.let { linkedMapOf("loginId" to it.loginId, "name" to it.name, "role" to pu.role?.name, "email" to it.email) } },
-            "issueCount" to allIssues.size, "postCount" to allPosts.size, "milestoneCount" to allMilestones.size,
+            "issueCount" to count("Issue", projectId, viewerId), "postCount" to count("Posting", projectId, viewerId), "milestoneCount" to allMilestones.size,
             "labels" to labels.findByProjectIdOrderByCategoryNameAscNameAsc(projectId).sortedBy { it.id }.map {
                 linkedMapOf("labelName" to it.name, "labelColor" to it.color, "category" to it.category?.name, "isExclusive" to it.category?.isExclusive)
-            },
-            "issues" to allIssues.map { issueJson.of(it, request) },
-            "posts" to allPosts.map { issueJson.ofPosting(it) },
-            "milestones" to allMilestones.map { m ->
-                linkedMapOf<String, Any?>("id" to m.id, "title" to m.title, "state" to m.state?.state, "description" to m.contents).also { n -> m.dueDate?.let { n["dueDate"] = issueJson.longDate(it) } }
             }
         )
-        return ok(node)
+        val milestoneNodes = allMilestones.map { m ->
+            linkedMapOf<String, Any?>("id" to m.id, "title" to m.title, "state" to m.state?.state, "description" to m.contents).also { n -> m.dueDate?.let { n["dueDate"] = issueJson.longDate(it) } }
+        }
+        response.contentType = MediaType.APPLICATION_JSON_VALUE
+        mapper.createGenerator(response.outputStream).use { json ->
+            json.writeStartObject()
+            node.forEach { (name, value) -> json.writePOJOProperty(name, value) }
+            json.writeArrayPropertyStart("issues")
+            inChunks("Issue", dev.yona.domain.issue.Issue::class.java, projectId, viewerId, { it.id }) { chunk -> issueJson.of(chunk, request).forEach(json::writePOJO) }
+            json.writeEndArray()
+            json.writeArrayPropertyStart("posts")
+            inChunks("Posting", dev.yona.domain.board.Posting::class.java, projectId, viewerId, { it.id }) { chunk -> issueJson.ofPostings(chunk).forEach(json::writePOJO) }
+            json.writeEndArray()
+            json.writePOJOProperty("milestones", milestoneNodes)
+            json.writeEndObject()
+        }
+        return null
+    }
+
+    /** 내보낼 [entity]의 조건이다. 남의 초안은 프로젝트 관리자에게도 보이지 않으므로 뺀다(A-688). */
+    private fun exported(entity: String): String = "e.project.id = :id" + if (entity == "Issue") " and (e.isDraft = false or e.authorId = :viewer)" else ""
+
+    private fun <T : Any> exportQuery(jpql: String, type: Class<T>, projectId: Long, viewerId: Long) =
+        entityManager.createQuery(jpql, type).setParameter("id", projectId).also { if (":viewer" in jpql) it.setParameter("viewer", viewerId) }
+
+    private fun count(entity: String, projectId: Long, viewerId: Long): Long =
+        exportQuery("select count(e) from $entity e where ${exported(entity)}", java.lang.Long::class.java, projectId, viewerId).singleResult.toLong()
+
+    /** 프로젝트의 [entity]를 번호 순서로 [EXPORT_CHUNK]건씩 읽어 [write]에 넘긴다. 다음 묶음을 읽기 전에 영속성 컨텍스트를 비워 읽은 것을 놓아 준다. */
+    private fun <T : Any> inChunks(entity: String, type: Class<T>, projectId: Long, viewerId: Long, id: (T) -> Long?, write: (List<T>) -> Unit) {
+        var last = 0L
+        do {
+            val chunk = exportQuery("select e from $entity e where ${exported(entity)} and e.id > :last order by e.id", type, projectId, viewerId).setParameter("last", last).setMaxResults(EXPORT_CHUNK).resultList
+            if (chunk.isNotEmpty()) { write(chunk); last = requireNotNull(id(chunk.last())) }
+            entityManager.clear()
+        } while (chunk.size == EXPORT_CHUNK)
     }
 
     private fun person(user: User) = linkedMapOf("loginId" to user.loginId, "name" to user.name, "email" to user.email)
 
-    /** 이슈나 글을 쓴 사용자와 이 프로젝트로 풀 리퀘스트를 보낸 사용자이다 (v1.6 `Project.findAuthors`). */
-    private fun authors(projectId: Long): List<User> {
+    /** 이슈나 글을 쓴 사용자와 이 프로젝트로 풀 리퀘스트를 보낸 사용자이다 (v1.6 `Project.findAuthors`). 남의 초안만 쓴 사용자는 뺀다. */
+    private fun authors(projectId: Long, viewerId: Long): List<User> {
         val ids = LinkedHashSet<Long>()
-        entityManager.createQuery("select distinct i.authorId from Issue i where i.project.id = :id and i.authorId is not null order by i.authorId", java.lang.Long::class.java).setParameter("id", projectId).resultList.forEach { ids.add(it.toLong()) }
+        exportQuery("select distinct e.authorId from Issue e where ${exported("Issue")} and e.authorId is not null order by e.authorId", java.lang.Long::class.java, projectId, viewerId).resultList.forEach { ids.add(it.toLong()) }
         entityManager.createQuery("select distinct p.authorId from Posting p where p.project.id = :id and p.authorId is not null order by p.authorId", java.lang.Long::class.java).setParameter("id", projectId).resultList.forEach { ids.add(it.toLong()) }
         entityManager.createQuery("select distinct pr.contributor.id from PullRequest pr where pr.toProject.id = :id and pr.contributor is not null order by pr.contributor.id", java.lang.Long::class.java).setParameter("id", projectId).resultList.forEach { ids.add(it.toLong()) }
-        return ids.mapNotNull { users.findById(it).orElse(null) }
+        val found = ids.chunked(IN_LIMIT).flatMap { users.findAllById(it) }.associateBy { it.id }
+        return ids.mapNotNull { found[it] }
     }
 
     // --- 구독자 목록 ---
@@ -294,13 +338,13 @@ class ExternalProjectApiController(
     @Transactional(readOnly = true)
     fun getWatchers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @RequestParam(required = false) type: String?): Any {
         if (type != "issues" && type != "posts") return ResponseEntity.ok().build<Void>()
-        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
+        val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.notFound()
         val watchers = if (type == "issues") {
             // 남의 초안은 없는 이슈와 같게 본다(A-711)
             val issue = issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.takeUnless { it.asResource().isHiddenDraftFrom(currentUserProvider.get().user) }
-            receivers.issueWatchers(issue ?: return ErrorViews.notFound())
+            receivers.issueWatchers(issue ?: return requests.notFound())
         } else {
-            val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return ErrorViews.notFound()
+            val posting = postings.findByProjectIdAndNumber(requireNotNull(project.id), number) ?: return requests.notFound()
             receivers.actualWatchers(ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), listOfNotNull(posting.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }))
         }
         val listed = watchers.take(LIMIT).map { linkedMapOf("name" to it.name, "url" to siteUrls.path("/${it.loginId}")) }
@@ -309,5 +353,14 @@ class ExternalProjectApiController(
 
     private companion object {
         const val LIMIT = 100
+
+        /** 내보내기가 한 번에 읽는 이슈나 글의 수이다. */
+        const val EXPORT_CHUNK = 200
+
+        /** 한 질의의 `in`에 넣는 번호의 최대 개수이다(SQL Server는 한 질의의 매개변수가 2,100개까지이다). */
+        const val IN_LIMIT = 1000
+
+        /** 이름, 색, 분류, 제목, 설명 열의 길이이다. */
+        const val MAX_LENGTH = 255
     }
 }
