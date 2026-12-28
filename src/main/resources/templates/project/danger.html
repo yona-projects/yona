@@ -191,7 +191,7 @@ await import([[@{/assets/javascripts/esm/service/project.Delete.js}]]);
 await import([[@{/assets/javascripts/esm/service/project.ChangeVCS.js}]]);
     $(document).ready(function(){
         $yona.loadModule("project.Transfer", {
-            "sTransferURL": [[${projectBase + '/transfer'}]],
+            "sTransferURL": [[@{${projectBase + '/transfer'}}]],
             "sProjectName": [[${project.owner + '/' + project.name}]]
         });
         $yona.loadModule("project.Delete", {
@@ -200,7 +200,7 @@ await import([[@{/assets/javascripts/esm/service/project.ChangeVCS.js}]]);
         });
         /*[# th:if="${showVcs}"]*/
         $yona.loadModule("project.ChangeVCS", {
-            "sTransferURL": [[${projectBase + '/changeVCS'}]],
+            "sTransferURL": [[@{${projectBase + '/changeVCS'}}]],
             "sProjectName": [[${project.owner + '/' + project.name}]],
             "oTexts": [[${texts}]]
         });

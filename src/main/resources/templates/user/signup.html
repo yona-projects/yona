@@ -77,8 +77,8 @@
 <script type="text/javascript" th:inline="javascript">
     $(document).ready(function() {
         $yona.loadModule("user.SignUp", {
-            "sLogindIdCheckUrl" : "/user/isUsed?name=",
-            "sEmailCheckUrl" : "/user/isEmailExist?email="
+            "sLogindIdCheckUrl" : [[@{/user/isUsed?name=}]],
+            "sEmailCheckUrl" : [[@{/user/isEmailExist?email=}]]
         });
     });
 </script>

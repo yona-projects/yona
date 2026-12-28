@@ -40,7 +40,9 @@ class UserMenuController(
         // iframe의 주소가 되므로 이 사이트의 경로만 받는다. `javascript:` 주소는 이 사이트의 권한으로 스크립트를 실행하고, 다른 사이트의 주소는 이 사이트인 것처럼 보인다
         fun local(path: String?) = dev.yona.web.RedirectSupport.localTarget(path, request)
         val default = local(viewer?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }?.let { if (it.startsWith("/")) it else "/$it" }) ?: "/notifications"
-        val path = local(request.getParameter("path")) ?: default
+        // 저장한 기본 화면은 컨텍스트 경로가 없고, 주소 표시줄에서 옮겨 온 `path`에는 있을 수 있다. 없을 때만 붙인다
+        val context = request.contextPath.orEmpty()
+        val path = (local(request.getParameter("path")) ?: default).let { if (it == context || it.startsWith("$context/")) it else context + it }
         val hash = request.getParameter("hash").orEmpty()
         return ModelAndView("layout/layout-framed")
             .addObject("title", properties.siteName)

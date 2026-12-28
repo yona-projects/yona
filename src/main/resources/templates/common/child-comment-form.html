@@ -7,7 +7,7 @@
   매개변수: action(등록 주소), parentCommentId
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="childCommentForm(action, parentCommentId)" th:with="ctrlKey=${isMac ? '⌘' : 'CTRL'}">
-<form th:action="${action}" method="post" enctype="multipart/form-data">
+<form th:action="@{${action}}" method="post" enctype="multipart/form-data">
     <input class="parentCommentId" type="hidden" name="parentCommentId" th:value="${parentCommentId}"/>
     <div class="oneline-comment-box">
         <textarea class="editorSeries form-control" name="contents" markdown="true" rows="1" th:placeholder="#{comment.oneline.comment.placeholder} + ' (' + ${ctrlKey} + ' + ENTER)'"></textarea>

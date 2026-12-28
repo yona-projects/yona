@@ -17,7 +17,7 @@
         <div class="shell-main"><span data-swap-safe hidden></span>
         <div list-container class="row cb">
             <div class="left-menu col-lg-2 search-wrap hide-in-mobile" style="padding-top:0;">
-                <form id="search" name="search" th:action="${searchAction}" method="get">
+                <form id="search" name="search" th:action="@{${searchAction}}" method="get">
                     <div class="search">
                         <div class="search-bar">
                             <input name="filter" class="textbox full" type="text" th:value="${filter}">
@@ -29,10 +29,10 @@
             <div class="col-lg-10 span-hard-wrap" id="span10">
                 <ul class="nav nav-tabs nm pullrequeset-tab-menu mb-3">
                     <li class="nav-item">
-                        <a href="#" th:attr="data-url=${openAction}" data-type="state" class="nav-link" th:classappend="${open} ? 'active'"><th:block th:text="#{pullRequest.state.open}"></th:block> <span class="num-badge" th:text="${openCount}"></span></a>
+                        <a href="#" th:attr="data-url=@{${openAction}}" data-type="state" class="nav-link" th:classappend="${open} ? 'active'"><th:block th:text="#{pullRequest.state.open}"></th:block> <span class="num-badge" th:text="${openCount}"></span></a>
                     </li>
                     <li class="nav-item">
-                        <a href="#" th:attr="data-url=${closedAction}" data-type="state" class="nav-link" th:classappend="${!open} ? 'active'"><th:block th:text="#{pullRequest.state.closed}"></th:block> <span class="num-badge" th:text="${closedCount}"></span></a>
+                        <a href="#" th:attr="data-url=@{${closedAction}}" data-type="state" class="nav-link" th:classappend="${!open} ? 'active'"><th:block th:text="#{pullRequest.state.closed}"></th:block> <span class="num-badge" th:text="${closedCount}"></span></a>
                     </li>
                 </ul>
                 <div class="tab-content" style="clear:both;padding-top:15px;">

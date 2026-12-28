@@ -145,7 +145,7 @@ class CommitHistoryController(
             moreHtml = if (hasMore) rendered.replace(lines[0] + "\n", "") else "", hasMore = hasMore,
             browseUrl = path?.let { "$base/code/${UrlPaths.routeSegment(commit.shortId)}/$it" },
             commentCount = if (subversion) commentCount(project, commit.id, path) else reviewThreads.count(commit.id, path), date = helper.agoOrDateString(commit.authorDate),
-            authorHref = user?.let { "/${it.loginId}" }, authorLoginId = user?.loginId, authorName = user?.name ?: commit.authorName.takeIf { it.isNotEmpty() },
+            authorHref = user?.let { siteUrls.path("/${it.loginId}") }, authorLoginId = user?.loginId, authorName = user?.name ?: commit.authorName.takeIf { it.isNotEmpty() },
             avatarUrl = if (user != null) avatars.avatarUrl(user) else if (subversion) null else avatars.gravatarUrl(commit.authorEmail, AVATAR_SIZE),
             authorEmail = if (subversion) null else commit.authorEmail, signature = signatureBadges.of(commit)
         )

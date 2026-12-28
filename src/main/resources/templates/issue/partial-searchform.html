@@ -7,7 +7,7 @@
   모델: projectView, cond(IssueSearchCondition), search(SearchForm), currentUser
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="searchform" th:with="project=${projectView.project}, base=${#paths.project(projectView.project.owner, projectView.project.name)}">
-<form id="search" name="search" th:action="@{${base + '/issues'}}" th:hx-get="${base + '/issues'}" method="get">
+<form id="search" name="search" th:action="@{${base + '/issues'}}" th:hx-get="@{${base + '/issues'}}" method="get">
     <input type="hidden" name="orderBy" th:value="${cond.orderBy}">
     <input type="hidden" name="orderDir" th:value="${cond.orderDir}">
     <input type="hidden" name="state" th:value="${cond.state}">
@@ -30,7 +30,7 @@
                     <option th:if="${search.showAuthoredByMe}" th:value="${currentUser.id}" th:text="#{issue.list.authoredByMe}"></option>
                     <option th:each="author : ${search.authors}" th:value="${author.id}"
                             th:selected="${cond.authorId != null and cond.authorId == author.id}"
-                            th:attr="data-avatar-url=${author.avatarUrl}, data-login-id=${author.loginId}" th:text="${author.name}"></option>
+                            th:attr="data-avatar-url=@{${author.avatarUrl}}, data-login-id=${author.loginId}" th:text="${author.name}"></option>
                 </select>
             </dd>
         </dl>
@@ -45,7 +45,7 @@
                     <option th:if="${projectView.projectMember}" th:value="${currentUser.id}" th:text="#{issue.list.assignedToMe}"></option>
                     <option th:each="user : ${search.assignees}" th:value="${user.id}"
                             th:selected="${cond.assigneeId != null and cond.assigneeId == user.id}"
-                            th:attr="data-avatar-url=${user.avatarUrl}, data-login-id=${user.loginId}" th:text="${user.displayName}"></option>
+                            th:attr="data-avatar-url=@{${user.avatarUrl}}, data-login-id=${user.loginId}" th:text="${user.displayName}"></option>
                 </select>
             </dd>
         </dl>

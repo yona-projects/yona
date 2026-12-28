@@ -21,7 +21,7 @@
                 <input type="hidden" name="orderDir" th:value="${cond.orderDir}">
                 <div class="project-selects col-lg-7">
                     <select class="form-select" id="projects" name="projectNames[]" data-format="projects" multiple th:attr="data-placeholder=#{organization.choose.projects}" data-toggle="select2" data-width="100%">
-                        <option th:each="option : ${projectOptions}" th:value="${option.name}" th:selected="${option.selected}" th:attr="data-avatar-url=${option.logoUrl}" th:text="${option.name}"></option>
+                        <option th:each="option : ${projectOptions}" th:value="${option.name}" th:selected="${option.selected}" th:attr="data-avatar-url=@{${option.logoUrl}}" th:text="${option.name}"></option>
                     </select>
                 </div>
                 <div class="search-bar col-lg-4">
@@ -63,7 +63,7 @@
                         <span class="infos-item" th:title="${post.createdTitle}" th:text="${post.createdAgo}"></span>
 
                         <span th:if="${post.commentCount > 0}" class="infos-item item-count-groups">
-                            <th:block th:replace="~{common/comment-count :: commentCount(${postBase + '/post/' + post.number + '#comments'}, ${post.commentCount}, true)}"></th:block>
+                            <th:block th:replace="~{common/comment-count :: commentCount(@{${postBase + '/post/' + post.number + '#comments'}}, ${post.commentCount}, true)}"></th:block>
                         </span>
                     </div>
                 </li>

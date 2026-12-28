@@ -162,7 +162,7 @@ class CommitViewController(
             val writer = c.authorLoginId?.let { users.findByLoginId(it) }
             SvnCommentView(
                 id = commentId, path = c.path.orEmpty(), side = c.side?.name.orEmpty(), line = c.line?.toString().orEmpty(), authorLoginId = c.authorLoginId.orEmpty(), authorName = c.authorName.orEmpty(),
-                authorHref = "/${c.authorLoginId}", avatarUrl = writer?.let { avatars.avatarUrl(it) }.orEmpty(), ago = helper.agoOrDateString(c.createdDate),
+                authorHref = siteUrls.path("/${c.authorLoginId}"), avatarUrl = writer?.let { avatars.avatarUrl(it) }.orEmpty(), ago = helper.agoOrDateString(c.createdDate),
                 agoTitle = helper.dateString(c.createdDate), bodyHtml = markdown.render(c.contents.orEmpty(), project),
                 viaEmail = originalEmails.findByResourceTypeAndResourceId(ResourceType.COMMIT_COMMENT, commentId.toString()).isNotEmpty(),
                 attachmentsJson = json.writeValueAsString(attachmentListing.fileList(ResourceType.COMMIT_COMMENT, commentId)),
@@ -175,7 +175,7 @@ class CommitViewController(
             .addObject("title", "${messages.getMessage("code.commits", null, "code.commits", LocaleContextHolder.getLocale())} @${commit.id}")
             .addObject("projectView", views.of(project))
             .addObject("commit", linkedMapOf<String, Any?>(
-                "id" to commit.id, "message" to commit.message, "authorHref" to author?.let { "/${it.loginId}" }, "authorName" to (author?.name ?: commit.authorName.takeIf { it.isNotEmpty() }),
+                "id" to commit.id, "message" to commit.message, "authorHref" to author?.let { siteUrls.path("/${it.loginId}") }, "authorName" to (author?.name ?: commit.authorName.takeIf { it.isNotEmpty() }),
                 "avatarUrl" to author?.let { avatars.avatarUrl(it) }, "known" to (author != null), "ago" to helper.agoOrDateString(commit.authorDate), "agoTitle" to helper.dateString(commit.authorDate)
             ))
             .addObject("patch", patch)
@@ -247,7 +247,7 @@ class CommitViewController(
     }
 
     private fun commitView(commit: CommitInfo, author: dev.yona.domain.user.User?): Map<String, Any?> = linkedMapOf(
-        "id" to commit.id, "authorHref" to author?.let { "/${it.loginId}" }, "authorName" to (author?.name ?: commit.authorName),
+        "id" to commit.id, "authorHref" to author?.let { siteUrls.path("/${it.loginId}") }, "authorName" to (author?.name ?: commit.authorName),
         "avatarUrl" to (author?.let { avatars.avatarUrl(it) } ?: avatars.gravatarUrl(commit.authorEmail, 32)), "known" to (author != null), "hasEmail" to true,
         "ago" to helper.agoOrDateString(commit.authorDate), "agoTitle" to helper.dateString(commit.authorDate)
     )

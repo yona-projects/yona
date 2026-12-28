@@ -29,7 +29,7 @@
         <div class="alert alert-danger" id="rulesetErrors" th:if="${!#lists.isEmpty(errors)}" th:text="#{project.ruleset.error}"></div>
 
         <form id="rulesetForm" method="post" class="ruleset-form nm"
-              th:action="${isNew} ? ${base + '/setting/rulesets'} : ${base + '/setting/rulesets/' + ruleset.id}">
+              th:action="@{${isNew ? base + '/setting/rulesets' : base + '/setting/rulesets/' + ruleset.id}}">
             <!--/* 구역 카드(A-550): 레이블은 입력란 위에 쌓고, 규칙은 제목과 설명이 있는 선택 칸으로 둔다 */-->
             <section class="ruleset-section" id="rulesetBasics">
                 <h4 class="ruleset-section-title" th:text="#{project.ruleset.section.basics}"></h4>

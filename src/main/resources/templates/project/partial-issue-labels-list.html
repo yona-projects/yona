@@ -32,7 +32,7 @@
       <span class="label-group-meta"><th:block th:text="${group.category.exclusive} ? #{label.group.single} : #{label.group.multiple}"></th:block> · <th:block th:text="#{label.group.count(${#lists.size(group.labels)})}"></th:block></span>
       <button th:if="${group.canUpdate}" type="button" class="ybtn ybtn-mini"
               th:attr="data-project-id=${project.id}, data-category-id=${group.category.id}, data-category-name=${group.category.name},
-                       data-category-is-exclusive=${group.category.exclusive}, data-category-update-uri=${base + '/issue/label/category/' + group.category.id}"
+                       data-category-is-exclusive=${group.category.exclusive}, data-category-update-uri=@{${base + '/issue/label/category/' + group.category.id}}"
               th:text="#{label.category.edit}"></button>
     </div>
     <table class="table nm">
@@ -43,10 +43,10 @@
         <td class="actions">
           <button th:if="${label.canUpdate}" type="button" class="ybtn ybtn-small"
                   th:attr="data-category-id=${group.category.id}, data-label-name=${label.name}, data-label-color=${label.color},
-                           data-update-uri=${base + '/issue/label/' + label.id}"
+                           data-update-uri=@{${base + '/issue/label/' + label.id}}"
                   th:text="#{button.edit}"></button>
           <button th:if="${label.canDelete}" type="button" class="ybtn ybtn-danger ybtn-small"
-                  th:attr="data-category-name=${group.category.name}, data-label-id=${label.id}, data-delete-uri=${base + '/issue/label/' + label.id + '/delete'}"
+                  th:attr="data-category-name=${group.category.name}, data-label-id=${label.id}, data-delete-uri=@{${base + '/issue/label/' + label.id + '/delete'}}"
                   th:text="#{button.delete}"></button>
         </td>
       </tr>
