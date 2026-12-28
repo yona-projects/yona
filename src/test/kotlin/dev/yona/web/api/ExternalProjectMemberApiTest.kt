@@ -153,11 +153,19 @@ class ExternalProjectMemberApiTest : AbstractIntegrationTest() {
 
     @Test
     fun `관리 권한이 없으면 뺄 사람이 구성원인지 알 수 없다`() {
-        val project = newProject(scope = ProjectScope.PRIVATE); val kim = newUser(); roleOn(project, kim, RoleType.MEMBER); val outsider = newUser(); val stranger = newUser()
-        json(delete(api(project, "members/${kim.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
-        json(delete(api(project, "members/${stranger.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
-        json(delete(api(project, "members/nobody-at-all")), tokenOf(outsider), null).andExpect(status().isForbidden)
-        // 본인은 나갈 수 있고, 구성원이 아닌 본인은 프로젝트를 읽을 수 없으면 403이다
-        json(delete(api(project, "members/${kim.loginId}")), tokenOf(kim), null).andExpect(status().isNoContent)
+        // 공개 프로젝트의 구성원이 아닌 사용자, 비공개 프로젝트의 일반 구성원, 비공개 프로젝트를 읽을 수 없는 사용자의 차례이다
+        for ((scope, joined) in listOf(ProjectScope.PUBLIC to false, ProjectScope.PRIVATE to true, ProjectScope.PRIVATE to false)) {
+            val project = newProject(scope = scope); val kim = newUser(); roleOn(project, kim, RoleType.MEMBER); val asking = newUser(); if (joined) roleOn(project, asking, RoleType.MEMBER)
+            val answers = listOf(kim.loginId, newUser().loginId, "nobody-at-all").map { json(delete(api(project, "members/$it")), tokenOf(asking), null).andExpect(status().isForbidden).andReturn().response.contentAsString }
+            assertEquals(1, answers.toSet().size, "$scope $joined: $answers")
+            assertEquals(RoleType.MEMBER.id, roleOf(project, kim))
+        }
+    }
+
+    @Test
+    fun `구성원이 아닌 사용자가 스스로 나가려 하면 읽을 수 있는 프로젝트에서는 404이고 아니면 403이다`() {
+        val visitor = newUser()
+        json(delete(api(newProject(), "members/${visitor.loginId}")), tokenOf(visitor), null).andExpect(status().isNotFound)
+        json(delete(api(newProject(scope = ProjectScope.PRIVATE), "members/${visitor.loginId}")), tokenOf(visitor), null).andExpect(status().isForbidden)
     }
 }

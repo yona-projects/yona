@@ -200,7 +200,6 @@ class ExternalProjectWriteApiTest : AbstractIntegrationTest() {
         assertNull(milestones.findById(m.id!!).orElse(null)); assertNull(issues.findById(i.id!!).get().milestone)
         json(delete(api(project, "milestones/${m.id}")), token, null).andExpect(status().isNotFound)
         json(delete(api(project, "milestones/${milestone(newProject()).id}")), token, null).andExpect(status().isNotFound)
-        assertTrue(true)
     }
 
     @Test
