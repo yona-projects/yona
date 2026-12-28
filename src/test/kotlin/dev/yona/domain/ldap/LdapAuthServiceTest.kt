@@ -196,7 +196,9 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         assertEquals("hong-gil-dong", created("hong gil/dong"))
         assertEquals("backup.mail", created("???", "backup.mail@corp.test"))
         assertEquals("-keep-", created("-keep-"), "형식에 맞는 로그인 ID는 그대로 쓴다")
+    }
 
+    @Test
     fun `LDAP의 이름에 태그가 있으면 갱신할 때도 정화하고 없으면 그대로 저장한다`() {
         local("xss@corp.test", "xsslocal", password = "old-pw")
         Mockito.`when`(directory.authenticate("xssldap", "pw")).thenReturn(ldapUser(login = "xssldap", email = "xss@corp.test", name = "홍길동<img src=x onerror=alert(1)>", english = "Hong<script>alert(1)</script>"))
