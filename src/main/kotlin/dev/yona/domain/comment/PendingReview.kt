@@ -3,6 +3,7 @@ package dev.yona.domain.comment
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.pullrequest.PullRequest
+import dev.yona.domain.pullrequest.lockLatest
 import dev.yona.domain.user.User
 import jakarta.persistence.EntityManager
 import jakarta.persistence.PersistenceContext
@@ -78,6 +79,10 @@ class PendingReviewReader {
     fun isPendingThread(id: Long): Boolean =
         (em.createNativeQuery("select count(*) from comment_thread where id = :id and pending_date is not null").setParameter("id", id).singleResult as Number).toLong() > 0
 
+    /** [id]의 스레드가 (임시 스레드까지 보아) 지금 있으면 `true`이다. 영속성 컨텍스트에 올라온 것이 아니라 저장된 행을 본다. */
+    @Transactional(readOnly = true)
+    fun exists(id: Long): Boolean = (em.createNativeQuery("select count(*) from comment_thread where id = :id").setParameter("id", id).singleResult as Number).toLong() > 0
+
     private companion object {
         /** `:author`의 임시 댓글이 있는 임시 스레드의 조건이다. */
         const val MINE = "pending_date is not null and id in (select mine.thread_id from review_comment mine where mine.author_id = :author and mine.pending_date is not null)"
@@ -87,6 +92,8 @@ class PendingReviewReader {
 /**
  * 임시 저장 리뷰의 줄 댓글을 지우고, 버리고, 제출(공개)한다. 권한 확인은 호출하는 쪽이 한다. 모두 엔티티의 숨김 조건을 타지 않는 SQL이며 행 수와 관계없이
  * 정해진 개수의 문장으로 끝난다(`decisions.md` D-38: 동시 제출이 몰려도 쓰기가 행마다 늘지 않게 한다).
+ *
+ * 스레드에 남은 댓글을 보고 정하는 일은 공개 댓글의 삭제([ReviewCommentService.delete])와 엇갈리지 않게 풀 리퀘스트의 행을 잠근 뒤에 한다.
  *
  * 한 사람이 한 풀 리퀘스트에 가지는 임시 리뷰는 하나이며, 그 사람이 그 풀 리퀘스트에 임시로 단 댓글 전체이다.
  */
@@ -103,6 +110,7 @@ class PendingReviewService(private val attachments: AttachmentService) {
     @Transactional
     fun deleteComment(pullRequest: PullRequest, author: User, commentId: Long): Boolean {
         em.flush()
+        em.lockLatest(pullRequest)
         val row = em.createNativeQuery(
             "select c.thread_id from review_comment c join comment_thread t on t.id = c.thread_id " +
                 "where c.id = :id and c.author_id = :author and c.pending_date is not null and t.pull_request_id = :pr"
@@ -118,6 +126,7 @@ class PendingReviewService(private val attachments: AttachmentService) {
     @Transactional
     fun discard(pullRequest: PullRequest, author: User): Int {
         em.flush()
+        em.lockLatest(pullRequest)
         val ids = pendingCommentIds(pullRequest, author)
         if (ids.isEmpty()) return 0
         ids.forEach { attachments.deleteAll(ResourceType.REVIEW_COMMENT, it) }

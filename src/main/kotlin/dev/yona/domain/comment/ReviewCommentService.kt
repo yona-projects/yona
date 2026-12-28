@@ -7,9 +7,11 @@ import dev.yona.domain.misc.AttachmentService
 import dev.yona.domain.project.Project
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestRepository
+import dev.yona.domain.pullrequest.lockLatest
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserLookup
 import dev.yona.repository.CommitHistoryService
+import jakarta.persistence.EntityManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -46,7 +48,8 @@ class ReviewCommentService(
     private val attachments: AttachmentService,
     private val pullRequests: PullRequestRepository,
     private val publisher: ApplicationEventPublisher,
-    private val pendingReader: PendingReviewReader
+    private val pendingReader: PendingReviewReader,
+    private val entityManager: EntityManager
 ) {
 
     /**
@@ -62,17 +65,22 @@ class ReviewCommentService(
 
     /**
      * 풀 리퀘스트에 코드 리뷰 댓글을 단다. [commitId]가 없으면 풀 리퀘스트 전체 변경(병합 기준 커밋 사이)에 단 것이고, 있으면 그 커밋 하나에 단 것이다.
-     * 새 스레드는 풀 리퀘스트에 연결한다. 새 코드 리뷰 댓글 알림을 내보낸다.
+     * 새 스레드는 풀 리퀘스트에 연결한다. 새 코드 리뷰 댓글 알림을 내보낸다. 있는 스레드에 달 때는 마지막 공개 댓글의 삭제([delete])와 엇갈리지 않게 풀 리퀘스트의 행을 잠근다.
+     *
+     * @throws IllegalArgumentException [threadId]가 다른 사람의 임시 스레드일 때
      */
     @Transactional
     fun commentOnPullRequest(
         project: Project, pullRequest: PullRequest, commitId: String?, author: User, contents: String, threadId: Long?, range: CodeRange?, pending: Boolean = false
     ): ReviewComment {
         val comment = newComment(author, contents)
-        // 내 임시 스레드는 엔티티 조회에 보이지 않으므로 따로 찾는다. 남의 임시 스레드에는 달 수 없다
-        val existing = threadId?.let { id ->
-            threads.findById(id).orElse(null) ?: pendingReader.thread(id, pullRequest, author)
-                ?: if (pendingReader.isPendingThread(id)) throw IllegalArgumentException("다른 사람의 임시 스레드입니다") else null
+        if (threadId != null) entityManager.lockLatest(pullRequest)
+        // 부르는 쪽이 읽어 둔 스레드는 잠그기 전의 상태이므로 임시인지는 저장된 값으로 본다. 임시 스레드는 엔티티 조회에 보이지 않아 따로 찾고, 남의 임시 스레드에는 달 수 없다
+        val inPending = threadId != null && pendingReader.isPendingThread(threadId)
+        val existing = when {
+            threadId == null || !pendingReader.exists(threadId) -> null
+            inPending -> pendingReader.thread(threadId, pullRequest, author) ?: throw IllegalArgumentException("다른 사람의 임시 스레드입니다")
+            else -> threads.findById(threadId).orElse(null)
         }
         comment.thread = existing ?: run {
             val targetCommit = commitId ?: pullRequest.mergedCommitIdTo
@@ -80,7 +88,7 @@ class ReviewCommentService(
             newThread(project, requireNotNull(targetCommit), previous, range, author, comment.createdDate).also { it.pullRequest = pullRequest }
         }
         // 임시 스레드의 답글은 공개로 달 수 없다. 임시 저장 리뷰(추가 개발 항목 X-26, `decisions.md` D-38)로 달면 새 스레드도 임시이다
-        val asPending = pending || existing?.isPending == true
+        val asPending = pending || inPending
         if (asPending) {
             comment.pendingDate = comment.createdDate
             if (existing == null) comment.thread!!.pendingDate = comment.createdDate
@@ -99,10 +107,15 @@ class ReviewCommentService(
      * (첨부는 메일에서 받아 따로 저장한다). 알림은 풀 리퀘스트의 스레드이면 풀 리퀘스트 댓글로, 아니면 커밋 댓글로 내보낸다. 알림을 내보내지
      * 못해도 댓글은 남기고 경고만 남긴다.
      *
-     * @throws IllegalArgumentException 스레드가 커밋에 달린 스레드가 아니고 풀 리퀘스트의 스레드도 아닐 때
+     * @throws IllegalArgumentException 스레드가 커밋에 달린 스레드가 아니고 풀 리퀘스트의 스레드도 아닐 때, 또는 그사이 스레드가 지워졌거나 임시 스레드가 되었을 때
      */
     @Transactional
     fun commentByMail(thread: CommentThread, author: User, contents: String): ReviewComment {
+        thread.pullRequest?.let {
+            entityManager.lockLatest(it)
+            val id = requireNotNull(thread.id)
+            require(pendingReader.exists(id) && !pendingReader.isPendingThread(id)) { "답글을 달 수 있는 스레드가 아닙니다" }
+        }
         val comment = newComment(author, contents)
         comment.thread = thread
         val saved = reviewComments.save(comment)
@@ -154,10 +167,12 @@ class ReviewCommentService(
     /**
      * 코드 리뷰 댓글을 첨부와 함께 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
      * 스레드를 남기되 임시 스레드로 돌려 답글을 쓴 사람에게만 보이고, 임시 답글까지 지우면 [PendingReviewService]가 스레드를 지운다.
+     * 답글을 달거나 임시 답글을 제출하는 일과 겹치면 공개된 답글이 임시 스레드에 갇힐 수 있으므로 풀 리퀘스트의 행을 잠근 뒤에 남은 댓글을 센다.
      */
     @Transactional
     fun delete(comment: ReviewComment) {
         val thread = comment.thread
+        thread?.pullRequest?.let(entityManager::lockLatest)
         thread?.reviewComments?.remove(comment)
         attachments.deleteAll(ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
         reviewComments.delete(comment)
