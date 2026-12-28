@@ -130,4 +130,12 @@ class ApiNamespaceAuthTest : AbstractIntegrationTest() {
         mockMvc.perform(from("10.9.9.9", "token $good")).andExpect(status().isTooManyRequests)
         mockMvc.perform(from("10.8.8.8", "token $good")).andExpect(status().isOk)
     }
+
+    @Test
+    fun `HEAD 요청은 같은 주소의 GET과 같은 범위로 판정한다`() {
+        fun head(url: String, token: String? = null) = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head(url).apply { token?.let { header("Authorization", "token $it") } })
+        val u = user()
+        head("/-_-api/v1/hello").andExpect(status().isOk)
+        head(mine, token(u, "repo")).andExpect(status().isOk); head(mine, token(u, "read:user")).andExpect(status().isForbidden); head(mine).andExpect(status().isUnauthorized)
+    }
 }

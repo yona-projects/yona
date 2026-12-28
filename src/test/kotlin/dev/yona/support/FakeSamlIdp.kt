@@ -82,13 +82,14 @@ class FakeSamlIdp {
      * @param signWith 서명 키. [wrongKey]를 주면 다른 키로 서명한다
      * @param signAssertion 어설션에 서명한다
      * @param signResponse 응답 전체에 서명한다
+     * @param conditionsNotOnOrAfter `Conditions`의 만료 시각. `null`이면 `Conditions`에 넣지 않는다
      * @param encryptFor 주어지면 어설션을 이 인증서로 암호화한다
      */
     fun response(
         inResponseTo: String?, destination: String, audience: String, nameId: String, attributes: Map<String, List<String>> = emptyMap(), issuer: String = entityId,
         wrongKey: Boolean = false, signAssertion: Boolean = true, signResponse: Boolean = false, notBefore: Instant = Instant.now().minusSeconds(30),
         notOnOrAfter: Instant = Instant.now().plusSeconds(300), recipient: String = destination, assertionId: String = "_" + UUID.randomUUID(), encryptFor: X509Certificate? = null,
-        nameIdFormat: String? = null, statusValue: String = StatusCode.SUCCESS
+        nameIdFormat: String? = null, conditionsNotOnOrAfter: Instant? = notOnOrAfter, statusValue: String = StatusCode.SUCCESS
     ): String {
         val assertion = build<Assertion>(Assertion.DEFAULT_ELEMENT_NAME).apply {
             id = assertionId; issueInstant = Instant.now()
@@ -103,7 +104,7 @@ class FakeSamlIdp {
                 })
             }
             conditions = build<Conditions>(Conditions.DEFAULT_ELEMENT_NAME).apply {
-                this.notBefore = notBefore; this.notOnOrAfter = notOnOrAfter
+                this.notBefore = notBefore; this.notOnOrAfter = conditionsNotOnOrAfter
                 audienceRestrictions.add(build<AudienceRestriction>(AudienceRestriction.DEFAULT_ELEMENT_NAME).apply {
                     audiences.add(build<Audience>(Audience.DEFAULT_ELEMENT_NAME).apply { uri = audience })
                 })

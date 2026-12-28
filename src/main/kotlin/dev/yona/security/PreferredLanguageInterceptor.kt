@@ -31,8 +31,9 @@ class PreferredLanguageInterceptor(
         val code = LocaleContextHolder.getLocale().toLanguageTag()
         if (code == user.lang) return true
         try {
-            user.lang = code.take(MAX_LENGTH)
-            users.save(user)
+            val lang = code.take(MAX_LENGTH)
+            users.updateLanguage(requireNotNull(user.id), lang)
+            user.lang = lang
         } catch (e: RuntimeException) {
             log.warn("Failed to update the preferred language of user {}", user.loginId, e)
         }

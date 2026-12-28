@@ -40,6 +40,7 @@ class SsoOidcLoginTest : AbstractIntegrationTest() {
     @Autowired private lateinit var settings: SsoSettingsService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var linked: LinkedAccountRepository
+    @Autowired private lateinit var siteSettings: dev.yona.domain.site.SiteSettingService
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
 
     private val idp = FakeOidcIdp()
@@ -49,10 +50,10 @@ class SsoOidcLoginTest : AbstractIntegrationTest() {
     @AfterEach
     fun stop() { idp.close() }
 
-    private fun configure(enabled: Boolean = true, initiate: Boolean = false, allowUnverified: Boolean = false) {
+    private fun configure(enabled: Boolean = true, initiate: Boolean = false, allowUnverified: Boolean = false, emailClaim: String = "email") {
         val result = settings.saveOidc(
             OidcSsoForm(
-                enabled = enabled, displayName = "회사 계정", issuerUri = idp.issuer, clientId = idp.clientId, clientSecret = idp.clientSecret, scopes = "openid profile email", emailClaim = "email", nameClaim = "name",
+                enabled = enabled, displayName = "회사 계정", issuerUri = idp.issuer, clientId = idp.clientId, clientSecret = idp.clientSecret, scopes = "openid profile email", emailClaim = emailClaim, nameClaim = "name",
                 loginIdClaim = "preferred_username", autoCreate = true, linkByEmail = true, allowUnverifiedEmail = allowUnverified, nameSync = false, initiateEnabled = initiate, clockSkewSeconds = 60
             ), null
         )
@@ -233,5 +234,23 @@ class SsoOidcLoginTest : AbstractIntegrationTest() {
         configure(initiate = true)
         val s = start(path = "/sso/oidc/initiate", params = mapOf("iss" to idp.issuer, "target_link_uri" to "https://evil.example/"))
         assertEquals("/", callback(s, idp.idToken(s.nonce, subject = "sub-evil", email = "ev-$stamp@corp.example")).getHeader("Location"))
+    }
+
+    @Test
+    fun `이메일을 다른 클레임에서 읽으면 확인된 email 클레임과 같을 때만 확인된 것으로 본다`() {
+        configure(emailClaim = "upn"); val victim = local("victim-$stamp@corp.example")
+        val stolen = start(); callback(stolen, idp.idToken(stolen.nonce, subject = "sub-upn", email = "mine-$stamp@corp.example", extra = mapOf("upn" to victim.email!!)))
+        assertFalse(loggedIn(stolen.session), "IdP가 확인한 것은 email 클레임이지 upn이 아니다"); assertTrue(linked.findAll().none { it.providerUserId == "${idp.issuer}|sub-upn" })
+        val same = start(); callback(same, idp.idToken(same.nonce, subject = "sub-same", email = victim.email!!.uppercase(), extra = mapOf("upn" to victim.email!!))); assertTrue(loggedIn(same.session))
+    }
+
+    @Test
+    fun `2단계 인증을 모두에게 강제해도 SSO로 로그인한 세션은 등록 화면으로 보내지 않는다`() {
+        configure(); val s = start(); callback(s, idp.idToken(s.nonce, subject = "sub-2fa", email = "2fa-$stamp@corp.example"))
+        siteSettings.setTwoFactorEnforcement(dev.yona.domain.site.TwoFactorEnforcement.ALL)
+        assertTrue(loggedIn(s.session), "IdP가 다중 인증을 맡으므로 SSO 로그인은 2단계를 거치지 않는다(D-80 11번)")
+        val u = local("pw-$stamp@corp.example"); val password = MockHttpSession()
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(password).param("loginIdOrEmail", u.loginId!!).param("password", "pw"))
+        assertEquals("/user/editform/two-factor", mockMvc.perform(get("/user/editform").session(password)).andReturn().response.getHeader("Location"), "비밀번호로 로그인한 세션은 그대로 강제한다")
     }
 }

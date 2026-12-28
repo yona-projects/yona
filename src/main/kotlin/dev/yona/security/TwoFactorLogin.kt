@@ -37,8 +37,9 @@ class LoginCompletion(private val users: UserRepository, private val loginSessio
         if (rememberMe) {
             rememberMeServices.loginSuccess(request, response, YonaAuthentication.of(user))
         }
-        user.lang = LocaleContextHolder.getLocale().toLanguageTag()
-        users.save(user)
+        val lang = LocaleContextHolder.getLocale().toLanguageTag()
+        users.updateLanguage(requireNotNull(user.id), lang)
+        user.lang = lang
         loginSession.start(request, response, user, twoFactorVerified)
     }
 }

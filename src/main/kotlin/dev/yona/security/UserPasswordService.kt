@@ -17,7 +17,7 @@ data class PasswordCredentials(val salt: String, val hash: String)
  *
  * **새 해시는 argon2id**이다(`decisions.md` D-131). 가입, 비밀번호 변경과 재설정, 사이트 관리자의 임시 비밀번호가 모두 argon2id로 저장한다.
  * **v1.6이 만든 해시(Shiro SHA-256 1024회와 별도 솔트 열)도 계속 확인한다.** 어느 방식인지는 저장된 해시가 `$argon2id$`로 시작하는지로 가린다. v1.6 해시를 가진 사용자가
- * 비밀번호로 로그인에 성공하면 그 자리에서 argon2id로 바꿔 저장한다([needsUpgrade], 호출은 [YonaPasswordAuthenticationProvider]). 자주 쓰지 않는 계정은 그대로 남는다.
+ * 비밀번호로 로그인에 성공하면 그 자리에서 argon2id로 바꿔 저장한다([needsUpgrade], [newCredentials], 호출은 [YonaPasswordAuthenticationProvider]). 자주 쓰지 않는 계정은 그대로 남는다.
  *
  * 열은 v1.6과 같다. 솔트 열(`password_salt`)은 값을 유지하고 argon2id 사용자에게는 쓰이지 않는 채움 값이다. argon2id로 바꾼 계정은 v1.6로 되돌릴 수 없다.
  *
@@ -44,6 +44,12 @@ class UserPasswordService {
         return if (isArgon2(stored)) argon2.matches(raw, stored) else LegacyPasswordHasher.matches(raw, salt, stored)
     }
 
+    /** 견줄 계정이 없을 때 [matches]와 같은 시간을 쓴다. 결과는 버린다. 계정이 없다고 바로 답하면 응답 시간으로 가입 여부가 드러난다. */
+    fun imitateMatch(raw: String) { argon2.matches(raw, unusedHash) }
+
+    /** 어느 계정의 것도 아닌 해시이다. 새 해시와 같은 매개변수로 처음 쓸 때 한 번 만든다. */
+    private val unusedHash: String by lazy { requireNotNull(argon2.encode(LegacyPasswordHasher.generateSalt())) }
+
     /**
      * [matches]와 같지만 솔트나 해시가 없어도 예외를 던지지 않고 없는 값을 빈 문자열로 본다(`false`가 된다). 로컬 계정을 LDAP의 폴백으로 확인하는 곳이 쓴다
      * (v1.6 `UserApp.authenticateWithPlainPassword`가 비어 있는 값을 그냥 비교한다).
@@ -65,7 +71,7 @@ class UserPasswordService {
     }
 
     /**
-     * 저장된 해시를 argon2id로 다시 만들어야 하면 `true`이다(해시가 있고 아직 v1.6 방식일 때). 로그인에 성공했을 때 호출하는 쪽이 [set]으로 바꾼다.
+     * 저장된 해시를 argon2id로 다시 만들어야 하면 `true`이다(해시가 있고 아직 v1.6 방식일 때). 로그인에 성공했을 때 호출하는 쪽이 [newCredentials]의 해시로 바꾼다.
      * 해시가 없으면 바꿀 것이 없다. 로그인 유지 쿠키의 서명이 저장된 해시를 쓰므로([RememberMeCookies]) 바꾸면 그 사용자의 다른 기기 쿠키는 한 번 무효가 된다
      * (비밀번호를 바꿀 때와 같다).
      */

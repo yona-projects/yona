@@ -2,6 +2,7 @@ package dev.yona.sso
 
 import dev.yona.domain.sso.SsoSettingsService
 import org.opensaml.saml.common.assertion.ValidationContext
+import org.opensaml.saml.saml2.core.Assertion
 import org.opensaml.saml.saml2.assertion.SAML2AssertionValidationParameters
 import org.springframework.security.authentication.AuthenticationProvider
 import org.springframework.security.core.Authentication
@@ -31,12 +32,17 @@ class SsoSaml2Provider(private val settings: SsoSettingsService, private val rep
         setResponseAuthenticationConverter { token ->
             token.response.assertions.forEach { assertion ->
                 val issuer = assertion.issuer?.value.orEmpty()
-                val expires = (assertion.conditions?.notOnOrAfter ?: Instant.now().plusSeconds(MAX_REMEMBER_SECONDS)).plusSeconds(skew())
-                if (!replay.firstUse("$issuer|${assertion.id}", expires)) throw Saml2AuthenticationException(Saml2Error("assertion_replayed", "이미 받은 어설션이다"))
+                if (!replay.firstUse("$issuer|${assertion.id}", expiryOf(assertion).plusSeconds(skew()))) throw Saml2AuthenticationException(Saml2Error("assertion_replayed", "이미 받은 어설션이다"))
             }
             standard.convert(token)
         }
     }
+
+    /**
+     * 어설션을 기억해야 하는 시각이다. IdP는 만료를 `Conditions`와 `SubjectConfirmationData`에 따로 적을 수 있고 한쪽만 적기도 하므로 가장 늦은 값을 쓴다. 어디에도 없으면 [MAX_REMEMBER_SECONDS]초이다.
+     */
+    private fun expiryOf(assertion: Assertion): Instant =
+        (assertion.subject?.subjectConfirmations.orEmpty().mapNotNull { it.subjectConfirmationData?.notOnOrAfter } + listOfNotNull(assertion.conditions?.notOnOrAfter)).maxOrNull() ?: Instant.now().plusSeconds(MAX_REMEMBER_SECONDS)
 
     private fun skew() = (settings.saml2().clockSkewSeconds ?: 60).toLong()
 

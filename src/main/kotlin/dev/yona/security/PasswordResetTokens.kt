@@ -14,8 +14,10 @@ import java.util.concurrent.ConcurrentHashMap
 @Component
 class PasswordResetTokens {
 
-    private val tokenByLoginId = ConcurrentHashMap<String, String>()
-    private val issuedAt = ConcurrentHashMap<String, Long>()
+    private class Issued(val token: String, val at: Long)
+
+    /** 로그인 ID마다 마지막으로 만든 값이다. */
+    private val issued = ConcurrentHashMap<String, Issued>()
     private val random = SecureRandom()
 
     /** [loginId]로 무작위 40자 16진수 값을 만든다. 기억하지는 않는다 (v1.6 `generateResetHash`는 SHA-1). */
@@ -25,29 +27,22 @@ class PasswordResetTokens {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    /** [loginId]의 새 값을 만들어 기억한다. 이전 값은 쓸 수 없게 된다. */
+    /** [loginId]의 새 값을 만들어 기억한다. 이전 값은 쓸 수 없게 된다. 만료된 값은 이때 함께 지운다. */
     fun issue(loginId: String, now: Long = System.currentTimeMillis()): String {
-        val token = generate(loginId)
-        tokenByLoginId[loginId] = token
-        issuedAt[token] = now
-        return token
+        issued.values.removeIf { it.expired(now) }
+        return generate(loginId).also { issued[loginId] = Issued(it, now) }
     }
 
     /** 기억하고 있는 값이고 만료되지 않았으면 `true`이다. */
-    fun isValid(token: String?, now: Long = System.currentTimeMillis()): Boolean {
-        if (token == null || !tokenByLoginId.containsValue(token)) return false
-        val issued = issuedAt[token] ?: return false
-        return issued + EXPIRE_MILLIS >= now
-    }
+    fun isValid(token: String?, now: Long = System.currentTimeMillis()): Boolean = issued.values.any { it.token == token && !it.expired(now) }
 
     /** 값으로 사용자의 로그인 ID를 찾는다. 모르는 값이면 `null`이다. */
-    fun loginIdOf(token: String): String? = tokenByLoginId.entries.firstOrNull { it.value == token }?.key
+    fun loginIdOf(token: String): String? = issued.entries.firstOrNull { it.value.token == token }?.key
 
     /** 값을 지운다. */
-    fun remove(token: String) {
-        loginIdOf(token)?.let { tokenByLoginId.remove(it) }
-        issuedAt.remove(token)
-    }
+    fun remove(token: String) { issued.values.removeIf { it.token == token } }
+
+    private fun Issued.expired(now: Long) = at + EXPIRE_MILLIS < now
 
     private companion object {
         const val SALT_BYTES = 16

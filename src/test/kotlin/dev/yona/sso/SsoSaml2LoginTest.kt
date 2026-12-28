@@ -40,6 +40,7 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
     @Autowired private lateinit var settings: SsoSettingsService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var linked: LinkedAccountRepository
+    @Autowired private lateinit var replay: SsoReplayCache
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var siteUrls: SiteUrls
     @Autowired private lateinit var meters: io.micrometer.core.instrument.MeterRegistry
@@ -51,12 +52,12 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
     private val acs get() = siteUrls.origin() + siteUrls.path("/sso/saml2/acs")
     private val spEntityId get() = siteUrls.origin() + siteUrls.path("/sso/saml2/metadata/saml2")
 
-    private fun configure(enabled: Boolean = true, signRequests: Boolean = false, allowUnverified: Boolean = false, initiate: Boolean = false) {
+    private fun configure(enabled: Boolean = true, signRequests: Boolean = false, initiate: Boolean = false) {
         if (signRequests) settings.generateSpKeys("yona.example.com", null)
         val result = settings.saveSaml2(
             Saml2SsoForm(
                 enabled = enabled, displayName = "회사 SAML", idpEntityId = idp.entityId, idpSsoUrl = idp.ssoUrl, idpCertificates = idp.certificatePem, spEntityId = "", nameIdFormat = "",
-                emailAttribute = "email", nameAttribute = "name", loginIdAttribute = "uid", autoCreate = true, linkByEmail = true, allowUnverifiedEmail = allowUnverified, nameSync = false,
+                emailAttribute = "email", nameAttribute = "name", loginIdAttribute = "uid", autoCreate = true, linkByEmail = true, nameSync = false,
                 initiateEnabled = initiate, signRequests = signRequests, clockSkewSeconds = 60
             ), null
         )
@@ -340,5 +341,14 @@ class SsoSaml2LoginTest : AbstractIntegrationTest() {
         val stranger = MockHttpSession(); assertRejected(mockMvc.perform(post("/sso/saml2/acs").session(stranger).param("SAMLResponse", saml)).andReturn().response, stranger)
         val arrived = MockHttpSession(); val response = mockMvc.perform(post("/sso/saml2/acs").session(arrived).cookie(cookie).param("SAMLResponse", saml)).andReturn().response
         assertEquals(302, response.status); assertEquals("/user/editform", response.getHeader("Location")); assertTrue(loggedIn(arrived))
+    }
+
+    @Test
+    fun `받은 어설션은 Conditions에 만료가 없어도 SubjectConfirmationData의 만료까지 기억한다`() {
+        configure(initiate = true); val id = "_long-$stamp"
+        val saml = idp.response(null, acs, spEntityId, "subject-long", attributes("long-$stamp@corp.example"), assertionId = id, notOnOrAfter = java.time.Instant.now().plusSeconds(3600), conditionsNotOnOrAfter = null)
+        val session = MockHttpSession(); assertEquals(302, unsolicited(session, saml).status); assertTrue(loggedIn(session))
+        val later = java.time.Instant.now().plusSeconds(3500)
+        assertTrue(!replay.firstUse("${idp.entityId}|$id", later.plusSeconds(60), later), "어설션이 아직 유효한 동안에는 잊지 않는다")
     }
 }

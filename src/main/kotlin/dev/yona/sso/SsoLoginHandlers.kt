@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component
 /**
  * SSO 로그인 결과를 이 프로젝트의 세션 로그인으로 잇는다(X-16, `decisions.md` D-80 1, 11번). 프로토콜(OIDC, SAML 2)이 검증한 신원을 [SsoIdentity]로 받아
  * [SsoAccountService]에 맡기고, 로그인시킬 사용자가 정해지면 [LoginSessionService]로 세션을 시작한다. **스프링의 인증 객체는 세션에 남기지 않는다**(우리 세션 하나만 쓴다).
- * SSO 로그인은 Yona의 2단계 인증을 거치지 않는다(IdP가 MFA를 맡는다). 로그인 유지 쿠키는 만들지 않는다(세션이 끝나면 IdP로 다시 확인한다).
+ * SSO 로그인은 Yona의 2단계 인증을 거치지 않고, 관리자가 2단계 인증을 강제해도 등록을 요구하지 않는다(IdP가 MFA를 맡는다). 로그인 유지 쿠키는 만들지 않는다(세션이 끝나면 IdP로 다시 확인한다).
  */
 @Component
 class SsoSignInCompleter(
@@ -52,7 +52,7 @@ class SsoSignInCompleter(
             is SsoSignInResult.Success -> {
                 val initiated = initiated(request)
                 metrics.login(protocol, "success", initiated)
-                loginSession.start(request, response, result.user, twoFactorVerified = true)
+                loginSession.start(request, response, result.user, twoFactorVerified = true, viaSso = true)
                 val extra = mapOf("created" to result.created, "linked" to result.linked)
                 audit.loginSuccess(result.user, "sso-$protocol", if (initiated) extra + ("initiated" to "idp") else extra)
                 request.getSession(false)?.removeAttribute(SsoReturn.INITIATED)
@@ -76,9 +76,11 @@ class SsoLoginSuccessHandler(private val settings: SsoSettingsService, private v
         }
         val row = settings.oidc()
         fun claim(name: String?) = name?.takeIf { it.isNotBlank() }?.let { oidcUser.claims[it] as? String }?.takeIf { it.isNotBlank() }
-        val verified = oidcUser.claims["email_verified"].let { it == true || (it is String && it.equals("true", ignoreCase = true)) }
+        val email = claim(row.emailClaim)
+        // `email_verified`는 표준 `email` 클레임의 상태만 뜻한다. 이메일을 다른 클레임(`upn` 등)에서 읽으면 그 값이 확인된 `email`과 같을 때만 확인된 것으로 본다. 아니면 사용자가 남의 이메일을 적어 그 계정에 연결할 수 있다
+        val verified = oidcUser.claims["email_verified"].let { it == true || (it is String && it.equals("true", ignoreCase = true)) } && email != null && email.equals(claim("email"), ignoreCase = true)
         val identity = SsoIdentity(
-            SsoProtocol.OIDC, oidcUser.idToken.issuer?.toString().orEmpty(), oidcUser.subject.orEmpty(), claim(row.emailClaim), verified, claim(row.nameClaim), claim(row.loginIdClaim)
+            SsoProtocol.OIDC, oidcUser.idToken.issuer?.toString().orEmpty(), oidcUser.subject.orEmpty(), email, verified, claim(row.nameClaim), claim(row.loginIdClaim)
         )
         completer.complete(request, response, identity, settings.oidcPolicy())
     }

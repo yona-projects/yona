@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * 연속 실패 횟수와 잠금 만료 시각을 저장하는 행이다(v2 추가, usersec-F12). [key]는 `2fa:<사용자 번호>`, `device:<사용자 번호>`,
- * `login:<소문자 로그인 ID>`처럼 어디서 센 횟수인지를 나타낸다. 서버를 다시 시작해도 잠금이 남게 DB에 둔다.
+ * `login:<소문자 로그인 ID>`처럼 어디서 센 횟수인지를 나타낸다. `revoked:<지문>`은 로그아웃으로 폐기한 로그인 유지 쿠키이다([RememberMeCookies.revocationKey]). 서버를 다시 시작해도 잠금이 남게 DB에 둔다.
  *
  * @property key 기본 키
  * @property failures 잠금 전까지 연달아 틀린 횟수
@@ -38,6 +38,11 @@ interface AttemptRecordRepository : JpaRepository<AttemptRecord, String> {
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query("delete from AttemptRecord r where r.key = :key")
     fun deleteRow(@org.springframework.data.repository.query.Param("key") key: String): Int
+
+    /** 만료 시각이 [now](에폭 밀리초)보다 앞선 폐기 기록을 지우고 지운 수를 돌려준다. 실패 횟수의 기록은 건드리지 않는다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("delete from AttemptRecord r where r.key like 'revoked:%' and r.lockedUntil < :now")
+    fun deleteRevokedBefore(@org.springframework.data.repository.query.Param("now") now: Long): Int
 }
 
 /**
@@ -45,7 +50,11 @@ interface AttemptRecordRepository : JpaRepository<AttemptRecord, String> {
  * 남고, 같은 요청 안에서 기록한 뒤 다시 읽을 때 낡은 값을 보지 않는다.
  */
 @Component
-class AttemptStore(private val records: AttemptRecordRepository, private val entityManager: jakarta.persistence.EntityManager) {
+class AttemptStore(
+    private val records: AttemptRecordRepository, private val entityManager: jakarta.persistence.EntityManager, transactionManager: org.springframework.transaction.PlatformTransactionManager
+) {
+
+    private val separate = org.springframework.transaction.support.TransactionTemplate(transactionManager).apply { propagationBehavior = Propagation.REQUIRES_NEW.value() }
 
     /**
      * 읽어 온 행은 갱신하고, 없으면 새로 넣는다. 새 행은 `persist`로 넣어 같은 키를 동시에 처음 만들면 한쪽이 중복 키 오류를 받게 한다.
@@ -112,11 +121,44 @@ class AttemptStore(private val records: AttemptRecordRepository, private val ent
         return true
     }
 
-    /** [key]를 [until](에폭 밀리초)까지 유효한 폐기 기록으로 남긴다. 로그아웃한 로그인 유지 쿠키를 막는 데 쓴다. */
+    /**
+     * [key]를 [until](에폭 밀리초)까지 유효한 폐기 기록으로 남긴다. 로그아웃한 로그인 유지 쿠키를 막는 데 쓴다. 이미 폐기되어 있으면 할 일이 없다.
+     * 같은 쿠키로 동시에 로그아웃하면 늦은 쪽이 중복 키 오류를 받는데, 먼저 온 쪽이 폐기한 것이므로 성공으로 본다.
+     */
+    fun revoke(key: String, until: Long) {
+        fun revoked() = separate.execute { records.existsById(key) } == true
+        if (revoked()) return
+        try {
+            separate.executeWithoutResult { write(AttemptRecord(key, 0, until), isNew = true) }
+        } catch (e: org.springframework.dao.DataAccessException) {
+            if (!revoked()) throw e
+        } catch (e: jakarta.persistence.PersistenceException) {
+            if (!revoked()) throw e
+        }
+    }
+
+    /** 만료된 폐기 기록을 지우고 지운 수를 돌려준다. 기간이 지난 쿠키는 서명 확인에서 걸러지므로 더 둘 필요가 없다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    fun revoke(key: String, until: Long) { records.saveAndFlush(AttemptRecord(key, 0, until)) }
+    fun purgeRevoked(now: Long = System.currentTimeMillis()): Int = records.deleteRevokedBefore(now)
 
     /** [key]의 기록을 지운다. 같은 계정이 동시에 로그인에 성공하면 함께 지우므로, 이미 없어도 오류가 아니다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun clear(key: String) { records.deleteRow(key) }
+}
+
+/** 만료된 로그인 유지 쿠키의 폐기 기록을 하루에 한 번 지운다. 로그아웃할 때마다 한 행씩 쌓이기 때문이다. */
+@Component
+class RevokedCookiePurger(private val store: AttemptStore, private val jobs: dev.yona.observability.JobMetrics) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 150_000, fixedRate = 86_400_000)
+    fun scheduled() {
+        try {
+            val removed = jobs.run("revoked_cookie_purge") { store.purgeRevoked() }
+            if (removed > 0) log.info("만료된 로그인 유지 쿠키의 폐기 기록을 {}건 지웠다", removed)
+        } catch (e: Exception) {
+            log.warn("로그인 유지 쿠키의 폐기 기록을 정리하지 못했다", e)
+        }
+    }
 }

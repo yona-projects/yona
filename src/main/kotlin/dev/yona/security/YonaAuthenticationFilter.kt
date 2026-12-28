@@ -13,12 +13,11 @@ import org.springframework.web.filter.OncePerRequestFilter
 /**
  * 요청을 보낸 사용자를 찾아 보안 컨텍스트에 채우는 필터이다. v1.6 `UserApp.currentUser()`의 확인 순서와 같다.
  *
- * 1. 세션: Spring Security가 세션에서 복원한 인증 정보. 사용자가 사라졌거나 LOCKED이거나 서버 캐시([SessionUserCache])에 없으면 무효로 보고 비운다
- *    (v1.6 `getUserFromSession`이 캐시에 없는 사용자를 무효 세션으로 처리한다).
+ * 1. 세션: Spring Security가 세션에서 복원한 인증 정보. 사용자가 사라졌거나 잠기거나 지워졌거나, 로그인한 뒤 비밀번호가 바뀌었으면 무효로 보고 비운다.
+ *    서버 캐시([SessionUserCache])에 없는 사용자는 다시 넣는다(v1.6은 무효로 보아 다시 로그인해야 했다, R-106).
  * 2. API 토큰: `/-_-api` 아래 경로에서만 `Authorization: token`, `Bearer`, `Yona-Token` 헤더를 본다(추가 개발 항목 X-5, D-36). 이 경로에서는 세션과 쿠키를 무시하고
  *    토큰만 본다. 세션에는 기록하지 않는다. 그 밖의 경로는 토큰을 인정하지 않는다.
- * 3. remember-me 쿠키 `yona.token`(`로그인ID:해시된패스워드`). 성공하면 세션에도 기록한다.
- *    값이 잘못되었으면 쿠키를 지운다. 잠기거나 지워진 계정은 v1.6처럼 쿠키가 유효한 동안 로그인 상태로 두되 세션에는 기록하지 않는다.
+ * 3. 로그인 유지 쿠키 `yona.token`(`로그인ID:만료 시각:서명`). 성공하면 세션에도 기록한다. 값이 잘못되었거나 계정이 잠기거나 지워졌으면 로그인시키지 않고 쿠키를 지운다([YonaRememberMeServices]).
  *
  * 쿠키는 서명한 값이며 비밀번호 해시를 담지 않는다([RememberMeCookies]). v1.6은 해시된 비밀번호를 그대로 담았다(R-05).
  */

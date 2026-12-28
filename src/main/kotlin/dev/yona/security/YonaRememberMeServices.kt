@@ -37,7 +37,7 @@ class YonaRememberMeServices(
         }
         // 2단계 인증을 켠 사용자는 알려진 기기 쿠키가 함께 있을 때만 이 쿠키로 인정한다(X-2, D-69). 쿠키는 지우지 않고 익명으로 둔다
         if (!gate.passes(user, request)) return null
-        return YonaAuthentication.of(user, viaCookie = true)
+        return YonaAuthentication.of(user)
     }
 
     override fun loginFail(request: HttpServletRequest, response: HttpServletResponse) {

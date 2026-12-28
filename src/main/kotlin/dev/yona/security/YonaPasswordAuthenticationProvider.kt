@@ -38,6 +38,7 @@ data class PasswordLoginDetails(val user: User, val flash: Map<String, String> =
  * 5. 비밀번호가 맞아도 계정이 LOCKED이면 [LoginResult.LockedAfterAuthentication]이다.
  *
  * 성공하면 [YonaAuthentication]을 돌려주고 사용자와 안내는 `details`([PasswordLoginDetails])에 싣는다. 거절하면 [LoginDeniedException]을 던진다.
+ * 없거나 삭제된 계정도 비밀번호를 한 번 계산한 뒤 거절해 응답 시간으로 가입 여부가 드러나지 않게 한다.
  * 솔트나 해시가 없는 계정은 v1.6처럼 [IllegalArgumentException]이 그대로 올라간다(HTTP 500).
  *
  * **스프링 빈이 아니다.** `AuthenticationProvider` 빈이 하나뿐이면 스프링이 전역 인증 관리자에 자동으로 등록해 다른 보안 체인에 영향을 주므로,
@@ -60,11 +61,17 @@ class YonaPasswordAuthenticationProvider(
         val source = users.findByLoginKey(loginKey)
         // SSO 전용 모드(X-16, D-80 12번)에서는 사이트 관리자만 로컬로 로그인한다(비상 경로). 입력한 ID가 관리자가 아니면 비밀번호를 확인하기 전에 거절한다
         if (siteSettings.ssoOnly() && source?.id?.let { siteAdmins.existsByAdminId(it) } != true) throw LoginDeniedException(LoginResult.SsoOnly)
-        if (source == null && !ldap.enabled) throw LoginDeniedException(LoginResult.InvalidCredentials)
+        if (source == null && !ldap.enabled) {
+            passwords.imitateMatch(password)
+            throw LoginDeniedException(LoginResult.InvalidCredentials)
+        }
 
         if (source != null) {
             if (properties.signup.required() && source.state == UserState.LOCKED) throw LoginDeniedException(LoginResult.Locked)
-            if (source.state == UserState.DELETED) throw LoginDeniedException(LoginResult.Deleted)
+            if (source.state == UserState.DELETED) {
+                passwords.imitateMatch(password)
+                throw LoginDeniedException(LoginResult.Deleted)
+            }
         }
 
         val user: User?
@@ -75,10 +82,11 @@ class YonaPasswordAuthenticationProvider(
             flash = result.flash
         } else {
             user = source?.takeIf { passwords.matches(it, password) }
-            // v1.6 해시로 로그인에 성공했으면 그 자리에서 argon2id로 바꿔 저장한다(D-131). 상태 확인(잠금) 전이지만 비밀번호는 맞은 것이다
+            // v1.6 해시로 로그인에 성공했으면 그 자리에서 argon2id로 바꿔 저장한다(D-131). 상태 확인(잠금) 전이지만 비밀번호는 맞은 것이다.
+            // 확인한 뒤 다른 요청이 비밀번호를 다시 정했으면 바꾸지 않는다. 되돌리면 재설정한 비밀번호가 사라지고 옛 비밀번호가 살아난다
             if (user != null && passwords.needsUpgrade(user)) {
-                passwords.set(user, password)
-                users.save(user)
+                val upgraded = passwords.newCredentials(password).hash
+                if (users.replacePassword(requireNotNull(user.id), requireNotNull(user.password), upgraded) > 0) user.password = upgraded
             }
         }
         if (user == null) throw LoginDeniedException(if (flash.isEmpty()) LoginResult.InvalidCredentials else LoginResult.InvalidWithNotice(flash))

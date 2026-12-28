@@ -36,6 +36,18 @@ interface UserRepository : JpaRepository<User, Long> {
         return wanted.mapNotNull { login -> found[login.lowercase()]?.let { same -> login to (same.firstOrNull { it.loginId == login } ?: same.first()) } }.toMap()
     }
 
+    /** 선호 언어만 바꾼다. 읽어 둔 사용자를 통째로 저장하면 그 사이 다른 요청이 바꾼 상태나 비밀번호를 옛 값으로 되돌리므로 열 하나만 고친다. */
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("update User u set u.lang = :lang where u.id = :id")
+    fun updateLanguage(id: Long, lang: String): Int
+
+    /** 저장된 비밀번호 해시가 아직 [before]일 때만 [after]로 바꾸고 바꾼 수를 돌려준다. 그 사이 비밀번호가 바뀌었으면 0이다. */
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("update User u set u.password = :after where u.id = :id and u.password = :before")
+    fun replacePassword(id: Long, before: String, after: String): Int
+
     /** 소문자로 바꾼 로그인 ID가 [loginIds]에 있는 사용자를 조회한다. */
     @Query("select u from User u where lower(u.loginId) in :loginIds")
     fun findAllByLowerLoginIdIn(loginIds: Collection<String>): List<User>

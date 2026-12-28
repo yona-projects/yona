@@ -150,4 +150,15 @@ class YonaPasswordAuthenticationProviderTest : AbstractIntegrationTest() {
         val provider = YonaPasswordAuthenticationProvider(users, properties, ldap, passwords, settings, siteAdmins)
         assertIs<YonaAuthentication>(provider.authenticate(token(user().loginId!!, "1234")))
     }
+
+    @Test
+    fun `없는 계정과 삭제된 계정도 비밀번호를 한 번 계산해 응답 시간으로 가입 여부를 드러내지 않는다`() {
+        val n = ++sequence; val credentials = passwords.newCredentials("1234")
+        fun saved(tag: String, state: UserState) = users.save(User(loginId = "yp$tag$n-$stamp", name = "t", email = "yp$tag$n-$stamp@example.com", state = state, passwordSalt = credentials.salt, password = credentials.hash)).loginId!!
+        val active = saved("t", UserState.ACTIVE); val deleted = saved("d", UserState.DELETED)
+        fun median(key: String): Long = (1..9).map { kotlin.system.measureNanoTime { denied(key, "wrong") } }.sorted()[4]
+        median(active)
+        val known = median(active)
+        assertTrue(median("nobody-$stamp") > known / 2, "없는 계정"); assertTrue(median(deleted) > known / 2, "삭제된 계정")
+    }
 }

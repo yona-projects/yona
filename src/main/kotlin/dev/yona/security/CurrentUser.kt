@@ -27,20 +27,18 @@ data class YonaPrincipal(
  *
  * @property viaToken 개인용 API 토큰으로 인증되었으면 `true`이다. 화면 레이아웃과 세션 기억(`/-_-api` 홈 별칭이 그린다)이 세션 값을 쓰지 않게 가르는 데 쓴다.
  *   잠기거나 삭제된 사용자의 토큰은 인증 단계에서 거절하므로(`decisions.md` A-206) v1.6처럼 계정 상태를 건너뛰는 예외는 두지 않는다([refactoring-backlog.md] R-04).
- * @property viaCookie 로그인 유지 쿠키로 인증되었으면 `true`이다. v1.6은 요청마다 `Global`이 쿠키 사용자를 요청 캐시(`TOKEN_USER`)에
- *   넣고 `getUserFromContext`가 그 값을 잠금 검사 없이 돌려주므로, 잠기거나 지워진 계정도 쿠키가 유효한 동안 로그인 상태이다.
- *   이런 계정은 세션에는 기록되지 않는다(`addUserInfoToSession`이 건너뛴다).
+ * @property viaSso SSO(OIDC, SAML 2)로 로그인한 세션이면 `true`이다. IdP가 다중 인증을 맡으므로 2단계 인증 강제에서 뺀다(`decisions.md` D-80 11번).
  */
 class YonaAuthentication(
     val principalInfo: YonaPrincipal,
     val viaToken: Boolean = false,
-    val viaCookie: Boolean = false,
     /** 개인용 API 토큰으로 인증했으면 그 토큰의 범위이다(추가 개발 항목 X-5). 세션과 쿠키 인증은 `null`이며 범위 검사를 받지 않는다. */
     val scopes: Set<String>? = null,
     /** 개인용 API 토큰으로 인증했으면 그 토큰의 번호이다. 감사 로그(X-9)가 어느 토큰으로 한 일인지 남기는 데 쓴다. */
     val tokenId: Long? = null,
     /** OAuth 액세스 토큰으로 인증했으면 그 토큰을 받은 앱의 행 번호이다(X-39). 조직의 OAuth 앱 정책이 어느 앱의 요청인지 알아보는 데 쓴다. */
-    val oauthClientRowId: Long? = null
+    val oauthClientRowId: Long? = null,
+    val viaSso: Boolean = false
 ) :
     AbstractAuthenticationToken(ScopeAuthorities.of(scopes)) {
 
@@ -59,8 +57,8 @@ class YonaAuthentication(
         private const val serialVersionUID = 1L
 
         /** 사용자 엔티티로부터 인증 객체를 만든다. */
-        fun of(user: User, viaToken: Boolean = false, viaCookie: Boolean = false, scopes: Set<String>? = null, tokenId: Long? = null, oauthClientRowId: Long? = null) =
-            YonaAuthentication(YonaPrincipal(requireNotNull(user.id), user.loginId, user.name, PasswordStamp.of(user.password)), viaToken, viaCookie, scopes, tokenId, oauthClientRowId)
+        fun of(user: User, viaToken: Boolean = false, scopes: Set<String>? = null, tokenId: Long? = null, oauthClientRowId: Long? = null, viaSso: Boolean = false) =
+            YonaAuthentication(YonaPrincipal(requireNotNull(user.id), user.loginId, user.name, PasswordStamp.of(user.password)), viaToken, scopes, tokenId, oauthClientRowId, viaSso)
     }
 }
 

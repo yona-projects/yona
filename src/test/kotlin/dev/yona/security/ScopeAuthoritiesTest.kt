@@ -63,7 +63,7 @@ class ScopeAuthoritiesTest {
         val byToken = YonaAuthentication.of(owner, viaToken = true, scopes = setOf("repo"))
         assertEquals(names(setOf("repo")), byToken.authorities.map { it.authority }.toSet())
         assertEquals(emptySet(), YonaAuthentication.of(owner).authorities.map { it.authority }.toSet(), "세션 인증은 범위 검사를 받지 않아 권한이 없다")
-        assertEquals(emptySet(), YonaAuthentication.of(owner, viaCookie = true).authorities.map { it.authority }.toSet())
+        assertEquals(emptySet(), YonaAuthentication.of(owner, viaSso = true).authorities.map { it.authority }.toSet())
     }
 
     @Test

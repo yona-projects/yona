@@ -33,6 +33,7 @@ class RememberMeAuthenticationTest : AbstractIntegrationTest() {
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var cookies: RememberMeCookies
+    @Autowired private lateinit var records: AttemptRecordRepository
     @Autowired private lateinit var passwords: UserPasswordService
 
     private var sequence = 0
@@ -135,5 +136,14 @@ class RememberMeAuthenticationTest : AbstractIntegrationTest() {
         assertEquals(200, open(cookie, session).status)
         mockMvc.perform(get("/users/logout").session(session).cookie(cookie))
         assertTrue(open(cookie).status != 200, "폐기된 쿠키는 새 세션에서도 쓸 수 없다")
+    }
+
+    @Test
+    fun `서명이 맞지 않는 로그인 유지 쿠키로 로그아웃해도 폐기 기록을 남기지 않는다`() {
+        val u = user(); val far = 9_999_999_999L
+        for (value in listOf("a:$far:${System.nanoTime()}", "${u.loginId}:$far:${System.nanoTime()}", cookies.valueFor(u, Instant.now().minusSeconds(31L * 24 * 3600)))) {
+            val response = mockMvc.perform(get("/users/logout").cookie(Cookie(YonaAuthenticationFilter.REMEMBER_ME_COOKIE, value))).andReturn().response
+            assertTrue(cleared(response)); assertTrue(!records.existsById(cookies.revocationKey(value)), value)
+        }
     }
 }

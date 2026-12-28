@@ -8,14 +8,12 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 로그인한 사용자를 서버에 기억하는 캐시이다. v1.6 `CacheStore.yonaUsers`(`app/utils/CacheStore.java`, 최대 2000명)의 대응이다.
  *
- * v1.6은 세션 쿠키에 사용자 번호만 담고 사용자 객체는 이 캐시에서 찾는다(`UserApp.getUserFromSession`).
- * 다음 두 가지 동작을 그대로 따른다.
+ * v1.6은 세션 쿠키에 사용자 번호만 담고 사용자 객체는 이 캐시에서 찾아, 캐시에 없는 사용자의 세션은 무효였고 권한 판정도 로그인 동안 기억했다(R-106). **지금은 둘 다 아니다.**
  *
- * - **캐시에 없는 사용자의 세션은 무효이다.** 항목이 밀려나거나(최대 개수 초과) 무효화되면 다음 요청의 세션이 비워져 다시 로그인해야 한다.
- *   예를 들어 사이트 관리자가 다른 사용자의 사이트 관리자 권한을 바꾸면 그 사용자는 로그아웃된다(`SiteApp.toggleAccountState` 근처의 `invalidate`).
- * - **항목에는 판정이 기억된다.** 사용자 객체가 사이트 관리자 여부, 프로젝트 매니저 여부, 조직 소속 판정을 처음 계산한 값으로 기억하므로(`User.isSiteManager`,
- *   `isManagerOf`, `isMemberOf(Organization, RoleType)`), 권한이 바뀌어도 항목이 교체되거나 무효화될 때까지 이전 판정이 유지된다.
- *   로그인, 프로필 수정, 프로젝트와 조직 가입 신청처럼 v1.6이 `put`을 부르는 시점에 [remember]로 항목을 새로 만들어 판정을 비운다.
+ * - 세션이 유효한지는 [YonaAuthenticationFilter]가 요청마다 데이터베이스의 계정 상태와 비밀번호로 정한다. 이 캐시에 없는 사용자는 다시 넣을 뿐이므로, **[invalidate]로는 세션을 끊지 못한다.**
+ * - 권한 판정은 [SessionPermissions]가 요청 하나 안에서만 기억한다. 이 캐시의 항목이 가진 기억([memoOf])을 읽는 운영 코드는 없다.
+ *
+ * 남은 쓰임은 v1.6이 항목을 새로 만들던 시점([remember])의 기록과 적중 지표([bindMetrics])뿐이다.
  *
  * API 토큰으로 식별한 사용자는 v1.6에서도 요청마다 DB에서 새로 읽으므로 이 캐시를 거치지 않는다.
  *
@@ -36,7 +34,7 @@ class SessionUserCache(maximumSize: Long = MAXIMUM_ENTRIES) {
         entries.put(userId, SessionUserMemo())
     }
 
-    /** 사용자를 잊는다. 그 사용자의 세션은 다음 요청에서 무효가 된다 (v1.6 `CacheStore.yonaUsers.invalidate`). */
+    /** 사용자를 잊는다 (v1.6 `CacheStore.yonaUsers.invalidate`). 세션은 끊기지 않고 다음 요청에서 다시 기억된다. */
     fun invalidate(userId: Long) {
         entries.invalidate(userId)
     }

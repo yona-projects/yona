@@ -51,7 +51,6 @@ class YonaRememberMeServicesTest : AbstractIntegrationTest() {
         val u = user()
         val authentication = assertIs<YonaAuthentication>(services.autoLogin(request(cookies.create(u, secure = false)), MockHttpServletResponse()))
         assertEquals(u.id, authentication.principal.userId)
-        assertTrue(authentication.viaCookie)
         assertEquals(false, authentication.viaToken)
         assertEquals(null, authentication.scopes)
     }

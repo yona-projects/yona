@@ -11,7 +11,7 @@ import org.springframework.web.servlet.HandlerMapping
 
 /**
  * 외부 API(`/-_-api` 아래)의 범위를 검사한다(추가 개발 항목 X-5, `decisions.md` D-36). 스프링이 고른 경로 패턴으로 [ApiScopeRules] 대응표를 찾는다.
- * 대응표에 없는 경로는 403(기본 거부), 범위가 필요한데 토큰 인증이 아니면 401, 범위가 모자라면 403이다. `public_repo`는 요청이 가리키는 프로젝트
+ * `HEAD`는 스프링이 같은 주소의 `GET`으로 처리하므로 `GET`의 범위로 판정한다. 대응표에 없는 경로는 403(기본 거부), 범위가 필요한데 토큰 인증이 아니면 401, 범위가 모자라면 403이다. `public_repo`는 요청이 가리키는 프로젝트
  * (`{owner}`와 `{projectName}`)가 공개(`PUBLIC`)일 때만 채운다. 접근 검사 어노테이션보다 먼저 실행해 토큰 범위로 먼저 거른다.
  */
 @Component
@@ -25,8 +25,9 @@ class ApiScopeInterceptor(
     override fun preHandle(request: HttpServletRequest, response: HttpServletResponse, handler: Any): Boolean {
         val pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) as? String ?: return true
         if (!pattern.startsWith("/-_-api")) return true
-        val requirement = ApiScopeRules.requirement(request.method, pattern)
-            ?: providers.firstNotNullOfOrNull { it.rules()[request.method.uppercase() to pattern] }
+        val method = request.method.uppercase().let { if (it == "HEAD") "GET" else it }
+        val requirement = ApiScopeRules.requirement(method, pattern)
+            ?: providers.firstNotNullOfOrNull { it.rules()[method to pattern] }
             ?: return deny(response, 403, "no scope is defined for this API path", request)
         if (requirement == ApiRequirement.None) return true
         // 범위 제한이 없는 인증(세션 등)은 scopes가 null이라 401이고, 토큰이면 스프링 인증의 SCOPE_ 권한으로 판정한다(X-49)

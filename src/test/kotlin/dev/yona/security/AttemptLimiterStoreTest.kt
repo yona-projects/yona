@@ -16,6 +16,7 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var attempts: TwoFactorAttempts
     @Autowired private lateinit var records: AttemptRecordRepository
+    @Autowired private lateinit var purger: RevokedCookiePurger
     @Autowired private lateinit var store: AttemptStore
     @Autowired private lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
 
@@ -114,5 +115,25 @@ class AttemptLimiterStoreTest : AbstractIntegrationTest() {
             pool.shutdownNow()
             attempts.clear(key)
         }
+    }
+
+    @org.junit.jupiter.api.RepeatedTest(20)
+    fun `같은 쿠키로 동시에 로그아웃해 함께 폐기해도 오류가 나지 않는다`(repetition: org.junit.jupiter.api.RepetitionInfo) {
+        val key = "revoked:parallel-${repetition.currentRepetition}"; val until = System.currentTimeMillis() + 60_000; val threads = 8
+        val start = java.util.concurrent.CyclicBarrier(threads); val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        try {
+            (1..threads).map { pool.submit { start.await(30, java.util.concurrent.TimeUnit.SECONDS); store.revoke(key, until) } }.forEach { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+            assertEquals(until, store.lockedUntil(key))
+        } finally { pool.shutdownNow(); store.clear(key) }
+    }
+
+    @Test
+    fun `정리 작업은 만료된 폐기 기록만 지우고 유효한 폐기와 실패 횟수는 남긴다`() {
+        val now = System.currentTimeMillis()
+        store.revoke("revoked:old", now - 1000); store.revoke("revoked:live", now + 60_000); attempts.recordFailure("test:purge")
+        try {
+            purger.scheduled()
+            assertFalse(records.existsById("revoked:old")); assertTrue(records.existsById("revoked:live")); assertTrue(records.existsById("test:purge"))
+        } finally { store.clear("revoked:live"); attempts.clear("test:purge") }
     }
 }
