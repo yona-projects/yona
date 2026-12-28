@@ -13,8 +13,13 @@ import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
 import java.util.Date
 
-/** 프로젝트이다. 포크한 프로젝트는 `originalProject`로 원본을 가리킨다. */
+/**
+ * 프로젝트이다. 포크한 프로젝트는 `originalProject`로 원본을 가리킨다.
+ *
+ * 푸시, 글과 이슈의 번호 받기, 설정 저장이 같은 행을 동시에 고치므로 바뀐 열만 갱신한다. 모든 열을 갱신하면 읽은 뒤 다른 요청이 바꾼 값을 옛 값으로 되돌린다.
+ */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(
     name = "project",
     indexes = [

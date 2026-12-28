@@ -69,4 +69,21 @@ class PushEventsTest : AbstractIntegrationTest() {
     private companion object {
         val counter = AtomicInteger()
     }
+
+    @Test
+    fun `마지막 푸시 시각을 바꾸는 사이에 다른 요청이 바꾼 열을 되돌리지 않는다`() {
+        val id = requireNotNull(project().id)
+        transactions.executeWithoutResult {
+            // 푸시 뒤 훅처럼 읽고, 커밋하기 전에 다른 요청이 공개 범위와 이슈 번호를 바꾼다
+            val pushed = projects.findById(id).get()
+            kotlin.concurrent.thread {
+                transactions.executeWithoutResult { projects.findById(id).get().let { it.projectScope = ProjectScope.PRIVATE; it.lastIssueNumber = 7 } }
+            }.join()
+            pushed.lastPushedDate = java.util.Date()
+            projects.save(pushed)
+        }
+        val saved = projects.findById(id).get()
+        assertNotNull(saved.lastPushedDate)
+        assertEquals(ProjectScope.PRIVATE to 7L, saved.projectScope to saved.lastIssueNumber)
+    }
 }
