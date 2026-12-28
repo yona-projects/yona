@@ -143,10 +143,11 @@ class CodeBrowserController(
         return null
     }
 
+    // 아래 세 메서드는 큰 파일을 응답에 바로 흘려 쓴다. 받는 동안 데이터베이스 연결을 쥐지 않게 트랜잭션을 걸지 않는다
+
     /** 원본 파일을 `text/plain`으로 보여 준다. 문자 집합은 내용으로 추정한다. 파일이 없으면 `404`이다([decisions.md] A-68). */
     @GetMapping("/{user}/{project}/rawcode/{rev}/{*path}")
     @CodeAccessCheck
-    @Transactional(readOnly = true)
     fun showRawFile(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable rev: String, @PathVariable path: String, response: HttpServletResponse
     ): Any? {
@@ -163,7 +164,6 @@ class CodeBrowserController(
     /** 이미지 파일을 내용으로 감지한 종류로 보여 준다. */
     @GetMapping("/{user}/{project}/image/{rev}/{*path}")
     @CodeAccessCheck
-    @Transactional(readOnly = true)
     fun showImageFile(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable rev: String, @PathVariable path: String, response: HttpServletResponse
     ): Any? {
@@ -176,7 +176,6 @@ class CodeBrowserController(
     /** 파일을 이름과 내용으로 감지한 종류 그대로 브라우저에서 연다. */
     @GetMapping("/{user}/{project}/files/{rev}/{*path}")
     @CodeAccessCheck // v1.6은 코드 접근을 구성원에게만 연 프로젝트에서도 이 화면이 열려 있었다(code-F3)
-    @Transactional(readOnly = true)
     fun openFile(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable rev: String, @PathVariable path: String, response: HttpServletResponse
     ): Any? {
@@ -186,7 +185,7 @@ class CodeBrowserController(
         return dev.yona.io.ActiveContentGuard.apply(ResponseEntity.ok().header("Content-Type", type), type).body(bytes)
     }
 
-    /** JGit의 큰 객체 한도를 넘는 Git 파일이면 흘려보낼 수 있는 형태로 돌려준다. 아니면 `null`이다. */
+    /** 메모리에 올리지 않을 만큼 큰 파일이면 흘려보낼 수 있는 형태로 돌려준다. 아니면 `null`이다. 저장소 종류와 무관하다. */
     private fun largeFile(owner: String, name: String, rev: String, rawPath: String): Pair<dev.yona.repository.LargeRawFile, String>? {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return null
         val path = rawPath.removePrefix("/")
