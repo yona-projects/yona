@@ -681,7 +681,8 @@ class DataExchangeTest : AbstractIntegrationTest() {
         assertEquals(listOf("rt-label"), jdbc.queryForList("select name from label", String::class.java))
         assertEquals(listOf("설명"), jdbc.queryForList("select descr from organization where name = 'rt-org'", String::class.java))
         assertEquals("7", jdbc.queryForObject("select cast(container_id as varchar(20)) from attachment where name = 'rt.txt'", String::class.java))
-        assertEquals(mapper.readTree(before)["N4USER"], exported()["N4USER"])
+        // 정렬하지 않은 조회라 행의 순서는 데이터베이스가 정한다(CUBRID는 다시 넣은 뒤 순서가 달라진다)
+        assertEquals(mapper.readTree(before)["N4USER"].toList().sortedBy { it["id"].asLong() }, exported()["N4USER"].toList().sortedBy { it["id"].asLong() })
         assertEquals(mapper.readTree(before).propertyNames().toList(), exported().propertyNames().toList())
     }
 
