@@ -45,7 +45,7 @@
         const originalFetch = window.fetch;
         window.fetch = function (input, init) {
             const method = (init && init.method) || (input && input.method) || "GET";
-            const url = typeof input === "string" ? input : (input && input.url) || "";
+            const url = String((input && input.url) || input); // 글자, URL 객체, Request
             const value = token();
             if (!SAFE.test(method) && sameOrigin(url) && value) {
                 init = init || {};

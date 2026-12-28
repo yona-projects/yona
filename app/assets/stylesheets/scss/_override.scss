@@ -20,6 +20,8 @@
 // 목록: 3.x와 같은 높이 상한과 한 줄 항목
 .select2-container--bootstrap-5 .select2-dropdown .select2-results__options:not(.select2-results__options--nested) {
     max-height: 350px;
+    // 목록의 맨 위나 맨 아래에서 휠을 더 돌려도 페이지가 따라 움직이지 않게 한다
+    overscroll-behavior: contain;
 }
 .select2-results__option {
     white-space: nowrap;

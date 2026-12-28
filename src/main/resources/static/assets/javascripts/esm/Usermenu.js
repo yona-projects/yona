@@ -40,7 +40,7 @@ $(() => {
         });
 
         $("#main").on("click.main", (event) => {
-            if ($sidebar.width() !== 0 && $(event.target).parents("#mySidenav").length == 0) {
+            if ($sidebar.length !== 0 && $sidebar.width() !== 0 && $(event.target).parents("#mySidenav").length == 0) {
                 closeSidebar($sidebar);
             }
         });
@@ -103,18 +103,13 @@ $(() => {
 
         // search by keyword
         $(".search-input")
-            .off("keyup.search keydown.moveCursorFromInputform")
-            .on("keyup.search", function (event) {
+            .off("input.search keydown.moveCursorFromInputform")
+            .on("input.search", function () {
+                // 어떤 방법으로 지우든 검색어가 비면 모두 보인다
                 const value = $(this).val().toLowerCase().trim();
-
-                if (value !== "" || $yona.isBackspaceKey(event)) {
-                    $(".user-li").each(function () {
-                        $(this).toggle($(this).text().toLowerCase().indexOf(value) !== -1);
-                    });
-                    $(".org-li").each(function () {
-                        $(this).toggle($(this).text().toLowerCase().indexOf(value) !== -1);
-                    });
-                }
+                $(".user-li, .org-li").each(function () {
+                    $(this).toggle($(this).text().toLowerCase().includes(value));
+                });
             })
             .on("keydown.moveCursorFromInputform", (e) => {
                 if ($yona.isEscapeKey(e)) {
@@ -201,10 +196,10 @@ $(() => {
         $(".all-orgs")
             .off("click.allOrgs")
             .on("click.allOrgs", function () {
-                const $li = $(this).closest("li").find(".hide").toggle("fast");
+                $(this).closest("li").find(".hide").toggle("fast");
             });
 
-        $(".sub-project-counter").each(function (item) {
+        $(".sub-project-counter").each(function () {
             const $this = $(this);
             const counter = $this.closest(".org-li").find(".project-ul > .user-li").length || "";
 
@@ -245,12 +240,20 @@ $(() => {
         try { return localStorage.getItem(key); } catch (ignored) { return null; }
     }
 
+    // 맥락 사이드바가 있는 화면은 덮는 패널(`#mySidenav`)을 치우므로(shell/shortcuts.ts) 여닫을 것도 기억할 것도 없다
     function closeSidebar($sidebar) {
+        if ($sidebar.length === 0) {
+            return;
+        }
         $sidebar.width("0").css("border", "none");
         remember(OPEN_STATE_KEY, "false"); // A-491: v1.6의 `shallWeOpenLeftNavigation`처럼 열림 상태를 기억한다
     }
 
     function openSidebar($sidebar, restoring = false) {
+        if ($sidebar.length === 0) {
+            if (!restoring) $(".search-input").focus(); // 사이드바 안에 옮겨 둔 바로가기의 검색란이다
+            return;
+        }
         // 720px is a criteria to distinguish small devices
         if (!restoring) remember(OPEN_STATE_KEY, "true");
         if (viewSize > PIXEL_CRITERIA_FOR_SMALL_DEVICE) {

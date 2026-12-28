@@ -70,10 +70,21 @@ export function initFill(): FillApi {
   };
   window.addEventListener("resize", schedule);
   // 본문 높이가 달라지면(목록 교체 등) 짧음과 긺이 바뀔 수 있다.
-  const main = document.querySelector(".shell-main");
-  if (main && typeof ResizeObserver !== "undefined") new ResizeObserver(schedule).observe(main);
-  // 사이드바 이동으로 본문을 바꿀 때(htmx)도 맞춘다.
-  document.addEventListener("htmx:afterSettle", schedule);
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+  let observed: Element | null = null;
+  const observeMain = (): void => {
+    const main = document.querySelector(".shell-main");
+    if (!observer || main === observed) return;
+    observer.disconnect();
+    if (main) observer.observe(main);
+    observed = main;
+  };
+  observeMain();
+  // 사이드바 이동(htmx)은 본문 요소를 새 요소로 바꾸므로 새 본문을 다시 관찰하고 맞춘다.
+  document.addEventListener("htmx:afterSettle", () => {
+    observeMain();
+    schedule();
+  });
   fit();
   return { fit };
 }

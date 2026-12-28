@@ -27,9 +27,8 @@ import { register } from "./namespace.js";
 
 const Pagination = (function(window, document) {
     const htRegEx = {};
-    const rxDigit = /^.[0-9]*$/;
-    // $.isNumeric determines hex, point or negative numbers as numeric.
-    // but, rxDigit finds only positive decimal integer numbers
+    // 쪽 번호로 쓸 수 있는 0 이상의 10진수 정수이다. `_isNumeric`은 16진수, 소수, 음수도 숫자로 본다
+    const rxDigit = /^[0-9]+$/;
 
     /**
      * getQuery
@@ -195,6 +194,7 @@ const Pagination = (function(window, document) {
 
     /**
      * Get PageNum INPUT element
+     * 쓰는 동안에는 값을 고치지 않고, Enter를 누르면 범위에 맞춘 쪽으로 이동한다(`submit`이 있으면 그 함수를 부른다).
      *
      * @param htData
      * @returns {Wrapped Element}
@@ -212,7 +212,7 @@ const Pagination = (function(window, document) {
         welPageInput.val(htData.current);
 
         welPageInput.on("keydown", (weEvt) =>{
-            if(!isValidInputNum(welPageInput, htData.current)){
+            if(!$yona.isEnterKey(weEvt) || !isValidInputNum(welPageInput, htData.current)){
                 return;
             }
 
@@ -220,7 +220,7 @@ const Pagination = (function(window, document) {
 
             if(typeof htData.submit === "function"){
                 htData.submit(nCurrentValue);
-            } else if($yona.isEnterKey(weEvt)){
+            } else {
                 document.location.href = urlWithPageNum(htData.url, nCurrentValue, htData.paramNameForPage);
             }
         });

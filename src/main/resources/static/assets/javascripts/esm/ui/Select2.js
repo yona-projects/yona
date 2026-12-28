@@ -426,16 +426,14 @@
             "user": function(term, formattedResult, itemElement){
                 term = term.toLowerCase();
                 formattedResult = formattedResult.toLowerCase();
-                let loginId = itemElement.data("loginId") + "";
-                loginId = (typeof loginId !== "undefined") ? loginId.toLowerCase() : "";
+                const loginId = String(itemElement.data("loginId") ?? "").toLowerCase();
 
                 return (loginId.indexOf(term) > -1) || (formattedResult.indexOf(term) > -1);
             },
             "projects": function(term, formattedResult, itemElement){
               term = term.toLowerCase();
               formattedResult = formattedResult.toLowerCase();
-              let owner = itemElement.data("owner") + "";
-              owner = (typeof owner !== "undefined") ? owner.toLowerCase() : "";
+              const owner = String(itemElement.data("owner") ?? "").toLowerCase();
 
               return (owner.indexOf(term) > -1) || (formattedResult.indexOf(term) > -1);
             }
@@ -486,27 +484,6 @@
 
         if(typeof behavior === "function"){
             behavior(targetElement);
-        }
-
-        // 목록 맨 위나 맨 아래에서 휠을 더 돌려도 페이지가 따라 스크롤되지 않게 한다
-        // 선택 상자마다, 본문을 바꿀 때마다 부르므로 문서에는 한 번만 걸리게 한다
-        $(document).off("mousewheel.yonaSelect2").on("mousewheel.yonaSelect2", ".select2-results__options", _stopScrollOnBothEnds);
-
-        function _stopScrollOnBothEnds(evt){
-            if((evt.originalEvent.deltaY > 0 && _isScrollEndOfList(evt.currentTarget)) ||
-               (evt.originalEvent.deltaY < 0 && _isScrollTopOfList(evt.currentTarget))){
-                evt.preventDefault();
-                evt.stopPropagation();
-                return false;
-            }
-        }
-
-        function _isScrollTopOfList(element){
-            return ($(element).scrollTop() === 0);
-        }
-
-        function _isScrollEndOfList(element){
-            return ($(element).scrollTop() + $(element).height() === element.scrollHeight);
         }
 
         targetElement.select2(select2Option);

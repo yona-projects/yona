@@ -9,9 +9,9 @@
  * 본문을 바꾸면 사이드바도 새로 그려지므로(활성 항목 갱신) 교체가 끝날 때마다 다시 켠다.
  */
 
-/** swap-safe 표지이다. 본문 안에 이 속성을 가진 요소가 있으면 그 화면은 본문 교체가 안전하다. */
 import { runPageLeave } from "../core/page.js";
 
+/** swap-safe 표지이다. 본문 안에 이 속성을 가진 요소가 있으면 그 화면은 본문 교체가 안전하다. */
 const SWAP_SAFE_SELECTOR = ".shell-main [data-swap-safe]";
 const SIDEBAR_SELECTOR = "nav.shell-sidebar";
 

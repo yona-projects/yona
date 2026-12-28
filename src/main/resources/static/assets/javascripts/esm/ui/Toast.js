@@ -33,6 +33,9 @@
             '<div class="btn-dismiss"><button type="button" class="btn-transparent">&times;</button></div>' +
             '<div class="center-text msg"></div></div>';
 
+        /** 투명해지는 전환이 끝났다는 이벤트를 기다리는 시간(밀리초). CSS의 전환(0.3초)보다 길다 */
+        const FADE_OUT_LIMIT = 1000;
+
         /**
          * 구석에 잠깐 떴다 사라지는 알림 상자를 쌓는다. 새 상자가 맨 위에 놓인다.
          * 표준 DOM과 `transitionend`를 쓴다(S-08). 투명해지는 전환은 CSS(`.yobiToasts .toast`의 transition)가 한다.
@@ -83,7 +86,8 @@
         }
 
         /**
-         * [nDuration] 뒤 투명하게 만들고, 전환이 끝나면 지운다.
+         * [nDuration] 뒤 투명하게 만들고, 전환이 끝나면 지운다. 전환이 일어나지 않으면(동작 줄이기 설정, 숨은 탭) 투명한 상자가 남아
+         * 클릭을 가리므로 [FADE_OUT_LIMIT] 뒤에는 그냥 지운다.
          *
          * @param {HTMLElement} elToast
          * @param {Number} nDuration
@@ -96,6 +100,7 @@
                     }
                 }, {"once": false});
                 elToast.style.opacity = "0";
+                setTimeout(() =>{ elToast.remove(); }, FADE_OUT_LIMIT);
             }, nDuration);
         }
 
