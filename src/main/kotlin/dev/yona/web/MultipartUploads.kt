@@ -10,7 +10,6 @@ import org.springframework.boot.web.servlet.ServletRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.MediaType
-import org.springframework.util.unit.DataSize
 import org.springframework.web.servlet.DispatcherServlet
 
 /**

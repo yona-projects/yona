@@ -10,7 +10,6 @@ import dev.yona.domain.project.RecentVisitService
 import dev.yona.observability.VcsMetrics
 import dev.yona.repository.hg.HgHooks
 import dev.yona.repository.hg.HgRepositories
-import dev.yona.repository.hg.HgRevisions
 import dev.yona.web.access.BasicIdentity
 import dev.yona.web.access.VcsServingGate
 import jakarta.servlet.FilterChain

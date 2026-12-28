@@ -1,6 +1,5 @@
 package dev.yona.oauth2server
 
-import dev.yona.domain.apitoken.ApiScopes
 import dev.yona.domain.oauth2server.OAuthClient
 import dev.yona.domain.oauth2server.OAuthClientRepository
 import dev.yona.domain.oauth2server.RedirectUris

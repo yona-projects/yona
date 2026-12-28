@@ -1,6 +1,5 @@
 package dev.yona.repository.hg
 
-import io.github.search5.hg4j.NodeId
 import io.github.search5.hg4j.Phase
 import io.github.search5.hg4j.api.Hg
 import io.github.search5.hg4j.model.SuccessorFate

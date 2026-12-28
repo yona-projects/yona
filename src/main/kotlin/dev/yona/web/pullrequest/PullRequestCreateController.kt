@@ -30,7 +30,6 @@ import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsCreatable
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.web.access.RequiresVcs
-import dev.yona.web.code.CodePageAssembler
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest

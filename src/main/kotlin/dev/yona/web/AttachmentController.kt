@@ -26,7 +26,6 @@ import java.text.Normalizer
 import tools.jackson.databind.json.JsonMapper
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse

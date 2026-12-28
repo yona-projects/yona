@@ -14,7 +14,6 @@ import dev.yona.markdown.ProjectMarkdownRenderer
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
-import dev.yona.web.AttachmentJson
 import dev.yona.web.TemplateHelper
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper

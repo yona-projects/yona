@@ -1,10 +1,8 @@
 package dev.yona.web.code
 
 import dev.yona.access.AccessControl
-import dev.yona.access.ProjectResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.io.MediaTypes

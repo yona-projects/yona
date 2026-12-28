@@ -5,8 +5,6 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.Organization
-import dev.yona.domain.project.OrganizationUserRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserSettingRepository
 import dev.yona.security.AvatarService

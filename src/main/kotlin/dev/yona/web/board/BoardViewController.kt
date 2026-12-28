@@ -1,6 +1,5 @@
 package dev.yona.web.board
 
-import dev.yona.access.asResource
 import dev.yona.domain.board.PostingCommentRepository
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.enumeration.Operation
@@ -10,7 +9,6 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.RecentVisitService
 import dev.yona.repository.ProjectReadmeService
 import dev.yona.security.CurrentUserProvider
-import dev.yona.web.HttpPreference
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews

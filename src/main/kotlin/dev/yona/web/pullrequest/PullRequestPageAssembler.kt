@@ -4,7 +4,6 @@ import dev.yona.access.AccessControl
 import dev.yona.domain.comment.CodeCommentThread
 import dev.yona.domain.comment.CommentThread
 import dev.yona.domain.comment.CommentThreadRepository
-import dev.yona.domain.comment.NonRangedCodeCommentThread
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.PullRequestCommitState
@@ -32,7 +31,6 @@ import dev.yona.domain.pullrequest.requiredReviewerCount
 import dev.yona.domain.pullrequest.reviewBlocked
 import dev.yona.domain.pullrequest.closed
 import dev.yona.domain.pullrequest.disabledAcceptMessage
-import dev.yona.domain.pullrequest.isReviewedBy
 import dev.yona.domain.pullrequest.merged
 import dev.yona.domain.pullrequest.open
 import dev.yona.domain.pullrequest.reviewed

@@ -1,7 +1,6 @@
 package dev.yona.sso
 
 import dev.yona.domain.sso.SsoSettingsService
-import org.opensaml.saml.common.assertion.ValidationContext
 import org.opensaml.saml.saml2.core.Assertion
 import org.opensaml.saml.saml2.assertion.SAML2AssertionValidationParameters
 import org.springframework.security.authentication.AuthenticationProvider

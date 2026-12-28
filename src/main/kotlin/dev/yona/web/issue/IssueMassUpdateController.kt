@@ -8,7 +8,6 @@ import dev.yona.domain.issue.IssueMassUpdateService
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.IssueService
 import dev.yona.domain.issue.MassEdit
-import dev.yona.domain.issue.MilestoneService
 import dev.yona.domain.project.ProjectService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.HttpPreference

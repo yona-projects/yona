@@ -22,7 +22,6 @@ import dev.yona.util.UrlPaths
 import dev.yona.web.TemplateHelper
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.CodeAccessCheck
-import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
 import org.springframework.context.i18n.LocaleContextHolder

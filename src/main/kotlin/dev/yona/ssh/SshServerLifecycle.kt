@@ -3,7 +3,6 @@ package dev.yona.ssh
 import dev.yona.config.YonaProperties
 import dev.yona.repository.DataDirectory
 import dev.yona.domain.audit.AuditActor
-import dev.yona.domain.audit.AuditActorType
 import org.apache.sshd.common.AttributeRepository
 import org.apache.sshd.common.session.Session
 import org.apache.sshd.common.session.SessionListener

@@ -3,9 +3,7 @@ package dev.yona.web.layout
 import dev.yona.security.SessionPermissions
 import dev.yona.config.YonaProperties
 import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.user.UserSettingRepository
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import jakarta.servlet.http.HttpServletRequest

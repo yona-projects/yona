@@ -8,7 +8,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.user.User
 import jakarta.persistence.*
-import org.hibernate.annotations.ColumnDefault
 import org.hibernate.annotations.OnDelete
 import org.hibernate.annotations.OnDeleteAction
 import java.util.Date

@@ -30,7 +30,6 @@ import dev.yona.web.code.CodePageAssembler
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.project.ProjectViewFactory
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.project.RecentVisitService
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders

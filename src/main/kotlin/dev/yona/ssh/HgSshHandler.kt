@@ -4,7 +4,6 @@ import io.github.search5.hg4j.errors.HgException
 import io.github.search5.hg4j.server.HgSshServer
 import dev.yona.repository.hg.HgHooks
 import dev.yona.repository.hg.HgRepositories
-import dev.yona.repository.hg.HgRevisions
 import org.springframework.stereotype.Component
 import java.io.IOException
 

@@ -9,7 +9,6 @@ import dev.yona.domain.board.PostingService
 import dev.yona.domain.board.PostForm
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.issue.RecentIssueService
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.User

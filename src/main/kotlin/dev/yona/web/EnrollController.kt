@@ -7,7 +7,6 @@ import dev.yona.domain.notification.ProjectMemberRequestEvent
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck

@@ -6,7 +6,6 @@ import dev.yona.domain.audit.AuditBoundary
 import dev.yona.domain.oauth2server.RedirectUris
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.TokenFailureLimiter
-import dev.yona.security.TwoFactorGate
 import dev.yona.security.YonaAuthenticationFilter
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -15,7 +14,6 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.security.authentication.AuthenticationProvider
-import org.springframework.security.config.Customizer
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer
 import org.springframework.security.core.AuthenticationException
