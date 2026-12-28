@@ -102,7 +102,7 @@ cd tools/ssh-helper && go build -o yona-ssh .
 sudo install -o root -g root -m 755 yona-ssh /usr/local/bin/yona-ssh
 ```
 
-sshd는 `auth`를 최소한의 환경으로 실행해 환경 변수를 줄 수 없으므로 **설정은 파일**에 둔다(`/etc/yona/ssh-auth.conf`). `YONA_INTERNAL_URL`은 꼭 적는다. 생략했을 때의 기본값은 v1.6의 포트인 9000이라, 기본 포트(8080)로 띄운 Yona에는 연결되지 않는다.
+sshd는 `auth`를 최소한의 환경으로 실행해 환경 변수를 줄 수 없으므로 **설정은 파일**에 둔다(`/etc/yona/ssh-auth.conf`). `YONA_INTERNAL_URL`을 생략하면 Yona의 기본 포트(8080)로 연결하므로, `server.port`를 바꿨으면 꼭 적는다.
 
 ```bash
 sudo tee /etc/yona/ssh-auth.conf >/dev/null <<'CONF'
@@ -113,7 +113,7 @@ CONF
 
 | 항목 | 기본값 | 설명 |
 |---|---|---|
-| `YONA_INTERNAL_URL` | `http://127.0.0.1:9000` | Yona 서버의 주소(`server.port`와 같은 포트). **같은 호스트**여야 한다(내부 인증 주소는 루프백 요청만 받는다) |
+| `YONA_INTERNAL_URL` | `http://127.0.0.1:8080` | Yona 서버의 주소(`server.port`와 같은 포트). **같은 호스트**여야 한다(내부 인증 주소는 루프백 요청만 받는다) |
 | `YONA_SSH_SECRET_FILE` | `/etc/yona/ssh-internal-secret` | 공유 비밀 값 파일. 훅 계정만 읽는다(`relay`는 비밀 값을 읽지 않는다) |
 | `YONA_SSH_RELAY_SOCKET` | `/var/lib/yona/ssh/relay.sock` | Yona의 `yona.ssh.relay.socket-path`와 같은 경로 |
 

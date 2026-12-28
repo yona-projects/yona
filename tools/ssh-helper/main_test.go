@@ -162,6 +162,18 @@ func TestAuthExplainsFailureOnStderrOnly(t *testing.T) {
 	}
 }
 
+func TestDefaultURLUsesDefaultServerPort(t *testing.T) {
+	missing := func(name string) string {
+		if name == "YONA_SSH_CONFIG" {
+			return filepath.Join(t.TempDir(), "missing.conf")
+		}
+		return ""
+	}
+	if got := loadConfig(missing).URL; got != "http://127.0.0.1:8080" {
+		t.Fatalf("기본 주소가 서버의 기본 포트가 아니다: %s", got)
+	}
+}
+
 func TestConfigFileOverridesEnvironmentAndAllowsQuotes(t *testing.T) {
 	f := newAuthFixture(t, 200, `{"principal":"v1.user.9.2.3"}`)
 	dir := t.TempDir()

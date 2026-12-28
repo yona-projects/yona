@@ -9,7 +9,7 @@ import (
 // 설정 파일(`/etc/yona/ssh-auth.conf`)의 이름과 기본값이다. 이전의 셸 훅이 쓰던 키를 그대로 쓴다(셸 훅은 없앴다, decisions.md A-623).
 const (
 	defaultConfigFile = "/etc/yona/ssh-auth.conf"
-	defaultURL        = "http://127.0.0.1:9000"
+	defaultURL        = "http://127.0.0.1:8080"
 	defaultSecretFile = "/etc/yona/ssh-internal-secret"
 	defaultSocket     = "/var/lib/yona/ssh/relay.sock"
 )
