@@ -21,7 +21,6 @@ import dev.yona.repository.CommitInfo
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
 import dev.yona.util.UrlPaths
-import dev.yona.io.MediaTypes
 import dev.yona.web.ContentDispositions
 import dev.yona.web.RedirectSupport
 import dev.yona.web.TemplateHelper
@@ -251,11 +250,9 @@ class WikiViewController(
         if (file == null || file.isEmpty) return json(HttpStatus.BAD_REQUEST, mapOf("message" to "file is required"))
         return try {
             val saved = wikiService.upload(project, requireNotNull(currentUserProvider.get().user), file.originalFilename.orEmpty(), file.bytes, message)
-            val destination = markdownDestination(saved.path)
-            val image = MediaTypes.detectName(saved.name).startsWith("image/")
             json(HttpStatus.CREATED, linkedMapOf(
                 "name" to saved.name, "path" to saved.path,
-                "markdown" to (if (image) "![${saved.name}]($destination)" else "[${saved.name}]($destination)"),
+                "markdown" to WikiFileLinks.markdown(saved),
                 "url" to "${wikiBase(project)}/_uploads/${UrlPaths.encode(saved.name)}"
             ))
         } catch (e: WikiFileInvalidException) {
@@ -277,7 +274,7 @@ class WikiViewController(
     fun download(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable file: String): Any {
         val project = wikiProject(owner, name) ?: return ErrorViews.notFound()
         val found = wikiService.file(project, file) ?: return ErrorViews.notFound("wiki.page.notFound", views.of(project), null)
-        val type = MediaTypes.detectName(found.name)
+        val type = WikiFileLinks.mediaType(found.name)
         val inline = type.startsWith("image/") && !type.startsWith("image/svg")
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_TYPE, type)
@@ -289,10 +286,6 @@ class WikiViewController(
 
     private fun json(status: HttpStatus, body: Map<String, Any?>): ResponseEntity<Map<String, Any?>> =
         ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body)
-
-    /** 마크다운 링크의 대상으로 쓰는 경로이다. 링크가 깨지는 공백, 괄호, 퍼센트만 인코딩하고 한글은 그대로 둔다. */
-    private fun markdownDestination(path: String): String =
-        path.replace("%", "%25").replace(" ", "%20").replace("(", "%28").replace(")", "%29")
 
     // --- 조립 ---
 

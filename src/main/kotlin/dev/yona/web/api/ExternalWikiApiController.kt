@@ -16,6 +16,7 @@ import dev.yona.domain.wiki.WikiTitleInvalidException
 import dev.yona.domain.wiki.WikiUnavailableException
 import dev.yona.repository.CommitInfo
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.wiki.WikiFileLinks
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
@@ -35,7 +36,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.multipart.MultipartFile
-import dev.yona.io.MediaTypes
 import dev.yona.web.ContentDispositions
 import org.springframework.http.HttpHeaders
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
@@ -60,6 +60,7 @@ class ExternalWikiApiController(
     @ApiOperation(operationId = "listWikiPages", tags = [ApiTags.WIKI], summary = "위키 페이지 목록", description = "제목순(대소문자 무시)이며 `_Sidebar`와 `_Footer`는 뺀다. `q`를 주면 제목에 그 글이 들어 있는 페이지만 돌려준다(대소문자 무시). 위키가 아직 없으면 빈 목록이다.")
     @ApiResponse(responseCode = "200", description = "페이지 목록", content = [Content(schema = Schema(implementation = WikiPageList::class))])
     @io.swagger.v3.oas.annotations.Parameter(name = "q", description = "제목에 들어 있어야 하는 글(대소문자 무시). 생략하면 전부", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/wiki/pages")
     @Transactional(readOnly = true)
     fun list(@PathVariable owner: String, @PathVariable projectName: String, @RequestParam(required = false) q: String?, request: HttpServletRequest): Any {
@@ -75,6 +76,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "200", description = "페이지", content = [Content(schema = Schema(implementation = WikiPageResult::class))])
     @ApiResponse(responseCode = "404", description = "페이지나 리비전이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @io.swagger.v3.oas.annotations.Parameter(name = "revision", description = "읽을 시점의 커밋 번호(앞부분만 가능). 생략하면 최신", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/wiki/pages/{name}")
     @Transactional(readOnly = true)
     fun get(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, @RequestParam(required = false) revision: String?, request: HttpServletRequest): Any {
@@ -93,6 +95,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "201", description = "만든 페이지", content = [Content(schema = Schema(implementation = WikiPageRefResult::class))])
     @ApiResponse(responseCode = "400", description = "제목이 규칙을 어겼다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "같은 이름의 페이지가 있거나 이 프로젝트의 위키를 쓸 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/wiki/pages")
     @Transactional
     fun create(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -117,6 +120,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "200", description = "고친 페이지", content = [Content(schema = Schema(implementation = WikiPageRefResult::class))])
     @ApiResponse(responseCode = "404", description = "페이지가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "바꾸려는 이름이 있거나, 저장하는 사이 위키가 바뀌었거나, `revision` 뒤에 페이지가 바뀌었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/wiki/pages/{name}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, request: HttpServletRequest): Any {
@@ -145,6 +149,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "204", description = "지웠다.")
     @ApiResponse(responseCode = "404", description = "페이지가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @io.swagger.v3.oas.annotations.Parameter(name = "message", description = "커밋 메시지. 생략하면 `Delete <이름>`", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$PROJECT/wiki/pages/{name}")
     @Transactional
     fun delete(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, @RequestParam(required = false) message: String?, request: HttpServletRequest): Any {
@@ -164,6 +169,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "200", description = "커밋 목록", content = [Content(schema = Schema(implementation = WikiHistoryList::class))])
     @io.swagger.v3.oas.annotations.Parameter(name = "page", description = "쪽 번호(0부터)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "0")
     @io.swagger.v3.oas.annotations.Parameter(name = "size", description = "한 쪽의 개수(기본 30, 최대 100)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "30")
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/wiki/pages/{name}/history")
     @Transactional(readOnly = true)
     fun history(
@@ -185,6 +191,7 @@ class ExternalWikiApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "commit", description = "이 커밋이 페이지에 가한 변경을 본다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "from", description = "비교의 시작 리비전. `to`와 함께 쓴다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "to", description = "비교의 끝 리비전. `from`과 함께 쓴다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/wiki/pages/{name}/diff")
     @Transactional(readOnly = true)
     fun diff(
@@ -213,6 +220,7 @@ class ExternalWikiApiController(
     @ApiResponse(responseCode = "400", description = "파일이 없거나 이름을 쓸 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "413", description = "크기 한도를 넘었다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @io.swagger.v3.oas.annotations.Parameter(name = "message", description = "커밋 메시지(멀티파트 항목이나 질의로 준다). 생략하면 `Upload <이름>`", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$PROJECT/wiki/files")
     @Transactional
     fun uploadFile(
@@ -224,10 +232,8 @@ class ExternalWikiApiController(
         if (file == null || file.isEmpty) return requests.message(HttpStatus.BAD_REQUEST, "file is required")
         return try {
             val saved = wikiService.upload(allowed.project, allowed.user, file.originalFilename.orEmpty(), file.bytes, message)
-            val destination = saved.path.replace("%", "%25").replace(" ", "%20").replace("(", "%28").replace(")", "%29")
-            val image = MediaTypes.detectName(saved.name).startsWith("image/")
             ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(
-                linkedMapOf("file" to linkedMapOf("name" to saved.name, "path" to saved.path, "size" to saved.size, "markdown" to (if (image) "![${saved.name}]($destination)" else "[${saved.name}]($destination)")))
+                linkedMapOf("file" to linkedMapOf("name" to saved.name, "path" to saved.path, "size" to saved.size, "markdown" to WikiFileLinks.markdown(saved)))
             )
         } catch (e: WikiException) {
             failure(e)
@@ -237,6 +243,7 @@ class ExternalWikiApiController(
     @ApiOperation(operationId = "getWikiFile", tags = [ApiTags.WIKI], summary = "위키 첨부 파일 내려받기", description = "`uploads/<이름>`의 파일 내용을 그대로 돌려준다. 파일 종류는 이름으로 정한다. 없으면 404이다.")
     @ApiResponse(responseCode = "200", description = "파일 내용", content = [Content(mediaType = "application/octet-stream", schema = Schema(type = "string", format = "binary"))])
     @ApiResponse(responseCode = "404", description = "파일이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$PROJECT/wiki/files/{name}")
     @Transactional(readOnly = true)
     fun getFile(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable name: String, request: HttpServletRequest): Any {
@@ -245,7 +252,7 @@ class ExternalWikiApiController(
         val project = requireNotNull(target.project)
         if (!wikiService.enabled(project)) return disabled()
         val found = wikiService.file(project, name) ?: return requests.message(HttpStatus.NOT_FOUND, "no wiki file by request")
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, MediaTypes.detectName(found.name))
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_TYPE, WikiFileLinks.mediaType(found.name))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; " + ContentDispositions.encodeFilename(found.name)).header("X-Content-Type-Options", "nosniff").body(found.bytes)
     }
 

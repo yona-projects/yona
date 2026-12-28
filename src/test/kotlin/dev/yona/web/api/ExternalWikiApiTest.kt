@@ -312,4 +312,12 @@ class ExternalWikiApiTest : AbstractIntegrationTest() {
         json(get(api(project, "pages/Home")), token, null).andExpect(jsonPath("$.page.content").value("2"))
         json(patch(api(project, "pages/Home")), token, """{"content":"3"}""").andExpect(status().isOk)
     }
+
+    @Test
+    fun `첨부의 마크다운은 이름의 기호를 이스케이프해 링크가 끊기지 않는다`() {
+        val project = newProject(); val token = memberOf(project)
+        uploadFile(project, token, "diagram#1.png").andExpect(status().isCreated).andExpect(jsonPath("$.file.path").value("uploads/diagram#1.png")).andExpect(jsonPath("$.file.markdown").value("![diagram#1.png](uploads/diagram%231.png)"))
+        uploadFile(project, token, "a].png").andExpect(status().isCreated).andExpect(jsonPath("$.file.markdown").value("![a\\].png](uploads/a%5D.png)"))
+        uploadFile(project, token, "[b] c.txt").andExpect(status().isCreated).andExpect(jsonPath("$.file.markdown").value("[\\[b\\] c.txt](uploads/%5Bb%5D%20c.txt)"))
+    }
 }
