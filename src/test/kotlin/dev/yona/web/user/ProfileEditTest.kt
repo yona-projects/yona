@@ -403,4 +403,11 @@ class ProfileEditTest : AbstractIntegrationTest() {
         }
         assertEquals(name, users.findById(user.id!!).get().name)
     }
+
+    @Test
+    fun `열의 길이를 넘는 대표 이메일은 500이 아니라 거부한다`() {
+        val user = newUser()
+        val result = edit(login(user), "x", "a".repeat(250) + "@example.com")
+        assertEquals(400, result.response.status); assertEquals(user.email, users.findById(user.id!!).get().email)
+    }
 }

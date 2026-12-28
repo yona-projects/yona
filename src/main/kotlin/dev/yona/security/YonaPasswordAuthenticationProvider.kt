@@ -35,7 +35,7 @@ data class PasswordLoginDetails(val user: User, val flash: Map<String, String> =
  * 2. 가입 승인제이고 계정이 LOCKED이면 비밀번호를 보기 전에 [LoginResult.Locked]이다.
  * 3. 계정이 DELETED이면 [LoginResult.Deleted]이다.
  * 4. 비밀번호가 틀리면 [LoginResult.InvalidCredentials]이다. LDAP을 쓰면 비밀번호는 로컬이 아니라 LDAP이 판정하고, 계정이 없어도 LDAP으로 시도한다.
- * 5. 비밀번호가 맞아도 계정이 LOCKED이면 [LoginResult.LockedAfterAuthentication]이다.
+ * 5. 비밀번호가 맞아도 계정이 LOCKED이면 [LoginResult.LockedAfterAuthentication]이고, LDAP이 찾은 계정이 DELETED이면 [LoginResult.Deleted]이다.
  *
  * 성공하면 [YonaAuthentication]을 돌려주고 사용자와 안내는 `details`([PasswordLoginDetails])에 싣는다. 거절하면 [LoginDeniedException]을 던진다.
  * 없거나 삭제된 계정도 비밀번호를 한 번 계산한 뒤 거절해 응답 시간으로 가입 여부가 드러나지 않게 한다.
@@ -91,6 +91,8 @@ class YonaPasswordAuthenticationProvider(
         }
         if (user == null) throw LoginDeniedException(if (flash.isEmpty()) LoginResult.InvalidCredentials else LoginResult.InvalidWithNotice(flash))
         if (user.state == UserState.LOCKED) throw LoginDeniedException(LoginResult.LockedAfterAuthentication)
+        // LDAP은 입력한 ID와 다른 로컬 계정에 연결되어 있을 수 있어 앞의 확인을 지나온 삭제된 계정이 있다
+        if (user.state == UserState.DELETED) throw LoginDeniedException(LoginResult.Deleted)
         return YonaAuthentication.of(user).also { it.details = PasswordLoginDetails(user, flash) }
     }
 }

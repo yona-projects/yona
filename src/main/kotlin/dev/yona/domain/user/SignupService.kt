@@ -163,6 +163,15 @@ class SignupService(
         /** 이름과 이메일 열의 길이이다. */
         const val MAX_LENGTH = 255
 
+        /**
+         * 외부 로그인 제공자나 디렉터리가 준 이름을 저장할 값으로 바꾼다. [HtmlSanitizer.sanitizeName]으로 정화하고 열보다 길면 자른다. 사용자가 그 자리에서 고칠 수 없는 값이라 거절하지 않는다.
+         * 두 코드 단위로 된 글자(이모지 등)의 반쪽은 남기지 않는다.
+         */
+        fun fitName(name: String?): String {
+            val clean = HtmlSanitizer.sanitizeName(name)
+            return if (clean.length <= MAX_LENGTH) clean else clean.take(MAX_LENGTH).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }
+        }
+
         /** 이메일 형식이 Play `@Constraints.Email`과 같으면 `true`이다. */
         fun isValidEmailFormat(email: String): Boolean = EMAIL_PATTERN.matches(email)
 

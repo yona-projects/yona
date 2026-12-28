@@ -38,7 +38,7 @@ class AccountService(
     // --- 프로필 ---
 
     /**
-     * 이름과 이메일, 아바타를 저장한다. 이메일이 비었으면 `user.wrongEmail.alert`, 바꾸는 이메일이 이미 쓰이고 있으면
+     * 이름과 이메일, 아바타를 저장한다. 이메일이 비었거나 열보다 길면 `user.wrongEmail.alert`, 바꾸는 이메일이 이미 쓰이고 있으면
      * `user.email.duplicate`로 거부한다. 이메일 형식은 검사하지 않는다(v1.6).
      *
      * 아바타는 [avatarId]의 첨부가 이미지일 때만 바꾼다. 이전 아바타는 지운다. 이미지가 1MB를 넘으면 `user.avatar.fileSizeAlert`,
@@ -46,7 +46,7 @@ class AccountService(
      * 그대로 옮겼으며 첨부의 소유자도 검사하지 않아 남이 올린 첨부도 옮겼다(R-21).
      */
     fun updateProfile(user: User, name: String?, email: String?, avatarId: String?): String? {
-        if (email.isNullOrEmpty() || !SignupService.isValidEmailFormat(email)) return "user.wrongEmail.alert"
+        if (email.isNullOrEmpty() || email.length > SignupService.MAX_LENGTH || !SignupService.isValidEmailFormat(email)) return "user.wrongEmail.alert"
         if (user.email != email && signup.isEmailExist(email)) return "user.email.duplicate"
 
         val avatar = avatarId?.toLongOrNull()?.let { attachmentRepository.findById(it).orElse(null) }
@@ -106,13 +106,13 @@ class AccountService(
     fun subEmails(user: User): List<Email> = emails.findByUserIdOrderById(requireNotNull(user.id))
 
     /**
-     * 보조 이메일을 인증 전 상태로 추가한다. 형식이 틀리면 `error.email`, 비었으면 `error.required`, 이미 쓰이고 있거나
+     * 보조 이메일을 인증 전 상태로 추가한다. 형식이 틀리거나 열보다 길면 `error.email`, 비었으면 `error.required`, 이미 쓰이고 있거나
      * 본인의 보조 이메일이면(대소문자 무시) `user.email.duplicate`이다. 다른 사용자가 추가만 하고 인증하지 않은 행은 지운다. 가입과 프로필 저장도 그렇게 한다. 그대로 두면
      * 유일 제약(`email`, `valid`)에 걸려 주소의 실제 주인이 추가할 수 없다.
      */
     fun addEmail(user: User, address: String?): String? {
         if (address.isNullOrEmpty()) return "error.required"
-        if (!SignupService.isValidEmailFormat(address)) return "error.email"
+        if (address.length > SignupService.MAX_LENGTH || !SignupService.isValidEmailFormat(address)) return "error.email"
         val mine = emails.findByUserIdOrderById(requireNotNull(user.id)).any { address.equals(it.email, ignoreCase = true) }
         if (signup.isEmailExist(address) || mine) return "user.email.duplicate"
         emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) }
@@ -172,8 +172,22 @@ class AccountService(
         emails.delete(email)
         emails.flush()
         users.save(user)
-        emails.save(Email(user = user, email = oldMain, valid = isVerifiedByProvider(user, oldMain)))
+        keepAsSubEmail(user, oldMain)
         audit.record(dev.yona.domain.audit.auditUser("account.email_main_changed", user, mapOf("from" to oldMain, "to" to user.email)))
+    }
+
+    /**
+     * 이전 대표 이메일 [address]를 보조 이메일로 남긴다. 이메일이 없던 계정(이메일이 없는 LDAP 사용자)이면 남길 것이 없다. `(email, valid)`가 유일해야 하므로, 다른 사용자가 이미 인증한
+     * 주소는 인증 전으로 두고, 다른 사용자가 추가만 하고 인증하지 않은 행은 [addEmail]과 같이 지운다.
+     */
+    private fun keepAsSubEmail(user: User, address: String?) {
+        if (address.isNullOrBlank()) return
+        val verified = isVerifiedByProvider(user, address) && !emails.existsByEmailIgnoreCaseAndValid(address, true)
+        if (!verified) {
+            emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) }
+            emails.flush()
+        }
+        emails.save(Email(user = user, email = address, valid = verified))
     }
 
     /** 연결된 SSO나 소셜 로그인 제공자가 [address]를 이 사용자의 것으로 확인했으면 `true`이다. */

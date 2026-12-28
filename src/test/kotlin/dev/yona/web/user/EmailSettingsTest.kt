@@ -366,4 +366,45 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         assertEquals("/users/loginform" to false, open(user))
         assertEquals("/user/editform" to true, open(admin))
     }
+
+    @Test
+    fun `남이 인증하지 않고 추가해 둔 주소가 이전 대표 이메일이어도 대표를 바꿀 수 있다`() {
+        for ((n, spelled) in listOf<(String) -> String>({ it }, { it.uppercase() }).withIndex()) {
+            val user = newUser(); val other = newUser(); val oldMain = user.email!!
+            sub(other, spelled(oldMain), false)
+            val email = sub(user, "moved-main$n@example.com", true)
+            mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
+            users.flush()
+            assertEquals("moved-main$n@example.com", users.findById(user.id!!).get().email)
+            assertEquals(listOf(oldMain), emails.findByUserIdOrderById(user.id!!).map { it.email }); assertTrue(emails.findByUserIdOrderById(other.id!!).isEmpty())
+        }
+    }
+
+    @Test
+    fun `이전 대표 이메일을 남이 먼저 인증했으면 인증 전 보조 이메일로 둔다`() {
+        val user = newUser(); val other = newUser(); val oldMain = user.email!!
+        credentials.save(dev.yona.domain.user.UserCredential(user = user, loginId = user.loginId, email = oldMain, active = true, emailValidated = true))
+        sub(other, oldMain, true)
+        val email = sub(user, "moved-other@example.com", true)
+        mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
+        users.flush(); assertEquals(false, emails.findByUserIdOrderById(user.id!!).single().valid)
+    }
+
+    @Test
+    fun `대표 이메일이 비어 있던 사용자가 대표를 정하면 빈 보조 이메일을 만들지 않는다`() {
+        for (empty in listOf("", "", null)) {
+            val user = newUser().also { it.email = empty; users.save(it) }
+            val email = sub(user, "first-main-${user.id}@example.com", true)
+            mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
+            users.flush()
+            assertEquals("first-main-${user.id}@example.com", users.findById(user.id!!).get().email); assertTrue(emails.findByUserIdOrderById(user.id!!).isEmpty())
+        }
+    }
+
+    @Test
+    fun `열의 길이를 넘는 보조 이메일은 500이 아니라 거부한다`() {
+        val user = newUser()
+        add(login(user), "a".repeat(250) + "@example.com").andExpect(status().isSeeOther).andExpect(flash().attribute("warning", "Valid email required"))
+        assertTrue(emails.findByUserIdOrderById(user.id!!).isEmpty())
+    }
 }

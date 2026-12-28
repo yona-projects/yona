@@ -4,6 +4,7 @@ import dev.yona.domain.audit.AuditActor
 import dev.yona.domain.audit.AuditActorType
 import dev.yona.domain.audit.AuditEvent
 import dev.yona.domain.audit.AuditRecorder
+import dev.yona.domain.ldap.LdapAuthService
 import dev.yona.domain.site.SiteSettingService
 import dev.yona.domain.user.LinkedAccount
 import dev.yona.domain.user.LinkedAccountRepository
@@ -57,7 +58,7 @@ class LinkedAccountService(
 
     private fun accountsOf(user: User): List<LinkedAccount> =
         // LDAP 연결은 로그인할 때 계정을 찾는 기록이라 화면에 보이거나 해제하지 않는다. 해제하면 다음 로그인에 새 계정이 생긴다
-        credentials.findByUserId(requireNotNull(user.id)).flatMap { linked.findByUserCredentialId(requireNotNull(it.id)) }.filter { it.providerKey != "ldap" }
+        credentials.findByUserId(requireNotNull(user.id)).flatMap { linked.findByUserCredentialId(requireNotNull(it.id)) }.filter { it.providerKey != LdapAuthService.LDAP_PROVIDER }
 
     private fun isSso(account: LinkedAccount) = account.providerKey?.startsWith("sso-") == true
 

@@ -156,9 +156,14 @@ class YonaPasswordAuthenticationProviderTest : AbstractIntegrationTest() {
         val n = ++sequence; val credentials = passwords.newCredentials("1234")
         fun saved(tag: String, state: UserState) = users.save(User(loginId = "yp$tag$n-$stamp", name = "t", email = "yp$tag$n-$stamp@example.com", state = state, passwordSalt = credentials.salt, password = credentials.hash)).loginId!!
         val active = saved("t", UserState.ACTIVE); val deleted = saved("d", UserState.DELETED)
-        fun median(key: String): Long = (1..9).map { kotlin.system.measureNanoTime { denied(key, "wrong") } }.sorted()[4]
-        median(active)
-        val known = median(active)
-        assertTrue(median("nobody-$stamp") > known / 2, "없는 계정"); assertTrue(median(deleted) > known / 2, "삭제된 계정")
+        // 걸린 시간은 실행 환경에 따라 달라지므로, 비밀번호를 견주거나 견준 것과 같은 계산을 한 횟수를 센다
+        var matched = 0; var imitated = 0
+        val counting = object : UserPasswordService() {
+            override fun matches(user: User, raw: String): Boolean { matched++; return super.matches(user, raw) }
+            override fun imitateMatch(raw: String) { imitated++; super.imitateMatch(raw) }
+        }
+        val provider = YonaPasswordAuthenticationProvider(users, properties, ldap, counting, siteSettings, siteAdmins)
+        fun calculations(key: String): Pair<Int, Int> { matched = 0; imitated = 0; assertFailsWith<LoginDeniedException> { provider.authenticate(token(key, "wrong")) }; return matched to imitated }
+        assertEquals(1 to 0, calculations(active)); assertEquals(0 to 1, calculations("nobody-$stamp"), "없는 계정"); assertEquals(0 to 1, calculations(deleted), "삭제된 계정")
     }
 }

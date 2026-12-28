@@ -156,4 +156,25 @@ class SsoAccountServiceTest : AbstractIntegrationTest() {
         assertEquals(u.name, success(service.signIn(id.copy(name = "바뀐 이름"), SsoPolicy(nameSync = false))).user.name)
         assertEquals("바뀐 이름", success(service.signIn(id.copy(name = "바뀐 이름"), SsoPolicy(nameSync = true))).user.name)
     }
+
+    @Autowired private lateinit var emails: dev.yona.domain.user.EmailRepository
+
+    @Test
+    fun `새 사용자를 만들면 남이 인증하지 않고 추가해 둔 같은 주소를 지운다`() {
+        val other = local(); val address = "claimed-$stamp@corp.example"
+        emails.save(dev.yona.domain.user.Email(user = other, email = address.uppercase(), valid = false))
+        assertTrue(success(service.signIn(identity(email = address), SsoPolicy())).created)
+        assertTrue(emails.findAll().none { address.equals(it.email, ignoreCase = true) })
+    }
+
+    @Test
+    fun `IdP가 준 값이 열보다 길면 이름은 자르고 이메일과 식별자는 거절한다`() {
+        val long = "가".repeat(254) + "\uD83D\uDE00" + "나"
+        val id = identity(name = long); val created = success(service.signIn(id, SsoPolicy())).user
+        users.flush(); assertEquals("가".repeat(254), created.name, "이모지의 반쪽을 남기지 않는다")
+        success(service.signIn(id.copy(name = "다".repeat(300)), SsoPolicy(nameSync = true))); users.flush(); assertEquals("다".repeat(255), created.name)
+        assertEquals("sso.error.failed", rejected(service.signIn(identity(email = "a".repeat(250) + "@corp.example"), SsoPolicy())).messageKey)
+        assertEquals("sso.error.failed", rejected(service.signIn(identity(subject = "s".repeat(250)), SsoPolicy())).messageKey)
+        users.flush()
+    }
 }

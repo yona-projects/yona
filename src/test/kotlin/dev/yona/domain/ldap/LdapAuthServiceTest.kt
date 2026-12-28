@@ -232,4 +232,27 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
             assertTrue("connect" !in message && "조회용 계정" in message, message)
         } finally { logger.detachAppender(appender) }
     }
+
+    @Test
+    fun `디렉터리의 이름이 열보다 길면 자르고 이메일이 길면 로그인 실패로 답한다`() {
+        val long = "가".repeat(300)
+        Mockito.`when`(directory.authenticate("longname", "pw")).thenReturn(ldapUser(login = "longname", name = long, english = "e".repeat(300)))
+        val created = assertNotNull(ldap.authenticate("longname", "pw").user); users.flush(); assertEquals("가".repeat(255), created.name)
+        val again = assertNotNull(ldap.authenticate("longname", "pw").user); users.flush(); assertEquals("가".repeat(255) to "e".repeat(255), again.name to again.englishName)
+        Mockito.`when`(directory.authenticate("longmail", "pw")).thenReturn(ldapUser(login = "longmail", email = "a".repeat(250) + "@corp.test"))
+        val refused = ldap.authenticate("longmail", "pw"); assertNull(refused.user); assertEquals(mapOf("warning" to "user.login.invalid"), refused.flash)
+        val longId = "i".repeat(300)
+        Mockito.`when`(directory.authenticate("longid", "pw")).thenReturn(ldapUser(login = longId, email = ""))
+        assertNull(ldap.authenticate("longid", "pw").user); users.flush()
+    }
+
+    @Test
+    fun `삭제된 계정에 연결된 LDAP 사용자는 계정을 고치지 않고 삭제된 계정으로 거절한다`() {
+        val login = "gone${System.nanoTime()}"; local("$login@example.com", login)
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "", name = "김"))
+        val linked = assertNotNull(ldap.authenticate(login, "pw").user); assertEquals("$login-yona", linked.loginId)
+        linked.name = "[DELETED]김"; linked.state = UserState.DELETED; users.save(linked)
+        assertEquals(dev.yona.security.LoginResult.Deleted, authenticator.authenticate(login, "pw"))
+        assertEquals("[DELETED]김", users.findById(linked.id!!).get().name)
+    }
 }

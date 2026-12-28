@@ -12,7 +12,6 @@ import dev.yona.domain.user.UserCredential
 import dev.yona.domain.user.UserCredentialRepository
 import dev.yona.domain.user.UserLookup
 import dev.yona.domain.user.UserRepository
-import dev.yona.util.HtmlSanitizer
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.security.SecureRandom
@@ -36,7 +35,8 @@ class SsoAccountService(
     private val lookup: UserLookup,
     private val signup: SignupService,
     private val audit: AuditRecorder,
-    private val passwords: dev.yona.security.UserPasswordService
+    private val passwords: dev.yona.security.UserPasswordService,
+    private val emails: dev.yona.domain.user.EmailRepository
 ) {
 
     private val random = SecureRandom()
@@ -46,11 +46,12 @@ class SsoAccountService(
         credentials.findActiveByProvider(identity.protocol.providerKey, identity.providerUserId).firstOrNull()?.let { credential ->
             val user = credential.user ?: credential.loginId?.let { users.findByLoginId(it) } ?: return SsoSignInResult.Rejected(SsoRejection.USER_NOT_FOUND)
             if (user.state != UserState.ACTIVE) return SsoSignInResult.Rejected(SsoRejection.LOCKED)
-            if (policy.nameSync && !identity.name.isNullOrBlank()) { user.name = HtmlSanitizer.sanitizeName(identity.name); users.save(user) }
+            if (policy.nameSync && !identity.name.isNullOrBlank()) { user.name = SignupService.fitName(identity.name); users.save(user) }
             return SsoSignInResult.Success(user, created = false, linked = false)
         }
         val email = identity.email?.trim()?.takeIf { it.isNotEmpty() } ?: return SsoSignInResult.Rejected(SsoRejection.EMAIL_MISSING)
         if (!identity.emailVerified && !policy.allowUnverifiedEmail) return SsoSignInResult.Rejected(SsoRejection.EMAIL_UNVERIFIED)
+        if (email.length > SignupService.MAX_LENGTH || identity.providerUserId.length > SignupService.MAX_LENGTH) return SsoSignInResult.Rejected(SsoRejection.VALUE_TOO_LONG)
         val existing = lookup.findByEmail(email)
         if (existing != null) {
             if (!policy.linkByEmail) return SsoSignInResult.Rejected(SsoRejection.EMAIL_IN_USE)
@@ -67,22 +68,24 @@ class SsoAccountService(
 
     /** 신원을 [user]에 연결한다. */
     private fun link(user: User, identity: SsoIdentity, email: String) {
-        val credential = credentials.save(UserCredential(user = user, loginId = user.loginId, email = email, name = identity.name, active = true, emailValidated = identity.emailVerified))
+        val credential = credentials.save(UserCredential(user = user, loginId = user.loginId, email = email, name = SignupService.fitName(identity.name), active = true, emailValidated = identity.emailVerified))
         linkedAccounts.save(LinkedAccount(userCredential = credential, providerKey = identity.protocol.providerKey, providerUserId = identity.providerUserId))
     }
 
     /**
      * 새 사용자를 만든다. IdP가 보증하므로 활성이고 이메일 인증과 가입 승인은 거치지 않는다(소셜 로그인과 같다). 비밀번호는 무작위 값이라 로컬 비밀번호 로그인은 할 수 없다
-     * (저장소는 개인용 토큰으로 쓴다, D-70). 인증 메일을 보내지 않으려고 [SignupService.create]를 거치지 않고 직접 만든다.
+     * (저장소는 개인용 토큰으로 쓴다, D-70). 인증 메일을 보내지 않으려고 [SignupService.create]를 거치지 않고 직접 만든다. 남이 추가만 하고 인증하지 않은 같은 주소는 가입과
+     * 같이 지운다.
      */
     private fun create(identity: SsoIdentity, email: String): User {
         val credentials = passwords.newCredentials(randomPassword())
         val user = users.save(
             User(
-                loginId = newLoginId(identity, email), name = HtmlSanitizer.sanitizeName(identity.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')), email = email,
+                loginId = newLoginId(identity, email), name = SignupService.fitName(identity.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')), email = email,
                 passwordSalt = credentials.salt, password = credentials.hash, state = UserState.ACTIVE, createdDate = Date()
             )
         )
+        emails.findByEmailIgnoreCaseAndValid(email, false).forEach { emails.delete(it) }
         audit.record(auditUser("account.signup", user, mapOf("state" to user.state?.name, "source" to identity.protocol.providerKey)))
         return user
     }

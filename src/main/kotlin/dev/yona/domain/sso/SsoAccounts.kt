@@ -41,7 +41,10 @@ enum class SsoRejection(val messageKey: String) {
     EMAIL_IN_USE("sso.error.emailInUse"),
     EMAIL_DOMAIN("sso.error.emailDomain"),
     USER_NOT_FOUND("sso.error.userNotFound"),
-    LOCKED("sso.error.locked")
+    LOCKED("sso.error.locked"),
+
+    /** 이메일이나 식별자가 저장할 열보다 길다. 자르면 다른 사람의 값과 같아질 수 있어 받지 않는다. */
+    VALUE_TOO_LONG("sso.error.failed")
 }
 
 /** [SsoAccountService.signIn]의 결과이다. */

@@ -1,6 +1,5 @@
 package dev.yona.domain.ldap
 
-import dev.yona.util.HtmlSanitizer
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.LoginIdRules
@@ -20,7 +19,7 @@ import javax.naming.NamingException
 /**
  * LDAP 인증의 결과이다.
  *
- * @property user 인증된 로컬 사용자. 실패하거나 가입 승인 대기이면 `null`
+ * @property user 인증된 로컬 사용자. 실패하거나 가입 승인 대기이면 `null`. 잠기거나 삭제된 계정일 수 있으므로 부르는 쪽이 상태를 확인한다
  * @property flash 다음 화면에 한 번만 보일 안내(키: `warning`, `info`, 값: 메시지 키)
  */
 data class LdapAuthResult(val user: User? = null, val flash: Map<String, String> = emptyMap())
@@ -106,12 +105,14 @@ class LdapAuthService(
 
     private fun synchronize(ldapUser: LdapUser, password: String): LdapAuthResult {
         val local = lookup.findByEmail(ldapUser.email) ?: linked(ldapUser) ?: return create(ldapUser, password)
+        // 삭제된 계정은 고치지 않는다. 이름을 다시 쓰면 삭제하며 붙인 표시가 사라진다. 로그인은 부르는 쪽이 상태를 보고 거절한다
+        if (local.state == UserState.DELETED) return LdapAuthResult(local)
         // v1.6은 입력한 비밀번호가 로컬과 다르면 로컬 비밀번호를 LDAP 비밀번호로 바꿨다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
         // 이름은 LDAP 값이 다를 때만 쓴다. LDAP이 이름의 기준이라 로컬에서 고친 이름은 다음 LDAP 로그인에 LDAP 값으로 돌아온다
         // 디렉터리의 이름도 사용자가 고칠 수 있는 값이라 정화한다
-        val name = HtmlSanitizer.sanitizeName(ldapUser.displayNameWithDepartment)
+        val name = SignupService.fitName(ldapUser.displayNameWithDepartment)
         if (local.name != name) local.name = name
-        if (ldapUser.englishName.isNotBlank()) local.englishName = HtmlSanitizer.sanitizeName(ldapUser.englishName)
+        if (ldapUser.englishName.isNotBlank()) local.englishName = SignupService.fitName(ldapUser.englishName)
         local.isGuest = isGuestUser(ldapUser)
         return LdapAuthResult(users.save(local))
     }
@@ -128,13 +129,18 @@ class LdapAuthService(
         linkedAccounts.save(dev.yona.domain.user.LinkedAccount(userCredential = credential, providerKey = LDAP_PROVIDER, providerUserId = ldapUser.loginId.lowercase()))
     }
 
-    private companion object {
-        /** LDAP에서 만든 계정의 연결을 나타내는 제공자 키이다. */
+    companion object {
+        /** LDAP에서 만든 계정의 연결을 나타내는 제공자 키이다. SSO와 소셜 로그인의 키와 겹치지 않는다. */
         const val LDAP_PROVIDER = "ldap"
     }
 
     /** 새 로컬 사용자를 만든다. 가입 승인제 등으로 잠기면 안내만 남기고 로그인시키지 않는다. */
     private fun create(ldapUser: LdapUser, password: String): LdapAuthResult {
+        // 이메일이 없으면 로그인 ID를 연결의 식별자로 저장한다. 식별하는 값은 자르면 다른 사람의 값과 같아질 수 있어 열보다 길면 받지 않는다
+        if (ldapUser.email.ifBlank { ldapUser.loginId }.length > SignupService.MAX_LENGTH) {
+            log.warn("LDAP의 이메일이나 로그인 ID가 {}자를 넘어 계정을 만들 수 없습니다", SignupService.MAX_LENGTH)
+            return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
+        }
         val loginId = if (ldapUser.loginId.isBlank() || config.useEmailBaseLogin) {
             if (!ldapUser.email.contains('@')) {
                 log.warn("이메일이 없어 로그인 ID를 만들 수 없습니다: {}", ldapUser.loginId)
@@ -145,7 +151,7 @@ class LdapAuthService(
             // 다른 로컬 사용자가 같은 로그인 ID를 쓰고 있으면 v1.6은 유일 제약 위반으로 500이었다(R-60-9). 겹치지 않는 ID로 만든다
             signup.generateLoginId(validLoginId(ldapUser.loginId, ldapUser.email.substringBefore('@')))
         }
-        val created = signup.create(SignupForm(loginId, ldapUser.displayNameWithDepartment, ldapUser.email, password))
+        val created = signup.create(SignupForm(loginId, SignupService.fitName(ldapUser.displayNameWithDepartment), ldapUser.email, password))
         // v1.6 createNewUser: 게스트 여부는 사용자를 만들 때 함께 저장한다. 잠긴 사용자(가입 승인 대기)도 마찬가지이다
         created.isGuest = isGuestUser(ldapUser)
         users.save(created)
