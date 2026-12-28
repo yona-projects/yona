@@ -10,6 +10,7 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
 import dev.yona.repository.BranchInfo
 import dev.yona.repository.BranchService
+import dev.yona.repository.DefaultBranchDeletionException
 import dev.yona.repository.RepositoryService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
@@ -112,7 +113,7 @@ class BranchController(
             .all { accessControl.canBypass(user, project, listOf(it)) }
     }
 
-    /** 브랜치를 지우고 목록으로 돌아간다. 보호 규칙이 삭제를 막으면 403이다. */
+    /** 브랜치를 지우고 목록으로 돌아간다. 보호 규칙이 삭제를 막으면 403이고, 기본 브랜치이면 400이다. */
     @DeleteMapping("/{user}/{project}/code/{branch}/")
     @IsAllowed(Operation.DELETE)
     @Transactional
@@ -120,9 +121,13 @@ class BranchController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val branchName = UrlPaths.decodeSegmentOrSelf(branch)
         // 목록에 있는 이름 그대로여야 한다. `heads/main`처럼 다르게 적으면 삭제를 막는 규칙에 걸리지 않는다(A-709)
-        if (branchService.branches(project).none { it.name == branchName }) return ErrorViews.notFound()
+        if (!branchService.exists(project, branchName)) return ErrorViews.notFound()
         if (!deletable(project, branchName)) return ErrorViews.forbidden()
-        branchService.delete(project, branchName)
+        try {
+            branchService.delete(project, branchName)
+        } catch (e: DefaultBranchDeletionException) {
+            return ErrorViews.badRequest()
+        }
         return RedirectView(siteUrls.path("${UrlPaths.projectPath(owner, name)}/branches"), false, true, false).also { it.setStatusCode(org.springframework.http.HttpStatus.SEE_OTHER) }
     }
 

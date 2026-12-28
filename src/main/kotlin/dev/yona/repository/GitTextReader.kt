@@ -7,7 +7,6 @@ import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
 import org.eclipse.jgit.treewalk.TreeWalk
-import org.eclipse.jgit.treewalk.filter.PathFilter
 import org.springframework.stereotype.Component
 
 /**
@@ -52,22 +51,20 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
                 treeWalk.addTree(walk.parseTree(head))
                 treeWalk.isRecursive = false
                 while (treeWalk.next()) {
-                    if (treeWalk.pathString in ANY_README) return String(repository.open(treeWalk.getObjectId(0)).bytes, Charsets.UTF_8)
+                    if (treeWalk.pathString in ANY_README && isText(treeWalk)) return String(repository.open(treeWalk.getObjectId(0)).bytes, Charsets.UTF_8)
                 }
                 null
             }
         }
     }
 
+    /** 내용을 읽을 수 있는 항목(일반 파일과 심볼릭 링크)이면 `true`이다. 폴더와 서브모듈은 이름이 README여도 README가 아니다. */
+    private fun isText(entry: TreeWalk): Boolean = entry.getFileMode(0).objectType == Constants.OBJ_BLOB
+
     private fun isFile(repository: Repository, path: String): Boolean {
         val head = repository.resolve(Constants.HEAD) ?: return false
         RevWalk(repository).use { walk ->
-            TreeWalk(repository).use { treeWalk ->
-                treeWalk.addTree(walk.parseTree(head))
-                treeWalk.isRecursive = true
-                treeWalk.filter = PathFilter.create(path)
-                return treeWalk.next()
-            }
+            return TreeWalk.forPath(repository, path, walk.parseTree(head))?.use { isText(it) } ?: false
         }
     }
 

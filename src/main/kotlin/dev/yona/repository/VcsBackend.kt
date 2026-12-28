@@ -92,9 +92,9 @@ interface CodeReader : VcsPart {
 
     /**
      * [revision](브랜치, 태그, 커밋 번호, 없으면 기본 위치)에서 [path]의 폴더나 파일 정보이다. 폴더는 `{"type": "folder", "data": {이름: {…}}}`,
-     * 파일은 `{"type": "file", …}`이다. 저장소가 비었거나 위치와 경로가 없으면 `null`이다.
+     * 파일은 `{"type": "file", …}`이다. 저장소가 비었거나 위치와 경로가 없으면 `null`이다. 여러 폴더를 이어 읽을 때는 같은 [authors]를 넘겨 작성자를 다시 찾지 않게 한다.
      */
-    fun metaData(project: Project, revision: String?, path: String): Map<String, Any?>?
+    fun metaData(project: Project, revision: String?, path: String, authors: CodeAuthors = CodeAuthors()): Map<String, Any?>?
 
     /** [path]가 폴더 하나만 담은 중간 폴더이면 `true`이다. 중간 폴더를 건너뛰지 않는 종류는 항상 `false`이다. */
     fun isIntermediateFolder(project: Project, path: String): Boolean = false
@@ -149,6 +149,9 @@ data class RefHead(val name: String, val headCommitId: String, val headCommitSho
 /** 태그를 단 사람이다. 주석 태그의 태그 단 사람으로 쓴다. */
 data class TagAuthor(val name: String, val email: String)
 
+/** 기본 브랜치를 지우려 해서 거절했다. */
+class DefaultBranchDeletionException(branch: String) : IllegalArgumentException("기본 브랜치는 지울 수 없습니다: $branch")
+
 /**
  * 브랜치와 태그를 읽고 바꾸는 계약이다. 브랜치와 태그가 없는 종류(Subversion)는 구현이 없다([VcsBackends.refs]가 지원하지 않는 VCS로 알린다).
  */
@@ -160,7 +163,7 @@ interface RefReader : VcsPart {
     /** 기본 브랜치(`HEAD`가 가리키는 브랜치)이다. 저장소가 비어 `HEAD`를 풀 수 없으면 `null`이다. */
     fun headBranch(project: Project): RefHead?
 
-    /** 브랜치를 지운다(병합 여부와 관계없이 강제로). */
+    /** 브랜치를 지운다(병합 여부와 관계없이 강제로). 기본 브랜치는 지우지 않고 [DefaultBranchDeletionException]을 던진다. */
     fun deleteBranch(project: Project, branchName: String)
 
     /** 브랜치의 끝이 아직 [expected] 커밋일 때만 지우고 지웠으면 `true`이다. 그사이 움직였거나 없어졌으면 그대로 두고 `false`이다. */

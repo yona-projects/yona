@@ -2,6 +2,7 @@ package dev.yona.repository.svn
 
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
+import dev.yona.repository.CodeAuthors
 import dev.yona.repository.CodeReader
 import org.springframework.stereotype.Component
 import java.io.OutputStream
@@ -17,7 +18,8 @@ class SvnCodeReader(private val svn: SvnRepositories, private val browser: SvnCo
 
     override fun isEmpty(project: Project): Boolean = svn.isEmpty(project.owner.orEmpty(), project.name.orEmpty())
 
-    override fun metaData(project: Project, revision: String?, path: String): Map<String, Any?>? = browser.metaData(project, revision, path)
+    override fun metaData(project: Project, revision: String?, path: String, authors: CodeAuthors): Map<String, Any?>? =
+        browser.metaData(project, revision, path, authors)
 
     override fun rawFile(project: Project, revision: String, path: String): ByteArray? {
         val number = if (revision == "HEAD") revision else revision.toLongOrNull()?.toString() ?: return null

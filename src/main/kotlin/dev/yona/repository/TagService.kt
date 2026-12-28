@@ -63,7 +63,7 @@ class TagService(private val backends: VcsBackends, private val metrics: dev.yon
 
     /**
      * 태그를 만든다(외부 REST, X-37c). [target]은 브랜치, 태그, 커밋 번호(앞부분만 줘도 된다)이고 없으면 `HEAD`(기본 브랜치의 끝)이다. [message]가 있으면 주석 태그이고
-     * 없으면 경량 태그이다. 이름이 참조 이름 규칙(공백, `..` 등)을 어기면 [TagCreateError.INVALID_NAME], 같은 이름이 있으면 [TagCreateError.ALREADY_EXISTS],
+     * 없으면 경량 태그이다. 이름이 참조 이름 규칙(공백, `..` 등)을 어기면 [TagCreateError.INVALID_NAME], 같은 이름이 있거나 다른 태그의 상위나 하위 경로와 겹치면(`v1`과 `v1/rc1`) [TagCreateError.ALREADY_EXISTS],
      * 대상을 찾지 못하거나 커밋이 아니면 [TagCreateError.NO_TARGET], 커밋이 하나도 없는 저장소의 `HEAD`이면 [TagCreateError.EMPTY_REPOSITORY]이다.
      * 주석 태그의 태그 단 사람은 [tagger]이다.
      */

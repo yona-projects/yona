@@ -23,8 +23,8 @@ import java.io.OutputStream
  * Git 저장소의 폴더와 파일 정보를 JGit으로 읽는 [CodeReader] 구현이다. v1.6 `GitRepository.getMetaDataFromPath`, `treeAsJson`, `fileAsJson`,
  * `ObjectFinder`, `extendPath`, `isIntermediateFolder`, `getRawFile`, `getArchive`(`app/playRepository/GitRepository.java`)에 해당한다.
  *
- * 결과는 화면과 JSON 응답이 함께 쓰는 맵이다. 항목마다 마지막으로 바꾼 커밋(작성자, 메시지, 시각)을 담는다. 이 커밋은 v1.6의 빠른 경로(커밋을
- * 거슬러 오르며 개체가 바뀐 시점을 찾음)가 아니라 항목 경로로 한 번에 하나씩 `git log -1`로 찾는다. 결과는 같고 느린 경로로 처리한다.
+ * 결과는 화면과 JSON 응답이 함께 쓰는 맵이다. 항목마다 마지막으로 바꾼 커밋(작성자, 메시지, 시각)을 담는다. 이 커밋은 v1.6의
+ * 빠른 경로를 옮긴 [ObjectFinder]가 커밋을 거슬러 오르며 객체가 바뀐 시점으로 찾는다. 병합이 있는 이력에서는 `git log -1`의 결과와 다를 수 있다.
  */
 @Component
 class GitCodeReader(
@@ -43,16 +43,11 @@ class GitCodeReader(
     /** 저장소에 브랜치, 태그, 원격 참조가 하나도 없으면 `true`이다 (v1.6 `GitRepository.isEmpty`). */
     override fun isEmpty(project: Project): Boolean = git.refNames(requireNotNull(project.owner), requireNotNull(project.name)).isEmpty()
 
-    override fun metaData(project: Project, branch: String?, path: String): Map<String, Any?>? = open(project).use { repository ->
-        val head = resolveCommit(repository, branch) ?: return null
-        if (path.isEmpty()) return folder(repository, project, "", repository.newTreeWalk(head), head)
-        val walk = TreeWalk.forPath(repository, path, head.tree) ?: return null
-        if (walk.isSubtree) {
-            val folderWalk = TreeWalk(repository)
-            folderWalk.addTree(walk.getObjectId(0))
-            folder(repository, project, path, folderWalk, head)
-        } else {
-            file(repository, walk, head)
+    override fun metaData(project: Project, revision: String?, path: String, authors: CodeAuthors): Map<String, Any?>? = open(project).use { repository ->
+        val head = resolveCommit(repository, revision ?: Constants.HEAD) ?: return null
+        if (path.isEmpty()) return folder(repository, project, "", head.tree, head, authors)
+        TreeWalk.forPath(repository, path, head.tree)?.use { walk ->
+            if (walk.isSubtree) folder(repository, project, path, walk.getObjectId(0), head, authors) else file(repository, walk, head, authors)
         }
     }
 
@@ -66,11 +61,8 @@ class GitCodeReader(
     }
 
     override fun rawFile(project: Project, revision: String, path: String): ByteArray? = open(project).use { repository ->
-        val id = repository.resolve(revision) ?: return null
-        val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null }
-        val walk = TreeWalk.forPath(repository, path, tree) ?: return null
-        if (walk.isSubtree) return null
-        repository.openEntry(walk).bytes
+        val tree = resolveTree(repository, revision) ?: return null
+        TreeWalk.forPath(repository, path, tree)?.use { walk -> if (walk.isSubtree) null else repository.openEntry(walk).bytes }
     }
 
     /**
@@ -80,12 +72,8 @@ class GitCodeReader(
     override fun largeRawFile(project: Project, revision: String, path: String): LargeRawFile? {
         val repository = open(project)
         try {
-            val id = repository.resolve(revision) ?: return null.also { repository.close() }
-            val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null.also { repository.close() } }
-            val walk = TreeWalk.forPath(repository, path, tree) ?: return null.also { repository.close() }
-            if (walk.isSubtree) return null.also { repository.close() }
-            val loader = repository.openEntry(walk)
-            if (!loader.isLarge) return null.also { repository.close() }
+            val loader = resolveTree(repository, revision)?.let { TreeWalk.forPath(repository, path, it) }?.use { walk -> if (walk.isSubtree) null else repository.openEntry(walk) }
+            if (loader == null || !loader.isLarge) return null.also { repository.close() }
             val prefix = loader.openStream().use { it.readNBytes(MIME_SNIFF_BYTES) }
             return LargeRawFile(loader.size, prefix, repository) { loader.openStream() }
         } catch (e: Exception) {
@@ -111,19 +99,21 @@ class GitCodeReader(
 
     // --- 폴더 ---
 
-    private fun Repository.newTreeWalk(commit: RevCommit): TreeWalk = TreeWalk(this).also { it.addTree(commit.tree) }
-
-    private fun folder(repository: Repository, project: Project, basePath: String, walk: TreeWalk, head: RevCommit): Map<String, Any?>? {
+    /** [tree]는 [head] 커밋에서 [basePath] 폴더의 트리이다. */
+    private fun folder(repository: Repository, project: Project, basePath: String, tree: ObjectId, head: RevCommit, authors: CodeAuthors): Map<String, Any?>? {
         // v1.6 `ObjectFinder`: git log -1 과 달리 객체 번호를 부모와 비교해 마지막으로 바뀐 커밋을 찾는다
-        val found = ObjectFinder(repository, basePath, walk, head.id, { entry, commit -> describe(entry, commit, project) }, { name -> extendPath(repository, basePath, name) }).find()
+        val found = TreeWalk(repository).use { walk ->
+            walk.addTree(tree)
+            ObjectFinder(repository, basePath, walk, head.id, { entry, commit -> describe(entry, commit, project, authors) }, { name -> extendPath(repository, basePath, name) })
+        }.find()
         if (found.isEmpty()) return null
         return linkedMapOf("type" to "folder", "data" to found)
     }
 
     /** 폴더 항목에 마지막으로 바꾼 커밋의 정보를 채운다. */
-    private fun describe(entry: MutableMap<String, Any?>, commit: RevCommit, project: Project) {
+    private fun describe(entry: MutableMap<String, Any?>, commit: RevCommit, project: Project, authors: CodeAuthors) {
         val email = commit.authorIdent.emailAddress
-        val user = userLookup.findByEmail(email)
+        val user = authors.find(email, userLookup::findByEmail)
         entry["msg"] = commit.shortMessage
         entry["avatar"] = avatar(user, email)
         entry["userName"] = user?.name ?: messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale())
@@ -144,9 +134,9 @@ class GitCodeReader(
 
     // --- 파일 ---
 
-    private fun file(repository: Repository, walk: TreeWalk, head: RevCommit): Map<String, Any?> {
+    private fun file(repository: Repository, walk: TreeWalk, head: RevCommit, authors: CodeAuthors): Map<String, Any?> {
         val commit = Git(repository).use { git -> git.log().add(head).addPath(walk.pathString).call().iterator().next() }
-        val user = userLookup.findByEmail(commit.authorIdent.emailAddress)
+        val user = authors.find(commit.authorIdent.emailAddress, userLookup::findByEmail)
         val time = commit.commitTime * 1000L
         val result = linkedMapOf<String, Any?>("type" to "file", "msg" to commit.shortMessage)
         result["author"] = commit.authorIdent.name
@@ -185,14 +175,8 @@ class GitCodeReader(
             val tree = RevWalk(repository).use { it.parseTree(headId) }
             while (true) {
                 val fullPath = if (basePath.isEmpty()) path else "$basePath/$path"
-                val walk = TreeWalk.forPath(repository, fullPath, tree)
-                if (walk == null || !walk.isSubtree) return path
-                walk.enterSubtree()
-                walk.next()
-                if (!walk.isSubtree) return path
-                val next = path + "/" + walk.nameString
-                if (walk.next()) return path
-                path = next
+                val only = onlyFolderIn(repository, fullPath, tree) ?: return path
+                path = "$path/$only"
             }
         } catch (e: java.io.IOException) {
             return path
@@ -205,20 +189,27 @@ class GitCodeReader(
         try {
             val headId = repository.resolve(Constants.HEAD) ?: return false
             val tree = RevWalk(repository).use { it.parseTree(headId) }
-            val walk = TreeWalk.forPath(repository, path, tree)
-            if (walk == null || !walk.isSubtree) return false
-            walk.enterSubtree()
-            walk.next()
-            if (!walk.isSubtree) return false
-            return !walk.next()
+            return onlyFolderIn(repository, path, tree) != null
         } catch (e: java.io.IOException) {
             return false
         }
     }
 
-    private fun resolveCommit(repository: Repository, branch: String?): RevCommit? {
-        val id: ObjectId = (if (branch == null) repository.resolve(Constants.HEAD) else repository.resolve(branch)) ?: return null
-        return try { RevWalk(repository).use { it.parseCommit(id) } } catch (e: Exception) { null }
+    /** [tree] 안의 [path]가 폴더 하나만 담은 폴더이면 그 폴더의 이름이고, 아니면 `null`이다. */
+    private fun onlyFolderIn(repository: Repository, path: String, tree: ObjectId): String? = TreeWalk.forPath(repository, path, tree)?.use { walk ->
+        if (!walk.isSubtree) return null
+        walk.enterSubtree()
+        if (!walk.next() || !walk.isSubtree) return null
+        val name = walk.nameString
+        if (walk.next()) null else name
+    }
+
+    private fun resolveCommit(repository: Repository, revision: String): RevCommit? =
+        RevWalk(repository).use { walk -> GitRevisions.commit(repository, walk, revision) }
+
+    /** [revision]이 가리키는 트리이다. 커밋뿐 아니라 트리를 가리켜도 된다. 풀 수 없으면 `null`이다. */
+    private fun resolveTree(repository: Repository, revision: String): ObjectId? = GitRevisions.absentIfUnresolvable {
+        repository.resolve(revision)?.let { id -> RevWalk(repository).use { it.parseTree(id) } }
     }
 
     private companion object {

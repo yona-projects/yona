@@ -26,8 +26,10 @@ class CodeBrowserService(
      * [path]의 폴더나 파일 정보이다. [branch]가 `null`이면 `HEAD`이다. 폴더는 `{"type": "folder", "data": {이름: {…}}}`, 파일은
      * `{"type": "file", …}`이다. 저장소가 비었거나 브랜치와 경로가 없으면, 또는 항목이 없는 폴더이면 `null`이다.
      */
-    fun metaData(project: Project, branch: String?, path: String): Map<String, Any?>? =
-        metrics.operation(project.vcs, "browse") { reader(project).metaData(project, branch, path) }
+    fun metaData(project: Project, branch: String?, path: String): Map<String, Any?>? = metaData(project, branch, path, CodeAuthors())
+
+    private fun metaData(project: Project, branch: String?, path: String, authors: CodeAuthors): Map<String, Any?>? =
+        metrics.operation(project.vcs, "browse") { reader(project).metaData(project, branch, path, authors) }
 
     /**
      * [path]까지의 상위 폴더를 차례로 모은 메타데이터이다. 맨 앞은 루트(`path` 빈 값), 마지막은 [path] 자신이다.
@@ -35,7 +37,8 @@ class CodeBrowserService(
      */
     fun ancestors(project: Project, branch: String?, path: String): List<Map<String, Any?>>? {
         val chain = ArrayList<Map<String, Any?>>()
-        chain += LinkedHashMap(metaData(project, branch, "") ?: return null).also { it["path"] = "" }
+        val authors = CodeAuthors()
+        chain += LinkedHashMap(metaData(project, branch, "", authors) ?: return null).also { it["path"] = "" }
         val parts = path.split("/")
         val length = if (path.isEmpty()) 0 else parts.size
         var partial = ""
@@ -43,7 +46,7 @@ class CodeBrowserService(
             partial = if (partial.isEmpty()) parts[i] else partial + "/" + parts[i]
             // Subversion은 중간 폴더를 건너뛰지 않는다 (v1.6 `SVNRepository.isIntermediateFolder`).
             val intermediate = reader(project).isIntermediateFolder(project, partial)
-            if (!intermediate) chain += LinkedHashMap(metaData(project, branch, partial) ?: return null).also { it["path"] = partial }
+            if (!intermediate) chain += LinkedHashMap(metaData(project, branch, partial, authors) ?: return null).also { it["path"] = partial }
         }
         return chain
     }

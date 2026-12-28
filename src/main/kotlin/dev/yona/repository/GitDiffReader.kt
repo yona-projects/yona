@@ -43,10 +43,9 @@ class GitDiffReader(private val git: GitRepositories) : DiffReader {
     override fun commitDiff(project: Project, revision: String): DiffSource? {
         val repository = open(project)
         try {
-            val id = repository.resolve(revision) ?: return null.also { repository.close() }
-            val commit = try { RevWalk(repository).use { it.parseCommit(id) } } catch (e: org.eclipse.jgit.errors.MissingObjectException) { return null.also { repository.close() } }
+            val commit = RevWalk(repository).use { GitRevisions.commit(repository, it, revision) } ?: return null.also { repository.close() }
             val parent = if (commit.parentCount > 0) commit.getParent(0).id else null
-            return source(listOf(repository), repository, repository, parent, id)
+            return source(listOf(repository), repository, repository, parent, commit.id)
         } catch (e: Exception) {
             repository.close()
             throw e

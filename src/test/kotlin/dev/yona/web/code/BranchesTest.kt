@@ -215,4 +215,11 @@ class BranchesTest : AbstractIntegrationTest() {
         val p = project(vcs = "Subversion")
         mockMvc.perform(get("/${p.owner}/${p.name}/branches")).andExpect(status().isBadRequest)
     }
+
+    @Test
+    fun `기본 브랜치의 삭제 요청은 400이고 브랜치가 남는다`() {
+        val p = twoBranches(); val m = member(p)
+        mockMvc.perform(delete("/${p.owner}/${p.name}/code/refs%2Fheads%2Fmaster/").session(login(m))).andExpect(status().isBadRequest)
+        assertEquals(setOf("refs/heads/master", "refs/heads/feature"), repositories.refNames(p).toSet())
+    }
 }

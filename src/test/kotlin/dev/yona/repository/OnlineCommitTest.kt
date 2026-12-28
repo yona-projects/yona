@@ -238,4 +238,25 @@ class OnlineCommitTest {
         assertFailsWith<ConcurrentEditException> { online.commitRootFile(project, author, "README.md", "나중", "갑", base) }
         assertEquals(mapOf("other.txt" to "o"), files())
     }
+
+    @Test
+    fun `파일의 하위 경로나 폴더와 같은 이름에는 커밋하지 않는다`() {
+        val branch = "main"
+        online.commitTextFile(project, author, branch, "a", "파일", "init")
+        online.commitTextFile(project, author, branch, "dir/b.txt", "파일", "init")
+        val before = head()
+        for (path in listOf("a/b", "a/b/c", "dir")) assertFailsWith<IllegalStateException>(path) { online.commitTextFile(project, author, branch, path, "새 파일", "conflict") }
+        // 이름의 앞부분만 같은 것은 겹치지 않는다
+        assertEquals(before, head())
+        online.commitTextFile(project, author, branch, "a.txt", "새 파일", "ok"); online.commitTextFile(project, author, branch, "dir.txt", "새 파일", "ok")
+        assertEquals(setOf("a", "a.txt", "dir.txt", "dir/b.txt"), files().keys)
+    }
+
+    @Test
+    fun `최상위 파일과 같은 이름의 폴더가 있으면 커밋하지 않는다`() {
+        online.commitTextFile(project, author, "main", "README.md/inner.txt", "파일", "init")
+        val before = head()
+        assertFailsWith<IllegalStateException> { online.commitRootFile(project, author, "README.md", "# 안녕", "conflict") }
+        assertEquals(before, head())
+    }
 }

@@ -117,7 +117,7 @@ class VcsBackendsTest {
     /** 등록부가 종류로 구현을 고르는지만 보는 자리 표시 구현이다. */
     private class NamedCodeReader(override val type: VcsType) : CodeReader {
         override fun isEmpty(project: dev.yona.domain.project.Project) = true
-        override fun metaData(project: dev.yona.domain.project.Project, revision: String?, path: String): Map<String, Any?>? = null
+        override fun metaData(project: dev.yona.domain.project.Project, revision: String?, path: String, authors: CodeAuthors): Map<String, Any?>? = null
         override fun rawFile(project: dev.yona.domain.project.Project, revision: String, path: String): ByteArray? = null
         override fun archive(project: dev.yona.domain.project.Project, branch: String, out: java.io.OutputStream) = Unit
     }

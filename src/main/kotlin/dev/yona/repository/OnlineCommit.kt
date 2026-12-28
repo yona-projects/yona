@@ -40,7 +40,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
 
     /**
      * 저장소 `HEAD`의 최상위 [fileName] 파일을 [contents]로 바꾸는 커밋을 만들고 커밋 번호를 돌려준다.
-     * 내용은 기존 파일의 줄바꿈에 맞추고 끝에 줄바꿈을 붙인다. 다른 파일은 그대로 두고, 파일이 없으면 이름 순서에 맞게 끼워 넣는다.
+     * 같은 이름의 폴더가 있으면 [IllegalStateException]이다. 내용은 기존 파일의 줄바꿈에 맞추고 끝에 줄바꿈을 붙인다. 다른 파일은 그대로 두고, 파일이 없으면 이름 순서에 맞게 끼워 넣는다.
      * 브랜치를 갱신하지 못하면 [IllegalStateException]이다.
      *
      * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
@@ -81,7 +81,7 @@ class OnlineCommit(private val repositories: RepositoryService) {
 
     /**
      * [branch]의 [path] 파일을 [text]로 바꾸는 커밋을 만들고 그 브랜치를 새 커밋으로 옮긴다. 내용은 가공하지 않는다.
-     * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나 갱신에 실패하면 [IllegalStateException]이고,
+     * 빈 저장소이면 부모 없는 첫 커밋으로 그 브랜치를 만든다. 비어 있지 않은 저장소에 브랜치가 없거나, [path]가 이미 있는 폴더와 같거나 파일의 하위 경로이거나, 갱신에 실패하면 [IllegalStateException]이고,
      * 브랜치 이름이 올바르지 않으면 [IllegalArgumentException]이다.
      *
      * @param base 편집을 시작할 때의 커밋([baseOf])이다. 그 뒤 이 파일이 바뀌었으면 [ConcurrentEditException]이다. `null`이면 확인하지 않는다
@@ -240,11 +240,12 @@ class OnlineCommit(private val repositories: RepositoryService) {
             formatter.append(fileName, FileMode.REGULAR_FILE, blob)
             return formatter
         }
-        val walk = RevWalk(repository)
-        val parser = CanonicalTreeParser(byteArrayOf(), walk.objectReader, walk.parseCommit(head).tree.id)
+        val parser = RevWalk(repository).use { walk -> CanonicalTreeParser(byteArrayOf(), walk.objectReader, walk.parseCommit(head).tree.id) }
         var inserted = false
         while (!parser.eof()) {
             val entryName = String(parser.entryPathBuffer, 0, parser.entryPathLength, Charsets.UTF_8)
+            // 한 트리에 같은 이름의 파일과 폴더가 함께 있으면 깨진 저장소가 된다
+            check(entryName != fileName || parser.entryFileMode.objectType == Constants.OBJ_BLOB) { "$fileName 은 폴더나 서브모듈이라 파일로 바꿀 수 없습니다" }
             val comparison = if (parser.entryFileMode == FileMode.TREE) "$entryName/" else entryName
             when {
                 comparison == fileName && !inserted -> { formatter.append(fileName, keptMode(parser.entryFileMode), blob); inserted = true }
@@ -258,7 +259,6 @@ class OnlineCommit(private val repositories: RepositoryService) {
             parser.next()
         }
         if (!inserted) formatter.append(fileName, FileMode.REGULAR_FILE, blob)
-        walk.close()
         return formatter
     }
 }

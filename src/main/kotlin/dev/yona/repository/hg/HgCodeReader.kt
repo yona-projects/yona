@@ -9,7 +9,9 @@ import dev.yona.config.YonaProperties
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
 import dev.yona.io.CharsetDetection
+import dev.yona.repository.CodeAuthors
 import dev.yona.repository.CodeReader
+import dev.yona.repository.LargeRawFile
 import dev.yona.security.AvatarService
 import dev.yona.util.SiteUrls
 import org.springframework.context.MessageSource
@@ -48,14 +50,14 @@ class HgCodeReader(
     /** 커밋이 하나도 없으면 비어 있다. */
     override fun isEmpty(project: Project): Boolean = open(project).use { HgRevisions.tip(it) == null }
 
-    override fun metaData(project: Project, revision: String?, path: String): Map<String, Any?>? = open(project).use { h ->
+    override fun metaData(project: Project, revision: String?, path: String, authors: CodeAuthors): Map<String, Any?>? = open(project).use { h ->
         val readable = HgRewrites.readable(h, revision) ?: return null
         val node = readable.node
         val clean = path.trim('/')
-        if (clean.isEmpty()) return folder(readable.hg, project, node, "")
+        if (clean.isEmpty()) return folder(readable.hg, project, node, "", authors)
         when (val found = find(readable.hg, node, clean)) {
-            is PathEntry.File -> file(readable.hg, project, node, clean)
-            is PathEntry.Folder -> folder(readable.hg, project, node, clean)
+            is PathEntry.File -> file(readable.hg, project, node, clean, authors)
+            is PathEntry.Folder -> folder(readable.hg, project, node, clean, authors)
             else -> null
         }
     }
@@ -71,8 +73,26 @@ class HgCodeReader(
         val readable = HgRewrites.readable(h, revision) ?: return null
         val node = readable.node
         if (find(readable.hg, node, path) !is PathEntry.File) return null
-        // 내려받기는 크기 상한이 없도록 흘려 읽는다(`call()`은 큰 파일을 거절한다)
+        // `call()`은 큰 파일을 거절하므로 크기를 가리지 않고 읽는다. 메모리에 올리면 안 되는 크기는 [largeRawFile]이 먼저 맡는다
         ByteArrayOutputStream().also { cat(readable.hg, node, path).copyTo(it) }.toByteArray()
+    }
+
+    /** 이 크기(바이트)를 넘는 파일은 메모리에 올리지 않고 흘려보낸다. Git과 같은 한도이다. */
+    internal var largeFileThreshold: Long = HgDiffReader.CONTENT_LIMIT
+
+    override fun largeRawFile(project: Project, revision: String, path: String): LargeRawFile? {
+        val h = open(project)
+        var opened: LargeRawFile? = null
+        try {
+            val readable = HgRewrites.readable(h, revision) ?: return null
+            if (find(readable.hg, readable.node, path) !is PathEntry.File) return null
+            val size = cat(readable.hg, readable.node, path).size()
+            if (size <= largeFileThreshold) return null
+            opened = LargeRawFile(size, cat(readable.hg, readable.node, path).readHead(MIME_SNIFF_BYTES), h) { cat(readable.hg, readable.node, path).openStream() }
+            return opened
+        } finally {
+            if (opened == null) h.close()
+        }
     }
 
     override fun archive(project: Project, branch: String, out: OutputStream) {
@@ -98,26 +118,27 @@ class HgCodeReader(
         emptyList()
     }
 
-    private fun folder(h: Hg, project: Project, node: String, base: String): Map<String, Any?>? {
+    private fun folder(h: Hg, project: Project, node: String, base: String, authors: CodeAuthors): Map<String, Any?>? {
         val entries = children(h, node, base, withLastChange = true)
         if (entries.isEmpty()) return null
         val lastChanges = HgChangesets.readAll(h, entries.mapNotNull { it.lastChange()?.toHex() })
+        val jumped = jumpedFolders(h, node, base, entries)
         val found: SortedMap<String, Map<String, Any?>> = TreeMap()
         for (item in entries) {
             val changeset = lastChanges[item.lastChange()?.toHex()] ?: continue
             val isFolder = item is TreeEntry.Folder
             val entry = linkedMapOf<String, Any?>("type" to if (isFolder) "folder" else "file")
-            describe(entry, changeset, project)
-            found[if (isFolder) extendPath(h, node, base, item.name()) else item.name()] = entry
+            describe(entry, changeset, project, authors)
+            found[jumped[item.name()].takeIf { isFolder } ?: item.name()] = entry
         }
         if (found.isEmpty()) return null
         return linkedMapOf("type" to "folder", "data" to found)
     }
 
     /** 폴더 항목에 마지막으로 바꾼 체인지셋의 정보를 채운다. */
-    private fun describe(entry: MutableMap<String, Any?>, changeset: HgChangeset, project: Project) {
+    private fun describe(entry: MutableMap<String, Any?>, changeset: HgChangeset, project: Project, authors: CodeAuthors) {
         val (name, email) = HgAuthors.parse(changeset.author)
-        val user = userLookup.findByEmail(email.ifEmpty { null })
+        val user = authors.find(email, userLookup::findByEmail)
         val shortId = changeset.node.take(SHORT_ID)
         entry["msg"] = changeset.message.substringBefore("\n\n").replace('\n', ' ').trim()
         entry["avatar"] = avatar(user, email)
@@ -136,22 +157,42 @@ class HgCodeReader(
     private fun avatar(user: dev.yona.domain.user.User?, commitEmail: String?): String =
         if (user == null) avatars.gravatarUrl(commitEmail, AVATAR_SIZE) else avatars.avatarUrl(user)
 
-    /** 폴더 하나만 담은 폴더를 건너뛰어 이어 붙인 이름이다. 예: `one`이 `two`만 담고 `two`가 `c.txt`를 담으면 `one/two`("folder jumping"). */
-    private fun extendPath(h: Hg, node: String, base: String, name: String): String {
-        var path = name
-        while (true) {
-            val full = if (base.isEmpty()) path else "$base/$path"
-            val inside = children(h, node, full)
-            val only = inside.singleOrNull()
-            if (only !is TreeEntry.Folder) return path
-            path = path + "/" + only.name()
+    /**
+     * [entries]의 폴더 이름마다 폴더 하나만 담은 폴더를 건너뛰어 이어 붙인 이름이다. 예: `one`이 `two`만 담고 `two`가 `c.txt`를 담으면 `one/two`("folder jumping").
+     * 폴더마다 다시 묻지 않고 [base] 아래의 트리를 한 번만 훑는다.
+     */
+    private fun jumpedFolders(h: Hg, node: String, base: String, entries: List<TreeEntry>): Map<String, String> {
+        if (entries.none { it is TreeEntry.Folder }) return emptyMap()
+        val command = h.includingSecret().tree().setRevision(HgRevisions.nodeId(node)!!).setUnlimitedDepth()
+        if (base.isNotEmpty()) command.setFolder(base)
+        val result = HashMap<String, String>()
+        // 지금 훑는 폴더에서 첫 자식만 따라 내려간 폴더들과, 그 폴더마다 지금까지 만난 자식의 수이다
+        val spine = ArrayList<TreeEntry.Folder>()
+        val children = ArrayList<Int>()
+        fun finish() {
+            val top = spine.firstOrNull() ?: return
+            var last = 0
+            while (children[last] == 1 && last + 1 < spine.size) last++
+            result[top.name()] = spine.take(last + 1).joinToString("/") { it.name() }
+            spine.clear(); children.clear()
         }
+        command.call().use { cursor ->
+            for (entry in cursor) {
+                val above = entry.depth() - 1
+                if (above == 0) finish()
+                else if (above > spine.size || !entry.path().startsWith(spine[above - 1].path() + "/")) continue
+                else children[above - 1]++
+                if (entry is TreeEntry.Folder && spine.size == above) { spine += entry; children += 0 }
+            }
+        }
+        finish()
+        return result
     }
 
-    private fun file(h: Hg, project: Project, node: String, path: String): Map<String, Any?> {
+    private fun file(h: Hg, project: Project, node: String, path: String, authors: CodeAuthors): Map<String, Any?> {
         val changeset = HgChangesets.history(h, node, path, limit = 1).firstOrNull() ?: requireNotNull(HgChangesets.read(h, node))
         val (authorName, email) = HgAuthors.parse(changeset.author)
-        val user = userLookup.findByEmail(email.ifEmpty { null })
+        val user = authors.find(email, userLookup::findByEmail)
         val time = changeset.timestamp * 1000L
         val short = changeset.message.substringBefore("\n\n").replace('\n', ' ').trim()
         val result = linkedMapOf<String, Any?>("type" to "file", "msg" to short)

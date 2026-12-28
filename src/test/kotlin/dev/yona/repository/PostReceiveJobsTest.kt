@@ -134,6 +134,16 @@ class PostReceiveJobsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `트리를 가리키는 태그를 함께 푸시해도 브랜치의 커밋을 처리한다`() {
+        val s = setup()
+        val issue = issues.save(Issue(project = s.fork, number = 7, title = "이슈"))
+        val command = push(s, "고침 #7", "b.txt", "b")
+        val tree = repositories.openGitRepository(s.fork).use { it.resolve("HEAD^{tree}") }
+        jobs.afterPush(s.fork, s.contributor, listOf(command, update(ObjectId.zeroId(), tree, "refs/tags/tree-tag")))
+        assertEquals(head(s.fork)!!.name, issueEvents.findByIssueIdOrderByCreatedAscIdAsc(issue.id!!).single().newValue)
+    }
+
+    @Test
     fun `프로젝트를 구독한 구성원에게 새 커밋 알림이 간다`() {
         val s = setup()
         watchService.watch(s.manager, ResourceType.PROJECT, s.origin.id.toString())

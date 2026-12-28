@@ -3,6 +3,8 @@ package dev.yona.repository
 import dev.yona.domain.project.Project
 import dev.yona.domain.vcs.VcsType
 import org.eclipse.jgit.api.Git
+import org.eclipse.jgit.api.errors.ConcurrentRefUpdateException
+import org.eclipse.jgit.api.errors.RefAlreadyExistsException
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.ObjectId
 import org.eclipse.jgit.lib.PersonIdent
@@ -47,6 +49,7 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
         // 짧은 이름은 JGit이 태그나 `HEAD`로도 읽으므로 전체 이름만 받는다
         require(SafeGitRepository.isBranch(branchName)) { "올바른 브랜치 이름이 아닙니다: $branchName" }
         open(project).use { repository ->
+            if (repository.exactRef(Constants.HEAD)?.target?.name == branchName) throw DefaultBranchDeletionException(branchName)
             Git(repository).branchDelete().setBranchNames(branchName).setForce(true).call()
         }
     }
@@ -88,11 +91,20 @@ class GitRefReader(private val git: GitRepositories) : RefReader {
 
     override fun createTag(project: Project, name: String, target: String?, message: String?, tagger: TagAuthor): TagCreation = open(project).use { repository ->
         if (!org.eclipse.jgit.lib.Repository.isValidRefName(Constants.R_TAGS + name)) return TagCreation(null, TagCreateError.INVALID_NAME)
-        if (repository.exactRef(Constants.R_TAGS + name) != null) return TagCreation(null, TagCreateError.ALREADY_EXISTS)
+        // `v1`이 있으면 `v1/rc1`을 만들 수 없다. 그 반대도 같다
+        if (repository.exactRef(Constants.R_TAGS + name) != null || repository.refDatabase.isNameConflicting(Constants.R_TAGS + name)) return TagCreation(null, TagCreateError.ALREADY_EXISTS)
         val id = runCatching { repository.resolve(target ?: Constants.HEAD) }.getOrNull()
             ?: return TagCreation(null, if (target == null) TagCreateError.EMPTY_REPOSITORY else TagCreateError.NO_TARGET)
         val commit = RevWalk(repository).use { walk -> runCatching { walk.parseCommit(id) }.getOrNull() } ?: return TagCreation(null, TagCreateError.NO_TARGET)
-        Git(repository).tag().setName(name).setObjectId(commit).setAnnotated(message != null).apply { if (message != null) { setMessage(message); setTagger(PersonIdent(tagger.name, tagger.email)) } }.call()
+        val command = Git(repository).tag().setName(name).setObjectId(commit).setAnnotated(message != null).apply { if (message != null) { setMessage(message); setTagger(PersonIdent(tagger.name, tagger.email)) } }
+        try {
+            command.call()
+        } catch (e: RefAlreadyExistsException) {
+            return TagCreation(null, TagCreateError.ALREADY_EXISTS)
+        } catch (e: ConcurrentRefUpdateException) {
+            // 확인한 뒤 만드는 사이에 다른 요청이 같은 이름을 만들고 있다
+            return TagCreation(null, TagCreateError.ALREADY_EXISTS)
+        }
         TagCreation(findTag(project, name), null)
     }
 
