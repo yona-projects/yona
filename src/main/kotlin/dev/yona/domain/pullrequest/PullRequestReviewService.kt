@@ -21,7 +21,10 @@ enum class ReviewResult {
     NOT_OPEN,
 
     /** 댓글과 변경 요청은 본문이 필요하다 */
-    BODY_REQUIRED
+    BODY_REQUIRED,
+
+    /** 보내는 브랜치에 리뷰어가 보지 않았을 수 있는 새 커밋이 있어 승인을 저장하지 않았다(A-714) */
+    SOURCE_CHANGED
 }
 
 /** 리뷰 해제 결과이다. */
@@ -40,8 +43,14 @@ class PullRequestReviewService(
     private val publisher: org.springframework.context.ApplicationEventPublisher,
     private val reviewRequests: PullRequestReviewRequestService,
     private val pendingReader: dev.yona.domain.comment.PendingReviewReader,
-    private val pendingReview: dev.yona.domain.comment.PendingReviewService
+    private val pendingReview: dev.yona.domain.comment.PendingReviewService,
+    private val merger: PullRequestMerger,
+    // 병합 검사가 이 서비스로 승인을 해제하므로 서로를 바로 주입할 수 없다
+    private val checks: org.springframework.beans.factory.ObjectProvider<PullRequestCheckRunner>,
+    private val entityManager: jakarta.persistence.EntityManager
 ) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     companion object {
         /** 새 커밋으로 시스템이 승인을 해제할 때 쓰는 사유이다. 화면은 해제한 사람이 없으면 이 값 대신 현지화한 문구를 보인다. */
@@ -55,14 +64,20 @@ class PullRequestReviewService(
      * 리뷰 판정을 제출한다(추가 개발 항목 X-12, `decisions.md` D-35). 권한 확인은 호출하는 쪽이 한다.
      * 작성자는 승인과 변경 요청을 할 수 없고(댓글은 가능), 승인과 변경 요청은 열린 요청에만 하며, 댓글과 변경 요청은 본문이 필요하다.
      * 저장하면 리뷰어별 최신 판정에 맞게 승인 집합(`pull_request_reviewers`)을 고치고 타임라인 이벤트를 남긴다.
+     *
+     * 새 커밋의 승인을 해제하는 병합 검사와 엇갈리지 않게 요청의 행을 잠그고 다시 읽는다. 새 커밋이 오면 승인을 해제하는 프로젝트에서는 [pullRequest]를 읽은 뒤에 새 커밋의
+     * 검사가 끝났거나 아직 검사하지 않은 커밋이 있으면 승인을 저장하지 않는다(A-714). 검사하지 않은 커밋이 있으면 검사를 시작하므로, 끝난 뒤에 다시 승인할 수 있다.
      */
     @Transactional
     fun submit(pullRequest: PullRequest, reviewer: User, verdict: ReviewVerdict, contents: String?): ReviewResult {
+        val seen = pullRequest.checkedCommitId
+        lockLatest(pullRequest)
         val author = pullRequest.contributor?.id == reviewer.id
         if (author && verdict != ReviewVerdict.COMMENTED) return ReviewResult.AUTHOR_NOT_ALLOWED
         if (verdict != ReviewVerdict.COMMENTED && pullRequest.state != State.OPEN) return ReviewResult.NOT_OPEN
         // 임시 저장 리뷰(X-26, D-38)의 줄 댓글이 하나라도 있으면 요약 본문 없이도 제출할 수 있다
         if (verdict != ReviewVerdict.APPROVED && contents.isNullOrBlank() && pendingReader.count(pullRequest, reviewer) == 0L) return ReviewResult.BODY_REQUIRED
+        if (verdict == ReviewVerdict.APPROVED && sourceChanged(pullRequest, seen, reviewer)) return ReviewResult.SOURCE_CHANGED
         val review = reviews.save(
             PullRequestReview(
                 pullRequest = pullRequest, authorId = reviewer.id, authorLoginId = reviewer.loginId, verdict = verdict,
@@ -88,6 +103,7 @@ class PullRequestReviewService(
     @Transactional
     fun dismiss(pullRequest: PullRequest, review: PullRequestReview, actor: User, message: String?): DismissResult {
         if (review.pullRequest?.id != pullRequest.id) return DismissResult.NOT_FOUND
+        lockLatest(pullRequest)
         if (review.dismissedDate != null) return DismissResult.ALREADY_DISMISSED
         if (message.isNullOrBlank()) return DismissResult.MESSAGE_REQUIRED
         review.dismissedDate = Date(); review.dismissedByLoginId = actor.loginId; review.dismissedReason = message
@@ -112,6 +128,32 @@ class PullRequestReviewService(
      */
     @Transactional
     fun dismissApprovalsForNewBranches(pullRequest: PullRequest): Int = dismissApprovals(pullRequest, NEW_BRANCHES_REASON)
+
+    /** 요청의 행을 잠그고 다시 읽는다. 앞서 읽어 둔 리뷰도 다시 읽어, 그사이 해제된 승인을 되살리지 않는다. */
+    private fun lockLatest(pullRequest: PullRequest) {
+        if (!entityManager.contains(pullRequest)) return
+        entityManager.lockLatest(pullRequest)
+        pullRequest.reviewHistory.forEach(entityManager::refresh)
+    }
+
+    /** 잠그기 전에 본 검사 기록이 [seen]인 리뷰어가 보지 않았을 수 있는 커밋이 있는지이다. 검사하지 않은 커밋이 있으면 검사를 시작한다. */
+    private fun sourceChanged(pullRequest: PullRequest, seen: String?, reviewer: User): Boolean {
+        if (pullRequest.toProject?.isDismissingStaleApprovals == false) return false
+        val checked = pullRequest.checkedCommitId
+        if (seen != null && seen != checked) return true
+        // 검사 기록이 없으면 첫 검사가 승인을 해제할지 정한다
+        if (checked == null) return false
+        val tip = try {
+            merger.sourceTip(pullRequest)
+        } catch (e: Exception) {
+            log.warn("Failed to read the source branch of {}", pullRequest.id, e)
+            null
+        }
+        if (tip == null || tip == checked) return false
+        val id = requireNotNull(pullRequest.id)
+        if (!checks.getObject().isPending(id)) checks.getObject().check(id, requireNotNull(reviewer.id))
+        return true
+    }
 
     private fun dismissApprovals(pullRequest: PullRequest, reason: String): Int {
         val approvals = pullRequest.latestReviews.values.filter { it.effectiveVerdict == ReviewVerdict.APPROVED }

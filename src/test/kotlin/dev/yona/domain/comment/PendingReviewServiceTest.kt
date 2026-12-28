@@ -166,4 +166,28 @@ class PendingReviewServiceTest : AbstractIntegrationTest() {
         assertEquals(emptyList(), pending.publish(pr, author))
         assertEquals(0, pending.discard(pr, author))
     }
+
+    @Test
+    fun `다른 사람의 임시 답글이 남은 스레드는 마지막 공개 댓글을 지워도 두고 임시 답글까지 없어지면 지운다`() {
+        val p = project(); val author = user(); val other = user(); val pr = pullRequest(p, user())
+        fun threadWithDraft(): Triple<Long, Long, Long> {
+            val first = comments.commentOnPullRequest(p, pr, null, other, "공개 댓글", null, range)
+            val draft = comments.commentOnPullRequest(p, pr, null, author, "임시 답글", first.thread!!.id, null, pending = true)
+            return Triple(first.thread!!.id!!, first.id!!, draft.id!!).also { em.flush(); em.clear() }
+        }
+        fun delete(id: Long) { comments.delete(em.find(ReviewComment::class.java, id)); em.flush(); em.clear() }
+        val (kept, comment, draft) = threadWithDraft()
+        delete(comment)
+        assertEquals(listOf("임시 답글"), reader.replies(em.find(PullRequest::class.java, pr.id), author).map { it.contents })
+        em.clear(); assertTrue(pending.deleteComment(em.find(PullRequest::class.java, pr.id), author, draft))
+        assertEquals(0L, natively("select count(*) from comment_thread where id = $kept"), "댓글이 하나도 없는 스레드는 남기지 않는다")
+        em.clear(); val (second, secondComment, _) = threadWithDraft()
+        delete(secondComment)
+        assertEquals(1, pending.discard(em.find(PullRequest::class.java, pr.id), author))
+        assertEquals(0L, natively("select count(*) from comment_thread where id = $second"))
+        // 공개 댓글이 남아 있으면 임시 답글을 지워도 스레드는 그대로이다
+        em.clear(); val (third, _, thirdDraft) = threadWithDraft()
+        assertTrue(pending.deleteComment(em.find(PullRequest::class.java, pr.id), author, thirdDraft))
+        assertEquals(1L, natively("select count(*) from comment_thread where id = $third"))
+    }
 }

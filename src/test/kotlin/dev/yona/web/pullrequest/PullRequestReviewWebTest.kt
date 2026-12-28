@@ -536,4 +536,34 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
         assertTrue(pullRequests.findById(pr.id!!).get().reviewers.isEmpty())
     }
+
+    @Test
+    fun `아직 검사하지 않은 커밋이 있으면 승인을 받지 않고 알리며 검사한 뒤에는 받는다 (A-714)`() {
+        val s = setup(usingReviewers = true); val pr = open(s)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("보지 않은 커밋", mapOf("unseen.txt" to "x\n".toByteArray())))
+        val refused = mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther).andReturn()
+        assertEquals("pullRequest.review.sourceChanged", refused.flashMap["warning"])
+        assertTrue(reviewsOf(pr).isEmpty())
+        // 거절하면서 검사를 시작했으므로 다시 승인할 수 있다
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        assertEquals(listOf(ReviewVerdict.APPROVED), reviewsOf(pr).map { it.verdict })
+        // 새 커밋이 올라와도 승인을 두는 프로젝트는 검사하지 않은 커밋이 있어도 받는다
+        s.origin.isDismissingStaleApprovals = false; projects.save(s.origin)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("또 다른 커밋", mapOf("more.txt" to "x\n".toByteArray())))
+        mockMvc.perform(submit(s, pr, login(s.manager), "APPROVED")).andExpect(status().isSeeOther)
+        assertEquals(2, reviewsOf(pr).size)
+    }
+
+    @Autowired private lateinit var pullRequestService: dev.yona.domain.pullrequest.PullRequestService
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
+
+    @Test
+    fun `리뷰를 받은 요청도 지울 수 있다`() {
+        val s = setup(); val pr = open(s)
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED")).andExpect(status().isSeeOther)
+        entityManager.flush(); entityManager.clear()
+        pullRequestService.delete(pullRequests.findById(pr.id!!).get())
+        entityManager.flush(); entityManager.clear()
+        assertTrue(pullRequests.findById(pr.id!!).isEmpty); assertTrue(reviewsOf(pr).isEmpty())
+    }
 }

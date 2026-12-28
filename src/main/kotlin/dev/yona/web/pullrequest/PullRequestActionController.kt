@@ -1,5 +1,6 @@
 package dev.yona.web.pullrequest
 
+import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
@@ -117,6 +118,8 @@ class PullRequestActionController(
     fun editForm(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long): Any {
         val (toProject, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
         val from = requireNotNull(pullRequest.fromProject)
+        // 보내는 프로젝트의 코드를 볼 수 없는 사람에게는 이 요청의 브랜치 말고는 이름도 알리지 않는다(A-459)
+        val fromBranches = if (canReadCode(from)) branches.branches(from).map { it.name } else listOfNotNull(pullRequest.fromBranch)
         // 병합 결과, 멘션, 마크다운 미리보기는 요청이 속한 받는 프로젝트 기준이다. v1.6은 보내는 프로젝트(포크) 기준으로 만들었다(R-43-4)
         val toBase = siteUrls.path(dev.yona.util.UrlPaths.projectPath(toProject.owner, toProject.name))
         return ModelAndView("pullrequest/edit")
@@ -127,7 +130,7 @@ class PullRequestActionController(
             .addObject("pullRequestId", pullRequest.id)
             .addObject("fromLabel", "${from.owner} / ${from.name}").addObject("fromProjectId", from.id).addObject("fromBranch", pullRequest.fromBranch)
             .addObject("toLabel", "${toProject.owner} / ${toProject.name}").addObject("toProjectId", toProject.id).addObject("toBranch", pullRequest.toBranch)
-            .addObject("fromBranches", branches.branches(from).map { BranchChoice(it.name, it.name == pullRequest.fromBranch) })
+            .addObject("fromBranches", fromBranches.map { BranchChoice(it, it == pullRequest.fromBranch) })
             .addObject("toBranches", branches.branches(toProject).map { BranchChoice(it.name, it.name == pullRequest.toBranch) })
             .addObject("state", (pullRequest.state ?: dev.yona.domain.enumeration.State.OPEN).name)
             .addObject("open", pullRequest.open)
@@ -153,6 +156,8 @@ class PullRequestActionController(
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
         val from = requireNotNull(pullRequest.fromProject)
 
+        // 다른 브랜치를 고르면 그 코드가 받는 저장소로 들어와 보이므로 보내는 프로젝트의 코드를 볼 수 있어야 한다. 제목과 본문은 그대로 고칠 수 있다(A-459)
+        if (sentFrom != pullRequest.fromBranch && !canReadCode(from)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 이미 지운 브랜치의 요청도 제목은 고칠 수 있어야 하므로 바꾼 브랜치만 확인한다
         val fromBranch = if (sentFrom == pullRequest.fromBranch) sentFrom else pullRequestBranches.canonical(from, sentFrom) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val toBranch = if (sentTo == pullRequest.toBranch) sentTo else pullRequestBranches.canonical(project, sentTo) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
@@ -210,6 +215,12 @@ class PullRequestActionController(
         if (accessControl.isAllowed(user, resource, Operation.UPDATE)) return true
         val from = pullRequest.fromProject ?: return false
         return user.id == pullRequest.contributor?.id && projectService.hasMember(from, user)
+    }
+
+    /** 지금 사용자가 [project]의 코드를 볼 수 있으면 `true`이다. 풀 리퀘스트를 만들 때와 같은 기준이다: 프로젝트를 읽을 수 있고, 코드를 구성원에게만 연 프로젝트이면 구성원이어야 한다. */
+    private fun canReadCode(project: Project): Boolean {
+        val viewer = currentUserProvider.get().user
+        return accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && (project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, viewer))
     }
 
     private fun find(owner: String, name: String, id: Long): Pair<Project, PullRequest>? {

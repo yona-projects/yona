@@ -132,7 +132,7 @@ class ReviewListController(
         return ReviewRow(
             id = requireNotNull(thread.id), href = links.thread(thread), contents = first?.contents.orEmpty(), authorLoginId = author?.loginId, authorName = author?.name,
             authorDisplayName = author?.let { UserDisplay.of(it, currentUserProvider.get().user?.lang) }, authorAvatarUrl = avatar,
-            createdTitle = helper.dateString(thread.createdDate), createdAgo = helper.agoOrDateString(thread.createdDate), commentCount = thread.reviewComments.size - 1
+            createdTitle = helper.dateString(thread.createdDate), createdAgo = helper.agoOrDateString(thread.createdDate), commentCount = maxOf(0, thread.reviewComments.size - 1)
         )
     }
 

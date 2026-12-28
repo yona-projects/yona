@@ -68,13 +68,14 @@ class ExternalPullRequestReviewApiController(
     /**
      * 리뷰를 제출한다. 본문 `{"verdict": "APPROVED|CHANGES_REQUESTED|COMMENTED", "body": 요약}`이고 응답은 201 `{"review": {...}, "publishedComments": 개수}`이다.
      * 내 임시 줄 댓글이 있으면 함께 공개되며(그러면 `body`는 생략할 수 있다) 알림은 리뷰 하나로 나간다. 모르는 판정, 빠진 본문, 닫힌 요청의 승인과 변경 요청은 400,
-     * 승인과 변경 요청에 받아들일 권한이 없거나 작성자이면 403이다.
+     * 승인과 변경 요청에 받아들일 권한이 없거나 작성자이면 403이다. 보지 않았을 수 있는 새 커밋이 있으면 승인을 저장하지 않고 409이다(A-714).
      */
-    @ApiOperation(operationId = "submitPullRequestReview", tags = [ApiTags.PULL_REQUEST_REVIEW], summary = "리뷰 제출", description = "판정(`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`)과 요약을 제출한다. 내 임시 줄 댓글이 있으면 함께 공개되며(그러면 `body`는 생략할 수 있다) 알림은 리뷰 하나로 나간다. 모르는 판정, 빠진 본문, 닫힌 요청의 승인과 변경 요청은 400이고 승인과 변경 요청에 받아들일 권한이 없거나 작성자이면 403이다.")
+    @ApiOperation(operationId = "submitPullRequestReview", tags = [ApiTags.PULL_REQUEST_REVIEW], summary = "리뷰 제출", description = "판정(`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`)과 요약을 제출한다. 내 임시 줄 댓글이 있으면 함께 공개되며(그러면 `body`는 생략할 수 있다) 알림은 리뷰 하나로 나간다. 모르는 판정, 빠진 본문, 닫힌 요청의 승인과 변경 요청은 400이고 승인과 변경 요청에 받아들일 권한이 없거나 작성자이면 403이다. 새 커밋이 오면 승인을 해제하는 프로젝트에서 아직 검사하지 않은 커밋이 있으면 승인은 409이다.")
     @BodyDoc(description = "판정과 요약", required = true, content = [Content(schema = Schema(implementation = ReviewSubmitRequest::class))])
     @ApiResponse(responseCode = "201", description = "제출한 리뷰", content = [Content(schema = Schema(implementation = ReviewSubmitResponse::class))])
     @ApiResponse(responseCode = "400", description = "판정이 틀렸거나 본문이 없거나 열려 있지 않다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "보내는 브랜치에 새 커밋이 있어 승인하지 않았다. 변경을 다시 확인하고 승인한다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("$BASE/reviews")
     @Transactional
     fun submit(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -94,6 +95,7 @@ class ExternalPullRequestReviewApiController(
             }
             ReviewResult.AUTHOR_NOT_ALLOWED -> requests.message(HttpStatus.FORBIDDEN, "the author cannot approve or request changes on their own pull request")
             ReviewResult.NOT_OPEN -> support.badRequest("pull request is not open")
+            ReviewResult.SOURCE_CHANGED -> support.conflict("the source branch has new commits; review the changes and approve again")
             ReviewResult.BODY_REQUIRED -> support.badRequest("body is required")
         }
     }

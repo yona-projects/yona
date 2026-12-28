@@ -90,41 +90,42 @@ class PendingReviewService(private val attachments: AttachmentService) {
 
     /**
      * [author]의 임시 댓글 [commentId] 하나를 지운다. 공개 댓글이나 남의 댓글이나 다른 풀 리퀘스트의 댓글이면 `false`이다.
-     * 임시 스레드의 마지막 댓글을 지우면 스레드도 지운다.
+     * 스레드의 마지막 댓글을 지우면 스레드도 지운다. 공개 스레드도 공개 댓글이 먼저 모두 지워졌으면 임시 답글이 마지막 댓글일 수 있다.
      */
     @Transactional
     fun deleteComment(pullRequest: PullRequest, author: User, commentId: Long): Boolean {
         em.flush()
         val row = em.createNativeQuery(
-            "select c.thread_id, t.pending_date from review_comment c join comment_thread t on t.id = c.thread_id " +
+            "select c.thread_id from review_comment c join comment_thread t on t.id = c.thread_id " +
                 "where c.id = :id and c.author_id = :author and c.pending_date is not null and t.pull_request_id = :pr"
-        ).setParameter("id", commentId).setParameter("author", author.id).setParameter("pr", pullRequest.id).resultList.firstOrNull() as Array<*>? ?: return false
-        val threadId = (row[0] as Number).toLong()
+        ).setParameter("id", commentId).setParameter("author", author.id).setParameter("pr", pullRequest.id).resultList.firstOrNull() ?: return false
+        val threadId = (row as Number).toLong()
         attachments.deleteAll(ResourceType.REVIEW_COMMENT, commentId)
         em.createNativeQuery("delete from review_comment where id = :id").setParameter("id", commentId).executeUpdate()
-        val remaining = (em.createNativeQuery("select count(*) from review_comment where thread_id = :t").setParameter("t", threadId).singleResult as Number).toLong()
-        if (row[1] != null && remaining == 0L) {
-            em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id = :t").setParameter("t", threadId).executeUpdate()
-            em.createNativeQuery("delete from comment_thread where id = :t").setParameter("t", threadId).executeUpdate()
-        }
+        deleteEmptyThreads(listOf(threadId))
         return true
     }
 
-    /** [author]의 임시 댓글과 임시 스레드를 모두 지운다(리뷰 버리기). 지운 댓글 수를 돌려준다. */
+    /** [author]의 임시 댓글과, 그래서 댓글이 하나도 남지 않은 스레드를 모두 지운다(리뷰 버리기). 지운 댓글 수를 돌려준다. */
     @Transactional
     fun discard(pullRequest: PullRequest, author: User): Int {
         em.flush()
         val ids = pendingCommentIds(pullRequest, author)
         if (ids.isEmpty()) return 0
         ids.forEach { attachments.deleteAll(ResourceType.REVIEW_COMMENT, it) }
+        val threadIds = em.createNativeQuery("select distinct thread_id from review_comment where id in (:ids)").setParameter("ids", ids).resultList.map { (it as Number).toLong() }
         em.createNativeQuery("delete from review_comment where id in (:ids)").setParameter("ids", ids).executeUpdate()
-        val threadIds = em.createNativeQuery("select id from comment_thread where pull_request_id = :pr and author_id = :author and pending_date is not null")
-            .setParameter("pr", pullRequest.id).setParameter("author", author.id).resultList.map { (it as Number).toLong() }
-        if (threadIds.isNotEmpty()) {
-            em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id in (:ids)").setParameter("ids", threadIds).executeUpdate()
-            em.createNativeQuery("delete from comment_thread where id in (:ids)").setParameter("ids", threadIds).executeUpdate()
-        }
+        deleteEmptyThreads(threadIds)
         return ids.size
+    }
+
+    /** [threadIds] 가운데 임시 댓글까지 세어 댓글이 하나도 없는 스레드를 지운다. */
+    private fun deleteEmptyThreads(threadIds: List<Long>) {
+        val empty = em.createNativeQuery("select t.id from comment_thread t where t.id in (:ids) and not exists (select 1 from review_comment c where c.thread_id = t.id)")
+            .setParameter("ids", threadIds).resultList.map { (it as Number).toLong() }
+        if (empty.isEmpty()) return
+        em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id in (:ids)").setParameter("ids", empty).executeUpdate()
+        em.createNativeQuery("delete from comment_thread where id in (:ids)").setParameter("ids", empty).executeUpdate()
     }
 
     /**

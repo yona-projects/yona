@@ -43,7 +43,8 @@ class PullRequestService(
     private val threadRepository: dev.yona.domain.comment.CommentThreadRepository,
     private val publisher: ApplicationEventPublisher,
     private val watchService: dev.yona.domain.misc.WatchService,
-    private val projects: dev.yona.domain.project.ProjectRepository
+    private val projects: dev.yona.domain.project.ProjectRepository,
+    private val reviews: PullRequestReviewRepository
 ) {
 
     /** 받는 프로젝트 안에서 번호로 찾는다. 번호가 1보다 작으면 `null`이다 (v1.6 `findOne`). */
@@ -118,7 +119,7 @@ class PullRequestService(
     }
 
     /**
-     * 풀 리퀘스트를 지운다. 이슈 언급 이벤트, 커밋, 타임라인 이벤트, 리뷰어 연결을 함께 지운다 (v1.6 `PullRequest.delete`와 연쇄 삭제).
+     * 풀 리퀘스트를 지운다. 이슈 언급 이벤트, 커밋, 타임라인 이벤트, 리뷰 판정, 리뷰어 연결을 함께 지운다 (v1.6 `PullRequest.delete`와 연쇄 삭제).
      * 리뷰 스레드가 달려 있으면 외래 키 때문에 지워지지 않고 예외가 난다(v1.6도 같다).
      */
     @Transactional
@@ -127,6 +128,9 @@ class PullRequestService(
         deleteIssueEvents(pullRequest)
         pullRequestCommits.deleteAll(pullRequestCommits.findByPullRequestId(id))
         events.deleteAll(id)
+        // 리뷰 판정(X-12)은 v1.6에 없던 행이라 연쇄 삭제가 없다. 먼저 지우지 않으면 외래 키 때문에 요청이 지워지지 않는다
+        reviews.deleteAll(reviews.findByPullRequestIdOrderByCreatedDateAscIdAsc(id))
+        pullRequest.reviewHistory.clear()
         pullRequest.reviewers.clear()
         pullRequests.save(pullRequest)
         pullRequests.delete(pullRequest)

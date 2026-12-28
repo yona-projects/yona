@@ -67,7 +67,7 @@ class PendingReviewStorageTest : AbstractIntegrationTest() {
         assertEquals(1, threads.countByPullRequestId(pr.id!!))
         assertEquals(1, threads.countByPullRequestIdAndState(pr.id!!, ThreadState.OPEN))
         assertEquals(1, threads.countByProjectIdAndState(p.id!!, ThreadState.OPEN))
-        assertEquals(1, reviewComments.countByThreadId(visible.id!!), "공개 스레드의 임시 답글은 세지 않는다")
+        assertEquals(2, reviewComments.countWithPendingByThreadId(visible.id!!), "스레드를 지워도 되는지 볼 때만 임시 답글까지 센다")
         assertEquals(listOf("공개 댓글"), em.find(CommentThread::class.java, visible.id).reviewComments.map { it.contents }, "연관 컬렉션도 임시 답글을 싣지 않는다")
         assertEquals(1, em.createQuery("select count(c) from ReviewComment c where c.thread.pullRequest.id = :id", java.lang.Long::class.java).setParameter("id", pr.id).singleResult.toLong())
         assertEquals(1, em.createQuery("select count(t) from CommentThread t where t.pullRequest.id = :id", java.lang.Long::class.java).setParameter("id", pr.id).singleResult.toLong())

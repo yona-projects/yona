@@ -37,14 +37,14 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: dev.yona.domain.user.UserRepository
 
     /** 열려 있을 때 읽은 요청을, 다른 트랜잭션이 병합한 뒤에 [change]로 고친 결과이다. */
-    private fun changedAfterMerge(change: (PullRequest, dev.yona.domain.user.User) -> Unit) = changedAfter({ it.state = State.MERGED }, change)
+    private fun changedAfterMerge(change: (PullRequest, dev.yona.domain.user.User) -> Unit) = changedAfter({ it.state = State.MERGED }, change = change)
 
     /** 먼저 읽은 요청을, 다른 트랜잭션이 [first]로 고친 뒤에 [change]로 고친 결과이다. */
-    private fun changedAfter(first: (PullRequest) -> Unit, change: (PullRequest, dev.yona.domain.user.User) -> Unit): PullRequest {
+    private fun changedAfter(first: (PullRequest) -> Unit, checked: String? = null, change: (PullRequest, dev.yona.domain.user.User) -> Unit): PullRequest {
         val tag = System.nanoTime(); val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
         val user = users.save(dev.yona.domain.user.User(loginId = "cu$tag", name = "cu$tag", email = "cu$tag@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE, passwordSalt = salt, password = dev.yona.security.LegacyPasswordHasher.hash("1234", salt)))
         val project = projects.save(dev.yona.domain.project.Project(owner = "cu$tag", name = "p", vcs = "GIT", projectScope = dev.yona.domain.enumeration.ProjectScope.PUBLIC))
-        val id = pullRequests.save(PullRequest(title = "처음", number = 1, state = State.OPEN, contributor = user, toProject = project, fromProject = project, fromBranch = "refs/heads/a", toBranch = "refs/heads/master")).id!!
+        val id = pullRequests.save(PullRequest(title = "처음", number = 1, state = State.OPEN, contributor = user, toProject = project, fromProject = project, fromBranch = "refs/heads/a", toBranch = "refs/heads/master", checkedCommitId = checked)).id!!
         TransactionTemplate(transactions).executeWithoutResult {
             val stale = pullRequests.findById(id).get()
             TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult {
@@ -130,5 +130,34 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
         processor.process(id, author.id!!, true)
         reviews.save(PullRequestReview(pullRequest = pullRequests.findById(id).get(), authorId = reviewer.id, authorLoginId = reviewer.loginId, verdict = dev.yona.domain.enumeration.ReviewVerdict.CHANGES_REQUESTED, createdDate = java.util.Date()))
         assertEquals(AcceptResult.NOT_REVIEWED, workflow.accept(pullRequests.findById(id).get(), author))
+    }
+
+    private fun reviewer(name: String): dev.yona.domain.user.User {
+        val tag = System.nanoTime()
+        return users.save(dev.yona.domain.user.User(loginId = "$name$tag", name = name, email = "$name$tag@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE))
+    }
+
+    @Test
+    fun `승인을 제출하는 사이 새 커밋의 검사가 끝났으면 보지 않은 커밋에 승인을 남기지 않는다 (A-714)`() {
+        val reviewer = reviewer("rv"); var result: ReviewResult? = null
+        val saved = changedAfter({ it.checkedCommitId = "new" }, checked = "seen") { pr, _ -> result = reviewService.submit(pr, reviewer, dev.yona.domain.enumeration.ReviewVerdict.APPROVED, null) }
+        assertEquals("SOURCE_CHANGED", result?.name); assertEquals(emptyList(), saved.reviewers.map { it.id })
+        assertEquals(emptyList(), reviews.findByPullRequestIdOrderByCreatedDateAscIdAsc(saved.id!!).map { it.verdict })
+    }
+
+    @Test
+    fun `리뷰를 제출하거나 해제하는 사이 해제된 다른 승인을 되살리지 않는다 (A-714)`() {
+        val first = reviewer("ra"); val second = reviewer("rb")
+        fun inNew(action: () -> Unit) = TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { action() }
+        val saved = changedAfter({}) { pr, author ->
+            val id = pr.id!!
+            inNew { reviewService.submit(pullRequests.findById(id).get(), first, dev.yona.domain.enumeration.ReviewVerdict.APPROVED, null) }
+            val stale = pr.reviewHistory.single() // 해제되기 전에 읽었다
+            inNew { reviewService.dismissStaleApprovals(pullRequests.findById(id).get()) }
+            assertEquals(ReviewResult.SUBMITTED, reviewService.submit(pr, second, dev.yona.domain.enumeration.ReviewVerdict.APPROVED, null))
+            assertEquals(DismissResult.ALREADY_DISMISSED, reviewService.dismiss(pr, stale, author, "사유"))
+        }
+        assertEquals(listOf(second.id), saved.reviewers.map { it.id })
+        assertEquals(PullRequestReviewService.STALE_REASON, reviews.findByPullRequestIdOrderByCreatedDateAscIdAsc(saved.id!!).first().dismissedReason)
     }
 }

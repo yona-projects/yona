@@ -515,4 +515,23 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         mockMvc.perform(delete(url(s, pr, "/deletefrombranch")).session(login(s.manager))).andExpect(status().isSeeOther)
         assertTrue("refs/heads/feature" in forkBranches(s))
     }
+
+    @Test
+    fun `보내는 프로젝트의 코드를 볼 수 없으면 브랜치 이름을 숨기고 보내는 브랜치를 바꾸지 못한다 (A-459)`() {
+        val s = setup(); addChange(s); addChange(s, file = "s.txt", branch = "secret-plan"); val pr = open(s)
+        fun edit(from: String, title: String) = mockMvc.perform(post(url(s, pr, "/edit")).session(s.managerSession).param("title", title).param("body", "b").param("fromBranch", from).param("toBranch", "refs/heads/master"))
+        fun form() = mockMvc.perform(get(url(s, pr, "/editform")).session(s.managerSession)).andExpect(status().isOk).andReturn().response.contentAsString
+        assertTrue("secret-plan" in form(), "볼 수 있는 포크의 브랜치는 그대로 보인다")
+        fun hidden(change: (Project) -> Unit) {
+            change(s.fork); projects.save(s.fork); entityManager.flush()
+            assertTrue("secret-plan" !in form()); assertTrue("refs/heads/master" in form())
+            edit("refs/heads/secret-plan", "t").andExpect(status().isForbidden)
+            edit("refs/heads/no-such", "t").andExpect(status().isForbidden) // 없는 이름과 있는 이름을 구별할 수 없다
+            assertEquals("refs/heads/master", reload(pr).fromBranch)
+            edit("refs/heads/master", "제목만 ${s.fork.projectScope}").andExpect(status().isSeeOther)
+            assertEquals("제목만 ${s.fork.projectScope}", reload(pr).title)
+        }
+        hidden { it.projectScope = ProjectScope.PRIVATE }
+        hidden { it.projectScope = ProjectScope.PUBLIC; it.isCodeAccessibleMemberOnly = true }
+    }
 }
