@@ -2,6 +2,7 @@ package dev.yona.markdown
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * 렌더링한 HTML의 링크 후처리를 검증한다.
@@ -65,5 +66,16 @@ class LinkPostProcessorTest {
             "<a href=\"https://other.com\" rel=\"nofollow noreferrer\">x</a>",
             processor(noReferrer = true).checkReferrer("<a href=\"https://other.com\" rel=\"nofollow\">x</a>")
         )
+    }
+
+    @Test
+    fun `이 사이트 이름으로 시작하는 다른 호스트와 이름 규칙을 벗어난 호스트도 외부로 본다`() {
+        val processor = processor(noReferrer = true)
+        for (host in listOf("yona.example.com.evil.com", "evil_host.example")) {
+            val result = processor.checkReferrer("<a href=\"https://$host/x\">x</a>")
+            assertTrue("noreferrer" in result, result)
+        }
+        val same = processor.checkReferrer("<a href=\"https://YONA.example.com/x\">x</a><a href=\"mailto:a@b.c\">m</a>")
+        assertTrue("noreferrer" !in same, same)
     }
 }

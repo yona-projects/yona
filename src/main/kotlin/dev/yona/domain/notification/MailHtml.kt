@@ -42,7 +42,7 @@ class MailHtml(private val siteUrls: SiteUrls, private val properties: YonaPrope
                 try {
                     val uri = URI(value)
                     if (!uri.isAbsolute) tag.attr(attrName, siteUrls.absolute(value))
-                    if (uri.host == null || uri.host == hostname) noreferrerRequired = false
+                    if (!dev.yona.markdown.SiteHostname.external(uri, hostname)) noreferrerRequired = false
                 } catch (e: URISyntaxException) {
                     log.info("메일 본문에서 잘못된 주소를 발견했다: {}", value, e)
                 }

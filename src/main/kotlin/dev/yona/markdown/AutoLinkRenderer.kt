@@ -12,10 +12,11 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.repository.RepositoryService
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
+import dev.yona.util.SiteUrls
+import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.TextNode
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.stereotype.Component
@@ -37,8 +38,8 @@ import java.util.regex.Pattern
  * 대상이 실제로 있고 보는 사람이 읽을 수 있을 때만 바꾸고, `code`와 `a` 요소 안의 글, 단어 문자에 붙어 있는 참조는 건드리지 않는다.
  * 변환은 위 표의 순서대로 차례로 수행하며 매번 HTML을 다시 해석한다.
  *
- * v1.6의 동작을 그대로 따른다. 다른 프로젝트의 이슈를 참조하면 링크 문구에 접두어가 두 번 붙고, 링크 문구에
- * `$`나 `\`가 들어 있으면 치환 문자열 규칙에 걸리는 점이 그렇다([refactoring-backlog.md] R-15).
+ * 다른 프로젝트의 이슈를 참조하면 링크 문구 앞에 접두어가 한 번 붙는다. v1.6은 두 번 붙였고, 문구에 `$`나 `\`가 있으면 예외가 났다
+ * ([refactoring-backlog.md] R-15-1, R-105). 링크와 아바타의 주소에는 서버의 하위 경로([SiteUrls.contextPath])를 붙인다.
  */
 @Component
 class AutoLinkRenderer(
@@ -52,7 +53,8 @@ class AutoLinkRenderer(
     private val avatars: AvatarService,
     private val currentUserProvider: CurrentUserProvider,
     private val messages: MessageSource,
-    private val accessControl: dev.yona.access.AccessControl
+    private val accessControl: dev.yona.access.AccessControl,
+    private val siteUrls: SiteUrls
 ) {
 
     /** 만들 링크이다. [displayName]은 HTML이므로 부르는 쪽이 값을 이스케이프해 넣고, [href]는 여기서 이스케이프한다. */
@@ -67,6 +69,55 @@ class AutoLinkRenderer(
     }
 
     /**
+     * 참조 앞의 경로로 프로젝트를 찾는다. 글 하나를 그리는 동안 결과를 다시 쓴다. 40자 해시의 앞부분도 소유자로 읽히므로(커밋 참조의 `@`는 생략할 수 있다),
+     * 이름만 있는 경로는 그 이름의 소유자가 있을 때만 조회한다.
+     */
+    private inner class ProjectPaths(private val project: Project) {
+        private val owners by lazy { projectService.ownersOf(project.name.orEmpty()) }
+        private val found = HashMap<String, Project?>()
+
+        fun find(path: String): Project? {
+            if (path !in found) found[path] = if ('/' in path || path.lowercase() in owners) projectFromPath(path, project) else null
+            return found[path]
+        }
+    }
+
+    /**
+     * 글 하나를 그리는 동안 커밋 조회에 다시 쓰는 것들이다. 빌드 로그처럼 해시로 보이는 글자가 많은 글에서 글자마다 메뉴 설정을 조회하고 저장소를 여는 것을 막는다.
+     *
+     * @property readable 보는 사람이 프로젝트를 읽을 수 있는지
+     */
+    private inner class CommitLinks(private val readable: (Project) -> Boolean) : AutoCloseable {
+
+        private inner class Source(project: Project) {
+            val available = readable(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
+            val git by lazy { try { repositories.openGitRepository(project).also { opened += it } } catch (e: java.io.IOException) { null } }
+            val hg by lazy { openHg(project)?.also { opened += it } }
+            val commits = HashMap<String, Pair<String, String>?>()
+        }
+
+        private val opened = mutableListOf<AutoCloseable>()
+        private val sources = HashMap<Long, Source>()
+
+        /** 커밋의 링크이다. 읽을 수 없는 프로젝트의 커밋은 있는지도 드러내지 않게 링크로 바꾸지 않는다. */
+        fun link(prefix: String, project: Project?, sha: String): Link? {
+            if (project == null) return null
+            val source = sources.getOrPut(requireNotNull(project.id)) { Source(project) }
+            if (!source.available) return null
+            val (node, shortId) = source.commits.getOrPut(sha) {
+                when (project.vcs) {
+                    RepositoryService.VCS_GIT -> source.git?.let { gitCommit(it, sha) }
+                    "Mercurial" -> source.hg?.let { hgCommit(it, sha) }
+                    else -> null
+                }
+            } ?: return null
+            return Link("${projectUrl(project)}/commit/$node", null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")
+        }
+
+        override fun close() = opened.forEach { it.close() }
+    }
+
+    /**
      * [body]의 참조를 링크로 바꿔 돌려준다.
      *
      * @param project 글이 속한 프로젝트
@@ -76,17 +127,22 @@ class AutoLinkRenderer(
      */
     fun render(body: String, project: Project, lang: String?, forMail: Boolean = false): String {
         val readable = { target: Project -> (forMail && target.id == project.id) || accessControl.isAllowed(currentUserProvider.get().user, target.asResource(), dev.yona.domain.enumeration.Operation.READ) }
+        return CommitLinks(readable).use { commits -> render(body, project, lang, readable, commits) }
+    }
+
+    private fun render(body: String, project: Project, lang: String?, readable: (Project) -> Boolean, commits: CommitLinks): String {
+        val paths = ProjectPaths(project)
         var html = body
         html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE, AutoLinkPatterns.ISSUE_MARK) { m ->
             val path = m.group(1)
-            issueLink(path, projectFromPath(path, project), m.group(2))
+            issueLink(path, paths.find(path), m.group(2))
         }
         html = parse(html, AutoLinkPatterns.ISSUE_ONLY, AutoLinkPatterns.ISSUE_MARK) { m -> issueLink("", project, m.group(1)) }
         html = parse(html, AutoLinkPatterns.PATH_WITH_SHA, AutoLinkPatterns.SHA_MARK) { m ->
             val path = m.group(1)
-            shaLink(path, projectFromPath(path, project), m.group(2), readable)
+            commits.link(path, paths.find(path), m.group(2))
         }
-        html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> shaLink("", project, m.group(1), readable) }
+        html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> commits.link("", project, m.group(1)) }
         html = parse(html, AutoLinkPatterns.LOGIN_ID) { m ->
             val path = m.group(1)
             val slash = path.indexOf('/')
@@ -149,46 +205,19 @@ class AutoLinkRenderer(
         return Link(issueUrl(issue.project ?: project, requireNotNull(issue.number)), "issueLink", prefix + linkText)
     }
 
-    /** 커밋의 링크이다. [readable]이 거짓인 프로젝트의 커밋은 있는지도 드러내지 않게 링크로 바꾸지 않는다. */
-    private fun shaLink(prefix: String, project: Project?, sha: String, readable: (Project) -> Boolean): Link? {
-        if (project == null || !readable(project)) return null
-        val codeAvailable = menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
-        if (!codeAvailable) return null
-        if (project.vcs == "Mercurial") return hgShaLink(prefix, project, sha)
-        if (project.vcs != RepositoryService.VCS_GIT) return null
-        return try {
-            repositories.openGitRepository(project).use { repository ->
-                val id = repository.resolve(sha) ?: return null
-                RevWalk(repository).use { walk ->
-                    val commit = walk.parseCommit(id)
-                    val shortId = commit.abbreviate(SHORT_ID_LENGTH).name()
-                    val href = "${projectUrl(project)}/commit/${commit.name}"
-                    Link(href, null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")
-                }
-            }
-        } catch (e: java.io.IOException) {
-            null
+    /** Git 저장소에서 [sha]가 가리키는 커밋의 전체 번호와 짧은 번호이다. 없거나 여럿에 맞으면 `null`이다. */
+    private fun gitCommit(repository: Repository, sha: String): Pair<String, String>? = try {
+        repository.resolve(sha)?.let { id ->
+            RevWalk(repository).use { walk -> walk.parseCommit(id).let { it.name to it.abbreviate(SHORT_ID_LENGTH).name() } }
         }
+    } catch (e: java.io.IOException) {
+        null
     }
 
-    /**
-     * Mercurial 저장소에서 [sha]로 시작하는 커밋을 찾아 12자 링크로 만든다(Mercurial의 짧은 커밋 번호는 12자이다, `decisions.md` A-378). 북마크나 태그 이름이 아니라 커밋 노드의
-     * 접두어만 인정한다(이름이 16진수처럼 읽혀도 링크하지 않는다). 둘 이상에 맞거나 없으면 `null`이다.
-     */
-    private fun hgShaLink(prefix: String, project: Project, sha: String): Link? {
+    private fun openHg(project: Project): io.github.search5.hg4j.api.Hg? {
         val owner = project.owner ?: return null; val name = project.name ?: return null
         return try {
-            hgRepositories.open(owner, name).use { hg ->
-                // 16진 접두어만 푼다. 풀 리퀘스트의 secret head도 링크가 된다
-                val node = try {
-                    hg.includingSecret().resolve().setHexPrefixOnly(sha.lowercase()).call().toHex()
-                } catch (e: io.github.search5.hg4j.errors.HgLookupException) {
-                    // amend나 rebase로 다시 쓴 옛 커밋 번호도 링크한다(D-149)
-                    dev.yona.repository.hg.HgRewrites.rewritten(hg, sha)?.node ?: return null
-                }
-                val shortId = node.substring(0, HG_SHORT_ID_LENGTH)
-                Link("${projectUrl(project)}/commit/$node", null, if (prefix.isEmpty()) shortId else "$prefix@$shortId")
-            }
+            hgRepositories.open(owner, name)
         } catch (e: io.github.search5.hg4j.errors.HgException) {
             null
         } catch (e: java.io.IOException) {
@@ -198,19 +227,40 @@ class AutoLinkRenderer(
         }
     }
 
+    /**
+     * Mercurial 저장소에서 [sha]로 시작하는 커밋을 찾아 전체 번호와 12자 번호를 돌려준다(Mercurial의 짧은 커밋 번호는 12자이다, `decisions.md` A-378). 북마크나 태그 이름이 아니라
+     * 커밋 노드의 접두어만 인정한다(이름이 16진수처럼 읽혀도 링크하지 않는다). 둘 이상에 맞거나 없으면 `null`이다.
+     */
+    private fun hgCommit(hg: io.github.search5.hg4j.api.Hg, sha: String): Pair<String, String>? = try {
+        // 16진 접두어만 푼다. 풀 리퀘스트의 secret head도 링크가 된다
+        val node = try {
+            hg.includingSecret().resolve().setHexPrefixOnly(sha.lowercase()).call().toHex()
+        } catch (e: io.github.search5.hg4j.errors.HgLookupException) {
+            // amend나 rebase로 다시 쓴 옛 커밋 번호도 링크한다(D-149)
+            dev.yona.repository.hg.HgRewrites.rewritten(hg, sha)?.node
+        }
+        node?.let { it to it.substring(0, HG_SHORT_ID_LENGTH) }
+    } catch (e: io.github.search5.hg4j.errors.HgException) {
+        null
+    } catch (e: java.io.IOException) {
+        null
+    } catch (e: RuntimeException) {
+        null
+    }
+
     private fun userLink(loginId: String, lang: String?): Link? {
         val org = organizations.findByNameIgnoreCase(loginId)
-        if (org != null) return Link("/organizations/${segment(org.name)}", null, "<span class='org-link'>@${escapeText(org.name)}</span>")
+        if (org != null) return Link(siteUrls.path("/organizations/${segment(org.name)}"), null, "<span class='org-link'>@${escapeText(org.name)}</span>")
 
         val user = users.findByLoginId(loginId) ?: return null
         val avatarUrl = avatars.avatarUrl(user, AVATAR_SIZE)
         val avatarImage = if (avatarUrl == AvatarService.DEFAULT_AVATAR_URL) "" else
-            "<img src='${escapeText(avatarUrl)}' class='avatar-wrap smaller no-margin-no-padding vertical-top' alt='@${escapeText(user.name)} ${escapeText(user.loginId)}'> "
+            "<img src='${escapeText(if (avatarUrl.startsWith("/")) siteUrls.path(avatarUrl) else avatarUrl)}' class='avatar-wrap smaller no-margin-no-padding vertical-top' alt='@${escapeText(user.name)} ${escapeText(user.loginId)}'> "
         val userName = escapeText(pureName(user, lang))
         // 팝오버의 내용은 HTML이다. 값을 먼저 이스케이프해 HTML을 만들고, 그 HTML을 속성 값으로 한 번 더 이스케이프한다
         val content = escapeHtml(avatarImage + escapeText(user.name) + " " + escapeText(user.loginId))
         return Link(
-            "/${segment(user.loginId)}", "no-text-decoration user-link",
+            siteUrls.path("/${segment(user.loginId)}"), "no-text-decoration user-link",
             "<span data-bs-toggle='popover' data-bs-placement='top' data-bs-trigger='hover' data-bs-html='true' data-bs-content=\"$content\">@$userName</span>"
         )
     }
@@ -248,7 +298,7 @@ class AutoLinkRenderer(
 
     private fun issueUrl(project: Project, number: Long) = "${projectUrl(project)}/issue/$number"
 
-    private fun projectUrl(project: Project) = "/${segment(project.owner)}/${segment(project.name)}"
+    private fun projectUrl(project: Project) = siteUrls.path("/${segment(project.owner)}/${segment(project.name)}")
 
     private fun segment(value: String?) = UriUtils.encodePathSegment(value.orEmpty(), Charsets.UTF_8)
 

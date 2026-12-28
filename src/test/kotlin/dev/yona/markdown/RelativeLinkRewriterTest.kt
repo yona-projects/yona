@@ -108,4 +108,12 @@ class RelativeLinkRewriterTest {
         val head = RelativeLinkRewriter("alice", "demo", "HEAD", "")
         assertEquals("![x](/alice/demo/files/HEAD/a.png)", head.forCodeBrowser("![x](./a.png)"))
     }
+
+    @Test
+    fun `슬래시가 든 브랜치와 특수 문자가 든 소유자는 라우트가 읽을 수 있게 인코딩한다`() {
+        val slashed = RelativeLinkRewriter("앨리스", "de mo", "refs/heads/release/1.0", "")
+        val base = "/%EC%95%A8%EB%A6%AC%EC%8A%A4/de%20mo"
+        assertEquals("![x]($base/files/release%252F1.0/img/a.png)", slashed.forCodeBrowser("![x](./img/a.png)"))
+        assertEquals("[d]($base/code/release%252F1.0/b.md)", slashed.forReadme("[d](./b.md)"))
+    }
 }

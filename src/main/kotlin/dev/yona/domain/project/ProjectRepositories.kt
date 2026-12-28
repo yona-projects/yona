@@ -10,6 +10,14 @@ import org.springframework.data.jpa.repository.Query
 /** 프로젝트 저장소이다. */
 interface ProjectRepository : JpaRepository<Project, Long>, JpaSpecificationExecutor<Project> {
 
+    /** 이름이 [name]인 프로젝트의 소유자이다. 대소문자를 구별하지 않는다. */
+    @Query("select p.owner from Project p where lower(p.name) = lower(:name)")
+    fun findOwnersByName(name: String): List<String?>
+
+    /** 이전 이름이 [name]이던 프로젝트의 이전 소유자이다. 대소문자를 구별하지 않는다. */
+    @Query("select p.previousOwnerLoginId from Project p where lower(p.previousName) = lower(:name)")
+    fun findPreviousOwnersByName(name: String): List<String?>
+
     /**
      * 프로젝트 행을 잠근다. 값은 바꾸지 않는 갱신문이라 모든 DB에서 커밋이나 롤백까지 같은 행을 갱신하는 다른 트랜잭션이 기다리며,
      * 번호를 매기는 순서를 맞추는 데 쓴다. 엔티티를 읽지 않고 잠그기만 하면 되어 조회 대신 갱신문을 쓴다.

@@ -129,4 +129,18 @@ class IssueLinkTransformerTest : AbstractIntegrationTest() {
         val html = "<p>a<br>b</p>"
         assertEquals(html, transformer.transform(html))
     }
+
+    @Test
+    fun `프로토콜 없이 다른 호스트를 가리키거나 이 사이트 이름으로 시작하는 호스트의 링크는 이슈로 꾸미지 않는다`() {
+        val project = project()
+        issue(project, 8, "진짜 제목")
+        val path = "${project.owner}/${project.name}/issue/8"
+        for (host in listOf("evil.example/admin", "evil_host/admin", "yona.test.evil.example")) {
+            val link = doc("<a href=\"//$host/$path\">x</a>").selectFirst("a")!!
+            assertEquals("x", link.text(), host)
+        }
+        val url = "http://yona.test.evil.example/$path"
+        assertEquals(url, doc("<a href=\"$url\">$url</a>").selectFirst("a")!!.text())
+        assertEquals("#8.진짜 제목", doc("<a href=\"//YONA.test/$path\">x</a>").selectFirst("a")!!.ownText())
+    }
 }

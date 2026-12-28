@@ -57,6 +57,12 @@ class ProjectService(
     }
 
     /**
+     * [findByOwnerAndProjectName]이 [projectName]으로 프로젝트를 찾을 수 있는 소유자이다(지금과 이전 위치, 소문자). 같은 이름을 여러 소유자로 찾기 전에 없는 것을 걸러 낼 때 쓴다.
+     */
+    fun ownersOf(projectName: String): Set<String> =
+        (projects.findOwnersByName(projectName) + projects.findPreviousOwnersByName(projectName)).mapNotNullTo(HashSet()) { it?.lowercase() }
+
+    /**
      * v1.6 `CacheStore.projectMap`이다. 키는 URL을 푼 소유자와 이름을 `:`로 이은 소문자이다. v1.6은 대소문자를 구별하고 한도가 없어, 대소문자를 바꾼 주소를 계속 부르면 항목이
      * 끝없이 늘었다. 가장 오래 쓰지 않은 항목부터 뺀다.
      */

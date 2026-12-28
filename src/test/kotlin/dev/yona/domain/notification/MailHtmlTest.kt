@@ -71,4 +71,11 @@ class MailHtmlTest {
         assertEquals(1, result.select("a > img").size, result.html())
         assertEquals(result.selectFirst("img")!!.attr("src"), result.selectFirst("a")!!.attr("href"))
     }
+
+    @Test
+    fun `이 사이트의 호스트는 대소문자를 가리지 않고 이름 규칙을 벗어난 호스트는 외부로 본다`() {
+        val result = html(noreferrer = true).finish("<a href=\"https://YONA.example.com/y\">내부</a><a href=\"https://evil_host.example/x\">외부</a>")
+        assertTrue(result.contains("<a href=\"https://YONA.example.com/y\">"), result)
+        assertTrue(result.contains("<a href=\"https://evil_host.example/x\" rel=\" noreferrer\">"), result)
+    }
 }
