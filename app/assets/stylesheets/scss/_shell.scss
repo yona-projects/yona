@@ -401,8 +401,8 @@ $shell-gap: 14px;
     }
 }
 
-// 사이트가 정한 링크까지 있으면 검색창이 보이는 폭(721px부터)에서도 자리가 모자라므로 전체 목록을 더 넓은 폭에서 숨긴다.
-@media (max-width: 767.98px) {
+// 사이트가 정한 링크까지 있으면 검색창이 보이는 폭(721px부터)에서도 자리가 모자라므로 전체 목록도 문의하기와 같은 폭에서 숨긴다.
+@media (max-width: 991.98px) {
     .gnb-inner:has(.gnb-custom-link) .gnb-projects,
     .gnb-inner:has(.gnb-custom-link) .gnb-nav .divider {
         display: none;

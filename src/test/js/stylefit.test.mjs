@@ -8,6 +8,9 @@ import { launch, templateSnippet, ROOT } from './harness.mjs';
 const CSS = path.join(ROOT, 'build/generated/sass/static/assets/stylesheets');
 /** 레이아웃(`layout/layout.html`)이 불러오는 순서와 같다. */
 const STYLES = ['bootstrap.css', 'usermenu.css', 'yobi.css'].map((f) => `<style>${fs.readFileSync(path.join(CSS, f), 'utf8')}</style>`).join('');
+/** 상단 바의 아이콘 글꼴이다. 글꼴 파일을 문서에 넣어 실제 화면과 같은 폭으로 잰다. */
+const YOBICON = path.join(ROOT, 'src/main/resources/static/assets/stylesheets/yobicon');
+const ICONS = `<style>${fs.readFileSync(path.join(YOBICON, 'style.css'), 'utf8').replace(/@font-face \{[^}]*\}/, `@font-face { font-family: 'yobicon'; src: url(data:font/woff;base64,${fs.readFileSync(path.join(YOBICON, 'fonts/yobicon.woff')).toString('base64')}) format('woff'); }`)}</style>`;
 const PIXEL = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400"></svg>');
 const LONG_URL = 'https://example.com/' + 'a'.repeat(160);
 
@@ -42,23 +45,25 @@ const wholeWords = async (t, sel, words) => { for (const line of await t.lines(s
 const FOCUS = (html, sel) => ({ at: [1100], html: `<div class="main" style="padding:40px"><a href="#" id="first">x</a>${html}</div>`, check: async (t) => assert.ok(await t.ring(sel) >= 1, `${sel}의 키보드 초점이 보이지 않는다`) });
 
 // --- 상단 바(`common/navbar.html`, `common/usermenu.html`, `error/notfound-default.html`) ---
-const RU = { list: 'Показать все', feedback: 'Обратная связь', scope: 'Этот проект', link: 'Корпоративный портал', mine: 'Мои вопросы', login: 'Авторизоваться', join: 'зарегистрироваться', help: 'Помогите' };
-const KO = { list: '전체 목록', feedback: '개발팀에게 문의하기', scope: '현재 프로젝트', link: '사내 포털 바로가기', mine: '내 이슈', login: '로그인', join: '가입하기', help: '도움말' };
+const RU = { list: 'Показать все', projects: 'список проектов', feedback: 'Обратная связь', scope: 'Этот проект', link: 'Корпоративный портал', mine: 'Мои вопросы', login: 'Авторизоваться', join: 'зарегистрироваться', help: 'Помогите' };
+const KO = { list: '전체 목록', projects: '프로젝트 목록', feedback: '개발팀에게 문의하기', scope: '현재 프로젝트', link: '사내 포털 바로가기', mine: '내 이슈', login: '로그인', join: '멤버 가입', help: '도움말' };
 const topbar = (m, { visitor, badge, link, project, plain, below = '' }) => {
   const text = (cls, label, extra = '') => `<li class="gnb-usermenu-item${cls}"><a href="#" class="user-item-btn"><span class="item-text">${label}</span>${extra}</a></li>`, divider = '<li class="divider"></li>';
-  const left = plain ? `<a href="#" class="logo"><h1 class="blind">Yona</h1></a><ul class="gnb-nav"><li><a href="#">${m.list}</a></li><li><a href="#">${m.help}</a></li><li><a href="#">${m.feedback}</a></li></ul>`
-    : `<ul class="gnb-nav"><li class="gnb-switcher"><button type="button" class="shell-switcher-btn">=</button></li><li><a href="#" class="logo logo-letter">Y</a></li><li class="gnb-projects"><a href="#">${m.list}</a></li>${divider}<li class="gnb-feedback"><a href="#">${m.feedback}</a></li><li><form class="gnb-search-form">${project ? `<div class="btn-group"><button class="ybtn dropdown-toggle" type="button">${m.scope}</button></div>` : ''}<div class="search-box${project ? ' select' : ''}"><input type="text" name="keyword"><button type="submit"><i class="yobicon-search">q</i></button></div></form></li></ul>`;
+  const left = plain ? `<a href="#" class="logo"><h1 class="blind">Yona</h1></a><ul class="gnb-nav"><li><a href="#">${m.projects}</a></li><li><a href="#">${m.help}</a></li><li><a href="#">${m.feedback}</a></li></ul>`
+    : `<ul class="gnb-nav"><li class="gnb-switcher"><button type="button" class="shell-switcher-btn">=</button></li><li><a href="#" class="logo logo-letter">Y</a></li><li class="gnb-projects"><a href="#">${m.list}</a></li>${divider}<li class="gnb-feedback"><a href="#">${m.feedback}</a></li><li><form class="gnb-search-form">${project ? `<div class="btn-group"><button class="ybtn dropdown-toggle" type="button">${m.scope}</button></div>` : ''}<div class="search-box${project ? ' select' : ''}"><input type="text" name="keyword"><button type="submit"><i class="yobicon-search"></i></button></div></form></li></ul>`;
   const right = visitor ? `${text('', m.login)}${divider}<li><a href="#" class="ybtn ybtn-success">${m.join}</a></li>`
-    : `${link ? text(' gnb-custom-link', m.link) : ''}${text('', m.mine, badge ? '<span class="counter-badge">128</span>' : '')}${divider}<li class="gnb-usermenu-item"><a href="#" class="usermenu-icon-button"><i class="yobicon-wrench">w</i></a></li>${divider}<li class="gnb-usermenu-dropdown"><a href="#" class="gnb-dropdown-toggle"><span class="avatar-wrap smaller"></span> <span class="caret"></span></a></li><li class="gnb-usermenu-dropdown"><a href="#" class="gnb-dropdown-toggle dropdwon-box-btn"><i class="yobicon-plus">+</i> <span class="caret"></span></a></li>`;
-  return `<div id="main" class="main"><header class="gnb-outer"><div class="gnb-inner">${left}<ul class="gnb-usermenu">${right}</ul></div></header>${below}</div>`;
+    : `${link ? text(' gnb-custom-link', m.link) : ''}${text('', m.mine, badge ? '<span class="counter-badge">128</span>' : '')}${divider}<li class="gnb-usermenu-item"><a href="#" class="usermenu-icon-button"><i class="yobicon-wrench"></i></a></li>${divider}<li class="gnb-usermenu-dropdown"><a href="#" class="gnb-dropdown-toggle"><span class="avatar-wrap smaller"><img src="${PIXEL}" alt=""></span> <span class="caret"></span></a></li><li class="gnb-usermenu-dropdown"><a href="#" class="gnb-dropdown-toggle dropdwon-box-btn"><i class="yobicon-plus"></i> <span class="caret"></span></a></li>`;
+  return `${ICONS}<div id="main" class="main"><header class="gnb-outer"><div class="gnb-inner">${left}<ul class="gnb-usermenu">${right}</ul></div></header>${below}</div>`;
 };
 /** 폭에 따라 숨기기로 한 것(전체 목록, 구분선, 문의하기, 검색)을 뺀 모든 항목이 상단 바 한 줄에 겹치지 않고 놓이며, 글자 메뉴는 두세 글자 이상 보인다. */
 const oneLine = async (t) => {
+  await t.page.evaluate(() => document.fonts.ready);
   const bar = await t.box('.gnb-outer');
   const at = (sel) => t.page.evaluate((q) => [...document.querySelectorAll(q)].map((e) => { const r = e.getBoundingClientRect(); return { what: (e.id || e.className) + ' ' + e.textContent.trim().slice(0, 20), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width }; }), sel);
   const row = (await at('.gnb-nav > li:not(.divider), .gnb-usermenu > li:not(.divider)')).filter((i) => i.w > 0);
   for (const i of row) within(i, bar, i.what);
   for (let i = 1; i < row.length; i++) assert.ok(row[i - 1].right <= row[i].left + 0.5, `${row[i - 1].what}와 ${row[i].what}가 겹친다`);
+  for (const i of await at('.gnb-inner > .logo + .gnb-nav a')) assert.ok(i.w === 0 || i.w >= 44, `${i.what}의 폭 ${i.w}`); // 좌우 여백 20px을 뺀 글자 폭이 24px 이상이다
   for (const i of await at('.item-text, .logo-letter, .counter-badge, .usermenu-icon-button, .gnb-dropdown-toggle, .gnb-usermenu .ybtn')) { assert.ok(i.w >= (i.what.startsWith('item-text') ? 24 : 12), `${i.what}의 폭 ${i.w}`); within(i, bar, i.what); }
 };
 
@@ -104,7 +109,12 @@ const CASES = [
     check: async (t) => { await oneLine(t); const h = await t.box('.project-header-outer'); assert.ok(h.h <= 80, `조직 머리의 높이 ${h.h}`); } })),
   ...[['이슈 숫자', { badge: true }], ['이슈 숫자와 사용자 지정 링크', { badge: true, link: true }], ['프로젝트 화면의 이슈 숫자와 사용자 지정 링크', { badge: true, link: true, project: true }], ['방문자', { visitor: true }], ['없는 주소 화면의 방문자', { visitor: true, plain: true }], ['없는 주소 화면의 관리자', { badge: true, link: true, plain: true }]]
     .flatMap(([what, o]) => [['러시아어', RU], ['한국어', KO]].map(([lang, words]) => ({ id: '상단 바', name: `${what}(${lang}): 모든 폭에서 항목이 한 줄에 있고 글자를 알아볼 수 있으며 화면이 옆으로 밀리지 않는다`, at: [320, 344, 390, 480, 576, 700, 721, 768, 832, 992, 1100, 1360], html: topbar(words, o),
-      check: async (t, w) => { assert.ok(await t.docWidth() <= w, `문서 폭 ${await t.docWidth()}`); await oneLine(t); } }))),
+      check: async (t, w) => { assert.ok(await t.docWidth() <= w, `문서 폭 ${await t.docWidth()}`); await oneLine(t);
+        // 검색란은 초점을 받으면 넓어진다. 그래도 화면이 밀리지 않고 다른 항목은 제자리에 있다
+        if (o.plain || w <= 720) return;
+        const before = await t.box('.gnb-usermenu'); await t.page.focus('.search-box input'); await t.page.waitForTimeout(400);
+        assert.ok((await t.box('.search-box input')).w >= 200, '검색란이 넓어진다'); assert.ok(await t.docWidth() <= w, `검색란에 초점이 있을 때의 문서 폭 ${await t.docWidth()}`);
+        assert.deepEqual(await t.box('.gnb-usermenu'), before); within(await t.box('.search-box'), await t.box('.gnb-outer'), '검색란'); } }))),
   { id: '첫 화면', name: '"주요 기능" 제목은 두 줄이 되어도 글자가 잘리지 않는다', at: [344, 390, 1360], html: '<div id="main" class="main"><div class="feature"><h2><span>Ключевая особенность</span></h2><div class="feature-wrap"></div></div></div>',
     check: async (t, w) => { const [gap, size, lines] = await t.page.evaluate(() => { const r = [...document.querySelector('.feature h2 span').getClientRects()]; return [r.length > 1 ? r[1].top - r[0].top : null, r[0].height, r.length]; }); if (w < 400) assert.equal(lines, 2); if (gap !== null) assert.ok(gap >= size - 1, `줄 사이 ${gap}, 글자 상자 ${size}`); const h = await t.box('.feature h2'); if (w > 720) assert.ok(Math.abs(h.h - 40) <= 1, `한 줄일 때의 높이 ${h.h}`); } },
   { id: '1-10', name: '파일 화면의 커밋 메시지는 좁은 폭에서 줄을 바꿔 모두 보인다', at: [390, 1360], html: shell('<div class="code-browse-wrap"><div class="file-header"><div class="file-info"><span>Александр Владимировский</span> <span>2026-12-20 10:30</span> <span class="commitMsg">Исправить порядок загрузки файлов конфигурации</span> <span>LF</span></div><div class="float-end"><a class="ybtn">Raw</a><a class="ybtn">Edit</a></div></div></div>'),

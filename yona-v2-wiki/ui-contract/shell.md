@@ -229,7 +229,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답과 이어지는 동작 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
-| 사용자 정의 링크 | 링크 | 로그인, `site.navbarCustomLinkName`이 비어 있지 않음(공백뿐이면 안 그림) | `site.navbarCustomLinkUrl`로 이동 | 없음 | | 없음 | `usermenu.html:40-42`, 시험 `NavbarCustomLinkBlankTest.kt:33` |
+| 사용자 정의 링크 | 링크. `li.gnb-custom-link`, `title`은 링크 이름 전체 | 로그인, `site.navbarCustomLinkName`이 비어 있지 않음(공백뿐이면 안 그림) | `site.navbarCustomLinkUrl`로 이동. 자리가 모자라면 이름이 다른 항목보다 먼저 말줄임된다(A-757) | 없음 | | 없음 | `usermenu.html`, 시험 `NavbarCustomLinkBlankTest.kt:33` |
 | "내 이슈"(+ 열린 이슈 수 배지) | 링크, 툴팁 `title.shortcut (A)` | 로그인. 배지는 `openIssueCount > 0` | `/user/issues` 이동 | `GET /user/issues` | 내 이슈 화면 | `@AnonymousCheck(requiresLogin=true)`: 익명이면 로그인 폼으로 | `usermenu.html:43-45`, `MyIssuesController.kt:34,46` |
 | 사이트 관리 렌치 | 링크 `.usermenu-icon-button.show-progress-bar`, 툴팁 `menu.siteAdmin` | `currentUser.siteManager` | `/sites/userList` 이동 | `GET /sites/userList` | 사이트 관리 | `@SiteManagerOnly`: 아니면 403 화면 | `usermenu.html:47-54`, `SiteUserController.kt:58` |
 | 아바타 `#sidebar-open-btn` | 단추(`li.gnb-usermenu-dropdown`), 툴팁 "사용자 메뉴, 단축키 (F)" | 로그인 | **사용자 패널 열기/닫기**(5절) | `GET /user/usermenuTabContentList`(처음 한 번) | 패널 | 없음(익명이면 패널 목록이 비어 있음) | `usermenu.html:55-62`, `Usermenu.js:46-54` |

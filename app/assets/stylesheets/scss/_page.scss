@@ -214,12 +214,12 @@
         .counter-badge { flex: none; }
     }
 
-    // 없는 주소 화면은 로고가 목록 밖에 있고 글자 메뉴만 있다. 남은 항목이 한 줄에서 줄어들게 한다.
+    // 없는 주소 화면은 로고가 목록 밖에 있고 글자 메뉴만 셋 있다. 이 화면에서는 왼쪽 글자 메뉴가 오른쪽 메뉴보다 먼저 줄어든다.
     > .logo + .gnb-nav {
         flex: 0 1000 auto;
-        min-width: calc(2em + 20px);
+        min-width: calc(3 * (2.5em + 20px));
 
-        > li { min-width: 0; }
+        > li { min-width: calc(2.5em + 20px); }
 
         a {
             display: block;
@@ -328,7 +328,6 @@
         list-style: none;
 
         > li {
-            float:left;
             margin:5px 0;
             position: relative;
 
@@ -8210,6 +8209,14 @@ text-expander {
     margin-bottom: 3px;
     width: 50px;
     &:focus { width: 200px; }
+  }
+  // 초점을 받아 넓어진 만큼 바깥 여백을 줄여 옆의 항목을 밀지 않는다. 자리가 모자라면 오른쪽 메뉴 위에 겹쳐 보이고, 초점이 떠나면 돌아온다.
+  position: relative;
+  transition: margin-right .3s ease;
+
+  &:has(input:focus) {
+    z-index: 2;
+    margin-right: -150px;
   }
   button {
     height: 20px;

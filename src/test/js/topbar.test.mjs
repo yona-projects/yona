@@ -6,7 +6,7 @@ import { pageWith, ROOT } from './harness.mjs';
 // 맨 왼쪽 햄버거는 맥락 사이드바가 있는 화면에서는 넓은 폭에서 사이드바를 접고 펴고 좁은 폭에서 서랍을 연다. 사이드바가 없는 화면에서는 v1.6의 패널(즐겨찾기, 프로젝트, 최근 이슈)을 덮어서 연다.
 // 사이드바 맨 아래의 접기 단추는 없다. 누를 때의 동작은 shellshortcuts.test.mjs가 시험한다.
 // 햄버거가 로고, 검색창과 같은 가운데 선에 놓이는지(A-480, 선생님 지적: 세로 정렬이 다른 항목과 달랐다), 로고보다 왼쪽인지,
-// 사이드바가 없는 화면에서도 보이는지, 폰 폭에서 사용자 메뉴가 같은 줄에 남는지 확인한다.
+// 사이드바가 없는 화면에서도 보이는지 확인한다. 모든 항목이 한 줄에 남는지는 stylefit.test.mjs가 폭마다 잰다.
 const CSS = path.join(ROOT, 'build/generated/sass/static/assets/stylesheets');
 
 const HAMBURGER = '<svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M0 1h18M0 7h18M0 13h18" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
@@ -37,18 +37,6 @@ const center = (page, selector) => page.evaluate((s) => {
   const r = document.querySelector(s).getBoundingClientRect();
   return { y: r.top + r.height / 2, left: r.left, right: r.right, width: r.width };
 }, selector);
-
-// 좁은 폭에서 왼쪽 항목과 오른쪽 사용자 메뉴가 한 줄에 들어가는지 본다. 합계가 폭을 넘으면 float된 사용자 메뉴가 아래 줄로 밀려 머리 위에 겹친다.
-export const phoneTests = [420, 375, 360].map((width) => ({
-  name: `폰 폭 ${width}에서 사용자 메뉴가 상단 바 안(같은 줄)에 남는다`,
-  async run() {
-    const page = await open(width);
-    const menu = await page.evaluate(() => { const r = document.querySelector('.gnb-usermenu').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
-    const barBox = await page.evaluate(() => { const r = document.querySelector('.gnb-outer').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
-    assert.ok(menu.top < barBox.bottom - 1, `사용자 메뉴 위 ${menu.top}가 상단 바 아래 ${barBox.bottom}보다 아래로 밀렸다`);
-    assert.ok(Math.abs(menu.top - barBox.top) <= 1, `사용자 메뉴 위 ${menu.top}, 상단 바 위 ${barBox.top}`);
-  },
-}));
 
 /** 로그인하지 않은 방문자의 상단 바를 열어 햄버거가 보이는지 돌려준다. */
 const visitorSeesHamburger = async (width, withSidebar) => {
@@ -98,5 +86,4 @@ export const tests = [...visitorTests, ...[1280, 420].flatMap((width) => [
       assert.equal(await page.isVisible('.shell-switcher-btn'), true, `폭 ${width}, 사이드바 ${withSidebar}`);
     }
   },
-},
-...phoneTests];
+}];

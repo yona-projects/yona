@@ -180,7 +180,7 @@ updated: 2026-11-11
 | `WebhookPayloads.kt:205` | 웹훅 `sender.site_admin` | 보낸 사람이 관리자인지 필드로 알린다 |
 | `ExternalUserStatusApiController.kt:68` | `/-_-api/v1/user` 응답 | `siteAdmin` 필드 |
 | `YonaPasswordAuthenticationProvider.kt:62` | SSO 전용 모드 | 관리자만 로컬(비밀번호) 로그인 허용. 비관리자는 비밀번호 확인 전에 `LoginResult.SsoOnly`로 거절(비상 경로) |
-| `PasswordResetController.ssoBlocked`(`:145`) | SSO로 연결된 사용자의 비밀번호 재설정(메일 분실 흐름 `:69`, `:103`과 관리자 재설정 `:134`이 부른다) | 대상이 관리자이면 막지 않는다(SSO 전용 모드의 비상 로그인) |
+| `PasswordResetController.ssoBlocked` | SSO로 연결된 사용자의 비밀번호 재설정(메일 분실 흐름 `requestReset`, `change`와 관리자 재설정 `resetBySiteManager`가 부른다) | 대상이 관리자이면 막지 않는다(SSO 전용 모드의 비상 로그인) |
 | `NoheadViews.of`(`web/code/NoheadViews.kt:39-40`) | 저장소가 비었을 때 안내 화면의 복제 주소 | 사이트 관리자이면 주소에 `로그인ID@`를 넣지 않는다(`!siteManager`일 때만 매니저와 구성원의 로그인 ID가 들어간다). 이 판정은 `site_admin` 표를 직접 조회한다 |
 | `TwoFactorEnforcementInterceptor`(`security/TwoFactorEnforcementInterceptor.kt:36`) | 2단계 인증 강제 | 강제 방식이 `ADMINS`이면 관리자만 대상(`SiteUserService.isSiteManager`로 직접 조회) |
 | `PasswordLoginFilter.attemptAuthentication`(`web/user/PasswordLoginFilter.kt`), `AttemptStore`(`security/AttemptRecord.kt`) | 로그인 잠금(usersec-F11): 같은 계정(아이디와 이메일을 함께 센다. 키 `login:u<사용자 번호>`, 계정이 없으면 `login:<소문자 입력>`)으로 5번 연달아 틀리면 그다음 시도부터 15분 잠근다(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`). 횟수는 DB 표 `attempt_record`에 있어 재시작해도 남는다 | **관리자 예외가 없다.** 관리자 아이디도 같은 잠금을 받는다. 잠금 검사가 SSO 전용 모드 검사(관리자만 통과)보다 앞이라, 잠긴 동안은 맞는 비밀번호도 받지 않고 폼은 `user.login.tooMany`, AJAX는 429이다 |
@@ -381,7 +381,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 | `parsersTextMaxLength` | 폼 본문 한도. 넘으면 `error/request-text-entity-too-large.html`(관리자에게만 조절 안내가 추가, 1-1) |
 | `codeBrowserMaxFileSize` | 코드 보기에서 텍스트 파일 최대 크기. 넘으면 원본 링크만(관리자에게는 변경 안내가 더 붙음) |
 | `feedbackUrl` | 비우면 상단 바의 피드백 링크가 사라진다(`navbar.html:33`) |
-| `navbarCustomLinkName`, `navbarCustomLinkUrl` | 사용자 메뉴 앞의 추가 링크(`common/usermenu.html:41`) |
+| `navbarCustomLinkName`, `navbarCustomLinkUrl` | 사용자 메뉴 앞의 추가 링크(`common/usermenu.html`의 `.gnb-custom-link`) |
 | `showUserEmail` | 프로필과 투표자 목록의 이메일(`UserPageController.kt:55`, `issue/partial-voter-list.html:29`) |
 | `translationApi` | 비우면 이슈와 글 화면의 번역 단추가 없다(`site.translationApiConfigured`, `issue/view.html:109`, `board/view.html:75`, 댓글 두 곳). 서버는 412(`TranslationApiController.kt:50`) |
 | `sendYonaUsage` + `analytics.measurementId` | `common/analytics.html`이 GA4 스크립트를 넣을지(`AnalyticsSettings.kt:18`) |
@@ -458,7 +458,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 - **admin-role-F18. 브리프 예시 설정이 없다.** "가입 허용", "프로젝트 만들기 허용", "비공개 허용", "첨부 최대 크기를 화면에서 바꾸기", "SSO 켜기"(SSO 켜기와 전용 모드는 `/sites/sso`에 있다) 중 앞의 셋은 코드에 없다. 첨부 최대 크기는 파일 설정 `maxFileSize`뿐이고 화면에서 바꿀 수 없다.
 - **admin-role-F19. 이 문서가 열어 보지 못했던 것을 확인했다.** `layout/site-layout.html:12`가 `layout/layout`을 감싸므로 `/sites/*` 화면에도 관리자 로그인 띠가 나온다(3-2). `noAvatarUsers`와 `setAttachmentToUserAvatar`를 부르는 템플릿과 스크립트는 없다. 외부 API `orgs/{org}/audit`의 줄은 `ExternalAuditApiController.kt:120`이다. (2026-11-11 수정: 열어 보지 못했다는 서술을 확인 결과로 바꿨다.)
 - **admin-role-F20. 로그인 잠금은 관리자에게도 같은 규칙으로 적용된다.** `PasswordLoginFilter.attemptAuthentication`이 계정마다(키 `login:u<사용자 번호>`) 5번 연달아 틀린 뒤의 요청을 15분 거절하며(`TwoFactorAttempts.LIMIT=5`, `LOCK=15분`, 표 `attempt_record`) `admin` 같은 관리자 아이디도 예외가 아니다. 비밀번호를 몰라도 시도를 셀 수 있으므로 누구나 관리자 아이디로 5번 틀리면 그 아이디의 로그인이 15분 막힌다(추측: 서비스 거부로 이어질 수 있다. 시험하지 않았다). 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 앞에 있다. [재조사 2026-11-11]
-- **admin-role-F21. 관리자가 주는 임시 비밀번호(6자)는 비밀번호 정책(8자 이상)을 거치지 않는다.** `PasswordResetController.kt:136`이 토큰 앞 6자를 임시 비밀번호로 쓰고 `passwords.set`만 부른다. 같은 컨트롤러의 메일 재설정(`:108`), 가입, 비밀번호 변경, 최초 관리자 설정(`SiteSecretInterceptor.kt:80`)은 `PasswordPolicy.check`를 거친다. 임시 비밀번호를 받은 사용자가 같은 값을 계속 쓰면 정책보다 짧은 비밀번호가 남는다(변경을 강제하는 흐름은 코드에 없다). [재조사 2026-11-11]
+- **admin-role-F21. 관리자가 주는 임시 비밀번호(6자)는 비밀번호 정책(8자 이상)을 거치지 않는다.** `PasswordResetController.resetBySiteManager`가 토큰 앞 6자를 임시 비밀번호로 쓰고 `passwords.set`만 부른다. 같은 컨트롤러의 메일 재설정(`change`), 가입, 비밀번호 변경, 최초 관리자 설정(`SiteSecretInterceptor.kt:80`)은 `PasswordPolicy.check`를 거친다. 임시 비밀번호를 받은 사용자가 같은 값을 계속 쓰면 정책보다 짧은 비밀번호가 남는다(변경을 강제하는 흐름은 코드에 없다). [재조사 2026-11-11]
 - **admin-role-F22. 데이터 화면 `/sites/data`로 가는 사이드바 링크가 없다.** `layout/site-mng-layout.html:25-41`의 13개 링크에 `/sites/data`가 없고 템플릿 어디에도 `/sites/data` 링크가 없다. 화면과 `/sites/export`, `/sites/import`는 주소로만 열린다. [재조사 2026-11-11]
 - **admin-role-F23. 관리자 판정 경로가 둘이다.** `SessionPermissions.siteManager`는 요청 하나 안에서 판정을 기억하지만, `SiteUserService.isSiteManager`(`:62`), `YonaPasswordAuthenticationProvider.kt:62`, `NoheadViews.kt:39`, `UserPageAssembler.kt:63`은 `site_admin` 표를 매번 직접 조회한다. 같은 요청 안에서 권한이 바뀌는 경우가 아니면 결과가 같다. [재조사 2026-11-11]
 - **admin-role-F24. 메뉴를 끈 이슈와 마일스톤 주소는 관리자에게도 404이다.** `ProjectCheckStage.checkMenuEnabled`(`:98`)에는 관리자 분기가 없다. 읽기 검사(관리자 통과)를 거친 뒤에 메뉴 설정만 본다. 라벨 관리 주소(`issue/label*`)와 API 경로는 막지 않는다. 데이터는 지우지 않아 메뉴를 다시 켜면 그대로 열린다. v1.6은 주소로 계속 열려 있었다(issue-F24). [재조사 2026-11-11]

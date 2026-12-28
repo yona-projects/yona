@@ -119,7 +119,7 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
         padding-left: $mobile-gutter;
     }
 
-    // 상단 바: 문의하기가 있으면 오른쪽 메뉴(내 이슈, 사용자, 만들기)가 아래 줄로 밀려 머리 줄 위에 겹친다.
+    // 상단 바: 문의하기까지 있으면 오른쪽 글자 메뉴가 지나치게 줄어든다.
     .gnb-feedback { display: none; }
 
     // 목록 위에 쌓인 필터 열: 높이 51px 고정은 넓은 화면의 한 줄 필터용이라 아래 목록과 겹친다.
@@ -384,8 +384,12 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
     // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
     .sidenav > .right-menu { flex-basis: min(350px, 100vw); max-width: 100vw; }
 
-    // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 오른쪽 메뉴가 아래 줄로 밀린다. 프로젝트 목록만 남긴다.
-    .gnb-inner > .logo + .gnb-nav > li + li { display: none; }
+    // 없는 주소 화면의 상단 바에는 글자 메뉴만 셋 있어 지나치게 줄어든다. 프로젝트 목록만 남긴다.
+    .gnb-inner > .logo + .gnb-nav {
+        min-width: calc(2.5em + 20px);
+
+        > li + li { display: none; }
+    }
 
     // 상단 바의 한 줄 배치는 `_page.scss`의 `.gnb-inner`가 정한다. 여기서는 좁은 폭에서 자리를 줄인다.
     // 로고 그림이 있던 때의 빈 칸(`:before`, `:after`)과 없는 주소 화면의 글자 없는 로고는 자리만 차지하므로 뺀다.
@@ -396,6 +400,7 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
 
         // 접은 폴드(344px)처럼 아주 좁으면 메뉴 사이의 여백과 구분선도 줄인다.
         @media (max-width: 400px) {
+            .gnb-nav { margin-left: 0; }
             .gnb-usermenu > .divider { display: none; }
             .gnb-usermenu > li.gnb-usermenu-item a { padding-right: 5px; padding-left: 5px; }
             .gnb-usermenu > .gnb-usermenu-item:has(> .user-item-btn) { min-width: calc(2em + 10px); }
