@@ -194,9 +194,9 @@ class ForkTest : AbstractIntegrationTest() {
     @Test
     fun `조직 소유로 포크하면 조직이 프로젝트에 연결된다`() {
         val p = project(); val me = user(); val org = organization(me)
-        mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(login(me)).param("owner", org.name!!).param("name", "orgfork").param("projectScope", "PROTECTED")).andExpect(status().isOk)
+        mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(login(me)).param("owner", org.name!!.uppercase()).param("name", "orgfork").param("projectScope", "PROTECTED")).andExpect(status().isOk)
         val fork = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(org.name!!, "orgfork")!!
-        assertEquals(org.id, fork.organization?.id); assertEquals(ProjectScope.PROTECTED, fork.projectScope)
+        assertEquals(org.name, fork.owner, "입력한 표기가 아니라 등록된 이름이다"); assertEquals(org.id, fork.organization?.id); assertEquals(ProjectScope.PROTECTED, fork.projectScope)
     }
 
     @Test

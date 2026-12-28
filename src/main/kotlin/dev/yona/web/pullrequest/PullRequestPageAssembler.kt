@@ -282,7 +282,7 @@ class PullRequestPageAssembler(
             }
             EventType.PULL_REQUEST_LABEL_CHANGED -> {
                 val adding = event.oldValue.isNullOrBlank() && !event.newValue.isNullOrBlank()
-                val box = labelBox(if (adding) event.newValue else event.oldValue, context)
+                val box = dev.yona.web.issue.LabelEventBoxes.render(if (adding) event.newValue else event.oldValue, context.labels)
                 TimelineEvent(id, if (adding) "label-added" else "label-deleted", if (adding) "issue.event.label.added.title" else "issue.event.label.deleted.title", text(if (adding) "issue.event.label.added" else "issue.event.label.deleted", user, box), ago, agoTitle, null, emptyList())
             }
             // 추가 항목 X-27(D-37): 리뷰를 요청했거나 요청을 취소했다
@@ -293,7 +293,7 @@ class PullRequestPageAssembler(
             }
             // 추가 항목 X-12(D-35): 리뷰 판정을 제출했거나 해제했다
             EventType.PULL_REQUEST_REVIEW_SUBMITTED -> {
-                val review = new?.toLongOrNull()?.let { reviewRepository.findById(it).orElse(null) }
+                val review = new?.toLongOrNull()?.let(context.reviews::get)
                 val verdict = (event.oldValue ?: review?.verdict?.name).orEmpty().lowercase()
                 TimelineEvent(
                     // 승인은 v1.6 리뷰 완료 이벤트와 같은 문구와 상태 이름을 쓴다(선생님 지시 2026-10-29). 다른 판정은 새 문구이다
@@ -303,7 +303,7 @@ class PullRequestPageAssembler(
                 )
             }
             EventType.PULL_REQUEST_REVIEW_DISMISSED -> {
-                val review = new?.toLongOrNull()?.let { reviewRepository.findById(it).orElse(null) }
+                val review = new?.toLongOrNull()?.let(context.reviews::get)
                 val target = event.oldValue?.let { userHtml(it) }.orEmpty()
                 val system = event.senderLoginId == null
                 TimelineEvent(
@@ -320,17 +320,6 @@ class PullRequestPageAssembler(
 
     private fun commitLink(project: Project, commit: String): String =
         "<a class=\"link\" href=\"${siteUrls.path("${UrlPaths.projectPath(project.owner, project.name)}/commit/$commit")}\" title=\"${HtmlUtils.htmlEscape(text("code.showCommit"))}\">${commit.take(dev.yona.domain.vcs.VcsType.of(project.vcs)?.shortIdLength ?: SHORT_ID)}</a>"
-
-    /** `분류 - 이름 색` 형태의 값을 색 상자로 바꾼다. 형식이 다르거나 라벨이 지워졌으면 이름(또는 값)만 보인다(이슈 라벨 이벤트와 같다). */
-    private fun labelBox(value: String?, context: TimelineContext): String {
-        val text = value.orEmpty()
-        val parts = text.split(" - ")
-        if (parts.size != 2) return HtmlUtils.htmlEscape(text)
-        val category = parts[0].trim()
-        val name = parts[1].split(" #")[0].trim()
-        val label = context.labels.firstOrNull { it.category?.name == category && it.name == name } ?: return HtmlUtils.htmlEscape(name)
-        return "<div class='label issue-label' style='background-color: ${dev.yona.domain.issue.IssueLabelStyles.safeColor(label.color)}'>${HtmlUtils.htmlEscape(name)}</div>"
-    }
 
     private fun commitsOf(pullRequest: PullRequest, event: PullRequestEvent, context: TimelineContext): List<TimelineCommit> {
         val to = requireNotNull(pullRequest.toProject)

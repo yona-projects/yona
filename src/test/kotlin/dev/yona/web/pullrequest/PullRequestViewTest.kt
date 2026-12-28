@@ -392,4 +392,16 @@ class PullRequestViewTest : AbstractIntegrationTest() {
         val others = candidates(s.manager)
         assertEquals(31, others.size); assertTrue(s.contributor.loginId in others)
     }
+
+    @Test
+    fun `리뷰가 지워진 이벤트가 늘어도 타임라인의 질의가 늘지 않는다`() {
+        val s = withCommit(setup()); val pr = open(s); var gone = 900_000L
+        fun more(count: Int) = repeat(count) {
+            for (type in listOf(dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_SUBMITTED, dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_DISMISSED)) {
+                pullRequestEvents.save(dev.yona.domain.pullrequest.PullRequestEvent(created = java.util.Date(), senderLoginId = s.manager.loginId, pullRequest = pullRequests.findById(pr.id!!).get(), eventType = type, oldValue = if (type == dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_SUBMITTED) "COMMENTED" else s.manager.loginId, newValue = (++gone).toString()))
+            }
+        }
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); val fresh = pullRequests.findById(pr.id!!).get(); return dev.yona.support.QueryCounter.count { assembler.timeline(fresh) } }
+        more(2); val few = queries(); more(6); assertEquals(few, queries(), "이벤트마다 리뷰를 따로 찾는다")
+    }
 }

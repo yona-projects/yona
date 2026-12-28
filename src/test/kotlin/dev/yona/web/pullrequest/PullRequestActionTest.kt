@@ -151,6 +151,15 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `보내는 브랜치를 지우거나 되살리지 못하면 이유를 알린다`() {
+        val s = setup(); val pr = mergedFromFeature(s)
+        fun remove() = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(s, pr, "/deletefrombranch")).session(s.managerSession)).andExpect(status().isSeeOther).andReturn().flashMap["warning"]
+        fun restore() = mockMvc.perform(post(url(s, pr, "/restorefrombranch")).session(s.managerSession)).andExpect(status().isSeeOther).andReturn().flashMap["warning"]
+        assertEquals("pullRequest.fromBranch.notRestored", restore()); assertNull(remove())
+        assertEquals("pullRequest.fromBranch.notDeleted", remove()); assertNull(restore())
+    }
+
+    @Test
     fun `보낸 사람은 받는 프로젝트의 구성원이 아니어도 자기 포크의 브랜치를 지우고 되살릴 수 있다 (v1_6은 단추를 보이고도 403이었다, 고쳤다, pullrequest-F5)`() {
         val s = setup(); val pr = mergedFromFeature(s)
         val contributor = login(s.contributor)
