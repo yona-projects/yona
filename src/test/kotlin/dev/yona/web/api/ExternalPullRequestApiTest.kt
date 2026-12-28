@@ -71,6 +71,21 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var failures: dev.yona.security.TokenFailureLimiter
     @PersistenceContext private lateinit var em: EntityManager
 
+    @Autowired private lateinit var dataSource: javax.sql.DataSource
+
+    /** 데이터를 확정한 시험에만 있는, 시험이 끝나면 지울 행이다. */
+    private var committed: dev.yona.support.CommittedRows? = null
+
+    @org.junit.jupiter.api.AfterEach
+    fun deleteCommittedRows() { committed?.deleteNew() }
+
+    /** 준비한 데이터를 확정하고 시험 트랜잭션을 끝낸다. [before]는 데이터를 준비하기 전에 기억한 것이고, 그 뒤에 생긴 행은 시험이 끝나면 지운다. */
+    private fun commit(before: dev.yona.support.CommittedRows) {
+        committed = before
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit()
+        org.springframework.test.context.transaction.TestTransaction.end()
+    }
+
     // 병합 응답 시험이 데이터를 확정하므로 다른 시험과 이름이 겹치지 않게 순번을 시험마다 다른 값에서 시작한다
     private var sequence = (System.nanoTime() % 1_000_000_000L).toInt()
 
@@ -263,9 +278,9 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     // 이를 가리므로, 준비한 데이터를 확정하고 트랜잭션 없이 호출해 운영과 같은 조건을 만든다(실서버 종단 시험에서 발견했다).
     @Test
     fun `병합 응답은 트랜잭션 밖에서도 담당자와 라벨 같은 지연 컬렉션을 읽는다`() {
+        val before = dev.yona.support.CommittedRows(dataSource)
         val s = setup(); val t = token(s.manager)
-        org.springframework.test.context.transaction.TestTransaction.flagForCommit()
-        org.springframework.test.context.transaction.TestTransaction.end()
+        commit(before)
         call(json(post("${s.api}/${s.pr.number}/merge"), """{"method":"merge"}"""), t).andExpect(status().isOk).andExpect(jsonPath("$.state").value("merged")).andExpect(jsonPath("$.assignees").isArray)
     }
 
@@ -548,6 +563,9 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         val category = IssueLabelCategory(project = s.origin, name = "분류${++sequence}").also { em.persist(it) }
         val bug = IssueLabel(category = category, color = "#33aa77", name = "bug", project = s.origin).also { em.persist(it) }
         em.flush()
+        for (assignees in listOf("\"${s.member.loginId}\"", "{}", "1", "[{}]")) {
+            call(json(post(s.api), createBody(s, ""","assignees":$assignees""")), token(s.contributor)).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").isNotEmpty)
+        }
         call(json(post(s.api), createBody(s, ""","assignees":["${s.member.loginId}"]""")), token(s.contributor)).andExpect(status().isForbidden)
         projectUsers.save(ProjectUser(user = s.contributor, project = s.origin, role = roles.findById(RoleType.MEMBER.id).get())); em.flush()
         call(json(post(s.api), createBody(s, ""","assignees":["${s.member.loginId}"],"labelIds":[${bug.id}]""")), token(s.contributor)).andExpect(status().isCreated)
@@ -701,10 +719,10 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     // 클래스의 시험 트랜잭션이 커밋 때의 롤백 전용 오류를 가리므로 데이터를 확정하고 트랜잭션 없이 부른다
     @Test
     fun `병합 기준 커밋이 없는 풀 리퀘스트에 다는 줄 댓글은 409이다`() {
+        val before = dev.yona.support.CommittedRows(dataSource)
         val s = setup(); val t = token(s.manager)
         s.pr.mergedCommitIdFrom = null; s.pr.mergedCommitIdTo = null; em.persist(s.pr)
-        org.springframework.test.context.transaction.TestTransaction.flagForCommit()
-        org.springframework.test.context.transaction.TestTransaction.end()
+        commit(before)
         call(json(post("${s.api}/${s.pr.number}/comments"), """{"body":"x"}"""), t).andExpect(status().isConflict).andExpect(jsonPath("$.message").exists())
     }
 

@@ -52,9 +52,9 @@ class ApiUsers(
         }
     }
 
-    /** 가입 화면과 같은 형식 규칙이다. 빈 로그인 ID는 익명 사용자를 뜻하고, 예약어와 `/`가 든 ID는 그 사용자의 주소를 열 수 없다. */
+    /** 가입 화면과 같은 형식 규칙이다. 로그인 ID의 길이는 [LoginIdRules.isValidFormat]이 함께 본다. 빈 로그인 ID는 익명 사용자를 뜻하고, 예약어와 `/`가 든 ID는 그 사용자의 주소를 열 수 없다. */
     private fun isValid(loginId: String, name: String, email: String): Boolean =
-        LoginIdRules.isValidFormat(loginId) && !LoginIdRules.isReserved(loginId) && loginId.length <= MAX_LENGTH && name.isNotBlank() && name.length <= MAX_LENGTH &&
+        LoginIdRules.isValidFormat(loginId) && !LoginIdRules.isReserved(loginId) && name.isNotBlank() && name.length <= MAX_LENGTH &&
             SignupService.isValidEmailFormat(email) && email.length <= MAX_LENGTH
 
     /**
@@ -72,7 +72,7 @@ class ApiUsers(
         User(id = -1L, name = messages.getMessage("user.notExists.name", null, LocaleContextHolder.getLocale()), loginId = "", email = email)
 
     private companion object {
-        /** 로그인 ID, 이름, 이메일 열의 길이이다. */
+        /** 이름과 이메일 열의 길이이다. */
         const val MAX_LENGTH = 255
     }
 }

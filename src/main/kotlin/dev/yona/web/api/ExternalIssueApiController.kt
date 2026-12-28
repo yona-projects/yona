@@ -138,9 +138,9 @@ class ExternalIssueApiController(
             val issue = service.create(
                 project, author,
                 ExternalIssue(
-                    title = title, body = node.findValue("body").text("body").orEmpty(), state = state(node), createdDate = parseDate(node.findValue("createdAt")),
-                    updatedDate = parseDate(node.findValue("updatedAt")), assignee = assigneeByEmail(node.findValue("assignees")), milestoneTitle = node.findValue("milestoneTitle").text("milestoneTitle"),
-                    dueDate = parseDate(node.findValue("dueDate")), labels = labelPairs(node.findValue("labels")), number = node.findValue("number").givenNumber()
+                    title = title, body = node.findValue("body").text("body").orEmpty(), state = state(node), createdDate = parseDate(node, "createdAt"),
+                    updatedDate = parseDate(node, "updatedAt"), assignee = assigneeByEmail(node.findValue("assignees")), milestoneTitle = node.findValue("milestoneTitle").text("milestoneTitle"),
+                    dueDate = parseDate(node, "dueDate"), labels = labelPairs(node.findValue("labels")), number = node.findValue("number").givenNumber()
                 ),
                 notify, viewer
             )
@@ -261,7 +261,7 @@ class ExternalIssueApiController(
     @ApiOperation(operationId = "createIssueComment", tags = [ApiTags.ISSUE_COMMENT], summary = "이슈 댓글 달기", description = "본문에 `comment`가 있으면 토큰 주인이 다는 일반 흐름이다(응답은 이슈 전체와 `201`, 내용이 비면 400). 없으면 가져오기 흐름으로 `body`, `author`, `createdAt`, `temporaryUploadFiles`를 쓰고 만든 댓글의 주소를 `201`로 답한다. 두 흐름 모두 알림과 웹훅은 보내지 않는다. 댓글을 만들 수 있어야 한다.")
     @BodyDoc(description = "댓글 내용", required = true, content = [Content(schema = Schema(implementation = IssueCommentCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "일반 흐름은 이슈 전체(`result`), 가져오기 흐름은 만든 댓글의 주소(`status`, `location`)", content = [Content(schema = Schema(oneOf = [IssueResult::class, CreatedLocation::class]))])
-    @ApiResponse(responseCode = "400", description = "일반 흐름의 내용이 비었거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "일반 흐름의 내용이 비었거나 값의 형식이 틀렸다. 본문이 JSON이 아니면 평문 `Expecting Json data`이다(v1.6 호환).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/{number}/comments")
     @Transactional
@@ -284,7 +284,7 @@ class ExternalIssueApiController(
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ) || !accessControl.isResourceCreatable(viewer, issue.asResource(), ResourceType.ISSUE_COMMENT)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
         if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val comment = service.addComment(issue, author, json.findValue("body").text("body").orEmpty(), parseDate(json.findValue("createdAt")))
+        val comment = service.addComment(issue, author, json.findValue("body").text("body").orEmpty(), parseDate(json, "createdAt"))
         attachments.attachIds(viewer, ids(json.findValue("temporaryUploadFiles")), ResourceType.ISSUE_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
             .body(linkedMapOf("status" to 201, "location" to dev.yona.util.UrlPaths.withContext(request.contextPath, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/issue/${issue.number}#comment-${comment.id}")))
@@ -442,6 +442,7 @@ class ExternalIssueApiController(
     @ApiOperation(operationId = "replaceIssueLabels", tags = [ApiTags.ISSUE], summary = "이슈 라벨 바꾸기(v1.6 호환)", description = "이슈의 라벨을 본문의 라벨 번호 배열(예: `[\"1\",\"2\"]`)로 통째로 바꾼다. v1.6처럼 변경 이벤트를 남기지 않고 알림과 웹훅도 보내지 않는다. 이슈를 고칠 수 있어야 한다. 하나씩 더하고 떼려면 `POST .../labels`와 `DELETE .../labels/{labelId}`를 쓴다.")
     @BodyDoc(description = "라벨 번호 배열(문자열이나 숫자)", required = true, content = [Content(array = ArraySchema(schema = Schema(type = "string", example = "1")))])
     @ApiResponse(responseCode = "200", description = "바뀐 라벨 수", content = [Content(schema = Schema(implementation = IssueLabelsChanged::class))])
+    @ApiResponse(responseCode = "400", description = "본문이 JSON이 아니다. 평문 `Expecting Json data`이다(v1.6 호환).", content = [Content(mediaType = "text/plain", schema = Schema(type = "string"))])
     @ApiResponse(responseCode = "404", description = "이슈가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issuelabel/{number}")
     @Transactional
@@ -465,7 +466,7 @@ class ExternalIssueApiController(
     @ApiOperation(operationId = "importPostAsIssue", tags = [ApiTags.ISSUE], summary = "게시글을 이슈로 옮기기", description = "`postNumber`로 고른 게시글을 이슈로 옮긴다. 글의 댓글과 첨부가 이슈로 옮겨지고 글은 지워진다. 글을 지울 수 있고 이슈를 만들 수 있어야 한다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "postNumber", description = "옮길 게시글 번호", required = true, `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "새 이슈 번호", content = [Content(schema = Schema(implementation = NumberResponse::class))])
-    @ApiResponse(responseCode = "400", description = "`postNumber`가 숫자가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "`postNumber`가 없거나 숫자가 아니다. 본문이 없다(v1.6 호환).", content = [Content()])
     @ApiResponse(responseCode = "404", description = "게시글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/issues/imports")
     @Transactional
@@ -522,7 +523,8 @@ class ExternalIssueApiController(
         return if (node.text("state").equals("OPEN", ignoreCase = true)) State.OPEN else State.CLOSED
     }
 
-    private fun parseDate(node: JsonNode?): Date? = ApiInstants.parseImported(node.text("date"))
+    /** [node]의 [name] 항목이 나타내는 시각이다. 없거나 읽을 수 없으면 `null`이다. */
+    private fun parseDate(node: JsonNode, name: String): Date? = ApiInstants.parseImported(node.findValue(name).text(name))
 
     /** 담당자 배열의 첫 항목을 이메일로 찾는다 (v1.6 `findAssginee`). 없으면 `null`이다. */
     private fun assigneeByEmail(node: JsonNode?): User? {

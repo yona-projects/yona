@@ -230,6 +230,7 @@ class ExternalApiInputRulesTest : AbstractIntegrationTest() {
         f.send(patch(f.api("milestones/999999")), """{"title":"x"}""").error(404)
         f.send(post(f.api("posts/9999/comments")), """{"body":"x"}""").error(404)
         f.send(get(f.api("posts?page=abc"))).error(400)
+        f.send(get("/-_-api/v1/user/issues?filter=nothing")).error(400)
         f.send(get(f.api("labels/abc/nothing"))).error(404)
         val (_, outsider) = newUser()
         val hidden = fixture().also { it.project.projectScope = ProjectScope.PRIVATE; projects.save(it.project) }
@@ -271,5 +272,32 @@ class ExternalApiInputRulesTest : AbstractIntegrationTest() {
             comments.save(IssueComment(contents = text, createdDate = Date(time), authorId = f.user.id, authorLoginId = f.user.loginId, authorName = f.user.name, issue = f.issue, projectId = f.project.id!!))
         }
         f.send(get(f.api("issues/1/comments"))).andExpect(jsonPath("$.result[0].body").value("먼저")).andExpect(jsonPath("$.result[1].body").value("나중"))
+    }
+
+    @Test
+    fun `시각 항목의 형식 오류는 틀린 항목의 이름을 알린다`() {
+        val f = fixture()
+        for (name in listOf("createdAt", "updatedAt", "dueDate")) f.send(post(f.api("issues")), """{"issues":[{"title":"t","$name":{}}]}""").error(400).andExpect(jsonPath("$.message").value("$name must be a string"))
+        for (name in listOf("createdAt", "updatedAt")) f.send(post(f.api("posts")), """{"posts":[{"title":"t","$name":{}}]}""").error(400).andExpect(jsonPath("$.message").value("$name must be a string"))
+        for (path in listOf("issues/1/comments", "posts/1/comments")) f.send(post(f.api(path)), """{"body":"b","createdAt":{}}""").error(400).andExpect(jsonPath("$.message").value("createdAt must be a string"))
+    }
+
+    /**
+     * v1.6에 있던 경로 가운데 일부는 오류를 평문이나 빈 본문으로 답한다. v1.6의 응답 계약이라 `{"message": 문장}`으로 바꾸지 않는다. 근거는 `IssueApi.java:62-88,166,519`,
+     * `BoardApi.java:168`, `UserApi.java:344-360`이다.
+     */
+    @Test
+    fun `v1_6에 있던 경로의 평문과 빈 본문 오류는 그대로 둔다`() {
+        val f = fixture()
+        for (path in listOf("issues/1/comments", "posts/1/comments", "issuelabel/1")) {
+            f.send(post(f.api(path)), "{").andExpect(status().isBadRequest).andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_PLAIN)).andExpect(content().string("Expecting Json data"))
+        }
+        for (query in listOf("", "?postNumber=x")) f.send(post(f.api("issues/imports$query"))).andExpect(status().isBadRequest).andExpect(content().string(""))
+        val (admin, token) = newUser().also { siteAdmins.save(SiteAdmin(admin = it.first)) }
+        val path = "/-_-api/v1/admin/users/${f.user.loginId}"
+        call(patch("/-_-api/v1/admin/users/nobody-${admin.id}"), token, """{"state":"locked"}""").andExpect(status().isUnauthorized).andExpect(content().string(""))
+        call(patch(path), token, "{").andExpect(status().isBadRequest).andExpect(content().string("Empty json body"))
+        call(patch(path), token, """{"state":"nonsense"}""").andExpect(status().isBadRequest).andExpect(content().string(""))
+        call(patch(path), token, """{"state":"SITE_ADMIN"}""").andExpect(status().isForbidden).andExpect(content().string(""))
     }
 }

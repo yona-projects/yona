@@ -8,7 +8,7 @@ class UsersCreateRequest(@get:Schema(description = "만들 사용자들", requir
 @Schema(description = "만들 사용자 한 명")
 class UserCreateItem(val loginId: String, val name: String, val email: String)
 
-@Schema(description = "사용자 만들기 결과의 한 항목. `status`는 201(만듦), 403(허용하지 않는 메일 도메인), 409(이미 있는 이메일이나 아이디)이다")
+@Schema(description = "사용자 만들기 결과의 한 항목. `status`는 201(만듦), 400(항목이 없거나 형식이 틀림), 403(허용하지 않는 메일 도메인), 409(이미 있는 이메일이나 아이디)이다")
 class UserCreatedItem(
     @get:Schema(description = "201, 400, 403, 409") val status: Int,
     @get:Schema(example = "Created") val reason: String,

@@ -84,7 +84,7 @@ class ExternalUserApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "page", description = "쪽 번호(1부터)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "1")
     @io.swagger.v3.oas.annotations.Parameter(name = "pageNum", description = "한 쪽의 개수(기본 10)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, example = "10")
     @ApiResponse(responseCode = "200", description = "이슈 목록", content = [Content(schema = Schema(implementation = MyIssueList::class))])
-    @ApiResponse(responseCode = "400", description = "모르는 필터이다.")
+    @ApiResponse(responseCode = "400", description = "모르는 필터이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/user/issues")
     @Transactional(readOnly = true)
     fun issuesByUser(
@@ -105,7 +105,7 @@ class ExternalUserApiController(
             "commented" -> "i.id in (select c.issue.id from IssueComment c where c.authorId = :user)" to mapOf("user" to userId)
             "shared" -> "i.id in (select s.issue.id from IssueSharer s where s.user.id = :user)" to mapOf("user" to userId)
             "all" -> "(i.authorId = :user or a.user.id = :user or i.id in :mentioned or i.id in ($favorite))" to mapOf("user" to userId, "mentioned" to mentioned())
-            else -> return ResponseEntity.badRequest().build<Void>()
+            else -> return requests.message(HttpStatus.BAD_REQUEST, "unknown filter")
         }
         // 읽을 수 있는 이슈만, 초안은 빼고 보여 준다. 웹 목록은 C135로 고쳤고 v1.6은 따지지 않아 프로젝트에서 빠진 뒤에도 제목이 계속 나왔다(보안 점검 M-14)
         val readable = readConditions.issue(user, "i")
@@ -192,9 +192,9 @@ class ExternalUserApiController(
     @ApiOperation(operationId = "updateUserState", tags = [ApiTags.USER], summary = "사용자 상태 바꾸기(사이트 관리자)", description = "사용자의 상태를 `active`, `locked`, `deleted`로 바꾼다. `deleted`는 웹의 사용자 삭제처럼 개인정보와 구성원, 담당 이슈를 정리하며 되돌릴 수 없다. 자기 자신과 기본 관리자는 잠그거나 삭제할 수 없고 `SITE_ADMIN`으로는 바꿀 수 없다(403). 없는 사용자는 401이다(v1.6 호환).")
     @BodyDoc(description = "새 상태", required = true, content = [Content(schema = Schema(implementation = UserStateRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 사용자", content = [Content(schema = Schema(implementation = UserStateChanged::class))])
-    @ApiResponse(responseCode = "400", description = "상태를 읽을 수 없다.")
-    @ApiResponse(responseCode = "401", description = "없는 사용자이다(v1.6 호환).")
-    @ApiResponse(responseCode = "403", description = "자기 자신이나 기본 관리자를 잠그거나 삭제하려 했거나 `SITE_ADMIN`으로 바꾸려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "본문이 JSON이 아니면 평문 `Empty json body`이고 상태를 읽을 수 없으면 본문이 없다(v1.6 호환). `guest`이면 `ErrorResponse`이다.")
+    @ApiResponse(responseCode = "401", description = "없는 사용자이다. 본문이 없다(v1.6 호환).")
+    @ApiResponse(responseCode = "403", description = "자기 자신이나 기본 관리자를 잠그거나 삭제하려 했거나 `SITE_ADMIN`으로 바꾸려 했다(이때는 v1.6처럼 본문이 없다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "409", description = "삭제된 사용자를 되살리려 했거나 프로젝트나 조직의 유일한 관리자를 삭제하려 했다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/admin/users/{user}")
     @dev.yona.web.access.SiteManagerOnly

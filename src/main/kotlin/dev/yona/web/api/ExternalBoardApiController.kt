@@ -76,7 +76,7 @@ class ExternalBoardApiController(
         val created = checked.map { (node, title, author) ->
             val posting = service.create(
                 project, author,
-                ExternalPosting(title, node.findValue("body").text("body").orEmpty(), parseDate(node.findValue("createdAt")), parseDate(node.findValue("updatedAt")), node.findValue("number").givenNumber())
+                ExternalPosting(title, node.findValue("body").text("body").orEmpty(), parseDate(node, "createdAt"), parseDate(node, "updatedAt"), node.findValue("number").givenNumber())
             )
             attachments.attachIds(viewer, ids(node.findValue("temporaryUploadFiles")), ResourceType.BOARD_POST, requireNotNull(posting.id))
             linkedMapOf("status" to 201, "location" to dev.yona.util.UrlPaths.withContext(request.contextPath, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}"))
@@ -90,6 +90,7 @@ class ExternalBoardApiController(
     @ApiOperation(operationId = "createPostComment", tags = [ApiTags.BOARD_COMMENT], summary = "게시글 댓글 달기(가져오기용)", description = "게시글에 댓글을 단다. `body`, `createdAt`, `author`, `temporaryUploadFiles`를 받고 만든 댓글의 주소를 `201`로 돌려준다. 알림은 보내지 않는다. 댓글을 만들 수 있어야 한다.")
     @BodyDoc(description = "댓글 내용", required = true, content = [Content(schema = Schema(implementation = PostCommentCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 댓글의 주소", content = [Content(schema = Schema(implementation = CreatedLocation::class))])
+    @ApiResponse(responseCode = "400", description = "값의 형식이 틀렸다. 본문이 JSON이 아니면 평문 `Expecting Json data`이다(v1.6 호환).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/posts/{number}/comments")
     @IsCreatable(ResourceType.NONISSUE_COMMENT)
@@ -102,7 +103,7 @@ class ExternalBoardApiController(
         if (!accessControl.isResourceCreatable(viewer, posting.asResource(), ResourceType.NONISSUE_COMMENT)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val author = findAuthor(json.findValue("author"), requireNotNull(viewer))
         if (!mayImport(viewer, project, author, numberGiven = false)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        val comment = service.addComment(posting, author, json.findValue("body").text("body").orEmpty(), parseDate(json.findValue("createdAt")))
+        val comment = service.addComment(posting, author, json.findValue("body").text("body").orEmpty(), parseDate(json, "createdAt"))
         attachments.attachIds(viewer, ids(json.findValue("temporaryUploadFiles")), ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id))
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
             .body(linkedMapOf("status" to 201, "location" to dev.yona.util.UrlPaths.withContext(request.contextPath, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}#comment-${comment.id}")))
@@ -115,7 +116,8 @@ class ExternalBoardApiController(
     private fun mayImport(viewer: User, project: dev.yona.domain.project.Project, author: User, numberGiven: Boolean): Boolean =
         (author.id == viewer.id && !numberGiven) || accessControl.isAllowed(viewer, project.asResource(), dev.yona.domain.enumeration.Operation.UPDATE)
 
-    private fun parseDate(node: JsonNode?): Date? = ApiInstants.parseImported(node.text("date"))
+    /** [node]의 [name] 항목이 나타내는 시각이다. 없거나 읽을 수 없으면 `null`이다. */
+    private fun parseDate(node: JsonNode, name: String): Date? = ApiInstants.parseImported(node.findValue(name).text(name))
 
     private fun ids(node: JsonNode?): List<String> = if (node == null || !node.isArray) emptyList() else node.toList().map { it.asString("") }
 

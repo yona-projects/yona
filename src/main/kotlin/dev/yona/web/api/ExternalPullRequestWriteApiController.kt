@@ -117,7 +117,9 @@ class ExternalPullRequestWriteApiController(
         val fromBranch = branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request")
         val toBranch = branchName(body.get("toBranch").text("toBranch"), to) ?: return support.badRequest("no toBranch by request")
         val triage = accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), Operation.UPDATE)
-        val logins = body.get("assignees")?.toList().orEmpty().mapNotNull { it.text("assignees") }.filter { it.isNotBlank() }
+        val assigneesNode = body.get("assignees")?.takeUnless { it.isNull }
+        if (assigneesNode != null && !assigneesNode.isArray) return support.badRequest("assignees must be a list of login ids")
+        val logins = assigneesNode?.toList().orEmpty().mapNotNull { it.text("assignees") }.filter { it.isNotBlank() }
         val labelIds = body.get("labelIds")?.takeUnless { it.isNull }?.let { it.integers() ?: return support.badRequest("labelIds must be a list of label numbers") }.orEmpty().toList()
         if ((logins.isNotEmpty() || labelIds.isNotEmpty()) && !triage) return requests.message(HttpStatus.FORBIDDEN, "forbidden to set assignees or labels")
         if (logins.size > PullRequestAssigneeService.MAX_ASSIGNEES) return support.badRequest("too many assignees")
