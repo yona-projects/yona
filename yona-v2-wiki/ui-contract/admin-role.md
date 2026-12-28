@@ -124,7 +124,7 @@ updated: 2026-11-11
 
 ### 1-5. `site/` 아래 템플릿
 
-`site/audit, data, diagnostic, issue-list, lfs, mail, mass-mail, oauth-apps, post-list, project-list, security, sso, update, user-list`(14개)는 전부 관리자 전용이다. 15번째 `site/lost-password.html`은 관리자 화면이 아니라 비밀번호 분실 메일 요청 화면이다(`PasswordResetController.kt:36`, 비로그인용). 각 화면의 요소 표는 `site*.md`가 쓴다. 사이드바(`layout/site-mng-layout.html:25-41`)는 13개 링크(사용자 목록, 글 목록, 이슈 목록, 프로젝트 목록, 메일 보내기, 대량 메일, 업데이트, 진단, 감사, 보안, OAuth 앱, LFS, SSO)를 고정으로 가지며 관리자만 이 레이아웃에 들어온다. 데이터 화면 `/sites/data`로 가는 사이드바 링크와 템플릿 링크는 없다(주소로만 열린다). 이 레이아웃은 `layout/site-layout`을 거쳐 `layout/layout`을 쓰므로 3절의 띠와 업데이트 알림도 같이 나온다.
+`site/audit, data, diagnostic, issue-list, lfs, mail, mass-mail, oauth-apps, post-list, project-list, security, sso, update, user-list`(14개)는 전부 관리자 전용이다. 15번째 `site/lost-password.html`은 관리자 화면이 아니라 비밀번호 분실 메일 요청 화면이다(`PasswordResetController.kt`, 비로그인용). 각 화면의 요소 표는 `site*.md`가 쓴다. 사이드바(`layout/site-mng-layout.html:25-41`)는 13개 링크(사용자 목록, 글 목록, 이슈 목록, 프로젝트 목록, 메일 보내기, 대량 메일, 업데이트, 진단, 감사, 보안, OAuth 앱, LFS, SSO)를 고정으로 가지며 관리자만 이 레이아웃에 들어온다. 데이터 화면 `/sites/data`로 가는 사이드바 링크와 템플릿 링크는 없다(주소로만 열린다). 이 레이아웃은 `layout/site-layout`을 거쳐 `layout/layout`을 쓰므로 3절의 띠와 업데이트 알림도 같이 나온다.
 
 ## 2. 서버에서 관리자가 일반 규칙을 우회하는 곳
 
@@ -257,7 +257,7 @@ updated: 2026-11-11
 | `/sites/resetTwoFactor` | POST | `:124` | 없음 | 같은 모양으로 목록을 다시 그림 | `two_factor.disabled`(by=admin) |
 | `/sites/unlinkSso` | POST | `:138` | 없음 | 같다. 소셜 로그인 연결은 두고 SSO만 해제 | `auth.sso_unlinked`(by=admin) |
 | `/sites/toggleGuestMode` | POST | `:152` | 없음 | 같다 | `site.guest_mode_changed` |
-| `/{loginId}?action=resetPassword` | POST | `PasswordResetController.kt:125-139` | 없음(user-list의 JS가 호출) | JSON. 관리자가 아니면 403 `{"isSuccess":false,"reason":"FORBIDDEN"}`, 대상 없음도 같다. SSO 사용자이고 대상이 관리자가 아니면 403 `SSO_USER`. 성공 200 `{loginId,name,newPassword,isSuccess}`(`newPassword`는 6자 임시 값이고 `PasswordPolicy`를 거치지 않는다, 5-1). `action`이 다르면 400 `BAD_REQUEST`. 화면 스크립트의 실패 알림은 `reason`을 `$yona.escapeHtml`로 감싸 보인다. 이 경로는 **`@SiteManagerOnly`가 아니라 인라인 검사**이다 | `account.password_changed`(via=admin_reset) |
+| `/{loginId}?action=resetPassword` | POST | `PasswordResetController.kt` | 없음(user-list의 JS가 호출) | JSON. 관리자가 아니면 403 `{"isSuccess":false,"reason":"FORBIDDEN"}`, 대상 없음도 같다. SSO 사용자이고 대상이 관리자가 아니면 403 `SSO_USER`. 성공 200 `{loginId,name,newPassword,isSuccess}`(`newPassword`는 6자 임시 값이고 `PasswordPolicy`를 거치지 않는다, 5-1). `action`이 다르면 400 `BAD_REQUEST`. 화면 스크립트의 실패 알림은 `reason`을 `$yona.escapeHtml`로 감싸 보인다. 이 경로는 **`@SiteManagerOnly`가 아니라 인라인 검사**이다 | `account.password_changed`(via=admin_reset) |
 | `/sites/projectList` | GET | `SiteContentController.kt:65` | `site/project-list` | `pageNum < 0`이면 400 | |
 | `/sites/project/delete/{projectId}` | DELETE | `:78` | 없음 | 없는 번호 404. 성공은 저장소, 위키, LFS 디렉터리까지 지우고 `/sites/projectList` 303. 화면 스크립트(`project-list.html:75-91`, site-F5)는 `result.ok`가 아니면 확인창을 닫고, 404/403이면 화면을 다시 열어 목록을 맞추고, 그 밖의 실패는 `error.internalServerError` 알림을 띄운다 | `project.deleted` |
 | `/sites/postList` | GET | `:90` | `site/post-list` | `pageNum < 1`이면 400 | |
@@ -324,7 +324,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 | 최초 기동 화면 | 비밀 키(`yona.secret`)가 비었거나 기본값이면 모든 컨트롤러 요청이 `welcome/secret` 화면으로 간다(접근 검사 뒤에서). 입력: `loginId`(반드시 `admin`, 필드가 아예 없어도 500이 아니라 `error.required` 400, welcome-F1), `name`, `password`, `retypedPassword`, `email`. 비밀번호는 비어 있지 않아야 하고 `PasswordPolicy`(8자 이상 128자 이하, 흔한 비밀번호와 한 글자 반복, 아이디나 이메일(`@` 앞부분 포함)과 같은 값 거절, 메시지 키 `validation.tooShortPassword`, `validation.tooLongPassword`, `validation.commonPassword`, `validation.passwordSameAsId`, welcome-F3, A-465)을 지켜야 한다. 검증 실패는 400, 파일 쓰기 실패는 500, 성공하면 `welcome/restart` 안내만 나온다 | `web/welcome/SiteSecretInterceptor.kt:41-98` |
 | 설정 반영 | 새 비밀 키를 `<데이터>/config/secret.properties`에 먼저 쓰고, 성공했을 때만 `admin` 계정의 이름, 이메일, 비밀번호를 바꾼다. 다시 시작해야 반영된다. `admin` 사용자가 없으면 계정은 건너뛴다 | `security/SiteSecret.kt:49-80` |
 | 설정이 이미 있는 채 첫 기동 | `yona.secret`이 기본값이 아니면 이 화면을 거치지 않으므로 `admin`은 적재 직후 고정 비밀번호 그대로이다. 이를 알리는 진단이나 경고는 없다(7절) | |
-| 분실 초기화 | 관리자 비밀번호를 재설정하는 전용 흐름은 없다. 일반 비밀번호 분실(`/users/lostpassword` 계열, `PasswordResetController`)이 관리자에게도 같이 적용된다. 다른 관리자가 `POST /{loginId}?action=resetPassword`로 임시 값(6자)을 줄 수 있다. 이 임시 값은 `PasswordPolicy`(8자 이상)를 거치지 않으므로 정책 최소 길이보다 짧다(`PasswordResetController.kt:136`, `TEMPORARY_PASSWORD_LENGTH = 6`). 관리자 본인의 비밀번호 변경(`AccountController.kt:144`)과 메일 재설정(`PasswordResetController.kt:108`)과 가입(`SignupController.kt:59`)은 정책을 거친다. 2단계 인증 긴급 해제는 설정 `yona.two-factor.reset-user`이다(`TwoFactorService.resetByEmergency`) | |
+| 분실 초기화 | 관리자 비밀번호를 재설정하는 전용 흐름은 없다. 일반 비밀번호 분실(`/users/lostpassword` 계열, `PasswordResetController`)이 관리자에게도 같이 적용된다. 다른 관리자가 `POST /{loginId}?action=resetPassword`로 임시 값(6자)을 줄 수 있다. 이 임시 값은 `PasswordPolicy`(8자 이상)를 거치지 않으므로 정책 최소 길이보다 짧다(`PasswordResetController.kt`, `TEMPORARY_PASSWORD_LENGTH = 6`). 관리자 본인의 비밀번호 변경(`AccountController.kt:144`)과 메일 재설정(`PasswordResetController.kt`)과 가입(`SignupController.kt:59`)은 정책을 거친다. 2단계 인증 긴급 해제는 설정 `yona.two-factor.reset-user`이다(`TwoFactorService.resetByEmergency`) | |
 
 ### 5-2. 관리자 권한 부여와 해제
 
@@ -340,7 +340,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt:21-3
 | 잠금과 해제 | ACTIVE이면 LOCKED, 그 밖이면 ACTIVE. 감사 | **관리자도 잠글 수 있다.** 대상이 요청한 관리자 자신이거나 기본 `admin`(번호 1)이면 상태를 바꾸지 않고 목록을 다시 그리며 flash `site.userList.selfProtect`(`SiteUserService.isProtectedFromLoss`, `:76`, site-F4). 다른 관리자와 마지막 관리자는 잠글 수 있다. 삭제된 사용자는 전환하지 않고 경고(`site.userList.deletedLock`) | `SiteUserController.kt:100-121`, `SiteUserService.kt:102-106` |
 | 삭제 | 구성원, 조직 구성원, 즐겨찾기, 구독, 알림, 담당 이슈, 풀 리퀘스트 담당과 리뷰 요청, API 토큰, GPG, SSH, OAuth 앱과 동의, LFS 잠금, 2단계 인증 데이터를 지우고 상태를 DELETED, 이름 앞에 `[DELETED]`, 이메일 `deleted-<로그인ID>@noreply.yona.io`, 비밀번호 비움 | **대상이 요청한 관리자 자신이거나 기본 `admin`(번호 1)이면 403 + flash `site.userList.selfProtect`**(`isProtectedFromLoss`, 먼저 검사, site-F4). 프로젝트의 **유일한 매니저**이면 403(`isOnlyManager`). 다른 관리자나 마지막 관리자를 막는 검사는 없다 | `SiteUserController.kt:69-86`, `SiteUserService.kt:76-148` |
 | 게스트 전환 | `is_guest` 토글. 감사 | 없음. 게스트가 되면 `@GuestProhibit`와 읽기 규칙(`user.isGuest != true`)에서 일반 사용자와 달라진다 | `SiteUserService.kt:151-157` |
-| 비밀번호 초기화 | 임시 6자 | 대상이 SSO 사용자이고 관리자가 아니면 거부 | `PasswordResetController.kt:125-139` |
+| 비밀번호 초기화 | 임시 6자 | 대상이 SSO 사용자이고 관리자가 아니면 거부 | `PasswordResetController.kt` |
 | 2단계 인증 해제 | 대상의 2단계 인증 데이터를 지운다 | 없음. 단추는 `row.twoFactorEnabled`일 때만 보인다 | `user-list.html:71`, `TwoFactorService.kt:183` |
 | SSO 해제 | 대상의 SSO 연결만 지운다 | 단추는 `row.ssoLinked`일 때만 | `user-list.html:72` |
 

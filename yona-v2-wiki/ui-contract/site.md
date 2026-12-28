@@ -35,7 +35,7 @@ updated: 2026-11-11
 | `site/diagnostic.html` | `/sites/diagnostic` (GET) | `SiteMaintenanceController.diagnose` (:68) | 진단 |
 | `site/data.html` | `/sites/data` (GET), `/sites/export` (GET), `/sites/import` (POST) | `SiteDataController` (SiteDataController.kt:57, 64, 87) | 데이터 내보내기와 가져오기 |
 | `site/audit.html` | `/sites/audit` (GET) | `SiteAuditController.list` (AuditControllers.kt:59) | 사이트 감사 로그 (v1.6에 없음, X-9 A6, D-62) |
-| `site/lost-password.html` | `/lostPassword` (GET, POST) | `PasswordResetController` (PasswordResetController.kt:49, 52) | 비밀번호 찾기(사이트 관리자 화면이 아니라 공개 화면) |
+| `site/lost-password.html` | `/lostPassword` (GET, POST) | `PasswordResetController` (PasswordResetController.kt) | 비밀번호 찾기(사이트 관리자 화면이 아니라 공개 화면) |
 | `site/security.html`, `oauth-apps.html`, `lfs.html`, `sso.html` | | | [site-settings.md](site-settings.md) |
 
 ## 2. 공통
@@ -119,7 +119,7 @@ updated: 2026-11-11
 | 사용자 아바타, 이름, `@ID` 링크 | 링크 | 줄마다 | 사용자 화면 | `GET /{loginId}` | | | user-list.html:51-56 |
 | 게스트 전환 (`button.user.make.guest.mode` / `make.normal.mode`) | 링크(`a.ybtn.ybtn-small`, 게스트이면 `ybtn-success`) | `state != DELETED` | `data-request-method=post`로 요청 | `POST /sites/toggleGuestMode?loginId=&state=&query=` | 게스트 여부를 뒤집고 목록 1쪽을 200으로 그린다. 화면은 응답 본문을 쓰지 않고 새로 고친다. 없는 사용자는 `/sites/userList?pageNum=0`으로 303 + flash `user.notExists.name`(그 주소의 `pageNum=0`은 첫 쪽으로 열린다). 모르는 `state`는 400. 감사 이벤트 `site.guest_mode_changed` | 사이트 관리자. 자기 자신 방지 없음 | user-list.html:66-67; SiteUserController.kt:152-163 |
 | 잠금 전환 (`button.user.makeAccountUnlock.true`/`false`) | 링크 | `state != DELETED` | 활성이면 잠금, 그 밖에는 활성으로 | `POST /sites/toggleAccountLock?loginId=&state=&query=` | 목록 200 + 새로 고침. **대상이 요청한 관리자 자신이거나 기본 `admin`(번호 1)이면(`isProtectedFromLoss`) 잠그지 않고** 같은 응답에 flash `site.userList.selfProtect`와 함께 목록. 삭제된 사용자는 전환하지 않고 flash `site.userList.deletedLock`와 함께 목록 | 사이트 관리자 | user-list.html:68-69; SiteUserController.kt:100-121; SiteUserService.kt:76 |
-| 비밀번호 초기화 (`title.resetPassword`, `button#{loginId}`) | 단추 | `state != DELETED` | 이전 안내를 지우고 줄 아래에 `sending requestHeader...` 알림을 붙인 뒤 POST. 성공하면 `user.newPassword: {값}` 성공 알림(닫기 단추 포함)을 붙인다. 실패하면 `$yona.alert("password change failed: " + $yona.escapeHtml(이유))` | `POST /{loginId}?action=resetPassword` (`yona.http.post`) | 성공 `200 {"loginId","name","newPassword"(6글자),"isSuccess":true}`. 실패 `403 {"isSuccess":false,"reason":"FORBIDDEN"|"SSO_USER"}`(SSO로 연결된 일반 사용자는 거부, 사이트 관리자는 허용), `400 BAD_REQUEST`(action 불일치). 화면은 새로 고치지 않는다. 감사 이벤트 `account.password_changed`(`via=admin_reset`) | 사이트 관리자 | user-list.html:70, 123-139, 144-155; PasswordResetController.kt:124-142 |
+| 비밀번호 초기화 (`title.resetPassword`, `button#{loginId}`) | 단추 | `state != DELETED` | 이전 안내를 지우고 줄 아래에 `sending requestHeader...` 알림을 붙인 뒤 POST. 성공하면 `user.newPassword: {값}` 성공 알림(닫기 단추 포함)을 붙인다. 실패하면 `$yona.alert("password change failed: " + $yona.escapeHtml(이유))` | `POST /{loginId}?action=resetPassword` (`yona.http.post`) | 성공 `200 {"loginId","name","newPassword"(6글자),"isSuccess":true}`. 실패 `403 {"isSuccess":false,"reason":"FORBIDDEN"|"SSO_USER"}`(SSO로 연결된 일반 사용자는 거부, 사이트 관리자는 허용), `400 BAD_REQUEST`(action 불일치). 화면은 새로 고치지 않는다. 감사 이벤트 `account.password_changed`(`via=admin_reset`) | 사이트 관리자 | user-list.html:70, 123-139, 144-155; PasswordResetController.kt |
 | 2단계 인증 해제 (`button.user.resetTwoFactor`) | 링크 | `row.twoFactorEnabled` | | `POST /sites/resetTwoFactor?loginId=&state=&query=` | 목록 200 + 새로 고침. 없는 사용자 303 | 사이트 관리자 | user-list.html:71; SiteUserController.kt:123-135 |
 | SSO 연결 해제 (`button.user.unlinkSso`) | 링크 | `row.ssoLinked` | 소셜 로그인 연결은 두고 SSO 연결만 모두 해제 | `POST /sites/unlinkSso?loginId=&state=&query=` | 목록 200 + 새로 고침 | 사이트 관리자 | user-list.html:72; SiteUserController.kt:137-150 |
 | 관리자 권한 전환 (`button.user.upgrade.to.site.admin` / `revoke.site.admin.role`, `a.site-admin-toggle`) | 링크(관리자이면 `ybtn-info`) | `state != DELETED` | | `POST /sites/toggleSiteAdminRole/{loginId}` | 성공 `303 → /sites/userList` 후 새로 고침. 없는 사용자 400. **거두기 보호**: 대상이 자기 자신, 기본 `admin`(번호 1), 마지막 사이트 관리자이면 `403`(바디 없음) + flash `site.userList.adminProtect`. 화면은 이 링크의 `request:error` 처리기가 403이면 기본 알림을 막고(`preventDefault`) 화면을 새로 고쳐 flash 안내를 바로 보인다(F3). 감사 `site.admin_granted`, `site.admin_revoked` | 사이트 관리자 | user-list.html:73-74, 156-161; SiteUserController.kt:87-98; SiteUserService.kt:159-176 |
@@ -233,7 +233,7 @@ updated: 2026-11-11
 
 ### 13.1 개요
 
-`GET /lostPassword`, `POST /lostPassword` (PasswordResetController.kt:49-79). `@AnonymousCheck`와 `@SiteManagerOnly`가 없어 누구나 쓴다. 틀은 `site-layout` 메뉴 `NONE`, 제목 `site.resetPasswordEmail.title`. 모델: `isSent`, `errorKey`. 로그인 화면, 로그인 대화상자, 비밀번호 수정 화면의 "비밀번호 찾기" 링크가 이 주소로 온다.
+`GET /lostPassword`, `POST /lostPassword` (PasswordResetController.kt). `@AnonymousCheck`와 `@SiteManagerOnly`가 없어 누구나 쓴다. 틀은 `site-layout` 메뉴 `NONE`, 제목 `site.resetPasswordEmail.title`. 모델: `isSent`, `errorKey`. 로그인 화면, 로그인 대화상자, 비밀번호 수정 화면의 "비밀번호 찾기" 링크가 이 주소로 온다.
 
 ### 13.2 레이아웃
 
@@ -245,7 +245,7 @@ updated: 2026-11-11
 |---|---|---|---|---|---|---|---|
 | `loginId` | 입력 (`required`) | 값은 로그인한 사용자이면 본인 `loginId` | | 바디 `loginId` | | 누구나 | lost-password.html:35 |
 | `emailAddress` | 입력 (`required=""`) | 값은 로그인한 사용자이면 본인 이메일 | | 바디 `emailAddress` | | | :38 |
-| 확인 (`button.confirm`) | 제출 | 항상 | | `POST /lostPassword` | 로그인 ID가 없거나 이메일이 대소문자까지 같지 않으면 `site.resetPasswordEmail.invalidRequest`(이유는 하나로 합쳐 존재 여부를 숨긴다). SSO로 연결된 일반 사용자는 `site.resetPasswordEmail.ssoUser`. 맞으면 토큰을 만들어 메일 발송 이벤트를 내고 `isSent`는 발송 성공 여부. 모든 경우 상태 200으로 같은 화면. 메일을 보내지 못하면 알림 없이 폼만 다시 보인다. 감사 `account.password_reset_requested`(실패 포함) | | :43; PasswordResetController.kt:52-79 |
+| 확인 (`button.confirm`) | 제출 | 항상 | | `POST /lostPassword` | 로그인 ID가 없거나 이메일이 대소문자까지 같지 않으면 `site.resetPasswordEmail.invalidRequest`(이유는 하나로 합쳐 존재 여부를 숨긴다). SSO로 연결된 일반 사용자는 `site.resetPasswordEmail.ssoUser`. 맞으면 토큰을 만들어 메일 발송 이벤트를 내고 `isSent`는 발송 성공 여부. 모든 경우 상태 200으로 같은 화면. 메일을 보내지 못하면 알림 없이 폼만 다시 보인다. 감사 `account.password_reset_requested`(실패 포함) | | :43; PasswordResetController.kt |
 | 알림 닫기 | 단추 | 알림이 있을 때 | `data-bs-dismiss=alert` | | | | :22, 27 |
 
 메일의 링크가 여는 `GET /resetPassword?s=`와 `POST /resetPassword`는 `user/reset-password` 화면이며 이 영역 밖이다. 스크립트 없음.

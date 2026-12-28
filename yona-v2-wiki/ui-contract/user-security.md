@@ -65,7 +65,7 @@ updated: 2026-12-28
 | `user/login-two-factor.html` | `GET /users/login/2fa` | `K/web/user/TwoFactorLoginController.kt:26` | 비밀번호 통과 뒤 코드 입력 화면 |
 | `user/signup.html` | `GET /users/signupform`, 오류 시 `POST /users/signup` 400 | `K/web/user/SignupController.kt:38`, `:44` | 가입 양식 |
 | `user/verified.html` | `GET /verify/{loginId}/{verificationCode}` | `K/web/user/SignupController.kt:80` | 가입 이메일 확인 완료 안내 |
-| `user/reset-password.html` | `GET /resetPassword?s=` | `K/web/user/PasswordResetController.kt:81` | 이메일 링크로 들어온 새 비밀번호 입력 |
+| `user/reset-password.html` | `GET /resetPassword?s=` | `K/web/user/PasswordResetController.kt` | 이메일 링크로 들어온 새 비밀번호 입력 |
 | `user/edit-two-factor.html` | `GET /user/editform/two-factor` | `K/web/user/TwoFactorSettingsController.kt:48` | 2단계 인증 수단, 백업 코드, 알려진 기기 목록 |
 | `user/edit-two-factor-setup.html` | `POST /user/two-factor/begin`, 코드 오류 시 `POST /user/two-factor/totp` 400 | `K/web/user/TwoFactorSettingsController.kt:59`, `:69` | 인증 앱 등록(QR, 비밀 값, 확인 코드) |
 | `user/edit-two-factor-key.html` | `GET /user/editform/two-factor/security-key` | `K/web/user/TwoFactorSettingsController.kt:54` | 보안 키 이름 입력과 등록 |
@@ -158,12 +158,12 @@ updated: 2026-12-28
 | 대상 | 규칙 | 값의 정의 위치 | 저장 | 시험 |
 |---|---|---|---|---|
 | 비밀번호 로그인 | 계정마다 5회 연속 실패 시 15분 잠금(아이디와 이메일로 번갈아 시도해도 함께 센다). 잠긴 동안은 맞는 비밀번호도 받지 않는다. 비밀번호가 맞으면 횟수를 지운다. 없는 계정과 삭제된 계정도 센다(계정이 있는지 드러나지 않게) | `K/security/TwoFactorAttempts.kt`의 상수(`LIMIT`=5, `LOCK`=15분) | DB 테이블 `attempt_record`(계정이 있으면 키 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`) | `TT/security/AttemptLimiterStoreTest.kt`, `TT/web/user/LoginControllerTest.kt` |
-| 2단계 코드(앱 코드, 백업 코드, 보안 키 공통 카운터) | 사용자별 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않고(`isLocked`가 먼저), 진행 중이던 로그인을 버린다. 실패 횟수는 잠금이 끝난 뒤 첫 실패에서 0으로 시작, 성공하면 지운다 | `K/security/TwoFactorAttempts.kt`의 상수 | DB 테이블 `attempt_record`(키 `2fa:<사용자 번호>`). 재시작해도 잠금이 남고 여러 서버가 나눠 쓴다 | `TT/web/user/TwoFactorLoginTest.kt:131` |
+| 2단계 코드(앱 코드, 백업 코드, 보안 키 공통 카운터) | 사용자별 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않고(`isLocked`가 먼저), 진행 중이던 로그인을 버린다. 실패 횟수는 잠금이 끝난 뒤 첫 실패에서 0으로 시작, 성공하면 지운다 | `K/security/TwoFactorAttempts.kt`의 상수 | DB 테이블 `attempt_record`(키 `2fa:<사용자 번호>`). 재시작해도 잠금이 남고 여러 서버가 나눠 쓴다 | `TT/web/user/TwoFactorLoginTest.kt` |
 | 기기 승인 코드 입력([oauth.md](oauth.md) 4절) | 로그인한 사용자마다 5회 연속으로 없는 코드를 넣으면 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않는다. 맞는 코드를 찾아도 그 전에 틀린 횟수는 남는다(자기 코드를 조회해 횟수를 지우며 끝없이 추측하는 것을 막는다) | 같음 | DB 테이블 `attempt_record`(키 `device:<사용자 번호>`) | `TT/web/user/DeviceAuthorizationPageTest.kt` |
 | 비밀번호 변경의 현재 비밀번호 | 사용자별 5회 연속으로 틀리면 5번째에서 15분 잠근다. 잠긴 동안은 `429`와 `user.wrongPassword.tooMany`이다. 맞으면 횟수를 지운다 | 같음(`AccountController.resetPassword`) | DB 테이블 `attempt_record`(키 `password-change:u<사용자 번호>`) | `TT/web/user/SingleConnectionTest.kt` |
 | 비밀번호 재설정 메일 요청 | 계정마다 연달아 5번까지 보내고 여섯 번째 요청부터 15분 동안 `429`와 `site.resetPasswordEmail.tooMany`이다. 비밀번호를 재설정하면 횟수를 지운다 | 같음(`PasswordResetController.requestReset`) | DB 테이블 `attempt_record`(키 `password-reset:u<사용자 번호>`) | `TT/web/user/PasswordResetTest.kt` |
-| 진행 중인 2단계 로그인 | 비밀번호 통과 뒤 10분 안에 코드를 넣어야 한다. 넘으면 `Expired` | `K/security/TwoFactorAttempts.kt`의 `PENDING_VALID`, `K/security/TwoFactorLogin.kt:87-92` | 세션 속성 | `TwoFactorLoginTest.kt:144` |
-| 2단계 사이에 계정이 잠김 | `Expired`로 처리 | `K/security/TwoFactorLogin.kt:121` | | `TwoFactorLoginTest.kt:156` |
+| 진행 중인 2단계 로그인 | 비밀번호 통과 뒤 10분 안에 코드를 넣어야 한다. 넘으면 `Expired` | `K/security/TwoFactorAttempts.kt`의 `PENDING_VALID`, `K/security/TwoFactorLogin.kt:87-92` | 세션 속성 | `TwoFactorLoginTest.kt` |
+| 2단계 사이에 계정이 잠김 | `Expired`로 처리 | `K/security/TwoFactorLogin.kt:121` | | `TwoFactorLoginTest.kt` |
 | 외부 API와 Git/SVN 기본 인증 토큰 추측 | 주소별 5회 실패 시 15분 차단(`apiTokenFailureLimit`=5, `apiTokenBlockMinutes`=15). 차단 중 `429 {"message":"too many failed token attempts"}`(API) | `K/config/YonaProperties.kt:110-112`, `K/security/TokenFailureLimiter.kt` | 서버 메모리, 최대 10,000개 주소 | `TT/security/TokenFailureLimiterTest.kt` |
 | 비밀번호 재설정 링크 | 로그인 ID당 1개, 1시간 유효(`EXPIRE_MILLIS`=3,600,000), 새로 요청하면 앞 것을 덮는다 | `K/security/PasswordResetTokens.kt:52-55` | 서버 메모리(재시작하면 모든 링크 무효) | `TT/web/user/PasswordResetTest.kt` |
 | 가입 이메일 확인 링크 | 만든 뒤 24시간 안에 열어야 한다. 넘기면 행 삭제 후 404 | `K/domain/user/SignupService.kt:135-147` | DB(`UserVerification`) | `TT/web/user/SignupTest.kt` |
@@ -285,7 +285,7 @@ updated: 2026-12-28
 
 ### 3.5 `user/reset-password.html` (이메일 링크 비밀번호 재설정)
 
-**개요.** `GET /resetPassword?s=<해시>`(`PasswordResetController.kt:81-86`). `s`가 없으면 400. 토큰이 없거나 1시간이 지났거나 모르는 값이면 폼을 그리지 않고 `400` 오류 화면 `site.resetPasswordEmail.wrongUrl`이다(`usersec-F7`). 유효하면 모델 `title`(`title.resetPassword`), `hashString`. 이 요청 이전 단계(`GET /lostPassword`, `POST /lostPassword`)는 `site/lost-password.html`로 `site` 담당 영역이다. 코드와 규칙(1시간, 서버 메모리 한 개)은 2.6절.
+**개요.** `GET /resetPassword?s=<해시>`(`PasswordResetController.kt`). `s`가 없으면 400. 토큰이 없거나 1시간이 지났거나 모르는 값이면 폼을 그리지 않고 `400` 오류 화면 `site.resetPasswordEmail.wrongUrl`이다(`usersec-F7`). 유효하면 모델 `title`(`title.resetPassword`), `hashString`. 이 요청 이전 단계(`GET /lostPassword`, `POST /lostPassword`)는 `site/lost-password.html`로 `site` 담당 영역이다. 코드와 규칙(1시간, 서버 메모리 한 개)은 2.6절.
 
 **동작 요소.**
 
@@ -293,9 +293,9 @@ updated: 2026-12-28
 |---|---|---|---|---|---|---|---|
 | 숨은 `hashString` | hidden | 항상 | 링크의 값 | `hashString` | | | `T/user/reset-password.html:22` |
 | 비밀번호, 확인 입력 | 입력 | 항상 | 포커스 아웃 때 검증(필수, 8자 이상, 일치) | `password`, `retypedPassword` | | | `:25, :28`, `resetPassword.js:51-77` |
-| 확인 단추 | submit | 항상 | 제출 | `POST /resetPassword` 필드 `hashString`, `password`, `retypedPassword` | 성공: **리다이렉트 없이 `200`으로 로그인 화면을 그린다**(URL은 `/resetPassword` 그대로) + flash 경고 `user.loginWithNewPassword`. 토큰 무효 `400` 오류 화면 `site.resetPasswordEmail.wrongUrl`. `retypedPassword`가 있고 `password`와 다르면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고 `user.confirmPassword.alert`. SSO 사용자(사이트 관리자 제외)면 토큰을 지우고 `400 site.resetPasswordEmail.ssoUser`. 비밀번호 정책(3.3절의 `PasswordPolicy`)을 어기면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고에 `validation.tooShortPassword`, `tooLongPassword`, `commonPassword`, `passwordSameAsId` 중 하나(아이디와 이메일은 토큰 사용자의 것과 비교) | 링크를 가진 누구나. 로그인 불필요 | `:33`, `PasswordResetController.kt:88-120` |
+| 확인 단추 | submit | 항상 | 제출 | `POST /resetPassword` 필드 `hashString`, `password`, `retypedPassword` | 성공: **리다이렉트 없이 `200`으로 로그인 화면을 그린다**(URL은 `/resetPassword` 그대로) + flash 경고 `user.loginWithNewPassword`. 토큰 무효 `400` 오류 화면 `site.resetPasswordEmail.wrongUrl`. `retypedPassword`가 있고 `password`와 다르면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고 `user.confirmPassword.alert`. SSO 사용자(사이트 관리자 제외)면 토큰을 지우고 `400 site.resetPasswordEmail.ssoUser`. 비밀번호 정책(3.3절의 `PasswordPolicy`)을 어기면 토큰은 두고 `400`으로 이 폼을 다시 그리며 flash 경고에 `validation.tooShortPassword`, `tooLongPassword`, `commonPassword`, `passwordSameAsId` 중 하나(아이디와 이메일은 토큰 사용자의 것과 비교) | 링크를 가진 누구나. 로그인 불필요 | `:33`, `PasswordResetController.kt` |
 
-검사 순서는 토큰 유효, 확인 입력 일치, SSO 사용자 차단, 비밀번호 정책이다(`PasswordResetController.kt:91-111`). `password` 파라미터가 없으면 정책이 길이 0으로 보고 `400`으로 폼을 다시 그린다(`validation.tooShortPassword`). 성공하면 비밀번호를 argon2id로 저장, `account.password_changed`(`via=reset_token`) 감사, 토큰 삭제. 자동 로그인은 하지 않는다.
+검사 순서는 토큰 유효, 확인 입력 일치, SSO 사용자 차단, 비밀번호 정책이다(`PasswordResetController.kt`). `password` 파라미터가 없으면 정책이 길이 0으로 보고 `400`으로 폼을 다시 그린다(`validation.tooShortPassword`). 성공하면 비밀번호를 argon2id로 저장, `account.password_changed`(`via=reset_token`) 감사, 토큰 삭제. 자동 로그인은 하지 않는다.
 
 **스크립트 동작.** `resetPassword.js`: 검증 오류를 입력란 왼쪽 팝오버로 보인다. 단축키 없음.
 
@@ -425,13 +425,13 @@ SSO 전용 모드가 꺼져 있으면 어떤 연결이든(소셜 포함) 해제�
 | 번호 | 내용(확인한 사실) | 근거 |
 |---|---|---|
 | usersec-F1 **[브라우저로 확인됨 2026-11-11, R-160, 수정함(A-462)]** | 로그인 화면의 포커스 스크립트가 `#loginIdOrEmail`을 찾지만 입력란 id는 `loginIdOrEmailD`라 자동 초점이 동작하지 않는다(2026-11-11 수정: 입력란 id를 `loginIdOrEmail`로 바꿔 초점이 간다) | `T/user/login.html:28, :61` |
-| usersec-F2 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 서버가 비밀번호 길이(4자)와 `retypedPassword` 일치를 확인하지 않는다. 가입, 비밀번호 변경(`/user/resetPassword`), 재설정(`/resetPassword`) 모두 클라이언트 검증에만 의존한다. 가입은 v1.6 화면도 오류 표시가 없었다(v1.6 `signup.scala.html`에 오류 출력 없음)(2026-11-11 수정: 가입, 비밀번호 변경, 재설정 모두 `retypedPassword`가 요청에 있고 `password`와 다르면 서버가 `400`과 flash `user.confirmPassword.alert`로 거절한다(`retypedPassword`를 보내지 않는 요청은 검사하지 않는다). 길이는 `PasswordPolicy`가 8자 이상 128자 이하로, 흔한 비밀번호와 아이디나 이메일과 같은 값도 서버에서 거절한다(A-465, `validation.tooShortPassword`, `tooLongPassword`, `commonPassword`, `passwordSameAsId`)) | `K/domain/user/SignupService.kt:49`, `AccountController.kt:131-149`, `PasswordResetController.kt:88-120` |
+| usersec-F2 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 서버가 비밀번호 길이(4자)와 `retypedPassword` 일치를 확인하지 않는다. 가입, 비밀번호 변경(`/user/resetPassword`), 재설정(`/resetPassword`) 모두 클라이언트 검증에만 의존한다. 가입은 v1.6 화면도 오류 표시가 없었다(v1.6 `signup.scala.html`에 오류 출력 없음)(2026-11-11 수정: 가입, 비밀번호 변경, 재설정 모두 `retypedPassword`가 요청에 있고 `password`와 다르면 서버가 `400`과 flash `user.confirmPassword.alert`로 거절한다(`retypedPassword`를 보내지 않는 요청은 검사하지 않는다). 길이는 `PasswordPolicy`가 8자 이상 128자 이하로, 흔한 비밀번호와 아이디나 이메일과 같은 값도 서버에서 거절한다(A-465, `validation.tooShortPassword`, `tooLongPassword`, `commonPassword`, `passwordSameAsId`)) | `K/domain/user/SignupService.kt:49`, `AccountController.kt:131-149`, `PasswordResetController.kt` |
 | usersec-F3 **[검증: 수정함(A-464, 2026-11-11)]** | 가입 화면 아이디 정규식은 한글 불허, 서버 정규식은 한글 허용(2026-11-11 수정: 화면 정규식이 `가-힣`을 허용하고, 서버 정규식은 `_`, `.`를 연달아 쓰지 못하게 바꿔 두 규칙이 같다) | `user.SignUp.js:60`, `LoginIdRules.kt:16` |
 | usersec-F4 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 가입 화면의 중복 확인이 값을 URL 인코딩하지 않고 이어 붙인다(`+`가 공백으로 읽힘)(2026-11-11 수정: 값을 `encodeURIComponent`로 인코딩해 보낸다) | `user.SignUp.js:129-132` |
 | usersec-F5 **[재현됨, 수정됨, A-458]** | 2단계 강제의 예외 판정이 경로 완전 일치라서 `GET /user/editform/two-factor/security-key`(보안 키 추가 화면)는 강제 중에 목록 화면으로 되돌려진다. 이 경로의 시험은 없다. 인증 앱 추가(`/user/two-factor/begin`)는 예외라 통과한다(2026-11-11 수정: 예외 판정이 `/user/editform/two-factor` 아래 경로도 허용한다) | `K/security/TwoFactorEnforcementInterceptor.kt:47, :53` |
 | usersec-F6 **[브라우저로 확인됨 2026-11-11, R-161]** | 로그인 필요 화면의 로그인 이동이 `redirectUrl=`에 요청 경로만 싣는다. 질의 문자열은 사라지고, `POST` 요청이면 로그인 뒤 `GET`으로 이동해 405가 404 화면으로 바뀐다(예: `GET /users/device?user_code=...`의 코드)(2026-11-11 수정: `GET` 요청이면 질의 문자열도 `redirectUrl`에 `%3F`와 함께 인코딩해 싣는다. `POST` 등 `GET`이 아닌 요청의 질의 문자열은 여전히 버려지고, 로그인 뒤 `GET` 이동의 405가 404 화면이 되는 점은 그대로이다) | `K/web/access/AnonymousCheckStage.kt:31-33`, `K/web/error/GlobalErrorHandler.kt:66-71` |
-| usersec-F7 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 재설정 링크 화면은 토큰을 검증하지 않고 폼을 그린다. 검증은 제출할 때만 한다. 링크는 서버 메모리에만 있어 재시작하면 모두 무효(2026-11-11 수정: `GET /resetPassword`가 토큰을 먼저 확인해 없거나 만료된 값이면 `400 site.resetPasswordEmail.wrongUrl`이다. 링크가 서버 메모리에만 있어 재시작하면 무효인 점은 그대로이다) | `PasswordResetController.kt:81-86, :93`, `K/security/PasswordResetTokens.kt:17-18` |
-| usersec-F8 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 재설정 성공 응답이 리다이렉트가 아니라 로그인 화면을 `200`으로 직접 그려 URL이 `/resetPassword`로 남는다(v1.6 동작을 따른 것, 주석에 명시) | `PasswordResetController.kt:119-121` |
+| usersec-F7 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 재설정 링크 화면은 토큰을 검증하지 않고 폼을 그린다. 검증은 제출할 때만 한다. 링크는 서버 메모리에만 있어 재시작하면 모두 무효(2026-11-11 수정: `GET /resetPassword`가 토큰을 먼저 확인해 없거나 만료된 값이면 `400 site.resetPasswordEmail.wrongUrl`이다. 링크가 서버 메모리에만 있어 재시작하면 무효인 점은 그대로이다) | `PasswordResetController.kt`, `K/security/PasswordResetTokens.kt:17-18` |
+| usersec-F8 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 재설정 성공 응답이 리다이렉트가 아니라 로그인 화면을 `200`으로 직접 그려 URL이 `/resetPassword`로 남는다(v1.6 동작을 따른 것, 주석에 명시) | `PasswordResetController.kt` |
 | usersec-F9 **[검증: 문서 문제]** | 위키와 코드의 불일치: `subsystems/authentication.md`는 자동 로그인 쿠키를 `yobi.token=<ID>:<해시된 패스워드>`로, "CSRF 보호를 끈다"로 적었지만 코드는 `yona.token=<ID>:<만료>:<서명>`이고 CSRF 보호가 켜져 있다(`R-02`, `R-05`). `refactoring-backlog.md` R-107은 잠긴 계정의 쿠키 로그인을 v1.6처럼 허용한다고 하나 코드는 거절한다(`user.state.isLockedOut()`) | `K/security/YonaRememberMeServices.kt:30-35`, `K/config/SecurityConfig.kt:60-64` |
 | usersec-F10 **[검증: v2 추가 기능의 결함, 수정됨 A-460]** | 2단계 수단 목록의 "마지막 사용" 칸은 한 번도 쓰지 않은 수단에서 빈 칸이다(`안 씀` 같은 문구가 없다). 알려진 기기 표의 `lastUsedText`는 항상 값이 있다(2026-11-11 수정: 값이 비어 있으면 `apiToken.neverUsed`("사용한 적 없음")를 보인다) | `K/web/user/TwoFactorSettingsController.kt:133-134`, `K/web/TemplateHelper.kt:41-45`, `T/user/edit-two-factor.html:31` |
 | usersec-F11 **[검증: 수정함(A-464, 2026-11-11)]** | 비밀번호 로그인에 실패 횟수 제한과 지연이 없다. 잠긴 계정과 삭제된 계정은 비밀번호 확인 전에 상태 안내가 나가 계정 존재와 상태가 드러난다(가입 승인제일 때 `Locked`, `Deleted`는 항상)(2026-11-11 수정: 같은 로그인 키 5회 실패 15분 잠금(429 `user.login.tooMany`)과 삭제된 계정의 일반 실패 응답을 넣었다. 가입 승인제의 `Locked` 안내는 비밀번호 확인 전에 나가는 그대로이다) | `YonaPasswordAuthenticationProvider.kt:66-67`, `PasswordLoginFilter.kt:55-56`, `PasswordLoginHandlers.kt:159-175` |

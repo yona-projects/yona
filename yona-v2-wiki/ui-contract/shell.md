@@ -203,12 +203,12 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 |---|---|---|---|---|---|---|---|
 | `.pin`(파란 화살표, 툴팁 `layout.sidebar.tooltip`: 영어 "Sidebar", 한국어 "사이드바") | 단추(div) | 항상 그려지나 화살표 아이콘은 CSS로 숨김. 최상위 창에서만 JS가 **오른쪽 화살표**를 보인다 | 누르면 핀 켜기(6절) | 없음(주소 이동만) | `GET /user/sidebar?path=<현재 경로와 쿼리 문자열을 encodeURIComponent로 인코딩한 값>&hash=<해시>`로 이동 | 로그인(익명이면 서버가 프레임만 그림) | `navbar.html:21`, `layout.html:99-111` |
 | 로고 `Y` | 링크 | 항상 | `/` 이동. 진행 막대 시작 | `GET /` | 홈(로그인 기본 페이지가 있으면 303) | 없음 | `navbar.html:24`, `scripts.html:147-150` |
-| "전체 목록" | 링크 `.show-progress-bar` | `!site.hideProjectListing and !currentUser.guest`. 활성은 `menu == 'PROJECTS'` | `/projects` 이동 | `GET /projects` | 목록 화면 | 서버는 `hideProjectListing`이면 **누구에게나 403**(사이트 관리자 포함), 게스트는 홈으로(`@GuestProhibit`) | `navbar.html:26-31`, `ProjectListController.kt:47-56` |
-| "개발팀에게 문의하기" | 링크(새 탭) | `site.feedbackUrl`이 비어 있지 않을 때. 기본값 `https://github.com/yona-projects/yona/issues` | 외부 이동 | 없음 | | 없음 | `navbar.html:32-34`, `YonaProperties.kt:80` |
+| "전체 목록" | 링크 `.show-progress-bar` | `!site.hideProjectListing and !currentUser.guest`. 활성은 `menu == 'PROJECTS'`. 576px 미만에서 숨긴다(사용자 정의 링크가 있으면 992px 미만, A-757) | `/projects` 이동 | `GET /projects` | 목록 화면 | 서버는 `hideProjectListing`이면 **누구에게나 403**(사이트 관리자 포함), 게스트는 홈으로(`@GuestProhibit`) | `navbar.html:26-31`, `ProjectListController.kt:47-56` |
+| "개발팀에게 문의하기" | 링크(새 탭) | `site.feedbackUrl`이 비어 있지 않을 때. 기본값 `https://github.com/yona-projects/yona/issues`. 992px 미만에서 숨긴다(A-757) | 외부 이동 | 없음 | | 없음 | `navbar.html:32-34`, `YonaProperties.kt:80` |
 | 검색 범위 단추 `#gnb-search-scope-title` | 드롭다운 | `project != null or org != null` | 범위 목록 열기. 현재 범위 이름이 글자로 보인다(프로젝트면 "현재 프로젝트", 조직이면 "현재 그룹") | 없음 | | 없음 | `navbar.html:38-42` |
 | 범위 항목 | 링크 `[data-toggle=search-scope][data-action]` | 아래 표 | 누르면 폼 `action`을 `data-action`으로 바꾸고 단추 글자를 항목 글자로 바꾼다. 이동은 하지 않는다 | 없음 | 폼 제출 때 그 주소로 간다 | 없음 | `navbar.html:43-66`, `scripts.html:140-143` |
 | 검색 폼 `form[name=gnb-search-form]` | 폼(GET) | 항상 | 제출하면 `action?searchType=auto&keyword=` | `GET {searchLink}?searchType=auto&keyword=` | 검색 결과 화면 | `/search`와 `/{owner}/{project}/search`, `/organizations/{org}/search` 모두 `@AnonymousCheck`(`SearchController.kt:35,48,61,81`). 조직 검색은 `hideProjectListing`이면 조직 구성원이나 관리자만(`SearchController.kt:69`) | `navbar.html:36-72` |
-| 검색 입력 `input[name=keyword]` | 입력 | 항상 | `accesskey="S"`: 브라우저 단축키(Windows와 Linux의 `ALT+S`, Mac은 `CTRL+ALT+S`)로 초점. JS가 아니다 | 없음 | | 없음 | `navbar.html:69`, [`ui-shortcuts.md`](../architecture/ui-shortcuts.md) 10절 |
+| 검색 입력 `input[name=keyword]` | 입력 | 항상 | `accesskey="S"`: 브라우저 단축키(Windows와 Linux의 `ALT+S`, Mac은 `CTRL+ALT+S`)로 초점. JS가 아니다. 초점을 받으면 50px에서 200px로 넓어지고, 자리가 모자라면 오른쪽 메뉴를 밀지 않고 그 위에 겹쳐 보인다(A-757). 720px 이하에서는 검색란이 없다 | 없음 | | 없음 | `navbar.html:69`, [`ui-shortcuts.md`](../architecture/ui-shortcuts.md) 10절 |
 | 검색 단추 | 제출 | 항상 | 폼 제출 | 위와 같음 | | 없음 | `navbar.html:70` |
 
 **범위 항목 표시 조건**(`navbar.html:44-65`)
@@ -230,19 +230,19 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답과 이어지는 동작 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 사용자 정의 링크 | 링크. `li.gnb-custom-link`, `title`은 링크 이름 전체 | 로그인, `site.navbarCustomLinkName`이 비어 있지 않음(공백뿐이면 안 그림) | `site.navbarCustomLinkUrl`로 이동. 자리가 모자라면 이름이 다른 항목보다 먼저 말줄임된다(A-757) | 없음 | | 없음 | `usermenu.html`, 시험 `NavbarCustomLinkBlankTest.kt:33` |
-| "내 이슈"(+ 열린 이슈 수 배지) | 링크, 툴팁 `title.shortcut (A)` | 로그인. 배지는 `openIssueCount > 0` | `/user/issues` 이동 | `GET /user/issues` | 내 이슈 화면 | `@AnonymousCheck(requiresLogin=true)`: 익명이면 로그인 폼으로 | `usermenu.html:43-45`, `MyIssuesController.kt:34,46` |
-| 사이트 관리 렌치 | 링크 `.usermenu-icon-button.show-progress-bar`, 툴팁 `menu.siteAdmin` | `currentUser.siteManager` | `/sites/userList` 이동 | `GET /sites/userList` | 사이트 관리 | `@SiteManagerOnly`: 아니면 403 화면 | `usermenu.html:47-54`, `SiteUserController.kt:58` |
-| 아바타 `#sidebar-open-btn` | 단추(`li.gnb-usermenu-dropdown`), 툴팁 "사용자 메뉴, 단축키 (F)" | 로그인 | **사용자 패널 열기/닫기**(5절) | `GET /user/usermenuTabContentList`(처음 한 번) | 패널 | 없음(익명이면 패널 목록이 비어 있음) | `usermenu.html:55-62`, `Usermenu.js:46-54` |
-| `+` 드롭다운 `.dropdwon-box-btn` | 드롭다운 | 로그인 | 메뉴 열기(Bootstrap `data-bs-toggle=dropdown`, 위치는 정적 배치) | 없음 | | 없음 | `usermenu.html:63-89`, `scripts.html:47` |
-| `+` 안 "새 이슈" | 링크 | 로그인 | 이동 | `GET /user/issues/new` | 최근 방문 프로젝트에 새 이슈 폼. 방문한 프로젝트가 없으면 안내와 함께 첫 화면 | `@AnonymousCheck`(클래스) | `usermenu.html:69-72`, `IssueCreateController.kt:78` |
-| `+` 안 "새 이슈 - 개인 inbox" | 링크 | 로그인 | 이동 | `GET /user/issues/new/mine` | 내 `inbox`, 없으면 `_private` 등 | 위와 같음 | `usermenu.html:73-76`, `IssueCreateController.kt:94` |
-| `+` 안 구분선 | `hr` | | | | | | `usermenu.html:77-79` |
-| `+` 안 "새 프로젝트 만들기" | 링크 | 로그인 | 이동 | `GET /projectform` | 프로젝트 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)` | `usermenu.html:80-83`, `ProjectCreateController.kt:53-54` |
-| `+` 안 "새 그룹 만들기" | 링크 | 로그인 and `!guest` | 이동 | `GET /organizations/new` | 그룹 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`와 `@GuestProhibit`(폼 화면부터 막는다. POST도 같다. v1.6은 POST만 막았다, organization-F7) | `usermenu.html:84-87`, `OrganizationCreateController.kt:33-36` |
-| "로그인" `#required-logged-in a[data-login=required]` | 링크 | 익명 | 로그인 대화상자를 연다(기본 이동은 막는다). 대화상자 스크립트가 없는 화면(`/users/` 아래)에서는 링크 그대로 `/users/loginform` 이동 | `GET /users/loginform` | 대화상자 또는 로그인 폼 | 없음 | `usermenu.html:92-95`, `LoginDialog.js:33-35,62-78` |
-| "멤버 가입" | 링크 `.ybtn.ybtn-success` | 익명 | 이동 | `GET /users/signupform` | 가입 폼 | 없음 | `usermenu.html:97-100`, `SignupController.kt:38` |
+| "내 이슈"(+ 열린 이슈 수 배지) | 링크, 툴팁 `title.shortcut (A)` | 로그인. 배지는 `openIssueCount > 0` | `/user/issues` 이동 | `GET /user/issues` | 내 이슈 화면 | `@AnonymousCheck(requiresLogin=true)`: 익명이면 로그인 폼으로 | `usermenu.html`, `MyIssuesController.kt:34,46` |
+| 사이트 관리 렌치 | 링크 `.usermenu-icon-button.show-progress-bar`, 툴팁 `menu.siteAdmin` | `currentUser.siteManager` | `/sites/userList` 이동 | `GET /sites/userList` | 사이트 관리 | `@SiteManagerOnly`: 아니면 403 화면 | `usermenu.html`, `SiteUserController.kt:58` |
+| 아바타 `.shell-user-dropdown` | 드롭다운(`li.gnb-usermenu-dropdown`), 툴팁 `user.menu` | 로그인 | 메뉴 열기: 프로필(`/{로그인ID}`), 계정 설정(`/user/editform`), 로그아웃(`/users/logout`). 즐겨찾기와 프로젝트 패널은 왼쪽 햄버거 단추로 연다(A-474, A-489) | 없음 | | 없음 | `usermenu.html` |
+| `+` 드롭다운 `.dropdwon-box-btn` | 드롭다운 | 로그인 | 메뉴 열기(Bootstrap `data-bs-toggle=dropdown`, 위치는 정적 배치) | 없음 | | 없음 | `usermenu.html`, `scripts.html:47` |
+| `+` 안 "새 이슈" | 링크 | 로그인 | 이동 | `GET /user/issues/new` | 최근 방문 프로젝트에 새 이슈 폼. 방문한 프로젝트가 없으면 안내와 함께 첫 화면 | `@AnonymousCheck`(클래스) | `usermenu.html`, `IssueCreateController.kt:78` |
+| `+` 안 "새 이슈 - 개인 inbox" | 링크 | 로그인 | 이동 | `GET /user/issues/new/mine` | 내 `inbox`, 없으면 `_private` 등 | 위와 같음 | `usermenu.html`, `IssueCreateController.kt:94` |
+| `+` 안 구분선 | `hr` | | | | | | `usermenu.html` |
+| `+` 안 "새 프로젝트 만들기" | 링크 | 로그인 | 이동 | `GET /projectform` | 프로젝트 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)` | `usermenu.html`, `ProjectCreateController.kt:53-54` |
+| `+` 안 "새 그룹 만들기" | 링크 | 로그인 and `!guest` | 이동 | `GET /organizations/new` | 그룹 만들기 폼 | `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`와 `@GuestProhibit`(폼 화면부터 막는다. POST도 같다. v1.6은 POST만 막았다, organization-F7) | `usermenu.html`, `OrganizationCreateController.kt:33-36` |
+| "로그인" `#required-logged-in a[data-login=required]` | 링크 | 익명 | 로그인 대화상자를 연다(기본 이동은 막는다). 대화상자 스크립트가 없는 화면(`/users/` 아래)에서는 링크 그대로 `/users/loginform` 이동 | `GET /users/loginform` | 대화상자 또는 로그인 폼 | 없음 | `usermenu.html`, `LoginDialog.js:33-35,62-78` |
+| "멤버 가입" | 링크 `.ybtn.ybtn-success` | 익명 | 이동 | `GET /users/signupform` | 가입 폼 | 없음 | `usermenu.html`, `SignupController.kt:38` |
 
-**익명에게 보이지 않는 것**: 내 이슈, 렌치, 아바타, `+`. `+` 메뉴 항목 4개는 `th:if`가 `!anonymous`인 블록 안에 있어 익명에게는 통째로 없다(`usermenu.html:39,90`). 서버도 같은 주소를 익명에게 로그인 폼으로 보낸다.
+**익명에게 보이지 않는 것**: 내 이슈, 렌치, 아바타, `+`. `+` 메뉴 항목 4개는 `th:if`가 `!anonymous`인 블록 안에 있어 익명에게는 통째로 없다(`usermenu.html`). 서버도 같은 주소를 익명에게 로그인 폼으로 보낸다.
 
 **게스트(`isGuest`)**: 상단 "전체 목록"이 숨고 `+`의 "새 그룹 만들기"가 숨는다. 렌치와 아바타는 일반 로그인 사용자와 같다.
 
