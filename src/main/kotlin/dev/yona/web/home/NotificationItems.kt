@@ -90,5 +90,5 @@ object NotificationHtml {
     private val EXPLICIT_BREAK = Regex("""\s*<br\s*/?>\s*""", RegexOption.IGNORE_CASE)
 
     fun fromMessage(message: String): String =
-        EXPLICIT_BREAK.replace(message, "<br/>").replace(Regex("(?<!>)\n"), "<br/>\n")
+        EXPLICIT_BREAK.replace(message, "<br/>").replace("\n", "<br/>\n")
 }

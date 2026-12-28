@@ -29,4 +29,10 @@ class NotificationHtmlTest {
             assertEquals(1, Regex("(?i)<br").findAll(html).count(), "$tag -> $html")
         }
     }
+
+    @Test
+    fun `화살표나 태그로 끝나는 줄의 줄바꿈도 바꾼다`() {
+        assertEquals("A -><br/>\nB", NotificationHtml.fromMessage("A ->\nB"))
+        assertEquals("<b>제목</b><br/>\n내용", NotificationHtml.fromMessage("<b>제목</b>\n내용"))
+    }
 }

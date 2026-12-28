@@ -258,4 +258,22 @@ class HomePageTest : AbstractIntegrationTest() {
         // 홈의 별칭 `/-_-api`, `/-_-api/v1/`은 토큰 전용 이름 공간이라 세션을 보지 않는다(X-5, D-36). 로그인 전의 홈을 그린다
         listOf("/-_-api", "/-_-api/v1/").forEach { path -> mockMvc.perform(get(path).session(session)).andExpect(status().isOk) }
     }
+
+    @Test
+    fun `설정 행이 둘이어도 홈이 열리고 저장하면 먼저 만든 행을 고친다`() {
+        val (session, user) = login("homedup")
+        val first = settings.save(UserSetting(user = user, loginDefaultPage = "/notifications")); val second = settings.save(UserSetting(user = user, loginDefaultPage = "/projects"))
+        settings.flush()
+        mockMvc.perform(get("/").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/notifications"))
+        mockMvc.perform(post("/user/defultLoginPage").queryParam("path", "issues").session(session)).andExpect(status().isOk)
+        assertEquals("issues", settings.findById(first.id!!).get().loginDefaultPage); assertEquals("/projects", settings.findById(second.id!!).get().loginDefaultPage)
+    }
+
+    @Test
+    fun `알림 더 보기는 범위를 벗어난 시작 위치와 개수를 400으로 거절한다`() {
+        val (session, _) = login("homemore")
+        for ((from, limit) in listOf("-1" to "20", "0" to "0", "0" to "-1", "0" to "101", "0" to "1000000"))
+            mockMvc.perform(get("/notification").queryParam("from", from).queryParam("limit", limit).session(session)).andExpect(status().isBadRequest)
+        for (limit in listOf("1", "20", "100")) mockMvc.perform(get("/notification").queryParam("from", "0").queryParam("limit", limit).session(session)).andExpect(status().isOk)
+    }
 }
