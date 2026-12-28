@@ -17,18 +17,32 @@ data class AuditVerification(val ok: Boolean, val checked: Long, val brokenId: L
 /**
  * 감사 해시 사슬을 처음부터 다시 계산해 변조나 누락을 찾는다(`decisions.md` D-62). 보존으로 지운 앞부분은 [AuditChainHead]의 `pruned_hash`에서 이어 가며,
  * 마지막 기록이 사슬의 끝(`last_id`, `last_hash`)과 같은지도 본다. 끝 기록을 지우는 변조는 이 비교로 잡는다.
+ *
+ * 검증하는 동안에도 기록은 계속 더해지고 보존 처리가 앞부분을 지울 수 있다. 그래서 처음에 읽은 끝까지만 검증하고, 어긋났는데 그 사이 앞부분이 지워졌으면 처음부터 다시 한다.
  */
 @Service
 class AuditVerifier(private val logs: AuditLogRepository, private val heads: AuditChainHeadRepository) {
 
     @Transactional(readOnly = true)
     fun verify(): AuditVerification {
-        val head = heads.findById(1L).orElse(null)
-        var previousHash = head?.prunedHash ?: AuditHash.GENESIS
-        var lastId = head?.prunedThroughId ?: 0L
+        var state = heads.currentState()
+        repeat(MAX_RESTARTS) {
+            val result = verifyThrough(state)
+            if (result.ok) return result
+            val now = heads.currentState()
+            if (now?.prunedThroughId == state?.prunedThroughId) return result
+            state = now
+        }
+        return verifyThrough(state)
+    }
+
+    /** [state]의 끝까지 검증한다. 끝 행이 없으면 있는 기록을 모두 검증한다. */
+    private fun verifyThrough(state: AuditChainState?): AuditVerification {
+        var previousHash = state?.prunedHash ?: AuditHash.GENESIS
+        var lastId = state?.prunedThroughId ?: 0L
         var checked = 0L
         while (true) {
-            val page = logs.findByIdGreaterThanOrderByIdAsc(lastId, PageRequest.of(0, PAGE))
+            val page = logs.findByIdGreaterThanAndIdLessThanEqualOrderByIdAsc(lastId, state?.lastId ?: Long.MAX_VALUE, PageRequest.of(0, PAGE))
             if (page.isEmpty()) break
             for (entry in page) {
                 if (entry.prevHash != previousHash) return AuditVerification(false, checked, entry.id, "prev_hash")
@@ -40,11 +54,14 @@ class AuditVerifier(private val logs: AuditLogRepository, private val heads: Aud
                 checked++
             }
         }
-        if (head != null && (head.lastId != lastId || head.lastHash != previousHash)) return AuditVerification(false, checked, head.lastId, "head")
+        if (state != null && (state.lastId != lastId || state.lastHash != previousHash)) return AuditVerification(false, checked, state.lastId, "head")
         return AuditVerification(true, checked)
     }
 
     private companion object {
         const val PAGE = 500
+
+        /** 보존 처리와 겹쳤을 때 처음부터 다시 하는 최대 횟수이다. */
+        const val MAX_RESTARTS = 3
     }
 }

@@ -126,11 +126,17 @@ class AuditChainHead(
     var prunedHash: String = AuditHash.GENESIS
 )
 
+/** 한 시점에 읽은 사슬의 끝([AuditChainHead])의 값이다. */
+data class AuditChainState(val lastId: Long, val lastHash: String, val prunedThroughId: Long, val prunedHash: String)
+
 /** [AuditLog] 저장소이다. 조회 조건은 [AuditQueryService]가 명세로 만든다. */
 interface AuditLogRepository : JpaRepository<AuditLog, Long>, JpaSpecificationExecutor<AuditLog> {
 
     /** [id]보다 큰 번호의 기록을 번호순으로 읽는다(사슬 검증과 보존 처리가 쪽으로 나눠 읽는다). */
     fun findByIdGreaterThanOrderByIdAsc(id: Long, pageable: Pageable): List<AuditLog>
+
+    /** [id]보다 크고 [last]까지의 기록을 번호순으로 읽는다(사슬 검증이 처음에 읽은 끝까지만 본다). */
+    fun findByIdGreaterThanAndIdLessThanEqualOrderByIdAsc(id: Long, last: Long, pageable: Pageable): List<AuditLog>
 
     /** 보존 기간이 지났지만 아직 비우지 않은 [prefix] 범주의 기록을 번호순으로 읽는다(비움 대상). */
     fun findByActionStartingWithAndCreatedMillisLessThanAndRedactedAtIsNullAndContentHashIsNotNullOrderByIdAsc(prefix: String, millis: Long, pageable: Pageable): List<AuditLog>
@@ -143,4 +149,8 @@ interface AuditChainHeadRepository : JpaRepository<AuditChainHead, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select h from AuditChainHead h where h.id = 1")
     fun lockHead(): AuditChainHead?
+
+    /** 지금 저장된 사슬의 끝이다. 같은 트랜잭션에서 다시 불러도 앞서 읽은 엔티티가 아니라 새로 커밋된 값을 읽는다. 행이 없으면 `null`이다. */
+    @Query("select new dev.yona.domain.audit.AuditChainState(h.lastId, h.lastHash, h.prunedThroughId, h.prunedHash) from AuditChainHead h where h.id = 1")
+    fun currentState(): AuditChainState?
 }
