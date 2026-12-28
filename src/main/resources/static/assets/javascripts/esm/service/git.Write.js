@@ -72,7 +72,10 @@ const Write = function(options){
             $(this).next("pre.commitMsg.desc").toggleClass("hidden");
         });
 
+        // 되살린 초안은 사용자가 쓴 글이므로 병합 결과의 본문으로 덮어쓰지 않는다
+        const initialBody = elements.body.val();
         temporarySaveHandler(elements.body);
+        vars.isDraftRestored = elements.body.val() !== initialBody;
 
         if(elements.state === "OPEN") {
             _checkMergeResult();
@@ -106,13 +109,15 @@ const Write = function(options){
 
     /**
      * Request merge result with changed branch.
+     * 브랜치를 거듭 바꾸면 요청이 겹치므로 마지막 요청의 응답만 화면과 제출 검사에 쓴다.
      *
      * @private
      */
     async function _checkMergeResult(){
         const data = _getFormValue();
+        const requestNumber = vars.requestNumber = (vars.requestNumber || 0) + 1;
 
-        if(!data.fromBranch && !data.toBranch){
+        if(!data.fromBranch || !data.toBranch){
             return;
         }
 
@@ -127,12 +132,18 @@ const Write = function(options){
                     "data": data
                 });
             } catch (failure) {
-                _onErrorMergeResult(failure);
+                if(requestNumber === vars.requestNumber){
+                    _onErrorMergeResult(failure);
+                }
                 return;
             }
-            _onSuccessMergeResult(resultHTML);
+            if(requestNumber === vars.requestNumber){
+                _onSuccessMergeResult(resultHTML);
+            }
         } finally {
-            NProgress.done();
+            if(requestNumber === vars.requestNumber){
+                NProgress.done();
+            }
         }
     }
 
@@ -187,7 +198,7 @@ const Write = function(options){
 
     /**
      * Fill form input title and body with merge result data
-     * if user doesn't have typed.
+     * if user doesn't have typed. 초안을 되살린 본문은 채우지 않는다.
      *
      * @param data
      * @private
@@ -198,7 +209,9 @@ const Write = function(options){
 
         if(!isUserHasTyped){
             elements.title.val(data.title);
-            elements.body.val(data.body);
+            if(!vars.isDraftRestored){
+                elements.body.val(data.body);
+            }
         }
     }
 

@@ -84,7 +84,8 @@
         function _setItemSelected(welTarget){
             htElement.welSelectedLabel.html(welTarget.html());
             // 메뉴 항목의 `dropdown-item`(Bootstrap 4)은 메뉴 안의 모양이므로 단추 라벨에는 남기지 않는다.
-            htElement.welSelectedLabel.find(".dropdown-item").removeClass("dropdown-item");
+            // 항목이 하는 일(`data-action`)도 남기지 않는다. 남기면 메뉴를 열려고 라벨을 누를 때 그 일이 실행된다.
+            htElement.welSelectedLabel.find(".dropdown-item").removeClass("dropdown-item").removeAttr("data-action");
             htElement.waItems.removeClass("active");
             welTarget.addClass("active");
         }

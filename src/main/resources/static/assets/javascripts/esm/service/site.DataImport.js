@@ -35,12 +35,13 @@ const DataImport = function (htOptions) {
     function _onSubmit(oEvent) {
         const file = welFile.prop("files") && welFile.prop("files")[0];
         oEvent.preventDefault();
-        if (!file || !window.tus || !window.tus.isSupported) {
-            // 파일이 없으면 보낼 것이 없고, tus를 쓸 수 없는 브라우저는 v1.6처럼 한 번에 올린다
-            if (file) { welForm.off("submit", _onSubmit); welForm.trigger("submit"); }
+        if (!file || !window.confirm(htOpt.sConfirm)) { return; }
+        if (!window.tus || !window.tus.isSupported) {
+            // tus를 쓸 수 없는 브라우저는 v1.6처럼 한 번에 올린다
+            welForm.off("submit", _onSubmit);
+            welForm.trigger("submit");
             return;
         }
-        if (!window.confirm(htOpt.sConfirm)) { return; }
         _start(file);
     }
 

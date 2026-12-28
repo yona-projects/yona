@@ -57,7 +57,7 @@ const Global = function(htOptions){
                 document.location.reload();
             },
             "error": function(){
-                $yona.notify("Server Error");
+                $yona.notify(Messages("error.internalServerError"));
             }
         })
 

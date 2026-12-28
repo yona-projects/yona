@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { confirmRole, restoreRole } from "./member.Role.js";
 import { serverUrl } from "../util.js";
 
 const Member = function(htOptions){
@@ -65,16 +66,19 @@ const Member = function(htOptions){
     }
 
     function _updater(item) {
-        return htVar.htUserData[item].loginId;
+        // 고른 항목이 없으면 입력란을 비운다
+        return htVar.htUserData?.[item]?.loginId;
     }
 
     /**
-     * For more information, See "source" option at
-     * http://twitter.github.io/bootstrap/javascript.html#typeahead
+     * 자동 완성의 후보를 찾는다(`ui/Typeahead.js`의 `source`). 응답이 순서대로 오지 않을 수 있으므로 마지막 검색어의 것만 쓴다.
      *
-     * @param {Function} fProcess
+     * @param {String} sQuery 검색어
+     * @param {Function} fProcess 후보 배열을 받는 함수
      */
     function _source(sQuery, fProcess) {
+        const nRequest = htVar.nRequest = (htVar.nRequest || 0) + 1;
+
         // 직전에 모두 받아 둔 후보는 그 검색어를 이어 친 동안 다시 쓴다
         if (htVar.bIsLastRangeEntire && sQuery.includes(htVar.sLastQuery)) {
             fProcess(htVar.htCachedUsers);
@@ -86,7 +90,10 @@ const Member = function(htOptions){
                 "htData"    : htVar.htData,
                 "sDataType" : "json",
                 "fOnLoad"    : function(oData, oStatus, oXHR){
-                    let sContentRange = oXHR.getResponseHeader('Content-Range');
+                    if (nRequest !== htVar.nRequest) {
+                        return;
+                    }
+                    const sContentRange = oXHR.getResponseHeader('Content-Range');
 
                     htVar.bIsLastRangeEntire = _isEntireRange(sContentRange);
                     htVar.sLastQuery = sQuery;
@@ -101,7 +108,6 @@ const Member = function(htOptions){
                     htVar.htUserData = userData;
                     htVar.htCachedUsers = userInfos;
                     fProcess(userInfos);
-                    sContentRange = null;
                 },
                 "fOnError"    : function(){
                     fProcess([]); // 입력은 계속할 수 있어야 하므로 후보만 비운다
@@ -217,24 +223,6 @@ const Member = function(htOptions){
     }
 
     /**
-     * 역할 변경이 실패했을 때 드롭다운의 라벨과 값을 서버가 가진 원래 역할(`data-selected`)로 되돌린다.
-     * v1.6은 실패해도 안내가 없고 라벨이 바뀐 채로 남아 실제와 다르게 보였다(organization-F2).
-     *
-     * @param {Wrapped Element} welApply 눌렀던 역할 항목의 링크
-     */
-    function _restoreRole(welApply){
-        const welGroup = welApply.closest(".btn-group");
-        const welOriginal = welGroup.find("li[data-selected='true']");
-        if(welOriginal.length === 0){
-            return;
-        }
-        welGroup.find(".d-label").html(welOriginal.find("a").html()).find(".dropdown-item").removeClass("dropdown-item");
-        welGroup.find("li").removeClass("active");
-        welOriginal.addClass("active");
-        welGroup.find("input[type='hidden']").val(welOriginal.attr("data-value"));
-    }
-
-    /**
      * @param {String} sURL
      */
     function _showConfirmDeleteMember(sURL){
@@ -262,9 +250,10 @@ const Member = function(htOptions){
             "htData" : {"id": sRoleId},
             "fOnError": function(oXHR) {
                 $yona.alert(_errorMessage(oXHR));
-                _restoreRole(welApply);
+                restoreRole(welApply);
             },
             "fOnLoad" : function(oData, oStatus, oXHR) {
+                confirmRole(welApply);
                 if (oXHR.responseText != "") {
                     const htData = JSON.parse(oXHR.responseText);
                     document.location.replace(htData.location);

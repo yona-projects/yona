@@ -12,7 +12,7 @@ async function base(html, file, ctor, options, { validator = false } = {}) {
     $yona.isImageFile = (el) => /\.(png|jpg)$/i.test(el.data('fake') || '');
     $yona.showPopover = (el, o) => window.__pop.push([el.attr('name'), o.placement, o.content]);
     window.NProgress = { start: () => window.__np.push('start'), done() {} };
-    window.bootstrap = { Modal: { getOrCreateInstance: (el) => ({ show: () => window.__modal.push(['show', el.id]), hide: () => window.__modal.push(['hide', el.id]) }) } };
+    window.bootstrap = { Modal: { getOrCreateInstance: (el) => ({ show: () => window.__modal.push(['show', el.id]), hide: () => window.__modal.push(['hide', el.id]) }) }, Popover: { getInstance: () => null } };
     yona.Attachments = function () { window.__att++; };
     yona.http = { ajax: (url, o) => { window.__ajax.push([url, o]); return {}; } };
   });
@@ -64,11 +64,11 @@ export const tests = [
     await page.evaluate(() => { $('#leaveBtn').trigger('click'); const err = window.__ajax[0][1].error; err({ responseText: '{"errorMsg":"organization.member.leave.last"}' }); err({ responseText: 'oops' }); });
     assert.deepEqual(await get(page, '__notes'), ['organization.member.leave.last', 'organization.member.leave.unknownerror']); assert.deepEqual(await get(page, '__modal'), [['hide', 'alertLeave'], ['hide', 'alertLeave']]); await page.close();
   } },
-  { name: '조직 전역: 가입 신청 단추는 href로 POST하고 기본 동작을 막으며, 실패하면 "Server Error"를 알린다', run: async () => {
+  { name: '조직 전역: 가입 신청 단추는 href로 POST하고 기본 동작을 막으며, 실패하면 서버 오류 문구를 알린다', run: async () => {
     const page = await base(`<a id="enrollBtn" href="/org/enroll">e</a>`, 'esm/service/organization.Global.js', 'yona.organization.Global');
     const prevented = await page.evaluate(() => { const e = $.Event('click'); $('#enrollBtn').trigger(e); return e.isDefaultPrevented(); });
     const [url, o] = (await get(page, '__ajax'))[0]; assert.equal(prevented, true); assert.deepEqual([url, o.method], ['/org/enroll', 'post']);
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__notes'), ['Server Error']); await page.close();
+    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__notes'), ['error.internalServerError']); await page.close();
   } },
 
   { name: '마일스톤 보기: 첨부 영역마다 내려받기를 붙이되 이미 붙은 곳은 건너뛴다', run: async () => {

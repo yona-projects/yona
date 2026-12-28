@@ -91,9 +91,9 @@ export const tests = [
     assert.deepEqual(await get(page, '__a'), ['/vcs', 'post', { targetVcs: 'GIT' }]);
     await page.evaluate(() => { $('input[name=targetVcs][value=Mercurial]').prop('checked', true).trigger('change'); });
     assert.deepEqual(await page.evaluate(() => [$('.vcs-description').text(), $('.vcs-requestion').text()]), ['설명M', '요청M']);
+    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__hidden'), ['alertChangeVCS']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.changeVCS.error']);
     await page.evaluate(() => { $('#btnChangeVCSExec').trigger('click'); window.__b = window.__ajax[1][1].data; });
-    assert.deepEqual(await get(page, '__b'), { targetVcs: 'Mercurial' });
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__hidden'), ['alertChangeVCS']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.changeVCS.error']); await page.close();
+    assert.deepEqual(await get(page, '__b'), { targetVcs: 'Mercurial' }, '실패한 뒤에는 바꾼 종류로 다시 보낼 수 있다'); await page.close();
   } },
   { name: '프로젝트 이전: 이름을 입력해야 owner를 쿼리로 PUT하며 한 번만 보낸다. 실패하면 모달을 닫고 알린다', run: async () => {
     const page = await base(`<button id="btnTransferExec" disabled></button><input id="transferConfirmName"><input id="owner" value="newowner"><div id="alertTransfer"></div>`, 'esm/service/project.Transfer.js', 'yona.project.Transfer', { sTransferURL: '/transfer', sProjectName: 'o/p' });

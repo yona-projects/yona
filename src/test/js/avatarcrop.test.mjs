@@ -58,7 +58,7 @@ const stripedImage = (page, w = 800, h = 600) => page.evaluate(({ w, h }) => {
 
 /** 업로드가 끝났다는 신호를 줘서 자르기 모달을 연다. */
 async function showCrop(page, url) {
-  await page.evaluate((u) => { yona.Files.handlers.default.successUpload({ oRes: { mimeType: 'image/png', url: u, id: 7, size: 1000 } }); }, url);
+  await page.evaluate((u) => { yona.Files.handlers.avatarUpload.successUpload({ oRes: { mimeType: 'image/png', url: u, id: 7, size: 1000 } }); }, url);
   await page.waitForSelector('#avatarCropWrap cropper-canvas');
   await page.waitForFunction(() => { const s = document.querySelector('#avatarCropWrap cropper-selection'); return s && s.width > 0; });
 }

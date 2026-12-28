@@ -23,8 +23,8 @@ import { register } from "../namespace.js";
 
 const Delete = function(htOptions){
 
-    const htVar = {};
     const htElement = {};
+    let bSending = false;
 
     /**
      * initialize
@@ -45,11 +45,11 @@ const Delete = function(htOptions){
 
     /**
      * 확인 창의 "예" 단추는 `owner/name`을 정확히(대소문자 포함) 입력했을 때만 켠다(A-536, GitHub 방식).
-     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다.
+     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다. 요청을 보낸 뒤에는 답이 올 때까지 꺼 두어 두 번 보내지 않는다.
      */
     function _syncExecButton(){
         const matched = htElement.welConfirmName.val() === htOptions.sProjectName;
-        htElement.welBtnDeletePrj.prop("disabled", !matched);
+        htElement.welBtnDeletePrj.prop("disabled", bSending || !matched);
     }
 
     /**
@@ -62,9 +62,13 @@ const Delete = function(htOptions){
         htElement.welBtnDeletePrj.on("click", (weEvt) =>{
             weEvt.preventDefault();
             weEvt.stopPropagation();
-            if(htElement.welConfirmName.val() !== htOptions.sProjectName){ return; }
+            if(bSending || htElement.welConfirmName.val() !== htOptions.sProjectName){ return; }
+            bSending = true;
+            _syncExecButton();
             yona.Request.send("delete", htOptions.sDeleteURL).then((result) =>{
                 if(result.ok === false){
+                    bSending = false;
+                    _syncExecButton();
                     bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertDeletion")).hide();
                     $yona.alert(Messages("project.delete.error"));
                 }

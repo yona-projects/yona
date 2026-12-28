@@ -15,6 +15,7 @@ import { register } from "../namespace.js";
 const Delete = function(htOptions){
 
     const htElement = {};
+    let bSending = false;
 
     /**
      * 요소를 잡고 이벤트를 건다.
@@ -34,10 +35,10 @@ const Delete = function(htOptions){
     }
 
     /**
-     * 입력한 이름이 그룹 이름과 정확히 같을 때만 "삭제" 단추를 켠다.
+     * 입력한 이름이 그룹 이름과 정확히 같을 때만 "삭제" 단추를 켠다. 요청을 보낸 뒤에는 답이 올 때까지 꺼 두어 두 번 보내지 않는다.
      */
     function _syncExecButton(){
-        htElement.welExec.prop("disabled", htElement.welConfirmName.val() !== htOptions.sOrgName);
+        htElement.welExec.prop("disabled", bSending || htElement.welConfirmName.val() !== htOptions.sOrgName);
     }
 
     /**
@@ -47,9 +48,11 @@ const Delete = function(htOptions){
     function _onClickExec(weEvt){
         weEvt.preventDefault();
         weEvt.stopPropagation();
-        if (htElement.welConfirmName.val() !== htOptions.sOrgName) {
+        if (bSending || htElement.welConfirmName.val() !== htOptions.sOrgName) {
             return;
         }
+        bSending = true;
+        _syncExecButton();
         yona.http.ajax({
             type: "delete",
             url: htOptions.sDeleteURL,
@@ -57,6 +60,8 @@ const Delete = function(htOptions){
                 location.href = htOptions.sHomeURL;
             },
             error: function(jqXHR){
+                bSending = false;
+                _syncExecButton();
                 bootstrap.Modal.getOrCreateInstance(document.getElementById("alertDeletion")).hide();
                 let sErrorMsg;
                 try {

@@ -24,6 +24,7 @@ import { register } from "../namespace.js";
 const Transfer = function(htOptions){
             
     const htElement = {};
+    let bSending = false;
     
     /**
      * initialize
@@ -44,10 +45,10 @@ const Transfer = function(htOptions){
 
     /**
      * 확인 창의 "예" 단추는 `owner/name`을 정확히(대소문자 포함) 입력했을 때만 켠다(A-538, GitHub 방식).
-     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다.
+     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다. 요청을 보낸 뒤에는 답이 올 때까지 꺼 두어 두 번 보내지 않는다.
      */
     function _syncExecButton(){
-        htElement.welBtnTransferPrj.prop("disabled", htElement.welConfirmName.val() !== htOptions.sProjectName);
+        htElement.welBtnTransferPrj.prop("disabled", bSending || htElement.welConfirmName.val() !== htOptions.sProjectName);
     }
 
 
@@ -60,12 +61,12 @@ const Transfer = function(htOptions){
         htElement.welModal.on("show.bs.modal", () => { htElement.welConfirmName.val(""); _syncExecButton(); });
         // v1.6은 `.one("click")`이라 한 번 실패하면 같은 화면에서 다시 "예"를 눌러도 아무 반응이 없었다(project-F19).
         // 요청 중에만 중복 전송을 막고, 실패하면 다시 보낼 수 있게 푼다.
-        let bSending = false;
         htElement.welBtnTransferPrj.on("click", () =>{
             if(bSending || htElement.welConfirmName.val() !== htOptions.sProjectName){
                 return;
             }
             bSending = true;
+            _syncExecButton();
             yona.http.ajax(htOptions.sTransferURL + "?owner=" + $("#owner").val(), {
                 "method" : "put",
                 "success": function(oRes, sStatus, oXHR){
@@ -80,6 +81,7 @@ const Transfer = function(htOptions){
                 },
                 "error": function(){
                     bSending = false;
+                    _syncExecButton();
                     bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertTransfer")).hide();
                     $yona.alert(Messages("project.transfer.error"));
                     return false;

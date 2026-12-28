@@ -1,7 +1,7 @@
 // 라벨 편집 화면(`esm/service/issue.LabelEditor.js`): 라벨 추가 검증과 요청, 새 분류 확인, 중복 검사, 삭제, 분류와 라벨 수정 요청, 색 입력 처리를 고정한다(시험 채우기, D-123).
 // 서버 요청(`yona.http.ajax`)과 알림창, 확인창, Modal, NProgress는 가짜로 바꿔 호출을 기록한다.
 import assert from 'node:assert/strict';
-import { pageWith, classicFromEsm, sourceSnippet } from './harness.mjs';
+import { pageWith, classicFromEsm } from './harness.mjs';
 
 const HTML = `
 <form id="f" action="/labels"><input name="category" value=""><input name="name" value=""><input name="color" value="">
@@ -52,14 +52,11 @@ export const tests = [
     await page.evaluate(() => { $('.upd').first().trigger('click'); }); assert.equal(await page.inputValue('#elab [name=name]'), '7');
     await page.evaluate(() => { $('#elab .btnSubmit').trigger('click'); }); assert.deepEqual(await get(page, '__pop'), [], '이름을 바꾸지 않았는데 중복이라고 했다'); await page.close();
   } },
-  { name: '분류: 새 분류의 이름에 든 HTML은 라벨 편집의 분류 목록과 확인 창에서 실행되지 않는다', run: async () => {
+  { name: '분류: 새 분류의 이름에 든 HTML은 확인 창에서 실행되지 않는다', run: async () => {
     const bad = '</option></select><img src=x onerror=window.__xss=1>';
     const page = await open({ resp: { ok: { category: bad, categoryId: 77 } } }); await fill(page, bad, 'n', '#ff0000'); await submit(page);
     const message = (await get(page, '__confirms'))[0].m; assert.ok(!message.includes('<img'), message);
-    // 라벨을 더하면 곧바로 화면을 다시 열어 결과를 볼 수 없으므로, option을 더하는 함수만 떼어 시험한다
-    const code = sourceSnippet('esm/service/issue.LabelEditor.js', 'function _addCategoryIntoEditFormSelect(', '/**\n     * Refresh element.list');
-    const added = await page.evaluate(([code, bad]) => { new Function('elements', 'bad', code + '; _addCategoryIntoEditFormSelect(77, bad);')({ editLabelCategory: $('#elab select') }, bad); return [$('#elab option[value=77]').text(), $('#elab img').length]; }, [code, bad]);
-    assert.deepEqual(added, [bad, 0]); await page.close();
+    await page.close();
   } },
   { name: '추가: 분류, 이름, 색 중 하나라도 비어 있으면 알림창을 띄우고 요청하지 않는다', run: async () => {
     const page = await open(); await fill(page, 'Bug', '', '#ff0000'); await submit(page);
@@ -126,7 +123,7 @@ export const tests = [
     assert.equal(await page.evaluate(() => $('#ecat [name=name]').val()), 'Bug'); assert.equal(await page.evaluate(() => $('#ecat [name=isExclusive]').val()), 'true'); assert.deepEqual((await get(page, '__modal'))[0], ['show', 'ecat']);
     await page.evaluate(() => { $('#ecat [name=name]').val(' Bugs '); $('#ecat .btnSubmit').trigger('click'); }); await page.waitForTimeout(60);
     assert.deepEqual(await get(page, '__ajax'), [['/cat/9', 'put', { id: 9, name: 'Bugs', isExclusive: 'true', 'project.id': 4 }]]);
-    assert.deepEqual(await get(page, '__alerts'), ['label.failedTo|label.category.edit\ne']); assert.ok((await get(page, '__modal')).some((m) => m[0] === 'hide')); await page.close();
+    assert.deepEqual(await get(page, '__alerts'), ['label.failedTo|label.category.edit\ne']); assert.ok(!(await get(page, '__modal')).some((m) => m[0] === 'hide'), '실패했는데 고치던 창을 닫았다'); await page.close();
   } },
   { name: '라벨 수정: 단추를 누르면 이름, 색, 분류를 채우고 모달을 연다. 저장하면 PUT으로 보낸다', run: async () => {
     const page = await open({ resp: {} });

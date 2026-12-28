@@ -6,9 +6,8 @@
  **/
 
 import { register } from "../namespace.js";
+import { opensNewTab } from "../util.js";
 
-var lastClicked = "";
-var mainWidth = "";
 var isLeftMenuHide = false;
 
 /**
@@ -63,15 +62,20 @@ var twoColumnPanel = (function () {
     };
 })();
 
+/** 2단 보기를 켰는지 기억하는 저장소의 키이다. 저장소를 쓸 수 없는 브라우저에서는 이번 화면에서만 동작한다. */
+const STORAGE_KEY = "useTwoColumnMode";
+
+function readTwoColumnMode() {
+    try { return localStorage.getItem(STORAGE_KEY) === "true"; } catch (e) { return false; }
+}
+
+function writeTwoColumnMode(enabled) {
+    try { localStorage.setItem(STORAGE_KEY, enabled); } catch (e) { /* 기억만 못 할 뿐이다 */ }
+}
+
 function _initTwoColumnMode(){
     const $twoColumnMode = $("#two-column-mode");
-    const useTwoColumnMode = localStorage.getItem('useTwoColumnMode');
     const $title = $('.title, .twoColumeModeTarget');
-
-    const $projectPageWrap = $('.project-page-wrap');
-    if (mainWidth === "") {
-        mainWidth = $projectPageWrap.css("width") || $(".page-wrap").css("width");
-    }
 
     if( isLeftMenuHide ) {
         $(".left-menu").hide(0);
@@ -85,7 +89,7 @@ function _initTwoColumnMode(){
         e.stopPropagation();
     });
 
-    if( useTwoColumnMode  === 'true'){
+    if( readTwoColumnMode() ){
         attachPageSlideEvent($twoColumnMode, $title);
         bindFrameLoading();
     } else {
@@ -96,11 +100,11 @@ function _initTwoColumnMode(){
 
     $twoColumnMode.on('click', function () {
         if(this.checked){
-            localStorage.setItem('useTwoColumnMode', true);
+            writeTwoColumnMode(true);
             attachPageSlideEvent($twoColumnMode, $title);
             bindFrameLoading();
         } else {
-            localStorage.setItem('useTwoColumnMode', false);
+            writeTwoColumnMode(false);
             $('.post-item').removeClass('highlightBg').css("cursor", "");
             unbindEvents();
         }
@@ -112,6 +116,7 @@ function _initTwoColumnMode(){
         twoColumnMode.prop('checked', true);
 
         title.on('click.twoColumnPanel', function(e){
+            if (opensNewTab(e)) { return; }
             e.preventDefault();
             e.stopPropagation();
             twoColumnPanel.toggle($(this).attr("href"), this);
@@ -119,6 +124,7 @@ function _initTwoColumnMode(){
         $('.post-item').css("cursor", "pointer");
 
         title.on('click.changeUrlWhenClick', function(e){
+            if (opensNewTab(e)) { return; }
             const $this = $(this);
             if (!history.state) {
                 window.history.pushState({ startPath: location.pathname }, $this.text(), $this.attr("href"));
@@ -138,6 +144,7 @@ function _initTwoColumnMode(){
 
     function bindFrameLoading() {
         $title.on('click.iframeLoading', function (e) {
+            if (opensNewTab(e)) { return; }
             $('.post-item').removeClass('highlightBg');
             $(this).closest('.post-item').addClass('highlightBg');
 

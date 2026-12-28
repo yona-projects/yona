@@ -307,13 +307,13 @@ const LabelEditor = function(options){
      * @private
      */
     function _isLabelExists(categoryName, labelName){
-        return (_getCategoryElement(categoryName).find('[data-label-name="' + labelName + '"]').length > 0);
+        return _getCategoryElement(categoryName).find("[data-label-name]")
+            .is((i, el) => el.getAttribute("data-label-name") === labelName);
     }
 
     /**
      * Add specified label into category.
-     * append label name to typeahead source,
-     * and render list which the label has added.
+     * 분류 이름을 자동 완성 후보에 더하고 목록을 새로 읽는다.
      *
      * @param label
      * @private
@@ -321,20 +321,9 @@ const LabelEditor = function(options){
     function _addLabelIntoCategory(label){
         if(_isNewCategory(label.category)){
             vars.categories.push(label.category);
-            _addCategoryIntoEditFormSelect(label.categoryId, label.category);
         }
 
         _reloadLabelList();
-    }
-
-    /**
-     * Add new category option into select on edit label form
-     *
-     * @param label
-     * @private
-     */
-    function _addCategoryIntoEditFormSelect(categoryId, categoryName){
-        elements.editLabelCategory.append(new Option(categoryName, categoryId));
     }
 
     /**
@@ -616,7 +605,8 @@ const LabelEditor = function(options){
      * @private
      */
     function _getCategoryElement(categoryName){
-        return $('div.category-wrap[data-category-name="' + categoryName + '"]');
+        // 이름에 따옴표가 있어도 선택자가 깨지지 않도록 속성 값을 직접 비교한다
+        return $("div.category-wrap").filter((i, el) => el.getAttribute("data-category-name") === categoryName);
     }
 
     /**
@@ -638,6 +628,7 @@ const LabelEditor = function(options){
     /**
      * "click" event handler of submit button on edit category form.
      * Send update category request to "categoryUpdateUri".
+     * 실패하면 고치던 값을 다시 쓸 수 있게 창을 닫지 않는다.
      *
      * @private
      */
@@ -661,9 +652,9 @@ const LabelEditor = function(options){
                 _showError(failure, "label.category.edit");
                 return;
             }
+            bootstrap.Modal.getOrCreateInstance(elements.editCategoryForm[0]).hide();
             _reloadLabelList();
         } finally {
-            bootstrap.Modal.getOrCreateInstance(elements.editCategoryForm[0]).hide();
             NProgress.done();
         }
     }
@@ -740,7 +731,7 @@ const LabelEditor = function(options){
     }
 
     /**
-     * 라벨 수정 요청을 보내고 결과에 따라 목록을 새로 읽거나 오류를 보인다.
+     * 라벨 수정 요청을 보내고 결과에 따라 목록을 새로 읽거나 오류를 보인다. 실패하면 고치던 값을 다시 쓸 수 있게 창을 닫지 않는다.
      * 앞의 핸들러가 `return false`로 기본 동작을 막기도 하므로 `async`로 만들지 않고 이 함수로 분리했다.
      *
      * @param requestData
@@ -759,9 +750,9 @@ const LabelEditor = function(options){
                 _showError(failure, "label.edit");
                 return;
             }
+            bootstrap.Modal.getOrCreateInstance(elements.editLabelForm[0]).hide();
             _reloadLabelList();
         } finally {
-            bootstrap.Modal.getOrCreateInstance(elements.editLabelForm[0]).hide();
             NProgress.done();
         }
     }

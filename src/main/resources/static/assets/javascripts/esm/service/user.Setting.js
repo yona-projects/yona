@@ -107,14 +107,14 @@ const Setting = function(htOptions){
      * @private
      */
     function _initAvatarUploader(){
-        // 아바타 기본 업로더 설정
+        // 고른 이미지와 자른 이미지는 이름 공간을 나눠 올린다. 나누지 않으면 자른 이미지를 올린 뒤에도 자르기 창이 다시 열린다
         yona.Files.attach({
             "beforeUpload"  : _onAvatarBeforeUpload,
             "successUpload" : _onAvatarUploaded,
             "errorUpload"   : _onAvatarUploadError,
             "uploadProgress": _onAvatarUploading
-        });
-        yona.Files.getUploader(".avatar-frm");
+        }, "avatarUpload");
+        yona.Files.getUploader(".avatar-frm", undefined, "avatarUpload");
 
         htElement.welBtnSubmitCrop.on("click", _onClickBtnSubmitCrop);
         htElement.welAvatarCropImg.on("load", _onAvatarCropImageLoad);
@@ -311,12 +311,11 @@ const Setting = function(htOptions){
     }
 
     /**
-     * @param {Wrapped Event} weEvt
-     * @param {Number} nPosition
-     * @param {Number}
+     * @param {Hash Table} htData
+     * @param {Number} htData.nPercentComplete 올린 비율(0~100)
      */
-    function _onAvatarUploading(weEvt, nPosition, nTotal, nPercent){
-        _setAvatarProgressBar(nPercent);
+    function _onAvatarUploading(htData){
+        _setAvatarProgressBar(htData.nPercentComplete);
         htElement.welAvatarProgress.css("opacity", 1);
     }
 

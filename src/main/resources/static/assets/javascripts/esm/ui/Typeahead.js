@@ -133,7 +133,12 @@
             if (this.query.length < this.minLength) {
                 return this.shown ? this.hide() : this;
             }
-            const items = typeof this.source === "function" ? this.source(this.query, this.process.bind(this)) : this.source;
+            const lookupNumber = this.lookupNumber = (this.lookupNumber || 0) + 1;
+            // 나중에 온 후보는 그 사이 다시 찾았거나 입력란을 떠났으면 보이지 않는다
+            const process = (aItems) =>{
+                if (lookupNumber === this.lookupNumber && document.activeElement === this.input) { this.process(aItems); }
+            };
+            const items = typeof this.source === "function" ? this.source(this.query, process) : this.source;
             return items ? this.process(items) : this;
         },
 
@@ -366,6 +371,8 @@
         * @param {Function} fProcess
         */
         function _onTypeAhead(sQuery, fProcess) {
+            const nRequest = htVar.nRequest = (htVar.nRequest || 0) + 1;
+
             // 직전에 모두 받아 둔 후보는 그 검색어를 이어 친 동안 다시 쓴다
             if (htVar.bIsLastRangeEntire && sQuery.includes(htVar.sLastQuery)) {
                 fProcess(htVar.htCachedUsers);
@@ -377,14 +384,16 @@
                     "htData"    : htVar.htData,
                     "sDataType" : "json",
                     "fOnLoad"    : function(oData, oStatus, oXHR){
-                        let sContentRange = oXHR.getResponseHeader('Content-Range');
+                        if (nRequest !== htVar.nRequest) {
+                            return; // 마지막 검색어의 응답만 쓴다
+                        }
+                        const sContentRange = oXHR.getResponseHeader('Content-Range');
 
                         htVar.bIsLastRangeEntire = _isEntireRange(sContentRange);
                         htVar.sLastQuery = sQuery;
                         htVar.htCachedUsers = oData;
 
                         fProcess(oData);
-                        sContentRange = null;
                     },
                     "fOnError"    : function(){
                         fProcess([]); // 입력은 계속할 수 있어야 하므로 후보만 비운다

@@ -6,27 +6,18 @@
  **/
 
 import { register } from "../namespace.js";
+import { projectNameError } from "../util.js";
 
 const New = function(htOptions){
 
-    const htVar = {};
     const htElement = {};
 
     function _init(htOptions){
-        _initVar();
         _initElement(htOptions);
         _attachEvent();
         _focusOnFirstField();
 
         _showErrors(htOptions.htError);
-    }
-
-    /**
-     * initialize variables
-     */
-    function _initVar(){
-        htVar.rxPrjName = /^[0-9A-Za-z-_\.가-힣]+$/;
-        htVar.aReservedWords = [".", "..", ".git"];
     }
 
     /**
@@ -133,22 +124,10 @@ const New = function(htOptions){
      */
     function _validateForm(evt){
         const error = {};
-        const projectName = htElement.welInputProjectName.val();
+        const nameError = projectNameError(htElement.welInputProjectName.val());
 
-        if(projectName.length === 0){
-            error.name = error.name || [];
-            error.name.push(Messages("project.name.alert"));
-        }
-
-        if(!htVar.rxPrjName.test(projectName)){
-            error.name = error.name || [];
-            error.name.push(Messages("project.name.alert"));
-        }
-
-        // 서버(`ProjectNameRules`)와 같게 본다: 예약어는 대소문자를 가리지 않고, `.wiki`로 끝나는 이름도 쓸 수 없다(위키 저장소 이름과 겹친다)
-        if(htVar.aReservedWords.indexOf(projectName.toLowerCase()) > -1 || /\.wiki$/i.test(projectName)){
-            error.name = error.name || [];
-            error.name.push(Messages("project.name.reserved.alert"));
+        if(nameError){
+            error.name = [Messages(nameError)];
         }
 
         if(htElement.welInputGitRepoURL.length > 0 &&

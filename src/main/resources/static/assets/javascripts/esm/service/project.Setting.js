@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { projectNameError } from "../util.js";
 
 const Setting = function(htOptions){
 
@@ -31,17 +32,8 @@ const Setting = function(htOptions){
      */
     function _init(htOptions){
         const htOpt = htOptions || {};
-        _initVar(htOpt);
         _initElement(htOpt);
         _attachEvent();
-    }
-
-    /**
-     * initialize variables
-     */
-    function _initVar(htOptions){
-        htVar.rxPrjName = /^[0-9A-Za-z-_\.가-힣]+$/;
-        htVar.aReservedWords = [".", "..", ".git"];
     }
 
     /**
@@ -88,13 +80,9 @@ const Setting = function(htOptions){
     }
 
     function _onClickBtnSave(){
-        const sPrjName = htElement.welInputName.val();
-        if(!htVar.rxPrjName.test(sPrjName)){
-            $yona.showAlert(Messages("project.name.alert"));
-            return false;
-        }
-        if(htVar.aReservedWords.indexOf(sPrjName) >= 0){
-            $yona.showAlert(Messages("project.name.reserved.alert"));
+        const sError = projectNameError(htElement.welInputName.val());
+        if(sError){
+            $yona.showAlert(Messages(sError));
             return false;
         }
 
@@ -126,17 +114,25 @@ const Setting = function(htOptions){
             htElement.welMenuSettingReview.prop("checked", htVar.bRememberedReview === true);
 
             htElement.welReviewerCountSettingPanel.show();
-            htElement.welDefaultBranceSettingPanel.show();
-            htElement.welSubMenuProjectChangeVCS.show();
+            _turnOnCode();
         }
+    }
+
+    /**
+     * 코드 메뉴를 켜고, 코드를 끌 때 숨긴 기본 브랜치와 저장소 종류 설정을 다시 보인다. 풀 리퀘스트나 리뷰를 켜도 코드가 함께 켜진다.
+     */
+    function _turnOnCode() {
+        htElement.welMenuSettingCode.prop("checked", true);
+        htElement.welDefaultBranceSettingPanel.show();
+        htElement.welSubMenuProjectChangeVCS.show();
     }
 
     function _onClickMenuSettingPullRequest() {
         const isChecked = $(this).prop("checked");
         
         if(isChecked) {
-            htElement.welMenuSettingCode.prop("checked", true);
-            htElement.welReviewerCountSettingPanel.show();    
+            _turnOnCode();
+            htElement.welReviewerCountSettingPanel.show();
         } else {
             htElement.welReviewerCountSettingPanel.hide();    
         }   
@@ -146,8 +142,8 @@ const Setting = function(htOptions){
         const isChecked = $(this).prop("checked");
         
         if(isChecked) {
-            htElement.welMenuSettingCode.prop("checked", true);
-        }     
+            _turnOnCode();
+        }
     }
 
     _init(htOptions);

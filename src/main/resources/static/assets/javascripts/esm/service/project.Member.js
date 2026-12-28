@@ -20,7 +20,8 @@
  */
 
 import { register } from "../namespace.js";
-import { serverUrl } from "../util.js";
+import { confirmRole, restoreRole } from "./member.Role.js";
+import { serverUrl, statusMessage } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -67,16 +68,19 @@ const Member = function(htOptions){
     }
 
     function _updater(item) {
-        return htVar.htUserData[item].loginId;
+        // 고른 항목이 없으면 입력란을 비운다
+        return htVar.htUserData?.[item]?.loginId;
     }
 
     /**
-     * For more information, See "source" option at
-     * http://twitter.github.io/bootstrap/javascript.html#typeahead
+     * 자동 완성의 후보를 찾는다(`ui/Typeahead.js`의 `source`). 응답이 순서대로 오지 않을 수 있으므로 마지막 검색어의 것만 쓴다.
      *
-     * @param {Function} fProcess
+     * @param {String} sQuery 검색어
+     * @param {Function} fProcess 후보 배열을 받는 함수
      */
     function _source(sQuery, fProcess) {
+        const nRequest = htVar.nRequest = (htVar.nRequest || 0) + 1;
+
         // 직전에 모두 받아 둔 후보는 그 검색어를 이어 친 동안 다시 쓴다
         if (htVar.bIsLastRangeEntire && sQuery.includes(htVar.sLastQuery)) {
             fProcess(htVar.htCachedUsers);
@@ -88,7 +92,10 @@ const Member = function(htOptions){
                 "htData"    : htVar.htData,
                 "sDataType" : "json",
                 "fOnLoad"   : function(oData, oStatus, oXHR){
-                    let sContentRange = oXHR.getResponseHeader('Content-Range');
+                    if (nRequest !== htVar.nRequest) {
+                        return;
+                    }
+                    const sContentRange = oXHR.getResponseHeader('Content-Range');
 
                     htVar.bIsLastRangeEntire = _isEntireRange(sContentRange);
                     htVar.sLastQuery = sQuery;
@@ -103,7 +110,6 @@ const Member = function(htOptions){
                     htVar.htUserData = userData;
                     htVar.htCachedUsers = userInfos;
                     fProcess(userInfos);
-                    sContentRange = null;
                 },
                 "fOnError"  : function(){
                     fProcess([]); // 입력은 계속할 수 있어야 하므로 후보만 비운다
@@ -171,11 +177,24 @@ const Member = function(htOptions){
                 }
             });
         } catch (res) {
-            const error = JSON.parse(res.responseText);
-            $yona.notify(error.loginId.pop(), 3000);
+            $yona.notify(_reasonOf(res), 3000);
             return;
         }
         location.reload();
+    }
+
+    /**
+     * 구성원을 더하지 못한 이유이다. 검증에 걸린 응답은 `{"loginId": [문구]}`이고, 그 밖의 응답(권한 없음, 서버 오류)은 상태로 알린다.
+     *
+     * @param {Object} res 실패한 응답
+     * @return {String}
+     */
+    function _reasonOf(res){
+        try {
+            return JSON.parse(res.responseText).loginId.pop() || statusMessage(res.status);
+        } catch (e) {
+            return statusMessage(res.status);
+        }
     }
 
     /**
@@ -251,10 +270,19 @@ const Member = function(htOptions){
             return false;
         }
 
+        const welApply = $(this);
+
         // send request
         $yona.sendForm({
             "sURL"   : sURL,
-            "htData" : {"id": sRoleId}
+            "htData" : {"id": sRoleId},
+            "fOnLoad": function(){
+                confirmRole(welApply);
+            },
+            "fOnError": function(oXHR){
+                $yona.notify(statusMessage(oXHR.status));
+                restoreRole(welApply);
+            }
         });
     }
 

@@ -26,6 +26,7 @@ const NO_CONTENT = 204;
 const ChangeVCS = function(options){
             
     const elements = {};
+    let isSending = false;
     
     /**
      * initialize
@@ -53,19 +54,19 @@ const ChangeVCS = function(options){
         // 확인 창을 열 때마다 입력을 비우고 "예"를 끈다
         elements.modal.on("show.bs.modal", () => { elements.confirmName.val(""); syncExecButton(); });
         elements.btnChangeVCSExec.on("click", () => {
-            if(elements.confirmName.val() === options.sProjectName){ changeVCS(); }
+            if(!isSending && elements.confirmName.val() === options.sProjectName){ changeVCS(); }
         });
         elements.targetVCS.on("change", () =>{ showTexts(options.oTexts || {}); });
     }
 
-    /**
-     * 선택한 종류에 맞게 안내와 확인 문구를 갈아 끼운다
-     */
     /** 선택한 종류이다. 라디오가 없는 화면이면 비어 있다 */
     function selectedTarget(){
         return elements.targetVCS.filter(":checked").val();
     }
 
+    /**
+     * 선택한 종류에 맞게 안내와 확인 문구를 갈아 끼운다
+     */
     function showTexts(texts){
         const target = selectedTarget();
         const text = texts[target];
@@ -77,10 +78,10 @@ const ChangeVCS = function(options){
 
     /**
      * 확인 창의 "예" 단추는 `owner/name`을 정확히(대소문자 포함) 입력했을 때만 켠다(A-538, GitHub 방식).
-     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다.
+     * 서버 요청 계약은 그대로이고 화면에서만 한 번 더 확인한다. 요청을 보낸 뒤에는 답이 올 때까지 꺼 두어 두 번 보내지 않는다.
      */
     function syncExecButton(){
-        elements.btnChangeVCSExec.prop("disabled", elements.confirmName.val() !== options.sProjectName);
+        elements.btnChangeVCSExec.prop("disabled", isSending || elements.confirmName.val() !== options.sProjectName);
     }
 
     function changeVCS() {
@@ -97,6 +98,8 @@ const ChangeVCS = function(options){
                 }
             },
             "error": function(){
+                isSending = false;
+                syncExecButton();
                 bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertChangeVCS")).hide();
                 $yona.alert(Messages("project.changeVCS.error"));
             }
@@ -105,6 +108,8 @@ const ChangeVCS = function(options){
         if(elements.targetVCS.length){
             ajaxOptions.data = {"targetVcs": selectedTarget()};
         }
+        isSending = true;
+        syncExecButton();
         yona.http.ajax(options.sTransferURL, ajaxOptions);
     }
 

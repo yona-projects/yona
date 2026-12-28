@@ -84,6 +84,7 @@ const resetPassword = function(){
     function _onFormValidate(aErrors){
         let welTarget;
 
+        $yona.hidePopover(htElement.welForm.find("input")); // 고친 입력란의 오류가 남지 않게 먼저 닫는다
         aErrors.forEach((htError) =>{
             welTarget = htElement.welForm.find("input[name=" + htError.name + "]");
             if(welTarget){

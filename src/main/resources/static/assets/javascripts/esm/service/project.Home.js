@@ -31,12 +31,9 @@ const Home = function(htOptions){
         _initVar(htOpt);
         _initElement(htOptions);
         _attachEvent();
-
-//            _resizeProjectInfo();
     }
 
     function _initVar(htOptions){
-        htVar.sRepoURL = htOptions.sRepoURL;
         htVar.sURLProject = htOptions.sURLProject;
     }
 
@@ -146,12 +143,6 @@ const Home = function(htOptions){
             });
         });
     }
-
-    /*
-    function _resizeProjectInfo(){
-        htElement.welHomeInfo.width(htElement.welHome.width() - (htElement.welHomeLogo.width() + htElement.welHomeMember.width() + 21));
-    }
-    */
 
     _init(htOptions || {});
 };
