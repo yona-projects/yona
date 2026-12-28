@@ -219,7 +219,6 @@ class NotificationListenerTest : AbstractIntegrationTest() {
         entityManager.flush()
         val comment = eventRepository.findAll().single { it.eventType == EventType.NEW_COMMENT }
         assertEquals(ResourceType.NONISSUE_COMMENT, comment.resourceType); assertEquals("Re: [${p.name}] 글 (1)", comment.title); assertEquals(setOf(author.loginId), logins(comment))
-        assertTrue(true)
     }
 
     @Test

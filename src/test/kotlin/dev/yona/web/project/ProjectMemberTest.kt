@@ -122,7 +122,7 @@ class ProjectMemberTest : AbstractIntegrationTest() {
         assertTrue(input.hasAttr("required"))
         assertEquals("Add new member ID.", input.attr("placeholder"))
         // 한글 아이디를 공식으로 허용하므로 서버 규칙(LoginIdRules)과 같이 한글을 받는다(usersec-F3)
-        assertEquals("^[a-zA-Z0-9가-힣-]+([_.][a-zA-Z0-9가-힣-]+)*$", input.attr("pattern"))
+        assertEquals("^[a-zA-Z0-9가-힣\\-]+([_.][a-zA-Z0-9가-힣\\-]+)*$", input.attr("pattern"))
         assertEquals("Enter Valid ID", input.attr("title"))
         assertEquals("Add", form.selectFirst("button")?.text()?.trim())
     }

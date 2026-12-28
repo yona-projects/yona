@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 /**
  * 메시지 번들의 값이 화면에 온전히 나오는지 확인한다. 메시지는 `always-use-message-format: true`로 `MessageFormat`을 거치므로 작은따옴표 하나는 화면에서 사라지고,
  * 그 뒤의 `{0}`은 치환되지 않는다(두 개여야 하나로 보인다). 값이 비어 있으면 있는 키로 보아 영어로 대신하지 않는다.
+ * v1.6 러시아어 번들은 값이 빈 문구가 있어 단추와 안내가 글자 없이 나왔다.
  */
 class MessageApostropheTest {
 

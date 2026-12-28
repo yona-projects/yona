@@ -52,6 +52,7 @@ class WebhookInternalBlockTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var admins: SiteAdminRepository
     @Autowired private lateinit var projects: ProjectRepository
+    @Autowired private lateinit var menuSettings: dev.yona.domain.project.ProjectMenuSettingRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var webhooks: WebhookRepository
@@ -89,6 +90,7 @@ class WebhookInternalBlockTest : AbstractIntegrationTest() {
 
     private fun managed(): Pair<Project, User> {
         val project = projects.save(Project(owner = "wibo${++sequence}", name = "wibp$sequence", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
+        menuSettings.save(dev.yona.domain.project.ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
         return project to user().also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }
     }
 

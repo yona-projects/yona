@@ -87,14 +87,6 @@ class MessageParityTest {
         // D-150: topic으로 병합할 때 병합 커밋 방식을 막는 이유
         "pullRequest.merge.merge.topic", "pullRequest.merge.target.missing")
 
-    /**
-     * 일본어 번들에만 채운 키이다. `title.loginFor`는 v1.6 일본어 번들이 `title.signupFor`라는 이름으로 잘못 적은 로그인 화면의 제목이다. v1.6 일본어 번들에 없어 영어로 나오던 풀 리퀘스트 화면 문구 7개이다(UI 계약 재조사, code-F15).
-     * 러시아어와 우즈베크어 번들의 같은 누락은 이번에 다루지 않았으므로 일본어 번들에만 기대한다.
-     */
-    private val japaneseOnlyFixKeys = setOf(
-        "pullRequest.additional.changes", "pullRequest.changes.all", "pullRequest.error.newPullRequestForm", "pullRequest.merge", "pullRequest.review", "pullRequest.review.closed", "pullRequest.review.total", "title.loginFor"
-    )
-
     private val defectFixKeys = setOf(
         // code-F15: v1.6 일본어 번들에 없어 영어로 나오던 코드 화면 문구 13개, project-F1: 한국어 번들은 대문자 `IncludeGitPush`만 있어 화면의 `includeGitPush`가 영어로 나왔다(ja, ru, uz에도 없었다)
         "code.authorDate", "code.copyCommitId", "code.download", "code.new.file", "code.open", "code.open.desc", "code.viewRaw", "code.tooBigFileForCodeBrowser", "code.looseFileSizeLimitForCodeBrowser",
@@ -151,7 +143,8 @@ class MessageParityTest {
             val v16 = snapshot(tag); val v2 = bundleKeys(file)
             assertEquals(emptySet(), v16 - v2 - deadKeysRemoved, "$file: v1.6에 있고 v2에 없는 키(죽은 코드 정리로 지운 키는 제외)")
             assertEquals(emptySet(), v2 intersect deadKeysRemoved, "$file: 죽은 코드 정리로 지운 키가 다시 들어왔다")
-            assertEquals(addedKeys + (defectFixKeys - v16) + mercurialKeys + svnSshKeys + (if (file == "messages_ja_JP.properties") japaneseOnlyFixKeys - v16 else emptySet()) + (snapshot("default") - v16 - deadKeysRemoved), v2 - v16, "$file: v2에만 있는 키는 의도적으로 더한 키와 같아야 한다")
+            // v1.6의 언어별 번들에 빠져 있던 키는 영어 번들의 키를 기준으로 모두 채웠다
+            assertEquals(addedKeys + (defectFixKeys - v16) + mercurialKeys + svnSshKeys + (snapshot("default") - v16 - deadKeysRemoved), v2 - v16, "$file: v2에만 있는 키는 의도적으로 더한 키와 같아야 한다")
         }
     }
 

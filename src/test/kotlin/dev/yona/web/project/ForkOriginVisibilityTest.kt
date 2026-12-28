@@ -61,7 +61,7 @@ class ForkOriginVisibilityTest : AbstractIntegrationTest() {
         projectUsers.save(ProjectUser(user = member, project = original, role = roles.findById(RoleType.MEMBER.id).get()))
         val fork = project("fovowner", "fovfork", ProjectScope.PUBLIC, original)
         projectUsers.save(ProjectUser(user = owner, project = fork, role = roles.findById(RoleType.MANAGER.id).get()))
-        val inOrganization = project("fovorg", "fovforkorg", ProjectScope.PUBLIC, original, organization)
+        project("fovorg", "fovforkorg", ProjectScope.PUBLIC, original, organization)
 
         fun body(path: String, viewer: User?) = mockMvc.perform(get(path).apply { viewer?.let { session(session(it)) } }).andExpect(status().isOk).andReturn().response.contentAsString
         for (path in listOf("/search?keyword=fovfork&searchType=project", "/${fork.owner}/${fork.name}/issues", "/projects?query=fovfork", "/organizations/fovorg", "/fovowner?daysAgo=1&selected=projects")) {
@@ -77,6 +77,5 @@ class ForkOriginVisibilityTest : AbstractIntegrationTest() {
             assertTrue("secret-plan" in api(path, member), "$path: 읽을 수 있는 사람에게는 보인다")
             assertFalse("secret-plan" in api(path, stranger), "$path: 읽을 수 없는 사람에게 원본의 이름이 보인다")
         }
-        assertTrue(inOrganization.id != null)
     }
 }

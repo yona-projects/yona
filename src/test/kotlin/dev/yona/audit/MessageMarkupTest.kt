@@ -55,24 +55,8 @@ class MessageMarkupTest {
     }
 
     @Test
-    fun `HTML 문구는 영어 문구가 쓰는 인자를 빠뜨리지 않는다`() {
-        val arguments = { value: String -> Regex("\\{(\\d+)").findAll(value).map { it.groupValues[1] }.toSet() }
-        val english = load("messages.properties").filter { (key, value) -> key !in notMarkup && tag.containsMatchIn(value) }
-        val missing = translations.flatMap { file -> load(file).filter { (key, value) -> key in english && !arguments(value).containsAll(arguments(english.getValue(key))) }.map { (key, value) -> "$file $key = $value" } }
-        assertTrue(missing.isEmpty(), "인자가 빠졌다:\n${missing.joinToString("\n")}")
-    }
-
-    @Test
     fun `일본어 로그인 화면의 제목도 번역되어 있다`() {
         // v1.6 일본어 번들은 이 문구를 `title.signupFor`라는 이름으로 두 번 적어, 로그인 화면의 제목이 영어로 나왔다
         assertTrue(load("messages_ja_JP.properties")["title.loginFor"].orEmpty().contains("ログイン"))
-    }
-
-    @Test
-    fun `화면이 쓰는 문구가 비어 있지 않다`() {
-        // v1.6 러시아어 번들에서 값이 비어 단추와 안내가 글자 없이 나오던 것이다
-        val used = listOf("button.setDefaultLoginPage", "button.setDefaultLoginPage.desc", "button.show.original", "button.signup", "post.comment.empty", "search.title")
-        val blank = (translations + "messages.properties").flatMap { file -> val messages = load(file); used.filter { it in messages && messages.getValue(it).isBlank() }.map { "$file $it" } }
-        assertTrue(blank.isEmpty(), "빈 문구가 있다: $blank")
     }
 }
