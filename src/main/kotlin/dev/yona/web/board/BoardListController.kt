@@ -62,7 +62,7 @@ class BoardListController(
             .addObject("notices", assembler.assemble(searchService.notices(project), viewer))
             .addObject("totalRows", page.totalRows)
             .addObject("totalPageCount", page.totalPageCount)
-            .addObject("sortLinks", sortLinks(base, condition, pageNum))
+            .addObject("sortLinks", sortLinks(base, condition))
             .addObject("hasLabels", labels.isNotEmpty())
             .addObject("labelGroups", formOptions.labelGroups(labels))
             .addObject("selectedLabelIds", java.util.LinkedHashSet(labelIds))
@@ -73,18 +73,16 @@ class BoardListController(
      * 라벨은 `labelIds=3&labelIds=5`처럼 하나씩 붙인다. v1.6은 번호를 구분자 없이 이어 붙여 둘 이상이면 다른 라벨을 가리켰다
      * (`labelIds=35`, [refactoring-backlog.md] R-28, R-103, [decisions.md] A-50).
      */
-    private fun sortLinks(base: String, condition: PostingSearchCondition, pageNum: Int): List<SortLink> {
-        // v1.6 `urlToList`는 `routes.BoardApp.posts(…, 쪽 번호)`라 쪽 번호가 1이 아니면 `?pageNum=N`이 붙은 채 `?filter=`가 이어 붙는다(물음표가 두 번 나온다).
-        // 검색어도 인코딩하지 않고 그대로 출력한다
-        val listUrl = if (pageNum == 1) base else "$base?pageNum=$pageNum"
-        val filter = condition.filter
+    private fun sortLinks(base: String, condition: PostingSearchCondition): List<SortLink> {
+        // v1.6은 쪽 번호가 1이 아니면 `?pageNum=N?filter=`가 되어 누르면 오류였고 검색어도 인코딩하지 않았다. 정렬을 바꾸면 첫 쪽부터 본다(조직 게시판과 같다)
+        val filter = dev.yona.util.UrlPaths.encode(condition.filter)
         // v1.6처럼 라벨이 없으면 빈 `labelIds=`를 남긴다
         val labels = if (condition.labelIds.isEmpty()) "labelIds=" else condition.labelIds.joinToString("&") { "labelIds=$it" }
         val descending = !condition.orderDir.equals("asc", ignoreCase = true)
         return listOf("updatedDate" to "common.order.updatedDate", "createdDate" to "common.order.date", "numOfComments" to "common.order.comments").map { (field, key) ->
             val current = condition.effectiveOrderBy == field
             val nextDir = if (current && descending) "asc" else "desc"
-            SortLink(field, "$listUrl?filter=$filter&$labels&orderBy=$field&orderDir=$nextDir", current, descending, key)
+            SortLink(field, "$base?filter=$filter&$labels&orderBy=$field&orderDir=$nextDir", current, descending, key)
         }
     }
 

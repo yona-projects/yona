@@ -253,13 +253,16 @@ class BoardListTest : AbstractIntegrationTest() {
         val links = doc(project, null, "filter" to "x y", "orderBy" to "createdDate", "orderDir" to "desc").select(".filters a.filter")
         assertEquals(3, links.size)
         assertTrue(links[1].hasClass("active"))
-        assertEquals("/${project.owner}/${project.name}/posts?filter=x y&labelIds=&orderBy=createdDate&orderDir=asc", links[1].attr("href"))
-        assertEquals("/${project.owner}/${project.name}/posts?filter=x y&labelIds=&orderBy=updatedDate&orderDir=desc", links[0].attr("href"))
-        assertEquals("/${project.owner}/${project.name}/posts?filter=x y&labelIds=&orderBy=numOfComments&orderDir=desc", links[2].attr("href"))
-        // v1.6 urlToList는 쪽 번호가 1이 아니면 `?pageNum=N`을 달고 그 뒤에 `?filter=`를 또 붙인다(물음표 두 개). 검색어는 인코딩하지 않는다
+        assertEquals("/${project.owner}/${project.name}/posts?filter=x%20y&labelIds=&orderBy=createdDate&orderDir=asc", links[1].attr("href"))
+        assertEquals("/${project.owner}/${project.name}/posts?filter=x%20y&labelIds=&orderBy=updatedDate&orderDir=desc", links[0].attr("href"))
+        assertEquals("/${project.owner}/${project.name}/posts?filter=x%20y&labelIds=&orderBy=numOfComments&orderDir=desc", links[2].attr("href"))
+        // 정렬을 바꾸면 첫 쪽부터 본다. v1.6은 `?pageNum=2?filter=`처럼 물음표가 두 번 들어가 누르면 400이었고 검색어의 `+`가 공백으로 바뀌었다
         val many = newProject(); (1..17).forEach { post(many, "글 $it", it.toLong()) }
         val second = doc(many, null, "pageNum" to "2", "filter" to "글").select(".filters a.filter")
-        assertEquals("/${many.owner}/${many.name}/posts?pageNum=2?filter=글&labelIds=&orderBy=updatedDate&orderDir=desc", second[0].attr("href"))
+        assertEquals("/${many.owner}/${many.name}/posts?filter=%EA%B8%80&labelIds=&orderBy=updatedDate&orderDir=desc", second[0].attr("href"))
+        mockMvc.perform(get(java.net.URI.create(second[0].attr("href")))).andExpect(status().isOk)
+        val plus = newProject(); (1..2).forEach { post(plus, "c++ $it", it.toLong()) }
+        assertEquals(List(3) { true }, doc(plus, null, "filter" to "c++").select(".filters a.filter").map { "?filter=c%2B%2B&" in it.attr("href") })
         // 글이 하나뿐이면 정렬 막대를 보이지 않는다.
         val single = newProject(); post(single, "only", 1)
         assertTrue(doc(single).select(".filters").isEmpty())
