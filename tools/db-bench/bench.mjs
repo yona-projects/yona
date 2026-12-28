@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { ADMIN } from '../../e2e/lib/server.mjs';
 import { Session } from '../../e2e/lib/http.mjs';
-import { ROOT, appJar, stop } from './lib.mjs';
+import { ROOT, appJar, exitReason, stop } from './lib.mjs';
 
 const DB = process.argv[2];
 // 변형 실험용 입력: DBCMD(컨테이너 안에서 실행할 셸 명령, 설정 변경 뒤 재시작 포함), APPARGS(앱에 더할 인자), TAG(결과 파일 이름 꼬리)
@@ -48,7 +48,7 @@ const issueTitle = (i) => (i % 700 === 0 ? `희귀어${i / 700} 관련 문제 ${
 
 async function waitHttp(base, ms = 600000) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (child && child.exitCode !== null) throw new Error(`서버가 시작하다 끝났다(종료 코드 ${child.exitCode}). ${join(dataDir, 'server.log')}: ${readFileSync(join(dataDir, 'server.log'), 'utf8').slice(-600)}`); try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch { /* 기동 중 */ } await sleep(1000); }
+  while (Date.now() < end) { if (exitReason(child)) throw new Error(`서버가 시작하다 끝났다(${exitReason(child)}). ${join(dataDir, 'server.log')}: ${readFileSync(join(dataDir, 'server.log'), 'utf8').slice(-600)}`); try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch { /* 기동 중 */ } await sleep(1000); }
   throw new Error('서버가 뜨지 않았다');
 }
 

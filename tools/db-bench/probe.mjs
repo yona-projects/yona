@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, openSync, writeFileSync } 
 import { join } from 'node:path';
 import { ADMIN } from '../../e2e/lib/server.mjs';
 import { Session } from '../../e2e/lib/http.mjs';
-import { ROOT, appJar, stop } from './lib.mjs';
+import { ROOT, appJar, exitReason, stop } from './lib.mjs';
 const [DB, DPORT] = [process.argv[2], process.argv[3]];
 const PORT = 19610;
 const app = { postgres: [`--spring.datasource.url=jdbc:postgresql://localhost:${DPORT}/yona`, '--spring.datasource.username=yona', '--spring.datasource.password=yona'],
@@ -16,7 +16,7 @@ const logf = join(dir, 'server.log');
 const start = () => spawn(process.env.JAVA_HOME + '/bin/java', ['-Xmx2g', '-jar', appJar(), `--server.port=${PORT}`, `--yona.data-dir=${dir}`, '--yona.update.interval=0', '--yona.git-default-branch=master', '--logging.level.org.hibernate.SQL=DEBUG', ...app], { stdio: ['ignore', openSync(logf, 'a'), openSync(logf, 'a')] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const base = `http://localhost:${PORT}`;
-const up = async () => { for (let i = 0; i < 600; i++) { if (child.exitCode !== null) break; try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch {} await sleep(1000); } throw new Error('기동 실패: ' + readFileSync(logf, 'utf8').slice(-600)); };
+const up = async () => { for (let i = 0; i < 600; i++) { if (exitReason(child)) break; try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch {} await sleep(1000); } throw new Error('기동 실패: ' + readFileSync(logf, 'utf8').slice(-600)); };
 let child = start();
 try {
 await up();

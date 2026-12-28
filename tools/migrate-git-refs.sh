@@ -7,7 +7,7 @@
 # 새 버전의 서버가 먼저 만든 `refs/yona/` 참조가 있으면 그것을 지키고 옛 참조만 지운다.
 #
 # 사용: tools/migrate-git-refs.sh [--dry-run] <데이터 디렉터리>
-#   --dry-run  옮길 참조를 보여 주기만 하고 바꾸지 않는다.
+#   --dry-run  옮길 참조와 지우기만 할 참조를 보여 주기만 하고 바꾸지 않는다.
 # 서버를 멈춘 상태에서 돌리기를 권한다. git 명령이 필요하다. 한 저장소가 실패해도 나머지는 계속하고, 하나라도 실패하면 종료 코드 1이다.
 set -u
 
@@ -24,7 +24,8 @@ if [ ! -d "$root" ]; then
   exit 2
 fi
 
-total=0
+moved=0
+dropped=0
 failed=0
 for repo in "$root"/*/*.git; do
   [ -d "$repo" ] || continue
@@ -37,35 +38,35 @@ for repo in "$root"/*/*.git; do
   fi
   [ -n "$list" ] || continue
   mapfile -t refs <<<"$list"
+  # 새 이름의 참조가 이미 있으면 그것을 지키고 옛 참조만 지운다
+  moves=(); drops=()
+  for line in "${refs[@]}"; do
+    if git --git-dir="$repo" show-ref --verify --quiet "refs/yona/${line#* refs/yobi/}"; then drops+=("$line"); else moves+=("$line"); fi
+  done
   if [ "$dry" -eq 1 ]; then
-    for line in "${refs[@]}"; do echo "[dry-run] $name: ${line#* } -> refs/yona/${line#* refs/yobi/}"; done
-    total=$((total + ${#refs[@]}))
+    for line in "${moves[@]}"; do echo "[dry-run] $name: ${line#* } -> refs/yona/${line#* refs/yobi/}"; done
+    for line in "${drops[@]}"; do echo "[dry-run] $name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지운다"; done
+    moved=$((moved + ${#moves[@]})); dropped=$((dropped + ${#drops[@]}))
     continue
   fi
   # 한 저장소의 참조 이동은 하나의 트랜잭션으로 한다(모두 옮기거나 모두 그대로 둔다).
   {
     echo start
-    for line in "${refs[@]}"; do
-      oid="${line%% *}"; ref="${line#* }"; new="refs/yona/${ref#refs/yobi/}"
-      # create는 그사이에 새 참조가 생겼으면 실패해 이 저장소의 이동 전체를 물린다
-      if git --git-dir="$repo" show-ref --verify --quiet "$new"; then
-        echo "$name: $new 가 이미 있어 지키고 $ref 만 지운다" >&2
-      else
-        echo "create $new $oid"
-      fi
-      echo "delete $ref $oid"
-    done
+    # create는 그사이에 새 참조가 생겼으면 실패해 이 저장소의 이동 전체를 물린다
+    for line in "${moves[@]}"; do echo "create refs/yona/${line#* refs/yobi/} ${line%% *}"; done
+    for line in "${refs[@]}"; do echo "delete ${line#* } ${line%% *}"; done
     echo prepare
     echo commit
-  } | git --git-dir="$repo" update-ref --stdin
+  } | git --git-dir="$repo" update-ref --stdin >/dev/null
   if [ $? -eq 0 ]; then
-    echo "$name: 참조 ${#refs[@]}개를 옮겼다"
-    total=$((total + ${#refs[@]}))
+    for line in "${drops[@]}"; do echo "$name: refs/yona/${line#* refs/yobi/} 가 이미 있어 지키고 ${line#* } 만 지웠다"; done
+    echo "$name: 참조 ${#moves[@]}개를 옮기고 ${#drops[@]}개를 지웠다"
+    moved=$((moved + ${#moves[@]})); dropped=$((dropped + ${#drops[@]}))
   else
     echo "$name: 옮기지 못했다" >&2
     failed=$((failed + 1))
   fi
 done
 
-echo "합계: 참조 ${total}개$([ "$dry" -eq 1 ] && echo ' (dry-run, 바뀐 것 없음)'), 실패한 저장소 ${failed}곳"
+echo "합계: 옮긴 참조 ${moved}개, 지우기만 한 옛 참조 ${dropped}개$([ "$dry" -eq 1 ] && echo ' (dry-run, 바뀐 것 없음)'), 실패한 저장소 ${failed}곳"
 [ "$failed" -eq 0 ]

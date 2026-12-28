@@ -13,9 +13,16 @@ export function appJar(dir = join(ROOT, 'build/libs')) {
   return jars[0];
 }
 
+/** 자식 프로세스가 끝났으면 그 까닭(`종료 코드 1`, `신호 SIGKILL`)이고 아직 살아 있거나 없으면 `null`이다. 신호로 죽은 프로세스는 `exitCode`가 `null`이라 `signalCode`도 본다. */
+export function exitReason(child) {
+  if (!child) return null;
+  if (child.exitCode !== null) return `종료 코드 ${child.exitCode}`;
+  return child.signalCode !== null ? `신호 ${child.signalCode}` : null;
+}
+
 /** 자식 프로세스를 끝내고 기다린다. 이미 끝난 프로세스는 `exit` 이벤트가 다시 오지 않으므로 기다리지 않는다. */
 export async function stop(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (!child || exitReason(child)) return;
   const exited = new Promise((r) => child.once('exit', r));
   child.kill();
   await exited;
