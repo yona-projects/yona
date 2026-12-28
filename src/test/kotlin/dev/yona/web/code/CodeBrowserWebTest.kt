@@ -105,6 +105,26 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `하위 폴더의 항목이 스크립트에 주는 경로는 인코딩하지 않은 전체 경로이다`() {
+        val p = project()
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("한글 폴더/하위/100%.txt" to "x".toByteArray(), "한글 폴더/b.txt" to "x".toByteArray())))
+        val doc = page("/${p.owner}/${p.name}/code/master/%ED%95%9C%EA%B8%80%20%ED%8F%B4%EB%8D%94/%ED%95%98%EC%9C%84")
+        val paths = listOf("한글 폴더", "한글 폴더/하위", "한글 폴더/b.txt", "한글 폴더/하위/100%.txt")
+        assertEquals(paths, doc.select(".listitem").map { it.attr("data-path") })
+        assertEquals(paths, doc.select(".listitem .filename a").map { it.attr("data-targetPath") })
+    }
+
+    @Test
+    fun `계정을 알 수 없는 작성자의 그림에는 주소를 달지 않는다`() {
+        val p = project()
+        GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a.txt" to "x".toByteArray())))
+        for (path in listOf("", "/a.txt")) {
+            val avatars = page("/${p.owner}/${p.name}/code/master$path").select(".code-viewer-wrap a.avatar-wrap")
+            assertTrue(avatars.isNotEmpty() && avatars.none { it.hasAttr("href") }, avatars.outerHtml())
+        }
+    }
+
+    @Test
     fun `스크립트의 프로젝트 이름과 처음 경로는 JS가 아니라 HTML 이스케이프로 나온다 (v1_6 view에서 따옴표 안에 곧바로 쓴다)`() {
         // v1.6 code/view.scala.html은 `"sInitialPath": "@path"`처럼 Twirl 값을 문자열에 넣어 `&`, `<`, `'`가 `&amp;`, `&lt;`, `&#x27;`로 나온다
         val p = project()

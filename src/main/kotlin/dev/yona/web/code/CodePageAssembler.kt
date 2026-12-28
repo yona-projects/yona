@@ -93,7 +93,7 @@ class CodePageAssembler(
             val loginId = file["userLoginId"] as? String ?: ""
             FolderEntry(
                 id = "cb-$listPath$fileName", name = fileName, folder = folder,
-                dataPath = if (listPath.isEmpty()) fileName else UrlPaths.join(listPath, fileName),
+                dataPath = if (listPath.isEmpty()) fileName else "${listPath.removeSuffix("/")}/$fileName",
                 href = UrlPaths.join(filePath, fileName), fileClass = if (folder) "dynatree-ico-cf" else "dynatree-ico-c",
                 userHref = userLink(loginId), author = file["author"] as? String ?: loginId, avatarUrl = file["avatar"] as? String ?: "", commitUrl = file["commitUrl"] as? String ?: "",
                 msg = file["msg"] as? String ?: "", ago = (file["createdDate"] as? Long)?.let { helper.agoOrDateString(Date(it)) }.orEmpty()
@@ -152,7 +152,8 @@ class CodePageAssembler(
         return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
     }
 
-    private fun userLink(loginId: String): String = if (loginId.isNotEmpty()) siteUrls.path("/$loginId") else "javascript:void(); return false;"
+    /** 작성자의 주소이다. 계정을 알 수 없으면 `null`이라 화면에서 링크가 되지 않는다. */
+    private fun userLink(loginId: String): String? = if (loginId.isNotEmpty()) siteUrls.path("/$loginId") else null
 
     companion object {
         private val MARKDOWN_EXTENSIONS = setOf("markdown", "mdown", "mkdn", "mkd", "md", "mdwn")

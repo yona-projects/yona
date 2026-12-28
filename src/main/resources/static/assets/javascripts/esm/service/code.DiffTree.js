@@ -67,16 +67,15 @@ const DiffTree = function(htOptions){
         welContainer.data("diffTree", true);
         aBlocks = welBlocks.toArray();
 
-        const root = {folders: {}, order: [], files: [], indices: []};
+        const root = _newFolder();
         aBlocks.forEach(function(elBlock, nIndex){
             const aParts = _pathOf($(elBlock)).split("/").filter(function(s){ return s.length > 0; });
             let node = root;
             aParts.slice(0, -1).forEach(function(sDir){
-                if (!node.folders[sDir]) {
-                    node.folders[sDir] = {folders: {}, order: [], files: [], indices: []};
-                    node.order.push(sDir);
+                if (!node.folders.has(sDir)) {
+                    node.folders.set(sDir, _newFolder());
                 }
-                node = node.folders[sDir];
+                node = node.folders.get(sDir);
                 node.indices.push(nIndex);
             });
             node.files.push({name: aParts.length > 0 ? aParts[aParts.length - 1] : "?", index: nIndex});
@@ -110,16 +109,24 @@ const DiffTree = function(htOptions){
     }
 
     /**
+     * 빈 폴더 노드를 만든다. 폴더 이름에는 `constructor`처럼 객체가 물려받은 이름도 올 수 있으므로 `Map`에 담는다. `Map`은 넣은 순서를 지킨다.
+     * @return {{folders: Map<string, Object>, files: Object[], indices: number[]}} 폴더 노드
+     */
+    function _newFolder(){
+        return {folders: new Map(), files: [], indices: []};
+    }
+
+    /**
      * 폴더 한 단계를 목록으로 그린다. 폴더를 먼저, 파일을 그 뒤에 둔다.
      * @param {Object} node 폴더 노드
      * @return {jQuery} 목록 요소
      */
     function _renderNode(node){
         const welList = $('<ul class="diff-tree-list"></ul>');
-        node.order.forEach(function(sDir){
-            const welFolder = $('<li class="folder"></li>').attr("data-indices", node.folders[sDir].indices.join(","));
-            welFolder.append($('<span class="name"></span>').text(sDir));
-            welFolder.append(_renderNode(node.folders[sDir]));
+        node.folders.forEach(function(folder, sDir){
+            const welFolder = $('<li class="folder"></li>').attr("data-indices", folder.indices.join(","));
+            welFolder.append($('<button type="button" class="name"></button>').text(sDir));
+            welFolder.append(_renderNode(folder));
             welList.append(welFolder);
         });
         node.files.forEach(function(file){

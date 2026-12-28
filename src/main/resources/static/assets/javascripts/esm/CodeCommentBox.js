@@ -108,7 +108,7 @@ const CodeCommentBox = (function(){
         const welFormTarget = _getReviewFormTarget(welTarget);
         const welFormPlace = _getReviewFormPlace(welFormTarget, sPlacement);
 
-        _setReviewFormFields(_getReviewFormFieldData(welFormTarget));
+        _setReviewFormFields(_getFormFieldsFromBlockInfo(welFormTarget.data("blockInfo")));
 
         welFormPlace.find(".write-comment-form").append(htElement.welCommentWrap);
     }
@@ -121,7 +121,7 @@ const CodeCommentBox = (function(){
      * @private
      */
     function _getReviewFormTarget(welTarget){
-        if(!welTarget.data("thread-id") && !welTarget.data("line")){
+        if(!welTarget.data("line")){
             return welTarget.prevUntil("tr[data-line]");
         }
 
@@ -137,10 +137,6 @@ const CodeCommentBox = (function(){
      * @private
      */
     function _getReviewFormPlace(welTarget, sPlacement){
-        if(welTarget.data("thread-id")){
-            return welTarget.closest(".comment-thread-wrap")
-        }
-
         const welPlace = $('<tr class="comment-form"></tr>');
         welPlace.html('<td colspan="3" class="write-comment-form"></td>');
 
@@ -151,19 +147,6 @@ const CodeCommentBox = (function(){
         }
 
         return welPlace;
-    }
-
-    /**
-     * Get data for review form
-     *
-     * @param welTarget
-     * @returns {Object}
-     * @private
-     */
-    function _getReviewFormFieldData(welTarget){
-        return !welTarget.data("thread-id") ?
-                _getFormFieldsFromBlockInfo(welTarget.data("blockInfo")) :
-                {"thread.id": welTarget.data("thread-id")};
     }
 
     /**

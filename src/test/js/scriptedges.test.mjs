@@ -32,11 +32,6 @@ export const tests = [
       assert.deepEqual(r, { error: null, block: 'hel', shown: ['r1'] }, path); await done(page);
     }
   } },
-  { name: '코드 리뷰: 댓글 상자를 닫으면 숨긴 답글 단추 줄이 오류 없이 한 번만 되돌아온다', async run() {
-    const page = await open('<div class="codediff-wrap"><div class="diffs-wrap"><div class="thread-actrow"><button class="btn-thread">답글</button></div></div></div>', ['esm/service/code.Diff.js'], 'yona.CodeCommentBox = { init() {}, show() {}, hide() {} }; yona.CodeCommentBlock = { init() {}, unblock() {} };');
-    const r = await page.evaluate(() => { new yona.code.Diff({ bCommentable: true }); const row = $('.thread-actrow'); $('.thread-actrow button').trigger('click'); const hidden = row.css('display'); $(window).trigger('CodeCommentBox:afterhide'); const back = row.css('display'); row.hide(); $(window).trigger('CodeCommentBox:afterhide'); return [hidden, back, row.css('display')]; });
-    assert.deepEqual(r, ['none', 'block', 'none']); await done(page);
-  } },
   { name: '메일 원문 접기: 단추를 여러 번 눌러도 누를 때마다 보임이 한 번 바뀐다', async run() {
     const page = await open('<div id="m"><p>새 글</p><p>----Original Message----</p><p class="old">옛 글</p></div>', ['esm/OriginalMessage.js']);
     const r = await page.evaluate(() => { yona.OriginalMessage.hide($('#m')); const b = document.querySelector('#m button'); let calls = 0; const show = $.fn.show; const hide = $.fn.hide; const toggle = $.fn.toggle; $.fn.show = function () { calls++; return show.apply(this, arguments); }; $.fn.hide = function () { calls++; return hide.apply(this, arguments); }; $.fn.toggle = function () { calls++; return toggle.apply(this, arguments); };

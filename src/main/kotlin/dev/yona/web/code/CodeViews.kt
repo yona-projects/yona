@@ -30,16 +30,16 @@ data class Crumb(val href: String, val text: String)
  * 폴더 목록의 한 줄이다.
  *
  * @property id `cb-경로이름` 형태의 요소 식별자
- * @property dataPath 코드 브라우저 JS가 쓰는 `data-path`(이 항목의 전체 경로)
+ * @property dataPath 코드 브라우저 JS가 쓰는 `data-path`(이 항목의 전체 경로). 목록의 경로([FolderView.listPath])와 비교하므로 인코딩하지 않는다
  * @property href 항목으로 이동할 주소(폴더는 `#cb-…` 앵커가 붙는다)
  * @property fileClass 아이콘 클래스(`dynatree-ico-cf` 폴더, `dynatree-ico-c` 파일)
- * @property userHref 작성자 링크. 알 수 없으면 `javascript:void();`
+ * @property userHref 작성자 링크. 알 수 없으면 `null`
  * @property author 작성자의 이름이다. 아바타의 대체 글자로 쓴다
  * @property commitUrl 마지막으로 바꾼 커밋의 주소. 모르면 `null`
  */
 data class FolderEntry(
     val id: String, val name: String, val folder: Boolean, val dataPath: String, val href: String, val fileClass: String,
-    val userHref: String, val author: String, val avatarUrl: String?, val commitUrl: String?, val msg: String?, val ago: String
+    val userHref: String?, val author: String, val avatarUrl: String?, val commitUrl: String?, val msg: String?, val ago: String
 )
 
 /** 한 폴더의 목록이다. [listPath]는 폴더 경로(루트는 빈 값)이고 폴더가 앞, 파일이 뒤에 온다. */
@@ -58,7 +58,7 @@ data class FolderView(val listPath: String, val entries: List<FolderEntry>)
  */
 data class FileView(
     val fileName: String, val path: String, val revId: String, val rawUrl: String, val openUrl: String, val historyUrl: String, val commitUrl: String,
-    val userHref: String, val avatarUrl: String?, val author: String, val ago: String, val commitMessage: String, val lineEnding: String,
+    val userHref: String?, val avatarUrl: String?, val author: String, val ago: String, val commitMessage: String, val lineEnding: String,
     val commentCount: Long, val binary: Boolean, val mode: String, val size: Long, val mimeType: String, val data: String?, val renderedMarkdown: String?,
     val editUrl: String?, val maxFileSize: Long, val siteManager: Boolean, val git: Boolean = true, val lfs: LfsFileView? = null, val shortRevId: String = revId.take(7)
 ) {

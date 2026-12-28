@@ -4,7 +4,6 @@ import { pageWith, classicFromEsm } from './harness.mjs';
 
 const HTML = `<table id="diff"><tbody>
 <tr id="t1" data-line="1"><td>a</td></tr><tr id="t2" data-line="2"><td>b</td></tr>
-<tr class="comment-thread-row"><td><div class="comment-thread-wrap"><div id="th" data-thread-id="5">스레드</div><div class="write-comment-form"></div></div></td></tr>
 </tbody></table>
 <div id="holder"><div id="review-form" style="display:none"><form><input type="hidden" name="startLine" value="old"><textarea data-editor-mode="code-review-body"></textarea><div class="upload-wrap"></div><button type="button" data-toggle="close">닫기</button></form></div></div>`;
 const BLOCK = { bIsReversed: true, nStartLine: 1, sStartType: 'add', sStartSide: 'B', nEndLine: 2, sEndSide: 'B', sFilePath: 'a.txt' };
@@ -41,11 +40,6 @@ export const tests = [
     assert.deepEqual(await fields(page), { startLine: '1', startType: 'add', startSide: 'B', endLine: '2', endSide: 'B', filePath: 'a.txt' });
     await page.evaluate(() => { yona.CodeCommentBox.hide(); $('#t1').data('blockInfo', { nStartLine: 9 }); yona.CodeCommentBox.show($('#t1')); });
     assert.equal(await page.locator('#review-form input[name=startLine]').count(), 1); assert.equal(await page.locator('#review-form input[name=startLine]').inputValue(), '9'); await page.close();
-  } },
-  { name: '상자 열기: 대상이 기존 스레드이면 thread.id를 채우고 그 스레드의 폼 자리로 옮기며 새 행은 만들지 않는다', run: async () => {
-    const page = await open();
-    await page.evaluate(() => yona.CodeCommentBox.show($('#th')));
-    assert.deepEqual(await page.evaluate(() => [$('.comment-thread-wrap .write-comment-form #review-form').length, $('tr.comment-form').length, $('#review-form input[name="thread.id"]').val()]), [1, 0, '5']); await page.close();
   } },
   { name: '상자 닫기: 숨기고 처음 부모로 되돌리며 만든 행을 지운다. 닫기 단추도 같다. 열기/닫기 이벤트가 발생한다', run: async () => {
     const page = await open(); await withBlock(page);

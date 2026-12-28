@@ -9322,7 +9322,12 @@ form#newProjectForm, form#importGit {
     // 폴더 이름도 누를 수 있다: 누르면 그 폴더 아래 변경된 파일의 diff를 모두 보인다(하위 폴더 포함)
     li.folder > .name {
         display: block;
+        width: 100%;
         padding: 3px 10px;
+        border: 0;
+        background: none;
+        font-size: inherit;
+        text-align: left;
         color: #6c757d;
         font-weight: 600;
         cursor: pointer;

@@ -21,7 +21,7 @@
 
 import { register } from "../namespace.js";
 import { fromNow } from "../dates.js";
-import { serverUrl } from "../util.js";
+import { decodeSafely, encodePath, opensNewTab, serverUrl, statusMessage } from "../util.js";
 
 const Browser = function(htOptions){
 
@@ -83,7 +83,7 @@ const Browser = function(htOptions){
 
         waFileWrap.each((i, elList) =>{
             const welList = $(elList);
-            const sListPath = welList.data("listpath");
+            const sListPath = welList.attr("data-listpath");
             const welTarget = _findByAttr("data-path", sListPath);
 
             welList.data("content", sListPath);
@@ -115,10 +115,9 @@ const Browser = function(htOptions){
         const elTarget = weEvt.target;
         const welTarget = $(elTarget);
 
-        if(elTarget.tagName.toLowerCase() === 'a' && welTarget.data("type") === "folder"){
+        if(!opensNewTab(weEvt) && elTarget.tagName.toLowerCase() === 'a' && welTarget.data("type") === "folder"){
             const sPreviousHash = document.location.hash;
-            const sTargetPath = welTarget.data("targetpath");
-            document.location.hash = sTargetPath;
+            document.location.hash = encodePath(welTarget.attr("data-targetpath"));
 
             if(document.location.hash === sPreviousHash){
                 $(window).trigger("hashchange");
@@ -131,12 +130,6 @@ const Browser = function(htOptions){
     }
 
     /**
-     * 주소 해시에서 폴더 경로를 읽는다. 폴더 링크에 붙는 `#cb-<경로>` 앵커는 접두어 `cb-`를 벗겨 경로로 읽는다.
-     * 다만 `cb-`로 시작하는 폴더가 화면에 실제로 있으면 접두어가 아니라 폴더 이름이다.
-     *
-     * @return {String} 폴더 경로. 해시가 없으면 빈 문자열
-     */
-    /**
      * 속성 값이 [sValue]와 같은 요소를 찾는다. 경로(주소 해시나 파일 이름)를 선택자 문자열에 이어 붙이면 따옴표나 대괄호가 든 경로에서
      * 선택자 오류가 나므로 속성 값을 직접 비교한다. 평범한 경로에서는 `[속성="값"]` 선택자와 같은 요소를 돌려준다.
      *
@@ -148,8 +141,14 @@ const Browser = function(htOptions){
         return $("[" + sAttr + "]").filter((i, el) => el.getAttribute(sAttr) === sValue);
     }
 
+    /**
+     * 주소 해시에서 폴더 경로를 읽는다. 폴더 링크에 붙는 `#cb-<경로>` 앵커는 접두어 `cb-`를 벗겨 경로로 읽는다.
+     * 다만 `cb-`로 시작하는 폴더가 화면에 실제로 있으면 접두어가 아니라 폴더 이름이다.
+     *
+     * @return {String} 퍼센트 인코딩을 푼 폴더 경로. 해시가 없으면 빈 문자열
+     */
     function _getHashPath(){
-        const sHash = document.location.hash.substr(1);
+        const sHash = decodeSafely(document.location.hash.substring(1));
 
         if(sHash.indexOf("cb-") === 0 && _findByAttr("data-targetpath", sHash).length === 0){
             return sHash.substr(3);
@@ -163,10 +162,9 @@ const Browser = function(htOptions){
             return false;
         }
 
-        const sHash = document.location.hash.substr(1);
         const sTargetPath = _getHashPath();
         const welList = _findByAttr("data-listpath", sTargetPath);
-        const bAnchor = (sTargetPath !== sHash);
+        const bAnchor = (sTargetPath !== decodeSafely(document.location.hash.substring(1)));
 
         let sCheckPath = "";
         htVar.aPathQueue = [];
@@ -199,7 +197,7 @@ const Browser = function(htOptions){
             return false;
         }
 
-        const sTargetPath = decodeURI(htVar.aPathQueue.shift());
+        const sTargetPath = htVar.aPathQueue.shift();
         const welTarget = _findByAttr("data-targetpath", sTargetPath);
 
         if(_isListExistsByPath(sTargetPath)){
@@ -214,7 +212,7 @@ const Browser = function(htOptions){
      * @param {String} sTargetPath
      */
     function _appendFolderList(welTarget, sTargetPath){
-        const sURL = _getCorrectedPath(htVar.sMetaInfoURL, sTargetPath);
+        const sURL = _getCorrectedPath(htVar.sMetaInfoURL, encodePath(sTargetPath));
         const nParentDepth = welTarget.closest(".list-wrap").data("depth") || 0;
         const nNewDepth = nParentDepth + 1;
         _setIndentByDepth(nNewDepth);
@@ -249,8 +247,9 @@ const Browser = function(htOptions){
 
                 NProgress.done();
             },
-            "error"  : function(){
+            "error"  : function(oXHR){
                 NProgress.done();
+                $yona.notify(statusMessage(oXHR.status));
             }
         });
     }
@@ -310,10 +309,6 @@ const Browser = function(htOptions){
     }
 
     /**
-     * @param {Hash Table} htFile
-     * @param {String} sTargetPath
-     */
-    /**
      * 템플릿에 넣을 값 중 파일 이름과 경로처럼 저장소에서 온 글자를 이스케이프한 복사본을 돌려준다.
      * `avatarImg`, `commitMsg`, `commitDate`는 이미 만든 HTML이거나 이스케이프된 값이라 그대로 둔다.
      * 파일 이름에 `<img src=x onerror=...>` 같은 글자가 있어도 마크업이 되지 않게 하려는 것이다.
@@ -331,19 +326,27 @@ const Browser = function(htOptions){
         return htEscaped;
     }
 
+    /**
+     * 목록 한 줄의 템플릿에 넣을 값을 만든다.
+     *
+     * @param {Hash Table} htFile 서버가 준 파일이나 폴더의 정보
+     * @param {String} sTargetPath 목록을 펼친 폴더의 경로
+     * @return {Hash Table}
+     */
     function _getFileInfoForTpl(htFile, sTargetPath){
-        const sAuthorURL = (htFile.userLoginId) ? (window.yonaContextPath || '') + '/' + htFile.userLoginId : 'javascript:void(0); return false;';
+        // 계정을 알 수 없는 작성자의 그림에는 주소를 달지 않는다
+        const sAuthorLink = (htFile.userLoginId) ? ' href="' + $yona.escapeHtml((window.yonaContextPath || '') + '/' + encodeURIComponent(htFile.userLoginId)) + '"' : '';
 
         htFile.commitDate = (typeof htFile.createdDate !=='undefined') ? fromNow(new Date(htFile.createdDate)) : '';
         htFile.fileClass = (htFile.fileName ==='..') ? 'updir' : (htFile.type === "folder" ? 'dynatree-ico-cf' : 'dynatree-ico-c');
-        htFile.avatarImg = (typeof htFile.avatar !== 'undefined') ? '<a href="'+ sAuthorURL + '" class="avatar-wrap smaller"><img src="' + serverUrl(htFile.avatar) + '"></a>' : '';
+        htFile.avatarImg = (typeof htFile.avatar !== 'undefined') ? '<a' + sAuthorLink + ' class="avatar-wrap smaller"><img src="' + $yona.escapeHtml(serverUrl(htFile.avatar)) + '"></a>' : '';
         htFile.commitMsg = $yona.htmlspecialchars(htFile.msg || '');
         htFile.listPath = sTargetPath;
         htFile.targetPath = _getCorrectedPath(sTargetPath, htFile.fileName);
-        htFile.path = _getCorrectedPath(htVar.sBasePathURL, htFile.targetPath);
+        htFile.path = _getCorrectedPath(htVar.sBasePathURL, encodePath(htFile.targetPath));
 
         if(htFile.type === "folder"){
-            htFile.path += ("#cb-" + sTargetPath + htFile.fileName);
+            htFile.path += "#cb-" + encodePath(htFile.targetPath);
         }
 
         return htFile;
@@ -563,35 +566,35 @@ const Browser = function(htOptions){
      * @param {Array} aPathQueue
      */
     function _updateBreadcrumbs(aPathQueue){
-        let sLink, sName;
-        const aCrumbs = ['<a href="' + htVar.sBasePathURL + '">' + htVar.sProjectName + '</a>'];
+        // 폴더 이름은 저장소에서 온 글이므로 글자로만 넣는다
+        const aCrumbs = aPathQueue.map((sPath) =>
+            $("<a>").attr("href", _getCorrectedPath(htVar.sBasePathURL, encodePath(sPath))).text(basename(sPath)));
 
-        aPathQueue.forEach((sPath) =>{
-            sPath = decodeURI(sPath);
-            sLink = _getCorrectedPath(htVar.sBasePathURL, sPath);
-            sName = sPath.split("/").pop();
-            aCrumbs.push('<a href="' + sLink + '">' + sName + '</a>');
-        });
-
-        const breadcrumb = $yona.xssClean(aCrumbs.join(""));
-
-        htElement.welBreadCrumbs.html(breadcrumb);
+        htElement.welBreadCrumbs.empty().append($("<a>").attr("href", htVar.sBasePathURL).text(htVar.sProjectName), aCrumbs);
 
         const $newFileLink = $("#new-file-link");
         const path = _getHashPath();
 
         // 'New File' Button supports only git repositories.
         if ($newFileLink[0]) {
-            const newPath = updateQueryStringParameter($newFileLink.attr("href"), "path", path + "/");
+            const newPath = updateQueryStringParameter($newFileLink.attr("href"), "path", encodePath(path) + "/");
             $newFileLink.attr("href", newPath);
         }
     }
 
+    /**
+     * 주소의 질의에서 [key]의 값을 바꾼다. 없으면 더한다.
+     *
+     * @param {String} uri
+     * @param {String} key
+     * @param {String} value 이미 인코딩한 값
+     * @return {String}
+     */
     function updateQueryStringParameter(uri, key, value) {
         const re = new RegExp("([?&])" + key + "=.*?(&|$)", "i");
         const separator = uri.indexOf('?') !== -1 ? "&" : "?";
         if (uri.match(re)) {
-            return uri.replace(re, '$1' + key + "=" + value + '$2');
+            return uri.replace(re, (sMatch, sBefore, sAfter) => sBefore + key + "=" + value + sAfter);
         }
         else {
             return uri + separator + key + "=" + value;

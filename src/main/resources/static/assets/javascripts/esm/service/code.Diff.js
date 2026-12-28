@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { rafThrottle } from "../util.js";
+import { decodeSafely, rafThrottle } from "../util.js";
 
 const Diff = function(htOptions){
 
@@ -159,7 +159,18 @@ const Diff = function(htOptions){
      * @private
      */
     function _isThreadExistOnCurrentPage(sHash){
-        return ($("#" + sHash).length > 0);
+        return _findByHash(sHash).length > 0;
+    }
+
+    /**
+     * 주소의 해시가 가리키는 요소를 찾는다. 해시에는 선택자로 읽을 수 없는 글자가 들 수 있으므로 아이디로 찾는다.
+     *
+     * @param {String} sHash `#`을 뺀 해시
+     * @returns {jQuery} 없으면 빈 집합
+     * @private
+     */
+    function _findByHash(sHash){
+        return $(document.getElementById(decodeSafely(sHash)));
     }
 
     /**
@@ -167,7 +178,7 @@ const Diff = function(htOptions){
      */
     function _onHashChange(){
         if(location.hash) {
-            _scrollToAndHighlight($(location.hash));
+            _scrollToAndHighlight(_findByHash(location.hash.substring(1)));
         }
     }
 
@@ -180,6 +191,11 @@ const Diff = function(htOptions){
 
         if(!welTarget || welTarget.length === 0 || !welThread || welThread.length === 0){
             return;
+        }
+
+        // 변경 파일 트리(code.DiffTree.js)에서 고르지 않은 파일의 스레드이면 전체 보기로 되돌려야 갈 수 있다
+        if(welTarget.closest(".diff-tree-hidden").length > 0){
+            $(".diff-tree-all").trigger("click");
         }
 
         if(_isFoldedThread(welThread)){
@@ -311,8 +327,6 @@ const Diff = function(htOptions){
             _initCodeCommentBlock();
 
             $('div.diff-body[data-outdated!="true"]').on("click", "tr[data-line] .linenum", _onClickLineNumA);
-
-            htElement.welDiffWrap.on("click", "button.btn-thread", _onClickBtnReplyOnThread);
         } else {
             htElement.welDiffBody.find(".linenum > .yobicon-comments").hide();
         }
@@ -342,22 +356,6 @@ const Diff = function(htOptions){
                 htVar.htBlockInfo = null;
             }
         });
-    }
-
-    /**
-     * @param weEvt
-     * @private
-     */
-    function _onClickBtnReplyOnThread(weEvt){
-        const welButton = $(weEvt.currentTarget);
-        const welActions = welButton.closest(".thread-actrow");
-
-        $(window).one("CodeCommentBox:afterhide", () =>{
-            welActions.show();
-        });
-        yona.CodeCommentBox.show(welButton);
-
-        welActions.hide();
     }
 
     /**
