@@ -41,7 +41,7 @@ class ProjectVcsController(
             vcsService.change(project, targetVcs)
             ResponseEntity.status(HttpStatus.NO_CONTENT).header(HttpHeaders.LOCATION, "/$ownerId/$projectName").build<Void>()
         } catch (e: ProjectChangedException) {
-            // 두 번 눌렀거나 다른 관리자가 먼저 바꿨다. 이미 그 종류인 프로젝트에 요청한 것과 같게 답한다
+            // 두 번 눌렀거나, 다른 관리자가 먼저 바꿨거나, 다른 작업이 끝나지 않아 시작하지 못했다. 이미 그 종류인 프로젝트에 요청한 것과 같게 답한다
             ResponseEntity.status(HttpStatus.BAD_REQUEST).build<Void>()
         } catch (e: Exception) {
             // v1.6은 오류를 기록하고 본문 없는 500을 돌려준다.

@@ -28,6 +28,9 @@ class ProjectNameLocksTest {
         `when`(users.findLoginIdsIgnoreCase(anyString())).thenAnswer { call -> owners.filter { it.equals(call.getArgument<String>(0), ignoreCase = true) } }
     }
 
+    /** 바뀐 것이 있어 거절했는지([busy]가 `false`), 다른 작업을 기다리다 거절했는지(`true`)까지 확인한다. */
+    private fun assertRefused(busy: Boolean, task: () -> Unit) = assertEquals(busy, assertFailsWith<ProjectChangedException> { task() }.busy)
+
     @AfterEach
     fun release() { if (TransactionSynchronizationManager.isSynchronizationActive()) complete() }
 
@@ -70,7 +73,7 @@ class ProjectNameLocksTest {
         // 대소문자만 바뀌어도 저장소의 자리가 다르다
         for (stale in listOf(Project(id = 1L, owner = "alice", name = "app", vcs = "Subversion"), Project(id = 1L, owner = "alice", name = "App", vcs = "GIT"), Project(id = 2L, owner = "alice", name = "app", vcs = "GIT"))) {
             TransactionSynchronizationManager.initSynchronization()
-            assertFailsWith<ProjectChangedException> { locks.holdMoving(stale) }
+            assertRefused(busy = false) { locks.holdMoving(stale) }
             complete()
         }
     }
@@ -95,7 +98,7 @@ class ProjectNameLocksTest {
         owners -= "team"
         for (owner in listOf("team", "Crew")) {
             TransactionSynchronizationManager.initSynchronization()
-            assertFailsWith<ProjectChangedException>(owner) { locks.holdUntilCompletion(owner, "second", null) }
+            assertRefused(busy = false) { locks.holdUntilCompletion(owner, "second", null) }
             complete()
         }
     }
@@ -109,8 +112,8 @@ class ProjectNameLocksTest {
         // 오래 걸리는 포크가 조직이 새로 쓸 이름을 함께 잠그고 있다. `team`을 혼자 잠근 뒤 `crew`에서 실패한다(자물쇠의 차례는 주인의 해시로 정해진다)
         TransactionSynchronizationManager.initSynchronization()
         locks.holdUntilCompletion("crew", "long", null)
-        elsewhere { assertFailsWith<ProjectChangedException> { locks.holdOrganization(organization, "crew") } }
-        elsewhere { assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("crew", "long", null) } }
+        elsewhere { assertRefused(busy = true) { locks.holdOrganization(organization, "crew") } }
+        elsewhere { assertRefused(busy = true) { locks.holdUntilCompletion("crew", "long", null) } }
         // 거절된 요청이 자물쇠를 남기지 않아 다른 작업은 바로 된다
         elsewhere { locks.holdUntilCompletion("team", "other", null) }
         elsewhere { locks.holdUntilCompletion("crew", "other", null) }
@@ -125,15 +128,15 @@ class ProjectNameLocksTest {
         val project = Project(id = 1L, owner = "alice", name = "app", vcs = "GIT")
         `when`(projects.findPlaces(listOf(1L))).thenReturn(listOf(ProjectPlace(1L, "alice", "app", "GIT")))
         TransactionSynchronizationManager.initSynchronization()
-        assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("team", "app", organization) }
+        assertRefused(busy = false) { locks.holdUntilCompletion("team", "app", organization) }
         complete()
         TransactionSynchronizationManager.initSynchronization()
-        assertFailsWith<ProjectChangedException> { locks.holdMoving(project, "team" to "app", organization) }
+        assertRefused(busy = false) { locks.holdMoving(project, "team" to "app", organization) }
         complete()
         // 조직을 찾지 못했는데 그 이름의 조직이 새로 생겼다. 사용자가 아니므로 거절한다
         owners -= "team"
         TransactionSynchronizationManager.initSynchronization()
-        assertFailsWith<ProjectChangedException> { locks.holdUntilCompletion("team", "app", null) }
+        assertRefused(busy = false) { locks.holdUntilCompletion("team", "app", null) }
     }
 
     @Test
@@ -148,7 +151,7 @@ class ProjectNameLocksTest {
         }
         Thread.sleep(200); waiting.interrupt()
         val (failure, interrupted) = result.get(5, TimeUnit.SECONDS)
-        assertEquals(ProjectChangedException::class, failure?.let { it::class }); assertEquals(true, interrupted)
+        assertEquals(true, (failure as? ProjectChangedException)?.busy); assertEquals(true, interrupted)
     }
 
     @Test
