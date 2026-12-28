@@ -18,5 +18,4 @@ open(p, 'w', encoding='utf-8').write(s)
 PY
 for i in db data; do [ -e "$V2D/$i" ] && mv "$V2D/$i" "$V2D/$i.discard.$stamp"; done
 mkdir -p "$V2D/db" "$V2D/data"
-"$HERE/servers.sh" start
-"$HERE/servers.sh" snapshot first
+"$HERE/servers.sh" start && "$HERE/servers.sh" snapshot first

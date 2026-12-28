@@ -5,6 +5,9 @@
 cd "$(dirname "$0")" || exit 1
 . ./env.sh
 failed=0
+fail() { echo "$1: 실패($2)"; failed=1; }
+# 포크와 풀 리퀘스트에 쓰는 브랜치를 만든다
+prepare_pull_requests() { PYTHONPATH=scenarios python3 harness.py run pr1a --out /dev/null >/dev/null 2>&1 && ./pr1.sh >/dev/null 2>&1; }
 # 이름:저장상태:먼저 할 일
 PLAN=(
   "anon_basic:base:"
@@ -35,11 +38,8 @@ want=" $* "
 for item in "${PLAN[@]}"; do
   IFS=: read -r name state pre <<<"$item"
   [ "$#" -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
-  ./servers.sh restore "$state" >/dev/null 2>&1 || { echo "$name: 실패(저장 상태 $state 로 되돌리지 못했다)"; failed=1; continue; }
-  if [ "$pre" = "pr" ]; then
-    PYTHONPATH=scenarios python3 harness.py run pr1a --out /dev/null >/dev/null 2>&1
-    ./pr1.sh >/dev/null 2>&1
-  fi
+  ./servers.sh restore "$state" >/dev/null 2>&1 || { fail "$name" "두 서버를 저장 상태 $state 로 띄우지 못했다"; continue; }
+  if [ "$pre" = "pr" ] && ! prepare_pull_requests; then fail "$name" "풀 리퀘스트를 준비하지 못했다"; continue; fi
   run_report "$name" || failed=1
 done
 
@@ -49,20 +49,28 @@ wants() { [ "$#" -eq 0 ] && return 0; local n; for n in "$@"; do [[ " $WANT " ==
 WANT="$*"
 # 업데이트 확인: 태그가 있는 저장소를 보게 한 서버에서 upd1, 태그를 더한 뒤 upd1b, 저장소를 없앤 뒤 upd1c
 if [ "$#" -eq 0 ] || wants upd1 upd1b upd1c; then
-  ./upd.sh init >/dev/null; ./upd.sh on
-  ./servers.sh restore data2 >/dev/null 2>&1; sleep 6
-  run_one upd1
-  ./upd.sh tag v3.0.0; run_one upd1b
-  mv "$WORK/update-tags.git" "$WORK/update-tags.gone"; run_one upd1c; mv "$WORK/update-tags.gone" "$WORK/update-tags.git"
+  if ./upd.sh init >/dev/null && ./upd.sh on && ./servers.sh restore data2 >/dev/null 2>&1; then
+    sleep 6
+    run_one upd1
+    if ./upd.sh tag v3.0.0; then run_one upd1b; else fail upd1b "태그를 더하지 못했다"; fi
+    mv "$WORK/update-tags.git" "$WORK/update-tags.gone"; run_one upd1c; mv "$WORK/update-tags.gone" "$WORK/update-tags.git"
+  else
+    for name in upd1 upd1b upd1c; do fail "$name" "태그가 있는 저장소를 보는 두 서버를 띄우지 못했다"; done
+  fi
   ./upd.sh off
 fi
 # 최초 설치: first1(설정 화면과 검증), 재시작 뒤 first2, 쓰기 실패 first3
 if [ "$#" -eq 0 ] || wants first1 first2; then
-  ./servers.sh restore first >/dev/null 2>&1; run_one first1
-  ./servers.sh restart >/dev/null 2>&1; run_one first2
+  if ./servers.sh restore first >/dev/null 2>&1; then
+    run_one first1
+    if ./servers.sh restart >/dev/null 2>&1; then run_one first2; else fail first2 "두 서버를 다시 띄우지 못했다"; fi
+  else
+    for name in first1 first2; do fail "$name" "두 서버를 저장 상태 first 로 띄우지 못했다"; done
+  fi
 fi
 if [ "$#" -eq 0 ] || wants first3; then
-  ./first3.sh >/dev/null 2>&1; run_one first3; chmod 755 "$V2D/data/config"
+  if ./first3.sh >/dev/null 2>&1; then run_one first3; else fail first3 "비밀 키를 쓰지 못하는 두 서버를 띄우지 못했다"; fi
+  chmod 755 "$V2D/data/config" 2>/dev/null
 fi
-./servers.sh restore data2 >/dev/null 2>&1
+./servers.sh restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다"; failed=1; }
 exit "$failed"

@@ -7,6 +7,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 case "${1:-}" in
   init)
+    set -e
     rm -rf "$WORK/update-src" "$WORK/update-none.git" "$WORK/update-tags.git"
     git init -q "$WORK/update-src" && cd "$WORK/update-src" && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
     git clone -q --bare "$WORK/update-src" "$WORK/update-none.git"

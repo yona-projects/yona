@@ -377,6 +377,7 @@ def run(args):
     steps: list[Step] = mod.steps()
     a, b = Server("v1.6", args.v16), Server("v2", args.v2)
     same, diffs = 0, []
+    unsent = []
     trace = []
     from collections import Counter
     line_counter: Counter = Counter()
@@ -386,6 +387,7 @@ def run(args):
             ra, rb = a.send(step), b.send(step)
         except requests.RequestException as e:
             diffs.append((i, step, [f"요청 실패: {e}"]))
+            unsent.append(f"{i}번 {step.method} {step.path}: {e}")
             continue
         trace.append({"i": i, "actor": step.actor, "method": step.method, "path": step.path, "v16": ra.status_code, "v2": rb.status_code,
                       "v16_cc": ra.headers.get("cache-control"), "v2_cc": rb.headers.get("cache-control"),
@@ -433,6 +435,10 @@ def run(args):
             for t in trace:
                 f.write(json.dumps(t, ensure_ascii=False) + "\n")
     print(lines[0])
+    if unsent:
+        # 서버가 뜨지 않았거나 도중에 죽은 실행을 "다름"이 많은 결과로 읽지 않게 실패로 끝낸다
+        print(f"요청 {len(unsent)}개를 보내지 못했다. 첫 실패는 {unsent[0][:200]}", file=sys.stderr)
+        return 1
     return 0
 
 

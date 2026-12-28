@@ -17,6 +17,7 @@ def admin(base):
 
 def export(name, base):
     r = admin(base).get(base + "/sites/export")
+    r.raise_for_status()
     path = f"{OUT}/export-{name}.json"
     open(path, "wb").write(r.content)
     return r, json.loads(r.content.decode("utf-8"))
@@ -86,6 +87,7 @@ def do_cross():
         s = admin(base)
         r = s.post(base + "/sites/import", files={"data": ("d.json", data, "application/json")}, allow_redirects=False)
         print(f"{name}에 {src}의 파일 가져오기: {r.status_code} {r.headers.get('Location')} {r.text[:120].strip()!r}")
+        r.raise_for_status()
 
 
 if __name__ == "__main__":

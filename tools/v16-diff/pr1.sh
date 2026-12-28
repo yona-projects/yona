@@ -20,6 +20,6 @@ printf '충돌 내용\n' > README.md
 commit "2026-02-10T11:00:00+0900" "포크: 충돌하는 README"
 for P in 19200 19300; do
   URL="http://other:pass1234@127.0.0.1:$P/other/proj1"
-  git push -q "$URL" master feature conflict 2>&1 | tail -1 || true
+  git push -q "$URL" master feature conflict
 done
 git log --all --format='%H %s' | head -5

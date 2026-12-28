@@ -72,6 +72,7 @@ HOST = object()  # 머리글 값에 쓰면 요청하는 서버의 주소로 바�
 
 
 def req(method, target, host, headers=None, body=b"", version="HTTP/1.1", cookie=""):
+    """요청 글자를 만든다. host는 요청하는 서버의 주소이다. headers의 값이 None이면 그 머리글을 빼고, Host를 주면 서버의 주소 대신 쓴다."""
     h = [f"{method} {target} {version}"]
     hd = {"Host": host, "Accept": "text/html", "Accept-Language": "en-US", "Connection": "close"}
     if cookie:
@@ -188,12 +189,7 @@ def main():
         out = {}
         for name, hp in BASES.items():
             cookie = login_cookie(hp, actor)
-            host = kw.get("headers", {}).get("Host", f"{hp[0]}:{hp[1]}") if kw.get("headers", {}).get("Host", "x") is not None else None
-            headers = dict(kw.get("headers", {}))
-            if "Host" in headers and headers["Host"] is not None and name == "v1.6" and headers["Host"].startswith("127"):
-                pass
-            data = req(method, target.replace("19200", str(hp[1])), host or f"{hp[0]}:{hp[1]}", {k: v for k, v in headers.items() if k != "Host"} | ({"Host": None} if host is None else {}),
-                       kw.get("body", b""), kw.get("version", "HTTP/1.1"), cookie)
+            data = req(method, target.replace("19200", str(hp[1])), f"{hp[0]}:{hp[1]}", kw.get("headers"), kw.get("body", b""), kw.get("version", "HTTP/1.1"), cookie)
             try:
                 out[name] = summary(raw(hp, data))
             except Exception as e:  # noqa: BLE001

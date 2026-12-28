@@ -16,7 +16,8 @@ PY
 }
 run() { # 이름 v16옵션 v2옵션
   printf '%s' "$2" > "$WORK/cfg.v16"; printf '%s' "$3" > "$WORK/cfg.v2"
-  ./servers.sh restore data2 >/dev/null 2>&1; sleep 3
+  ./servers.sh restore data2 >/dev/null 2>&1 || { echo "cfg-$1: 실패(두 서버를 data2로 띄우지 못했다)"; failed=1; return 1; }
+  sleep 3
   run_report cfg1 "cfg-$1" >"$WORK/cfg.summary" || { cat "$WORK/cfg.summary"; failed=1; return 1; }
 }
 while IFS=$'\t' read -r name f16 f2; do
@@ -31,5 +32,5 @@ while IFS=$'\t' read -r name f16 f2; do
   fi
 done < cfgs.tsv
 : > "$WORK/cfg.v16"; : > "$WORK/cfg.v2"
-./servers.sh restore data2 >/dev/null 2>&1
+./servers.sh restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다"; failed=1; }
 exit "$failed"

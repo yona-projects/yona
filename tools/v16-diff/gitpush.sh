@@ -11,5 +11,5 @@ export GIT_AUTHOR_DATE="2026-03-01T09:00:00+0900" GIT_COMMITTER_DATE="2026-03-01
 printf '푸시 시험 %s\n' "$(date +%s)" > "push-test.txt"
 git add -A; git commit -q -m "푸시 시험 커밋"
 for P in 19200 19300; do
-  git push -q "http://$USER:pass1234@127.0.0.1:$P/$OWNER/$NAME" master 2>&1 | tail -1 || true
+  git push -q "http://$USER:pass1234@127.0.0.1:$P/$OWNER/$NAME" master
 done

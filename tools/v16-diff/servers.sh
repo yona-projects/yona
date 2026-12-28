@@ -1,6 +1,7 @@
 #!/bin/bash
 # 비교용 서버 두 대(v1.6 공식 릴리스: 19200, v2: 19300)를 다루는 스크립트이다.
 #   servers.sh start|stop|restart       두 서버 시작, 종료, 재시작
+#   start, restart, snapshot, restore는 두 서버가 모두 떴을 때만 종료 코드가 0이다
 #   servers.sh snapshot <이름>          두 서버의 데이터를 저장 (서버를 멈춘 뒤 저장하고 다시 시작한다)
 #   servers.sh restore <이름>           저장해 둔 상태로 되돌린다 (서버를 멈추고, 지금 데이터는 *.discard.* 로 옆에 치운다)
 #   servers.sh build                    v2를 다시 빌드한다 (실패하면 종료 코드가 0이 아니다)
@@ -82,6 +83,9 @@ start_v2() {
   wait_http http://127.0.0.1:19300/ v2
 }
 
+# 두 서버를 띄운다. 하나가 뜨지 않아도 다른 하나는 띄우고, 둘 다 떴을 때만 0을 돌려준다.
+start_both() { local rc=0; start_sinks; start_v16 || rc=1; start_v2 || rc=1; return "$rc"; }
+
 state_items_v16() { echo "yona.h2.db conf/application.conf repo uploads"; }
 state_items_v2() { echo "db data"; }
 
@@ -93,7 +97,7 @@ prune_discards() { # 경로(접두어)
 
 save_state() { # 이름
   mkdir -p "$SNAP/$1"
-  (cd "$V16" && tar -czf "$SNAP/$1/v16.tgz" $(for i in $(state_items_v16); do [ -e "$i" ] && echo "$i"; done))
+  (cd "$V16" && tar -czf "$SNAP/$1/v16.tgz" $(for i in $(state_items_v16); do [ -e "$i" ] && echo "$i"; done)) || return 1
   (cd "$V2D" && tar -czf "$SNAP/$1/v2.tgz" $(state_items_v2))
 }
 # 저장한 상태가 온전한지 본다. 이름을 잘못 적었는데 지금 데이터를 먼저 치우면 두 서버가 빈 데이터로 뜬다.
@@ -109,18 +113,20 @@ restore_state() { # 이름
   local stamp; stamp=$(date +%s)
   for i in $(state_items_v16); do [ -e "$V16/$i" ] && mv "$V16/$i" "$V16/$i.discard.$stamp"; prune_discards "$V16/$i"; done
   rm -f "$V16/yona.lock.db" "$V16/yona.trace.db"
-  tar -xzf "$SNAP/$1/v16.tgz" -C "$V16"
+  tar -xzf "$SNAP/$1/v16.tgz" -C "$V16" || return 1
   for i in $(state_items_v2); do [ -e "$V2D/$i" ] && mv "$V2D/$i" "$V2D/$i.discard.$stamp"; prune_discards "$V2D/$i"; done
   tar -xzf "$SNAP/$1/v2.tgz" -C "$V2D"
 }
 
 case "${1:-}" in
-  start) start_sinks; start_v16; start_v2 ;;
+  start) start_both ;;
   stop) stop_v16; stop_v2; stop_sinks ;;
-  restart) stop_v16; stop_v2; start_sinks; start_v16; start_v2 ;;
+  restart) stop_v16; stop_v2; start_both ;;
   build) build_v2 ;;
   redeploy-v2) build_v2 && { stop_v2; start_sinks; start_v2; } ;;
-  snapshot) stop_v16; stop_v2; save_state "$2"; start_sinks; start_v16; start_v2 ;;
-  restore) check_state "${2:-}" || exit 1; stop_v16; stop_v2; restore_state "$2"; start_sinks; : > "$WORK/mails-v16.jsonl"; : > "$WORK/mails-v2.jsonl"; : > "$WORK/hooks-v16.jsonl"; : > "$WORK/hooks-v2.jsonl"; start_v16; start_v2 ;;
+  snapshot)
+    [ -n "${2:-}" ] || { echo "저장할 이름이 없다. 사용법: $0 snapshot <이름>" >&2; exit 1; }
+    stop_v16; stop_v2; save_state "$2"; saved=$?; start_both && exit "$saved" ;;
+  restore) check_state "${2:-}" || exit 1; stop_v16; stop_v2; restore_state "$2" || exit 1; : > "$WORK/mails-v16.jsonl"; : > "$WORK/mails-v2.jsonl"; : > "$WORK/hooks-v16.jsonl"; : > "$WORK/hooks-v2.jsonl"; start_both ;;
   *) echo "사용법: $0 start|stop|restart|build|redeploy-v2|snapshot <이름>|restore <이름>"; exit 1 ;;
 esac

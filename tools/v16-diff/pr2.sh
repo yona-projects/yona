@@ -15,7 +15,7 @@ for n, b in BASES.items():
 PYEOF
 . ./env.sh
 SRC=$WORK/git-tester-proj1-base
-for P in 19200 19300; do git -C "$SRC" push -q "http://tester:pass1234@127.0.0.1:$P/corp1/%ED%95%9C%EA%B8%80%EC%A0%80%EC%9E%A5%EC%86%8C" master 2>&1 | tail -1 || true; done
+for P in 19200 19300; do git -C "$SRC" push -q "http://tester:pass1234@127.0.0.1:$P/corp1/%ED%95%9C%EA%B8%80%EC%A0%80%EC%9E%A5%EC%86%8C" master; done
 PYTHONPATH=scenarios python3 harness.py run pr2a --out /dev/null >/dev/null 2>&1
 W=$WORK/pr2-clone
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
@@ -32,6 +32,6 @@ git checkout -q -b conflict master
 printf '충돌 내용\n' > README.md
 commit "2026-02-10T11:00:00+0900" "포크: 충돌하는 README"
 for P in 19200 19300; do
-  git push -q "http://other:pass1234@127.0.0.1:$P/other/%ED%95%9C%EA%B8%80%ED%8F%AC%ED%81%AC" master feature conflict 2>&1 | tail -1 || true
+  git push -q "http://other:pass1234@127.0.0.1:$P/other/%ED%95%9C%EA%B8%80%ED%8F%AC%ED%81%AC" master feature conflict
 done
 git log --all --format='%H %s' | head -3

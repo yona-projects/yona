@@ -22,6 +22,16 @@ gradle_jar() {
   [ -n "$found" ] && echo "$found" || { echo "Gradle 캐시에 $1 이 없다. 저장소에서 ./gradlew testClasses 를 먼저 실행한다." >&2; return 1; }
 }
 
+# 두 서버를 data2로 되돌리고 바꾼 설정을 비운 뒤 끝낸다. 도중에 멈춰도 서버가 시험 상태로 남지 않게 `trap finish_with_data2 EXIT`로 건다.
+finish_with_data2() {
+  local rc=$?
+  : > "$WORK/cfg.v16"; : > "$WORK/cfg.v2"
+  "$DIFF_HOME/servers.sh" restore data2 >/dev/null 2>&1 || { echo "끝난 뒤 두 서버를 data2로 되돌리지 못했다" >&2; rc=1; }
+  exit "$rc"
+}
+# 까닭을 적고 종료 코드 1로 끝낸다.
+die() { echo "실패: $*" >&2; exit 1; }
+
 # 시나리오 하나를 돌리고 "이름: 다름 이전 -> 이후"를 보인다. 이전 보고서는 치워 두므로 실행이 실패하면 옛 값을 새 결과로 읽지 않는다.
 #   run_report <시나리오> [보고서 이름=시나리오]     돌리지 못했거나 보고서가 없으면 1을 돌려주고 이전 보고서를 되돌려 놓는다
 diff_count() { head -1 "$1" 2>/dev/null | sed -n 's/.*다름 \([0-9]*\).*/\1/p'; }
