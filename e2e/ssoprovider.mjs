@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { ADMIN, ROOT, startServer } from './lib/server.mjs';
-const client = await import(process.env.OPENID_CLIENT || '/tmp/claude-1000/-home-jiho-yona-convert-yona/572b44fd-d452-40b9-ac89-25d34813d6ac/scratchpad/mcpclient/node_modules/openid-client/build/index.js');
+// openid-client는 e2e의 devDependencies이다. 다른 곳에 설치했으면 OPENID_CLIENT로 진입 파일(build/index.js)의 경로를 준다
+const client = await import(process.env.OPENID_CLIENT || 'openid-client').catch((e) => {
+  console.error(`openid-client를 불러오지 못했다. e2e 폴더에서 npm install을 실행하거나 OPENID_CLIENT에 진입 파일의 경로를 준다: ${e.message}`); process.exit(2);
+});
 const KC = 'http://localhost:28180'; const REALM = 'corp'; const CALLBACK = 'http://localhost:53114/callback';
 const state = join(ROOT, '.state', 'ssoprovider'); rmSync(state, { recursive: true, force: true });
 const KEY = join(ROOT, '..', 'src', 'test', 'resources', 'oauth2', 'oidc-test-key.pem');
@@ -47,3 +50,4 @@ try {
   if (claims.email === 'kim@corp.example' && claims.sub) ok('외부 앱이 받은 ID 토큰의 사용자는 사내 IdP로 로그인한 사용자이다'); else fail('클레임이 다르다');
 } catch (e) { fail(String(e?.stack || e)); } finally { await browser.close(); await B.stop(); }
 console.log('RESULT', status);
+if (status !== 'ok') process.exitCode = 1;

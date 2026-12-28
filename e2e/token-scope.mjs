@@ -8,7 +8,7 @@
 // 범위마다 다른 API 두 개로 판정한다.
 //   GET /-_-api/v1/users/{user}   : read:user 가 필요하다
 //   GET /-_-api/v1/user/ssh_keys  : read:ssh_key 가 필요하다 (admin:ssh_key 는 write, read 를 포함한다)
-import { chromium, request as pwRequest } from '/home/jiho/yona-convert/node_modules/playwright/index.mjs';
+import { chromium, request as pwRequest } from 'playwright';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:19402';
 const USER = process.env.E2E_USER ?? 'admin';
@@ -47,7 +47,11 @@ async function setScopes(want) {
   }
 }
 const checkedNow = async () => (await page.locator('input[name=scopes]:checked').evaluateAll((els) => els.map((e) => e.value))).sort();
-const listScopes = async (name) => (await page.locator('#token-list tr', { has: page.locator('a.token-edit', { hasText: name }) }).locator('td:nth-child(3) .token-scope').allInnerTexts()).sort();
+/** 목록에서 이름이 [name]인 토큰의 카드이다. */
+const row = (name) => page.locator('#token-list li.token-row', { has: page.locator('a.token-edit', { hasText: name }) });
+const listScopes = async (name) => (await row(name).locator('.token-scope').allInnerTexts()).sort();
+/** 카드의 "범위 제한 없음" 표시 수이다. 카드가 정확히 하나가 아니면 표시가 없는 것과 구분하려고 -1이다. */
+const unrestrictedBadges = async (card) => ((await card.count()) === 1 ? card.locator('.token-scope.text-bg-warning').count() : -1);
 
 async function createToken(name, scopes) {
   await page.goto(BASE + '/user/editform/token/new', { waitUntil: 'load' });
@@ -107,7 +111,7 @@ await saveEdit([]);
 [u, s] = await probe(token);
 check('범위를 모두 해제한 일반 토큰: 사용자 API 거부', u === 403, `상태 ${u}`);
 check('범위를 모두 해제한 일반 토큰: SSH 키 API 거부', s === 403, `상태 ${s}`);
-check('범위를 모두 해제해도 "범위 제한 없음" 표시는 없다', (await page.locator('#token-list tr', { has: page.locator('a.token-edit', { hasText: name }) }).locator('.token-scope.bg-warning').count()) === 0);
+check('범위를 모두 해제해도 "범위 제한 없음" 표시는 없다', (await unrestrictedBadges(row(name))) === 0 && (await listScopes(name)).length === 0, JSON.stringify(await listScopes(name)));
 
 // 5-1) 이전 빌드가 문자열로 저장한 범위는 이관 뒤에도 그 범위만 허용한다
 if (MIGRATED) {
@@ -125,8 +129,8 @@ if (LEGACY) {
   check('옛 토큰: 사용자 API 허용(범위 제한 없음)', u === 200, `상태 ${u}`);
   check('옛 토큰: SSH 키 API 허용(범위 제한 없음)', s === 200, `상태 ${s}`);
   await page.goto(BASE + '/user/editform/token', { waitUntil: 'load' });
-  const legacyRow = page.locator('#token-list tr', { has: page.locator('.legacy-warning') });
-  check('옛 토큰 줄에 "범위 제한 없음" 표시가 있다', (await legacyRow.locator('.token-scope.bg-warning').count()) === 1);
+  const legacyRow = page.locator('#token-list li.token-row', { has: page.locator('.legacy-warning') });
+  check('옛 토큰 줄에 "범위 제한 없음" 표시가 있다', (await unrestrictedBadges(legacyRow)) === 1);
   await Promise.all([page.waitForLoadState('load'), legacyRow.locator('a.token-edit').click()]);
   check('옛 토큰 편집 화면은 체크된 범위가 없다', (await checkedNow()).length === 0);
   await saveEdit(['read:user']);
@@ -134,7 +138,7 @@ if (LEGACY) {
   check('옛 토큰을 read:user 로 저장한 뒤: 사용자 API 허용', u === 200, `상태 ${u}`);
   check('옛 토큰을 read:user 로 저장한 뒤: SSH 키 API 거부', s === 403, `상태 ${s}`);
   await page.goto(BASE + '/user/editform/token', { waitUntil: 'load' });
-  check('저장한 뒤에는 "범위 제한 없음" 표시가 사라진다', (await page.locator('#token-list tr', { has: page.locator('.legacy-warning') }).locator('.token-scope.bg-warning').count()) === 0);
+  check('저장한 뒤에는 "범위 제한 없음" 표시가 사라진다', (await unrestrictedBadges(legacyRow)) === 0);
 } else {
   console.log('건너뜀  옛 토큰 흐름 (E2E_LEGACY_TOKEN 없음)');
 }

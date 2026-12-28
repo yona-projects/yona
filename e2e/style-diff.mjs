@@ -2,7 +2,7 @@
 // 캡처 비교가 "어디가 다른가"를 보여 준다면 이 도구는 "왜 다른가"의 후보를 준다: (클래스, 속성, 이전 값 → 현재 값)별 요소 수.
 // 사용: node style-diff.mjs [--base <jar>] [--only <id 일부>] [--role admin]
 // 기준 빌드는 .state/baseline/yona-pre-bs5.jar(pre-bs5 태그에서 만든 jar)와 .state/server-base 데이터를, 현재 빌드는 build/libs의 jar와 .state/server를 쓴다.
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { ADMIN, ROOT, startServer } from './lib/server.mjs';
@@ -71,6 +71,7 @@ try {
   await browser.close();
 } finally { await A.stop(); await B.stop(); }
 const top = [...counts.entries()].sort((x, y) => y[1].n - x[1].n);
+mkdirSync(join(ROOT, 'shots'), { recursive: true });
 writeFileSync(join(ROOT, 'shots', 'style-diff.json'), JSON.stringify({ perScreen, top: top.slice(0, 400).map(([k, v]) => ({ k, n: v.n, screens: v.screens.size, ids: [...v.screens].slice(0, 8) })) }, null, 2));
 console.log('화면', perScreen.length, '위치나 크기가 바뀐 요소 합계', perScreen.reduce((s, r) => s + (r.moved || 0), 0), '/', perScreen.reduce((s, r) => s + (r.matched || 0), 0));
 for (const [k, v] of top.slice(0, 60)) console.log(String(v.n).padStart(5), `${v.screens.size}화면`.padStart(6), k.slice(0, 150));

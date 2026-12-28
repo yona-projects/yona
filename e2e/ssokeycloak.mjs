@@ -90,7 +90,8 @@ try {
   // --- 연결된 계정 화면 ---
   await user.goto(B.base + '/sso/oidc/login'); await kcLogin(user, 'kim', 'kimpw1234'); await user.waitForURL(/localhost:19410/);
   await user.goto(B.base + '/user/editform/linked-accounts'); await shot(user, 'linked-accounts');
-  check('연결된 계정에 OIDC와 SAML이 보임', (await user.locator('tr.linked-row').count()) >= 1, String(await user.locator('tr.linked-row').count()));
+  const linked = await user.locator('.linked-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-provider')));
+  check('연결된 계정에 OIDC와 SAML이 보임', linked.includes('sso-oidc') && linked.includes('sso-saml2'), linked.join(', '));
 
   // --- 관리자 사용자 목록의 연결 해제 단추 ---
   await admin.goto(B.base + '/sites/userList'); await shot(admin, 'user-list-unlink');
@@ -102,5 +103,5 @@ try {
   await anon.goto(B.base + '/users/loginform?local=true'); check('관리자 로컬 로그인 경로', (await anon.locator('form input[name=password]').count()) >= 1);
 } finally {
   await browser.close(); await B.stop();
-  const failed = results.filter(([, ok]) => !ok); console.log(`\n${results.length - failed.length}/${results.length} 통과`); if (failed.length) console.log('실패:', failed.map(([n]) => n).join(', '));
+  const failed = results.filter(([, ok]) => !ok); console.log(`\n${results.length - failed.length}/${results.length} 통과`); if (failed.length) { console.log('실패:', failed.map(([n]) => n).join(', ')); process.exitCode = 1; }
 }

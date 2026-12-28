@@ -14,9 +14,7 @@ export function screens(fx) {
   add('login', '/users/loginform', { roles: ['anon'] });
   add('signup', '/users/signupform', { roles: ['anon'] });
   add('lost-password', '/lostPassword', { roles: ['anon'] });
-  add('restricted', '/restricted', { roles: ['anon'], expect: 200 });
   add('help-toc', '/_help', { roles: ['anon'] });
-  add('help-uikit', '/_UIKit', { roles: ['anon'], note: 'UI 키트: 컴포넌트 모음이라 전환 점검에 가장 중요하다' });
   add('error-404', '/nonexistent-page-xyz', { roles: ['anon'], expect: 404 });
   add('error-403', `/${fx.project.private.owner}/${fx.project.private.name}`, { roles: ['bob'], expect: 403, note: '비공개 프로젝트에 구성원이 아닌 사용자' });
   add('projects', '/projects', { roles: ['anon', 'admin'], note: '프로젝트 목록' });

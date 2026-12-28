@@ -2,10 +2,11 @@
 // 현재 빌드(전역 border-box)의 모든 화면을 열어 요소마다 (1) 실제로 적용된 자체 CSS의 width/height/min-/max- 선언이 어느 규칙인지(CDP),
 // (2) 그 요소의 안쪽 여백과 테두리 합을 읽고, 소스 맵으로 SCSS 선언 위치를 찾아 값을 고친다.
 // 사용: node bbpatch.mjs [--mode pad|diff] [--apply] [--only <id 일부>] [--role admin]
+// 결과 보고서는 shots/bb-report-<mode>.json이다.
 //   pad  (기본): 안쪽 여백과 테두리 합을 더한다. 처음 한 번만 쓴다(이미 고친 선언에 다시 쓰면 두 번 더해진다).
 //   diff: 기준 빌드(pre-bs5)와 현재 빌드의 요소 크기 차이만큼만 width/height 선언에 더한다. **권장하지 않는다**: 부모와 형제의 영향까지 선언 값에 넣어 `.row`와 그리드 열에 잘못된 값이 들어갔다(A-299).
 // 한계: 화면을 열었을 때 보이는 요소만 본다(닫힌 드롭다운, 모달 등은 보지 못한다). 여백이 요소마다 다른 선언은 값이 갈려 고치지 못하고 충돌로 보고한다.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
@@ -130,7 +131,8 @@ for (const [key, d] of decls) {
   if (spread > 1) { conflicts.push({ ...info, why: '값이 여러 개', deltas: [...new Set(sorted)].slice(0, 8) }); continue; }
   patches.push({ ...info, source: pos.source, sline: pos.line, scol: pos.column });
 }
-writeFileSync(join('/tmp/claude-1000/gen', `bb-report-${mode}.json`), JSON.stringify({ patches, conflicts, stats: { elements, decls: decls.size, skippedOther, inlineSkipped } }, null, 1));
+mkdirSync(join(ROOT, 'shots'), { recursive: true });
+writeFileSync(join(ROOT, 'shots', `bb-report-${mode}.json`), JSON.stringify({ patches, conflicts, stats: { elements, decls: decls.size, skippedOther, inlineSkipped } }, null, 1));
 console.log(`선언 ${decls.size}개 중 고칠 것 ${patches.length}, 충돌 ${conflicts.length}, 자체 CSS가 아닌 것 ${skippedOther}, 인라인 ${inlineSkipped}`);
 if (apply) {
   const byFile = new Map(); for (const p of patches) { (byFile.get(p.source) || byFile.set(p.source, []).get(p.source)).push(p); }

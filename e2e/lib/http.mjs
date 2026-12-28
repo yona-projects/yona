@@ -17,18 +17,30 @@ export class Session {
     return res;
   }
 
-  /** 웹 로그인(세션 쿠키). */
+  /**
+   * 웹 로그인(세션 쿠키). 다른 화면으로 보내는 응답(3xx)이 아니거나 로그인 폼이나 2단계 화면으로 보내면 실패이다. 잠긴 계정은 들어온 화면으로 돌려보내므로
+   * 로그인해야 열리는 화면이 실제로 열리는지까지 확인한다. 실패하면 오류를 던져 익명 세션으로 화면 점검이 이어지지 않게 한다.
+   */
   async login(loginId, password = ADMIN.password) {
     await this.#fetch('/users/loginform'); // XSRF-TOKEN 쿠키를 받는다
     const res = await this.#fetch('/users/login', { method: 'POST', body: new URLSearchParams({ loginIdOrEmail: loginId, password }) });
     const location = res.headers.get('location') || '';
-    if (location.includes('loginform')) throw new Error(`로그인 실패: ${loginId}`);
+    if (res.status < 300 || res.status >= 400 || location.includes('/users/loginform') || location.includes('/users/login/2fa')) throw new Error(`로그인 실패: ${loginId} (HTTP ${res.status}, 이동 ${location || '없음'})`);
+    const settings = await this.#fetch('/user/editform');
+    if (settings.status !== 200) throw new Error(`로그인 실패: ${loginId} (로그인해야 열리는 화면이 HTTP ${settings.status})`);
     return this;
   }
 
-  /** 웹 가입. 이미 있으면 조용히 넘어간다. */
+  /** 웹 가입. 이미 있는 아이디이면 조용히 넘어가고, 그 밖의 거절(CSRF 403, 입력 오류 400 등)은 오류를 던진다. */
   async signup(loginId, name, email, password = ADMIN.password) {
-    await this.#fetch('/users/signup', { method: 'POST', body: new URLSearchParams({ loginId, name, email, password }) });
+    await this.#fetch('/users/signupform'); // XSRF-TOKEN 쿠키를 받는다
+    const res = await this.#fetch('/users/signup', { method: 'POST', body: new URLSearchParams({ loginId, name, email, password, retypedPassword: password }) });
+    if (res.status >= 300 && res.status < 400) return;
+    if (res.status === 400) {
+      const used = await this.#fetch('/user/isUsed?' + new URLSearchParams({ name: loginId }));
+      if (used.status === 200 && (await used.json()).isExist === true) return;
+    }
+    throw new Error(`가입 실패: ${loginId} (HTTP ${res.status})`);
   }
 
   /** 기기 인증(RFC 8628)으로 개인용 토큰을 받는다. 웹 세션이 로그인되어 있어야 한다. */

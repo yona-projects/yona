@@ -9,6 +9,7 @@
     "compare": "node compare.mjs"
   },
   "devDependencies": {
+    "openid-client": "^6.0.0",
     "playwright": "*"
   }
 }

@@ -3,7 +3,7 @@
 //
 // 실행: BASE=http://127.0.0.1:19402 E2E_USER=admin E2E_PASS=... [E2E_OUT=캡처 폴더] node e2e/login-flow.mjs
 // 서버는 실행 중이어야 한다. 하나라도 어긋나면 종료 코드 1이다.
-import { chromium } from '/home/jiho/yona-convert/node_modules/playwright/index.mjs';
+import { chromium } from 'playwright';
 const B = process.env.BASE ?? 'http://127.0.0.1:19402', OUT = process.env.E2E_OUT ?? '/tmp';
 const USER = process.env.E2E_USER ?? 'admin', PASS = process.env.E2E_PASS;
 if (!PASS) { console.error('E2E_PASS가 필요하다'); process.exit(2); }
@@ -43,13 +43,17 @@ check('쿠키는 HttpOnly이다', remember?.httpOnly === true);
 await p.screenshot({ path: `${OUT}/2-after-login.png` });
 
 // 3) 로그인 유지 쿠키만 가진 새 브라우저 문맥도 로그인되어 있다
-const ctx2 = await b.newContext({ locale: 'ko-KR' });
-await ctx2.addCookies([remember]);
-const p2 = await ctx2.newPage();
-await p2.goto(B + '/', { waitUntil: 'load' });
-const viaCookie = await p2.evaluate(async () => (await fetch('/user/editform', { redirect: 'manual' })).type !== 'opaqueredirect');
-check('쿠키만으로 로그인된 상태가 된다', viaCookie);
-await ctx2.close();
+if (remember) {
+  const ctx2 = await b.newContext({ locale: 'ko-KR' });
+  await ctx2.addCookies([remember]);
+  const p2 = await ctx2.newPage();
+  await p2.goto(B + '/', { waitUntil: 'load' });
+  const viaCookie = await p2.evaluate(async () => (await fetch('/user/editform', { redirect: 'manual' })).type !== 'opaqueredirect');
+  check('쿠키만으로 로그인된 상태가 된다', viaCookie);
+  await ctx2.close();
+} else {
+  check('쿠키만으로 로그인된 상태가 된다', false, '로그인 유지 쿠키가 없어 확인하지 못했다');
+}
 
 // 4) 로그아웃하면 로그인 상태가 풀린다
 await p.goto(B + '/users/logout', { waitUntil: 'load' });

@@ -1,5 +1,6 @@
 // X-23 단계 5: Magpie 어댑터 문서(docs/magpie/tools-yona/operations.md)의 조리법을 실제 Yona 서버와 `yona` CLI로 그대로 실행하고,
 // 각 동작의 출력이 Magpie 계약의 필드와 형식과 같은지 확인한다. 조리법은 문서에서 `<!-- recipe:이름 -->` 표지 뒤의 bash 블록을 꺼내 쓴다.
+// 실행: [E2E_PORT=19420] [YONA_CLI_DIR=yona-cli 저장소] node e2e/magpiecheck.mjs
 import { join } from 'node:path';
 import { rmSync, readFileSync, writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ const CLI_DIR = process.env.YONA_CLI_DIR || join(ROOT, '..', '..', 'yona-cli');
 const DOC_DIR = join(ROOT, '..', 'docs', 'magpie', 'tools-yona');
 const state = join(ROOT, '.state', 'magpie'); rmSync(state, { recursive: true, force: true });
 const bin = mkdtempSync(join(tmpdir(), 'yona-cli-')); execFileSync('go', ['build', '-o', join(bin, 'yona'), '.'], { cwd: CLI_DIR, stdio: 'inherit' });
-const B = await startServer({ port: 19420, dataDir: state });
+const B = await startServer({ port: Number(process.env.E2E_PORT || 19420), dataDir: state });
 const results = []; const check = (name, ok, detail = '') => { results.push([name, ok]); console.log(ok ? 'OK  ' : 'FAIL', name, ok ? '' : detail); };
 
 // --- 조리법 꺼내기와 실행 ---
@@ -102,7 +103,11 @@ try {
   run('post_review', { N: pa, 'verdict-flag': '--approve', 'body-file': bodyFile });
   const disc1 = json('get_discussion', { N: pa });
   check('post_review 뒤의 토론', disc1.comments.some((c) => c.kind === 'approval' && c.author === 'admin' && c.body.includes('리뷰 의견')) && disc1.participants.includes('admin'), JSON.stringify(disc1));
-  check('status: 승인', ['approved', 'under-review'].includes(json('status', { N: pa }).state), JSON.stringify(json('status', { N: pa })));
+  // 새 프로젝트에는 규칙 묶음이 없어 필요한 승인 수가 0이다. 관리자의 승인 하나를 세면 토론이 있어도 상태는 approved이다
+  const approvals = (await admin.api('GET', `/owners/${OWNER}/projects/${PROJECT}/pullrequests/${pa}`)).approvals;
+  check('승인 수를 센다', approvals?.count === 1 && approvals.required === 0, JSON.stringify(approvals));
+  const st1 = json('status', { N: pa });
+  check('status: 승인', st1.state === 'approved', JSON.stringify(st1));
   const landed = json('land', { N: pa, strategy: 'squash' });
   check('land', landed && /^[0-9a-f]{7,40}$/.test(landed.landed_ref) && ['squash', 'merge', 'rebase'].includes(landed.strategy_used), JSON.stringify(landed));
   check('land 뒤 status는 landed', json('status', { N: pa }).state === 'landed');

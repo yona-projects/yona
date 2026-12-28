@@ -7,6 +7,7 @@ import { seed } from './seed.mjs';
 import { screens } from './screens.mjs';
 
 const [id, selector, prop] = process.argv.slice(2);
+const cssName = prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()); // CDP는 규칙과 인라인 모두 하이픈 표기(margin-top)로 돌려준다
 const ri = process.argv.indexOf('--role'); const role = ri > 0 ? process.argv[ri + 1] : 'admin';
 const fx = await seed({ port: 19191 });
 const sc = screens(fx).find((s) => s.id === id);
@@ -27,10 +28,10 @@ try {
     const m = await cdp.send('CSS.getMatchedStylesForNode', { nodeId });
     const hits = [];
     for (const r of m.matchedCSSRules || []) {
-      const decl = r.rule.style.cssProperties.find((p) => p.name === prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) && !p.disabled);
+      const decl = r.rule.style.cssProperties.find((p) => p.name === cssName && !p.disabled);
       if (decl) hits.push(`${r.rule.selectorList.text}  { ${decl.name}: ${decl.value}${decl.important ? ' !important' : ''} }  ← ${(r.rule.styleSheetId && r.rule.origin) || ''} ${(await cdp.send('CSS.getStyleSheetText', { styleSheetId: r.rule.styleSheetId }).then(() => '').catch(() => ''))}`);
     }
-    const inline = (m.inlineStyle?.cssProperties || []).find((p) => p.name === prop);
+    const inline = (m.inlineStyle?.cssProperties || []).find((p) => p.name === cssName);
     const cs = await page.evaluate(([sel, p]) => getComputedStyle(document.querySelector(sel))[p], [selector, prop]);
     console.log(`[${name}] 계산값 ${prop}: ${cs}${inline ? `  (인라인 ${inline.value})` : ''}`); hits.forEach((h) => console.log('   ', h.slice(0, 220)));
     await ctx.close();

@@ -1,6 +1,7 @@
 // Yona 서버를 확인 도구용으로 띄우고 내리는 도우미이다. 부트 jar를 H2 파일 DB와 전용 데이터 폴더로 실행한다.
 // 첫 실행에는 사이트 비밀 키를 정하는 화면(관리자 계정 입력)이 나오므로 한 번 채우고 다시 시작한다.
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { existsSync, mkdirSync, openSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -20,21 +21,45 @@ function jarPath(jar) {
   return join(dir, found);
 }
 
-async function waitReady(base, timeoutMs = 180000) {
+/** [port]를 다른 프로세스가 쓰고 있으면 오류를 던진다. 확인하지 않으면 새 서버가 뜨지 못해도 남의 서버가 답해 엉뚱한 서버를 점검한다. */
+function requireFreePort(port) {
+  return new Promise((done, reject) => {
+    const probe = createServer();
+    probe.once('error', (e) => reject(new Error(`포트 ${port}를 쓸 수 없다(${e.code}). 이 포트를 쓰는 프로세스를 확인한다`)));
+    probe.listen(port, () => probe.close(() => done()));
+  });
+}
+
+/** 서버가 답할 때까지 기다린다. 띄운 프로세스가 먼저 끝나거나 [timeoutMs]가 지나면 프로세스를 내리고 오류를 던진다. */
+async function waitReady(server, base, timeoutMs = 180000) {
+  try { await Promise.race([poll(server, base, timeoutMs), server.exited.then((how) => { throw new Error(`서버가 기동 중에 끝났다(${how}). ${server.log}를 확인한다`); })]); }
+  catch (e) { await server.stop(); throw e; }
+}
+
+async function poll(server, base, timeoutMs) {
   const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
+  while (Date.now() < end && server.running()) {
     try { const r = await fetch(base + '/', { redirect: 'manual' }); if (r.status < 500) return; } catch { /* 아직 기동 중 */ }
     await new Promise((r) => setTimeout(r, 1500));
   }
   throw new Error('서버가 제때 뜨지 않았다: ' + base);
 }
 
-function spawnServer(port, dataDir, jar, extraArgs = []) {
+/**
+ * 서버 프로세스를 띄운다. `exited`는 프로세스가 끝나면 끝난 까닭(종료 코드나 신호)으로 이행되고, `stop()`은 끝날 때까지 기다린다. 이미 끝난 프로세스이면 바로 돌아온다.
+ */
+async function spawnServer(port, dataDir, jar, extraArgs = []) {
+  await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
-  const log = openSync(join(dataDir, 'server.log'), 'a');
+  const logFile = join(dataDir, 'server.log'); const log = openSync(logFile, 'a');
   const child = spawn(JAVA, ['-Xmx1g', '-jar', jarPath(jar), `--server.port=${port}`, `--yona.data-dir=${dataDir}`, '--yona.git-default-branch=master', '--yona.update.interval=0', ...extraArgs,
     `--spring.datasource.url=jdbc:h2:file:${join(dataDir, 'db')};DB_CLOSE_DELAY=-1`], { stdio: ['ignore', log, log], detached: false });
-  return child;
+  let running = true;
+  const exited = new Promise((done) => {
+    child.once('exit', (code, signal) => { running = false; done(signal ? `신호 ${signal}` : `종료 코드 ${code}`); });
+    child.once('error', (e) => { running = false; done(e.message); });
+  });
+  return { exited, log: logFile, running: () => running, stop: async () => { if (running) child.kill(); await exited; } };
 }
 
 /**
@@ -44,8 +69,8 @@ function spawnServer(port, dataDir, jar, extraArgs = []) {
 export async function startServer({ port = 19191, dataDir = join(ROOT, '.state', 'server'), jar = null, extraArgs = [] } = {}) {
   const base = `http://localhost:${port}`;
   const first = !existsSync(join(dataDir, 'config', 'secret.properties'));
-  let child = spawnServer(port, dataDir, jar, extraArgs);
-  await waitReady(base);
+  let server = await spawnServer(port, dataDir, jar, extraArgs);
+  await waitReady(server, base);
   if (first) {
     const body = new URLSearchParams({ loginId: ADMIN.loginId, name: ADMIN.name, email: ADMIN.email, password: ADMIN.password, retypedPassword: ADMIN.password });
     // 환영 화면의 POST도 CSRF 보호를 받는다: 먼저 GET으로 `XSRF-TOKEN` 쿠키를 받아 쿠키와 `X-XSRF-TOKEN` 머리글로 되돌려 보낸다.
@@ -60,10 +85,10 @@ export async function startServer({ port = 19191, dataDir = join(ROOT, '.state',
       last = (await fetch(base + '/', { method: 'POST', headers, body, redirect: 'manual' })).status;
       if (!existsSync(secretFile)) await new Promise((r) => setTimeout(r, 1000));
     }
-    if (!existsSync(secretFile)) { child.kill(); throw new Error(`환영 화면이 관리자 계정을 받아들이지 않았다(마지막 응답 HTTP ${last}). 비밀번호 정책을 확인한다`); }
-    child.kill(); await new Promise((r) => child.once('exit', r));
-    child = spawnServer(port, dataDir, jar, extraArgs);
-    await waitReady(base);
+    if (!existsSync(secretFile)) { await server.stop(); throw new Error(`환영 화면이 관리자 계정을 받아들이지 않았다(마지막 응답 HTTP ${last}). 비밀번호 정책을 확인한다`); }
+    await server.stop();
+    server = await spawnServer(port, dataDir, jar, extraArgs);
+    await waitReady(server, base);
   }
-  return { base, dataDir, first, stop: async () => { child.kill(); await new Promise((r) => child.once('exit', r)); } };
+  return { base, dataDir, first, stop: () => server.stop() };
 }

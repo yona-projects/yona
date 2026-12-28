@@ -1,6 +1,8 @@
 // 전 화면 순회 캡처(로드맵 X-38a). screens.mjs의 모든 화면을 역할별로 열어 캡처하고 콘솔 오류, 깨진 자원, 상태 코드를 기록한다.
-// 사용: node crawl.mjs --label <이름> [--only <id 일부>] [--base http://localhost:19191]
-// 서버가 없으면 띄운다(고정 데이터가 없으면 먼저 심는다). 결과: shots/<이름>/<id>.<역할>.png, report.json, index.html(모음 이미지).
+// 사용: [E2E_PORT=19191] node crawl.mjs --label <이름> [--only <id 일부>] [--interact] [--jar <부트 jar>] [--data <데이터 폴더>]
+//   --interact: 화면의 트리거(모달, 드롭다운, 탭 등)도 하나씩 작동시켜 본다. --jar와 --data: 다른 빌드나 다른 데이터로 띄운다(생략하면 build/libs의 jar와 .state/server).
+// 서버는 항상 새로 띄우고 끝나면 내린다(고정 데이터가 없으면 먼저 심는다). 결과: shots/<이름>/<id>.<역할>.png, report.json, index.html(모음 이미지).
+// 통과하지 못한 화면이 있으면 종료 코드 1이다.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -52,13 +54,14 @@ try {
         await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
         finalUrl = page.url().replace(base, '');
         await page.screenshot({ path: join(out, `${sc.id}.${role}.png`), fullPage: true });
-        if (withInteract && status === sc.expect) inter = await interact(page, base, sc.path);
+        if (withInteract && status === sc.expect) inter = await interact(page);
       } catch (e) { error = String(e.message).slice(0, 300); }
       // 알려진 오류(v1.6에서 온 것 등)는 목록의 knownErrors에 적은 글이 들어 있으면 기록만 하고 실패로 세지 않는다
       const known = (m) => (sc.knownErrors || []).some((k) => m.includes(k));
       problems.known = [...problems.console, ...problems.pageerrors].filter(known);
       problems.console = problems.console.filter((m) => !known(m)); problems.pageerrors = problems.pageerrors.filter((m) => !known(m));
-      const interactBad = inter ? inter.failed.length + inter.errors.filter((m) => !known(m)).length : 0;
+      if (inter) { problems.known.push(...inter.errors.filter(known)); inter.errors = inter.errors.filter((m) => !known(m)); }
+      const interactBad = inter ? inter.failed.length + inter.errors.length : 0;
       const ok = !error && status === sc.expect && !problems.console.length && !problems.pageerrors.length && !problems.failed.length && !problems.http.length && !interactBad;
       results.push({ id: sc.id, role, path: sc.path, finalUrl, expect: sc.expect, status, error, ok, note: sc.note || '', interact: inter, ...problems });
       await page.close();
@@ -78,8 +81,9 @@ if (only && existsSync(join(out, 'report.json'))) {
 results.splice(0, results.length, ...merged);
 writeFileSync(join(out, 'report.json'), JSON.stringify({ label, generatedAt: new Date().toISOString(), results }, null, 2));
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const cards = results.map((r) => `<div class="c ${r.ok ? 'ok' : 'bad'}"><a href="${r.id}.${r.role}.png"><img loading="lazy" src="${r.id}.${r.role}.png"></a><div><b>${esc(r.id)}</b> <i>${r.role}</i> ${r.status ?? ''}${r.status !== r.expect ? ` (기대 ${r.expect})` : ''}${r.interact ? ` · 트리거 ${r.interact.opened}/${r.interact.attempted}` : ''}<br><small>${esc(r.path)}</small>${[...r.console, ...r.pageerrors, ...r.failed, ...r.http, ...(r.interact ? r.interact.failed.map((f) => `[${f.type}] ${f.text}: ${f.reason}`) : []), ...(r.error ? [r.error] : [])].map((p) => `<br><span class="p">${esc(p)}</span>`).join('')}</div></div>`).join('');
+const cards = results.map((r) => `<div class="c ${r.ok ? 'ok' : 'bad'}"><a href="${r.id}.${r.role}.png"><img loading="lazy" src="${r.id}.${r.role}.png"></a><div><b>${esc(r.id)}</b> <i>${r.role}</i> ${r.status ?? ''}${r.status !== r.expect ? ` (기대 ${r.expect})` : ''}${r.interact ? ` · 트리거 ${r.interact.opened}/${r.interact.attempted}` : ''}<br><small>${esc(r.path)}</small>${[...r.console, ...r.pageerrors, ...r.failed, ...r.http, ...(r.interact ? [...r.interact.failed.map((f) => `[${f.type}] ${f.text}: ${f.reason}`), ...r.interact.errors] : []), ...(r.error ? [r.error] : [])].map((p) => `<br><span class="p">${esc(p)}</span>`).join('')}</div></div>`).join('');
 writeFileSync(join(out, 'index.html'), `<!doctype html><meta charset="utf-8"><title>${label}</title><style>body{font:13px sans-serif;margin:8px}.c{display:inline-block;vertical-align:top;width:300px;margin:4px;border:2px solid #4a4;padding:4px}.c.bad{border-color:#c33}.c img{width:100%;max-height:260px;object-fit:cover;object-position:top}.p{color:#c33;font-size:11px}</style><h3>${label}: ${results.filter((r) => r.ok).length}/${results.length} 통과</h3>${cards}`);
 const bad = results.filter((r) => !r.ok);
 console.log(`${label}: ${results.length - bad.length}/${results.length} 통과`);
-for (const r of bad) console.log(`- ${r.id}.${r.role} 상태 ${r.status}(기대 ${r.expect}) ${[...r.console, ...r.pageerrors, ...r.failed, ...r.http, ...(r.interact ? r.interact.failed.map((f) => `[${f.type}] ${f.text}: ${f.reason}`) : []), ...(r.error ? [r.error] : [])].slice(0, 2).join(' | ')}`);
+for (const r of bad) console.log(`- ${r.id}.${r.role} 상태 ${r.status}(기대 ${r.expect}) ${[...r.console, ...r.pageerrors, ...r.failed, ...r.http, ...(r.interact ? [...r.interact.failed.map((f) => `[${f.type}] ${f.text}: ${f.reason}`), ...r.interact.errors] : []), ...(r.error ? [r.error] : [])].slice(0, 2).join(' | ')}`);
+if (bad.length) process.exitCode = 1;

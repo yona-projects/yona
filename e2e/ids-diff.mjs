@@ -19,8 +19,10 @@ try {
     const page = await ctx.newPage(); await page.goto(server.base + sc.path, { waitUntil: 'load' }); await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
     res.push(await grab(page)); await ctx.close();
   }
-  const vis = (e) => e.x < 1280; const mb = new Map(); res[1].forEach((e) => { if (!mb.has(e.k)) mb.set(e.k, e); });
+  const vis = (e) => e.x < 1280;
+  // 메뉴 항목처럼 같은 키의 요소가 여럿이면 같은 순번끼리 비교한다
+  const groups = new Map(); res[1].forEach((e) => { (groups.get(e.k) || groups.set(e.k, []).get(e.k)).push(e); }); const seen = new Map();
   let n = 0;
-  for (const a of res[0]) { const b = mb.get(a.k); if (!b || !vis(a)) continue; if (Math.abs(a.y - b.y) > 1 || Math.abs(a.h - b.h) > 1 || Math.abs(a.x - b.x) > 1 || Math.abs(a.w - b.w) > 1) { console.log(`${a.k.slice(0, 60).padEnd(60)} y ${a.y}→${b.y}  h ${a.h}→${b.h}  x ${a.x}→${b.x}  w ${a.w}→${b.w}`); if (++n > 25) break; } }
+  for (const a of res[0]) { const i = seen.get(a.k) || 0; seen.set(a.k, i + 1); const b = groups.get(a.k)?.[i]; if (!b || !vis(a)) continue; if (Math.abs(a.y - b.y) > 1 || Math.abs(a.h - b.h) > 1 || Math.abs(a.x - b.x) > 1 || Math.abs(a.w - b.w) > 1) { console.log(`${a.k.slice(0, 60).padEnd(60)} y ${a.y}→${b.y}  h ${a.h}→${b.h}  x ${a.x}→${b.x}  w ${a.w}→${b.w}`); if (++n > 25) break; } }
   await browser.close();
 } finally { await A.stop(); await B.stop(); }
