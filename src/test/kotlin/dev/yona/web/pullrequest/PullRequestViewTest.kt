@@ -379,4 +379,17 @@ class PullRequestViewTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var diffs: dev.yona.repository.diff.DiffService
     @Autowired private lateinit var backends: dev.yona.repository.VcsBackends
+
+    @Test
+    fun `보낸 사람이 자기 풀 리퀘스트에서 보는 멘션 후보도 다른 사람과 같은 수이다`() {
+        val s = withCommit(setup()); val pr = open(s)
+        repeat(35) { projectUsers.save(ProjectUser(user = user(), project = s.origin, role = roles.findById(RoleType.MEMBER.id).get())) }
+        entityManager.flush(); entityManager.clear()
+        fun candidates(viewer: User) = mockMvc.perform(get("/${s.origin.owner}/${s.origin.name}/mentionListAtPullRequest?pullRequestId=${pr.id}&mentionType=user").session(login(viewer)))
+            .andExpect(status().isOk).andReturn().response.contentAsString.let { Regex("\"loginid\":\"(pv\\d+)\"").findAll(it).map { m -> m.groupValues[1] }.toList() }
+        // 후보 30명에 보는 사람 자신이 더해진다
+        assertEquals(31, candidates(s.contributor).size)
+        val others = candidates(s.manager)
+        assertEquals(31, others.size); assertTrue(s.contributor.loginId in others)
+    }
 }

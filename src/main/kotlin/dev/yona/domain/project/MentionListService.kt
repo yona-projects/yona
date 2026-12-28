@@ -150,7 +150,9 @@ class MentionListService(
         }
         // 보낸 사람은 잘리지 않게 앞에서 자른 뒤에 더한다
         val shown = ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE)
-        return withViewerLast(if (shown.any { it.id == pullRequest.contributor?.id }) shown else shown.take(USER_COUNT_PER_PAGE - 1) + listOfNotNull(pullRequest.contributor), viewer)
+        // 보는 사람은 맨 뒤에 따로 더하므로, 보낸 사람이 보는 사람 자신이면 자리를 비우지 않는다
+        val contributor = pullRequest.contributor?.takeIf { sender -> sender.id != viewer?.id && shown.none { it.id == sender.id } }
+        return withViewerLast(if (contributor == null) shown else shown.take(USER_COUNT_PER_PAGE - 1) + contributor, viewer)
     }
 
     /**
