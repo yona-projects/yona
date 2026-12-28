@@ -185,12 +185,15 @@ class IssueViewTest : AbstractIntegrationTest() {
         val project = newProject()
         val author = newUser("글쓴이")
         issue(project, author = author)
-        val script = view(project).select("script").map { it.data() }.first { ".comment-body:contains(" in it }
-        // v1.6 `$(".comment-body:contains('@getPureNameOnly')")`와 같이 이름을 그 자리에 찍는다
+        val script = view(project).select("script").map { it.data() }.first { "mentionsMe" in it }
+        // v1.6은 이름을 선택자(`:contains('이름')`)에 이어 붙였다. 따옴표가 든 이름에서 깨지므로 변수로 넘겨 글자를 비교한다
         // 익명 방문자의 이름은 요청 언어가 아니라 서버 기본 언어의 `user.notExists.name`이다(v1.6 `User.anonymous`)
         val anonymousName = messageSource.getMessage("user.notExists.name", null, java.util.Locale.getDefault())
         // 타임라인을 바꾼 뒤에도 같은 표시를 하려고 바뀐 영역(`$root`) 안에서 찾는다
-        assertTrue(script.contains(""".find(".comment-body:contains('$anonymousName')")"""), script.lines().first { "comment-body:contains" in it })
+        // Thymeleaf의 스크립트 표현은 ASCII가 아닌 글자를 `\uXXXX`로 쓴다
+        val literal = anonymousName.map { if (it.code < 128) it.toString() else "\\u%04X".format(it.code) }.joinToString("")
+        assertTrue(script.contains("var me = \"$literal\";"), script.lines().first { "var me" in it })
+        assertTrue(script.contains("\$root.find(\".comment-body\").filter(mentionsMe)"))
         assertTrue(!script.contains("viewerName"))
     }
 

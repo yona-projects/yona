@@ -49,7 +49,7 @@
                     </ul>
                     <div class="search search-bar milestone-search">
                         <input name="filter" class="textbox" type="text" th:placeholder="#{milestone.searchPlaceholder}" value="" data-toggle="item-search" data-items="issue-item">
-                        <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                        <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
                     </div>
                 </div>
 
@@ -110,15 +110,18 @@
     $(document).ready(function(){
         // when a user click head of title, it works like issue filter
         $(".title-prefix").on('click', function () {
-            $(".textbox").val($(this).text());
+            var prefix = $(this).text();
+            $(".textbox").val(prefix);
             $(".post-item").hide();
-            $("li[data-value*='"+$(".textbox").val() + "']").show();
+            $("li[data-value]").filter(function () { return this.getAttribute("data-value").indexOf(prefix) > -1; }).show();
             $(".textbox").focus();
         });
         $yona.loadModule("milestone.View", {});
 
         // detect links contains mention at me
-        $(".user-link:contains('[(${helper.escape(currentUser.pureName)})]')").addClass("me");
+        var me = /*[[${currentUser.pureName}]]*/ "";
+        function mentionsMe() { return me !== "" && this.textContent.indexOf(me) > -1; }
+        $(".user-link").filter(mentionsMe).addClass("me");
     });
 </script>
 </th:block>

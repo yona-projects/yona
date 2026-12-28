@@ -7,14 +7,17 @@
 <th:block th:fragment="gtag(layout)" th:if="${@analyticsSettings.clientEnabled}">
   <script th:inline="javascript">
     (function () {
-      // v1.6 conf/routes에서 첫 구간이 고정된 경로들이다. 이 밖의 첫 구간은 소유자 이름으로 보고 가린다.
-      var RESERVED = ['-_-api', '_help', '_import', '_init', '_UIKit', 'assets', 'authenticate', 'categories', 'comments',
-        'favicon.ico', 'files', 'info', 'labels', 'logout', 'lostPassword', 'markdown', 'messages.js', 'migration', 'noti',
-        'notification', 'notifications', 'organizations', 'orgs', 'project', 'projectform', 'projects', 'resetPassword',
-        'restricted', 'search', 'sites', 'svn', 'threads', 'unwatch', 'user', 'users', 'verify', 'watch'];
+      // 서버의 경로 가운데 첫 구간이 고정된 것들이다. 이 밖의 첫 구간은 소유자 이름으로 보고 가린다. 경로를 더하면 여기에도 더한다(TemplateEdgesTest).
+      var RESERVED = ['-_-api', '-_-error', '.well-known', '_help', '_import', '_init', '_UIKit', 'assets', 'authenticate', 'categories', 'comments',
+        'favicon.ico', 'files', 'info', 'internal', 'labels', 'logout', 'lostPassword', 'markdown', 'messages.js', 'migration', 'noti',
+        'notification', 'notifications', 'oauth', 'oauth2', 'organizations', 'orgs', 'project', 'projectform', 'projects', 'resetPassword',
+        'restricted', 'search', 'sites', 'sso', 'svn', 'threads', 'translation', 'unwatch', 'user', 'users', 'verify', 'watch'];
 
       // 예) /acme/secret-proj/issue/42 -> /:owner/:project/issue, /users/jiho -> /users, /acme -> /:owner
       function maskPath(pathname) {
+        // 하위 경로에 올린 서버이면 접두어를 떼고 본다
+        var context = [[@{/}]].replace(/\/$/, '');
+        if (context && (pathname === context || pathname.indexOf(context + '/') === 0)) pathname = pathname.slice(context.length);
         var segs = (pathname || '/').split('/').filter(Boolean);
         if (segs.length === 0) return '/';
         if (RESERVED.indexOf(segs[0]) >= 0) return '/' + segs[0];

@@ -148,9 +148,9 @@ class BoardViewTest : AbstractIntegrationTest() {
     fun `내 이름을 찾는 스크립트가 올바른 자바스크립트로 그려진다`() {
         val project = newProject(); val author = join(newUser(), project)
         post(project, author)
-        val script = doc(project, session = login(author)).select("script").map { it.data() }.first { ".comment-body:contains(" in it }
-        // v1.6 `$(".comment-body:contains('@getPureNameOnly')")`와 같이 이름을 그 자리에 찍는다
-        assertTrue(script.contains("""$(".comment-body:contains('${author.name}')")"""), script.lines().first { "comment-body:contains" in it })
+        val script = doc(project, session = login(author)).select("script").map { it.data() }.first { "mentionsMe" in it }
+        // v1.6은 이름을 선택자(`:contains('이름')`)에 이어 붙였다. 따옴표가 든 이름에서 깨지므로 변수로 넘겨 글자를 비교한다
+        assertTrue(script.contains("var me = \"${author.name}\";"), script.lines().first { "var me" in it })
         assertTrue(!script.contains("viewerName"))
     }
 

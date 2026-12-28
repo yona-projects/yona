@@ -15,8 +15,8 @@
     <hr class="hide-in-mobile">
     <div class="search">
         <div class="search-bar">
-            <input name="filter" class="textbox full" type="text" th:value="${cond.filter}" data-search="filter">
-            <button type="button" class="search-btn" data-submit="submit"><i class="yobicon-search"></i></button>
+            <input name="filter" class="textbox full" type="text" th:value="${cond.filter}" data-search="filter" th:attr="aria-label=#{search.title}">
+            <button type="button" class="search-btn" data-submit="submit" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
         </div>
     </div>
 
@@ -75,8 +75,8 @@
         <dl class="issue-option">
             <dt th:text="#{issue.dueDate}"></dt>
             <dd class="search search-bar">
-                <input id="issueDueDate" type="text" name="dueDate" class="textbox full" th:value="${cond.dueDateString}" data-toggle="calendar">
-                <button type="button" class="search-btn btn-calendar"><i class="yobicon-calendar2"></i></button>
+                <input id="issueDueDate" type="text" name="dueDate" class="textbox full" th:value="${cond.dueDateString}" data-toggle="calendar" th:attr="aria-label=#{issue.dueDate}">
+                <button type="button" class="search-btn btn-calendar" th:attr="aria-label=#{common.openCalendar}"><i class="yobicon-calendar2"></i></button>
             </dd>
         </dl>
 

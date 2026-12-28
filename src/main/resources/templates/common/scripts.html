@@ -8,7 +8,7 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="scripts">
 <!-- yona.ui.Dialog -->
 <div id="yobiDialog" class="modal yobiDialog" tabindex="-1" role="dialog" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
-    <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal">&times;</button></div>
+    <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal" th:attr="aria-label=#{button.close}">&times;</button></div>
     <div class="message">
         <div class="center-text">
             <p class="msg"></p>
@@ -25,7 +25,7 @@
 <div id="yobiToasts" class="yobiToasts"></div>
 <script type="text/x-yona-template" id="tplYobiToast">
 <div class="toast" tabindex="-1">
-	<div class="btn-dismiss"><button type="button" class="btn-transparent">&times;</button></div>
+	<div class="btn-dismiss"><button type="button" class="btn-transparent" th:attr="aria-label=#{button.close}">&times;</button></div>
 	<div class="center-text">
         <span class="v"></span>
         <div class="msg"></div>
@@ -72,8 +72,6 @@
 <script type="text/javascript" th:src="@{/assets/javascripts/lib/tippy/tippy-bundle.umd.min.js}"></script>
 
 <script type="text/javascript" th:inline="javascript">
-    $yona.setScriptPath([[@{/assets/javascripts/}]]);
-
     /*[- 현재 요청의 언어를 스크립트에 알린다. 달력(yona.ui.Calendar)의 월과 요일 이름이 이 값을 따른다. 영어 화면에 한국어가 나가지 않도록 Thymeleaf 주석으로 쓴다 -]*/
     window.yona = window.yona || {};
     window.yona.language = [[${#locale.language}]];
@@ -156,7 +154,9 @@
         // Inner link URL preview tooltip
         $root.find(".issueLink").each(function(index) {
             var $this = $(this);
-            var url = decodeURI($this.attr("href"));
+            var url = $this.attr("href");
+            /*[- 올바른 UTF-8이 아닌 퍼센트 인코딩(%E0 등)은 풀 수 없으므로 원래 주소를 보인다 -]*/
+            try { url = decodeURI(url); } catch (e) { }
 
             tippy($this[0], {
                 content: url,

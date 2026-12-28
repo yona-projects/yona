@@ -4,7 +4,7 @@
   https://yona.io
 
   이식 원본: app/views/common/notificationMail.scala.html
-  모델: message(HTML), urlToView(이동 주소 또는 null), siteName, acceptsReply, unwatchUrl, settingsUrl
+  모델: message(HTML), urlToView(이동 주소 또는 null), siteName, acceptsReply, unwatchLink, settingsLink(감시 해제와 알림 설정의 완성된 링크 HTML. 주소가 아니다)
   메일 본문 틀이다. 요청 없이 스케줄러에서 렌더링하므로 웹 전용 표현식(@{}, #request)은 쓰지 않는다.
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org"><div style="font-family:'Helvetica Neue','Helvetica','Arial','나눔고딕','NanumGothic','NanumGothicOTF','Apple SD Gothic Neo','맑은 고딕',sans-serif;" th:utext="${message}"></div>

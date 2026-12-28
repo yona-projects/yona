@@ -45,14 +45,14 @@
             <div class="filters">
                 <th:block th:each="field : ${ {'dueDate', 'completionRate'} }">
                     <a th:if="${orderBy == field}" class="filter active"
-                       th:href="${urlToList + '?orderBy=' + field + '&orderDir=' + (orderDir == 'desc' ? 'asc' : 'desc') + '&state=' + state}"><i class="ico btn-gray-arrow" th:classappend="${orderDir == 'desc'} ? 'down'"></i><th:block th:text="#{${field == 'dueDate' ? 'common.order.dueDate' : 'common.order.completionRate'}}"></th:block></a>
+                       th:href="@{${urlToList + '?orderBy=' + field + '&orderDir=' + (orderDir == 'desc' ? 'asc' : 'desc') + '&state=' + state}}"><i class="ico btn-gray-arrow" th:classappend="${orderDir == 'desc'} ? 'down'"></i><th:block th:text="#{${field == 'dueDate' ? 'common.order.dueDate' : 'common.order.completionRate'}}"></th:block></a>
                     <a th:unless="${orderBy == field}" class="filter"
-                       th:href="${urlToList + '?orderBy=' + field + '&orderDir=asc&state=' + state}"><i class="ico btn-gray-arrow"></i><th:block th:text="#{${field == 'dueDate' ? 'common.order.dueDate' : 'common.order.completionRate'}}"></th:block></a>
+                       th:href="@{${urlToList + '?orderBy=' + field + '&orderDir=asc&state=' + state}}"><i class="ico btn-gray-arrow"></i><th:block th:text="#{${field == 'dueDate' ? 'common.order.dueDate' : 'common.order.completionRate'}}"></th:block></a>
                 </th:block>
             </div>
             <div class="float-start search search-bar">
-                <input name="filter" class="textbox" type="text" th:placeholder="#{search.title}" value="">
-                <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                <input name="filter" class="textbox" type="text" th:placeholder="#{search.title}" th:attr="aria-label=#{search.title}" value="">
+                <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
             </div>
             </th:block>
         </div>
@@ -117,7 +117,7 @@
                                             <span class="number" th:text="'#' + ${issue.number}"></span>
                                             <th:block th:text="${issue.title}"></th:block>
                                             <th:block th:if="${issue.assigneeName != null}"> - <th:block th:text="${issue.assigneeName}"></th:block></th:block>
-                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
+                                            <span th:each="label : ${issue.labels}" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></span>
                                         </span>
                                     </div>
                                 </a>
@@ -133,7 +133,7 @@
                                             <span class="number" th:text="'#' + ${issue.number}"></span>
                                             <th:block th:text="${issue.title}"></th:block>
                                             <th:block th:if="${issue.assigneeName != null}"> - <th:block th:text="${issue.assigneeName}"></th:block></th:block>
-                                            <a th:each="label : ${issue.labels}" href="#" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></a>
+                                            <span th:each="label : ${issue.labels}" class="badge issue-label list-label active" th:attr="data-category-id=${label.categoryId}, data-label-id=${label.id}" th:text="${label.name}"></span>
                                         </span>
                                     </div>
                                 </a>

@@ -66,6 +66,8 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
         // 정렬 링크는 글이 둘 이상일 때만 그려지므로 글을 둘 둔다
         postings.save(dev.yona.domain.board.Posting(project = project, number = 2, title = "글 둘", body = "본문", authorId = user.id, authorLoginId = user.loginId, authorName = user.name, notice = false, readme = false, numOfComments = 0, createdDate = java.util.Date(), updatedDate = java.util.Date()))
         postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "글", body = "본문", authorId = user.id, authorLoginId = user.loginId, authorName = user.name, notice = false, readme = false, numOfComments = 0, createdDate = java.util.Date(), updatedDate = java.util.Date()))
+        // 정렬 링크는 마일스톤이 둘 이상일 때만 그려진다
+        repeat(2) { entityManager.persist(dev.yona.domain.issue.Milestone(project = project, title = "마일스톤 $it", contents = "내용", state = State.OPEN)) }
         val org = dev.yona.domain.project.Organization(name = "cporg", descr = "d", created = java.util.Date()).also { entityManager.persist(it) }
         entityManager.persist(dev.yona.domain.project.OrganizationUser(user = user, organization = org, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
         entityManager.flush()
@@ -153,7 +155,8 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
         entityManager.persist(dev.yona.domain.project.Webhook(project = project, payloadUrl = "https://example.com/hook", createdAt = now))
         entityManager.persist(dev.yona.domain.sshkey.DeployKey(project = project, name = "배포", fingerprint = "SHA256:cp", keyType = "ssh-ed25519", publicKey = "ssh-ed25519 AAAA", createdById = user.id, createdDate = now))
         entityManager.persist(dev.yona.domain.comment.IssueComment(contents = "댓글", createdDate = now, authorId = user.id, authorLoginId = user.loginId, authorName = user.name, issue = issue, projectId = project.id!!))
-        entityManager.persist(dev.yona.domain.pullrequest.PullRequest(title = "요청", body = "- [ ] 할 일", toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/topic", contributor = user, created = now, updated = now, state = State.OPEN, number = 1))
+        entityManager.persist(dev.yona.domain.pullrequest.PullRequest(title = "요청", body = "- [ ] 할 일", toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/topic", contributor = user, created = now, updated = now, state = State.OPEN, number = 1).also { it.reviewers.add(users.findByLoginIdIgnoreCase("admin")!!); entityManager.persist(it) }
+            .let { dev.yona.domain.pullrequest.PullRequestEvent(pullRequest = it, senderLoginId = "cp1", eventType = dev.yona.domain.enumeration.EventType.PULL_REQUEST_REVIEW_REQUESTED, newValue = "cp1", created = now) })
         entityManager.flush()
         val head = repositories.openGitRepository(project).use { it.resolve("HEAD").name }
         check(listOf(

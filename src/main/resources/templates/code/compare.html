@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/code/compare.scala.html
-  모델: title, projectView, range, fromName, fromId, toName, toId(비교 범위 두 쪽), empty, diffHtml
+  모델: title, projectView, backUrl(코드 화면), fromName, fromId, toName, toId(비교 범위 두 쪽의 이름과 짧은 커밋 번호), stat(DiffStat 또는 null), empty, diffHtml
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::comparePage})}">

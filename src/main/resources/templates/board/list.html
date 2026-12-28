@@ -20,8 +20,8 @@
                 <input type="hidden" name="orderBy" th:value="${orderBy}">
                 <input type="hidden" name="orderDir" th:value="${cond.orderDir}">
                 <div class="search-bar">
-                    <input name="filter" class="textbox" type="text" th:placeholder="#{project.searchPlaceholder}" th:value="${cond.filter}">
-                    <button type="submit" class="search-btn"><i class="yobicon-search"></i></button>
+                    <input name="filter" class="textbox" type="text" th:placeholder="#{project.searchPlaceholder}" th:attr="aria-label=#{project.searchPlaceholder}" th:value="${cond.filter}">
+                    <button type="submit" class="search-btn" th:attr="aria-label=#{search.title}"><i class="yobicon-search"></i></button>
                 </div>
                 <div th:if="${hasLabels}" class="board-labels">
                     <th:block th:replace="~{issue/partial-select-label :: selectLabel(${labelGroups}, ${selectedLabelIds}, '', null, ${projectView})}"></th:block>
@@ -88,7 +88,8 @@
         var $titlePrefix = $(".title-prefix");
         $titlePrefix
                 .on("mouseover", function (e) {
-                    $(".title-prefix:contains('" + e.target.innerText + "')")
+                    var prefix = e.target.textContent;
+                    $titlePrefix.filter(function () { return this.textContent.indexOf(prefix) > -1; })
                             .addClass("title-prefix-hover");
                 })
                 .on("mouseleave", function (e) {

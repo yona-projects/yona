@@ -105,7 +105,6 @@ $(function(){
         textarea.css("height", "1px");
         var newHeight = (25 + textarea.prop('scrollHeight'));
         var minHeight = 300;
-        console.log(newHeight);
         textarea.css("height", (minHeight > newHeight ? minHeight: newHeight) + "px");
         textarea.css("overflow", "auto");
     }

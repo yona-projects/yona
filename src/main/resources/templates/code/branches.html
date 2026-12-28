@@ -71,12 +71,6 @@
             event.stopImmediatePropagation();
         }
     }, true);
-
-    $(document).ready(function(){
-        $("button.moreBtn").on("click", function(){
-            $(this).next("pre.commitMsg.desc").toggleClass("hidden");
-        });
-    });
 </script>
 </th:block>
 </html>

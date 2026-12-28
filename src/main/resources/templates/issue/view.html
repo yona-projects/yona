@@ -24,9 +24,9 @@
                 <span th:if="${issue.hasParent}" class="subtask-mark">subtask</span>
                 <strong class="board-id"><span th:if="${issue.draft}" class="draft-number" th:text="'#' + #{issue.state.draft}"></span><th:block th:unless="${issue.draft}" th:text="${issue.number}"></th:block></strong>
                 <th:block th:text="${issue.title}"></th:block>
-                <span class="favorite-issue" th:attr="data-issue-id=${issue.id}">
-                    <i class="star material-icons va-text-top" th:classappend="${issue.favorite} ? 'starred'">star</i>
-                </span>
+                <button type="button" class="favorite-issue star-toggle" th:attr="data-issue-id=${issue.id}, aria-pressed=${issue.favorite}, aria-label=#{title.favorite}">
+                    <i class="star material-icons va-text-top" aria-hidden="true" th:classappend="${issue.favorite} ? 'starred'">star</i>
+                </button>
                 <div class="float-end hide show-in-mobile" style="font-size: 0.7em">
                     <span class="date" th:title="${issue.createdTitle}" th:text="${issue.createdAgo}"></span>
                     <span class="badge rounded-pill badge-small" th:classappend="'badge-issue-' + ${issue.state.toLowerCase()}" th:text="#{${issue.stateKey}}"></span>
@@ -215,8 +215,8 @@
                             </dt>
                             <dd>
                                 <div th:if="${issue.canUpdate}" class="search search-bar">
-                                    <input type="text" name="dueDate" th:value="${issue.dueDateString}" class="textbox full" autocomplete="off" data-toggle="calendar">
-                                    <button type="button" class="search-btn btn-calendar"><i class="yobicon-calendar2"></i></button>
+                                    <input type="text" name="dueDate" th:value="${issue.dueDateString}" class="textbox full" autocomplete="off" data-toggle="calendar" th:attr="aria-label=#{issue.dueDate}">
+                                    <button type="button" class="search-btn btn-calendar" th:attr="aria-label=#{common.openCalendar}"><i class="yobicon-calendar2"></i></button>
                                 </div>
                                 <th:block th:unless="${issue.canUpdate}">
                                     <th:block th:if="${issue.dueDateString != null}" th:text="${issue.dueDateString}"></th:block>
@@ -336,8 +336,10 @@
         });
 
         // detect comment which contains mention at me
-        $root.find(".comment-body:contains('[(${helper.escape(currentUser.pureName)})]')").closest(".comment").addClass("mentioned");
-        $root.find(".user-link:contains('[(${helper.escape(currentUser.pureName)})]')").addClass("me");
+        var me = /*[[${currentUser.pureName}]]*/ "";
+        function mentionsMe() { return me !== "" && this.textContent.indexOf(me) > -1; }
+        $root.find(".comment-body").filter(mentionsMe).closest(".comment").addClass("mentioned");
+        $root.find(".user-link").filter(mentionsMe).addClass("me");
 
         $root.find('.comment-translate').one('click', function (e) {
             var $button = $(this);

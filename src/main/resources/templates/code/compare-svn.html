@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/code/compare_svn.scala.html
-  모델: title, projectView, commitA, commitB, patch, filesUrl, tplFileUrl, tplRawUrl
+  모델: title, projectView, backUrl(코드 화면), commitA, commitB, fromName, fromId, toName, toId(비교 범위 두 쪽), stat(DiffStat 또는 null), patch, filesUrl, tplFileUrl, tplRawUrl
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::compareSvnPage})}">

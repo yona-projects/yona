@@ -4,13 +4,13 @@
   https://yona.io
 
   이식 원본: app/views/issue/partial_show_selected_label.scala.html
-  매개변수: labels(IssueLabelTag 목록), listLink(이슈 목록 주소)
+  매개변수: labels(IssueLabelTag 목록), listLink(라벨로 거를 목록 주소. `?`나 `?이름=값`으로 끝난다)
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="showSelectedLabel(labels, listLink)">
 <dl th:if="${!labels.isEmpty()}">
     <dt th:text="#{label}"></dt>
     <dd>
-        <a th:each="label : ${labels}" th:href="${listLink} + '&labelIds=' + ${label.id}" class="badge issue-label active static"
+        <a th:each="label : ${labels}" th:href="${listLink} + (${#strings.endsWith(listLink, '?')} ? '' : '&') + 'labelIds=' + ${label.id}" class="badge issue-label active static"
            th:attr="data-label-id=${label.id}" th:style="'background:' + ${#paths.labelColor(label.color)} + ';color:' + ${#paths.labelTextColor(label.color)}" th:text="${label.name}"></a>
     </dd>
 </dl>

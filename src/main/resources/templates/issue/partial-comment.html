@@ -34,7 +34,7 @@
                 </span>
                 <th:block th:if="${c.canRead}">
                     <th:block th:if="${c.voters.size() > 5}">
-                        <span style="margin-right: 2px;" data-bs-toggle="tooltip" data-bs-html="true" th:attr="title=${#strings.listJoin(c.voters.subList(0, 5).![name], '<br>') + '<br>&hellip;'}">
+                        <span style="margin-right: 2px;" data-bs-toggle="tooltip" data-bs-html="true" th:attr="title=${#strings.listJoin(#strings.listEscapeXml(c.voters.subList(0, 5).![name]), '<br>') + '<br>&hellip;'}">
                             <a class="vote-description-people" th:href="'#voters-' + ${c.id}" data-bs-toggle="modal"
                                th:text="${c.voters.size() == 1} ? #{common.comment.vote.agreement(${c.voters.size()})} : #{common.comment.vote.agreements(${c.voters.size()})}"></a>
                         </span>
