@@ -47,8 +47,29 @@ import kotlin.test.assertTrue
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-hg-http"])
 class HgHttpTest {
 
+    /** [breakResponses]가 켜져 있으면 `unbundle` 응답을 쓰는 순간 연결이 끊긴 것처럼 [java.io.IOException]을 던진다. */
+    @org.springframework.boot.test.context.TestConfiguration
+    class BrokenConnection {
+        @org.springframework.context.annotation.Bean
+        fun brokenConnectionFilter() = org.springframework.boot.web.servlet.FilterRegistrationBean(jakarta.servlet.Filter { request, response, chain ->
+            val http = request as jakarta.servlet.http.HttpServletRequest
+            // 인증을 요구하는 첫 응답은 그대로 두고, 자격을 보낸 실제 푸시의 응답만 끊는다
+            if (!breakResponses || "cmd=unbundle" !in http.queryString.orEmpty() || http.getHeader("Authorization") == null) return@Filter chain.doFilter(request, response)
+            chain.doFilter(request, object : jakarta.servlet.http.HttpServletResponseWrapper(response as jakarta.servlet.http.HttpServletResponse) {
+                override fun getOutputStream() = object : jakarta.servlet.ServletOutputStream() {
+                    override fun write(b: Int) = throw java.io.IOException("connection reset by peer")
+                    override fun flush() = throw java.io.IOException("connection reset by peer")
+                    override fun isReady() = true
+                    override fun setWriteListener(listener: jakarta.servlet.WriteListener?) = Unit
+                }
+            })
+        }).apply { order = org.springframework.core.Ordered.HIGHEST_PRECEDENCE }
+    }
+
     companion object {
         private val counter = AtomicInteger()
+
+        @Volatile private var breakResponses = false
 
         @JvmStatic
         @DynamicPropertySource
@@ -124,6 +145,7 @@ class HgHttpTest {
 
     @AfterEach
     fun tearDown() {
+        breakResponses = false
         siteSettings.setLfsEnabled(true)
         // 토큰은 사용자를 참조하므로 먼저 지운다
         gpgKeyRepository.findAll().filter { it.parent != null }.forEach { gpgKeyRepository.delete(it) }; gpgKeyRepository.flush(); gpgKeyRepository.deleteAll()
@@ -955,5 +977,72 @@ class HgHttpTest {
         protectionRules.deleteAll(protectionRules.findAll().filter { it.project?.id == project.id })
         val (_, allowed) = hg(dir, *args, "push", "--publish", url(project, member))
         assertEquals("public", HgTestSupport.phase(serverDir(project), node), allowed)
+    }
+
+    @Test
+    fun `push를 확정한 뒤 응답을 쓰다 연결이 끊겨도 뒤처리를 한다`() {
+        val (dir, _) = clone(project, member)
+        HgTestSupport.commit(dir, "끊긴 푸시", mapOf("cut.txt" to "c\n"), "2026-11-05 10:00 +0900")
+        breakResponses = true
+        hg(dir, "push", url(project, member))
+        breakResponses = false
+        val node = serverNode("끊긴 푸시")
+        assertEventually("public") { HgTestSupport.phase(serverDir(project), node) }
+        assertEventually(true) { projects.findById(project.id!!).get().lastPushedDate != null }
+        assertTrue("default" in awaitPushed("refs/heads/default").joinToString())
+    }
+
+    @Test
+    fun `저장소에 draft로 남아 있던 topic 없는 커밋은 다음 push 뒤에 public이 된다`() {
+        val first = serverNode("서버의 첫 커밋"); assertEquals("draft", HgTestSupport.phase(serverDir(project), first))
+        val dir = cloneWithTopic()
+        assertEquals(0, hg(dir, "push", url(project, member)).first)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), first))
+        assertEquals("draft", HgTestSupport.phase(serverDir(project), serverNode("topic 커밋")))
+    }
+
+    @Test
+    fun `대소문자가 다른 주소로도 복제하고 올린다`() {
+        val dir = File(work, "case")
+        val address = "http://${member.loginId}:${tokenOf(member)}@localhost:$port/${project.owner!!.uppercase()}/${project.name!!.uppercase()}"
+        val cloned = hg(work, "clone", address, dir.path)
+        assertEquals(0, cloned.first, cloned.second)
+        HgTestSupport.commit(dir, "다른 주소", mapOf("case.txt" to "c\n"), "2026-11-05 10:00 +0900")
+        val pushed = hg(dir, "push", address)
+        assertEquals(0, pushed.first, pushed.second)
+        assertEquals("public", HgTestSupport.phase(serverDir(project), serverNode("다른 주소")))
+    }
+
+    /** 소유자가 이슈 템플릿을 두 번 바꾼 뒤의 구성원 복제본이다. 템플릿을 처음 바꾼 커밋 위에 구성원의 커밋이 하나 있다. */
+    private fun cloneBehindTemplate(developer: User): File {
+        for ((day, text) in listOf(3 to "첫 템플릿\n", 4 to "둘째 템플릿\n")) HgTestSupport.commit(serverDir(project), "템플릿 $day", mapOf("ISSUE_TEMPLATE.md" to text), "2026-11-0$day 10:00 +0900")
+        HgTestSupport.hg(serverDir(project), "phase", "-p", "-r", "tip")
+        val (dir, _) = clone(project, developer)
+        HgTestSupport.hg(dir, "update", "-r", "desc('템플릿 3')")
+        HgTestSupport.commit(dir, "옛 자리의 커밋", mapOf("side.txt" to "s\n"), "2026-11-06 10:00 +0900")
+        return dir
+    }
+
+    @Test
+    fun `구성원은 옛 커밋에서 갈라진 default 머리로 이슈 템플릿을 되돌리지 못한다`() {
+        val developer = developer(); val dir = cloneBehindTemplate(developer); val before = defaultHead()
+        val pushed = hg(dir, "push", "-f", url(project, developer))
+        assertTrue("ISSUE_TEMPLATE.md" in pushed.second, pushed.second); assertEquals(before, defaultHead())
+        // topic으로 올리는 것은 default를 움직이지 않는다
+        HgTestSupport.hg(dir, "update", "-r", "desc('템플릿 3')"); HgTestSupport.commitTopic(dir, "work", "옛 자리의 topic", mapOf("t.txt" to "t\n"))
+        val topic = hg(dir, "push", "-f", "-r", ".", url(project, developer)); assertEquals(0, topic.first, topic.second)
+    }
+
+    @Test
+    fun `한쪽의 이슈 템플릿 변경을 버리는 병합은 구성원이 올리지 못하고 변경을 받는 병합은 올린다`() {
+        val developer = developer(); val dir = cloneBehindTemplate(developer); val before = defaultHead()
+        HgTestSupport.hg(dir, "debugsetparents", "desc('옛 자리의 커밋')", "desc('템플릿 4')")
+        HgTestSupport.hg(dir, "debugrebuilddirstate", "-r", "desc('옛 자리의 커밋')"); HgTestSupport.hg(dir, "debugsetparents", "desc('옛 자리의 커밋')", "desc('템플릿 4')")
+        HgTestSupport.hg(dir, "commit", "-m", "템플릿을 버린 병합")
+        assertEquals("첫 템플릿\n", HgTestSupport.hg(dir, "cat", "-r", ".", "ISSUE_TEMPLATE.md"))
+        val pushed = hg(dir, "push", url(project, developer))
+        assertTrue("ISSUE_TEMPLATE.md" in pushed.second, pushed.second); assertEquals(before, defaultHead())
+        HgTestSupport.hg(dir, "update", "-C", "-r", "desc('옛 자리의 커밋')"); HgTestSupport.hg(dir, "merge", "-r", "desc('템플릿 4')"); HgTestSupport.hg(dir, "commit", "-m", "바른 병합")
+        val accepted = hg(dir, "push", "-r", ".", url(project, developer)); assertEquals(0, accepted.first, accepted.second)
     }
 }

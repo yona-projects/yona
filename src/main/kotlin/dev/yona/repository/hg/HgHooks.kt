@@ -67,7 +67,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             if (changesets.values.none { it.topic != null }) return Decision.allow()
             return repositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { committed ->
                 val updates = defaultUpdates(view, committed, changesets.values)
-                val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }.firstOrNull()
+                val rejection = evaluate(view, updates).firstOrNull()
                 if (rejection != null) {
                     Decision.reject(rejection.message)
                 } else {
@@ -154,10 +154,17 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
             val moved = HgChangesets.readAll(view, before.filter { it !in still }).values.filter { it.branch == HgRepositories.DEFAULT_BRANCH }
             if (moved.isEmpty()) return
             val updates = defaultUpdates(view, committed, moved)
-            val rejection = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }.firstOrNull()
+            val rejection = evaluate(view, updates).firstOrNull()
             if (rejection != null) throw HgHookAbortException(rejection.message)
             published += updates.filter { it !in published }
         }
+
+        /**
+         * `default`를 움직이는 [updates]의 규칙을 따진다. 옛 커밋에서 갈라진 새 머리는 끝이 되면 그사이 바뀐 이슈 템플릿을 되돌리므로 템플릿을 바꾼 것으로 본다(A-565).
+         */
+        private fun evaluate(view: Hg, updates: List<RefUpdate>) = policy.evaluate(
+            project, sender, VCS_TAG, updates, { update, file -> update.type == RefUpdateType.FORCE_UPDATE && HgTemplateChanges.drops(view, update.new, update.old, file) }
+        ) { signed.unverified(project, view, it) }
 
         /** 이름표와 무관하게 이번에 들어온 체인지셋이 이슈 템플릿을 바꾸면 권한이 있는 사람만 받는다. */
         private fun checkIssueTemplate(view: Hg, nodes: List<String>) {
@@ -180,7 +187,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
                 frontier = HgChangesets.readAll(view, parents).values.filter { it.node in added || it.draftTopic != null }
             }
             val updates = defaultUpdates(view, committed, becoming.values.filter { it.branch == HgRepositories.DEFAULT_BRANCH })
-            val rejections = policy.evaluate(project, sender, VCS_TAG, updates) { signed.unverified(project, view, it) }
+            val rejections = evaluate(view, updates)
             if (rejections.isNotEmpty()) throw HgHookAbortException(rejections.first().message)
         }
 
@@ -240,6 +247,7 @@ class HgHooks(private val policy: PushPolicy, private val events: PushEvents, pr
         fun finish(hg: Hg) {
             // topic 없는 커밋은 public으로 바꾼다. 새 머리를 topic으로 볼지 브랜치로 볼지는 바꾼 뒤의 phase로 정한다
             HgTopics.publishPlain(hg, nodes)
+            HgTopics.publishLeftovers(hg)
             val pushed = HgPushUpdates.of(hg, nodes, moves, topicsBefore)
             // 새 체인지셋 없이 topic을 public으로만 바꾼 push도 `default`의 갱신으로 알린다
             val updates = pushed + published.filter { update -> pushed.none { it.ref == update.ref } }

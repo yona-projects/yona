@@ -80,6 +80,8 @@ class HgSshServerTest {
     @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var tokenFailures: dev.yona.security.TokenFailureLimiter
 
+    @Autowired private lateinit var handler: HgSshHandler
+
     @TempDir lateinit var work: File
 
     private lateinit var member: User
@@ -349,5 +351,51 @@ class HgSshServerTest {
         val (_, result) = clone(git, register(member))
         assertNotEquals(0, result.first)
         projects.delete(git)
+    }
+
+    @Test
+    fun `push를 확정한 뒤 응답을 쓰다 연결이 끊겨도 뒤처리를 한다`() {
+        val dir = File(work, "cut"); HgTestSupport.hg(work, "clone", "-q", serverDir().absolutePath, dir.path); commitMore(dir, "끊긴 푸시")
+        val node = HgTestSupport.hg(dir, "log", "-r", ".", "--template", "{node}")
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { listener ->
+            // ssh 대신 표준 입출력을 그대로 잇는 중계기로 접속해, 서버가 푸시를 확정한 뒤의 첫 쓰기에서 끊는다
+            val relay = File(work, "relay.py").also {
+                it.writeText("""
+                    import os, socket, threading
+                    s = socket.create_connection(("127.0.0.1", ${listener.localPort}))
+                    def up():
+                        while True:
+                            d = os.read(0, 65536)
+                            if not d: break
+                            s.sendall(d)
+                    threading.Thread(target=up, daemon=True).start()
+                    while True:
+                        d = s.recv(65536)
+                        if not d: break
+                        os.write(1, d)
+                """.trimIndent())
+            }
+            var exit = 0
+            val serving = kotlin.concurrent.thread {
+                listener.accept().use { socket ->
+                    val output = object : java.io.FilterOutputStream(socket.getOutputStream()) {
+                        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                            if (node in HgTestSupport.hg(serverDir(), "log", "--template", "{node}\\n")) throw java.io.IOException("Broken pipe")
+                            out.write(bytes, offset, length)
+                        }
+                        override fun flush() = out.flush()
+                    }
+                    val request = SshRepositoryRequest("Mercurial", project.owner!!, project.name!!, write = false, service = "serve", writeOptional = true)
+                    exit = handler.execute(SshAuthorization.Allowed(project, member, writable = true), request, "", SshStreams(socket.getInputStream(), output, java.io.OutputStream.nullOutputStream()))
+                }
+            }
+            val client = ProcessBuilder("hg", "--config", "ui.ssh=python3 ${relay.path}", "push", "ssh://git@localhost/${project.owner}/${project.name}").directory(dir).redirectErrorStream(true)
+                .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start().inputStream.readBytes().decodeToString()
+            serving.join(60_000)
+            assertTrue("stream ended" in client, client)
+            assertEquals(0, exit, "확정한 뒤 끊긴 접속은 hg4j가 오류로 알리지 않아 뒤처리까지 간다")
+        }
+        assertEquals("public", HgTestSupport.phase(serverDir(), node))
+        assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)
     }
 }

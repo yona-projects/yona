@@ -105,7 +105,8 @@ class HgHttpFilter(
         project: dev.yona.domain.project.Project, target: Target, cmd: String, identity: BasicIdentity, request: HttpServletRequest, response: HttpServletResponse
     ) {
         // 모르는 명령은 읽기로 본다. 서블릿이 400으로 답한다. LFS는 객체 올리기만 쓰기이다(배치는 읽기, 실제 hg와 같다)
-        val hg = hgRepositories.open(target.owner, target.name)
+        // 주소는 대소문자가 다르거나 이름을 바꾸기 전의 것일 수 있으므로 저장소는 프로젝트의 이름으로 연다
+        val hg = hgRepositories.open(requireNotNull(project.owner), requireNotNull(project.name))
         try {
             val session = hooks.session(project, identity.user)
             var write = false
@@ -122,7 +123,7 @@ class HgHttpFilter(
             if (cmd == "getbundle" || cmd == "unbundle") recentVisits.visits(identity.user, project)
             server.service(request, response)
             // 서버는 요청마다 저장소를 다시 열므로 푸시 뒤 처리는 새로 연 핸들로 한다
-            if (write && target.rest.isEmpty()) hgRepositories.open(target.owner, target.name).use { session.finish(it) }
+            if (write && target.rest.isEmpty()) hgRepositories.open(requireNotNull(project.owner), requireNotNull(project.name)).use { session.finish(it) }
         } finally {
             hg.close()
         }
