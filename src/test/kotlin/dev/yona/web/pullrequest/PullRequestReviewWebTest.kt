@@ -566,4 +566,23 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         entityManager.flush(); entityManager.clear()
         assertTrue(pullRequests.findById(pr.id!!).isEmpty); assertTrue(reviewsOf(pr).isEmpty())
     }
+
+    @Test
+    fun `화면을 그린 뒤 다른 커밋이 검사되었으면 판정을 받지 않고 화면의 폼은 그때의 커밋을 보낸다`() {
+        val s = setup(usingReviewers = true); val pr = open(s)
+        fun seen() = page(url(s, pr), login(s.member)).selectFirst("#review-form input[name=checkedCommitId]")?.attr("value")
+        val before = seen(); assertEquals(pullRequests.findById(pr.id!!).get().checkedCommitId, before)
+        GitTestSupport.appendCommits(repositories, s.fork, TestCommit("보지 않은 커밋", mapOf("unseen.txt" to "x\n".toByteArray())))
+        mergeProcessor.process(pr.id!!, s.contributor.id!!, false)
+        for (verdict in listOf("APPROVED", "CHANGES_REQUESTED")) {
+            val refused = mockMvc.perform(submit(s, pr, login(s.member), verdict, "의견").param("checkedCommitId", before!!)).andExpect(status().isSeeOther).andReturn()
+            assertEquals("pullRequest.review.sourceChanged", refused.flashMap["warning"], verdict)
+        }
+        assertTrue(reviewsOf(pr).isEmpty())
+        // 판정이 없는 의견은 커밋과 상관없이 받는다. 다시 연 화면의 값이나 값이 없는 제출은 그대로 처리한다
+        mockMvc.perform(submit(s, pr, login(s.member), "COMMENTED", "의견").param("checkedCommitId", before!!)).andExpect(status().isSeeOther)
+        mockMvc.perform(submit(s, pr, login(s.member), "APPROVED").param("checkedCommitId", seen()!!)).andExpect(status().isSeeOther)
+        mockMvc.perform(submit(s, pr, login(s.manager), "APPROVED")).andExpect(status().isSeeOther)
+        assertEquals(listOf(ReviewVerdict.COMMENTED, ReviewVerdict.APPROVED, ReviewVerdict.APPROVED), reviewsOf(pr).map { it.verdict })
+    }
 }

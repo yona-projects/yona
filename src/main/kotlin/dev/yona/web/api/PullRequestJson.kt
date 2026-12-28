@@ -69,7 +69,7 @@ class PullRequestJson(
             "labels" to pullRequest.labels.sortedBy { it.id }.map { linkedMapOf("id" to it.id, "labelName" to it.name, "labelColor" to it.color, "category" to it.category?.name) },
             "requestedReviewers" to pullRequest.reviewRequests.sortedBy { it.id }.map { user(it) },
             "approvals" to linkedMapOf("count" to pullRequest.countedApprovals, "required" to pullRequest.requiredReviewerCount, "approvers" to pullRequest.reviewers.sortedBy { it.id }.map { user(it) }),
-            "mergedCommitIdFrom" to pullRequest.mergedCommitIdFrom, "mergedCommitIdTo" to pullRequest.mergedCommitIdTo,
+            "mergedCommitIdFrom" to pullRequest.mergedCommitIdFrom, "mergedCommitIdTo" to pullRequest.mergedCommitIdTo, "checkedCommitId" to pullRequest.checkedCommitId,
             "mergeMethod" to mergeMethod, "mergeMethods" to mergeMethods(pullRequest, targetMissing, mergeCommitBlocked)
         )
     }

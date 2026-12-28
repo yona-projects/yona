@@ -737,4 +737,12 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
         rulesetRepository.save(dev.yona.support.ruleset(s.origin, approvals = 0, bypassAdmins = false, noChangesRequested = false, linearHistory = true)); em.flush()
         call(post("${s.api}/${s.pr.number}/merge"), token(s.manager)).andExpect(status().isBadRequest).andExpect(jsonPath("$.message").value("Merge method not allowed"))
     }
+
+    @Test
+    fun `리뷰를 제출할 때 본 커밋을 함께 보내면 지금 검사한 커밋과 다를 때 409이다`() {
+        val s = setup(); val t = token(s.manager)
+        val seen = com.jayway.jsonpath.JsonPath.read<String>(call(get("${s.api}/${s.pr.number}"), t).andExpect(status().isOk).andReturn().response.contentAsString, "$.checkedCommitId")
+        call(json(post("${s.api}/${s.pr.number}/reviews"), """{"verdict":"APPROVED","checkedCommitId":"${"0".repeat(40)}"}"""), t).andExpect(status().isConflict)
+        call(json(post("${s.api}/${s.pr.number}/reviews"), """{"verdict":"APPROVED","checkedCommitId":"$seen"}"""), t).andExpect(status().isCreated)
+    }
 }

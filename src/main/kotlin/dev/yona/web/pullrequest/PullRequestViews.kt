@@ -54,7 +54,9 @@ data class ReviewAreaView(
     /** 편집 권한자가 열린 풀 리퀘스트에서 리뷰를 요청할 수 있으면 요청 주소이다. 없으면 선택 상자를 보이지 않는다 */
     val requestUrl: String? = null, val candidatesUrl: String? = null,
     /** 내가 이 풀 리퀘스트에 쌓아 둔 임시 저장 리뷰의 줄 댓글 수이다(추가 항목 X-26, D-38). 0이면 임시 리뷰 칸을 보이지 않는다 */
-    val pendingCount: Long = 0, val discardUrl: String? = null, val changesUrl: String? = null
+    val pendingCount: Long = 0, val discardUrl: String? = null, val changesUrl: String? = null,
+    /** 화면을 그릴 때 병합 검사가 본 커밋이다. 폼이 함께 보내, 그 뒤에 온 커밋에 판정이 남지 않게 한다(A-714). 검사 전이면 `null`이다 */
+    val checkedCommitId: String? = null
 )
 
 /** 풀 리퀘스트 보기와 변경 화면 위쪽의 공통 머리 영역이다 (v1.6 `partial_info`). */

@@ -46,7 +46,7 @@ class PullRequestReviewController(
     /**
      * 판정을 제출한다. `verdict`는 `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED` 중 하나(필수)이고 `contents`는 요약 본문이다(댓글과 변경 요청은 필수).
      * 성공하면 풀 리퀘스트 화면으로 돌아간다. 모르는 판정, 빠진 본문, 닫힌 요청의 승인과 변경 요청은 400, 권한이 없거나 작성자의 승인과 변경 요청은 403이다.
-     * 보지 않았을 수 있는 새 커밋이 있으면 승인을 저장하지 않고 알림과 함께 풀 리퀘스트 화면으로 돌아간다(A-714).
+     * 화면을 그릴 때 검사한 커밋(`checkedCommitId`, 선택)이 지금과 다르면 승인과 변경 요청을, 보지 않았을 수 있는 새 커밋이 있으면 승인을 저장하지 않고 알림과 함께 풀 리퀘스트 화면으로 돌아간다(A-714).
      */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviews")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
@@ -62,7 +62,7 @@ class PullRequestReviewController(
         val verdict = request.getParameter("verdict")?.let { raw -> ReviewVerdict.entries.firstOrNull { it.name == raw } } ?: return ErrorViews.badRequest("error.validation")
         val resource = ProjectResource(requireNotNull(pullRequest.id).toString(), ResourceType.PULL_REQUEST, project, authorId = pullRequest.contributor?.id)
         if (verdict != ReviewVerdict.COMMENTED && !accessControl.isAllowed(viewer, resource, Operation.ACCEPT)) return ErrorViews.forbidden()
-        return when (reviewService.submit(pullRequest, viewer, verdict, request.getParameter("contents"))) {
+        return when (reviewService.submit(pullRequest, viewer, verdict, request.getParameter("contents"), request.getParameter("checkedCommitId"))) {
             ReviewResult.SUBMITTED -> RedirectSupport.see(request, response, assembler.baseUrl(pullRequest))
             ReviewResult.AUTHOR_NOT_ALLOWED -> ErrorViews.forbidden()
             ReviewResult.SOURCE_CHANGED -> RedirectSupport.see(request, response, assembler.baseUrl(pullRequest), mapOf(RedirectSupport.WARNING to "pullRequest.review.sourceChanged"))

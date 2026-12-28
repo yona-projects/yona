@@ -23,7 +23,7 @@ enum class ReviewResult {
     /** 댓글과 변경 요청은 본문이 필요하다 */
     BODY_REQUIRED,
 
-    /** 보내는 브랜치에 리뷰어가 보지 않았을 수 있는 새 커밋이 있어 승인을 저장하지 않았다(A-714) */
+    /** 보내는 브랜치에 리뷰어가 보지 않았을 수 있는 새 커밋이 있어 판정을 저장하지 않았다(A-714) */
     SOURCE_CHANGED
 }
 
@@ -67,9 +67,12 @@ class PullRequestReviewService(
      *
      * 새 커밋의 승인을 해제하는 병합 검사와 엇갈리지 않게 요청의 행을 잠그고 다시 읽는다. 새 커밋이 오면 승인을 해제하는 프로젝트에서는 [pullRequest]를 읽은 뒤에 새 커밋의
      * 검사가 끝났거나 아직 검사하지 않은 커밋이 있으면 승인을 저장하지 않는다(A-714). 검사하지 않은 커밋이 있으면 검사를 시작하므로, 끝난 뒤에 다시 승인할 수 있다.
+     *
+     * @param seenCommitId 리뷰어가 화면에서 본 커밋([PullRequest.checkedCommitId])이다. 지금 검사한 커밋과 다르면 승인과 변경 요청을 저장하지 않고 [ReviewResult.SOURCE_CHANGED]이다. 비어 있으면 견주지
+     *   않는다. 의견([ReviewVerdict.COMMENTED])은 코드에 대한 판정이 아니므로 견주지 않는다
      */
     @Transactional
-    fun submit(pullRequest: PullRequest, reviewer: User, verdict: ReviewVerdict, contents: String?): ReviewResult {
+    fun submit(pullRequest: PullRequest, reviewer: User, verdict: ReviewVerdict, contents: String?, seenCommitId: String? = null): ReviewResult {
         val seen = pullRequest.checkedCommitId
         lockLatest(pullRequest)
         val author = pullRequest.contributor?.id == reviewer.id
@@ -77,6 +80,7 @@ class PullRequestReviewService(
         if (verdict != ReviewVerdict.COMMENTED && pullRequest.state != State.OPEN) return ReviewResult.NOT_OPEN
         // 임시 저장 리뷰(X-26, D-38)의 줄 댓글이 하나라도 있으면 요약 본문 없이도 제출할 수 있다
         if (verdict != ReviewVerdict.APPROVED && contents.isNullOrBlank() && pendingReader.count(pullRequest, reviewer) == 0L) return ReviewResult.BODY_REQUIRED
+        if (verdict != ReviewVerdict.COMMENTED && !seenCommitId.isNullOrBlank() && seenCommitId != pullRequest.checkedCommitId) return ReviewResult.SOURCE_CHANGED
         if (verdict == ReviewVerdict.APPROVED && sourceChanged(pullRequest, seen, reviewer)) return ReviewResult.SOURCE_CHANGED
         val review = reviews.save(
             PullRequestReview(

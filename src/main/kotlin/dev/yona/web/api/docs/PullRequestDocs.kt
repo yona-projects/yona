@@ -49,6 +49,7 @@ class PullRequestDetail(
     @get:Schema(description = "승인 현황") val approvals: ApprovalState,
     @get:Schema(description = "병합 기준 커밋(보내는 쪽)") val mergedCommitIdFrom: String?,
     @get:Schema(description = "병합 기준 커밋(받는 쪽)") val mergedCommitIdTo: String?,
+    @get:Schema(description = "마지막 병합 검사가 본 보내는 브랜치의 커밋. 검사가 끝나지 않았으면 `null`", nullable = true) val checkedCommitId: String?,
     @get:Schema(description = "병합된 방식. 병합되지 않았으면 `null`", allowableValues = ["merge", "squash", "rebase"], nullable = true) val mergeMethod: String?,
     @get:Schema(description = "방식(`merge`, `squash`, `rebase`)마다 허용 여부와 가능 여부") val mergeMethods: Map<String, MergeMethodState>,
     @get:Schema(description = "이 작성자가 이 프로젝트에 낸 첫 이슈나 풀 리퀘스트인지. 목록 조회에서만 들어 있다(Magpie 연동)", nullable = true) val authorFirstTime: Boolean? = null
@@ -183,7 +184,8 @@ class ReviewRequestRequest(@get:Schema(description = "리뷰를 요청할 사용
 @Schema(description = "리뷰 제출 요청")
 class ReviewSubmitRequest(
     @get:Schema(description = "판정", allowableValues = ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"], requiredMode = Schema.RequiredMode.REQUIRED) val verdict: String,
-    @get:Schema(description = "요약. 내 임시 줄 댓글이 있으면 생략할 수 있다") val body: String? = null
+    @get:Schema(description = "요약. 내 임시 줄 댓글이 있으면 생략할 수 있다") val body: String? = null,
+    @get:Schema(description = "리뷰하면서 본 커밋. 풀 리퀘스트 조회의 `checkedCommitId`이다. 지금 값과 다르면 승인과 변경 요청은 409이다. 생략하면 견주지 않는다") val checkedCommitId: String? = null
 )
 
 @Schema(description = "리뷰 제출 응답")
