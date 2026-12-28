@@ -391,7 +391,8 @@ class BoardViewTest : AbstractIntegrationTest() {
         val small = filled(1); val large = filled(6)
         // 시험이 만든 사용자는 처음 읽을 때 빈 값이 기본값으로 채워져 한 번 갱신된다. 그 갱신이 섞이지 않게 먼저 한 번씩 연다
         queries(small); queries(large)
-        assertEquals(queries(small), queries(large))
+        // 집계는 서버 전체의 질의 수라 예약 작업의 질의가 섞일 수 있어 여러 번 가운데 가장 적은 값을 본다
+        assertEquals((1..3).minOf { queries(small) }, (1..3).minOf { queries(large) })
         val html = doc(large, session = session)
         for (i in 0 until 6) assertTrue("댓글 $i" in html.text() && "답글 $i-1" in html.text() && "답글 $i-2" in html.text(), html.text())
         assertTrue("f5.txt" in html.html())
