@@ -23,6 +23,8 @@ import java.util.Date
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.Flow
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** 구글 챗 스레드로 묶을 리소스이다. */
 data class ThreadTarget(val type: ResourceType, val id: String)
@@ -33,7 +35,7 @@ data class ThreadTarget(val type: ResourceType, val id: String)
  * 헤더는 `Content-Type: application/json; charset=utf-8`(Play WS가 문자열 본문에 붙이는 값), `User-Agent: Yona-Hookshot`이고 토큰(`secret`)이 있으면 `Authorization: token <토큰>`이다(v1.6은 끝에 공백이 붙었다, R-45-3).
  * 응답은 기다리지 않고(`yona.background-async=false`이면 기다린다) 2xx가 아니면 상태 코드와 상태 문구를 로그로 남긴다. 연결하지 못해도 로그만 남긴다.
  * 보내는 본문은 비공개 글일 수 있어 디버그 로그에만 남기고, 주소는 경로와 질의에 비밀 토큰이 있을 수 있어(슬랙, 구글 챗) 호스트까지만 남긴다.
- * 응답은 [MAX_RESPONSE_BYTES]까지만 읽고 연결을 끊는다.
+ * 응답은 [MAX_RESPONSE_BYTES]까지만 읽고 연결을 끊는다. 응답을 다 받지 못한 채 [requestTimeout]이 지나도 끊는다.
  * 사이트 관리자가 내부 주소로 가는 웹훅을 막았으면 공인 주소에만 연결하는 [GuardedWebhookClient]로 보낸다. 막은 전송은 지표(`result=blocked`)와 로그에 남긴다.
  * 구글 챗 형식은 응답이 2xx이고 이 리소스의 스레드가 아직 없고 응답에 `thread.name`이 있으면 그 이름을 스레드로 저장해 다음 알림을 같은 스레드로 보낸다.
  */
@@ -49,9 +51,12 @@ class WebhookSender(
 
     private val log = LoggerFactory.getLogger(javaClass)
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS)).build()
-    private val guarded by lazy { GuardedWebhookClient(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS), Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS)) }
+    private val guarded by lazy { GuardedWebhookClient(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS), requestTimeout) }
     private val transaction = TransactionTemplate(transactionManager)
     private val mapper = JsonMapper.builder().build()
+
+    /** 전송 하나에 쓰는 시간의 한도이다. 시험에서 줄인다. */
+    internal var requestTimeout: Duration = Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS)
 
     /** `Authorization` 머리글 값이다. v1.6은 끝에 공백이 붙어 서버가 잘라 내야 했다(R-45-3). */
     internal fun authorizationValue(secret: String): String = "token $secret"
@@ -79,12 +84,15 @@ class WebhookSender(
     private fun dispatch(webhookId: Long, url: String, secret: String?, payload: String, target: ThreadTarget?) {
         log.debug("[Webhook] Request payload of the webhook {}: {}", webhookId, payload)
         try {
-            val builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS))
+            val builder = HttpRequest.newBuilder(URI.create(url)).timeout(requestTimeout)
                 .header("Content-Type", "application/json; charset=utf-8").header("User-Agent", "Yona-Hookshot").POST(HttpRequest.BodyPublishers.ofString(payload))
             if (!secret.isNullOrBlank()) builder.header("Authorization", authorizationValue(secret))
             val request = builder.build()
             if (properties.backgroundAsync) {
-                client.sendAsync(request, BODY).whenComplete { response, error ->
+                val exchange = client.sendAsync(request, BODY)
+                // 요청의 제한 시간은 응답 머리글까지만 센다. 본문을 조금씩 흘리는 서버와의 연결이 쌓이지 않게 본문까지 센 시간이 지나면 끊는다
+                exchange.copy().orTimeout(requestTimeout.toMillis(), TimeUnit.MILLISECONDS).whenComplete { response, error ->
+                    if (error is TimeoutException) exchange.cancel(true)
                     if (error != null) unreachable(webhookId, url) else handle(webhookId, response, target)
                 }
             } else {

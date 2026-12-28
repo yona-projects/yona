@@ -34,6 +34,7 @@ class GuardedWebhookClientTest {
             when (e.requestURI.path) {
                 "/redirect" -> { e.responseHeaders.add("Location", "http://127.0.0.1:$port/inside"); e.sendResponseHeaders(302, -1) }
                 "/endless" -> { e.sendResponseHeaders(200, 0); val block = ByteArray(1 shl 16) { 'a'.code.toByte() }; try { while (true) e.responseBody.write(block) } catch (stop: java.io.IOException) { /* 받는 쪽이 끊었다 */ } }
+                "/drip" -> { e.sendResponseHeaders(200, 0); try { repeat(100) { e.responseBody.write('a'.code); e.responseBody.flush(); Thread.sleep(200) } } catch (stop: java.io.IOException) { /* 받는 쪽이 끊었다 */ } }
                 else -> { val body = """{"thread":{"name":"t"}}""".toByteArray(); e.sendResponseHeaders(201, body.size.toLong()); e.responseBody.write(body) }
             }
             e.close()
@@ -114,5 +115,15 @@ class GuardedWebhookClientTest {
 
     private companion object {
         val TIMEOUT: Duration = Duration.ofSeconds(5)
+    }
+
+    @Test
+    fun `응답을 조금씩 흘리는 서버는 정해진 시간이 지나면 끊는다`() {
+        val client = GuardedWebhookClient(TIMEOUT, TIMEOUT, { listOf(loopback) }, { it.isLoopbackAddress }, totalTimeout = Duration.ofSeconds(1))
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(8)) {
+            assertFailsWith<java.io.IOException> { client.post("http://hooks.example.com:$port/drip", emptyMap(), "{}") }
+        }
+        // 끊은 뒤에도 다음 전송은 그대로 된다
+        assertEquals(201, client.post("http://hooks.example.com:$port/hook", emptyMap(), "{}").status)
     }
 }

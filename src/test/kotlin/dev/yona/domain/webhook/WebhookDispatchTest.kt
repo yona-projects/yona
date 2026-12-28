@@ -333,6 +333,20 @@ class WebhookDispatchTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `응답을 조금씩 흘리는 서버와의 연결은 정해진 시간이 지나면 끊는다`() {
+        val closed = java.util.concurrent.CountDownLatch(1)
+        server.createContext("/drip") { e ->
+            e.requestBody.readBytes(); e.sendResponseHeaders(200, 0)
+            try { repeat(60) { e.responseBody.write('a'.code); e.responseBody.flush(); Thread.sleep(100) } } catch (stop: java.io.IOException) { closed.countDown() }
+        }
+        val webhook = service.create(project(), url.replace("/hook", "/drip"), null, false, WebhookType.SIMPLE)
+        val async = WebhookSender(properties.copy(backgroundAsync = true), threads, webhooks, transactionManager, metrics, siteSettings).also { it.requestTimeout = java.time.Duration.ofSeconds(1) }
+        org.springframework.transaction.support.TransactionTemplate(transactionManager).apply { propagationBehavior = org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW }
+            .executeWithoutResult { async.send(webhook, "{}") }
+        assertTrue(closed.await(5, java.util.concurrent.TimeUnit.SECONDS), "연결이 그대로 남아 있다")
+    }
+
+    @Test
     fun `슬랙 문법에서 뜻이 있는 글자는 제목과 이름과 첨부에서 엔티티로 바꾼다`() {
         val p = project()
         val sender = users.save(user().also { it.name = "<!here> 이름" })
