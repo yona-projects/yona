@@ -47,7 +47,8 @@
                     <th:block th:text="#{userinfo.daysAgo.prefix}"></th:block><input id="daysAgoBtn" name="daysAgo" type="number" min="1" th:max="${maxDaysAgo}" class="input-mini-min form-control" th:value="${daysAgo}" style="margin:0px 5px; vertical-align:bottom;"><th:block th:text="#{userinfo.daysAgo.suffix}"></th:block>
                 </div>
 
-                <p th:if="${daysAgoLimited}" id="daysAgoLimited" class="alert alert-info" role="status" style="clear:both" th:text="#{userinfo.daysAgo.limited(${maxDaysAgo})}"></p>
+                <!--/* 기간 입력란이 오른쪽에 떠 있어 그 아래로 내리고 간격을 둔다 */-->
+                <div th:if="${daysAgoLimited}" class="pt-3" style="clear:both"><p id="daysAgoLimited" class="alert alert-info" role="status" th:text="#{userinfo.daysAgo.limited(${maxDaysAgo})}"></p></div>
 
                 <ul class="nav nav-tabs mb-3">
                     <li class="nav-item">
