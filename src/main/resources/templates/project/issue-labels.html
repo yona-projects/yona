@@ -11,9 +11,9 @@
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PROJECT_SETTING', ~{::labelsPage})}">
 <th:block th:fragment="labelsPage" th:with="project=${projectView.project}, base=${#paths.project(projectView.project.owner, projectView.project.name)}">
 <div class="page-wrap-outer">
-    <div class="project-page-wrap shell shell-below-banner label-editor-wrap">
+    <div class="project-page-wrap shell shell-below-banner">
         <th:block th:replace="~{project/menu :: settingsSidebar(${projectView})}"></th:block>
-        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="shell-main label-editor-wrap"><span data-swap-safe hidden></span>
 
         <div class="label-page-head">
             <h3 class="label-page-title" th:text="#{label.page.title}"></h3>
@@ -70,23 +70,7 @@
             </form>
         </details>
     
-        <script type="module" th:inline="javascript">
-/* 본문 교체 때도 모듈 등록이 끝난 뒤 초기화하도록 모듈을 먼저 불러온다(D-136) */
-await import([[@{/assets/javascripts/esm/service/issue.LabelEditor.js}]]);
-    $(function(){
-        $yona.loadModule("issue.LabelEditor", {
-            "form": "#frmNewLabel",
-            "list": "#labelsList",
-            "editCategoryForm": "#editCategory",
-            "editLabelForm"   : "#editLabel",
-            "listURL": /*[[@{${base + '/issue/labels'}}]]*/ ""
-        });
-    });
-</script>
-</div><!--/* .shell-main */-->
-    </div>
-</div>
-
+        <!--/* 사이드바 이동은 본문(.shell-main)만 바꾸므로 수정 창도 본문 안에 둔다(D-136) */-->
 <div id="editCategory" class="modal yobiDialog" tabindex="-1" role="dialog" aria-hidden="true"><div class="modal-dialog"><div class="modal-content">
   <div class="btn-dismiss"><button type="button" class="btn-transparent" data-bs-dismiss="modal" th:aria-label="#{button.close}">&times;</button></div>
   <div class="message edit-label-category-form">
@@ -152,6 +136,23 @@ await import([[@{/assets/javascripts/esm/service/issue.LabelEditor.js}]]);
 </div></div></div>
 
 <th:block th:replace="~{common/select2 :: select2}"></th:block>
+
+        <script type="module" th:inline="javascript">
+/* 본문 교체 때도 모듈 등록이 끝난 뒤 초기화하도록 모듈을 먼저 불러온다(D-136) */
+await import([[@{/assets/javascripts/esm/service/issue.LabelEditor.js}]]);
+    $(function(){
+        $yona.loadModule("issue.LabelEditor", {
+            "form": "#frmNewLabel",
+            "list": "#labelsList",
+            "editCategoryForm": "#editCategory",
+            "editLabelForm"   : "#editLabel",
+            "listURL": /*[[@{${base + '/issue/labels'}}]]*/ ""
+        });
+    });
+</script>
+</div><!--/* .shell-main */-->
+    </div>
+</div>
 
 </th:block>
 </html>

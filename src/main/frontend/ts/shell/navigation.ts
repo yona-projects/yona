@@ -80,16 +80,17 @@ function bindMarkdownViewer(root: Element): void {
 type UiWidget = (element: Element, options?: unknown) => unknown;
 
 /**
- * 본문 교체로 들어온 select2와 달력 입력란을 초기화한다. 두 모듈은 문서가 준비될 때 한 번만 모든 입력란을 훑어 초기화하므로,
+ * 본문 교체로 들어온 select2와 달력 입력란, 켜고 끄는 스위치(`.switch`)를 초기화한다. 이 모듈들은 문서가 준비될 때 한 번만 모든 입력란을 훑어 초기화하므로,
  * 교체로 새로 들어온 입력란은 여기서 같은 규칙(`data-toggle="select2"`, `data-toggle="calendar"`)으로 초기화한다.
  * 교체한 본문 안의 입력란만 대상이므로 이미 초기화한 입력란을 다시 만지지 않는다.
  */
 function bindWidgets(): void {
   const ui = (window as unknown as { yona?: { ui?: Record<string, UiWidget | undefined> } }).yona?.ui;
   if (!ui) return;
-  const jq = (window as unknown as { jQuery?: (el: Element) => { data(): unknown } }).jQuery;
+  const jq = (window as unknown as { jQuery?: (el: Element) => { data(): unknown; bootstrapSwitch?: () => unknown } }).jQuery;
   document.querySelectorAll(".shell-main [data-toggle=\"select2\"]").forEach((el) => ui["Select2"]?.(el));
   document.querySelectorAll(".shell-main [data-toggle=\"calendar\"]").forEach((el) => ui["Calendar"]?.(el, jq ? jq(el).data() : undefined));
+  if (jq) document.querySelectorAll(".shell-main .switch").forEach((el) => jq(el).bootstrapSwitch?.());
 }
 
 /** 드롭다운 모듈의 모양이다. */

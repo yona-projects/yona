@@ -127,17 +127,7 @@
             </th:block>
             </div>
         </div>
-        <script type="module" th:inline="javascript">
-/* 본문 교체 때도 모듈 등록이 끝난 뒤 초기화하도록 모듈을 먼저 불러온다(D-136) */
-await import([[@{/assets/javascripts/esm/service/organization.View.js}]]);
-    $(document).ready(function() {
-        $yona.loadModule("organization.View");
-    });
-</script>
-</div><!--/* .shell-main */-->
-    </div>
-</div>
-<!--/* Confirm to leave the project */-->
+        <!--/* 탈퇴 확인 창이다. 사이드바 이동은 본문(.shell-main)만 바꾸므로 본문 안에 둔다(D-136) */-->
 <div id="alertLeave" class="modal"><div class="modal-dialog"><div class="modal-content">
     <div class="modal-header">
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -151,5 +141,15 @@ await import([[@{/assets/javascripts/esm/service/organization.View.js}]]);
         <button type="button" class="ybtn ybtn-mini" data-bs-dismiss="modal" th:text="#{button.no}"></button>
     </div>
 </div></div></div>
+        <script type="module" th:inline="javascript">
+/* 본문 교체 때도 모듈 등록이 끝난 뒤 초기화하도록 모듈을 먼저 불러온다(D-136) */
+await import([[@{/assets/javascripts/esm/service/organization.View.js}]]);
+    $(document).ready(function() {
+        $yona.loadModule("organization.View");
+    });
+</script>
+</div><!--/* .shell-main */-->
+    </div>
+</div>
 </th:block>
 </html>

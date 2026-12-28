@@ -12,9 +12,9 @@
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PROJECT_SETTING', ~{::webhooksPage})}">
 <th:block th:fragment="webhooksPage" th:with="project=${projectView.project}, projectBase=${#paths.project(projectView.project.owner, projectView.project.name)}">
 <div class="page-wrap-outer">
-    <div class="project-page-wrap shell shell-below-banner webhook-editor-wrap">
+    <div class="project-page-wrap shell shell-below-banner">
         <th:block th:replace="~{project/menu :: settingsSidebar(${projectView})}"></th:block>
-        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="shell-main webhook-editor-wrap"><span data-swap-safe hidden></span>
 
         <div class="webhook-list-top">
             <h3 class="webhook-list-title" th:text="#{project.webhook}"></h3>

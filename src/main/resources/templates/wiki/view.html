@@ -9,9 +9,10 @@
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'WIKI', ~{::wikiPage})}">
 <th:block th:fragment="wikiPage">
 <div class="page-wrap-outer">
-    <div class="project-page-wrap shell shell-below-banner wiki-wrap">
+    <div class="project-page-wrap shell shell-below-banner">
         <th:block th:replace="~{project/menu :: sidebar(${projectView}, 'WIKI')}"></th:block>
-        <div class="shell-main"><span data-swap-safe hidden></span>
+        <!--/* 마크다운 스크립트는 문서가 열릴 때 본문 전체에 코드 색을 입힌다. 본문만 바꾸면 돌지 않으므로 data-swap-safe를 두지 않고 일반 이동으로 연다(D-136) */-->
+        <div class="shell-main wiki-wrap">
         <div class="row">
             <div class="col-lg-9">
                 <div class="wiki-page-header d-flex flex-wrap align-items-center gap-2 mb-3">

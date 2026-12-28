@@ -9,9 +9,9 @@
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'WIKI', ~{::wikiPage})}">
 <th:block th:fragment="wikiPage">
 <div class="page-wrap-outer">
-    <div class="project-page-wrap shell shell-below-banner wiki-wrap">
+    <div class="project-page-wrap shell shell-below-banner">
         <th:block th:replace="~{project/menu :: sidebar(${projectView}, 'WIKI')}"></th:block>
-        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="shell-main wiki-wrap"><span data-swap-safe hidden></span>
         <div class="row">
             <div class="col-lg-9">
                 <div class="wiki-empty text-center py-5">
