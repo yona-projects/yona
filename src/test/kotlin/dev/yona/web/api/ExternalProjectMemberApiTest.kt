@@ -150,4 +150,14 @@ class ExternalProjectMemberApiTest : AbstractIntegrationTest() {
         json(post(api(project)), tokenOf(manager), """{"loginId":"${target.loginId}"}""").andExpect(status().isCreated)
         json(post(api(project)), tokenOf(noScope), """{"loginId":"${newUser().loginId}"}""").andExpect(status().isForbidden)
     }
+
+    @Test
+    fun `관리 권한이 없으면 뺄 사람이 구성원인지 알 수 없다`() {
+        val project = newProject(scope = ProjectScope.PRIVATE); val kim = newUser(); roleOn(project, kim, RoleType.MEMBER); val outsider = newUser(); val stranger = newUser()
+        json(delete(api(project, "members/${kim.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
+        json(delete(api(project, "members/${stranger.loginId}")), tokenOf(outsider), null).andExpect(status().isForbidden)
+        json(delete(api(project, "members/nobody-at-all")), tokenOf(outsider), null).andExpect(status().isForbidden)
+        // 본인은 나갈 수 있고, 구성원이 아닌 본인은 404이다
+        json(delete(api(project, "members/${kim.loginId}")), tokenOf(kim), null).andExpect(status().isNoContent)
+    }
 }

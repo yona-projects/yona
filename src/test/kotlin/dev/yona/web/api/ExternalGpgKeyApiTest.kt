@@ -151,4 +151,14 @@ class ExternalGpgKeyApiTest : AbstractIntegrationTest() {
         json(get("/-_-api/v1/users/nobody-$stamp/gpg_keys"), token).andExpect(status().isNotFound)
         assertTrue(viewer.id != null)
     }
+
+    @Test
+    fun `잠기거나 삭제된 사용자의 공개키 목록은 없는 사용자와 같은 404이다`() {
+        val (_, token) = newUser(listOf("read:user"))
+        for (state in listOf(UserState.LOCKED, UserState.DELETED)) {
+            val (target, _) = newUser(emptyList())
+            target.state = state; users.save(target)
+            json(get("/-_-api/v1/users/${target.loginId}/gpg_keys"), token).andExpect(status().isNotFound).andExpect(jsonPath("$.message").value("no user by request"))
+        }
+    }
 }

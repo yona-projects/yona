@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import tools.jackson.databind.JsonNode
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -110,8 +109,9 @@ class ExternalProjectMemberApiController(
     fun remove(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable loginId: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
+        // 구성원인지는 본인과 관리하는 사람에게만 알린다. 응답이 다르면 읽을 수 없는 프로젝트의 구성원도 알아낼 수 있다
+        if (users.findByLoginId(loginId)?.id != user.id && !accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val target = memberOf(project, loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no member by request")
-        if (user.id != target.id && !accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (project.isOwner(target)) return requests.message(HttpStatus.FORBIDDEN, "the owner cannot leave the project")
         memberService.removeMember(project, requireNotNull(target.id))
         return ResponseEntity.noContent().build<Void>()

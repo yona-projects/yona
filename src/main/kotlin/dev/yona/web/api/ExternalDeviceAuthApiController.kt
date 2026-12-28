@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.ResponseBody
 import dev.yona.web.api.docs.*
 import io.swagger.v3.oas.annotations.Operation as ApiOperation
-import io.swagger.v3.oas.annotations.media.ArraySchema
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -45,7 +44,7 @@ class ExternalDeviceAuthApiController(
             DeviceStart.InvalidScope -> error("invalid_scope", "unknown scope")
             is DeviceStart.Issued -> {
                 val uri = siteUrls.absolute(siteUrls.path("/users/device"))
-                ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(
+                ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).header("Cache-Control", "no-store").body(
                     linkedMapOf(
                         "device_code" to started.code.deviceCode, "user_code" to started.code.userCode, "verification_uri" to uri,
                         "verification_uri_complete" to "$uri?user_code=${started.code.userCode}", "expires_in" to started.code.expiresIn, "interval" to started.code.interval

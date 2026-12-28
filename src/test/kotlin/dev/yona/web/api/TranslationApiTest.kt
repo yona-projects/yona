@@ -157,4 +157,19 @@ class TranslationApiTest : AbstractIntegrationTest() {
         mockMvc.perform(post("/translation").contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro2","projectName":"trp2","type":"issue","number":9}""")).andExpect(status().is3xxRedirection)
         org.junit.jupiter.api.Assertions.assertNotNull(project.id)
     }
+
+    @Test
+    fun `비공개 프로젝트의 이슈를 공유받은 사람은 그 이슈를 번역할 수 있고 다른 글은 번역하지 못한다`() {
+        val project = projects.save(Project(owner = "tro9", name = "trp9", vcs = "GIT", projectScope = ProjectScope.PRIVATE, lastIssueNumber = 2))
+        val (shared, other) = (1L..2L).map { issues.save(Issue(project = project, number = it, title = "제목$it", body = "본문", state = State.OPEN, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date())) }
+        val sharer = newUser()
+        entityManager.persist(dev.yona.domain.issue.IssueSharer(created = java.time.LocalDate.now(), loginId = sharer.loginId, user = sharer, issue = shared)); entityManager.flush()
+        org.mockito.Mockito.doReturn("ok").`when`(client).translateLines(org.mockito.ArgumentMatchers.anyList())
+        val session = login(sharer)
+        fun translate(number: Long?) = mockMvc.perform(post("/translation").session(session).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro9","projectName":"trp9","type":"issue","number":$number}"""))
+        translate(shared.number).andExpect(status().isOk)
+        // 읽을 수 없는 글과 없는 글은 구분되지 않는다
+        translate(other.number).andExpect(status().isForbidden)
+        translate(99).andExpect(status().isForbidden)
+    }
 }

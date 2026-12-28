@@ -153,4 +153,9 @@ class ExternalDeviceAuthApiTest : AbstractIntegrationTest() {
         poll("x", grantType = "password").andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("unsupported_grant_type"))
         poll("x", grantType = null).andExpect(status().isBadRequest).andExpect(jsonPath("$.error").value("invalid_request"))
     }
+
+    @Test
+    fun `기기 코드 응답은 캐시에 남기지 않는다`() {
+        mockMvc.perform(post("/-_-api/v1/oauth/device/code")).andExpect(status().isOk).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"))
+    }
 }

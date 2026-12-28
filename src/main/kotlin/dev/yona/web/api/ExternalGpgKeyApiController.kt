@@ -3,6 +3,7 @@ package dev.yona.web.api
 import dev.yona.domain.gpgkey.GpgKey
 import dev.yona.domain.gpgkey.GpgKeyAddition
 import dev.yona.domain.gpgkey.GpgKeyService
+import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.UserRepository
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.api.docs.*
@@ -97,7 +98,7 @@ class ExternalGpgKeyApiController(
         return ResponseEntity.noContent().build<Void>()
     }
 
-    @ApiOperation(operationId = "listUserGpgKeys", tags = [ApiTags.USER], summary = "사용자의 GPG 공개키 목록", description = "다른 사용자가 등록한 GPG 공개키를 돌려준다. 서명 검증에 쓰는 공개 정보라 키 이름은 보이지 않는다. 없는 사용자이면 404이다. 필요한 범위는 `read:user`이다.")
+    @ApiOperation(operationId = "listUserGpgKeys", tags = [ApiTags.USER], summary = "사용자의 GPG 공개키 목록", description = "다른 사용자가 등록한 GPG 공개키를 돌려준다. 서명 검증에 쓰는 공개 정보라 키 이름은 보이지 않는다. 없는 사용자와 잠기거나 삭제된 사용자이면 404이다. 필요한 범위는 `read:user`이다.")
     @ApiResponse(responseCode = "200", description = "키 목록", content = [Content(schema = Schema(implementation = PublicGpgKeyList::class))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "범위가 모자란다.")
@@ -106,7 +107,7 @@ class ExternalGpgKeyApiController(
     @Transactional(readOnly = true)
     fun listOf(@PathVariable user: String, request: HttpServletRequest): Any {
         requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val target = users.findByLoginId(user) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginId(user)?.takeUnless { it.state == UserState.LOCKED || it.state == UserState.DELETED } ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("keys" to keys.list(target).map { public(it) }))
     }
 

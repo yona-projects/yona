@@ -1,10 +1,12 @@
 package dev.yona.web.api
 
+import dev.yona.access.Resource
 import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.board.PostingCommentRepository
 import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.comment.IssueCommentRepository
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.markdown.ProjectMarkdownRenderer
@@ -50,24 +52,28 @@ class TranslationApiController(
         if (!properties.translationApiConfigured) return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).body("Precondition Failed")
         val json = try { mapper.readTree(request.inputStream) } catch (e: Exception) { null } ?: return ResponseEntity.badRequest().build()
         val project = projectService.findByOwnerAndProjectName(json.path("owner").asString(""), json.path("projectName").asString("")) ?: return ResponseEntity.notFound().build()
-        // 읽을 수 없는 프로젝트의 글은 번역 서비스로 보내지 않는다. v1.6은 읽기 권한을 보지 않아 구성원이 아니어도 번역문으로 본문을 읽을 수 있었다(C092, R-80)
-        if (!accessControl.isAllowed(currentUserProvider.get().user, project.asResource(), dev.yona.domain.enumeration.Operation.READ)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build()
-        }
+        val viewer = currentUserProvider.get().user
         val number = json.path("number").asLong(0)
         val nl = TranslationClient.NEWLINE
-        val text = when (json.path("type").asString("")) {
-            // 초안은 작성자만 본다(보안 점검 M-15)
-            "issue" -> issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.takeUnless { it.isDraft == true && it.authorId != currentUserProvider.get().user?.id }?.let { "Title: ${it.title}$nl$nl${it.body}" }
-            "posting" -> postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { "Title: ${it.title}$nl$nl${it.body}" }
+        val type = json.path("type").asString("")
+        // 읽을 수 없는 글은 번역 서비스로 보내지 않는다. v1.6은 읽기 권한을 보지 않아 구성원이 아니어도 번역문으로 본문을 읽을 수 있었다(C092, R-80).
+        // 프로젝트가 아니라 글의 권한을 본다. 비공개 프로젝트의 이슈도 공유받은 사람은 읽는다. 남의 초안은 이 판정이 거부한다(A-688)
+        val found: Pair<Resource, String>? = when (type) {
+            "issue" -> issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { it.asResource() to "Title: ${it.title}$nl$nl${it.body}" }
+            "posting" -> postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { it.asResource() to "Title: ${it.title}$nl$nl${it.body}" }
             // 댓글은 번호만으로 찾으므로 경로의 프로젝트에 속한 것만 쓴다. v1.6은 다른 프로젝트의 댓글도 번역했다(C092)
-            "issue-comment" -> issueComments.findById(number).orElse(null)?.takeIf { it.projectId == project.id && !it.asResource().isHiddenDraftFrom(currentUserProvider.get().user) }?.contents
-            "post-comment" -> postingComments.findById(number).orElse(null)?.takeIf { it.posting?.project?.id == project.id }?.contents
-            else -> ""
-        } ?: return ResponseEntity.notFound().build()
+            "issue-comment" -> issueComments.findById(number).orElse(null)?.takeIf { it.projectId == project.id }?.let { it.asResource() to it.contents.orEmpty() }
+            "post-comment" -> postingComments.findById(number).orElse(null)?.takeIf { it.posting?.project?.id == project.id }?.let { it.asResource() to it.contents.orEmpty() }
+            else -> project.asResource() to ""
+        }
+        if (found == null || !accessControl.isAllowed(viewer, found.first, Operation.READ)) {
+            // 읽을 수 없는 프로젝트에서는 글이 없는 것과 읽을 수 없는 것을 구분하지 않고, 읽을 수 있는 프로젝트의 남의 초안은 없는 글과 같다
+            return ResponseEntity.status(if (accessControl.isAllowed(viewer, project.asResource(), Operation.READ)) HttpStatus.NOT_FOUND else HttpStatus.FORBIDDEN).build()
+        }
+        val text = found.second
         // v1.6 Java split은 끝의 빈 줄을 버린다
         val translated = client.translateLines(dev.yona.util.JavaStrings.split(text.replace("&", "%26"), nl))
-        val lang = currentUserProvider.get().user?.lang
+        val lang = viewer?.lang
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(mapOf("translated" to markdown.render(translated, project, lang)))
     }
 }
