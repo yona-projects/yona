@@ -73,4 +73,20 @@ class ProjectNumberCounterTest : AbstractIntegrationTest() {
         assertEquals(4L, postingService.nextNumber(p))
         assertEquals(5L, postingService.nextNumber(p))
     }
+
+    @Test
+    fun `지운 이슈가 있어도 카운터보다 큰 번호로 가져온 이슈와 겹치지 않는다`() {
+        val p = project(5)
+        listOf(4L, 5L, 6L).forEach { issue(p, it) } // 1부터 3까지는 지웠고 6은 번호를 지정해 가져왔다
+        assertEquals(7L, issueService.nextIssueNumber(p))
+        assertEquals(8L, issueService.nextIssueNumber(p))
+    }
+
+    @Test
+    fun `지운 게시글이 있어도 카운터보다 큰 번호로 가져온 게시글과 겹치지 않는다`() {
+        val p = project(5)
+        listOf(4L, 5L, 6L).forEach { posting(p, it) }
+        assertEquals(7L, postingService.nextNumber(p))
+        assertEquals(8L, postingService.nextNumber(p))
+    }
 }

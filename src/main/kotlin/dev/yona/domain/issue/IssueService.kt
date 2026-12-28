@@ -114,7 +114,8 @@ class IssueService(
 
     /**
      * 프로젝트의 마지막 이슈 번호를 하나 올리고 새 번호를 돌려준다 (v1.6 `Project.increaseLastIssueNumber`).
-     * 카운터가 이슈 수보다 작으면 그 프로젝트의 가장 큰 이슈 번호로 먼저 바로잡는다(v1.6 `isLastIssueNumberCorrect`, `getLastIssueNumber`).
+     * 카운터가 그 프로젝트의 가장 큰 이슈 번호보다 작으면 그 번호로 먼저 바로잡는다(v1.6 `isLastIssueNumberCorrect`, `getLastIssueNumber`).
+     * v1.6은 카운터를 이슈의 개수와 비교하고 번호가 겹치면 다시 시도했다. 지운 이슈가 있으면 개수가 적어 보정이 걸리지 않으므로 번호와 비교한다.
      * 번호를 지정해 가져온 이슈는 카운터를 올리지 않으므로, 이 보정이 없으면 다음 새 이슈가 번호 충돌을 낸다.
      */
     @Transactional
@@ -122,7 +123,7 @@ class IssueService(
         val id = requireNotNull(project.id)
         entityManager.createQuery(
             "update Project p set p.lastIssueNumber = coalesce((select max(i.number) from Issue i where i.project.id = p.id), 0) " +
-                "where p.id = :id and coalesce(p.lastIssueNumber, 0) < (select count(i2) from Issue i2 where i2.project.id = p.id)"
+                "where p.id = :id and coalesce(p.lastIssueNumber, 0) < (select coalesce(max(i2.number), 0) from Issue i2 where i2.project.id = p.id)"
         ).setParameter("id", id).executeUpdate()
         entityManager.createQuery("update Project p set p.lastIssueNumber = coalesce(p.lastIssueNumber, 0) + 1 where p.id = :id").setParameter("id", id).executeUpdate()
         entityManager.flush()

@@ -40,14 +40,14 @@ class PostingService(
 
     /**
      * 프로젝트의 마지막 게시글 번호를 하나 올리고 새 번호를 돌려준다 (v1.6 `Project.increaseLastPostingNumber`).
-     * 카운터가 게시글 수보다 작으면 가장 큰 게시글 번호로 먼저 바로잡는다 (v1.6 `isLastPostingNumberCorrect`, `getLastPostingNumber`).
+     * 카운터가 가장 큰 게시글 번호보다 작으면 그 번호로 먼저 바로잡는다 (v1.6 `isLastPostingNumberCorrect`, `getLastPostingNumber`). 개수와 비교하지 않는 까닭은 [IssueService.nextIssueNumber]와 같다.
      */
     @Transactional
     fun nextNumber(project: Project): Long {
         val id = requireNotNull(project.id)
         entityManager.createQuery(
             "update Project p set p.lastPostingNumber = coalesce((select max(g.number) from Posting g where g.project.id = p.id), 0) " +
-                "where p.id = :id and coalesce(p.lastPostingNumber, 0) < (select count(g2) from Posting g2 where g2.project.id = p.id)"
+                "where p.id = :id and coalesce(p.lastPostingNumber, 0) < (select coalesce(max(g2.number), 0) from Posting g2 where g2.project.id = p.id)"
         ).setParameter("id", id).executeUpdate()
         entityManager.createQuery("update Project p set p.lastPostingNumber = coalesce(p.lastPostingNumber, 0) + 1 where p.id = :id").setParameter("id", id).executeUpdate()
         entityManager.flush()
