@@ -3,7 +3,6 @@ package dev.yona.domain.lfs
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectDeletionService
 import dev.yona.domain.project.ProjectRepository
-import dev.yona.repository.DataDirectory
 import dev.yona.repository.RepositoryService
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.AfterEach
@@ -32,7 +31,6 @@ class LfsLifecycleTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var deletion: ProjectDeletionService
-    @Autowired private lateinit var dataDirectory: DataDirectory
 
     private var n = 0
     private val stamp = System.nanoTime() % 1_000_000

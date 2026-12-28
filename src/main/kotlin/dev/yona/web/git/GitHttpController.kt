@@ -4,6 +4,7 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.RecentVisitService
 import dev.yona.repository.GitHttpService
 import dev.yona.web.access.VcsServingGate
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpStatus
@@ -137,8 +138,8 @@ class GitHttpController(
         return null
     }
 
-    private fun text(status: HttpStatus, body: String): ResponseEntity<String> =
-        ResponseEntity.status(status).header("Content-Type", "text/plain;charset=UTF-8").body(body)
+    private fun text(status: HttpStatus, body: String): ResponseEntity<Any> =
+        plainText(status, body)
 
     private companion object {
         /** 위키 저장소 주소의 끝이다. 긴 쪽을 먼저 본다. */

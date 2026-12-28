@@ -6,7 +6,6 @@ import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.comment.NonRangedCodeCommentThread
 import dev.yona.domain.comment.CommentThreadRepository
-import dev.yona.domain.comment.ReviewCommentRepository
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
@@ -54,7 +53,6 @@ class MailResourceCreatorTest : AbstractIntegrationTest() {
     @Autowired private lateinit var postings: PostingRepository
     @Autowired private lateinit var postingComments: PostingCommentRepository
     @Autowired private lateinit var threads: CommentThreadRepository
-    @Autowired private lateinit var reviewComments: ReviewCommentRepository
     @Autowired private lateinit var attachments: AttachmentRepository
     @Autowired private lateinit var events: NotificationEventRepository
     @Autowired private lateinit var watches: WatchRepository

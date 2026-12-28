@@ -12,7 +12,6 @@ import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.RoleRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
-import dev.yona.repository.RepositoryService
 import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
@@ -47,7 +46,6 @@ class ExternalWikiApiTest : AbstractIntegrationTest() {
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var roles: RoleRepository
-    @Autowired private lateinit var repositories: RepositoryService
 
     private var sequence = 0
     private val tokens = mutableMapOf<Long, String>()

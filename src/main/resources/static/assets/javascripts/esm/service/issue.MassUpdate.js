@@ -26,10 +26,15 @@ import { onPageLeave } from "../core/page.js";
 const DOCUMENT_CLICK = "click.massUpdate";
 let leaveRegistered = false;
 
+/** 도구줄이 붙었는지 지켜보는 관찰자와 폭 변경 처리기를 떼는 함수이다. 목록을 거르면 도구줄이 새로 그려지므로 앞의 것을 떼지 않으면 쌓인다. */
+let stopWatchingRow = () =>{};
+
 /** 문서와 전역 단축키에 건 것을 모두 뗀다. 사이드바로 다른 화면에 가도 문서는 그대로이므로 남기면 안 된다. */
 function detachGlobalHandlers(){
     $(document).off(DOCUMENT_CLICK);
     yona.ShortcutKey.detach("CTRL+A");
+    stopWatchingRow();
+    stopWatchingRow = () =>{};
 }
 
 const MassUpdate = function(htOptions){
@@ -56,6 +61,8 @@ const MassUpdate = function(htOptions){
      * 그것을 관찰한다. 표지의 윗변이 붙는 자리(`top`, 관리자 로그인 띠가 있으면 그 아래) 위로 올라가(1px 안쪽 기준) 사라지면 줄이 붙은 것이다.
      */
     function _markStuckWhileScrolling(){
+        stopWatchingRow();
+        stopWatchingRow = () =>{};
         const $row = $('.filter-wrap.mass-update-sticky');
         if($row.length === 0){
             return;
@@ -76,7 +83,12 @@ const MassUpdate = function(htOptions){
         };
         observe();
         // 띠는 720px 이하에서 붙지 않으므로 이 폭을 넘나들면 붙는 자리가 달라진다
-        window.matchMedia("(min-width: 721px)").addEventListener("change", observe);
+        const mqlBand = window.matchMedia("(min-width: 721px)");
+        mqlBand.addEventListener("change", observe);
+        stopWatchingRow = () =>{
+            mqlBand.removeEventListener("change", observe);
+            observer.disconnect();
+        };
     }
 
     /**

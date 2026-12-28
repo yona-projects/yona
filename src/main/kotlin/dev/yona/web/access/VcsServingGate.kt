@@ -2,6 +2,7 @@ package dev.yona.web.access
 
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
+import dev.yona.web.plainText
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.context.MessageSource
@@ -98,11 +99,11 @@ class VcsServingGate(
      * 로그인한 사용자의 권한 없음 응답이다. `git.error.permission`은 요청의 언어(`Accept-Language`)로, `git.error.notAllowedCharset`은
      * 서버 JVM의 기본 로케일로 적는다 (v1.6 `GitApp`: 앞은 `Messages.get(키, …)`, 뒤는 `Messages.get(Lang.defaultLang(), 키, …)`).
      */
-    private fun forbidden(user: User, owner: String, project: String, userAgent: String?, charsetByUserAgent: Boolean): ResponseEntity<String> {
+    private fun forbidden(user: User, owner: String, project: String, userAgent: String?, charsetByUserAgent: Boolean): ResponseEntity<Any> {
         return if (!charsetByUserAgent || isCharsetAllowed(userAgent)) {
-            ResponseEntity.status(HttpStatus.FORBIDDEN).header("Content-Type", "text/plain;charset=UTF-8")
-                .body(messages.getMessage("git.error.permission", arrayOf<Any>(user.loginId.orEmpty(), owner, project), LocaleContextHolder.getLocale()))
+            plainText(HttpStatus.FORBIDDEN, messages.getMessage("git.error.permission", arrayOf<Any>(user.loginId.orEmpty(), owner, project), LocaleContextHolder.getLocale()))
         } else {
+            // 옛 Git 클라이언트는 문자 집합이 붙은 형식을 읽지 못하므로 여기서만 붙이지 않는다
             ResponseEntity.status(HttpStatus.FORBIDDEN).header("Content-Type", "text/plain")
                 .body(messages.getMessage("git.error.notAllowedCharset", arrayOf<Any>(user.loginId.orEmpty(), owner, project), Locale.getDefault()))
         }
@@ -123,6 +124,6 @@ class VcsServingGate(
         return v.replaceFirst(Regex("^(\\d+\\.\\d+)($|-)"), "$1.0$2")
     }
 
-    private fun text(status: HttpStatus, body: String): ResponseEntity<String> =
-        ResponseEntity.status(status).header("Content-Type", "text/plain;charset=UTF-8").body(body)
+    private fun text(status: HttpStatus, body: String): ResponseEntity<Any> =
+        plainText(status, body)
 }

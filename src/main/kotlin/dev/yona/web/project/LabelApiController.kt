@@ -13,6 +13,7 @@ import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.DefaultProjectCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
+import dev.yona.web.plainText
 import dev.yona.web.project.ProjectViewFactory
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -123,7 +124,7 @@ class LabelApiController(
     private fun acceptsJson(request: HttpServletRequest) = HttpPreference.acceptsType(request.getHeader(HttpHeaders.ACCEPT), "application/json")
 
     private fun noLimit(): ResponseEntity<*> =
-        ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(MediaType.valueOf("text/plain;charset=UTF-8")).body("No limit")
+        plainText(HttpStatus.BAD_REQUEST, "No limit")
 
     private fun ranged(page: LabelService.Page<String>, limit: Int): ResponseEntity<*> {
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)

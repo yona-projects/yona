@@ -2,7 +2,7 @@
 // 사용: [E2E_PORT=19191] node crawl.mjs --label <이름> [--only <id 일부>] [--interact] [--jar <부트 jar>] [--data <데이터 폴더>]
 //   --interact: 화면의 트리거(모달, 드롭다운, 탭 등)도 하나씩 작동시켜 본다. --jar와 --data: 다른 빌드나 다른 데이터로 띄운다(생략하면 build/libs의 jar와 .state/server).
 // 서버는 항상 새로 띄우고 끝나면 내린다(고정 데이터가 없으면 먼저 심는다). 결과: shots/<이름>/<id>.<역할>.png, report.json, index.html(모음 이미지).
-// 통과하지 못한 화면이 있으면 종료 코드 1이다.
+// 이번에 연 화면 가운데 통과하지 못한 것이 있으면 종료 코드 1이고, --only에 맞는 화면이 없으면 2이다. 합쳐 넣은 옛 결과의 실패는 세지 않는다.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -21,6 +21,7 @@ const out = join(ROOT, 'shots', label);
 mkdirSync(out, { recursive: true });
 
 const fx = await seed({ port: PORT });
+if (only && !screens(fx).some((sc) => sc.id.includes(only))) { console.error(`'${only}'에 맞는 화면이 없다`); process.exit(2); }
 const jarArg = arg('jar', null); const dataArg = arg('data', null);
 const server = await startServer({ port: PORT, jar: jarArg, ...(dataArg ? { dataDir: resolve(dataArg) } : {}) });
 const base = server.base;
@@ -76,8 +77,8 @@ if (only && existsSync(join(out, 'report.json'))) {
   const previous = JSON.parse(readFileSync(join(out, 'report.json'), 'utf8')).results;
   const fresh = new Map(results.map((r) => [`${r.id}.${r.role}`, r]));
   merged = previous.map((r) => fresh.get(`${r.id}.${r.role}`) ?? r);
-  // 화면 목록에서 뺀 화면의 옛 결과는 남기지 않는다
-  const known = new Set(screens(fx).map((sc) => sc.id)); merged = merged.filter((r) => known.has(r.id));
+  // 화면 목록에서 뺀 화면이나 역할의 옛 결과는 남기지 않는다
+  const known = new Set(screens(fx).flatMap((sc) => sc.roles.map((role) => `${sc.id}.${role}`))); merged = merged.filter((r) => known.has(`${r.id}.${r.role}`));
   for (const r of results) if (!previous.some((p) => p.id === r.id && p.role === r.role)) merged.push(r);
 }
 const failedNow = results.some((r) => !r.ok); // 종료 코드는 이번에 연 화면으로 정한다
