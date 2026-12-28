@@ -5,7 +5,6 @@ import dev.yona.domain.enumeration.ResourceType
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
-import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 
 /**
@@ -42,13 +41,18 @@ class TemporaryFileCleaner(
     private fun startOfDay(now: Long): Long =
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    /** 임시 첨부를 지우고 지운 개수를 돌려준다. */
-    @Transactional
+    /** 임시 첨부를 하나씩 따로 커밋하며 지우고 지운 개수를 돌려준다. 하나를 지우지 못해도 나머지를 계속 지운다. */
     fun cleanUp(now: Long = System.currentTimeMillis()): Int {
         val targets = attachments.findByContainerTypeAndCreatedDateLessThan(
             ResourceType.USER, Date(startOfDay(now) - properties.temporaryFilesKeepUpTime.toMillis())
         )
-        targets.forEach { attachmentService.delete(it) }
-        return targets.size
+        return targets.count { target ->
+            try {
+                attachmentService.deleteTemporary(target)
+            } catch (e: Exception) {
+                log.warn("Could not delete the temporary attachment {}", target.id, e)
+                false
+            }
+        }
     }
 }

@@ -34,4 +34,25 @@ class TemporaryFileCleanerScheduleTest : AbstractIntegrationTest() {
             listOf(old, recent).forEach { it.id?.let { id -> if (attachments.existsById(id)) attachments.deleteById(id) } }
         }
     }
+
+    @Autowired private lateinit var service: AttachmentService
+    @Autowired private lateinit var properties: dev.yona.config.YonaProperties
+    @Autowired private lateinit var jobs: dev.yona.observability.JobMetrics
+
+    @Test
+    fun `목록을 읽은 뒤 글로 옮긴 첨부는 지우지 않는다`() {
+        val moved = attachment("sched-moved-${System.nanoTime()}", ageDays = 40)
+        // 목록을 읽은 직후 사용자가 글을 저장해 첨부를 옮긴 상황이다
+        val movingAfterRead = object : AttachmentRepository by attachments {
+            override fun findByContainerTypeAndCreatedDateLessThan(containerType: ResourceType, before: Date): List<Attachment> =
+                attachments.findByContainerTypeAndCreatedDateLessThan(containerType, before).filter { it.id == moved.id }
+                    .also { service.moveTo(attachments.findById(moved.id!!).get(), ResourceType.ISSUE_POST, 987_654_322L) }
+        }
+        try {
+            TemporaryFileCleaner(movingAfterRead, service, properties, jobs).scheduled()
+            assertTrue(attachments.existsById(moved.id!!), "이슈로 옮긴 첨부는 남아야 한다")
+        } finally {
+            if (attachments.existsById(moved.id!!)) attachments.deleteById(moved.id!!)
+        }
+    }
 }

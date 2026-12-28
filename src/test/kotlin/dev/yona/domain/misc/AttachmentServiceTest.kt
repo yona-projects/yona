@@ -173,4 +173,13 @@ class AttachmentServiceTest : AbstractIntegrationTest() {
         assertFalse(service.exists("nothing"))
         assertFalse(service.fileExists("nothing"))
     }
+
+    @Test
+    fun `열의 길이를 넘는 이름은 확장자를 남기고 줄인다`() {
+        val stored = service.store(file("long", "내용".toByteArray()), "가".repeat(300) + ".txt", ResourceType.PROJECT, 71L, "alice").attachment
+        assertEquals("가".repeat(251) + ".txt", stored.name)
+        val noExtension = service.store(file("long2", "내용2".toByteArray()), "나".repeat(254) + "\uD83D\uDE00" + "나".repeat(10), ResourceType.PROJECT, 71L, "alice").attachment
+        assertEquals("나".repeat(254), noExtension.name, "이모지의 반쪽을 남기지 않는다")
+        attachments.flush()
+    }
 }

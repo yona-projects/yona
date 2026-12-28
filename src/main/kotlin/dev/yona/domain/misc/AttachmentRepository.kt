@@ -27,6 +27,11 @@ interface AttachmentRepository : JpaRepository<Attachment, Long> {
     @Query("delete from Attachment a where a.id in :ids")
     fun deleteRows(ids: Collection<Long>): Int
 
+    /** 번호의 첨부가 [containerType]에 붙어 있을 때만 지우고 지운 수를 돌려준다. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Attachment a where a.id = :id and a.containerType = :containerType")
+    fun deleteByIdAndContainerType(id: Long, containerType: ResourceType): Int
+
     /** 이름, 해시, 컨테이너가 모두 같은 첨부를 찾는다 (v1.6 `Attachment.findBy`). */
     fun findByNameAndHashAndContainerTypeAndContainerId(name: String, hash: String, containerType: ResourceType, containerId: Long): List<Attachment>
 
