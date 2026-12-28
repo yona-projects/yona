@@ -4,8 +4,8 @@ import dev.yona.support.AbstractIntegrationTest
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
@@ -19,7 +19,7 @@ import kotlin.test.assertNotEquals
  * 상태를 바꾸는 요청은 쿠키 `XSRF-TOKEN`과 같은 값을 헤더 `X-XSRF-TOKEN`이나 인자 `_csrf`로 보내야 한다. 토큰 전용 API, Git, Subversion, LFS처럼 브라우저가 아닌
  * 클라이언트가 쓰는 주소와 `Authorization`이나 `Yona-Token` 헤더가 있는 요청은 대상이 아니다.
  */
-@SpringBootTest(properties = ["spring.jpa.hibernate.ddl-auto=create-drop", "yona.notification-mail-enabled=false", "yona.background-async=false", "yona.update.interval=0", "yona.secret=test-secret", "yona.csrf-protection=true"])
+@TestPropertySource(properties = ["yona.csrf-protection=true"])
 @AutoConfigureMockMvc
 class CsrfProtectionTest : AbstractIntegrationTest() {
 
