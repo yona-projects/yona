@@ -315,6 +315,9 @@ class MailboxServiceTest : AbstractIntegrationTest() {
         private val sockets = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
         val port: Int = server.localPort
 
+        /** 아직 열려 있는 연결의 수이다. */
+        val open: Int get() = sockets.count { !it.isClosed }
+
         init {
             Thread.ofVirtual().start {
                 runCatching {
@@ -429,5 +432,59 @@ class MailboxServiceTest : AbstractIntegrationTest() {
             assertEquals("1234", settings.getProperty("mail.$protocol.timeout"))
             for (key in listOf("connectiontimeout", "writetimeout")) assertTrue(settings.getProperty("mail.$protocol.$key").toInt() > 0, "$protocol.$key")
         }
+    }
+
+    @Test
+    fun `밀린 메일을 처리하는 동안 온 메일도 바로 처리한다`() {
+        deliver("backlog0", "본 메일"); val (validity, next) = uidOfFirstFolderState()
+        properties.set(PropertyName.MAILBOX_LAST_UID_VALIDITY, validity); properties.set(PropertyName.MAILBOX_LAST_SEEN_UID, next - 1)
+        deliver("backlog1", "밀린 메일")
+        val subjects = java.util.Collections.synchronizedList(ArrayList<String>())
+        val handling = org.mockito.Mockito.mock(MailHandler::class.java) { call ->
+            val message = call.arguments[0] as jakarta.mail.internet.MimeMessage
+            // 처리하는 동안 새 메일이 오고, 이어지는 명령의 응답으로 서버가 그것을 알린다
+            if (message.subject == "밀린 메일") { deliver("backlog2", "그사이 온 메일"); (message.folder as org.eclipse.angus.mail.imap.IMAPFolder).doCommand { it.noop(); null } }
+            subjects += message.subject
+            @Suppress("UNCHECKED_CAST") (call.arguments[1] as () -> Unit)()
+            null
+        }
+        val service = MailboxService(
+            dev.yona.config.YonaProperties(backgroundAsync = false, imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = greenMail.imap.port, ssl = false)),
+            properties, handling, users
+        )
+        try {
+            service.start()
+            val end = System.currentTimeMillis() + 5_000; while (subjects.size < 2 && System.currentTimeMillis() < end) Thread.sleep(50)
+            assertEquals(listOf("밀린 메일", "그사이 온 메일"), subjects.toList())
+        } finally { service.stop() }
+    }
+
+    @Test
+    fun `폴더 이름이 틀리면 연결을 닫고 다시 시도하지 않는다`() {
+        Relay(greenMail.imap.port).use { relay ->
+            val service = MailboxService(
+                dev.yona.config.YonaProperties(
+                    backgroundAsync = false, mailboxPollingInterval = java.time.Duration.ofHours(1),
+                    imap = dev.yona.config.YonaProperties.Imap(use = true, host = "127.0.0.1", user = "yona@mail.test", password = "pw", port = relay.port, ssl = false, folder = "nope")
+                ),
+                properties, handler, users
+            )
+            try {
+                service.start()
+                assertFalse(service.running); assertEquals(0, service.pendingRetries, "설정 오류는 다시 시도해도 같다")
+                val end = System.currentTimeMillis() + 3_000; while (relay.open > 0 && System.currentTimeMillis() < end) Thread.sleep(50)
+                assertEquals(0, relay.open, "열지 못한 폴더의 연결을 남기지 않는다")
+            } finally { service.stop() }
+        }
+    }
+
+    @Test
+    fun `다음 UID를 알려 주지 않는 서버에서는 마지막 메일의 UID를 기록한다`() {
+        val folder = org.mockito.Mockito.mock(org.eclipse.angus.mail.imap.IMAPFolder::class.java); val last = org.mockito.Mockito.mock(jakarta.mail.Message::class.java)
+        org.mockito.Mockito.`when`(folder.uidNext).thenReturn(-1L); org.mockito.Mockito.`when`(folder.messageCount).thenReturn(3)
+        org.mockito.Mockito.`when`(folder.getMessage(3)).thenReturn(last); org.mockito.Mockito.`when`(folder.getUID(last)).thenReturn(77L)
+        assertEquals(77L, mailbox.lastUid(folder))
+        org.mockito.Mockito.`when`(folder.messageCount).thenReturn(0); assertEquals(0L, mailbox.lastUid(folder))
+        org.mockito.Mockito.`when`(folder.uidNext).thenReturn(12L); assertEquals(11L, mailbox.lastUid(folder))
     }
 }

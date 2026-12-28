@@ -138,16 +138,47 @@ class MailParsingTest {
     }
 
     @Test
-    fun `알 수 없는 형식은 빈 내용이다`() {
+    fun `메일 전체가 글이 아니면 본문은 비고 내용은 첨부이다`() {
         val content = MailContent.extract(message { setContent("data", "application/octet-stream") })
         assertEquals("", content.body)
         assertNull(content.type)
-        assertTrue(content.attachments.isEmpty())
+        assertEquals(1, content.attachments.size)
     }
 
     @Test
     fun `보낸 사람 주소를 읽는다`() {
         val msg = message { setFrom(InternetAddress("a@b.com", "에이")) }
         assertEquals("a@b.com", (msg.from.single() as InternetAddress).address)
+    }
+
+    @Test
+    fun `주소의 사용자와 도메인은 대소문자를 구별하지 않는다`() {
+        assertTrue(EmailAddressWithDetail("Yona+Owner/Project@Example.COM").isToYona("yona@example.com"))
+        assertEquals("Owner/Project", EmailAddressWithDetail("Yona+Owner/Project@Example.COM").detail)
+    }
+
+    @Test
+    fun `본문으로 쓸 수 없는 글 형식의 파트는 첨부이고 나머지 본문은 읽는다`() {
+        for (type in listOf("text/calendar; charset=utf-8", "text/csv")) {
+            val part = MimeBodyPart().apply { dataHandler = jakarta.activation.DataHandler(jakarta.mail.util.ByteArrayDataSource("BEGIN".toByteArray(), type)) }
+            val content = MailContent.extract(message { setContent(multipart("mixed", textPart("본문"), part)) })
+            assertEquals("본문", content.body, type); assertEquals(1, content.attachments.size, type)
+        }
+    }
+
+    private fun raw(vararg lines: String, body: ByteArray): MimeMessage = MimeMessage(session, java.io.ByteArrayInputStream((lines.joinToString("\r\n") + "\r\n\r\n").toByteArray() + body))
+
+    @Test
+    fun `모르는 문자 집합의 본문은 UTF-8로, 아니면 ISO-8859-1로 읽는다`() {
+        assertEquals("안녕", MailContent.extract(raw("Content-Type: text/plain; charset=unknown-8bit", "Content-Transfer-Encoding: 8bit", body = "안녕".toByteArray())).body)
+        assertEquals("caf\u00e9", MailContent.extract(raw("Content-Type: text/plain; charset=\"x-none\"", "Content-Transfer-Encoding: 8bit", body = "caf\u00e9".toByteArray(Charsets.ISO_8859_1))).body)
+    }
+
+    @Test
+    fun `이름 없는 이미지와 전달한 원본 메일은 첨부이다`() {
+        val image = MimeBodyPart().apply { dataHandler = jakarta.activation.DataHandler(jakarta.mail.util.ByteArrayDataSource(byteArrayOf(1, 2), "image/png")) }
+        val forwarded = MimeBodyPart().apply { setContent(message { setText("원본") }, "message/rfc822") }
+        val content = MailContent.extract(message { setContent(multipart("mixed", textPart("본문"), image, forwarded)) })
+        assertEquals("본문", content.body); assertEquals(2, content.attachments.size)
     }
 }

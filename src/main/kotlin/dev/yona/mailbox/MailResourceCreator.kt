@@ -49,7 +49,7 @@ data class MailComment(val type: ResourceType, val id: Long?, val contents: Stri
  *
  * 작성자는 호출한 쪽이 인증을 확인해 넘긴다. 작성자가 그 프로젝트에 리소스를 만들 권한이 있어야 한다. 메일 본문이 HTML이면 `cid:` 주소를 첨부 주소로 바꾸고(이슈와 댓글은 태그 사이의
  * 개행도 없앤다) 알림 본문도 같은 내용으로 맞춘다. 만든 리소스는 원본 메일의 메시지 ID와 함께 기록해(원본 메일 기록은 만든 뒤 [MailHandler]가 따로 남긴다) 그 메일에 대한
- * 답장을 같은 리소스에 이어 달고 같은 메일을 두 번 처리하지 않는다. 원본 메일 기록은 만든 뒤 [MailHandler]가 따로 남긴다. 메일을 이미 받은 사람(보낸 사람, 받는 사람, 참조)에게는 알림 메일을 또 보내지 않는다.
+ * 답장을 같은 리소스에 이어 달고 같은 메일을 두 번 처리하지 않는다. 메일을 이미 받은 사람(보낸 사람, 받는 사람, 참조)에게는 알림 메일을 또 보내지 않는다.
  *
  * v1.6은 첨부를 저장하는 `Attachment.save`가 HTTP 요청이 없는 메일 스레드에서 호출되어 항상 실패한다. v2는 정상으로 저장한다(D-25, R-61).
  */
@@ -70,7 +70,8 @@ class MailResourceCreator(
     private val userLookup: UserLookup,
     private val users: dev.yona.domain.user.UserRepository,
     private val messages: MessageSource,
-    private val siteUrls: SiteUrls
+    private val siteUrls: SiteUrls,
+    private val menuSettings: dev.yona.domain.project.ProjectMenuSettingRepository
 ) {
 
     /** 메일로 [project]에 이슈를 만든다. 제목은 메일 제목, 본문은 메일 본문이다. */
@@ -80,6 +81,7 @@ class MailResourceCreator(
         if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, ResourceType.ISSUE_POST)) {
             throw PermissionDenied(cannotCreate(sender, project, ResourceType.ISSUE_POST))
         }
+        requireMenu(sender, project, ResourceType.ISSUE_POST)
         val content = MailContent.extract(message)
         val issue = exclusions.without(recipientIds(message, sender)) {
             issueService.create(project, sender, NewIssue(message.subject.orEmpty(), content.body, null, false, null, null, null, emptySet()))
@@ -102,6 +104,7 @@ class MailResourceCreator(
         if (sender == null || !accessControl.isProjectResourceCreatable(sender, project, target.type) || target.isHiddenDraftFrom(sender)) {
             throw PermissionDenied(cannotCreate(sender, project, target.type))
         }
+        requireMenu(sender, project, target.type)
         val content = MailContent.extract(message)
         val targetId = target.id.toLong()
         val recipients = recipientIds(message, sender)
@@ -166,8 +169,21 @@ class MailResourceCreator(
     private fun recipientIds(message: MimeMessage, sender: User): Set<Long> {
         val ids = mutableSetOf<Long>()
         sender.id?.let { ids += it }
-        message.allRecipients?.forEach { address -> userLookup.findByEmail((address as InternetAddress).address)?.id?.let { ids += it } }
+        message.allRecipients.orEmpty().filterIsInstance<InternetAddress>().mapNotNull { it.address }.forEach { address -> userLookup.findByEmail(address)?.id?.let { ids += it } }
         return ids
+    }
+
+    /**
+     * 프로젝트가 [type](이슈, 게시글)의 메뉴를 꺼 두었으면 거절한다. 웹은 꺼진 메뉴의 주소를 열지 않으므로 메일로 만들면 관리자도 볼 수 없는 글이 생긴다.
+     *
+     * @throws MenuDisabled 메뉴를 꺼 두었을 때
+     */
+    private fun requireMenu(user: User, project: Project, type: ResourceType) {
+        val menu = menuSettings.findFirstByProjectId(requireNotNull(project.id)) ?: return
+        val (enabled, key) = when (type) { ResourceType.ISSUE_POST -> menu.issue to "menu.issue"; ResourceType.BOARD_POST -> menu.board to "menu.board"; else -> return }
+        if (enabled != false) return
+        val locale = Locale.forLanguageTag(user.lang ?: Locale.getDefault().language)
+        throw MenuDisabled(messages.getMessage("viaEmail.error.menu.disabled", arrayOf<Any>(messages.getMessage(key, null, locale), "${project.owner}/${project.name}"), locale))
     }
 
     private fun cannotCreate(user: User?, project: Project, type: ResourceType): String {

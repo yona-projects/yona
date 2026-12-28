@@ -40,7 +40,9 @@ import java.util.Properties
  *   댓글로 달고, 아니면 이슈로 만든다.
  * - 처리하지 못한 이유는 도움말과 함께 보낸 사람에게 회신한다.
  *
- * `From` 헤더를 그대로 믿고 인증하므로 IMAP 서버가 위조된 보낸 사람을 막아야 한다(v1.6 문서의 보안 주의와 같다).
+ * 보낸 사람은 받는 메일 서버가 남긴 `Authentication-Results` 헤더로 확인한 때만 믿는다([SenderAuthentication], `yona.mailbox-require-sender-authentication`, 기본 켬). 이 설정을 끄면
+ * v1.6처럼 `From` 헤더를 그대로 믿으므로 IMAP 서버가 위조된 보낸 사람을 막아야 한다. 켜 두어도 그 헤더를 어느 서버가 썼는지는 가리지 않으므로, 받는 서버가 바깥에서 온 같은 이름의
+ * 헤더를 지우지 않으면 위조할 수 있다(`decisions.md` A-666).
  */
 @Service
 class MailHandler(
@@ -61,8 +63,17 @@ class MailHandler(
     private val log = LoggerFactory.getLogger(javaClass)
     private val mailIn = LoggerFactory.getLogger("mail.in")
 
-    /** 댓글 대상 후보이다. 프로젝트는 처음 쓸 때 구하며 구하지 못하면(전역 리소스 등) 그때 예외이다. */
-    private class ReplyTarget(val type: ResourceType, val id: String, val projectId: Result<Long?>)
+    /**
+     * 댓글 대상 후보이다. 프로젝트는 처음 쓸 때 구하며 구하지 못하면(전역 리소스 등) 그때 예외이다.
+     *
+     * @property addressed 받는 주소가 리소스를 직접 가리켰으면 `true`이다
+     * @property addressedProjectId 그 주소에 적힌 프로젝트의 번호이다. 리소스를 다른 프로젝트로 옮겼으면 [projectId]와 다르다
+     */
+    private class ReplyTarget(val type: ResourceType, val id: String, val projectId: Result<Long?>) {
+        var addressed = false
+        var addressedProjectId: Long? = null
+        val path: String get() = "${type.resource}/$id"
+    }
 
     /**
      * 메일 한 통을 처리한다.
@@ -148,27 +159,20 @@ class MailHandler(
         val threads = findThreads(message, lang, errors)
         // 댓글을 달 수 없는 종류(커밋, 사용자 등)를 가리키면 v1.6은 아무것도 하지 않고 오류 회신도 없었다. 이유를 회신한다(R-61-11)
         for (thread in threads.filter { it.type !in REPLYABLE }) {
-            val reason = messages.getMessage("viaEmail.error.unsupported.resource", arrayOf<Any>("${thread.type.resource}/${thread.id}"), lang)
+            val reason = messages.getMessage("viaEmail.error.unsupported.resource", arrayOf<Any>(thread.path), lang)
             if (reason !in errors) errors += reason
         }
         // 리소스를 가리키는 주소가 잘못되어 오류를 모았으면 새 이슈를 만들지 않는다. 답장을 달려던 메일이 엉뚱한 새 이슈가 되지 않게 한다
         val addressedWrongly = errors.isNotEmpty()
+        val replyable = threads.filter { it.type in REPLYABLE }
         // 한 메일이 여러 리소스를 만들 수 있다.
-        for (project in findProjects(message, sender, errors)) {
+        val projects = findProjects(message, sender, errors)
+        for (project in projects) {
             var commented = addressedWrongly
-            for (thread in threads) {
-                if (thread.type !in REPLYABLE) continue
-                if (thread.projectId.getOrThrow() != project.id) continue
-                when (thread.type) {
-                    ResourceType.COMMENT_THREAD -> {
-                        val comment = transactions.execute { creator.saveReviewComment(message, sender, resources.get(thread.type, thread.id)) }
-                        remember(message, ResourceType.REVIEW_COMMENT, requireNotNull(comment?.id))
-                    }
-                    else -> {
-                        val comment = requireNotNull(transactions.execute { creator.saveComment(message, sender, resources.get(thread.type, thread.id)) })
-                        remember(message, comment.type, requireNotNull(comment.id))
-                    }
-                }
+            for (thread in replyable) {
+                if (thread.projectId.getOrThrow() == project.id) comment(message, sender, thread)
+                // 주소가 리소스를 직접 가리켰지만 그 리소스가 다른 프로젝트로 옮겨졌다. 아래에서 지금 프로젝트에 달고 옛 프로젝트에 새 이슈를 만들지 않는다
+                else if (!thread.addressed || thread.addressedProjectId != project.id) continue
                 commented = true
             }
             // 이어 달 대상이 없으면 새 이슈로 만든다.
@@ -176,6 +180,22 @@ class MailHandler(
                 val issue = transactions.execute { creator.saveIssue(message, sender, requireNotNull(projectService.findByOwnerAndProjectName(project.owner.orEmpty(), project.name.orEmpty()))) }
                 remember(message, ResourceType.ISSUE_POST, requireNotNull(issue?.id))
             }
+        }
+        for (thread in replyable.filter { t -> t.addressed && projects.none { it.id == t.projectId.getOrThrow() } }) {
+            // 읽을 수 없는 리소스는 없는 리소스와 같게 알려 있는지를 드러내지 않는다
+            if (transactions.execute { accessControl.isAllowed(sender, resources.get(thread.type, thread.id), Operation.READ) } == true) comment(message, sender, thread)
+            else errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>(thread.path), lang)
+        }
+    }
+
+    /** [thread]에 댓글을 달고 원본 메일을 기록한다. */
+    private fun comment(message: MimeMessage, sender: User, thread: ReplyTarget) {
+        if (thread.type == ResourceType.COMMENT_THREAD) {
+            val comment = transactions.execute { creator.saveReviewComment(message, sender, resources.get(thread.type, thread.id)) }
+            remember(message, ResourceType.REVIEW_COMMENT, requireNotNull(comment?.id))
+        } else {
+            val comment = requireNotNull(transactions.execute { creator.saveComment(message, sender, resources.get(thread.type, thread.id)) })
+            remember(message, comment.type, requireNotNull(comment.id))
         }
     }
 
@@ -189,8 +209,10 @@ class MailHandler(
 
     private fun yonaAddress(): String = mailboxAddress.address().orEmpty()
 
+    /** [addresses] 가운데 이 사이트로 온 주소이다. 그룹 주소(`undisclosed-recipients:;`)와 `@`가 없는 주소는 건너뛴다. */
     private fun toYona(addresses: Array<Address>?): List<EmailAddressWithDetail> =
-        addresses.orEmpty().map { EmailAddressWithDetail((it as InternetAddress).address) }.filter { it.isToYona(yonaAddress()) }
+        addresses.orEmpty().filterIsInstance<InternetAddress>().filter { !it.isGroup && it.address?.contains('@') == true }
+            .map { EmailAddressWithDetail(it.address) }.filter { it.isToYona(yonaAddress()) }
 
     private fun findProjects(message: MimeMessage, sender: User, errors: MutableList<String>): Set<Project> {
         val projects = LinkedHashSet<Project>()
@@ -224,11 +246,13 @@ class MailHandler(
         message.getHeader("References")?.forEach { messageIds += MessageIds.parse(it) }
 
         val found = LinkedHashMap<Pair<ResourceType, String>, ReplyTarget>()
-        fun add(type: ResourceType, id: String) {
-            found.putIfAbsent(type to id, ReplyTarget(type, id, runCatching { transactions.execute { resources.get(type, id).project?.id } }))
-        }
+        // 메일로 만들었지만 그 뒤 지워진 리소스이다
+        val deleted = LinkedHashSet<Pair<ResourceType, String>>()
+        fun add(type: ResourceType, id: String): ReplyTarget =
+            found.getOrPut(type to id) { ReplyTarget(type, id, runCatching { transactions.execute { resources.get(type, id).project?.id } }) }
         for (messageId in messageIds) {
             for ((type, id) in resourcesByMessageId(messageId)) {
+                if (transactions.execute { resources.exists(type, id) } != true) { deleted += type to id; continue }
                 when (type) {
                     ResourceType.COMMENT_THREAD, ResourceType.ISSUE_POST, ResourceType.BOARD_POST -> add(type, id)
                     // 리뷰 댓글에 대한 답장은 그 댓글이 속한 스레드에 단다.
@@ -239,7 +263,9 @@ class MailHandler(
         }
         for (address in toYona(message.allRecipients)) {
             try {
-                resourceFromDetail(address.detail)?.let { add(it.first, it.second) }
+                val (type, id) = resourceFromDetail(address.detail) ?: continue
+                val (owner, name) = address.detail.split("/", limit = 3)
+                add(type, id).also { target -> target.addressed = true; target.addressedProjectId = transactions.execute { projectService.findByOwnerAndProjectName(owner, name)?.id } }
             } catch (e: Exception) {
                 // 없는 리소스 번호는 v1.6에서 모호한 `Unexpected error occurs` 회신이었다. 어떤 리소스가 없는지 알린다(R-61-12)
                 log.info("Error while finding a resource by address '{}'", address.detail, e)
@@ -247,6 +273,8 @@ class MailHandler(
                 errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>(path), lang)
             }
         }
+        // 답할 곳이 지워진 리소스뿐이면 알린다. 그대로 두면 답장이 새 이슈가 된다
+        if (found.isEmpty()) deleted.forEach { (type, id) -> errors += messages.getMessage("viaEmail.error.notfound.resource", arrayOf<Any>("${type.resource}/$id"), lang) }
         return found.values.toList()
     }
 
@@ -313,7 +341,7 @@ class MailHandler(
     /** 원본 메일에 답하는 메일을 보낸다. 보내지 못해도 경고만 남긴다. */
     private fun reply(origin: MimeMessage, username: String?, emailAddress: String, body: String) {
         try {
-            val subject = requireNotNull(origin.subject) { "원본 메일에 제목이 없다" }
+            val subject = origin.subject.orEmpty()
             val helper = MimeMessageHelper(MimeMessage(Session.getInstance(Properties())), false, "UTF-8")
             helper.setFrom(requireNotNull(notificationMailSender.fromAddress()), properties.siteName)
             helper.setTo(InternetAddress(emailAddress, username, "UTF-8"))
@@ -322,6 +350,8 @@ class MailHandler(
             helper.setSentDate(Date())
             helper.mimeMessage.setHeader("In-Reply-To", origin.messageID)
             helper.mimeMessage.setHeader("References", origin.messageID)
+            // 받는 쪽의 부재중 응답이 이 회신에 다시 답하지 않게 자동 응답임을 표시한다(RFC 3834)
+            helper.mimeMessage.setHeader("Auto-Submitted", "auto-replied")
             dispatcher.sendNow("메일 수신 오류 회신", helper.mimeMessage)
         } catch (e: Exception) {
             log.warn("Failed to send an email: {}", emailAddress, e)

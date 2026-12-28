@@ -57,6 +57,7 @@ class MailHandlerTest : AbstractIntegrationTest() {
     @Autowired private lateinit var threads: CommentThreadRepository
     @Autowired private lateinit var reviewComments: ReviewCommentRepository
     @Autowired private lateinit var originalEmails: OriginalEmailRepository
+    @Autowired private lateinit var menus: dev.yona.domain.project.ProjectMenuSettingRepository
     @MockitoBean private lateinit var dispatcher: MailDispatcher
 
     private var sequence = 0
@@ -337,6 +338,7 @@ class MailHandlerTest : AbstractIntegrationTest() {
         val draft = issue(p, author).also { it.isDraft = true; issues.save(it) }
         handle(MailFixtures.mail("<h-draft@m>", other.email!!, listOf(yona("${p.owner}/${p.name}/issue_post/${draft.id}")), "Re: 초안"))
         assertEquals(0, issueComments.findAll().count { it.issue?.id == draft.id })
+        assertFalse(textOf(replies().single()).contains("Unexpected error occurs"), "거절한 이유를 알려야 한다")
         handle(MailFixtures.mail("<h-draft2@m>", author.email!!, listOf(yona("${p.owner}/${p.name}/issue_post/${draft.id}")), "Re: 초안"))
         assertEquals(1, issueComments.findAll().count { it.issue?.id == draft.id })
     }
@@ -352,5 +354,66 @@ class MailHandlerTest : AbstractIntegrationTest() {
             assertEquals(0, issueComments.findAll().count { it.issue?.id == i.id }, "$state")
         }
         assertEquals(emptyList(), replies())
+    }
+
+    @Test
+    fun `그룹 주소가 섞여 있어도 프로젝트 주소로 이슈를 만든다`() {
+        val sender = user(); val p = project(sender); member(sender, p)
+        val mail = MailFixtures.mail("<h-group@m>", sender.email!!, listOf("a@b.test"), "그룹", cc = listOf(toProject(p)), headers = mapOf("To" to "undisclosed-recipients:;"))
+        handle(mail)
+        assertEquals(listOf("그룹"), issues.findAll().filter { it.project?.id == p.id }.map { it.title }); assertEquals(emptyList(), replies())
+    }
+
+    @Test
+    fun `원본 메일로 만든 이슈가 지워졌으면 답장에 없는 리소스라고 회신하고 새 이슈를 만들지 않는다`() {
+        val sender = user(); val p = project(sender); member(sender, p); val alive = issue(p, sender)
+        val gone = "7${System.nanoTime()}"
+        originalEmails.save(OriginalEmail(messageId = "<orig-gone@m>", resourceType = ResourceType.ISSUE_POST, resourceId = gone, handledDate = Date()))
+        handle(MailFixtures.mail("<h-gone@m>", sender.email!!, listOf(toProject(p)), "Re: 지운 이슈", "답장", headers = mapOf("In-Reply-To" to "<orig-gone@m>")))
+        val text = textOf(replies().single())
+        assertTrue(text.contains("<issue_post/$gone>") && !text.contains("Unexpected error occurs"), text)
+        assertEquals(1, issues.findAll().count { it.project?.id == p.id })
+        handle(MailFixtures.mail("<h-gone2@m>", sender.email!!, listOf(toProject(p)), "Re: 지운 이슈", "이어 달기", headers = mapOf("References" to "<orig-gone@m> <issue_post/${alive.id}@yona.example>")))
+        assertEquals(listOf("이어 달기"), issueComments.findAll().filter { it.issue?.id == alive.id }.map { it.contents }, "남은 리소스가 있으면 거기에 단다")
+        assertEquals(1, replies().size)
+    }
+
+    @Test
+    fun `주소가 가리킨 이슈가 다른 프로젝트로 옮겨졌으면 지금 프로젝트의 그 이슈에 댓글을 단다`() {
+        val sender = user(); val old = project(sender); val now = project(sender); member(sender, old); member(sender, now)
+        val moved = issue(now, sender)
+        handle(MailFixtures.mail("<h-moved@m>", sender.email!!, listOf(yona("${old.owner}/${old.name}/issue_post/${moved.id}")), "Re: 옮긴 이슈", "답장"))
+        assertEquals(listOf("답장"), issueComments.findAll().filter { it.issue?.id == moved.id }.map { it.contents })
+        assertEquals(0, issues.findAll().count { it.project?.id == old.id }); assertEquals(emptyList(), replies())
+    }
+
+    @Test
+    fun `주소가 가리킨 이슈가 읽을 수 없는 프로젝트에 있으면 오류를 회신하고 아무것도 만들지 않는다`() {
+        val owner = user(); val sender = user(); val old = project(sender); val hidden = project(owner); member(sender, old); member(owner, hidden)
+        val moved = issue(hidden, owner)
+        handle(MailFixtures.mail("<h-moved2@m>", sender.email!!, listOf(yona("${old.owner}/${old.name}/issue_post/${moved.id}")), "Re: 옮긴 이슈", "답장"))
+        assertEquals(0, issueComments.findAll().count { it.issue?.id == moved.id }); assertEquals(0, issues.findAll().count { it.project?.id == old.id })
+        assertTrue(textOf(replies().single()).contains("<issue_post/${moved.id}>"), textOf(replies().single()))
+    }
+
+    @Test
+    fun `이슈나 게시판 메뉴가 꺼진 프로젝트에는 메일로 만들거나 댓글을 달 수 없다`() {
+        val sender = user(); val p = project(sender); member(sender, p); val i = issue(p, sender)
+        val posting = postings.save(Posting(project = p, number = ++number, title = "글", body = "본문", authorId = sender.id, authorLoginId = sender.loginId, authorName = sender.name, createdDate = Date(), updatedDate = Date()))
+        menus.save(dev.yona.domain.project.ProjectMenuSetting(project = p, code = true, issue = false, pullRequest = true, review = true, milestone = true, board = false))
+        for ((n, address) in listOf(toProject(p), yona("${p.owner}/${p.name}/issue_post/${i.id}"), yona("${p.owner}/${p.name}/board_post/${posting.id}")).withIndex()) {
+            handle(MailFixtures.mail("<h-menu$n@m>", sender.email!!, listOf(address), "꺼진 메뉴", "내용"))
+            val reply = replies().getOrNull(n); assertTrue(reply != null && textOf(reply).contains("turned off"), reply?.let { textOf(it) })
+        }
+        assertEquals(1, issues.findAll().count { it.project?.id == p.id }); assertEquals(0, issueComments.findAll().count { it.issue?.id == i.id })
+    }
+
+    @Test
+    fun `제목이 없는 메일에도 회신하고 회신에는 자동 응답임을 표시한다`() {
+        val sender = user()
+        val mail = MailFixtures.mail("<h-nosubject@m>", sender.email!!, listOf(yona("nope/nothing")), "x").also { it.removeHeader("Subject") }
+        handle(mail)
+        val reply = replies().single()
+        assertEquals("Re:", reply.subject.trim()); assertEquals("auto-replied", reply.getHeader("Auto-Submitted")?.single())
     }
 }

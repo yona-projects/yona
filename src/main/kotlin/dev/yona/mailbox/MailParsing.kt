@@ -5,6 +5,7 @@ import jakarta.mail.internet.ContentType
 import jakarta.mail.internet.MimeBodyPart
 import jakarta.mail.internet.MimeMultipart
 import jakarta.mail.internet.MimePart
+import jakarta.mail.internet.MimeUtility
 
 /**
  * 세부 부분(detail)을 분해한 이메일 주소이다. v1.6 `mailbox.EmailAddressWithDetail`(`app/mailbox/EmailAddressWithDetail.java`)에 해당한다.
@@ -38,8 +39,8 @@ class EmailAddressWithDetail(address: String) {
         domain = address.substring(at + 1)
     }
 
-    /** 세부 부분을 뺀 사용자와 도메인이 [that]과 같으면 `true`이다. */
-    fun equalsExceptDetails(that: EmailAddressWithDetail): Boolean = user == that.user && domain == that.domain
+    /** 세부 부분을 뺀 사용자와 도메인이 [that]과 같으면 `true`이다. 대소문자는 구별하지 않는다. 구별하면 보낸 사람이 다르게 적은 주소의 메일을 말없이 버린다. */
+    fun equalsExceptDetails(that: EmailAddressWithDetail): Boolean = user.equals(that.user, ignoreCase = true) && domain.equals(that.domain, ignoreCase = true)
 
     /** [yonaAddress](설정의 `imap.address`, 없으면 `imap.user`)로 오는 메일이면 `true`이다. */
     fun isToYona(yonaAddress: String): Boolean = equalsExceptDetails(EmailAddressWithDetail(yonaAddress))
@@ -74,7 +75,7 @@ object MessageIds {
  * 메일에서 읽은 본문과 첨부이다. v1.6 `mailbox.Content`와 `CreationViaEmail.extractContent`에 해당한다.
  *
  * @property body 본문
- * @property attachments 첨부로 볼 파트(파일 이름이 있는 파트, 관련 파트의 본문이 아닌 파트)
+ * @property attachments 첨부로 볼 파트(파일 이름이 있는 파트, 관련 파트의 본문이 아닌 파트, 본문으로 쓸 수 없는 형식의 파트)
  * @property type 본문의 콘텐츠 형식. 본문이 없으면 `null`
  */
 class MailContent(var body: String = "", val attachments: MutableList<MimePart> = mutableListOf(), var type: String? = null) {
@@ -96,6 +97,9 @@ class MailContent(var body: String = "", val attachments: MutableList<MimePart> 
         private const val HTML = "text/html"
         private const val PLAIN = "text/plain"
 
+        /** 다른 파트와 함께 왔을 때 본문으로 읽는 글 형식이다. */
+        private val BODY_TYPES = listOf(PLAIN, HTML, "text/xml")
+
         /** 메일(또는 파트)에서 본문과 첨부를 읽는다. */
         fun extract(part: MimePart): MailContent = process(part, null)
 
@@ -103,7 +107,8 @@ class MailContent(var body: String = "", val attachments: MutableList<MimePart> 
             if (part == null) return MailContent()
             // 파일 이름이 있는 파트는 첨부로 본다.
             if (part.fileName != null) return MailContent(attachments = mutableListOf(part))
-            if (part.isMimeType("text/*")) return MailContent(part.content as String, type = part.contentType)
+            // 일정(text/calendar)이나 표(text/csv)는 본문에 이어 붙이지 않는다. 메일 전체가 그 형식이면 본문으로 읽는다
+            if (part.isMimeType("text/*") && (parent == null || BODY_TYPES.any { part.isMimeType(it) })) return MailContent(text(part), type = part.contentType)
             if (part.isMimeType("multipart/*")) {
                 return when {
                     part.isMimeType(RELATED) -> withAttachments(part)
@@ -111,7 +116,27 @@ class MailContent(var body: String = "", val attachments: MutableList<MimePart> 
                     else -> joined(part)
                 }
             }
-            return MailContent()
+            // 이름 없는 이미지나 전달한 원본 메일(message/rfc822)처럼 본문이 아닌 파트를 말없이 버리지 않는다
+            return MailContent(attachments = mutableListOf(part))
+        }
+
+        /** 글 파트의 내용이다. 메일 라이브러리가 글로 읽지 못하는 형식이거나 모르는 문자 집합이면 바이트를 직접 읽는다. */
+        private fun text(part: MimePart): String = try {
+            part.content as? String ?: decode(part)
+        } catch (e: java.io.UnsupportedEncodingException) {
+            decode(part)
+        }
+
+        /** 적힌 문자 집합으로 읽는다. 모르는 문자 집합이면 UTF-8로 읽고, UTF-8이 아닌 바이트이면 모든 바이트를 읽을 수 있는 ISO-8859-1로 읽는다. */
+        private fun decode(part: MimePart): String {
+            val bytes = part.inputStream.use { it.readBytes() }
+            val declared = runCatching { ContentType(part.contentType).getParameter("charset")?.let { java.nio.charset.Charset.forName(MimeUtility.javaCharset(it)) } }.getOrNull()
+            if (declared != null) return String(bytes, declared)
+            return try {
+                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            } catch (e: java.nio.charset.CharacterCodingException) {
+                String(bytes, Charsets.ISO_8859_1)
+            }
         }
 
         private fun joined(part: MimePart): MailContent {

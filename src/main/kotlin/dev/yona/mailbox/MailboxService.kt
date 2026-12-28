@@ -115,6 +115,9 @@ class MailboxService(
             folder = openFolder(connect())
         } catch (e: Exception) {
             log.error("Failed to open IMAP folder", e)
+            // 연결한 뒤 폴더를 열지 못했으면 연결을 닫는다. 남기면 다시 시도할 때마다 쌓여 계정의 동시 연결 수를 넘는다
+            runCatching { store?.close() }
+            store = null
             if (isTransient(e)) scheduleRetry()
             return
         }
@@ -126,9 +129,9 @@ class MailboxService(
         retries = 0
     }
 
-    /** 서버에 닿지 못한 일시 장애이면 `true`이다. 인증 실패와 설정 오류는 다시 시도해도 같으므로 아니다. */
+    /** 서버에 닿지 못한 일시 장애이면 `true`이다. 인증 실패와 없는 폴더 같은 설정 오류는 다시 시도해도 같으므로 아니다. */
     private fun isTransient(e: Exception): Boolean =
-        e is MessagingException && e !is jakarta.mail.AuthenticationFailedException && e !is jakarta.mail.NoSuchProviderException
+        e is MessagingException && e !is jakarta.mail.AuthenticationFailedException && e !is jakarta.mail.NoSuchProviderException && e !is jakarta.mail.FolderNotFoundException
 
     /** 설정한 간격 뒤에 [start]를 다시 시도한다. 최대 [MAX_START_RETRIES]번이다. */
     private fun scheduleRetry() {
@@ -143,18 +146,24 @@ class MailboxService(
         executor.schedule({ start() }, properties.mailboxPollingInterval.toMillis(), TimeUnit.MILLISECONDS)
     }
 
+    /** 새 메일 알림을 받을 준비를 먼저 하고 밀린 메일을 처리한다. 순서가 반대이면 밀린 메일을 처리하는 동안 온 메일의 알림을 놓쳐 그 메일이 다음 메일이 올 때까지 남는다. */
     private fun handleNewMessagesAndListen() {
+        val target = requireNotNull(folder)
+        val idle = try {
+            supportsIdle(target).also { if (it) listen(target) }
+        } catch (e: Exception) {
+            log.warn("Failed to listen to new messages; polling instead", e)
+            false
+        }
         try {
-            handleNewMessages(requireNotNull(folder))
+            handleNewMessages(target)
         } catch (e: Exception) {
             log.error("Failed to handle new messages", e)
         }
-        try {
-            startListener()
-        } catch (e: Exception) {
-            startPolling()
-        }
+        if (idle) startIdle() else startPolling()
     }
+
+    private fun supportsIdle(target: IMAPFolder): Boolean = useIdle && (target.store as IMAPStore).hasCapability("IDLE")
 
     /** 이전에 쓰던 폴더와 같으면 마지막으로 본 UID 뒤의 메일을 처리하고, UID 유효값을 기록한다. */
     @Synchronized
@@ -168,9 +177,17 @@ class MailboxService(
         } else {
             // 처음 연결했거나 폴더가 바뀌었으면 지난 메일은 처리하지 않고 지금까지의 마지막 UID를 기록한다. v1.6은 마지막 UID를 기록하지 않아, 기록이 있어야
             // 처리하는 폴링은 기록이 메일을 처리해야 생기는 탓에 영원히 하나도 처리하지 못했다(R-61-5)
-            propertyService.set(PropertyName.MAILBOX_LAST_SEEN_UID, target.uidNext - 1)
+            propertyService.set(PropertyName.MAILBOX_LAST_SEEN_UID, lastUid(target))
         }
         propertyService.set(PropertyName.MAILBOX_LAST_UID_VALIDITY, validity)
+    }
+
+    /** 폴더의 마지막 메일의 UID이다. 메일이 없으면 0이다. 다음 UID(`UIDNEXT`)를 알려 주지 않는 서버에서는 -1이 오므로 마지막 메일에서 읽는다. */
+    internal fun lastUid(target: IMAPFolder): Long {
+        val next = target.uidNext
+        if (next > 0) return next - 1
+        val count = target.messageCount
+        return if (count > 0) target.getUID(target.getMessage(count)) else 0L
     }
 
     /**
@@ -206,11 +223,8 @@ class MailboxService(
         propertyService.set(PropertyName.MAILBOX_LAST_SEEN_UID, uid)
     }
 
-    /** IDLE 명령으로 새 메일을 기다린다. 서버가 IDLE을 지원하지 않으면 예외이다. */
-    private fun startListener() {
-        val target = requireNotNull(folder)
-        if (!useIdle || !(target.store as IMAPStore).hasCapability("IDLE")) throw UnsupportedOperationException("The imap server does not support IDLE command")
-        listen(target)
+    /** IDLE 명령으로 새 메일을 기다린다. */
+    private fun startIdle() {
         idleThread = Thread({
             log.info("Start the Email Receiving Thread")
             while (!stopping) {
