@@ -143,7 +143,7 @@ updated: 2026-11-11
 | 검색 `filter` | 입력, 제출 | 항상 | | `GET /sites/projectList?filter=` | | 사이트 관리자 | project-list.html:15-20 |
 | 로고, 이름 링크 | 링크 | 줄마다 | 프로젝트 | `GET /{owner}/{name}` | | | project-list.html:31-35 |
 | 삭제 (`button.delete`, `data-toggle=delete-project`) | 단추 | 줄마다 | 모달 제목에 `소유자/이름`을 넣고 열기. "예"가 보낼 주소는 `data-href`(`/sites/project/delete/{id}`) | | | | project-list.html:39, 65-73 |
-| 모달 "예" (`#projectDeleteBtn`) | 단추 | 모달 안 | `yona.Request.send('delete', 주소)`(요소 없이 호출하므로 전역 기본 알림은 없다)의 결과를 본다 | `DELETE /sites/project/delete/{projectId}` | 성공이면 DB 삭제, 저장소, 위키, LFS 디렉터리 삭제 후 `303 → /sites/projectList`, 화면 새로 고침. 실패(`ok`가 아님)이면 먼저 삭제 모달을 닫고, 상태 404(이미 없음)나 403(거절)이면 화면을 새로 고쳐 목록을 맞추고, 그 밖의 상태나 네트워크 오류이면 `$yona.alert(error.internalServerError)`. 없는 프로젝트 404 | 사이트 관리자 | project-list.html:55, 75-91; SiteContentController.kt:78-88 |
+| 모달 "예" (`#projectDeleteBtn`) | 단추 | 모달 안 | `yona.Request.send('delete', 주소)`(요소 없이 호출하므로 전역 기본 알림은 없다)의 결과를 본다 | `DELETE /sites/project/delete/{projectId}` | 성공이면 DB 삭제, 저장소, 위키, LFS 디렉터리 삭제 후 `303 → /sites/projectList`, 화면 새로 고침. 실패(`ok`가 아님)이면 먼저 삭제 모달을 닫고, 상태 404(이미 없음)나 403(거절)이면 화면을 새로 고쳐 목록을 맞추고, 400(그 사이 다른 요청이 프로젝트를 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못함, A-761)이면 `$yona.alert(project.changedMeanwhile)`, 그 밖의 상태나 네트워크 오류이면 `$yona.alert(error.internalServerError)`. 없는 프로젝트 404 | 사이트 관리자 | project-list.html:55, 75-91; SiteContentController.kt:78-88 |
 | 모달 "아니요", 닫기 | 단추 | | | | | | project-list.html:46-58 |
 | 쪽 번호 | 위젯 | | | `?pageNum=N` | | | project-list.html:44, 93 |
 

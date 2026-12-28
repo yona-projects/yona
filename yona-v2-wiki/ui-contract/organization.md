@@ -250,7 +250,8 @@ updated: 2026-11-11
 | 3 | 이름이 비었거나 형식이 틀리거나 예약어 | 400 + 설정 화면, 이름 아래 `organization.name.alert`, 제출한 값 되살림. flash는 만들지 않는다 (F4). 클라이언트 검증이 이 경우를 미리 막는다 |
 | 4 | 중복 이름 (자기 이름과 대소문자만 다르면 중복 아님) | 400 + 설정 화면, 이름 아래 `organization.name.duplicate`, 제출한 값 되살림. flash는 만들지 않는다 |
 | 5 | 로고가 이미지 확장자(`jpg, jpeg, png, gif, bmp`)가 아님 `project.logo.alert`, 크기가 `ProjectSettingService.LOGO_FILE_LIMIT_SIZE`(5MB)를 넘음 `project.logo.fileSizeAlert` | 400 + 설정 화면 + 같은 응답의 flash(토스트). 둘 다이면 크기 문구가 이긴다 |
-| 6 | 성공 | `303 Location: /organizations/{새 이름}/settingform` (이름이 바뀌어도 새 이름 주소로) + 다음 요청의 flash `success` = `organization.setting.saved`(레이아웃이 토스트로 보인다) (F16) |
+| 6 | 이름을 바꾸는데 그 사이 다른 요청이 조직의 이름이나 프로젝트를 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못했으면 (A-761) | 400 오류 화면 `project.changedMeanwhile`. 아무것도 바꾸지 않는다 |
+| 7 | 성공 | `303 Location: /organizations/{새 이름}/settingform` (이름이 바뀌어도 새 이름 주소로) + 다음 요청의 flash `success` = `organization.setting.saved`(레이아웃이 토스트로 보인다) (F16) |
 
 저장이 하는 일: 새 로고가 있으면 이전 로고를 지우고 새로 저장, 이름이 바뀌면 조직의 모든 프로젝트 소유자를 바꾸고 Git 저장소 디렉터리를 옮김(실패하면 예외), 즐겨찾기 조직 이름 갱신, 감사 이벤트 `org.settings_changed`(바뀐 이름, 설명, 로고) (OrganizationManagementService.kt:187-219).
 
