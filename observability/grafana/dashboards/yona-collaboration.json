@@ -443,7 +443,7 @@
       "id": 16,
       "type": "timeseries",
       "title": "캐시 적중률",
-      "description": "떨어지면 마크다운 렌더링과 권한 계산 비용이 는다.",
+      "description": "떨어지면 마크다운 렌더링 비용이 는다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

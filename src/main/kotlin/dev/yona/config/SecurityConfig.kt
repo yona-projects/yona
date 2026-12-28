@@ -48,7 +48,7 @@ class SecurityConfig {
 
     @Bean
     fun securityFilterChain(
-        http: HttpSecurity, users: UserRepository, sessionUsers: dev.yona.security.SessionUserCache,
+        http: HttpSecurity, users: UserRepository,
         apiTokens: dev.yona.domain.apitoken.ApiTokenService, tokenFailures: dev.yona.security.TokenFailureLimiter,
         audit: dev.yona.domain.audit.AuditBoundary, properties: YonaProperties,
         oauthTokens: dev.yona.domain.oauth2server.OAuthAccessTokenService, siteSettings: dev.yona.domain.site.SiteSettingService,
@@ -75,7 +75,7 @@ class SecurityConfig {
                 }
                 headers.cacheControl { it.disable() }
             }
-            .addFilterAfter(YonaAuthenticationFilter(users, sessionUsers, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
+            .addFilterAfter(YonaAuthenticationFilter(users, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
             // 멀티파트 본문은 사용자를 확인한 뒤에 읽는다. 폼의 값을 읽는 요청 위조 검사(CsrfFilter)보다 앞이어야 한다
             .addFilterAfter(dev.yona.web.MultipartBodyFilter(siteAdmins), YonaAuthenticationFilter::class.java)
             .addFilterAfter(dev.yona.security.CsrfCookieFilter(), org.springframework.security.web.csrf.CsrfFilter::class.java)

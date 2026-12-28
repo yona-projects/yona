@@ -5,7 +5,6 @@ import dev.yona.domain.apitoken.ApiTokenService
 import dev.yona.domain.audit.AuditBoundary
 import dev.yona.domain.oauth2server.RedirectUris
 import dev.yona.domain.user.UserRepository
-import dev.yona.security.SessionUserCache
 import dev.yona.security.TokenFailureLimiter
 import dev.yona.security.TwoFactorGate
 import dev.yona.security.YonaAuthenticationFilter
@@ -57,7 +56,7 @@ class AuthorizationServerConfig {
     @Bean
     @Order(1)
     fun authorizationServerSecurityFilterChain(
-        http: HttpSecurity, properties: dev.yona.config.YonaProperties, users: UserRepository, sessionUsers: SessionUserCache, apiTokens: ApiTokenService, tokenFailures: TokenFailureLimiter, audit: AuditBoundary, oauthTokens: dev.yona.domain.oauth2server.OAuthAccessTokenService,
+        http: HttpSecurity, properties: dev.yona.config.YonaProperties, users: UserRepository, apiTokens: ApiTokenService, tokenFailures: TokenFailureLimiter, audit: AuditBoundary, oauthTokens: dev.yona.domain.oauth2server.OAuthAccessTokenService,
         registeredClients: YonaRegisteredClientRepository, authorizations: YonaOAuth2AuthorizationService, consents: YonaOAuth2AuthorizationConsentService,
         siteSettings: dev.yona.domain.site.SiteSettingService, rememberMe: dev.yona.security.YonaRememberMeServices, idTokenGenerator: org.springframework.beans.factory.ObjectProvider<org.springframework.security.oauth2.server.authorization.token.JwtGenerator>
     ): SecurityFilterChain {
@@ -82,7 +81,7 @@ class AuthorizationServerConfig {
                 val entryPoints = linkedMapOf<RequestMatcher, AuthenticationEntryPoint>(PathPatternRequestMatcher.withDefaults().matcher("/oauth2/authorize") to OAuthLoginEntryPoint())
                 exceptions.authenticationEntryPoint(DelegatingAuthenticationEntryPoint(entryPoints).also { it.setDefaultEntryPoint(Http403ForbiddenEntryPoint()) })
             }
-            .addFilterAfter(YonaAuthenticationFilter(users, sessionUsers, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
+            .addFilterAfter(YonaAuthenticationFilter(users, apiTokens, tokenFailures, audit, oauthTokens, rememberMe), SecurityContextHolderFilter::class.java)
             .addFilterAfter(CimdLoginFirstFilter(), YonaAuthenticationFilter::class.java)
         // 동의 폼 제출(POST /oauth2/authorize)만 요청 위조 방지를 건다(oauth-F4). 다른 사이트가 로그인한 사용자 대신 동의를 누르게 하는 길을 막는다.
         // 인가 서버 설정기는 자기 엔드포인트를 CSRF 검사에서 빼므로 설정이 아니라 같은 필터를 이 경로에만 직접 단다. 토큰 교환처럼 외부 클라이언트가 부르는

@@ -33,7 +33,6 @@ import kotlin.test.assertEquals
 class SessionPermissionsTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var permissions: SessionPermissions
-    @Autowired private lateinit var sessionUsers: SessionUserCache
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var projects: ProjectRepository
@@ -58,10 +57,9 @@ class SessionPermissionsTest : AbstractIntegrationTest() {
     private fun newProject(): Project =
         projects.save(Project(owner = "spo${++sequence}", name = "spp$sequence", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
 
-    /** 이 사용자를 현재 요청의 세션 사용자로 만들고 서버 캐시에 기억시킨다 (로그인 직후와 같다). */
+    /** 이 사용자를 현재 요청의 세션 사용자로 만든다 (로그인 직후와 같다). */
     private fun asSessionUser(user: User, viaToken: Boolean = false) {
         SecurityContextHolder.getContext().authentication = YonaAuthentication.of(user, viaToken = viaToken)
-        sessionUsers.remember(requireNotNull(user.id))
     }
 
     @Test
@@ -87,7 +85,7 @@ class SessionPermissionsTest : AbstractIntegrationTest() {
     @Test
     fun `현재 사용자가 아닌 사용자의 판정은 기억하지 않는다`() {
         val me = newUser(); val other = newUser()
-        asSessionUser(me); sessionUsers.remember(other.id!!)
+        asSessionUser(me)
         assertEquals(false, permissions.siteManager(other.id))
         siteAdmins.save(SiteAdmin(admin = other))
         assertEquals(true, permissions.siteManager(other.id))

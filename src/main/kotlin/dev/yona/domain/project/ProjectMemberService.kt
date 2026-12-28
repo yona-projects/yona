@@ -26,7 +26,6 @@ class ProjectMemberService(
     private val roles: RoleRepository,
     private val watchService: WatchService,
     private val events: ApplicationEventPublisher,
-    private val sessionUsers: dev.yona.security.SessionUserCache,
     private val audit: dev.yona.domain.audit.AuditRecorder
 ) {
 
@@ -65,8 +64,6 @@ class ProjectMemberService(
         enrolled.filter { it.id in memberIds }.forEach { user ->
             user.enrolledProjects.removeIf { it.id == project.id }
             users.save(user)
-            // v1.6 User.cancelEnroll(Project): 새로 읽은 사용자 인스턴스를 서버 캐시에 넣는다
-            sessionUsers.remember(requireNotNull(user.id))
             events.publishEvent(ProjectMemberRequestEvent(project, user, RequestState.ACCEPT, actor))
         }
     }

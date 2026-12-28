@@ -40,7 +40,6 @@ class PasswordResetController(
     private val permissions: SessionPermissions,
     private val attempts: dev.yona.security.TwoFactorAttempts,
     private val events: ApplicationEventPublisher,
-    private val sessionUsers: dev.yona.security.SessionUserCache,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val linkedAccounts: dev.yona.domain.sso.LinkedAccountService,
     private val passwords: dev.yona.security.UserPasswordService
@@ -116,8 +115,6 @@ class PasswordResetController(
         passwords.set(user, requireNotNull(newPassword))
         users.save(user)
         audit.record(dev.yona.domain.audit.auditUser("account.password_changed", user, mapOf("via" to "reset_token")))
-        // v1.6 User.resetPassword: 새로 읽은 사용자 인스턴스를 서버 캐시에 넣는다
-        sessionUsers.remember(requireNotNull(user.id))
         tokens.remove(hashString)
         attempts.clear(attemptKey(user))
 
@@ -142,7 +139,6 @@ class PasswordResetController(
         passwords.set(target, newPassword)
         users.save(target)
         audit.record(dev.yona.domain.audit.auditUser("account.password_changed", target, mapOf("via" to "admin_reset")))
-        sessionUsers.remember(requireNotNull(target.id))
         return json(HttpStatus.OK, mapOf("loginId" to loginId, "name" to target.name.orEmpty(), "newPassword" to newPassword, "isSuccess" to true))
     }
 

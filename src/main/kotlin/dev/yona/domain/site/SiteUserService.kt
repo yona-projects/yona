@@ -25,7 +25,6 @@ class SiteUserService(
     private val entityManager: EntityManager,
     private val users: UserRepository,
     private val siteAdmins: SiteAdminRepository,
-    private val sessionUsers: dev.yona.security.SessionUserCache,
     private val audit: dev.yona.domain.audit.AuditRecorder
 ) {
 
@@ -161,8 +160,6 @@ class SiteUserService(
             entityManager.createNativeQuery("delete from ssh_key where user_id = :id").setParameter("id", id).executeUpdate()
         }
         users.save(user)
-        // v1.6 User.changeState: 새로 읽은 사용자 인스턴스를 서버 캐시에 넣어 기억된 판정이 비워진다
-        sessionUsers.remember(requireNotNull(user.id))
     }
 
     /** 게스트 여부를 뒤집는다 (v1.6 `SiteApp.toggleGuestMode`). */
@@ -170,8 +167,6 @@ class SiteUserService(
         user.isGuest = user.isGuest != true
         users.save(user)
         audit.record(dev.yona.domain.audit.auditUser("site.guest_mode_changed", user, mapOf("guest" to (user.isGuest == true))))
-        // v1.6 SiteApp.toggleGuestMode: 새로 읽은 인스턴스를 서버 캐시에 넣는다
-        sessionUsers.remember(requireNotNull(user.id))
     }
 
     /**
@@ -189,8 +184,6 @@ class SiteUserService(
             if (rows.isNotEmpty()) siteAdmins.deleteAll(rows) else siteAdmins.save(SiteAdmin(admin = user))
             audit.record(dev.yona.domain.audit.auditUser(if (rows.isNotEmpty()) "site.admin_revoked" else "site.admin_granted", user))
         }
-        // v1.6 SiteApp.toggleSiteAdminRole: 서버 캐시에서 지우므로 대상 사용자의 세션은 다음 요청에서 무효가 되어 다시 로그인해야 한다
-        sessionUsers.invalidate(id)
     }
 
     companion object {

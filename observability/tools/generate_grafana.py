@@ -159,7 +159,7 @@ b.ts("LDAP 인증 시간 p95", [q(hist("yona_ldap_authenticate_milliseconds"), "
 b.ts("LDAP 결과", [q(f'sum by (result) (increase(yona_ldap_authenticate_milliseconds_count{{{J}}}[{R}]))', "{{result}}")])
 b.ts("검색 시간 p95", [q(hist("yona_search_duration_milliseconds", "op"), "{{op}}")], unit="ms")
 b.row("캐시")
-b.ts("캐시 적중률", [q(f'sum by (cache) (rate(cache_gets_total{{{J},result="hit"}}[{R}])) / sum by (cache) (rate(cache_gets_total{{{J}}}[{R}]))', "{{cache}}")], unit="percentunit", min_=0, max_=1, description="떨어지면 마크다운 렌더링과 권한 계산 비용이 는다.")
+b.ts("캐시 적중률", [q(f'sum by (cache) (rate(cache_gets_total{{{J},result="hit"}}[{R}])) / sum by (cache) (rate(cache_gets_total{{{J}}}[{R}]))', "{{cache}}")], unit="percentunit", min_=0, max_=1, description="떨어지면 마크다운 렌더링 비용이 는다.")
 b.ts("캐시 크기", [q(f'cache_size{{{J}}}', "{{cache}}")])
 b.write()
 

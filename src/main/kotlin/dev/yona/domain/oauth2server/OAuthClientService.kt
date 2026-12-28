@@ -195,13 +195,6 @@ class OAuthClientService(
         return ClientTransfer.Done(client)
     }
 
-    /** 비밀 값이 [clientId] 기밀 앱의 것이면 `true`이다. 공개 앱이거나 앱이 없으면 `false`이다. 토큰 엔드포인트의 앱 인증과 같은 비교([dev.yona.oauth2server.SecretHashEncoder])를 쓴다. */
-    @Transactional(readOnly = true)
-    fun verifySecret(clientId: String, secret: String): Boolean {
-        val stored = clients.findByClientId(clientId)?.takeIf { it.confidential == true }?.secretHash ?: return false
-        return dev.yona.oauth2server.SecretHashEncoder.matches(secret, stored)
-    }
-
     /** 사이트 전체의 앱이다(관리자 화면). */
     @Transactional(readOnly = true)
     fun listAll(): List<OAuthClient> = clients.findAllByOrderByCreatedDateDescIdDesc()

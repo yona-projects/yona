@@ -56,7 +56,6 @@ class AccountController(
     private val projectNotifications: ProjectNotificationService,
     private val watches: WatchRepository,
     private val projects: ProjectRepository,
-    private val sessionUsers: dev.yona.security.SessionUserCache,
     private val attempts: dev.yona.security.TwoFactorAttempts,
     private val siteSettings: dev.yona.domain.site.SiteSettingService,
     private val apiTokens: dev.yona.domain.apitoken.ApiTokenService,
@@ -129,8 +128,6 @@ class AccountController(
         }
         val denied = account.updateProfile(user, request.getParameter("name"), request.getParameter("email"), request.getParameter("avatarId"))
         if (denied != null) return profileView(user, denied).also { it.status = HttpStatus.BAD_REQUEST }
-        // v1.6 `editUserInfo`는 끝에서 `CacheStore.yonaUsers.put`으로 항목을 새로 만든다
-        sessionUsers.remember(requireNotNull(user.id))
         return RedirectSupport.see(request, response, "/${user.loginId}?daysAgo=14&selected=projects")
     }
 
@@ -207,8 +204,6 @@ class AccountController(
         // 대표 이메일은 지금 로그인한 사용자의 것을 바꾼다. 권한 검사는 사이트 관리자에게 남의 이메일도 허용하므로, 주인이 아니면 남의 주소를 자기 대표로 가져오게 된다
         if (email.first.id != user.id) return forbiddenNotFound()
         account.setAsMainEmail(users.findById(requireNotNull(user.id)).get(), email.second)
-        // v1.6 `User.removeEmail`이 `CacheStore.yonaUsers.put`으로 항목을 새로 만든다
-        sessionUsers.remember(requireNotNull(user.id))
         return RedirectSupport.see(request, response, "/user/editform")
     }
 

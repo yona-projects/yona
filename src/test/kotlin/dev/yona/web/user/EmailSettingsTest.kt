@@ -54,7 +54,6 @@ class EmailSettingsTest : AbstractIntegrationTest() {
     private fun nowCode(secret: ByteArray) = dev.yona.domain.twofactor.Totp.code(secret, java.time.Instant.now().epochSecond / 30)
 
     @Autowired private lateinit var mockMvc: MockMvc
-    @Autowired private lateinit var sessionUsers: dev.yona.security.SessionUserCache
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
     @Autowired private lateinit var siteAdmins: dev.yona.domain.user.SiteAdminRepository
@@ -208,16 +207,6 @@ class EmailSettingsTest : AbstractIntegrationTest() {
         val next = sub(other, "next-other@example.com", true)
         mockMvc.perform(put("/user/email/setAsMain/${next.id}").session(login(other))).andExpect(status().isSeeOther)
         assertEquals(false, emails.findByUserIdOrderById(other.id!!).single().valid)
-    }
-
-    @Test
-    fun `대표 이메일을 바꾸면 서버 캐시 항목이 새것으로 바뀐다 (v1_6 removeEmail의 yonaUsers_put)`() {
-        val user = newUser()
-        val email = sub(user, "cache-main@example.com", true)
-        sessionUsers.remember(user.id!!)
-        val before = sessionUsers.memoOf(user.id!!)
-        mockMvc.perform(put("/user/email/setAsMain/${email.id}").session(login(user))).andExpect(status().isSeeOther)
-        org.junit.jupiter.api.Assertions.assertNotSame(before, sessionUsers.memoOf(user.id!!))
     }
 
     @Test

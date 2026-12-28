@@ -3,6 +3,7 @@ package dev.yona.domain.oauth2server
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.oauth2server.SecretHashEncoder
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -127,9 +128,10 @@ class OAuthClientServiceTest : AbstractIntegrationTest() {
         val u = user(); val created = assertIs<ClientCreation.Created>(create(u)); val oldHash = created.client.secretHash
         val fresh = assertNotNull(service.regenerateSecret(u, created.client.id!!))
         assertNotEquals(created.secret, fresh); assertNotEquals(oldHash, clients.findById(created.client.id!!).get().secretHash)
-        assertTrue(service.verifySecret(created.client.clientId!!, fresh)); assertFalse(service.verifySecret(created.client.clientId!!, created.secret!!))
+        val stored = clients.findById(created.client.id!!).get().secretHash
+        assertTrue(SecretHashEncoder.matches(fresh, stored)); assertFalse(SecretHashEncoder.matches(created.secret, stored))
         val publicApp = assertIs<ClientCreation.Created>(create(u, confidential = false)).client
-        assertNull(service.regenerateSecret(u, publicApp.id!!)); assertFalse(service.verifySecret(publicApp.clientId!!, "x"))
+        assertNull(service.regenerateSecret(u, publicApp.id!!)); assertNull(publicApp.secretHash); assertFalse(SecretHashEncoder.matches("x", publicApp.secretHash))
     }
 
     @Test

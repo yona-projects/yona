@@ -41,9 +41,6 @@ class LoginControllerTest : AbstractIntegrationTest() {
     private lateinit var users: UserRepository
 
     @Autowired
-    private lateinit var sessionUsers: dev.yona.security.SessionUserCache
-
-    @Autowired
     private lateinit var siteAdmins: dev.yona.domain.user.SiteAdminRepository
 
     private fun newUser(
@@ -307,33 +304,6 @@ class LoginControllerTest : AbstractIntegrationTest() {
         assertEquals(false, hasAdminLink())
         siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = user))
         assertEquals(true, hasAdminLink(), "권한이 바뀌면 다시 로그인하지 않아도 바로 반영된다")
-    }
-
-    @Test
-    fun `서버 캐시에서 밀려난 사용자의 세션도 계정이 정상이면 유효하다 (R-106, v1_6은 무효가 되어 다시 로그인해야 했다)`() {
-        val user = newUser("cora")
-        val session = MockHttpSession()
-        mockMvc.perform(post("/users/login").session(session).param("loginIdOrEmail", "cora").param("password", "1234"))
-        assertEquals("cora", whoAmI(session))
-        sessionUsers.invalidate(requireNotNull(user.id))
-        assertEquals("cora", whoAmI(session))
-    }
-
-    @Test
-    fun `로그인하면 서버 캐시에 사용자가 기억된다`() {
-        val user = newUser("cora2")
-        // 다른 시험이 같은 번호의 사용자를 기억시켰을 수 있으므로 먼저 비운다
-        sessionUsers.invalidate(requireNotNull(user.id))
-        assertEquals(false, sessionUsers.contains(user.id!!))
-        mockMvc.perform(post("/users/login").session(MockHttpSession()).param("loginIdOrEmail", "cora2").param("password", "1234"))
-        assertEquals(true, sessionUsers.contains(user.id!!))
-    }
-
-    @Test
-    fun `로그인 유지 쿠키로 복원되면 서버 캐시에도 기억된다 (v1_6 initTokenUser의 addUserInfoToSession)`() {
-        val user = newUser("cora3")
-        whoAmI(null, issued("cora3"))
-        assertEquals(true, sessionUsers.contains(requireNotNull(user.id)))
     }
 
     @Test

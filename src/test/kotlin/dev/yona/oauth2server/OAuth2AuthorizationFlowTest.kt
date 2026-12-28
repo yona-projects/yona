@@ -216,6 +216,16 @@ class OAuth2AuthorizationFlowTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `비밀 값을 다시 만들면 토큰 엔드포인트가 새 값만 받고 비밀 값이 없는 공개 앱은 비밀 값으로 인증하지 못한다`() {
+        val owner = user(); val (client, old) = app(owner, confidential = true); val s = login(owner)
+        val fresh = clientService.regenerateSecret(owner, client.id!!)
+        assertEquals(401, exchange(client, approve(s, client), secret = old).response.status, "이전 비밀 값")
+        assertEquals(200, exchange(client, approve(s, client), secret = fresh).response.status, "새 비밀 값")
+        val (publicApp) = app(owner)
+        assertEquals(401, exchange(publicApp, approve(s, publicApp), secret = "x").response.status, "공개 앱")
+    }
+
+    @Test
     fun `토큰을 취소하면 더 쓸 수 없다`() {
         val owner = user(); val (client) = app(owner); val s = login(owner)
         val token = body(exchange(client, approve(s, client)))

@@ -14,7 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter
  * 요청을 보낸 사용자를 찾아 보안 컨텍스트에 채우는 필터이다. v1.6 `UserApp.currentUser()`의 확인 순서와 같다.
  *
  * 1. 세션: Spring Security가 세션에서 복원한 인증 정보. 사용자가 사라졌거나 잠기거나 지워졌거나, 로그인한 뒤 비밀번호가 바뀌었으면 무효로 보고 비운다.
- *    서버 캐시([SessionUserCache])에 없는 사용자는 다시 넣는다(v1.6은 무효로 보아 다시 로그인해야 했다, R-106).
+ *    v1.6은 사용자를 서버 캐시에 최대 2000명 기억하고 밀려난 사용자의 세션을 무효로 보았다. 여기에는 그 캐시가 없어 계정이 정상이면 세션이 유효하다(R-106).
  * 2. API 토큰: `/-_-api` 아래 경로에서만 `Authorization: token`, `Bearer`, `Yona-Token` 헤더를 본다(추가 개발 항목 X-5, D-36). 이 경로에서는 세션과 쿠키를 무시하고
  *    토큰만 본다. 세션에는 기록하지 않는다. 그 밖의 경로는 토큰을 인정하지 않는다.
  * 3. 로그인 유지 쿠키 `yona.token`(`로그인ID:만료 시각:서명`). 성공하면 세션에도 기록한다. 값이 잘못되었거나 계정이 잠기거나 지워졌으면 로그인시키지 않고 쿠키를 지운다([YonaRememberMeServices]).
@@ -23,7 +23,6 @@ import org.springframework.web.filter.OncePerRequestFilter
  */
 class YonaAuthenticationFilter(
     private val users: UserRepository,
-    private val sessionUsers: SessionUserCache,
     private val apiTokens: ApiTokenService,
     private val failures: TokenFailureLimiter,
     private val audit: dev.yona.domain.audit.AuditBoundary,
@@ -111,13 +110,11 @@ class YonaAuthenticationFilter(
             SecurityContextHolder.clearContext()
             return false
         }
-        // 서버 캐시에서 밀려난 사용자의 세션도 계정이 정상이면 유효하다. v1.6은 최대 2000명을 넘으면 세션이 무효가 되어 다시 로그인해야 했다(R-106)
-        if (!sessionUsers.contains(authentication.principal.userId)) sessionUsers.remember(authentication.principal.userId)
         return true
     }
 
     /**
-     * 로그인 유지 쿠키로 인증한다. 쿠키의 판정은 [YonaRememberMeServices.autoLogin]이 맡고(잘못된 쿠키는 거기서 지운다), 이 필터는 결과를 세션과 서버 캐시에 기록한다.
+     * 로그인 유지 쿠키로 인증한다. 쿠키의 판정은 [YonaRememberMeServices.autoLogin]이 맡고(잘못된 쿠키는 거기서 지운다), 이 필터는 결과를 세션에 기록한다.
      */
     private fun authenticateByRememberMeCookie(request: HttpServletRequest, response: HttpServletResponse) {
         val authentication = rememberMeServices.autoLogin(request, response) as? YonaAuthentication ?: return
@@ -125,8 +122,6 @@ class YonaAuthenticationFilter(
         context.authentication = authentication
         SecurityContextHolder.setContext(context)
         securityContextRepository.saveContext(context, request, response)
-        // v1.6 initTokenUser: 세션이 비어 있는 쿠키 사용자는 addUserInfoToSession으로 서버 캐시에도 들어간다
-        sessionUsers.remember(authentication.principal.userId)
     }
 
     companion object {
