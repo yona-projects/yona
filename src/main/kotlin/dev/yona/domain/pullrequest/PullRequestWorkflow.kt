@@ -68,13 +68,12 @@ class PullRequestWorkflow(
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     /**
-     * 요청을 받아들여 받는 브랜치에 병합한다. [method]로 병합 방식을 고르고(추가 항목 X-28, `decisions.md` D-41) 비우면 프로젝트의 기본 방식이다. 먼저 병합 중 표시를 켜서 다른 요청을 막고, 리뷰어 수를 쓰는 프로젝트에서 리뷰어가 모자라면 아무것도 하지 않는다.
+     * 요청을 받아들여 받는 브랜치에 병합한다. [method]로 병합 방식을 고르고(추가 항목 X-28, `decisions.md` D-41) 비우면 프로젝트의 기본 방식이다. 받는 브랜치의 규칙이 요구하는 조건이 모자라면 아무것도 하지 않는다.
      * 충돌하면 병합하지 않고 표시만 끈다. 병합하면 상태를 `MERGED`로 바꾸고 병합 기준 커밋을 저장하며 상태 변경 알림과 타임라인을 남긴 뒤, 같은 브랜치와 관련된
      * 다른 요청의 병합 검사를 다시 시작한다. 병합한 뒤에는 제목, 본문, 커밋 메시지에서 `closes #번호`로 가리킨 이슈를 닫는다([PullRequestIssueCloser], X-11).
      *
-     * v1.6처럼 병합 중 표시를 가장 먼저 켜고 저장한다. 그래서 리뷰어가 모자라 400을 돌려줄 때나 병합 중 예외가 날 때도 표시가 꺼지지 않고
-     * 요청이 계속 병합 중으로 남는다([refactoring-backlog.md] R-76, 선생님 결정 2026-10-26). v1.6 `accept`의 병합은 트랜잭션 밖에서 돌고
-     * 저장이 즉시 반영되므로 이 메서드에도 일부러 트랜잭션을 걸지 않는다.
+     * 병합 중 표시는 조건을 모두 확인한 뒤에 켜고, 병합하지 못하거나 예외가 나면 끈다(`refactoring-backlog.md` R-76). 표시를 다른 요청이 바로 볼 수 있어야 하고 병합이 오래 걸리는
+     * 동안 데이터베이스 연결과 행 잠금을 쥐지 않아야 하므로 이 메서드에는 일부러 트랜잭션을 걸지 않는다. 결과를 적는 짧은 트랜잭션만 따로 연다.
      */
     fun accept(
         pullRequest: PullRequest, accepter: User, canBypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean = { false }, method: MergeMethod? = null, commitTitle: String? = null, commitMessage: String? = null
@@ -200,7 +199,7 @@ class PullRequestWorkflow(
         publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, accepter))
         events.addState(accepter, pullRequest, State.MERGED, chosen)
         issueCloser.closeReferenced(pullRequest, accepter)
-        recheckRelated(toProject.id!!, requireNotNull(pullRequest.toBranch), requireNotNull(accepter.id))
+        recheckRelated(toProject.id!!, listOf(requireNotNull(pullRequest.toBranch)) + moves.map { it.ref }, requireNotNull(accepter.id))
         return AcceptResult.MERGED
     }
 
@@ -311,9 +310,12 @@ class PullRequestWorkflow(
         events.addFromNotification(pullRequest, actor, EventType.PULL_REQUEST_STATE_CHANGED, before.state, after.state)
     }
 
-    /** 병합으로 받는 브랜치가 바뀌었으므로 그 브랜치와 관련된 다른 요청의 병합 검사를 다시 한다 (v1.6 `RelatedPullRequestMergingActor`). */
-    private fun recheckRelated(projectId: Long, branch: String, accepterId: Long) {
-        val ids = pullRequests.findRelated(projectId, branch).mapNotNull { it.id }
-        checks.checkAll("merging of pull requests related to $branch", ids, accepterId)
+    /**
+     * 병합으로 [branches]가 바뀌었으므로 그 브랜치와 관련된 다른 요청의 병합 검사를 다시 한다 (v1.6 `RelatedPullRequestMergingActor`). Mercurial은 이름표로 병합해도 `default`의 끝이 함께
+     * 움직일 수 있어 브랜치가 여럿일 수 있다.
+     */
+    private fun recheckRelated(projectId: Long, branches: List<String>, accepterId: Long) {
+        val ids = branches.distinct().flatMap { pullRequests.findRelated(projectId, it) }.mapNotNull { it.id }.distinct()
+        checks.checkAll("merging of pull requests related to ${branches.distinct().joinToString()}", ids, accepterId)
     }
 }

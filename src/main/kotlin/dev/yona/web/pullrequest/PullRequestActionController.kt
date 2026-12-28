@@ -61,7 +61,7 @@ class PullRequestActionController(
     @PostMapping("/{user}/{project}/pullRequest/{id}/accept")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsAllowed(Operation.ACCEPT, resourceType = ResourceType.PULL_REQUEST)
-    // 트랜잭션을 걸지 않는다: 병합 중 예외가 나도 먼저 저장한 병합 중 표시가 남아야 v1.6과 같다 (R-76)
+    // 트랜잭션을 걸지 않는다. 병합하는 동안 다른 요청이 병합 중 표시를 볼 수 있어야 하고 데이터베이스 연결을 오래 쥐지 않아야 한다([PullRequestWorkflow.accept])
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun accept(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()

@@ -250,4 +250,18 @@ class HgMergeMethodWebTest : AbstractIntegrationTest() {
         // REST로도 세 방식이 동작한다
         mockMvc.perform(post("$api/merge").header("Authorization", "token $token").contentType("application/json").content("""{"method":"squash"}""")).andExpect(status().isBadRequest)
     }
+
+    @Test
+    fun `이름표로 병합하면서 default의 끝이 움직이면 default로 보내는 다른 요청도 다시 검사한다`() {
+        val s = setup(); commit(s.fork, "첫째", mapOf("b.txt" to "b\n")); val first = open(s, "이름표로")
+        hg(s.fork, "bookmark", "-r", "0", "side"); commit(s.fork, "둘째", mapOf("c.txt" to "c\n"), bookmark = "side", date = "2026-11-03 10:00 +0900")
+        mockMvc.perform(
+            post("/${s.fork.owner}/${s.fork.name}/pullRequests").session(login(s.contributor)).param("fromProjectId", s.fork.id.toString()).param("toProjectId", s.origin.id.toString())
+                .param("fromBranch", "refs/heads/side").param("toBranch", "refs/heads/default").param("title", "default로").param("body", "본문")
+        ).andExpect(status().isSeeOther)
+        val second = pullRequests.findAll().maxByOrNull { it.id!! }!!
+        accept(s, first).andExpect(status().isSeeOther)
+        assertEquals(State.MERGED, reload(first).state)
+        assertEquals(mainHead(s.origin), reload(second).mergedCommitIdFrom, "병합 기준 커밋이 새 default의 끝이어야 한다")
+    }
 }

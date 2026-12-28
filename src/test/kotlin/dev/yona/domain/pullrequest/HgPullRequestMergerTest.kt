@@ -594,4 +594,35 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         val pr = pullRequest(origin, fork, fromBranch = "refs/heads/default").apply { toBranch = "refs/heads/default" }
         assertNotNull(merger.merge(pr, MergePerson("n", "e@example.com"))); assertEquals(2, defaultHeads(origin).size)
     }
+
+    /** `clone`하는 사람에게 보이는 커밋 전부이다. */
+    private fun visible(p: Project) = hg(p, "log", "-r", "not secret()", "--template", "{node}\\n").lines().filter { it.isNotBlank() }.toSet()
+
+    @Test
+    fun `같은 프로젝트의 브랜치끼리 병합해도 새 커밋은 공개하기 전까지 보이지 않는다`() {
+        for (method in MergeMethod.entries) {
+            val (origin, _) = originAndFork()
+            hg(origin, "bookmark", "-r", "main", "feature"); commit(origin, "기능", mapOf("f.txt" to "f\n"), bookmark = "feature")
+            commit(origin, "앞으로", mapOf("m.txt" to "m\n"), date = "2026-11-03 10:00 +0900")
+            val before = visible(origin); var during: Set<String>? = null
+            val watching = org.mockito.Mockito.spy(pullRefs)
+            org.mockito.Mockito.doAnswer { call -> during = visible(origin); call.callRealMethod() }.`when`(watching).publish(anyArgument(), anyArgument(), anyArgument(), anyArgument())
+            val merged = assertNotNull(HgPullRequestBackend(hgRepositories, watching, commitReader, identity).merge(pullRequest(origin, origin, "refs/heads/feature"), MergePerson("n", "e@example.com"), method, null, null, null)?.mergeCommitId)
+            assertEquals(before, during, "$method: 공개하기 전에 드러난 커밋이 있다"); assertEquals("public", phase(origin, merged), method.name)
+        }
+    }
+
+    @Test
+    fun `topic으로 병합한 커밋을 드러내지 못하면 새 커밋이 남아 보이지 않는다`() {
+        for (method in MergeMethod.entries) {
+            val (origin, _) = publishedOriginAndFork()
+            topicCommit(origin, "base", "base.txt"); topicCommit(origin, "feature", "feature.txt")
+            val before = visible(origin); val failing = org.mockito.Mockito.spy(pullRefs)
+            org.mockito.Mockito.doThrow(IllegalStateException("드러내지 못했다")).`when`(failing).expose(anyArgument(), anyArgument(), anyArgument())
+            val backend = HgPullRequestBackend(hgRepositories, failing, commitReader, identity); val pr = topicPullRequest(origin, origin, "refs/heads/topic/default/feature")
+            kotlin.test.assertFailsWith<IllegalStateException>(method.name) { backend.merge(pr, MergePerson("n", "e@example.com"), method, null, null, null) }
+            assertEquals(before, visible(origin), method.name)
+            assertEquals("draft", phase(origin, assertNotNull(merger.merge(pr, MergePerson("n", "e@example.com"), method)?.mergeCommitId)), "$method: 다시 병합할 수 있다")
+        }
+    }
 }
