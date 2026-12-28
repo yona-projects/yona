@@ -82,6 +82,14 @@ class StaleUserWriteTest : AbstractIntegrationTest() {
         }
     }
 
+    /** v1.6부터 `n4user.state`는 비어 있을 수 있고, 그런 사용자는 잠기지 않은 것으로 본다. */
+    @Test
+    fun `상태가 비어 있는 사용자는 로그인하고 없는 사용자는 로그인하지 못한다`() {
+        val target = user(); users.findById(target.id!!).get().let { it.state = null; users.save(it) }
+        assertTrue(loginSession.start(MockHttpServletRequest(), MockHttpServletResponse(), users.findById(target.id!!).get()))
+        assertFalse(loginSession.start(MockHttpServletRequest(), MockHttpServletResponse(), User(id = Long.MAX_VALUE, loginId = "gone")))
+    }
+
     @Test
     fun `해시를 새 방식으로 바꿀 때 그 사이 다시 정한 비밀번호를 옛 비밀번호로 되돌리지 않는다`() {
         val target = user()

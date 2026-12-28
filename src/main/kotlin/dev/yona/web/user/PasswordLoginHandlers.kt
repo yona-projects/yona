@@ -62,7 +62,7 @@ internal object PasswordLoginResponses {
  *
  * - **2단계 인증을 켠 사용자는 비밀번호만으로 로그인되지 않는다**(X-2, D-69). 2단계 화면으로 보내고 로그인은 코드를 확인한 뒤에 끝난다. 이때 스프링이 보안 컨텍스트에
  *   둔 인증은 지운다. 로그인 성공 감사도 2단계를 마친 뒤에 남는다.
- * - 켜지 않은 사용자는 [LoginCompletion]이 로그인 유지 쿠키, 언어 갱신, 세션 시작(세션 식별자 회전)을 하고 `password` 방법의 로그인 성공을 감사에 남긴다.
+ * - 켜지 않은 사용자는 [LoginCompletion]이 세션 시작(세션 식별자 회전), 로그인 유지 쿠키, 언어 갱신을 하고 `password` 방법의 로그인 성공을 감사에 남긴다.
  * - 폼은 `redirectUrl`(이 사이트 안의 경로만, 아니면 첫 화면)로 303 이동하며 안내를 남기고, AJAX는 `text/plain`의 `{}`(v1.6 `ok("{}")`)이다.
  */
 @Component
@@ -114,7 +114,7 @@ class PasswordLoginSuccessHandler(
      */
     private fun finish(request: HttpServletRequest, response: HttpServletResponse, user: dev.yona.domain.user.User, rememberMe: Boolean) {
         if (!completion.complete(request, response, user, rememberMe, twoFactorVerified = false)) {
-            val gone = users.currentState(requireNotNull(user.id)).let { it == null || it == dev.yona.domain.enumeration.UserState.DELETED }
+            val gone = users.currentState(requireNotNull(user.id)).let { it == null || it.state == dev.yona.domain.enumeration.UserState.DELETED }
             throw LoginDeniedException(if (gone) LoginResult.Deleted else LoginResult.LockedAfterAuthentication)
         }
         audit.loginSuccess(user, "password")

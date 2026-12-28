@@ -26,7 +26,7 @@ class PendingLogin(
     val userId: Long, val source: String, val rememberMe: Boolean, val redirectUrl: String?, val flash: Map<String, String>, val createdMillis: Long
 ) : Serializable
 
-/** 로그인을 끝낸다(언어 갱신, 로그인 유지 쿠키, 세션 시작). 비밀번호 로그인과 2단계 뒤의 로그인이 같은 일을 하도록 한곳에 둔다. v1.6 `UserApp`의 로그인 성공 처리에 해당한다. */
+/** 로그인을 끝낸다(세션 시작, 로그인 유지 쿠키, 언어 갱신. 세션을 시작하지 못하면 나머지를 하지 않는다). 비밀번호 로그인과 2단계 뒤의 로그인이 같은 일을 하도록 한곳에 둔다. v1.6 `UserApp`의 로그인 성공 처리에 해당한다. */
 @Component
 class LoginCompletion(private val users: UserRepository, private val loginSession: LoginSessionService, private val rememberMeServices: YonaRememberMeServices) {
 

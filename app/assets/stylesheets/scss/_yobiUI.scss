@@ -375,7 +375,8 @@ span.issue-label {
 // 탭은 Bootstrap 5 기본 모양이다(X-38i, D-56). 아래 여백은 마크업의 `mb-3`이 준다.
 .nav-tabs {
     &.small {
-        height:calc(29px + 1px);
+        // 좁은 폭에서 탭과 단추가 다음 줄로 내려가면 막대도 함께 늘어난다. 높이를 고정하면 내려간 단추가 아래 내용과 겹친다.
+        min-height: 30px;
         li a { padding:4px 15px; }
 
         .editor-notice-label {

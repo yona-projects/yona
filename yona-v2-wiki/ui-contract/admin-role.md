@@ -236,7 +236,7 @@ updated: 2026-11-11
 | 세션 | 일반 로그인과 같다(`LoginSessionService`). 관리자 전용 세션 종류는 없다. 판정은 요청마다 DB에서 읽는다 |
 | 권한 부여와 해제가 세션에 미치는 영향 | 세션은 끊기지 않는다. 권한은 요청마다 다시 판정하므로(`SessionPermissions`) 바뀐 권한이 다음 요청부터 적용된다. 전에 쓰던 `SessionUserCache`는 지웠다(2026-12-28) |
 | 잠금과 삭제 | 상태가 LOCKED나 DELETED이면 다음 요청에서 세션이 무효이다(2-4) |
-| 로그인 잠금 | 관리자 예외가 없다. 같은 아이디(또는 이메일)로 5번 연달아 틀리면 15분 잠근다(키 `login:<소문자>`, DB 표 `attempt_record`). 잠겨 있으면 비밀번호를 확인하지 않고 거절하며, 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 먼저이다. 사이트 관리자가 계정을 잠그는 것(`UserState.LOCKED`)과는 별개이다 |
+| 로그인 잠금 | 관리자 예외가 없다. 같은 아이디(또는 이메일)로 5번 연달아 틀리면 15분 잠근다(키는 계정이 있으면 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`, DB 표 `attempt_record`). 잠겨 있으면 비밀번호를 확인하지 않고 거절하며, 이 검사는 SSO 전용 모드의 관리자 통과 검사보다 먼저이다. 사이트 관리자가 계정을 잠그는 것(`UserState.LOCKED`)과는 별개이다 |
 | 감사 기록 | 로그인 자체에 관리자 구분은 없다. 관리자 행위는 `AuditRecorder`로 남는다(4절 표의 "감사" 열, 7절) |
 | 2단계 인증 | 기본 `admin` 계정도 일반 사용자와 같은 2단계 인증 대상이다. 강제 방식 `ADMINS`이면 관리자(`site_admin` 행이 있는 사용자)가 2단계 인증을 켜지 않았을 때 로그인 직후부터 `/user/editform/two-factor`로 303 이동한다(`TwoFactorEnforcementInterceptor.kt:30-41`, 플래시 `twoFactor.enforced`). 이동하지 않는 경로: `/user/editform/two-factor`와 그 아래, **`/sites/security`**(강제를 되돌릴 수 있게), `/user/two-factor/**`, `/users/**`, `/assets/**`, `/messages.js`, `/favicon.ico`, `/-_-api/**`(`:44-49`). 그 밖의 `/sites/*`는 이동한다. 토큰 인증 요청은 대상이 아니다. 이동하지 않는 경로에는 `/user/editform/two-factor/` 아래 모든 주소(보안 키 추가 화면 등)도 들어간다(`isExempt`, `:46`) |
 | 관리자가 남의 2단계 인증을 푸는 것 | `POST /sites/resetTwoFactor`(4절). 감사 `two_factor.disabled`, 세부 `by=admin`(`TwoFactorService.kt:183-188`) |

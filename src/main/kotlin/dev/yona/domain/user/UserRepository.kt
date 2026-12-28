@@ -33,9 +33,15 @@ interface UserRepository : JpaRepository<User, Long> {
     fun findAllByLoginIdIgnoreCase(loginIds: Collection<String>): Map<String, User> =
         lookupByLoginIds(loginIds).let { find -> loginIds.distinct().mapNotNull { login -> find(login)?.let { login to it } }.toMap() }
 
-    /** 지금 저장된 상태이다. 이 트랜잭션에서 읽어 둔 엔티티가 있어도 데이터베이스의 값을 읽는다. 없는 사용자이면 `null`이다. */
-    @Query("select u.state from User u where u.id = :id")
-    fun currentState(id: Long): dev.yona.domain.enumeration.UserState?
+    /** [currentState]의 결과이다. */
+    data class CurrentState(val state: dev.yona.domain.enumeration.UserState?)
+
+    /**
+     * 지금 저장된 상태이다. 이 트랜잭션에서 읽어 둔 엔티티가 있어도 데이터베이스의 값을 읽는다. 없는 사용자이면 `null`이다.
+     * 상태 열은 비어 있을 수 있어(v1.6과 같다. 잠기지 않은 사용자이다) 없는 사용자와 구분하려고 감싸서 돌려준다.
+     */
+    @Query("select new dev.yona.domain.user.UserRepository\$CurrentState(u.state) from User u where u.id = :id")
+    fun currentState(id: Long): CurrentState?
 
     /** 선호 언어만 바꾼다. 읽어 둔 사용자를 통째로 저장하면 그 사이 다른 요청이 바꾼 상태나 비밀번호를 옛 값으로 되돌리므로 열 하나만 고친다. */
     @org.springframework.transaction.annotation.Transactional

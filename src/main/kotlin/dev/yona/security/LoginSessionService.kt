@@ -32,7 +32,8 @@ class LoginSessionService(
      */
     fun start(request: HttpServletRequest, response: HttpServletResponse, user: User, twoFactorVerified: Boolean = false, viaSso: Boolean = false): Boolean {
         // 비밀번호나 코드를 확인하는 사이에 잠겼을 수 있으므로 읽어 둔 값이 아니라 지금 상태를 본다
-        if (users.currentState(requireNotNull(user.id))?.isLockedOut() != false) return false
+        val current = users.currentState(requireNotNull(user.id)) ?: return false
+        if (current.state.isLockedOut()) return false
         check(twoFactorVerified || gate.passes(user, request)) { "2단계 인증을 켠 사용자를 2단계 없이 로그인시킬 수 없다" }
         if (request.getSession(false) != null) request.changeSessionId()
         val context = SecurityContextHolder.createEmptyContext()

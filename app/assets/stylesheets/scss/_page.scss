@@ -2062,6 +2062,15 @@ label.inline-list {
             }
         }
 
+        // 조직 구성원처럼 두 열로 놓이면 단추가 옆 사람의 사진에 붙지 않게 사이를 띄운다.
+        &.col-lg-6 {
+            @media (min-width: 992px) {
+                padding-right: 15px;
+
+                .member-setting { margin-right: 0; }
+            }
+        }
+
         // 휴대폰에서는 역할과 삭제 단추를 이름 아래 줄에 둔다. 소유자 표시는 짧으므로 오른쪽 끝에 그대로 둔다.
         @media (max-width: 575.98px) {
             .member-setting:has(> .btn-group) {

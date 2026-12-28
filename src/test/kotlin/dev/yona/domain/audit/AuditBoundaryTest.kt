@@ -129,7 +129,7 @@ class AuditBoundaryTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `비밀번호를 판정한 뒤에 계정이 잠기면 성공을 남기지 않고 잠김으로 거절한다`() {
+    fun `비밀번호를 판정한 뒤에 계정이 잠기거나 지워지면 성공을 남기지 않고 거절한다`() {
         val before = user()
         val judged = User(loginId = before.loginId, name = before.name, email = before.email, state = UserState.ACTIVE).also { it.id = before.id }
         before.state = UserState.LOCKED; users.saveAndFlush(before)

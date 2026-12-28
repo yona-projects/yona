@@ -90,7 +90,7 @@ updated: 2026-12-28
 
 1. 스프링 필터 `PasswordLoginFilter`가 `POST /users/login`이면서 `loginIdOrEmail`과 `password`가 둘 다 비어 있지 않을 때만 맡는다(`K/web/user/PasswordLoginRequestMatcher.kt:13-16`, 필터 `K/web/user/PasswordLoginFilter.kt:44-60`). 응답 머리에는 `Cache-Control: no-cache, no-store, must-revalidate`, `Pragma: no-cache`, `Expires: 0`을 단다.
 2. 둘 중 하나라도 비면 필터가 맡지 않고 `LoginController.login`이 받는다(`K/web/user/LoginController.kt:31-42`). `Accept`가 JSON 우선이면 `400 {"message":"user.login.required"}`, 아니면 `400` 상태로 로그인 화면(`redirectUrl` 빈 값)을 그리고 같은 응답에서 flash 경고 `user.login.required`를 보인다.
-3. 필터는 비밀번호를 확인하기 전에 이 요청의 로그인 키(입력한 `loginIdOrEmail`을 앞뒤 공백을 자르고 소문자로 바꾼 값)가 잠겨 있는지 먼저 본다(`PasswordLoginFilter.kt:53-58`, 2.6절). 잠겨 있으면 비밀번호 확인과 SSO 전용 검사보다 앞서 `TooManyAttempts`로 거절한다.
+3. 필터는 비밀번호를 확인하기 전에 이 요청의 시도를 먼저 센다(예약). 키는 계정이 있으면 `login:u<사용자 번호>`이고 없으면 `login:<소문자로 바꾼 입력의 앞 200자>`이다(`LoginAttemptKey`). 그 키가 잠겨 있는지도 이때 본다(`PasswordLoginFilter.attemptAuthentication`, 2.6절). 잠겨 있으면 비밀번호 확인과 SSO 전용 검사보다 앞서 `TooManyAttempts`로 거절한다.
 4. 필터가 맡은 뒤의 응답은 `Accept`로 갈린다(`HttpPreference.isJsonPreferred`). JSON 우선이면 로그인 팝업(`common/login-dialog.html`, `esm/LoginDialog.js`)이 쓰는 JSON 계약이고, 아니면 폼 계약(303)이다.
 
 ### 2.2 비밀번호 확인 순서 (`K/security/YonaPasswordAuthenticationProvider.kt:57-87`, 앞의 잠금 확인은 필터 `PasswordLoginFilter.kt:55-56`)
@@ -124,7 +124,7 @@ updated: 2026-12-28
 
 모든 실패는 감사 기록에 남는다(`audit.loginFailure(키, 이유, denied)`, `:149-158`, 이유: `sso_only`, `locked`, `deleted`, `too_many_attempts`, `locked_after_authentication`, `invalid_credentials`). 감사 이유는 `deleted`가 그대로 남지만 응답은 위 표처럼 일반 실패와 같다.
 
-실패 횟수 규칙(`PasswordLoginHandlers.kt:169`, 성공 때 지우는 곳 `PasswordLoginFilter.successfulAuthentication`): 결과가 `InvalidCredentials`, `InvalidWithNotice`, `Deleted`(없는 계정, 틀린 비밀번호, 삭제된 계정)일 때만 로그인 키별 횟수를 하나 올린다. `SsoOnly`, `Locked`, `LockedAfterAuthentication`과 잠겨서 거절한 요청은 세지 않는다. 5번째 실패에서 15분 잠금이 걸리고 그 응답은 아직 일반 실패이며, 다음 요청부터 `TooManyAttempts`이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
+실패 횟수 규칙(`PasswordLoginFilter`): 비밀번호를 확인하기 전에 시도를 하나 세고, 비밀번호가 맞아 성공 처리로 넘어갈 때만 지운다. 그래서 `SsoOnly`, `Locked`, `LockedAfterAuthentication`을 포함한 모든 거절이 한 번으로 세어진다. 이미 잠겨서 거절한 요청은 더 세지 않는다. 확인한 뒤에 세면 병렬 요청이 한도를 넘을 수 있기 때문이다. 5번째 실패에서 15분 잠금이 걸리고 그 응답은 아직 일반 실패이며, 다음 요청부터 `TooManyAttempts`이다. 비밀번호 확인에 성공하면 그 키의 횟수를 지운다(2단계가 필요한 사용자도 같다. 2단계 코드의 카운터는 별개 키). 성공은 2단계가 없으면 즉시 `audit.loginSuccess(user,"password")`, 2단계가 있으면 코드 통과 뒤 `"password+two_factor"`로 남는다(`K/security/TwoFactorLogin.kt:143`).
 
 로그인 성공 처리(`LoginCompletion.complete`, `K/security/TwoFactorLogin.kt:36-43`): 세션 시작, `rememberMe`이면 쿠키 발급, 사용자 `lang`을 요청 로캘로 저장하는 순서이다. 비밀번호나 코드를 확인하는 사이에 계정이 잠기거나 지워졌으면 세션을 시작하지 않고 나머지도 하지 않는다. `rememberMe` 값은 `true`, `on`, `yes`, `1`을 받는다(`PasswordLoginHandlers.kt:28`). 로그인 화면의 체크박스는 `value` 속성이 없어 체크 시 `on`이 간다.
 
@@ -157,7 +157,7 @@ updated: 2026-12-28
 
 | 대상 | 규칙 | 값의 정의 위치 | 저장 | 시험 |
 |---|---|---|---|---|
-| 비밀번호 로그인 | 입력한 로그인 키(아이디 또는 이메일, 앞뒤 공백을 자르고 소문자로 바꿈)마다 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 비밀번호도 받지 않는다. 같은 키로 성공하면 횟수를 지운다. 없는 계정과 삭제된 계정도 센다(계정이 있는지 드러나지 않게) | `K/security/TwoFactorAttempts.kt:41-42`(`LIMIT`=5, `LOCK`=15분) | DB 테이블 `attempt_record`(키 `login:<소문자 키>`) | `TT/security/AttemptLimiterStoreTest.kt`, `TT/web/user/LoginControllerTest.kt` |
+| 비밀번호 로그인 | 계정마다 5회 연속 실패 시 15분 잠금(아이디와 이메일로 번갈아 시도해도 함께 센다). 잠긴 동안은 맞는 비밀번호도 받지 않는다. 비밀번호가 맞으면 횟수를 지운다. 없는 계정과 삭제된 계정도 센다(계정이 있는지 드러나지 않게) | `K/security/TwoFactorAttempts.kt:41-42`(`LIMIT`=5, `LOCK`=15분) | DB 테이블 `attempt_record`(계정이 있으면 키 `login:u<사용자 번호>`, 없으면 `login:<소문자 입력>`) | `TT/security/AttemptLimiterStoreTest.kt`, `TT/web/user/LoginControllerTest.kt` |
 | 2단계 코드(앱 코드, 백업 코드, 보안 키 공통 카운터) | 사용자별 5회 연속 실패 시 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않고(`isLocked`가 먼저), 진행 중이던 로그인을 버린다. 실패 횟수는 잠금이 끝난 뒤 첫 실패에서 0으로 시작, 성공하면 지운다 | `K/security/TwoFactorAttempts.kt:41-42` | DB 테이블 `attempt_record`(키 `2fa:<사용자 번호>`). 재시작해도 잠금이 남고 여러 서버가 나눠 쓴다 | `TT/web/user/TwoFactorLoginTest.kt:131` |
 | 기기 승인 코드 입력([oauth.md](oauth.md) 4절) | 로그인한 사용자마다 5회 연속으로 없는 코드를 넣으면 15분 잠금. 잠긴 동안은 맞는 코드도 받지 않는다. 맞는 코드를 찾아도 그 전에 틀린 횟수는 남는다(자기 코드를 조회해 횟수를 지우며 끝없이 추측하는 것을 막는다) | 같음 | DB 테이블 `attempt_record`(키 `device:<사용자 번호>`) | `TT/web/user/DeviceAuthorizationPageTest.kt` |
 | 진행 중인 2단계 로그인 | 비밀번호 통과 뒤 10분 안에 코드를 넣어야 한다. 넘으면 `Expired` | `K/security/TwoFactorAttempts.kt:45`, `K/security/TwoFactorLogin.kt:87-92` | 세션 속성 | `TwoFactorLoginTest.kt:144` |
@@ -175,7 +175,7 @@ updated: 2026-12-28
 
 1. 비밀번호 성공 뒤 `twoFactorLogin.required(user, request)`가 `!TwoFactorGate.passes`를 돌려준다. `passes`는 "2단계 인증을 켜지 않았거나, `yona_device` 쿠키가 이 사용자의 유효한 알려진 기기와 일치"일 때 참이다(`K/security/TwoFactorGate.kt:17-18`).
 2. 필요하면 세션의 `dev.yona.security.PendingLogin`에 사용자 ID, 출처, `rememberMe`, 이동 주소, flash, 생성 시각을 둔다. 세션이 이미 있으면 `changeSessionId`로 바꾼다(`TwoFactorLogin.kt:81-84`).
-3. 코드 확인(`attempt`, `:118-145`): 진행 중 로그인 없음이면 `Expired`. 사용자가 없거나 잠김이면 `Expired`. 잠금 중이면 `Locked`(진행 중 로그인 삭제, 감사 `two_factor_locked`). 코드 불일치면 실패 기록 후 `Invalid`(5번째 실패면 `Locked`). 일치하면 카운터를 지우고 진행 중 로그인을 지우고, 기기 기억을 골랐으면 `yona_device` 쿠키를 만들고, 세션을 시작한다(`twoFactorVerified=true`).
+3. 코드 확인(`attempt`, `:118-145`): 진행 중 로그인 없음이면 `Expired`. 사용자가 없거나 잠김이면 `Expired`. 잠금 중이면 `Locked`(진행 중 로그인 삭제, 감사 `two_factor_locked`). 코드 불일치면 실패 기록 후 `Invalid`(5번째 실패면 `Locked`). 일치하면 카운터를 지우고 진행 중 로그인을 지운 뒤 세션을 시작한다(`twoFactorVerified=true`). 그 사이 계정이 잠기거나 지워졌으면 `Expired`이다. 세션을 시작했고 기기 기억을 골랐으면 `yona_device` 쿠키를 만든다.
 4. 코드 입력은 먼저 백업 코드 모양(`looksLikeCode`: 공백과 하이픈을 뺀 10자가 알파벳 안)이면 백업 코드로, 아니면 6자리 숫자 앱 코드로 본다(`K/domain/twofactor/TwoFactorService.kt:143-159`). 입력의 공백은 무시한다.
 5. 같은 `/users/login/2fa`를 이메일 확인 링크 로그인(`GET /user/email/confirm/...`)도 쓴다(출처 `email_link`, 이동 `/user/editform`, `K/web/user/AccountController.kt:202-216`).
 
