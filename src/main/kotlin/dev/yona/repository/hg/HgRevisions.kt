@@ -3,6 +3,7 @@ package dev.yona.repository.hg
 
 import io.github.search5.hg4j.NodeId
 import io.github.search5.hg4j.api.Hg
+import io.github.search5.hg4j.api.ResolveCommand
 import io.github.search5.hg4j.errors.HgLookupException
 
 /**
@@ -52,7 +53,8 @@ object HgRevisions {
 
     /**
      * 화면과 API가 받은 리비전 글을 노드로 푼다. `HEAD`, `refs/` 이름, 이름표, 태그, 브랜치, `tip`, 그 밖에는 hg의 해석(번호, 40자, 16진 접두어) 순서이다.
-     * 16진 접두어와 40자 노드는 비공개(secret)인 풀 리퀘스트 head도 가리킬 수 있게 secret을 포함해 푼다. 권한은 호출하는 쪽에서 이미 검사한 뒤이다.
+     * 40자 노드와 [SECRET_PREFIX_LENGTH]자 이상의 16진 접두어는 비공개(secret)인 풀 리퀘스트 head도 가리킬 수 있게 secret을 포함해 푼다. 권한은 호출하는 쪽에서
+     * 이미 검사한 뒤이다. 리비전 번호와 짧은 접두어는 차례로 넣어 볼 수 있어, 아직 풀 리퀘스트로 내지 않은 비공개 커밋이 드러나지 않게 secret을 뺀다.
      */
     fun resolve(hg: Hg, spec: String?): String? {
         if (spec.isNullOrEmpty() || spec == "HEAD") return head(hg)
@@ -63,15 +65,21 @@ object HgRevisions {
         if (spec.startsWith(HgTopics.PREFIX)) HgTopics.branches(hg)[spec]?.let { return it }
         branchTip(hg, spec)?.let { return it }
         if (spec.equals("tip", ignoreCase = true)) return tip(hg)
-        return try {
-            hg.includingSecret().resolve().setName(spec).call().takeIf { !it.isZero }?.toHex()
-        } catch (e: HgLookupException) {
-            null
-        }
+        return lookup { hg.resolve().setName(spec) } ?: if (LONG_HEX.matches(spec)) lookup { hg.includingSecret().resolve().setHexPrefixOnly(spec.lowercase()) } else null
+    }
+
+    private inline fun lookup(command: () -> ResolveCommand): String? = try {
+        command().call().takeIf { !it.isZero }?.toHex()
+    } catch (e: HgLookupException) {
+        null
     }
 
     /** 문자열이 40자 16진 노드이면 [NodeId]이고 아니면 `null`이다. */
     fun nodeId(hex: String): NodeId? = if (HEX40.matches(hex)) NodeId.fromHex(hex) else null
 
     private val HEX40 = Regex("[0-9a-fA-F]{40}")
+
+    /** secret인 커밋도 찾아 주는 가장 짧은 접두어의 길이이다. 화면이 쓰는 짧은 커밋 번호와 같다. */
+    private const val SECRET_PREFIX_LENGTH = 12
+    private val LONG_HEX = Regex("[0-9a-fA-F]{$SECRET_PREFIX_LENGTH,40}")
 }

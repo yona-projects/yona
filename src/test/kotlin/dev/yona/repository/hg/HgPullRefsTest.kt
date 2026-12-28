@@ -149,4 +149,17 @@ class HgPullRefsTest {
         assertThat(bookmarks).contains("main=$mainBefore").doesNotContain("feature").contains("yona/pull/7/head=$head")
         assertThat(repos.refNames("tester", "origin")).containsExactly("refs/heads/default", "refs/heads/main")
     }
+
+    @Test
+    fun `secret 체인지셋은 리비전 번호나 짧은 접두어로 찾을 수 없고 긴 커밋 번호로만 찾는다`() {
+        val head = forkCommit("비공개 작업", "f.txt")
+        refs.fetch("tester", "origin", "alice", "fork", head, null)
+        val number = HgTestSupport.hg(origin, "log", "-r", head, "--template", "{rev}")
+        repos.open("tester", "origin").use { hg ->
+            for (spec in listOf(number, "-1", head.take(4), head.take(11))) assertThat(HgRevisions.resolve(hg, spec)).describedAs(spec).isNotEqualTo(head)
+            assertThat(HgRevisions.resolve(hg, head)).isEqualTo(head); assertThat(HgRevisions.resolve(hg, head.take(12))).isEqualTo(head)
+            // 공개된 커밋은 전과 같이 번호와 짧은 접두어로 찾는다
+            assertThat(HgRevisions.resolve(hg, "0")).isEqualTo(base); assertThat(HgRevisions.resolve(hg, base.take(4))).isEqualTo(base)
+        }
+    }
 }
