@@ -216,7 +216,7 @@ class AuditViewTest : AbstractIntegrationTest() {
         val zone = helper.zone
         val ahead = zone.rules.getOffset(java.time.Instant.parse("2026-03-05T00:00:00Z")).totalSeconds > 0
         recorder.clock = { java.time.ZonedDateTime.of(2026, 3, 5, if (ahead) 0 else 23, 30, 0, 0, zone).toInstant().toEpochMilli() }
-        try { rec("zoned") } finally { recorder.clock = System::currentTimeMillis }
+        try { rec("zoned"); recorder.writePending() } finally { recorder.clock = System::currentTimeMillis }
         val session = admin()
         val row = page("/sites/audit?action=$p.&from=2026-03-05&to=2026-03-05", session).select("tr.audit-row")
         assertEquals(1, row.size); assertTrue(row.text().contains("2026-03-05"), row.text())

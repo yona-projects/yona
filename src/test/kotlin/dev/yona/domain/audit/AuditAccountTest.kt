@@ -57,9 +57,17 @@ class AuditAccountTest : AbstractIntegrationTest() {
         return users.save(User(loginId = "ac$n-$stamp", name = "계정$n", email = "ac$n-$stamp@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt), createdDate = Date()))
     }
 
-    private fun eventsOf(action: String) = logs.findAll().sortedBy { it.id }.filter { it.action == action }
+    /** 커밋하는 다른 시험이 같은 데이터베이스에 남긴 감사 기록의 끝 번호이다. 이 시험이 남긴 것만 본다. */
+    private var before = 0L
 
-    private fun allText(): String = logs.findAll().joinToString("\n") { listOfNotNull(it.details, it.targetId, it.targetLabel, it.actorLogin).joinToString(" ") }
+    @org.junit.jupiter.api.BeforeEach
+    fun rememberLastRow() { before = logs.findAll().maxOfOrNull { it.id } ?: 0L }
+
+    private fun rows() = logs.findAll().filter { it.id > before }.sortedBy { it.id }
+
+    private fun eventsOf(action: String) = rows().filter { it.action == action }
+
+    private fun allText(): String = rows().joinToString("\n") { listOfNotNull(it.details, it.targetId, it.targetLabel, it.actorLogin).joinToString(" ") }
 
     // --- 가입 ---
 

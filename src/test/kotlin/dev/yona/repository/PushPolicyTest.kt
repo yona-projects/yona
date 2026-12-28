@@ -44,6 +44,10 @@ class PushPolicyTest : AbstractIntegrationTest() {
     private val a = "a".repeat(40)
     private val b = "b".repeat(40)
 
+    /** 시험 틀이 넣어 둔 요청 문맥을 지운다. 요청 안이면 거부 기록을 요청이 끝난 뒤에 남겨 여기서 읽을 수 없다. */
+    @org.junit.jupiter.api.BeforeEach
+    fun outsideRequest() = org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes()
+
     private fun project(configure: Ruleset.() -> Unit = {}): Project {
         val n = counter.incrementAndGet()
         val project = projects.save(Project(owner = "pp", name = "push$n", vcs = "Mercurial", projectScope = ProjectScope.PUBLIC))

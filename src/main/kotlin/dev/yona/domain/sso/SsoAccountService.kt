@@ -85,7 +85,7 @@ class SsoAccountService(
                 passwordSalt = credentials.salt, password = credentials.hash, state = UserState.ACTIVE, createdDate = Date()
             )
         )
-        emails.findByEmailIgnoreCaseAndValid(email, false).forEach { emails.delete(it) }
+        emails.deleteUnverified(email)
         audit.record(auditUser("account.signup", user, mapOf("state" to user.state?.name, "source" to identity.protocol.providerKey)))
         return user
     }

@@ -1,6 +1,7 @@
 package dev.yona.domain.user
 
 import dev.yona.domain.enumeration.UserState
+import dev.yona.security.LegacyPasswordHasher
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.CommittedRows
 import jakarta.persistence.EntityManagerFactory
@@ -8,7 +9,11 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.mock.web.MockHttpSession
 import org.springframework.test.context.TestPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.CyclicBarrier
@@ -20,8 +25,10 @@ import kotlin.test.assertTrue
 
 /** 대표 이메일을 바꾸는 요청이 겹칠 때(저장 단추나 메일의 링크를 두 번 누를 때)를 실제로 커밋하며 검증한다(D-165). */
 @TestPropertySource(properties = ["yona.smtp.mock=true"])
+@AutoConfigureMockMvc
 class EmailChangeTest : AbstractIntegrationTest() {
 
+    @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var account: AccountService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var emails: EmailRepository
@@ -36,7 +43,12 @@ class EmailChangeTest : AbstractIntegrationTest() {
     @BeforeEach
     fun setUp() {
         rows = CommittedRows(dataSource, entityManagerFactory)
-        user = users.save(User(loginId = "ec$stamp", name = "변경", email = "ec$stamp@example.com", state = UserState.ACTIVE))
+        user = newUser("ec$stamp")
+    }
+
+    private fun newUser(loginId: String): User {
+        val salt = LegacyPasswordHasher.generateSalt()
+        return users.save(User(loginId = loginId, name = "변경", email = "$loginId@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash("1234", salt)))
     }
 
     @AfterEach
@@ -107,5 +119,27 @@ class EmailChangeTest : AbstractIntegrationTest() {
         val token = emails.findById(row.id!!).get().token!!
         assertTrue(account.confirmEmail(emails.findById(row.id!!).get(), token))
         assertEquals(user.email, users.findById(user.id!!).get().email); assertEquals(true, emails.findById(row.id!!).get().valid)
+    }
+
+    @Test
+    fun `두 사용자가 같은 주소를 겹쳐 적어도 오류 화면이 아니라 중복 안내를 받는다`() = repeat(5) { n ->
+        val other = newUser("both$n-$stamp")
+        val barrier = CyclicBarrier(2); val pool = Executors.newFixedThreadPool(2)
+        val sessions = listOf(user, other).map { u -> MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", u.loginId!!).param("password", "1234")) } }
+        fun both(path: String, address: String) = sessions.map { session ->
+            pool.submit<Int> { barrier.await(10, TimeUnit.SECONDS); mockMvc.perform(post(path).session(session).param("name", "이름").param("email", address)).andReturn().response.status }
+        }.map { it.get(30, TimeUnit.SECONDS) }
+        try {
+            assertEquals(listOf(303, 303), both("/user/email", "both$n-$stamp@example.com"))
+            assertTrue(both("/user/edit", "edit$n-$stamp@example.com").all { it == 303 || it == 400 })
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test
+    fun `이미 확인했거나 지워진 주소에는 확인 메일을 보내지 않았다고 답한다`() {
+        val row = emails.save(Email(user = user, email = "done-$stamp@example.com", valid = false))
+        assertEquals(true, account.requestValidationEmail(row))
+        val verified = emails.save(emails.findById(row.id!!).get().also { it.valid = true })
+        assertEquals(false, account.requestValidationEmail(verified)); emails.deleteById(row.id!!); assertEquals(false, account.requestValidationEmail(verified))
     }
 }

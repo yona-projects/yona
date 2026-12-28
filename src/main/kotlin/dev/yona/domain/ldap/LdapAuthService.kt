@@ -28,7 +28,7 @@ data class LdapAuthResult(val user: User? = null, val flash: Map<String, String>
  * LDAP으로 인증하고 결과를 로컬 사용자와 맞춘다. v1.6 `UserApp.authenticateWithLdap`, `createNewUser(String, LdapUser)`,
  * `createUserDelegate`(`app/controllers/UserApp.java:1156-1200`, `454-475`)와 `LdapService.guessedUser`에 해당한다.
  *
- * 로컬 사용자는 앞서 남긴 연결(LDAP 로그인 ID와 이메일)로 먼저 찾고, 없으면 이메일로 찾는다. 있으면 이름과 영문 이름을 LDAP 값으로 고친다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
+ * 로컬 사용자는 앞서 남긴 연결(LDAP 로그인 ID와 이메일)로 먼저 찾고, 없으면 이메일로, 그것도 없으면 이메일 없이 남긴 연결로 찾는다. 있으면 이름과 영문 이름을 LDAP 값으로 고친다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
  * 없으면 입력한 비밀번호로 새로 만든다. 서버에 연결하지 못했을 때만 `fallbackToLocalLogin`이 켜져 있으면 로컬 비밀번호로 다시 시도한다(A-665).
  *
  * LDAP 서버와 통신하는 동안에는 트랜잭션을 열지 않는다. 열어 두면 서버가 응답하지 않을 때 로그인 요청마다 데이터베이스 연결을 쥐고 기다려 연결 풀이 바닥난다. 로컬 사용자를 읽고 쓰는
@@ -64,7 +64,7 @@ class LdapAuthService(
      */
     fun authenticate(loginIdOrEmail: String, password: String): LdapAuthResult {
         try {
-            val ldapUser = directory.authenticate(guessedUser(loginIdOrEmail), password)
+            val ldapUser = bind(loginIdOrEmail, password)
             if (ldapUser == null) {
                 log.warn("LDAP 서버에서 사용자를 찾지 못했습니다: {}", loginIdOrEmail)
                 // LDAP이 응답했는데 사용자가 없으면 폴백하지 않는다. 해지된 사용자가 예전 로컬 비밀번호로 계속 들어오던 결함이다(보안 점검 M-5)
@@ -88,14 +88,24 @@ class LdapAuthService(
 
     private fun inTransaction(action: () -> LdapAuthResult): LdapAuthResult = requireNotNull(transactions.execute { action() })
 
+    /** 후보 이름([bindNames])으로 차례로 인증한다. 앞 후보가 거부되거나 없는 사용자이면 다음 후보로 하고, 마지막 후보의 결과나 예외가 전체의 결과이다. */
+    private fun bind(loginIdOrEmail: String, password: String): LdapUser? {
+        val names = bindNames(loginIdOrEmail)
+        for (name in names.dropLast(1)) {
+            try { directory.authenticate(name, password)?.let { return it } } catch (e: AuthenticationException) { log.debug("적어 둔 LDAP 이메일로는 인증하지 못했다: {}", e.message) }
+        }
+        return directory.authenticate(names.last(), password)
+    }
+
     /**
-     * `useEmailBaseLogin`이면 로그인 ID로 찾은 사용자의 이메일로 바꿔 인증한다 (v1.6 `guessedUser`). 대표 이메일을 다른 주소로 바꾼 사용자가 있으므로 앞서 LDAP으로 로그인할 때 적어 둔 LDAP의
-     * 이메일을 먼저 쓴다.
+     * LDAP에 보낼 이름의 후보이다. `useEmailBaseLogin`이면 로그인 ID로 찾은 사용자의 이메일로 바꾼다 (v1.6 `guessedUser`). 대표 이메일을 다른 주소로 바꾼 사용자가 있으므로 앞서 LDAP으로
+     * 로그인할 때 적어 둔 LDAP의 이메일을 먼저, 디렉터리의 이메일이 바뀐 사용자가 있으므로 대표 이메일을 다음으로 한다.
      */
-    private fun guessedUser(username: String): String {
-        if (!config.useEmailBaseLogin) return username
-        val user = users.findByLoginId(username) ?: return username
-        return credentials.findLinkedEmails(LDAP_PROVIDER, requireNotNull(user.id)).lastOrNull() ?: user.email ?: username
+    private fun bindNames(username: String): List<String> {
+        if (!config.useEmailBaseLogin) return listOf(username)
+        val user = users.findByLoginId(username) ?: return listOf(username)
+        return listOfNotNull(credentials.findLinkedEmails(LDAP_PROVIDER, requireNotNull(user.id)).lastOrNull(), user.email)
+            .filter { it.isNotBlank() }.distinctBy { it.lowercase() }.ifEmpty { listOf(username) }
     }
 
     /** LDAP 서버에 연결하지 못했을 때 로컬 비밀번호로 확인한다. 설정이 꺼져 있거나 맞지 않으면 사용자가 없는 결과이고, 화면은 틀린 비밀번호와 같게 안내한다. */
@@ -109,8 +119,16 @@ class LdapAuthService(
     }
 
     private fun synchronize(ldapUser: LdapUser, password: String): LdapAuthResult {
-        val link = linked(ldapUser)
-        val local = link?.user ?: lookup.findByEmail(ldapUser.email) ?: return create(ldapUser, password)
+        val links = links(ldapUser)
+        val sameEmail = links.firstOrNull { it.email.orEmpty().equals(ldapUser.email, ignoreCase = true) }
+        val byEmail = if (sameEmail == null) lookup.findByEmail(ldapUser.email) else null
+        val link = sameEmail ?: if (byEmail == null) links.firstOrNull { it.email.isNullOrBlank() } else null
+        if (link == null && byEmail == null && ldapUser.email.isBlank() && links.isNotEmpty()) {
+            // 이 로그인 ID로 이은 계정이 있는데 견줄 이메일이 없다. 같은 사람인지 알 수 없으므로 들여보내지도, 빈 계정을 새로 만들지도 않는다. 이메일 속성의 설정이나 읽기 권한이 틀린 경우가 많다
+            log.warn("LDAP이 이메일을 주지 않아 이미 이은 계정과 견줄 수 없습니다. 이메일 속성의 설정과 읽기 권한을 확인하세요: {}", ldapUser.loginId)
+            return LdapAuthResult(null, mapOf("warning" to "user.login.invalid"))
+        }
+        val local = link?.user ?: byEmail ?: return create(ldapUser, password)
         // 삭제된 계정은 고치지 않는다. 이름을 다시 쓰면 삭제하며 붙인 표시가 사라진다. 로그인은 부르는 쪽이 상태를 보고 거절한다
         if (local.state == UserState.DELETED) return LdapAuthResult(local)
         // v1.6은 입력한 비밀번호가 로컬과 다르면 로컬 비밀번호를 LDAP 비밀번호로 바꿨다. 로컬 비밀번호는 바꾸지 않는다(R-60-8).
@@ -120,19 +138,17 @@ class LdapAuthService(
         if (local.name != name) local.name = name
         if (ldapUser.englishName.isNotBlank()) local.englishName = SignupService.fitName(ldapUser.englishName)
         local.isGuest = isGuestUser(ldapUser)
-        if (link == null) link(local, ldapUser) else if (link.email.isNullOrBlank() && ldapUser.email.isNotBlank()) link.email = ldapUser.email
+        if (link == null) link(local, ldapUser) else if (link.email.isNullOrBlank() && ldapUser.email.isNotBlank() && ldapUser.email.length <= SignupService.MAX_LENGTH) link.email = ldapUser.email
         return LdapAuthResult(users.save(local))
     }
 
     /**
-     * 앞서 이 LDAP 사용자가 로그인할 때 남긴 연결이다. 이메일이 없는 LDAP 사용자와 대표 이메일을 다른 주소로 바꾼 사용자는 로컬 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다.
+     * 앞서 이 LDAP 로그인 ID로 로그인할 때 남긴 연결들이다. 이메일이 없는 LDAP 사용자와 대표 이메일을 다른 주소로 바꾼 사용자는 로컬 이메일로 찾을 수 없어 로그인할 때마다 새 계정이 생겼다.
      * 로컬의 로그인 ID가 같다는 것만으로 붙이면 로컬에서 만든 남의 계정에 들어가므로 적어 둔 연결([LDAP_PROVIDER])만 믿는다. 디렉터리가 로그인 ID를 다른 사람에게 다시 줄 수 있으므로 그때 적은
-     * LDAP의 이메일도 같아야 한다. 이메일 없이 남긴 연결에는 견줄 값이 없어 로그인 ID만 본다.
+     * LDAP의 이메일도 같은 연결, 이메일로 찾은 계정, 이메일 없이 남긴 연결의 차례로 고른다([synchronize]).
      */
-    private fun linked(ldapUser: LdapUser): dev.yona.domain.user.UserCredential? {
-        if (ldapUser.loginId.isBlank()) return null
-        return credentials.findActiveByProvider(LDAP_PROVIDER, ldapUser.loginId.lowercase()).firstOrNull { it.email.isNullOrBlank() || it.email.equals(ldapUser.email, ignoreCase = true) }
-    }
+    private fun links(ldapUser: LdapUser): List<dev.yona.domain.user.UserCredential> =
+        if (ldapUser.loginId.isBlank()) emptyList() else credentials.findActiveByProvider(LDAP_PROVIDER, ldapUser.loginId.lowercase())
 
     /** 다음에도 같은 계정을 찾도록 LDAP의 로그인 ID와 이메일을 [user]에 잇는다. 로그인 ID가 없거나 열보다 길면 남기지 않는다. */
     private fun link(user: User, ldapUser: LdapUser) {

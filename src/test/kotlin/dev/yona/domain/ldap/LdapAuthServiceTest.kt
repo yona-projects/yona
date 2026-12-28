@@ -303,4 +303,34 @@ class LdapAuthServiceTest : AbstractIntegrationTest() {
         assertEquals(created.id, ldap.authenticate(login, "pw").user?.id)
         assertEquals("$login@corp.test", credentials.findActiveByProvider(LdapAuthService.LDAP_PROVIDER, login).single().email)
     }
+
+    @Test
+    fun `이메일이 빈 연결보다 이메일로 찾은 자기 계정이 먼저이다`() {
+        val login = "ops${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "old")).thenReturn(ldapUser(login = login, email = ""))
+        val before = assertNotNull(ldap.authenticate(login, "old").user); val mine = local("$login@corp.test", "mine$login")
+        Mockito.`when`(directory.authenticate(login, "new")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        assertEquals(mine.id, ldap.authenticate(login, "new").user?.id); assertEquals(mine.id, ldap.authenticate(login, "new").user?.id)
+        assertEquals(null, credentials.findByUserId(before.id!!).single().email, "앞사람의 연결은 그대로이다")
+    }
+
+    @Test
+    fun `이메일이 적힌 연결이 있는데 LDAP이 이메일을 주지 않으면 새 계정을 만들지 않고 거절한다`() {
+        val login = "lost${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "$login@corp.test"))
+        assertNotNull(ldap.authenticate(login, "pw").user); val count = users.count()
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = ""))
+        val result = ldap.authenticate(login, "pw")
+        assertEquals(null, result.user); assertEquals(mapOf("warning" to "user.login.invalid"), result.flash); assertEquals(count, users.count())
+    }
+
+    @Test
+    fun `열보다 긴 LDAP의 이메일은 연결에 적지 않는다`() {
+        val login = "long${System.nanoTime()}"
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = ""))
+        val created = assertNotNull(ldap.authenticate(login, "pw").user)
+        Mockito.`when`(directory.authenticate(login, "pw")).thenReturn(ldapUser(login = login, email = "a".repeat(250) + "@corp.test"))
+        assertEquals(created.id, ldap.authenticate(login, "pw").user?.id); users.flush()
+        assertEquals(null, credentials.findByUserId(created.id!!).single().email)
+    }
 }

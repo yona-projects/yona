@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.boot.context.event.ApplicationStartedEvent
 import org.springframework.context.event.EventListener
+import org.springframework.core.Ordered
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -23,7 +24,7 @@ import java.util.UUID
  * 요청 문맥에서 채운다. 비밀 값은 상세에서 가린다([AuditDetails]).
  *
  * 두 가지 방식이 있다.
- * - [record]: 호출한 트랜잭션에 참여한다. 상태 변경과 함께 커밋되거나 롤백되고, 기록하지 못하면 예외로 변경도 실패한다(fail-closed).
+ * - [record]: 호출한 트랜잭션에 참여한다. 커밋하기 직전에 모아서 쓰며 상태 변경과 함께 커밋되거나 롤백되고, 기록하지 못하면 예외로 변경도 실패한다(fail-closed).
  * - [recordIndependent]: 별도 트랜잭션이다. 로그인 실패나 접근 거부처럼 바깥 요청이 실패해도 남아야 하는 경계 이벤트에 쓴다. 기록하지 못해도 예외를 던지지 않고 오류만 남긴다.
  *
  * 기록하는 동안 [AuditChainHead]를 비관적 잠금으로 잡아 해시 사슬을 한 줄로 만든다. 잠금은 커밋까지 이어지므로 사슬 순서가 커밋 순서이다.
@@ -61,18 +62,52 @@ class AuditRecorder(
         }
     }
 
-    /** 호출한 트랜잭션에서 [event]를 기록한다. 트랜잭션이 없으면 새로 만든다. */
-    @Transactional
-    fun record(event: AuditEvent): AuditLog {
-        // 바꾼 행을 먼저 쓴 뒤 사슬의 끝을 잠근다. 순서가 반대인 요청이 있으면 서로의 행을 기다리며 교착된다
-        entityManager.flush()
-        val head = lockedHead()
-        return append(head, event)
+    /** 이 트랜잭션이 커밋할 때 사슬에 이을 이벤트들이다. 트랜잭션마다 하나이고, 중단된 바깥 트랜잭션의 것과 섞이지 않게 동기화 객체로 등록해 찾는다. */
+    private inner class Pending : TransactionSynchronization {
+        private val events = mutableListOf<Pair<AuditEvent, RequestInfo?>>()
+
+        fun add(event: AuditEvent, request: RequestInfo?) { events += event to request }
+
+        /** 모은 이벤트를 부른 순서대로 사슬에 잇는다. 바꾼 행을 모두 쓴 뒤에 사슬의 끝을 잠그므로, 잠그는 순서가 어느 요청에서나 같다. */
+        fun write() {
+            if (events.isEmpty()) return
+            val batch = events.toList()
+            events.clear()
+            // 저장소로 불러야 제약 위반이 커밋할 때와 같은 스프링 예외로 바뀐다
+            logs.flush()
+            val head = lockedHead()
+            batch.forEach { (event, request) -> append(head, event, request) }
+        }
+
+        /** 다른 동기화가 행을 더 바꿀 수 있으므로 맨 나중에 쓴다. */
+        override fun getOrder() = Ordered.LOWEST_PRECEDENCE
+
+        override fun beforeCommit(readOnly: Boolean) = write()
     }
+
+    private fun pending(): Pending? =
+        if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.getSynchronizations().firstNotNullOfOrNull { it as? Pending } else null
+
+    /**
+     * 호출한 트랜잭션에 [event]를 더한다. 트랜잭션이 없으면 새로 만든다. **실제로는 커밋하기 직전에 모아서 쓴다.** 바로 쓰면 사슬의 끝을 쥔 채 나머지 변경을 하게 되어, 같은 행을 먼저
+     * 바꾸고 기록하는 요청과 서로 기다리다 교착되고 그동안 다른 기록도 모두 멈춘다. 그래서 변경의 앞에서 불러도 뒤에서 불러도 된다. 쓰지 못하면 커밋이 실패한다.
+     * 행위자와 접속 정보, 상세의 값은 부른 때의 것이고 기록 시각은 쓰는 때의 것이다(번호와 시각의 순서가 같다).
+     */
+    @Transactional
+    fun record(event: AuditEvent) {
+        val request = requestInfo()
+        val pending = pending() ?: Pending().also { TransactionSynchronizationManager.registerSynchronization(it) }
+        pending.add(event.copy(actor = actorOf(event, request)), request)
+    }
+
+    /** 이 트랜잭션에서 아직 쓰지 않은 기록을 지금 쓴다. 커밋하지 않는 시험이 자기 기록을 읽을 때 쓴다. */
+    internal fun writePending() { pending()?.write() }
+
+    private fun actorOf(event: AuditEvent, request: RequestInfo?): AuditActor = event.actor ?: remote.get()?.actor ?: currentActor(request != null)
 
     /** 잠근 사슬의 끝 [head] 뒤에 [event]를 잇는다. */
     private fun append(head: AuditChainHead, event: AuditEvent, request: RequestInfo? = requestInfo()): AuditLog {
-        val actor = event.actor ?: remote.get()?.actor ?: currentActor(request != null)
+        val actor = actorOf(event, request)
         val entry = AuditLog(
             id = head.lastId + 1, createdMillis = clock(), actorType = actor.type, actorId = actor.id, actorLogin = actor.login?.take(255),
             action = event.action, outcome = event.outcome, targetType = event.targetType, targetId = event.targetId?.take(255), targetLabel = event.targetLabel?.take(255),
@@ -94,8 +129,8 @@ class AuditRecorder(
      * **웹 요청의 트랜잭션 안에서 부르면 요청 처리가 끝난 뒤** 같은 스레드에서 기록한다. 바로 쓰면 요청 하나가 연결을 두 개 쥐어, 연결 풀의 크기만큼 동시에 오면 서로 기다리며
      * 연결 제한 시간(30초)까지 멈춘다. 트랜잭션이 끝난 직후(`afterCompletion`)에도 연결은 아직 돌려주지 않은 상태이다. 행위자와 접속 정보는 부른 때의 것을 쓴다.
      *
-     * 웹 요청이 아니고 바깥 트랜잭션이 이미 [record]로 사슬의 끝을 잠갔다면, 별도 트랜잭션이 그 잠금을 기다려 서로 멈추므로 바깥 트랜잭션이 끝난 뒤(커밋이든 롤백이든)에
-     * 기록한다. 어느 쪽이든 바깥이 롤백해도 이 이벤트는 남는다.
+     * 웹 요청이 아니고 바깥 트랜잭션에 [record]가 모은 기록이 있으면, 이미 사슬의 끝을 쥐었을 수 있어 별도 트랜잭션이 그것을 기다리며 멈추므로 바깥 트랜잭션이 끝난 뒤(커밋이든
+     * 롤백이든)에 기록한다. 어느 쪽이든 바깥이 롤백해도 이 이벤트는 남는다.
      */
     fun recordIndependent(event: AuditEvent) {
         val attributes = RequestContextHolder.getRequestAttributes()
@@ -108,9 +143,9 @@ class AuditRecorder(
         writeOrDefer(event, requestInfo())
     }
 
-    /** 바로 기록한다. 이 스레드의 트랜잭션이 사슬의 끝을 잠그고 있으면 그 트랜잭션이 끝난 뒤로 미룬다. */
+    /** 바로 기록한다. 이 스레드의 트랜잭션에 모은 기록이 있으면 그 트랜잭션이 끝난 뒤로 미룬다. */
     private fun writeOrDefer(event: AuditEvent, request: RequestInfo?) {
-        if (TransactionSynchronizationManager.isSynchronizationActive() && TransactionSynchronizationManager.hasResource(HELD_KEY)) {
+        if (pending() != null) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
                 override fun afterCompletion(status: Int) = writeIndependent(event, request)
             })
@@ -135,7 +170,6 @@ class AuditRecorder(
      * (MariaDB의 반복 읽기가 그 시점의 스냅샷에 고정되어, 뒤이어 다른 트랜잭션이 확정한 기록이 이 트랜잭션에서 보이지 않게 되기 때문이다).
      */
     private fun lockedHead(): AuditChainHead {
-        markHeld()
         if (!headReady) ensureHead()
         // 행이 있던 서버에서 행이 사라진 경우(사이트 데이터 가져오기 등)는 이 트랜잭션에서 만든다. 이미 이 자리를 잠갔으므로 별도 트랜잭션에서는 만들 수 없다
         return heads.lockHead() ?: rebuildHead()
@@ -180,18 +214,6 @@ class AuditRecorder(
         return head
     }
 
-    /** 이 트랜잭션이 사슬의 끝을 잠갔음을 표시한다. 트랜잭션이 끝나면 표시도 지운다. */
-    private fun markHeld() {
-        if (!TransactionSynchronizationManager.isSynchronizationActive() || TransactionSynchronizationManager.hasResource(HELD_KEY)) return
-        TransactionSynchronizationManager.bindResource(HELD_KEY, true)
-        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
-            // 자원 해제는 `afterCompletion`보다 먼저 일어나므로 `beforeCompletion`에서 풀어 두 번째 이벤트의 지연 기록이 새 트랜잭션을 쓰게 한다
-            override fun beforeCompletion() {
-                if (TransactionSynchronizationManager.hasResource(HELD_KEY)) TransactionSynchronizationManager.unbindResource(HELD_KEY)
-            }
-        })
-    }
-
     private fun afterCommit(action: () -> Unit) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
@@ -233,8 +255,5 @@ class AuditRecorder(
     companion object {
         /** 사슬의 끝 행이 사라져 남은 기록에서 다시 만든 일의 조치 이름이다. */
         const val CHAIN_REBUILT = "audit.chain_rebuilt"
-
-        /** 이 트랜잭션이 사슬의 끝을 잠갔다는 표시의 자원 키이다. */
-        private val HELD_KEY = Any()
     }
 }

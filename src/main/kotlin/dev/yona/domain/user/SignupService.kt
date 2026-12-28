@@ -114,7 +114,7 @@ class SignupService(
                 createdDate = Date()
             )
         )
-        form.email?.let { address -> emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) } }
+        form.email?.let { emails.deleteUnverified(it) }
         audit.record(dev.yona.domain.audit.auditUser("account.signup", user, mapOf("state" to user.state?.name)))
         if (usesEmailVerification()) {
             val verification = newVerification(user)

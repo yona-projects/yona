@@ -62,7 +62,10 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     }
 
     private fun record(action: String = "test.event", block: AuditEvent.() -> AuditEvent = { this }) =
-        transaction.execute { recorder.record(AuditEvent(action).block()) }!!
+        recordNow(AuditEvent(action).block())
+
+    /** 커밋한 뒤 남은 기록이다. */
+    private fun recordNow(event: AuditEvent): AuditLog { transaction.executeWithoutResult { recorder.record(event) }; return logs.findAll().maxBy { it.id } }
 
     private fun request(configure: MockHttpServletRequest.() -> Unit = {}): MockHttpServletRequest =
         MockHttpServletRequest().also { it.remoteAddr = "203.0.113.7"; it.configure(); RequestContextHolder.setRequestAttributes(ServletRequestAttributes(it)) }
@@ -300,17 +303,33 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사슬의 끝을 잠그기 전에 바꾼 행을 먼저 쓴다(잠그는 순서가 늘 같아 교착되지 않는다)`() {
+    fun `행을 바꾼 뒤 기록하는 요청과 겹쳐도 교착되지 않는다`() {
         val u = user(); val locked = java.util.concurrent.CountDownLatch(1); val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
         try {
             // 앞 트랜잭션은 사용자 행을 잠근 채 사슬의 끝을 기다리게 될 것이다
             val first = pool.submit { transaction.executeWithoutResult { users.lockById(u.id!!); locked.countDown(); Thread.sleep(700); recorder.record(AuditEvent("test.first")) } }
-            locked.await()
+            assertTrue(locked.await(10, java.util.concurrent.TimeUnit.SECONDS), "앞 트랜잭션이 사용자 행을 잠그지 못했다")
             // 뒤 트랜잭션은 엔티티만 고치고 기록한다. 기록이 먼저 사슬을 잠그면 서로 기다린다
             transaction.executeWithoutResult { users.findById(u.id!!).get().name = "바뀜"; recorder.record(AuditEvent("test.second")) }
             first.get(15, java.util.concurrent.TimeUnit.SECONDS)
         } finally { pool.shutdownNow() }
         assertEquals(listOf("test.first", "test.second"), logs.findAll().sortedBy { it.id }.map { it.action }); assertEquals("바뀜", users.findById(u.id!!).get().name)
+    }
+
+    @Test
+    fun `기록한 뒤에 행을 바꾸는 요청과 겹쳐도 교착되지 않는다`() {
+        val u = user(); val recorded = java.util.concurrent.CountDownLatch(1); val locked = java.util.concurrent.CountDownLatch(1); val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        fun java.util.concurrent.CountDownLatch.awaitOrFail() = assertTrue(await(10, java.util.concurrent.TimeUnit.SECONDS), "상대 트랜잭션이 진행하지 못했다")
+        try {
+            // 삭제 처리처럼 먼저 기록하고 나중에 사용자 행을 바꾼다
+            val first = pool.submit { transaction.executeWithoutResult { recorder.record(AuditEvent("test.first")); recorded.countDown(); locked.awaitOrFail(); users.findById(u.id!!).get().name = "바뀜" } }
+            recorded.awaitOrFail()
+            // 다른 요청은 사용자 행을 잠근 뒤 기록한다
+            transaction.executeWithoutResult { users.lockById(u.id!!); locked.countDown(); recorder.record(AuditEvent("test.second")); Thread.sleep(500) }
+            first.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        } finally { pool.shutdownNow() }
+        assertEquals(setOf("test.first", "test.second"), logs.findAll().map { it.action }.toSet()); assertEquals("바뀜", users.findById(u.id!!).get().name)
+        assertTrue(verifier.verify().ok)
     }
 
     // --- JSON 줄 파일 ---
@@ -335,16 +354,16 @@ class AuditRecorderTest : AbstractIntegrationTest() {
     fun `원격 접속 문맥에서 기록하면 행위자와 주소와 접속 종류가 남고 문맥을 벗어나면 돌아온다 (X-3)`() {
         RequestContextHolder.resetRequestAttributes()
         val u = user()
-        val inside = recorder.withRemote(AuditActor(AuditActorType.USER, u.id, u.loginId), "10.1.2.3", "ssh") { transaction.execute { recorder.record(AuditEvent("remote.inside")) }!! }
+        val inside = recorder.withRemote(AuditActor(AuditActorType.USER, u.id, u.loginId), "10.1.2.3", "ssh") { recordNow(AuditEvent("remote.inside")) }
         assertEquals(AuditActorType.USER, inside.actorType); assertEquals(u.loginId, inside.actorLogin); assertEquals("10.1.2.3", inside.ip); assertEquals("ssh", inside.userAgent)
         assertTrue(!inside.requestId.isNullOrBlank(), "요청 번호가 정해진다")
-        val outside = transaction.execute { recorder.record(AuditEvent("remote.outside")) }!!
+        val outside = recordNow(AuditEvent("remote.outside"))
         assertEquals(AuditActorType.SYSTEM, outside.actorType); assertEquals(null, outside.ip)
     }
 
     @Test
     fun `배포 키 행위자는 키 번호와 이름으로 남는다 (X-3)`() {
-        val entry = recorder.withRemote(AuditActor(AuditActorType.DEPLOY_KEY, 77L, "ci-server"), null, "ssh") { transaction.execute { recorder.record(AuditEvent("remote.deploy")) }!! }
+        val entry = recorder.withRemote(AuditActor(AuditActorType.DEPLOY_KEY, 77L, "ci-server"), null, "ssh") { recordNow(AuditEvent("remote.deploy")) }
         assertEquals(AuditActorType.DEPLOY_KEY, entry.actorType); assertEquals(77L, entry.actorId); assertEquals("ci-server", entry.actorLogin)
     }
 }

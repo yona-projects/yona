@@ -15,9 +15,18 @@ interface EmailRepository : JpaRepository<Email, Long> {
     @org.springframework.data.jpa.repository.Query("select e from Email e where lower(e.email) in :addresses and e.valid = true order by e.id")
     fun findValidByLowerEmailIn(addresses: Collection<String>): List<Email>
 
-    /** 행이 아직 있으면 `true`이다. 읽어 둔 엔티티가 아니라 데이터베이스를 본다. */
-    @org.springframework.data.jpa.repository.Query("select count(e) > 0 from Email e where e.id = :id")
-    fun isStored(id: Long): Boolean
+    /** 행을 쓰기 잠금으로 읽는다. 이미 지워졌으면 `null`이다. 영속성 컨텍스트에 이미 있는 엔티티의 값은 새로 고치지 않는다. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from Email e where e.id = :id")
+    fun lockById(id: Long): Email?
+
+    /**
+     * [address]를 추가만 하고 인증하지 않은 행을 누구의 것이든 지운다(대소문자 무시). 바꾼 것을 먼저 쓰고 지운다. 읽어서 하나씩 지우면 그 사이 다른 요청이 먼저 지운 행에서 실패하므로 한
+     * 번에 지운다.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("delete from Email e where lower(e.email) = lower(:address) and e.valid = false")
+    fun deleteUnverified(address: String): Int
 
     /** 사용자의 보조 이메일을 조회한다. */
     fun findByUserIdOrderById(userId: Long): List<Email>

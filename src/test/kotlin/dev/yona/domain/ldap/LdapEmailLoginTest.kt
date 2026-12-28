@@ -51,6 +51,27 @@ class LdapEmailLoginTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `디렉터리의 이메일이 바뀌면 대표 이메일로도 한 번 더 인증한다`() {
+        val user = local("alice@old.test", "alice")
+        Mockito.`when`(directory.authenticate("alice@old.test", "pw")).thenReturn(LdapUser("앨리스", "alice@old.test", "alice", "", ""))
+        assertEquals("alice", ldap.authenticate("alice", "pw").user?.loginId)
+        user.email = "alice@new.test"; users.saveAndFlush(user)
+        Mockito.`when`(directory.authenticate("alice@old.test", "pw")).thenThrow(javax.naming.AuthenticationException("없는 사용자"))
+        Mockito.`when`(directory.authenticate("alice@new.test", "pw")).thenReturn(LdapUser("앨리스", "alice@new.test", "alice", "", ""))
+        assertEquals("alice", ldap.authenticate("alice", "pw").user?.loginId)
+        // 새 이메일도 이어져 다음부터는 바로 찾는다
+        assertEquals("alice", ldap.authenticate("alice", "pw").user?.loginId)
+    }
+
+    @Test
+    fun `대표 이메일이 빈 사용자는 입력한 로그인 ID로 인증한다`() {
+        local("", "blankmail")
+        Mockito.`when`(directory.authenticate("blankmail", "pw")).thenReturn(LdapUser("빈메일", "blank@corp.test", "blankmail", "", ""))
+        ldap.authenticate("blankmail", "pw")
+        Mockito.verify(directory).authenticate("blankmail", "pw")
+    }
+
+    @Test
     fun `로컬에 없으면 입력한 값 그대로 인증하고 로그인 ID는 이메일의 앞부분으로 만든다`() {
         Mockito.`when`(directory.authenticate("someone", "pw")).thenReturn(LdapUser("누군가", "different.name@corp.test", "ldaplogin", "", ""))
         val result = ldap.authenticate("someone", "pw")

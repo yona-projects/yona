@@ -46,8 +46,8 @@ class AccountService(
     /** [email]의 주인을 잠그고 행을 지금 값으로 다시 읽는다. 앞 요청이 이미 지웠으면 `null`이다. */
     private fun locked(email: Email): Email? {
         email.user?.id?.let { users.lockById(it) }
-        val id = requireNotNull(email.id)
-        return if (emails.isStored(id)) emails.findById(id).get().also { entityManager.refresh(it) } else null
+        // 다른 사용자가 같은 주소를 차지하며 지울 수도 있으므로 행도 잠근다
+        return emails.lockById(requireNotNull(email.id))?.also { entityManager.refresh(it) }
     }
 
     // --- 프로필 ---
@@ -88,6 +88,9 @@ class AccountService(
             if (!user.loginId.equals(avatar.ownerLoginId, ignoreCase = true)) return ProfileUpdate("user.avatar.uploadError")
         }
 
+        // 이메일을 먼저 바꾼다. 그 사이 다른 사용자가 같은 주소를 차지했으면 이름과 아바타도 저장하지 않는다
+        val update = if (sameMailbox) ProfileUpdate() else changeMainEmail(user, email, mine)
+        if (update.denied != null) return update
         val before = mapOf("name" to user.name, "email" to user.email)
         if (sameMailbox) user.email = email
         user.name = HtmlSanitizer.sanitizeName(name)
@@ -103,16 +106,15 @@ class AccountService(
         if (before["name"] != user.name) changes["name"] = mapOf("from" to before["name"], "to" to user.name)
         if (before["email"] != user.email) changes["email"] = mapOf("from" to before["email"], "to" to user.email)
         if (changes.isNotEmpty()) audit.record(dev.yona.domain.audit.auditUser("account.profile_changed", user, changes))
-        return if (sameMailbox) ProfileUpdate() else changeMainEmail(user, email, mine)
+        return update
     }
 
     /** 대표 이메일을 [address]로 바꾼다. 이미 확인한 주소이면 바로 바꾸고, 아니면 확인 메일을 보낸다. [mine]은 같은 주소의 자기 보조 이메일이다. */
     private fun changeMainEmail(user: User, address: String, mine: Email?): ProfileUpdate {
-        if (mine == null) check(addEmail(user, address) == null) { "앞에서 확인한 이메일을 추가하지 못했다" }
+        if (mine == null) addEmail(user, address)?.let { return ProfileUpdate(it) }
         val email = mine ?: emails.findByEmailIgnoreCaseAndValid(address, false).single { it.user?.id == user.id }
         if (email.valid == true || isVerifiedByProvider(user, address)) {
-            setAsMainEmail(user, email)
-            return ProfileUpdate()
+            return ProfileUpdate(setAsMainEmail(user, email))
         }
         forgetPendingMain(user, except = email)
         requestValidationEmail(email, main = true)
@@ -163,8 +165,7 @@ class AccountService(
         locked(user)
         val mine = emails.findByUserIdOrderById(requireNotNull(user.id)).any { address.equals(it.email, ignoreCase = true) }
         if (signup.isEmailExist(address) || mine) return "user.email.duplicate"
-        emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) }
-        emails.flush()
+        emails.deleteUnverified(address)
         emails.save(Email(user = user, email = address, valid = false))
         audit.record(dev.yona.domain.audit.auditUser("account.email_added", user).copy(targetLabel = address))
         return null
@@ -181,15 +182,18 @@ class AccountService(
      * 확인용 숫자 50자 토큰을 만들어 저장하고 확인 메일 요청을 알린다. 앞 10자리는 발급 시각(에폭 초)이고 뒤 40자리는 난수이다.
      * 이메일 표에는 발급 시각을 둘 열이 없으므로(v1.6 표와 같아야 한다) 토큰 안에 담아 만료를 가린다(보안 점검 M-2, `decisions.md` A-664).
      * [main]이면 링크를 열어 확인한 뒤 대표 이메일로도 올린다. 이 뜻도 저장할 열이 없으므로 발급 시각에 [MAIN_MARK]를 더해 토큰에 담는다. 그래서 확인 메일을 다시 보내도 이어진다.
+     *
+     * @return 메일을 요청했으면 `true`. 이미 확인했거나 지워진 이메일이면 보내지 않고 `false`이다
      */
-    fun requestValidationEmail(target: Email, main: Boolean = false) {
+    fun requestValidationEmail(target: Email, main: Boolean = false): Boolean {
         // 그 사이 확인되었거나 지워졌으면 보내지 않는다. 읽어 둔 값을 그대로 저장하면 방금 확인한 주소를 인증 전으로 되돌린다
-        val email = locked(target)?.takeIf { it.valid != true } ?: return
+        val email = locked(target)?.takeIf { it.valid != true } ?: return false
         val thenMain = main || isForMain(email.token)
         val issued = (Instant.now().epochSecond + if (thenMain) MAIN_MARK else 0).toString().padStart(TOKEN_TIME_DIGITS, '0')
         email.token = issued + (1..VALIDATION_TOKEN_LENGTH - TOKEN_TIME_DIGITS).map { ('0' + random.nextInt(DIGITS)) }.joinToString("")
         emails.save(email)
         events.publishEvent(EmailValidationRequestedEvent(email, "/user/email/confirm/${email.id}/${email.token}", thenMain))
+        return true
     }
 
     /**
@@ -216,8 +220,7 @@ class AccountService(
         if (emails.existsByEmailIgnoreCaseAndValid(requireNotNull(email.email), true)) return false
         email.valid = true
         emails.save(email)
-        emails.flush()
-        emails.findByEmailIgnoreCaseAndValid(requireNotNull(email.email), false).forEach { emails.delete(it) }
+        emails.deleteUnverified(requireNotNull(email.email))
         audit.record(AuditEvent("account.email_confirmed", targetType = "user", targetId = email.user?.id?.toString(), targetLabel = email.email))
         val user = email.user
         if (isForMain(token) && user != null) setAsMainEmail(user, email)
@@ -260,10 +263,7 @@ class AccountService(
     private fun keepAsSubEmail(user: User, address: String?) {
         if (address.isNullOrBlank()) return
         val verified = isVerifiedByProvider(user, address) && !emails.existsByEmailIgnoreCaseAndValid(address, true)
-        if (!verified) {
-            emails.findByEmailIgnoreCaseAndValid(address, false).forEach { emails.delete(it) }
-            emails.flush()
-        }
+        if (!verified) emails.deleteUnverified(address)
         emails.save(Email(user = user, email = address, valid = verified))
     }
 
