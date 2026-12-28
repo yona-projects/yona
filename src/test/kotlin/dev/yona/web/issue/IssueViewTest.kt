@@ -784,7 +784,11 @@ class IssueViewTest : AbstractIntegrationTest() {
         event(i, member, EventType.ISSUE_MOVED, "${old.owner}/${old.name}", "${now.owner}/${now.name}", 1_700_000_320_000L); event(i, member, EventType.ISSUE_REFERRED_FROM_COMMIT, null, "b".repeat(40), 1_700_000_330_000L)
         val outside = view(now); assertTrue("비밀 마일스톤" !in outside.html()); assertTrue(outside.select("#timeline li.event a[href*=/milestone/]").isEmpty())
         val inside = view(now, session = login(member)); assertTrue("비밀 마일스톤" in inside.selectFirst("#timeline")!!.text()); assertTrue(inside.select("#timeline li.event a[href*=/milestone/]").isEmpty())
-        assertEquals(listOf("${base(old)}/commit/$commit", "${base(now)}/commit/${"b".repeat(40)}"), outside.select("#timeline li.event a[href*=/commit/]").map { it.attr("href") })
+        assertEquals(listOf("${base(old)}/commit/$commit", "${base(now)}/commit/${"b".repeat(40)}"), inside.select("#timeline li.event a[href*=/commit/]").map { it.attr("href") })
+        // 원래 프로젝트를 볼 수 없으면 그 이름과 커밋 번호 대신 일반 문구만 보인다
+        assertEquals(listOf("${base(now)}/commit/${"b".repeat(40)}"), outside.select("#timeline li.event a[href*=/commit/]").map { it.attr("href") })
+        for (secret in listOf(old.owner!!, old.name!!, commit)) assertTrue(secret !in outside.select("#timeline li.event").outerHtml(), secret)
+        assertTrue("moved this issue from another project" in outside.select("#timeline").text()); assertEquals(base(old), inside.select("#timeline li.event a.link").map { it.attr("href") }.single { "commit" !in it })
     }
 
     @Test
@@ -837,5 +841,44 @@ class IssueViewTest : AbstractIntegrationTest() {
         // 이벤트를 남긴 뒤에 색을 바꾸면 지금 색으로 그리고, 지운 라벨은 이름만 보인다
         picked[0].color = "#00ff00"; labels.save(picked[0]); labels.delete(picked[2]); entityManager.flush()
         assertEquals(listOf("버그", "A - B"), boxes()[0]); assertTrue("#00ff00" in view(project).select("#timeline .issue-label").first()!!.attr("style"))
+    }
+
+    @Test
+    fun `볼 수 없는 프로젝트에 있을 때 바꾼 라벨과 코드를 볼 수 없는 프로젝트의 커밋은 이력에 드러나지 않는다`() {
+        val old = newProject(ProjectScope.PRIVATE); val now = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val member = join(join(newUser(), old), now); val i = issue(now); val commit = "c".repeat(40)
+        event(i, member, EventType.ISSUE_LABEL_CHANGED, "", "비밀종류 - 비밀라벨 #f00", 1_700_000_300_000L); event(i, member, EventType.ISSUE_MOVED, "${old.owner}/${old.name}", "${now.owner}/${now.name}", 1_700_000_310_000L)
+        event(i, member, EventType.ISSUE_LABEL_CHANGED, "", "종류 - 여기라벨 #f00", 1_700_000_320_000L); event(i, member, EventType.ISSUE_REFERRED_FROM_COMMIT, null, commit, 1_700_000_330_000L); event(i, member, EventType.ISSUE_MOVED, "없는/프로젝트", "a/b", 1_700_000_290_000L)
+        val outside = view(now, session = login(newUser())).select("#timeline li.event"); assertEquals(5, outside.size)
+        for (secret in listOf("비밀종류", "비밀라벨", commit, "없는")) assertTrue(secret !in outside.outerHtml(), secret); assertTrue("여기라벨" in outside.outerHtml())
+        val inside = view(now, session = login(member)).select("#timeline li.event").outerHtml(); for (shown in listOf("비밀라벨", "여기라벨", commit)) assertTrue(shown in inside, shown)
+    }
+
+    @Test
+    fun `다른 비공개 프로젝트에 있는 하위 이슈는 볼 수 있는 사람에게만 제목이 보인다`() {
+        val project = newProject(); val secret = newProject(ProjectScope.PRIVATE); val member = join(newUser(), secret); val parent = issue(project, 1); issue(secret, 5, title = "비밀 하위", parent = parent); issue(project, 2, title = "공개 하위", parent = parent)
+        for ((session, sees) in listOf(null to false, login(member) to true)) {
+            val list = mockMvc.perform(get("${base(project)}/issues").apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString
+            for (html in listOf(view(project, session = session).html(), list)) { assertTrue("공개 하위" in html); assertEquals(sees, "비밀 하위" in html) }
+        }
+    }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트의 풀 리퀘스트가 여러 번 언급해도 볼 수 있는지는 한 번만 묻는다`() {
+        val now = newProject(); val member = newUser(); val place = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; join(member, place); val i = issue(now); val session = login(member); var at = 1_700_000_300_000L
+        fun more(count: Int) = repeat(count) {
+            val pull = dev.yona.domain.pullrequest.PullRequest(title = "기능", number = at, state = State.OPEN, toProject = place, fromProject = place); entityManager.persist(pull); event(i, member, EventType.ISSUE_REFERRED_FROM_PULL_REQUEST, null, pull.id.toString(), at++)
+        }
+        fun queries(): Long { entityManager.flush(); entityManager.clear(); return dev.yona.support.QueryCounter.count { view(now, session = session) } }
+        more(2); queries(); val few = queries(); more(6); assertEquals(few, queries())
+    }
+
+    @Test
+    fun `지워진 라벨의 분류 이름이 있는 라벨의 분류 이름으로 끝나도 나누지 않는다`() {
+        val project = newProject(); val category = categories.save(IssueLabelCategory(project = project, name = "종류", isExclusive = false)); val bug = labels.save(IssueLabel(project = project, category = category, name = "버그", color = "#00ff00"))
+        fun text(value: String) = Jsoup.parse(LabelEventBoxes.render(value, listOf(bug))).let { doc -> doc.text() to doc.select(".issue-label").size }
+        assertEquals("버그" to 0, text("하위종류 - 버그 #ff0000"))
+        assertEquals("기능 버그" to 0, text("상태 - 기능 #ff0000하위종류 - 버그 #0000ff"))
+        assertEquals("기능 버그" to 1, text("상태 - 기능 #ff0000종류 - 버그 #00ff00")); assertEquals("기능 버그" to 1, text("상태 - 기능 rgb(1, 2, 3)종류 - 버그 #00ff00")); assertEquals("큰 기능" to 0, text("상태 - 큰 기능 red"))
+        assertEquals("버그 버그 버그" to 2, text("종류 - 버그 #00ff00하위종류 - 버그 #0000ff종류 - 버그 #00ff00"))
     }
 }

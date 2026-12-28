@@ -1,7 +1,5 @@
 package dev.yona.web.issue
 
-import dev.yona.access.asResource
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.issue.IssueEvent
 import dev.yona.domain.issue.IssueLabelService
@@ -33,14 +31,13 @@ class IssueEventHtml(
     private val helper: TemplateHelper,
     private val messages: MessageSource,
     private val siteUrls: dev.yona.util.SiteUrls,
-    private val accessControl: dev.yona.access.AccessControl,
-    private val projectService: dev.yona.domain.project.ProjectService
+    private val eventPlaces: IssueEventPlaces
 ) {
 
     /** 이벤트들이 가리키는 사용자, 마일스톤, 풀 리퀘스트, 라벨이다. 이벤트마다 따로 조회하지 않도록 한 번에 읽어 둔다. */
     class Context internal constructor(
         internal val project: Project, internal val viewer: User?, internal val users: Map<String, User>, internal val avatarUrls: Map<Long, String>, internal val milestones: Map<Long, dev.yona.domain.issue.Milestone>,
-        internal val pullRequests: Map<Long, dev.yona.domain.pullrequest.PullRequest>, internal val labels: List<dev.yona.domain.issue.IssueLabel>, internal val places: Map<Long, String>
+        internal val pullRequests: Map<Long, dev.yona.domain.pullrequest.PullRequest>, internal val labels: List<dev.yona.domain.issue.IssueLabel>, internal val places: IssueEventPlaces.Places
     )
 
     /** [project]로 옮겨 와 있는 이슈 하나의 [events](시간 순서)를 [viewer]에게 그릴 준비를 한다. */
@@ -48,16 +45,10 @@ class IssueEventHtml(
         val people = events.filter { it.eventType == EventType.ISSUE_ASSIGNEE_CHANGED || it.eventType == EventType.ISSUE_SHARER_CHANGED }.flatMap { listOf(it.oldValue, it.newValue) } + events.map { it.senderLoginId }
         val found = users.findAllByLoginIdIgnoreCase(people.filterNotNull())
         fun numbers(type: EventType) = events.filter { it.eventType == type }.mapNotNull { it.newValue?.toLongOrNull() }.distinct().chunked(1000)
-        // 커밋 번호만 남긴 이벤트는 그때 이슈가 있던 프로젝트의 커밋을 가리킨다. 이동 이벤트를 거꾸로 따라가며 옮기기 전의 프로젝트를 찾는다
-        val places = HashMap<Long, String>(); var place: String? = null
-        for (event in events.asReversed()) {
-            place?.let { places[requireNotNull(event.id)] = it }
-            if (event.eventType == EventType.ISSUE_MOVED) place = event.oldValue
-        }
         return Context(
             project, viewer, found, avatars.avatarUrls(found.values.toList(), AVATAR_SIZE), numbers(EventType.ISSUE_MILESTONE_CHANGED).flatMap { milestones.findAllById(it) }.associateBy { requireNotNull(it.id) },
             numbers(EventType.ISSUE_REFERRED_FROM_PULL_REQUEST).flatMap { pullRequests.findAllById(it) }.associateBy { requireNotNull(it.id) },
-            if (events.none { it.eventType == EventType.ISSUE_LABEL_CHANGED }) emptyList() else labelService.labels(project), places
+            if (events.none { it.eventType == EventType.ISSUE_LABEL_CHANGED }) emptyList() else labelService.labels(project), eventPlaces.of(events, project, viewer)
         )
     }
 
@@ -72,7 +63,6 @@ class IssueEventHtml(
     fun render(event: IssueEvent, previous: IssueEvent?, context: Context): String? {
         if (event.eventType == EventType.ISSUE_BODY_CHANGED) return null
         if (event.eventType == EventType.ISSUE_LABEL_CHANGED && event.oldValue.isNullOrBlank() && event.newValue.isNullOrBlank()) return null
-        val project = context.project
         val lang = context.viewer?.lang
         fun link(loginId: String?, name: String) = link(loginId, name, context)
         val sender = event.senderLoginId?.let(context.users::get)
@@ -97,14 +87,11 @@ class IssueEventHtml(
                 "<span class=\"state milestone-changed\">${message("issue.update.milestone.id")}</span>\n" +
                     message("issue.event.milestone.changed", senderLink, milestoneLink(newValue, context))
             EventType.ISSUE_REFERRED_FROM_COMMIT -> {
-                val (owner, name) = context.places[event.id]?.split("/", limit = 2)?.takeIf { it.size == 2 } ?: listOf(project.owner, project.name)
-                "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" +
-                    message("issue.event.referred", senderLink, "<strong>${message("code.commits")} <a href=\"${path("/${esc(owner)}/${esc(name)}/commit/${esc(newValue)}")}\" class=\"link\">@${esc(newValue)}</a></strong>")
+                "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" + message("issue.event.referred", senderLink, "<strong>${commitLink(event, context)}</strong>")
             }
             EventType.ISSUE_MOVED -> {
-                val (owner, name) = (oldValue.orEmpty().split("/") + listOf("", "")).take(2)
-                "<span class=\"state changed\">${message("issue.event.moved.title")}</span>\n" +
-                    message("issue.event.moved", senderLink, "<strong><a href=\"${path("/${esc(owner)}/${esc(name)}")}\" class=\"link\">${esc(owner)}/${esc(name)}</a></strong>")
+                val from = if (context.places.find(oldValue) == null) message("issue.event.otherProject") else "<a href=\"${path("/${esc(oldValue)}")}\" class=\"link\">${esc(oldValue)}</a>"
+                "<span class=\"state changed\">${message("issue.event.moved.title")}</span>\n" + message("issue.event.moved", senderLink, "<strong>$from</strong>")
             }
             EventType.ISSUE_REFERRED_FROM_PULL_REQUEST -> {
                 "<span class=\"state changed\">${message("issue.event.referred.title")}</span>\n" + message("issue.event.referred", senderLink, "<strong>${pullRequestLink(newValue, context)}</strong>")
@@ -132,15 +119,17 @@ class IssueEventHtml(
         }
     }
 
-    /** 붙인 라벨과 뗀 라벨을 차례로 그린다. 배타 분류의 라벨을 바꾸면 한 이벤트에 둘 다 들어 있다. */
+    /** 붙인 라벨과 뗀 라벨을 차례로 그린다. 배타 분류의 라벨을 바꾸면 한 이벤트에 둘 다 들어 있다. 볼 수 없는 프로젝트에 있을 때 바꾼 라벨이면 이름 대신 다른 프로젝트의 라벨이라는 것만 알린다. */
     private fun labelChanged(event: IssueEvent, previous: IssueEvent?, senderPure: String, context: Context): String {
         val same = previous != null && previous.eventType == event.eventType && ((isAdding(event) && isAdding(previous)) || (isDeleting(event) && isDeleting(previous)))
+        val visible = context.places.of(event) != null
+        fun boxes(value: String?) = if (visible) LabelEventBoxes.render(value, context.labels) else message("issue.event.otherProject")
         val added = if (event.newValue.isNullOrBlank()) null else
             (if (same) "<span class=\"state\"></span>" else "<span class=\"state label-added\">${message("issue.event.label.added.title")}</span>") + "\n" +
-                message("issue.event.label.added", senderPure, LabelEventBoxes.render(event.newValue, context.labels))
+                message("issue.event.label.added", senderPure, boxes(event.newValue))
         val deleted = if (event.oldValue.isNullOrBlank()) null else
             (if (same) "<span class=\"state\"></span>" else "<span class=\"state label-deleted\">${message("issue.event.label.deleted.title")}</span>") + "\n" +
-                message("issue.event.label.deleted", senderPure, LabelEventBoxes.render(event.oldValue, context.labels))
+                message("issue.event.label.deleted", senderPure, boxes(event.oldValue))
         return listOfNotNull(added, deleted).joinToString("\n<br>\n")
     }
 
@@ -153,10 +142,18 @@ class IssueEventHtml(
         val milestone = value?.toLongOrNull()?.takeIf { it != NO_MILESTONE }?.let(context.milestones::get) ?: return "<span class=\"bold\">${message("common.none")}</span>"
         val owner = milestone.project
         if (owner?.id != context.project.id) {
-            val readable = owner != null && accessControl.isAllowed(context.viewer, owner.asResource(), Operation.READ)
+            val readable = owner != null && context.places.isReadable(owner)
             return "<span class=\"bold\">${if (readable) esc(milestone.title) else message("milestone")}</span>"
         }
         return "<span class=\"bold font-blue\"><a href=\"${path("/${esc(context.project.owner)}/${esc(context.project.name)}/milestone/${milestone.id}")}\" data-bs-toggle=\"tooltip\" data-bs-placement=\"bottom\" title=\"${message("milestone")}\">${esc(milestone.title)}</a></span>"
+    }
+
+    /**
+     * 이슈를 언급한 커밋의 번호와 링크이다. 이벤트에는 커밋 번호만 있으므로 그때 이슈가 있던 프로젝트의 커밋을 가리킨다. 그 프로젝트의 코드를 볼 수 없는 사람에게는 커밋이라는 것만 알린다.
+     */
+    private fun commitLink(event: IssueEvent, context: Context): String {
+        val place = context.places.of(event)?.takeIf(context.places::isCodeReadable) ?: return message("code.commits")
+        return "${message("code.commits")} <a href=\"${path("/${esc(place.owner)}/${esc(place.name)}/commit/${esc(event.newValue)}")}\" class=\"link\">@${esc(event.newValue)}</a>"
     }
 
     /**
@@ -166,10 +163,8 @@ class IssueEventHtml(
     private fun pullRequestLink(value: String?, context: Context): String {
         val pull = value?.toLongOrNull()?.let(context.pullRequests::get)
         val target = pull?.toProject
-        val visible = target != null && accessControl.isAllowed(context.viewer, target.asResource(), Operation.READ) &&
-            (target.isCodeAccessibleMemberOnly != true || projectService.hasMember(target, context.viewer))
-        if (!visible) return message("pullRequest")
-        return "${message("pullRequest")}\n-${pull?.number} <a href=\"${path("/${esc(target?.owner)}/${esc(target?.name)}/pullRequest/${pull?.number}")}\" class=\"link\">${esc(pull?.title)}</a>"
+        if (target == null || !context.places.isCodeReadable(target)) return message("pullRequest")
+        return "${message("pullRequest")}\n-${pull.number} <a href=\"${path("/${esc(target.owner)}/${esc(target.name)}/pullRequest/${pull.number}")}\" class=\"link\">${esc(pull.title)}</a>"
     }
 
     /** 사용자 링크(아바타 + 이름)를 만든다. 로그인 ID가 없으면 `Anonymous`이다. */

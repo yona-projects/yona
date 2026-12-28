@@ -30,7 +30,7 @@ object LabelEventBoxes {
                 shown += box(found.label)
                 rest = rest.drop(found.head.length).let { it.drop(colorLength(it, found.label.color, known)) }
             } else {
-                val next = known.mapNotNull { k -> rest.indexOf(k.head).takeIf { it > 0 } }.minOrNull() ?: rest.length
+                val next = (1 until rest.length).firstOrNull { at -> known.any { rest.startsWith(it.head, at) } && endsLabel(rest.take(at)) } ?: rest.length
                 shown += gone(rest.take(next))
                 rest = rest.drop(next)
             }
@@ -46,6 +46,9 @@ object LabelEventBoxes {
         return colors.firstOrNull(::ends) ?: current?.takeIf { it.isNotEmpty() && text.startsWith(it) }?.length ?: colors.lastOrNull() ?: text.length
     }
 
+    /** [text]가 `분류 - 이름 색`으로 끝나 그 뒤에서 다른 라벨이 시작될 수 있는지이다. 지워진 라벨의 분류 이름이 있는 라벨의 분류 이름으로 끝날 때 그 가운데에서 나누지 않게 한다. */
+    private fun endsLabel(text: String): Boolean = text.indices.any { text[it] == ' ' && " - " in text.take(it) && IssueLabelStyles.isColor(text.drop(it + 1)) }
+
     private fun box(label: IssueLabel): String =
         "<div class='label issue-label' style='background-color: ${IssueLabelStyles.safeColor(label.color)}'>${HtmlUtils.htmlEscape(label.name.orEmpty())}</div>"
 
@@ -53,6 +56,8 @@ object LabelEventBoxes {
         val several = GONE.findAll(text).toList()
         if (several.isNotEmpty() && several.sumOf { it.value.length } == text.length) return several.joinToString(" ") { HtmlUtils.htmlEscape(it.groupValues[2]) }
         val parts = text.split(" - ")
-        return HtmlUtils.htmlEscape(if (parts.size == 2) parts[1].split(" #")[0].trim() else text)
+        if (parts.size != 2) return HtmlUtils.htmlEscape(text)
+        val name = parts[1].indices.firstOrNull { parts[1][it] == ' ' && IssueLabelStyles.isColor(parts[1].drop(it + 1)) }?.let(parts[1]::take) ?: parts[1].split(" #")[0]
+        return HtmlUtils.htmlEscape(name.trim())
     }
 }

@@ -183,6 +183,19 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `이벤트에는 볼 수 없는 프로젝트의 이름과 거기에서 바꾼 라벨이 없다`() {
+        val (user, project) = member("moved"); val insider = newUser("tkinsider"); val secret = newProject(ProjectScope.PRIVATE); val i = issue(project, user); val from = "${secret.owner}/${secret.name}"; val to = "${project.owner}/${project.name}"
+        projectUsers.save(ProjectUser(user = insider, project = secret, role = roles.findById(RoleType.MEMBER.id).get()))
+        for ((n, e) in listOf(Triple(EventType.ISSUE_LABEL_CHANGED, "", "비밀 - 라벨 #f00"), Triple(EventType.ISSUE_MOVED, from, to), Triple(EventType.ISSUE_LABEL_CHANGED, "", "종류 - 버그 #f00")).withIndex())
+            entityManager.persist(IssueEvent(created = Date(1_700_000_001_000L + n), senderLoginId = user.loginId, issue = i, eventType = e.first, oldValue = e.second, newValue = e.third))
+        entityManager.flush()
+        fun values(token: String): List<List<String?>> = tools.jackson.databind.json.JsonMapper.builder().build().readTree(json(get(api(project, "issues/1")), token, null).andExpect(status().isOk).andReturn().response.getContentAsString(Charsets.UTF_8))["result"]["events"].toList()
+            .map { event -> listOf("oldValue", "newValue").map { key -> event[key].takeUnless { it.isNull }?.asString() } }
+        assertEquals(listOf(listOf(null, null), listOf(null, to), listOf("", "종류 - 버그 #f00")), values(user.token!!))
+        assertEquals(listOf(listOf("", "비밀 - 라벨 #f00"), listOf(from, to), listOf("", "종류 - 버그 #f00")), values(insider.token!!))
+    }
+
+    @Test
     fun `조회의 오류`() {
         val (user, project) = member("b")
         json(get(api(project, "issues/1")), null, null).andExpect(status().isUnauthorized).andExpect(jsonPath("$.message").value("unauthorized request"))

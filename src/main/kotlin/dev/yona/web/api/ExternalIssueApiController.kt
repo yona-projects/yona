@@ -82,7 +82,8 @@ class ExternalIssueApiController(
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
     private val attachments: PostAttachments,
-    private val messages: MessageSource
+    private val messages: MessageSource,
+    private val eventPlaces: dev.yona.web.issue.IssueEventPlaces
 ) {
 
     // --- 조회 ---
@@ -504,12 +505,19 @@ class ExternalIssueApiController(
         val node = LinkedHashMap(issueJson.of(issue, request))
         val events = issueEvents.findByIssueIdOrderByCreatedAscIdAsc(requireNotNull(issue.id))
         if (events.isNotEmpty()) {
+            // 옮긴 이슈의 이벤트에는 볼 수 없는 프로젝트의 이름과 라벨이 들어 있을 수 있다
+            val places = eventPlaces.of(events, requireNotNull(issue.project), viewer)
+            fun value(event: dev.yona.domain.issue.IssueEvent, value: String?): String? = when (event.eventType) {
+                dev.yona.domain.enumeration.EventType.ISSUE_MOVED -> value?.takeIf { places.find(it) != null }
+                dev.yona.domain.enumeration.EventType.ISSUE_LABEL_CHANGED -> value?.takeIf { places.of(event) != null }
+                else -> value
+            }
             node["events"] = events.map { event ->
                 val sender = event.senderLoginId?.let { users.findByLoginId(it) }
                 linkedMapOf(
                     "id" to event.id, "createdDate" to issueJson.iso(event.created), "eventType" to event.eventType?.name,
                     "eventDescription" to event.eventType?.let { messages.getMessage(it.descrKey, null, LocaleContextHolder.getLocale()) },
-                    "oldValue" to event.oldValue, "newValue" to event.newValue,
+                    "oldValue" to value(event, event.oldValue), "newValue" to value(event, event.newValue),
                     "actor" to linkedMapOf("name" to sender?.let { UserDisplay.pureName(it, viewer.lang) }, "loginId" to sender?.loginId, "englishName" to sender?.englishName)
                 )
             }
