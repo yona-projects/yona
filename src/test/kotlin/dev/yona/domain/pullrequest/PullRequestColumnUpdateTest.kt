@@ -13,6 +13,16 @@ import kotlin.test.assertEquals
 class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var pullRequests: PullRequestRepository
+    @Autowired private lateinit var pullRequestService: PullRequestService
+
+    /** 커밋한 행이 남으면 같은 데이터베이스를 쓰는 다른 시험(번호를 정해 넣거나 전체를 세는 시험)이 실패한다. */
+    @org.junit.jupiter.api.AfterEach
+    fun removeCommittedRows() = TransactionTemplate(transactions).executeWithoutResult { pullRequests.findAll().filter { it.id !in existing }.forEach(pullRequestService::delete) }
+
+    private lateinit var existing: Set<Long?>
+
+    @org.junit.jupiter.api.BeforeEach
+    fun rememberExistingRows() { existing = pullRequests.findAll().map { it.id }.toSet() }
     @Autowired private lateinit var processor: PullRequestMergeProcessor
     @Autowired private lateinit var transactions: PlatformTransactionManager
 

@@ -1,5 +1,6 @@
 package dev.yona.sso
 
+import dev.yona.oauth2server.OAuthLoginEntryPoint
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -17,13 +18,13 @@ import java.util.concurrent.ConcurrentHashMap
  * 요청을 찾지 못한다. 대신 이 용도로만 쓰는 짧은 쿠키([COOKIE])에 무작위 값을 담아 요청을 시작한 브라우저에 묶는다. HTTPS에서는 `SameSite=None; Secure`이고, HTTP에서는 브라우저가
  * `None`을 받지 않으므로 `Lax`이다(같은 사이트의 IdP만 된다).
  *
- * 세션이 이어지지 않으므로 로그인 뒤 돌아갈 곳도 함께 두었다가 요청 속성([SsoReturn.RETURN_TO])으로 돌려준다. 요청은 한 번만 쓰고 [LIFETIME]이 지나면 버린다. 서버가 여럿이면 응답도 요청을 보낸
+ * 세션이 이어지지 않으므로 로그인 뒤 돌아갈 곳과 하던 OAuth 승인 요청도 함께 두었다가 돌려준다. 요청은 한 번만 쓰고 [LIFETIME]이 지나면 버린다. 서버가 여럿이면 응답도 요청을 보낸
  * 서버로 가야 한다.
  */
 @Component
 class SsoSaml2RequestRepository : Saml2AuthenticationRequestRepository<AbstractSaml2AuthenticationRequest> {
 
-    private class Entry(val request: AbstractSaml2AuthenticationRequest, val returnTo: String?, val initiated: Boolean, val expires: Instant)
+    private class Entry(val request: AbstractSaml2AuthenticationRequest, val returnTo: String?, val initiated: Boolean, val savedRequest: String?, val expires: Instant)
 
     private val entries = ConcurrentHashMap<String, Entry>()
     private val random = SecureRandom()
@@ -37,7 +38,10 @@ class SsoSaml2RequestRepository : Saml2AuthenticationRequestRepository<AbstractS
         while (entries.size >= LIMIT) entries.entries.minByOrNull { it.value.expires }?.let { entries.remove(it.key) } ?: break
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
         val session = request.getSession(false)
-        entries[token] = Entry(saml, session?.getAttribute(SsoReturn.RETURN_TO) as? String, session?.getAttribute(SsoReturn.INITIATED) == true, now + LIFETIME)
+        entries[token] = Entry(
+            saml, session?.getAttribute(SsoReturn.RETURN_TO) as? String, session?.getAttribute(SsoReturn.INITIATED) == true,
+            session?.getAttribute(OAuthLoginEntryPoint.SAVED_REQUEST) as? String, now + LIFETIME
+        )
         response.addCookie(cookie(request, token, LIFETIME.seconds.toInt()))
     }
 
@@ -47,6 +51,8 @@ class SsoSaml2RequestRepository : Saml2AuthenticationRequestRepository<AbstractS
         val entry = entries.remove(token)?.takeIf { it.expires > Instant.now() } ?: return null
         entry.returnTo?.let { request.setAttribute(SsoReturn.RETURN_TO, it) }
         if (entry.initiated) request.setAttribute(SsoReturn.INITIATED, true)
+        // 로그인하기 전에 하던 OAuth 앱의 승인 요청은 로그인 뒤 `/oauth2/resume`이 세션에서 읽으므로 새 세션에 옮겨 둔다
+        entry.savedRequest?.let { request.getSession(true).setAttribute(OAuthLoginEntryPoint.SAVED_REQUEST, it) }
         return entry.request
     }
 

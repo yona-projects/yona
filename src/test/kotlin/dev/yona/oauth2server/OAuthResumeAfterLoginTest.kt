@@ -93,9 +93,11 @@ class OAuthResumeAfterLoginTest : AbstractIntegrationTest() {
         val toIdp = sent.getHeader("Location")!!
         val acs = siteUrls.origin() + siteUrls.path("/sso/saml2/acs"); val spEntityId = siteUrls.origin() + siteUrls.path("/sso/saml2/metadata/saml2")
         val saml = idp.response(idp.requestId(toIdp), acs, spEntityId, "saml-subject", mapOf("email" to listOf("saml-$stamp@corp.example"), "name" to listOf("사내 사용자")))
-        val back = mockMvc.perform(post("/sso/saml2/acs").session(session).cookie(*sent.cookies).param("SAMLResponse", saml)).andReturn().response
+        // 다른 사이트의 IdP가 보내는 POST에는 세션 쿠키가 실리지 않아 새 세션이 시작된다. 그래도 하던 승인 요청이 이어져야 한다
+        val arrived = MockHttpSession()
+        val back = mockMvc.perform(post("/sso/saml2/acs").session(arrived).cookie(*sent.cookies).param("SAMLResponse", saml)).andReturn().response
         assertEquals("/oauth2/resume", back.getHeader("Location"))
-        assertEquals(users.findByEmail("saml-$stamp@corp.example")!!.id.toString(), flow.finish(session).subject)
+        assertEquals(users.findByEmail("saml-$stamp@corp.example")!!.id.toString(), flow.finish(arrived).subject)
     }
 
     @Test
