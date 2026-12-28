@@ -2,7 +2,7 @@
 title: 접근 제어 (익명 검사, AccessControl)
 type: subsystem
 sources: [app/actions/AnonymousCheckAction.java:42-62, app/controllers/annotation/AnonymousCheck.java, app/utils/AccessControl.java]
-updated: 2026-10-22
+updated: 2026-12-28
 ---
 
 # 접근 제어
@@ -59,7 +59,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 1. PROJECT_TRANSFER는 ACCEPT만 허용한다. 받는 곳이 사용자면 그 본인, 조직이면 그 조직 관리자.
 2. 프로젝트 조직의 관리자는 허용.
-3. 프로젝트 매니저, 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT), 이슈 담당자(ISSUE_POST)는 허용.
+3. 프로젝트 매니저, 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT), 이슈 담당자(ISSUE_POST)는 허용. 작성자와 담당자는 그 프로젝트에 접근할 수 있을 때만이다(A-724, v1.6에는 이 조건이 없다).
 4. ISSUE_STATE, ISSUE_ASSIGNEE, ISSUE_MILESTONE, ATTACHMENT는 컨테이너를 따른다: READ는 컨테이너 READ 또는 공유자, UPDATE/DELETE는 컨테이너 UPDATE.
 5. 연산별 기본 규칙:
 
@@ -78,7 +78,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
 - `isProjectResourceCreatable`: 익명 불가. 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
-- `isResourceCreatable(user, container, type)`: 컨테이너의 작성자, 담당자, 공유자는 허용. 아니면 컨테이너가 PROJECT이면 그 프로젝트, 아니면 `container.project`로 판단한다.
+- `isResourceCreatable(user, container, type)`: 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 아니면 `container.project`로 판단한다.
 
 ### v1.6 결함을 그대로 재현한 부분
 
