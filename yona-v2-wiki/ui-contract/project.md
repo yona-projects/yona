@@ -85,7 +85,7 @@ updated: 2026-11-11
 스타일은 `app/assets/stylesheets/scss/_responsive.scss`에서 빌드한다. 폭 720px 이하에서(`:1`): `.hide-in-mobile`은 숨김(`:302`), `.show-in-mobile`은 표시(`:290`), `.span-right-pane`은 숨김(`:261` 근처), `.span-left-pane`은 100%, 메뉴는 `.menu-name`을 숨기고 `.short-menu`(한 글자 H, C, I, P, R, M, B, W)를 보인다(`:273-279`), `.watch-btn`은 숨김(`:311`). 720px보다 넓으면 `.short-menu`는 숨김(`_page.scss:79`).
 
 ### 1.6 단축키 등록 구조
-`esm/ShortcutKey.js`는 키 문자열 하나에 **핸들러 하나**만 둔다(`attachHandler`가 덮어씀). `setKeymapLink`가 만드는 핸들러는 입력란(`INPUT`, `TEXTAREA`)에 초점이 있으면 아무것도 하지 않고, 아니면 `document.location.href`를 바꾼다. 같은 키를 나중에 등록한 쪽이 이긴다. 등록 순서는 페이지에서 `$(document).ready` 블록이 나온 순서이다(레이아웃 `common/scripts.html`의 `U`, `A` 다음에 `project/menu`의 블록, 그다음 화면별 블록). 수정 키(`CTRL`, `ALT`, `SHIFT`)가 함께 눌리면 키 문자열이 달라져 일치하지 않는다.
+`esm/ShortcutKey.js`는 키 문자열 하나에 **핸들러 하나**만 둔다(`attachHandler`가 덮어씀). `setKeymapLink`가 만드는 핸들러는 입력란(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소)에 초점이 있으면 아무것도 하지 않고, 아니면 `document.location.href`를 바꾼다. 같은 키를 나중에 등록한 쪽이 이긴다. 등록 순서는 페이지에서 `$(document).ready` 블록이 나온 순서이다(레이아웃 `common/scripts.html`의 `U`, `A` 다음에 `project/menu`의 블록, 그다음 화면별 블록). 수정 키(`CTRL`, `ALT`, `SHIFT`)가 함께 눌리면 키 문자열이 달라져 일치하지 않는다.
 
 ### 1.7 메시지 키 점검
 이 파일이 다루는 템플릿(머리, 메뉴, 홈과 세 부분 조각, 목록, 생성, 가져오기, 통계, 구독자 목록)이 쓰는 고정 키 97개를 `messages.properties`와 `messages_ko_KR.properties`에 대조했다(2026-11-11 재조사). 한국어 번들에 없는 키는 없다. 웹훅 화면의 `project.webhook.includeGitPush`는 한국어 번들에 소문자 키가 더해져 있다(`messages_ko_KR.properties:2012`, project-F1). 동적 키(`project.merge.*`, `user.role.*`, `milestone.state.*`, `issue.state.*`, `common.order.*`, `project.new.vcsType.*`)는 모두 한국어 번들에 있다. 번들은 `fallback-to-system-locale: false`이고 `use-code-as-default-message: true`이다(`application.yml:84-90`), 없는 키는 기본 번들(영어)로 떨어진다.

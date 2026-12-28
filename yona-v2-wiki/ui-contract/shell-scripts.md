@@ -188,7 +188,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 등록 | `attach(키 또는 {키:함수})`, `detach(키)`, `setKeymapLink({키: 주소})`. **같은 키는 핸들러 하나이며 마지막 등록이 이긴다.** 등록 키는 정규화(대문자, 공백 제거, 보조키를 `ALT, CTRL, SHIFT` 순으로 앞에 두고 주 키를 맨 뒤에 둠) | `:124-149,227-238` |
 | `setKeymapLink` | 값이 있으면 핸들러를 달고(입력란이 아닐 때 `document.location.href = 주소`), **값이 비어 있으면 그 키의 등록을 해제**한다 | `:256-271` |
 | 핸들러에 주는 정보 | `{weEvt, welTarget, sTagName, sKeyInput, bFormInput}`. 대상은 `composedPath()[0]`(Shadow DOM 안 `<title-input>`의 실제 입력란) | `:85-115` |
-| 입력란 제외 | `INPUT`, `TEXTAREA`만(`bFormInput`). **`setKeymapLink` 핸들러만** 이 값을 보고 제외한다. `attach`로 단 핸들러는 직접 `bFormInput`을 검사해야 한다. `SELECT`, `contenteditable`은 제외되지 않는다 | `:42,99-115,256-262` |
+| 입력란 제외 | `INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소(`bFormInput`). **`setKeymapLink` 핸들러만** 이 값을 보고 제외한다. `attach`로 단 핸들러는 직접 `bFormInput`을 검사해야 한다. | `ShortcutKey.js`의 `_runEventHandler`, `setKeymapLink` |
 | 예외 | 핸들러의 예외는 삼킨다 | `:110-114` |
 | 수명 | 문서와 같다. `beforeunload`는 이탈을 취소하거나 내려받을 때도 나므로 정리하지 않는다(F3은 고쳤다, A-728) | `ShortcutKey.js` |
 

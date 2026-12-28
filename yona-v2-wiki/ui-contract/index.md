@@ -2,7 +2,7 @@
 title: 화면 동작 계약(v2 UI 계약) 안내
 type: ui-contract
 sources: [src/main/resources/templates/**, src/main/resources/static/assets/javascripts/**, src/main/kotlin/dev/yona/web/**, src/main/kotlin/dev/yona/security/**]
-updated: 2026-11-11
+updated: 2026-12-28
 ---
 
 # 화면 동작 계약(v2 UI 계약)
@@ -12,6 +12,8 @@ updated: 2026-11-11
 **`next`와의 관계(2026-11-11)**: 이 조사로 찾아 고친 소스 변경(A-457~A-465)은 `next`에도 같은 내용으로 들어 있고 두 브랜치의 `src`는 같다(2026-11-11 확인). 이 `ui-contract/`와 재현 기록은 `ui-improvements`에만 있다. 아래 표에서 "수정됨"이라고 한 항목은 두 브랜치 모두에 적용되어 있다.
 
 읽는 법: 각 파일은 영역 요약, 화면별 절(개요, 레이아웃, 동작 요소 표, 스크립트, 단축키, 팝업, 요청과 응답, 권한, 빈 상태와 경계 값), 발견 사항, 범위 점검 순서이다. 동작 요소 표의 "조건"은 화면에 보이는 조건이고 "권한"은 서버가 실제로 막는 규칙이며, 둘이 다르면 따로 적었다. 줄 번호는 조사 시점(2026-11-11)의 `ui-improvements` 기준이다.
+
+**기준 시점**: 줄 번호와 발견 사항의 상태("미수정", "결함 유지" 등)는 조사한 때의 기록이다. 그 뒤의 전수 리뷰(A-719~A-750)에서 많은 항목을 고쳤으므로, 지금 상태는 [장부](../refactoring-backlog.md)와 [결정 기록](../decisions.md), 코드로 확인한다. 이 문서와 코드가 다르면 코드가 맞다.
 
 ## 영역별 파일
 
@@ -74,16 +76,21 @@ updated: 2026-11-11
 | project-F2, milestone-F2, organization-F1 | `data-toggle="item-search"` 입력란이 동작하지 않았다(`$.fn.search` 없음). v1.6의 `jquery.search.js`를 A-410 정리에서 지웠다 | `esm/ui/ItemSearch.js`로 같은 동작을 복원했다(`ItemSearchModuleTest`). 그룹 홈에서 `alpha` 입력 시 해당 프로젝트만 남고 지우면 전체가 돌아옴을 확인했다 |
 | board-F7(와 이슈 작성, 수정의 같은 문구) | 제목이 255자를 넘으면 `Maximum length is {0}`가 그대로 나옴 | 네 템플릿이 인자 255를 넘긴다(`IssueCreateTest`). v1.6은 Play가 255를 채웠다 |
 | site-F2 | `/sites/userList?pageNum=0`이 500(음수 쪽 번호). 없는 사용자 조작이 이 주소로 되돌려 보낸다. 내 이슈(`/user/issues?pageNum=0`)도 같았다 | 둘 다 0 아래로 내리지 않는다(`SitePageNumZeroTest`). 글 목록과 이슈 목록은 이미 `pageNum<1`이면 400으로 포팅되어 있어 그대로 둔다 |
-| shell-F3 | 이탈 확인을 취소해도 그 화면의 단축키가 모두 죽었다(v1.6도 같다) | `beforeunload`에서 처리기를 떼지 않는다(A-728, R-149) |
 | shell-F2 | 네트워크 오류일 때 `yona.http`의 실패 객체가 `readyState` 4라 로그인 대화상자와 프로젝트 전역의 "네트워크 오류" 분기가 닿지 않았다(오프라인 브라우저로 확인) | `http.js`가 응답이 없으면 jqXHR처럼 0을 준다(`http.test.mjs`) |
 
-### 브라우저로 확인했고 v1.6도 같아 그대로 둔 것 (장부 R-148 이후)
+### v1.6에도 있던 결함을 나중에 고친 것
+
+| 발견 사항 | 고치기 전 | 조치 |
+|---|---|---|
+| shell-F3 | 이탈 확인을 취소해도 그 화면의 단축키가 모두 죽었다 | `beforeunload`에서 처리기를 떼지 않는다(A-728, R-149) |
+| pullrequest-F4 | 병합된 코드 주고받기에서 폴링이 한 번 돈 뒤 `복구`가 POST가 아니라 링크 이동(GET)이 되었다 | 상태를 다시 그리면 새 영역에 처리기를 건다(A-728, R-148) |
+| shell-F21 | 내 이슈 빠른 검색의 "즐겨찾기" 라벨을 누르면 `POST /user/favoriteIssues/undefined`가 400이었다 | 이슈 번호가 있는 별에만 건다(A-498, R-150) |
+| board-F1, shell-F1 | 키 `title.boardDetail`이 번들에 없었다 | 다섯 언어에 더했다(A-735, R-151) |
+
+### 브라우저로 확인했고 v1.6도 같아 그대로 둔 것
 
 | 발견 사항 | 확인 | v1.6 |
 |---|---|---|
-| pullrequest-F4 | 병합된 코드 주고받기에서 폴링이 한 번 돈 뒤 `복구`가 POST가 아니라 링크 이동(GET)이 된다. 폴링 전의 `삭제`는 정상 | 같은 구조(`sStateHTML` 초기값 `""`, 요소마다 연결) |
-| shell-F21 | 내 이슈 빠른 검색의 "즐겨찾기" 라벨을 누르면 `POST /user/favoriteIssues/undefined`가 400 | 같은 마크업 |
-| board-F1, shell-F1 | 키 `title.boardDetail`이 번들에 없다 | v1.6 `conf/messages`에도 없음 |
 | 코드 이력 `A` | 2페이지에서 `A`가 이전 페이지 대신 내 이슈로 간다 | 같은 스크립트 순서(R-147) |
 
 ### 조사 담당의 판단이 틀려 정정한 것

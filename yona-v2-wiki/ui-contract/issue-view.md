@@ -198,7 +198,7 @@ updated: 2026-11-11
 | `GET .../assignableUsers?query=&type=`, `.../sharableUsers?query=`, `.../findSharer?query=` | select2 | JSON을 받지 못하면 `406` | 사용자 노드 배열 `{loginId,name,pureNameOnly,avatarUrl,type}`. 10명 초과면 `Content-Range: items 10/전체` | 406 |
 | `POST /watch`, `/unwatch` | `issue.View.js:272` | 쿼리 `resource.type`, `resource.id` | 200 | 403 평문 |
 | `POST {base}/issue/{n}/vote|unvote`, `.../comment/{id}/vote|unvote` | `Request.js`, `issue.View.js:99` | 폼 | `303` | 404 평문(댓글이 없거나 경로의 이슈에 속하지 않을 때), 로그인 폼 303 |
-| `POST {base}/issue/{n}/nextstate` | `issue.View.js`의 `_initCommentAndCloseButton` | 없음 | `303 → 이슈 보기`, fetch가 따라가 200이 되면 `location.reload()`. `GET`도 받는다 | 403 오류 화면(화면에서는 `error.failedTo` 알림), 이슈 메뉴를 끈 프로젝트 404 |
+| `POST {base}/issue/{n}/nextstate` | `issue.View.js`의 `_initCommentAndCloseButton` | 없음 | `303 → 이슈 보기`, fetch가 따라가 200이 되면 `location.reload()`. `GET`도 받는다 | 403 오류 화면(화면에서는 `error.failedTo` 알림), 초안이면 400, 이슈 메뉴를 끈 프로젝트 404 |
 | `POST/DELETE` 댓글 | 폼, `Request.js` | 멀티파트 | 303 또는 204 + `Location` | 400, 403, 404 |
 | `DELETE {base}/issue/{n}/delete` | `Request.js` | 없음 | `204` + `Location` | 400, 403, 404 |
 | `POST @{/translation}` | `view.html:369`, `389` | JSON | 200 `{"translated"}` | 412, 403, 404, 비로그인 303 |

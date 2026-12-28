@@ -86,7 +86,7 @@ v1.6에 없는 추가 화면이다(로드맵 X-17, D-60, D-61). 설계는 [archi
 
 ### 5. 단축키, 6. 팝업
 
-없음. 키맵 조각(`help/keymap`)도 위키에는 없다. 이 화면의 입력란에 초점이 있어도 전역 단일 키는 `ShortcutKey`가 무시한다(INPUT, TEXTAREA).
+없음. 키맵 조각(`help/keymap`)도 위키에는 없다. 이 화면의 입력란에 초점이 있어도 전역 단일 키는 `ShortcutKey`가 무시한다(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소).
 
 ### 7. 요청과 응답
 

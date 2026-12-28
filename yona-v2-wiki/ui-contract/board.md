@@ -141,7 +141,7 @@ updated: 2026-11-11
 | `N` | 글쓰기(`{base}/postform`)로 이동 | `list.html:75-79`. `projectView.menuSetting.board`가 켜져 있을 때만 등록. 글쓰기 단추도 같은 조건이다 |
 | `←`, `→` | 이전 쪽, 다음 쪽 | `Pagination.js:311-316`이 링크를 만들 때마다 `ShortcutKey.setKeymapLink({LEFT/RIGHT: href})` 호출. 갈 쪽이 없으면 href가 빈 글자라 핸들러를 떼어 낸다(`ShortcutKey.js:265-271`) |
 
-- 입력란, 텍스트 영역에 초점이 있으면 `setKeymapLink` 핸들러는 무시한다(`ShortcutKey.js:257-261`, `aFormTags = INPUT, TEXTAREA`, `:42`). `select`는 포함되지 않는다.
+- 입력란, 텍스트 영역에 초점이 있으면 `setKeymapLink` 핸들러는 무시한다(`ShortcutKey.js`). `select`와 편집할 수 있는 요소도 같다.
 - 같은 키가 겹치면 핸들러 표에 마지막으로 넣은 것이 이긴다(`ShortcutKey.js:136-139`). 전역 키(`H B I C M P Q A U F` 등)는 `common` 담당이다.
 
 ### 6. 팝업, 모달
@@ -245,7 +245,7 @@ updated: 2026-11-11
 | `CTRL+ENTER` | 한 줄 댓글 제출 | `SubComment.js:24` (`ctrlKey` 또는 `metaKey` + Enter). 큰 댓글 폼의 같은 키는 `common/editor` 담당 |
 
 입력란에 초점이 있으면 위 단일 키는 동작하지 않는다.
-키맵 모달의 `title.boardDetail`은 [board-F1](#발견-사항) 참고.
+키맵 모달의 제목은 `title.boardDetail`이다(A-735에서 키를 더했다).
 
 ### 6. 팝업, 모달, 툴팁
 
@@ -442,7 +442,7 @@ updated: 2026-11-11
 
 | 번호 | 내용 | 근거 |
 |---|---|---|
-| board-F1 **[브라우저로 확인됨, v1.6 결함 유지, R-151]** | 글 보기의 키맵 모달 제목이 `title.boardDetail`인데 모든 `messages*.properties`에 없다. `use-code-as-default-message: true`(`application.yml:88`)라서 모달 머리에 키 이름 `title.boardDetail`이 그대로 보인다(`title.boardList`, `title.issueDetail`, `title.issueList`는 있다). v1.6의 `conf/messages`에도 같은 키가 없다(grep) | `help/keymap.html:48`, `board/view.html:128` |
+| board-F1 **[수정함, A-735, R-151]** | 지금은 다섯 언어에 키가 있다. 고치기 전: 글 보기의 키맵 모달 제목이 `title.boardDetail`인데 모든 `messages*.properties`에 없다. `use-code-as-default-message: true`(`application.yml:88`)라서 모달 머리에 키 이름 `title.boardDetail`이 그대로 보인다(`title.boardList`, `title.issueDetail`, `title.issueList`는 있다). v1.6의 `conf/messages`에도 같은 키가 없다(grep) | `help/keymap.html:48`, `board/view.html:128` |
 | board-F2 **[재현됨, 수정됨, A-459]** | 글 작성 서버는 `notice`를 권한 없이 저장했다(공식 v1.16.0 동작). 로그인한 비멤버가 폼 값을 직접 보내면 공지가 되었다. 수정(`edit`)도 같았다. (2026-11-11 수정: 작성은 `checked("notice") && allowedToNotice`로 권한이 없으면 공지로 저장하지 않고, 수정은 권한이 없으면 보낸 값을 무시하고 저장된 `notice`를 유지한다) | `BoardWriteController.kt:100`, `:167` |
 | board-F3 **[수정됨, A-457]** | 글 보기의 라벨 변경 처리기는 select2 3.x의 `e.val`을 읽었다(`JSON.stringify(e.val)`). 로드하는 select2는 4.1.0이라 `e.val`이 `undefined`여서 본문 없는 JSON 요청이 가고 400 `Expecting Json data`가 된다는 것이 코드상의 추론이었다(추측). (2026-11-11 수정: 처리기가 `JSON.stringify($(this).val() || [])`를 보낸다.) 서버 시험(`BoardCommentTest` "글의 라벨을 바꾼다")은 API만 검증한다 | `view.html:186-197`, `BoardApiController.kt:55-71` |
 | board-F4 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 공지 체크박스 표시 기준이 화면마다 달랐다. 작성 화면은 `isProjectResourceCreatable(BOARD_NOTICE)`, 수정 화면은 `isSiteManager or 직접 구성원`이었다. (2026-11-11 수정: `allowedToNotice`가 `isProjectResourceCreatable(BOARD_NOTICE)` 하나로 통일되어 작성, 수정 화면, 저장 판정이 같다) | `BoardWriteController.kt:226-227`, `:248` |

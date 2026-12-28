@@ -189,7 +189,7 @@ htmx 요청이 `X-Requested-With`도 함께 보내도 htmx가 우선이다(87행
 
 | 키 | 동작 | 등록 위치 | 조건 |
 |---|---|---|---|
-| `N` | 새 이슈 폼으로 이동(`document.location.href = {base}/issueform`) | `list.html:33-35`(`yona.ShortcutKey.setKeymapLink`) | 폼 입력란(`INPUT`, `TEXTAREA`)에 초점이 없을 때(`ShortcutKey.js` `setKeymapLink`의 `bFormInput` 검사). `menuSetting.issue` 검사는 이 화면에는 없다 |
+| `N` | 새 이슈 폼으로 이동(`document.location.href = {base}/issueform`) | `list.html:33-35`(`yona.ShortcutKey.setKeymapLink`) | 폼 입력란(`INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소)에 초점이 없을 때(`ShortcutKey.js` `setKeymapLink`의 `bFormInput` 검사). `menuSetting.issue` 검사는 이 화면에는 없다 |
 | `LEFT`, `RIGHT` | 이전, 다음 쪽 주소로 이동(전체 이동이다. 링크 클릭은 htmx 교체인 것과 다르다, `issue-F18`) | `J/esm/Pagination.js:248`, `:274`, `:311-315`(쪽 나누기를 그릴 때마다 `setKeymapLink`) | 이전, 다음 쪽이 있을 때만 주소가 있고, 없으면 등록이 해제된다 |
 | `CTRL+A` | 모든 줄 선택 토글(`#check-all` 클릭) | `issue.MassUpdate.js:124-130` | 일괄 변경 막대가 있고 초점이 폼 입력란이 아닐 때. 기본 동작(`preventDefault`) |
 

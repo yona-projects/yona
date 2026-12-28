@@ -469,7 +469,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 사이트(`site`) | `A` 내 이슈, `U` 프로필, `F` 사용자 메뉴, `(CTRL+)ALT+S` 사이트 검색(Mac이면 `CTRL`을 덧붙임), `CTRL(⌘)+ENTER` 폼 전송 | 항상 | `U`는 로그인했을 때만 등록(`scripts.html:95-99`). `F`는 5.2절 조건 |
 | 이슈 댓글(`search.menu.issue.comments`) | `SHIFT + CTRL(⌘) + ENTER` "댓글 입력하고 이슈 닫기"(`:112-118`) | `section`에 `issue`와 `Detail` 모두 | 등록 키 `CTRL+SHIFT+ENTER`(`issue.View.js:494`)가 동작한다. 엔진이 보조키를 `ALT, CTRL, SHIFT` 순으로 정규화한다(F4) |
 
-`title.boardDetail` 메시지 키가 어느 언어 파일에도 없어 `boardDetail` 안내의 칸 제목이 빠진다(F1).
+`title.boardDetail` 메시지 키는 다섯 언어 파일에 있다(F1은 고쳤다, A-735).
 
 ### 10.3 `help/markdown.html` (마크다운 문법 도움말)
 
@@ -527,7 +527,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | `.gnb-outer` 높이 | `_page.scss:110` | 40px |
 | 첨부 한도 | `YonaProperties.kt:149`, `scripts.html:109` | 기본 `2147483454`바이트. 화면 스크립트(`Files.init`)가 올리기 전에 검사하고, 서버도 `POST /files`에서 `file.size > maxFileSize`이면 413 `text/plain` "The file is too large."로 거절한다(`AttachmentController.kt:118-120`). 서버 `multipart max-file-size`는 `-1`이다(`application.yml:78-79`, F12) |
 | 폼 본문 한도 | `YonaProperties.kt:106` | `parsers.text.maxLength` 기본 102400 바이트. 넘으면 폼 값이 비고 413 화면 |
-| 단축키 입력 제외 | `ShortcutKey.js:42` | `INPUT`, `TEXTAREA`만 |
+| 단축키 입력 제외 | `ShortcutKey.js`의 `_runEventHandler` | `INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소 |
 | 이슈 `+` 메뉴 빈 상태 | `IssueCreateController.kt:78-106` | 최근 방문 프로젝트가 없으면 안내와 함께 첫 화면 |
 | 목록 "결과 없음" | `title.no.results` | 즐겨찾기, 프로젝트 4개 하위 탭, 최근 읽은 이슈가 각각 비면 |
 | 알림 없음 | `notification.none` | "알림 메시지가 없습니다." |
@@ -575,10 +575,10 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 |---|---|---|
 | `F`는 `ShortcutKey`가 아닌 `keypress`(`Usermenu.js`), 초점이 없을 때만 | `Usermenu.js:32-38,214-218` | 맞음. **추가**: 소문자 `f`와 `ㄹ`만이다(대문자 `F`는 안 됨). 목록 읽기가 끝나면(실패해도) 등록된다(F7) |
 | `ALT+S`는 `accesskey` | `navbar.html:69` | 맞음 |
-| 입력 제외는 `INPUT`, `TEXTAREA`만 | `ShortcutKey.js:42` | 맞음 |
+| 입력 제외는 `INPUT`, `TEXTAREA`만 | `ShortcutKey.js`의 `_runEventHandler` | 지금은 `SELECT`와 편집할 수 있는 요소도 제외한다 |
 | 도움말에는 `U`, `A`가 항상 있다 | `help/keymap.html:93-97` | 맞음. `U`는 로그인했을 때만 등록되는 점이 빠짐 |
 | 도움말 표가 "실제 등록된 키와 어긋날 수 있다"(2.1) | 프로젝트 칸은 지금 실제 등록 조건과 같고, `N`, `E`, `←`, `→`, `CTRL+A`는 화면 조건에 달렸다 | 10.2절과 F5 |
-| 구조: 키마다 핸들러 하나, 마지막 등록이 이긴다 | `ShortcutKey.js:136-139` | 맞음. 이탈을 취소해도 단축키는 그대로 동작한다(F3은 고쳤다, A-728) |
+| 구조: 키마다 핸들러 하나, 마지막 등록이 이긴다 | `ShortcutKey.js`의 `_setHandler` | 맞음. 이탈을 취소해도 단축키는 그대로 동작한다(F3은 고쳤다, A-728) |
 | `CTRL+SHIFT+ENTER`가 동작하지 않는다 | 등록 `issue.View.js:494`, 안내 `keymap.html:112-118`, 정규화 `ShortcutKey.js:227-238` | 지금은 동작한다(F4) |
 | 단축키 표(전역, 맥락, 화면) | `shell-scripts.md` 5절에 등록 위치와 순서까지 확정 | 표와 일치. 5절이 더 자세함(등록 줄, 중복 순서) |
 
@@ -588,7 +588,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 
 | 번호 | 내용 | 근거 | v1.6 |
 |---|---|---|---|
-| shell-F1 **[브라우저로 확인됨, v1.6 결함 유지, R-151]** | `title.boardDetail` 메시지 키가 `messages.properties`, `messages_ko_KR`, `_ja_JP`, `_ru_RU`, `_uz_UZ` 모두에 없다. `help/keymap`의 `#{'title.' + ${section}}`는 `boardDetail`에서 키를 못 찾는다. Thymeleaf 기본 동작으로는 `??title.boardDetail_ko_KR??` 모양이 나올 것이다(추측, 이 환경에서 렌더링하지 않음) | `keymap.html:56`, `board/view.html:128`, `MessageSourceConfig.kt:25`(`use-code-as-default-message=false`) | v1.6도 키가 없고 `Messages()`가 키를 그대로 보였다(`conf/messages*`에 없음) |
+| shell-F1 **[수정함, A-735, R-151]** | 지금은 다섯 언어에 있다. 고치기 전: `title.boardDetail` 메시지 키가 `messages.properties`, `messages_ko_KR`, `_ja_JP`, `_ru_RU`, `_uz_UZ` 모두에 없다. `help/keymap`의 `#{'title.' + ${section}}`는 `boardDetail`에서 키를 못 찾는다. Thymeleaf 기본 동작으로는 `??title.boardDetail_ko_KR??` 모양이 나올 것이다(추측, 이 환경에서 렌더링하지 않음) | `keymap.html:56`, `board/view.html:128`, `MessageSourceConfig.kt:25`(`use-code-as-default-message=false`) | v1.6도 키가 없고 `Messages()`가 키를 그대로 보였다(`conf/messages*`에 없음) |
 | shell-F2 **[수정됨, A-457]** | 로그인 대화상자의 **네트워크 오류 분기가 도달하지 못한다**. `yona.http`는 연결 실패에서도 `readyState: 4`인 객체를 만들고(수정 전 `http.js`), 대화상자는 `readyState == 0`일 때만 `user.login.failed.network`를 쓴다(`LoginDialog.js:150`). 시험이 `readyState: 0` 스텁을 써서 잡지 못한다(`logindraft.test.mjs:48-49`). 결과: 연결 실패도 `user.login.failed`(일반 문구)로 나온다. 같은 패턴이 `project.Global.js:108`에도 있다 (2026-11-11 수정: `http.js`의 `createXhr`가 응답이 없으면(연결 실패) `readyState`를 0으로 만든다(`http.js:77-78`). 로그인 대화상자의 네트워크 오류 분기(`LoginDialog.js:149-151`)와 `project.Global.js:108`이 닿는다. 시험 `logindraft.test.mjs:48-49`가 `readyState: 0`을 쓴다.) | 위 | jQuery 시절에는 연결 실패가 `readyState 0`이었다(추측: 이식 중에 생긴 어긋남) |
 | shell-F3 **[수정함, A-728, R-149]** | 고치기 전: `ShortcutKey`가 `beforeunload`에서 `destroy()`를 불러 `keydown` 처리기를 떼고 `htHandlers`를 null로 만든다. 댓글 입력 중 이탈 확인창(`CommentForm.js`, `common.comment.beforeunload.confirm`)에서 **취소**해도 이후 모든 단축키(`CTRL+ENTER` 포함)가 그 화면에서 죽었다. 지금은 `beforeunload`에서 정리하지 않아 취소하면 그대로 동작한다 | `ShortcutKey.js`, `CommentForm.js`의 `onBeforeUnloadWindow` | v1.6은 고치기 전과 같음(`yobi.ShortcutKey.js:58,214`) |
 | shell-F4 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | `CTRL+SHIFT+ENTER`(이슈 댓글 제출)는 도움말에 있으나 동작하지 않는다(위키 `ui-shortcuts.md` 10절이 Playwright로 확인). 원인 후보는 키 이름 정규화가 **인자 하나뿐인 비교 함수**로 정렬해(수정 전 `ShortcutKey.js`) `CTRL+SHIFT+ENTER`가 `SHIFT+CTRL+ENTER`가 되고 이벤트가 만드는 `CTRL+SHIFT+ENTER`와 다르다(추측, 정렬 구현에 따라 다름) (2026-11-11 수정: `_normalizeKeyString`이 보조키를 `ALT`, `CTRL`, `SHIFT` 순으로 앞에 두고 주 키를 맨 뒤에 둔다 `ShortcutKey.js:227-238`. 이벤트가 만드는 문자열과 같아져 등록 키 `CTRL+SHIFT+ENTER`가 동작한다.) | `issue.View.js:494`, `keymap.html:112-118` | R-147과 같은 계열 |
@@ -608,7 +608,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | shell-F18 **[검증: 결함 아님]** | 사이트 관리 메뉴의 활성 표시가 경로 **정확 일치**라(`requestPath == ...`) 하위 경로(상세, 새로 만들기)에서는 활성이 꺼진다. v1.6은 라우트 비교(`isActiveMenu(routes...)`)였다 | `site-mng-layout.html:25-41` | 비교 방식 다름(대조) |
 | shell-F19 **[브라우저로 확인됨 2026-11-11, R-163]** | 화면이 부르지 않는 즐겨찾기 GET이 있다: `GET /user/favoriteOrganizations`, `GET /user/favoriteIssues`(익명이면 NPE로 500). 레이아웃은 `UsermenuGetFoveriteIssuesUrl`을 심지만 `Usermenu.js`는 읽지 않는다. 조직 GET의 전역값은 아예 없다 | `layout.html:79`, `FavoriteApiController.kt:48-60,97-105` | 같음 |
 | shell-F20 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 즐겨찾기 토글 실패 때 `Usermenu.js`가 `JSON.parse(failure.responseText).reason`을 읽는데 서버가 주는 400 본문은 `Wrong project id` 같은 평문이라 파싱에서 스크립트 오류가 난다. 알림창이 뜨지 않는다(실제로 닿는 경우는 직접 호출뿐이라 영향은 작다) (2026-11-11 수정: `failureReason`이 JSON이면 `reason`, 짧은 평문이면 그 글자, 그 밖이면 상태 문구를 고른다 `Usermenu.js:196-212`. 알림은 `common.updateFailed`이다.) | `Usermenu.js:118,133,175`, `FavoriteApiController.kt:41,68` | |
-| shell-F21 **[브라우저로 확인됨, v1.6 결함 유지, R-150]** | **내 이슈 화면의 빠른 검색 "즐겨찾기"** 라벨(`span.favorite-issue`)이 `Usermenu.js`의 `.favorite-issue` 처리기에 잡혀, 라벨 글자를 누르면 `e.stopPropagation()` 뒤에 `POST /user/favoriteIssues/undefined`(`data-issue-id`가 없음)가 나가 400이 되고 필터 링크 클릭이 위임 처리기에 닿지 않을 수 있다(코드로 따라감, 실행 확인 안 함) | `issue/my-partial-search.html:43`, `Usermenu.js:124-139`, `issue.List.js:68` | 같은 마크업과 클래스(`my_partial_list_quicksearch.scala.html:108`) |
+| shell-F21 **[수정함, A-498, R-150]** | 지금은 `data-issue-id`가 있는 별에만 건다. 고치기 전: **내 이슈 화면의 빠른 검색 "즐겨찾기"** 라벨(`span.favorite-issue`)이 `Usermenu.js`의 `.favorite-issue` 처리기에 잡혀, 라벨 글자를 누르면 `e.stopPropagation()` 뒤에 `POST /user/favoriteIssues/undefined`(`data-issue-id`가 없음)가 나가 400이 되고 필터 링크 클릭이 위임 처리기에 닿지 않을 수 있다(코드로 따라감, 실행 확인 안 함) | `issue/my-partial-search.html:43`, `Usermenu.js:124-139`, `issue.List.js:68` | 같은 마크업과 클래스(`my_partial_list_quicksearch.scala.html:108`) |
 | shell-F22 **[검증: 결함 아님]** | `layout.html`은 `window.parent.document.title`과 `window.parent.history.replaceState`를 **무조건** 부른다(`parent`가 자기 자신이면 무해). 다른 출처가 이 문서를 iframe으로 끼우면 `X-Frame-Options: SAMEORIGIN`이 막지만, 같은 출처 부모가 있을 때만 의미가 있다 | `layout.html:43-44` | 같음 |
 | shell-F28 **[검증: 수정함(A-466, 2026-11-11)]** | 컨텍스트 경로를 붙이지 않는 주소가 남아 있다(하위 경로 배포에서 어긋남): 알림 더 보기가 부르는 `/notification?from=...&limit=...`(`partial-notifications.html:61`, 스크립트 문자열이라 `@{}`가 없고 `yona.http`도 접두어를 붙이지 않는다), 도움말 목차의 정보 페이지 링크 `'/' + 로그인 ID`(`help/toc.html:76,89`), 첨부 항목의 `data-href='/files/' + id`(`common/attachment-file.html:10`, 첨부 삭제 요청 주소로 쓰인다). `requestPath`는 `request.requestURI`라 컨텍스트 경로를 포함하므로 하위 경로 배포에서 `requestPath == '/sites/...'`, `requestPath != '/'`, `requestPath.substring(1)` 비교(`site-mng-layout.html:25-41`, `my-series-menu-tab.html:14-15`)도 어긋날 수 있다(추측: 실행해 보지 않았다) | `partial-notifications.html:61`, `help/toc.html:76,89`, `attachment-file.html:10`, `LayoutModelAdvice.kt:82` (2026-11-11 수정: `partial-notifications.html`의 더 보기 요청을 `[[@{/notification}]] + "?from=..."`로, `help/toc.html`의 두 링크와 `common/attachment-file.html`의 `data-href`를 `@{}`로 고쳤다. `requestPath` 비교 어긋남은 확인하지 않았다(추측으로 남는다)) | v1.6은 역방향 라우트로 접두어를 반영했다 |
 ## 18. 범위 점검

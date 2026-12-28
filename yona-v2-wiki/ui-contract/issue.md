@@ -97,7 +97,7 @@ updated: 2026-11-11
 
 ### 2.5 단축키 기구
 
-`J/esm/ShortcutKey.js`: 키 하나에 처리기 하나(`attach`가 덮어쓴다), 창 `keydown`에서 `INPUT`, `TEXTAREA` 대상이면 `bFormInput=true`로 알려 주고 `setKeymapLink`의 이동은 그 경우 하지 않는다. 한글 입력 중(`isComposing`, `keyCode 229`)은 무시한다. 화면 범위 키 목록: 목록 `N`, `LEFT`, `RIGHT`, `CTRL+A`(일괄 변경), 보기 `L`, `N`, `E`, `CTRL+SHIFT+ENTER`.
+`J/esm/ShortcutKey.js`: 키 하나에 처리기 하나(`attach`가 덮어쓴다), 창 `keydown`에서 `INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소가 대상이면 `bFormInput=true`로 알려 주고 `setKeymapLink`의 이동은 그 경우 하지 않는다. 한글 입력 중(`isComposing`, `keyCode 229`)은 무시한다. 화면 범위 키 목록: 목록 `N`, `LEFT`, `RIGHT`, `CTRL+A`(일괄 변경), 보기 `L`, `N`, `E`, `CTRL+SHIFT+ENTER`.
 
 ### 2.6 로컬 저장소와 쿠키
 
