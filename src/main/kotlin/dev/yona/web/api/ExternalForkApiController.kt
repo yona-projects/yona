@@ -93,7 +93,7 @@ class ExternalForkApiController(
 
         return try {
             val fork = forks.fork(original, destination, name, scope, user)
-            ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(fork)))
+            ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(fork, user)))
         } catch (e: Exception) {
             log.error("Failed to fork \"{}/{}\"", original.owner, original.name, e)
             requests.message(HttpStatus.INTERNAL_SERVER_ERROR, "failed to fork the project")

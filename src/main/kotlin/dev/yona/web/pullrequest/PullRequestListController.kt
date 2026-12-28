@@ -95,7 +95,8 @@ class PullRequestListController(
     private val siteUrls: SiteUrls,
     private val listService: dev.yona.domain.issue.IssueListService,
     private val labelService: dev.yona.domain.issue.IssueLabelService,
-    private val formOptions: dev.yona.web.issue.IssueFormOptions
+    private val formOptions: dev.yona.web.issue.IssueFormOptions,
+    private val originals: dev.yona.access.OriginalProjects
 ) {
 
     @GetMapping("/{user}/{project}/pullRequests")
@@ -232,7 +233,7 @@ class PullRequestListController(
         return branches.map { branch ->
             val from = requireNotNull(branch.project)
             val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(from.owner, from.name))
-            val target = repositories.defaultBranch(from.originalProject ?: from)
+            val target = repositories.defaultBranch(originals.visible(from, viewer) ?: from)
             PushedBranchRow(
                 "${from.owner}/${from.name}:${CodePageAssembler.branchItemName(branch.name.orEmpty())}", helper.agoOrDateString(branch.pushedDate),
                 "$base/newPullRequestForm?fromBranch=${UrlPaths.encodeEach(branch.name.orEmpty())}&toBranch=${UrlPaths.encodeEach(target)}", "$base/pushedBranch/${branch.id}/delete",

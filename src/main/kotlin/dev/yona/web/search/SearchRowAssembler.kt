@@ -35,7 +35,8 @@ class SearchRowAssembler(
     private val projectViews: ProjectViewFactory,
     private val milestoneStatuses: MilestoneStatusService,
     private val reviewLinks: ReviewLinks,
-    private val messages: MessageSource
+    private val messages: MessageSource,
+    private val originals: dev.yona.access.OriginalProjects
 ) {
 
     /**
@@ -53,7 +54,7 @@ class SearchRowAssembler(
                 is ReviewComment -> review(item, keyword, projectScoped, viewer)
                 is Milestone -> milestone(item, keyword, projectScoped)
                 is User -> user(item)
-                is Project -> project(item)
+                is Project -> project(item, viewer)
                 else -> throw IllegalArgumentException("지원하지 않는 검색 결과입니다: ${item.javaClass}")
             }
         }
@@ -149,8 +150,8 @@ class SearchRowAssembler(
         since = user.createdDate?.let { SimpleDateFormat("MMM dd, yyyy", Locale.US).format(it) }.orEmpty()
     )
 
-    private fun project(project: Project): SearchProjectRow {
-        val original = project.originalProject
+    private fun project(project: Project, viewer: User?): SearchProjectRow {
+        val original = originals.visible(project, viewer)
         return SearchProjectRow(
             owner = project.owner.orEmpty(), name = project.name.orEmpty(), logoUrl = projectViews.of(project).logoUrl,
             originalOwner = original?.owner, originalName = original?.name, overview = project.overview,

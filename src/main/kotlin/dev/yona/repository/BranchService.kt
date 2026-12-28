@@ -39,10 +39,10 @@ class BranchService(
      * v1.6 `getBranches`는 태그와 원격 참조(`refs/remotes/` 아래)까지 "브랜치"로 모았다. 태그와 원격 참조는 브랜치 화면과 풀 리퀘스트의
      * 출발, 도착 목록에서 의미가 없어(`decisions.md` D-30) 이 함수의 결과에서 뺀다. 태그와 원격 참조를 포함한 이름은 [RepositoryService.refNames]를 쓴다.
      */
-    fun branches(project: Project): List<BranchInfo> = metrics.operation(project.vcs, "branches") { infos(project, refs(project).branches(project)) }
+    fun branches(project: Project, original: Project? = null): List<BranchInfo> = metrics.operation(project.vcs, "branches") { infos(project, original, refs(project).branches(project)) }
 
     /** 기본 브랜치(`HEAD`가 가리키는 브랜치)이다. 저장소가 비어 `HEAD`를 풀 수 없으면 `null`이다. */
-    fun headBranch(project: Project): BranchInfo? = refs(project).headBranch(project)?.let { infos(project, listOf(it)).single() }
+    fun headBranch(project: Project, original: Project? = null): BranchInfo? = refs(project).headBranch(project)?.let { infos(project, original, listOf(it)).single() }
 
     /** [branchName](`refs/heads/…`)이 [branches] 목록에 있으면 `true`이다. 이름 그대로 견주며 풀 리퀘스트는 읽지 않는다. */
     fun exists(project: Project, branchName: String): Boolean = refs(project).branches(project).any { it.name == branchName }
@@ -50,8 +50,8 @@ class BranchService(
     /** 브랜치를 지운다(병합 여부와 관계없이 강제로). 기본 브랜치이면 [DefaultBranchDeletionException]이다. */
     fun delete(project: Project, branchName: String) = refs(project).deleteBranch(project, branchName)
 
-    private fun infos(project: Project, heads: List<RefHead>): List<BranchInfo> {
-        val latest = latestPullRequests(project, heads.map { it.name })
+    private fun infos(project: Project, original: Project?, heads: List<RefHead>): List<BranchInfo> {
+        val latest = latestPullRequests(project, original, heads.map { it.name })
         return heads.map { head ->
             BranchInfo(
                 name = head.name, shortName = head.name.removePrefix(HEADS_PREFIX), headCommitId = head.headCommitId, headCommitShortId = head.headCommitShortId,
@@ -61,11 +61,11 @@ class BranchService(
     }
 
     /**
-     * 브랜치마다 가장 최근(번호가 큰) 풀 리퀘스트이다. 포크한 프로젝트이면 원본으로 보낸 풀 리퀘스트도 찾는다 (v1.6 `PullRequest.findTheLatestOneFrom`).
+     * 브랜치마다 가장 최근(번호가 큰) 풀 리퀘스트이다. [original]이 있으면 그 원본으로 보낸 풀 리퀘스트도 찾는다 (v1.6 `PullRequest.findTheLatestOneFrom`).
      * 브랜치 수만큼 질의하지 않게 이름을 묶어 읽는다.
      */
-    private fun latestPullRequests(project: Project, branches: List<String>): Map<String, PullRequest> {
-        val ids = listOfNotNull(project.id, project.originalProject?.id)
+    private fun latestPullRequests(project: Project, original: Project?, branches: List<String>): Map<String, PullRequest> {
+        val ids = listOfNotNull(project.id, original?.id)
         return branches.chunked(BRANCHES_PER_QUERY).flatMap { pullRequests.findLatestFromBranches(requireNotNull(project.id), it, ids) }
             .groupBy { requireNotNull(it.fromBranch) }.mapValues { (_, found) -> found.maxBy { it.number ?: 0L } }
     }

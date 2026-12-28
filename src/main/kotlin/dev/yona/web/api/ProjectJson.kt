@@ -16,22 +16,22 @@ import org.springframework.stereotype.Component
  * [PullRequestJson]과 같은 규칙이다: 이슈 API와 같은 카멜 규칙, 사용자는 `{loginId, name}`, 시각은 ISO이고 없으면 `null`이다.
  */
 @Component
-class ProjectJson(private val menuSettings: ProjectMenuSettingRepository, private val pullRequestJson: PullRequestJson, private val siteUrls: SiteUrls) {
+class ProjectJson(private val menuSettings: ProjectMenuSettingRepository, private val pullRequestJson: PullRequestJson, private val siteUrls: SiteUrls, private val originals: dev.yona.access.OriginalProjects) {
 
-    /** 프로젝트 한 건이다. `menus`는 켜 둔 메뉴이고, 포크이면 `originalProject`, 조직 소유이면 `organization`이 있다. */
-    fun project(project: Project): Map<String, Any?> = project(project, project.id?.let { menuSettings.findFirstByProjectId(it) })
+    /** 프로젝트 한 건이다. `menus`는 켜 둔 메뉴이고, 포크이고 [viewer]가 원본을 읽을 수 있으면 `originalProject`, 조직 소유이면 `organization`이 있다. */
+    fun project(project: Project, viewer: User?): Map<String, Any?> = project(project, viewer, project.id?.let { menuSettings.findFirstByProjectId(it) })
 
     /** 프로젝트 여러 건이다. 모양은 [project]와 같고 메뉴 설정을 한 번에 읽는다. */
-    fun projects(projects: List<Project>): List<Map<String, Any?>> {
+    fun projects(projects: List<Project>, viewer: User?): List<Map<String, Any?>> {
         val menus = projects.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { menuSettings.findByProjectIdIn(it) }.associateBy { it.project?.id }
-        return projects.map { project(it, menus[it.id]) }
+        return projects.map { project(it, viewer, menus[it.id]) }
     }
 
-    private fun project(project: Project, menu: dev.yona.domain.project.ProjectMenuSetting?): Map<String, Any?> {
+    private fun project(project: Project, viewer: User?, menu: dev.yona.domain.project.ProjectMenuSetting?): Map<String, Any?> {
         return linkedMapOf(
             "id" to project.id, "owner" to project.owner, "name" to project.name, "overview" to project.overview, "vcs" to project.vcs, "scope" to project.projectScope?.name,
             "createdAt" to pullRequestJson.iso(project.createdDate), "url" to siteUrls.path(UrlPaths.projectPath(project.owner, project.name)),
-            "originalProject" to project.originalProject?.let { linkedMapOf("owner" to it.owner, "name" to it.name) },
+            "originalProject" to originals.visible(project, viewer)?.let { linkedMapOf("owner" to it.owner, "name" to it.name) },
             "organization" to project.organization?.name,
             "menus" to linkedMapOf("code" to (menu?.code == true), "issue" to (menu?.issue == true), "pullRequest" to (menu?.pullRequest == true), "review" to (menu?.review == true), "milestone" to (menu?.milestone == true), "board" to (menu?.board == true), "wiki" to (menu?.wiki == true))
         )

@@ -112,7 +112,7 @@ class ExternalProjectManageApiController(
             if (errors.hasErrors()) return invalid(errors.fields())
         }
         val project = createService.create(form, user)
-        return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(project)))
+        return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(project, user)))
     }
 
     // --- 설정 바꾸기 ---
@@ -166,7 +166,7 @@ class ExternalProjectManageApiController(
             if (validation.hasErrors()) return invalid(validation.errors.fields())
         }
         settingService.update(project, form, null, user.loginId)
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(project)))
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(project, user)))
     }
 
     // --- 지우기 ---

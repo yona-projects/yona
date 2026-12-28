@@ -141,7 +141,7 @@ class SearchItem(
     @get:Schema(description = "사용자의 가입일") val since: String? = null,
     @get:Schema(description = "프로젝트의 소유자") val owner: String? = null,
     @get:Schema(description = "프로젝트의 설명") val overview: String? = null,
-    @get:Schema(description = "프로젝트가 포크이면 원본") val originalProject: OriginalProjectRef? = null
+    @get:Schema(description = "프로젝트가 포크이고 원본을 읽을 수 있으면 원본") val originalProject: OriginalProjectRef? = null
 )
 
 @Schema(description = "검색 결과의 작성자")

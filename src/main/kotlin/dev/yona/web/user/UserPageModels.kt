@@ -44,7 +44,7 @@ data class UserPullRequestRow(
 /**
  * 사용자 페이지의 프로젝트 탭 한 줄이다. v1.6 `app/views/user/partial_projectlist.scala.html`이다.
  *
- * @property originalOwner 원본 프로젝트의 소유자. 포크가 아니면 `null`이다
+ * @property originalOwner 원본 프로젝트의 소유자. 포크가 아니거나 보는 사람이 원본을 읽을 수 없으면 `null`이다
  * @property memberCount 구성원 수(사이트 관리자 역할 제외)
  * @property showWatchButton 보는 사람이 소유자가 아니면 `true`이다
  * @property watching 보는 사람이 구독 중이면 `true`이다

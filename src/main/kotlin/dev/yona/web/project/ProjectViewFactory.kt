@@ -31,12 +31,13 @@ class ProjectViewFactory(
     projectUsers: ProjectUserRepository,
     users: UserRepository,
     permissions: SessionPermissions,
-    repositoryUrls: RepositoryUrls
+    repositoryUrls: RepositoryUrls,
+    originals: dev.yona.access.OriginalProjects
 ) {
 
     private val dependencies = ProjectViewContext.Dependencies(
         projectService, accessControl, menuSettings, attachments, watches, unwatches, favorites,
-        projectUsers, users, permissions, repositoryUrls
+        projectUsers, users, permissions, repositoryUrls, originals
     )
 
     /** 현재 요청의 사용자가 보는 [project]의 화면 정보이다. */

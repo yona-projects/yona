@@ -11,7 +11,7 @@
             <div class="project-header-avatar">
                 <img th:src="@{${view.logoUrl}}" />
             </div>
-            <div class="project-breadcrumb-wrap" th:classappend="${view.forked} ? 'fork'">
+            <div class="project-breadcrumb-wrap" th:classappend="${view.original != null} ? 'fork'">
                 <div class="project-breadcrumb">
                     <span class="project-author hide-in-mobile"><a th:href="@{/{owner}(owner=${view.project.owner})}" th:text="${view.project.owner}"></a></span>
                     <span class="project-separator hide-in-mobile">/</span>
@@ -26,10 +26,10 @@
                         G
                     </span>
                 </div>
-                <div class="project-origin" th:if="${view.forked}">
+                <div class="project-origin" th:if="${view.original != null}">
                     <span class="project-origin-title" th:text="#{fork.original}"></span>
-                    <a th:href="@{/{owner}/{name}(owner=${view.project.originalProject.owner},name=${view.project.originalProject.name})}" class="project-origin-name">
-                        <th:block th:text="${view.project.originalProject.owner} + ' / ' + ${view.project.originalProject.name}"></th:block>
+                    <a th:href="@{/{owner}/{name}(owner=${view.original.owner},name=${view.original.name})}" class="project-origin-name">
+                        <th:block th:text="${view.original.owner} + ' / ' + ${view.original.name}"></th:block>
                     </a>
                 </div>
             </div>

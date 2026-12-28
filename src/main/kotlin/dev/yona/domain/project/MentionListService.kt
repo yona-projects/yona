@@ -1,6 +1,5 @@
 package dev.yona.domain.project
 
-import dev.yona.domain.enumeration.Operation
 import dev.yona.access.asResource
 import dev.yona.domain.comment.IssueComment
 import dev.yona.domain.board.PostingRepository
@@ -25,7 +24,7 @@ class MentionListService(
     private val userLookup: dev.yona.domain.user.UserLookup,
     private val issues: IssueRepository,
     private val postings: PostingRepository,
-    private val accessControl: dev.yona.access.AccessControl
+    private val originals: dev.yona.access.OriginalProjects
 ) {
 
     /**
@@ -160,7 +159,7 @@ class MentionListService(
      */
     @Transactional(readOnly = true)
     fun issues(project: Project, query: String, limit: Int, viewer: User?): List<Issue> {
-        val original = project.originalProject?.takeIf { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) }
+        val original = originals.visible(project, viewer)
         val projectId = requireNotNull((original ?: project).id)
         val visible = "(i.isDraft is null or i.isDraft = false or i.authorId = :viewer)"
         val jpql = if (query.isEmpty()) {

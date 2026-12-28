@@ -53,10 +53,10 @@
                     <div style="float:left">
                         <div class="header">
                             <a th:href="@{/{owner}/{name}(owner=${project.owner},name=${project.name})}" class="black" th:text="${row.showsOwner} ? ${project.owner + ' / ' + project.name} : ${project.name}"></a>
-                            <span th:if="${row.view.forked}" class="small-font blue-txt">
-                                <a class="origin-title" th:href="@{/{owner}/{name}(owner=${project.originalProject.owner},name=${project.originalProject.name})}">
+                            <span th:if="${row.view.original != null}" class="small-font blue-txt">
+                                <a class="origin-title" th:href="@{/{owner}/{name}(owner=${row.view.original.owner},name=${row.view.original.name})}">
                                     <i class="yobicon-split"></i>
-                                    <th:block th:text="${project.originalProject.owner} + ' / ' + ${project.originalProject.name}"></th:block>
+                                    <th:block th:text="${row.view.original.owner} + ' / ' + ${row.view.original.name}"></th:block>
                                 </a>
                             </span>
 

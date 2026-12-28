@@ -149,7 +149,7 @@ class UserPageAssembler(
 
     private fun projectRow(project: Project, pageUser: User, viewer: User?): UserProjectRow {
         val view = projectViews.of(project)
-        val original = project.originalProject
+        val original = view.original
         val projectId = requireNotNull(project.id)
         return UserProjectRow(
             owner = project.owner.orEmpty(), name = project.name.orEmpty(), logoUrl = view.logoUrl,

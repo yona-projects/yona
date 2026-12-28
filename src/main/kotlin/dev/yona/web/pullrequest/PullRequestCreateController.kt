@@ -90,7 +90,8 @@ class PullRequestCreateController(
     private val meta: PullRequestMetaAssembler,
     private val assigneeService: dev.yona.domain.pullrequest.PullRequestAssigneeService,
     private val labelService: dev.yona.domain.pullrequest.PullRequestLabelService,
-    private val issueLabels: dev.yona.domain.issue.IssueLabelRepository
+    private val issueLabels: dev.yona.domain.issue.IssueLabelRepository,
+    private val originals: dev.yona.access.OriginalProjects
 ) {
 
     @GetMapping("/{user}/{project}/newPullRequestForm")
@@ -103,8 +104,8 @@ class PullRequestCreateController(
         val viewer = requireNotNull(currentUserProvider.get().user)
         guestError(project, viewer)?.let { return it }
 
-        val from = selectedProject(project, request.getParameter("fromProjectId"), false) ?: return ErrorViews.notFound()
-        val to = selectedProject(project, request.getParameter("toProjectId"), true) ?: return ErrorViews.notFound()
+        val from = selectedProject(project, request.getParameter("fromProjectId"), false, viewer) ?: return ErrorViews.notFound()
+        val to = selectedProject(project, request.getParameter("toProjectId"), true, viewer) ?: return ErrorViews.notFound()
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val fromBranches = branches.branches(from)
         val toBranches = branches.branches(to)
@@ -113,7 +114,7 @@ class PullRequestCreateController(
 
         val fromBranch = request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: fromBranches[0].name
         val toBranch = request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: repositories.defaultBranch(to)  // v1.6은 받는 프로젝트가 아니라 현재 프로젝트의 기본 브랜치를 썼다(R-42-4)
-        val associated = associationProjects(project)
+        val associated = associationProjects(project, viewer)
         val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
         return ModelAndView("pullrequest/create")
             .addObject("title", "title.newPullRequest")
@@ -143,8 +144,8 @@ class PullRequestCreateController(
         val viewer = requireNotNull(currentUserProvider.get().user)
         guestError(project, viewer)?.let { return it }
 
-        val from = selectedProject(project, request.getParameter("fromProjectId"), false) ?: return ErrorViews.notFound()
-        val to = selectedProject(project, request.getParameter("toProjectId"), true) ?: return ErrorViews.notFound()
+        val from = selectedProject(project, request.getParameter("fromProjectId"), false, viewer) ?: return ErrorViews.notFound()
+        val to = selectedProject(project, request.getParameter("toProjectId"), true, viewer) ?: return ErrorViews.notFound()
         if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 만들 때와 같이 있는 브랜치만 받는다. 빈 저장소이면 고를 브랜치가 없다
         val fromBranch = pullRequestBranches.canonical(from, request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).firstOrNull()?.name)
@@ -225,11 +226,11 @@ class PullRequestCreateController(
             ErrorViews.badRequest("Guest is not allowed this request", views.of(project), "PROJECT_HOME").also { it.status = HttpStatus.FORBIDDEN }
         } else null
 
-    /** 현재 프로젝트, 그 포크, 포크이면 원본(코드와 풀 리퀘스트 메뉴를 켠 경우)이다 (v1.6 `Project.getAssociationProjects`). */
-    private fun associationProjects(project: Project): List<Project> {
+    /** 현재 프로젝트, 그 포크, 포크이면 원본(읽을 수 있고 코드와 풀 리퀘스트 메뉴를 켠 경우)이다 (v1.6 `Project.getAssociationProjects`). */
+    private fun associationProjects(project: Project, viewer: User): List<Project> {
         val result = mutableListOf(project)
         result += projects.findByOriginalProjectId(requireNotNull(project.id))
-        val original = project.originalProject
+        val original = originals.visible(project, viewer)
         if (original != null && usesPullRequest(original)) result += original
         return result
     }
@@ -251,10 +252,11 @@ class PullRequestCreateController(
 
     /**
      * 선택한 프로젝트이다. 번호를 주지 않으면 보내는 쪽은 현재 프로젝트, 받는 쪽은 포크이고 원본이 풀 리퀘스트를 받으면 원본이다 (v1.6 `getSelectedProject`).
+     * 원본을 읽을 수 없으면 현재 프로젝트가 받는 쪽이다. v1.6처럼 원본을 고르면 포크 안에서 만들 요청까지 403이 된다.
      */
-    private fun selectedProject(project: Project, projectId: String?, isToProject: Boolean): Project? {
+    private fun selectedProject(project: Project, projectId: String?, isToProject: Boolean, viewer: User): Project? {
         if (!projectId.isNullOrEmpty() && projectId.all { it.isDigit() }) return projectId.toLongOrNull()?.let { projects.findById(it).orElse(null) }
-        val original = project.originalProject
+        val original = originals.visible(project, viewer)?.takeUnless { unreadable(viewer, it) }
         return if (isToProject && original != null && usesPullRequest(original)) original else project
     }
 

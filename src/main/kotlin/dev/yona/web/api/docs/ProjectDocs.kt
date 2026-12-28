@@ -24,7 +24,7 @@ class ProjectDetail(
     @get:Schema(description = "공개 범위", allowableValues = ["PUBLIC", "PROTECTED", "PRIVATE"], example = "PUBLIC") val scope: String?,
     @get:Schema(description = "만든 시각", example = "2026-10-30T10:15:30+0900") val createdAt: String?,
     @get:Schema(description = "웹 화면의 주소") val url: String,
-    @get:Schema(description = "포크이면 원본. 아니면 `null`", nullable = true) val originalProject: OriginalProjectRef?,
+    @get:Schema(description = "포크이면 원본. 포크가 아니거나 토큰 주인이 원본을 읽을 수 없으면 `null`", nullable = true) val originalProject: OriginalProjectRef?,
     @get:Schema(description = "조직 소유이면 조직 이름. 아니면 `null`", nullable = true) val organization: String?,
     @get:Schema(description = "켜 둔 메뉴") val menus: ProjectMenus
 )

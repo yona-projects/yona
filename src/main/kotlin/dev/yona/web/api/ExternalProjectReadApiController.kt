@@ -69,7 +69,7 @@ class ExternalProjectReadApiController(
     fun get(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
         val target = support.target(owner, projectName, null, request, requireCodeAccess = false)
         target.error?.let { return it }
-        return support.ok(json.project(requireNotNull(target.project)))
+        return support.ok(json.project(requireNotNull(target.project), target.user))
     }
 
     /** 토큰 사용자가 구성원인 프로젝트이다. `public_repo`만 가진 토큰은 공개 프로젝트만 본다. 응답은 `{"projects": [...]}`이다. */
@@ -80,7 +80,7 @@ class ExternalProjectReadApiController(
     fun mine(request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val found = projects.findProjectsByMember(requireNotNull(user.id)).distinctBy { it.id }
-        return support.ok(linkedMapOf("projects" to found.filter { visibleToToken(it) && orgPolicy.visible(it) }.sortedBy { it.id }.let { json.projects(it) }))
+        return support.ok(linkedMapOf("projects" to found.filter { visibleToToken(it) && orgPolicy.visible(it) }.sortedBy { it.id }.let { json.projects(it, user) }))
     }
 
     /** 소유자(사용자나 조직)의 프로젝트 가운데 토큰 사용자가 읽을 수 있는 것이다. 응답은 `{"projects": [...]}`이다. */
@@ -91,7 +91,7 @@ class ExternalProjectReadApiController(
     fun ofOwner(@PathVariable owner: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val found = projectLists.listedByOwner(owner, user).filter { visibleToToken(it) }
-        return support.ok(linkedMapOf("projects" to json.projects(found)))
+        return support.ok(linkedMapOf("projects" to json.projects(found, user)))
     }
 
     /** 프로젝트 구성원과 역할(`manager`, `member`)이다. 사이트 관리자 역할은 뺀다. 응답은 `{"members": [{"loginId", "name", "role"}]}`이다. */
