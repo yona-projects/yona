@@ -358,13 +358,11 @@
 
                     .caret {
                         margin-left: 5px;
-                        vertical-align: middle;
                         display: inline-block;
                         vertical-align: middle !important;
                         width: calc(0px + 8px);
                         @include transition(all 0.15s ease);
                         height: calc(0px + 4px);
-                        vertical-align: top;
                         border-top: 4px solid $low-white;
                         border-right: 4px solid transparent;
                         border-left: 4px solid transparent;
@@ -432,32 +430,24 @@
         @include border-radius(0 3px 3px 0);
     }
 
+    // 높이, 안쪽 여백, 폭은 아래의 `.search-box`(v1.6 입력란 크기) 규칙이 정한다.
     input {
-        outline:0 none;
         border:0;
-        height: 30px;
-        padding:0 10px;
         margin:0;
         background: transparent;
-        width: 50px;
         @include transition(width .3s ease);
-
-        &:focus {
-            width: 200px;
-        }
     }
 
     button {
         background:transparent;
         border:0;
-        outline:0 none;
         margin: 5px;
     }
 
 }
 
 // 프로젝트와 조직의 머리이다(A-483). GitHub, GitLab처럼 배경 이미지 없는 흰 바탕의 얇은 한 줄이다: 작은 아바타, 이름, 별과 배지, 오른쪽의 동작 단추.
-// 예전에는 120px 배너 위에 로고가 튀어나오고 상단 바가 그 위에 반투명으로 겹쳤다(v1.6). 올린 이미지는 프로젝트 홈의 머리 줄 배경으로 보인다(.has-banner).
+// 예전에는 120px 배너 위에 로고가 튀어나오고 상단 바가 그 위에 반투명으로 겹쳤다(v1.6). 올린 이미지는 모든 프로젝트와 조직 화면의 머리 줄 배경으로 보인다(.has-banner).
 .project-header-outer {
     background-color: #fff;
     // 아래 테두리는 두지 않는다(A-513): 머리 줄이 사이드바에 바로 붙으므로 사이에 회색 선이 보이면 안 된다.
@@ -604,7 +594,7 @@
 
 // 프로젝트 하위 모든 화면과 조직 화면의 머리(A-511, A-514, 선생님 지시 2026-11-12): 원래 있던 얇은 줄의 높이는 키우지 않고 그 위에 프로젝트 이미지(올린 이미지 또는 기본 벽돌 배경)를 깐다.
 // 이미지는 잘려도 그대로 둔다(가운데를 보인다). 밝은 바탕을 전제로 한 글자색은 어두운 그라데이션 위에서 읽히도록 흰색 계열로 바꾼다.
-// 다른 화면의 머리는 위의 얇은 흰 줄 그대로이다.
+// 머리 템플릿(`project/header.html`, `organization/header.html`)은 항상 `has-banner`를 붙이므로 위의 흰 줄은 배치만 쓰인다.
 .project-header-outer.has-banner {
     background-color: #565656;
     background-position: center;
@@ -869,8 +859,6 @@
 }
 
 .siteintro {
-    border-bottom:1px solid #e8e8e8;
-
     background-image:linear-gradient(rgba(0, 0, 0, 0.58), rgba(0,0,0, 0.42)), url('../images/bg-samples/photo-svetacreative.jpg');
     background-size:     cover;
     background-repeat:   no-repeat;
@@ -885,7 +873,7 @@
         background-size: 100vw 170px;
         background-repeat : no-repeat;
         overflow:auto;
-        width:750px;
+        max-width:750px;
         text-align:center;
         margin:0 auto;
     }
@@ -946,7 +934,6 @@
 
 
     h2 {
-        padding:0;
         font-size: 1.625rem;
         font-weight:normal;
         margin-top: 30px;
@@ -1155,7 +1142,8 @@
 
 #notification-more {
     margin-top: 20px;
-    width: calc(95% + 26px);
+    box-sizing: border-box;
+    width: 100%;
 }
 
 .content-container {
@@ -1284,7 +1272,7 @@
                             min-height:20px;
 
                             .message {
-                                word-break : break-all;
+                                overflow-wrap: anywhere;
                                 line-height:1.25rem;
                             }
 
@@ -1623,10 +1611,8 @@
 
     .btns-row {
         display:block;
-        text-align:center;
         margin:0px auto 20px;
         text-align:center;
-
     }
 }
 
@@ -1864,10 +1850,8 @@
             .answer {
                 vertical-align: top;
                 display: table-cell;
-                line-height: 1rem;
-
                 text-align: justify;
-                word-break: break-all;
+                overflow-wrap: anywhere;
                 line-height: 180%;
                 padding-right:9%
             }
@@ -2039,28 +2023,47 @@ label.inline-list {
     .member {
         border-bottom:1px solid #DDD;
         padding: 10px 5px;
-        display:block;
+        // 아바타, 이름과 아이디, 단추의 세 열이다. 이름이 길면 단추와 겹치지 않고 자기 열 안에서 줄을 바꾼다.
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
         position: relative;
 
+        > .avatar-wrap { grid-area: 1 / 1 / 3 / 2; }
+
         .member-name {
+            grid-area: 1 / 2;
             margin-top:2px;
             line-height: 1.25rem;
             font-weight: bold;
+            overflow-wrap: anywhere;
         }
 
         .member-id {
+            grid-area: 2 / 2;
             line-height: 1.25rem;
             color:#ccc;
+            overflow-wrap: anywhere;
         }
 
         .member-setting {
-            position: absolute;
-            right:0;
-            top: 15px;
+            grid-area: 1 / 3 / 3 / 4;
+            margin-right: -5px;
+            padding-left: 10px;
+            white-space: nowrap;
 
             .owner {
                 margin-top:5px;
                 padding:5px;
+            }
+        }
+
+        // 휴대폰에서는 역할과 삭제 단추를 이름 아래 줄에 둔다. 소유자 표시는 짧으므로 오른쪽 끝에 그대로 둔다.
+        @media (max-width: 575.98px) {
+            .member-setting:has(> .btn-group) {
+                grid-area: 3 / 2;
+                margin: 6px 0 0;
+                padding: 0;
             }
         }
     }
@@ -2466,8 +2469,6 @@ label.inline-list {
             flex:0 0 auto;
             width:200px !important;
             max-width:200px !important;
-            height:30px;
-            box-sizing:border-box;
             margin-bottom:0;
             text-align:right;
             background-color:#FFF;
@@ -2802,7 +2803,7 @@ label.inline-list {
         color: #000;
         padding: 10px 20px;
         background-color:$yobi-white-dark;
-        word-break:break-all;
+        overflow-wrap:anywhere; // 띄어쓰기에서 먼저 끊고, 끊을 곳이 없는 긴 글만 낱말 가운데에서 끊는다
         @include border-radius(10px);
     }
     .date {
@@ -2986,6 +2987,11 @@ label.inline-list {
                         margin-left: 12px;
                         padding: 5px 0 4px 10px;
                         border-bottom: 1px dashed #ccc;
+                        overflow-wrap: anywhere;
+
+                        // 답글에는 `.markdown-wrap`이 없어 본문의 그림과 동영상 폭 제한이 걸리지 않는다.
+                        img, video { max-width: 100%; }
+                        video { height: auto; max-height: 50vh; }
 
                         .no-text-decoration {
                             color: #0e90d2;
@@ -3049,7 +3055,8 @@ label.inline-list {
                   box-shadow: 2px 2px 1px 0 rgb(220, 220, 220)
                 }
                 .meta-info {
-                    height:calc(22px + 10px);
+                    display: flow-root;
+                    min-height:calc(22px + 10px);
                     padding:5px 15px;
 
                     margin-bottom: 0;
@@ -3318,8 +3325,8 @@ label.inline-list {
     }
 
     &.desc { /* pre */
-        word-break: break-all;
-        word-wrap: break-word;
+        word-break: normal; // `pre`의 `break-all`을 덮는다
+        overflow-wrap: anywhere;
         font-size:0.75rem;
         background:transparent;
         border:none;
@@ -3332,7 +3339,6 @@ label.inline-list {
         position: relative;
         top: -1px;
         display: inline-block;
-        outline:none;
         background-color:transparent;
         border:0;
         line-height: 0;
@@ -3529,7 +3535,6 @@ div.markdown-preview {
 
     .attached-files {
         display:none;
-        padding: 0;
         margin-bottom: 0;
         margin-top: 15px;
         border-top: 1px solid #e0e0e0;
@@ -3539,8 +3544,10 @@ div.markdown-preview {
 
 .attached-file {
     display: inline-block;
-    height: 30px;
-    line-height: 1.875rem;
+    // 좁은 폭에서 이름, 삭제, "본문에 넣기"가 한 줄에 들어가지 않으면 상자가 늘어난다. 한 줄이면 테두리까지 30px이다.
+    max-width: calc(100% - 8px);
+    min-height: 30px;
+    line-height: 1.75rem;
     border: 1px solid #ccc;
     background: #fafafa;
     padding: 0 10px;
@@ -3558,7 +3565,7 @@ div.markdown-preview {
     }
     .name {
         display: inline-block;
-        max-width: 250px;
+        max-width: min(250px, 100%);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space:nowrap;
@@ -3577,7 +3584,7 @@ div.markdown-preview {
     }
     .btn-delete {
         width: 30px;
-        height: 30px;
+        height: 28px;
         font-size: 1.5em;
         font-weight: bold;
         &:hover { color:$primary; }
@@ -3636,9 +3643,10 @@ div.markdown-preview {
 // -- //
 
 .frm-wrap {
-    dl, dt, dd { margin:0; padding:0; }
+    dl, dd { margin:0; padding:0; }
     dt {
         margin:3px 0px 1px 0px;
+        padding:0;
 
         label {
             font-weight:bold;
@@ -4109,21 +4117,12 @@ label.issue-item-row {
             display: none;
         }
         .btn-show-reviewcards {
+            // 본문이 폭을 모두 쓰므로 바깥에 둘 자리가 없다. 오른쪽 위에 띄워 커밋 작성자와 비교 표가 피해 가게 한다.
             display:block;
-            position:absolute;
-            top:0; right:-52px;
+            float:right;
+            position:relative;
+            margin:0 0 10px 10px;
             z-index:10;
-        }
-    }
-
-    .non-ranged-threads-wrap {
-        margin-top:20px;
-
-        .btn-thread-minimize { display:none; }
-        .comment-thread-wrap {
-            border-right:1px solid #ddd;
-            border-left:1px solid #ddd;
-            @include border-radius(0 3px 3px 0);
         }
     }
 
@@ -4248,9 +4247,10 @@ label.issue-item-row {
     }
 }
 .voters-dialog {
-    width:340px;
-    margin-left:-170px;
     text-align:left;
+
+    // Bootstrap 5의 `.modal`은 화면 전체를 덮는 상자이므로 폭은 안쪽 창이 정한다.
+    .modal-dialog { max-width:340px; }
 
     .btn-icon-close { margin-top:-2px; }
 
@@ -4388,24 +4388,29 @@ label.issue-item-row {
                 padding:12px 3px;
                 font-family:$fixed-font-family;
                 font-size:0.75rem;
-                width: calc(70px + 6px);
+                white-space:nowrap;
+                width: calc(70px + 36px);
 
                 a {
                     color:$secondary;
                     &:hover { color:$theme-link-hover; text-decoration:underline; }
                 }
 
+                // `display: none`이면 키보드로 갈 수 없으므로 투명하게만 숨긴다. 칸 왼쪽 밖은 `.shell-main`이 잘라 내므로 아이디 옆에 둔다.
                 .btn-copy-commitId {
-                    display:none;
+                    color:$secondary;
+                    opacity:0;
                     &.hover { background:#f1f1f1; }
                 }
 
-                &:hover {
-                    .btn-copy-commitId {
-                        position:absolute; display:block;
-                        top:15px; left:-15px;
-                        color:$secondary;
-                    }
+                &:hover,
+                &:focus-within {
+                    .btn-copy-commitId { opacity:1; }
+                }
+
+                // 마우스가 없으면 늘 보인다.
+                @media (hover: none) {
+                    .btn-copy-commitId { opacity:1; }
                 }
             }
             .messages { vertical-align:top;}
@@ -4664,8 +4669,8 @@ label.issue-item-row {
         .messages {
            .number-of-comments { float: right; position: relative; }
 
-           /* fileList */
-           span {
+           /* fileList. 메시지 펼치기 단추(`.moreBtn`) 안의 글자 상자는 제외한다 */
+           > span {
                display:block; max-width:50%;
                @include text-overflow;
            }
@@ -4695,6 +4700,14 @@ label.issue-item-row {
             float: left;
             max-width: 70%;/*590px;*/
             @include text-overflow;
+
+            // 좁은 폭에서는 작성자와 날짜가 자리를 다 써 커밋 메시지가 보이지 않으므로 줄을 바꾼다.
+            @media (max-width: 720px) {
+                float: none;
+                max-width: none;
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
 
             span {
                 padding-right:5px;
@@ -4747,6 +4760,7 @@ label.issue-item-row {
 
     .whoami {
         margin-top:15px;
+        overflow-wrap: anywhere;
 
         .name {
             font-size:1.125rem;
@@ -4932,7 +4946,6 @@ label.issue-item-row {
 
     .title_area {
       overflow:hidden;
-      margin-bottom:29px;
       padding-bottom:8px;
       border-bottom:1px solid #ddd;
 
@@ -4979,7 +4992,7 @@ label.issue-item-row {
             font-size: 0.75rem;
             padding: 10px 0;
             text-overflow: ellipsis;
-            word-break : break-all;
+            overflow-wrap: anywhere;
             line-height: 1.25rem;
             .user-id {
                 font-size: 0.8125rem;
@@ -5190,16 +5203,14 @@ label.issue-item-row {
 
 .input-mini-min {
   /* BS5의 `.form-control`은 블록이고 폭에 안쪽 여백을 포함해(border-box) 30px 폭에서 숫자가 한 자리만 보인다. v1.6의 입력란은 인라인이고 폭이 글자 영역이었다 */
+  @include v16-input-box;
   display: inline-block;
-  box-sizing: content-box;
-  padding: 4px 6px;
   width: 30px;
-  border: none;
+  border: 1px solid #ccc; // v1.6은 `input[type=number]`의 테두리와 흰 배경이 `border: none`을 이겼다
   top: 4px;
   position: relative;
-  background-color: #F7F7F7;
+  background-color: #fff;
   text-align: right;
-  border: none;
 }
 
 .btn-flat{
@@ -5401,7 +5412,7 @@ label.issue-item-row {
 }
 
 .diff-body {
-    font-family: "monospace", Consolas, Tahoma;
+    font-family: $fixed-font-family;
 
     .isBinary { color:#bbb; padding:5px 10px; }
     .btnPop { position:absolute; display:none; }
@@ -5453,13 +5464,13 @@ label.issue-item-row {
             }
 
             .diff-partial-code {
-                overflow: auto;
                 overflow-x: auto;
                 overflow-y: hidden;
 
                 // 코드가 가로로 스크롤되어도 댓글 스레드는 화면 왼쪽에 붙어 있다. 예전에는 스크롤 때마다 JS가 margin-left를 스크롤량으로
                 // 바꿨고(code.Diff.js), 지금은 CSS sticky가 한다(D-124, 동작 차이 10번). 나중에 추가된 스레드도 따라온다.
-                .comment-thread-wrap {
+                // 접힌 스레드는 제외한다. 펼치기 단추(`.btn-thread-here`)의 자리는 `.diff-body` 기준이라 스레드가 기준 상자가 되면 어긋난다.
+                .comment-thread-wrap:not(.fold) {
                     position: sticky;
                     left: 0;
                 }
@@ -5812,7 +5823,6 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
     }
 
     .content {
-        display: box;
         display: -webkit-box;
         overflow:hidden;
         text-overflow:ellipsis;
@@ -5820,7 +5830,7 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
         max-height: 60px;
         -webkit-line-clamp: 3;
         -webkit-box-orient:vertical;
-        word-break:break-all;
+        overflow-wrap:anywhere;
     }
 
     .info {
@@ -6695,7 +6705,6 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
         margin-top:0;
         margin-right:1px;
         line-height:1;
-        outline:none;
         border:0;
         @include border-radius(2px);
         @include box-shadow(inset 0px -1px 1px rgba(0, 0, 0, 0.3));
@@ -6736,6 +6745,25 @@ div.diff-body[data-outdated="true"] tr:hover .icon-comment {
   background-color: #ad0000;
   text-align: center;
   font-weight: bold;
+}
+
+// 띠가 있으면 화면 위쪽에 붙는 다른 줄(일괄 변경 도구줄, 이슈 정보, 파일 목록, 리뷰 목록)을 띠의 높이만큼 내린다. 붙는 자리가 여럿이므로 한 곳에서 정한다.
+// 폭 조건은 각 요소가 붙어 다니는 폭이다. 도구줄이 붙었는지는 `issue.MassUpdate.js`가 `top`을 읽어 판정한다.
+.main:has(> .admin-logged-in-affix) {
+  $band-height: 44px; // 글자 한 줄(24px)과 위아래 여백(10px씩)
+
+  @media (min-width: 721px) {
+    .filter-wrap.mass-update-sticky { top: $band-height; }
+  }
+
+  @media (min-width: 992px) {
+    .issue-info.sticky-top { top: $band-height; max-height: calc(97vh + 15px - #{$band-height}); }
+  }
+
+  @media (min-width: 1280px) {
+    .diff-tree { top: $band-height + 12px; max-height: calc(100vh - 24px - #{$band-height}); }
+    .codediff-wrap .review-wrap .review-container { top: $band-height + 10px; max-height: calc(100vh - 20px - #{$band-height}); }
+  }
 }
 
 .no-margin-no-padding {
@@ -7992,7 +8020,7 @@ text-expander {
     .tf-steps { flex:1; min-width:300px; }
     .tf-secret code { display:inline-block; padding:6px 10px; font-size:1rem; letter-spacing:1px; }
     .tf-codes {
-        display:grid; grid-template-columns:repeat(2, minmax(150px, 1fr)); gap:10px 28px; max-width:420px; margin:16px 0; padding:20px 24px;
+        display:grid; grid-template-columns:repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap:10px 28px; max-width:420px; margin:16px 0; padding:20px 24px;
         border:1px solid #ddd; border-radius:6px; background:#fafafa; list-style:none; font-family:monospace; font-size:1.125rem;
     }
 }
@@ -8004,9 +8032,8 @@ text-expander {
     .option-text small { color:#666; }
     .tf-actions { display:flex; gap:12px; margin-top:16px; .btn { height:40px; } }
 }
-// SSO 설정 화면(LDAP, OIDC, SAML 2): 입력란은 칸을 채우고(`w-100`) 화면 폭은 한 값으로 맞춘다. 옵션 카드도 입력란과 같은 폭으로 늘려 오른쪽 끝이 어긋나지 않게 한다
+// SSO 설정 화면(LDAP, OIDC, SAML 2): 입력란은 칸을 채우고(`w-100`) 화면 폭은 한 값으로 맞춘다. 옵션 카드는 한 줄이 길어지지 않게 640px까지만 쓴다(A-594, `.site-setting-wrap .sso-form`)
 .page-wrap-outer .sso-form { max-width: 46rem; }
-.page-wrap-outer .sso-form .security-settings .option { max-width: none; }
 .two-factor-page .tf-steps label.form-label { display:block; margin:16px 0 6px; font-weight:bold; }
 .two-factor-page .alert { margin-top:16px; }
 
@@ -8109,13 +8136,6 @@ text-expander {
  * BS5의 reboot는 border-box이고 `.form-control`이 안쪽 여백 6px 12px를 주어, 같은 폭 값이 안쪽 여백만큼 좁고 높이가 달라졌다. 폭을 정해 쓰는 입력란에 v1.6의 치수를 되돌린다.
  * 테두리 색 같은 모양은 D-56(BS5 고유 모양)대로 둔다.
  */
-@mixin v16-input-box {
-  box-sizing: content-box;
-  height: 20px;
-  padding: 4px 6px;
-  line-height: 1.25rem;
-}
-
 /* 상단 검색 상자: v1.6은 입력란이 content-box 폭 50px에 안쪽 여백 5px 10px(전체 70px)이고 단추는 높이 20px이었다 */
 .search-box {
   input {
@@ -8136,13 +8156,6 @@ text-expander {
 /* 프로젝트 홈의 복제 주소 입력란 */
 .project-home-header .project-clone-wrap .project-clone-url {
   @include v16-input-box;
-}
-
-/* 사용자 페이지의 "최근 N일" 입력란: v1.6은 `input[type=number]`의 테두리와 흰 배경이 `border: none`을 이겼다 */
-.input-mini-min {
-  @include v16-input-box;
-  border: 1px solid #ccc;
-  background-color: #fff;
 }
 
 /* 검색줄의 입력란(`.textbox`), 멤버 추가와 이메일 추가의 아이디 입력란, 웹훅과 라벨 입력란 */
@@ -8271,12 +8284,12 @@ textarea.editorSeries.content {
   padding: 4px 10px;
 }
 
-/* 이슈 일괄 변경 드롭다운(A-377): v1.6은 `.btn.medium`이라 높이 30px, 폭 107px, 안쪽 여백 0 0 0 12px이었다 */
+/* 이슈 일괄 변경 드롭다운(A-377): v1.6은 `.btn.medium`이라 높이 30px, 폭 107px, 안쪽 여백 0 0 0 12px이었다. 이름이 긴 언어에서는 글자와 화살표가 단추 밖으로 나가지 않게 넓어진다 */
 .mass-update-form .btn-group > .dropdown-toggle {
   box-sizing: border-box;
-  width: 107px;
+  min-width: 107px;
   height: 30px;
-  padding: 0 0 0 12px;
+  padding: 0 10px 0 12px;
   line-height: 1.25rem;
   text-align: left;
 }
@@ -8492,11 +8505,15 @@ textarea.editorSeries.content {
 
 
 // 모달 머리글(A-537): v1.6(BS2) 마크업은 × 닫기 단추를 제목 앞에 두어 BS5에서 × 가 제목 왼쪽에 붙고 제목(h3)이 크게 나왔다.
-// 마크업 순서는 그대로 두고 단추를 오른쪽 끝으로 보내며 제목을 BS5 모달 제목 크기로 맞춘다. 15개 화면의 모달이 같은 마크업이다.
+// 마크업 순서는 그대로 두고 단추를 오른쪽 끝으로 보내며 제목을 BS5 모달 제목 크기로 맞춘다. 닫기 단추가 없는 머리글은 순서를 뒤집지 않는다.
 .modal-header {
-    flex-direction: row-reverse;
     align-items: center;
     justify-content: space-between;
+
+    &:has(> .btn-close) { flex-direction: row-reverse; }
+
+    // 프로필 사진 자르기 창의 미리보기이다.
+    &.center-txt { justify-content: center; }
 
     h3, h4, h5 {
         margin: 0;
@@ -8524,7 +8541,8 @@ textarea.editorSeries.content {
         padding-top: 0;
         padding-bottom: 1rem;
 
-        .ybtn-danger {
+        .ybtn-danger,
+        .btn-danger {
             display: block;
             width: 100%;
             margin: 0;
@@ -9039,6 +9057,18 @@ form#newProjectForm, form#importGit {
             white-space: nowrap;
         }
 
+        // 휴대폰에서는 제목이 첫 줄을 모두 쓰고(길면 줄을 바꾼다) 진행 막대, 개수, 상태는 다음 줄에 놓인다.
+        @media (max-width: 720px) {
+            flex-wrap: wrap;
+            gap: 6px 12px;
+
+            > a {
+                flex-basis: 100%;
+                overflow-wrap: anywhere;
+                white-space: normal;
+            }
+        }
+
         .upload-progress {
             flex: none;
             width: 120px;
@@ -9095,6 +9125,14 @@ form#newProjectForm, form#importGit {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            // 긴 이름의 라벨이 제목을 밀어내지 않게 제목에 200px을 먼저 주고, 라벨과 시각은 모자라면 다음 줄로 넘긴다.
+            @media (max-width: 991.98px) {
+                flex-wrap: wrap;
+
+                > a:not(.badge) { flex-basis: 200px; }
+                > .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
             }
 
             .child-issue-date {
@@ -9376,11 +9414,6 @@ form#newProjectForm, form#importGit {
     display: none;
 }
 
-@media (max-width: 900px) {
-    .diff-tree-layout { flex-direction: column; }
-    .diff-tree { position: static; flex: none; width: 100%; max-height: 240px; }
-}
-
 // A-572: 비교 화면의 되돌아가는 링크와 변경 요약 줄(파일 수, 추가와 삭제 줄).
 .compare-back { margin-bottom: 8px; }
 
@@ -9479,7 +9512,7 @@ form#newProjectForm, form#importGit {
     .item-card-name {
         font-weight: 600;
         font-size: 1.0625rem;
-        word-break: break-all;
+        overflow-wrap: anywhere;
     }
 
     .item-card-type {
@@ -9499,7 +9532,7 @@ form#newProjectForm, form#importGit {
         font-size: 0.8125rem;
 
         dt { color: #6c757d; font-weight: normal; }
-        dd { margin: 0; min-width: 0; word-break: break-all; }
+        dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
     }
 
     // 단추는 카드 아래쪽에 모은다

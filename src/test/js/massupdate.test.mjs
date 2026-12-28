@@ -9,7 +9,7 @@ const TPL = `<script type="text/x-yona-template" id="labelListItem">
 /** 서버가 `data-issue-labels`에 담는 라벨 하나이다. 분류 이름과 상관없이 분류 번호는 9이다. */
 const issueLabels = (category, id, name) => JSON.stringify({ categoryId: 9, category, exclusive: false, id, name });
 const HTML = (labelsOfIssue1, sticky = false, state = 'open') => `${TPL}
-${sticky ? '<style>body{margin:0}.filter-wrap.mass-update-sticky{position:sticky;top:0;height:30px;background:#fff}</style><div style="height:300px">위 여백</div><div class="filter-wrap mass-update-sticky">막대</div><div style="height:3000px">긴 목록</div>' : ''}<div class="inner">
+${sticky ? '<style>body{margin:0}.filter-wrap.mass-update-sticky{position:sticky;top:' + (sticky === true ? 0 : sticky) + 'px;height:30px;background:#fff}</style><div style="height:300px">위 여백</div><div class="filter-wrap mass-update-sticky">막대</div><div style="height:3000px">긴 목록</div>' : ''}<div class="inner">
 <div class="mass-update-wrap"><form id="mass-form-bar"><input class="chk" type="checkbox" data-issue-id="1" data-issue-state="${state}" data-issue-labels="[${labelsOfIssue1.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}]"><div class="mass-actions"><span class="mass-selected"><b class="mass-count">0</b>개 선택됨</span><button type="button" id="mass-close" data-mass-state="CLOSED" hidden>닫기</button><button type="button" id="mass-reopen" data-mass-state="OPEN" hidden>다시 열기</button><a href="#" id="mass-all" data-mass-select-all>모두 선택</a><a href="#" id="mass-clear" data-mass-clear>선택 해제</a></div></form></div><input class="chk" type="checkbox" data-issue-id="2" data-issue-state="open" data-issue-labels="">
 <div id="st"></div><div id="as"></div><div id="ms"></div>
 <div id="al"><button>붙이기</button></div><div id="dl" data-name="detachingLabelIds"><button>떼기</button></div>
@@ -89,6 +89,15 @@ export const tests = [
     // 막대의 stuck 클래스는 padding을 바꿔 높이가 달라지므로, 판정 기준은 "붙기 전 자연스러운 위치"가 화면 위에 닿았는가이다. 자연 위치 300px 근처 한 칸(1px) 차이는 허용한다
     const mismatches = out.filter(([y, stuck]) => stuck !== (y >= 300));
     assert.deepEqual(mismatches, [], JSON.stringify(out)); assert.deepEqual(page.errors, []); await page.close();
+  } },
+  { name: '붙는 막대: 관리자 로그인 띠 아래(top 44px)에 붙는 화면에서는 줄이 그 자리에 닿을 때 stuck을 단다', run: async () => {
+    const page = await open(issueLabels('Bug', 1, 'x'), 44);
+    const out = [];
+    for (const y of [0, 250, 254, 258, 300, 1000, 254, 0]) {
+      await page.evaluate((y) => window.scrollTo(0, y), y); await page.waitForTimeout(120);
+      out.push([y, await page.evaluate(() => document.querySelector('.filter-wrap.mass-update-sticky').classList.contains('stuck'))]);
+    }
+    assert.deepEqual(out.filter(([y, stuck]) => stuck !== (y >= 256)), [], JSON.stringify(out)); await page.close();
   } },
   { name: '붙는 막대: 창 크기가 바뀌어 막대가 이미 위에 붙어 있게 되면 stuck을 단다', run: async () => {
     const page = await open(issueLabels('Bug', 1, 'x'), true);

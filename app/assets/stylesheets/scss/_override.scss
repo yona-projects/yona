@@ -1,7 +1,4 @@
 /** override bootstrap.css **/
-.modal-backdrop, .modal-backdrop.fade.show {
-    @include opacity(50); /** default backdrop opacity is 80% **/
-}
 
 /**
  * select2 4.x 덮어쓰기 (decisions.md D-95).
@@ -161,7 +158,6 @@
 .tooltip.show {
   font-size: 0.75rem;
   opacity: 1;
-  filter: alpha(opacity=100);
 }
 
 .welcome-table {
@@ -201,9 +197,15 @@ input:-webkit-autofill {
     }
 }
 
+// 마크다운 정화기(`MarkdownRenderer`)가 `class="video-js"`를 지우므로 본문의 `video` 요소에도 건다. 재생기가 만든 안쪽 `video`(`.vjs-tech`)의 크기는 재생기가 정한다.
+.markdown-wrap video:not(.vjs-tech),
 .video-js {
+    max-width: 100%;
     max-height: 50vh;
-    max-width: 100vh;
+}
+
+.markdown-wrap video:not(.vjs-tech, .video-js) {
+    height: auto;
 }
 
 .viewer-container.viewer-backdrop {

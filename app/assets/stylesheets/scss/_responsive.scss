@@ -64,13 +64,6 @@
     img {
       padding: 0 !important;
       box-shadow: none !important;
-
-      margin-left: auto !important;
-      margin-right: auto !important;
-      max-width: 100vw !important;
-      position: relative;
-      left: -15px;
-      display: block;
     }
   }
 
@@ -166,6 +159,12 @@
   input[type="text"],
   input[type="number"],
   input[type="password"],
+  input[type="email"],
+  input[type="search"],
+  input[type="url"],
+  input[type="tel"],
+  input[type="date"],
+  select,
   textarea {
     font-size: 1rem !important;
   }
@@ -294,10 +293,6 @@
     display: none;
   }
 
-  .comment-body {
-    padding: 10px 10px !important;
-  }
-
   .textarea-box {
     textarea {
       width: 100%;
@@ -407,10 +402,6 @@
   .nav-tabs li a {
     padding-left: 5px !important;
     padding-right: 5px !important;
-  }
-
-  .readme .readme-wrap .readme-body {
-    padding: 0;
   }
 
   .search-wrap.underline {

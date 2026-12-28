@@ -21,7 +21,7 @@ async function open(width) {
   return page;
 }
 const rect = (page, s) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; }, s);
-const openPanel = (page) => page.evaluate(() => { const e = document.getElementById('mySidenav'); e.style.width = '360px'; });
+const openPanel = (page) => page.evaluate(() => { const e = document.getElementById('mySidenav'); e.style.width = '360px'; e.classList.add('open'); });
 
 export const tests = [
   {
@@ -60,9 +60,10 @@ export const tests = [
     name: '패널이 닫혀 있으면 하단 문구도 보이지 않고, 열면 패널 맨 아래 오른쪽에 놓인다(A-491)',
     async run() {
       const page = await open(1280);
-      // 닫힌 패널(폭 0, overflow 숨김) 안에서 잘리려면 문구가 패널을 기준으로 놓여야 한다(fixed는 패널 밖으로 새어 나와 닫혀도 보인다)
-      const st = await page.evaluate(() => ({ pos: getComputedStyle(document.querySelector('.sidebar-bottom')).position, ov: getComputedStyle(document.getElementById('mySidenav')).overflowX }));
-      assert.equal(st.pos, 'absolute');
+      // 닫힌 패널은 폭이 0이고 숨겨지므로 문구도 보이지 않고 초점도 받지 않는다. 문구가 패널 안(fixed가 아님)에 있어야 함께 숨는다
+      const st = await page.evaluate(() => ({ pos: getComputedStyle(document.querySelector('.sidebar-bottom')).position, vis: getComputedStyle(document.querySelector('.sidebar-bottom')).visibility, ov: getComputedStyle(document.getElementById('mySidenav')).overflowX }));
+      assert.notEqual(st.pos, 'fixed');
+      assert.equal(st.vis, 'hidden');
       assert.equal(st.ov, 'hidden');
       await openPanel(page);
       const b = await rect(page, '.sidebar-bottom'); const p = await rect(page, '#mySidenav');

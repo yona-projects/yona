@@ -77,18 +77,12 @@ input[type="search"], input[type="tel"], input[type="color"] {
     text-shadow: none;
     line-height: 1.25rem;
     font-size: 0.875rem;
-    outline:0 none;
     border: 1px solid rgba(0,0,0,.15);
     -webkit-border-radius: 3px !important;
     -moz-border-radius: 3px !important;
     border-radius: 3px !important;
     @include box-shadow(0 1px 0 rgba(0,0,0,.05));
     @include transition(all 0.3s ease);
-}
-@-moz-document url-prefix() {
-    *>:where(.ybtn).dropdown-toggle {
-        padding:3px 0 !important;
-    }
 }
 .dropdown-menu {
     padding:0; width:inherit; overflow:hidden;
@@ -453,7 +447,6 @@ span.issue-label {
     }
 
     .modal-content {
-        @include border-radius(none);
         border:10px solid #bebebe;
         padding:16px 20px;
     }
@@ -532,8 +525,8 @@ span.issue-label {
             width: 90%;
             font-size:0.9375rem;
             display:inline-block;
-            word-wrap: break-word;
-            word-break:break-all;
+            word-break: normal; // 토스트의 `keep-all`을 덮는다
+            overflow-wrap: anywhere;
             margin: 0;
             vertical-align:middle;
         }
@@ -576,7 +569,6 @@ span.issue-label {
     line-height: 1.25rem;
     font-size: 0.875rem;
     @include transition(all 0.3s ease);
-    outline:0 none;
     position:relative;
     margin-bottom: 0;
     margin-left: .3em;
@@ -646,7 +638,7 @@ span.issue-label {
     }
 
 
-    &.ybtn-primary, &.ybtn-success,&.ybtn-info, &.ybtn-danger,&.ybtn-inverse, &.ybtn-disabled, &ybtn-warning, &.ybtn-transparent, &.ybtn-watching  {
+    &.ybtn-primary, &.ybtn-success,&.ybtn-info, &.ybtn-danger,&.ybtn-inverse, &.ybtn-disabled, &.ybtn-transparent, &.ybtn-watching  {
         color:$yobi-white;
     }
 
@@ -920,7 +912,7 @@ span.issue-label {
                 }
             }
 
-            &.active, &:selected {
+            &.active {
                 > a {
                     background: rgba(255,255,255,0.25);
                     color:#292929;
@@ -1016,20 +1008,19 @@ span.issue-label {
 }
 
 
-.tooltip {
-    white-space:nowrap;
+// 폭(200px)과 줄바꿈은 Bootstrap 5 기본값을 쓴다. 끊을 곳이 없는 이름만 상자 안에서 끊는다.
+.tooltip-inner {
+    overflow-wrap:anywhere;
 }
 
 .btn-transparent {
     background:transparent;
     border:0;
-    outline:none;
 }
 
 .btn-transparent-with-fontsize-lineheight {
     background:transparent;
     border:0;
-    outline:none;
     font-size:0;
     line-height:normal;
 }
@@ -1083,7 +1074,6 @@ span.issue-label {
         background-color:transparent;
         border:0;
         height: 20px;
-        outline:0 none;
         position:absolute;
         top:5px;
         right:5px;
@@ -1094,7 +1084,6 @@ span.issue-label {
     font-weight: bold;
     display: block;
     padding: 4px 4px 0px 4px;
-    color: 666;
 }
 
 

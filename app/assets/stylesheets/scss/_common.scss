@@ -18,8 +18,10 @@ a {
     color: inherit;
     text-decoration: none;
     outline: none;
-    &:hover { outline: none !important; text-decoration: underline; }
-    &:focus { outline: none !important; text-decoration: underline; }
+    &:hover { text-decoration: underline; }
+    &:focus { outline: none; text-decoration: underline; }
+    // 그림이나 아이콘만 든 링크는 밑줄이 그려지지 않으므로 키보드로 옮긴 초점은 윤곽선으로 알린다.
+    &:focus-visible { outline: 2px solid #0d6efd; outline-offset: 0; }
 }
 input[type=number]::-webkit-inner-spin-button,
 input[type=number]::-webkit-outer-spin-button {
@@ -27,7 +29,7 @@ input[type=number]::-webkit-outer-spin-button {
     margin: 0;
 }
 
-.btn-transparent { border: 0; padding: 0; background: transparent; }
+.btn-transparent { padding: 0; } // 바탕과 테두리는 `_yobiUI.scss`가 없앤다
 /* 아이콘 하나만 든 단추(즐겨찾기 별, 새로고침, 사이드바 닫기)이다. 단추의 기본 모양만 없애 원래 아이콘처럼 보이게 하고, 자리와 색은 각 화면의 규칙을 따른다. */
 :where(.star-toggle, .plain-button) {
     padding: 0;
@@ -38,7 +40,18 @@ input[type=number]::-webkit-outer-spin-button {
 }
 /* 글줄 안의 별은 단추로 바꾸기 전과 같은 높이에 둔다 */
 .favorite-issue.star-toggle, .user-project-list.star-toggle { display: inline-flex; vertical-align: text-top; }
-.star-toggle:focus-visible, .plain-button:focus-visible { outline: 2px solid #0d6efd; }
+/* 키보드로 옮긴 초점의 표시이다. 단추의 기본 모양을 없앤 요소는 여기에 더한다. */
+.star-toggle:focus-visible,
+.plain-button:focus-visible,
+.btn-transparent:focus-visible,
+.btn-transparent-with-fontsize-lineheight:focus-visible,
+.ybtn:focus-visible,
+.commitMsg.moreBtn:focus-visible,
+.btn-preset-color:focus-visible,
+.search-bar .search-btn:focus-visible,
+.search-box button:focus-visible { outline: 2px solid #0d6efd; outline-offset: 1px; }
+/* 입력란은 마우스로 눌러도 `:focus-visible`이므로 다른 입력란의 초점 테두리와 같은 색을 쓴다 */
+.search-box input:focus-visible { outline: 2px solid $primary; outline-offset: -2px; }
 .nm { margin: 0 !important; }
 .hidden {
     display: none !important;
@@ -46,16 +59,6 @@ input[type=number]::-webkit-outer-spin-button {
 }
 
 .cb { clear:both; }
-.blind {
-    overflow:hidden;
-    position:absolute;
-    top:0;
-    left:0;
-    width:0;
-    height:0;
-    font-size:0;
-    line-height:0
-}
 
 /** pagination **/
 .page-navigation-wrap {
@@ -154,16 +157,8 @@ input[type=number]::-webkit-outer-spin-button {
     border-radius: 3px !important;
     border: 1px solid #ccc;
 }
-.avatar-wrap {
-    width:32px; height:32px;
-    vertical-align:top;
-    overflow:hidden; display:inline-block;
-
-    &.small { width:24px; height:24px;   }
-    &.smaller { width:20px; height:20px;   }
-    &.mid   { width:64px; height:64px;   }
-    &.large { width:128px; height:128px; }
-}
+// 나머지 크기(`.small`, `.large` 등)와 기본 모양은 `_yobiUI.scss`가 정한다.
+.avatar-wrap.mid { width:64px; height:64px; }
 
 /** text style **/
 .bold { font-weight:bold; }
@@ -196,10 +191,6 @@ input[type=number]::-webkit-outer-spin-button {
 .yobicon-middle{
     vertical-align: bottom;
     margin-bottom: 3px;
-}
-
-.bold{
-    font-weight: bold;
 }
 
 .small-font{

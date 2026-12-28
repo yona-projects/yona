@@ -523,9 +523,10 @@ $violet:  #9c27b0;
       padding: 5px;
     }
 
+    /* 이름이 남는 폭을 먼저 쓰고 소유자는 폭의 45%까지 쓴다. 그래도 넘치면 줄이고 전체 이름은 title로 보인다 */
     .project-name{
+      flex: 1 1 auto;
       min-width: 50px;
-      max-width: 150px;
       text-overflow: ellipsis;
       overflow: hidden;
       white-space: nowrap;
@@ -533,7 +534,6 @@ $violet:  #9c27b0;
       -webkit-font-smoothing: antialiased;
 
       &.org-name {
-        max-width: 140px;
         font-size: 0.875rem;
         color: #00bcd4;
       }
@@ -562,11 +562,11 @@ $violet:  #9c27b0;
       padding-right: 10px;
       font-size: 0.75rem;
       text-align: right;
-      flex-shrink: 3;
+      flex: 0 1 auto;
       text-overflow: ellipsis;
       overflow: hidden;
       white-space: nowrap;
-      max-width: calc(50px + 10px);
+      max-width: 45%;
       min-width: calc(40px + 10px);
       a {
         &:hover {
@@ -592,7 +592,7 @@ $violet:  #9c27b0;
     display: inline-block;
     font-size: 0.8125rem;
     white-space: break-spaces;
-    word-break: break-all;
+    overflow-wrap: anywhere;
     max-width: 240px;
   }
 
@@ -857,6 +857,9 @@ $violet:  #9c27b0;
 /* The side navigation menu */
 #mySidenav {
   width: 0; /* 0 width - change this with JavaScript */
+  /* 폭만 0이면 안의 링크와 단추가 키보드 초점을 받는다. `Usermenu.js`가 열 때 붙이는 `open`에서만 보인다 */
+  visibility: hidden;
+  &.open { visibility: visible; }
   /* A-490: v1.6의 사이드바(`.pin`)는 화면 왼쪽에 있었으므로 햄버거가 여는 이 패널도 왼쪽 가장자리에 붙는다.
      본문을 밀어내지 않고 위에 덮이며(absolute, z-index), 상단 바 아래에서 화면 아래까지 이어진다. */
   position: absolute; /* Stay in place */
@@ -886,15 +889,15 @@ $violet:  #9c27b0;
   /* v1.6의 `row-fluid`는 바깥 여백이 없고 안의 `span5`는 폭이 상자 전체였다. BS5의 `.row`는 바깥으로 거터의 절반만큼 나가
      상자가 화면 오른쪽 밖으로 10px 나가고, `col-lg-5`는 폭의 5/12만 써서 메뉴가 좁게 접혔다 */
   --bs-gutter-x: 0;
-  > .right-menu { flex: 0 0 350px; max-width: 350px; } /* v1.6의 `.right-menu`는 폭 350px이다 */
+  > .right-menu {
+    flex: 0 0 350px; max-width: 350px; /* v1.6의 `.right-menu`는 폭 350px이다 */
+    display: flex; flex-direction: column; min-height: calc(100% - 10px); /* 위 여백 10px을 뺀다 */
+  }
 
-  /* 하단 문구: v1.6처럼 패널 맨 아래 오른쪽에 붙인다 */
+  /* 하단 문구: v1.6처럼 패널 맨 아래 오른쪽에 붙인다. 목록이 패널보다 길면 겹치지 않고 목록 아래에 이어진다 */
   .sidebar-bottom {
-    position: absolute; /* 패널 안에 놓여 패널이 닫히면(폭 0) 함께 잘린다. fixed로 두면 닫혀도 화면에 남는다 */
-    bottom: 8px;
-    left: 0;
-    width: 100%;
-    padding-right: 15px;
+    margin-top: auto;
+    padding: 0 15px 8px 0;
     text-align: right;
     color: gray;
     pointer-events: none;

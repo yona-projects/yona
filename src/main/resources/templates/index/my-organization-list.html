@@ -21,7 +21,7 @@
                         <i class="yobicon-angle-right"></i>
                     </div>
                     <div class="projectName-owner all-org-names flex-item">
-                        <div class="project-name org-name flex-item" th:text="${menu.loginId}"></div>
+                        <div class="project-name org-name flex-item" th:title="${menu.loginId}" th:text="${menu.loginId}"></div>
                         <div class="project-owner flex-item sub-project-counter"></div>
                     </div>
                 </div>
@@ -38,7 +38,7 @@
                         <i class="yobicon-angle-right"></i>
                     </div>
                     <div class="projectName-owner all-org-names flex-item">
-                        <div class="project-name org-name flex-item" th:text="${org.name}"></div>
+                        <div class="project-name org-name flex-item" th:title="${org.name}" th:text="${org.name}"></div>
                         <div class="project-owner flex-item"><th:block th:if="${org.projectCount != null}" th:text="${org.projectCount}"></th:block></div>
                     </div>
                 </div>

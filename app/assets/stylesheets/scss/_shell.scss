@@ -195,26 +195,6 @@ $shell-gap: 14px;
         display: none;
     }
 
-    .nav-tabs {
-        flex-wrap: nowrap;
-        justify-content: flex-end; // 글자 탭이 숨은 줄에는 새로고침 아이콘만 있으므로 오른쪽 끝에 붙인다
-        margin-bottom: 4px !important;
-        border-bottom: 0;
-        font-size: 0.6875rem;
-
-        // 전역 탭 규칙(`.page-wrap-outer .nav-tabs:not(.small) > .nav-item > .nav-link { padding: 0 30px }`, v1.6의 탭 여백)과 같은 우선순위로
-        // 뒤에 두어 사이드바 안의 탭만 좁힌다. 30px 여백이면 세 번째 탭과 새로고침이 구역 밖으로 잘린다.
-        &:not(.small) > .nav-item > .nav-link {
-            padding: 4px 4px;
-            font-size: 0.75rem; // `.nav-link`가 글자 크기를 직접 가지므로 위 `.nav-tabs`의 크기를 물려받지 못한다
-            white-space: nowrap;
-        }
-
-        .refresh-button {
-            padding: 8px 0 0 4px;
-        }
-    }
-
     // 프로젝트의 하위 탭(최근 방문, 개인, 지켜보는, 참여 중인) 네 개가 구역 폭 한 줄에 들어가도록 칸을 나누어 쓴다. 원래는 각 탭이
     // 좌우 8px 여백으로 떠 있어 합이 구역 폭보다 커 마지막 탭이 아래 줄로 밀렸다. 이름이 길어 한 줄에 들어가지 않는 언어(영어, 러시아어,
     // 우즈베크어)에서는 마지막 탭이 구역 밖으로 잘리지 않게 다음 줄로 넘긴다.
@@ -258,17 +238,6 @@ $shell-gap: 14px;
 
         .yobicon-hearts { color: red; vertical-align: middle; }
     }
-}
-
-// 접힌 띠에서는 바로가기 구역을 숨긴다(아이콘 항목과 펴기 단추만 남는다).
-html[data-sidebar="collapsed"] .shell-shortcuts,
-html[data-sidebar="collapsed"] .shell-sidebar-switch {
-    display: none;
-}
-
-// 바로가기 보기였어도 접힌 띠에서는 맥락 메뉴(아이콘)가 보인다.
-html[data-sidebar="collapsed"] .shell-sidebar[data-shell-view="shortcuts"] [data-shell-pane="home"] {
-    display: block;
 }
 
 // 사이드바 맨 위의 선택 단추 줄(홈, 즐겨찾기, 프로젝트, 최근 읽은 이슈)이다(sidebar 브랜치). shell/shortcuts.ts가 선택 상태를 맞춘다.
@@ -327,6 +296,17 @@ html[data-sidebar="collapsed"] .shell-sidebar[data-shell-view="shortcuts"] [data
 
 // 접힌 사이드바는 44px 좁은 띠이다(shell/sidebar.ts가 `html[data-sidebar="collapsed"]`를 붙인다). 항목은 아이콘만 남는다(이름은 이름표). 접고 펴기는 상단 바 햄버거가 맡는다.
 @media (min-width: 992px) {
+    // 접힌 띠에서는 바로가기 구역을 숨긴다(아이콘 항목과 펴기 단추만 남는다). 접은 기억은 폭과 상관없이 적용되므로, 접을 수 없는 좁은 폭의 서랍에는 걸리지 않게 이 폭 안에 둔다.
+    html[data-sidebar="collapsed"] .shell-shortcuts,
+    html[data-sidebar="collapsed"] .shell-sidebar-switch {
+        display: none;
+    }
+
+    // 바로가기 보기였어도 접힌 띠에서는 맥락 메뉴(아이콘)가 보인다.
+    html[data-sidebar="collapsed"] .shell-sidebar[data-shell-view="shortcuts"] [data-shell-pane="home"] {
+        display: block;
+    }
+
     html[data-sidebar="collapsed"] .shell-sidebar {
         flex-basis: 44px;
         width: 44px;
@@ -403,12 +383,8 @@ html[data-sidebar="collapsed"] .shell-sidebar[data-shell-view="shortcuts"] [data
 }
 
 // 좁은 폭의 상단 바: 왼쪽 항목(햄버거, 로고, 전환, 전체 목록, 문의하기)과 오른쪽 사용자 메뉴(약 222px)의 합계가 폭보다 크면 float된 사용자 메뉴가
-// 아래 줄로 밀려 머리 위에 겹친다. 덜 중요한 항목을 폭에 따라 숨기고 여백을 줄인다(문의하기는 576 미만, 전체 목록은 480 미만에서. 프로젝트 목록은 홈 사이드바에도 있다).
+// 아래 줄로 밀려 머리 위에 겹친다. 덜 중요한 항목을 폭에 따라 숨기고 여백을 줄인다(문의하기는 992px 미만에서 `_mobile.scss`가 숨기고, 전체 목록은 480px 미만에서 숨긴다. 프로젝트 목록은 홈 사이드바에도 있다).
 @media (max-width: 575.98px) {
-    .gnb-feedback {
-        display: none;
-    }
-
     .gnb-inner .gnb-nav {
         margin-left: 4px;
     }

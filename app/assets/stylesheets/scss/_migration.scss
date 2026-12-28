@@ -64,7 +64,7 @@
     .board {
       font-size: 0.875rem;
       max-height: 60px;
-      overflow: hidden;
+      overflow-y: auto;
       background-color: #333333 !important;
       color: #fff;
       border-radius: 0 !important;

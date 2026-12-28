@@ -57,6 +57,13 @@ export const tests = [
     await page.click('[data-shell-switcher]'); await page.waitForTimeout(100);
     assert.equal(await width(page), '0px'); await page.close();
   } },
+  { name: '사이드바: 열려 있을 때만 open 클래스를 붙여 닫힌 패널의 단추가 키보드 초점을 받지 않게 한다(720px 이하도 같다)', run: async () => {
+    for (const w of [1000, 390]) {
+      const page = await open({ width: w, responses: { '/um': { ok: true, data: '' }, '/fl': { ok: true, data: { projectIds: [] } } } }); const opened = () => page.evaluate(() => document.getElementById('mySidenav').classList.contains('open'));
+      assert.equal(await opened(), false); await page.click('[data-shell-switcher]'); await page.waitForTimeout(100); assert.equal(await opened(), true, `${w}px에서 열었다`);
+      await page.click('[data-shell-switcher]'); await page.waitForTimeout(100); assert.equal(await opened(), false, `${w}px에서 닫았다`); await page.close();
+    }
+  } },
   { name: '사이드바: 열기 단추를 누르면 360px로 열리고 .main-stream은 그대로이며(덮어 쓰기, A-490) 즐겨찾기 목록을 읽는다. 다시 누르면 닫힌다', run: async () => {
     const page = await open({ responses: { '/um': { ok: true, data: '' }, '/fl': { ok: true, data: { projectIds: [7] } } } });
     await page.click('[data-shell-switcher]'); await page.waitForTimeout(100);

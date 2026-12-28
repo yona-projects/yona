@@ -263,6 +263,14 @@
     white-space: nowrap;
 }
 
+// v1.6 입력란의 크기이다: 안쪽 여백과 테두리가 폭 밖에 더해지고 글자 영역의 높이가 20px이다.
+@mixin v16-input-box {
+  box-sizing: content-box;
+  height: 20px;
+  padding: 4px 6px;
+  line-height: 1.25rem;
+}
+
 // UTILITY MIXINS
 // --------------------------------------------------
 

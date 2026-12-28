@@ -223,7 +223,7 @@ $(() => {
         if ($sidebar.length === 0) {
             return;
         }
-        $sidebar.width("0").css("border", "none");
+        $sidebar.removeClass("open").width("0").css("border", "none");
         remember(OPEN_STATE_KEY, "false"); // A-491: v1.6의 `shallWeOpenLeftNavigation`처럼 열림 상태를 기억한다
     }
 
@@ -232,6 +232,7 @@ $(() => {
             if (!restoring) openShortcuts();
             return;
         }
+        $sidebar.addClass("open"); // 닫힌 패널은 CSS가 숨긴다. 검색란에 초점을 주기 전에 붙인다
         // 720px is a criteria to distinguish small devices
         if (!restoring) remember(OPEN_STATE_KEY, "true");
         if (viewSize > PIXEL_CRITERIA_FOR_SMALL_DEVICE) {

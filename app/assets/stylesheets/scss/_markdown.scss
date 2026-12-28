@@ -75,6 +75,8 @@ code {
     .head-anchor {
       margin-left: 3px;
       opacity: 0;
+
+      &:focus { opacity: 1; }
     }
     &:hover {
       .head-anchor {
@@ -240,7 +242,7 @@ code {
     td {
       padding: 5px;
       border: 1px solid #dcddde;
-      word-break: break-all;
+      overflow-wrap: anywhere;
       box-sizing: content-box;
     }
 

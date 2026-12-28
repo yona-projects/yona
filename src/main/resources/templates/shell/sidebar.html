@@ -18,10 +18,10 @@
     <div class="offcanvas-body">
         <!--/* sidebar 브랜치: 사이드바 맨 위의 작은 선택 단추 줄이다. 홈은 맥락 메뉴(아래 data-shell-pane=home), 나머지는 바로가기(data-shell-pane=shortcuts)의 해당 탭을 보인다. 동작은 shell/shortcuts.ts가 맡고, 서버는 홈을 선택한 모양으로 그린다. 방문자는 즐겨찾기와 최근 읽은 이슈가 없으므로 그리지 않는다(A-682). */-->
         <div class="shell-sidebar-switch" th:if="${!currentUser.anonymous}" role="tablist" th:aria-label="#{sidebar.switch}">
-            <button type="button" role="tab" data-shell-switch="home" aria-selected="true" th:text="#{sidebar.switch.home}">홈</button>
-            <button type="button" role="tab" data-shell-switch="myOrganizationList" aria-selected="false" th:text="#{title.favorite}">즐겨찾기</button>
-            <button type="button" role="tab" data-shell-switch="myProjectList" aria-selected="false" th:text="#{title.project}">프로젝트</button>
-            <button type="button" role="tab" data-shell-switch="myRecentIssueList" aria-selected="false" th:text="#{title.recently.visited.issue}">최근 읽은 이슈</button>
+            <button type="button" role="tab" data-shell-switch="home" aria-selected="true" th:title="#{sidebar.switch.home}" th:text="#{sidebar.switch.home}">홈</button>
+            <button type="button" role="tab" data-shell-switch="myOrganizationList" aria-selected="false" th:title="#{title.favorite}" th:text="#{title.favorite}">즐겨찾기</button>
+            <button type="button" role="tab" data-shell-switch="myProjectList" aria-selected="false" th:title="#{title.project}" th:text="#{title.project}">프로젝트</button>
+            <button type="button" role="tab" data-shell-switch="myRecentIssueList" aria-selected="false" th:title="#{title.recently.visited.issue}" th:text="#{title.recently.visited.issue}">최근 읽은 이슈</button>
             <!--/* v1.6 핀 사이드바는 탭 옆에 새로고침 아이콘이 있었다. 같은 줄 끝에 단추로 둔다(탭이 아니다). 누르면 화면을 다시 읽는다(shell/shortcuts.ts). */-->
             <button type="button" class="shell-sidebar-refresh" data-shell-refresh th:aria-label="#{sidebar.refresh}" th:title="#{sidebar.refresh}"><i class="yobicon-refresh" aria-hidden="true"></i></button>
         </div>

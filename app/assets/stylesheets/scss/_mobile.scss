@@ -1,5 +1,5 @@
 // 좁은 화면(휴대폰 세로, 폴드 접힘)의 모양이다(D-155). 옛 `_responsive.scss`(v1.6에서 옮긴 720px 규칙)가 다루지 않거나, 새 셸과 Bootstrap 5
-// 그리드로 바뀌며 어긋난 곳만 고친다. 모든 규칙은 폭 제한 안에 두어 넓은 화면(992px 이상)의 모양을 바꾸지 않는다.
+// 그리드로 바뀌며 어긋난 곳만 고친다. 모든 규칙은 폭 제한 안에 두어 넓은 화면(1400px 이상)의 모양을 바꾸지 않는다. 992px 이상의 태블릿 가로와 작은 노트북에도 적용되는 구역(1399.98px, 1279.98px)이 있다.
 
 $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 폭(거터의 절반, 10px)보다 커야 줄이 화면 가장자리에서 잘리지 않는다.
 
@@ -376,6 +376,10 @@ $mobile-gutter: 12px; // 본문 좌우 여백. `.row`가 바깥으로 나가는 
 
 @media (max-width: 720px) {
     .span-hard-wrap { width: 100%; min-width: 0; }
+
+    // 멤버 추가 줄: 입력란이 줄어들어 추가 단추가 화면 밖으로 밀리지 않게 한다.
+    #addNewMember .text.uname { flex: 0 1 auto; min-width: 0; }
+    #addNewMember .ybtn { flex: none; }
 
     // 햄버거 패널: 폴드를 접은 폭(344px)에서도 안쪽 구역(350px)이 패널보다 넓어지지 않게 한다.
     .sidenav > .right-menu { flex-basis: min(350px, 100vw); max-width: 100vw; }
