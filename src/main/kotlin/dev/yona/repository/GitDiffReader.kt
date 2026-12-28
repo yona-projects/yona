@@ -129,9 +129,9 @@ class GitDiffReader(private val git: GitRepositories) : DiffReader {
         return GitDiffSource(commitA?.name, commitB?.name, changes, algorithm, listOf(readerA, readerB) + repositories)
     }
 
-    /** [tree] 안의 [path] 파일 내용이다. JGit의 큰 객체 한도를 넘으면 [ContentTooLargeException]이다. */
+    /** [tree] 안의 [path] 파일 내용이다([openEntry]). JGit의 큰 객체 한도를 넘으면 [ContentTooLargeException]이다. */
     private fun read(repository: Repository, path: String, tree: ObjectId): ByteArray = try {
-        repository.open(TreeWalk.forPath(repository, path, tree).getObjectId(0)).bytes
+        TreeWalk.forPath(repository, path, tree).use { repository.openEntry(it).bytes }
     } catch (e: LargeObjectException) {
         throw ContentTooLargeException()
     }

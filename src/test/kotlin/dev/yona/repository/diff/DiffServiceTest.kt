@@ -149,4 +149,18 @@ class DiffServiceTest : AbstractIntegrationTest() {
         GitTestSupport.pushCommits(repositories, p, TestCommit("처음", mapOf("a.txt" to "a".toByteArray())))
         assertNull(service.commitDiff(p, "nobranch"))
     }
+
+    @Test
+    fun `서브모듈을 더하거나 옮기거나 지운 커밋은 가리키는 커밋 번호 한 줄로 보인다`() {
+        val p = project()
+        val first = "1".repeat(40); val second = "2".repeat(40)
+        fun commit(module: String?) = GitTestSupport.commitSubmodule(repositories, p, module)
+        fun lib(revision: String) = service.commitDiff(p, revision)!!.single { (it.pathB ?: it.pathA) == "lib" }
+        val added = lib(commit(first))
+        assertEquals(FileChangeType.ADD, added.changeType); assertEquals("Subproject commit $first", added.b!!.getString(0))
+        val moved = lib(commit(second))
+        assertEquals(listOf("Subproject commit $first", "Subproject commit $second"), moved.hunks()!!.single().lines.map { it.content.trim() })
+        val removed = lib(commit(null))
+        assertEquals(FileChangeType.DELETE, removed.changeType); assertEquals("Subproject commit $second", removed.a!!.getString(0))
+    }
 }

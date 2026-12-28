@@ -144,4 +144,22 @@ object GitTestSupport {
             work.deleteRecursively()
         }
     }
+
+    /** `a.txt`와, [module]이 있으면 그 커밋을 가리키는 서브모듈 `lib`를 담은 커밋을 `HEAD` 위에 만들고 번호를 돌려준다. [module]은 이 저장소에 없는 커밋이다. */
+    fun commitSubmodule(repositories: RepositoryService, project: Project, module: String?): String = repositories.openGitRepository(project).use { repository ->
+        repository.newObjectInserter().use { inserter ->
+            val tree = TreeFormatter().apply {
+                append("a.txt", FileMode.REGULAR_FILE, inserter.insert(Constants.OBJ_BLOB, "a".toByteArray()))
+                if (module != null) append("lib", FileMode.GITLINK, org.eclipse.jgit.lib.ObjectId.fromString(module))
+            }
+            val head = repository.resolve(Constants.HEAD)
+            val id = inserter.insert(CommitBuilder().apply {
+                setTreeId(inserter.insert(tree)); head?.let { setParentId(it) }
+                author = PersonIdent("tester", "tester@example.com"); committer = author; message = "submodule"
+            })
+            inserter.flush()
+            repository.updateRef(Constants.HEAD).apply { setNewObjectId(id) }.update()
+            id.name
+        }
+    }
 }

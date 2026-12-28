@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import io.github.search5.hg4j.model.FileKind
 import io.github.search5.hg4j.model.ManifestEntry
 import dev.yona.domain.project.Project
+import dev.yona.domain.vcs.ContentTooLargeException
 import dev.yona.domain.vcs.DiffSource
 import dev.yona.domain.vcs.FileChange
 import dev.yona.domain.vcs.FileChangeType
@@ -116,8 +117,11 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
         { if (pathB != null && nodeB != null) content(b, nodeB, pathB) else null }
     )
 
-    private fun content(h: Hg, node: String, path: String): ByteArray =
-        ByteArrayOutputStream().also { h.includingSecret().cat().setRevision(HgRevisions.nodeId(node)!!).setPath(path).copyTo(it) }.toByteArray()
+    private fun content(h: Hg, node: String, path: String): ByteArray {
+        fun file() = h.includingSecret().cat().setRevision(HgRevisions.nodeId(node)!!).setPath(path)
+        if (file().size() > CONTENT_LIMIT) throw ContentTooLargeException()
+        return ByteArrayOutputStream().also { file().copyTo(it) }.toByteArray()
+    }
 
     private fun manifest(h: Hg, node: String): Map<String, ManifestEntry> =
         h.includingSecret().manifest().setRevision(HgRevisions.nodeId(node)!!).call().use { cursor -> cursor.associateBy { it.path() } }
@@ -131,4 +135,9 @@ class HgDiffReader(private val hg: HgRepositories) : DiffReader {
     /** [node]에서 [path] 파일 개정에 기록된 복사 원본 경로이다. 없으면 `null`이다. */
     private fun copySource(h: Hg, node: String?, path: String): String? =
         node?.let { h.includingSecret().copySource().setRevision(HgRevisions.nodeId(it)!!).setPath(path).call()?.path() }
+
+    companion object {
+        /** 메모리에 올려 비교하는 파일 하나의 최대 크기이다. JGit이 한 번에 읽어 주는 큰 객체의 기본 한도와 같다. */
+        const val CONTENT_LIMIT = 50L * 1024 * 1024
+    }
 }

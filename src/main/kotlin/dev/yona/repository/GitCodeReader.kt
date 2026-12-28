@@ -63,7 +63,7 @@ class GitCodeReader(
         val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null }
         val walk = TreeWalk.forPath(repository, path, tree) ?: return null
         if (walk.isSubtree) return null
-        repository.open(walk.getObjectId(0)).bytes
+        repository.openEntry(walk).bytes
     }
 
     /**
@@ -77,7 +77,7 @@ class GitCodeReader(
             val tree = try { RevWalk(repository).use { it.parseTree(id) } } catch (e: Exception) { return null.also { repository.close() } }
             val walk = TreeWalk.forPath(repository, path, tree) ?: return null.also { repository.close() }
             if (walk.isSubtree) return null.also { repository.close() }
-            val loader = repository.open(walk.getObjectId(0))
+            val loader = repository.openEntry(walk)
             if (!loader.isLarge) return null.also { repository.close() }
             val prefix = loader.openStream().use { it.readNBytes(MIME_SNIFF_BYTES) }
             return LargeRawFile(loader.size, prefix, repository) { loader.openStream() }
@@ -151,7 +151,7 @@ class GitCodeReader(
         result["commiter"] = commit.committerIdent.name
         result["commitDate"] = time
         result["commitId"] = head.name
-        val loader = repository.open(walk.getObjectId(0))
+        val loader = repository.openEntry(walk)
         result["size"] = loader.size
         val binary = loader.openStream().use { dev.yona.io.RawTextBinary.isBinary(it) }
         result["isBinary"] = binary

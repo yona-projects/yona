@@ -197,4 +197,14 @@ class CodeBrowserServiceTest : AbstractIntegrationTest() {
             second.join(10_000); kotlin.test.assertFalse(second.isAlive, "앞의 내려받기를 기다린다"); kotlin.test.assertTrue(fast.size() > 0)
         } finally { release.countDown(); first.join(20_000) }
     }
+
+    @Test
+    fun `서브모듈 항목은 가리키는 커밋 번호 한 줄로 보인다`() {
+        val p = project(); val module = "1".repeat(40)
+        GitTestSupport.commitSubmodule(repositories, p, module)
+        val file = service.metaData(p, null, "lib")!!
+        assertEquals("file", file["type"]); assertEquals("Subproject commit $module\n", file["data"]); assertEquals(false, file["isBinary"])
+        assertEquals("Subproject commit $module\n", String(service.rawFile(p, "HEAD", "lib")!!))
+        assertNull(service.largeRawFile(p, "HEAD", "lib"))
+    }
 }

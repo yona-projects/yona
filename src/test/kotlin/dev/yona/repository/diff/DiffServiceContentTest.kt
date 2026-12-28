@@ -97,4 +97,33 @@ class DiffServiceContentTest {
     fun `풀 수 없는 리비전이면 null이다`() {
         assertNull(service(null).commitDiff(project, "없음"))
     }
+
+    @Test
+    fun `전체 한도를 넘은 뒤에는 파일의 내용을 읽지 않고 경로와 오류만 싣는다`() {
+        val read = ArrayList<String>()
+        fun added(path: String, content: ByteArray) = FileChange(FileChangeType.ADD, null, path, 0, 0x81A4, { null }, { read += path; content })
+        val big = (1..DiffService.DIFF_LINE_LIMIT + 1).joinToString("\n", postfix = "\n") { "$it" }.toByteArray()
+        val diffs = service(Source(null, "b".repeat(40), listOf(added("big.txt", big), added("second.txt", lines("x")), added("third.txt", lines("y"))))).commitDiff(project, "b")!!
+        assertEquals(listOf("big.txt"), read)
+        assertEquals(listOf("big.txt", "second.txt", "third.txt"), diffs.map { it.pathB })
+        assertTrue(diffs.drop(1).all { it.b == null && it.hasError(FileDiff.Error.OTHERS_SIZE_EXCEEDED) })
+    }
+
+    @Test
+    fun `전체 한도를 넘어도 파일 수 한도에서 멈춘다`() {
+        val big = (1..DiffService.DIFF_LINE_LIMIT + 1).joinToString("\n", postfix = "\n") { "$it" }.toByteArray()
+        val changes = listOf(change(FileChangeType.ADD, null, "big.txt", b = big)) + (1..DiffService.DIFF_FILE_LIMIT + 50).map { change(FileChangeType.ADD, null, "f$it.txt", b = lines("x")) }
+        assertTrue(service(Source(null, "b".repeat(40), changes)).commitDiff(project, "b")!!.size <= DiffService.DIFF_FILE_LIMIT + 1)
+    }
+
+    @Test
+    fun `조금씩 바뀐 큰 파일이 많아도 붙들고 있는 내용의 합은 한도를 넘지 않는다`() {
+        var held = 0L
+        val before = ("a".repeat(1023) + "\n").repeat(8 * 1024).toByteArray(); val after = before + "끝\n".toByteArray()
+        val changes = (1..20).map { FileChange(FileChangeType.MODIFY, "f$it", "f$it", 0x81A4, 0x81A4, { held += before.size; before }, { held += after.size; after }) }
+        val diffs = service(Source("a".repeat(40), "b".repeat(40), changes)).diff(project, "a", "b")
+        assertEquals(20, diffs.size)
+        assertTrue(held <= DiffService.DIFF_READ_LIMIT + before.size + after.size, "읽은 내용의 합: $held")
+        assertTrue(diffs.first().editList != null && diffs.last().hasError(FileDiff.Error.OTHERS_SIZE_EXCEEDED))
+    }
 }

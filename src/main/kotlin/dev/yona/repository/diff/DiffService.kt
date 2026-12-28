@@ -43,17 +43,27 @@ class DiffService(private val backends: VcsBackends, private val metrics: dev.yo
         val result = ArrayList<FileDiff>()
         var size = 0
         var lines = 0
+        var read = 0L
         for (change in source.changes) {
+            if (result.size > DIFF_FILE_LIMIT) break
             val fileDiff = FileDiff()
             fileDiff.commitA = source.commitA
             fileDiff.commitB = source.commitB
             fileDiff.changeType = change.type
             fileDiff.oldMode = change.oldMode
             fileDiff.newMode = change.newMode
+            fileDiff.pathA = change.pathA
+            fileDiff.pathB = change.pathB
+
+            // 한도를 넘은 뒤에는 내용을 읽지 않는다. v1.6은 보이지 않을 내용까지 모두 읽어 붙들고 있었다
+            if (size > DIFF_SIZE_LIMIT || lines > DIFF_LINE_LIMIT || read > DIFF_READ_LIMIT) {
+                fileDiff.addError(FileDiff.Error.OTHERS_SIZE_EXCEEDED)
+                result.add(fileDiff)
+                continue
+            }
 
             var rawA: ByteArray? = null
             if (change.pathA != null) {
-                fileDiff.pathA = change.pathA
                 try {
                     rawA = change.contentA()
                     if (rawA != null) {
@@ -66,7 +76,6 @@ class DiffService(private val backends: VcsBackends, private val metrics: dev.yo
             }
             var rawB: ByteArray? = null
             if (change.pathB != null) {
-                fileDiff.pathB = change.pathB
                 try {
                     rawB = change.contentB()
                     if (rawB != null) {
@@ -78,14 +87,9 @@ class DiffService(private val backends: VcsBackends, private val metrics: dev.yo
                 }
             }
 
-            if (size > DIFF_SIZE_LIMIT || lines > DIFF_LINE_LIMIT) {
-                fileDiff.addError(FileDiff.Error.OTHERS_SIZE_EXCEEDED)
-                result.add(fileDiff)
-                continue
-            }
-
             val a = fileDiff.a
             val b = fileDiff.b
+            read += (a?.rawContent?.size ?: 0).toLong() + (b?.rawContent?.size ?: 0)
             if (a != null && b != null && !(fileDiff.isBinaryA || fileDiff.isBinaryB) && change.type in listOf(FileChangeType.MODIFY, FileChangeType.RENAME)) {
                 val algorithm = V16DiffAlgorithm(DiffAlgorithm.getAlgorithm(
                     if (source.algorithm == TextDiffAlgorithm.MYERS) DiffAlgorithm.SupportedAlgorithm.MYERS else DiffAlgorithm.SupportedAlgorithm.HISTOGRAM
@@ -101,7 +105,6 @@ class DiffService(private val backends: VcsBackends, private val metrics: dev.yo
                 lines += a.size()
                 size += rawA!!.size
             }
-            if (result.size > DIFF_FILE_LIMIT) break
             result.add(fileDiff)
         }
         return result
@@ -116,6 +119,9 @@ class DiffService(private val backends: VcsBackends, private val metrics: dev.yo
 
         /** 전체 차이의 줄 수 한도이다. */
         const val DIFF_LINE_LIMIT = 3 * FileDiff.LINE_LIMIT
+
+        /** 결과가 붙들고 있는 파일 내용의 바이트 수 한도이다. 큰 파일이 조금씩만 바뀌면 차이의 글자 수와 줄 수로는 한도에 닿지 않는다. */
+        const val DIFF_READ_LIMIT = 100L * 1024 * 1024
 
         /** 한 번에 비교하는 파일 수 한도이다. */
         const val DIFF_FILE_LIMIT = 2000

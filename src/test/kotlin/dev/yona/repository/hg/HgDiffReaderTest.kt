@@ -141,4 +141,13 @@ class HgDiffReaderTest {
             assertThat(all.getValue("extra.txt").type).isEqualTo(FileChangeType.ADD)
         }
     }
+
+    @Test
+    fun `읽어 줄 수 있는 크기를 넘는 파일은 다 읽지 않고 크기 초과로 알린다`() {
+        java.io.RandomAccessFile(File(dir, "huge.bin").also { it.parentFile.mkdirs() }, "rw").use { it.setLength(HgDiffReader.CONTENT_LIMIT + 1) }
+        HgTestSupport.hg(dir, "add", "-q", "--config", "ui.large-file-limit=0", "huge.bin"); HgTestSupport.hg(dir, "commit", "-m", "큰 파일")
+        reader.commitDiff(project, "tip")!!.use { source ->
+            org.junit.jupiter.api.assertThrows<dev.yona.domain.vcs.ContentTooLargeException> { source.changes.single { it.pathB == "huge.bin" }.contentB() }
+        }
+    }
 }
