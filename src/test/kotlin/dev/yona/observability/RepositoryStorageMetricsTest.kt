@@ -21,7 +21,7 @@ class RepositoryStorageMetricsTest {
 
     private val registry = SimpleMeterRegistry()
     private fun metrics(enabled: Boolean) = RepositoryStorageMetrics(
-        DataDirectory(YonaProperties(dataDir = dir.path)), YonaProperties(dataDir = dir.path, observabilityStorageScan = enabled), registry, JobMetrics(registry, Clock.systemUTC())
+        DataDirectory(YonaProperties(dataDir = dir.path)), YonaProperties(dataDir = dir.path, observabilityStorageScan = enabled), JobMetrics(registry, Clock.systemUTC())
     )
 
     private fun write(path: String, size: Int) = File(dir, path).apply { parentFile.mkdirs(); writeBytes(ByteArray(size)) }
@@ -68,5 +68,10 @@ class RepositoryStorageMetricsTest {
         write("repo/git/zzowner/zzproject.git/f", 3)
         val m = metrics(true); m.bindTo(registry); m.scan()
         assertEquals(emptyList(), registry.meters.flatMap { x -> x.id.tags.map { it.value } }.filter { it.contains("zzowner") || it.contains("zzproject") })
+    }
+
+    @Test
+    fun `디렉터리를 읽는 도중의 오류가 나도 나머지를 계속 센다`() {
+        assertEquals(java.nio.file.FileVisitResult.CONTINUE, SizeVisitor().postVisitDirectory(dir.toPath(), java.io.IOException("읽기 오류")))
     }
 }

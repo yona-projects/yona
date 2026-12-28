@@ -12,6 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.atomic.AtomicLong
@@ -25,7 +26,6 @@ import java.util.concurrent.atomic.AtomicLong
 class RepositoryStorageMetrics(
     private val dataDirectory: DataDirectory,
     private val properties: YonaProperties,
-    private val registry: MeterRegistry,
     private val jobs: JobMetrics
 ) : MeterBinder {
 
@@ -56,16 +56,30 @@ class RepositoryStorageMetrics(
 
     private fun directorySize(directory: File): Long {
         if (!directory.isDirectory) return 0
-        var total = 0L
-        Files.walkFileTree(directory.toPath(), object : SimpleFileVisitor<java.nio.file.Path>() {
-            override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): FileVisitResult {
-                if (attrs.isRegularFile) total += attrs.size()
-                return FileVisitResult.CONTINUE
-            }
+        return SizeVisitor().also { Files.walkFileTree(directory.toPath(), it) }.total
+    }
+}
 
-            // 저장소가 바뀌는 중에 사라진 파일은 건너뛴다
-            override fun visitFileFailed(file: java.nio.file.Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
-        })
-        return total
+/** 디렉터리 아래 일반 파일의 바이트를 더한다. */
+internal class SizeVisitor : SimpleFileVisitor<Path>() {
+
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /** 지금까지 더한 바이트이다. */
+    var total = 0L
+        private set
+
+    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+        if (attrs.isRegularFile) total += attrs.size()
+        return FileVisitResult.CONTINUE
+    }
+
+    // 저장소가 바뀌는 중에 사라진 파일은 건너뛴다
+    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+
+    // 디렉터리를 읽는 도중에 오류가 나도 나머지 저장소를 계속 센다
+    override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+        if (exc != null) log.warn("저장소 디렉터리를 끝까지 읽지 못해 용량이 실제보다 작을 수 있습니다: {}", dir, exc)
+        return FileVisitResult.CONTINUE
     }
 }

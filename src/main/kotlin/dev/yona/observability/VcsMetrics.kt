@@ -13,12 +13,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 버전 관리(git, svn, 앞으로 Mercurial) 공통 지표이다(로드맵 X-10 C5c, `decisions.md` D-64, A-320). 이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, `hg`)만
- * 다르다. X-7(Mercurial)은 같은 계측 지점에 `hg`만 더하면 된다. 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름은 넣지 않는다.
+ * 버전 관리(Git, Subversion, Mercurial)와 Git LFS의 공통 지표이다(로드맵 X-10 C5c, `decisions.md` D-64, A-320). 이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, `hg`,
+ * LFS 요청은 `git_lfs`)만 다르다. 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름은 넣지 않는다.
  *
  * | 지표 | 태그 | 설명 |
  * |---|---|---|
- * | `yona.vcs.request` | `vcs`, `service`, `target`(code, wiki), `result` | 저장소 서비스 요청의 시간과 횟수 |
+ * | `yona.vcs.request` | `vcs`, `service`, `target`(code, wiki, lfs), `result` | 저장소 서비스 요청의 시간과 횟수 |
  * | `yona.vcs.request.active` | `vcs`, `service`, `target` | 진행 중인 요청 수(긴 요청이 스레드를 점유하는지) |
  * | `yona.vcs.transfer` | `vcs`, `target`, `direction`(in, out) | 전송한 바이트 |
  * | `yona.vcs.pushes` | `vcs`, `kind`(branch, tag, other), `result`(ok, rejected), `reason` | 푸시한 ref 수 |

@@ -226,6 +226,8 @@ RULES = [
 STALL = [
     ("notification_mail", 3600, "알림 메일 스케줄러"), ("audit_stream", 300, "감사 스트리밍"), ("audit_retention", 43200, "감사 보존"),
     ("notification_cleanup", 172800, "알림 정리"), ("temporary_files_cleanup", 172800, "임시 첨부 정리"),
+    ("lfs_uploads_cleanup", 14400, "LFS 업로드 정리"), ("oauth_authorization_purge", 172800, "OAuth 인가 정리"), ("revoked_cookie_purge", 172800, "폐기한 로그인 쿠키 정리"),
+    ("import_uploads_cleanup", 14400, "가져오기 업로드 정리"),
 ]
 for task, seconds, label in STALL:
     RULES.append(rule(

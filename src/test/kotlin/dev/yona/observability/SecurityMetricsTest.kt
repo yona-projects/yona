@@ -65,4 +65,11 @@ class SecurityMetricsTest : AbstractIntegrationTest() {
         val leaked = registry.meters.filter { it.id.name == "yona.security.events" }.flatMap { m -> m.id.tags.map { it.value } }.filter { it.contains("zzsec-leak") || it.contains("10.8.8.8") }
         assertEquals(emptyList(), leaked)
     }
+
+    @Test
+    fun `MCP와 OAuth 토큰의 실패는 따로 센다`() {
+        val before = listOf("mcp", "oauth").map { count("token_failure", "channel", it) }
+        boundary.tokenFailure("mcp"); boundary.tokenFailure("oauth")
+        assertEquals(before.map { it + 1 }, listOf("mcp", "oauth").map { count("token_failure", "channel", it) })
+    }
 }

@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component
  * 실패율, 차단, 접근 거부(403) 비율의 급증은 공격 신호이다. 감사 기록은 같은 주소의 차단을 1분에 한 번만 남기지만 지표는 매번 센다.
  *
  * `yona.security.events{event, channel, via, denied}`: `event`는 `login_success`, `login_failure`, `logout`, `token_failure`, `basic_failure`, `blocked`, `access_denied`,
- * `api_scope_denied`이다. 태그는 고정된 값만 쓰며 로그인 ID, 주소, 경로를 넣지 않는다. 알 수 없는 채널은 `other`이다.
+ * `api_scope_denied`이다. 태그는 고정된 값만 쓰며 로그인 ID, 주소, 경로를 넣지 않는다. `channel`은 `api`, `git_http`, `svn`, `web`, `ssh`, `mcp`(MCP 서버의 토큰),
+ * `oauth`(외부 API의 OAuth 토큰)이고 알 수 없는 채널은 `other`이다.
  */
 @Component
 class SecurityMetrics(private val registry: MeterRegistry) {
@@ -22,7 +23,7 @@ class SecurityMetrics(private val registry: MeterRegistry) {
 
     private companion object {
         const val NONE = "none"
-        val CHANNELS = setOf("api", "git_http", "svn", "web", "ssh")
+        val CHANNELS = setOf("api", "git_http", "svn", "web", "ssh", "mcp", "oauth")
         val VIAS = setOf("web", "api")
     }
 }

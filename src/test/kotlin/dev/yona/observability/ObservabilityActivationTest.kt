@@ -117,4 +117,13 @@ class ObservabilityActivationTest {
         apply(env)
         assertEquals("9.9.9", env.getProperty("management.opentelemetry.resource-attributes.service.version"))
     }
+
+    @Test
+    fun `헤더 값의 퍼센트 인코딩을 풀고 더하기 기호와 틀린 형식은 그대로 둔다`() {
+        val env = MockEnvironment().withProperty("OTEL_EXPORTER_OTLP_ENDPOINT", "https://gw.example.com/otlp")
+            .withProperty("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Basic%20YW+Jj%3D%3D,X-Raw=100%")
+        apply(env)
+        assertEquals("Basic YW+Jj==", env.getProperty("management.otlp.metrics.export.headers.Authorization"))
+        assertEquals("100%", env.getProperty("management.otlp.metrics.export.headers.X-Raw"))
+    }
 }

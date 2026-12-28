@@ -16,7 +16,7 @@ import java.io.InputStream
  * [cleanup]이 지운다. 한 파일은 [YonaProperties.importUploadMaxBytes]까지만 받는다.
  */
 @Component
-class TusImportStore(private val properties: YonaProperties, private val dataDirectory: DataDirectory) {
+class TusImportStore(private val properties: YonaProperties, private val dataDirectory: DataDirectory, private val jobs: dev.yona.observability.JobMetrics) {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -44,7 +44,7 @@ class TusImportStore(private val properties: YonaProperties, private val dataDir
     /** 만료된 이어 올리기 조각을 한 시간마다 지운다(D-144 정기 정리). */
     @Scheduled(fixedDelay = 60 * 60 * 1000, initialDelay = 5 * 60 * 1000)
     fun cleanup() {
-        runCatching { service.cleanup() }.onFailure { log.warn("이어 올리기 조각 정리에 실패했습니다", it) }
+        runCatching { jobs.run("import_uploads_cleanup") { service.cleanup() } }.onFailure { log.warn("이어 올리기 조각 정리에 실패했습니다", it) }
     }
 
     companion object {

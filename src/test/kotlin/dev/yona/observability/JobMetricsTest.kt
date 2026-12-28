@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * 백그라운드 작업 공통 지표(로드맵 X-10 C5b, `decisions.md` A-320 7번)를 검증한다. 작업마다 실행 시간(결과별), 마지막 성공 시각, 실행 중 수를 남긴다.
@@ -73,5 +74,15 @@ class JobMetricsTest {
     fun `모르는 작업 이름도 쓸 수 있다`() {
         jobs.run("another") { }
         assertEquals(1, count("another", "success"))
+    }
+
+    @Test
+    fun `소스의 스케줄 작업은 모두 지표를 남기고 이름이 알려진 작업에 있다`() {
+        val sources = java.io.File("src/main/kotlin").walk().filter { it.extension == "kt" }.associateWith { it.readText() }
+        val scheduled = sources.filterValues { Regex("""@(org\.springframework\.scheduling\.annotation\.)?Scheduled\(""").containsMatchIn(it) }
+        assertTrue(scheduled.isNotEmpty())
+        assertEquals(emptyList(), scheduled.filterValues { "jobs.run(\"" !in it }.keys.map { it.name })
+        val names = sources.values.flatMap { Regex("""jobs\.run\("([^"]+)"\)""").findAll(it).map { m -> m.groupValues[1] } }.toSet()
+        assertEquals(emptySet(), names - JobMetrics.KNOWN.toSet())
     }
 }
