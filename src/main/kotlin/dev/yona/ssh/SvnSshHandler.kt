@@ -29,13 +29,16 @@ class SvnSshHandler(private val svn: SvnRepositories) : SshVcsHandler {
         return 0
     }
 
-    /** 주소의 경로(`/소유자/이름/하위경로`)에서 앞 두 단계를 저장소로 보고 인가한다. 읽을 수 없거나 없으면 같은 문구로 거절한다. */
+    /**
+     * 주소의 경로(`/소유자/이름/하위경로`)에서 앞 두 단계를 저장소로 보고 인가한다. 읽을 수 없거나 없으면 같은 문구로 거절한다. 주소는 대소문자가 다르거나 이름을
+     * 바꾸기 전의 것일 수 있으므로 디렉터리는 인가된 프로젝트의 이름으로 찾고, 클라이언트에는 요청한 주소 그대로 보인다.
+     */
     private fun resolver(context: SshDeferredContext) = RaSvnResolver { path ->
         val segments = path.split('/').filter { it.isNotEmpty() }
         if (segments.size < 2 || segments.any { it == ".." || it == "." }) return@RaSvnResolver RaSvnResolution.Failed(NOT_FOUND)
         val (owner, name) = segments
         when (val grant = context.authorize(owner, name)) {
-            is SshAuthorization.Allowed -> RaSvnResolution.Found(svn.directoryOf(owner, name), "/$owner/$name", grant.writable)
+            is SshAuthorization.Allowed -> RaSvnResolution.Found(svn.directoryOf(requireNotNull(grant.project.owner), requireNotNull(grant.project.name)), "/$owner/$name", grant.writable)
             else -> RaSvnResolution.Failed(NOT_FOUND)
         }
     }

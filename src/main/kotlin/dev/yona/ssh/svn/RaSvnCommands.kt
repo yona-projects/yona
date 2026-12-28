@@ -21,6 +21,7 @@ import org.tmatesoft.svn.core.io.ISVNReporterBaton
 import org.tmatesoft.svn.core.io.SVNRepositoryFactory
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.net.URISyntaxException
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Date
@@ -230,12 +231,8 @@ class RaSvnCommands(private val server: RaSvnServer) {
 
     private fun reparent(args: List<RaItem>) {
         val url = text(args.getOrNull(0))
-        val session = server.current()
-        val decoded = decode(URI(url).rawPath.orEmpty())
-        val root = decode(URI(session.rootUrl).rawPath.orEmpty())
         server.sendAuthOk()
-        if (!decoded.startsWith(root)) throw SVNException(SVNErrorMessage.create(SVNErrorCode.RA_ILLEGAL_URL, "'$url' is not a child of the session's repository root URL"))
-        session.path = decoded.removePrefix(root).trim('/')
+        server.current().path = pathInRepository(url)
         server.send(RaSvnServer.success(raList()))
     }
 
@@ -319,8 +316,9 @@ class RaSvnCommands(private val server: RaSvnServer) {
         ((args.getOrNull(3) as? RaList)?.items.orEmpty()).forEach { item ->
             val pair = (item as? RaList)?.items.orEmpty()
             val name = (pair.getOrNull(0) as? RaString)?.text ?: return@forEach
-            // 로그 메시지는 따로 넘기고, 클라이언트의 임시(`svn:txn-*`) 속성은 리비전에 남기지 않는다
-            if (name != SVNRevisionProperty.LOG && !name.startsWith("svn:txn-")) revisionProperties.put(name, (pair.getOrNull(1) as? RaString)?.text.orEmpty())
+            // 로그 메시지는 따로 넘기고, 클라이언트의 임시(`svn:txn-*`) 속성은 리비전에 남기지 않는다. 작성자와 날짜는 `svnserve`처럼 서버가 정한다. 받으면
+            // 다른 사람 이름으로 커밋을 위조할 수 있다(A-616)
+            if (name !in STANDARD_REVPROPS && !name.startsWith("svn:txn-")) revisionProperties.put(name, (pair.getOrNull(1) as? RaString)?.text.orEmpty())
         }
         val lockTokens = LinkedHashMap<String, String>()
         ((args.getOrNull(1) as? RaList)?.items.orEmpty()).forEach { item ->
@@ -445,24 +443,29 @@ class RaSvnCommands(private val server: RaSvnServer) {
     }
 
     /** 세션 주소가 저장소 위치인 SVNKit 저장소이다. 편집기가 내는 경로는 이 위치(세션 주소) 기준이 된다. */
-    private fun locatedRepository() = SVNRepositoryFactory.create(fileUrl("${server.current().rootUrl}/${server.current().path}"))
+    private fun locatedRepository() = server.current().let { SVNRepositoryFactory.create(SVNURL.fromFile(it.directory).appendPath(it.path, false)) }
 
     /** 클라이언트가 보낸 주소를 저장소 디렉터리의 파일 주소로 바꾼다(저장소 루트 주소 아래만 허용한다). */
-    private fun fileUrl(url: String): SVNURL {
-        val session = server.current()
-        val root = decode(URI(session.rootUrl).rawPath.orEmpty()).trimEnd('/')
-        val path = decode(URI(url.trimEnd('/')).rawPath.orEmpty()).trimEnd('/')
+    private fun fileUrl(url: String): SVNURL = SVNURL.fromFile(server.current().directory).appendPath(pathInRepository(url), false)
+
+    /** 클라이언트가 보낸 주소가 가리키는 저장소 안 경로(앞뒤 슬래시 없음)이다. 읽을 수 없거나 저장소 루트 주소 아래가 아니면 `RA_ILLEGAL_URL`이다. */
+    private fun pathInRepository(url: String): String {
+        val root = decodedPath(server.current().rootUrl)
+        val path = decodedPath(url)
         if (path != root && !path.startsWith("$root/")) throw SVNException(SVNErrorMessage.create(SVNErrorCode.RA_ILLEGAL_URL, "'$url' is not a child of the session's repository root URL"))
-        return SVNURL.fromFile(session.directory).appendPath(path.removePrefix(root).trim('/'), false)
+        return path.removePrefix(root).trim('/')
+    }
+
+    private fun decodedPath(url: String): String = try {
+        decode(URI(url.trimEnd('/')).rawPath.orEmpty()).trimEnd('/')
+    } catch (e: URISyntaxException) {
+        throw SVNException(SVNErrorMessage.create(SVNErrorCode.RA_ILLEGAL_URL, "'$url' is not a valid URL"))
     }
 
     /** 클라이언트가 보낸 주소를 저장소 기준 절대 경로(`/trunk/a.txt`)로 바꾼다. 주소가 아니라 이미 경로이면 그대로 둔다. */
     private fun repositoryPathOfUrl(url: String): String {
         if (!url.contains("://")) return url
-        val root = decode(URI(server.current().rootUrl).rawPath.orEmpty()).trimEnd('/')
-        val path = decode(URI(url).rawPath.orEmpty()).trimEnd('/')
-        if (path != root && !path.startsWith("$root/")) throw SVNException(SVNErrorMessage.create(SVNErrorCode.RA_ILLEGAL_URL, "'$url' is not a child of the session's repository root URL"))
-        return "/" + path.removePrefix(root).trim('/')
+        return "/" + pathInRepository(url)
     }
 
     private fun depth(word: String?, recurse: Boolean): SVNDepth {

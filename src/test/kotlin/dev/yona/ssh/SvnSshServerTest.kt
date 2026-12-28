@@ -272,4 +272,19 @@ class SvnSshServerTest {
         assertNotEquals(0, result.exit)
         assertTrue(result.output.contains("Repository not found"), result.output)
     }
+
+    @Test
+    fun `대소문자가 다르거나 이름을 바꾸기 전의 주소로도 같은 저장소를 읽고 커밋한다`() {
+        val key = register(member)
+        val upper = "svn+ssh://svn@127.0.0.1/${project.owner!!.uppercase()}/${project.name!!.uppercase()}"
+        val listed = svn("ls", "$upper/trunk", key = key)
+        assertEquals(0, listed.exit, listed.output)
+        assertEquals("a.txt\n", listed.output)
+        val wc = File(work, "case-wc")
+        assertEquals(0, svn("checkout", "-q", "$upper/trunk", wc.path, key = key).exit)
+        File(wc, "a.txt").appendText("추가\n")
+        val committed = svn("commit", "-q", "-m", "다른 주소", wc.path, key = key)
+        assertEquals(0, committed.exit, committed.output)
+        assertEquals("hello\n추가\n", svn("cat", url(path = "/trunk/a.txt"), key = key).output)
+    }
 }

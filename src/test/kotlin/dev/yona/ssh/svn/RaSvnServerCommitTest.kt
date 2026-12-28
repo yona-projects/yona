@@ -151,4 +151,56 @@ class RaSvnServerCommitTest {
         writable = false
         assertEquals("hello\n", server.svn("cat", server.url("/demo/trunk/a.txt")).output)
     }
+
+    @Test
+    fun `커밋이 보낸 작성자와 날짜 속성은 버리고 접속한 사용자로 기록한다`() {
+        server.raw("/demo").use { raw ->
+            raw.command(
+                "commit", RaString("위조"), raList(), RaWord("false"),
+                raList(
+                    raList(RaString("svn:author"), RaString("mallory")), raList(RaString("svn:date"), RaString("2001-01-01T00:00:00.000000Z")), raList(RaString("custom:ticket"), RaString("42"))
+                )
+            )
+            raw.receive(); raw.receive() // 인증 확인과 편집 수락
+            raw.command("open-root", raList(), RaString("d0"))
+            raw.command("add-dir", RaString("forged"), RaString("d0"), RaString("d1"), raList())
+            raw.command("close-dir", RaString("d1")); raw.command("close-dir", RaString("d0")); raw.command("close-edit")
+            raw.receive(); raw.receive(); raw.receive()
+        }
+        assertEquals("alice", local("propget", "--revprop", "-r", "2", "svn:author", fileUrl).trim())
+        assertTrue(!local("propget", "--revprop", "-r", "2", "svn:date", fileUrl).startsWith("2001"))
+        assertEquals("42", local("propget", "--revprop", "-r", "2", "custom:ticket", fileUrl).trim(), "다른 속성은 남긴다")
+    }
+
+    @Test
+    fun `공백과 퍼센트가 든 하위 경로에서 체크아웃하고 갱신하고 커밋한다`() {
+        val seed = File(work, "names"); local("checkout", "-q", fileUrl, seed.path)
+        for (name in listOf("my dir", "a%20b", "대괄호[1]")) { File(seed, "trunk/$name").mkdirs(); File(seed, "trunk/$name/f.txt").writeText("first\n") }
+        local("add", "-q", "--force", "${seed.path}/trunk"); local("commit", "-q", "-m", "이름", seed.path)
+        for ((index, encoded) in listOf("my%20dir", "a%2520b", "%EB%8C%80%EA%B4%84%ED%98%B8%5B1%5D").withIndex()) {
+            val wc = File(work, "named-$index")
+            val checkout = server.svn("checkout", "-q", server.url("/demo/trunk/$encoded"), wc.path)
+            assertEquals(0, checkout.exit, checkout.output)
+            assertEquals("first\n", File(wc, "f.txt").readText())
+            File(wc, "f.txt").writeText("change $index\n")
+            val committed = commitViaRa(wc); assertEquals(0, committed.exit, committed.output)
+            assertEquals("change $index\n", local("cat", "$fileUrl/trunk/$encoded/f.txt"))
+            val updated = server.svn("update", "-q", wc.path); assertEquals(0, updated.exit, updated.output)
+            val diff = server.svn("diff", "-r", "2:HEAD", server.url("/demo/trunk/$encoded")); assertTrue(diff.exit == 0 && "+change $index" in diff.output, diff.output)
+        }
+    }
+
+    @Test
+    fun `클라이언트가 보낸 주소를 읽을 수 없으면 연결을 끊지 않고 잘못된 주소라고 답한다`() {
+        server.raw("/demo").use { raw ->
+            raw.command("reparent", RaString("svn+ra://localhost/demo/my dir"))
+            var reply = raw.receive() as RaList
+            if (reply.items[0] == RaWord("success")) reply = raw.receive() as RaList
+            assertEquals(RaWord("failure"), reply.items[0])
+            assertEquals(170000L, (((reply.items[1] as RaList).items[0] as RaList).items[0] as RaNumber).value)
+            raw.command("get-latest-rev")
+            raw.receive()
+            assertEquals(raList(RaWord("success"), raList(RaNumber(1))), raw.receive())
+        }
+    }
 }
