@@ -92,7 +92,7 @@ class AutoLinkRenderer(
 
         private inner class Source(project: Project) {
             /** 이 프로젝트의 커밋을 링크로 바꿔도 되는지. 프로젝트를 읽을 수 있고 코드 메뉴가 켜져 있어야 하며, 코드를 구성원에게만 연 프로젝트이면 보는 사람이 구성원이어야 한다. */
-            val available = readable(project) && codeAccessible(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id))?.code != false
+            val available = readable(project) && codeAccessible(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id)).let { it == null || it.code == true }
             val git by lazy { try { repositories.openGitRepository(project).also { opened += it } } catch (e: java.io.IOException) { null } }
             val hg by lazy { openHg(project)?.also { opened += it } }
             val commits = HashMap<String, Pair<String, String>?>()

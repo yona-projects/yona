@@ -233,4 +233,12 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
         val location = created.getHeader("Location")!!; assertTrue(location.startsWith("$context/sites/tus/"), location)
         kotlin.test.assertEquals(204, tus(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head(location)).status)
     }
+
+    @Test
+    fun `하위 경로의 홈을 가리키는 기본 페이지로는 이동하지 않는다`() {
+        val (_, session) = fixture(); val user = users.findByLoginIdIgnoreCase("cp1")!!
+        val setting = dev.yona.domain.user.UserSetting(user = user).also { entityManager.persist(it) }
+        for (page in listOf("../yona/", "../yona/users/login", ".")) { setting.loginDefaultPage = page; entityManager.flush(); kotlin.test.assertEquals(200, mockMvc.perform(get("$context/").contextPath(context).session(session)).andReturn().response.status, page) }
+        setting.loginDefaultPage = "user/issues"; entityManager.flush(); kotlin.test.assertEquals(303, mockMvc.perform(get("$context/").contextPath(context).session(session)).andReturn().response.status)
+    }
 }

@@ -421,6 +421,10 @@ class MailHandlerTest : AbstractIntegrationTest() {
             val reply = replies().getOrNull(n); assertTrue(reply != null && textOf(reply).contains("turned off"), reply?.let { textOf(it) })
         }
         assertEquals(1, issues.findAll().count { it.project?.id == p.id }); assertEquals(0, issueComments.findAll().count { it.issue?.id == i.id })
+        // 옮겨 온 자료처럼 값이 없어도 웹과 같이 꺼진 것이다
+        menus.save(menus.findFirstByProjectId(p.id!!)!!.also { it.issue = null })
+        handle(MailFixtures.mail("<h-menu-null@m>", sender.email!!, listOf(toProject(p)), "꺼진 메뉴", "내용")); assertEquals(4, replies().size)
+        assertEquals(1, issues.findAll().count { it.project?.id == p.id })
     }
 
     @Test

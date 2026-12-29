@@ -136,6 +136,16 @@ class NotificationMailSchedulerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `코드를 구성원에게만 연 프로젝트의 새 커밋 알림은 구성원에서 빠진 사람에게 보내지 않는다`() {
+        val author = user(); val member = user(); val former = user(); val project = issue(author).project!!
+        projectUsers.save(ProjectUser(user = member, project = project, role = roles.findById(RoleType.MEMBER.id).get()))
+        val event = entityManager.merge(NotificationEvent(title = "푸시", senderId = author.id, created = Date(System.currentTimeMillis() - 200_000), resourceType = dev.yona.domain.enumeration.ResourceType.PROJECT, resourceId = project.id.toString(), eventType = EventType.NEW_COMMIT, newValue = "비밀 커밋", receivers = mutableSetOf(member, former)))
+        entityManager.persist(NotificationMail(notificationEvent = event)); project.isCodeAccessibleMemberOnly = true; entityManager.flush()
+        scheduler.sendDue()
+        assertEquals(listOf(member.email), bcc())
+    }
+
+    @Test
     fun `공유를 해제한 알림과 가입 처리 알림은 권한이 없어도 보낸다`() {
         val author = user(); val outsider = user(); val i = issue(author)
         i.project!!.projectScope = ProjectScope.PRIVATE

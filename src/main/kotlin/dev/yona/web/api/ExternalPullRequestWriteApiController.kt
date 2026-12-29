@@ -206,7 +206,6 @@ class ExternalPullRequestWriteApiController(
         return full.takeIf { name -> branches.branches(project).any { it.name == name } }
     }
 
-
     /** 출발 프로젝트가 받는 프로젝트 자신이거나 그 포크이거나 원본이면 `true`이다 (v1.6 `Project.getAssociationProjects`). */
     private fun isAssociated(from: Project, to: Project): Boolean =
         from.id == to.id || from.originalProject?.id == to.id || to.originalProject?.id == from.id

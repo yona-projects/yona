@@ -203,6 +203,9 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
         GitTestSupport.commitFiles(repositories, noCode, mapOf("a.txt" to "a".toByteArray()))
         val full = repositories.openGitRepository(noCode).use { it.resolve("HEAD").name }
         assertEquals("<p>${full.substring(0, 9)}</p>", render("<p>${full.substring(0, 9)}</p>", noCode))
+        // 옮겨 온 자료처럼 값이 없어도 화면의 메뉴와 같이 꺼진 것이다
+        menuSettings.save(menuSettings.findFirstByProjectId(noCode.id!!)!!.also { it.code = null })
+        assertEquals("<p>${full.substring(0, 9)}</p>", render("<p>${full.substring(0, 9)}</p>", noCode))
     }
 
     @Test

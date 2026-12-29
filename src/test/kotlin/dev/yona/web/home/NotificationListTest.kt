@@ -47,6 +47,7 @@ class NotificationListTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var events: NotificationEventRepository
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
     @Autowired private lateinit var messageSource: org.springframework.context.MessageSource
 
     private var sequence = 0
@@ -209,5 +210,22 @@ class NotificationListTest : AbstractIntegrationTest() {
         // 공유를 해제했다는 알림은 읽을 권한을 잃은 사람에게 알리는 것이다
         event(sender, me, closed, EventType.ISSUE_SHARER_CHANGED, me.loginId, null)
         assertEquals(1, page("/notifications", session).select("li.notification-stream").size)
+    }
+
+    @Test
+    fun `새 커밋 알림은 코드를 볼 수 없게 되면 보이지 않고 알림이 늘어도 구성원을 되풀이해 읽지 않는다`() {
+        val me = user(); val sender = user(); val project = issue(sender).project!!; val session = login(me)
+        fun commit() = events.save(NotificationEvent(title = "푸시", senderId = sender.id, created = Date(), resourceType = ResourceType.PROJECT, resourceId = project.id.toString(), eventType = EventType.NEW_COMMIT, newValue = "비밀 커밋", receivers = mutableSetOf(me)))
+        commit(); assertTrue("비밀 커밋" in page("/notifications", session).html())
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        assertTrue("비밀 커밋" !in page("/notifications", session).html())
+        val pull = entityManager.merge(dev.yona.domain.pullrequest.PullRequest(title = "요청", toProject = project, fromProject = project, toBranch = "refs/heads/master", fromBranch = "refs/heads/f", contributor = sender, created = Date(), updated = Date(), state = State.OPEN, number = 1))
+        entityManager.persist(dev.yona.domain.project.ProjectUser(user = me, project = project, role = entityManager.find(dev.yona.domain.user.Role::class.java, dev.yona.domain.enumeration.RoleType.MEMBER.id)))
+        fun memberReads(count: Int): Int {
+            repeat(count) { events.save(NotificationEvent(title = "요청", senderId = sender.id, created = Date(), resourceType = ResourceType.PULL_REQUEST, resourceId = pull.id.toString(), eventType = EventType.NEW_PULL_REQUEST, newValue = "본문", receivers = mutableSetOf(me))) }
+            entityManager.flush(); entityManager.clear()
+            return dev.yona.support.QueryCounter.record { assertTrue(page("/notifications", session).select("li.notification-stream").size >= count) }.count { "project_user" in it.lowercase() }
+        }
+        val few = memberReads(1); assertEquals(few, memberReads(8))
     }
 }

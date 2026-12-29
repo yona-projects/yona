@@ -114,8 +114,8 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         return notFound(request, response)
     }
 
-    /** 필수 요청 파라미터가 없거나 경로 변수, 파라미터의 타입이 맞지 않거나 본문을 JSON으로 읽을 수 없으면 400 화면이다 (v1.6 `Global.onBadRequest`). */
-    @ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class, BindFailureException::class, org.springframework.http.converter.HttpMessageNotReadableException::class)
+    /** 필수 요청 파라미터가 없거나 경로 변수, 파라미터의 타입이 맞지 않거나 본문을 JSON으로 읽을 수 없거나 JSON이 아니면 400 화면이다 (v1.6 `Global.onBadRequest`). */
+    @ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class, BindFailureException::class, org.springframework.http.converter.HttpMessageNotReadableException::class, org.springframework.web.HttpMediaTypeNotSupportedException::class)
     fun badRequest(e: Exception, request: HttpServletRequest, response: HttpServletResponse): Any {
         log.warn("잘못된 요청: {}", e.message)
         // Play는 라우트 바인더 실패를 기본 액션 밖(`Global.onBadRequest`)에서 처리하므로 `Cache-Control: no-cache`가 붙지 않는다

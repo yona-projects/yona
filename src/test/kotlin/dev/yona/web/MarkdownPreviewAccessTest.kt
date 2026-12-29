@@ -61,8 +61,9 @@ class MarkdownPreviewAccessTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `깨진 JSON이나 빈 본문을 보내면 서버 오류가 아니라 400이다`() {
+    fun `깨진 JSON이나 빈 본문이나 JSON이 아닌 본문을 보내면 서버 오류가 아니라 400이다`() {
         for (body in listOf("{\"body\":", "")) assertEquals(400, mockMvc.perform(post("/markdown/any/any").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().response.status, body)
+        assertEquals(400, mockMvc.perform(post("/markdown/any/any").contentType(MediaType.APPLICATION_FORM_URLENCODED).content("body=x")).andReturn().response.status, "JSON이 아닌 본문")
     }
 }
 

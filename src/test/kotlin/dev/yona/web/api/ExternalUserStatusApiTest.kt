@@ -192,8 +192,8 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
 
     // --- 최근 알림 ---
 
-    private fun notify(user: User, type: ResourceType, id: Long?, title: String, at: Long) {
-        entityManager.persist(dev.yona.domain.notification.NotificationEvent(title = title, created = Date(1_700_000_000_000L + at * 1000), resourceType = type, resourceId = id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_ISSUE).also { it.receivers.add(user) })
+    private fun notify(user: User, type: ResourceType, id: Long?, title: String, at: Long, event: dev.yona.domain.enumeration.EventType = dev.yona.domain.enumeration.EventType.NEW_ISSUE) {
+        entityManager.persist(dev.yona.domain.notification.NotificationEvent(title = title, created = Date(1_700_000_000_000L + at * 1000), resourceType = type, resourceId = id.toString(), eventType = event).also { it.receivers.add(user) })
     }
 
     @Test
@@ -203,6 +203,7 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
         (1L..12L).forEach { notify(me, ResourceType.ISSUE_POST, visible.id, "보이는 $it", it) }
         (13L..80L).forEach { notify(me, ResourceType.ISSUE_POST, hidden.id, "비밀 $it", it) }
         notify(me, ResourceType.PULL_REQUEST, code.id, "비밀 코드", 81)
+        notify(me, ResourceType.PROJECT, limited.id, "비밀 커밋", 82, dev.yona.domain.enumeration.EventType.NEW_COMMIT)
         entityManager.flush()
         val body = json("/-_-api/v1/user/status", tokenOf(me)).andExpect(status().isOk).andExpect(jsonPath("$.notifications.length()").value(10)).andExpect(jsonPath("$.notifications[0].title").value("보이는 12")).andReturn().response.contentAsString
         kotlin.test.assertFalse("비밀" in body)

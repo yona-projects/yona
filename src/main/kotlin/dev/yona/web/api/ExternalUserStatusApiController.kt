@@ -3,7 +3,6 @@ package dev.yona.web.api
 import dev.yona.access.AccessControl
 import dev.yona.access.ReadConditions
 import dev.yona.access.ResourceLookup
-import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.issue.Issue
@@ -50,6 +49,7 @@ class ExternalUserStatusApiController(
     private val requests: ApiRequests,
     private val accessControl: AccessControl,
     private val readConditions: ReadConditions,
+    private val readers: dev.yona.domain.notification.NotificationReaders,
     private val resources: ResourceLookup,
     private val orgPolicy: OAuthOrgPolicyGuard
 ) {
@@ -156,7 +156,7 @@ class ExternalUserStatusApiController(
         val resource = try { resources.get(event.resourceType ?: return false, event.resourceId ?: return false) } catch (e: RuntimeException) { return false }
         // 조직은 누구나 읽는 자원이라 접근 판정이 막지 않는다. 막힌 앱은 조직의 정보도 볼 수 없다
         if (resource.type == ResourceType.ORGANIZATION && orgPolicy.masks(resource)) return false
-        return accessControl.isAllowed(user, resource, Operation.READ)
+        return readers.isReadable(event, resource, user)
     }
 
     private companion object {

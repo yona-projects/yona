@@ -181,7 +181,7 @@ class MailResourceCreator(
     private fun requireMenu(user: User, project: Project, type: ResourceType) {
         val menu = menuSettings.findFirstByProjectId(requireNotNull(project.id)) ?: return
         val (enabled, key) = when (type) { ResourceType.ISSUE_POST -> menu.issue to "menu.issue"; ResourceType.BOARD_POST -> menu.board to "menu.board"; else -> return }
-        if (enabled != false) return
+        if (enabled == true) return
         val locale = Locale.forLanguageTag(user.lang ?: Locale.getDefault().language)
         throw MenuDisabled(messages.getMessage("viaEmail.error.menu.disabled", arrayOf<Any>(messages.getMessage(key, null, locale), "${project.owner}/${project.name}"), locale))
     }
