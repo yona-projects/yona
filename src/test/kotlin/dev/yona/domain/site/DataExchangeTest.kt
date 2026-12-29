@@ -124,7 +124,7 @@ class DataExchangeTest : AbstractIntegrationTest() {
 
     /**
      * Cubrid의 가져오기는 외래 키를 떼었다가 다시 붙인다. 같은 이름의 테이블(`issue`)이 다른 사용자에게도 있으면 같은 키를 두 번 떼려다 경고를 남겼고,
-     * 그 사용자에게만 있는 테이블의 키까지 조회했다.
+     * 그 사용자에게만 있는 테이블의 키를 조회하다 `Unknown class`로 가져오기 전체가 실패했다.
      */
     @Test
     @ExtendWith(OutputCaptureExtension::class)
@@ -132,7 +132,11 @@ class DataExchangeTest : AbstractIntegrationTest() {
         assumeTrue(TestDatabase.current == TestDatabase.CUBRID, "가져올 때 외래 키를 떼는 DB여야 한다")
         fun keys() = jdbc.queryForObject("select count(*) from db_index where owner_name = upper(user) and is_foreign_key = 'YES'", Int::class.java)!!
         val before = keys()
-        withOtherCubridUser(url, mapOf("issue" to "id bigint primary key", "neighbor_only" to "id bigint primary key")) { service.import(ByteArrayInputStream(baseline)) }
+        withOtherCubridUser(url, mapOf("issue" to "id bigint primary key", "neighbor_only" to "id bigint primary key")) {
+            val result = service.import(ByteArrayInputStream(baseline))
+            assertEquals(emptyList(), result.failed.toList(), "외래 키를 떼지 못하면 부모 테이블을 비우지 못해 실패한다")
+            assertFalse(result.aborted)
+        }
         assertFalse("Could not detach the foreign key" in output.out, "자기 외래 키를 두 번 떼려 하지 않는다")
         assertTrue(before > 0)
         assertEquals(before, keys(), "뗀 외래 키를 모두 다시 붙인다")

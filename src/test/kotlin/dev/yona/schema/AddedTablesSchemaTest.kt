@@ -1,10 +1,14 @@
 package dev.yona.schema
 
-import dev.yona.support.TestDatabase
 import dev.yona.schema.SchemaMetadata.schemaOrNull
+import dev.yona.schema.SchemaMetadata.tableNames
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.TestDatabase
+import dev.yona.support.withOtherCubridUser
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Value
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 
@@ -18,6 +22,9 @@ class AddedTablesSchemaTest : AbstractIntegrationTest() {
     @Autowired
     private lateinit var dataSource: DataSource
 
+    @Value("\${spring.datasource.url}")
+    private lateinit var url: String
+
     @Test
     fun `담당자 연결 테이블의 컬럼과 외래 키와 유일 인덱스`() = check("pull_request_assignee", "user_id", "n4user")
 
@@ -29,9 +36,7 @@ class AddedTablesSchemaTest : AbstractIntegrationTest() {
 
     /** 테이블의 기본 키 컬럼이다. DB마다 테이블 이름의 대소문자가 달라 찾아서 쓴다. */
     private fun primaryKey(table: String): Set<String> = dataSource.connection.use { c ->
-        val names = mutableListOf<String>()
-        c.metaData.getTables(c.catalog, c.schemaOrNull(), "%", arrayOf("TABLE")).use { rs -> while (rs.next()) names += rs.getString("TABLE_NAME") }
-        val actual = names.first { it.equals(table, ignoreCase = true) }
+        val actual = c.tableNames().first { it.equals(table, ignoreCase = true) }
         val columns = mutableSetOf<String>()
         c.metaData.getPrimaryKeys(c.catalog, c.schemaOrNull(), actual).use { rs -> while (rs.next()) columns += rs.getString("COLUMN_NAME").lowercase() }
         columns
@@ -118,5 +123,15 @@ class AddedTablesSchemaTest : AbstractIntegrationTest() {
         assertEquals(setOf("id"), SchemaMetadata.actualAutoIncrement(dataSource)["gpg_key"])
         val unique = SchemaMetadata.actualIndexes(dataSource)["gpg_key"].orEmpty().values.filter { it.unique }.map { it.columns.toList() }
         assertEquals(true, listOf("fingerprint") in unique, unique.toString())
+    }
+
+    @Test
+    fun `Cubrid에서 다른 사용자의 테이블을 현재 스키마의 것으로 읽지 않는다`() {
+        assumeTrue(TestDatabase.current == TestDatabase.CUBRID, "다른 사용자의 테이블이 메타데이터에 함께 보이는 DB여야 한다")
+        withOtherCubridUser(url, mapOf("issue" to "id bigint primary key", "neighbor_only" to "id bigint primary key")) {
+            val names = dataSource.connection.use { it.tableNames() }.map { it.lowercase() }
+            assertEquals(1, names.count { it == "issue" })
+            assertEquals(false, "neighbor_only" in names)
+        }
     }
 }

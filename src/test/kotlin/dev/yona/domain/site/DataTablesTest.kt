@@ -1,6 +1,6 @@
 package dev.yona.domain.site
 
-import dev.yona.schema.SchemaMetadata.schemaOrNull
+import dev.yona.schema.SchemaMetadata.tableNames
 import dev.yona.support.AbstractIntegrationTest
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -28,10 +28,7 @@ class DataTablesTest : AbstractIntegrationTest() {
         // 이전하지 않는 테이블이 사용자를 가리키면 가져온 뒤 비워야 한다. 번호의 주인이 바뀌어 남은 행이 다른 사람에게 붙는다
         assertEquals(excluded - "attempt_record", DataTables.CLEARED_WITH_USERS.toSet(), "이전하지 않는 테이블은 가져온 뒤 비우는 목록(DataTables.CLEARED_WITH_USERS)에도 있어야 한다")
         val known = DataTables.all.map { it.sqlName }.toSet()
-        val schema = mutableSetOf<String>()
-        dataSource.connection.use { c ->
-            c.metaData.getTables(c.catalog, with(dev.yona.schema.SchemaMetadata) { c.schemaOrNull() } /* Cubrid 드라이버는 getSchema를 지원하지 않아 접속 사용자 이름을 쓴다 */, null, arrayOf("TABLE")).use { rs -> while (rs.next()) schema += rs.getString("TABLE_NAME").lowercase() }
-        }
+        val schema = dataSource.connection.use { it.tableNames() }.map { it.lowercase() }.toSet()
         val missing = schema.filter { it !in known && it !in excluded && !it.startsWith("flyway") && !it.startsWith("databasechange") }
         assertEquals(emptyList(), missing.sorted(), "교환 표에 없는 테이블이 있다. 표에 더하거나 이 시험의 목록에 이유와 함께 더한다")
     }

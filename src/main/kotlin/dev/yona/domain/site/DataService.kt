@@ -770,7 +770,6 @@ class DataService(
                 while (rs.next()) {
                     val table = rs.getString("TABLE_NAME")
                     if (isSqlServer && rs.getString("IS_AUTOINCREMENT") == "YES") identityTables += table.lowercase()
-                    if (isCubrid && rs.getInt("DATA_TYPE") == Types.SMALLINT) smallintColumns += table.lowercase() + "." + rs.getString("COLUMN_NAME").lowercase()
                     if (rs.getInt("NULLABLE") == java.sql.DatabaseMetaData.columnNullable) nullableColumns += table.lowercase() + "." + rs.getString("COLUMN_NAME").lowercase()
                     tables.putIfAbsent(table.lowercase(), table)
                     columns.getOrPut(table.lowercase()) { HashMap() }[rs.getString("COLUMN_NAME").lowercase()] = rs.getString("COLUMN_NAME")

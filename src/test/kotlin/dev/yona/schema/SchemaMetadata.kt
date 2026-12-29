@@ -1,5 +1,6 @@
 package dev.yona.schema
 
+import dev.yona.support.TestDatabase
 import org.springframework.core.io.ClassPathResource
 import java.sql.Connection
 import java.sql.Types
@@ -157,21 +158,25 @@ object SchemaMetadata {
         }).mapValues { it.value.toMap() }
 
     /**
-     * 현재 스키마이다. Cubrid 드라이버는 `getSchema()`를 지원하지 않아 예외를 던진다. Cubrid는 사용자가 곧 스키마이고 시험은 컨텍스트마다 사용자를 만드므로,
-     * 스키마를 지정하지 않으면 다른 컨텍스트의 테이블까지 모두 훑어(수천 개) 매우 느려지고 결과도 섞인다. 그래서 접속 사용자 이름을 쓴다.
+     * 현재 스키마이다. Cubrid 드라이버는 `getSchema()`를 지원하지 않아 예외를 던진다. Cubrid는 사용자가 곧 스키마이므로 접속 사용자 이름을 쓴다.
      */
     internal fun Connection.schemaOrNull(): String? = try { schema } catch (_: java.sql.SQLException) { metaData.userName?.lowercase() }
 
     /** MSSQL의 `master` 데이터베이스에 있는 시스템 테이블이다. 시험 대상이 아니다. */
     private val SYSTEM_TABLES = Regex("msreplication_options|spt_.*")
 
-    private fun <T> Connection.tables(read: (String) -> T): Map<String, T> {
+    /** 현재 스키마에 있는 테이블의 이름이다. Cubrid 드라이버는 스키마 인자를 쓰지 않아 읽을 수 있는 다른 사용자의 테이블까지 돌려주므로 소유자를 확인해 거른다. */
+    internal fun Connection.tableNames(): List<String> {
         val names = mutableListOf<String>()
-        metaData.getTables(catalog, schemaOrNull(), "%", arrayOf("TABLE")).use { rs ->
-            while (rs.next()) names += rs.getString("TABLE_NAME")
+        val schema = schemaOrNull()
+        metaData.getTables(catalog, schema, "%", arrayOf("TABLE")).use { rs ->
+            while (rs.next()) if (TestDatabase.current != TestDatabase.CUBRID || rs.getString("TABLE_SCHEM").equals(schema, ignoreCase = true)) names += rs.getString("TABLE_NAME")
         }
-        return names.filterNot { SYSTEM_TABLES.matches(it.lowercase()) }.associate { it.lowercase() to read(it) }
+        return names
     }
+
+    private fun <T> Connection.tables(read: (String) -> T): Map<String, T> =
+        tableNames().filterNot { SYSTEM_TABLES.matches(it.lowercase()) }.associate { it.lowercase() to read(it) }
 
     /**
      * 연결을 열어 스키마를 읽는다. 전체 시험을 Cubrid로 돌리면 조회 도중 드라이버가 "Has been interrupted"를 던지고 그 연결이 계속 쓸 수 없게 되는 일이

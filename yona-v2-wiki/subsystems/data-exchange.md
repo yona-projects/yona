@@ -28,7 +28,7 @@ updated: 2026-12-29
 1. 첫 토큰이 객체가 아니면 아무것도 하지 않는다.
 2. 외래 키 검사를 끈다(H2 `SET REFERENTIAL_INTEGRITY FALSE`, PostgreSQL `session_replication_role = replica`(슈퍼유저 권한), MariaDB와 MySQL `FOREIGN_KEY_CHECKS = 0`와 `utf8mb4`, MSSQL `nocheck constraint all`). Cubrid는 끄는 방법이 없어 외래 키를 떼어 두었다가 다시 붙인다. 끝나면 되돌린다.
 3. 파일의 필드를 차례로 읽는다. 테이블 이름(대소문자 무시)이면 그 테이블을 `delete from`으로 비우고 행을 100개씩(`yona.data-batch-size`) 배치로 넣는다. 테이블 단위 트랜잭션이며, 비우기는 바로 확정하므로 오류가 나면 넣던 행만 되돌려 그 테이블은 빈 채로 남고, 로그를 남기고 다음 테이블을 계속한다. 파일이 도중에 깨졌으면 거기서 멈추고 남은 테이블은 그대로 둔다. 파일에 없는 테이블은 그대로이다. 모르는 필드는 건너뛴다.
-4. `<이름>_SEQ`이면 다음 번호를 복원한다(H2 `alter column restart with`, PostgreSQL `setval`, MariaDB와 MySQL과 Cubrid `auto_increment`, MSSQL `DBCC CHECKIDENT`). 파일의 값이 가져온 가장 큰 번호보다 작으면 그다음 번호로 맞춘다.
+4. `<이름>_SEQ`이면 다음 번호를 복원한다(H2 `alter column restart with`, PostgreSQL `setval`, MariaDB와 MySQL과 Cubrid `auto_increment`, MSSQL `DBCC CHECKIDENT`). 파일의 값이 가져온 가장 큰 번호보다 작으면 그다음 번호로 맞춘다. 번호를 애플리케이션이 정하는 `AUDIT_LOG`와 `AUDIT_CHAIN_HEAD`는 파일에 `_SEQ`가 있어도 복원하지 않는다.
 
 값 바인딩(JSON `null`일 때): 정수는 DB가 NULL을 허용하는 컬럼이면 SQL NULL, 아니면 `0`(v1.6은 교환기가 NULL 허용으로 표시한 28개 컬럼만 NULL이었다, R-56-6, A-372), 문자열과 긴 문자열은 NULL(문자열이 아닌 값도 NULL), 불린은 `false`, 시각은 JSON이 숫자가 아니면(`null`) NULL이고 숫자 `0`은 에폭 0으로 가져온다(v1.6은 `0`도 NULL이었다). 옛 가져오기가 남긴 0은 [데이터 교정 스크립트](../architecture/data-fix-and-known-limits.md)로 되돌린다. 테이블 값이 배열이 아니면 비우지 않고 건너뛴다(R-84, A-370). 일부 테이블이 실패하면 가져오기 화면으로 돌아가 `site.data.import.failed`와 실패한 테이블 이름을, 도중에 깨졌으면 `site.data.import.aborted`를 안내한다(R-56-4, A-372). 모두 가져왔으면 `/`로 이동한다(v1.6은 실패해도 `/`로 이동했다). 행에 키가 없으면 그 테이블이 실패한다. 추가 항목이 더한 컬럼처럼 `DataColumn`에 없을 때의 값을 정한 컬럼은 그 값을 쓴다. 내보내기와 가져오기는 감사 기록(`site.data_exported`, `site.data_imported`)에 남는다.
 

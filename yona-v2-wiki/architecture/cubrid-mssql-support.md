@@ -80,6 +80,7 @@ Cubrid는 이때 스키마 생성까지만 확인했고 전체 시험은 돌리�
 | `recent_issue` 유니크 키 | Cubrid는 `{2, NULL}`을 같은 값으로 봐서 `NULL`이 한쪽에 있는 짝의 유니크 키 둘을 뺌. 기록 전에 같은 대상을 지우므로 중복되지 않음 |
 | 외래 키 일시 해제 | 방법이 없어 가져오기 전에 모두 떼고 끝나면 다시 붙임. 부모가 없는 행(고아 행)이 있으면 참조를 비우거나 행을 지우고(경고 로그) 붙임. v1.6은 고아 행을 그대로 두므로 이를 확인하는 시험 5건은 Cubrid에서 건너뜀 |
 | 다음 번호 복원 | `alter table ... auto_increment = n` |
+| 드라이버의 메타데이터 | `getTables`와 `getColumns`는 스키마 인자를 쓰지 않아, 읽을 권한이 있는 다른 사용자의 테이블과 열까지 돌려준다. `TABLE_SCHEM`으로 거르거나 `db_attribute`를 `owner_name`으로 직접 읽는다 |
 | 건강 검사 | 드라이버의 `isValid(0)`이 거짓이라 연결 검사 질의 `select 1 from db_root`를 기본값으로 둠 |
 | 데이터베이스 문자 집합 | 이미지 기본값(`en_US`)은 ISO-8859-1이라 한글이 깨진다. 데이터베이스를 `en_US.utf8`로 만들고 접속 주소에 `?charset=utf-8`을 붙여야 한다 |
 | 브로커 한도 | 기본 `MAX_NUM_APPL_SERVER=40`으로는 시험이 연결을 거부당한다(300으로 올림). 운영도 사용자 수에 맞춰야 한다 |
@@ -90,7 +91,7 @@ Cubrid는 이때 스키마 생성까지만 확인했고 전체 시험은 돌리�
 
 - **해결한 것**: 전체를 연속으로 돌리면 실행마다 다른 클래스 41~99건이 컨텍스트 로딩 단계에서 `NullPointerException: ... "this.con" is null`(`CUBRIDResultSet.findColumn`, 초기 데이터 적재의 `getGeneratedKeys` 읽기)로 실패하던 문제이다. `next` 브랜치의 Cubrid 설정이 같은 증상을 "대규모 시험에서 실측"했다고 적고 있어 그 대응을 따랐다: `hibernate.jdbc.use_get_generated_keys=false`(Hibernate가 `db_serial`의 현재 값을 읽는다)와 Hikari `max-lifetime=300000`(브로커가 먼저 끊은 오래된 연결을 풀이 내주지 않게 한다). `DatabaseDefaults`가 Cubrid 주소일 때 정하고, 시험은 속성을 직접 등록하므로 `TestDatabase`에도 같은 값을 넣었다. 적용 뒤 전체 실행(4,379건, 30분 46초)에서 이 오류는 0건이다.
 - **같은 때 더한 것**: 방언에 `TimeZoneSupport.NONE`(드라이버의 `setObject`가 `datetimetz`와 `OffsetDateTime` 바인딩을 거부한다)과, 제약 위반을 오류 코드로 분류하는 변환기(NOT NULL은 -631, 유니크는 -670)를 더했다. 드라이버가 SQLState를 주지 않아 기본 방언으로는 `GenericJDBCException`이 되어 다른 데이터베이스와 달리 `DataIntegrityViolationException`이 되지 않았다.
-- **이때 남은 것**: 7건은 모두 `CUBRIDException: Has been interrupted`이고 `getSchemaInfo`(메타데이터 조회)에서 서버가 중단시킨 응답이다. `DataTablesTest` 1건, `AddedTablesSchemaTest` 4건, `V16SchemaTest` 2건이며 세 클래스는 단독으로 통과한다(53초). 실행이 길어질수록 컨텍스트마다 만든 사용자와 테이블이 쌓여 메타데이터 조회가 느려지는(한 시험이 62초) 부하 문제로 보이나 확정하지 못했다. `DataTablesTest`는 스키마를 지정하지 않고 모든 사용자의 테이블을 훑던 것을 현재 스키마로 좁혔다.
+- **이때 남은 것**: 7건은 모두 `CUBRIDException: Has been interrupted`이고 `getSchemaInfo`(메타데이터 조회)에서 서버가 중단시킨 응답이다. `DataTablesTest` 1건, `AddedTablesSchemaTest` 4건, `V16SchemaTest` 2건이며 세 클래스는 단독으로 통과한다(53초). 실행이 길어질수록 컨텍스트마다 만든 사용자와 테이블이 쌓여 메타데이터 조회가 느려지는(한 시험이 62초) 부하 문제로 보이나 확정하지 못했다. 이때 `DataTablesTest`에 스키마를 지정했지만, 드라이버가 스키마 인자를 쓰지 않아 다른 사용자의 테이블도 계속 읽었다. 2026-12-29에 소유자로 거르게 고쳤다.
 - 그래서 이때는 "전체 시험이 거의 통과한다"로 보았다. 2026-11-16에 `DataService`와 시험 도구가 Cubrid의 카탈로그(`db_attribute`)를 직접 읽게 고친 뒤로는 전체 시험이 통과했다(A-607).
 
 ### 시험 환경 교훈
