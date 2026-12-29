@@ -24,6 +24,8 @@ updated: 2026-12-29
 
 # 화면 동작 계약: 코드 주고받기(풀 리퀘스트)
 
+> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+
 `templates/pullrequest/`(14개)를 기준으로 화면 하나하나의 요소, 요청, 권한, 스크립트를 정리한 계약이다. 새 UI는 이 표의 요청과 응답 계약, 권한 규칙, 조건을 그대로 지키면 기존 기능과 같다. **코드 비교(diff) 화면 안의 줄 댓글, 미니맵, 접기, 드래그 선택** 같은 스크립트 동작은 [code-diff-script.md](code-diff-script.md)에, 코드 쪽 화면은 [code.md](code.md)에, 저장소 종류별 차이와 프로토콜 서빙은 [code-vcs.md](code-vcs.md)에 있다. 기존 위키(`web/pull-request-*.md`, `web/fork.md`, `subsystems/pull-request-merge.md`, `subsystems/access-control.md`, `architecture/ui-shortcuts.md`)와 같은 내용은 다시 쓰지 않고 링크로 가리키며, 이 문서는 새로 확인한 사실, 빠진 부분, 어긋난 부분을 더한다.
 
 ## 근거 표기 규칙

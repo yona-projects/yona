@@ -34,6 +34,8 @@ updated: 2026-12-29
 
 # 사용자 영역 화면 계약 1: 사용자 페이지, 프로필 설정, 이메일, 알림, 내 파일
 
+> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+
 로그인, 가입, 2단계 인증, 키, 토큰은 [user-security.md](user-security.md), OAuth와 기기 승인은 [oauth.md](oauth.md). 이미 있는 글 `web/user-page.md`, `web/account.md`, `web/user-menu.md`, `web/my-issues.md`는 다시 쓰지 않는다. 줄임말 `T/`, `K/`, `J/`, `M/`, `TT/`는 user-security.md와 같다(`T/`=`src/main/resources/templates/`, `K/`=`src/main/kotlin/dev/yona/`, `J/`=`src/main/resources/static/assets/javascripts/`, `M/`=`src/main/resources/`, `TT/`=`src/test/kotlin/dev/yona/`).
 
 ## 1. 영역 요약

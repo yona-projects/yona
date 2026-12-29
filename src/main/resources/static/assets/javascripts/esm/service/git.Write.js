@@ -6,7 +6,7 @@
  **/
 
 import { register } from "../namespace.js";
-import { latestRequest } from "../util.js";
+import { failureMessage, latestRequest } from "../util.js";
 
 const Write = function(options){
 
@@ -231,7 +231,7 @@ const Write = function(options){
      */
     function _onErrorMergeResult(res){
         _showMergeResult({
-            "message" : Messages("pullRequest.error.newPullRequestForm", res.status, res.statusText),
+            "message" : res.gated ? failureMessage(res) : Messages("pullRequest.error.newPullRequestForm", res.status, res.statusText),
             "cssClass": "alert-danger"
         });
         _fillFormTitleBody({"title":"", "body":""});

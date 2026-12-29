@@ -11,7 +11,12 @@ const reset = templateSnippet('site/user-list.html', 'var resetPasswordUrl = nul
 const verify = templateSnippet('audit/list.html', '    (function () {\n        var button = document.querySelector(".audit-verify");', '</script>');
 const attach = templateSnippet('wiki/edit.html', '        var input = document.querySelector(".wiki-attach-input");', '    })();');
 
+const clone = templateSnippet('pullrequest/clone.html', '    $(function(){\n        NProgress.start();', '</script>').replace(/\/\*\[\[@\{[^\n]*\]\]\*\//, '').replace('}, 3000);', '}, 0);').replace('location.replace(url)', '0').replace("[(${helper.escapedMessage('fork.failed')})]", 'fork.failed');
+const PULL = '<form class="nm"><input id="fp" value="1"><input id="tp" value="2"><input id="fb" value="a"><input id="tb" value="b"><input id="title"><textarea id="body"></textarea></form><div id="status"></div>';
+
 const CASES = [
+  ['풀 리퀘스트 병합 결과', PULL, [{ content: 'window.temporarySaveHandler = () => {}; yona.Files = { getUploader: () => null, destroyUploader() {} }; yona.Attachments = function () {};' }, 'esm/service/git.Write.js'], () => { new yona.git.Write({ mergeResultURL: '/mr', fromProject: $('#fp'), toProject: $('#tp'), fromBranch: $('#fb'), toBranch: $('#tb'), state: 'OPEN' }); setTimeout(() => window.__shown.push($('#status').text()), 30); }],
+  ['포크', '', [], new Function(clone)],
   ['감사 기록 검증', '<button class="audit-verify" data-url="/v"></button><p class="audit-verify-result" data-failed="실패"></p>', [], new Function(`${verify}; document.querySelector('.audit-verify').click(); setTimeout(() => window.__shown.push(document.querySelector('.audit-verify-result').textContent), 30);`)],
   ['위키 첨부', '<input type="file" class="wiki-attach-input" data-upload-url="/w"><p class="wiki-attach-error" data-message="실패"></p>', [], new Function(`(function () { ${attach} })(); const files = new DataTransfer(); files.items.add(new File(['x'], 'a.txt')); const box = document.querySelector('.wiki-attach-input'); box.files = files.files; box.dispatchEvent(new Event('change')); setTimeout(() => window.__shown.push(document.querySelector('.wiki-attach-error').textContent), 30);`)],
   ['프로젝트 탈퇴', '<a id="projectLeaveBtn" data-href="/l"></a><button id="leaveBtn"></button>', ['esm/service/project.Home.js'], () => { new yona.project.Home({}); $('#projectLeaveBtn').trigger('click'); $('#leaveBtn').trigger('click'); }],

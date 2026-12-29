@@ -17,6 +17,8 @@ updated: 2026-12-29
 
 # UI 계약: 프로젝트 위키 (`wiki/`)
 
+> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+
 v1.6에 없는 추가 화면이다(로드맵 X-17, D-60, D-61). 설계는 [architecture/project-wiki.md](../architecture/project-wiki.md)에 있고, 여기에는 화면 동작 계약을 적는다. 접근 검사 순서와 요청 공통 규칙은 [board.md의 공통 규칙](board.md#공통-규칙)과 같다(CSRF, 303 이동, 반응형).
 
 ## 영역 요약

@@ -29,9 +29,9 @@
         setTimeout(function(){
             var cloneUrl = /*[[${cloneUrl}]]*/ "";
             var listUrl = /*[[@{${#paths.project(originalOwner, originalName) + '/pullRequests'}}]]*/ "";
-            function fail(url){
+            function fail(url, failure){
                 NProgress.done();
-                $yona.alert('[(${helper.escapedMessage('fork.failed')})]', function(){
+                $yona.alert(failure && failure.gated ? failure.statusText : '[(${helper.escapedMessage('fork.failed')})]', function(){
                     location.replace(url);
                 });
             }
@@ -43,9 +43,9 @@
                 } else {
                     location.replace(data.url);
                 }
-            }).fail(function(){
+            }).fail(function(failure){
                 // 시간 초과, 세션 만료, 서버 오류이다. 진행 막대를 남겨 두고 멈추지 않는다
-                fail(listUrl);
+                fail(listUrl, failure);
             });
         }, 3000);
     });

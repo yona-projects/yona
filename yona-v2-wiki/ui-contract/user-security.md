@@ -52,6 +52,8 @@ updated: 2026-12-29
 
 # 사용자 영역 화면 계약 2: 인증, 가입, 2단계 인증, 키와 토큰 설정
 
+> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+
 이 글은 `user/` 템플릿 가운데 로그인, 가입, 비밀번호 재설정, 2단계 인증, GPG와 SSH 키, 개인용 토큰, 연결된 계정 화면과 그 서버 규칙(시도 제한, 쿠키, 세션)을 다룬다. 프로필, 사용자 페이지, 내 파일, 이메일, 알림, 보안 기록 탭은 [user.md](user.md), OAuth 앱과 동의 화면과 기기 승인은 [oauth.md](oauth.md)에 있다.
 이미 있는 글(`subsystems/authentication.md`, `architecture/two-factor.md`, `web/signup-and-password.md`, `web/account.md`)은 다시 쓰지 않고, 코드를 읽고 새로 확인한 사실과 어긋난 곳만 더한다. 위키와 코드가 다르면 코드가 맞다(어긋난 곳은 맨 끝 발견 사항 `usersec-F`).
 

@@ -181,7 +181,7 @@ const Files = (function(){
     }
 
     /**
-     * 2xx 응답을 받았을 때 부른다. 로그인 화면의 HTML처럼 파일 정보가 아닌 본문이면 올리지 못한 것으로 다룬다.
+     * 2xx 응답을 받았을 때 부른다. 프록시가 준 HTML처럼 파일 정보가 아닌 본문이면 올리지 못한 것으로 다룬다.
      *
      * @param {Number} nSubmitId
      * @param {*} oRes 해석한 본문

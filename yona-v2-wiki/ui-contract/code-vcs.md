@@ -20,6 +20,8 @@ updated: 2026-12-29
 
 # 저장소 종류별 차이와 프로토콜 서빙 경로
 
+> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+
 화면 계약은 [code.md](code.md), [pullrequest.md](pullrequest.md)에 있고 여기서는 `project.vcs`(`GIT`, `Subversion`, `Mercurial`)에 따라 화면이 달라지는 규칙과 화면이 가리키는 프로토콜 주소를 정리한다. 근거 표기: `D:`=`src/main/kotlin/dev/yona/domain/`, `K:`=`src/main/kotlin/dev/yona/web/`, `T:`=`src/main/resources/templates/`. 기존 위키: [subsystems/git-http.md](../subsystems/git-http.md), [web/subversion.md](../web/subversion.md).
 
 ## 1. 기능 지원표(`D:vcs/VcsType.kt`)
