@@ -13,7 +13,7 @@ sources:
   - src/main/kotlin/dev/yona/web/api/IssueFormApiController.kt
   - src/main/resources/static/assets/javascripts/esm/service/issue.Write.js
   - src/main/resources/static/assets/javascripts/esm/Subtask.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 이슈 작성, 수정 폼 계약
@@ -67,7 +67,7 @@ updated: 2026-11-11
 | 마감일 `input#issueDueDate[name=dueDate][data-toggle=calendar]` | 달력 | 항상 | 날짜 선택. 제출 때 `isValidDate` 검사 | `dueDate=yyyy-MM-dd` | 형식이 틀려 400으로 다시 그리면 입력란 아래에 `issue.error.invalid.duedate` | | `create.html` |
 | 라벨 `select#labelIds[multiple]` | select2(`data-format=issuelabel`, `data-close-on-select=false`) | 프로젝트에 라벨이 있을 때. `[편집]` 링크는 `view.manager`일 때 | 배타 분류의 라벨을 고르면 같은 분류의 앞 선택을 해제 | `labelIds=`(여러 번) | 대상 프로젝트가 다르면 서버가 라벨을 버린다. 배타 분류의 라벨을 둘 이상 보내면 400으로 폼을 다시 그리고 경고 `issue.massUpdate.exclusiveLabels`(`IssueCreateController.kt`) | | `create.html`, `partial-select-label.html` |
 | 숨은 `referCommentId` | 숨은 입력 | 항상(값 = `commentId`) | | `referCommentId=` | 초안이 아니면 원 댓글에 파생 이슈 댓글 | | `create.html` |
-| 숨은 `isDraft` | 숨은 입력 | 항상, 초기값 `false` | "초안으로 저장"이 제출하는 동안만 `true`로 바꾼다 | `isDraft=true|false` | | | `create.html` |
+| 숨은 `isDraft` | 숨은 입력 | 항상, 초기값 `false` | "초안으로 저장"이 제출하는 동안만 `true`로 바꾼다 | `isDraft=true\|false` | | | `create.html` |
 | "저장" `#button-save` | 제출 단추 | 항상 | 클릭하면 3초간 `disabled`, 폼 제출(`submit` 핸들러가 제목 비었는지(`issue.error.emptyTitle` 경고창), 마감일 형식(`issue.error.invalid.duedate`)을 검사하고 임시 저장 내용 삭제) | `POST {base}/issues/latest` 멀티파트: `title`, `body`, `parentIssueId`, `targetProjectId`, `assigneeLoginId`, `milestoneId`, `dueDate`, `labelIds`, `referCommentId`, `isDraft=false`, `filePath`, `temporaryUploadFiles` | 성공 `303 → {대상 프로젝트}/issue/{번호}`(첨부 처리 결과 flash). 검증 오류는 `400`으로 이 폼을 다시 그린다 | `@IsCreatable(ISSUE_POST)`: 비로그인 403, 공개 프로젝트의 로그인 사용자 허용, 비공개 프로젝트의 비구성원 403 | `create.html`, `issue.Write.js`, `IssueCreateController.kt` |
 | "초안으로 저장" `#draft-save-btn` | 단추 | 항상(툴팁 `button.draft.save.description`, 위쪽) | 3초 `disabled`, `isDraft=true`로 바꾸고 제출한 뒤 `false`로 되돌린다(제출이 막혔을 때 값이 남지 않게) | 위와 같음 | 초안 상태로 저장, 알림과 활동 이벤트를 만들지 않는다 | 같음 | `create.html` |
 | "취소" | 링크 | 항상 | `javascript:history.back()` | | | | `create.html` |

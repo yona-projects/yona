@@ -15,7 +15,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/project/{OrganizationService,OrganizationManagementService}.kt
   - src/main/kotlin/dev/yona/access/AccessControl.kt
   - src/main/resources/static/assets/javascripts/esm/service/organization.{Global,New,Setting,Member,View,Delete}.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # UI 계약: 조직
@@ -191,7 +191,7 @@ updated: 2026-11-11
 
 ### 5.2 레이아웃
 
-`div.project-home-header.row`가 두 열이다. 왼쪽 `col-lg-9`: 조직 설명(`#project-description`, h3), 검색줄(`col-lg-7` 검색 + `col-auto ms-auto` 새 프로젝트 단추), `ul.all-projects`. 오른쪽 `col-lg-3`: 구성원 영역(`bubble-wrap.gray.project-home`) 둘(관리자, 구성원). 프로젝트 줄은 `li.project`: 아바타(`hide-in-mobile`), 이름, 포크 원본, 자물쇠(비공개), `G` 표지(보호), 라벨, 개요, `by 소유자 at 시각`(`by`, `at`은 메시지 `organization.label.by`, `organization.label.at`), 오른쪽 `stats-wrap`(구성원 아바타, 구성원 수, 지켜보는 수, 전구 아이콘) (view.html). 프로젝트가 하나도 없으면 목록이 비어 있고 별도 빈 상태 문구는 없다. 로고와 구성원 아바타 주소는 모두 `@{}`로 컨텍스트 경로를 붙인다.
+`div.project-home-header.row`가 두 열이다. 왼쪽 `col-lg-9`: 조직 설명(`#project-description`, h3), 검색줄(`col-lg-7` 검색 + `col-auto ms-auto` 새 프로젝트 단추), `ul.all-projects`. 오른쪽 `col-lg-3`: 구성원 영역(`bubble-wrap.gray.project-home`) 둘(관리자, 구성원). 프로젝트 줄은 `li.project`: 아바타(`hide-in-mobile`), 이름, 포크 원본, 자물쇠(비공개), `G` 표지(보호), 라벨(`/projects?labelIds=` 링크, `hideProjectListing`이면 주소 없이 글자만), 개요, `by 소유자 at 시각`(`by`, `at`은 메시지 `organization.label.by`, `organization.label.at`), 오른쪽 `stats-wrap`(구성원 아바타, 구성원 수, 지켜보는 수, 전구 아이콘) (view.html). 프로젝트가 하나도 없으면 목록이 비어 있고 별도 빈 상태 문구는 없다. 로고와 구성원 아바타 주소는 모두 `@{}`로 컨텍스트 경로를 붙인다.
 
 ### 5.3 동작 요소
 
@@ -247,7 +247,7 @@ updated: 2026-11-11
 |---|---|---|
 | 1 | 조직 없음 | 404 `organization.member.unknownOrganization` |
 | 2 | `UPDATE` 권한 없음 | 403 조직 403 화면 + 같은 응답의 flash `organization.member.needManagerRole` |
-| 3 | 이름이 비었거나 형식이 틀리거나 255자를 넘거나 예약어 | 400 + 설정 화면, 이름 아래 `organization.name.alert`, 제출한 값 되살림. flash는 만들지 않는다 (F4). 클라이언트 검증이 이 경우를 미리 막는다 |
+| 3 | 이름이 비었거나 형식이 틀리거나 255자를 넘거나 예약어(지금 이름을 그대로 보낸 것은 예약어여도 받는다, A-765) | 400 + 설정 화면, 이름 아래 `organization.name.alert`, 제출한 값 되살림. flash는 만들지 않는다 (F4). 클라이언트 검증이 이 경우를 미리 막는다 |
 | 4 | 중복 이름 (자기 이름과 대소문자만 다르면 중복 아님) | 400 + 설정 화면, 이름 아래 `organization.name.duplicate`, 제출한 값 되살림. flash는 만들지 않는다 |
 | 5 | 설명이 255자를 넘음 | 400 + 설정 화면 + 같은 응답의 flash(토스트) `project.description.tooLong`, 제출한 값 되살림 |
 | 6 | 로고가 이미지 확장자(`jpg, jpeg, png, gif, bmp`)가 아님 `project.logo.alert`, 크기가 `ProjectSettingService.LOGO_FILE_LIMIT_SIZE`(5MB)를 넘음 `project.logo.fileSizeAlert` | 400 + 설정 화면 + 같은 응답의 flash(토스트). 둘 다이면 크기 문구가 이긴다 |
@@ -330,7 +330,7 @@ updated: 2026-11-11
 | 필터 폼 | 폼(GET, `action`은 `@{${base}}`로 컨텍스트 경로를 붙인다) | 항상 | 입력: `actor`(행위자), `action`(동작), `outcome`(`SUCCESS`, `FAILURE`, `DENIED` 또는 전체), `target`, `ip`, `from`, `to`(날짜) | `GET /organizations/{name}/audit?actor=&action=&outcome=&target=&ip=&from=&to=` | 같은 화면. 모르는 결과 이름과 날짜 형식은 무시한다. 기간은 화면의 시각과 같은 시간대(`TemplateHelper.zone`)의 날짜이고 `to`는 그 날 끝까지 | 설정 권한 | audit/list.html; AuditViewSupport.kt |
 | 적용 단추, 초기화 링크 | 제출, 링크 | 항상 | 제출, `base`로 이동 | | | | audit/list.html |
 | 건수 (`audit.pager.info`) | 문구 | 항상 | 전체 건수, 현재 쪽, 전체 쪽 | | | | audit/list.html |
-| CSV, JSON Lines, JSON 링크 | 링크 | `exportable` | 현재 필터 그대로 내려받기 | `GET /organizations/{name}/audit/export?format=csv|jsonl|json&{필터}` (`limit` 기본 10000, 최대 100000, 화면 링크는 `limit`을 싣지 않는다) | 첨부 파일 `audit-{UTC 날짜}.{확장자}`. 형식이 틀리면 400. 내려받기도 감사 이벤트 `audit.exported`로 남는다 | 설정 권한. 조직 없음 404, 권한 없음 403(조직 머리글 없는 기본 403 화면) | audit/list.html; AuditControllers.kt |
+| CSV, JSON Lines, JSON 링크 | 링크 | `exportable` | 현재 필터 그대로 내려받기 | `GET /organizations/{name}/audit/export?format=csv\|jsonl\|json&{필터}` (`limit` 기본 10000, 최대 100000, 화면 링크는 `limit`을 싣지 않는다) | 첨부 파일 `audit-{UTC 날짜}.{확장자}`. 형식이 틀리면 400. 내려받기도 감사 이벤트 `audit.exported`로 남는다 | 설정 권한. 조직 없음 404, 권한 없음 403(조직 머리글 없는 기본 403 화면) | audit/list.html; AuditControllers.kt |
 | 표 | 표 | 항상 | 시각, 행위자와 종류, 동작, 결과 배지(성공 초록, 거부 빨강, 그 밖 노랑), 대상, IP의 여섯 열. 좁은 화면에서는 표만 옆으로 민다(D-155). 상세 열은 없다 | | 비면 한 줄 `audit.empty` | | audit/list.html; AuditViewSupport.kt |
 | 이전(`audit.pager.prev`), 다음(`audit.pager.next`) | 링크 | `prevUrl`, `nextUrl`이 있을 때 | `page`와 `size`를 바꿔 이동. 필터는 유지 | `GET .../audit?{필터}&page=N&size=S` | | | audit/list.html; AuditViewSupport.kt |
 
@@ -362,7 +362,7 @@ updated: 2026-11-11
 | organization-F15 **[검증: 결함 아님]** | 구성원 홈의 구성원 영역은 서버가 거부하는 것이 아니라 화면 모델이 `canSeeMembers`일 때만 템플릿이 그린다. 모델(`org.admins`, `org.members`)은 지연 계산이라 숨겨진 경우 질의도 일어나지 않는다. API로 구성원 목록을 읽는 경로는 이 조사 범위 밖이다 | view.html; OrganizationViewContext.kt |
 | organization-F16 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 설정 저장 성공 후 안내(flash)가 없어 사용자가 값으로만 저장 여부를 확인했다. (2026-11-11 수정: 303에 flash `success` = `organization.setting.saved`를 남긴다.) | OrganizationSettingController.kt |
 | organization-F26 **[검증: 수정함(A-466, 2026-11-11)]** | 조직 삭제 화면의 인라인 스크립트는 삭제 요청 주소를 `#paths.organization(이름)`(컨텍스트 경로가 없는 경로)으로, 성공 뒤 이동을 `location.href = "/"`로 쓴다. 이 화면의 다른 링크와 달리 컨텍스트 경로를 붙이지 않는다(컨텍스트 경로를 쓰는 배포에서 어긋난다, 추측: 시험 없음). (2026-11-11 수정: 두 주소에 컨텍스트 경로를 붙인다. 그 뒤 스크립트를 `organization.Delete` 모듈로 옮겼다) | delete-form.html |
-| organization-F27 **[검증: 수정함(A-466, 2026-11-11)]** | 구성원 화면의 역할 항목과 삭제 링크의 `data-href`는 `${#paths.organization(org.name)} + '/member/...'`로 `@{}`를 거치지 않아 컨텍스트 경로가 붙지 않는다. 같은 화면의 폼 `action`, 아바타 `img`, `/users` 자동 완성 주소는 붙는다(추측: 시험 없음). (2026-11-11 수정: `@{|...|}`로 감싸 컨텍스트 경로가 붙는다) | members.html; 비교 members.html |
+| organization-F27 **[검증: 수정함(A-466, 2026-11-11)]** | 구성원 화면의 역할 항목과 삭제 링크의 `data-href`는 `${#paths.organization(org.name)} + '/member/...'`로 `@{}`를 거치지 않아 컨텍스트 경로가 붙지 않는다. 같은 화면의 폼 `action`, 아바타 `img`, `/users` 자동 완성 주소는 붙는다(추측: 시험 없음). (2026-11-11 수정: `@{\|...\|}`로 감싸 컨텍스트 경로가 붙는다) | members.html; 비교 members.html |
 
 이 영역에 속하는 나머지 발견 사항은 [organization-lists.md](organization-lists.md)(F17 이후)와 [organization-oauth.md](organization-oauth.md)(F20 이후)에 이어서 적었다.
 

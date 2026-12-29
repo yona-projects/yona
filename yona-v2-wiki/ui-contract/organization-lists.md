@@ -9,7 +9,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/{issue.List,board.List,twoColumnMode}.js
   - src/main/resources/static/assets/javascripts/esm/Pagination.js
   - src/main/resources/static/assets/javascripts/common/yona.Htmx.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # UI 계약: 조직 목록 화면 셋
@@ -43,7 +43,7 @@ updated: 2026-11-11
 | `orderBy`, `orderDir` | 숨김 입력 | 항상 | 현재 정렬을 검색에 실어 유지 | | | | board-list.html |
 | 검색 `filter` (`title.searchByKeyword`) | 입력 | 항상 | 제목과 본문 키워드 | | | | board-list.html |
 | 돋보기 | 제출 | 항상 | 폼 제출 | | | | board-list.html |
-| 정렬 링크 (`sortLinks`: `updatedDate`, `createdDate`, `numOfComments`) | 링크 | `totalRows > 1` | 현재 정렬이면 방향을 뒤집고(`active`, 화살표 `down`), 아니면 내림차순으로. 현재 검색어와 고른 프로젝트를 이어 받는다 | `GET .../boards?filter={검색어, 비었으면 생략}&projectNames[]={이름}...&orderBy={필드}&orderDir={asc|desc}` (값은 URL 인코딩) | 같은 화면 | | board-list.html; OrganizationBoardController.kt |
+| 정렬 링크 (`sortLinks`: `updatedDate`, `createdDate`, `numOfComments`) | 링크 | `totalRows > 1` | 현재 정렬이면 방향을 뒤집고(`active`, 화살표 `down`), 아니면 내림차순으로. 현재 검색어와 고른 프로젝트를 이어 받는다 | `GET .../boards?filter={검색어, 비었으면 생략}&projectNames[]={이름}...&orderBy={필드}&orderDir={asc\|desc}` (값은 URL 인코딩) | 같은 화면 | | board-list.html; OrganizationBoardController.kt |
 | 작성자 아바타, 이름 링크 | 링크 | 작성자가 있을 때(이름이 비면 `issue.noAuthor` 글자) | 사용자 화면 | `GET /{loginId}` | | | board-list.html |
 | 제목, 프로젝트 링크, 댓글 수 | 링크 | 항상 | 글 `{프로젝트}/post/{번호}`, 프로젝트, `...#comments` | | | 글 읽기 권한 | board-list.html |
 | 줄 `li[href]` | 줄 | 항상 | 줄에 `href` 속성이 있다. 줄 전체 클릭 이동은 이 화면의 스크립트가 하지 않는다 | | | | board-list.html |
@@ -87,7 +87,7 @@ updated: 2026-11-11
 
 ### 4.1 개요
 
-`GET /organizations/{name}/pullrequests?category=open|closed&filter=&contributorId=&pageNum=`, `GET /organizations/{name}/closedPullrequests` (`category=closed`과 같다) → `pullRequestList` (OrganizationListController.kt). `category`가 `open`이 아니면 모두 닫힌 목록이다. 쪽 크기 15 (PullRequestSearch.kt). 모델: `title`, `orgView`, `filter`, `open`, `openAction`, `closedAction`, `searchAction`, `openCount`, `closedCount`, `rows`, `totalPages`.
+`GET /organizations/{name}/pullrequests?category=open|closed&filter=&contributorId=&pageNum=`, `GET /organizations/{name}/closedPullrequests` (`category=closed`과 같다) → `pullRequestList` (OrganizationListController.kt). `category`가 `open`이 아니면 모두 닫힌 목록이다. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 그 프로젝트의 구성원과 사이트 관리자에게만 보인다(A-764). 쪽 크기 15 (PullRequestSearch.kt). 모델: `title`, `orgView`, `filter`, `open`, `openAction`, `closedAction`, `searchAction`, `openCount`, `closedCount`, `rows`, `totalPages`.
 
 ### 4.2 레이아웃
 
@@ -103,7 +103,7 @@ updated: 2026-11-11
 | 라벨 배지 | 링크 | 라벨마다 | 풀 리퀘스트로 이동(라벨 필터는 아님) | | | | pullrequest-list.html |
 | 리뷰 진행 | 링크 | `progress != null` | `{풀 리퀘스트}/changes`. 툴팁은 `pullRequest.review.closed / pullRequest.review.total` | | | | pullrequest-list.html |
 | 담당자, 받는 사람 아바타 | 링크 | 있을 때 | 사용자 화면. 둘 다 없으면 빈 아바타 | | | | pullrequest-list.html |
-| 상태 글자 | 문구 | 항상 | 충돌이면 `pullRequest.state.conflict`, 아니면 `pullRequest.state.{open|closed|merged}` 등 | | | | pullrequest-list.html |
+| 상태 글자 | 문구 | 항상 | 충돌이면 `pullRequest.state.conflict`, 아니면 `pullRequest.state.{open\|closed\|merged}` 등 | | | | pullrequest-list.html |
 | `.title-prefix` | 클릭 | 머리말 HTML 안에 있을 때 | 그 글자를 `filter` 입력에 넣고 폼 제출 | | | | pullrequest-list.html |
 | 쪽 번호 | 위젯 | 줄이 있을 때 (`th:unless="${rows.isEmpty()}"`) | `yona.Pagination.update($("#pagination"), totalPages)` | `GET ...?pageNum=N` | | | pullrequest-list.html |
 

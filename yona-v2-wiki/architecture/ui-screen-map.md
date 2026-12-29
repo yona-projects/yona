@@ -119,7 +119,7 @@ updated: 2026-12-29
 | 15 | **설정 계열이 맥락이 아닌 전역 틀** | 조직 설정 10개, 사용자 설정 28개, 프로젝트 목록과 만들기 3개가 모두 `site-layout`을 쓴다(`shell.md` 2.2). 그래서 조직 설정 화면에는 조직 머리와 조직 메뉴가 없었다. 지금은 조직 설정 사이드바가 있고 조직 머리는 없다 | 골격은 조직 설정을 조직 맥락에 넣으므로 템플릿 쪽이 틀린 것이다 | 판단 1 |
 | 16 | **같은 화면이 두 맥락에서** | `issue/create`는 프로젝트 안(`/{o}/{p}/issueform`)과 전역(`/user/issues/new`, `/new/mine`) 둘에서 쓰인다. `board/create`는 게시판 글 쓰기, README, 이슈 템플릿, 저장소 파일 온라인 커밋을 모두 맡는다 | 맥락이 하나로 정해지지 않는다 | 판단 4 |
 | 17 | **라벨의 위치** | 골격은 라벨을 설정에서 계획으로 옮긴다. 그런데 이슈 메뉴를 끄면 이슈 주소가 404이고 **라벨 관리 주소만 열려 있다**(`index.md`, 설정 화면이 쓴다). 사이드바 항목 숨김과 주소 규칙을 맞추려면 라벨 항목의 조건이 모호하다 | 계획 묶음의 항목 | 판단 6 |
-| 18 | **중복 입구** | 홈 사이드바의 "프로젝트 목록"과 상단 바의 "전체 목록" 링크가 같은 화면(`/projects`, 로그인했으면 사이드바는 `?tab=mine`)이다. `hideProjectListing`이면 상단 바의 링크는 모두에게, 사이드바의 항목은 익명과 게스트에게만 사라진다(`navbar.html`, `ShellNavs.home`). 상단 바 알림 아이콘은 만들지 않았다 | 이미 승인된 구성이므로 두 입구를 유지 | 없음(기록만) |
+| 18 | **중복 입구** | 홈 사이드바의 "프로젝트 목록"과 상단 바의 "전체 목록" 링크가 같은 화면(`/projects`, 로그인했으면 사이드바는 `?tab=mine`)이다. `hideProjectListing`이면 상단 바의 링크와 사이드바의 항목이 모두에게 사라진다(`navbar.html`, `ShellNavs.home`, A-764). 상단 바 알림 아이콘은 만들지 않았다 | 이미 승인된 구성이므로 두 입구를 유지 | 없음(기록만) |
 | 19 | **사용자 OAuth 앱 항목의 조건** | 사용자 앱 사용을 끄면 `/user/editform/oauth-apps/new`가 403이다(oauth.md 3.3). 조사 때 사용자 설정 탭 11개는 조건이 없었고, 지금은 사용자 앱 사용이 꺼지면 항목이 없다(`ShellNav.userSettings`) | "애플리케이션" 묶음의 항목은 조건부여야 한다 | 판단 14 |
 | 20 | **위키와 리뷰의 단축키** | 프로젝트 맥락 키 `H B C I M P Q`에 `R`(리뷰)과 `W`(위키)가 없다(`shell-scripts.md` 5.2) | 키가 있는 항목과 없는 항목이 섞인다. 새 키를 만들지 않는다 | 없음 |
 
@@ -154,7 +154,7 @@ updated: 2026-12-29
 | 항목 | 비로그인 | 로그인 일반 | 프로젝트 구성원 | 프로젝트 관리자(MANAGER) | 조직 관리자 | 사이트 관리자 |
 |---|---|---|---|---|---|---|
 | 전역: 내 작업(알림, 내 이슈, 내 파일) | 없음(소개 화면) | 보임 | 보임 | 보임 | 보임 | 보임 |
-| 전역: 탐색(프로젝트 목록, 그룹 목록) | 사이트가 허용하고 `hideProjectListing`이 꺼졌을 때만 | 보임. 게스트는 `hideProjectListing`이 꺼졌을 때만(게스트는 `/projects`가 `/`로 303) | 같음 | 같음 | 같음 | 같음. `hideProjectListing`이 켜지면 화면은 관리자도 403이다(`ProjectListController`, `OrganizationController`) |
+| 전역: 탐색(프로젝트 목록, 그룹 목록) | 사이트가 허용하고 `hideProjectListing`이 꺼졌을 때만 | `hideProjectListing`이 꺼졌을 때만(게스트는 `/projects`가 `/`로 303) | 같음 | 같음 | 같음 | 같음. `hideProjectListing`이 켜지면 화면은 관리자도 403이고 항목도 없다(`ProjectListController`, `OrganizationController`) |
 | 상단 바 렌치(사이트 관리) | 없음 | 없음 | 없음 | 없음 | 없음 | 보임 |
 | 프로젝트 > 홈 | 읽기 권한이 있으면 보임 | 같음 | 보임 | 보임 | 조직 소유면 보임 | 보임 |
 | 프로젝트 > 코드(파일, 커밋, 브랜치, 태그), 협업(코드 주고받기, 리뷰) | 메뉴 켜짐 + `codeAccessible` | 같음 | 보임 | 보임 | 코드 열람을 구성원으로 제한했으면 구성원이 아닐 때 **숨김** | 보임(`hasMember` 허용) |
@@ -164,7 +164,7 @@ updated: 2026-12-29
 | 프로젝트 > 구독, 구독자 수 | 없음 | 공개 프로젝트이거나 구성원이면(`canWatch`) | 보임 | 보임 | 보임 | 보임 |
 | 프로젝트 > 설정 묶음 전체 | 없음 | 없음 | 없음(일반 멤버는 불가) | 보임(가입 신청 수 배지) | 조직 소유 프로젝트면 보임 | 보임 |
 | 프로젝트 설정 단축키 `Q` | 없음 | 없음 | 없음 | **보임(MANAGER 역할일 때만)** | 없음 | **없음, 서버는 허용**(`admin-role.md` 8절) |
-| 설정 > 규칙, 배포 키, Git LFS | 해당 없음 | 해당 없음 | 해당 없음 | 저장소 종류가 `protectedRefs`, `deployKeys`, `lfsScreen` 능력이 있을 때(Subversion이면 없음) | 같음 | 같음 |
+| 설정 > 규칙, 배포 키, Git LFS | 해당 없음 | 해당 없음 | 해당 없음 | 저장소 종류가 `protectedRefs`, `deployKeys`, `lfsScreen` 능력이 있을 때(Subversion은 배포 키만 있다, A-766) | 같음 | 같음 |
 | 설정 > 위험 구역의 저장소 종류 변경 구역 | | | | `menuSetting.code`가 켜졌을 때만 | 같음 | 같음 |
 | 프로젝트 > 가입 신청과 탈퇴(머리 단추) | 가입 신청은 로그인 필요 | 역할이 없으면 가입 신청 | 탈퇴(`projectMember` + `LEAVE`) | 탈퇴 | 가입 신청 아님 | **가입 신청 아님, 탈퇴는 역할 행이 있는 프로젝트만** |
 | 조직 > 홈, 이슈, 게시판, 코드 주고받기 | 보임(공개 범위 안에서) | 보임 | 보임 | 보임 | 보임 | 보임 |
@@ -336,7 +336,7 @@ updated: 2026-12-29
 | `project/create.html` | 전체 화면 | 전역 > (자리 없음: 만들기 화면은 `+` 메뉴에서 옴) | 경로 `새 프로젝트`, 머리 제목 | `/projectform`, `POST /projects` | `form-floating`, `form-select`, `form-check`, `btn` ; 옛 표지: ybtn, ybtn-success, ybtn-small, project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) 단 Subversion 경고와 소유자 선택이 `project.New.js`(select2)에 의존해 판정 필요 | - | - | 어색함 | `+` 메뉴 항목이라 사이드바 항목이 아님. 소유자 이름이 정해지면 조직 맥락 안의 `조직 > 프로젝트` 흐름도 같은 화면(총괄 판단 4번) |
 | `project/delete.html` | 전체 화면 | 프로젝트 > 설정 > 고급(위험 구역: 삭제) | 경로 `... / 설정 / 고급`, 머리 `프로젝트 삭제` | `GET /deleteform`, `DELETE /delete` | `card border-danger`, `btn-danger`, `modal` ; 옛 표지: ybtn, ybtn-danger, yobicon, project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) 삭제 뒤 이동은 `HX-Redirect`. 모달 처리는 `project.Delete.js`(요소 바인딩) | - | - | 적합 | **지금은 파일이 없다**: 위험 구역 화면(`project/danger`)의 한 구역이고 옛 `GET /deleteform`은 303으로 그 화면에 간다(A-535). 삭제 확인 입력 스크립트 `project.Delete.js` |
 | `project/deploykey-new.html` | 전체 화면 | 프로젝트 > 설정 > 배포 키(활성 유지) | 경로 `... / 배포 키 / 새 키` | `GET /setting/deploykeys/new`, `POST /setting/deploykeys` | `form-floating`, `form-control` ; 옛 표지: project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) | - | - | 적합 |  |
-| `project/deploykeys.html` | 전체 화면 | 프로젝트 > 설정 > 배포 키(`vcs.deployKeys`) | 경로 `... / 설정 / 배포 키`, 머리 `배포 키` + 추가 | `GET /setting/deploykeys`, `POST /setting/deploykeys/{id}/delete` | `table table-hover`, `btn` ; 옛 표지: project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) 삭제 행 갱신 | - | - | 적합 | Subversion이면 항목이 없음 |
+| `project/deploykeys.html` | 전체 화면 | 프로젝트 > 설정 > 배포 키(`vcs.deployKeys`) | 경로 `... / 설정 / 배포 키`, 머리 `배포 키` + 추가 | `GET /setting/deploykeys`, `POST /setting/deploykeys/{id}/delete` | `table table-hover`, `btn` ; 옛 표지: project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) 삭제 행 갱신 | - | - | 적합 | Git, Mercurial, Subversion 모두 있다(A-766) |
 | `project/header.html` | 조각 | 프로젝트 페이지 머리(로고, 이름, 즐겨찾기 별, 구독 단추와 구독자 수 링크, 가입 신청). 모든 프로젝트 화면의 머리 | 경로 `소유자 / 프로젝트` 아래 제목과 주요 단추 | - | `breadcrumb`, `btn-group`, `badge`, 별은 `btn` ; 옛 표지: yobicon, ybtn, ybtn-watching, ybtn-small | 조각, 쓰이는 화면: 프로젝트 레이아웃 56개 화면. 구독과 별 토글은 `hx-post` + `hx-swap="outerHTML"`(행 갱신) 후보 | - | - | 적합 | 구독자 수 링크(`view.canWatch`)가 `watchers` 화면으로 가는 유일한 입구(`project.md` 2.2) |
 | `project/home.html` | 전체 화면 | 프로젝트 > 프로젝트 홈 | 경로 `소유자 / 프로젝트`, 머리는 프로젝트 이름과 구독, 복제 주소, 포크 단추 | `/{owner}/{project}?tabId=` | `nav nav-tabs`(README, 최근 이력, 대시보드), `card`, `input-group`(복제 주소), `modal`(탈퇴 확인), `progress` ; 옛 표지: ybtn, yobicon, ybtn-minimum, ybtn-success | H-셸: `#shell-main`, 링크 `hx-boost`(swap-safe 판정 시험 뒤 옵트인) 탭 3개는 같은 주소의 `tabId` 질의라 `hx-get` + `hx-target`(탭 내용) + `hx-push-url` 후보. 탈퇴 모달은 일반 폼 | 전역 + 프로젝트 맥락 키 | - | 적합 | `project.Home.js`이 이전 클릭 처리기를 떼고 다시 붙여 중복에 안전하나 판정 시험 필요. 탈퇴 단추는 `projectMember`일 때만 |
 | `project/importing.html` | 전체 화면 | 전역 > (자리 없음: 만들기 흐름의 하위) | 경로 `새 프로젝트 / 저장소 가져오기` | `/_import` | `form-floating`, `btn` ; 옛 표지: ybtn, ybtn-small, ybtn-primary, project-page-wrap | H-셸+폼: `#shell-main` + 폼 `hx-post`(검증 실패 422 + 폼 조각, 성공 `HX-Redirect`, `hx-disabled-elt`) 단 `project.New.js` 공유 | - | - | 자리 없음 | 이 화면으로 가는 링크는 `project/create.html`의 단추뿐이다(확인함) |

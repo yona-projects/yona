@@ -42,7 +42,7 @@ updated: 2026-12-29
 
 원본 파일 경로: `GET .../rawcode/:rev/*path`(`text/plain`), `.../image/:rev/*path`, `.../files/:rev/*path`, `.../code/:branch/download`(zip), `GET .../code/!`와 `.../code/:branch/!`(+`/!/*path`, 폴더 메타 JSON), `GET .../lfs/:oid`(LFS 객체)가 이 화면의 링크 대상이다(응답 형식은 [web/code-browser.md](../web/code-browser.md)).
 
-공통 권한 어노테이션: `@CodeAccessCheck`(읽기 권한 + `isCodeAccessibleMemberOnly`이면 구성원만, 아니면 익명 로그인 화면 `403`, 로그인 사용자 `403 error.forbidden.or.notfound`, `K:access/ProjectCheckStage.kt`)가 `code/:branch...`, `commits...`, `commit/:id`, `rawcode`, `image`, `files`, `compare`, `branches`, `tags`, `lfs`에 있다(`files`와 `compare`는 발견 code-F3 수정으로 더해졌다). `/code`는 `@IsAllowed(READ)` 뒤 본문에서 같은 제한을 다시 검사한다(`403 error.forbidden`, 프로젝트 레이아웃). 프로젝트 사이드바의 코드, 코드 주고받기 항목과 단축키 `C`, `P`는 `view.codeAccessible`(코드 접근을 구성원으로 제한한 프로젝트에서는 구성원)일 때만 있다(`K:shell/ShellNav.kt`, `K:project/ProjectViewContext.kt`). 저장소 종류를 모르는 프로젝트의 `/code`와 하위는 `501`(`<vcs> is not supported!`, text/plain)이다.
+공통 권한 어노테이션: `@CodeAccessCheck`(읽기 권한 + `isCodeAccessibleMemberOnly`이면 구성원만, 아니면 익명 로그인 화면 `403`, 로그인 사용자 `403 error.forbidden.or.notfound`, `K:access/ProjectCheckStage.kt`)가 `code/:branch...`, `commits...`, `commit/:id`, `rawcode`, `image`, `files`, `compare`, `branches`, `tags`, `lfs`에 있다(`files`와 `compare`는 발견 code-F3 수정으로 더해졌다). 2026-12-29부터 브랜치 삭제와 기본 지정, 태그 삭제, 커밋 코멘트 삭제, 풀 리퀘스트 댓글, 멘션 후보(`mentionListAtCommitDiff`)에도 있다(A-764). `/code`는 `@IsAllowed(READ)` 뒤 본문에서 같은 제한을 다시 검사한다(`403 error.forbidden`, 프로젝트 레이아웃). 프로젝트 사이드바의 코드, 코드 주고받기 항목과 단축키 `C`, `P`는 `view.codeAccessible`(코드 접근을 구성원으로 제한한 프로젝트에서는 구성원)일 때만 있다(`K:shell/ShellNav.kt`, `K:project/ProjectViewContext.kt`). 저장소 종류를 모르는 프로젝트의 `/code`와 하위는 `501`(`<vcs> is not supported!`, text/plain)이다.
 
 ---
 
@@ -199,13 +199,13 @@ updated: 2026-12-29
 | 요청 | 본문, 파라미터 | 권한(서버) | 응답 |
 |---|---|---|---|
 | `POST /:user/:project/commit/:commitId/comments` | `contents`(필수), `thread.id`(선택), 범위(`path`, `startSide`, `startLine`, `startColumn`, `endSide`, `endLine`, `endColumn`: 줄과 열 네 값이 모두 숫자이면 코드 범위 스레드, 아니면 파일 단위) | `@IsCreatable(COMMIT_COMMENT)`, `@CodeAccessCheck` | `303 <댓글 위치>`. `contents` 비면 `400`(메뉴 `PROJECT_HOME`), 커밋 없음 `404`, 스레드 불일치 `400`(메뉴 `CODE`) |
-| `POST /:user/:project/pullRequest/:pullRequestId/comments[?commitId=]` | 위 + `pending=true`(임시 저장). `commitId`는 쿼리 문자열만 읽는다 | `@IsCreatable(REVIEW_COMMENT)`, `@RequiresVcs(PULL_REQUESTS)`. 번호의 PR은 경로의 프로젝트(받는 프로젝트) 것이어야 한다 | `303 .../pullRequest/<번호>/changes[/<커밋>]#comment-<번호>`. 첨부 flash. 내용 비면 `400`, 없거나 경로 프로젝트의 것이 아닌 번호 `404`, 스레드 불일치 `400` |
-| `POST /threads/:id/open`, `/close` | 없음 | 스레드에 `REOPEN`, `CLOSE`(작성자, 매니저, 구성원, 조직 구성원, 조직 관리자, 사이트 관리자) | `200` 빈 본문. 없으면 `404`, 권한 없음 `403`(익명도 `403`) |
+| `POST /:user/:project/pullRequest/:pullRequestId/comments[?commitId=]` | 위 + `pending=true`(임시 저장). `commitId`는 쿼리 문자열만 읽는다 | `@IsCreatable(REVIEW_COMMENT)`, `@CodeAccessCheck`, `@RequiresVcs(PULL_REQUESTS)`. 번호의 PR은 경로의 프로젝트(받는 프로젝트) 것이어야 한다 | `303 .../pullRequest/<번호>/changes[/<커밋>]#comment-<번호>`. 첨부 flash. 내용 비면 `400`, 없거나 경로 프로젝트의 것이 아닌 번호 `404`, 스레드 불일치 `400` |
+| `POST /threads/:id/open`, `/close` | 없음 | 스레드에 `REOPEN`, `CLOSE`(작성자, 매니저, 구성원, 조직 구성원, 조직 관리자, 사이트 관리자). 코드를 구성원에게만 연 프로젝트에서는 구성원과 사이트 관리자만이고 댓글의 수정과 삭제도 같다(A-764) | `200` 빈 본문. 없으면 `404`, 권한 없음 `403`(익명도 `403`) |
 | `POST /comments/review_comment/:id/edit` | `contents` | 로그인. 공개 댓글 `UPDATE`, 임시 댓글 작성자 | `200 {id, edited, bodyHtml}`, 권한 없음 `403`, 공백 `400`, 없는 임시 댓글 `404` |
 | `DELETE /comments/review_comment/:id`, `DELETE /comments/code_comment/:id` | 없음 | 댓글 `DELETE`(작성자, 매니저, 조직 관리자, 사이트 관리자. 일반 구성원은 불가, D-48) | `200` 빈 본문. 종류 모름, 없는 대상 `400`, 권한 없음 `403` |
-| `POST <PR>/pendingReview/comments/:commentId/delete` | 없음 | 로그인, 내 임시 댓글만 | `303 <PR>/changes`, 아니면 `404` |
+| `POST <PR>/pendingReview/comments/:commentId/delete` | 없음 | 로그인, 코드 접근(`@CodeAccessCheck`), 내 임시 댓글만 | `303 <PR>/changes`, 아니면 `404` |
 
-화면 쪽 조건은 `K:code/ThreadViewAssembler.kt`가 정한다: 스레드 `열기/닫기` 단추는 스레드에 `UPDATE`(서버는 `REOPEN/CLOSE`, 규칙상 같은 사람들), 답글 입력은 풀 리퀘스트 스레드면 `REVIEW_COMMENT`, 커밋 스레드면 `COMMIT_COMMENT`를 만들 수 있을 때, 삭제 단추는 댓글 `DELETE`, 고치기 단추는 공개 댓글 `UPDATE`나 임시 댓글 작성자일 때. 응답이 모두 `Request.js`의 새로 고침으로 끝난다(`열기/닫기`, `임시 삭제`, 모달 삭제).
+화면 쪽 조건은 `K:code/ThreadViewAssembler.kt`가 정한다: 스레드 `열기/닫기` 단추는 스레드에 `UPDATE`(서버는 `REOPEN/CLOSE`, 규칙상 같은 사람들), 답글 입력은 풀 리퀘스트 스레드면 `REVIEW_COMMENT`, 커밋 스레드면 `COMMIT_COMMENT`를 만들 수 있을 때, 삭제 단추는 댓글 `DELETE`, 고치기 단추는 공개 댓글 `UPDATE`나 임시 댓글 작성자일 때. 응답이 모두 `Request.js`의 새로 고침으로 끝난다(`열기/닫기`, `임시 삭제`, 모달 삭제). 실패하면 알림창으로 알리고, 모달 삭제는 먼저 모달을 닫는다.
 
 ---
 
@@ -239,7 +239,7 @@ updated: 2026-12-29
 
 ## 9. 브랜치 목록(branches)
 
-- `K:code/BranchController.kt`. 클래스에 `@RequiresVcs(BRANCHES)` → `@AnonymousCheck`, 메서드 `@CodeAccessCheck`. 기본 브랜치가 없으면 `404`(메뉴 `code`). Git과 Mercurial. Mercurial은 이름 붙은 브랜치 `default`, 리뷰 전인 topic(`topic/...`, D-148), 이름표(bookmark)를 브랜치로 보이고 기본 브랜치는 늘 `default`이다(D-147). `default`에 커밋이 없으면 저장소 끝을 `HEAD`라는 이름의 기본 브랜치로 보인다(`src/main/kotlin/dev/yona/repository/hg/HgRefReader.kt`, `HgRevisions.kt`). 커밋이 하나도 없는 저장소만 `404`이다.
+- `K:code/BranchController.kt`. 클래스에 `@RequiresVcs(BRANCHES)` → `@AnonymousCheck`, 메서드 `@CodeAccessCheck`(목록, 삭제, 기본 지정 모두). 기본 브랜치가 없으면 `404`(메뉴 `code`). Git과 Mercurial. Mercurial은 이름 붙은 브랜치 `default`, 리뷰 전인 topic(`topic/...`, D-148), 이름표(bookmark)를 브랜치로 보이고 기본 브랜치는 늘 `default`이다(D-147). `default`에 커밋이 없으면 저장소 끝을 `HEAD`라는 이름의 기본 브랜치로 보인다(`src/main/kotlin/dev/yona/repository/hg/HgRefReader.kt`, `HgRevisions.kt`). 커밋이 하나도 없는 저장소만 `404`이다.
 - 모델: `filesTabUrl`, `showActions`(`DELETE` 또는 `UPDATE` 권한), `rows`(첫 줄이 기본 브랜치, 나머지는 머리 커밋이 최근인 순).
 - 요소(`T:code/branches.html`): 탭(`Files`, `Branches`(활성), `Tags`: 브랜치와 태그 링크는 이 템플릿에 고정 주소), 표(열 `브랜치`, `커밋`, `풀 리퀘스트`, `showActions`이면 빈 머리 열).
 
@@ -257,7 +257,7 @@ Mercurial에는 `기본으로 설정`이 없다. 기본 브랜치가 `default`�
 
 ## 10. 태그 목록(tags)
 
-- `K:code/TagController.kt`(추가 항목 X-18). Git과 Mercurial. `@RequiresVcs(TAGS)`, `@CodeAccessCheck`. 목록은 태그 시각이 최근인 순.
+- `K:code/TagController.kt`(추가 항목 X-18). Git과 Mercurial. `@RequiresVcs(TAGS)`, `@CodeAccessCheck`(목록과 삭제). 목록은 태그 시각이 최근인 순.
 - 모델: `filesTabUrl`, `showActions`(태그 관리 가능 종류이고 프로젝트 `DELETE`), `rows`.
 - 요소(`T:code/tags.html`): 탭(`Files`, `Branches`, `Tags`(활성)), 표(`태그`, `커밋`, `showActions`이면 빈 머리 열). 이름은 `commitUrl != null`이면 링크(`.../code/<ref>`), 아니면(커밋이 아닌 대상을 가리킴) 글자만. `주석`(annotated)/`경량` 배지, 서명 배지, 메시지(`tag-message`, 툴팁 전체), 태거와 시각. 커밋 열: 짧은 ID 링크(`/commit/<ID>`)와 시각, 없으면 `code.tags.notCommit`. 태그가 하나도 없으면 `p.no-tags`(`code.tags.empty`).
 - `삭제` `a.tag-delete[data-request-method=delete][data-confirm]`(`deleteUrl != null`일 때만): 캡처 단계에서 `confirm(code.tags.deleteConfirm(<이름>))` 후 `DELETE .../tags/<이름>`(이름은 두 번 인코딩, 슬래시 가능). 응답 `303 .../tags`, 없는 태그나 태그가 아닌 이름 `404`, 종류가 태그를 관리하지 못하면 `400`, Mercurial에서 `default`의 보호 규칙이 막으면 `403`(태그를 지우면 커밋이 쌓이기 때문이다, `HgTagPolicy`). 권한 프로젝트 `DELETE`(매니저, 조직 관리자, 사이트 관리자만, 11절).

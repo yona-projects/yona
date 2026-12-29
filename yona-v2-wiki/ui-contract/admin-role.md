@@ -108,9 +108,9 @@ updated: 2026-12-29
 | `project/menu.html` (`"Q"` 키) | `view.settingShortcutEnabled` | `ProjectViewContext.kt` `= manager` | 관리자에게는 Q(설정) 단축키가 없다(설정 항목은 보임). 사이드바 항목의 `data-shortcut`이 비어 있다 |
 | `help/keymap.html` | `view != null and view.manager` | 위와 같다 | 키 안내표에 Q 줄이 없다 |
 | `project/ruleset-form.html` | 항상 보임 | 체크박스 `bypassAdmins`, 글자 `project.ruleset.bypass.admins`("프로젝트 관리자와 사이트 관리자") | 우회 대상 안내 문구 |
-| `organization/menu.html` | `view.canManage` | `OrganizationViewContext.kt` `admin || siteManager` | 사이드바의 조직 설정 항목 보임(`ShellNav.organization`) |
+| `organization/menu.html` | `view.canManage` | `OrganizationViewContext.kt` `admin \|\| siteManager` | 사이드바의 조직 설정 항목 보임(`ShellNav.organization`) |
 | `organization/view.html` | `org.canManage` | 위와 같다 | 단추 "새 프로젝트"(`/projectform?owner=조직`) 보임 |
-| `organization/view.html` | `org.canSeeMembers` | `OrganizationViewContext.kt` `siteManager || member || admin` | 구성원 영역 보임 |
+| `organization/view.html` | `org.canSeeMembers` | `OrganizationViewContext.kt` `siteManager \|\| member \|\| admin` | 구성원 영역 보임 |
 | `organization/view.html` | `!org.leaveBlocked and org.admin` / `org.member` | `OrganizationViewContext.kt`: `leaveBlocked = admin && 조직 관리자 수 == 1`(organization-F8: 사이트 관리자의 `isAllowed` 참은 기준이 되지 않는다) | 관리자가 조직 구성원이 아니면 탈퇴 단추가 없다 |
 | `organization/header.html` | `view.guest` | `OrganizationViewContext.kt` 사이트 관리자 제외 | 가입 신청 단추가 없다 |
 | `issue/view.html`, `issue/edit.html`, `issue/partial-comment.html`, `board/view.html`, `board/edit.html`, `board/partial-comments.html`, `milestone/view.html`, `project/partial-issue-labels-list.html`(줄 번호는 각 템플릿의 `canUpdate`, `canDelete` 조건 전부) | 이슈, 글, 댓글, 마일스톤, 라벨의 `canUpdate`, `canDelete`, `canRead` 등 | `IssueViewAssembler.kt`, `BoardViewAssembler.kt`, `IssueLabelController.kt`(모두 리소스 `accessControl.isAllowed(…)`) | 관리자는 `isAllowed` 맨 앞 분기로 항상 true라 수정과 삭제 단추가 모두 보인다(OAuth 조직 정책 마스킹과 남의 이슈 초안 제외) |
@@ -136,7 +136,7 @@ updated: 2026-12-29
 | 어노테이션 | 단계 | 관리자 분기 | 거부 응답 |
 |---|---|---|---|
 | `@SiteManagerOnly` | `SiteManagerOnlyStage.run`(`web/access/SiteManagerOnly.kt`) | 관리자가 아니면 막는다(이것이 관리자 전용 문이다) | `ViewResultException(ErrorViews.forbidden("error.auth.unauthorized.waringMessage"))` = 403 오류 화면. 익명도 로그인 폼이 아니라 403 |
-| `@AnonymousCheck` | `AnonymousCheckStage.run`(`AnonymousCheckStage.kt`) | 관리자 분기 없음. `!allowsAnonymousAccess || requiresLogin`이고 익명이면 `/users/loginform?redirectUrl=<uri>`로 303(GET 요청이면 질의 문자열을 `%3F`로 인코딩해 `redirectUrl` 값에 덧붙인다, oauth-F7) | 303 리다이렉트 + 필요하면 flash `user.login.alert` |
+| `@AnonymousCheck` | `AnonymousCheckStage.run`(`AnonymousCheckStage.kt`) | 관리자 분기 없음. `!allowsAnonymousAccess \|\| requiresLogin`이고 익명이면 `/users/loginform?redirectUrl=<uri>`로 303(GET 요청이면 질의 문자열을 `%3F`로 인코딩해 `redirectUrl` 값에 덧붙인다, oauth-F7) | 303 리다이렉트 + 필요하면 flash `user.login.alert` |
 | `@GuestProhibit` | `ProjectCheckStage.guestPassed`(`ProjectCheckStage.kt`) | 관리자 분기 없음. `user.isGuest == true`이면 `/`로 리다이렉트 | 303 + flash `error.forbidden.or.not.allowed` |
 | `@IsAllowed`, `@IsCreatable`, `@DefaultProjectCheck`, `@RequiresVcs`, `@CodeAccessCheck` | `ProjectCheckStage.run`. 프로젝트를 찾고 읽을 수 있는지(`readableProject`)를 한 번 확인한 뒤 `checkMenuEnabled`를 거친다 | 모두 `AccessControl`(2-2)나 `ProjectService.hasMember`(2-3)를 거쳐 관리자는 통과. **`checkMenuEnabled`는 관리자 분기가 없다**: 프로젝트 설정에서 이슈 메뉴를 끈 프로젝트의 `issues`, `issue`(라벨 관리 `issue/label*`은 제외), `issueform`, `copyLabels` 주소와 마일스톤 메뉴를 끈 프로젝트의 `milestones`, `milestone`, `newMilestoneForm` 주소는 **관리자에게도 404**이다(issue-F24, API 경로 `-_-api`는 제외) | 익명: 로그인 화면 403. 로그인: 오류 화면 403 (`error.forbidden.or.notfound` 또는 `error.forbidden`). 프로젝트 없음은 403(`projectNotFound`). 메뉴를 끈 주소는 404 오류 화면(`error.notfound`) |
 | `@NullProjectCheck` | 같은 단계 | 프로젝트가 있는지, 프로젝트나 주소가 가리키는 이슈나 글 하나를 읽을 수 있는지(`canRead`)를 보고 `checkMenuEnabled`를 거친다. 관리자는 읽기 판정을 통과한다. 그 밖의 권한은 컨트롤러가 본다 | 없거나 읽을 수 없으면 403 오류 화면(익명은 로그인 화면 403). 메뉴를 끈 주소는 404 |
@@ -155,7 +155,7 @@ updated: 2026-12-29
 | `isProjectResourceAllowed` | 관리자 분기 없음. `isAllowed`가 이미 허용했으므로 여기까지 오지 않는다 | 프로젝트 이전 요청(PROJECT_TRANSFER)의 수락도 관리자는 앞의 `isAllowed`에서 통과한다. 작성자 권한(board-F14)은 그 프로젝트를 볼 수 있을 때(공개이거나 구성원이거나 조직 그룹 구성원)만 주는데 관리자는 이 줄에 닿기 전에 통과하므로 영향이 없다 |
 | `isProjectResourceCreatable` | 관리자는 모든 종류를 만들 수 있다(비공개 프로젝트의 비멤버도) | 일반 로그인 사용자는 공개 프로젝트에서 `PUBLIC_CREATABLE_TYPES`(이슈, 게시글, 두 댓글, 포크, 커밋 댓글, 리뷰 댓글)만. **`orgPolicy.masks(project)`이면 관리자도 false** |
 | `isResourceCreatable` | 컨테이너가 프로젝트 소속이면 위 메서드로 넘어가 관리자가 통과. 전역 컨테이너는 `isGlobalResourceCreatable`(로그인이면 누구나) | 컨테이너가 남의 이슈 초안이면 관리자도 false |
-| `canBypass` | 규칙 묶음(ruleset) 우회: `isSiteManager || isProjectManager`이고, 막고 있는 규칙 묶음이 **모두** `bypassAdmins == true`일 때만(X-12, X-34) | 일반 사용자는 우회 불가. 사용처: `PushPolicy.kt`(푸시 거부), `PullRequestActionController.kt`, `PullRequestWorkflow.kt`(리뷰 조건과 변경 요청 무시 병합), `PullRequestPageAssembler.kt`(병합 단추 모양), `BranchController.kt`, `ExternalPullRequestWriteApiController.kt` |
+| `canBypass` | 규칙 묶음(ruleset) 우회: `isSiteManager \|\| isProjectManager`이고, 막고 있는 규칙 묶음이 **모두** `bypassAdmins == true`일 때만(X-12, X-34) | 일반 사용자는 우회 불가. 사용처: `PushPolicy.kt`(푸시 거부), `PullRequestActionController.kt`, `PullRequestWorkflow.kt`(리뷰 조건과 변경 요청 무시 병합), `PullRequestPageAssembler.kt`(병합 단추 모양), `BranchController.kt`, `ExternalPullRequestWriteApiController.kt` |
 | `canChangeIssueTemplate` | 저장소의 `ISSUE_TEMPLATE.md`를 바꿀 수 있는지. 관리자는 통과(A-565) | 프로젝트 매니저, 소유자, 조직 관리자만. 사용처: `BoardWriteController.kt`, `ProjectSettingController.kt`, `PushPolicy.kt` |
 
 ### 2-3. 서비스와 컨트롤러의 개별 분기
@@ -166,9 +166,9 @@ updated: 2026-12-29
 | `ProjectService.isGuest`, `ProjectViewContext.guest` | 역할이 없는 로그인 사용자 | 관리자는 게스트가 아니다 (v1.6 `ProjectUser.isGuest`) |
 | `OrganizationViewContext.guest`, `EnrollController.isOrganizationGuest`(`web/EnrollController.kt`) | 조직에 속하지 않은 로그인 사용자 | 관리자는 조직 게스트가 아니다. 그래서 조직 가입 신청 취소의 400 검사를 통과하지 못하는 쪽이 된다(관리자는 신청 기록이 없고 게스트도 아니므로 `ResponseEntity.badRequest()`, `EnrollController.kt`) |
 | `OrganizationService.visibleProjects`(`domain/project/OrganizationService.kt`) | 조직의 프로젝트 목록 | 조직 관리자 또는 **사이트 관리자**는 전부. `hideProjectListing`이 켜져도 관리자는 전부(첫 분기가 앞섬) |
-| `ProjectListController.projects`(`web/project/ProjectListController.kt`) | `canSeeAll = siteManager`. `ProjectListService.specification`이 `!canSeeAll && !displayPrivateRepositories`일 때 공개만 | 비공개 프로젝트까지 목록에 나온다. 내 프로젝트 탭(`tab`)을 고르면 이 조건 대신 자기 프로젝트만 보인다. 단 `hideProjectListing`이면 관리자도 403 |
-| `ProjectListController.pagedList` | 행의 `readable` | `(탭을 고르지 않았고 displayPrivateRepositories) || isAllowed(READ)`이므로 관리자의 목록에는 모든 행이 나온다(읽을 수 없는 행은 그리지 않는다) |
-| `UserMenuAssembler.organization`(`web/user/UserMenuAssembler.kt`) | 사용자 메뉴의 조직 항목에 프로젝트 개수를 붙일지 | `isSiteManager || ORG_ADMIN` |
+| `ProjectListController.projects`(`web/project/ProjectListController.kt`) | `canSeeAll = siteManager`. `ProjectListService.specification`이 `!canSeeAll && !displayPrivateRepositories`일 때 공개만 | 비공개 프로젝트까지 목록에 나온다. 내 프로젝트 탭(`tab`)을 고르면 이 조건 대신 자기 프로젝트만 보인다. 단 `hideProjectListing`이면 관리자도 화면은 403이고 이름 목록(JSON)만 받는다 |
+| `ProjectListController.pagedList` | 행의 `readable` | `(탭을 고르지 않았고 displayPrivateRepositories) \|\| isAllowed(READ)`이므로 관리자의 목록에는 모든 행이 나온다(읽을 수 없는 행은 그리지 않는다) |
+| `UserMenuAssembler.organization`(`web/user/UserMenuAssembler.kt`) | 사용자 메뉴의 조직 항목에 프로젝트 개수를 붙일지 | `isSiteManager \|\| ORG_ADMIN` |
 | `BoardWriteController.allowedToNotice`(`web/board/BoardWriteController.kt`) | 공지 올리기(글쓰기 화면의 선택과 저장이 같은 판정, board-F4) | `isProjectResourceCreatable(BOARD_NOTICE)`라 관리자는 통과한다(조직 관리자, 구성원, 조직 그룹 구성원도). OAuth 조직 정책 마스킹이면 관리자도 거절 |
 | `AttachmentService.moveOnlySelected`(`domain/misc/AttachmentService.kt`), `PostAttachments.kt` | 임시 첨부 이동 | 관리자는 자기 것이 아닌 첨부, 임시가 아닌 첨부도 옮길 수 있다 |
 | `AttachmentController.findUploader`(`web/AttachmentController.kt`), `POST /files` | 업로더 선택(shell-F23, A-460). 폼에 본문 항목 `authorEmail`(못 찾으면 `authorLoginId`)이 있으면 그 사용자의 임시 첨부로 저장한다 | **사이트 관리자만 업로더를 고를 수 있다.** 요청자가 익명이거나 관리자가 아니면 이 항목을 무시하고 요청자 본인 명의로 올린다(본인 값을 보내도 같다). 익명 요청은 `requester == null`이라 업로더를 못 찾고 403으로 끝난다. 쿼리 문자열의 값은 본문 항목으로 세지 않는다. 관리자가 보낸 값으로 사용자를 못 찾으면 요청자 본인으로 올린다 |
@@ -204,7 +204,7 @@ updated: 2026-12-29
 | 화면 숨김, 서버 부분 허용 | 사용자 목록에서 기본 `admin`(번호 1) | `SiteUserService.findUsers`가 `u.id <> 1`로 뺀다. 직접 요청 중 삭제와 잠금은 서버가 403/flash로 막는다(`isProtectedFromLoss`, 5-3). 게스트 전환, 2단계 인증 해제, SSO 해제, 비밀번호 초기화는 막지 않는다(발견 admin-role-F5) |
 | 화면 일부만 표시, 서버는 모두 허용 | 프로젝트의 "탈퇴" 단추 | 단추는 `projectMember && isAllowed(LEAVE)`라 역할 행이 있는 프로젝트에만 보이지만(project-F8), 서버 `UserLeaveController.kt`은 관리자에게 `LEAVE`가 항상 true라 모든 프로젝트에서 허용한다(발견 admin-role-F7) |
 | 화면 표시, 서버가 넓혀 주지 않음 | 검색 범위 "전체"(`navbar.html`) | `web/search/SearchController.kt`의 전체 검색(`SearchService.visibleProjects`)에는 관리자 분기가 없다. 목록 숨김일 때도 항목은 보인다(발견 admin-role-F3) |
-| 화면 표시, 서버 거부 | 목록 숨김일 때 홈 사이드바의 프로젝트 목록, 그룹 목록 | 상단 바의 `/projects` 링크는 관리자에게도 숨겨져 있어(`navbar.html`) 서버의 403과 맞는다. 홈 사이드바(`ShellNavs.home`)는 익명과 게스트에게만 숨기므로 관리자와 일반 로그인 사용자에게 두 항목이 보이고, 누르면 서버가 403으로 답한다 |
+| 화면 숨김, 서버 거부 | 목록 숨김일 때 홈 사이드바의 프로젝트 목록, 그룹 목록 | 상단 바의 `/projects` 링크(`navbar.html`)와 홈 사이드바의 두 항목(`ShellNavs.home`)을 관리자를 포함해 모두에게 숨겨 서버의 403과 맞는다(2026-12-29부터, A-764). 전체 메일의 자동 완성이 쓰는 이름 목록(`Accept: application/json`)만 사이트 관리자에게 열려 있다 |
 | 화면과 서버 모두 관리자 전용 | `/sites/*`, 렌치 | 일치 |
 | 화면 숨김, 서버 막음 | 메뉴를 끈 이슈, 마일스톤 주소 | 설정에서 메뉴를 끄면 탭이 사라지고 주소도 404이다. 관리자도 같다(`checkMenuEnabled`, 2-1) |
 
@@ -379,7 +379,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt`)가
 
 | 설정 | 영향받는 화면과 요소 |
 |---|---|
-| `hideProjectListing` | `/projects`와 `/orgs`는 403(`ProjectListController.kt`, `OrganizationController.kt`). 상단 바의 "전체 목록" 링크와 구분선이 사라진다(`common/navbar.html`). 홈 사이드바의 프로젝트와 그룹 항목은 익명과 게스트에게만 숨는다(`ShellNavs.home`, 2-5). `common/usermenu.html`에는 이 설정을 보는 조건이 없다. 검색 범위 "전체"는 관리자만 남는다(`navbar.html`). 익명의 사용자 활동 탭이 비고(`UserPageController.kt`), 검색 결과(`SearchService.kt`), 조직 프로젝트 목록(`OrganizationService.kt`)에서 공개 프로젝트가 구성원에게만 보인다 |
+| `hideProjectListing` | `/projects`와 `/orgs`는 403(`ProjectListController.kt`, `OrganizationController.kt`). 상단 바의 "전체 목록" 링크와 구분선이 사라진다(`common/navbar.html`). 홈 사이드바의 프로젝트와 그룹 항목(`ShellNavs.home`, 2-5), 홈 환영 표의 "전체 목록", 사이트 틀 404 화면의 "프로젝트 목록"도 모두에게 사라지고, 조직 화면의 프로젝트 라벨은 링크가 아니라 글자로만 보인다. 사이트 관리자의 전체 메일 자동 완성만 `/projects`의 이름 목록(JSON)을 읽는다(A-764). `common/usermenu.html`에는 이 설정을 보는 조건이 없다. 검색 범위 "전체"는 관리자만 남는다(`navbar.html`). 익명의 사용자 활동 탭이 비고(`UserPageController.kt`), 검색 결과(`SearchService.kt`), 조직 프로젝트 목록(`OrganizationService.kt`)에서 공개 프로젝트가 구성원에게만 보인다 |
 | `displayPrivateRepositories` | `/projects`의 전체 목록에 비공개 프로젝트도 읽을 권한과 관계없이 나온다(`ProjectListController.kt`, `ProjectListService.kt`). 조직 목록(`/orgs`)도 모든 행을 읽을 수 있는 것으로 그린다(`OrganizationController.kt`) |
 | `allowsAnonymousAccess` | 꺼지면 `@AnonymousCheck` 화면이 모두 로그인 요구(`AnonymousCheckStage.kt`), `isAllowed`가 익명이면 false(`AccessControl.kt`) |
 | `signup.require.admin.confirm` | 가입 화면에 승인제 안내와 역순 이메일(`user/signup.html`), 가입 계정이 LOCKED로 생성(`SignupService.kt`). 관리자가 `/sites/toggleAccountLock`으로 풀 때까지 로그인 불가(`YonaPasswordAuthenticationProvider.kt` `Locked`) |
@@ -390,7 +390,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt`)가
 | `feedbackUrl` | 비우면 상단 바의 피드백 링크가 사라진다(`navbar.html`) |
 | `navbarCustomLinkName`, `navbarCustomLinkUrl` | 사용자 메뉴 앞의 추가 링크(`common/usermenu.html`의 `.gnb-custom-link`) |
 | `showUserEmail` | 프로필과 투표자 목록의 이메일(`UserPageController.kt`, `issue/partial-voter-list.html`) |
-| `translationApi` | 비우면 이슈와 글 화면의 번역 단추가 없다(`site.translationApiConfigured`, `issue/view.html`, `board/view.html`, 댓글 두 곳). 서버는 412(`TranslationApiController.kt`) |
+| `translationApi` | 비우면 이슈와 글 화면의 번역 단추가 없다. 설정해도 로그인한 사용자에게만 보인다(`site.translationApiConfigured`, `issue/view.html`, `board/view.html`, 댓글 두 곳). 서버는 412(`TranslationApiController.kt`) |
 | `sendYonaUsage` + `analytics.measurementId` | `common/analytics.html`이 GA4 스크립트를 넣을지(`AnalyticsSettings.kt`) |
 | `projectDefaultScope`, `projectDefaultMenus` | 프로젝트 만들기와 가져오기 화면의 기본 선택(`ProjectCreateController.kt`, `ImportController.kt`), API 프로젝트 만들기 기본값 |
 | `allowedSendingMailDomains` | 가입과 알림 메일 대상 도메인 제한(`SignupService.kt`, `NotificationMailSender.kt`) |
@@ -430,7 +430,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt`)가
 | 가입 신청 단추(프로젝트) | 역할 없으면 보임 | 아니오 | 아니오 | **아니오(게스트가 아님)** |
 | 코드 열람 제한 프로젝트 | 구성원만 | 구성원 | 구성원 아니면 불가 | 허용(`hasMember`) |
 | 규칙 묶음 우회(푸시, 병합) | 불가 | `bypassAdmins` 규칙이면 | 불가 | `bypassAdmins` 규칙이면 |
-| 목록 숨김일 때 `/projects` | 403 | 403 | 403 | **403** |
+| 목록 숨김일 때 `/projects` | 403 | 403 | 403 | **403**(이름 목록 JSON은 200) |
 | 목록 숨김일 때 조직 프로젝트 목록 | 제한 | 제한 | 전체 | **전체** |
 | 사용자 상태 변경, 삭제, 관리자 부여와 해제 | 불가 | 불가 | 불가 | 허용(해제는 3중 보호) |
 | 임시가 아닌 첨부 이동 | 불가 | 불가 | 불가 | 허용 |
@@ -469,7 +469,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt`)가
 - **admin-role-F21. 관리자가 주는 임시 비밀번호(6자)는 비밀번호 정책(8자 이상)을 거치지 않는다.** `PasswordResetController.resetBySiteManager`가 토큰 앞 6자를 임시 비밀번호로 쓰고 `passwords.set`만 부른다. 같은 컨트롤러의 메일 재설정(`change`), 가입, 비밀번호 변경, 최초 관리자 설정(`SiteSecretInterceptor.kt`)은 `PasswordPolicy.check`를 거친다. 임시 비밀번호를 받은 사용자가 같은 값을 계속 쓰면 정책보다 짧은 비밀번호가 남는다(변경을 강제하는 흐름은 코드에 없다). [재조사 2026-11-11]
 - **admin-role-F22 [해결: 사이드바에 데이터 항목을 더했다(`ShellNav.siteAdmin`)]. 데이터 화면 `/sites/data`로 가는 사이드바 링크가 없다.** `layout/site-mng-layout.html`의 13개 링크에 `/sites/data`가 없고 템플릿 어디에도 `/sites/data` 링크가 없다. 화면과 `/sites/export`, `/sites/import`는 주소로만 열린다. [재조사 2026-11-11]
 - **admin-role-F23. 관리자 판정 경로가 둘이다.** `SessionPermissions.siteManager`는 요청 하나 안에서 판정을 기억하지만, `SiteUserService.isSiteManager`, `YonaPasswordAuthenticationProvider.kt`, `NoheadViews.kt`, `UserPageAssembler.kt`은 `site_admin` 표를 매번 직접 조회한다. 같은 요청 안에서 권한이 바뀌는 경우가 아니면 결과가 같다. [재조사 2026-11-11]
-- **admin-role-F24. 메뉴를 끈 이슈와 마일스톤 주소는 관리자에게도 404이다.** `ProjectCheckStage.checkMenuEnabled`에는 관리자 분기가 없다. 읽기 검사(관리자 통과)를 거친 뒤에 메뉴 설정만 본다. 라벨 관리 주소(`issue/label*`)와 API 경로는 막지 않는다. 데이터는 지우지 않아 메뉴를 다시 켜면 그대로 열린다. v1.6은 주소로 계속 열려 있었다(issue-F24). [재조사 2026-11-11]
+- **admin-role-F24. 메뉴를 끈 이슈와 마일스톤 주소는 관리자에게도 404이다.** `ProjectCheckStage.checkMenuEnabled`에는 관리자 분기가 없다. 읽기 검사(관리자 통과)를 거친 뒤에 메뉴 설정만 본다. 라벨 관리 주소(`issue/label*`)와 외부 REST 경로(`/-_-api`)는 막지 않는다. 화면이 쓰는 이슈 API(`issue/{n}/assignees`, `share`, 가중치, `content` 등)는 2026-12-29부터 함께 404이다(A-764). 데이터는 지우지 않아 메뉴를 다시 켜면 그대로 열린다. v1.6은 주소로 계속 열려 있었다(issue-F24). [재조사 2026-11-11]
 - **admin-role-F25. 사이트 관리자의 업로더 지정은 화면에서 쓰는 요소가 없다.** `AttachmentController.findUploader`는 사이트 관리자만 폼 본문 `authorEmail`/`authorLoginId`로 다른 사용자 명의로 올리게 하지만(shell-F23, A-460) 템플릿과 스크립트에 이 항목을 보내는 곳이 없다. 외부 스크립트용 계약이다. [재조사 2026-11-11]
 
 ## 범위 점검

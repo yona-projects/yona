@@ -40,7 +40,8 @@ updated: 2026-12-29
 | `NUMERIC_REVISIONS` | - | O | - | 파일 리비전 `Revision N`, `git` 플래그가 거짓(이력 헤더 `code.commitDate`) |
 | `AUTHOR_LOGIN_IDS` | - | O | - | 작성자를 로그인 ID로 찾음, 이메일 없음 |
 | `LFS`, `LFS_SCREEN` | O, O | - | -, O | `LFS`는 LFS 포인터 안내(`lfsView`는 `lfs.available(project)`), `LFS_SCREEN`은 프로젝트 설정의 LFS 화면 |
-| `DEPLOY_KEYS`, `PROTECTED_REFS` | O | - | O | 설정 화면(다른 영역) |
+| `DEPLOY_KEYS` | O | O | O | 설정 화면(다른 영역). Subversion은 2026-12-29부터(A-766) |
+| `PROTECTED_REFS` | O | - | O | 설정 화면(다른 영역) |
 | `README_POSTING` | O | - | O | 다른 영역 |
 | 짧은 커밋 ID 길이 | 7 | (리비전 번호) | 12 | `shortId`(`DiffHtmlRenderer`, 이력 행)와 코드 보기 파일 머리의 리비전 `FileView.shortRevId`가 모두 이 길이를 쓴다(`K:code/CodePageAssembler.kt`, `K:code/CodeViews.kt`. 알 수 없는 종류는 7자) |
 

@@ -32,7 +32,7 @@ updated: 2026-12-29
 ## 서버: 항목을 한 곳에서 판정한다
 - `ShellNav`(object): 맥락마다 `NavMenu`를 만드는 순수 함수이다. `project`, `projectSettings`, `home`, `organization`, `organizationSettings`, `userSettings`, `siteAdmin`. 항목의 보이는 조건(메뉴 설정, 코드 접근, 저장소 종류 능력, 권한, 사용자 앱 사용 설정)은 모두 여기에 있다. 서버의 접근 검사(`ProjectCheckStage.checkMenuEnabled`)와 같은 메뉴 설정 값을 쓰므로 항목이 보이는데 주소가 404인 어긋남이 없다.
 - `NavItem`: `key`(활성 판정과 시험이 쓰는 이름), `labelKey`(**이미 있는 메시지 키**를 쓴다. 합친 화면이라 새로 만든 것은 `project.danger`이다), `path`(컨텍스트 경로가 붙기 전), `shortcut`, `badge`, `exact`. 아이콘(`icon`)은 `NavIcons`가 `key`로 정하고 그림은 `templates/shell/icons.html`에 있다(A-489).
-- `NavMenu.activeKey(requestPath, contextPath)`: 요청 경로에서 가장 길게 맞는 항목을 활성으로 판정한다(하위 경로에서도 켜진다). 질의, 해시, 끝 빗금을 무시하고 퍼센트 인코딩과 대소문자를 구분하지 않는다. `exact` 항목(프로젝트 홈, 조직 홈, `/`, 내 설정 프로필)은 경로가 같을 때만 활성이다.
+- `NavMenu.activeKey(requestPath, contextPath)`: 요청 경로에서 가장 길게 맞는 항목을 활성으로 판정한다(하위 경로에서도 켜진다). 질의, 해시, 끝 빗금을 무시하고 퍼센트 인코딩과 대소문자를 구분하지 않는다. `exact` 항목(프로젝트 홈, 조직 홈, `/`, 내 설정 프로필)은 경로가 같을 때만 활성이다. 사이드바 조각은 컨텍스트 경로를 뗀 `sitePath`를 넘겨 하위 경로에 올린 서버에서도 맞는다(A-764).
 - `ShellNav.projectActiveKey(menuType)`: 프로젝트 화면 템플릿이 넘기는 메뉴 종류(`ISSUE` 등)를 항목 이름으로 바꾼다. 코드 주고받기 상세 주소(`pullRequest/12`)가 목록 주소(`pullRequests`)의 하위 경로가 아니라서 프로젝트 메인 사이드바만 이 방식을 쓴다.
 - `NavMenu.shortcuts()`: 보이는 항목의 단축키(`H C I P M B Q`)와 경로이다. 프로젝트 단축키 스크립트가 이 목록으로 `htKeyMap`을 만들어 메뉴를 끄면 키도 사라진다.
 - `ShellNavs`: 템플릿이 부르는 창구이다. 화면 문맥(`ProjectViewContext`)에서 입력을 만들거나 현재 사용자, 사이트 설정을 읽는다. 호출은 `th:with="shellMenu=${@shellNavs.xxx(...)}"`로 한다(**Thymeleaf 3.1은 조각 호출 인자 안의 빈 참조를 막는다**).

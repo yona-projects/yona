@@ -47,7 +47,7 @@ updated: 2026-12-29
 | `.add-task-list-button` | 커서 위치에 `- [ ] Todo A/B/C` 세 줄 삽입(전역 `scripts.html`) | 없음 | |
 | `#button-clear-temporary` | 임시 저장 초안 지우기(이 조각은 단추만 그린다). 처리하는 화면은 이슈 수정뿐이다 | 없음 | `issue/edit.html`의 인라인 스크립트 |
 | `markdown-toolbar` 단추 | GitHub `markdown-toolbar-element`가 선택 범위에 문법을 넣는다 | 없음 | `scripts.html`, 시험 `EditorToolbarTest.kt` |
-| `@`, `#`, `:` 입력 | `yona.Mention`이 `text-expander`로 감싸 후보를 연다(`@` 사용자, `#` 이슈, `:` 이모지) | 화면이 넘긴 주소(예: `GET /{owner}/{project}/mentionList?query=&mentionType=user\|issue`. 풀 리퀘스트와 커밋 화면은 각각 `mentionListAtPullRequest`, `mentionListAtCommitDiff`)(`@IsAllowed(READ)`, `MentionListController.kt`) | `Mention.js` |
+| `@`, `#`, `:` 입력 | `yona.Mention`이 `text-expander`로 감싸 후보를 연다(`@` 사용자, `#` 이슈, `:` 이모지) | 화면이 넘긴 주소(예: `GET /{owner}/{project}/mentionList?query=&mentionType=user\|issue`. 풀 리퀘스트와 커밋 화면은 각각 `mentionListAtPullRequest`, `mentionListAtCommitDiff`)(`@IsAllowed(READ)`, 뒤의 둘은 `@CodeAccessCheck`도, `MentionListController.kt`) | `Mention.js` |
 | 입력 5초 뒤 | 초안을 `localStorage`에 저장하고 `.editor-notice-label`에 메시지 키 `draft.saved`(영어 "Draft saved", 한국어 "초안을 저장했습니다")를 보인다 | 없음 | `temporarySaveHandler.js` |
 
 ### 1.2 `common/file-uploader`, `common/upload-form`
@@ -98,10 +98,10 @@ updated: 2026-12-29
 | 요소 | 동작 | 요청 | 근거 |
 |---|---|---|---|
 | `[data-toggle=comment-delete]` 클릭(컨테이너 위임) | 주소(`data-request-uri`)를 기억하고 모달을 연다 | 없음 | `Comment.js` |
-| "예" `#comment-delete-confirm` | 기억한 주소로 삭제. 같은 요청이 끝나기 전에는 다시 보내지 않는다 | `DELETE <주소>`(`yona.Request.send('delete', url)`) | `Comment.js` |
+| "예" `#comment-delete-confirm` | 기억한 주소로 삭제. 같은 요청이 끝나기 전에는 다시 보내지 않는다. 실패하면 모달을 닫고 `$yona.alert`로 까닭을 알린다(403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`, A-764) | `DELETE <주소>`(`yona.Request.send('delete', url)`) | `Comment.js` |
 | 삭제 성공 | 2xx면 화면 새로 고침(204+`Location`이면 그곳) | 응답 상태만 본다 | `Request.js` |
 | 삭제 실패 | **화면에 아무 알림 없음**(v1.6 그대로). 요소 없이 `send`를 직접 부르므로 `Request.js`의 기본 오류 알림이 뜨지 않는다 | | `Comment.js`, `Request.js` |
-| `.add-a-comment` 클릭 | `.child-comment-input-form` 토글, textarea에 초점. `CTRL|⌘+ENTER`(keydown)는 폼 제출, `Esc`(keyup)는 모든 한 줄 입력 폼을 숨기고 `.add-a-comment`를 보인다 | 제출 때 `POST` 위 주소 | `SubComment.js` |
+| `.add-a-comment` 클릭 | `.child-comment-input-form` 토글, textarea에 초점. `CTRL\|⌘+ENTER`(keydown)는 폼 제출, `Esc`(keyup)는 모든 한 줄 입력 폼을 숨기고 `.add-a-comment`를 보인다 | 제출 때 `POST` 위 주소 | `SubComment.js` |
 | `.comment` 마우스 오버/아웃, 키보드 초점 들어옴/나감 | 고치거나 답글을 쓰는 중이 아니면 `.add-a-comment`, `.new-issue-by`, `.share-link`를 300ms 페이드로 보이고 숨긴다 | 없음 | `SubComment.js` |
 | `.subcomment-author` | 로드 때 마지막 `<p>` 끝(없으면 `.contents` 끝)으로 옮겨 붙이고 원래 자리는 지운다 | 없음 | `SubComment.js` |
 
@@ -109,7 +109,7 @@ updated: 2026-12-29
 
 ### 1.6 `common/analytics` (`gtag(layout)`)
 
-`yona.send-yona-usage`와 `yona.analytics.measurement-id`가 모두 있을 때만 렌더링(`AnalyticsSettings.kt` `clientEnabled`, `analytics.html`). 설치된 모든 레이아웃이 아니라 `layout`(`'normal'`)과 `layout-framed`(`'left_sidebar'`)만 포함한다. `www.googletagmanager.com/gtag/js`를 불러오고 `send_page_view:false`, 광고 신호 끔. **실제 주소, 제목, 리퍼러는 보내지 않고** `maskPath`로 "화면 종류"(`/:owner/:project/issue` 등, 예약된 첫 구간 목록은 `analytics.html`)만 `page_location`(`https://yona.local<마스킹>`)으로 넣는다. 이벤트: `page_view`(`layout`, `in_frame`, `two_column`, 2단 보기 토글이 있는 화면이면 `screen`), 핀 최상위 창이면 `feature_use{left_sidebar_open}`, `#two-column-mode` 체크 변경 시 `two_column_on|off`, 2단 보기가 켜진 채 `.title`/`.twoColumeModeTarget` 클릭 시 `two_column_open`. 시험 `AnalyticsTagTest.kt`, `AnalyticsTagOffTest.kt`. 마이그레이션 레이아웃에는 없다.
+`yona.send-yona-usage`와 `yona.analytics.measurement-id`가 모두 있을 때만 렌더링(`AnalyticsSettings.kt` `clientEnabled`, `analytics.html`). 설치된 모든 레이아웃이 아니라 `layout`(`'normal'`)과 `layout-framed`(`'left_sidebar'`)만 포함한다. `www.googletagmanager.com/gtag/js`를 불러오고 `send_page_view:false`, 광고 신호 끔. **실제 주소, 제목, 리퍼러는 보내지 않고** `maskPath`로 "화면 종류"(`/:owner/:project/issue` 등, 예약된 첫 구간 목록은 `analytics.html`. 하위 경로에 올린 서버이면 접두어를 떼고 본다)만 `page_location`(`https://yona.local<마스킹>`)으로 넣는다. 이벤트: `page_view`(`layout`, `in_frame`, `two_column`, 2단 보기 토글이 있는 화면이면 `screen`), 핀 최상위 창이면 `feature_use{left_sidebar_open}`, `#two-column-mode` 체크 변경 시 `two_column_on|off`, 2단 보기가 켜진 채 `.title`/`.twoColumeModeTarget` 클릭 시 `two_column_open`. 시험 `AnalyticsTagTest.kt`, `AnalyticsTagOffTest.kt`. 마이그레이션 레이아웃에는 없다.
 
 ### 1.7 `common/login-dialog`
 
@@ -121,7 +121,7 @@ updated: 2026-12-29
 
 | 사건 | 동작 | 요청 | 응답 처리 | 근거 |
 |---|---|---|---|---|
-| `[data-login=required]` 클릭(문서 위임) | 모달을 열고 입력을 비우고 첫 단계로 돌리고 아이디에 초점. **경로가 `/users/…`이면 처리기를 달지 않는다**(`LoginDialog.js`) | 없음 | | `LoginDialog.js` |
+| `[data-login=required]` 클릭(문서 위임) | 모달을 열고 입력을 비우고 첫 단계로 돌리고 아이디에 초점. **경로가 `/users/…`이면 처리기를 달지 않는다**(하위 경로에 올린 서버를 위해 견줄 경로를 모달의 `data-users-path`에서 읽는다, `LoginDialog.js`) | 없음 | | `LoginDialog.js` |
 | 제출(비밀번호 단계) | ajax JSON | `POST /users/login` `{loginIdOrEmail, password, rememberMe}` | `200`이고 `{twoFactor:true, securityKey}`면 코드 단계, 아니면 화면 새로 고침. 실패는 아래 | `LoginDialog.js`, `PasswordLoginHandlers.kt` |
 | 제출(코드 단계) | | `POST /users/login/2fa` `{code, rememberDevice}` | 성공이면 새로 고침 | `TwoFactorLoginController.kt` |
 | 보안 키 | `options`를 받아 `navigator.credentials.get`, 결과를 제출 | `POST /users/login/2fa/webauthn/options`, `POST /users/login/2fa/webauthn` | 성공 새로 고침, 실패 `Messages(message \|\| 'user.twoFactor.invalid')` | `LoginDialog.js` |
@@ -147,7 +147,7 @@ updated: 2026-12-29
 | `tasklist-bar` | `.tasklist > .task-title`("Tasks"+`.done-counter`) + `.task-progress > .bar.red`. 채우기는 `Tasklist.js`(`[ ]`, `[x]` 개수, 체크 상자 클릭 시 PATCH `{content, original}`을 폼 `action`으로. 저장은 누른 순서대로 하나씩 보내고 실패하면 상자를 되돌리고 알림창) | `tasklist-bar.html`, `Tasklist.js` |
 | `partial-history(historyHtml)` | `div#-yona-posting-history.modal`(제목 `change.history`, 본문 `th:utext`, 확인). 열기는 쓰는 화면의 단추 | `partial-history.html` |
 | `review-form(resourceType, action, pendingCount)` | `div#review-form.review-form > form[POST multipart]`: 작성자 아바타(`hide-in-mobile`), 닫기 `button[data-toggle=close]`, `editor('contents','','','code-review-body')`, 로그인했으면 `uploadForm(type, null, null)`, 오른쪽에 `pendingCount != null`이면 `name=pending value=true` 단추(`pendingCount>0`이면 `pullRequest.review.pending.add`, 아니면 `.start`)와 제출(`pending.single`, 없으면 `button.comment.new`) | `review-form.html` |
-| `my-series-menu-tab`의 `defaultPageButton(viewType)` | 알림과 내 이슈일 때만 "기본 페이지로 지정" 단추 `#setDefaultLoginPage`(`shell.md` 8.2절)를 그린다. 지금 화면이 이미 기본 페이지이거나 주소가 `/`이면 그리지 않는다. 있던 탭(알림, 내 이슈, 내 파일)은 사이드바로 옮겼다(D-141) | `my-series-menu-tab.html` |
+| `my-series-menu-tab`의 `defaultPageButton(viewType)` | 알림과 내 이슈일 때만 "기본 페이지로 지정" 단추 `#setDefaultLoginPage`(`shell.md` 8.2절)를 그린다. 지금 화면이 이미 기본 페이지이거나 주소가 `/`이거나 홈의 다른 주소(`/users/login` 등, `homeAlias`)이면 그리지 않는다. 주소는 컨텍스트 경로를 뗀 `sitePath`로 견준다. 있던 탭(알림, 내 이슈, 내 파일)은 사이드바로 옮겼다(D-141) | `my-series-menu-tab.html` |
 | `show-subtasks-checkbox` | `div#two-column-mode-checkbox.show-subtasks`(호버 팝오버) 안 `input#toggle-show-subtasks`. `showSubtask.js`가 `localStorage.showSubtasksAlways`를 읽고 쓰고 `.child-issue-list`를 보이고 숨긴다 | `show-subtasks-checkbox.html`, `showSubtask.js` |
 | `two-column-mode-checkbox-area` | `div#two-column-mode-checkbox.two-column-icon.hide-in-mobile` 안 `input#two-column-mode`. `twoColumnMode.js`가 `localStorage.useTwoColumnMode`로 기억하고, 켜지면 `.title, .twoColumeModeTarget` 클릭을 가로채 **오른쪽 오프캔버스 `#pageslide` 안 iframe**에 그 주소를 연다(같은 링크 다시 클릭으로 닫힘, `Esc`나 바깥 클릭으로는 안 닫힘. Ctrl, Command, Shift를 누른 클릭은 가로채지 않음) | `two-column-mode-checkbox-area.html`, `twoColumnMode.js` |
 | `notification-mail` | 웹 화면이 아니라 알림 메일 본문 틀. `NotificationMailSender.kt`가 `templates.process`로 렌더링. `@{}`와 `#request` 금지 | `notification-mail.html` |
@@ -215,7 +215,7 @@ updated: 2026-12-29
 | 항목 | 내용 |
 |---|---|
 | 다시 확인한 템플릿 | `common/` 조각 23개(editor, file-uploader, upload-form, comment-form, comment-update-form, attachment-file, child-comments, child-comment-form, comment-delete-modal, analytics, login-dialog, markdown, select2, calendar, comment-count, vote-count, sharer-count, tasklist-bar, partial-history, review-form, notification-mail, show-subtasks-checkbox, two-column-mode-checkbox-area)와 `help/markdown.html`. 2절 사용처 표의 `파일:줄`은 조각 호출이 그 줄 근처에 있는지 모두 대조했다(어긋난 것은 `wiki/edit` 한 곳이고 고쳤다) |
-| 내용을 고친 행 | 약 17곳: 업로드 크기 서버 413과 관리자만 명의 지정(F23), 로그인 대화상자 실패 상태(삭제된 계정 일반 실패, 5회 실패 429 `user.login.tooMany`, 연결 실패 분기), 임시 저장 안내 키 `draft.saved`, 한 줄 댓글 링크의 컨텍스트 경로, 마크다운 렌더러 주소의 컨텍스트 경로, 첨부 항목 `data-href`의 접두어 없음(F28), 댓글 삭제 실패 알림이 없는 이유 |
+| 내용을 고친 행 | 약 17곳: 업로드 크기 서버 413과 관리자만 명의 지정(F23), 로그인 대화상자 실패 상태(삭제된 계정 일반 실패, 5회 실패 429 `user.login.tooMany`, 연결 실패 분기), 임시 저장 안내 키 `draft.saved`, 한 줄 댓글 링크의 컨텍스트 경로, 마크다운 렌더러 주소의 컨텍스트 경로, 첨부 항목 `data-href`의 접두어 없음(F28), 댓글 삭제 실패 알림이 없는 이유(2026-12-29에 알림을 더했다, A-764) |
 | 줄 번호만 고친 곳 | 약 11곳 (`AttachmentController`, `Comment.js`, `Markdown.js`, `LoginDialog.js`, `scripts.html`, `analytics.html`, `PasswordLoginHandlers.kt`, `LoginController.kt`, `MentionListController.kt`) |
 | 더한 행 | 없음 |
 | 없앤 행 | 없음 |

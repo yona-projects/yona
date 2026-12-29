@@ -93,12 +93,12 @@ OpenSSH 공개키 한 줄(`~/.ssh/id_*.pub`)을 MINA의 `PublicKeyEntry`로 읽�
 
 - **인증 실패 한도**: HTTP 토큰 인증과 같은 `TokenFailureLimiter`(`yona.api-token-failure-limit`, `yona.api-token-block-minutes`)를 주소 기준으로 쓴다. 접속 하나에서 키를 여러 개 시도해도 실패는 한 번만 센다. 성공하면 횟수를 지운다. 막힌 주소는 등록한 키로도 접속하지 못한다.
 - **감사**: 웹 요청이 없는 스레드라 `AuditRecorder.withRemote(행위자, 주소, "ssh")`로 행위자, 접속 주소, 접속 종류(`userAgent` 열에 `ssh`)를 정한다. 사용자 키는 `USER`, 배포 키는 `DEPLOY_KEY`(번호와 키 이름)이다. 인증하지 못한 채 끝난 접속은 접속이 닫힐 때 `auth.basic_failure`(채널 `ssh`, 이유 `unknown_key`, `invalid_user`, `unproven_key`)로 남기고, 차단은 접속마다 한 번 `auth.token_blocked`로 남긴다.
-- **지표**: `yona.vcs.request{vcs, service, target, result}`(`vcs`는 `git`, `mercurial`, `subversion`, `service`는 Git이 `upload_pack`, `receive_pack`, `lfs_authenticate`이고 Mercurial과 Subversion이 `serve`, `target`은 `code`나 `wiki`, 결과는 `ok`, `denied`, `not_found`, `error`), `yona.vcs.transfer`, 푸시의 `yona.vcs.pushes`. HTTP와 달리 `info_refs`가 없다. 보안 지표의 채널 `ssh`.
+- **지표**: `yona.vcs.request{vcs, service, target, result}`(`vcs`는 HTTP와 같은 `git`, `hg`, `svn`, `service`는 Git이 `upload_pack`, `receive_pack`, `lfs_authenticate`이고 Mercurial과 Subversion이 `serve`, `target`은 `code`나 `wiki`, 결과는 `ok`, `denied`, `not_found`, `error`), `yona.vcs.transfer`, 푸시의 `yona.vcs.pushes`. HTTP와 달리 `info_refs`가 없다. 보안 지표의 채널 `ssh`.
 - **복제 주소**: 서버를 켠 사이트의 프로젝트 홈에 HTTP/SSH 선택 단추가 생긴다. 포트가 22이면 `git@호스트:소유자/이름.git`, 그 밖이면 `ssh://git@호스트:포트/소유자/이름.git`이다. Mercurial은 `ssh://hg@호스트[:포트]/소유자/이름`, Subversion은 `svn+ssh://svn@호스트[:포트]/소유자/이름`이다. 서버를 켜지 않으면 복제 상자는 v1.6과 같다.
 
 ## 설정 화면과 REST
 
-화면: `GET /user/editform/ssh`(목록), `/user/editform/ssh/new`(추가), `POST /user/ssh`, `POST /user/ssh/{id}/delete`. 프로젝트: `GET /{owner}/{project}/setting/deploykeys`(목록), `.../new`(추가), `POST .../deploykeys`, `POST .../deploykeys/{id}/delete`. 목록의 행 동작은 삭제 하나이고 편집과 상세는 없다. 배포 키는 프로젝트 관리자만, Git과 Mercurial 프로젝트에서만 쓴다(`VcsCapability.DEPLOY_KEYS`).
+화면: `GET /user/editform/ssh`(목록), `/user/editform/ssh/new`(추가), `POST /user/ssh`, `POST /user/ssh/{id}/delete`. 프로젝트: `GET /{owner}/{project}/setting/deploykeys`(목록), `.../new`(추가), `POST .../deploykeys`, `POST .../deploykeys/{id}/delete`. 목록의 행 동작은 삭제 하나이고 편집과 상세는 없다. 배포 키는 프로젝트 관리자만 쓰며 Git, Mercurial, Subversion 프로젝트에 모두 있다(`VcsCapability.DEPLOY_KEYS`, A-766).
 
 | REST | 범위 | 설명 |
 |---|---|---|
@@ -125,5 +125,5 @@ OpenSSH 공개키 한 줄(`~/.ssh/id_*.pub`)을 MINA의 `PublicKeyEntry`로 읽�
 ## 한계
 
 - 포트 22를 쓰려면 내장 서버는 root 권한이나 포트 전달이 필요하다. 시스템 sshd 연동을 쓰면 sshd가 22번 포트를 받는다.
-- Subversion 프로젝트에는 배포 키를 등록할 수 없다. Subversion과 Mercurial의 SSH 접근은 사용자 키로 된다(X-55, X-7).
+- Subversion과 Mercurial의 SSH 접근도 사용자 키와 배포 키로 된다(X-55, X-7). Subversion 프로젝트의 배포 키는 2026-12-29부터 등록할 수 있다(A-766).
 - 접속하는 동안 도중에 한도를 넘은 동시 접속 수를 제한하지는 않는다(MINA의 기본 대기 시간만 쓴다).

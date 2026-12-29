@@ -12,7 +12,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/milestone.Write.js
   - src/main/resources/static/assets/javascripts/esm/service/milestone.View.js
   - src/main/resources/static/assets/javascripts/esm/ui/Calendar.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 마일스톤 화면 계약
@@ -59,7 +59,7 @@ updated: 2026-11-11
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 근거 |
 |---|---|---|---|---|---|---|
 | 새 마일스톤 | 링크 | `canCreate` | 만들기 폼으로 | `GET /newMilestoneForm` | | `list.html` |
-| 상태 탭 열림/닫힘/전체 | 링크 | 항상 | `?state=open|closed|all` | GET | 선택 탭이 `active` | |
+| 상태 탭 열림/닫힘/전체 | 링크 | 항상 | `?state=open\|closed\|all` | GET | 선택 탭이 `active` | |
 | 정렬 링크 (마감일, 완료율) | 링크 | 마일스톤이 2개 이상 | 현재 정렬이면 방향을 뒤집고(`asc`↔`desc`) 화살표 아이콘(`down`=내림차순), 아니면 `asc`로 시작. 링크에 `state` 유지 | GET `?orderBy=&orderDir=&state=` | | |
 | 검색 상자 `.textbox` | 입력 | 마일스톤이 2개 이상 | 키를 뗄 때마다 화면의 모든 `.issue-link`를 이슈 줄 글자(번호, 제목, 담당자, 라벨 이름)에 입력 문자열이 들어 있는지로 보이고 숨김(대소문자 무시, 앞뒤 공백 제거). 서버 요청 없음. 돋보기 단추는 `form` 밖이라 동작 없음 | 없음 | | |
 | 마일스톤 이름 | 링크 | 행마다 | `/milestone/{id}` | GET | 상세 | |
@@ -90,12 +90,12 @@ updated: 2026-11-11
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 제목 링크 | 링크 | 항상 | 자기 자신 | GET | | | `view.html` |
-| 상태 배지 | 표시 | 항상 | `badge-issue-{open|closed}`, 글자 `milestone.state.*` | | | | |
+| 상태 배지 | 표시 | 항상 | `badge-issue-{open\|closed}`, 글자 `milestone.state.*` | | | | |
 | 마감일, 남은 기간 | 표시 | 마감일이 있을 때. 남은 기간은 닫히지 않았을 때만 | | | | | |
 | 목록 `.milestone-back` | 링크 | 항상 | `/milestones` | GET | | | |
 | 삭제 | 링크 | `canDelete` | 모달 `#deleteConfirm` 열기 | 없음 | | DELETE | |
 | 수정 | 링크 | `canUpdate` | `@{/milestone/{id}/editform}` | GET | 수정 폼 | UPDATE | |
-| 닫기 | 단추 | `canUpdate`이고 열림 | `data-request-method="post"`, `data-request-uri=@{/milestone/{id}/close}` → `yona.Request`가 `fetch POST` | `POST /{u}/{p}/milestone/{id}/close` | 서버는 303 상세로 보내고 `fetch`가 따라가 200이므로 스크립트가 `reload`. 실패(403, 404 등)하면 알림을 띄운다(아래 3.4) | UPDATE | `MilestoneController.kt` |
+| 닫기 | 단추 | `canUpdate`이고 열림 | `data-request-method="post"`, `data-request-uri=@{/milestone/{id}/close}` → `yona.Request`가 `fetch POST` | `POST /{u}/{p}/milestone/{id}/close` | 서버는 303 상세로 답하고, 스크립트는 303을 따라가지 않고 성공으로 보아 `reload`. 실패(403, 404 등)하면 알림을 띄운다(아래 3.4) | UPDATE | `MilestoneController.kt` |
 | 다시 열기 | 단추 | `canUpdate`이고 닫힘 | 같은 방식 | `POST /milestone/{id}/open` | 같음 | UPDATE | `MilestoneController.kt` |
 | 이슈 탭 열림/닫힘/전체 | 링크 | 항상 | `@{${base}/milestone/{id}?state=…#issues}`(컨텍스트 경로를 가짐), 각 탭에 건수 배지 | GET | 활성은 `issueState.state == tab` | | |
 | 이슈 일괄 변경 막대 | 조각 `issue/partial-massupdate :: massupdate` | 항상 그리되(구성원 여부 무관, `hide-in-mobile`) 이슈를 하나 이상 골라야 보인다. 이슈의 체크박스는 구성원에게만 있다 | 체크한 이슈의 상태, 담당자, 마일스톤, 라벨 일괄 변경. 모듈 `issue.MassUpdate`(상세는 이슈 계약) | `POST {base}/issues` 계열 | | 이슈 쪽 규칙 | `issue/partial-massupdate.html` |
@@ -123,7 +123,7 @@ updated: 2026-11-11
 ## 4. 만들기, 고치기 (`milestone/create.html`, `milestone/edit.html`)
 
 ### 4.1 개요, 모델
-`GET /newMilestoneForm` → 입력 빈 값, 상태 열림 기본(`openChecked`). `GET /milestone/{id}/editform` → 현재 값(제목, 본문, 마감일 `yyyy-MM-dd`, 상태). 공통 모델: `title`(`title.newMilestone`/`title.editMilestone`), `projectView`, `input`, `errors`(필드 → 메시지 키 목록), `titleValue`, `contentsValue`, `signedIn`, 고치기는 `milestone`. 폼 `id="milestone-form"`: 만들기는 `POST /{u}/{p}/milestones`이고 고치기는 `POST /{u}/{p}/milestone/{id}/edit`이다. 둘 다 `enctype="multipart/form-data"`이다.
+`GET /newMilestoneForm` → 입력 빈 값, 상태 열림 기본(`openChecked`. 오류로 다시 그리면 고른 상태). `GET /milestone/{id}/editform` → 현재 값(제목, 본문, 마감일 `yyyy-MM-dd`, 상태). 공통 모델: `title`(`title.newMilestone`/`title.editMilestone`), `projectView`, `input`, `errors`(필드 → 메시지 키 목록), `titleValue`, `contentsValue`, `signedIn`, 고치기는 `milestone`. 폼 `id="milestone-form"`: 만들기는 `POST /{u}/{p}/milestones`이고 고치기는 `POST /{u}/{p}/milestone/{id}/edit`이다. 둘 다 `enctype="multipart/form-data"`이다.
 
 ### 4.2 레이아웃
 `content-wrap frm-wrap` 안: 위 한 줄(제목 입력 `#title`, 250자, `tabindex=1`, 오류면 `error` 클래스와 메시지), 아래 두 단: 왼쪽 `col-lg-9 span-left-pane`(편집기 `common/editor`, 로그인했으면 파일 올리기 `common/file-uploader`, 저장/취소 단추), 오른쪽 `col-lg-3`(상태 라디오, 마감일 입력과 항상 보이는 달력 `#datepicker`).
@@ -145,7 +145,7 @@ updated: 2026-11-11
 제목이 비면 `$yona.showAlert(milestone.error.title)`, **본문이 비면** `milestone.error.content`, 마감일이 있는데 `^\d{4}-\d{2}-\d{2}$` 형식이 아니면 `milestone.error.duedateFormat`. 하나라도 걸리면 제출하지 않는다. 서버는 본문이 비어도 받는다(milestone-F3).
 
 ### 4.5 서버 검증과 응답
-`MilestoneController.validate`: 제목 비어 있음 → `title`에 `error.required`, 255자 초과면 `error.maxLength`; 상태가 비면 `error.required`, `OPEN`과 `CLOSED`가 아니면 `error.invalid`; 마감일이 있는데 `yyyy-MM-dd`(엄격)로 읽히지 않으면 `dueDate`에 `error.invalid.java.util.Date`와 일회성 경고 `milestone.error.duedateFormat`; 제목 중복(만들기는 항상, 고치기는 제목을 바꿨을 때만, 같은 프로젝트의 다른 마일스톤과 같은 제목)이면 `title`에 `milestone.title.duplicated`와 경고(마감일 경고가 이미 있으면 그쪽이 이긴다). 오류가 있으면 **같은 폼을 200으로 다시 그린다**(상태 코드는 바뀌지 않음, 만들기는 상태를 뺀 입력값 유지, 고치기는 보낸 값을 유지하고 비운 제목만 고치기 전의 값). 제목 아래에 오류 메시지를 보이고 위쪽에 경고를 일회성으로 보인다. 고치기에서 본문 값이 오지 않으면 413(`requestTextEntityTooLarge`).
+`MilestoneController.validate`: 제목 비어 있음 → `title`에 `error.required`, 255자 초과면 `error.maxLength`; 상태가 비면 `error.required`, `OPEN`과 `CLOSED`가 아니면 `error.invalid`; 마감일이 있는데 `yyyy-MM-dd`(엄격)로 읽히지 않으면 `dueDate`에 `error.invalid.java.util.Date`와 일회성 경고 `milestone.error.duedateFormat`; 제목 중복(만들기는 항상, 고치기는 제목을 바꿨을 때만, 같은 프로젝트의 다른 마일스톤과 같은 제목)이면 `title`에 `milestone.title.duplicated`와 경고(마감일 경고가 이미 있으면 그쪽이 이긴다). 오류가 있으면 **같은 폼을 200으로 다시 그린다**(상태 코드는 바뀌지 않음, 만들기는 상태를 포함한 입력값 유지, 고치기는 보낸 값을 유지하고 비운 제목만 고치기 전의 값). 제목 아래에 오류 메시지를 보이고 위쪽에 경고를 일회성으로 보인다. 고치기에서 본문 값이 오지 않으면 413(`requestTextEntityTooLarge`).
 
 성공: 만들기는 `milestoneService.create`(마감일은 그날 23:59:59로 맞춤), 임시 첨부를 이 마일스톤으로 옮기고(`postAttachments.attach`, 안내 포함) **303 `/{u}/{p}/milestone/{id}`**. 고치기는 `update`와 이 폼에서 올린 첨부의 이동(R-23) 후 303 상세. 열기, 닫기는 상태만 바꾸고 303 상세.
 

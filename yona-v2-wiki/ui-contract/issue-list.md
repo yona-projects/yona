@@ -17,7 +17,7 @@ sources:
   - src/main/kotlin/dev/yona/web/access/ProjectCheckStage.kt
   - src/main/resources/static/assets/javascripts/esm/service/issue.List.js
   - src/main/resources/static/assets/javascripts/esm/service/issue.MassUpdate.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 이슈 목록 화면 계약
@@ -130,9 +130,9 @@ htmx 요청이 `X-Requested-With`도 함께 보내도 htmx가 우선이다. 쪽 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답과 이어지는 동작 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 전체 선택 `a[data-mass-select-all]`(`issue.massupdate.selectAll`) | 링크 | 하나 이상 골랐고 고르지 않은 이슈가 남았을 때. 전체 선택 체크박스는 없다(A-526) | 모든 `[name=checked-issue]`를 체크, 변경 이벤트 발생. 단축키 `CTRL+A`(폼 입력란 밖일 때)도 같은 일을 한다. 옆의 "선택 해제"(`a[data-mass-clear]`)는 모두 푼다 | 없음 | 체크된 줄에 `active` 클래스 | 없음 | `partial-massupdate.html`, `issue.MassUpdate.js` |
-| 상태 단추 `button[data-mass-state=CLOSED]`("닫기"), `button[data-mass-state=OPEN]`("다시 열기") | 단추 | 고른 이슈 가운데 열린 것이 있으면 "닫기", 닫힌 것이 있으면 "다시 열기"(섞여 있으면 둘 다). 선택 상자의 `data-issue-state`로 정한다 | 누르는 즉시 숨은 입력 `state`를 만들어 폼 제출 | `POST {base}/issues` 본문 `state=OPEN|CLOSED` + `issues[n].id` | Accept에 JSON이 없으므로 `303 Location: Referer`. Referer가 없거나 이 사이트의 주소가 아니면 목록 주소(`IssueMassUpdateController.kt`) | 이슈마다 `UPDATE` | `issue.MassUpdate.js` |
-| 담당자 `#assignee`(`data-name=assignee.id`) | 드롭다운 | 항상. 항목: `-1` 담당자 없음, "내게 할당"(`projectView.projectMember`), 구분선, 담당 가능한 사용자들(아바타, 이름, @로그인) | 위와 같음 | `assignee.id=번호|-1` | 위와 같음 | 위와 같음 | |
-| 마일스톤 `#milestone`(`data-name=milestone.id`) | 드롭다운 | `menuSetting.milestone`이고 **열린** 마일스톤이 있을 때 | 위와 같음 | `milestone.id=번호|-1` | 위와 같음 | 위와 같음 | |
+| 상태 단추 `button[data-mass-state=CLOSED]`("닫기"), `button[data-mass-state=OPEN]`("다시 열기") | 단추 | 고른 이슈 가운데 열린 것이 있으면 "닫기", 닫힌 것이 있으면 "다시 열기"(섞여 있으면 둘 다). 선택 상자의 `data-issue-state`로 정한다 | 누르는 즉시 숨은 입력 `state`를 만들어 폼 제출 | `POST {base}/issues` 본문 `state=OPEN\|CLOSED` + `issues[n].id` | Accept에 JSON이 없으므로 `303 Location: Referer`. Referer가 없거나 이 사이트의 주소가 아니면 목록 주소(`IssueMassUpdateController.kt`) | 이슈마다 `UPDATE` | `issue.MassUpdate.js` |
+| 담당자 `#assignee`(`data-name=assignee.id`) | 드롭다운 | 항상. 항목: `-1` 담당자 없음, "내게 할당"(`projectView.projectMember`), 구분선, 담당 가능한 사용자들(아바타, 이름, @로그인) | 위와 같음 | `assignee.id=번호\|-1` | 위와 같음 | 위와 같음 | |
+| 마일스톤 `#milestone`(`data-name=milestone.id`) | 드롭다운 | `menuSetting.milestone`이고 **열린** 마일스톤이 있을 때 | 위와 같음 | `milestone.id=번호\|-1` | 위와 같음 | 위와 같음 | |
 | 라벨 추가 `#attaching-label`(`data-name=attachingLabelIds`) | 드롭다운 | `massUpdate.hasLabels` | 라벨 선택 시, 같은 배타 분류(`exclusive`)에서 이미 달린 다른 라벨을 `detachingLabelIds[]`로 함께 보내고 제출 | `attachingLabelIds=번호`, `detachingLabelIds[]=번호...` | 위와 같음 | 위와 같음 | `issue.MassUpdate.js` |
 | 라벨 제거 `#detaching-label`(`data-name=detachingLabelIds`) | 드롭다운 | `massUpdate.hasLabels` | 체크된 이슈들이 가진 라벨로 목록을 다시 만들어 보이고(분류 이름과 라벨 이름은 이스케이프), 선택하면 제출 | `detachingLabelIds=번호` | 위와 같음 | 위와 같음 | `issue.MassUpdate.js` |
 
@@ -226,7 +226,7 @@ htmx 요청이 `X-Requested-With`도 함께 보내도 htmx가 우선이다. 쪽 
 | `delete=true`이고 다른 사람의 댓글이 있는 이슈 때문에 하나도 지우지 못했다 | `400` HTML 오류 화면(`issue.massDelete.skipped`) |
 | 하나도 바꾸지 못했고 거부된 이슈가 있다 | `403` HTML 프로젝트 오류 화면 |
 | 일부만 허용 | 허용된 것만 바꾸고 정상 응답. 삭제였으면 이동한 화면에 경고 `issue.massDelete.skipped` |
-| `Accept`가 JSON을 선호 | `{}`. `isDueDateChanged=true`이면 `{"isOverDue":bool,"dueDateMsg":문자열|null}`. 마감일을 지우면 `dueDateMsg`는 `null`이고, 닫힌 이슈의 지난 마감일이면 부호 있는 날수(`-3`)이다 |
+| `Accept`가 JSON을 선호 | `{}`. `isDueDateChanged=true`이면 `{"isOverDue":bool,"dueDateMsg":문자열\|null}`. 마감일을 지우면 `dueDateMsg`는 `null`이고, 닫힌 이슈의 지난 마감일이면 부호 있는 날수(`-3`)이다 |
 | 그 밖(브라우저 폼) | `303 Location: Referer`. Referer가 없거나 이 사이트의 주소가 아니면(다른 호스트, 형식이 틀린 값) `{base}/issues`(`RedirectSupport.localTarget`) |
 
 - 체크한 이슈가 경로의 프로젝트에 속하는지 확인한다. 권한은 이슈마다 `UPDATE`로 검사한다.

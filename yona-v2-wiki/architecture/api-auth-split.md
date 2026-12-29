@@ -39,7 +39,7 @@ updated: 2026-12-29
 | `/user/defultLoginPage` | `/user/defultLoginPage` |
 | `GET /users`(멘션과 구성원 검색 화면용) | `/users` |
 
-컨트롤러별 개수는 `IssueApiController` 11, `IssueFormApiController` 2, `BoardApiController` 2, `FavoriteApiController` 6, `TranslationApiController` 1, `HomeController` 1, `web/user/UserApiController` 1이다. 이 수는 옮길 때의 것이고 그 뒤에 댓글을 고치는 `PATCH`가 이슈와 게시판에 하나씩 더해졌다. 최상위 주소의 `user`와 `users`는 예약어(`LoginIdRules`, v1.6 `ReservedWordsValidator`)라 로그인 ID나 조직 이름과 겹치지 않는다. `translation`은 예약어가 아니고, 주소는 `POST`만 받으므로 같은 이름의 사용자 화면(`GET`)과 겹치지 않는다. 프로젝트 하위 주소는 프로젝트 이름 규칙 안에서 겹치지 않는다.
+컨트롤러별 개수는 `IssueApiController` 11, `IssueFormApiController` 2, `BoardApiController` 2, `FavoriteApiController` 6, `TranslationApiController` 1, `HomeController` 1, `web/user/UserApiController` 1이다. 이 수는 옮길 때의 것이고 그 뒤에 댓글을 고치는 `PATCH`가 이슈와 게시판에 하나씩 더해졌다. 최상위 주소의 `user`와 `users`는 예약어(`LoginIdRules`, v1.6 `ReservedWordsValidator`)라 로그인 ID나 조직 이름과 겹치지 않는다. `translation`도 2026-12-29부터 예약어이다(A-765). 주소는 `POST`만 받으므로 그 전에 만든 같은 이름의 사용자 화면(`GET`)과도 겹치지 않는다. 프로젝트 하위 주소는 프로젝트 이름 규칙 안에서 겹치지 않는다.
 
 ### B. 세션과 토큰을 둘 다 받던 16개: `/-_-api/v1`에서 토큰 전용으로 둔다. 세션 주소는 만들지 않는다
 

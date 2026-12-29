@@ -47,7 +47,7 @@ updated: 2026-12-29
 
 ## 공통 모델 (`LayoutModelFactory`, `LayoutModelAdvice`)
 
-모든 `@Controller`에 `currentUser`, `site`, `siteAdminLoggedIn`, `flashMessages`, `requestPath`와 v2에서 더한 `requestUri`, `ssoLogin`, `updateNotice` 등을 채운다. 값은 `LayoutModelFactory`가 만들고, 컨트롤러 화면에는 `LayoutModelAdvice`가, 오류 화면에는 `GlobalErrorHandler`가 넣는다([error-pages.md](error-pages.md)). DB가 필요한 값(`siteManager`, `openIssueCount`)은 템플릿이 쓸 때만 읽는다.
+모든 `@Controller`에 `currentUser`, `site`, `siteAdminLoggedIn`, `flashMessages`, `requestPath`와 v2에서 더한 `sitePath`(컨텍스트 경로를 뗀 경로), `requestUri`, `ssoLogin`, `updateNotice` 등을 채운다. 값은 `LayoutModelFactory`가 만들고, 컨트롤러 화면에는 `LayoutModelAdvice`가, 오류 화면에는 `GlobalErrorHandler`가 넣는다([error-pages.md](error-pages.md)). DB가 필요한 값(`siteManager`, `openIssueCount`)은 템플릿이 쓸 때만 읽는다.
 
 일회성(flash) 메시지는 v1.6처럼 메시지 **키**를 담고, 화면 맨 아래 스크립트가 번역해 `$yona.notify`(`title` 키가 있으면 `$yona.alert`)로 보여 준다. 번역한 문구는 v1.6처럼 HTML 이스케이프한다.
 

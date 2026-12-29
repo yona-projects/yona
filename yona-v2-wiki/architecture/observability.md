@@ -75,7 +75,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 
 ## VCS 지표 (C5c)
 
-이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, `hg`, LFS 요청은 `git_lfs`)만 다르다. SSH로 온 요청은 저장소 종류의 열 값을 소문자로 쓰므로 `yona.vcs.request`, `yona.vcs.request.active`, `yona.vcs.transfer`에서 Mercurial은 `mercurial`, Subversion은 `subversion`으로 나온다(Git은 HTTP와 같은 `git`). 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름이 들어가지 않는다(시험으로 고정).
+이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, `hg`, LFS 요청은 `git_lfs`)만 다르다. SSH로 온 요청도 HTTP와 같은 값을 쓴다(`VcsMetrics.vcsOf`. 2026-12-29 전에는 Mercurial과 Subversion이 `mercurial`, `subversion`으로 나왔다). 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름이 들어가지 않는다(시험으로 고정).
 
 | 지표 | 태그 | 설명 |
 |---|---|---|

@@ -19,7 +19,7 @@ sources:
   - src/main/kotlin/dev/yona/web/project/
   - src/main/kotlin/dev/yona/web/issue/IssueLabelController.kt
   - src/main/resources/static/assets/javascripts/esm/service/
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 프로젝트 설정 계열 화면 계약 (2/2)
@@ -53,7 +53,7 @@ updated: 2026-11-11
 | 프로젝트 설정 (`general`) | 항상 | `/settingform` |
 | 구성원 (`members`) | 항상. 가입 신청이 있으면 수 배지 | `/members` |
 | 규칙 묶음 (`rulesets`) | `vcs.protectedRefs`(Git, Mercurial) | `/setting/rulesets` |
-| 배포 키 (`deployKeys`) | `vcs.deployKeys`(Git, Mercurial) | `/setting/deploykeys` |
+| 배포 키 (`deployKeys`) | `vcs.deployKeys`(Git, Mercurial, Subversion. A-766) | `/setting/deploykeys` |
 | LFS (`lfs`) | `vcs.lfsScreen`. 글자는 Git이면 `project.lfs`, 아니면 `project.lfs.hg` | `/setting/lfs` |
 | 이슈 라벨 (`labels`) | 항상 | `/issue/labelsform` |
 | 웹훅 (`webhooks`) | 항상 | `/webhooks` |
@@ -62,7 +62,7 @@ updated: 2026-11-11
 ## 2. 프로젝트 설정 (`project/setting.html`)
 
 ### 2.1 개요
-`GET /{u}/{p}/settingform` → 모델 `title`, `projectView`, `branches`(참조 이름 중 `refs/heads/*`만, `DEFAULT_BRANCH` 능력이 있을 때만, 곧 Git에서만 읽음. 없으면 빈 목록), `defaultBranchName`, `branchItemNames`(이름 → 짧은 이름), `oldPlaceHtml`(이전 위치 안내 HTML), `canEditIssueTemplate`(이슈 템플릿을 바꿀 수 있는지, A-565), `requestPath` (`ProjectSettingController.kt`). 템플릿 머리 주석의 `maxReviewerCount`는 모델에 없고 쓰지도 않는다. `POST /{u}/{p}/setting`(multipart): 필드 `id`, `watchingCount`(숨김, 서버가 읽지 않음), `name`, `overview`, `projectScope`, `isCodeAccessibleMemberOnly`, `isDismissingStaleApprovals`, `allowMergeCommit`, `allowSquashMerge`, `allowRebaseMerge`, `defaultMergeMethod`, `defaultBranch`, 메뉴 체크박스(`code`, `issue`, `pullRequest`, `review`, `milestone`, `board`, `wiki`), 파일 `logoPath`. 서버는 이 이름들만 읽는다(`bind`, 결정 A-24).
+`GET /{u}/{p}/settingform` → 모델 `title`, `projectView`, `branches`(참조 이름 중 `refs/heads/*`만, `DEFAULT_BRANCH` 능력이 있을 때만, 곧 Git에서만 읽음. 없으면 빈 목록), `defaultBranchName`, `branchItemNames`(이름 → 짧은 이름), `oldPlaceHtml`(이전 위치 안내 HTML), `canEditIssueTemplate`(이슈 템플릿을 바꿀 수 있는지, A-565), `requestPath` (`ProjectSettingController.kt`). `POST /{u}/{p}/setting`(multipart): 필드 `id`, `watchingCount`(숨김, 서버가 읽지 않음), `name`, `overview`, `projectScope`, `isCodeAccessibleMemberOnly`, `isDismissingStaleApprovals`, `allowMergeCommit`, `allowSquashMerge`, `allowRebaseMerge`, `defaultMergeMethod`, `defaultBranch`, 메뉴 체크박스(`code`, `issue`, `pullRequest`, `review`, `milestone`, `board`, `wiki`), 파일 `logoPath`. 서버는 이 이름들만 읽는다(`bind`, 결정 A-24).
 
 ### 2.2 레이아웃
 저장 단추가 하나인 폼 `form#saveSetting.setting-form` 안에 왼쪽 제목과 오른쪽 내용으로 된 구역(`section.setting-section`) 넷이 이어진다(A-563).
@@ -110,7 +110,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 | 추가 단추 | 폼 제출 | 항상 | 제출을 가로채 XHR로 보냄(`dataType json`) | `POST /{u}/{p}/members` `loginId` | 성공이면 `location.reload()`. 실패(400 JSON `{"loginId":[메시지]}`: `project.member.notExist`, `project.member.alreadyMember`)면 그 문구를, 그 밖의 실패면 상태에 맞는 문구(403 `error.forbidden`, 404 `error.notfound`, 나머지 `error.internalServerError`)를 토스트 3초 | `project.Member.js`, `ProjectMemberController.kt` |
 | 구성원 이름, 아바타 | 링크 | 항상 | `/{loginId}`. 아바타 `src`는 `@{${member.avatarUrl}}`로 컨텍스트 경로를 가짐 | GET | | `members.html` |
 | `GUEST` 표시 | 표시 | `user.isGuest` 계정 | | | | |
-| 역할 드롭다운 (`.btn-group[data-name=roleof-<loginId>]`) | 드롭다운 | 소유자가 아닌 구성원 | 항목을 고르면 레이아웃의 `yona.ui.Dropdown`(`common/scripts.html`이 `.btn-group[data-name]`마다 인스턴스를 만듦)이 라벨과 숨은 `input[name=roleof-<loginId>]` 값을 바꾸고, 이어서 `project.Member`의 `[data-action=apply]` 처리기가 역할 번호를 읽어 전송 | `POST /{u}/{p}/member/{userId}/edit` 폼 `id=<역할 번호>` | 204(화면 변화는 드롭다운 라벨뿐, 다시 그리지 않음). 소유자 대상이면 400 `project.member.ownerMustBeAManager`(오류 페이지), 역할 번호가 없거나 프로젝트 역할(`MANAGER`, `MEMBER`)이 아니면 본문 없는 400, 구성원이 아닌 사용자면 404(A-662). 실패하면 상태에 맞는 문구를 토스트로 알리고 드롭다운을 저장된 역할(`li[data-selected]`)로 되돌린다. 같은 구성원의 요청은 고른 순서대로 하나씩 보낸다(`saveRole`) | `members.html`, `project.Member.js`, `member.Role.js`, `ProjectMemberController.kt`. 역할 항목의 `data-href`와 삭제 링크의 `data-href`는 `@{|${projectBase}/member/${member.userId}/edit|}`, `.../delete|}`로 컨텍스트 경로를 가진다 |
+| 역할 드롭다운 (`.btn-group[data-name=roleof-<loginId>]`) | 드롭다운 | 소유자가 아닌 구성원 | 항목을 고르면 레이아웃의 `yona.ui.Dropdown`(`common/scripts.html`이 `.btn-group[data-name]`마다 인스턴스를 만듦)이 라벨과 숨은 `input[name=roleof-<loginId>]` 값을 바꾸고, 이어서 `project.Member`의 `[data-action=apply]` 처리기가 역할 번호를 읽어 전송 | `POST /{u}/{p}/member/{userId}/edit` 폼 `id=<역할 번호>` | 204(화면 변화는 드롭다운 라벨뿐, 다시 그리지 않음). 소유자 대상이면 400 `project.member.ownerMustBeAManager`(오류 페이지), 역할 번호가 없거나 프로젝트 역할(`MANAGER`, `MEMBER`)이 아니면 본문 없는 400, 구성원이 아닌 사용자면 404(A-662). 실패하면 상태에 맞는 문구를 토스트로 알리고 드롭다운을 저장된 역할(`li[data-selected]`)로 되돌린다. 같은 구성원의 요청은 고른 순서대로 하나씩 보낸다(`saveRole`) | `members.html`, `project.Member.js`, `member.Role.js`, `ProjectMemberController.kt`. 역할 항목의 `data-href`와 삭제 링크의 `data-href`는 `@{\|${projectBase}/member/${member.userId}/edit\|}`, `.../delete\|}`로 컨텍스트 경로를 가진다 |
 | 삭제 | 링크 | 소유자가 아닌 구성원 | `$yona.ajaxConfirm(project.member.deleteConfirm)`(아니오/예) 후 `DELETE /{u}/{p}/member/{userId}/delete` | | 200 JSON `{location}`(컨텍스트 경로가 붙음, `UrlPaths.withContext`)으로 `replace`(본인이면 홈 또는 읽기 불가면 `/`, 남이면 구성원 화면). 오류: 403이면 본문에 `project.member.ownerCannotLeave` 문구가 있으면 그 문구, 아니면 `error.forbidden`, 404 `project.is.empty`, 그 밖 `error.badrequest`(`$yona.alert`) | `project.Member.js` |
 | 소유자 배지 | 표시 | 소유자 | `user.role.owner` | | | |
 | 가입 신청 수락 `.enrollAcceptBtn` | 단추 | 신청이 있을 때 | `#loginId`에 그 로그인 ID를 넣고 추가 폼을 제출 | 위 추가와 같음 | 추가되면 신청이 정리됨 | `project.Member.js`. 신청자 아바타 `src`는 `@{}`로 컨텍스트 경로를 가진다 |
@@ -140,7 +140,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 
 ## 5. 프로젝트 삭제 (`project/danger.html`의 `#danger-delete`)
 
-`GET /deleteform`은 `/setting/danger`로 옮겨 간다(A-535). 화면: 경고 문구 `project.delete.description`, 삭제 단추 `#btnDelete`, 확인 창 `#alertDeletion`(이름 입력 `#deleteConfirmName`, 실행 `#btnDeleteExec`). 스크립트 `project.Delete`(옵션 `sDeleteURL`, `sProjectName`): `주인/이름`을 그대로 입력해야 실행 단추가 켜진다(A-537, A-538). 실행: `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). 실패하면 창을 닫고, 400이면 `$yona.alert(project.changedMeanwhile)`, 그 밖에는 `$yona.alert(project.delete.error)`. 서버(`ProjectDeleteController.delete`): 프로젝트가 없으면 303 `/`, 그 사이 다른 요청이 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못했으면 400(A-761), 아니면 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
+`GET /deleteform`은 `/setting/danger`로 옮겨 간다(A-535). 화면: 경고 문구 `project.delete.description`, 삭제 단추 `#btnDelete`, 확인 창 `#alertDeletion`(이름 입력 `#deleteConfirmName`, 실행 `#btnDeleteExec`). 스크립트 `project.Delete`(옵션 `sDeleteURL`, `sProjectName`): `주인/이름`을 그대로 입력해야 실행 단추가 켜진다(A-537, A-538). 실행: `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). 이미 없는 프로젝트의 303은 따라가지 않고 화면을 새로 고친다. 실패하면 창을 닫고, 400이면 `$yona.alert(project.changedMeanwhile)`, 그 밖에는 `$yona.alert(project.delete.error)`. 서버(`ProjectDeleteController.delete`): 프로젝트가 없으면 303 `/`, 그 사이 다른 요청이 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못했으면 400(A-761), 아니면 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
 
 ## 6. 저장소 종류 변경 (`project/danger.html`의 `#danger-vcs`)
 
@@ -205,7 +205,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 ## 9. 배포 키 (`deploykeys.html`, `deploykey-new.html`)
 
 ### 9.1 목록
-`GET /setting/deploykeys`(UPDATE, `@RequiresVcs(DEPLOY_KEYS)`: 지원하지 않는 종류는 400). 모델 `keys`(이름, 지문, 읽기 전용 여부, 만든 시각). 위에 안내 `deployKey.description`과 "추가" 링크(`#deploy-key-new`, 키가 있을 때만). 키가 있으면 요약 `#deployKeySummary`(전체, 읽기 전용, 쓰기 허용 수), 쓰기를 허용한 키가 있을 때 경고 `#deployKeyWriteWarning`, 표 `#deploy-key-list`(이름, 지문, 권한 `읽기 전용`/`쓰기 허용`(경고색 배지), 등록일, 삭제). 비면 배포 키가 무엇이고 어떻게 시작하는지 보여 주는 빈 상태 카드 `#deployKeyEmpty`(`deployKey.empty.*`, 추가 링크 `#deploy-key-new-empty`, A-548).
+`GET /setting/deploykeys`(UPDATE, `@RequiresVcs(DEPLOY_KEYS)`: Git, Mercurial, Subversion에 모두 있고 모르는 종류만 400). 모델 `keys`(이름, 지문, 읽기 전용 여부, 만든 시각). 위에 안내 `deployKey.description`과 "추가" 링크(`#deploy-key-new`, 키가 있을 때만). 키가 있으면 요약 `#deployKeySummary`(전체, 읽기 전용, 쓰기 허용 수), 쓰기를 허용한 키가 있을 때 경고 `#deployKeyWriteWarning`, 표 `#deploy-key-list`(이름, 지문, 권한 `읽기 전용`/`쓰기 허용`(경고색 배지), 등록일, 삭제). 비면 배포 키가 무엇이고 어떻게 시작하는지 보여 주는 빈 상태 카드 `#deployKeyEmpty`(`deployKey.empty.*`, 추가 링크 `#deploy-key-new-empty`, A-548).
 
 | 요소 | 동작 | 요청 | 응답 | 근거 |
 |---|---|---|---|---|

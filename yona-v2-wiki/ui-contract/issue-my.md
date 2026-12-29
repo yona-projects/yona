@@ -10,7 +10,7 @@ sources:
   - src/main/kotlin/dev/yona/web/code/ReviewListController.kt
   - src/main/kotlin/dev/yona/domain/comment/ReviewSearchService.kt
   - src/main/resources/static/assets/javascripts/esm/service/review.List.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 내 이슈, 리뷰 목록 계약
@@ -42,10 +42,10 @@ updated: 2026-11-11
 
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
-| 기본 로그인 페이지 설정 `#setDefaultLoginPage` | 단추 | `requestPath != '/'` 이고 `requestPath.substring(1) != currentUser.loginDefaultPage`(모바일 숨김, 팝오버) | 클릭하면 요청 후 알림 3초(`common.defaultPage.set`, 한국어 "기본 화면으로 설정했습니다: 경로")와 단추 숨김, 실패는 경고창(`common.defaultPage.failed`, 이유는 응답 본문, 없으면 상태 글). 경로와 이유는 `$yona.escapeHtml`로 감싼다 | `POST @{/user/defultLoginPage}?path=user/issues`(응답이 오기 전에 다시 눌러도 한 번만 보낸다, `yona.util.sendOnce`. 컨텍스트 경로를 붙이고, `path`는 문자열로 이어 만들며 인코딩하지 않는다) | 200 `{"defaultLoginPage": 경로}`. 외부로 가는 경로는 400 | 로그인(비로그인은 저장 없이 200) | `common/my-series-menu-tab.html`, `my-list.html`, `K/web/home/HomeController.kt` |
+| 기본 로그인 페이지 설정 `#setDefaultLoginPage` | 단추 | `sitePath != '/'` 이고 `sitePath.substring(1) != currentUser.loginDefaultPage`(`sitePath`는 컨텍스트 경로를 뗀 경로. 모바일 숨김, 팝오버) | 클릭하면 요청 후 알림 3초(`common.defaultPage.set`, 한국어 "기본 화면으로 설정했습니다: 경로")와 단추 숨김, 실패는 경고창(`common.defaultPage.failed`, 이유는 응답 본문, 없으면 상태 글). 경로와 이유는 `$yona.escapeHtml`로 감싼다 | `POST @{/user/defultLoginPage}?path=user/issues`(응답이 오기 전에 다시 눌러도 한 번만 보낸다, `yona.util.sendOnce`. 컨텍스트 경로를 붙이고, `path`는 문자열로 이어 만들며 인코딩하지 않는다) | 200 `{"defaultLoginPage": 경로}`. 외부로 가는 경로는 400 | 로그인(비로그인은 저장 없이 200) | `common/my-series-menu-tab.html`, `my-list.html`, `K/web/home/HomeController.kt` |
 | 빠른 검색 6개: "내게 할당", "내가 작성", "내가 댓글", "내가 멘션됨", "내게 공유됨", "즐겨찾기" | 링크 `a[list-filter]` | 항상. `active`는 해당 조건 값이 `meId`일 때. 멘션, 공유, 즐겨찾기 옆 `(개수)`는 검색어가 비어 있을 때만 | 클릭하면 `data-*`로 `assigneeId`, `authorId`, `commenterId`, `mentionId`, `sharerId`, `favoriteId`를 하나만 내 번호로 채우고 나머지는 비운 뒤 제출 | `GET /user/issues?...`(HX-Request) | 조각 교체 | 로그인 | `my-partial-search.html` |
 | 검색어 폼 `#search`(`hx-get=/user/issues`) | 폼 | 항상 | 숨은 입력 `orderBy`, `orderDir`, `state`, `authorId`, `commenterId`, `assigneeId`, `mentionId`, `sharerId`, `favoriteId`(`data-search`)와 `filter`(placeholder `issue.search`). 돋보기는 `type=submit` | `GET /user/issues?filter=...` | 조각 교체 | 로그인 | |
-| 열림, 닫힘 탭 | 링크 `a[state]` | 항상 + 개수 | `state` 숨은 입력 | `state=open|closed` | 조각 교체 | | |
+| 열림, 닫힘 탭 | 링크 `a[state]` | 항상 + 개수 | `state` 숨은 입력 | `state=open\|closed` | 조각 교체 | | |
 | 두 열 보기, 하위 이슈 보기 체크 | | 항상 | 프로젝트 목록과 같다 | | | | |
 | 정렬 링크 | `a[orderBy]` | `items.size() > 1` | 프로젝트 목록과 같다 | `orderBy=&orderDir=` | | | |
 | 프로젝트 이름 링크 | 링크 | 항상 | 프로젝트 홈 | `GET /{owner}/{project}` | | 읽기 | `my-partial-list.html` |
@@ -90,7 +90,7 @@ updated: 2026-11-11
 | 어노테이션 | 메서드 `@AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)`, `@IsAllowed(READ)`, `@CodeAccessCheck`(코드 접근을 구성원으로 제한한 프로젝트는 구성원이 아니면 403). 메서드 어노테이션이 소스 순서로 실행되므로 비로그인은 먼저 로그인 폼 303을 받는다 |
 | 템플릿 | `reviewthread/list`, 레이아웃 `project-layout(프로젝트이름 - 메시지(menu.review), projectView, 'PROJECT_REVIEW', reviewPage)`, 왼쪽 사이드바 `project/menu :: sidebar(projectView, 'PROJECT_REVIEW')`(`list.html`) |
 | 모델 | `title="menu.review"`, `projectView`, `cond`, `rows`(`ReviewRow`), `totalPageCount`, `meId`, `quick{everyone, participant, author}`, `openCount`, `closedCount`, `excelUrl`(`ReviewListController.kt`) |
-| 입력 | `state`(`OPEN` 기본, `CLOSED`, 대소문자 무시), `authorId`, `participantId`, `orderBy`(`createdDate` 기본, 허용 목록 밖은 `createdDate`), `orderDir`(`asc|desc`), `filter`, `pageNum`(1부터), `format=xls`. 숫자 아님, 모르는 `state`, 모르는 `orderDir`은 400 |
+| 입력 | `state`(`OPEN` 기본, `CLOSED`, 대소문자 무시), `authorId`, `participantId`, `orderBy`(`createdDate` 기본, 허용 목록 밖은 `createdDate`), `orderDir`(`asc\|desc`), `filter`, `pageNum`(1부터), `format=xls`. 숫자 아님, 모르는 `state`, 모르는 `orderDir`은 400 |
 | 쪽 | 15개(`ReviewSearchService.itemsPerPage`, `ReviewSearchService.kt`). `itemsPerPage` 파라미터는 없다 |
 | 응답 | 항상 전체 화면(htmx 조각 없음). 폼 제출은 일반 GET이다 |
 
@@ -109,12 +109,12 @@ updated: 2026-11-11
 | "내가 작성"(`review.createdByYou`) | 링크 | 항상 | `authorId=meId`, `participantId=''` | | | | |
 | 검색 폼 `form[name=search]`(`action=/{owner}/{name}/reviews`, GET) | 폼 | 항상 | 숨은 입력 `authorId`, `participantId`, `orderDir`, `orderBy`, `state`. `filter` 텍스트와 돋보기(`submit`). 쪽 번호는 보내지 않아 첫 쪽부터 | `filter=` | 전체 화면 | | |
 | 정렬 링크(날짜 `createdDate` 하나뿐) | 링크 `data-toggle=order` | 항상. 현재가 `createdDate`면 방향 화살표와 반대 방향, 아니면 `desc` | `orderBy`, `orderDir` 숨은 입력을 바꾸고 제출 | `orderBy=createdDate&orderDir=` | | | `review.List.js` |
-| 열림, 닫힘 탭 | 링크 `data-type=state` `data-value=OPEN|CLOSED` | 항상 + 개수. `active`는 대소문자 무시 비교 | `state` 입력을 바꾸고 제출 | `state=OPEN|CLOSED` | | | |
+| 열림, 닫힘 탭 | 링크 `data-type=state` `data-value=OPEN\|CLOSED` | 항상 + 개수. `active`는 대소문자 무시 비교 | `state` 입력을 바꾸고 제출 | `state=OPEN\|CLOSED` | | | |
 | 작성자 아바타 | 링크 | `thread.authorLoginId != null`(모바일 숨김) | 사용자 페이지. 기본 아바타가 아니면 `alt`와 32x32 | `GET /{loginId}` | | | |
 | 스레드 번호와 제목 링크 | 글자, 링크 | 항상. 글자는 첫 리뷰 댓글의 내용(`th:text`) | 스레드 위치로 이동(커밋 또는 풀 리퀘스트 화면의 `#thread-{id}`) | `GET {thread.href}` | | | `K/domain/comment/ReviewLinks.kt` |
 | 작성자 이름, 시각, 댓글 수 | 링크, 글자, 링크 | 이름이 있을 때. 댓글 수는 `commentCount > 0`(= 댓글 수 - 1, 첫 댓글 제외) | 댓글 수 링크는 스레드 위치 | | | | `ReviewListController.kt` |
 | "엑셀파일로 다운받기"(`issue.downloadAsExcel`) | 링크 | 항상 | 파일 내려받기 | `GET {base}/reviews?...&format=xls`(쪽 번호 제외) | `attachment`, `프로젝트_reviews_yyyyMMddHHmm.xls`, 모든 스레드 | READ, 로그인 | `ReviewListController.kt` |
-| 쪽 나누기 `#pagination` | 스크립트가 그림 | 항상(총 쪽 수가 0이면 1쪽으로 그린다, `nTotalPages || 1`) | 이전/다음 링크는 일반 링크(htmx 아님, `list-container`가 없다), 쪽 번호 입력 Enter | `GET ...?pageNum=N` | | | `review.List.js`, `Pagination.js` |
+| 쪽 나누기 `#pagination` | 스크립트가 그림 | 항상(총 쪽 수가 0이면 1쪽으로 그린다, `nTotalPages \|\| 1`) | 이전/다음 링크는 일반 링크(htmx 아님, `list-container`가 없다), 쪽 번호 입력 Enter | `GET ...?pageNum=N` | | | `review.List.js`, `Pagination.js` |
 
 ## 4. 스크립트, 단축키
 

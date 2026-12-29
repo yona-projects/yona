@@ -8,7 +8,7 @@ sources:
   - src/main/kotlin/dev/yona/web/{OAuthAppViewSupport,OAuthAppUrls}.kt
   - src/main/kotlin/dev/yona/domain/oauth2server/{OAuthClientService,OAuthOrgPolicy}.kt
   - src/main/resources/static/assets/javascripts/esm/service/oauth.Transfer.js
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # UI 계약: 조직 설정의 OAuth 앱 화면 넷
@@ -68,7 +68,7 @@ updated: 2026-11-11
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 권한 | 근거 |
 |---|---|---|---|---|---|---|---|
 | 설명 | 문구 | 항상 | `oauth.policy.description` | | | | oauth-policy.html |
-| 라디오 `restricted` (`false`, `true`) | 라디오 | 항상. 현재 값에 `checked` | 제한 끔과 켬. 문구와 도움말 `oauth.policy.{false|true}`, `...help` | 바디 `restricted` | | | oauth-policy.html |
+| 라디오 `restricted` (`false`, `true`) | 라디오 | 항상. 현재 값에 `checked` | 제한 끔과 켬. 문구와 도움말 `oauth.policy.{false\|true}`, `...help` | 바디 `restricted` | | | oauth-policy.html |
 | 저장 (`oauth.policy.save`) | 제출 | 항상 | `#oauth-policy-form` 제출 | `POST /organizations/{name}/oauth-policy` (`restricted=true`이면 켬, 그 밖의 값은 끔) | `303 → /organizations/{name}/oauth-policy` + flash `success` `oauth.policy.saved` | 조직 `UPDATE` | oauth-policy.html; OrganizationOAuthPolicyController.kt |
 | 빈 상태 `#policy-apps-empty` | 문구 | 행이 없음 | `oauth.policy.apps.empty` | | | | oauth-policy.html |
 | 앱 목록 `#policy-apps` | 카드 목록(`ul.item-cards`) | 행이 있음 | 카드마다 이름, 상태 표시(`.policy-state`), 소유자(조직 소유면 `oauth.apps.byOrganization(이름)`), 승인 구성원 수, 단추 | | | | oauth-policy.html |

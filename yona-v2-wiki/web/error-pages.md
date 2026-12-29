@@ -35,7 +35,7 @@ updated: 2026-12-29
 
 ## 공통 모델
 
-`@ControllerAdvice`의 `@ModelAttribute`는 `@ExceptionHandler`로 그리는 화면에는 적용되지 않는다. 그래서 공통 값(`currentUser`, `site`, `flashMessages`, `requestPath`, `siteAdminLoggedIn`)을 만드는 일을 `LayoutModelFactory`로 분리하고, 컨트롤러 화면은 `LayoutModelAdvice`가, 오류 화면은 `GlobalErrorHandler`가 같은 팩토리를 호출한다.
+`@ControllerAdvice`의 `@ModelAttribute`는 `@ExceptionHandler`로 그리는 화면에는 적용되지 않는다. 그래서 공통 값(`currentUser`, `site`, `flashMessages`, `requestPath`, `sitePath`, `siteAdminLoggedIn`)을 만드는 일을 `LayoutModelFactory`로 분리하고, 컨트롤러 화면은 `LayoutModelAdvice`가, 오류 화면은 `GlobalErrorHandler`가 같은 팩토리를 호출한다.
 
 ## 다른 변형
 

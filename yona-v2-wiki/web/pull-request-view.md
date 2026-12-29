@@ -14,7 +14,7 @@ updated: 2026-12-29
 | `GET .../:id/changes`, `.../changes/:commitId` | 변경 내용(전체 또는 커밋 하나) |
 | `GET .../:id/timeline` | 타임라인 조각 |
 | `POST .../:id/reviews`, `.../reviews/:reviewId/dismissals` | 리뷰 판정 제출과 해제. v1.6의 `review`, `unreview`를 대체했다([pull-request-review.md](pull-request-review.md)) |
-| `GET /:user/:project/mentionListAtPullRequest` | 편집기 멘션 후보. 풀 리퀘스트가 없거나 경로의 프로젝트에 속하지 않으면 404(`mentionListAtCommitDiff`의 `pullRequestId`도 같다, A-459). 개요, 변경, 타임라인, 상태 화면은 코드 접근을 구성원으로 제한한 프로젝트에서 구성원만 볼 수 있다(목록과 같다, A-459) |
+| `GET /:user/:project/mentionListAtPullRequest` | 편집기 멘션 후보. 풀 리퀘스트가 없거나 경로의 프로젝트에 속하지 않으면 404(`mentionListAtCommitDiff`의 `pullRequestId`도 같다, A-459). 개요, 변경, 타임라인, 상태 화면은 코드 접근을 구성원으로 제한한 프로젝트에서 구성원만 볼 수 있다(목록과 같다, A-459). 두 멘션 후보와 리뷰, 댓글, 병합 같은 요청도 같다(A-764) |
 
 ## 보기
 

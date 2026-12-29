@@ -47,7 +47,7 @@ updated: 2026-12-29
 | 체크박스 `cimd` (`#oauth-cimd`) | 체크박스 | 항상 | 클라이언트 ID 메타데이터 문서(CIMD) 앱 허용. 기본 켬 | 바디 `cimd=true` | | security.html |
 | 체크박스 `userApps` (`#oauth-user-apps`) | 체크박스 | 항상 | 일반 사용자와 조직의 OAuth 앱 만들기 허용. 기본 켬. 끄면 새 앱 만들기만 막힌다 | 바디 `userApps=true` | | security.html |
 | 저장과 안내 `site.security.saveScope(site.security.oauth)` | 제출, 문구 | | | `POST /sites/security/oauth` | | security.html |
-| OIDC 상태 `#oidc-status` (`data-state=enabled|disabled`) | 읽기 전용 | 항상 | 켜졌으면 배지 `site.security.oidc.enabled`와 발급자, 발견 문서 주소, JWKS 주소, 알고리즘, 키 번호(`kid`)를 `code`로 표시, 꺼졌으면 `site.security.oidc.disabled`와 설정 방법 안내(`th:utext`). **화면에서 바꿀 수 없다**(서명 키는 파일 설정) | | | security.html; SiteSecurityController.kt |
+| OIDC 상태 `#oidc-status` (`data-state=enabled\|disabled`) | 읽기 전용 | 항상 | 켜졌으면 배지 `site.security.oidc.enabled`와 발급자, 발견 문서 주소, JWKS 주소, 알고리즘, 키 번호(`kid`)를 `code`로 표시, 꺼졌으면 `site.security.oidc.disabled`와 설정 방법 안내(`th:utext`). **화면에서 바꿀 수 없다**(서명 키는 파일 설정) | | | security.html; SiteSecurityController.kt |
 | 체크박스 `enabled` (`#mcp-enabled`) | 체크박스 | 항상 | MCP 서버(`/mcp`) 사용. 끄면 `/mcp`가 404. 기본 켬 | 바디 `enabled=true` | | security.html |
 | 체크박스 `write` (`#mcp-write`) | 체크박스 | 항상 | MCP 쓰기 도구 허용. 끄면 읽기 도구만 | 바디 `write=true` | | security.html |
 | 저장과 안내 `site.security.saveScope(site.security.mcp)` | 제출, 문구 | | | `POST /sites/security/mcp` | | security.html |
@@ -59,7 +59,7 @@ updated: 2026-12-29
 | 요소 | 종류 | 조건 | 동작 | 요청 | 응답 | 근거 |
 |---|---|---|---|---|---|---|
 | 소유자 항목 | 문구 | 앱마다 | 조직 소유면 `oauth.apps.byOrganization(이름)` | | | oauth-apps.html |
-| 등록 방식 항목 | 문구 | 앱마다 | `site.oauthApps.registration.{USER|CIMD}` | | | oauth-apps.html |
+| 등록 방식 항목 | 문구 | 앱마다 | `site.oauthApps.registration.{USER\|CIMD}` | | | oauth-apps.html |
 | 삭제 (`oauth.apps.delete`) | 제출(폼 `data-confirm`의 문구 `site.oauthApps.delete.confirm`) | 앱마다 | 확인창에서 취소하면 보내지 않는다. 앱의 모든 토큰이 쓸 수 없게 된다 | `POST /sites/oauth-apps/{id}/delete` | `303 → /sites/oauth-apps`. 없는 앱 404 | oauth-apps.html |
 
 전용 스크립트는 없다. 확인창은 `common/scripts.html`의 `data-confirm` 처리기가 띄운다.
@@ -93,8 +93,8 @@ updated: 2026-12-29
 
 | 탭 | 요소 | 종류 | 동작 | 요청 | 응답 | 근거 |
 |---|---|---|---|---|---|---|
-| 일반 | 요약 `#sso-summary-ldap`, `-oidc`, `-saml2` (`data-state=on|off`) | 문구 | 켜짐과 꺼짐 표시 | | | sso.html |
-| 일반 | SSO 전용 체크박스 `ssoOnly` (`#sso-only`) | 체크박스 | 켜면 로컬 비밀번호 로그인, LDAP, 소셜 로그인을 막는다(사이트 관리자의 로컬 로그인만 남긴다) | 바디 `ssoOnly=true` | `POST /sites/sso/mode`. 켜려면 켠 SSO(OIDC 또는 SAML 2)가 하나 이상 있어야 하고 없으면 저장하지 않고 `warning` `site.sso.only.needProvider`. 성공 `site.sso.saved` | sso.html; SiteSsoController.kt; SiteSettingService.kt |
+| 일반 | 요약 `#sso-summary-ldap`, `-oidc`, `-saml2` (`data-state=on\|off`) | 문구 | 켜짐과 꺼짐 표시 | | | sso.html |
+| 일반 | SSO 전용 체크박스 `ssoOnly` (`#sso-only`) | 체크박스 | 켜면 로컬 비밀번호 로그인, LDAP, 회원 가입을 막는다(사이트 관리자의 로컬 로그인만 남긴다) | 바디 `ssoOnly=true` | `POST /sites/sso/mode`. 켜려면 켠 SSO(OIDC 또는 SAML 2)가 하나 이상 있어야 하고 없으면 저장하지 않고 `warning` `site.sso.only.needProvider`. 성공 `site.sso.saved` | sso.html; SiteSsoController.kt; SiteSettingService.kt |
 | LDAP | 안내 `#ldap-from-file` | 알림 | 화면에서 저장한 적이 없으면(`!ldapSaved`) "설정 파일 값을 쓰는 중"(`site.sso.ldap.fromFile`) | | | sso.html |
 | LDAP | 폼 `#ldap-form` 입력: `enabled`, `protocol`(`ldap`, `ldaps`), `host`, `port`, `baseDn`, `distinguishedNamePostfix`, `loginProperty`, `userNameProperty`, `emailProperty`, `displayNameProperty`, `englishNameAttributeName`, `bindDn`, `bindPassword`(`type=password`, 저장된 값이 있으면 자리표시 `site.sso.secret.keep`, 비우면 저장된 값 유지), `useEmailBaseLogin`, `fallbackToLocalLogin` | 입력들 | 모든 텍스트는 앞뒤 공백을 다듬어 받고 `bindPassword`만 다듬지 않는다 | `POST /sites/sso/ldap` | 프로토콜이 맞지 않거나, 켜는데 서버 주소, 포트, 기준 DN이 맞지 않거나, 조회 계정의 비밀번호가 없거나, 값이 열보다 길면 저장하지 않고 `warning`(`sso.admin.error.ldapProtocol`, `ldapHost`, `ldapPort`, `ldapBaseDn`, `ldapBindPasswordRequired`, `tooLong`). 끄는 저장도 비어 있지 않은 서버 주소와 포트의 형식은 확인한다. 연결은 확인하지 않는다. 성공 `site.sso.saved`. 즉시 적용 | sso.html; SiteSsoController.kt |
 | LDAP | 연결 확인 `#ldap-check` (`site.sso.ldap.check`)와 단추 아래 안내 `site.sso.ldap.check.help`(한국어 `저장한 설정으로 LDAP 서버에 접속해 봅니다. 값을 바꿨다면 먼저 저장하십시오.`) | 제출(같은 폼의 `formaction`, `formnovalidate`), 문구 | **저장된** 설정으로 연결을 확인한다(입력란의 미저장 값은 쓰지 않는다) | `POST /sites/sso/ldap/check` | 성공 `success` `site.sso.checked`, 실패 `warning`(`sso.admin.error.ldapUnreachable`, `ldapBindFailed`) | sso.html; SiteSsoController.kt |

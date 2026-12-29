@@ -74,7 +74,7 @@ updated: 2026-12-29
 
 | 메서드와 경로 | 설명 | 범위 | 상태 |
 |---|---|---|---|
-| `GET /admin/export` | DB 전체를 `yona-data-<yyyyMMddHHmm>.json`으로 내려준다 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
+| `GET /admin/export` | DB 전체를 `yona-data-<yyyyMMddHHmm>.json`으로 내려준다. 실패하면 보내기 전이면 500이고, 보내는 도중이면 연결이 끊겨 잘린 파일이 성공으로 끝나지 않는다(A-764) | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
 | `POST /admin/import` | `data` 파트(multipart)로 DB를 교체하고 `{"imported","failed","aborted"}`를 준다(`aborted`는 파일이 도중에 깨져 멈췄는지이다). 파트가 없거나 JSON이 아니면 400 | `site_admin` + 사이트 관리자 | **완료**(2026-10-30) |
 
 구현은 `ExternalSiteBackupApiController`이고 웹 `SiteDataController`와 같은 `DataService`를 쓴다. 웹은 올리기 뒤 처음 화면으로 이동하지만 REST는 결과 JSON을 준다.

@@ -19,7 +19,7 @@ updated: 2026-12-29
 | `GET …/image/:rev/*path` | 내용으로 감지한 이미지 종류로 |
 | `GET …/files/:rev/*path` | 이름과 내용으로 감지한 종류 그대로 브라우저에서 연다(v1.6은 읽기 권한만 요구했다. v2는 다른 주소와 같이 코드 접근 제한도 본다, code-F3) |
 
-코드를 구성원에게만 여는 프로젝트(`is_code_accessible_member_only`)는 비구성원에게 `403`이다(`@CodeAccessCheck`).
+코드를 구성원에게만 여는 프로젝트(`is_code_accessible_member_only`)는 비구성원에게 `403`이다(`@CodeAccessCheck`). 브랜치와 태그를 지우거나 기본 브랜치를 바꾸는 요청도 같다(A-764). 프로젝트 홈의 README는 프로젝트의 소개라 v1.6처럼 그대로 보인다.
 
 ## 메타데이터 JSON
 

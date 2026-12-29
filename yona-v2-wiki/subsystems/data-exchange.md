@@ -19,7 +19,7 @@ updated: 2026-12-29
 
 ## 내보내기
 
-한 연결로 테이블마다 `select`해 행을 바로 쓴다(`order by` 없음). H2, PostgreSQL, MariaDB, MySQL에서는 읽기 전용 반복 읽기 트랜잭션 하나로 읽어 테이블 사이가 같은 시점이 되고, MSSQL과 Cubrid는 기본 격리로 읽는다(R-56-5. v1.6은 격리가 없다). 시퀀스 값은 MariaDB와 MySQL은 `AUTO_INCREMENT`, 그 밖의 DB는 가장 큰 번호에 1을 더한 값이다(A-92). 공개하지 않은 임시 저장 리뷰는 내보내지 않는다(X-26). 쓰는 동안 오류가 나면 응답을 중단한다.
+한 연결로 테이블마다 `select`해 행을 바로 쓴다(`order by` 없음). H2, PostgreSQL, MariaDB, MySQL에서는 읽기 전용 반복 읽기 트랜잭션 하나로 읽어 테이블 사이가 같은 시점이 되고, MSSQL과 Cubrid는 기본 격리로 읽는다(R-56-5. v1.6은 격리가 없다). 시퀀스 값은 MariaDB와 MySQL은 `AUTO_INCREMENT`, 그 밖의 DB는 가장 큰 번호에 1을 더한 값이다(A-92). 공개하지 않은 임시 저장 리뷰는 내보내지 않는다(X-26). 쓰는 동안 오류가 나면 응답을 중단한다. REST(`GET /-_-api/v1/admin/export`)도 같다(보내기 전이면 500, 2026-12-29부터, A-764).
 
 ## 가져오기
 

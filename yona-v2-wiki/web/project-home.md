@@ -16,7 +16,7 @@ updated: 2026-12-29
 
 ## 문서 제목
 
-모델의 `title`은 `이름 - Home |:| 설명`이다. v1.6 레이아웃이 `" |:| "`로 쪼개 **첫 조각만 `<title>`에** 쓰므로 문서 제목은 `이름 - Home`이고, 마지막 조각 `설명 - 소유자/이름`이 `og:description`, `twitter:description`이 된다.
+모델의 `title`은 `이름 - Home |:| 설명`이다. v1.6 레이아웃이 `" |:| "`로 쪼개 **첫 조각만 `<title>`에** 쓰므로 문서 제목은 `이름 - Home`이고, 마지막 조각 `설명 - 소유자/이름`이 `og:description`, `twitter:description`이 된다. 설명이 없으면 프로젝트 이름을 쓴다(v1.6은 `null` 문자열이었다).
 
 ## 화면 구성
 

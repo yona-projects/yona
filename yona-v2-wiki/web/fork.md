@@ -13,7 +13,7 @@ updated: 2026-12-29
 |---|---|
 | `GET /:user/:project/newFork?forkOwner=` | 포크 폼. 로그인 필요, 포크 만들기 권한과 코드 접근 필요. 포크를 지원하는 종류(Git, Mercurial)가 아니면 `400` |
 | `POST /:user/:project/fork` | 같은 이름이 있으면 `project.name.duplicate` 경고와 함께 폼으로 303, 없으면 복제 안내 화면 |
-| `POST /:user/:project/clone` | 복제 실행. `{"status":"success"|"failed","url":...}` |
+| `POST /:user/:project/clone` | 복제 실행. `{"status":"success"\|"failed","url":...}` |
 
 ## 동작
 

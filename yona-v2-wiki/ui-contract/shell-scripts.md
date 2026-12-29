@@ -122,7 +122,7 @@ updated: 2026-12-29
 
 ### 3.2 `yona.Request` (`esm/Request.js`)
 
-`[data-request-method]` 요소(`data-request-uri`, 없으면 `href`)에 클릭과 **Enter 키(keydown)** 처리기를 단다(문서 준비 때 한 번, 나중에 들어온 요소는 영역을 바꾼 쪽이 `contentReplaced(루트)`로 알리면 단다. 직접 `yona.Request.bind(루트)`를 불러도 된다). 같은 방식과 주소의 요청이 끝나기 전에는 다시 보내지 않고, 성공해 화면을 떠나는 요청은 새 화면이 열리거나 이탈을 취소할 때까지 잠근다(`releaseIfStayed`, A-749). `GET`을 건 `<a>`는 보통 링크라 건너뛴다. 클릭이 기본 동작과 전파를 막고 `fetch(방식, 주소, {X-Requested-With, cache:no-store})`(CSRF는 `yona.Csrf.js`). 응답이 2xx면 `204`+`Location`이면 그곳으로 이동, 아니면 `location.reload()`. **실패(4xx, 5xx, 연결)는 요소에 `request:error`(취소 가능)를 보내고, 취소하지 않았으면 알림창을 띄운다**: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js`, v1.6은 알리지 않았다, project-F9). 요소 없이 `send(방식, 주소)`를 직접 부르면(댓글 삭제 "예" `Comment.js`, 프로젝트 삭제 `project.Delete.js`, 사이트 관리의 사용자와 프로젝트 삭제) 이벤트도 알림도 없이 `{ok, status}`만 돌려준다. 요소에는 `request:before`(취소 가능), `request:load`(취소하면 이동 안 함), `request:error` 이벤트를 보낸다(버블링하지 않는다). 스스로 알리는 처리기는 `preventDefault()`로 기본 알림을 막아야 한다(마일스톤 보기 `milestone.View.js`가 그렇게 한다). 사용처: 업데이트 알림 숨기기, 각 화면의 상태 변경 단추. 시험 `requestas.test.mjs`.
+`[data-request-method]` 요소(`data-request-uri`, 없으면 `href`)에 클릭과 **Enter 키(keydown)** 처리기를 단다(문서 준비 때 한 번, 나중에 들어온 요소는 영역을 바꾼 쪽이 `contentReplaced(루트)`로 알리면 단다. 직접 `yona.Request.bind(루트)`를 불러도 된다). 같은 방식과 주소의 요청이 끝나기 전에는 다시 보내지 않고, 성공해 화면을 떠나는 요청은 새 화면이 열리거나 이탈을 취소할 때까지 잠근다(`releaseIfStayed`, A-749). `GET`을 건 `<a>`는 보통 링크라 건너뛴다. 클릭이 기본 동작과 전파를 막고 `fetch(방식, 주소, {X-Requested-With, cache:no-store, redirect:manual})`(CSRF는 `yona.Csrf.js`). 응답이 2xx면 `204`+`Location`이면 그곳으로 이동, 아니면 `location.reload()`. 303도 성공이며 따라가지 않고 새로 고친다. 따라가면 그 화면이 한 번만 보일 flash 안내를 써 버려 새로 고친 화면에 안내가 없었다(2026-12-29부터, A-764). 상태는 303으로 알린다. **실패(4xx, 5xx, 연결)는 요소에 `request:error`(취소 가능)를 보내고, 취소하지 않았으면 알림창을 띄운다**: 403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`의 번역(`Request.js`, v1.6은 알리지 않았다, project-F9). 요소 없이 `send(방식, 주소)`를 직접 부르면(댓글 삭제 "예" `Comment.js`, 프로젝트 삭제 `project.Delete.js`, 사이트 관리의 사용자와 프로젝트 삭제) 이벤트도 알림도 없이 `{ok, status}`만 돌려주므로 부른 쪽이 결과를 보고 알린다(문구 키는 `yona.util.failureKey(상태)`). 요소에는 `request:before`(취소 가능), `request:load`(취소하면 이동 안 함), `request:error` 이벤트를 보낸다(버블링하지 않는다). 스스로 알리는 처리기는 `preventDefault()`로 기본 알림을 막아야 한다(마일스톤 보기 `milestone.View.js`가 그렇게 한다). 사용처: 업데이트 알림 숨기기, 각 화면의 상태 변경 단추. 시험 `requestas.test.mjs`.
 
 ### 3.3 `yona.Htmx`(`common/yona.Htmx.js`)와 `sendForm`
 
@@ -205,7 +205,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | 전역 | `F`, `ㄹ` | 사용자 패널 열기 + 검색란 초점 | 소문자 `f`/`ㄹ`, `metaKey` 없음, 초점 없음, 패널 목록 읽기가 끝난 뒤(실패해도), `keypress`(`ShortcutKey` 밖), `Usermenu.js` | 단축키 표와 별개 |
 | 전역 | `CTRL+ENTER`(⌘) | 입력란에서 가장 가까운 폼 제출(jQuery `.submit()`) | `INPUT`, `TEXTAREA`, `SELECT`, 편집할 수 있는 요소일 때, `scripts.html` | 화면의 `CTRL+ENTER`는 없음 |
 | 전역(브라우저) | `ALT+S`(Mac `CTRL+ALT+S`) | 검색 입력 초점 | HTML `accesskey="S"`, `navbar.html` | |
-| 한 줄 댓글 | `CTRL|⌘+ENTER`, `Esc` | 제출, 닫기 | `keydown`/`keyup` 직접 처리, `SubComment.js` | `ShortcutKey` 밖 |
+| 한 줄 댓글 | `CTRL\|⌘+ENTER`, `Esc` | 제출, 닫기 | `keydown`/`keyup` 직접 처리, `SubComment.js` | `ShortcutKey` 밖 |
 | 프로젝트 맥락 | `H` | 프로젝트 홈 | `project/menu.html`(항상) | |
 | | `B` `C` `I` `M` | 게시판, 코드, 이슈(`state=open`), 마일스톤 | 해당 `menuSetting`이 켜졌을 때. `C`는 `view.codeAccessible`도 필요하다 | |
 | | `P` | 코드 주고받기(`view.pullRequestPath`) | `menu.pullRequest`이고 저장소가 풀 리퀘스트를 지원하고 `codeAccessible`일 때 | |

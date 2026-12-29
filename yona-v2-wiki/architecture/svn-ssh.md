@@ -37,7 +37,7 @@ v1.6은 HTTP에서 로그인 비밀번호를 썼다. v2는 비밀번호 대신 �
 
 ## 권한
 
-Git SSH와 같은 규칙이다(`SshAccess`, HTTP와 같은 `AccessControl`). 배포 키의 인가도 구현되어 있으나, Subversion 프로젝트는 배포 키 기능(`VcsCapability.DEPLOY_KEYS`)을 지원하지 않아 화면과 REST로 배포 키를 등록할 수 없다. 그래서 지금은 사용자 키로만 접속한다.
+Git SSH와 같은 규칙이다(`SshAccess`, HTTP와 같은 `AccessControl`). 사용자 키와 배포 키로 접속한다. Subversion 프로젝트의 배포 키는 프로젝트 설정과 REST로 등록한다(2026-12-29부터, A-766. 전에는 인가만 있고 등록을 막고 있었다).
 
 | 접속 | 읽기(`checkout`, `update`, `log`, `cat`, `diff`, `blame`) | 쓰기(`commit`, `lock`) |
 |---|---|---|

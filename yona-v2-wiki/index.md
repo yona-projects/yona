@@ -19,7 +19,7 @@
 - [Helm 차트 설계](architecture/helm-chart-plan.md): `deploy/helm/yona`, 복제본 1개 고정, 함께 띄우는 PostgreSQL과 외부 DB, 시험 결과
 - [DB 성능 비교](architecture/db-performance-comparison.md): MariaDB, PostgreSQL, Cubrid를 같은 조건으로 잰 읽기와 쓰기 성능, 개선 전후, Cubrid가 느린 이유와 공식 자료, 한계, 재현 방법
 - [v1.6 설정 키별 설명](architecture/v16-config-key-reference.md): 이관되는 설정 키의 목적, 기본값, v2에서 읽는 곳, v1.6과 달라진 점, 비밀 키의 용도
-- [v1.6과 달라지는 아키텍처 결정](architecture/differences-from-v16.md): 기술 스택 전환과 그 이유 추가 개발 항목의 의도된 차이 장부 포함(D-32)
+- [v1.6과 달라지는 아키텍처 결정](architecture/differences-from-v16.md): 기술 스택 전환과 그 이유, 추가 개발 항목의 의도된 차이 장부 포함(D-32)
 - [v1.6 소스 결함 후보 전체 목록](architecture/v16-defect-catalog.md): 5차 검증의 결함 후보 189건과 v2 판정
 - [v1.6 위키 9~11차 갱신분의 v2 대조 결과](architecture/v16-sync-9-11.md): 바뀐 127개 페이지의 대조, 고친 항목, 결정 대기, 판정하지 못한 항목
 - [v1.6 위키 127쪽 전수 줄 대조](architecture/v16-sync-ledger.md): 장부 2,267줄의 판정 집계, 불일치 92줄의 처리, 판정하지 못한 9줄
@@ -155,7 +155,7 @@
 - [화면 동작 계약(v2 UI 계약)](ui-contract/index.md): 템플릿 230개의 모든 단추, 링크, 폼, 단축키, 레이아웃, 팝업을 스크립트, 컨트롤러, 권한까지 따라가 정리한 28개 파일. 영역별 파일: [공통 틀](ui-contract/shell.md), [프로젝트](ui-contract/project.md), [이슈](ui-contract/issue.md), [코드 주고받기](ui-contract/pullrequest.md), [코드](ui-contract/code.md), [그룹](ui-contract/organization.md), [사이트 관리](ui-contract/site.md), [게시판](ui-contract/board.md), [위키](ui-contract/wiki.md), [검색](ui-contract/search.md), [사용자와 인증](ui-contract/user.md), [OAuth](ui-contract/oauth.md), [관리자 역할](ui-contract/admin-role.md)
 - [v1.6에서 그대로 유지한 결함 목록](architecture/v16-retained-defects.md): 묶여 있던 결함을 한 건씩 나누어(`R-59-3`은 R-59의 (3)번) 현재 코드로 다시 판정한 결과. 330건 중 재현 1, 해결 306, 결함 아님 22, 해당 없음 1(처음 판정은 재현 296). 0절 보안 점검(로그인 없이 저장소가 지워지는 `/_init` 등), 4절 몇 줄이면 고칠 수 있던 결함
 - [정상 흐름을 바꾸지 않는 결함 수정 후보](architecture/v16-safe-fix-candidates.md): 재현 결함 중 오류를 정상 처리로, 문구와 링크와 표시의 오타, 화면 스크립트 오류만 추린 104건. 권한, 데이터, 알림, 규칙이 달라지는 것은 뺌. 100건을 고쳤다
-- [OAuth2 인증 서버 구현 계획](architecture/oauth2-server-plan.md): 불투명 토큰, 클래식 범위, 인가 서버 엔드포인트, 승인 화면, 동적 등록, 단계 0~8 (X-1, D-71). 구현이 끝나 결과는 `oauth2-server.md`에 있다
+- [OAuth2 인증 서버 구현 계획](architecture/oauth2-server-plan.md): 불투명 토큰, 클래식 범위, 인가 서버 엔드포인트, 승인 화면, 앱 등록(계획의 동적 등록은 CIMD로 바뀌었다), 단계 0~8 (X-1, D-71). 구현이 끝나 결과는 `oauth2-server.md`에 있다
 - [GPG 커밋 서명 검증 설계](architecture/gpg-signing.md): 공개키 등록(목록, 추가 두 화면), BouncyCastle 검증, Verified 표시, REST, 서명 커밋 필수 규칙(X-4, D-65, 구현 완료)
 - [개인용 API 토큰 설계](architecture/api-token.md): Classic 범위 토큰, 해시 저장, 옛 토큰 이관, D-20 대체(X-5, D-36, 구현 완료)
 - [일반 REST 1차: 프로젝트 단위 조회](architecture/api-project-reads.md): 프로젝트, 구성원, 담당자 후보, 라벨, 마일스톤, 이슈 목록과 검색(X-19, D-40)

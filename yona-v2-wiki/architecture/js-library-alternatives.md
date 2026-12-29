@@ -190,7 +190,7 @@ jquery.tmpl 대체(3절)는 **라이브러리 업데이트(Yona가 고친 벤더
 | 2 | `Renderer.heading` | `headerIds` 참이면 `<hN id="...">텍스트</hN>`, 거짓이면 id 없음 | `headerIds` **과 상관없이** 항상 `id`를 달고 끝에 `<a href="#id" class="head-anchor">#</a>`를 붙인다. `slugger.slug()`를 먼저 불러 거짓일 때도 중복 번호가 올라간다 | 제목마다 `#` 링크가 생긴다 | `_markdown.scss`(`.head-anchor`), `scripts.html`(클릭 처리), `MarkdownRendererTest` |
 | 3 | `Renderer.listitem` | `<li>텍스트</li>` | 내용에 `<input`이 있고 `task-list-item`이 없으면 `<li class='task-list-item'>`와 `<input class='task-list-item-checkbox'>`로 바꾼다 | 작업 목록 항목에 클래스가 붙는다 | `_page.scss`의 `.task-list-item`, `.task-list-item-checkbox` |
 | 4 | `Renderer.checkbox` | `<input checked="" disabled="" type="checkbox">` | **`disabled=""`를 뺐다** | 작업 목록 체크박스를 누를 수 있다 | `yona.Tasklist.js`(체크박스를 눌러 원문의 `[ ]`와 `[x]`를 바꿔 저장) |
-| 5 | `Slugger.serialize` | 소문자, 태그 제거, 구두점 제거, 공백을 `-`로 | 구두점 제거 뒤 **`/[^\w|ㄱ-ㅎ|ㅏ-ㅣ|가-힣]+/g`를 `-`로** 바꾼다 | 한글은 남고, 영문·숫자·밑줄·`|`도 남고, **그 밖의 문자(일본어, 키릴, 악센트 문자 등)는 `-`가 된다** | 한글 제목 앵커 |
+| 5 | `Slugger.serialize` | 소문자, 태그 제거, 구두점 제거, 공백을 `-`로 | 구두점 제거 뒤 **`/[^\w\|ㄱ-ㅎ\|ㅏ-ㅣ\|가-힣]+/g`를 `-`로** 바꾼다 | 한글은 남고, 영문·숫자·밑줄·`\|`도 남고, **그 밖의 문자(일본어, 키릴, 악센트 문자 등)는 `-`가 된다** | 한글 제목 앵커 |
 
 ### 같이 알아 둘 것
 - **사용자 정의 렌더러나 옵션은 marked.js 밖에 있다.** 서버 옵션은 `MarkedEngine.kt`의 `{gfm, tables, breaks: true, headerIds: true, pedantic: false, sanitize: false, smartLists: true}`이고, 브라우저 옵션은 `yona.Markdown.js`의 `htMarkedOption`(`highlight`로 `hljs.highlight`, `langPrefix: ''`, `breaks` 없음)이다. 서버는 `highlight`를 쓰지 않는다(코드 강조는 브라우저에서). 서버와 브라우저의 `breaks`가 달라 미리보기와 저장 뒤 줄바꿈이 다를 수 있는 점은 v1.6부터이다.

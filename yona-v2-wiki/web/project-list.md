@@ -13,7 +13,7 @@ updated: 2026-12-29
 
 | 항목 | 규칙 |
 |---|---|
-| 접근 | 클래스에 `@AnonymousCheck`, 메서드에 `@GuestProhibit`(게스트는 홈으로). 사이트가 목록을 숨기면(`yona.hide-project-listing`) 누구에게나 403 화면 `error.auth.unauthorized.waringMessage` |
+| 접근 | 클래스에 `@AnonymousCheck`, 메서드에 `@GuestProhibit`(게스트는 홈으로). 사이트가 목록을 숨기면(`yona.hide-project-listing`) 누구에게나 403 화면 `error.auth.unauthorized.waringMessage`. 사이트 관리자가 `Accept: application/json`으로 묻는 이름 목록만 200이다(전체 메일의 자동 완성, A-764) |
 | 응답 형식 | `Accept`가 JSON을 더 원하면 JSON, 아니면 HTML. 항상 `Vary: Accept`. v1.6의 406 분기는 선택 함수가 항상 HTML로 대체해서 실행되지 않았고 v2도 같다 |
 | 검색어(`filter`) | 소유자, 이름, 설명, 라벨 이름 중 하나에 포함(대소문자 무시) |
 | 라벨 필터(`labelIds`) | 값이 여러 개이거나 쉼표로 이어도 된다. 해당 라벨이 붙은 프로젝트만. 숫자가 아닌 값은 무시한다(v1.6은 500) |
@@ -52,4 +52,4 @@ v1.6 템플릿에는 읽기 권한이 없는 프로젝트를 흐리게 보여 �
 
 ## 검증
 
-`ProjectListTest`(탭, 빈 목록, 검색 폼, 가시성 3가지, 검색 3가지, 정렬, 쪽 나누기, 항목, 로고, 포크, 라벨, 구성원과 구독자, JSON, Vary, 게스트), `ProjectListHiddenTest`(목록 숨김 403), `ProjectListPrivateDisplayTest`(둘 다 `ProjectListTest.kt`에 있다), `CommittedDataRenderTest`.
+`ProjectListTest`(탭, 빈 목록, 검색 폼, 가시성 3가지, 검색 3가지, 정렬, 쪽 나누기, 항목, 로고, 포크, 라벨, 구성원과 구독자, JSON, Vary, 게스트), `ProjectListHiddenTest`(목록 숨김 403, 목록으로 가는 링크 없음, 관리자의 이름 목록), `ProjectListPrivateDisplayTest`(둘 다 `ProjectListTest.kt`에 있다), `CommittedDataRenderTest`.

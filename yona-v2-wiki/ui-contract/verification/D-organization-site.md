@@ -92,7 +92,7 @@ v1.6에는 조직 OAuth 앱과 앱 정책 화면이 없다(`/organizations/:name
 | organization-F21 | 재현됨(서술 일부 틀림) | 수정 양식의 유형 라디오는 `public:disabled`, `confidential:disabled:checked`. `type` 없이 수정 303 후 앱은 계속 confidential이고 이름만 바뀜. `type=public`을 보내도 confidential 유지(맞음). **그러나 오류로 다시 그릴 때(이름 빈 값, 400) 라디오가 `public checked disabled`로 나온다.** 발견 사항의 "기존 앱의 값으로 되살린다"는 틀렸다 | 해당 없음 | v2 추가 기능의 결함 | 고친다 (위 요약) |
 | organization-F22 | 재현됨 | 한글 조직 `한글조직`의 `POST .../oauth-policy`(restricted true) 303 `Location: /organizations/%ED%95%9C%EA%B8%80%EC%A1%B0%EC%A7%81/oauth-policy`(인코딩됨). 화면에서 저장 단추 후에도 같은 주소. 결정(`/apps/1`)은 그 앱이 후보가 아니라 404(승인한 구성원이 없음) | 해당 없음 | 결함 아님 (실제로 인코딩되어 동작, 코드 스타일 차이뿐) | 조치 없음 |
 | organization-F23 | 재현됨 | 사이트 보안에서 `userApps`를 끄면(`POST /sites/security/oauth` 303) Casey의 앱 목록에서 "새 앱" 링크 0개, `GET .../oauth-apps/new` 403, `POST .../oauth-apps` 403. 이미 있는 앱의 `GET .../1` 200, 수정 303, 이전 303(한글조직으로) 모두 허용. 시험 뒤 설정을 되돌렸다 | 해당 없음 | 결함 아님 (화면과 서버가 같다) | 조치 없음 |
-| organization-F24 | 재현됨(서술 일부 틀림) | 앱 상세의 이전 대상에 현재 소유자 `Casey`가 빠지고 `user|admin (내 계정)`, 관리자인 다른 조직들이 나옴. 삭제는 앱 목록의 `form method=post action=.../delete`이고 **`onsubmit="return confirm(...)"`가 붙어 있다**(발견 사항의 "JS 없음"은 부정확). `POST .../1/delete` 303. 위키 `oauth2-server.md:50`에는 요청 계약 표가 없다(목록 줄만) | 해당 없음 | 문서 문제 | 문서만 고친다 |
+| organization-F24 | 재현됨(서술 일부 틀림) | 앱 상세의 이전 대상에 현재 소유자 `Casey`가 빠지고 `user\|admin (내 계정)`, 관리자인 다른 조직들이 나옴. 삭제는 앱 목록의 `form method=post action=.../delete`이고 **`onsubmit="return confirm(...)"`가 붙어 있다**(발견 사항의 "JS 없음"은 부정확). `POST .../1/delete` 303. 위키 `oauth2-server.md:50`에는 요청 계약 표가 없다(목록 줄만) | 해당 없음 | 문서 문제 | 문서만 고친다 |
 
 ### 사이트 관리 (site.md)
 

@@ -20,7 +20,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/project.*.js
   - src/main/resources/static/assets/javascripts/esm/Request.js
   - src/main/kotlin/dev/yona/web/access/ProjectCheckStage.kt
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 프로젝트 화면 계약 (1/2)
@@ -75,7 +75,7 @@ updated: 2026-11-11
 ### 1.3 응답 규칙
 - 성공한 폼 제출은 `RedirectSupport.see`로 **303 See Other**(필요하면 일회성 메시지 `warning`, `info`, `success`, `error`를 실음)이다 (`web/RedirectSupport.kt`).
 - Ajax(`X-Requested-With: XMLHttpRequest`) 요청에는 삭제, 이전, 저장소 종류 변경이 **204 + `Location` 헤더**로 답하고 스크립트가 직접 이동한다(`AjaxRequests.isXhr`).
-- `data-request-method` 요소(`esm/Request.js`)는 `fetch`로 보내고 응답이 `!ok`(또는 네트워크 오류)이면 `request:error` 이벤트를 낸다. 이벤트를 `preventDefault()`하지 않았으면 `$yona.alert`로 오류 알림을 띄운다: 403은 `error.forbidden`, 404는 `error.notfound`, 그 밖과 네트워크 오류는 `error.internalServerError`(project-F9). 2xx이면 204+`Location`은 이동, 그 밖은 `reload`.
+- `data-request-method` 요소(`esm/Request.js`)는 `fetch`로 보내고 응답이 `!ok`(또는 네트워크 오류)이면 `request:error` 이벤트를 낸다. 이벤트를 `preventDefault()`하지 않았으면 `$yona.alert`로 오류 알림을 띄운다: 403은 `error.forbidden`, 404는 `error.notfound`, 그 밖과 네트워크 오류는 `error.internalServerError`(project-F9). 2xx이면 204+`Location`은 이동, 그 밖은 `reload`. 303은 따라가지 않고 `reload`하므로 flash 안내가 새로 고친 화면에 보인다(A-764).
 - 오류 화면: `ErrorViews.notFound/forbidden/badRequest` (`web/error/ErrorViews.kt`)가 프로젝트 레이아웃 안의 오류 페이지(HTML)를 해당 상태 코드로 돌려준다.
 
 ### 1.4 프로젝트 화면의 조립
@@ -203,7 +203,7 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 ## 5. 프로젝트 목록 (`project/list.html`)
 
 ### 5.1 개요
-`GET /projects?filter=&pageNum=&labelIds=&tab=` (`ProjectListController.kt`). 클래스 `@AnonymousCheck`, 메서드 `@GuestProhibit`(게스트 계정은 `/`로 303과 경고). `hide-project-listing` 설정이 켜지면 403(`error.auth.unauthorized.waringMessage`). `Accept`가 JSON을 선호하면(`HttpPreference.isJsonPreferred`) `소유자/이름` 문자열 배열(최대 1000개, 더 있으면 `Content-Range: items 1000/전체`), 아니면 HTML. 응답에 항상 `Vary: Accept`. 모델: `rows`, `totalElements`, `totalPages`, `filter`, `tab`(고른 탭, 전체 목록이면 `null`), `tabs`(로그인한 사용자의 탭과 개수, 비로그인이면 빈 목록), `listsEverything`(사이트 관리자이거나 `displayPrivateRepositories`가 켜짐). 쪽 크기 `PAGE_SIZE=10`, 정렬은 만든 날짜 내림차순(`ProjectListService.kt`). `pageNum < 1`이면 404.
+`GET /projects?filter=&pageNum=&labelIds=&tab=` (`ProjectListController.kt`). 클래스 `@AnonymousCheck`, 메서드 `@GuestProhibit`(게스트 계정은 `/`로 303과 경고). `hide-project-listing` 설정이 켜지면 403(`error.auth.unauthorized.waringMessage`)이고, 사이트 관리자의 JSON 요청만 된다(전체 메일의 자동 완성, A-764). `Accept`가 JSON을 선호하면(`HttpPreference.isJsonPreferred`) `소유자/이름` 문자열 배열(최대 1000개, 더 있으면 `Content-Range: items 1000/전체`), 아니면 HTML. 응답에 항상 `Vary: Accept`. 모델: `rows`, `totalElements`, `totalPages`, `filter`, `tab`(고른 탭, 전체 목록이면 `null`), `tabs`(로그인한 사용자의 탭과 개수, 비로그인이면 빈 목록), `listsEverything`(사이트 관리자이거나 `displayPrivateRepositories`가 켜짐). 쪽 크기 `PAGE_SIZE=10`, 정렬은 만든 날짜 내림차순(`ProjectListService.kt`). `pageNum < 1`이면 404.
 
 로그인한 사용자에게는 내 프로젝트 탭이 있다(A-685, v1.6에 없음): 개인(`tab=personal`, 내가 소유자), 참여 중인(`tab=joined`, 남의 프로젝트의 구성원), 즐겨찾기(`tab=favorites`, 지금 읽을 수 있는 것만), 그리고 v1.6과 같은 목록(`tab` 없음, 글자는 `listsEverything`이면 `project.list.all`, 아니면 `project.public`). `tab=mine`은 개인 탭이 비어 있고 참여 중인 프로젝트가 있으면 참여 중인 탭을, 아니면 개인 탭을 연다(사이드바의 "프로젝트 목록"이 쓴다). 내 프로젝트 탭에는 비공개 프로젝트도 나온다.
 
