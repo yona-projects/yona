@@ -24,6 +24,8 @@ updated: 2026-12-29
 | 12 | 사용자 데이터가 없는 HTML 조각(`Pagination` 링크 4곳, `Dialog` 기본 단추, `Attachments` 목록 항목) | `<template>` | 같은 DOM이 나오지만 `.html(문자열)`로 넣는 구조를 바꿔야 해 얻는 것이 없고 위험만 있어 두었다 | **수용**(D-124): 바꾸지 않는다 |
 | 13 | 날짜 계산: `moment(값).isValid()` 3곳(`issue.Write`, `issue.View`, `issue.List`)과 `moment().fromNow()`(`code.Browser`) | `esm/dates.js`(moment 2.31.0 규칙을 그대로 옮김) | 같은 결과를 내도록 구현해 **동작 차이를 없앴다.** 날짜 검증은 ISO 8601(확장, 기본, 주, 연중 일수)과 RFC 2822의 범위 검사를, 상대 시각은 임계값(44/45/22/26/11)과 달력 기준 개월 차이, en·ko·ja·ru·uz 문구를 옮겼다. `dates.test.mjs`가 실제 moment와 날짜 검증 약 1만 건, 상대 시각 약 39만 건(4개 시간대, 6개 언어, 임계값 경계와 DST, 월말)을 비교해 차이가 0건이다. 올리는 파일 식별 문자열(`Files.js`, `CommentAttachmentsUpdate.js`)은 바꾸지 않았다 | **해결**(moment는 어느 화면도 부르지 않는다. 파일은 정적 자원에서 빼고 시험 기준으로 `src/test/js/vendor/`에만 둔다) |
 | 14 | `Usermenu.js`: 목록을 읽어 온 뒤 `afterUsermenuLoaded()`를 다시 부름 | 처리기를 한 번만 붙임 | v1.6부터 처리기가 두 번 붙어 즐겨찾기 별을 한 번 눌러도 요청이 두 번 가고, 두 번 토글되어 결과가 상쇄될 수 있다. v1.6 결함이므로 그대로 두고 `usermenu.test.mjs`에 고정했다 | **수정함**(처리기를 붙이기 전에 같은 이름표를 떼어 한 번만 붙임, `usermenu.test.mjs`) |
+| 15 | `code.Diff`, `code.SvnDiff`의 `$(document.body).scrollTop()` 3곳 | `$(window).scrollTop()` | v1.6부터 표준 모드 문서에서 `body.scrollTop`이 항상 0이라 미니맵의 현재 위치 표시가 움직이지 않았고, 댓글 상자가 화면 밖인지 판단이 틀렸다(Chromium, Firefox 모두 확인) | **수정함**(`svndiff.test.mjs`) |
+| 16 | `code.SvnDiff`, `code.Diff` 미니맵의 댓글 위치 링크 | `$yona.render`가 돌려주는 jQuery 요소를 요소로 넣음 | 처음 포팅 때부터 링크 문자열을 `[object Object]`로 이어 붙여 미니맵에 댓글 위치 표시가 하나도 나오지 않았다. 직접 만든 SVN 프로젝트에서 발견했고, 링크 9개(`<a href="#comment-1" style="top:77px; height:13px;">` 등)가 나오는 것을 두 브라우저에서 확인했다 | **수정함**(`svndiff.test.mjs`) |
 
 ## 화면에서 보이는 정도 (2026-11-10 측정)
 
@@ -39,7 +41,4 @@ updated: 2026-12-29
 | 10 | 바꾸면 리뷰 목록 높이, 일괄 수정 막대, 미니맵 갱신 시점이 미세하게 달라질 수 있음 | 코드 검토 |
 | 11 | 확인한 경로는 없음(위 참조) | **확인하고 고쳤다.** 저장형 XSS가 실제로 있었다: 분류 이름(`issue.MassUpdate`, 큰따옴표 없는 HTML이 이슈 체크 때 실행), 파일 이름과 주소 해시(`code.Browser`, 속성과 `<img>` 주입)를 이스케이프하거나 속성으로 넣게 바꿨고 `issue.Sharer`, `Assginee`, `pullrequest.Meta/Reviewers`, `Select2`의 이름도 이스케이프한다. 사용자 이름(가입, 프로필)은 서버가 태그를 지우고 라벨 이름은 선택 상자에서 이스케이프되어 원래 안전했다. `$yona.tmpl`은 값을 이스케이프하지 않는 v1.6의 단순 치환이라 사용자 데이터는 `$yona.escapeHtml`을 거친다 |
 | 12 | 없음 | |
-| 13 | 날짜 계산: `moment(값).isValid()` 3곳(`issue.Write`, `issue.View`, `issue.List`)과 `moment().fromNow()`(`code.Browser`) | `esm/dates.js`(moment 2.31.0 규칙을 그대로 옮김) | 같은 결과를 내도록 구현해 **동작 차이를 없앴다.** 날짜 검증은 ISO 8601(확장, 기본, 주, 연중 일수)과 RFC 2822의 범위 검사를, 상대 시각은 임계값(44/45/22/26/11)과 달력 기준 개월 차이, en·ko·ja·ru·uz 문구를 옮겼다. `dates.test.mjs`가 실제 moment와 날짜 검증 약 1만 건, 상대 시각 약 39만 건(4개 시간대, 6개 언어, 임계값 경계와 DST, 월말)을 비교해 차이가 0건이다. 올리는 파일 식별 문자열(`Files.js`, `CommentAttachmentsUpdate.js`)은 바꾸지 않았다 | **해결**(moment는 어느 화면도 부르지 않는다. 파일은 정적 자원에서 빼고 시험 기준으로 `src/test/js/vendor/`에만 둔다) |
-| 15 | `code.Diff`, `code.SvnDiff`의 `$(document.body).scrollTop()` 3곳 | `$(window).scrollTop()` | v1.6부터 표준 모드 문서에서 `body.scrollTop`이 항상 0이라 미니맵의 현재 위치 표시가 움직이지 않았고, 댓글 상자가 화면 밖인지 판단이 틀렸다(Chromium, Firefox 모두 확인) | **수정함**(`svndiff.test.mjs`) |
-| 16 | `code.SvnDiff`, `code.Diff` 미니맵의 댓글 위치 링크 | `$yona.render`가 돌려주는 jQuery 요소를 요소로 넣음 | 처음 포팅 때부터 링크 문자열을 `[object Object]`로 이어 붙여 미니맵에 댓글 위치 표시가 하나도 나오지 않았다. 직접 만든 SVN 프로젝트에서 발견했고, 링크 9개(`<a href="#comment-1" style="top:77px; height:13px;">` 등)가 나오는 것을 두 브라우저에서 확인했다 | **수정함**(`svndiff.test.mjs`) |
 
