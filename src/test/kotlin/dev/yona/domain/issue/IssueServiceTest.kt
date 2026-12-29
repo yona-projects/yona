@@ -37,6 +37,7 @@ import kotlin.test.assertTrue
 class IssueServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: IssueService
+    @Autowired private lateinit var jdbc: org.springframework.jdbc.core.JdbcTemplate
     @Autowired private lateinit var watches: dev.yona.domain.misc.WatchRepository
     @Autowired private lateinit var unwatches: dev.yona.domain.misc.UnwatchRepository
     @Autowired private lateinit var users: UserRepository
@@ -63,6 +64,17 @@ class IssueServiceTest : AbstractIntegrationTest() {
     private fun input(title: String = "제목", body: String? = "본문", draft: Boolean = false, assignee: String? = null, milestoneId: Long? = null, labelIds: Set<Long> = emptySet(),
                       parent: Long? = null, dueDate: String? = null) =
         NewIssue(title, body, dueDate?.let { SimpleDateFormat("yyyy-MM-dd").parse(it) }, draft, parent, assignee, milestoneId, labelIds)
+
+    @Test
+    fun `알림 이벤트가 한 질의의 매개변수 한도보다 많아도 이슈를 지운다`() {
+        val project = project(); val author = user()
+        val issue = service.create(project, author, input())
+        // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절한다
+        val rows = List(2_150) { arrayOf<Any>("알림", issue.id.toString(), ResourceType.ISSUE_POST.name) }
+        jdbc.batchUpdate("insert into notification_event (title, resource_id, resource_type) values (?, ?, ?)", rows)
+        service.delete(issue, author)
+        assertEquals(0, jdbc.queryForObject("select count(*) from notification_event where resource_id = ?", Int::class.java, issue.id.toString()))
+    }
 
     @Test
     fun `이슈를 만들면 번호가 차례로 매겨지고 작성자와 시각이 정해진다`() {

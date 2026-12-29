@@ -259,15 +259,19 @@ class IssueService(
         entityManager.createQuery("delete from Unwatch w where w.resourceType = :type and w.resourceId = :rid").setParameter("type", type).setParameter("rid", resourceId).executeUpdate()
     }
 
-    /** 리소스에 걸린 알림 이벤트를 수신자, 메일 대기열과 함께 지운다 (v1.6 `NotificationEvent.deleteBy`). */
+    /**
+     * 리소스에 걸린 알림 이벤트를 수신자, 메일 대기열과 함께 지운다 (v1.6 `NotificationEvent.deleteBy`).
+     * SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 [MAX_IDS]개씩 나누어 지운다(A-704).
+     */
     private fun deleteNotificationEvents(type: ResourceType, resourceId: String) {
-        val ids = entityManager.createQuery(
+        val all = entityManager.createQuery(
             "select e.id from NotificationEvent e where e.resourceType = :type and e.resourceId = :rid", java.lang.Long::class.java
         ).setParameter("type", type).setParameter("rid", resourceId).resultList
-        if (ids.isEmpty()) return
-        entityManager.createNativeQuery("delete from notification_event_n4user where notification_event_id in (:ids)").setParameter("ids", ids).executeUpdate()
-        entityManager.createNativeQuery("delete from notification_mail where notification_event_id in (:ids)").setParameter("ids", ids).executeUpdate()
-        entityManager.createQuery("delete from NotificationEvent e where e.id in :ids").setParameter("ids", ids).executeUpdate()
+        for (ids in all.chunked(MAX_IDS)) {
+            entityManager.createNativeQuery("delete from notification_event_n4user where notification_event_id in (:ids)").setParameter("ids", ids).executeUpdate()
+            entityManager.createNativeQuery("delete from notification_mail where notification_event_id in (:ids)").setParameter("ids", ids).executeUpdate()
+            entityManager.createQuery("delete from NotificationEvent e where e.id in :ids").setParameter("ids", ids).executeUpdate()
+        }
     }
 
     /**
@@ -518,5 +522,8 @@ class IssueService(
     private companion object {
         /** 가중치 열(`TINYINT`)이 담을 수 있는 범위이다. */
         val WEIGHT_RANGE = -128..127
+
+        /** 한 질의에 넣는 번호의 최대 개수이다. */
+        const val MAX_IDS = 1000
     }
 }

@@ -16,8 +16,9 @@ on:
 permissions:
   contents: read
 
+# DB 하나를 고른 실행은 따로 묶는다. 전체 실행을 취소하면 나머지 작업이 어디에서도 돌지 않는다
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.db || 'all' }}
   cancel-in-progress: true
 
 jobs:

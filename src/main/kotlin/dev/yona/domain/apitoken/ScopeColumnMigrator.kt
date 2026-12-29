@@ -74,11 +74,14 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
         return moved
     }
 
-    /** 표에 옛 `scopes` 열이 남아 있는지 본다. 이름의 대소문자는 DB마다 달라 소문자와 대문자를 모두 찾는다. */
+    /**
+     * 표에 옛 `scopes` 열이 남아 있는지 본다. 이름의 대소문자는 DB마다 달라 소문자와 대문자를 모두 찾는다. MariaDB와 MySQL은 데이터베이스를 정하지 않으면
+     * 같은 서버의 다른 데이터베이스에 있는 열까지 찾으므로 지금 데이터베이스로 좁힌다.
+     */
     private fun hasOldColumn(table: String): Boolean =
         entityManager.unwrap(Session::class.java).doReturningWork { connection ->
             val metaData = connection.metaData
             val schema = try { connection.schema } catch (_: java.sql.SQLException) { metaData.userName?.lowercase() }
-            listOf(table to "scopes", table.uppercase() to "SCOPES").any { (t, c) -> metaData.getColumns(null, schema, t, c).use { it.next() } }
+            listOf(table to "scopes", table.uppercase() to "SCOPES").any { (t, c) -> metaData.getColumns(connection.catalog, schema, t, c).use { it.next() } }
         }
 }
