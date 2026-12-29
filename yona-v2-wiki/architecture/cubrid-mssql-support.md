@@ -73,7 +73,7 @@ Cubrid는 이때 스키마 생성까지만 확인했고 전체 시험은 돌리�
 
 | 영역 | 처리 |
 |---|---|
-| 불리언 | `smallint`로 저장(`YonaCubridDialect`). 숫자 열에는 `setBoolean`/`setInt`를 못 넣어(`Cannot coerce host var to type short`) 가져오기는 `smallint` 열에 `setShort`를 쓴다 |
+| 불리언 | `smallint`로 저장(`YonaCubridDialect`). 드라이버는 이 열에 `setBoolean`과 `setInt`를 그대로 받고, 값이 범위를 넘을 때만 `Cannot coerce host var to type short`로 거절한다(2026-12-29 확인) |
 | 긴 문자열 | `clob`은 `where`에서 비교할 수 없어 `string`(`varchar(1073741823)`)으로 저장 |
 | 예약어 | `size`, `position`, `role`, `action` 등. 엔티티 SQL은 `auto_quote_keyword`, 직접 쓴 SQL은 대괄호 |
 | `on update cascade` | 4곳에서 뺌 |
@@ -85,7 +85,7 @@ Cubrid는 이때 스키마 생성까지만 확인했고 전체 시험은 돌리�
 | 데이터베이스 문자 집합 | 이미지 기본값(`en_US`)은 ISO-8859-1이라 한글이 깨진다. 데이터베이스를 `en_US.utf8`로 만들고 접속 주소에 `?charset=utf-8`을 붙여야 한다 |
 | 브로커 한도 | 기본 `MAX_NUM_APPL_SERVER=40`으로는 시험이 연결을 거부당한다(300으로 올림). 운영도 사용자 수에 맞춰야 한다 |
 | 시험 구조 | 컨텍스트마다 별도 사용자(스키마)를 만든다. 사용자와 테이블은 다음 실행 시작 때 정리한다 |
-| 스키마 대조 시험 | 드라이버가 `COLUMN_DEF`, `IS_AUTOINCREMENT`, 인덱스 방향을 주지 않아 `db_attribute`, `db_serial` 카탈로그로 읽고 방향 비교는 건너뜀 |
+| 스키마 대조 시험 | 드라이버가 `COLUMN_DEF`, `IS_AUTOINCREMENT`, 인덱스 방향을 주지 않아 `db_attribute`, `db_serial`, `db_index`, `db_index_key` 카탈로그와 `SHOW CREATE TABLE`로 읽는다. 인덱스 방향도 비교한다 |
 
 ### Cubrid 전체 연속 실행 (2026-11-04)
 

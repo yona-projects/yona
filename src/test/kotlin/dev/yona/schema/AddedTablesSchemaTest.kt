@@ -13,7 +13,7 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 
 /**
- * 추가 개발 항목이 더한 테이블의 구조를 검증한다(`SchemaMetadata.INTENDED_ADDITIONS`). `-Dyona.it.db=h2|postgres|mariadb`로 DB를 바꿔 반복한다.
+ * 추가 개발 항목이 더한 테이블의 구조를 검증한다(`SchemaMetadata.INTENDED_ADDITIONS`). `-Dyona.it.db=h2|postgres|mariadb|mssql|cubrid`로 DB를 바꿔 반복한다.
  * X-14(D-34): `pull_request_assignee`(풀 리퀘스트, 사용자)와 `pull_request_issue_label`(풀 리퀘스트, 이슈 라벨)은 두 컬럼 모두 NULL이 아니고
  * 각각 대상 테이블의 `id`를 가리키며, 두 컬럼이 기본 키라서 한 쌍은 한 번만 들어간다.
  */
