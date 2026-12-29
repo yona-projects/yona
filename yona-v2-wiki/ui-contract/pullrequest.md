@@ -428,7 +428,7 @@ updated: 2026-12-29
 ### 6.2 `POST .../fork`와 clone 화면
 
 - `K:pullrequest/ForkController.kt`: `bind`가 `ProjectNameRules.violations(name)`이 있거나 `projectScope`가 모르는 값이면 `null`을 돌려주고, `/fork`는 `400`(`error.validation`, 프로젝트 레이아웃, 메뉴 `PULL_REQUEST`) 오류 화면이다(발견 PR-F17). 대상 소유자에게 같은 이름이 이미 있으면 `303`으로 `.../newFork?forkOwner=<대상>`에 경고 `project.name.duplicate`. 아니면 **화면** `pullrequest/clone`(상태 200)을 그린다. 어노테이션 `@Transactional(readOnly = true)`.
-- `T:pullrequest/clone.html`: `legend`(`fork.forking(원본 소유자, 원본 이름, 대상 소유자, 대상 이름)`)와 안내 2문단. 문서 준비 때 `NProgress.start()` 후 **3초 뒤** `yona.http.post(cloneUrl, {owner, name, projectScope}, cb)`를 보낸다. 응답 `{status, url}`: `status === "failed"`이면 `$yona.alert(fork.failed)` 확인 뒤 `location.replace(data.url)`, 아니면 곧바로 `location.replace(data.url)`. 요청 자체가 실패하면(시간 초과, 세션 만료, 서버 오류) 진행 막대를 끝내고 같은 알림(2단계 인증 설정 화면 등으로 넘어갔으면 그 까닭) 뒤 원본의 `pullRequests`로 간다.
+- `T:pullrequest/clone.html`: `legend`(`fork.forking(원본 소유자, 원본 이름, 대상 소유자, 대상 이름)`)와 안내 2문단. 문서 준비 때 `NProgress.start()` 후 **3초 뒤** `yona.http.post(cloneUrl, {owner, name, projectScope}, cb)`를 보낸다. 응답 `{status, url}`: `status === "failed"`이면 `$yona.alert(fork.failed)` 확인 뒤 `location.replace(data.url)`, 아니면 곧바로 `location.replace(data.url)`. 요청 자체가 실패하면(시간 초과, 세션 만료, 서버 오류) 진행 막대를 끝내고 같은 알림(2단계 인증 설정 화면으로 넘어갔으면 그 까닭) 뒤 원본의 `pullRequests`로 간다.
 - `POST .../clone`: `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`, `@ResponseBody`. 이름 규칙 위반이나 모르는 공개 범위, 같은 이름이 있거나 원본이 없으면 `{"status":"failed","url":"<원본>/pullRequests"}`. 포크 중 예외도 같은 실패. 성공이면 `{"status":"success","url":"<새 프로젝트>"}`. 이 메서드에는 메서드 수준 `@AnonymousCheck(requiresLogin)`가 없고 클래스 수준만 있다(익명은 `IsCreatable`에서 `403`).
 
 ### 6.3 권한
