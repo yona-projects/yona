@@ -6,12 +6,12 @@ sources:
   - ../../components/title-input/src/title-input.js
   - ../../components/title-input/src/query.js
   - decisions.md
-updated: 2026-11-08
+updated: 2026-12-29
 ---
 
 # title-input 컴포넌트 (제목 머리말 자동완성)
 
-`D-102`에 따라 이슈 제목의 `[` 머리말 자동완성을 Lit 요소 `<title-input>`으로 만들고(`components/title-input`) yona의 세 화면(`issue/create`, `issue/edit`, `board/create`)에 붙였다. v1.6은 `<input id="title">`에 At.js 1.5.3을 붙였다. 컴포넌트는 `yona`와 분리된 저장소에 있고 yona에는 빌드한 `dist/title-input.min.js`만 `lib/title-input/`으로 복사해 쓴다(sha256은 `js-vendor-manifest.tsv`). 본문 멘션은 그대로 At.js다.
+`D-102`에 따라 이슈 제목의 `[` 머리말 자동완성을 Lit 요소 `<title-input>`으로 만들고(`components/title-input`) yona의 세 화면(`issue/create`, `issue/edit`, `board/create`)에 붙였다. v1.6은 `<input id="title">`에 At.js 1.5.3을 붙였다. 컴포넌트는 `yona`와 분리된 저장소에 있고 yona에는 빌드한 `dist/title-input.min.js`만 `lib/title-input/`으로 복사해 쓴다(sha256은 `js-vendor-manifest.tsv`). 본문 멘션은 그때 At.js였고, 2026-11-09에 GitHub의 text-expander-element로 바꿔(D-106) 지금은 At.js가 없다. 아래의 `yona.`으로 시작하는 스크립트는 지금 `static/assets/javascripts/esm/`의 모듈이다(`esm/TitleHeadAutoCompletion.js`, `esm/Mention.js` 등).
 
 ## At.js에서 옮긴 것
 | 항목 | 규칙 | 시험 |
@@ -25,7 +25,7 @@ updated: 2026-11-08
 | 모양 | 흰 바탕, 선택 항목 파란 바탕, 강조 글자, 분류는 라벨 색 | `element.test.mjs`(색, 강조) |
 
 ## v1.6 패치 4건
-| 패치 | 지금 사본 | 컴포넌트 |
+| 패치 | 교체 전의 At.js 사본 | 컴포넌트 |
 |---|---|---|
 | Alt 키 오동작(2014-05) | 없음(1.5.1 갱신 때 사라짐) | 보조 키만으로는 조회하지 않음, 닫은 뒤에도 다시 열리지 않음 |
 | 캐럿 버그와 Firefox 한글 `keyfix`(2014-04) | 없음(`yona.Mention.js`와 `yona.TitleHeadAutoCompletion.js`의 100ms 폴링만 남음) | `input` 이벤트로 조합 중에도 갱신, 폴링 불필요 |
@@ -54,7 +54,7 @@ updated: 2026-11-08
 Lit 자체는 16.6KB라 번들의 이득은 우리 소스를 줄이는 데서 나온다.
 
 ## 시험과 한계
-시험 142개(순수 로직 18, 요소 100(Chromium과 Firefox), yona 라벨 연결 12). 번들 모드로 요소 시험 112개를 다시 돌렸다. 한글 입력기는 자동 시험에서는 조합 이벤트를 흉내 냈고, **실제 한글 입력기로는 선생님이 직접 확인하셨다(2026-11-08, yona에 붙인 화면, 실제 키보드).** WebKit은 시험하지 못했다.
+시험 142개(2026-11-08 기준. 순수 로직 18, 요소 100(Chromium과 Firefox), yona 라벨 연결 12). 번들 모드로 요소 시험 112개를 다시 돌렸다. 한글 입력기는 자동 시험에서는 조합 이벤트를 흉내 냈고, **실제 한글 입력기로는 선생님이 직접 확인하셨다(2026-11-08, yona에 붙인 화면, 실제 키보드).** WebKit은 시험하지 못했다.
 
 ## 연동 결과 (2026-11-08, A-408)
 - 템플릿 3곳의 `<input id="title">`을 `<title-input id="title" class="text title" ...></title-input>`으로 바꿨다(`form-control` 제거, `error` 표지와 `th:value`, `maxlength`, `tabindex`, `th:title` 유지). 번들은 세 화면만 `type="module"`로 불러온다.

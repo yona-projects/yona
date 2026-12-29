@@ -155,7 +155,7 @@ sudo systemctl reload sshd
   ```bash
   sudo runuser -u yona-ssh-hook -- /usr/local/bin/yona-ssh auth ssh-ed25519 AAAA...(공개키 본문)
   ```
-  설정 파일이나 연결에 문제가 있으면 이유가 표준 오류에 나온다(sshd가 실행할 때는 보이지 않는다). 원인은 보통 (a) `YONA_INTERNAL_URL`이 틀렸거나 Yona가 다른 호스트에 있다, (b) 공유 비밀 값이 서로 다르다(끝의 개행, 공백), (c) 키가 등록되지 않았거나 사용자가 잠겼다, (d) 응답이 JSON이 아니라 HTML이다(Yona 버전에 연동 기능이 없거나 `yona.ssh.relay.enabled`가 꺼져 있다)이다. sshd를 `LogLevel VERBOSE`로 두면 `Accepted key ... found at ...yona-ssh-auth.sh` 줄이 보여 훅이 키를 받아들였는지 알 수 있다.
+  설정 파일이나 연결에 문제가 있으면 이유가 표준 오류에 나온다(sshd가 실행할 때는 보이지 않는다). 원인은 보통 (a) `YONA_INTERNAL_URL`이 틀렸거나 Yona가 다른 호스트에 있다(`cannot reach Yona`나 403), (b) 공유 비밀 값이 서로 다르다(403), (c) 키가 등록되지 않았거나 사용자가 잠겼다(404), (d) Yona 버전에 연동 기능이 없거나 `yona.ssh.relay.enabled`가 꺼져 있다(200이 아닌 응답이거나 JSON이 아닌 응답)이다. sshd를 `LogLevel VERBOSE`로 두면 `Accepted key ... found at ...yona-ssh ...` 줄이 보여 훅이 키를 받아들였는지 알 수 있다.
 - **403이 온다**: 공유 비밀 값이 다르거나 요청이 루프백이 아니다.
 - **`yona-ssh: cannot connect to the relay socket ...: permission denied`**: `git` 계정이 중계 소켓에 연결할 권한이 없다. `ls -l`로 소켓의 소유 그룹과 `git` 계정의 그룹 소속을 확인한다. **`no such file or directory`** 는 Yona가 안 떠 있거나 `yona.ssh.relay.enabled`가 꺼져 있거나 `YONA_SSH_RELAY_SOCKET`의 경로가 Yona의 `socket-path`와 다르다.
 - **Yona를 컨테이너로 띄웠다**: 훅은 같은 호스트(같은 네트워크)의 루프백으로 Yona에 접속해야 한다. `network_mode: host`를 쓰거나 sshd와 같은 컨테이너에서 훅을 실행한다. 소켓 파일은 sshd가 볼 수 있는 폴더에 두고 마운트한다.

@@ -53,7 +53,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 ## 시스템 지표와 상태 확인 묶음 (C5a)
 
 - **자동 지표**(Micrometer 기본, 모두 켬): CPU(`process.cpu.usage`, `system.cpu.usage`, `system.load.average.1m`), JVM 메모리와 GC와 스레드, 파일 핸들(`process.files.open`), DB 풀(`hikaricp.*`), HTTP 서버(`http.server.requests`), 톰캣 스레드 풀(`tomcat.threads.*`, `server.tomcat.mbeanregistry.enabled=true`로 켬). 실제 jar로 수집기까지 나감을 확인했다.
-- **디스크**: `yona.storage.disk.total`, `yona.storage.disk.free`(바이트)가 데이터 디렉터리가 있는 파티션의 전체와 여유 용량이다. 파티션 전체 값이라 비용이 작고 프로젝트 라벨은 없다.
+- **디스크**: `yona.storage.disk.total`, `yona.storage.disk.free`(바이트)가 데이터 디렉터리가 있는 파티션의 전체와 여유 용량이다. 파티션 전체 값이라 비용이 작고 프로젝트 라벨은 없다. 저장소 디렉터리의 총 용량 `yona.storage.repositories{vcs}`(`git`, `svn`, `hg`)는 디렉터리를 순회해 비용이 크므로 `yona.observability-storage-scan=true`일 때만 10분마다 계산한다(C5e).
 - **readiness**: `readinessState`, `db`, `dataDirectory`만 본다. `dataDirectory`는 디렉터리가 있고 쓸 수 있으며 여유 용량이 `yona.observability-min-free-percent`(기본 5, 0이면 여유 용량은 보지 않음) 이상이어야 UP이다. 메일, LDAP, 디스크 공간 지표(`diskspace`)는 상태 확인에서 뺐다(외부 의존이 죽었다고 서버를 트래픽에서 빼지 않는다). **디스크 경고는 알림 규칙(85% 등)이 먼저 알리고 readiness는 마지막 방어선이다.**
 - **liveness**: 프로세스 상태(`livenessState`)만 본다.
 
@@ -75,20 +75,20 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 
 ## VCS 지표 (C5c)
 
-이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, 앞으로 `hg`)만 다르다. **X-7(Mercurial)은 같은 계측 지점에 `hg`만 더하면 된다.** 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름이 들어가지 않는다(시험으로 고정).
+이름은 VCS 중립(`yona.vcs.*`)이고 `vcs` 태그(`git`, `svn`, `hg`, LFS 요청은 `git_lfs`)만 다르다. SSH로 온 요청은 저장소 종류의 열 값을 소문자로 쓰므로 `yona.vcs.request`, `yona.vcs.request.active`, `yona.vcs.transfer`에서 Mercurial은 `mercurial`, Subversion은 `subversion`으로 나온다(Git은 HTTP와 같은 `git`). 태그는 모두 고정된 낮은 카디널리티 값이며 프로젝트, 사용자, 경로 이름이 들어가지 않는다(시험으로 고정).
 
 | 지표 | 태그 | 설명 |
 |---|---|---|
 | `yona.vcs.request` | `vcs`, `service`, `target`(code, wiki, lfs), `result` | 저장소 서비스 요청의 시간과 횟수. Git LFS는 `vcs=git_lfs`, `service`는 `batch`, `upload`, `download`, `verify`, `lock_create`, `lock_list`, `lock_verify`, `lock_unlock`, `tus_create`, `tus_head`, `tus_patch`(X-8) |
 | `yona.vcs.request.active` | `vcs`, `service`, `target` | 진행 중인 요청 수. **긴 git 요청이 스레드를 점유해 풀이 고갈되는 것의 선행 지표** |
 | `yona.vcs.transfer` | `vcs`, `target`, `direction`(in, out) | 전송한 바이트 |
-| `yona.vcs.pushes` | `vcs`, `kind`(branch, tag, other), `result`(ok, rejected), `reason` | 푸시한 ref 수. 거부 이유는 `ruleset_deletion`, `ruleset_update`, `ruleset_force`, `ruleset_pull_request`, `reserved` |
+| `yona.vcs.pushes` | `vcs`, `kind`(branch, tag, other), `result`(ok, rejected), `reason` | 푸시한 ref 수. 거부 이유는 `ruleset_deletion`, `ruleset_update`, `ruleset_force`, `ruleset_pull_request`, `ruleset_signed_commits`, `issue_template`, `reserved`이고 받은 것은 `none` |
 | `yona.vcs.hook.duration` | `hook`(last_pushed, recent_branch, post_receive_jobs, audit), `result` | 푸시 뒤 훅의 시간과 실패 |
 | `yona.vcs.operation.duration` | `vcs`, `op`(history, commit, browse, raw_file, archive, diff, branches, tags), `result` | 코드 보기, 이력, diff 같은 저장소 작업의 시간 |
 
-- **서비스 이름**: git은 `info_refs`, `upload_pack`, `receive_pack`이다(`info/refs`의 `service` 요청 매개변수는 태그로 쓰지 않고 `info_refs`로 고정). svn은 알려진 WebDAV 메서드(`OPTIONS`, `PROPFIND`, `REPORT`, `MERGE` 등)이고 나머지는 `other`이다(공격자가 태그 값을 늘리지 못하게).
+- **서비스 이름**: git은 `info_refs`, `upload_pack`, `receive_pack`이다(`info/refs`의 `service` 요청 매개변수는 태그로 쓰지 않고 `info_refs`로 고정). svn은 알려진 WebDAV 메서드(`OPTIONS`, `PROPFIND`, `REPORT`, `MERGE` 등)이고 나머지는 `other`이다(공격자가 태그 값을 늘리지 못하게). hg는 알려진 와이어 프로토콜 명령(`getbundle`, `unbundle` 등)과 `lfs_batch`, `lfs_upload`, `lfs_download`이고 나머지는 `other`이다.
 - **결과**: `ok`(2xx와 3xx), `denied`(401, 403, 429), `not_found`(404), `client_error`(그 밖의 4xx), `error`(5xx, 그리고 처리 중 `IOException`). git 처리 중 `IOException`은 v1.6처럼 로그만 남기고 삼키지만 응답이 200이어도 `error`로 센다.
-- **전송량**: git은 요청과 응답 본문(요청은 gzip을 푼 뒤)을 센다. svn은 요청 본문의 `Content-Length`만 센다(응답 크기는 세지 않음).
+- **전송량**: git은 요청과 응답 본문(요청은 gzip을 푼 뒤)을 센다. svn은 요청 본문의 `Content-Length`만 센다(응답 크기는 세지 않음). hg의 HTTP는 세지 않는다. SSH는 종류와 관계없이 오간 바이트를 모두 센다.
 - **HTTP 서버 지표**(`http.server.requests`)와 따로 둔 이유: svn은 필터가 처리해 일반 지표에서는 한 값으로 묶이고, git과 svn은 일반 화면 요청과 지연의 성격(수 초에서 수 분)이 달라 같은 히스토그램에 섞으면 평균이 의미를 잃는다.
 
 ## 인증, 협업, 외부 연동 지표 (C5d)
@@ -100,29 +100,30 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
 | `yona.mcp.tool_calls` | `tool`, `result` | MCP 도구 호출 수(X-6, D-72). `tool`은 도구 이름(`create_issue` 등), `result`는 `ok`, `error`이다. 사용자와 프로젝트는 태그에 넣지 않는다. 쓰기 도구는 감사 기록 `mcp.tool_called`도 남긴다 |
 | `yona.security.events` | `event`, `channel`, `via`, `denied` | 인증과 접근 거부. `event`는 `login_success`, `login_failure`, `logout`, `token_failure`, `basic_failure`, `blocked`, `access_denied`, `api_scope_denied`. `channel`은 `api`, `git_http`, `svn`, `web`, `ssh`, `mcp`, `oauth`이고 그 밖은 `other`이다. 감사 경계 이벤트와 같은 지점에서 센다. **감사 기록은 같은 주소의 차단을 1분에 한 번만 남기지만 지표는 매번 센다.** 급증은 공격 신호이다 |
 | `yona.entities.created` | `entity`(project, user, issue, issue_comment, post, post_comment, pull_request, review_comment, attachment) | **커밋된 삽입**을 하이버네이트 이벤트로 한 곳에서 센다(화면, API, 가져오기 모두 포함, 롤백은 제외). DB를 세는 gauge가 아니라 카운터라 DB 부하가 없다 |
-| `yona.pull_requests.merge` | `result`(merged, conflict, method_not_allowed, not_reviewed, updates_restricted) | 병합 시도 결과 |
+| `yona.pull_requests.merge` | `result`(merged, conflict, method_not_allowed, not_reviewed, updates_restricted, other) | 병합 시도 결과. `other`는 병합 검사를 기다리거나 다른 병합이 도는 중, 보내는 브랜치가 없음, 이미 닫히거나 병합됨이다 |
 | `yona.mail.sent` | `result`(success, failure, skipped) | 알림 메일 발송(skipped는 메일 서버 미설정) |
-| `yona.notification.mail.queue` | 없음 | 발송을 기다리는 알림 메일 수. 내보내는 주기(60초)마다 `count` 한 번 |
+| `yona.notification.mail.queue` | 없음 | 발송을 기다리는 알림 메일 수. 내보내는 주기(60초)마다 `count` 한 번. 세지 못하면 `NaN` |
 | `yona.webhook.sent` | `result`(success, redirect, client_error, server_error, unreachable, blocked) | 프로젝트 웹훅 발송 결과. 주소는 태그에 넣지 않는다 |
+| `yona.sso.logins` | `protocol`(oidc, saml2), `result`(success, rejected, failed), `initiated` | SSO 로그인 결과(X-16, D-80). `rejected`는 계정 규칙으로 거절, `failed`는 프로토콜 검증 실패이다 |
 | `yona.ldap.authenticate` | `result`(success, not_found, auth_failure, unreachable, error) | LDAP 인증의 시간과 결과. **LDAP이 느리면 로그인이 멈춘다** |
 | `yona.search.duration` | `op`(counts, page), `result` | 통합 검색의 시간 |
 | `cache.gets`, `cache.size`, `cache.evictions` 등 | `cache`(markdown_render), `result`(hit, miss) | 렌더링 캐시. 적중률이 떨어지면 마크다운 렌더링 비용이 는다 |
 
-- 모든 태그는 고정된 낮은 카디널리티 값이며 로그인 ID, 주소, 경로, 프로젝트 이름은 들어가지 않는다(시험으로 고정). 알 수 없는 채널과 결과는 `other`이다. 보안 지표의 채널은 `api`, `git_http`, `svn`, `web`, `ssh`(X-3)이다. SSH 접속은 `yona.vcs.request`의 `service`가 `upload_pack`, `receive_pack`이고 결과에 `denied`, `not_found`가 더해진다(HTTP와 같은 지표).
+- 모든 태그는 고정된 낮은 카디널리티 값이며 로그인 ID, 주소, 경로, 프로젝트 이름은 들어가지 않는다(시험으로 고정). 알 수 없는 채널과 결과는 `other`이다. SSH 접속은 `yona.vcs.request`의 `service`가 `upload_pack`, `receive_pack`(git), `serve`(Mercurial, Subversion), `lfs_authenticate`(Git LFS)이고 결과에 `denied`, `not_found`가 더해진다(HTTP와 같은 지표).
 - **제외한 것**: 댓글의 종류별 생성 수는 `yona.entities.created`의 댓글 엔티티로 충분해 따로 두지 않았다. 이슈 목록 쿼리 지연은 `http.server.requests`의 이슈 목록 라우트와 `hikaricp` 지표로 본다. 첨부 업로드 크기와 실패는 후속이다.
 - **발견한 구조 문제**: `WebConfig.forceHtmlViews`(후처리기)가 정적이 아니라 설정 클래스와 그 의존(인터셉터에서 감사 경계, 지표 레지스트리까지)이 후처리기보다 먼저 만들어졌고, 그러면 `MeterBinder` 빈이 레지스트리에 붙지 않았다. 정적 메서드로 고쳤다(스프링 권고).
 
-## 추적 구간 (C6: git과 svn의 세부 구간)
+## 추적 구간 (C6: 저장소 요청의 세부 구간)
 
 HTTP 서버 span(자동) 아래에 요청의 단계가 자식 span으로 붙는다(D-64 4번). 이름과 속성은 고정된 값이며 프로젝트와 사용자 이름은 넣지 않는다.
 
 | span | 속성 | 설명 |
 |---|---|---|
-| `vcs.authenticate` | `vcs` | Basic 인증과 토큰 확인 |
-| `vcs.authorize` | `vcs`, `target`(wiki) | 프로젝트 접근 권한 확인 |
-| `vcs.open_repository` | `vcs` | git 저장소 열기 |
-| `vcs.transfer` | `vcs`, `service`(upload_pack, receive_pack) | 협상과 팩 전송. clone, fetch, push의 대부분의 시간 |
-| `vcs.hook` | `hook`(last_pushed, recent_branch, post_receive_jobs, audit) | 푸시 뒤 훅. `vcs.transfer`의 자식 |
+| `vcs.authenticate` | `vcs`(git, svn, hg, git_lfs) | Basic 인증과 토큰 확인 |
+| `vcs.authorize` | `vcs`(git, svn, hg), `target`(wiki) | 프로젝트 접근 권한 확인 |
+| `vcs.open_repository` | `vcs`(git) | git 저장소 열기 |
+| `vcs.transfer` | `vcs`(git), `service`(upload_pack, receive_pack) | 협상과 팩 전송. clone, fetch, push의 대부분의 시간 |
+| `vcs.hook` | `hook`(last_pushed, recent_branch, post_receive_jobs, audit) | 푸시 뒤 훅. git에서는 `vcs.transfer`의 자식 |
 | `vcs.dav` | `vcs`(svn), `service`(WebDAV 메서드) | SVNKit WebDAV 처리 전체 |
 
 실제 푸시 한 건의 추적에서 확인한 값: 인증 4.7ms, 권한 0.8ms, 저장소 열기 0.8ms, 전송 86.8ms, 훅 4개 5~12ms(총 113ms). 스레드 풀 고갈이나 느린 푸시가 어느 단계 때문인지 이 구간으로 가린다.

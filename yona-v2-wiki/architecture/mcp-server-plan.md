@@ -1,16 +1,18 @@
 ---
 title: MCP 서버(X-6) 구현 계획
 type: plan
-updated: 2026-11-02
+updated: 2026-12-29
 ---
 
 # MCP 서버(X-6) 구현 계획
 
-> **상태: 단계 0~6 구현과 확인 완료(2026-11-02). 공식 MCP SDK 클라이언트로 실제 jar에서 확인했고 실제 Claude Code, Codex, Antigravity 확인은 선생님이 한다.** 구현의 결과는 [mcp-server.md](mcp-server.md)에 있다. 결정은 [decisions.md](../decisions.md) D-72에서 2026-11-02에 확정되었다(PAT는 받지 않고 OAuth 토큰만, 새 읽기 전용 범위 `read:repo`를 더한다, 첫 도구는 읽기와 안전한 쓰기). 10번(`read:repo` 토큰으로 git과 SVN HTTP의 읽기 허용)도 확정되었다. 이 변경은 단계 0b에서 함께 구현한다.
+> **상태: 단계 0~6 구현과 확인 완료(2026-11-02). 공식 MCP SDK 클라이언트로 실제 jar에서 확인했고 실제 Claude Code, Codex, Antigravity 확인은 선생님이 한다.** 구현의 결과는 [mcp-server.md](mcp-server.md)에 있다. 결정은 [decisions.md](../decisions.md) D-72에서 2026-11-02에 확정되었다(PAT는 받지 않고 OAuth 토큰만, 새 읽기 전용 범위 `read:repo`를 더한다, 첫 도구는 읽기와 안전한 쓰기). 10번(`read:repo` 토큰으로 git과 SVN HTTP의 읽기 허용)도 확정되었다. 이 변경은 단계 0b에서 함께 구현했다.
+>
+> 아래는 구현 전에 세운 계획이고 다음은 구현과 다르다: 검색 도구는 `search_issues`가 아니라 `search_project`이다. "MCP 쓰기 도구 허용"을 끄면 목록에서 숨기는 것이 아니라 호출을 거부한다(A-330). 5절에서 뺀 풀 리퀘스트 만들기, 리뷰 판정, 병합과 이슈, 이슈 댓글 삭제는 X-41(D-74, D-75, D-76)로 더했다.
 
 ## 1. 목적
 
-AI 에이전트(Claude Code, Codex, Antigravity 등)가 MCP(Model Context Protocol)로 Yona의 이슈, 풀 리퀘스트, 위키를 조회하고 일부는 쓰게 한다. 인증은 X-1의 OAuth 인가 서버가 맡는다. 이 항목이 끝나야 X-1의 CIMD 자동 등록, 로컬 콜백, `WWW-Authenticate` 흐름을 **실제 클라이언트로 끝까지 확인**할 수 있다(지금은 외부 Node 클라이언트까지만 확인했다).
+AI 에이전트(Claude Code, Codex, Antigravity 등)가 MCP(Model Context Protocol)로 Yona의 이슈, 풀 리퀘스트, 위키를 조회하고 일부는 쓰게 한다. 인증은 X-1의 OAuth 인가 서버가 맡는다. 이 항목이 끝나야 X-1의 CIMD 자동 등록, 로컬 콜백, `WWW-Authenticate` 흐름을 **실제 클라이언트로 끝까지 확인**할 수 있다(계획할 때는 외부 Node 클라이언트까지만 확인했다).
 
 ## 2. 전송: Streamable HTTP만
 
@@ -22,7 +24,7 @@ MCP 규격(2025-06-18)의 표준 전송은 stdio와 Streamable HTTP 둘이다. �
 
 ## 3. 구현 방식
 
-`next`는 **Spring AI 2.0.1의 `spring-ai-starter-mcp-server-webmvc`**(Streamable HTTP 전송과 `@Tool` 등록)를 쓰고, 이 저장소와 같은 Spring Boot 4.1.1이다. 프로토콜을 직접 만들지 않고 이 라이브러리를 쓰는 것을 권장한다(D-72 1번). Spring AI가 Boot 4.1.1, Jackson, 우리 보안 체인과 같이 도는지는 **단계 0 스파이크에서 확인**한다. 라이브러리가 stateless 모드를 제공하는지도 함께 확인한다.
+`next`는 **Spring AI 2.0.1의 `spring-ai-starter-mcp-server-webmvc`**(Streamable HTTP 전송과 `@Tool` 등록)를 쓰고, 계획할 때의 이 저장소와 같은 Spring Boot 4.1.1이다. 프로토콜을 직접 만들지 않고 이 라이브러리를 쓰는 것을 권장한다(D-72 1번). Spring AI가 Boot 4.1.1, Jackson, 우리 보안 체인과 같이 도는지는 **단계 0 스파이크에서 확인**한다. 라이브러리가 stateless 모드를 제공하는지도 함께 확인한다.
 
 ## 4. 인증과 권한
 

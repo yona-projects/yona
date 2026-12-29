@@ -2,12 +2,25 @@
 title: Mercurial(X-7) 설계: Git 접점 조사와 공통화 계획
 type: plan
 sources: src/main 전수 검색, hg4j 1.1.0 소스, next 브랜치 P3-12와 P3-33
-updated: 2026-11-06
+updated: 2026-12-29
 ---
 
 # Mercurial(X-7) 설계: Git 접점 조사와 공통화 계획
 
-> **상태: 설계 확정(2026-11-06, D-86 권장안 수용). 단계 0 완료, 1단계 진행 중.** 결정은 [decisions.md](../decisions.md) D-86에 있다. 이 항목은 v1.6에 없는 **추가 항목**이다(D-28). v1.6의 기존 동작과 계약은 바꾸지 않고 새 경로만 더한다.
+> **상태: 구현 완료(2026-11-06, 9단계 모두).** 그 뒤 hg4j 1.2.0으로 바꾸고(D-146, 2026-12-12) 기본 브랜치와 topic을 더했다(D-147, D-148). 결정은 [decisions.md](../decisions.md) D-86에 있다. 이 항목은 v1.6에 없는 **추가 항목**이다(D-28). v1.6의 기존 동작과 계약은 바꾸지 않고 새 경로만 더한다.
+
+이 문서는 설계와 진행의 기록이다. 1절부터 6절까지는 구현 전의 조사와 제안이고, 7절은 단계를 끝낸 날의 상태이다. **지금과 다른 것**은 다음과 같다.
+
+| 본문 | 지금 |
+|---|---|
+| hg4j 1.1.x의 클래스(`MergeCommitCommand`, `TreeMergeCommand`, `GraftInMemory`, `PullCommand`, `BundleCommand`, `HgHttpWireServer`, `HgSshWireServer` 등) | hg4j 1.2.0의 `Hg` 핸들 메서드(`merge()`, `squash()`, `treeMerge()`, `graft()`, `pull()`, `fork()`)와 `HgHttpServer`, `HgSshServer`를 쓴다. 자세한 것은 [hg4j-1.2-upgrade.md](hg4j-1.2-upgrade.md)이다 |
+| `web/hg/HgHttpController` | `web/hg/HgHttpFilter`가 와이어 프로토콜과 LFS 경로를 함께 받는다 |
+| 이름표(bookmark)만 브랜치로 보이고 기본 위치는 `main`, `master`, `@` 순으로 정한다 | 이름 붙은 브랜치 `default`를 기본 브랜치로 고정하고 `default`와 이름표를 함께 브랜치로 보인다(D-147) |
+| 보호 규칙은 이름표 이동에만 적용한다 | `default`에 쌓이는 체인지셋에도 적용한다(D-147). topic은 [hg-topics.md](hg-topics.md)를 따른다(D-148, D-150) |
+| 온라인 편집은 Git만 한다 | Mercurial도 한다(`ONLINE_EDITING`, `HgOnlineCommit`). Git에만 있는 능력은 `DEFAULT_BRANCH`와 `LFS`(이 서버의 Git LFS)이다 |
+| 예약 참조 `refs/yobi`, 예약 이름표 `yobi/pull/<번호>/…` | `refs/yona`, `yona/pull/<번호>/…` |
+| `openRepository`, `RepositoryReader`, `RepositoryDiffer`, `RepositoryMerger`(6절의 제안) | `openGitRepository`(Git 전용), `CodeReader`, `CommitReader`, `TextReader`, `RefReader`, `DiffReader`, `PullRequestBackend`(7.2절부터 7.10절) |
+| 사이트 데이터 교환의 테이블 52개 | 뒤의 추가 항목으로 늘었다([data-fix-and-known-limits.md](data-fix-and-known-limits.md)). 저장소 디렉터리를 담지 않는 것은 같다 |
 
 ## 1. 목적과 범위
 
@@ -322,7 +335,7 @@ data class PushedCommit(val id: String, val shortId: String, val message: String
 
 - Mercurial이 지원하는 능력: `BRANCHES`, `TAGS`, `ARCHIVE_DOWNLOAD`, `COMMIT_EMAILS`, `README_POSTING`. 서빙(6단계), 포크(7단계), 풀 리퀘스트(8단계), LFS와 서명(9단계)은 해당 단계에서 더한다.
 - 구현 판단은 `decisions.md` A-378에 11개로 적었다.
-- 시험(새로 추가): `HgRepositoriesTest`, `HgCommitReaderTest`, `HgAuthorsTest`, `HgCodeBrowserTest`, `HgTextReaderTest`, `HgRefReaderTest`, `HgDiffReaderTest`, `HgCodeWebTest`, `RepositoryUrlsTest`와 `ProjectCreateTest`, `ProjectChangeVcsTest`, `ExternalTagApiTest`, `VcsTypeTest`의 추가분. 전체 H2 시험(`cleanTest test`): 4707건(건너뜀 ---
+- 시험(새로 추가): `HgRepositoriesTest`, `HgCommitReaderTest`, `HgAuthorsTest`, `HgCodeBrowserTest`, `HgTextReaderTest`, `HgRefReaderTest`, `HgDiffReaderTest`, `HgCodeWebTest`, `RepositoryUrlsTest`와 `ProjectCreateTest`, `ProjectChangeVcsTest`, `ExternalTagApiTest`, `VcsTypeTest`의 추가분. 전체 H2 시험(`cleanTest test`)은 4707건이었다(건너뛴 수는 기록이 끊겨 남아 있지 않다).
 
 ### 7.6 시험 전략
 
@@ -341,14 +354,14 @@ data class PushedCommit(val id: String, val shortId: String, val message: String
 | 6e | `RepositoryUrls` | SSH 복제 주소는 `ssh://git@호스트[:포트]/소유자/이름`(scp 형식 없음, 접미어 없음). 감사 기록 `hg.push`, `hg.push_rejected` 확인 |
 
 - 시험: `HgHttpTest`(13건, 실제 `hg clone`, `pull`, `push`, 접근 권한, 보호 이름표, 푸시 뒤 처리, 감사), `HgSshServerTest`(7건, 실제 `ssh`와 `hg`), `HgSshCommandTest`, `HgPushUpdatesTest`, `RepositoryUrlsTest`, `VcsTypeTest`.
-- 알려진 한계: (1) HTTP 푸시의 거절 사유는 클라이언트 화면에 보인다(`HgHookAbortException`, 7.12). SSH에서 접근 자체를 거절하는 경우(`rejectConnection`)의 사유는 실제 `hg`가 읽지 못하고 빠르게 실패한다(hg4j의 알려진 한계). (2) 이름표를 움직이지 않는 체인지셋 푸시는 막지 않는다(`decisions.md` A-379). (3) 서명 커밋 요구는 9단계에서 했다.
+- 알려진 한계: (1) HTTP 푸시의 거절 사유는 클라이언트 화면에 보인다(`HgHookAbortException`, 7.11). SSH에서 접근 자체를 거절하는 경우(`rejectConnection`)의 사유는 실제 `hg`가 읽지 못하고 빠르게 실패한다(hg4j의 알려진 한계). (2) 이름표를 움직이지 않는 체인지셋 푸시는 막지 않는다(`decisions.md` A-379). 지금은 `default`에 쌓이는 것이면 보호 규칙을 따진다(D-147). (3) 서명 커밋 요구는 9단계에서 했다.
 - 구현 판단은 `decisions.md` A-379에 적었다.
 
-### 7.8 7, 8, 9단계의 소단계(2026-11-06 확정 대기, 8a는 D-87로 결정)
+### 7.8 7, 8, 9단계의 소단계(2026-11-06에 정한 계획, 모두 완료)
 
 - **7단계:** 7a 포크(`cloneLocal`, `FORK` 능력), 7b 가져오기(`cloneRemote`), 7c REST와 문서, 7d 지표와 감사.
 - **8단계:** 작업량이 가장 큰 단계이다(풀 리퀘스트의 Git 의존 파일이 여럿이고 8a가 이미 도는 Git 코드를 건드린다). 숨은 참조 모델(D-87)과 병합 동작(4.2절)이 정해져 결정이 필요한 위험은 없고, 소단계마다 시험과 커밋으로 확인한다. 8a 초반에 secret 가져오기와 단계 올리기 흐름을 시험으로 먼저 확인한다. 8a 준비(풀 리퀘스트 쪽 Git 의존을 중립 계약으로, 숨은 참조는 D-87: secret 체인지셋과 예약 이름표 `yobi/pull/<번호>/head|merged`), 8b 비교(커밋 목록, diff, 충돌 판정), 8c 병합 커밋(`MergeCommitCommand`, 병합 노드가 실제 `hg`와 같은지 검증, 충돌은 4.2절의 한계 기준), 8d 이벤트와 화면, 8e 스쿼시와 리베이스.
-- **hg4j 보완 결과(2026-11-06): `hg-da`가 여섯 건 모두 구현해 커밋했다**(`ca44e39`, `963bc8b`, 배포는 1.1.2 예정). 배포 전까지 `settings.gradle.kts`의 임시 `includeBuild`로 받는다(D-89). **배포되면 `includeBuild` 줄을 지우고 hg4j 버전을 올린다.** 아래는 보낸 요청의 기록이다.
+- **hg4j 보완 결과(2026-11-06): `hg-da`가 여섯 건 모두 구현해 커밋했다**(`ca44e39`, `963bc8b`, 배포는 1.1.2 예정). 배포 전까지 `settings.gradle.kts`의 임시 `includeBuild`로 받는다(D-89). 배포된 뒤 `includeBuild` 줄을 지우고 hg4j 버전을 올렸다. 아래는 보낸 요청의 기록이다.
 - **hg4j 보완 요청(2026-11-06, 선생님 지시로 `hg-da`에 보냄):** (필수) 스쿼시용 단일 부모 병합 옵션, (필수) 리베이스(`GraftInMemory`)의 구조화된 결과(충돌 여부, 충돌 파일, 새 노드), (권장) 병합과 그래프트의 LFS 포인터 보존, (낮은 우선순위) 푸시 훅의 거절 메시지 전달, (이미 보냄) 서버 저장소용 태그 읽기, (낮은 우선순위, 보냄) `HgHttpWireServer`의 LFS 경로 기준 경로(base path) 설정. 9a는 이 설정이 없어도 요청을 감싸 접두어를 떼는 우회로 진행한다. 8e(스쿼시, 리베이스)는 앞의 두 건에 의존하고 8a부터 8d와 9단계는 의존하지 않는다. 확인한 사실: 병합 커밋은 부모가 secret이면 secret이고 아니면 draft이다(`MergeCommitCommand`), 가져온 체인지셋은 원격의 단계를 그대로 받는다(`FetchCommand`), `HisteditCommand`의 FOLD는 작업 디렉터리 잠금과 dirstate가 필요해 서버 저장소에 쓸 수 없다.
 - **9단계:** 9a LFS(hg4j가 이미 처리하는 경로를 컨트롤러가 통과시키는지부터), 9b 데이터 교환, 9c GPG(D-88: 보고 있는 리비전의 `.hgsigs`로 판정, 등록 키와 작성자 이메일 일치, 서명 커밋 필수 규칙은 이번 푸시의 `.hgsigs`로 검사하고 `.hgsigs`만 바꾸는 커밋은 제외).
 
@@ -404,7 +417,7 @@ Git LFS는 본문이 저장소 밖이라 포크가 원본의 본문을 빌려 �
 | 풀 리퀘스트 가져오기 | 받는 저장소에 없는 체인지셋이 가리키는 본문만 옮긴다. 번들은 `NONE_V3`이다. |
 | 개명, 이전, 삭제 | 저장소 디렉터리와 함께 움직이거나 지워진다. |
 
-hg4j 쪽 원인과 수정: 로컬 경로 소스가 bundle2를 광고하지 않아 cg1 변경그룹으로 가면서 외부 저장(EXTSTORED) 플래그가 사라져 노드 해시가 어긋났다. 수정본 jar를 임시로 쓰며 Central 1.1.3 공개 뒤 걷는다. 시험은 `HgLfsLifecycleTest` 5건이다.
+hg4j 쪽 원인과 수정: 로컬 경로 소스가 bundle2를 광고하지 않아 cg1 변경그룹으로 가면서 외부 저장(EXTSTORED) 플래그가 사라져 노드 해시가 어긋났다. 수정본 jar를 임시로 쓰다가 Central 1.1.3이 공개된 뒤 걷었다(아래 "hg4j 1.1.3 전환"). 시험은 `HgLfsLifecycleTest` 5건이다.
 
 ### 7.13 사이트 LFS 설정과의 연동(2026-11-07)
 
@@ -442,11 +455,11 @@ Playwright 확인 중 사이트 LFS 화면의 이름과 사용량 집계 누락�
 | 줄 코멘트 스레드 | 파일 보기와 커밋 이력의 댓글 수, 커밋 보기의 스레드 | `HgCodeWebTest` |
 | 태그 만들기와 지우기 | 임시 작업 사본에서 `.hgtags` 체인지셋을 만들어 서버로 가져옴 | `HgRefReaderTest`, `ExternalTagApiTest`, `TagsTest` |
 
-Git에 있고 Mercurial에 없는 능력은 이제 온라인 편집(v1.6도 Git 전용), 기본 브랜치 설정(이름 순서로 정함, A-378), LFS 능력(Mercurial은 hg4j 내장 LFS, D-90)이다.
+이때 Git에 있고 Mercurial에 없는 능력은 온라인 편집(v1.6도 Git 전용), 기본 브랜치 설정(이름 순서로 정함, A-378), LFS 능력(Mercurial은 hg4j 내장 LFS, D-90)이었다. 온라인 편집은 hg4j 1.2.0으로 바꾸면서 더했고, 기본 브랜치는 `default`로 고정했다(D-147).
 
 ## 8. 결정이 필요한 질문
 
-[decisions.md](../decisions.md) D-86에 같은 내용을 권장안과 이유와 함께 올렸다.
+[decisions.md](../decisions.md) D-86에 같은 내용을 권장안과 이유와 함께 올렸고 2026-11-06에 권장안대로 정해졌다. 7번은 뒤에 9단계에서 구현했다(D-88).
 
 1. **브랜치 개념을 무엇으로 대응할까.** 선택지: (A) bookmark를 "브랜치"로 보이고 named branch는 보이지 않는다. (B) named branch를 "브랜치"로 보인다. (C) 둘 다 보이고 종류를 표시한다. 권장은 (A)이다. 이유: bookmark는 Git 브랜치처럼 이동하고 지울 수 있어 보호 규칙, PR, 삭제와 복원이 그대로 맞고, `next`에서도 같은 결론이었다. 대신 `default` named branch를 쓰는 기존 Mercurial 사용자는 bookmark를 새로 써야 한다. 이 경우 기본 브랜치는 `default` 위의 bookmark(예: `main`)로 두는지도 정해야 한다.
 2. **`project.vcs` 열에 넣을 값.** v1.6은 `"GIT"`, `"Subversion"`이다. 선택지: `"Mercurial"`(Subversion과 같은 표기), `"MERCURIAL"`(`next`와 같다). 권장은 `"Mercurial"`이다. 이유: v1.6이 Git 외에는 고유명사 표기를 써서 기존 데이터와 화면 문구가 어긋나지 않는다. `next`의 값(`MERCURIAL`)으로 이미 만든 데이터는 없다(이 저장소에는 Mercurial이 없었다).
@@ -467,6 +480,8 @@ Git에 있고 Mercurial에 없는 능력은 이제 온라인 편집(v1.6도 Git 
 - **프로젝트 이전과 이름 바꾸기.** 종류별 경로를 `RepositoryService`가 계속 맡도록 하고, `next`에서 나온 `.git` 접미사 문제를 확인하는 시험을 둔다.
 
 ## 10. 다음 일
+
+모두 끝났다. 아래는 보고서를 올릴 때 적은 것이다.
 
 1. 선생님이 이 보고서를 검토하고 D-86의 7개 질문에 답한다.
 2. 답에 따라 단계와 일정을 확정하고 로드맵 X-7을 갱신한다.

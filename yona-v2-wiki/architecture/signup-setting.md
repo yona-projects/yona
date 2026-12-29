@@ -2,7 +2,7 @@
 title: 회원 가입 허용 설정 명세
 type: spec
 sources: [../decisions.md, enterprise-sso.md, differences-from-v16.md]
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # 회원 가입 허용 설정 명세 (D-157)
@@ -37,7 +37,7 @@ SSO 전용 모드를 켜도 저장된 "가입 허용" 값은 바뀌지 않는다
 
 ## 4. 관리 화면
 
-- 위치는 사이트 관리의 "보안"(`GET /sites/security`)이고, 2단계 인증과 OAuth 앱 영역 사이에 있다.
+- 위치는 사이트 관리의 "보안"(`GET /sites/security`)이고, 2단계 인증과 웹훅 영역 사이에 있다.
 - 체크박스 하나("회원 가입 허용")와 저장 단추가 있으며, 이 영역만 저장한다.
 - SSO 전용 모드가 켜져 있으면 설정과 상관없이 가입을 막는다는 안내를 보인다.
 

@@ -19,12 +19,12 @@ sources:
   - ui-client-storage.md
   - ui-shortcuts.md
   - esm-skeleton.md
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 스크립트 TypeScript 전환 조사: 현황과 단계 후보
 
-> **상태: 사실 조사(2026-11-11, 읽기 전용).** 선생님이 새 UI의 스크립트를 TypeScript로 재작성하라고 하셨다(D-134~D-137 갱신 UI 계약과 함께 들어온 지시). 이 문서는 **지금 코드가 어떤 모양인지**, **무엇이 걸림돌인지**, **어떤 순서로 옮길 수 있는지**를 측정해 적은 것이다. 설계 결정은 총괄이 한다. 그래서 선택이 필요한 곳은 "선택지와 권장안과 이유"로 적었다. 코드, 템플릿, 시험, 빌드는 건드리지 않았고 Gradle, npm, 앱 실행도 하지 않았다(`grep`, `find`, `wc`, 파일 읽기만 했다).
+> **상태: 사실 조사(2026-11-11, 읽기 전용).** 선생님이 새 UI의 스크립트를 TypeScript로 재작성하라고 하셨다(D-134~D-137 갱신 UI 계약과 함께 들어온 지시). 이 문서는 **조사 때의 코드가 어떤 모양인지**(그 뒤 바뀐 것은 0.2절), **무엇이 걸림돌인지**, **어떤 순서로 옮길 수 있는지**를 측정해 적은 것이다. 설계 결정은 총괄이 한다. 그래서 선택이 필요한 곳은 "선택지와 권장안과 이유"로 적었다. 코드, 템플릿, 시험, 빌드는 건드리지 않았고 Gradle, npm, 앱 실행도 하지 않았다(`grep`, `find`, `wc`, 파일 읽기만 했다).
 >
 > **측정 방법의 한계.** 줄 수는 `wc -l`이다. jQuery, bootstrap, select2 사용 횟수와 의존 표시는 **주석을 걷어낸 뒤 정규식으로 센 근사치**이다(코드 의미를 해석한 것이 아니다). "최상위 부작용"은 모듈 평가 때 실행되는 문서와 창 수준 핸들러, 타이머, 즉시 실행 호출을 소스에서 직접 읽어 판정했다. 시험 수는 `grep`으로 센 값이고 시험을 실행해 확인한 값이 아니다.
 
@@ -32,10 +32,10 @@ updated: 2026-11-11
 
 - **옮길 대상**: `esm/**` 88개 모듈 18,636줄, `common/` 3개 1,008줄, 번들 2개(`yona-layout.js`, `yona-common.js`, 둘 다 압축된 산출물), 템플릿 인라인 JS 119블록 2,131줄(템플릿 106개가 `<script`를 가지고 그 가운데 102개가 인라인 블록을 가진다).
 - **이미 ES 모듈이다.** `esm/` 88개는 모두 `<script type="module">`로 불러온다(`common/scripts.html`, 화면 템플릿의 `esm/service/*.js`). 옛 전역 `yona.*`와는 `register()`로 잇는다(`esm/namespace.js`). 그래서 **전환은 "모듈 시스템 변경"이 아니라 "타입 붙이기와 빌드 단계 추가"**가 중심이다. 이것이 가장 큰 유리한 사실이다.
-- **빌드 단계가 지금은 없다.** `esm/` 파일은 저장소에 있는 그대로 브라우저가 받는다. 반면 Gradle에는 이미 npm을 부르는 `Exec` 작업이 하나 있다(`build.gradle.kts` `installSass` `compileSass` `processResources.from(compileSass)`). 그러므로 "Gradle 한 번의 명령으로 재현"하는 TS 빌드는 **같은 방식의 두 번째 작업을 더하는 일**이고 새로운 종류의 의존(Node)이 아니다.
+- **조사 때는 빌드 단계가 없었다**(지금은 `compileTs`가 있다, 0.2절). `esm/`의 `.js` 파일은 지금도 저장소에 있는 그대로 브라우저가 받는다. 반면 Gradle에는 이미 npm을 부르는 `Exec` 작업이 하나 있다(`build.gradle.kts` `installSass` `compileSass` `processResources.from(compileSass)`). 그러므로 "Gradle 한 번의 명령으로 재현"하는 TS 빌드는 **같은 방식의 두 번째 작업을 더하는 일**이고 새로운 종류의 의존(Node)이 아니다.
 - **`package.json`은 저장소 루트에 없다.** 도구별로 흩어져 있다(`build-tools/sass/package.json`, `build-tools/js-bundle/package.json`, 상위 `~/yona-convert/package.json`은 Playwright용). `frontend/`는 추적되지 않는 폴더이고 `node_modules/@hotwired/turbo`(8.0.23)와 잠금 파일뿐이다(6.1절).
 - **가장 먼저 부딪힐 계약**: (1) 템플릿 인라인이 `yona.Mention({...})`처럼 **생성자 없이 함수로** 부르는 전역이 있다. class로 바꾸면 깨진다. (2) `common/yona.Common.js`가 `$yona = yona.Common = ...`로 **선언 없는 암묵 전역**을 만든다. 모듈(엄격 모드)로 옮길 수 없는 문장이다. (3) `common/yona.Csrf.js`는 **XHR와 `fetch`를 가로채는 클래식 스크립트로, 요청을 보내는 어떤 코드보다 먼저 실행**되어야 한다. (4) 시험 하네스가 **소스 텍스트를 정규식으로 잘라 클래식 스크립트로 바꿔** 실행한다(`classicFromEsm`). TS 소스는 이 방식으로 못 읽는다.
-- **시험 체계는 Gradle 밖이다.** `src/test/js/run.mjs`는 수동 실행이다(`build.gradle.kts`에 node 시험 연결 없음, `grep` 확인). Kotlin 시험 11개가 JS 소스 **원문**을 읽는다(5절).
+- **시험 체계는 Gradle 밖이다.** `src/test/js/run.mjs`는 `build.gradle.kts`와 연결되어 있지 않다(지금은 CI가 돌린다, 0.2절). Kotlin 시험 11개가 JS 소스 **원문**을 읽는다(5절).
 
 ### 0.1 규모 표
 
@@ -55,6 +55,17 @@ updated: 2026-11-11
 
 - 큰 모듈 상위: `service/Migration.js` 1,006, `Files.js` 729, `service/code.Diff.js` 646, `Attachments.js` 620, `service/code.Browser.js` 605, `service/code.SvnDiff.js` 558, `service/issue.View.js` 509, `ui/Select2.js` 492, `Mention.js` 470, `CodeCommentBlock.js` 457, `service/user.Setting.js` 433. 이 11개가 6,525줄로 전체의 35%이다.
 - 인라인 JS 상위 10개 템플릿이 954줄로 인라인 전체의 45%이다: `issue/view.html` 164, `common/scripts.html` 144, `layout/migration-layout.html` 128, `common/analytics.html` 110, `issue/edit.html` 91, `board/view.html` 86, `index/notifications.html` 70, `issue/create.html` 59, `layout/layout.html` 53, `site/user-list.html` 49.
+
+### 0.2 지금 상태 (2026-12-29)
+
+이 문서의 수와 표는 2026-11-11에 잰 것이다. 그 뒤 달라진 것은 다음과 같고, 1절 이후의 본문에서 어긋나는 곳에는 "지금은"으로 덧붙였다. 표의 줄 수와 개수는 고치지 않았다.
+
+- **TypeScript 빌드가 있다(D-139 승인, A-470).** 원본은 `src/main/frontend/ts`, 컴파일러는 `build-tools/ts`(`typescript 5.9.3`, `tsc` 단독), Gradle `installTs`와 `compileTs`가 빌드 때 `build/generated/ts`에 만들고 커밋하지 않는다. 6절의 권장안 그대로이다. 설명은 [ui-ts-build.md](ui-ts-build.md)에 있다.
+- **TypeScript로 새로 쓴 모듈은 6개(576줄)이다**: `core/config.ts`, `core/page.ts`, `shell/fill.ts`, `shell/navigation.ts`, `shell/shortcuts.ts`, `shell/sidebar.ts`. 전역 선언은 `types/yona-globals.d.ts`이다. **옛 `esm/` 모듈은 하나도 `.ts`로 옮기지 않았다**(7.3절의 묶음 0~7은 시작하지 않았다). IndexedDB 저장소(N2)도 없다.
+- **`esm/`는 97개 모듈 20,182줄이다.** 표의 88개는 모두 남아 있고 9개가 늘었다: `EventLabel.js`, `content.js`(영역을 바꾼 뒤의 초기화), `service/code.DiffTree.js`, `service/member.Role.js`, `service/oauth.Transfer.js`, `service/organization.Delete.js`, `service/pullrequest.Timeline.js`, `service/site.DataImport.js`, `service/user.NotificationProjects.js`. `common/` 3개는 981줄이다.
+- **`<script`를 가진 템플릿은 107개**(전체 232개), 인라인 JS는 120블록 2,125줄, `th:inline="javascript"` 블록은 82개이다. `project/change-vcs.html`, `project/delete.html`, `project/transfer.html`은 `project/danger.html` 하나로 합쳤고, 웹훅 등록은 `project/webhook-new.html`로 나뉘었다.
+- **`$yona.loadModule`의 폴백 불러오기는 없앴다.** 등록되지 않은 모듈이면 콘솔 오류를 남기고 `false`를 돌려준다. `$yona.setScriptPath`도 없다.
+- **JS 시험은 106개 파일이고 푸시하면 CI가 모두 돌린다**(`.github/workflows/ci.yml`의 `node src/test/js/run.mjs`, A-687). Gradle과는 지금도 연결하지 않았다. Playwright는 상위 폴더가 아니라 `src/test/js/package.json`이 고정한 판을 쓴다.
 
 ## 1. 전체 규모와 구성: 모듈별 표
 
@@ -249,7 +260,7 @@ updated: 2026-11-11
 
 1. `<head>` 맨 앞: **import map**(`layout.html`, `layout-framed.html`, `migration-layout.html`가 `common/importmap`을 가장 먼저 포함한다).
 2. `<head>`: `lib/viewerjs/viewer.css`, 그리고 **클래식 `yona-layout.js`**(`layout.html`, 동기 실행): nprogress, jQuery 3.7.1, htmx, `$yona`(`yona.Common.js`), `yona.Htmx`가 전역에 올라온다.
-3. 본문 끝 `common/scripts.html`: (가) 모달과 토스트 마크업 `#yobiDialog`, `#yobiToasts`, `tplYobiToast`, (나) 클래식 `common/yona.Csrf.js`, (다) 인라인 `window.yonaContextPath`, (라) 클래식 `/messages.js`(`:44`, `Messages` 전역), (마) 클래식 `yona-common.js`, (바) `bootstrap.bundle.min.js`와 `bootstrap.Dropdown.Default.display = "static"`, (사) `bootstrap-switch.js`, `autosize.min.js`, (아) **모듈** `esm/Tabs.js`, `KeyControl.js`, `Clipboard.js`, `esm/index.js`, `text-expander-element.js`, `markdown-toolbar-element.js`, (자) 클래식 `popper.min.js`, `tippy-bundle.umd.min.js`, (차) 인라인 `$yona.setScriptPath(...)`, `window.yona.language`, 그리고 `$(document).ready(...)` 안의 전역 초기화(툴팁, `yona.ui.Dropdown`, `yona.ShortcutKey.attach/setKeymapLink`, `yona.Files.init`, tippy, 플래시 메시지, `NProgress` 연결, 링크 `_blank` 처리, `autosize`, 이프레임 안 링크 처리 등).
+3. 본문 끝 `common/scripts.html`: (가) 모달과 토스트 마크업 `#yobiDialog`, `#yobiToasts`, `tplYobiToast`, (나) 클래식 `common/yona.Csrf.js`, (다) 인라인 `window.yonaContextPath`, (라) 클래식 `/messages.js`(`:44`, `Messages` 전역), (마) 클래식 `yona-common.js`, (바) `bootstrap.bundle.min.js`와 `bootstrap.Dropdown.Default.display = "static"`, (사) `bootstrap-switch.js`, `autosize.min.js`, (아) **모듈** `esm/Tabs.js`, `KeyControl.js`, `Clipboard.js`, `esm/index.js`, `text-expander-element.js`, `markdown-toolbar-element.js`, (자) 클래식 `popper.min.js`, `tippy-bundle.umd.min.js`, (차) 인라인 `window.yona.language`(조사 때는 `$yona.setScriptPath(...)`도 있었으나 지금은 없다), 그리고 `$(document).ready(...)` 안의 전역 초기화(툴팁, `yona.ui.Dropdown`, `yona.ShortcutKey.attach/setKeymapLink`, `yona.Files.init`, tippy, 플래시 메시지, `NProgress` 연결, 링크 `_blank` 처리, `autosize`, 이프레임 안 링크 처리 등).
 4. 각 화면 템플릿 끝: 화면 모듈 `<script type="module" th:src="@{/assets/javascripts/esm/service/X.js}">`와 `$(document).ready(function(){ $yona.loadModule("X", {...}); })` 인라인.
 
 `yona-layout.js`가 `<head>`에서 동기로 실행되고, 모듈 스크립트(`type="module"`)는 문서 분석이 끝난 뒤 `DOMContentLoaded` 전에 순서대로 실행된다. jQuery의 `$(document).ready`는 **그 뒤**에 돈다. 이 순서가 "모듈 평가 때 등록, ready 때 초기화"를 성립시킨다.
@@ -265,13 +276,13 @@ updated: 2026-11-11
 
 - **`namespace.js`**: `register("yona.ui.Calendar", value)`가 점 이름의 중간 단계를 만들고 전역에 값을 넣는다. 이름 검사 정규식이 있다(`NAME_PATTERN`). `ensureNamespace`는 이미 있는 값을 지우지 않는다(클래식 스크립트가 먼저 만든 전역과 공존, `esm.test`가 확인).
 - **`index.js`**(46줄): `yona.esm = { ready:false, register, ensureNamespace }`를 만들고 22개 모듈을 import한 뒤 `ready = true`, `document.dispatchEvent(new CustomEvent("yona:esm-ready"))`. **`yona:esm-ready`를 듣는 소비자는 지금 저장소에 없다**(`grep` 확인, 문서 주석에만 있음). 화면 모듈 약 47개와 `Usermenu.js` 등은 `index.js` 밖에서 각자 `<script type="module">`로 불린다.
-- **`$yona.loadModule(이름, 옵션, 콜백)`**(`yona.Common.js`, `registerModule`은): 이름을 `.`으로 나눠 전역 `yona`에서 찾는다. (가) 값이 **함수면 `new` 호출**, (나) **객체면 `.init()` 호출**하고 결과를 `htModuleInstance`에 둔다. 찾지 못하면 `scriptPath + "service/yona.<이름>.js"` 주소의 스크립트를 동적으로 붙여 최대 3번 재시도한다. 이 폴백 주소는 **지금 존재하지 않는다**(`static/assets/javascripts/` 아래에 `service/` 폴더가 없다. `ls` 확인). 그래서 모듈은 반드시 템플릿이 먼저 `<script type="module">`로 불러야 한다. TS로 옮길 때 이 폴백은 죽은 경로이므로 `import()` 동적 불러오기로 대체할지, 지울지 결정이 필요하다(8절). `registerModule`은 **모듈 존재 여부와 무관하게 호출될 때마다** `[data-bs-toggle=popover]`를 Popover로 초기화한다, 이 부수 효과도 계약이다.
+- **`$yona.loadModule(이름, 옵션, 콜백)`**(`yona.Common.js`, `registerModule`은): 이름을 `.`으로 나눠 전역 `yona`에서 찾는다. (가) 값이 **함수면 `new` 호출**, (나) **객체면 `.init()` 호출**하고 결과를 `htModuleInstance`에 둔다. 찾지 못하면 콘솔 오류를 남기고 `false`를 돌려준다. 그래서 모듈은 반드시 템플릿이 먼저 `<script type="module">`이나 `await import(...)`로 불러야 한다. 조사 때는 `scriptPath + "service/yona.<이름>.js"` 주소의 스크립트를 동적으로 붙여 최대 3번 재시도하는 폴백이 있었으나, 그 주소의 파일이 없는 죽은 경로라 그 뒤에 없앴다. `registerModule`은 **모듈 존재 여부와 무관하게 호출될 때마다** `[data-bs-toggle=popover]`를 Popover로 초기화한다, 이 부수 효과도 계약이다.
 - **전역에 올라가는 비 `yona.*` 이름**(모듈 간 호출 또는 템플릿 호출): `$yona`, `Messages`, `window.yonaContextPath`, `window.yonaLanguage`, `window.yona.language`, `temporarySaveHandler`, `removeCurrentPageTemprarySavedContent`, `cancelAllDraftTimers`(`CommentForm.js`, `git.Write`, `board.Write`, `issue.Write`, `milestone.Write`, `Comment.js`가 부름), `findNotiReceiversHandler`(템플릿 1곳), `yonaTitleHeadModule`(템플릿 3곳), `yonaAssgineeModule`(3곳), `yonaIssueSharerModule`(1곳), `detectPageChange`(1곳), `_initTwoColumnMode`(템플릿 1곳, 모듈 4곳), `_initShowSubtasks`(모듈 2곳), `window._tab`, `window._untab`(`Markdown.js`가 맨 이름으로 부름). 템플릿이 쓰는 `yona.*` 이름은 `yona.loadModule` 54, `yona.Mention(`(함수로 직접 호출) 24줄, `yona.Pagination.update` 13, `yona.alert` 11, `yona.http.post` 10, `yona.http.ajax` 8, `yona.escapeHtml` 8, `yona.ShortcutKey.setKeymapLink` 8, `yona.notify` 5, `yona.Htmx.submit` 5, 그 밖 소수이다(`grep -o` 집계).
 - **호출 모양 계약**: 모듈 대부분은 `const X = function(htOptions){ ... }; export default X; register("yona.X", X)`로 **함수 생성자**이고 `$yona.loadModule`이 `new`로 만든다. `yona.Mention({...})`처럼 템플릿이 **`new` 없이 함수로** 부르는 것도 있다. TS에서 `class`로 바꾸면 `new` 없는 호출이 `TypeError`가 된다.
 
 ### 2.4 클래식 스크립트와 모듈의 공존 방식(현재)
 
-- 클래식은 전역 이름 공간(`window.yona`, `$yona`, jQuery 플러그인)을 쓰고, 모듈은 `register()`로 같은 전역에 이름을 단다. 모듈끼리도 **서로 import하지 않고 전역을 읽는** 경우가 대부분이다(`yona.http`, `yona.Files`, `$yona`). 진짜 `import`의 대상은 `namespace.js`, `util.js`, `dates.js` 세 개와 `index.js`가 가져오는 목록뿐이다(표의 `import` 의존).
+- 클래식은 전역 이름 공간(`window.yona`, `$yona`, jQuery 플러그인)을 쓰고, 모듈은 `register()`로 같은 전역에 이름을 단다. 모듈끼리도 **서로 import하지 않고 전역을 읽는** 경우가 대부분이다(`yona.http`, `yona.Files`, `$yona`). 조사 때 진짜 `import`의 대상은 `namespace.js`, `util.js`, `dates.js` 세 개와 `index.js`가 가져오는 목록뿐이었다(표의 `import` 의존). 지금은 `content.js`, `service/member.Role.js`, `service/pullrequest.Timeline.js`, `core/page.js`도 가져온다.
 - 모듈 최상위 코드는 한 번만 실행되므로, `$(function(){...})`를 모듈 최상위에 둔 모듈은 htmx로 본문만 바꾸면 다시 돌지 않는다. 이 점이 `ui-htmx-plan.md` 5절의 swap-safe 문턱이다. 표의 "최상위 부작용" 열이 그 판정 입력이고 평가 때 부작용이 "있음"인 모듈은 **24개**, "평가 때는 없음, 생성 때 문서나 창 수준 핸들러를 다는" 모듈이 8개이다(소스를 직접 읽어 센 값).
 
 ### 2.5 TS로 옮길 때 이어 가야 하는 것(사실 정리)
@@ -322,7 +333,7 @@ updated: 2026-11-11
 
 | 종류 | 방식 | 근거 |
 |---|---|---|
-| 컨텍스트 경로 | 인라인 `window.yonaContextPath = /*[[@{/}]]*/ "/"` 뒤 끝 `/` 제거(`scripts.html`). 루트 배포면 빈 문자열. **읽는 모듈은 3개**이다(`CommentAttachmentsUpdate.js`, `ui/Typeahead.js`, `service/Migration.js`). 나머지 모듈은 템플릿 인라인이 `@{...}`로 박은 **완성된 URL**을 옵션으로 받는다 | `grep -rn yonaContextPath` |
+| 컨텍스트 경로 | 인라인 `window.yonaContextPath = /*[[@{/}]]*/ "/"` 뒤 끝 `/` 제거(`scripts.html`). 루트 배포면 빈 문자열. **읽는 모듈은 3개**이다(`CommentAttachmentsUpdate.js`, `ui/Typeahead.js`, `service/Migration.js`. 지금은 `util.js`와 `service/code.Browser.js`를 더해 5개이다). 나머지 모듈은 템플릿 인라인이 `@{...}`로 박은 **완성된 URL**을 옵션으로 받는다 | `grep -rn yonaContextPath` |
 | 메시지 | 클래식 `GET /messages.js`가 전역 함수 `Messages(키, 인자...)`를 만든다(`JsMessagesController.kt`). 응답은 현재 요청 로캘의 `messages` 번들 전체(영어 기본 위에 번역 덮어쓰기), `Cache-Control: no-cache`, `Vary: Accept-Language`. 키가 없으면 키를 그대로 돌려주고 `{0}` 치환은 처음 하나만 바꾼다. 43개 모듈이 `Messages`를 쓴다 | `JsMessagesController.kt`, 표 의존 열 |
 | 언어 | `window.yona.language`(달력)와 `window.yonaLanguage`(상대 시각)가 같은 `${#locale.language}`를 두 이름으로 받는다 | `scripts.html` |
 | 화면 옵션(주소, id, 쪽 수, 플래그) | `$yona.loadModule("X", {옵션})`에 `th:inline="javascript"` 표현식으로 박는다(54곳). 표현식 212개 중 대부분(95 + 104) | 1.4절 |
@@ -355,7 +366,7 @@ updated: 2026-11-11
 - **모듈 방식 시험은 일부만 있다**: `esm.test.mjs`는 자체 `open()`이 `page.route`로 `http://esm.test/assets/javascripts/**`를 저장소 파일로 내려 주고 import map(`yona/` 접두어)으로 **실제 `<script type="module">`**을 돌린다. 하네스의 `esmPage()`(`harness.mjs`)는 같은 방식에 진입점 `esm/index.js`와 **실제 `yona.Common.js`**(`PRELUDE`)를 깔며 `smalllibs.test`, `http.test`가 쓴다. `mention.test`, `commentattach.test`도 모듈 태그를 쓴다(`grep` 확인). 나머지 시험은 `classicFromEsm`으로 읽는 클래식 방식이다.
 - **`run.mjs`**(20줄): `src/test/js/*.test.mjs`를 정렬해 모두 불러 `export const tests = [{ name, run }]`을 차례로 실행하고, 하나라도 실패하면 종료 코드 1을 낸다. 인자로 파일 이름 일부를 주면 그 파일만 돌린다(`node src/test/js/run.mjs 이름`).
 - **규모**: 시험 파일 67개(7,063줄), 항목 약 650(`run:` 개수). `esm/` 경로를 부르는 시험 파일이 58개(서로 다른 경로 80개), `common/yona.*` 경로를 부르는 시험이 34개이다.
-- **Gradle과 연결되어 있지 않다.** `build.gradle.kts`에는 node 시험 작업이 없다(`grep`). `build-tools/js-bundle`의 `npm test`(번들 동등성, jsdom)도 수동이다. 따라서 "서버를 띄울 때 Gradle 한 번" 제약은 **시험이 아니라 서버 부팅에 걸린다.**
+- **Gradle과 연결되어 있지 않다.** `build.gradle.kts`에는 node 시험 작업이 없다(`grep`). `build-tools/js-bundle`의 `npm test`(번들 동등성, jsdom)도 수동이다. 지금은 CI가 `run.mjs` 전체를 돌린다(0.2절). 따라서 "서버를 띄울 때 Gradle 한 번" 제약은 **시험이 아니라 서버 부팅에 걸린다.**
 - **Kotlin 쪽 원문 시험 11개**가 JS 소스 **텍스트**를 읽는다: `JsLibraryVersionsTest`, `AceVendorTest`, `ItemSearchModuleTest`, `NotifyEscapeContractTest`, `TemplateContractRegressionTest`, `MigrationPageTest`, `ProjectSettingScriptTest`, `StickyPanelsTest`, `SiteMailTest`, `SignupTest`, `LoginFormPageTest`. 예: `JsLibraryVersionsTest.kt`은 `index.js`가 `import { register, ensureNamespace } from "yona/namespace.js";`를 포함하는지 문자열로 확인하고, `StickyPanelsTest`는 서비스 파일에 `yona.affix`가 없는지 확인한다. 읽는 경로는 `static/assets/javascripts/esm/...js`이다.
 - **같은 문자열 시험이 TS 소스에 닿으면**: 타입 주석과 `import type`이 원문에 들어가 `contains(...)`류 단언이 깨질 수 있다.
 
@@ -376,7 +387,7 @@ updated: 2026-11-11
 
 ### 6.1 현재(읽은 사실)
 
-- **Gradle의 node 단계는 SCSS 하나뿐이다.** `build.gradle.kts`: `installSass`(`Exec`, `npm ci`, 입력은 `build-tools/sass/package.json`과 잠금 파일, 출력은 `node_modules`)가 `compileSass`(SCSS 원본을 `build/generated/sass/static/assets/stylesheets`로 복사하고 dart-sass 1.69.7을 실행)에 선행하고, `processResources`가 `from(compileSass)`로 산출물을 클래스패스 자원으로 합친다. **JS에는 Gradle 단계가 없다.** `esm/`와 `common/`은 저장소 파일 그대로 자원이 된다. 즉 이 프로젝트의 서버 빌드는 이미 **Node(`npm` 명령)를 필수 도구로 가진다.**
+- **조사 때 Gradle의 node 단계는 SCSS 하나뿐이었다**(지금은 `installTs`와 `compileTs`가 더 있다, 0.2절). `build.gradle.kts`: `installSass`(`Exec`, `npm ci`, 입력은 `build-tools/sass/package.json`과 잠금 파일, 출력은 `node_modules`)가 `compileSass`(SCSS 원본을 `build/generated/sass/static/assets/stylesheets`로 복사하고 dart-sass 1.69.7을 실행)에 선행하고, `processResources`가 `from(compileSass)`로 산출물을 클래스패스 자원으로 합친다. **옛 JS에는 Gradle 단계가 없다.** `static/` 아래의 `esm/`와 `common/`은 저장소 파일 그대로 자원이 된다. 즉 이 프로젝트의 서버 빌드는 이미 **Node(`npm` 명령)를 필수 도구로 가진다.**
 - **번들 2개는 수동 빌드 + 커밋**이다. `build-tools/minify-js.sh`가 `build-tools/js-bundle`에서 `npm ci` 뒤 `vite build`(vite 8.3.0)를 돌려 `yona-layout.js`, `yona-common.js`를 만들고 결과를 커밋한다. README 마지막 줄: "서버 빌드(Gradle)와는 연결하지 않았다. 입력을 고치면 직접 실행하고 번들을 커밋한다"(`build-tools/js-bundle/README.md`). 맞춤 플러그인(`vite.config.mjs`의 `concatScripts`)이 입력을 **모듈로 만들지 않고 이어 붙여 압축**한다(전역 스크립트라서).
 - **`package.json`은 저장소 루트에 없다.** 있는 곳: `build-tools/sass/package.json`, `build-tools/js-bundle/package.json`(devDependencies `vite 8.3.0`, `jsdom 31.0.0`), 저장소 위 폴더의 `~/yona-convert/package.json`(`playwright ^1.60.0`, `xlsx`, `@playwright/test ^1.63.0`. 시험 하네스가 여기서 Playwright를 찾는다). 이 조사 시점 로컬 Node는 v24.19.0(`fnm`)이다.
 - **`frontend/`의 정체**: `git status`에 `?? frontend/`(추적되지 않음). 안에는 `node_modules/@hotwired/turbo`(8.0.23)와 `node_modules/.package-lock.json`(이름 `yona-frontend`)뿐이고 **`package.json`, 소스, 설정이 없다**. `js-library-alternatives.md`가 htmx의 대안으로 Turbo Drive를 비교한 적이 있고 D-96이 htmx를 택했으므로 **Turbo를 받아 본 흔적으로 보인다(추측, 확인 근거는 이 두 사실뿐)**. TS 작업이 이 폴더 이름을 그대로 쓸지는 총괄이 정한다. 이미 있는 빈 껍데기라 혼선이 없게 정리 여부를 묻는 것이 안전하다(8절 질문 8).
@@ -430,10 +441,10 @@ IA(`ui-ia-gitlab.md`), htmx 수명주기(`ui-htmx-plan.md`), IndexedDB(`ui-clien
 | 묶음 | 대상(가칭, 설계 문서 기준) | 선행 조건 | 예상 규모(추측) | 시험 방법 |
 |---|---|---|---|---|
 | N0 | 도구 체인과 계약 다리: `tsconfig`, `installTs`/`compileTs`, `yona-globals.d.ts`(`$yona`, `Messages`, `yona`, jQuery 플러그인 선언), 시험 하네스의 산출물 경로 전환, `namespace.ts`, `index.ts`(묶음 0, 1의 일부와 공유) | 6절 결정(도구, 출력물) | 설정 수십 줄과 선언 수백 줄 | 산출 JS 위로 기존 시험이 모두 통과, `tsc --noEmit` 0 오류, `esm.test`, `JsLibraryVersionsTest`의 import map 문자열 시험 |
-| N1 | `esm/shell/Page.ts`(htmx 수명주기 규약: `htmx:load`로 마운트, `htmx:beforeCleanupElement`로 해제, 문서 수준 핸들러 한 번만 등록하는 가드, `data-swap-safe` 판정 도우미). `ui-htmx-plan.md` 5절, 14절 5번 | N0 | 100~200줄(`yona.Htmx.js` 127줄 참고) | 모듈 방식 시험: 같은 화면을 일반 이동과 htmx 이동으로 열어 DOM, 콘솔 오류, 클릭 1회 동작 1회, 두 번째 방문, 뒤로 간 뒤가 같은지(`ui-htmx-plan.md` 5절 3번) |
+| N1 | (지금: `core/page.ts`의 정리 함수 등록과 `shell/navigation.ts`의 사이드바 이동으로 구현했다) `esm/shell/Page.ts`(htmx 수명주기 규약: `htmx:load`로 마운트, `htmx:beforeCleanupElement`로 해제, 문서 수준 핸들러 한 번만 등록하는 가드, `data-swap-safe` 판정 도우미). `ui-htmx-plan.md` 5절, 14절 5번 | N0 | 100~200줄(`yona.Htmx.js` 127줄 참고) | 모듈 방식 시험: 같은 화면을 일반 이동과 htmx 이동으로 열어 DOM, 콘솔 오류, 클릭 1회 동작 1회, 두 번째 방문, 뒤로 간 뒤가 같은지(`ui-htmx-plan.md` 5절 3번) |
 | N2 | `esm/store/`(IndexedDB `yona-ui`, `drafts`, `switcher`, `prefs`, `visited`, `search-history`, `meta`, `idb` 래퍼, 메모리 폴백, `BroadcastChannel`). `ui-client-storage.md` 4~6절 | N0, `idb` 도입 결정(vendoring 또는 번들, 3절) | 300~500줄 | 실제 Chromium의 IndexedDB 시험, 다중 탭(`BroadcastChannel`), 쓸 수 없을 때 폴백, localStorage 초안 이전(`temporarySaveHandler` 키 유지) |
-| N3 | `esm/shell/shortcuts.ts`(`data-shortcut` 선언 수집, 문서 수준 핸들러 하나, `htmx:load`마다 재수집, 우선순위 화면 > 맥락 > 전역, `?` 안내 자동 표). 대체 대상 `ShortcutKey.js`(293줄), `Usermenu.js`의 `F` 키, 템플릿 `setKeymapLink` 호출 8곳 | N1(`htmx:load` 재수집), 사이드바 데이터의 `shortcut` 필드(N4) | 200~300줄(`ShortcutKey.js` 참고) | 키 충돌 구조 시험(같은 범위에 같은 키를 두 번 선언하면 실패), `ㄹ`과 `KeyF` 물리 키 처리, 입력 중 무시, IME |
-| N4 | `esm/shell/`의 셸 동작(사이드바 접기, 레일, 서랍 전환, 접힘 기억, 폭 구간, 전환기 탭). 대체 대상 `Usermenu.js`(250줄, jQuery 46곳)와 핀 사이드바 iframe, `layout.html`의 `shallWeOpenLeftNavigation` 인라인 | N1, N2(`prefs`, `switcher`) | 300~600줄(`Usermenu.js` 참고) | 반응형 뷰포트 6가지(344, 390, 673, 768, 1024, 1280), 접근성(`aria-current`, 키보드), 주소 불변 시험 |
+| N3 | (지금: 구현하지 않았고 `ShortcutKey.js`를 쓴다. 지금의 `shell/shortcuts.ts`는 이름만 같고 바로가기 패널을 사이드바로 옮기는 모듈이다) `esm/shell/shortcuts.ts`(`data-shortcut` 선언 수집, 문서 수준 핸들러 하나, `htmx:load`마다 재수집, 우선순위 화면 > 맥락 > 전역, `?` 안내 자동 표). 대체 대상 `ShortcutKey.js`(293줄), `Usermenu.js`의 `F` 키, 템플릿 `setKeymapLink` 호출 8곳 | N1(`htmx:load` 재수집), 사이드바 데이터의 `shortcut` 필드(N4) | 200~300줄(`ShortcutKey.js` 참고) | 키 충돌 구조 시험(같은 범위에 같은 키를 두 번 선언하면 실패), `ㄹ`과 `KeyF` 물리 키 처리, 입력 중 무시, IME |
+| N4 | (지금: `shell/sidebar.ts`, `shell/fill.ts`, `shell/shortcuts.ts`로 일부 구현했고 `Usermenu.js`는 남아 있다) `esm/shell/`의 셸 동작(사이드바 접기, 레일, 서랍 전환, 접힘 기억, 폭 구간, 전환기 탭). 대체 대상 `Usermenu.js`(250줄, jQuery 46곳)와 핀 사이드바 iframe, `layout.html`의 `shallWeOpenLeftNavigation` 인라인 | N1, N2(`prefs`, `switcher`) | 300~600줄(`Usermenu.js` 참고) | 반응형 뷰포트 6가지(344, 390, 673, 768, 1024, 1280), 접근성(`aria-current`, 키보드), 주소 불변 시험 |
 
 새 모듈이 **옛 모듈에 의존하는 곳**은 단 하나로 줄여야 한다: 옛 전역 `$yona.notify/alert`, `Messages`, `yona.http`는 `yona-globals.d.ts`의 선언으로만 부르고 새 모듈끼리는 `import`로 잇는다. 옛 모듈이 새 모듈을 부를 때(예: `yona.ShortcutKey.setKeymapLink` 호출처를 새 선언으로 교체하는 기간)는 전역 `register`를 유지한다.
 
@@ -477,7 +488,7 @@ IA(`ui-ia-gitlab.md`), htmx 수명주기(`ui-htmx-plan.md`), IndexedDB(`ui-clien
 | R5 | 시험 하네스가 소스 텍스트를 정규식으로 잘라 쓴다(`classicFromEsm`, `sourceSnippet`, `templateSnippet`). TS 소스 문법(`import type`, 타입 주석, `satisfies`)이 정규식을 깨뜨린다 | `harness.mjs`, 시험 5개 파일 | 산출 JS를 시험한다(5.2 A). 경계 문자열을 쓰는 `sourceSnippet`의 표지 문자열이 산출물에서 바뀌지 않는지 확인 |
 | R6 | Kotlin 원문 시험 11개가 `esm/*.js` 경로와 원문 문자열에 의존한다 | 5.1절 | 경로를 산출 폴더(또는 TS 원본)로 바꾸고 문자열 단언을 타입 주석에 영향받지 않게 조정 |
 | R7 | 전역에 올라가는 비 `yona.*` 이름(`temporarySaveHandler`, `cancelAllDraftTimers`, `_tab` 등)과 `onclick`/`onsubmit` 속성 23개는 모듈 스코프로 옮기면 사라진다 | 2.3절, 1.4절 | `register`/`window` 대입을 유지. 이름 목록을 계약 시험(템플릿과 모듈이 쓰는 전역 이름이 모두 존재하는지)으로 |
-| R8 | `loadModule`의 폴백 로딩(`service/yona.X.js`)은 죽은 경로이나, 동적 `import()`로 바꾸면 실행 순서와 오류 처리가 달라진다 | `yona.Common.js`(폴백 주소 폴더 없음, `ls` 확인) | 지금은 템플릿이 먼저 모듈 태그를 불러 폴백이 쓰이지 않는다. 지우지 말고 그대로 두거나, 지울 때 선생님 확인을 받는다(정리 판단은 선생님 확인이 필요하다) |
+| R8 | `loadModule`의 폴백 로딩(`service/yona.X.js`)은 죽은 경로이나, 동적 `import()`로 바꾸면 실행 순서와 오류 처리가 달라진다 | `yona.Common.js`(폴백 주소 폴더 없음, `ls` 확인) | 해소: 폴백을 없앴고 등록되지 않은 모듈은 콘솔 오류로 알린다 |
 | R9 | `registerModule`이 호출될 때마다 `[data-bs-toggle=popover]`를 초기화하는 부수 효과가 있다 | `yona.Common.js` | TS에서도 같은 위치에서 같은 일을 하게 하고 시험으로 고정 |
 | R10 | 타입 정의와 실제 복사해 둔 라이브러리 버전의 불일치(`@types/select2` 등)가 가짜 안전감을 준다 | 3절 | 형 검사용 `@types`의 버전을 매니페스트에 기록. 선언이 실제와 다르면 `unknown`으로 두고 좁히는 규칙 |
 | R11 | 지원 브라우저 기준(출력 `target`)을 정하지 않으면 새 문법(`?.`, `??`, 클래스 필드)을 옛 브라우저가 못 읽는다 | import map 자체가 Chrome 89, Firefox 108, Safari 16.4 이상(일반 지식) | 이미 import map을 쓰므로 그 이상이다. `target: ES2022` 같은 값은 도입 때 결정 |
@@ -495,6 +506,8 @@ IA(`ui-ia-gitlab.md`), htmx 수명주기(`ui-htmx-plan.md`), IndexedDB(`ui-clien
 7. **계약 시험(제안)**: (가) 템플릿이 쓰는 `yona.*` 전역 이름과 호출 모양(함수형인지 생성자형인지), (나) 모듈이 쓰는 비 `yona.*` 전역 이름이 모두 등록되는지, (다) import map 문자열, (라) 산출 폴더에 `.ts` 원문이 새지 않는지를 하나의 시험으로 둔다. 이 시험은 이식 때마다 실패로 이식 누락을 알려 준다.
 
 ### 8.3 열린 질문(총괄 판단 필요)
+
+선생님이 2026-11-11에 권장안 전부를 승인하셨다(D-139). 아래는 결정 전의 질문과 권장안이다. 6번의 폴백 경로는 그 뒤에 없앴고, 11번의 시험은 Gradle이 아니라 CI에 연결했다.
 
 | # | 질문 | 선택지와 권장안 |
 |---|---|---|

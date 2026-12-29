@@ -9,12 +9,14 @@ sources:
   - ../e2e/cmmodule.tmp/run.mjs
   - ../e2e/textexp.tmp.mjs
   - decisions.md
-updated: 2026-11-09
+updated: 2026-12-29
 ---
 
 # EasyMDE 시험 (멘션 자동완성과 At.js 패치 항목)
 
 선생님 요청(2026-11-08)으로 EasyMDE를 Yona의 멘션 자동완성(`@` 사용자, `:` 이모지, `#` 이슈) 조건에서 시험했다. 질문은 두 가지였다. **(1) At.js에 패치를 가했던 문제들이 EasyMDE의 기본 상태에서도 생기는가, (2) 생기면 At.js의 패치 내용을 EasyMDE에 적용해 해결할 수 있는가.** 코드와 템플릿은 바꾸지 않았다. 빌드 금지 지시에 따라 Yona의 Gradle과 번들 빌드는 하지 않았고, 임시 폴더에서 패키지를 설치해 Playwright(Chromium)로 시험했다.
+
+> **결과(D-105, D-106, A-418)**: 입력란은 textarea와 서버 미리보기를 유지하고, 멘션 자동완성은 At.js에서 `text-expander-element`로 바꿨다. EasyMDE와 CodeMirror는 쓰지 않는다. 아래에서 "지금"은 시험한 날(2026-11-08, 09)의 상태이다. 구현된 모습은 [markdown-input-github-way.md](markdown-input-github-way.md)에 있다. 시험 스크립트(`e2e/*.tmp`)는 저장소에 넣지 않았다.
 
 ## 이 프로젝트의 이전 기록
 EasyMDE는 이미 한 번 채택했다가 버렸다(`docs/parity/tickets/p3-46.md`, 2026-09-10~11). EasyMDE 2.21.0과 Tribute.js를 붙이다가 **CodeMirror 5의 숨은 `<textarea>`가 Backspace나 Delete 직후 순간적으로 비어 Tribute.js가 맥락을 잃는 구조적 결함**(zurb/tribute#511)에 부딪혔다. 완화책을 시도하자 줄 중간에서 타이핑할 때 문서가 반복 중복되고 무너지는 더 큰 회귀가 생겨 비활성화했고, CodeMirror 6 기반 자체 웹 컴포넌트(`<yona-markdown-editor>`)로 방향을 바꿨다.
@@ -22,7 +24,7 @@ EasyMDE는 이미 한 번 채택했다가 버렸다(`docs/parity/tickets/p3-46.m
 ## 시험 대상
 | 변형 | 구성 |
 |---|---|
-| 기준 | 지금의 Yona: `<textarea>` + At.js 1.5.3(Yona 패치 포함, jQuery 4용 3곳 치환) + jQuery 3.7.1 |
+| 기준 | 시험할 때의 Yona: `<textarea>` + At.js 1.5.3(Yona 패치 포함, jQuery 4용 3곳 치환) + jQuery 3.7.1 |
 | EasyMDE2+Tribute | EasyMDE 2.21.0(CodeMirror 5) + Tribute.js 5.1.3, 입력란에 붙임(예전 `next`의 조합) |
 | EasyMDE2+hint | EasyMDE 2.21.0 + CodeMirror 5의 자체 자동완성 애드온(`show-hint`) |
 | EasyMDE3+플러그인 | EasyMDE 3.0.0-beta.1(CodeMirror 6) + 직접 만든 DOM 플러그인(공개 `EditorView` 메서드만 사용) |
@@ -93,7 +95,7 @@ T1(후보), T2(Backspace 뒤 유지), T3(줄 중간 삽입 `aaa @alice  bbb`), T
 ### 해석
 - **멘션 8개 항목은 채우기와 무관하게 통과**한다. 어제 결론이 채워진 편집기에서도 유지된다.
 - **채우기에서 생기는 실제 결함은 EasyMDE 3의 값 설정 시 `trim`이다.** 생성자의 `initialValue` 옵션은 textarea 내용을 읽는 경로보다 약해서 빈 값이 되었다. 생성 직후 `view.dispatch({changes:{from:0,to:len,insert:원문}})`로 원문을 다시 넣으면 앞뒤 공백까지 보존되어 해결된다(복원 뒤 편집기와 제출 값이 원문과 같았다). 즉 채택하려면 이 복원 단계가 필수이다.
-- 외부 코드가 `textarea.value`를 직접 바꾸는 곳(첨부 삽입, 본문 채우기)은 `editor.value = ...` 또는 `view.dispatch`로 바꿔야 한다. 지금 Yona의 `yona.Attachments.js`와 본문 템플릿 채우기가 그런 곳인지는 이번에 확인하지 않았다.
+- 외부 코드가 `textarea.value`를 직접 바꾸는 곳(첨부 삽입, 본문 채우기)은 `editor.value = ...` 또는 `view.dispatch`로 바꿔야 한다. Yona의 `yona.Attachments.js`(지금은 `esm/Attachments.js`)와 본문 템플릿 채우기가 그런 곳인지는 이번에 확인하지 않았다.
 - `form.reset()` 불일치(F8)는 취소 단추가 `reset`을 쓰는 화면에서만 문제가 된다.
 
 ## CodeMirror 6 직접 사용, 번들 없이 `<script type="module">` (2026-11-09)
@@ -145,6 +147,6 @@ EasyMDE 3의 문제였던 앞뒤 공백 자르기가 **생기지 않는다**(문
 | **캐럿** (2014-04) | 줄 중간 삽입 뒤 캐럿이 삽입 글자 바로 뒤에 있고(`aaa @alice X bbb`, 캐럿 12), 이모지(서로게이트 쌍) 삽입 뒤 이어 입력이 맞다(`x 🙂 X`). 후보 상자는 캐럿 줄 바로 아래에 뜬다. 삽입 뒤 Ctrl+Z는 되돌려지지 않는다(At.js와 같다) |
 
 ### 해석
-- **네 건 모두 조건을 만족한다.** 단 두 가지가 남는다: (1) Safari형 조합 중 Enter를 막는 보호막 한 줄이 필요하다. (2) Alt+Enter 삽입은 지원되지 않는다. Alt+Enter 삽입은 v1.6 At.js의 동작이지만 사용자가 쓰는 단축키로 알려진 것은 없고, 필요하면 `text-expander-value` 대신 별도 keydown으로 `Alt+Enter`를 `Enter`로 바꿔 줄 수 있다.
+- **네 건 모두 조건을 만족한다.** 단 두 가지가 남는다: (1) Safari형 조합 중 Enter를 막는 보호막 한 줄이 필요하다. (2) Alt+Enter 삽입은 지원되지 않는다. Alt+Enter 삽입은 v1.6 At.js의 동작이지만 사용자가 쓰는 단축키로 알려진 것은 없고, 필요하면 `text-expander-value` 대신 별도 keydown으로 `Alt+Enter`를 `Enter`로 바꿔 줄 수 있다. 두 가지 모두 구현에 넣었다(A-418, `esm/Mention.js`).
 - 실제 한글 입력기(Chromium CDP 합성이 아닌)로 쓰는 확인은 이번에도 하지 못했다. 선생님이 직접 확인해 주셔야 한다.
 - 이전 제목 머리말(`[`) 시험 결과(D-102)는 라벨 선택에 내부 동작에 기대는 우회 코드가 필요해서 제목 입력란에는 `<title-input>`을 쓰고, 본문만 `text-expander`로 가는 구성이 맞다.

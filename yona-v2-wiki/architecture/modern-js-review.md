@@ -1,12 +1,14 @@
 ---
 title: 소규모 lib 파일과 화면별 JS의 현대화 검토
 type: architecture
-updated: 2026-11-10
+updated: 2026-12-29
 ---
 
 # 소규모 lib 파일과 화면별 JS의 현대화 검토 (2026-11-10, 선생님 요청)
 
-조사 문서이다. 선생님이 1에서 4단계와 ES 모듈 뼈대를 승인해 구현했다(D-122, A-438, `esm-skeleton.md`). 아래 4절 권장 순서의 1에서 4번이 끝났다. 숫자는 정규식으로 센 근사값이다.
+조사 문서이다. 선생님이 1에서 4단계와 ES 모듈 뼈대를 승인해 구현했다(D-122, A-438, `esm-skeleton.md`). 아래 4절 권장 순서의 1에서 5번이 끝났다. 숫자는 정규식으로 센 근사값이다.
+
+아래 표와 "지금"은 조사한 날의 상태이다. 그 뒤 달라진 것: 2절의 파일은 `lib/filetype.js`와 `lib/elevator/jquery.elevator.css`만 남기고 모두 지웠다. 공통과 화면별 JS는 `common/`의 `yona.Common.js`, `yona.Csrf.js`, `yona.Htmx.js` 셋만 남기고 `esm/`의 ES 모듈로 옮겼다(D-123, [standard-refactor-plan.md](standard-refactor-plan.md)). 번들은 `yona-layout.js`와 `yona-common.js` 2개이다. jQuery와 select2는 그대로 쓰므로 (나)는 하지 않았다.
 
 ## 1. 현재 규모와 구조
 
@@ -69,6 +71,9 @@ updated: 2026-11-10
 6. (나)와 (다)는 select2 대체 결정이 선행되어야 의미가 있다. 이 결정과 별도 단계(S-14)로 다룬다.
 
 ## 5. 선생님께 받을 결정
+
+모두 답을 받았다(D-122, D-123): 4절의 1번부터 5번까지 진행, `favico`는 직접 구현(`esm/ui/Favicon.js`), (다)는 뼈대부터 시작해 모듈로 옮김.
+
 - 2번 교체와 1번 정리를 진행해도 되는가.
 - `favico`: 직접 구현(권장), 그대로, 없앰.
 - 문법 현대화(가)를 기계적으로 한꺼번에 해도 되는가(동작 불변, 시험 390개로 확인).

@@ -1,7 +1,7 @@
 ---
 title: MCP 서버
 type: architecture
-updated: 2026-11-02
+updated: 2026-12-29
 ---
 
 # MCP 서버 (X-6, D-72)
@@ -41,7 +41,7 @@ AI 에이전트(Claude Code, Codex, Antigravity 등)가 MCP(Model Context Protoc
 
 ## 4. 도구
 
-도구는 기존 외부 REST API를 **그대로 부른다**(`McpRestBridge`). 컨트롤러 메서드를 직접 부르면 인터셉터가 맡는 접근 검사(`@AnonymousCheck`, `@IsCreatable` 등)와 범위 검사(`ApiScopeInterceptor`)를 건너뛰므로, 서블릿 디스패처에 가상 요청(`VirtualRequest`)을 넣어 인터셉터, 예외 처리, 메시지 변환을 REST와 똑같이 거친다. 필터 체인은 다시 지나지 않는다(인증은 접근 필터가 이미 채웠다). 그래서 **도구의 권한과 범위는 REST와 항상 같다**: 읽기는 `read:repo`나 `repo`, 쓰기는 `repo`, 프로젝트 접근은 사용자의 실제 권한.
+도구는 기존 외부 REST API를 **그대로 부른다**(`McpRestBridge`). 컨트롤러 메서드를 직접 부르면 인터셉터가 맡는 접근 검사(`@AnonymousCheck`, `@IsCreatable` 등)와 범위 검사(`ApiScopeInterceptor`)를 건너뛰므로, 서블릿 디스패처에 가상 요청(`VirtualRequest`)을 넣어 인터셉터, 예외 처리, 메시지 변환을 REST와 똑같이 거친다. 필터 체인은 다시 지나지 않는다(인증은 접근 필터가 이미 채웠다). 그래서 **도구의 권한과 범위는 REST와 항상 같다**: 읽기는 `read:repo`나 `repo`, 쓰기는 `repo`, 프로젝트 접근은 사용자의 실제 권한. 조직의 OAuth 앱 정책(X-39)도 같게 적용된다.
 
 | 영역 | 읽기 도구 | 쓰기 도구 |
 |---|---|---|
@@ -53,10 +53,11 @@ AI 에이전트(Claude Code, Codex, Antigravity 등)가 MCP(Model Context Protoc
 
 삭제 도구는 이슈와 이슈 댓글만 있다(D-76, 웹 화면과 같은 규칙: 작성자나 프로젝트 관리자, 작성자가 아닌 사람의 댓글이 있는 이슈는 누구도 지울 수 없다). 위키와 보내는 브랜치 삭제는 없다. 병합(`merge_pull_request`, D-75)은 REST와 같은 권한과 브랜치 보호 규칙을 거치며 조건을 채우지 못하면 409로 알린다. 풀 리퀘스트 만들기는 같은 프로젝트의 브랜치 사이만 지원한다.
 
-- **쪽 크기**: 목록은 기본 30, 최대 100이다(`McpRestBridge.pageSize`). 결과 글이 20만 자를 넘으면 앞부분만 보내고 `truncated: true`로 알린다.
-- **오류**: 2xx가 아니면 MCP 도구 오류(`isError`)로 상태와 이유를 알린다. 예외 내용은 노출하지 않는다. REST가 오류를 화면(`ErrorViews`)으로 돌려주는 경로는 가상 요청에서 화면을 그리지 못하므로 다리가 상태만 알아내 "찾을 수 없습니다 (404)" 같은 문장으로 알린다.
+- **쪽 크기**: `list_issues`와 `list_pull_requests`는 기본 30, 최대 100이다(`McpRestBridge.pageSize`). 프로젝트, 이슈 댓글, 위키 페이지 목록에는 쪽 매개변수가 없다. 결과 글이 20만 자를 넘으면 앞부분만 보내고 `truncated: true`로 알린다.
+- **오류**: 2xx가 아니면 MCP 도구 오류(`isError`)로 상태와 이유를 알린다. 외부 REST의 오류는 `GlobalErrorHandler`가 모두 JSON으로 바꾸므로 "찾을 수 없습니다. (404)" 같은 문장 뒤에 그 응답의 `message`를 붙인다. 처리하지 못한 예외도 500 JSON이 되어 예외 내용은 담기지 않는다.
 - **쓰기 스위치**: 관리자가 "MCP 쓰기 도구 허용"(`security.mcp-write-enabled`)을 끄면 쓰기 도구는 호출할 때 거부된다. 계획은 "도구 목록에서 숨긴다"였으나 스타터가 시작할 때 목록을 한 번 정하므로 **호출 거부**로 구현했다(A-330).
 - 위키 페이지 이름에는 `/`를 쓸 수 없다(Yona의 규칙). 하위 경로는 없다.
+- `update_wiki_page`에 `get_wiki_page`가 준 `lastCommit.id`를 `revision`으로 주면, 그 뒤에 페이지가 바뀌었을 때 덮어쓰지 않고 409로 실패한다.
 
 ## 5. 감사와 지표
 
@@ -70,7 +71,7 @@ AI 에이전트(Claude Code, Codex, Antigravity 등)가 MCP(Model Context Protoc
 - 서버가 먼저 보내는 알림과 요청 취소(SSE)는 없다.
 - 도구 호출 속도 제한은 없다. 실패한 토큰 인증의 제한만 있다.
 - `/mcp`가 v1.6의 `/{사용자}` 주소와 겹친다. 로그인 ID가 `mcp`인 사용자의 프로필 주소가 보호 자원 체인에 가려진다(X-1의 `oauth2`와 같은 한계, v1.6 예약어는 바꾸지 않는다).
-- 공식 MCP SDK(TypeScript 1.32.2) 클라이언트로 실제 jar에 붙어 확인했다: 401의 `resource_metadata` 발견, 인가 서버 찾기, PKCE와 `resource` 승인, 토큰 교환, 도구 목록(18개)과 호출, MCP 토큰이 외부 API에서 401, PAT가 `/mcp`에서 401. 실제 Claude Code, Codex, Antigravity 연결은 이 환경에서 직접 확인하지 못했다. 확인 절차는 아래 7절에 있다.
+- 공식 MCP SDK(TypeScript 1.32.2) 클라이언트로 실제 jar에 붙어 확인했다: 401의 `resource_metadata` 발견, 인가 서버 찾기, PKCE와 `resource` 승인, 토큰 교환, 도구 목록(그때 18개, X-41 뒤인 지금은 25개)과 호출, MCP 토큰이 외부 API에서 401, PAT가 `/mcp`에서 401. 실제 Claude Code, Codex, Antigravity 연결은 이 환경에서 직접 확인하지 못했다. 확인 절차는 아래 7절에 있다.
 - 승인 요청의 범위가 앱에 허용된 범위를 넘으면(공식 SDK는 401에 `scope`가 없으면 보호 자원 메타데이터의 `scopes_supported` 전부를 요청한다) 앱의 리디렉션 주소로 `invalid_scope` 오류가 돌아온다. 앱을 만들 때 필요한 범위를 모두 허용해야 한다.
 
 ## 7. 클라이언트 연결 확인 절차

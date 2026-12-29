@@ -9,14 +9,14 @@ sources:
   - src/main/kotlin/dev/yona/access/AccessControl.kt
   - src/main/kotlin/dev/yona/domain/notification/MentionService.kt
   - src/main/kotlin/dev/yona/domain/issue/IssueListService.kt
-updated: 2026-11-03
+updated: 2026-12-29
 ---
 
 # 팀 기능 구현 계획 (X-44)
 
 > **릴리스: v2.1.0에서 구현한다(선생님 결정, 2026-11-03). 현재 v2.0.0 작업 중이므로 그 릴리스에는 포함하지 않는다.**
 >
-> **상태: 계획 작성 완료, 단계 0(상세 확인) 결과 반영(2026-11-03), 선생님 검토 대기.** 단계 0에서 GitHub 문서와 Yona 코드를 확인해 계획의 가정 일부가 틀렸음을 알았고 아래 "단계 0 결과"와 본문에 반영했다. 선생님이 범위를 "깃허브"로 정하셨고, 세부 질문 15개는 7절에 권장안과 함께 있다. 구현은 선생님이 계획을 확인하신 뒤 시작한다. 결정은 [decisions.md](../decisions.md) D-84, 로드맵은 [roadmap.md](../roadmap.md) X-44이다.
+> **상태: 계획 작성 완료, 단계 0(상세 확인) 결과 반영(2026-11-03), 선생님 검토 대기.** 단계 0에서 GitHub 문서와 Yona 코드를 확인해 계획의 가정 일부가 틀렸음을 알았고 아래 "단계 0 결과"와 본문에 반영했다. 선생님이 범위를 "깃허브"로 정하셨고, 세부 질문 16개는 7절에 권장안과 함께 있다. 구현은 선생님이 계획을 확인하신 뒤 시작한다. 결정은 [decisions.md](../decisions.md) D-84, 로드맵은 [roadmap.md](../roadmap.md) X-44이다.
 
 ## 1. 목표와 결론
 
@@ -67,7 +67,7 @@ updated: 2026-11-03
 
 ### 4.1 데이터 (새 테이블 3개)
 
-모두 `SchemaMetadata`의 `INTENDED_ADDITIONS`에 올리고, 내보내기·가져오기 표(`DataTables`, 지금 69개)에 더한다.
+모두 `SchemaMetadata`의 `INTENDED_ADDITIONS`에 올리고, 내보내기·가져오기 표(`DataTables`, 2026-12-29에 84개)에 더한다.
 
 | 테이블 | 열 | 비고 |
 |---|---|---|
@@ -174,12 +174,12 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### (3) `project_user` 직접 조회 분류
 
-`AccessControl` 밖에서 `project_user`를 읽는 곳은 **약 40개소, 25개 파일**이었다. 줄 단위로 읽고 세 가지로 나눴다.
+`AccessControl` 밖에서 `project_user`를 읽는 곳은 **약 40개소, 25개 파일**이었다. 줄 단위로 읽고 세 가지로 나눴다. 2026-12-28에 여러 프로젝트를 훑는 목록과 검색의 읽기 조건을 모은 `ReadConditions`가 생겼으므로(A-721) 팀 권한은 이곳의 JPQL 조건에도 더해야 한다.
 
 | 분류 | 곳 | 팀 처리 |
 |---|---|---|
-| **A. 접근 판정**(팀 권한을 반영해야 한다) | `AccessControl`(`isProjectMember`, `isProjectManager`), `SessionPermissions.projectManager`·`projectMember`, `ProjectService.hasMember`·`isGuest`, `ProjectViewContext.guest`·`projectMember`, `ApiUserNodes.isCandidate`, `BoardWriteController`(공지 권한, 파일 올리기), `PullRequestCreateController`(보내는 프로젝트 후보), `PullRequestPageAssembler`(충돌 도움말의 주소), `IssueService`(이슈 이동 때 라벨 옮기기), `OrganizationService.visibleProjects`, `NoheadViews`, `MigrationService.isAllowedToSettings`, `ProjectTransferService`(보내는 사람이 관리자인지) | 실효 권한 서비스(`TeamAccessService`)로 바꾼다. 단계 2의 주된 일이다 |
-| **B. 구성원 목록·관리**(그대로 둔다) | `ProjectMemberService`, `ExternalProjectMemberApiController`, `ExternalProjectService`, `ProjectCreateService`, `ProjectImportService`, `ForkService`(포크 소유자 등록), `ProjectTransferService.addMember`, `UserPageAssembler.memberCount`, `ProjectHomeService.members`, `ProjectListService`, `MigrationService` 개수, `OrganizationController`, `SiteMailService`(전체 메일) | 팀 접근은 구성원 목록에 섞지 않는다. 별도 "팀 접근" 목록으로 보인다. v1.6의 구성원 계약이 그대로 유지된다 |
+| **A. 접근 판정**(팀 권한을 반영해야 한다) | `AccessControl`(`isProjectMember`, `isProjectManager`), `SessionPermissions.projectManager`·`projectMember`, `ProjectService.hasMember`·`isGuest`, `ProjectViewContext.guest`·`projectMember`, `ApiUserNodes.searchCandidates`, `BoardWriteController`(공지 권한, 파일 올리기), `PullRequestCreateController`(보내는 프로젝트 후보), `PullRequestPageAssembler`(충돌 도움말의 주소), `IssueService`(이슈 이동 때 라벨 옮기기), `OrganizationService.visibleProjects`, `NoheadViews`, `MigrationService.isAllowedToSettings`, `ProjectTransferService`(보내는 사람이 관리자인지) | 실효 권한 서비스(`TeamAccessService`)로 바꾼다. 단계 2의 주된 일이다 |
+| **B. 구성원 목록·관리**(그대로 둔다) | `ProjectMemberService`, `ExternalProjectMemberApiController`, `ExternalProjectService`, `ProjectCreateService`, `ProjectImportService`, `ForkService`(포크 소유자 등록), `ProjectTransferService`(이전 뒤의 역할 정리), `UserPageAssembler.memberCount`, `ProjectHomeService.members`, `ProjectListService`, `MigrationService` 개수, `OrganizationController`, `SiteMailService`(전체 메일) | 팀 접근은 구성원 목록에 섞지 않는다. 별도 "팀 접근" 목록으로 보인다. v1.6의 구성원 계약이 그대로 유지된다 |
 | **C. 수신자·멘션**(정책 결정이 필요하다) | `NotificationReceivers`(풀 리퀘스트 병합 수신자, 새 커밋 수신자는 구독한 **구성원**만), `MentionService.projectMembers`(`@소유자/프로젝트`), `IssueSharerService.changeByProject`(프로젝트 구성원을 공유자로 추가) | **팀 접근자를 "구성원"으로 보지 않는다**(새 커밋 알림을 모든 팀 접근자에게 보내면 소음이 크다). 팀 구성원은 직접 구독해야 받는다. 질문 16 |
 
 중요한 발견: v1.6의 **"게스트"**는 시스템 게스트 사용자가 아니라 "프로젝트에 역할 행이 없는 로그인 사용자"를 뜻하는 화면 개념이다(`ProjectService.isGuest`, `ProjectViewContext.guest`). 팀 접근자는 이 정의에서 게스트이지만 실제 권한은 구성원 이상이다. 그래서 화면 판정(게스트 여부)은 **"역할 행이 없거나 팀 권한도 없는 사용자"**로 바꿔야 하고, 이를 빠뜨리면 팀 구성원에게 게스트용 화면이 보인다. 단계 2의 화면별 시험 항목에 넣었다.
@@ -195,7 +195,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 - 조직 삭제(`OrganizationManagementService.delete`)는 네이티브 SQL로 연관 행을 지운다. 여기에 `team_project`, `team_user`, `team` 삭제를 더한다.
 - 프로젝트 삭제(`ProjectDeletionService`)는 "v1.6 외래 키 그래프에서 닿는 테이블을 모두 처리"하는 구조 시험(`ProjectDeletionServiceTest`)이 있다. `team_project`를 더하면 이 시험이 기대하는 목록도 갱신한다.
-- 새 테이블은 `SchemaMetadata`의 `INTENDED_ADDITIONS`와 `AddedTablesSchemaTest`, 내보내기 표(`DataTables`, 지금 69개)에 올린다.
+- 새 테이블은 `SchemaMetadata`의 `INTENDED_ADDITIONS`와 `AddedTablesSchemaTest`, 내보내기 표(`DataTables`, 2026-12-29에 84개)에 올린다.
 
 ## 5. 단계 (모두 TDD)
 
@@ -210,7 +210,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 | 6 리뷰 요청 | 팀 리뷰 요청, 알림, 팀 구성원 리뷰가 요청을 채움 | 풀 리퀘스트 시험 |
 | 7 REST, CLI, 어댑터 | 엔드포인트, 범위 규칙, OpenAPI, `yona team`, Magpie `add_team_member` 갱신 | REST 시험, Go 시험, 어댑터 실제 확인 |
 | 8 규칙 묶음 | X-35의 바이패스·푸시 허용 "종류와 대상 번호" 구조를 만들고 팀을 대상으로 더함 | 규칙 묶음 시험 |
-| 9 마무리 | 문서, 화면 확인(Playwright 한 번), 전체 시험, 세 DB(H2, PostgreSQL, MariaDB) 확인 | 전체 |
+| 9 마무리 | 문서, 화면 확인(Playwright 한 번), 전체 시험, 시험하는 DB 모두(H2, PostgreSQL, MariaDB, MSSQL, Cubrid) 확인 | 전체 |
 
 ## 6. 위험과 한계
 

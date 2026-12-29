@@ -15,7 +15,7 @@ A project opts into this tool by naming it in its manifest under *Tools enabled*
 | Issue-body schema | [`issue-template.md`](issue-template.md) | The `### <field>` body convention and the recipes that read and replace one field |
 | Lifecycle labels | [`labels.md`](labels.md) | Generic lifecycle-label taxonomy and a check for the labels a project lacks |
 | Status rollup | [`status-rollup.md`](status-rollup.md) | The single status comment per tracker: find, append, delete a folded legacy comment |
-| Source control (VCS) | [`source-control.md`](source-control.md) | Git recipes on a local checkout; Yona repositories are plain Git remotes |
+| Source control (VCS) | [`source-control.md`](source-control.md) | Git recipes on a local checkout; Yona Git repositories are plain Git remotes |
 
 ## When to replace this tool with another
 

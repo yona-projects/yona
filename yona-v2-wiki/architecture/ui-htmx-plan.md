@@ -8,12 +8,17 @@ sources:
   - src/main/resources/static/assets/javascripts/common/yona.Htmx.js
   - src/main/resources/static/assets/javascripts/common/yona.Csrf.js
   - src/main/resources/templates/issue/partial-list-wrap.html
-updated: 2026-11-11
+updated: 2026-12-29
 ---
 
 # 새 UI의 htmx 활용 설계
 
-> **상태: 설계 제안(`decisions.md` D-136).** 선생님이 "htmx도 적극 활용하라"고 지시하셨다. 이 문서는 **어디에 어떻게 쓸지**, **지금 구조와 부딪히는 곳**, **결정할 것**을 정한 제안이다. 구현하지 않았다. IA 제안(`ui-ia-gitlab.md`), 저장소 설계(`ui-client-storage.md`)와 함께 브랜치 `ui-improvements`에서 진행한다.
+> **상태: 승인(`decisions.md` D-136, 2026-11-11), 사이드바 이동만 구현했다.** 선생님이 "htmx도 적극 활용하라"고 지시하셨다. 이 문서는 **어디에 어떻게 쓸지**, **지금 구조와 부딪히는 곳**, **결정할 것**을 정한 설계이다. 구현한 것과 그 방식은 [ui-shell-implementation.md](ui-shell-implementation.md)에 있고, 설계와 다르게 된 것은 다음과 같다(A-473, A-475, A-477).
+>
+> - 서버는 조각을 따로 만들지 않는다. 사이드바 이동은 전체 문서를 받아 `hx-select=".shell-main"`과 `hx-select-oob="#shellSidebar, #pageTitle"`로 고른다. 그래서 6절의 조각 응답과 `Vary: HX-Request`는 쓰지 않는다(14절 결정 2의 (나)에 해당한다). `HX-Boosted`가 있으면 목록 화면도 조각이 아니라 전체 화면을 준다.
+> - 본문 영역의 표지는 `#shell-main`이 아니라 `.shell-main` 클래스이다. 화면 단위 옵트인은 `data-swap-safe` 표지로 하고 템플릿 63개에 있다.
+> - 수명주기 모듈은 `src/main/frontend/ts/core/page.ts`이다. 떠날 때 부를 정리 함수를 `onPageLeave`로 등록한다. 본문이 바뀌면 `yona:content-replaced` 이벤트를 보낸다.
+> - 폼 제출(422), 행 갱신, 지연 불러오기, 입력 중 검색, 폴링, 전환기의 IndexedDB 보관은 구현하지 않았다.
 
 ## 1. 목표와 제약
 
@@ -24,13 +29,13 @@ updated: 2026-11-11
   3. 보안: CSRF, XSS 책임은 지금 그대로이며(11절), 서버의 권한 검사는 htmx 헤더와 무관하다.
   4. 지금 쓰는 화면이 깨지지 않는다. **전체 화면을 한꺼번에 바꾸지 않는다**(5절의 옵트인).
 
-## 2. 지금의 htmx(코드에서 확인, 2026-11-11)
+## 2. 셸 이동을 넣기 전의 htmx(코드에서 확인, 2026-11-11)
 
-- 도입은 D-96이다(jquery-pjax를 htmx 2.0.11로 대체). **범위는 목록 화면에 한정**된다: 이슈 목록, 내 이슈 목록, 풀 리퀘스트 목록, 조직의 이슈와 풀 리퀘스트 목록의 `div[list-container]` 영역 하나를 바꾼다. 사용하는 속성은 `hx-get`, `hx-target`, `hx-select`, `hx-swap`, `hx-push-url`, `hx-request`와 페이지 링크의 `hx-boost`뿐이다(템플릿 5개).
+- 도입은 D-96이다(jquery-pjax를 htmx 2.0.11로 대체). **범위는 목록 화면에 한정**된다: 이슈 목록, 내 이슈 목록, 풀 리퀘스트 목록, 조직의 이슈와 풀 리퀘스트 목록의 `div[list-container]` 영역 하나를 바꾼다(그 뒤 내 파일이 더해졌다, A-500). 사용하는 속성은 `hx-get`, `hx-target`, `hx-select`, `hx-swap`, `hx-push-url`, `hx-request`와 페이지 링크의 `hx-boost`뿐이다(템플릿 5개).
 - **서버 계약**: htmx가 모든 요청에 붙이는 `HX-Request: true`로 서버가 조각 응답을 구분한다(`AjaxRequests.isHtmx`, D-98). v1.6 pjax의 `X-PJAX`는 더 이상 보내지 않는다.
 - **공통 설정**(`yona.Htmx.js`): 이동 이력은 저장하지 않는다(`historyCacheSize=0`, `refreshOnHistoryMiss=true`: 뒤로 가기는 서버에서 새로 불러온다. 화면 스냅샷은 jQuery로 붙인 select2 등을 되살리지 못하기 때문). 속성 정착 끔(`attributesToSettle=[]`), `allowEval=false`, `includeIndicatorStyles=false`. 서버 오류, 연결 실패, 시간 초과, 목록 표지(`list-container`)가 없는 응답(로그인 화면 등)은 **일반 이동으로 같은 주소를 다시 연다**. 진행 막대는 NProgress이다. 요청 시간 제한은 목록에서 3초(pjax에서 옮김).
 - **CSRF**: `yona.Csrf.js`가 XHR과 `fetch`에 `X-XSRF-TOKEN` 헤더를 전역으로 붙이므로 htmx의 POST도 그대로 통과한다.
-- **지금 없는 것**: 폼 제출, 부분 갱신, 지연 불러오기, 폴링은 htmx로 하지 않는다. 화면 이동은 전부 전체 문서 이동이다. 레거시 핀 사이드바는 iframe이다(IA 2절).
+- **지금 없는 것**: 폼 제출, 부분 갱신, 지연 불러오기, 폴링은 htmx로 하지 않는다. 화면 이동은 전부 전체 문서 이동이다. 레거시 핀 사이드바는 iframe이다(IA 2절). 이 가운데 화면 이동은 그 뒤 바뀌었다: 표지가 있는 화면 사이의 사이드바 이동은 htmx이고, iframe은 `/user/sidebar` 주소에만 남았다.
 
 ## 3. 원칙
 
@@ -139,8 +144,8 @@ updated: 2026-11-11
 
 ## 15. 확인하지 못한 것
 
-- 화면 40여 개 가운데 **swap-safe인 화면이 어느 것인지** 조사하지 않았다(IA의 P1 때 화면별로 판정한다). 문서 수준 핸들러를 쌓는 모듈의 실태와 화면별 초기화 방식(`$yona.loadModule`, 인라인 스크립트)을 전수 조사하지 않았다.
+- 이 설계를 쓸 때는 화면 40여 개 가운데 **swap-safe인 화면이 어느 것인지** 조사하지 않았다. 그 뒤 화면별로 판정해 표지를 달았다(`ui-shell-implementation.md`). 문서 수준 핸들러를 쌓는 모듈의 실태와 화면별 초기화 방식(`$yona.loadModule`, 인라인 스크립트)을 전수 조사하지 않았다.
 - htmx 2.0.11에서 4xx 응답 교체(`responseHandling`, `hx-target-4xx` 확장 등)의 정확한 설정 방법은 확인하지 않았다(버전별 차이가 있다). 구현 때 시험으로 정한다.
 - 지금 설정에 `allowScriptTags`, `selfRequestsOnly` 값이 적혀 있지 않아 기본값(각각 켜짐)이라고 추정했다. 실제 값은 확인하지 못했다.
-- `AjaxRequests.isHtmx`(서버)의 상세 구현과 조각 응답을 만드는 컨트롤러 패턴은 읽지 않았다.
+- `AjaxRequests.isHtmx`는 `HX-Request`가 참이고 `HX-Boosted`가 참이 아닐 때만 참이다(A-477).
 - 폴드와 태블릿 실기기에서의 htmx 이동은 확인하지 못했다.

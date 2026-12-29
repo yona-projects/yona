@@ -31,7 +31,7 @@ v1.6(Play 2.3, MariaDB)이 만든 데이터베이스를 그대로 두고 v2 서�
 - v1.6 저장소 디렉터리(`repo/git`, `repo/hg` 등)를 v2의 `yona.data-dir`이 가리키게 한다. 이관 3번이 저장소의 브랜치를 읽는다.
   저장소를 읽지 못하면 경고만 남기고 기본 브랜치 이름 하나로 규칙을 만든다(실패하지는 않지만 브랜치별 규칙이 하나로 줄어든다, A-257).
   이 단계는 한 번만 돌고 다시 실행해도 빠진 브랜치의 규칙을 만들지 않는다. 브랜치를 읽지 못했다는 경고(`Could not read the branches`)가 나왔으면 폴더를 바로잡은 뒤 DB 백업을 되돌리고 이관을 처음부터 다시 한다.
-- **Git 풀 리퀘스트의 숨은 참조 이름을 옮긴다(D-93, A-397).** v1.6은 `refs/yobi/pull/<번호>/head`, `merged`, `refs/yobi/pull-check/...`를 만들고 v2는 `refs/yona/...`를 쓴다. 저장소를 복사한 뒤 `scripts/migrate-v16.sh`(그리고 그것을 부르는 `migrate-v16-h2.sh`)를 `--yona.data-dir`(또는 환경 변수 `YONA_DATA_DIR`)와 함께 돌리면 **데이터 이관이 성공한 뒤 `tools/migrate-git-refs.sh`를 함께 돌린다**(A-670). 데이터 디렉터리를 알 수 없거나 `--skip-git-refs`를 주면 건너뛰고 알린다. 내보내기 파일 가져오기(`/sites/import`)와 서버 시작은 이 일을 하지 않으므로 그때는 스크립트를 직접 돌린다(`[--dry-run] <데이터 디렉터리>`, 멱등, 저장소마다 한 트랜잭션). 옮기지 않으면 기존 풀 리퀘스트의 head와 merged 참조를 찾지 못한다. 같은 이름 바꾸기에서 로그인 유지 쿠키(`yobi.token` → `yona.token`, 한 번 로그아웃), Git과 SVN 인증 영역(`Yobi` → `Yona`), 웹훅 `User-Agent`(`Yobi-Hookshot` → `Yona-Hookshot`), 백업 파일 이름(`yobi-data-` → `yona-data-`)도 바뀌었다.
+- **Git 풀 리퀘스트의 숨은 참조 이름을 옮긴다(D-93, A-397).** v1.6은 `refs/yobi/pull/<번호>/head`, `merged`, `refs/yobi/pull-check/...`를 만들고 v2는 `refs/yona/...`를 쓴다. 저장소를 복사한 뒤 `scripts/migrate-v16.sh`(그리고 그것을 부르는 `migrate-v16-h2.sh`)를 `--yona.data-dir`(또는 환경 변수 `YONA_DATA_DIR`)와 함께 돌리면 **데이터 이관이 성공한 뒤 `tools/migrate-git-refs.sh`를 함께 돌린다**(A-670). 데이터 디렉터리를 알 수 없거나 `--skip-git-refs`를 주면 건너뛰고 알린다. 데이터 디렉터리에 `repo/git`이 없으면 데이터 이관은 끝났어도 스크립트가 종료 코드 2로 끝나므로, 저장소를 아직 옮기지 않았거나 Git 저장소가 없는 사이트는 `--skip-git-refs`를 준다. 내보내기 파일 가져오기(`/sites/import`)와 서버 시작은 이 일을 하지 않으므로 그때는 스크립트를 직접 돌린다(`[--dry-run] <데이터 디렉터리>`, 멱등, 저장소마다 한 트랜잭션). 옮기지 않으면 기존 풀 리퀘스트의 head와 merged 참조를 찾지 못한다. 같은 이름 바꾸기에서 로그인 유지 쿠키(`yobi.token` → `yona.token`, 한 번 로그아웃), Git과 SVN 인증 영역(`Yobi` → `Yona`), 웹훅 `User-Agent`(`Yobi-Hookshot` → `Yona-Hookshot`), 백업 파일 이름(`yobi-data-` → `yona-data-`)도 바뀌었다.
 
 ## 2. 설정 옮기기 (이관 스크립트가 변환)
 
@@ -65,7 +65,7 @@ scripts/migrate-v16.sh build/libs/yona-2.0.0-SNAPSHOT.jar --v16-conf=/opt/yona-1
   3. 그 임시 파일을 `--v16-conf`로 다시 준다. 같은 키가 본문과 포함 파일에 둘 다 있으면 Play처럼 나중에 적힌 값이 이기도록 뒤에 붙인다.
   포함 파일을 자동으로 따라가지 않는 까닭은 경로 해석(상대 경로, 클래스패스 자원)과 순환 포함을 신경 써야 하는데 v1.6 기본 설치에는 필요한 경우가 없기 때문이다(A-610).
 - **LDAP**: v1.6은 설정 파일로만 정했고 v2는 사이트 설정(DB)이 설정 파일보다 우선한다(D-82). 변환기는 `ldap.*`를 `yona.ldap.*`로 옮기고, 이어지는 데이터 이관 5단계가 켜진 LDAP을 `ldap_settings` 행으로 옮긴다. 이관 뒤에는 사이트 관리 화면에서 고치고, 설정 파일의 LDAP 값은 지워도 된다.
-- **비밀 키**: `application.secret`은 `yona.secret`이 된다. v2에서는 2단계 인증 비밀 값, 백업 코드, LDAP 조회 계정 비밀번호와 SSO 비밀 값의 암호화 키를 이 값에서 만든다(v1.6은 세션 서명에 썼다). 값이 기본 문자열이거나 비어 있으면 첫 기동 화면이 나온다. 운영 중에 바꾸면 이미 저장한 암호화 값을 읽지 못하므로 v1.6의 값을 그대로 옮기고 이후로는 바꾸지 않는다.
+- **비밀 키**: `application.secret`은 `yona.secret`이 된다. v2에서는 2단계 인증 비밀 값, 백업 코드, LDAP 조회 계정 비밀번호와 SSO 비밀 값의 암호화 키를 이 값에서 만들고, 로그인 유지 쿠키와 LFS 임시 토큰도 이 값으로 서명한다(v1.6은 세션 서명에 썼다). 값이 기본 문자열이거나 비어 있으면 첫 기동 화면이 나온다. 운영 중에 바꾸면 이미 저장한 암호화 값을 읽지 못하므로 v1.6의 값을 그대로 옮기고 이후로는 바꾸지 않는다.
 - 사용자가 직접 준 `--spring.config.additional-location`이 있으면 변환한 파일보다 우선한다.
 - 스크립트에는 `--server.port`를 주지 않는다. 스크립트가 `--server.port=0`을 붙인다.
 
@@ -83,7 +83,7 @@ scripts/migrate-v16.sh build/libs/yona-2.0.0-SNAPSHOT.jar --v16-conf=/opt/yona-1
 | `application.update.notification.interval` 없음 | 1시간 | v2 기본값은 6시간 | 키가 없으면 `1h`로 고정하고 알린다 |
 | `application.context` | 라우터와 링크의 접두어(`/`나 빈 값) | v2는 앞뒤 슬래시를 떼고 링크 접두어와 서블릿 컨텍스트 경로로 쓴다 | 값은 그대로 옮긴다(앞뒤 슬래시 차이는 v2가 정리한다, `SiteUrls`) |
 | 기간 설정(`60s`, `6h` 등) | `getMilliseconds`가 문자열과 숫자(밀리초)를 받는다 | v2의 `Duration` 바인딩이 같은 형식을 받는다 | 값 그대로 옮긴다 |
-| `application.secret` | 세션 서명 | 2단계 인증, SSO, LDAP 조회 계정의 암호화 키 | 값 그대로 옮긴다(위 "비밀 키") |
+| `application.secret` | 세션 서명 | 2단계 인증, SSO, LDAP 조회 계정의 암호화 키, 로그인 유지 쿠키와 LFS 토큰의 서명 키 | 값 그대로 옮긴다(위 "비밀 키") |
 
 각 키의 목적, 기본값, v2에서 읽는 곳은 [v16-config-key-reference.md](v16-config-key-reference.md)에 키별로 정리했다. 위 표에 없는 키는 이름과 값의 형식이 같다는 것을 v1.6 소스의 읽는 방식과 v2 `YonaProperties`의 설명으로 확인했다. 확인 범위와 방법은 `V16ConfigConverterTest`가 지킨다: v2 설정 주석에 v1.6 키로 적힌 이름은 모두 변환기가 알아야 하고, 변환 결과의 모든 `yona.*` 키는 `YonaProperties`에 있어야 한다.
 v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.*` 키는 모두 소스에서 읽힌다(`yona.signup.*`는 `Signup.required()`로, `yona.ldap.*`는 `LdapSettingsService.effective()`로, `yona.imap.*`는 `MailboxService`로).
@@ -99,7 +99,7 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 - 인증과 키: `api_token`, `api_token_scope`, `device_authorization`, `device_authorization_scope`, `oauth_client`, `oauth_authorization`, `oauth_consent`, `two_factor_credential`, `two_factor_backup_code`, `known_device`, `attempt_record`, `gpg_key`, `ssh_key`, `deploy_key`
 - 그 밖: `lfs_lock`, `ruleset`, `audit_log`, `audit_chain_head`, `audit_stream_cursor`, `site_setting`
 
-**기존 테이블에 더해지는 컬럼 10개** (기존 행은 v1.6과 같게 동작한다)
+**기존 테이블에 더해지는 컬럼 12개** (기존 행은 v1.6과 같게 동작한다)
 
 | 테이블 | 컬럼 | 기존 행의 값과 동작 |
 |---|---|---|
@@ -128,7 +128,7 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 | 2 | `n4user.token`을 해시해 `api_token` 행으로 옮긴다(옛 컬럼은 비운다) | 옛 사용자 토큰이 동작하지 않는다 |
 | 3 | 프로젝트의 리뷰어 수 설정을 브랜치별 규칙 묶음(`ruleset`, 브랜치마다 하나)으로 옮기고 설정을 끈다. 이름이 255자를 넘거나 대소문자만 다른 이름과 겹치면 규칙 묶음의 이름만 줄이고 해시를 붙인다. 255자를 넘는 브랜치는 풀 리퀘스트를 받을 수 없으므로 `too long` 경고를 남기고 건너뛴다(다시 이관할 필요가 없다, A-752) | 리뷰어 수 요건이 적용되지 않는다 |
 | 4 | 승인 집합에만 있는 승인에 리뷰 행을 만들고, 새 규칙으로 병합 요건을 잃은 열린 요청에 안내한다 | 승인이 리뷰 화면에 보이지 않는다 |
-| 5 | 설정 파일로 켜 둔 LDAP을 사이트 설정(`ldap_settings`)으로 옮긴다. LDAP이 꺼져 있으면 만들지 않고, 화면에서 이미 저장한 값은 덮어쓰지 않는다 | 설정 파일 값이 계속 쓰이지만 화면에서 고치기 전까지 DB에 행이 없다 |
+| 5 | 설정 파일로 켜 둔 LDAP을 사이트 설정(`ldap_settings`)으로 옮긴다. LDAP이 꺼져 있으면 만들지 않고, 화면에서 이미 저장한 값은 덮어쓰지 않는다. 서버 주소, 포트, 기준 DN이 저장 검증을 통과하지 못하면(기준 DN이 비어 있는 경우 등) 경고만 남기고 옮기지 않으며 `ldapSettings=1`이 미적용으로 남는다 | 설정 파일 값이 계속 쓰이지만 화면에서 고치기 전까지 DB에 행이 없다 |
 
 순서를 바꾸면 안 된다(뒤 단계가 앞 단계의 결과를 쓴다).
 
@@ -206,7 +206,7 @@ git clone ssh://git@호스트:2222/소유자/저장소.git
 
 | 확인 | 결과 |
 |---|---|
-| 처음 시작 | 정상 시작. 테이블 61개에서 90개로 늘고 컬럼 10개 추가, v1.6 컬럼은 변경 없음. 경고: 번호 없음·`REJECTED` 2건, 옛 토큰 1건, 리뷰어 설정 1건, 승인 누락 2건 |
+| 처음 시작 | 정상 시작. 테이블 61개에서 90개로 늘고 컬럼 10개 추가(지금은 12개이다. `pull_request`의 `checked_commit_id`, `checked_to_branch`가 2026-12-28에 늘었다), v1.6 컬럼은 변경 없음. 경고: 번호 없음·`REJECTED` 2건, 옛 토큰 1건, 리뷰어 설정 1건, 승인 누락 2건 |
 | 이관 1회차(13초) | 토큰 1건, 리뷰어 설정 1건, 승인 리뷰 2건 이관. 번호 없던 요청에 번호 5, `REJECTED`가 `CLOSED`로, 규칙 1개. 이관 후 미적용 0 |
 | 이관 2회차 | 모든 건수 0, DB 상태 동일(멱등) |
 | 이관 뒤 시작 | 경고 없음 |
@@ -216,7 +216,7 @@ git clone ssh://git@호스트:2222/소유자/저장소.git
 ### 설정 변환까지 포함한 재리허설 (같은 날)
 
 v1.6 기본 설정 파일에서 DB 주소(`jdbc:mysql:`), 사용자, 비밀번호, 비밀 키만 바꾼 설정을 `--v16-conf`로 주어, **v2를 한 번도 시작하지 않은 v1.6 DB**에 스크립트 한 번을 돌렸다.
-63개 키가 변환됐고(`jdbc:mysql`을 `jdbc:mariadb`로 바꿨다는 참고, 알 수 없는 키 `smtp.archive.size`, `smtp.mock`, 없어진 기능 키 3개 보고), 스키마가 90개 테이블로 만들어지고 데이터 이관 건수는 첫 리허설과 같았다.
+63개 키가 변환됐고(`jdbc:mysql`을 `jdbc:mariadb`로 바꿨다는 참고, 알 수 없는 키 `smtp.archive.size`, `smtp.mock`, 없어진 기능 키 3개 보고. 지금은 `smtp.mock`을 `yona.smtp.mock`으로 옮기고 `smtp.archive.size`는 알리지 않고 버린다), 스키마가 90개 테이블로 만들어지고 데이터 이관 건수는 첫 리허설과 같았다.
 이어 `--spring.config.additional-location=file:<변환 파일>`만으로 서버를 시작해 첫 기동 화면이 아니라 로그인 화면이 나오고(비밀 키 반영), 사이트 이름이 설정대로이며, v1.6 비밀번호 로그인(argon2id로 승급)과 옛 토큰이 동작했다.
 
 리허설에서 만난 함정은 위 가이드의 "준비"와 "설정 옮기기"에 반영했다: Java 25, `yona.secret`, 옵션의 `--server.port`, 저장소 디렉터리.
@@ -224,7 +224,7 @@ v1.6 기본 설정 파일에서 DB 주소(`jdbc:mysql:`), 사용자, 비밀번�
 ### 이 리허설이 보증하지 않는 것
 
 - 합성 데이터라서 수만 건의 실제 데이터에서의 소요 시간과 이상 값(예: 깨진 날짜, 고아 행)은 확인하지 못했다.
-- 저장소 디렉터리가 없는 상태로 돌렸으므로 3번 단계의 브랜치별 규칙 생성은 기본 브랜치 한 개 경로만 확인했다. 저장소가 있을 때의 동작은 `ReviewerSettingMigration`의 시험이 다룬다.
+- 저장소 디렉터리가 없는 상태로 돌렸으므로 3번 단계의 브랜치별 규칙 생성은 기본 브랜치 한 개 경로만 확인했다. 저장소가 있을 때의 동작은 `ReviewerSettingMigrationTest`가 다룬다.
 - 로그인 화면은 `curl`로 확인했고 브라우저 화면 확인은 하지 않았다.
 - Mercurial과 SVN 저장소, 첨부 파일 디렉터리의 이전은 다루지 않았다.
 
@@ -246,7 +246,7 @@ V16_TIMEZONE=Asia/Seoul scripts/migrate-v16-h2.sh build/libs/yona-2.0.0.jar \
 
 **지킬 것**
 - **v1.6 서버는 꺼져 있어야 한다.** 켜져 있으면 파일이 일관되지 않을 수 있고 변환기가 실패할 수 있다.
-- **대상 v2 DB는 새 것으로 쓴다.** 가져오기는 대상 테이블을 비우고 교체한다. 그래서 `--yes`를 주어야 시작한다(없으면 멈춘다).
+- **대상 v2 DB는 새 것으로 쓴다.** 가져오기는 대상 테이블을 비우고 교체한다. 그래서 `--yes`를 주어야 시작한다(없으면 터미널에서는 계속할지 묻고, 터미널이 아니면 멈춘다).
 - **`V16_TIMEZONE`은 v1.6 서버가 돌던 시간대로 준다.** 옛 시각을 이 시간대로 읽는다. 다르면 모든 시각이 어긋난다(예: v1.6이 KST로 돌았는데 UTC로 읽으면 9시간 차이).
 - **저장소와 첨부는 따로 옮긴다.** 이 스크립트는 DB만 옮긴다. v1.6의 `repo/git`, `repo/svn`을 `<data-dir>/repo/`로, `uploads`를 `<data-dir>/uploads`로 복사하거나, `--yona.data-dir`를 v1.6 설치 폴더로 준다(배치가 같다).
 - 변환한 JSON은 `--keep-export=FILE`을 주지 않으면 임시 파일이고 끝나면 지운다(비밀번호 해시가 들어 있어 소유자만 읽도록 만든다).

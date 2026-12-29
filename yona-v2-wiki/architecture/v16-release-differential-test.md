@@ -2,10 +2,12 @@
 title: 공식 v1.16.0 실행 비교 시험
 type: architecture
 sources: [tools/v16-diff/, https://github.com/yona-projects/yona/releases/tag/v1.16.0]
-updated: 2026-10-27
+updated: 2026-12-29
 ---
 
 # 공식 v1.16.0 실행 비교 시험
+
+> 동등성 점검은 2026-10-28에 끝났다. 아래의 건수와 결과는 그때의 기록이다. 지금은 도구를 요청받을 때만 돌린다(`decisions.md`). 그 뒤 v1.6과 다르게 고치거나 더한 것은 [differences-from-v16.md](differences-from-v16.md)에 있고, 다시 돌리면 그만큼 차이가 늘어난다.
 
 v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `isEmailExist`, `mentionListAtCommitDiff`, 이슈 댓글 수) 라운드마다 새 불일치가 나왔다.
 그래서 공식 릴리스 `yona-h2-v1.16.0-bin.zip`(JDK 8, H2)을 그대로 띄우고 v2와 같은 요청을 보내 응답을 대조한다. 코드를 따로 빌드하지 않는다.
@@ -14,21 +16,21 @@ v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `i
 
 | 파일 | 역할 |
 |---|---|
-| `servers.sh` | 두 서버(v1.6: 19200, v2: 19300) 시작, 종료, 데이터 저장(`snapshot`), 되돌리기(`restore`), v2 빌드(`build`). 프로세스는 pid 파일로만 다룬다. `start`, `restart`, `snapshot`, `restore`는 두 서버가 모두 떴을 때만 종료 코드가 0이다 |
+| `servers.sh` | 두 서버(v1.6: 19200, v2: 19300) 시작, 종료, 데이터 저장(`snapshot`), 되돌리기(`restore`), v2 빌드(`build`), 지금 데이터 그대로 다시 빌드해 띄우기(`redeploy-v2`, `redeploy_v2.sh`). 프로세스는 pid 파일로만 다룬다. `start`, `restart`, `snapshot`, `restore`는 두 서버가 모두 떴을 때만 종료 코드가 0이다 |
 | `harness.py` | 같은 `Step` 목록을 두 서버에 보내 상태 코드, 주요 헤더, 본문(JSON은 구조, HTML은 정규화한 요소 목록)을 비교하고 보고서를 쓴다. 요청을 하나라도 보내지 못하면 종료 코드 1로 끝난다 |
 | `scenarios/*.py` | `anon_basic`(익명 둘러보기), `data1`(사용자, 프로젝트, 이슈, 글 만들기), `pages1`(모든 사용자 x 화면 1200건), `repo1`(git 저장소 화면 366건), `md1`(마크다운 조각), `forms1`(폼과 변경 요청, 권한 행렬), `pr1a`/`pr1`(포크와 풀 리퀘스트, `pr1.sh`로 브랜치를 먼저 올린다), `svn1`(`svnprep.sh`로 8개 리비전을 올린 Subversion 프로젝트, data3 상태), `mail1`/`gitpush.sh`(커밋 코멘트, 비밀번호 재설정, 푸시 알림), `hook0`/`hook1`(웹훅 네 종류의 요청 본문), `life1`(이름 바꾸기, 이전, 삭제), `proto1`(Git, Subversion 인증 행렬), `misc1`(추천 취소, 기본 브랜치, 초기화, 이메일 확인, 정적 파일), `site1`(사이트 관리자의 내보내기, 가져오기, 메일 대상, 삭제), `api1`(`-_-api/v1` 토큰 API, `NORMALIZE_ENTITY_IDS`로 JSON `id`를 가린다) |
-| `smtpsink.py`, `mailcompare.py`, `httpsink.py`, `hookcompare.py`, `msgcompare.py` | 두 서버가 보내는 알림 메일과 웹훅 요청, 언어별 메시지를 받아 짝지어 대조한다(`servers.sh start`가 수신기도 띄운다). 비교용 서버는 알림 메일 지연을 3초로 줄여 띄운다 |
+| `smtpsink.py`, `mailcompare.py`, `httpsink.py`, `hookcompare.py`, `msgcompare.py` | 두 서버가 보내는 알림 메일과 웹훅 요청, 언어별 메시지를 받아 짝지어 대조한다(`servers.sh start`가 수신기도 띄운다). 비교용 서버는 알림 메일 지연을 3초로 줄이고, v2는 요청 위조 방지(`yona.csrf-protection`)를 끄고 띄운다 |
 | `clients.py` | 실제 `git`과 `svn` 클라이언트로 두 서버에 같은 일을 시켜 결과를 대조한다(35MB 푸시와 복제, 한글 경로, 인증 흐름, 태그, 브랜치 삭제, 얕은 복제, svn 가져오기, 이력, 잠금). `regress.sh`는 모든 시나리오를 다시 돌려 이전 차이 건수와 견준다 |
 | `clients2.py` | 실제 클라이언트 두 번째 대조: 공개 범위 x 사용자 x 읽기와 쓰기 행렬, git(많은 참조, 얕은 복제, 부분 복제, 미러, 원자적 푸시), svn(병합, 전환, 내보내기, 잠금). 남은 차이는 JGit 버전의 진행률 표시와 `--atomic` 지원, 무작위 UUID뿐이다 |
 | `gitprep.sh`, `mkproject.py` | 같은 내용과 같은 시각의 git 저장소를 만들어 두 서버에 올린다. 커밋 해시가 같아 화면을 그대로 대조할 수 있다 |
 | `mdcompare.py`, `mdfuzz.py` | 마크다운 미리보기를 파일과 무작위 조각으로 직접 대조한다 |
 | `probe.py`, `show.py`, `formdump.py` | 요청 하나를 나란히 보여 주는 도구 |
 | `weird.py`, `remember.py` | 소켓으로 직접 보내는 변칙 요청 151건(경로 정규화, 머리글 한도, 깨진 질의와 멀티파트, 변칙 메서드)과 로그인 유지 쿠키 변형을 대조한다. 남은 차이는 서버 엔진 차이(G-33)와 관대함 차이(G-34, G-35) |
-| `cfg.sh`, `cfgs.tsv`, `cfgprobe.py`, `cfgmail.sh` | 설정 24종(언어, 이전 화면, 소셜 버튼, 업데이트 확인 등)을 켠 채로 두 서버를 다시 띄워 대조한다. `servers.sh`의 `cfg.v16`, `cfg.v2`, `cfg.jvm` 파일로 설정을 넘긴다 |
+| `cfg.sh`, `cfgs.tsv`, `cfgprobe.py`, `cfgmail.sh` | 설정 25종(언어, 이전 화면, 익명 접근, 목록 숨김 등. 기준인 `base`는 뺀 수)을 켠 채로 두 서버를 다시 띄워 대조한다. `servers.sh`의 `cfg.v16`, `cfg.v2`, `cfg.jvm` 파일로 설정을 넘긴다 |
 | `ldap.sh`, `ldap.py`, `ldap/LdapServer.java` | UnboundID 기반 가짜 LDAP 서버를 두 서버가 보게 해 로그인, 가입 승인, 이메일 동기화를 대조한다 |
-| `social.sh`, `social.py`, `idp.py` | 가짜 OAuth 제공자(19700)로 GitHub, Google 로그인 40건을 대조한다(A-182) |
+| `social.sh`, `social.py`, `idp.py` | 가짜 OAuth 제공자(19700)로 GitHub, Google 로그인 40건을 대조했다(A-182). v2는 소셜 로그인을 없애(D-127) 지금은 쓰지 않는다. `cfgs.tsv`의 `social_only`, `social_none`도 v2에는 없는 설정이다 |
 | `mkrich.py`, `mksvnrich.sh`, `mkspecial.py`, `scenarios/rich1.py`, `svnrich1.py`, `specials1.py` | 풍부한 git·svn 저장소(많은 커밋, 이진 파일, 이모지, 특수 문자 경로)를 만들어 화면을 대조한다(A-183, A-184) |
-| `first.sh`, `upd.sh`, `sched.sh`, `xport.sh`, `xport1.sh` | 최초 설치 흐름, 업데이트 확인, 예약 작업(임시 첨부와 오래된 알림 정리), 내보내기·가져오기 교차(v2 -> v1.6, v1.6 -> v2) |
+| `first.sh`, `upd.sh`, `sched.sh`, `xport.sh`, `xport1.sh`, `xport2.sh` | 최초 설치 흐름, 업데이트 확인, 예약 작업(임시 첨부와 오래된 알림 정리), 내보내기·가져오기 교차(v2 -> v1.6, v1.6 -> v2). `xport2.sh`는 저장소 디렉터리까지 옮긴다 |
 | `coverage.py`, `assets.py`, `reportfilter.py` | 라우트 306개 전수 요청 확인, 정적 자원 755개 본문 대조, 번호만 다른 차이를 걸러 내는 보고서 필터 |
 | `browser/pageload.mjs`, `browser/clickall.mjs` | Playwright로 같은 화면을 두 서버에서 열고(714건) 눌러 보며(65화면) XHR, 콘솔 오류, 화면 글자를 대조한다 |
 
@@ -51,7 +53,7 @@ v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `i
 | `api1` | data2 | `-_-api/v1` 토큰 API로 이슈, 글, 댓글, 마일스톤, 라벨을 가져오고(import) 읽는 요청 |
 | `svn1` | data3 | 리비전 8개를 올린 Subversion 프로젝트의 코드, 로그, 비교 화면 |
 | `site1` | data2 | 사이트 관리자 화면: 사용자 목록, 내보내기, 가져오기, 메일 대상 목록, 삭제 |
-| `misc1` | data2 | 다른 시나리오가 닿지 않은 라우트: 추천 취소, 기본 브랜치 지정, 이메일 확인, 소셜 로그인 거절, 정적 파일 |
+| `misc1` | data2 | 다른 시나리오가 닿지 않은 라우트: 추천 취소, 기본 브랜치 지정, 이메일 확인, 소셜 로그인 거절(v2에서 없어진 기능이다), 정적 파일 |
 | `mail1` | data3 | 커밋 코멘트, 비밀번호 재설정, 푸시 알림 메일. `mailcompare.py`로 받은 메일을 대조 |
 | `hook0`, `hook1` | data2 | 웹훅 네 종류를 만들고 이슈, 글, 댓글 이벤트를 일으켜 보낸 요청을 `hookcompare.py`로 대조 |
 | `life1` | data3 | 프로젝트와 조직의 이름 바꾸기, 이전, 삭제 뒤 옛 주소가 어떻게 응답하는지 |
@@ -68,12 +70,12 @@ v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `i
 | `upd1`, `upd1b`, `upd1c` | data2 + `upd.sh on` | 업데이트 확인: 태그가 여러 개인 로컬 저장소(`v1.15.0`, `v1.16.1`, `v2.0.0-rc1`, 잘못된 `vfoo`, `v` 없는 `1.99.0` 등)를 보게 하고 새 버전 안내, 업데이트 화면, 알림 끄기를 보고, 태그를 더한 뒤와 저장소를 없앤 뒤의 화면을 본다 |
 | `first1`, `first2`, `first3` | first (`first.sh`) | 최초 설치: 비밀 키 전의 설정 화면(모든 라우트 종류), 검증 오류, 성공과 재시작 안내(`first1`), 재시작 뒤 로그인(`first2`), 설정 파일에 쓰지 못할 때(`first3`, `first3.sh`) |
 | `assets.py` | | v1.6 배포본의 정적 자원 755개를 두 서버에서 내려받아 본문과 머리글을 대조 |
-| `coverage.py` | | v1.6 라우트 306개 중 어느 시나리오도 요청하지 않은 라우트를 찾는다. 지금은 0개 |
-| `regress.sh` | | 위 시나리오를 알맞은 저장 상태에서 모두 다시 돌려 이전 차이 건수와 견준다 |
+| `coverage.py` | | v1.6 라우트 306개 중 어느 시나리오도 요청하지 않은 라우트를 찾는다. 2026-10-28에 0개였다 |
+| `regress.sh` | | 시나리오를 알맞은 저장 상태에서 다시 돌려 이전 차이 건수와 견준다. `data1`, `hook0`, `bulk2`, `pr2`, `imap1`, `cfg1`, `sched1a`, `sched1b`, `specials1`과 실제 클라이언트 대조는 들어 있지 않아 따로 돌린다 |
 
 저장 상태: `base`(최초 설정만), `data1`(사용자와 프로젝트와 이슈를 만든 뒤), `data2`(git 저장소를 올린 뒤), `data3`(data2에 Subversion 프로젝트 `svn1`의 리비전 8개를 더한 것).
 
-## 최근 회귀 결과 (2026-10-28)
+## 마지막 전체 회귀 결과 (2026-10-28)
 
 "고칠 수 없음"은 라이브러리 버전, 난수, 환경 설정 때문이고, "v1.6 오류"는 v1.6이 500이나 400을 내는 입력을 v2가 정상 처리하는 것(R-118 정책)이다.
 
@@ -131,7 +133,7 @@ v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `i
 - H류 보안 이스케이프(A-38, A-70, A-71, A-123 외): v2는 이스케이프를 유지한다. v1.6처럼 되돌려 달라는 지시가 있을 때만 바꾼다. 기본값이 안전한 쪽이라 답을 기다리지 않고 닫는다.
 - 죽은 코드 후보와 비교 폴더 삭제: 선생님 확인 뒤에 처리한다. 이 단계의 종료와 무관하다.
 
-**한계(숨기지 않는다)**: 대조는 이 문서의 시나리오 범위이고, v1.6과의 직접 대조는 H2에서만 했다. PostgreSQL과 MariaDB는 v2 자체 테스트로만 확인했다.
+**한계(숨기지 않는다)**: 대조는 이 문서의 시나리오 범위이고, v1.6과의 직접 대조는 H2에서만 했다. PostgreSQL과 MariaDB는 v2 자체 테스트로만 확인했다(뒤에 더한 MSSQL과 Cubrid도 같다).
 
 ## 정규화 (서버마다 다른 값은 같게 본다)
 
@@ -155,13 +157,12 @@ v1.6의 소스를 읽어 맞추는 방식은 판단이 틀릴 수 있어(예: `i
 - 동작: 게시판 글의 댓글 수(R-116), `isEmailExist`(R-110 정정), 익명 즐겨찾기 목록, 빈 저장소 안내 권한, 설정 POST의 내용 형식 제한 제거
 - flash: 심은 요청과 다음 요청에서 모두 보이고 앞 값을 이어 받는다(A-157), `requestHeader.flash`를 읽는 조직 만들기
 - 마크다운: commonmark를 버리고 `marked.js`를 Nashorn에서 그대로 실행(A-154). 160여 개 파일과 무작위 1900건이 모두 같다
-- 라이브러리: jsoup 1.23.2(A-336, v1.6은 1.8.3이며 블록 요소 사이의 공백이 다르다. 응답 비교는 이 공백을 무시해야 한다), OWASP 20190610.1(A-155)
+- 라이브러리: jsoup 1.23.2(A-336, v1.6은 1.8.3이며 블록 요소 사이의 공백이 다르다. 응답 비교는 이 공백을 무시해야 한다), OWASP 20190610.1(A-155, 지금은 20261110.1이다)
 
 ## 남은 것
 
-- 풀 리퀘스트, 포크, 리뷰 화면 전체, Subversion 저장소 화면, `-_-api/v1` 토큰 API, 사이트 관리자 POST 흐름, 알림 메일의 마크다운
-- 다음 시나리오는 조직과 사용자 변경 화면, 알림 메일 본문으로 만든다
+없다. 2026-10-27에 남아 있던 풀 리퀘스트, 포크, 리뷰 화면, Subversion 저장소 화면, `-_-api/v1` 토큰 API, 사이트 관리자 POST 흐름, 알림 메일은 이후 `pr1`, `review1`, `svn1`, `api1`, `site1`, `mail1` 시나리오로 대조했다.
 
 ## 응답 헤더 집합의 알려진 차이
-v2 응답에는 v1.6에 없는 헤더가 붙는다: Spring Security의 `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `X-XSS-Protection`(기술 결정: Spring Security 필터 체인), 스프링의 `Content-Language`, 컨테이너의 `Connection`, `Keep-Alive`, 길이를 모르는 본문의 `Transfer-Encoding: chunked`(v1.6은 `Content-Length`). `Content-Type`의 `; charset` 공백 표기도 Tomcat이 다시 쓰므로 다르다. 비교 도구는 이 헤더들을 대조하지 않는다.
+v2 응답에는 v1.6에 없는 헤더가 붙는다: Spring Security의 `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`(OAuth 승인 화면 `/oauth2/consent`는 `DENY`), `X-XSS-Protection`(기술 결정: Spring Security 필터 체인), 스프링의 `Content-Language`, 컨테이너의 `Connection`, `Keep-Alive`, 길이를 모르는 본문의 `Transfer-Encoding: chunked`(v1.6은 `Content-Length`). `Content-Type`의 `; charset` 공백 표기도 Tomcat이 다시 쓰므로 다르다. 비교 도구는 이 헤더들을 대조하지 않는다.
 

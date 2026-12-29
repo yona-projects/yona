@@ -9,7 +9,7 @@
 
 **Vendor:** Yona
 
-[Yona](https://github.com/yona-projects/yona) is a self-hosted code-hosting and project-management server (Git and Subversion repositories, issues, pull requests, code review).
+[Yona](https://github.com/yona-projects/yona) is a self-hosted code-hosting and project-management server (Git, Mercurial and Subversion repositories, issues, pull requests, code review).
 This directory documents the **Yona** tool adapter: the recipes the skills run when the adopting project declares Yona as its tracker and change-request backend.
 See [`tool.md`](tool.md) for the capability overview and [`operations.md`](operations.md) for the per-verb recipes.
 

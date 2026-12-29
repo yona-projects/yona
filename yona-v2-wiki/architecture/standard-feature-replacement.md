@@ -3,15 +3,17 @@ title: 직접 만든 JS를 표준 브라우저 기능으로 바꾸는 검토
 type: architecture
 sources:
   - ../src/main/resources/static/assets/javascripts/common/
-  - ../src/main/resources/static/assets/javascripts/service/
+  - ../src/main/resources/static/assets/javascripts/esm/
   - decisions.md
   - js-upgrade-plan.md
-updated: 2026-11-09
+updated: 2026-12-29
 ---
 
 # 직접 만든 JS를 표준 브라우저 기능으로 바꾸는 검토
 
 선생님 요청(2026-11-09)으로 `common/`, `service/`, 팀 플러그인(`jquery.requestAs.js`, `filetype.js`, `bootstrap-better-typeahead.js`)이 표준 브라우저 기능으로 바뀔 수 있는지 코드를 읽고 세어 확인했다(`Migration.js` 제외). **이 문서는 판단을 적어 두는 곳이고, 한 항목씩 선생님과 함께 진행한다.** 진행하면 항목의 상태를 고치고 결정은 `decisions.md`에 적는다.
+
+> **지금 상태(2026-12-29)**: S-01부터 S-13까지는 끝났거나 유지로 정했고, 남은 것은 S-14이다. 표와 조사 절의 파일 이름, 줄 번호, 사용 횟수는 조사한 날의 것이다. 그 뒤 화면 스크립트를 ES 모듈로 옮겨(D-123) `common/`에는 `yona.Common.js`, `yona.Csrf.js`, `yona.Htmx.js`만 남고 나머지는 `esm/`, `esm/ui/`, `esm/service/`에 `yona.` 접두어 없이 있다. 각 조사 절의 "결정이 필요한 것"과 "선택지"는 결정 전에 쓴 글이며 결과는 표의 상태 열에 있다.
 
 ## 부품별 판단 (상태: 미착수는 아직 손대지 않음)
 | 번호 | 직접 만든 것 | 표준 대체 | 판단 | 상태 |
@@ -21,7 +23,7 @@ updated: 2026-11-09
 | S-03 | `yona.KeyControl.js`(88줄, 탭 들여쓰기) | `textarea.setRangeText()` | 가능. 값을 통째로 바꿔 되돌리기 기록이 끊겼다(A-419에서 고침) | **완료**(2026-11-09, A-419: D-105로 한 번 닫았다가 서식 단추와의 되돌리기 불일치로 다시 열어 `execCommand('insertText')`로 바꿈, 실패하면 예전 방식) |
 | S-04 | `yona.Csrf.js` | 없음 | 유지(XHR, fetch, 폼 제출에 토큰을 싣는 표준 기능이 없다). 이 파일이 `XMLHttpRequest`와 `fetch`를 전역으로 가로채 토큰을 싣기 때문에 네이티브 XHR도 토큰이 자동으로 실린다(A-421) | 유지 |
 | S-05 | `yona.ShortcutKey.js`와 `keyCode`, `which` 33곳(17개 파일) | `KeyboardEvent.key` | 가능. 한글 입력기에서 `keyCode` 229, `key`의 `Process`, `isComposing`을 함께 봐야 한다 | **완료**(2026-11-09, A-420, A안: 도우미 `isEnterKey` 등 + 호출 교체 + `ShortcutKey`를 `key` 기반으로) |
-| S-06 | `yona.Files.js`(783줄) 업로드 | `fetch` | 부분. `fetch`는 업로드 진행률이 없어 XHR이 필요하다. `FormData` 없는 브라우저용 `$.ajaxForm` 대체 경로(`_uploadFileForm`)와 IE 확인(`trident`)은 지울 수 있다 | **완료**(2026-11-09, A-421: 옛 폼 경로 삭제 + 업로드를 네이티브 XHR로. 목록 조회와 삭제는 S-14. Firefox 붙여넣기 업로드는 R-140 논의 사항으로 남김) |
+| S-06 | `yona.Files.js`(783줄) 업로드 | `fetch` | 부분. `fetch`는 업로드 진행률이 없어 XHR이 필요하다. `FormData` 없는 브라우저용 `$.ajaxForm` 대체 경로(`_uploadFileForm`)와 IE 확인(`trident`)은 지울 수 있다 | **완료**(2026-11-09, A-421: 옛 폼 경로 삭제 + 업로드를 네이티브 XHR로. 목록 조회와 삭제는 S-14. Firefox 붙여넣기 업로드는 F-03에서 켰다) |
 | S-07 | `jquery.requestAs.js`(303줄, 호출 7곳) | `fetch` + `<dialog>` 확인창 | 가능, 중간 규모 | **완료**(2026-11-09, A-422, A′안: `yona.Request` 함수 하나 + 표준 DOM 이벤트. 선언형 연결 층까지 없애는 방식은 후속 논의) |
 | S-08 | `yona.ui.Dialog`, `Toast`, `Dropdown` | Bootstrap 5 컴포넌트 또는 `<dialog>` | 가능. 얇은 껍데기이고 호출은 2~3곳 | **완료**(2026-11-09, A-423, A안: Toast 네이티브 재작성, Dropdown 휠 막기를 CSS로, Dialog 유지. Firefox 휠은 R-145 논의 사항으로 남김) |
 | S-09 | `yona.ui.Calendar`(Pikaday 래퍼) | vanilla-calendar-pro 3.4.0(계약과 위치는 Pikaday와 같게, `D-107`, `A-424`) | 구현 완료, 모양은 달라짐(월과 연 선택이 선택 상자에서 목록으로, 크기와 색) | 완료(2026-11-09, 선생님 확인) |
@@ -29,7 +31,7 @@ updated: 2026-11-09
 | S-11 | `lib/filetype.js`(1,078줄) | 없음 | 유지(파일 이름 → 아이콘 표) | 유지 |
 | S-12 | `yona.Common.js`의 `xssClean` | Sanitizer API(`Element.setHTML`) | **표준 우선으로 바꿈**(지원하는 브라우저는 표준, Safari 등은 옛 필터. 금지 요소 목록과 변이 XSS 요소를 더 걷어냄) | **완료**(2026-11-09, D-108, A-425) |
 | S-13 | jQuery 정적 유틸 32곳(`$.each`, `$.extend`, `$.proxy`, `$.inArray`, `$.map` 2, `$.isEmptyObject`, `$.parseHTML` 2) | `forEach`, `Object.entries`, `Object.assign`, `bind`, `includes`, `map`, `Object.keys`, `<template>`, `DOMParser` | **완료**: 값 비교 시험을 먼저 두고 바꿨다. 다름이 있는 곳은 "S-13 동작 확인 목록"으로 나중에 확인(선생님 지시) | **완료**(2026-11-09, D-110, A-427, 동작 확인 대기) |
-| S-14 | jQuery DOM과 이벤트와 `.data()`와 `$.ajax`(약 1,300곳) | `classList`, `hidden`, `closest`, `addEventListener`, `dataset`, `fetch` | jQuery 전체 제거에 해당하는 큰 일. `.data()`는 값 자동 변환, `$.ajax`는 4xx 처리와 `X-Requested-With`, `Accept` 헤더 차이에 주의 | 별도 단계 |
+| S-14 | jQuery DOM과 이벤트와 `.data()`와 `$.ajax`(약 1,300곳) | `classList`, `hidden`, `closest`, `addEventListener`, `dataset`, `fetch` | jQuery 전체 제거에 해당하는 큰 일. `.data()`는 값 자동 변환, `$.ajax`는 4xx 처리와 `X-Requested-With`, `Accept` 헤더 차이에 주의 | `$.ajax` 계열은 **완료**(D-123, `esm/http.js`). DOM, 이벤트, `.data()`는 별도 단계 |
 
 사용 횟수(`Migration.js` 제외, 파일 수): `$.ajax` 계열 59(34), `$.each` 60(28), `.show/.hide/.toggle` 122(36), 클래스 조작 100(32), `.on/.off/.bind` 237(64), `.data` 217(36), 탐색(`closest`, `find` 등) 310(51), `keyCode/which` 33(17), `setInterval` 8(5), `alert/confirm` 직접 30(13).
 
@@ -44,7 +46,7 @@ updated: 2026-11-09
 - S-01의 전신: Flash 기반 zclip을 걷어내고 이 도우미를 만들었다(`D-91`, `A-394`, 2026-11-07).
 - `canvas.toBlob` 폴리필 삭제(`A-412`), 지워지는 jQuery API의 표준 JS 대체(`D-103`, `A-410`)는 이 검토 이전에 끝났다.
 
-## S-02 상세 (`yona.Interval.js`, 2026-11-09 코드 확인)
+## S-02 상세 (`yona.Interval.js`, 2026-11-09 코드 확인, A안으로 바꾸고 파일을 지웠다)
 - **무엇인가**: `setInterval`을 감싼 타이머 관리자(196줄, Yobi 2013). `set(함수, 간격)`과 `clear(번호)`를 제공하고, **사용자 입력(scroll, mousedown, mousemove, keypress)이 60초 동안 없으면 등록된 타이머를 모두 멈추고, 입력이 다시 오면 재개한다.** `beforeunload`에서 정리한다.
 - **쓰는 곳은 한 곳**: 풀 리퀘스트 보기(`pullrequest/view.html`이 로드, `yona.git.View.js`가 사용). 10초마다 서버에서 풀 리퀘스트 상태 조각(HTML)을 받아 달라졌을 때만 갈아 끼우고 충돌 여부에 따라 수락 단추를 보이거나 숨긴다. 타이머는 화면을 열 때 한 번 만들고 지우지 않는다.
 - **표준과의 차이**: 표준 `visibilitychange`(탭이 가려지면 멈춤)와 의미가 다르다. 지금은 탭이 보이는 채로 사용자가 60초 이상 손을 떼면 멈추고, 가려진 탭이라도 입력이 있었다면 계속 돈다. 대체 방법은 (A) 같은 "60초 입력 없음" 규칙을 `git.View` 안의 20줄 정도로 옮기기(v1.6과 같은 동작), (B) `visibilitychange`로 바꾸기(동작이 달라짐: 보이는 채 방치된 탭도 계속 갱신), (C) 두 조건 함께(입력이 없거나 탭이 가려지면 멈춤).
@@ -216,6 +218,8 @@ updated: 2026-11-09
 - 후보 비교에 "초기화 때 `change`가 나가지 않는가"를 확인 항목으로 추가한다(vanillajs-datepicker는 `setDate`가 입력란 `change`를 내보내지 않는 것이 기본이라 이 계약에서는 유리할 수 있으나 시험하지 않았다).
 
 ### S-09 Pikaday 패치 유무 정정 (2026-11-09)
+(Pikaday와 moment는 S-09를 마치며 저장소에서 없앴다. 아래는 그 전의 조사이다.)
+
 `architecture/js-upgrade-plan.md`의 "Yona가 v1.6에서 고친 벤더 파일" 표는 Pikaday를 "마감일 추가, import 경로 이동"으로 적었다. 이는 v1.6 커밋 제목만 본 것이어서(A-406과 같은 방식의 오류) 공식 파일과 직접 대조했다.
 - **`pikaday.js`는 공식 저장소 커밋 `c43be6c2c`(2014-05-26, Pikaday/Pikaday)의 파일과 공백을 무시하면 0줄 차이**다. 2014-07-02 "add duedate in issue" 커밋은 개발판 사본을 공식 사본으로 **통째로 바꾼 것**이고 기능 패치는 없다(공백만 다르고 바이트까지 같지는 않다). "마감일 추가"는 래퍼 `yona.ui.Calendar.js`와 템플릿에서 한 일이다.
 - **`pikaday.css`는 공식과 다르다(공백 무시 75줄).** 공식 CSS를 Yona가 고쳐 쓴 것이며 `z-index: 9`, 폭 240px, 월과 연도 단추 모양(2013-04 `9a1d3202e`) 등이다. 즉 Yona 팀의 **패치는 CSS에만 있다.**

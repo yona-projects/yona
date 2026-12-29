@@ -5,14 +5,22 @@ sources:
   - ../decisions.md
   - js-upgrade-plan.md
   - js-library-alternatives.md
-updated: 2026-11-07
+updated: 2026-12-29
 ---
 
 # select2 3.4.5 → 4.1.0 업데이트 계획
 
 `decisions.md` D-95로 이 작업은 jquery.tmpl의 Mustache 교체(D-94)보다 먼저 한다. 화면 동작과 요청, 응답 계약은 v1.6과 같아야 한다. 달라지는 것은 모두 `differences-from-v16.md`에 적는다.
 
-## 1. 현재 상태 (조사 결과, 2026-11-07)
+**상태: 구현 완료(2026-11-07, A-399).** S0부터 S5까지 끝났고 S6(Mustache, D-94)도 A-400으로 끝났다. 아래는 작업 전에 쓴 계획이다. 계획과 다르게 된 것은 다음과 같다.
+
+- 로케일은 공식 `i18n` 파일을 쓴다(D-99). 한국어, 일본어, 러시아어는 그 언어를, 그 밖의 언어는 영어를 싣는다. v1.6 문구를 유지하지 않는다.
+- `data-container-css-class`는 이름을 바꾸지 않았다. `ui/Select2.js`가 3.x처럼 컨테이너에 건다.
+- 숨은 input은 4곳이 아니라 5곳이었고 모두 `<select>`로 바꿨다.
+- 라이브러리와 로케일은 `common/select2.html`의 `library` 조각이 레이아웃의 head에서 한 번만 싣는다(D-136, A-476).
+- `yona.ui.Select2.js`, `yona.pullrequest.Meta.js`처럼 `yona.`으로 시작하는 스크립트는 지금 `static/assets/javascripts/esm/` 아래의 모듈이다(`esm/ui/Select2.js` 등).
+
+## 1. 작업 전 상태 (조사 결과, 2026-11-07)
 
 - 라이브러리: `lib/select2/select2.js` 3.4.5(3,255줄), `select2.css`, `select2-bootstrap.css`, 로케일 `select2_locale_ko.js`와 `select2_locale_ja.js`, 이미지 3개. 4.1.0은 jQuery 4에서 제거된 API(`isFunction`, `trim` 등)를 쓰지 않는다.
 - 템플릿 27개가 `common/select2.html`로 불러온다. 이 조각이 `select2.js`, 컨테이너 클래스 복사 끄기(`adaptContainerCssClass`), `yona.ui.Select2.js`, 로케일, jquery.tmpl 템플릿 5개를 싣는다.

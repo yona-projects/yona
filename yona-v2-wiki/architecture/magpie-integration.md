@@ -8,12 +8,14 @@ sources:
   - app/controllers/ReviewApp.java:40-52 (60a5ac406)
   - app/controllers/PullRequestApp.java:378-400 (60a5ac406)
   - app/controllers/api/IssueApi.java:187-205 (60a5ac406)
-updated: 2026-10-28
+updated: 2026-12-29
 ---
 
 # Apache Magpie 연동 분석 (2026-10-28)
 
-Apache Magpie(ASF의 AI 기반 저장소 유지보수 도구)를 Yona에 붙이기 위해 Magpie가 요구하는 계약과 Yona가 이미 제공하는 것을 대조한다. 결정은 [D-29](../decisions.md)에서 한다. 이 문서는 근거 자료이다.
+Apache Magpie(ASF의 AI 기반 저장소 유지보수 도구)를 Yona에 붙이기 위해 Magpie가 요구하는 계약과 Yona가 이미 제공하는 것을 대조한다. 결정은 [D-29](../decisions.md)에 있다. 이 문서는 근거 자료이다.
+
+2절부터 4절까지는 조사한 날(2026-10-28)의 상태이고, 거기서 "빠짐"이라고 적은 REST는 그 뒤에 모두 만들었다(5절).
 
 출처는 아래 Magpie 문서이다. 문서 본문은 읽은 시점(2026-10-28)의 것이며 Magpie 쪽이 바뀔 수 있다.
 
@@ -77,7 +79,7 @@ Yona의 PR 경로는 거의 모두 화면용(HTML)이고 `/-_-api/v1` 아래에 
 | `list_open` | `GET /:owner/:project/pullRequests` (HTML 목록) | **빠짐**(JSON 없음) |
 | `get` | `GET .../pullRequest/:id` (HTML), `.../changes`, `.../changes/:commitId` (HTML diff), `.../newPullRequest/mergeResult` | **빠짐**(diff 원문 JSON 없음). 병합 가능 여부는 `.../state`가 XHR 요청에 JSON(`app/controllers/PullRequestApp.java:390-399`; `isOpen`, `isClosed`, `isMerged`, `isMerging`, `isConflict`)을 준다 |
 | `status` | `.../state`의 JSON | 일부 가능. CI 상태 개념이 Yona에 없어 `checks: none`으로 답한다 |
-| `get_discussion` | PR 댓글(`POST .../comments`), 코드 리뷰 스레드(`GET /:user/:project/reviews`, 스레드 열기·닫기 `POST /threads/:id/open|close`) | **빠짐**(읽기 JSON 없음) |
+| `get_discussion` | PR 댓글(`POST .../comments`), 코드 리뷰 스레드(`GET /:user/:project/reviews`, 스레드 열기·닫기 `POST /threads/:id/open\|close`) | **빠짐**(읽기 JSON 없음) |
 | `post_review` | `POST .../pullRequest/:number/review`는 "리뷰어로 등록"만 한다(`addReviewer`, `app/controllers/ReviewApp.java:46`). 판정(approve/request-changes)이나 본문이 없다. 댓글은 `POST .../comments`(멀티파트 폼) | **개념이 다름**. approve에 해당하는 것이 리뷰어 등록이고, request-changes에 해당하는 것이 없다 |
 | `land` | `POST .../pullRequest/:id/accept` | 있음(병합 전략 선택은 없음). 화면 폼 요청 |
 | `reject` | `POST .../pullRequest/:id/close` | 있음(이유 입력 없음) |
@@ -112,9 +114,9 @@ Yona의 PR 경로는 거의 모두 화면용(HTML)이고 `/-_-api/v1` 아래에 
 | 이슈 조회와 댓글 REST | X-19 일반 REST API |
 | 위를 채운 뒤에도 남는 것 | 기간·작성자 조건의 이슈 목록, 이슈·PR 활동 조회(`list_filed`, `list_triaged`, `list_commented`, `list_created`, `list_reviews_given`) |
 
-연동 자체는 X-23으로 올려 두었고 **보류(쌓아 둠)** 상태이다.
+연동 자체는 X-23으로 올려 두었고 이때는 **보류(쌓아 둠)** 상태였다. 지금은 끝났다(5절).
 
 ## 5. 구현 결과 (2026-11-03)
 
-이 문서가 정리한 빈칸은 X-23으로 채웠다. 결과와 결정은 [magpie-integration-plan.md](magpie-integration-plan.md)와 D-29, D-83에 있다. 이슈 쪽의 `list_filed`, `list_triaged`, `list_commented`, `list_created`, `first_reply`와 PR 쪽의 `list_open`, `get`, `get_discussion`, `status`, `post_review`, `land`, `reject`, 활동 동작 `list_authored`, `list_reviews_given`이 `docs/magpie/tools-yona/`의 어댑터 문서로 채워졌다(`list_authored_commits`는 `NotApplicable`).
+이 문서가 정리한 빈칸은 X-23으로 채웠다. 결과와 결정은 [magpie-integration-plan.md](magpie-integration-plan.md)와 D-29, D-83에 있다. 이슈 쪽의 `list_filed`, `list_triaged`, `list_commented`, `list_created`, `first_reply`와 PR 쪽의 `list_open`, `get`, `get_discussion`, `status`, `post_review`, `land`, `reject`, 활동 동작 `list_authored`, `list_reviews_given`, `list_authored_commits`가 `docs/magpie/tools-yona/`의 어댑터 문서로 채워졌다. `list_authored_commits`는 처음에 `NotApplicable`로 두려 했으나 `GET /-_-api/v1/owners/{owner}/projects/{projectName}/activity/commits`로 채웠다.
 

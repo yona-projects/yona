@@ -6,7 +6,7 @@ v1.6에는 없는 추가 개발 항목이다. Yona가 OAuth 2.1 인가 서버가
 
 | 부분 | 내용 |
 |---|---|
-| 라이브러리 | Spring Security 7.1.1의 인가 서버(`spring-security-oauth2-authorization-server`). 인가 코드, PKCE, 토큰 교환, 갱신 토큰 회전은 라이브러리가 맡고 저장소와 클라이언트 조회, 토큰 생성은 직접 구현했다 |
+| 라이브러리 | Spring Security 7.1의 인가 서버(`spring-security-oauth2-authorization-server`). 인가 코드, PKCE, 토큰 교환, 갱신 토큰 회전은 라이브러리가 맡고 저장소와 클라이언트 조회, 토큰 생성은 직접 구현했다 |
 | 보안 체인 | 인가 서버 엔드포인트만 별도 체인(`AuthorizationServerConfig`, `@Order(1)`)이 맡고 나머지는 기존 체인이 맡는다. 사용자는 두 체인 모두 `YonaAuthenticationFilter`로 식별한다 |
 | 엔드포인트 | `GET /oauth2/authorize`, `POST /oauth2/authorize`(승인 제출), `POST /oauth2/token`, `POST /oauth2/revoke`, `POST /oauth2/introspect`(기밀 앱), `GET /.well-known/oauth-authorization-server`(RFC 8414), `GET /.well-known/oauth-protected-resource[/-_-api/v1]`(RFC 9728). **동적 클라이언트 등록은 없다**(D-71) |
 | 토큰 | 액세스 `yona_oat_<무작위>`(1시간), 갱신 `yona_ort_<무작위>`(30일, 쓸 때마다 회전), 인가 코드 5분. **불투명 토큰이고 SHA-256 해시만 저장**한다. 클라이언트 비밀 값은 `yona_cs_`이고 해시만 저장한다 |
@@ -23,7 +23,7 @@ v1.6에는 없는 추가 개발 항목이다. Yona가 OAuth 2.1 인가 서버가
 
 ### CIMD 안전 규칙
 
-서버가 외부가 준 주소로 연결하므로 SSRF를 막는 규칙을 모두 지킨다: HTTPS만, 이름을 풀어 얻은 **모든** 주소가 공인 주소(루프백, 사설, 링크 로컬, 공유 주소 공간, 문서용, 예약, 멀티캐스트, IPv4 매핑 포함 거부), 확인한 주소로 **직접** 연결(재바인딩 방지), HTTP 리디렉션 따라가지 않음, 상태 200만, 압축과 JSON이 아닌 응답 거부, 연결과 응답 5초, 본문 8 KB, 문서의 `client_id`가 주소와 같아야 함, `client_secret`과 공유 비밀 값 인증과 개인 키가 든 문서 거부, 리디렉션 주소 검증. 캐시는 응답의 `max-age`를 1분에서 24시간으로 맞춘다(기본 1시간). 가져오기 실패는 캐시하지 않고, 만료된 행은 가져오기에 실패했을 때만 7일까지 쓴다. 문서가 검증에 실패하면 이전 행도 지운다. 서버 전체 분당 60번, 같은 주소는 10초에 한 번만 가져온다. `yona.oauth2.cimd-allow-private-hosts`(기본 꺼짐)는 개발과 시험 전용이다.
+서버가 외부가 준 주소로 연결하므로 SSRF를 막는 규칙을 모두 지킨다: HTTPS만, 이름을 풀어 얻은 **모든** 주소가 공인 주소(루프백, 사설, 링크 로컬, 공유 주소 공간, 문서용, 예약, 멀티캐스트, IPv4 매핑 포함 거부), 확인한 주소로 **직접** 연결(재바인딩 방지), HTTP 리디렉션 따라가지 않음, 상태 200만, 압축과 JSON이 아닌 응답 거부, 연결과 응답 5초, 본문 8 KB, 문서의 `client_id`가 주소와 같아야 함, `client_secret`과 공유 비밀 값 인증과 개인 키가 든 문서 거부, 리디렉션 주소 검증. 캐시는 응답의 `max-age`를 1분에서 24시간으로 맞춘다(기본 1시간). 가져오기 실패는 캐시하지 않고, 만료된 행은 가져오기에 실패했을 때만 7일까지 쓴다. 문서가 검증에 실패하면 이전 행과 그 앱의 인가, 승인, 조직의 결정도 지운다. 서버 전체 분당 60번, 한 사용자는 분당 20번, 같은 주소는 10초에 한 번만 가져온다. 처음 보는 주소는 로그인한 사용자의 요청에서만 가져오고, 로그인하지 않았으면 먼저 로그인 화면으로 보낸다(`CimdLoginFirstFilter`). 문서 주소에는 경로가 있어야 하고 질의와 조각과 사용자 정보는 쓸 수 없다. `yona.oauth2.cimd-allow-private-hosts`(기본 꺼짐)는 개발과 시험 전용이다.
 
 ## 리디렉션 규칙
 
@@ -32,14 +32,14 @@ v1.6에는 없는 추가 개발 항목이다. Yona가 OAuth 2.1 인가 서버가
 ## 흐름
 
 1. 앱이 `/oauth2/authorize`로 사용자를 보낸다. 로그인하지 않았으면 요청 전체를 세션에 보관하고 `/users/loginform?redirectUrl=/oauth2/resume`으로 보낸다(로그인 화면이 이동 주소의 질의를 인코딩해 망가뜨리는 v1.6 동작을 피하려고 `/oauth2/resume`만 넘긴다). 로그인(2단계 인증과 강제 이동 포함)이 끝나면 보관한 요청으로 돌아온다.
-2. 처음이거나 새 범위이면 승인 화면(`/oauth2/consent`)을 보인다: 앱 이름, 만든 사용자(CIMD 앱은 문서를 게시한 호스트), 돌아갈 도메인, 요청한 범위의 설명, `localhost`로 돌아오는 앱에는 경고. `frame-ancestors 'none'`과 `X-Frame-Options: DENY`, 캐시 금지. 이미 허용한 범위만 요청하면 건너뛴다.
+2. 처음이거나 새 범위이면 승인 화면(`/oauth2/consent`)을 보인다: 앱 이름, 만든 사용자(CIMD 앱은 문서를 게시한 호스트), 돌아갈 도메인, 요청한 범위의 설명, `localhost`로 돌아오는 앱에는 경고. `frame-ancestors 'none'`과 `X-Frame-Options: DENY`, 캐시 금지. 이미 허용한 범위만 요청하면 건너뛴다. 승인 폼 제출(`POST /oauth2/authorize`)에는 CSRF 검사를 건다(`yona.csrf-protection`).
 3. 승인하면 `redirect_uri`로 코드를 돌려주고, 앱이 코드와 PKCE 검증값으로 `/oauth2/token`에서 토큰을 받는다. 공개 앱의 갱신 토큰 교환과 취소는 `client_id`만으로 인증한다(`PublicClientToken*`, 라이브러리의 공개 클라이언트 인증이 PKCE에 묶여 있어 직접 더했다). 기밀 앱은 `client_secret_basic` 또는 `client_secret_post`.
 4. 자원 쪽: `/-_-api/v1`에서 `Authorization: Bearer yona_oat_...`를 `YonaAuthenticationFilter`가 받아(`OAuthAccessTokenService`) PAT와 같은 `YonaAuthentication(viaToken, scopes)`로 만든다. 같은 실패 제한과 범위 검사를 받는다. 만료, 취소, 앱 삭제, 잠긴 사용자는 401이고 401에는 `WWW-Authenticate: Bearer resource_metadata="..."`가 실린다(RFC 9728).
 5. **git과 SVN의 HTTP는 OAuth 토큰을 받지 않는다**(D-70, 선생님 결정). `yona_oat_` 값은 비밀번호처럼 401로 거부하고 실패로 세지 않는다.
 
 ## 갱신 토큰 재사용 탐지
 
-갱신 토큰은 쓸 때마다 새로 돌린다. 바로 앞에 쓰던 토큰의 해시(`previous_refresh_token_hash`)를 남겨 두고, 그 토큰이 다시 오면 탈취를 의심해 **인가 전체를 지우고**(새로 받은 토큰도 쓸 수 없다) `oauth.refresh_reuse_detected`(거부)를 기록한다.
+갱신 토큰은 쓸 때마다 새로 돌린다. 갱신 토큰에는 인가 번호가 들어 있어 몇 번 전에 쓰던 토큰이든 다시 오면 어느 인가의 것인지 안다(`YonaTokenGenerator.authorizationIdOf`). 번호를 넣기 전에 발급한 토큰은 바로 앞에 쓰던 토큰의 해시(`previous_refresh_token_hash`)로만 알아본다. 이미 쓴 토큰이 오면 탈취를 의심해 **인가 전체를 지우고**(새로 받은 토큰도 쓸 수 없다) `oauth.refresh_reuse_detected`(거부)를 기록한다.
 
 **동시 요청(A-675)**: 인가는 읽은 시점의 토큰 상태를 함께 들고 다니고, 저장할 때 행을 잠가 견준다. 새 토큰을 발급하는 저장은 그 사이 인가가 지워졌거나 바뀌었으면 `invalid_grant`(400)로 거절한다. 그래서 갱신하는 도중에 사용자가 앱 접근을 취소해도 인가가 되살아나지 않고, 같은 토큰으로 두 번 발급되지 않는다. 폐기처럼 발급하지 않는 저장은 이미 지워졌으면 조용히 끝나고, 그 사이 갱신되었으면 덮어써 새 토큰도 쓸 수 없게 한다. 재사용된 토큰이 동시에 여러 번 와도 모두 400이고 기록은 실제로 지운 요청만 한 번 남긴다.
 
@@ -55,7 +55,7 @@ v1.6에는 없는 추가 개발 항목이다. Yona가 OAuth 2.1 인가 서버가
 
 ## 테이블
 
-`oauth_client`(소유자 종류 `USER`/`ORGANIZATION`과 번호 구조, 조직 소유 화면은 X-39), `oauth_authorization`(토큰 해시, 만료, 승인 범위, 이전 갱신 토큰 해시), `oauth_consent`(사용자와 앱별 승인 범위). 모두 사이트 내보내기와 가져오기에 들어가고(v1.6 파일에는 없다) 사용자 삭제 처리와 앱 삭제에서 함께 지운다. 쓸모없어진 인가(승인 도중 1시간 넘게 토큰이 없는 것, 모든 토큰이 7일 전에 만료된 것)는 하루에 한 번 지운다.
+`oauth_client`(소유자 종류 `USER`/`ORGANIZATION`과 번호 구조, 조직 소유 화면은 X-39), `oauth_authorization`(토큰 해시, 만료, 승인 범위, 이전 갱신 토큰 해시), `oauth_consent`(사용자와 앱별 승인 범위). 모두 사이트 내보내기와 가져오기에 들어가고(v1.6 파일에는 없다) 사용자 삭제 처리와 앱 삭제에서 함께 지운다. 쓸모없어진 인가(승인 도중 1시간 넘게 토큰이 없는 것, 모든 토큰이 7일 전에 만료된 것)는 하루에 한 번 지운다. CIMD로 가져온 앱도 만료된 지 7일이 지났고 인가와 승인과 조직의 결정이 없으면 함께 지운다.
 
 ## 감사와 지표
 

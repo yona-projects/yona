@@ -9,4 +9,4 @@ Every operation the skills need (branch, commit, diff, log, fetch, push, worktre
 Two points differ from GitHub:
 
 - A change request is created with `yona pr create -R <upstream> --title <t> --from <fork-owner>/<fork-project> --from-branch <branch> --to-branch <branch>`; there is no `gh pr create --web` browser step in the adapter.
-- Subversion projects on Yona are not covered by this adapter.
+- Mercurial and Subversion projects on Yona are not covered by this adapter.

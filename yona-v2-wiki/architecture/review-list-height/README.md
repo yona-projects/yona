@@ -1,12 +1,12 @@
 ---
 title: 리뷰 목록 높이 비교(현재와 CSS 방식)
 type: architecture
-updated: 2026-11-10
+updated: 2026-12-29
 ---
 
 # 리뷰 목록 높이: 현재 방식과 CSS 방식 비교
 
-`code.Diff`의 `_setReviewListHeight`(창 크기와 스크롤마다 `.review-list`의 `max-height`를 계산)를 CSS(`max-height: calc(100vh - 20px)` + flex)로 바꿨을 때의 화면 비교이다. **결정: 바꾸지 않는다(현행 유지, D-124).** 나중에 다시 판단할 수 있도록 남긴다.
+`code.Diff`의 `_setReviewListHeight`(창 크기와 스크롤마다 `.review-list`의 `max-height`를 계산)를 CSS(`max-height: calc(100vh - 20px)` + flex)로 바꿨을 때의 화면 비교이다. **결정: CSS 방식으로 바꿨다(D-124, 2026-11-10).** 처음에는 바꾸지 않기로 했으나 아래 영상과 스크린샷을 보고 같은 날 다시 정했다. `_setReviewListHeight`는 지웠고 높이는 `_page.scss`의 `.review-container`가 정한다. 아래의 "현재"는 바꾸기 전의 JS 방식을 가리킨다.
 
 검증 조건: 검증용 커밋(`235e479c`)에 리뷰 스레드 8개를 만들고, 화면을 34,551px로 늘리고 카드를 33개로 늘렸다. 창은 1280×700.
 
@@ -28,7 +28,7 @@ CSS만으로는 "맨 위에서 펼치고, 붙으면 화면 높이에 맞추고, 
 - `js.webm`: 현재 방식(JS가 `max-height`를 계산). 빨강 라벨
 - `css.webm`: CSS 방식. 파랑 라벨
 
-스크롤바가 보이도록 두 영상 모두 페이지 스크롤바는 회색, 리뷰 목록 안쪽 스크롤바는 빨강으로 입혔다(재현 스크립트는 `e2e/datepicker.tmp/review-video.mjs`).
+스크롤바가 보이도록 두 영상 모두 페이지 스크롤바는 회색, 리뷰 목록 안쪽 스크롤바는 빨강으로 입혔다(재현 스크립트 `e2e/datepicker.tmp/review-video.mjs`는 저장소에 넣지 않았다).
 
 ## 천천히 다시 녹화한 동영상(권장)
 
