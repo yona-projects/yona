@@ -83,7 +83,7 @@ Yona 실행 및 업그레이드/백업 및 복구/문제 해결
 ---
 - [Yona 2.0 설치하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0): 서비스 등록과 시작, 메일과 SSH 설정, 백업, 문제 해결
 - [Yona 2.0 업그레이드 하기](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%97%85%EA%B7%B8%EB%A0%88%EC%9D%B4%EB%93%9C-%ED%95%98%EA%B8%B0)
-- [v1.6에서 2.0으로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)
+- [v1.6에서 2.0으로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc3%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)
 
 
 소스코드를 직접 내려 받아서 빌드하거나 자신만의 배포판을 만들기
@@ -180,7 +180,7 @@ Start/Upgrade/Backup/Trouble Shootings
 ---
 - [Install Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%84%A4%EC%B9%98%ED%95%98%EA%B8%B0) (Korean): service setup, mail and SSH settings, backup and troubleshooting
 - [Upgrade Yona 2.0](https://github.com/yona-projects/yona/wiki/Yona-2.0-%EC%97%85%EA%B7%B8%EB%A0%88%EC%9D%B4%EB%93%9C-%ED%95%98%EA%B8%B0) (Korean)
-- [Move from v1.6 to 2.0](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0) (Korean)
+- [Move from v1.6 to 2.0](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc3%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0) (Korean)
 
 Server Settings
 ---

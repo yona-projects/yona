@@ -1,6 +1,6 @@
 # v1.6 데이터베이스를 이어받아 v2로 올리는 이관 가이드
 
-운영자용 절차서는 GitHub 위키의 [Yona v1.6에서 2.0.0-rc2로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc2%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)이다. 이 문서는 그 근거와 검증 기록이다.
+운영자용 절차서는 GitHub 위키의 [Yona v1.6에서 2.0.0-rc3로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc3%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)이다. 이 문서는 그 근거와 검증 기록이다.
 
 v1.6(Play 2.3, MariaDB)이 만든 데이터베이스를 그대로 두고 v2 서버를 올릴 때 일어나는 변화와, 반드시 해야 하는 이관을 정리한다.
 같은 데이터베이스 종류(MariaDB/MySQL)를 계속 쓰는 경우를 다룬다. 데이터베이스 종류를 바꾸는 경우는 사이트 데이터 내보내기와 가져오기(`/sites/data`)를 쓴다.
