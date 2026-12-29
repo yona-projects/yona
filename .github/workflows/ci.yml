@@ -5,6 +5,13 @@ on:
     branches: [next, next2]
   pull_request:
   workflow_dispatch:
+    inputs:
+      db:
+        # DB 하나를 고르면 빌드와 그 DB의 시험만 돈다. 한 DB에서만 실패한 것을 고친 뒤 다시 확인할 때 쓴다
+        description: Database to test (all runs every job)
+        type: choice
+        options: [all, mariadb, postgres, mssql, cubrid]
+        default: all
 
 permissions:
   contents: read
@@ -37,6 +44,7 @@ jobs:
           if-no-files-found: error
   unit:
     name: JUnit / suite
+    if: (inputs.db || 'all') == 'all'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -78,6 +86,7 @@ jobs:
 
   javascript:
     name: JavaScript / Chromium
+    if: (inputs.db || 'all') == 'all'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -111,7 +120,7 @@ jobs:
       fail-fast: false
       matrix:
         # 시험용 DB 선택지(TestDatabase)는 h2, postgres, mariadb, mssql, cubrid이다. mysql은 아직 시험 DB가 없다
-        db: [mariadb, postgres, mssql, cubrid]
+        db: ${{ fromJSON((inputs.db || 'all') == 'all' && '["mariadb","postgres","mssql","cubrid"]' || format('["{0}"]', inputs.db)) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -150,6 +159,7 @@ jobs:
 
   deploy:
     name: Go helper and deployment files
+    if: (inputs.db || 'all') == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -171,6 +181,7 @@ jobs:
 
   boot:
     name: Application boot / H2
+    if: (inputs.db || 'all') == 'all'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15

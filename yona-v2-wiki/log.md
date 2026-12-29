@@ -2833,3 +2833,7 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 - 커밋 `749a12430`의 GitHub CI에서 MariaDB만 `ScopeColumnMigratorTest` 4건이 실패했다(6,906건 중 4건, 48분 43초). PostgreSQL, MSSQL, Cubrid는 통과했다.
 - 원인: 옛 토큰 표시가 없는 `device_authorization`을 읽는 SQL의 `cast(null as smallint)`를 MariaDB가 받지 않는다. 앞선 시험은 `api_token`에만 옛 열을 만들어 이 SQL이 실행되지 않았고, 기기 인증까지 시험을 넓히면서 드러났다.
 - 수정: 형 변환 없이 `0`을 읽는다. 로컬 MariaDB에서 4건의 실패를 확인한 뒤 고쳤고, 관련 5건이 H2, MariaDB, PostgreSQL, MSSQL, Cubrid에서 모두 통과했다(DB마다 약 20초).
+
+## [2026-12-29] build | CI를 수동으로 실행할 때 DB 하나만 고를 수 있게 했다
+- 선생님 지시("mariadb만 돌면 되지. 뭘 다 돌려"). MariaDB에서만 실패한 것을 고친 뒤 나머지 DB까지 다시 돌릴 까닭이 없다.
+- `gh workflow run ci.yml --ref next -f db=mariadb`로 실행하면 빌드와 MariaDB 시험만 돈다. 고르지 않은 수동 실행과 푸시, 풀 리퀘스트는 전과 같이 모든 작업을 돌린다.
