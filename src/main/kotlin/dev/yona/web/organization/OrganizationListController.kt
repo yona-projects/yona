@@ -36,6 +36,7 @@ class OrganizationListController(
     private val organizationService: OrganizationService,
     private val issueSearch: IssueSearchService,
     private val pullRequestSearch: PullRequestSearchService,
+    private val accessControl: dev.yona.access.AccessControl,
     private val assembler: OrganizationListAssembler,
     private val orgViews: OrganizationViewFactory,
     private val projectViews: ProjectViewFactory,
@@ -89,7 +90,7 @@ class OrganizationListController(
         val organization = organizationService.findByName(organizationName) ?: return ErrorViews.notFound("error.notfound.organization")
         val viewer = currentUserProvider.get().user
         val open = category == "open"
-        val ids = organizationService.visibleProjects(organization, viewer).map { requireNotNull(it.id) }
+        val ids = organizationService.visibleProjects(organization, viewer).filterNot { accessControl.isCodeHidden(viewer, it) }.map { requireNotNull(it.id) }
         val condition = PullRequestSearchCondition(
             null, if (open) PullRequestCategory.OPEN else PullRequestCategory.CLOSED, request.getParameter("filter"),
             request.getParameter("contributorId")?.toLongOrNull(), request.getParameter("pageNum")?.toIntOrNull() ?: 1, ids

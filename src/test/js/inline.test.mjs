@@ -42,6 +42,19 @@ export const tests = [
   { name: '번역하지 못하면 까닭을 알리고 다시 누를 수 있다', async run() {
     for (const c of TRANSLATE) for (const [status, key] of [[502, 'error.internalServerError'], [403, 'error.forbidden'], [404, 'error.notfound']]) assert.deepEqual(await translateFails(...c, status), [2, [key, key]], c[0] + ' ' + c[4]);
   } },
+  { name: '알림의 더 보기는 받지 못하면 까닭을 알리고 단추를 남긴다', async run() {
+    const code = templateSnippet('index/partial-notifications.html', '$(document).ready(function(){', '</script>').replace(/\[\[@\{\/notification\}\]\]/, '"/notification"').replace(/\[\([^\]]*\)\]/g, '20');
+    const page = await pageWith({ html: '<ul class="activity-streams"></ul><a id="notification-more">더 보기</a>' });
+    const out = await page.evaluate(async (code) => {
+      const alerts = []; let answer = null; window.Messages = (k) => k; window.$yona = { ...(window.$yona || {}), alert: (m) => alerts.push(m) };
+      yona.http.get = (url, done) => { const d = $.Deferred(); if (done) d.done(done); if (answer === null) d.reject({ status: 0 }); else d.resolve(answer); return d.promise(); };
+      new Function(code)(); await new Promise((r) => $(r)); const wait = () => new Promise((r) => setTimeout(r, 10));
+      $('#notification-more').trigger('click'); await wait(); const kept = $('#notification-more').length;
+      answer = '<li class="n">하나</li>'; $('#notification-more').trigger('click'); await wait();
+      return [alerts, kept, $('#notification-more').length, $('.activity-streams .n').length];
+    }, code);
+    assert.deepEqual(out, [['error.internalServerError'], 1, 0, 1]); await page.close();
+  } },
   { name: '사용 현황은 하위 경로에 올린 서버에서도 화면 종류를 바르게 센다', async run() {
     const code = templateSnippet('common/analytics.html', 'var RESERVED', 'var measurementId') + templateSnippet('common/analytics.html', 'function twoColumnScreen', 'var twoColumn = ');
     const page = await pageWith({});

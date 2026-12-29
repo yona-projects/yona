@@ -187,7 +187,7 @@ class HomePageTest : AbstractIntegrationTest() {
         val (session, user) = login("home5b")
         assertNull(page("/users/login", session).selectFirst("#setDefaultLoginPage"))
         settings.save(UserSetting(user = user, loginDefaultPage = "users/login"))
-        for (saved in listOf("users/login", "users/login?a=1", "users/login/#x")) {
+        for (saved in listOf("users/login", "users/login?a=1", "users/login/#x", "./", "./users/login", "x/../users/./login")) {
             settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = saved })
             for (path in listOf("/", "/users/login")) mockMvc.perform(get(path).session(session)).andExpect(status().isOk)
         }

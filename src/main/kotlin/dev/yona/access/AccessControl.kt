@@ -62,6 +62,7 @@ class AccessControl(
      */
     fun isProjectResourceCreatable(user: User?, project: Project, resourceType: ResourceType): Boolean {
         if (user == null || orgPolicy.masks(project)) return false
+        if (resourceType in CODE_CONTENT_TYPES && isCodeHidden(user, project)) return false
 
         if (isSiteManager(user) || isOrganizationAdmin(project.organization, user) ||
             isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
@@ -77,7 +78,7 @@ class AccessControl(
     /** [container] 아래에 [resourceType] 리소스를 만들 권한이 있는지 판단한다. */
     fun isResourceCreatable(user: User?, container: Resource, resourceType: ResourceType): Boolean {
         if (isAnonymousNotAllowed() && user == null) return false
-        if (container.isHiddenDraftFrom(user)) return false
+        if (container.isHiddenDraftFrom(user) || isHiddenCodeContent(user, container)) return false
 
         if (isAllowedIfSharer(user, container)) return true
 
@@ -113,6 +114,7 @@ class AccessControl(
         if (isSiteManager(user)) return true
 
         if (resource is GlobalResource) return isGlobalResourceAllowed(user, resource, operation)
+        if (isHiddenCodeContent(user, resource)) return false
 
         val project = resource.project ?: throw IllegalStateException("A project resource lost its project")
         return isProjectResourceAllowed(user, project, resource, operation)
@@ -124,8 +126,22 @@ class AccessControl(
      */
     fun readersAmong(users: Collection<User>, resource: Resource): List<User> {
         val open = resource !is GlobalResource && resource.type != ResourceType.PROJECT_TRANSFER && resource.type !in CONTAINER_DEPENDENT_TYPES &&
-            resource.project?.isPublic() == true && !orgPolicy.masks(resource)
+            resource.project?.isPublic() == true && !orgPolicy.masks(resource) && !(resource.type in CODE_CONTENT_TYPES && resource.project?.isCodeAccessibleMemberOnly == true)
         return users.filter { (open && it.isGuest != true && !resource.isHiddenDraftFrom(it)) || isAllowed(it, resource, Operation.READ) }
+    }
+
+    /** [project]가 코드를 구성원에게만 열었고 [user]가 구성원이나 사이트 관리자가 아니면 `true`이다. 조직의 구성원과 관리자도 프로젝트의 구성원이 아니면 보지 못한다. */
+    fun isCodeHidden(user: User?, project: Project): Boolean =
+        project.isCodeAccessibleMemberOnly == true && !isSiteManager(user) && !isProjectMember(user, project) && !isProjectManager(user, project)
+
+    /**
+     * [resource]가 [user]에게 숨긴 코드에서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
+     * 요청과 알림에서 빠지므로 여기서 막는다(A-764).
+     */
+    private fun isHiddenCodeContent(user: User?, resource: Resource): Boolean {
+        val subject = if (resource.type == ResourceType.ATTACHMENT) resource.container ?: return false else resource
+        if (subject is GlobalResource || subject.type !in CODE_CONTENT_TYPES) return false
+        return subject.project?.let { isCodeHidden(user, it) } == true
     }
 
     /** 사이트가 익명 접근을 막고 있으면 `true`이다 (v1.6 `isAnonymousNotAllowed`). */
@@ -341,6 +357,9 @@ class AccessControl(
             ResourceType.ISSUE_POST, ResourceType.BOARD_POST, ResourceType.ISSUE_COMMENT, ResourceType.NONISSUE_COMMENT,
             ResourceType.FORK, ResourceType.COMMIT_COMMENT, ResourceType.REVIEW_COMMENT
         )
+
+        /** 코드에서 나온 내용이라 코드를 볼 수 있는 사람만 보는 리소스 종류이다. */
+        val CODE_CONTENT_TYPES = setOf(ResourceType.PULL_REQUEST, ResourceType.REVIEW_COMMENT, ResourceType.COMMENT_THREAD, ResourceType.COMMIT, ResourceType.COMMIT_COMMENT)
 
         /** 작성자에게 읽기, 수정, 삭제 권한을 주는 리소스 종류이다. */
         val AUTHOR_TYPES = setOf(

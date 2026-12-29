@@ -131,13 +131,17 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
         fun validPort() = port.toIntOrNull()?.let { it in 1..65535 } == true
         fun tooLong(max: Int, vararg values: String) = values.any { it.trim().length > max }
         val password = form.bindPassword?.takeIf { it.isNotEmpty() }
+        val file = properties.ldap // 비운 속성 이름은 설정 파일의 값으로 채워 저장한다
         return when {
             form.protocol.trim().lowercase() !in setOf("ldap", "ldaps") -> SsoSaveError.LDAP_PROTOCOL_INVALID
             (form.enabled || host.isNotEmpty()) && !HOST.matches(host) -> SsoSaveError.LDAP_HOST_REQUIRED
             (form.enabled || port.isNotEmpty()) && !validPort() -> SsoSaveError.LDAP_PORT_INVALID
             form.enabled && form.baseDn.isBlank() -> SsoSaveError.LDAP_BASE_DN_REQUIRED
             tooLong(255, host) || tooLong(10, port) || tooLong(500, form.baseDn, form.distinguishedNamePostfix, bindDn) ||
-                tooLong(100, form.loginProperty, form.displayNameProperty, form.userNameProperty, form.emailProperty, form.englishNameAttributeName) ||
+                tooLong(
+                    100, form.loginProperty.ifBlank { file.loginProperty }, form.displayNameProperty.ifBlank { file.displayNameProperty }, form.userNameProperty.ifBlank { file.userNameProperty },
+                    form.emailProperty.ifBlank { file.emailProperty }, form.englishNameAttributeName
+                ) ||
                 (bindDn.isNotEmpty() && password != null && cipher.encrypt(password.toByteArray()).length > 1000) -> SsoSaveError.TOO_LONG
             bindDn.isNotEmpty() && password == null && (repository.findById(ROW).orElse(null)?.bindPassword.isNullOrBlank() || (form.enabled && !hasBindPassword())) -> SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED
             else -> null

@@ -275,9 +275,12 @@ class SvnCommitViewWebTest : AbstractIntegrationTest() {
         val writer = member(p)
         commit(p, "dev", "msg", mapOf("a.txt" to "x\n"))
         val saved = comment(p, "1", writer, "지울 코멘트")
+        fun notified() = events.findAll().count { it.resourceType == dev.yona.domain.enumeration.ResourceType.COMMIT_COMMENT && it.resourceId == saved.id.toString() }
+        events.save(dev.yona.domain.notification.NotificationEvent(title = "코멘트", senderId = writer.id, created = java.util.Date(), resourceType = dev.yona.domain.enumeration.ResourceType.COMMIT_COMMENT, resourceId = saved.id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_COMMENT))
+        assertEquals(1, notified())
         mockMvc.perform(delete("/${p.owner}/${p.name}/commit/1/comments/${saved.id}/delete").session(login(writer)))
             .andExpect(status().isSeeOther).andExpect(header().string("Location", "/${p.owner}/${p.name}/commit/1"))
-        assertTrue(commitComments.findById(saved.id!!).isEmpty)
+        assertTrue(commitComments.findById(saved.id!!).isEmpty); assertEquals(0, notified())
     }
 
     @Test

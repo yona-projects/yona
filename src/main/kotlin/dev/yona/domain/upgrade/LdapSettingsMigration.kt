@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
  * 설정 파일에서 LDAP 값을 지워도 된다.
  *
  * 대상은 설정 파일로 LDAP을 **켠** 사이트뿐이다. 꺼져 있으면 설정 파일의 값은 예시이므로 행을 만들지 않는다. 이미 화면에서 저장한 사이트는 건드리지 않는다(관리자가 고친 값을 지킨다).
- * 저장 검증(서버 주소, 포트, 기준 DN)을 통과하지 못하면 경고만 남기고 옮기지 않는다. 이때는 계속 설정 파일 값을 쓴다.
+ * 저장 검증([LdapSettingsService.save]의 규칙: 접속 정보, 값의 길이, 조회용 계정의 비밀번호)을 통과하지 못하면 경고만 남기고 옮기지 않는다. 이때는 계속 설정 파일 값을 쓴다.
  */
 @Component
 class LdapSettingsMigration(private val settings: LdapSettingsService, private val properties: YonaProperties) {

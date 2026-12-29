@@ -98,7 +98,7 @@ class PendingReviewReader {
  * 한 사람이 한 풀 리퀘스트에 가지는 임시 리뷰는 하나이며, 그 사람이 그 풀 리퀘스트에 임시로 단 댓글 전체이다.
  */
 @Service
-class PendingReviewService(private val attachments: AttachmentService) {
+class PendingReviewService(private val attachments: AttachmentService, private val notifications: dev.yona.domain.notification.NotificationEvents) {
 
     @PersistenceContext
     private lateinit var em: EntityManager
@@ -143,6 +143,7 @@ class PendingReviewService(private val attachments: AttachmentService) {
         if (empty.isEmpty()) return
         em.createNativeQuery("delete from comment_thread_n4user where comment_thread_id in (:ids)").setParameter("ids", empty).executeUpdate()
         em.createNativeQuery("delete from comment_thread where id in (:ids)").setParameter("ids", empty).executeUpdate()
+        empty.forEach { notifications.deleteBy(ResourceType.COMMENT_THREAD, it.toString()) }
     }
 
     /**

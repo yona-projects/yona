@@ -70,11 +70,11 @@ class PullRequestActionController(
         // v1.6은 이미 병합되었거나 닫힌 요청에도 받아들이기를 303으로 받아 다시 병합하려 했다(pullrequest-F6). 열려 있는 요청만 받아들인다.
         if (!pullRequest.open) return ErrorViews.badRequest()
         val accepter = requireNotNull(currentUserProvider.get().user)
-        // 추가 항목(X-12, D-35 11번): 프로젝트 관리자와 사이트 관리자는 리뷰 조건을 우회한다
         // 추가 항목(X-28, D-41): 병합 방식과 선택 입력(커밋 제목, 본문). 방식을 보내지 않으면 프로젝트의 기본 방식이다
         val methodName = request.getParameter("method")?.takeIf { it.isNotBlank() }
         val method = MergeMethod.of(methodName)
         if (methodName != null && method == null) return ErrorViews.badRequest()
+        // 추가 항목(X-12, D-46): 프로젝트 관리자와 사이트 관리자는 막고 있는 규칙 묶음이 모두 우회를 허용할 때만 리뷰 조건을 건너뛴다
         val bypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean = { blocking -> accessControl.canBypass(accepter, project, blocking) }
         val result = workflow.accept(pullRequest, accepter, bypass, method, request.getParameter("commitTitle"), request.getParameter("commitMessage"))
         if (result == AcceptResult.NOT_REVIEWED) return ErrorViews.badRequest("pullRequest.not.enough.review.point")

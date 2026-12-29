@@ -44,6 +44,7 @@ class TranslationApiController(
     private val markdown: ProjectMarkdownRenderer,
     private val currentUserProvider: CurrentUserProvider,
     private val accessControl: dev.yona.access.AccessControl,
+    private val menuSettings: dev.yona.domain.project.ProjectMenuSettingRepository,
     transactionManager: org.springframework.transaction.PlatformTransactionManager
 ) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
@@ -81,6 +82,8 @@ class TranslationApiController(
         val number = json.path("number").asLong(0)
         val nl = TranslationClient.NEWLINE
         val type = json.path("type").asString("")
+        // 이슈 메뉴를 끄면 이슈 화면처럼 없는 것과 같다(A-464)
+        if (type in ISSUE_TYPES && menuSettings.findByProjectIdIn(listOf(requireNotNull(project.id))).any { it.issue == false }) return Source("", HttpStatus.NOT_FOUND)
         // 읽을 수 없는 글은 번역 서비스로 보내지 않는다. v1.6은 읽기 권한을 보지 않아 구성원이 아니어도 번역문으로 본문을 읽을 수 있었다(C092, R-80).
         // 프로젝트가 아니라 글의 권한을 본다. 비공개 프로젝트의 이슈도 공유받은 사람은 읽는다. 남의 초안은 이 판정이 거부한다(A-688)
         val found: Pair<Resource, String>? = when (type) {
@@ -96,5 +99,9 @@ class TranslationApiController(
             return Source("", if (accessControl.isAllowed(viewer, project.asResource(), Operation.READ)) HttpStatus.NOT_FOUND else HttpStatus.FORBIDDEN)
         }
         return Source(found.second)
+    }
+
+    private companion object {
+        val ISSUE_TYPES = setOf("issue", "issue-comment")
     }
 }

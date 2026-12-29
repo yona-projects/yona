@@ -38,7 +38,7 @@ class HomeController(
         val user = currentUserProvider.get().user
         val loginDefaultPage = user?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }
         // 홈의 다른 주소를 저장한 값으로 이동하면 다시 여기로 와서 끝나지 않는다
-        if (!loginDefaultPage.isNullOrBlank() && loginDefaultPage.substringBefore('?').substringBefore('#').trim('/') !in HOME_ALIASES) {
+        if (!loginDefaultPage.isNullOrBlank() && !opensHome(loginDefaultPage)) {
             // 앞의 `/`를 뺀 값이라 `/users/login`에서 그대로 보내면 `/users/` 아래의 주소가 된다
             val atRoot = request.requestURI.removePrefix(request.contextPath.orEmpty()).trimEnd('/').isEmpty()
             return RedirectSupport.see(request, response, if (atRoot || loginDefaultPage.startsWith("/")) loginDefaultPage else "/$loginDefaultPage")
@@ -70,6 +70,10 @@ class HomeController(
         userSettings.save(setting)
         return mapOf("defaultLoginPage" to setting.loginDefaultPage)
     }
+
+    /** [page]로 이동하면 다시 홈이 열리는지이다. 브라우저처럼 `.`과 `..` 구간을 풀고 질의와 해시를 뗀 경로로 본다. */
+    private fun opensHome(page: String): Boolean =
+        org.springframework.util.StringUtils.cleanPath(page.substringBefore('?').substringBefore('#').trim('/')).trim('/') in HOME_ALIASES
 
     private fun notificationsPage(): ModelAndView {
         val user = currentUserProvider.get().user

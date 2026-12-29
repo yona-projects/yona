@@ -57,8 +57,9 @@
             }
 
             $("#notification-more").click(function() {
-                $("#notification-more").remove();
-                yona.http.get([[@{/notification}]] + "?from=[(${from + size})]&limit=[(${size})]", function(data) {
+                // 받는 동안에는 다시 보내지 않는다. 받지 못하면 까닭을 알리고 단추를 남겨 다시 누를 수 있게 한다
+                yona.util.sendOnce(this, function() { return yona.http.get([[@{/notification}]] + "?from=[(${from + size})]&limit=[(${size})]").done(function(data) {
+                    $("#notification-more").remove();
                     $('.activity-streams').append(data);
                     $(".more").remove();
                     $(".message-wrap").each(function(index, value){
@@ -67,7 +68,9 @@
                             $this.after("<div class='more'>...</div>");
                         }
                     });
-                });
+                }).fail(function(failure) {
+                    $yona.alert(Messages(yona.util.failureKey(failure.status)));
+                }); });
             });
         });
     </script>

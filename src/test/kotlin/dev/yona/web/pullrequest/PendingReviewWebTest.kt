@@ -310,6 +310,9 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
     fun `공개 댓글이 지워져 임시 답글만 남은 스레드는 남의 화면과 개수에 없고 답글을 쓴 사람은 보고 지울 수 있다`() {
         val s = setup(); val first = publicComment(s, s.manager, "지울 댓글"); val thread = threadRepository.findByPullRequestId(s.pr.id!!).single()
         mockMvc.perform(lineComment(s, s.member, "남긴 임시 답글", pending = true, threadId = thread.id)); em.flush(); em.clear()
+        mockMvc.perform(post("/threads/${thread.id}/close").session(login(s.manager))).andExpect(status().isOk); mockMvc.perform(post("/threads/${thread.id}/open").session(login(s.member))).andExpect(status().isOk); em.flush()
+        fun notified() = (em.createQuery("select count(e) from NotificationEvent e where e.resourceType = :type and e.resourceId = :id").setParameter("type", dev.yona.domain.enumeration.ResourceType.COMMENT_THREAD).setParameter("id", thread.id.toString()).singleResult as Number).toLong()
+        assertTrue(notified() > 0)
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/comments/review_comment/$first").session(login(s.manager))).andExpect(status().isOk); em.flush(); em.clear()
         val others = changes(s, s.manager); assertTrue(others.select("[id=thread-${thread.id}]").isEmpty()); assertTrue("#thread-${thread.id}" !in others.html())
         em.flush(); em.clear()
@@ -318,5 +321,6 @@ class PendingReviewWebTest : AbstractIntegrationTest() {
         val draft = reader.threads(pullRequests.findById(s.pr.id!!).get(), s.member).flatMap { reader.threadComments(it, s.member) }.single().id
         mockMvc.perform(post("${s.url}/pendingReview/comments/$draft/delete").session(login(s.member))).andExpect(status().is3xxRedirection)
         assertEquals(0L, (em.createNativeQuery("select count(*) from comment_thread where id = ${thread.id}").singleResult as Number).toLong())
+        assertEquals(0L, notified(), "지운 스레드를 가리키는 알림이 남지 않는다")
     }
 }

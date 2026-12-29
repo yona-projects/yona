@@ -62,6 +62,8 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var roles: RoleRepository
+    @Autowired private lateinit var organizations: dev.yona.domain.project.OrganizationRepository
+    @Autowired private lateinit var organizationUsers: dev.yona.domain.project.OrganizationUserRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var forks: ForkService
     @Autowired private lateinit var pullRequests: PullRequestRepository
@@ -596,5 +598,17 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         mockMvc.perform(get("$base/mentionListAtCommitDiff").session(outsider).param("commitId", "HEAD").param("mentionType", "user")).andExpect(status().isForbidden)
         assertEquals(0, reviewsOf(pr).size)
         mockMvc.perform(submit(s, pr, login(s.member), "COMMENTED", "의견")).andExpect(status().isSeeOther)
+        // 프로젝트가 주소에 없는 스레드와 댓글도 같다
+        mockMvc.perform(post("$base/pullRequest/${pr.id}/comments").session(login(s.member)).param("contents", "댓글")).andExpect(status().isSeeOther)
+        val thread = commentThreads.findAll().last { it.pullRequest?.id == pr.id }; val comment = thread.reviewComments.single()
+        s.origin.organization = organizations.save(dev.yona.domain.project.Organization(name = "rworg${++sequence}")); projects.save(s.origin)
+        val colleague = user().also { organizationUsers.save(dev.yona.domain.project.OrganizationUser(user = it, organization = s.origin.organization, role = roles.findById(RoleType.ORG_MEMBER.id).get())) }
+        for (session in listOf(outsider, login(colleague))) {
+            mockMvc.perform(post("/threads/${thread.id}/close").session(session)).andExpect(status().isForbidden)
+            mockMvc.perform(post("/comments/review_comment/${comment.id}/edit").session(session).param("contents", "고침")).andExpect(status().isForbidden)
+            assertEquals(emptyList(), page("/organizations/${s.origin.organization!!.name}/pullrequests", session).select("a[href*=/pullRequest/]").map { it.attr("href") })
+        }
+        mockMvc.perform(post("/threads/${thread.id}/close").session(login(s.member))).andExpect(status().isOk)
+        assertTrue(page("/organizations/${s.origin.organization!!.name}/pullrequests", login(s.member)).select("a[href*=/pullRequest/]").isNotEmpty())
     }
 }

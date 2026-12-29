@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 코드를 구성원에게만 연 프로젝트에서는 코드와 풀 리퀘스트의 모든 주소가 비구성원을 막아야 한다. 새 처리기를 더할 때 검사를 빠뜨리지 않도록 등록된 주소를 모두 확인한다.
+ * 코드를 구성원에게만 연 프로젝트에서는 프로젝트 아래의 코드와 풀 리퀘스트 주소가 모두 비구성원을 막아야 한다. 프로젝트가 주소에 없는 `/threads`와 `/comments`는 [dev.yona.access.AccessControl]이 막는다. 새 처리기를 더할 때 검사를 빠뜨리지 않도록 등록된 주소를 모두 확인한다.
  */
 class CodeAccessCoverageTest : AbstractIntegrationTest() {
 
@@ -27,7 +27,7 @@ class CodeAccessCoverageTest : AbstractIntegrationTest() {
     }
 
     private companion object {
-        val PATH = Regex("^/\\{(user|owner)}/\\{project}/(code|rawcode|commit|commits|compare|branches|tags|files|image|pullRequest|pullRequests|closedPullRequests|sentPullRequests|newPullRequest|newPullRequestForm|newFork|fork|reviews)(/|$)")
+        val PATH = Regex("^/\\{(user|owner)}/\\{project}/(code|rawcode|commit|commits|compare|branches|tags|files|image|pullRequest|pullRequests|closedPullRequests|sentPullRequests|newPullRequest|newPullRequestForm|newFork|fork|clone|lfs|reviews|pushedBranch|mentionListAtCommitDiff|mentionListAtPullRequest)(/|$)")
 
         /** 안내 화면을 따로 보이거나, 경로가 아니라 고른 두 프로젝트의 코드를 볼 수 있는지 확인하므로 안에서 검사하는 처리기이다. */
         val CHECKED_INSIDE = setOf(

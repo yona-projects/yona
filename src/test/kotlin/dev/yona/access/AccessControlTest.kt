@@ -88,6 +88,32 @@ class AccessControlTest : AbstractIntegrationTest() {
 
     private fun allowed(user: User?, resource: Resource, operation: Operation) = accessControl.isAllowed(user, resource, operation)
 
+    // --- 코드를 구성원에게만 연 프로젝트 ---
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트에서는 풀 리퀘스트와 리뷰와 그 첨부를 구성원만 보고 바꾼다`() {
+        val org = organization(); val owner = user(); val outsider = user(); val author = user(); val member = user(); val colleague = user(); val orgAdmin = user(); val admin = user("admin")
+        siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = admin))
+        val project = project(ProjectScope.PUBLIC, owner, org); join(member, project, RoleType.MEMBER); joinOrg(colleague, org, RoleType.ORG_MEMBER); joinOrg(orgAdmin, org, RoleType.ORG_ADMIN)
+        val hidden = listOf(ResourceType.PULL_REQUEST, ResourceType.REVIEW_COMMENT, ResourceType.COMMENT_THREAD, ResourceType.COMMIT, ResourceType.COMMIT_COMMENT).map { projectResource(project, it, authorId = author.id) }
+        val attachment = projectResource(project, ResourceType.ATTACHMENT, container = hidden[0]); val issue = projectResource(project, ResourceType.ISSUE_POST, "0")
+        fun readers(resource: Resource) = listOf(null, outsider, author, colleague, orgAdmin, member, admin).map { allowed(it, resource, Operation.READ) }
+        (hidden + attachment).forEach { assertEquals(List(7) { true }, readers(it), "$it") }
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val membersOnly = listOf(false, false, false, false, false, true, true)
+        for (resource in hidden + attachment) {
+            assertEquals(membersOnly, readers(resource), "$resource")
+            assertEquals(listOf(member, admin), accessControl.readersAmong(listOf(outsider, author, colleague, orgAdmin, member, admin), resource), "$resource")
+        }
+        for (operation in listOf(Operation.UPDATE, Operation.DELETE, Operation.CLOSE, Operation.REOPEN)) assertFalse(allowed(colleague, hidden[2], operation) || allowed(author, hidden[1], operation), "$operation")
+        assertTrue(allowed(member, hidden[2], Operation.CLOSE))
+        // 이슈는 코드가 아니다. 만들기도 같은 규칙이다
+        assertEquals(List(7) { true }, readers(issue))
+        assertEquals(listOf(false, true, true), listOf(colleague, member, admin).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.REVIEW_COMMENT) })
+        assertEquals(listOf(false, false, true), listOf(author, colleague, member).map { accessControl.isResourceCreatable(it, hidden[2], ResourceType.REVIEW_COMMENT) })
+        assertTrue(accessControl.isProjectResourceCreatable(outsider, project, ResourceType.ISSUE_POST))
+    }
+
     // --- 이슈 초안 ---
 
     @Test

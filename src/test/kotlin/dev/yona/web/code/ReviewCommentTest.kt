@@ -197,6 +197,8 @@ class ReviewCommentTest : AbstractIntegrationTest() {
         mockMvc.perform(delete("/comments/review_comment/${first.id}").session(login(user()))).andExpect(status().isForbidden)
         mockMvc.perform(delete("/comments/review_comment/${first.id}").session(login(author))).andExpect(status().isOk)
         assertEquals(1, threads.count())
+        mockMvc.perform(post("/threads/${thread.id}/close").session(s.managerSession)).andExpect(status().isOk)
+        assertTrue(notificationEvents.findAll().any { it.resourceType == ResourceType.COMMENT_THREAD })
         mockMvc.perform(delete("/comments/review_comment/${second.id}").session(s.managerSession)).andExpect(status().isOk)
         assertEquals(0, threads.count()); assertEquals(0, reviewComments.count())
         assertEquals(emptyList(), notificationEvents.findAll().map { it.resourceType to it.resourceId }, "지운 댓글을 가리키는 알림이 남지 않는다")

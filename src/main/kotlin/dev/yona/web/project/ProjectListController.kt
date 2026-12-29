@@ -28,7 +28,7 @@ import org.springframework.web.servlet.ModelAndView
 /**
  * 프로젝트 목록이다. v1.6 `ProjectApp.projects`(`app/controllers/ProjectApp.java:1052-1136`)에 해당한다.
  *
- * - 게스트는 홈으로 보낸다(`@GuestProhibit`). 사이트가 목록을 숨기면(`hide-project-listing`) 403이다.
+ * - 게스트는 홈으로 보낸다(`@GuestProhibit`). 사이트가 목록을 숨기면(`hide-project-listing`) 403이다. 사이트 관리자의 JSON 요청만 되는데, 전체 메일의 받는 프로젝트를 찾을 때 쓴다.
  * - `Accept`로 응답 형식을 고른다. JSON이면 `소유자/이름` 목록, 아니면 HTML 쪽이다. 어느 쪽도 원하지 않으면 HTML이다.
  *   (v1.6에도 406 분기가 있지만 선택 함수가 항상 HTML로 대체해서 실행되지 않았다.)
  * - 응답에는 항상 `Vary: Accept`를 붙인다.

@@ -23,6 +23,7 @@ import dev.yona.util.SiteUrls
 import dev.yona.util.UrlPaths
 import dev.yona.web.TemplateHelper
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.web.access.RequiresVcs
@@ -179,6 +180,7 @@ class PullRequestListController(
     /** 최근 푸시 기록의 닫기 단추가 부르는 요청이다. 삭제 권한이 필요하다 (v1.6 `ProjectApp.deletePushedBranch`). */
     @DeleteMapping("/{user}/{project}/pushedBranch/{id}/delete")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.DELETE)
     @Transactional
     fun deletePushedBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long): ResponseEntity<Void> {

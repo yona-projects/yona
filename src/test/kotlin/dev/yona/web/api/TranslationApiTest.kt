@@ -153,4 +153,17 @@ class TranslationApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(1, 2), listOf("issue/1", "post/1").map { buttons(it, session) })
         assertEquals(listOf(0, 0), listOf("issue/1", "post/1").map { buttons(it, null) })
     }
+
+    @Test
+    fun `이슈 메뉴를 끈 프로젝트의 이슈와 댓글은 번역하지 않는다`() {
+        val project = projects.save(Project(owner = "tro6", name = "trp6", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 1))
+        entityManager.persist(dev.yona.domain.project.ProjectMenuSetting(project = project, code = true, issue = false, pullRequest = true, review = true, milestone = true, board = true))
+        val issue = issues.save(Issue(project = project, number = 1, title = "제목", body = "본문", state = State.OPEN, numOfComments = 1, weight = 0, createdDate = Date(), updatedDate = Date()))
+        val comment = dev.yona.domain.comment.IssueComment(contents = "댓글", createdDate = Date(), authorLoginId = "x", authorName = "x", issue = issue, projectId = project.id!!).also { entityManager.persist(it) }; entityManager.flush()
+        val session = login(newUser())
+        for ((type, number) in listOf("issue" to 1L, "issue-comment" to comment.id!!)) {
+            mockMvc.perform(post("/translation").session(session).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro6","projectName":"trp6","type":"$type","number":$number}""")).andExpect(status().isNotFound)
+        }
+        org.mockito.Mockito.verifyNoInteractions(client)
+    }
 }

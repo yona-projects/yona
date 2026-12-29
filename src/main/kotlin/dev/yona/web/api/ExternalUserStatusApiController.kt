@@ -11,7 +11,6 @@ import dev.yona.domain.issue.IssueSearchService
 import dev.yona.domain.notification.NotificationEvent
 import dev.yona.domain.notification.NotificationEventRepository
 import dev.yona.domain.notification.NotificationMessages
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
@@ -52,7 +51,6 @@ class ExternalUserStatusApiController(
     private val accessControl: AccessControl,
     private val readConditions: ReadConditions,
     private val resources: ResourceLookup,
-    private val projectService: ProjectService,
     private val orgPolicy: OAuthOrgPolicyGuard
 ) {
 
@@ -158,8 +156,6 @@ class ExternalUserStatusApiController(
         val resource = try { resources.get(event.resourceType ?: return false, event.resourceId ?: return false) } catch (e: RuntimeException) { return false }
         // 조직은 누구나 읽는 자원이라 접근 판정이 막지 않는다. 막힌 앱은 조직의 정보도 볼 수 없다
         if (resource.type == ResourceType.ORGANIZATION && orgPolicy.masks(resource)) return false
-        // 프로젝트에 속하지 않는 자원은 `project`를 읽을 수 없으므로 코드에 딸린 자원인지부터 본다
-        if (resource.type in CODE_RESOURCES && resource.project?.let { it.isCodeAccessibleMemberOnly == true && !projectService.hasMember(it, user) } == true) return false
         return accessControl.isAllowed(user, resource, Operation.READ)
     }
 
@@ -174,8 +170,5 @@ class ExternalUserStatusApiController(
 
         /** 한 질의에 넣는 번호의 수이다. 데이터베이스가 받는 매개변수의 수에 상한이 있다. */
         const val ID_CHUNK = 1000
-
-        /** 코드 접근을 구성원으로 제한한 프로젝트에서 구성원만 보는 대상이다. */
-        val CODE_RESOURCES = setOf(ResourceType.PULL_REQUEST, ResourceType.REVIEW_COMMENT, ResourceType.COMMENT_THREAD, ResourceType.COMMIT, ResourceType.COMMIT_COMMENT)
     }
 }

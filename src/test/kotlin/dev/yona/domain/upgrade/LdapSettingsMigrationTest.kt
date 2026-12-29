@@ -33,7 +33,7 @@ class LdapSettingsMigrationTest : AbstractIntegrationTest() {
         val file = properties.ldap
         fun pending(ldap: dev.yona.config.YonaProperties.Ldap) = LdapSettingsMigration(settings, properties.copy(ldap = ldap)).pending()
         assertEquals(1L, pending(file))
-        for (bad in listOf(file.copy(baseDn = " "), file.copy(host = ""), file.copy(port = "0"), file.copy(protocol = "http"), file.copy(bindDn = "cn=reader,dc=corp"), file.copy(baseDn = "o".repeat(501)))) assertEquals(0L, pending(bad), "$bad")
+        for (bad in listOf(file.copy(baseDn = " "), file.copy(host = ""), file.copy(port = "0"), file.copy(protocol = "http"), file.copy(bindDn = "cn=reader,dc=corp"), file.copy(baseDn = "o".repeat(501)), file.copy(loginProperty = "p".repeat(101)))) assertEquals(0L, pending(bad), "$bad")
     }
 
     @Autowired private lateinit var migration: V16DataMigration
