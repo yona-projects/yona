@@ -28,7 +28,8 @@ import dev.yona.web.TemplateHelper
  * | `flashMessages` | 이전 요청이 남긴 일회성 메시지(번역 끝남) | `Http.Context.flash()` |
  * | `siteAdminLoggedIn` | 기본 관리자 계정으로 로그인했는지 | `UserApp.isSiteAdminLoggedInSession()` |
  * | `helper` | 표시 도우미(상대 시간, 날짜, 복수형) | `utils.TemplateHelper` |
- * | `requestPath` | 요청 경로 | `request().path()` |
+ * | `requestPath` | 요청 경로(컨텍스트 경로 포함) | `request().path()` |
+ * | `sitePath` | 컨텍스트 경로를 뗀 요청 경로. 주소를 견주거나 저장할 때 쓴다 | |
  * | `requestUri` | 쿼리 문자열을 포함한 요청 주소 | `requestHeader.uri` |
  * | `isMac` | `User-Agent`에 `Macintosh`가 있는지 (단축키 안내가 쓴다) | `keymap`의 `isMac` |
  *

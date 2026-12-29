@@ -193,11 +193,13 @@ class ReviewCommentTest : AbstractIntegrationTest() {
         val thread = threads.findAll().single()
         mockMvc.perform(send(commentUrl(s), s.managerSession, "답글", mapOf("thread.id" to thread.id.toString()))).andExpect(status().isSeeOther)
         val (first, second) = reviewComments.findAll().sortedBy { it.id }
+        assertTrue(notificationEvents.findAll().any { it.resourceId == first.id.toString() })
         mockMvc.perform(delete("/comments/review_comment/${first.id}").session(login(user()))).andExpect(status().isForbidden)
         mockMvc.perform(delete("/comments/review_comment/${first.id}").session(login(author))).andExpect(status().isOk)
         assertEquals(1, threads.count())
         mockMvc.perform(delete("/comments/review_comment/${second.id}").session(s.managerSession)).andExpect(status().isOk)
         assertEquals(0, threads.count()); assertEquals(0, reviewComments.count())
+        assertEquals(emptyList(), notificationEvents.findAll().map { it.resourceType to it.resourceId }, "지운 댓글을 가리키는 알림이 남지 않는다")
         mockMvc.perform(delete("/comments/review_comment/99999").session(s.managerSession)).andExpect(status().isBadRequest)
         mockMvc.perform(delete("/comments/issue_post/1").session(s.managerSession)).andExpect(status().isBadRequest)
     }

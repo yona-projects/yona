@@ -202,7 +202,7 @@ class ExternalOrganizationApiController(
         val organization = organizationService.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
         if (!accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("name") && !json.has("description")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: name, description")
-        val name = if (json.has("name")) json.get("name").text("name").orEmpty().takeIf { it.isNotEmpty() && LoginIdRules.isValidFormat(it) && !LoginIdRules.isReserved(it) }
+        val name = if (json.has("name")) json.get("name").text("name").orEmpty().takeIf { it.isNotEmpty() && LoginIdRules.isValidFormat(it) && (it == organization.name || !LoginIdRules.isReserved(it)) }
             ?: return requests.message(HttpStatus.BAD_REQUEST, "invalid organization name") else organization.name.orEmpty()
         if (management.isDuplicateName(organization, name)) return requests.message(HttpStatus.CONFLICT, "the name is already used")
         val descr = if (json.has("description")) description(json) else organization.descr

@@ -125,15 +125,21 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
     @Transactional(readOnly = true)
     fun enabled(): Boolean = effective().enabled
 
-    /** 접속 정보(프로토콜, 서버 주소, 포트, 기준 DN)를 저장할 수 없으면 그 까닭이다. 규칙은 [save]에 있다. */
-    fun connectionError(form: LdapSettingsForm): SsoSaveError? {
-        val host = form.host.trim(); val port = form.port.trim()
+    /** [form]을 저장할 수 없으면 그 까닭이다. 아무것도 바꾸지 않는다. 규칙은 [save]에 있다. */
+    fun rejection(form: LdapSettingsForm): SsoSaveError? {
+        val host = form.host.trim(); val port = form.port.trim(); val bindDn = form.bindDn.trim()
         fun validPort() = port.toIntOrNull()?.let { it in 1..65535 } == true
+        fun tooLong(max: Int, vararg values: String) = values.any { it.trim().length > max }
+        val password = form.bindPassword?.takeIf { it.isNotEmpty() }
         return when {
             form.protocol.trim().lowercase() !in setOf("ldap", "ldaps") -> SsoSaveError.LDAP_PROTOCOL_INVALID
             (form.enabled || host.isNotEmpty()) && !HOST.matches(host) -> SsoSaveError.LDAP_HOST_REQUIRED
             (form.enabled || port.isNotEmpty()) && !validPort() -> SsoSaveError.LDAP_PORT_INVALID
             form.enabled && form.baseDn.isBlank() -> SsoSaveError.LDAP_BASE_DN_REQUIRED
+            tooLong(255, host) || tooLong(10, port) || tooLong(500, form.baseDn, form.distinguishedNamePostfix, bindDn) ||
+                tooLong(100, form.loginProperty, form.displayNameProperty, form.userNameProperty, form.emailProperty, form.englishNameAttributeName) ||
+                (bindDn.isNotEmpty() && password != null && cipher.encrypt(password.toByteArray()).length > 1000) -> SsoSaveError.TOO_LONG
+            bindDn.isNotEmpty() && password == null && (repository.findById(ROW).orElse(null)?.bindPassword.isNullOrBlank() || (form.enabled && !hasBindPassword())) -> SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED
             else -> null
         }
     }
@@ -144,7 +150,7 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
      */
     @Transactional
     fun save(form: LdapSettingsForm, actor: User?): SsoSaveResult {
-        connectionError(form)?.let { return SsoSaveResult.Rejected(it) }
+        rejection(form)?.let { return SsoSaveResult.Rejected(it) }
         val protocol = form.protocol.trim().lowercase(); val host = form.host.trim(); val port = form.port.trim(); val baseDn = form.baseDn.trim()
         val file = properties.ldap
         fun property(value: String, default: String) = value.trim().ifEmpty { default }
@@ -154,10 +160,6 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
         val bindDn = form.bindDn.trim()
         val newPassword = form.bindPassword?.takeIf { it.isNotEmpty() }
         val sealedPassword = newPassword?.takeIf { bindDn.isNotEmpty() }?.let { cipher.encrypt(it.toByteArray()) }
-        if (host.length > 255 || port.length > 10 || listOf(baseDn, postfix, bindDn).any { it.length > 500 } || listOf(login, displayName, userName, email, englishName).any { it.length > 100 } || (sealedPassword?.length ?: 0) > 1000) {
-            return SsoSaveResult.Rejected(SsoSaveError.TOO_LONG)
-        }
-        if (bindDn.isNotEmpty() && newPassword == null && (existing?.bindPassword.isNullOrBlank() || (form.enabled && !hasBindPassword()))) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BIND_PASSWORD_REQUIRED)
         val row = existing ?: LdapSettings()
         row.enabled = form.enabled; row.protocol = protocol; row.host = host; row.port = port; row.baseDn = baseDn
         row.distinguishedNamePostfix = postfix; row.loginProperty = login; row.displayNameProperty = displayName; row.userNameProperty = userName; row.emailProperty = email

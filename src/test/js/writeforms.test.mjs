@@ -1,4 +1,4 @@
-// 글쓰기 화면 3종(`esm/service/issue.Write.js`, `board.Write.js`, `milestone.Write.js`): 제목 Enter 이동, 제출 검증, 임시 저장 정리, 떠날 때 경고을 고정한다(시험 채우기, D-123).
+// 글쓰기 화면 3종(`esm/service/issue.Write.js`, `board.Write.js`, `milestone.Write.js`): 제목 Enter 이동, 제출 검증, 임시 저장 정리, 떠날 때 경고를 고정한다(시험 채우기, D-123).
 import assert from 'node:assert/strict';
 import { pageWith, classicFromEsm, templateSnippet } from './harness.mjs';
 

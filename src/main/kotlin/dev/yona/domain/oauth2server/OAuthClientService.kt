@@ -208,11 +208,7 @@ class OAuthClientService(
         return true
     }
 
-    /** 사용자가 가진 앱을 모두 지운다(사용자 삭제 처리). */
-    @Transactional
-    fun deleteOwnedBy(owner: User) = deleteOwnedBy(ClientOwner.of(owner))
-
-    /** [owner]가 가진 앱을 모두 지운다. 사용자를 지울 때와 조직을 지울 때 쓴다. 앱의 인가와 승인도 함께 지운다. */
+    /** [owner]가 가진 앱을 모두 지운다. 조직을 지울 때 쓴다(사용자를 지울 때는 [dev.yona.domain.site.SiteUserService]가 직접 지운다). 앱의 인가와 승인도 함께 지운다. */
     @Transactional
     fun deleteOwnedBy(owner: ClientOwner) {
         clients.findByOwnerTypeAndOwnerIdOrderByCreatedDateDescIdDesc(owner.type, owner.id).forEach { client ->

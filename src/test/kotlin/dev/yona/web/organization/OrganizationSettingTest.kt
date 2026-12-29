@@ -364,4 +364,13 @@ class OrganizationSettingTest : AbstractIntegrationTest() {
         assertEquals(name to "설명", organizations.findById(org.id!!).get().let { it.name to it.descr })
         assertEquals(303, save(org, session, "name" to name, "descr" to "가".repeat(255)).response.status)
     }
+
+    @Test
+    fun `나중에 예약어가 된 이름을 쓰는 조직도 이름을 그대로 두면 설명을 고친다`() {
+        val org = newOrg().also { it.name = "mcp"; organizations.save(it) }; val session = login(admin(org))
+        save(org, session, "name" to "mcp", "descr" to "새 설명")
+        assertEquals("새 설명", reload(org).descr)
+        save(org, session, "name" to "oauth2", "descr" to "또 새 설명")
+        assertEquals(listOf("mcp", "새 설명"), reload(org).let { listOf(it.name, it.descr) })
+    }
 }

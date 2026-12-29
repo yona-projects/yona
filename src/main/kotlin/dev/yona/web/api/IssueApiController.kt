@@ -237,7 +237,7 @@ class IssueApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         // 이슈 보기와 같은 규칙이다. 이슈만 공유받은 비구성원도 댓글을 쓰므로 프로젝트의 읽기 권한을 요구하지 않는다
-        if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val result = linkedMapOf<String, Any?>()
         val received = json.findValue("issueBodyChecksum")?.asString("").orEmpty()
         val receivedCount = json.findValue("numOfComments")?.asInt(0) ?: 0
@@ -268,8 +268,8 @@ class IssueApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         // 이슈 보기와 같은 규칙이다. 이슈만 공유받은 비구성원도 댓글을 쓰므로 프로젝트의 읽기 권한을 요구하지 않는다
-        if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val viewer = currentUserProvider.get().user
+        if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val parentId = json.findValue("parentCommentId")?.asString("")?.takeIf { it.isNotBlank() }?.toLongOrNull()
         val parent = parentId?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
         val set = receivers.forIssueComment(issue, viewer?.id, json.findValue("comment")?.asString("").orEmpty(), parent, dev.yona.domain.enumeration.EventType.NEW_COMMENT, viewer)

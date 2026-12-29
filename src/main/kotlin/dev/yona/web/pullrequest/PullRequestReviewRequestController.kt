@@ -11,6 +11,7 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.domain.vcs.VcsCapability
@@ -45,6 +46,7 @@ class PullRequestReviewRequestController(
     /** 리뷰를 요청한다. 본문은 `{"reviewer": "로그인ID"}`이다. 없는 사용자, 후보가 아닌 사람, 닫힌 풀 리퀘스트는 400이고 이미 대기 중이면 그대로 성공이다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviewRequests", consumes = [MediaType.APPLICATION_JSON_VALUE])
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -60,6 +62,7 @@ class PullRequestReviewRequestController(
     /** 대기 중인 요청을 취소한다. 대기 중이 아니면 아무 일도 하지 않고 지금 목록을 돌려준다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviewRequests/{reviewer}/delete")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -73,6 +76,7 @@ class PullRequestReviewRequestController(
     /** 리뷰를 요청할 사람을 이름이나 로그인 ID로 찾는다(최대 20명, 빈 검색어는 빈 목록). 응답은 `[{"loginId", "name", "avatarUrl"}]`이다. */
     @GetMapping("/{user}/{project}/pullRequest/{id}/reviewRequestCandidates")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional(readOnly = true)
     @RequiresVcs(VcsCapability.PULL_REQUESTS)

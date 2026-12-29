@@ -72,8 +72,8 @@ class OrganizationSettingController(
         val name = request.getParameter("name")
         val descr = request.getParameter("descr")
         // v1.6은 폼을 값으로 바꾸다 형식 오류가 있으면 IllegalStateException이 나서 500이 되었다(organization-F4).
-        // 나중에 예약어가 된 이름을 이미 쓰는 조직은 이름을 그대로 두고 설명을 고칠 수 있다
         // 고쳤다: 빈 이름과 형식이 틀린 이름도 이름 입력란 아래 안내와 함께 400으로 다시 그린다.
+        // 나중에 예약어가 된 이름을 이미 쓰는 조직은 이름을 그대로 두고 설명을 고칠 수 있다
         if (name.isNullOrEmpty() || !LoginIdRules.isValidFormat(name) || (name != organization.name && LoginIdRules.isReserved(name))) {
             return settingView(organization, "organization.name.alert", null, submittedName = name ?: "", submittedDescr = descr).also { it.status = HttpStatus.BAD_REQUEST }
         }

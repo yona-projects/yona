@@ -153,7 +153,7 @@ class PostingService(
 
     /**
      * 게시글을 지운다. 댓글(첨부와 알림 이벤트 포함), 제목 머리말 개수, 글의 첨부와 알림 이벤트를 지운다. [PostingDeletedActivity]를 발행한다.
-     * v1.6처럼 멘션 기록은 지우지 않는다([refactoring-backlog.md] R-24).
+     * 글과 댓글의 멘션 기록도 지운다. v1.6은 남겼다([refactoring-backlog.md] R-24).
      */
     @Transactional
     fun delete(posting: Posting, actor: User) {

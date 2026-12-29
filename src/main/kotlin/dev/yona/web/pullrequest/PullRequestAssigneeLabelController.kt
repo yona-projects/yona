@@ -14,6 +14,7 @@ import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.domain.vcs.VcsCapability
@@ -52,6 +53,7 @@ class PullRequestAssigneeLabelController(
      */
     @PostMapping("/{user}/{project}/pullRequest/{id}/assignees", consumes = [MediaType.APPLICATION_JSON_VALUE])
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -71,6 +73,7 @@ class PullRequestAssigneeLabelController(
      */
     @PostMapping("/{user}/{project}/pullRequest/{id}/labels")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)

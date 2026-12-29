@@ -354,8 +354,8 @@
             }).done(function (data) {
                 $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
                 $button.attr("disabled", true);
-            }).fail(function () {
-                $yona.alert(Messages("error.internalServerError"));
+            }).fail(function (failure) {
+                $yona.alert(Messages(yona.util.failureKey(failure.status)));
             }); });
         });
 
@@ -411,8 +411,8 @@
             }).done(function (data) {
                 $(".markdown-wrap").first().html(data.translated);
                 $button.attr("disabled", true);
-            }).fail(function () {
-                $yona.alert(Messages("error.internalServerError"));
+            }).fail(function (failure) {
+                $yona.alert(Messages(yona.util.failureKey(failure.status)));
             }); });
         });
 

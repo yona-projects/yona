@@ -18,6 +18,7 @@ import dev.yona.security.CurrentUserProvider
 import dev.yona.util.SiteUrls
 import dev.yona.web.PostAttachments
 import dev.yona.web.RedirectSupport
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.domain.vcs.VcsCapability
@@ -36,7 +37,7 @@ import org.springframework.web.servlet.ModelAndView
 
 /**
  * 풀 리퀘스트의 받아들이기, 닫기, 다시 열기, 수정, 보내는 브랜치 삭제와 복원이다. v1.6 `PullRequestApp.accept`, `close`, `open`, `editPullRequestForm`,
- * `editPullRequest`, `deleteFromBranch`, `restoreFromBranch`(`app/controllers/PullRequestApp.java:384-560`)에 해당한다. 모두 로그인해야 하고 풀 리퀘스트에 대한
+ * `editPullRequest`, `deleteFromBranch`, `restoreFromBranch`(`app/controllers/PullRequestApp.java:384-560`)에 해당한다. 모두 로그인해야 하고, 코드를 볼 수 있어야 하며(풀 리퀘스트 화면과 같다), 풀 리퀘스트에 대한
  * 권한(받아들이기 `ACCEPT`, 닫기 `CLOSE`, 다시 열기 `REOPEN`, 수정 `UPDATE`)이 필요하다. 보내는 브랜치의 삭제와 복원은 읽을 수 있고 보내는 프로젝트의 브랜치를 관리할 수 있어야 한다. 끝나면 풀 리퀘스트 화면으로 303 이동한다.
  *
  * 로그인 검사(`@AnonymousCheck(requiresLogin = true)`)는 v1.6처럼 메서드마다 `@IsAllowed` 앞에 둔다. 클래스에만 달면 접근 검사가 안쪽에서
@@ -60,6 +61,7 @@ class PullRequestActionController(
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/accept")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.ACCEPT, resourceType = ResourceType.PULL_REQUEST)
     // 트랜잭션을 걸지 않는다. 병합하는 동안 다른 요청이 병합 중 표시를 볼 수 있어야 하고 데이터베이스 연결을 오래 쥐지 않아야 한다([PullRequestWorkflow.accept])
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -87,6 +89,7 @@ class PullRequestActionController(
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/close")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.CLOSE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -101,6 +104,7 @@ class PullRequestActionController(
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/open")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.REOPEN, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -112,6 +116,7 @@ class PullRequestActionController(
 
     @GetMapping("/{user}/{project}/pullRequest/{id}/editform")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional(readOnly = true)
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -142,6 +147,7 @@ class PullRequestActionController(
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/edit")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -182,6 +188,7 @@ class PullRequestActionController(
 
     @DeleteMapping("/{user}/{project}/pullRequest/{id}/deletefrombranch")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.READ, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
@@ -195,6 +202,7 @@ class PullRequestActionController(
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/restorefrombranch")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.READ, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)

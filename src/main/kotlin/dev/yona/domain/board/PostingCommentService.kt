@@ -72,7 +72,7 @@ class PostingCommentService(
         return comment
     }
 
-    /** 댓글을 지운다. 첨부와 알림 이벤트를 지우고, 달린 한 줄 댓글은 일반 댓글로 남기며, 글의 댓글 수를 맞춘다. 멘션 기록은 남긴다([refactoring-backlog.md] R-26). */
+    /** 댓글을 지운다. 첨부, 알림 이벤트, 멘션 기록을 지우고, 달린 한 줄 댓글은 일반 댓글로 남기며, 글의 댓글 수를 맞춘다. v1.6은 멘션 기록을 남겼다([refactoring-backlog.md] R-26). */
     @Transactional
     fun delete(comment: PostingComment) {
         val id = requireNotNull(comment.id)

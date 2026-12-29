@@ -52,7 +52,8 @@ class ReviewCommentService(
     private val pullRequests: PullRequestRepository,
     private val publisher: ApplicationEventPublisher,
     private val pendingReader: PendingReviewReader,
-    private val entityManager: EntityManager
+    private val entityManager: EntityManager,
+    private val notifications: dev.yona.domain.notification.NotificationEvents
 ) {
 
     /**
@@ -168,7 +169,7 @@ class ReviewCommentService(
     }
 
     /**
-     * 코드 리뷰 댓글을 첨부와 함께 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
+     * 코드 리뷰 댓글을 첨부, 알림과 함께 지운다. 스레드의 마지막 댓글이면 스레드도 지운다 (v1.6 `ReviewComment.delete`). 다른 사람이 아직 제출하지 않은 임시 답글(X-26)이 있으면 그 답글을 잃지 않게
      * 스레드를 남기되 임시 스레드로 돌려 답글을 쓴 사람에게만 보이고, 임시 답글까지 지우면 [PendingReviewService]가 스레드를 지운다.
      * 답글을 달거나 임시 답글을 제출하는 일과 겹치면 공개된 답글이 임시 스레드에 갇힐 수 있으므로 풀 리퀘스트의 행을 잠근 뒤에 남은 댓글을 센다.
      */
@@ -178,6 +179,7 @@ class ReviewCommentService(
         thread?.pullRequest?.let(entityManager::lockLatest)
         thread?.reviewComments?.remove(comment)
         attachments.deleteAll(ResourceType.REVIEW_COMMENT, requireNotNull(comment.id))
+        notifications.deleteBy(ResourceType.REVIEW_COMMENT, comment.id.toString())
         reviewComments.delete(comment)
         reviewComments.flush()
         if (thread == null) return
@@ -185,6 +187,7 @@ class ReviewCommentService(
         if (reviewComments.countWithPendingByThreadId(threadId) == 0L) {
             thread.pullRequest = null
             threads.delete(thread)
+            notifications.deleteBy(ResourceType.COMMENT_THREAD, threadId.toString())
         } else if (reviewComments.countByThreadId(threadId) == 0L) {
             thread.pendingDate = Date()
         }
@@ -198,8 +201,7 @@ class ReviewCommentService(
     fun deleteCommitCommentIn(project: dev.yona.domain.project.Project, commitId: String, id: Long): Boolean {
         val comment = commitComments.findById(id).orElse(null) ?: return false
         if (comment.project?.id != project.id || comment.commitId != commitId) return false
-        attachments.deleteAll(ResourceType.COMMIT_COMMENT, id)
-        commitComments.delete(comment)
+        deleteCommitComment(id)
         return true
     }
 
@@ -207,6 +209,7 @@ class ReviewCommentService(
     @Transactional
     fun deleteCommitComment(id: Long) {
         attachments.deleteAll(ResourceType.COMMIT_COMMENT, id)
+        notifications.deleteBy(ResourceType.COMMIT_COMMENT, id.toString())
         commitComments.deleteById(id)
     }
 

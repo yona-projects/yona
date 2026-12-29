@@ -5,6 +5,7 @@ import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.web.access.RequiresVcs
@@ -33,6 +34,7 @@ class PendingReviewController(
     /** 내 임시 댓글 하나를 지우고 변경 화면으로 돌아간다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/pendingReview/comments/{commentId}/delete")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun deleteComment(
@@ -47,6 +49,7 @@ class PendingReviewController(
     /** 내 임시 댓글과 임시 스레드를 모두 버리고 개요로 돌아간다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/pendingReview/discard")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun discard(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {

@@ -13,12 +13,16 @@
         'notification', 'notifications', 'oauth', 'oauth2', 'organizations', 'orgs', 'project', 'projectform', 'projects', 'resetPassword',
         'restricted', 'search', 'sites', 'sso', 'svn', 'threads', 'translation', 'unwatch', 'user', 'users', 'verify', 'watch'];
 
-      // 예) /acme/secret-proj/issue/42 -> /:owner/:project/issue, /users/jiho -> /users, /acme -> /:owner
-      function maskPath(pathname) {
-        // 하위 경로에 올린 서버이면 접두어를 떼고 본다
+      // 하위 경로에 올린 서버이면 접두어를 뗀다
+      function sitePath(pathname) {
         var context = [[@{/}]].replace(/\/$/, '');
         if (context && (pathname === context || pathname.indexOf(context + '/') === 0)) pathname = pathname.slice(context.length);
-        var segs = (pathname || '/').split('/').filter(Boolean);
+        return pathname || '/';
+      }
+
+      // 예) /acme/secret-proj/issue/42 -> /:owner/:project/issue, /users/jiho -> /users, /acme -> /:owner
+      function maskPath(pathname) {
+        var segs = sitePath(pathname).split('/').filter(Boolean);
         if (segs.length === 0) return '/';
         if (RESERVED.indexOf(segs[0]) >= 0) return '/' + segs[0];
         if (segs.length === 1) return '/:owner';
@@ -70,7 +74,7 @@
       // 2단 보기 토글이 있는 화면이 어디인지(라우트 종류만 반환, 식별자는 읽지 않는다). v1.6 경로를 따른다.
       // 프로젝트별 경로는 마스킹된 경로만으로는 조직·사용자 화면과 구분되지 않아 패턴으로 직접 분류한다.
       function twoColumnScreen(pathname) {
-        var p = (pathname || '/').replace(/\/+$/, '');
+        var p = sitePath(pathname).replace(/\/+$/, '');
         if (/^\/user\/issues$/.test(p)) return 'my_issues';
         if (/^\/organizations\/[^\/]+\/issues$/.test(p)) return 'org_issues';
         if (/^\/organizations\/[^\/]+\/boards$/.test(p)) return 'org_boards';

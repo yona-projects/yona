@@ -187,7 +187,10 @@ class HomePageTest : AbstractIntegrationTest() {
         val (session, user) = login("home5b")
         assertNull(page("/users/login", session).selectFirst("#setDefaultLoginPage"))
         settings.save(UserSetting(user = user, loginDefaultPage = "users/login"))
-        for (path in listOf("/", "/users/login")) mockMvc.perform(get(path).session(session)).andExpect(status().isOk)
+        for (saved in listOf("users/login", "users/login?a=1", "users/login/#x")) {
+            settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = saved })
+            for (path in listOf("/", "/users/login")) mockMvc.perform(get(path).session(session)).andExpect(status().isOk)
+        }
         // 상대 주소로 저장한 값은 홈이 아닌 주소에서 `/users/` 아래로 풀리지 않는다
         settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = "user/issues" })
         mockMvc.perform(get("/users/login").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/issues"))

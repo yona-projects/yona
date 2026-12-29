@@ -115,6 +115,7 @@ class BranchController(
     /** 브랜치를 지우고 목록으로 돌아간다. 보호 규칙이 삭제를 막으면 403이고, 기본 브랜치이면 400이다. */
     @DeleteMapping("/{user}/{project}/code/{branch}/")
     @IsAllowed(Operation.DELETE)
+    @CodeAccessCheck
     @Transactional
     fun deleteBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
@@ -133,6 +134,7 @@ class BranchController(
     /** 기본 브랜치를 바꾼다. 비동기 요청이면 `200`, 아니면 브랜치 목록으로 돌아간다. */
     @PostMapping("/{user}/{project}/code/{branch}/setAsDefault")
     @IsAllowed(Operation.UPDATE)
+    @CodeAccessCheck
     @Transactional
     fun setAsDefault(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String, request: HttpServletRequest): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()

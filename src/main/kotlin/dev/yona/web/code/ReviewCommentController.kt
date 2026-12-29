@@ -112,6 +112,7 @@ class ReviewCommentController(
     /** Subversion 커밋 코멘트를 지우고 커밋 보기로 돌아간다 (v1.6 `CodeHistoryApp.deleteComment`). 지울 권한이 있어야 한다. */
     @DeleteMapping("/{user}/{project}/commit/{commitId}/comments/{id}/delete")
     @IsAllowed(value = Operation.DELETE, resourceType = ResourceType.COMMIT_COMMENT)
+    @CodeAccessCheck
     @Transactional
     fun deleteCommitComment(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable commitId: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse

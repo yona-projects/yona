@@ -76,6 +76,7 @@ class PostReceiveJobsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var pullRequestCommits: PullRequestCommitRepository
     @Autowired private lateinit var pullRequestEvents: PullRequestEventRepository
     @Autowired private lateinit var notificationEvents: NotificationEventRepository
+    @Autowired private lateinit var attachments: dev.yona.domain.misc.AttachmentRepository
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var issueEvents: IssueEventRepository
     @Autowired private lateinit var threads: CommentThreadRepository
@@ -216,10 +217,17 @@ class PostReceiveJobsTest : AbstractIntegrationTest() {
         val plain = openPullRequest(s, "refs/heads/other"); val withThread = openPullRequest(s, "refs/heads/third")
         threads.save(NonRangedCodeCommentThread(commitId = "c").also { it.project = s.origin; it.pullRequest = withThread; it.state = ThreadState.OPEN; it.createdDate = Date() })
         threads.flush()
-        val id = ObjectId.zeroId()
+        fun related() = listOf(
+            attachments.findAll().count { it.containerType == dev.yona.domain.enumeration.ResourceType.PULL_REQUEST && it.containerId == plain.id },
+            notificationEvents.findAll().count { it.resourceType == dev.yona.domain.enumeration.ResourceType.PULL_REQUEST && it.resourceId == plain.id.toString() }
+        )
+        attachments.save(dev.yona.domain.misc.Attachment(name = "a.png", hash = "gone-${System.nanoTime()}", containerType = dev.yona.domain.enumeration.ResourceType.PULL_REQUEST, containerId = plain.id!!, mimeType = "image/png", size = 1L, createdDate = Date(), ownerLoginId = s.contributor.loginId))
+        notificationEvents.save(dev.yona.domain.notification.NotificationEvent(title = "요청", senderId = s.contributor.id, created = Date(), resourceType = dev.yona.domain.enumeration.ResourceType.PULL_REQUEST, resourceId = plain.id.toString(), eventType = EventType.NEW_PULL_REQUEST))
+        assertEquals(1, related()[0]); assertTrue(related()[1] >= 1)
         jobs.afterPush(s.fork, s.contributor, listOf(RefUpdate("refs/heads/other", head(s.fork, "other")!!.name, ObjectId.zeroId().name, RefUpdateType.DELETE)))
         assertNull(pullRequests.findById(plain.id!!).orElse(null)); assertEquals(0, pullRequestCommits.findByPullRequestId(plain.id!!).size)
         assertEquals(0, pullRequestEvents.findByPullRequestIdOrderByCreatedAscIdAsc(plain.id!!).size)
+        assertEquals(listOf(0, 0), related(), "첨부와 알림도 함께 지운다")
         assertEquals(State.OPEN, pullRequests.findById(withThread.id!!).get().state)
     }
 }

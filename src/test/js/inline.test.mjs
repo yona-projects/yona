@@ -19,15 +19,15 @@ async function translateDisables(template, from, to, buttonHtml, selector) {
 }
 
 /** 번역에 실패하면 알리고, 다시 누르면 다시 요청하는지 본다. 요청 수와 알림을 돌려준다. */
-async function translateFails(template, from, to, buttonHtml, selector) {
+async function translateFails(template, from, to, buttonHtml, selector, status) {
   const page = await pageWith({ html: buttonHtml + '<div class="markdown-wrap"></div>' });
-  const out = await page.evaluate(async ([code, sel]) => {
+  const out = await page.evaluate(async ([code, sel, status]) => {
     let sent = 0; const alerts = []; window.Messages = (k) => k; window.$yona = { ...(window.$yona || {}), alert: (m) => alerts.push(m) };
-    ((window.yona = window.yona || {}).http = (window.yona.http || {})).ajax = function () { sent++; return $.Deferred().reject({ status: 502 }).promise(); };
+    ((window.yona = window.yona || {}).http = (window.yona.http || {})).ajax = function () { sent++; return $.Deferred().reject({ status }).promise(); };
     new Function(code)();
     for (let i = 0; i < 2; i++) { $(sel).trigger('click'); await new Promise((r) => setTimeout(r, 10)); }
     return [sent, alerts];
-  }, ['var $root = $(document);' + templateSnippet(template, from, to), selector]);
+  }, ['var $root = $(document);' + templateSnippet(template, from, to), selector, status]);
   await page.close();
   return out;
 }
@@ -39,8 +39,16 @@ const TRANSLATE = [
 ];
 
 export const tests = [
-  { name: '번역하지 못하면 알리고 다시 누를 수 있다', async run() {
-    for (const c of TRANSLATE) assert.deepEqual(await translateFails(...c), [2, ['error.internalServerError', 'error.internalServerError']], c[0] + ' ' + c[4]);
+  { name: '번역하지 못하면 까닭을 알리고 다시 누를 수 있다', async run() {
+    for (const c of TRANSLATE) for (const [status, key] of [[502, 'error.internalServerError'], [403, 'error.forbidden'], [404, 'error.notfound']]) assert.deepEqual(await translateFails(...c, status), [2, [key, key]], c[0] + ' ' + c[4]);
+  } },
+  { name: '사용 현황은 하위 경로에 올린 서버에서도 화면 종류를 바르게 센다', async run() {
+    const code = templateSnippet('common/analytics.html', 'var RESERVED', 'var measurementId') + templateSnippet('common/analytics.html', 'function twoColumnScreen', 'var twoColumn = ');
+    const page = await pageWith({});
+    const out = await page.evaluate((code) => ['""', '"/yona/"'].map((context) => new Function(code.replace('[[@{/}]]', context) + `
+      return ['/user/issues', '/organizations/a/issues', '/o/p/issues', '/o'].map((p) => { const path = (${context} || '/').replace(/\\/$/, '') + p; return [maskPath(path), twoColumnScreen(path)]; });`)()), code);
+    const expected = [['/user', 'my_issues'], ['/organizations', 'org_issues'], ['/:owner/:project/issues', 'project_issues'], ['/:owner', 'user_profile']];
+    assert.deepEqual(out, [expected, expected]); await page.close();
   } },
   { name: 'data-confirm 폼은 문구를 그대로 물어 취소하면 보내지 않고 다른 제출 처리기도 부르지 않는다', async run() {
     const snippet = templateSnippet('common/scripts.html', 'document.addEventListener("submit"', '</script>');

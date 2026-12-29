@@ -142,13 +142,6 @@ class OAuthClientServiceTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사용자를 지우면 그 사용자의 앱도 지워진다`() {
-        val u = user(); val other = user(); create(u); val keep = assertIs<ClientCreation.Created>(create(other)).client
-        service.deleteOwnedBy(u)
-        assertTrue(service.list(u).isEmpty()); assertNotNull(clients.findById(keep.id!!).orElse(null))
-    }
-
-    @Test
     fun `사이트 관리의 사용자 삭제 처리도 그 사용자의 앱을 지운다`() {
         val gone = user(); val stay = user(); create(gone); val keep = assertIs<ClientCreation.Created>(create(stay)).client
         em.flush(); siteUsers.deleteUser(gone); em.flush(); em.clear()

@@ -25,7 +25,7 @@ import java.net.URISyntaxException
  */
 class V16MimeDetector(private val types: MimeTypes) : Detector {
 
-    /** 1.2의 `getMimeType(byte[])`: 매직 결과이고, 매직이 없으면 거의 ASCII일 때만 `text/plain`이다. */
+    /** 1.2의 `getMimeType(byte[])`: 매직 결과이고, 매직이 없으면 거의 ASCII이거나 UTF-8로 읽히는 텍스트일 때만 `text/plain`이다. */
     private fun contentType(prefix: ByteArray): MediaType {
         var type = types.detect(ByteArrayInputStream(prefix), Metadata())
         if (prefix.isNotEmpty() && MediaType.TEXT_PLAIN == type) {

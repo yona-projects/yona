@@ -73,7 +73,8 @@ class HgPullRequestMergerTest : AbstractIntegrationTest() {
         repositories.createRepository(origin)
         HgTestSupport.commit(dir(origin), "기반", mapOf("a.txt" to "line1\nline2\nline3\n"))
         HgTestSupport.bookmark(dir(origin), "main")
-        return origin to forks.fork(origin, "hmf$n-$stamp", "hmp$n", ProjectScope.PUBLIC, user())
+        val forker = user()
+        return origin to forks.fork(origin, requireNotNull(forker.loginId), "hmp$n", ProjectScope.PUBLIC, forker)
     }
 
     /** [project]에서 이름표 [bookmark]를 활성으로 두고 커밋을 더한다(이름표가 따라 움직인다). */

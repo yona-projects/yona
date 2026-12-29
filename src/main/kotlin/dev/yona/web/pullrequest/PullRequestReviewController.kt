@@ -75,6 +75,7 @@ class PullRequestReviewController(
     /** 리뷰를 해제한다. `message`(사유)가 필수이고 받아들일 권한이 필요하다. 없는 리뷰는 404, 사유가 없거나 이미 해제했으면 400이다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviews/{reviewId}/dismissals")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
     @IsAllowed(Operation.ACCEPT, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)

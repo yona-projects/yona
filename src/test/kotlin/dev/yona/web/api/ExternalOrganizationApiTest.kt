@@ -225,4 +225,11 @@ class ExternalOrganizationApiTest : AbstractIntegrationTest() {
         json(get("/-_-api/v1/orgs/${org.name}"), repoOnly, null).andExpect(status().isForbidden)
         json(post("/-_-api/v1/orgs"), readOnly, """{"name":"scopeorg"}""").andExpect(status().isForbidden)
     }
+    @Test
+    fun `나중에 예약어가 된 이름을 쓰는 조직도 읽은 이름을 그대로 보내면 고친다`() {
+        val org = newOrg().also { it.name = "mcp"; organizations.save(it) }; val (_, token) = joinOrg(org, true)
+        json(patch("/-_-api/v1/orgs/mcp"), token, """{"name":"mcp","description":"새 설명"}""").andExpect(status().isOk).andExpect(jsonPath("$.result.description").value("새 설명"))
+        json(patch("/-_-api/v1/orgs/mcp"), token, """{"name":"oauth2"}""").andExpect(status().isBadRequest)
+    }
+
 }

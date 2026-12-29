@@ -91,6 +91,7 @@ class TagController(
     /** 태그를 지우고 목록으로 돌아간다. 없는 태그나 태그가 아닌 이름은 404이다. */
     @DeleteMapping("/{user}/{project}/tags/{tag}")
     @IsAllowed(Operation.DELETE)
+    @CodeAccessCheck
     @Transactional
     fun deleteTag(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable tag: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()

@@ -23,7 +23,7 @@ class LdapSettingsMigration(private val settings: LdapSettingsService, private v
     /**
      * 아직 옮기지 않은 건수(0 또는 1)이다. 저장 검증을 통과하지 못하는 설정은 다시 이관해도 옮겨지지 않으므로 세지 않는다. 세면 서버를 켤 때마다 이관하라는 경고가 나온다.
      */
-    fun pending(): Long = if (applicable() && settings.connectionError(form()) == null) 1 else 0
+    fun pending(): Long = if (applicable() && settings.rejection(form()) == null) 1 else 0
 
     /** 옮긴 건수(0 또는 1)를 돌려준다. */
     fun migrate(): Int {
