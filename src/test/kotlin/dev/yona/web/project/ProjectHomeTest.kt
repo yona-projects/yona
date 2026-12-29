@@ -134,9 +134,11 @@ class ProjectHomeTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `설명이 없으면 og 설명은 null 문자열이다 (v1_6 문자열 결합)`() {
-        val page = home(newProject(overview = null))
-        assertTrue(page.selectFirst("meta[property=og:description]")!!.attr("content").startsWith("null"), page.selectFirst("meta[property=og:description]")!!.attr("content"))
+    fun `설명이 없으면 og 설명은 프로젝트 이름이다 (v1_6은 null 문자열이었다)`() {
+        for (overview in listOf(null, "")) {
+            val project = newProject(overview = overview)
+            assertEquals("${project.name} - ${project.owner}/${project.name}", home(project).selectFirst("meta[property=og:description]")!!.attr("content"))
+        }
     }
 
     @Test

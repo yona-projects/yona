@@ -67,12 +67,9 @@ class ShellNavs(
     fun projectActiveKey(menuType: String?): String? = ShellNav.projectActiveKey(menuType)
 
     /**
-     * 프로젝트 밖(홈과 탐색) 사이드바이다. 목록 숨김 설정(`hideProjectListing`)은 익명 사용자와 게스트에게만 적용된다
-     * (설정 설명: "익명 사용자와 게스트에게 프로젝트 목록을 숨긴다").
+     * 프로젝트 밖(홈과 탐색) 사이드바이다. 목록 숨김 설정(`hideProjectListing`)을 켜면 `/projects`와 `/orgs`가 모두에게 403이므로 두 항목을 누구에게도 보이지 않는다.
      */
     fun home(): NavMenu {
-        val user = currentUserProvider.get().user
-        val listingHidden = properties.hideProjectListing && (user == null || user.isGuest == true)
-        return ShellNav.home(loggedIn = user != null, hideProjectListing = listingHidden)
+        return ShellNav.home(loggedIn = currentUserProvider.get().user != null, hideProjectListing = properties.hideProjectListing)
     }
 }

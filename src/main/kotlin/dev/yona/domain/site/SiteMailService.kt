@@ -21,7 +21,7 @@ import java.util.Properties
  * 사이트 관리자가 쓰는 메일이다. v1.6 `SiteApp.writeMail`, `sendMail`, `mailList`(`app/controllers/SiteApp.java:87-123, 277-313`)에 해당한다.
  *
  * 메일은 일반 텍스트 한 통이며 문자 집합은 UTF-8이다. 보내는 일은 [MailDispatcher.sendNow]에 맡긴다. 메일 서버가 없거나 보내지 못하면
- * 경고만 남기고 호출한 쪽은 성공한 것처럼 진행한다(v1.6도 실패를 알리는 경로가 없다, R-54).
+ * [send]가 `false`를 돌려주어 화면이 실패를 알린다(v1.6은 알리지 않았다, R-54-2).
  */
 @Service
 class SiteMailService(

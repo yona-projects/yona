@@ -6,7 +6,7 @@
 
   이식 원본: app/views/milestone/edit.scala.html
   모델: title, projectView, input(title, contents, dueDate, state), errors(필드 → 메시지 키 목록), titleValue, contentsValue, signedIn, milestone
-  오류로 다시 보여 줄 때 제목과 내용은 고치기 전의 값이고, 상태와 마감일은 보낸 값이다.
+  오류로 다시 보여 줄 때는 보낸 값이고, 보내지 않은 값과 비운 제목은 저장된 값이다.
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'MILESTONE', ~{::editPage})}">

@@ -39,7 +39,7 @@ class AuditRetention(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
-     * 보존 처리 전체이다. 먼저 `git.*` 이벤트의 개인정보를 비우고([redactExpired], 번호 순서와 무관하게 범주별 보존 기간이 지난 것) 그 뒤 기간이 지난 앞부분을 지운다.
+     * 보존 처리 전체이다. 먼저 푸시(`git.*`, `hg.*`) 이벤트의 개인정보를 비우고([redactExpired], 번호 순서와 무관하게 범주별 보존 기간이 지난 것) 그 뒤 기간이 지난 앞부분을 지운다.
      * [now] 기준으로 [retentionDays]일이 지난 기록을 [batchSize]건씩 옮기고 지운다. [retentionDays]가 0 이하이면 지우지 않는다(비우기는 따로 판단한다).
      */
     fun purge(
@@ -81,7 +81,7 @@ class AuditRetention(
     }
 
     /**
-     * 보존 기간(`yona.audit-git-retention-days`, [gitRetentionDays])이 지난 `git.*` 이벤트의 개인정보 필드를 비운다. 행은 남고 내용 해시(`content_hash`)로 사슬이 이어진다(D-63).
+     * 보존 기간(`yona.audit-git-retention-days`, [gitRetentionDays])이 지난 푸시(`git.*`, `hg.*`) 이벤트의 개인정보 필드를 비운다. 행은 남고 내용 해시(`content_hash`)로 사슬이 이어진다(D-63).
      * 비우기 전의 전체 내용은 `<데이터>/audit/archive/audit-redact-<처음 번호>-<끝 번호>.jsonl`에 `fsync`한 뒤에 비운다(쓰지 못하면 비우지 않는다). 이미 비운 행은 건너뛴다.
      * [gitRetentionDays]가 0 이하이면 따로 비우지 않는다. 비운 행 수를 돌려준다.
      */
@@ -95,15 +95,17 @@ class AuditRetention(
             if (count == 0) break
             total += count
         }
-        if (total > 0) log.info("보존 기간이 지난 git 감사 기록 {}건의 개인정보를 비웠습니다", total)
+        if (total > 0) log.info("보존 기간이 지난 푸시 감사 기록 {}건의 개인정보를 비웠습니다", total)
         return total
     }
 
     private fun redactBatch(cutoff: Long, now: Long, batchSize: Int): Int {
         heads.lockHead() ?: return 0
         val unsent = streamer.minUnsentId()
-        val rows = logs.findByActionStartingWithAndCreatedMillisLessThanAndRedactedAtIsNullAndContentHashIsNotNullOrderByIdAsc("git.", cutoff, PageRequest.of(0, batchSize))
-            .filter { unsent == null || it.id < unsent }
+        val rows = PUSH_CATEGORIES.firstNotNullOfOrNull { category ->
+            logs.findByActionStartingWithAndCreatedMillisLessThanAndRedactedAtIsNullAndContentHashIsNotNullOrderByIdAsc(category, cutoff, PageRequest.of(0, batchSize))
+                .filter { unsent == null || it.id < unsent }.ifEmpty { null }
+        }.orEmpty()
         if (rows.isEmpty()) return 0
         val directory = File(sink.directory(), "archive")
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("보관 디렉터리를 만들지 못했습니다: $directory")
@@ -144,6 +146,9 @@ class AuditRetention(
 
     companion object {
         const val DEFAULT_BATCH = 1000
+
+        /** 보존 기간이 따로인 푸시 기록의 범주이다. */
+        private val PUSH_CATEGORIES = listOf("git.", "hg.")
         private const val DAY_MILLIS = 86_400_000L
     }
 }

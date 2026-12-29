@@ -117,4 +117,21 @@ class ProjectMenuOffAccessTest : AbstractIntegrationTest() {
             }
         }
     }
+
+    @Test
+    fun `이슈 메뉴가 꺼지면 화면이 쓰는 이슈 API도 404이고 아무것도 바꾸지 않는다`() {
+        val (project, session, setting) = fixture(issue = false, milestone = true)
+        val base = "/${project.owner}/${project.name}/issue/1"
+        val issue = issues.save(dev.yona.domain.issue.Issue(project = project, number = 1, title = "이미 있는 이슈", body = "본문", state = dev.yona.domain.enumeration.State.OPEN, authorLoginId = "mo1"))
+        fun org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder.json(body: String): org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder = session(session).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body)
+        val requests = listOf<() -> org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>(
+            { post("$base/assignees").json("""{"assignees":["mo1"]}""") }, { post("$base/share").json("""{"sharer":{"loginId":"mo1","type":"user"},"action":"add"}""") }, { post("$base/upvoteWeight").session(session) }, { post("$base/downvoteWeight").session(session) },
+            { post("$base/detectChange").json("""{"issueBodyChecksum":"x","numOfComments":0}""") }, { post("$base/commentNotiReceivers").json("""{"comment":"hi"}""") },
+            { org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("$base/content").json("""{"content":"새 본문","original":"본문"}""") }
+        )
+        requests.forEachIndexed { i, request -> assertEquals(404, mockMvc.perform(request()).andReturn().response.status, "$i") }
+        assertEquals(listOf(null, "본문"), issues.findById(issue.id!!).get().let { listOf(it.assignee, it.body) })
+        setting.issue = true; menuSettings.save(setting)
+        assertEquals(200, mockMvc.perform(requests[0]()).andReturn().response.status)
+    }
 }

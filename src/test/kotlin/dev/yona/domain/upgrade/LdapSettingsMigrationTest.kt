@@ -27,9 +27,19 @@ import kotlin.test.assertTrue
 )
 class LdapSettingsMigrationTest : AbstractIntegrationTest() {
 
+    /** 옮길 수 없는 설정을 계속 세면 서버를 켤 때마다 다시 이관하라는 경고가 나오는데, 다시 이관해도 없어지지 않는다. */
+    @Test
+    fun `저장 검증을 통과할 수 없는 설정은 미적용으로 세지 않는다`() {
+        val file = properties.ldap
+        fun pending(ldap: dev.yona.config.YonaProperties.Ldap) = LdapSettingsMigration(settings, properties.copy(ldap = ldap)).pending()
+        assertEquals(1L, pending(file))
+        for (bad in listOf(file.copy(baseDn = " "), file.copy(host = ""), file.copy(port = "0"), file.copy(protocol = "http"))) assertEquals(0L, pending(bad), "$bad")
+    }
+
     @Autowired private lateinit var migration: V16DataMigration
     @Autowired private lateinit var settings: LdapSettingsService
     @Autowired private lateinit var repository: LdapSettingsRepository
+    @Autowired private lateinit var properties: dev.yona.config.YonaProperties
 
     @Test
     fun `설정 파일로 켠 LDAP은 이관하면 사이트 설정 행이 된다`() {

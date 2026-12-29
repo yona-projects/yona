@@ -217,7 +217,7 @@ dependencies {
 	implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 	// SAML SP 키쌍의 자체 서명 인증서를 만든다(X-16, D-80 19번)
 	implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
-	// X-3: 내장 SSH 서버(`yona.ssh.enabled`)와 공개키 형식 읽기. 시스템 sshd와는 무관하다(D-66).
+	// X-3: 내장 SSH 서버(`yona.ssh.mina.enabled`)와 공개키 형식 읽기. 시스템 sshd와는 무관하다(D-66).
 	implementation("org.apache.sshd:sshd-core:2.20.1")
 	// 2단계 인증(X-2, D-69)의 QR 코드를 만든다. 화면에는 인라인 SVG로 내보내므로 핵심 라이브러리만 쓴다
 	implementation("com.google.zxing:core:3.5.3")

@@ -79,6 +79,7 @@ class PostingCommentService(
         val posting = comment.posting
         attachments.deleteAll(ResourceType.NONISSUE_COMMENT, id)
         issueService.deleteResourceRelations(ResourceType.NONISSUE_COMMENT, id.toString())
+        mentions.deleteAll(ResourceType.NONISSUE_COMMENT, id.toString())
         postingComments.findByParentCommentIdOrderByIdAsc(id).forEach { it.parentComment = null }
         postingComments.flush()
         postingComments.delete(comment)

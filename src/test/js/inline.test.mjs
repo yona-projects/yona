@@ -18,7 +18,30 @@ async function translateDisables(template, from, to, buttonHtml, selector) {
   return disabled;
 }
 
+/** 번역에 실패하면 알리고, 다시 누르면 다시 요청하는지 본다. 요청 수와 알림을 돌려준다. */
+async function translateFails(template, from, to, buttonHtml, selector) {
+  const page = await pageWith({ html: buttonHtml + '<div class="markdown-wrap"></div>' });
+  const out = await page.evaluate(async ([code, sel]) => {
+    let sent = 0; const alerts = []; window.Messages = (k) => k; window.$yona = { ...(window.$yona || {}), alert: (m) => alerts.push(m) };
+    ((window.yona = window.yona || {}).http = (window.yona.http || {})).ajax = function () { sent++; return $.Deferred().reject({ status: 502 }).promise(); };
+    new Function(code)();
+    for (let i = 0; i < 2; i++) { $(sel).trigger('click'); await new Promise((r) => setTimeout(r, 10)); }
+    return [sent, alerts];
+  }, ['var $root = $(document);' + templateSnippet(template, from, to), selector]);
+  await page.close();
+  return out;
+}
+const TRANSLATE = [
+  ['board/view.html', "$('#translate').", "$('.comment-translate').", '<button id="translate"></button>', '#translate'],
+  ['board/view.html', "$('.comment-translate').", 'yona.ui.Elevator.init', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'],
+  ['issue/view.html', "$('#translate').", '// 이메일 복사 단추', '<button id="translate"></button>', '#translate'],
+  ['issue/view.html', "$root.find('.comment-translate').", '$root.find(".editorSeries")', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate']
+];
+
 export const tests = [
+  { name: '번역하지 못하면 알리고 다시 누를 수 있다', async run() {
+    for (const c of TRANSLATE) assert.deepEqual(await translateFails(...c), [2, ['error.internalServerError', 'error.internalServerError']], c[0] + ' ' + c[4]);
+  } },
   { name: 'data-confirm 폼은 문구를 그대로 물어 취소하면 보내지 않고 다른 제출 처리기도 부르지 않는다', async run() {
     const snippet = templateSnippet('common/scripts.html', 'document.addEventListener("submit"', '</script>');
     const page = await pageWith({ html: `<form id="f"><button>b</button></form><form id="g"><button>c</button></form>` });
@@ -51,16 +74,16 @@ export const tests = [
     assert.deepEqual(out, [['온전 3', true, false], ['온전 3 다시 만듦 2', false, false], ['깨짐 2 hash', false, true]]); assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 게시판)', async run() {
-    assert.equal(await translateDisables('board/view.html', "$('#translate').one(", 'yona.ui.Elevator.init', '<button id="translate"></button>', '#translate'), true);
+    assert.equal(await translateDisables('board/view.html', "$('#translate').on(", 'yona.ui.Elevator.init', '<button id="translate"></button>', '#translate'), true);
   } },
   { name: '댓글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 게시판)', async run() {
-    assert.equal(await translateDisables('board/view.html', "$('.comment-translate').one(", 'yona.ui.Elevator.init', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
+    assert.equal(await translateDisables('board/view.html', "$('.comment-translate').on(", 'yona.ui.Elevator.init', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
   } },
   { name: '글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 이슈)', async run() {
-    assert.equal(await translateDisables('issue/view.html', "$('#translate').one(", '// 이메일 복사 단추', '<button id="translate"></button>', '#translate'), true);
+    assert.equal(await translateDisables('issue/view.html', "$('#translate').on(", '// 이메일 복사 단추', '<button id="translate"></button>', '#translate'), true);
   } },
   { name: '댓글 번역 단추는 번역을 받은 뒤 비활성화된다 (C064, 이슈)', async run() {
-    assert.equal(await translateDisables('issue/view.html', "$root.find('.comment-translate').one(", '$root.find(".editorSeries")', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
+    assert.equal(await translateDisables('issue/view.html', "$root.find('.comment-translate').on(", '$root.find(".editorSeries")', '<button class="comment-translate" data-comment-id="9"></button>', '.comment-translate'), true);
   } },
   { name: '게시판 라벨을 고르면 jQuery 3에 없는 .error 때문에 오류가 나지 않는다 (R-30)', async run() {
     const snippet = templateSnippet('board/view.html', "var $boardLabels", '// detect comment');

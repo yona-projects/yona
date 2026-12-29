@@ -32,7 +32,7 @@ $(() =>{
 
     function _init(){
         // do this except in loginForm, signUpForm
-        if(location.pathname.substr(1).split('/')[0] === "users"){
+        if(location.pathname.startsWith($("#loginDialog").attr("data-users-path") || "/users/")){
             return;
         }
 

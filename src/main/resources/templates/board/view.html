@@ -77,7 +77,7 @@
                         </div>
                     </div>
 
-                    <button th:if="${site.translationApiConfigured}" type="button" id="translate" class="icon btn-transparent-with-fontsize-lineheight ml10" data-bs-toggle="tooltip" th:title="#{button.translation}"><i class="yobicon-lang"></i></button>
+                    <button th:if="${site.translationApiConfigured and !currentUser.anonymous}" type="button" id="translate" class="icon btn-transparent-with-fontsize-lineheight ml10" data-bs-toggle="tooltip" th:title="#{button.translation}"><i class="yobicon-lang"></i></button>
                     <span class="">
                         <button th:if="${post.canUpdate}" type="button" class="icon btn-transparent-with-fontsize-lineheight ml10 pt5px" data-bs-toggle="tooltip" th:title="#{button.edit}"
                                 th:data-href="@{|${base}/post/${post.number}/editform|}" onclick="window.location = this.dataset.href"><i class="yobicon-edit-2"></i></button>
@@ -201,7 +201,7 @@
         $(".comment-body").filter(mentionsMe).closest(".comment").addClass("mentioned");
         $(".user-link").filter(mentionsMe).addClass("me");
 
-        $('#translate').one('click', function (e) {
+        $('#translate').on('click', function () {
             // v1.6은 성공 콜백의 `$(this)`가 버튼이 아니라 요청 설정 객체여서 버튼이 비활성화되지 않았다(C064). 버튼을 미리 잡아 둔다
             var $button = $(this);
             var data = {
@@ -210,7 +210,8 @@
                 type: "posting",
                 number: /*[[${#strings.toString(post.number)}]]*/ ""
             };
-            yona.http.ajax({
+            // 요청하는 동안에는 다시 누를 수 없고, 번역하지 못하면 알린 뒤 다시 누를 수 있게 한다
+            yona.util.sendOnce(this, function () { return yona.http.ajax({
                 url: /*[[@{/translation}]]*/ "/translation",
                 data: JSON.stringify(data),
                 type: "POST",
@@ -219,10 +220,12 @@
             }).done(function (data) {
                 $(".markdown-wrap").first().html(data.translated);
                 $button.attr("disabled", true);
-            });
+            }).fail(function () {
+                $yona.alert(Messages("error.internalServerError"));
+            }); });
         });
 
-        $('.comment-translate').one('click', function (e) {
+        $('.comment-translate').on('click', function () {
             var $button = $(this);
             var payload = {
                 owner: /*[[${project.owner}]]*/ "",
@@ -230,7 +233,8 @@
                 type: "post-comment",
                 number: $(this).data("commentId")
             };
-            yona.http.ajax({
+            // 요청하는 동안에는 다시 누를 수 없고, 번역하지 못하면 알린 뒤 다시 누를 수 있게 한다
+            yona.util.sendOnce(this, function () { return yona.http.ajax({
                 url: /*[[@{/translation}]]*/ "/translation",
                 data: JSON.stringify(payload),
                 type: "POST",
@@ -239,7 +243,9 @@
             }).done(function (data) {
                 $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
                 $button.attr("disabled", true);
-            });
+            }).fail(function () {
+                $yona.alert(Messages("error.internalServerError"));
+            }); });
         });
 
         yona.ui.Elevator.init({

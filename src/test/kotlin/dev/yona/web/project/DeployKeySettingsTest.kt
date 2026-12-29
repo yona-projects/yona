@@ -101,9 +101,13 @@ class DeployKeySettingsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `Git이 아닌 프로젝트에는 배포 키 화면이 없다`() {
-        val project = newProject("SVN")
-        mockMvc.perform(get(url(project)).session(manager(project))).andExpect(status().isBadRequest)
+    fun `Subversion 프로젝트에도 배포 키를 등록한다 (X-55)`() {
+        val project = newProject("Subversion"); val s = manager(project)
+        assertEquals(1, page(project, s).select("nav.shell-sidebar a.nav-link[href$=/setting/deploykeys]").size)
+        mockMvc.perform(add(project, s, "빌드", TestSshKey.generate().publicLine)).andExpect(status().isSeeOther)
+        assertEquals(1L, keys.count())
+        val other = newProject("SVN")
+        mockMvc.perform(get(url(other)).session(manager(other))).andExpect(status().isBadRequest)
     }
 
     @Test

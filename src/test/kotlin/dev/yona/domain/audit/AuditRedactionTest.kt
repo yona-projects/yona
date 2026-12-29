@@ -179,4 +179,12 @@ class AuditRedactionTest : AbstractIntegrationTest() {
     }
 
     private fun assertNotNullAll(values: List<Any?>) = values.forEach { assertNotNull(it) }
+
+    @Test
+    fun `Mercurial 푸시 기록도 git과 같은 기간이 지나면 비운다`() {
+        rec("hg.push", 100); rec("hg.push", 10); rec("hgx.other", 100)
+        assertEquals(1, retention.redactExpired(now))
+        assertEquals(listOf(true, false), byAction("hg.push").sortedBy { it.id }.map { it.redactedAt != null })
+        assertNull(byAction("hgx.other").single().redactedAt)
+    }
 }

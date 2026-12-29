@@ -208,8 +208,8 @@ class ApiTokenService(
     }
 
     /**
-     * v1.6의 사용자 토큰(`n4user.token`)을 일반 Classic 형태의 행으로 옮긴다(`decisions.md` D-36 5번). 값을 해시해 이름 [LEGACY_TOKEN_NAME], 모든 범위, 만료 없음으로
-     * 옮기므로 같은 값이 계속 동작한다. 사용자 열은 비운다. 이미 옮긴 행이 있는 사용자는 열만 비운다. 멱등하다. 옮긴 개수를 돌려준다.
+     * v1.6의 사용자 토큰(`n4user.token`)을 일반 Classic 형태의 행으로 옮긴다(`decisions.md` D-36 5번). 값을 해시해 이름 [LEGACY_TOKEN_NAME], 만료 없음으로 옮기고 범위 행은 두지 않는다(범위 제한 없음, D-126).
+     * 같은 값이 계속 동작한다. 사용자 열은 비운다. 이미 옮긴 행이 있는 사용자는 열만 비운다. 멱등하다. 옮긴 개수를 돌려준다.
      */
     @Transactional
     fun migrateLegacyTokens(): Int {

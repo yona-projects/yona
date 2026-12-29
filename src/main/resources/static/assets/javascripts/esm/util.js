@@ -251,6 +251,19 @@ export function sendOnce(target, send, leaves = false) {
   });
 }
 
+/**
+ * 요청이 실패한 상태를 사용자에게 알리는 문구의 키이다.
+ *
+ * @param {number} status HTTP 상태. 네트워크 오류는 0이다
+ * @returns {string} `Messages`에 넘길 키
+ */
+export function failureKey(status) {
+  if (status === 403) {
+    return "error.forbidden";
+  }
+  return status === 404 ? "error.notfound" : "error.internalServerError";
+}
+
 /** 앞 요청이 끝나기를 기다리느라 아직 보내지 않은 저장의 수이다. */
 let waitingSaves = 0;
 /** 기다리거나 응답을 받지 못한 저장의 수이다. */
@@ -357,4 +370,4 @@ export function rewriteText(textarea, rewrite) {
   textarea.setSelectionRange(cursor, cursor);
 }
 
-register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, refreshMessage, projectNameError });
+register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, failureKey, refreshMessage, projectNameError });

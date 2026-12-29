@@ -43,7 +43,7 @@ sealed class ImportResult {
  * 다른 Git 저장소를 가져와 새 프로젝트를 만든다. v1.6 `ImportApp.newProject`와 `validateForm`(`app/controllers/ImportApp.java:52-216`)에 해당한다.
  *
  * 검증 순서와 오류는 v1.6과 같다: 소유자가 사용자도 조직도 아니거나 다른 사용자이면 `project.owner.invalidate`, 같은 이름이 있으면 `project.name.duplicate`,
- * 주소가 비면 `project.import.error.empty.url`이다. 앞에서 오류가 하나라도 있으면(이름 규칙을 어긴 경우 포함) 이름에 `project.name.alert`를 더 붙인다.
+ * 주소가 비면 `project.import.error.empty.url`이다. 이름이 길이가 아닌 규칙을 어기면 `project.name.alert`를 더 붙인다(R-46-5).
  * 소유자가 조직이면 그 조직의 관리자여야 한다.
  *
  * 저장소를 먼저 복제하고 나서 프로젝트를 만든다. 주소가 틀렸거나 저장소가 아니면 `project.import.error.wrong.url`, 접근 권한이 없으면

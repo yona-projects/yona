@@ -6,7 +6,7 @@
 
   이식 원본: app/views/milestone/create.scala.html
   모델: title, projectView, input(title, contents, dueDate, state), errors(필드 → 메시지 키 목록), titleValue, contentsValue, signedIn
-  만들기 폼은 상태를 항상 열림으로 표시한다.
+  처음 열면 상태는 열림이고, 오류로 다시 그리면 고른 상태이다.
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'MILESTONE', ~{::createPage})}">
@@ -53,7 +53,7 @@
                                 <dd>
                                     <div>
                                         <input type="radio" name="state" value="OPEN" id="milestone-open" class="radio-btn form-check-input" th:attr="checked=${openChecked} ? 'checked'"><label for="milestone-open" class="bold" th:text="#{milestone.state.open}"></label>&nbsp;
-                                        <input type="radio" name="state" value="CLOSED" id="milestone-close" class="radio-btn form-check-input"><label for="milestone-close" class="bold" th:text="#{milestone.state.closed}"></label>
+                                        <input type="radio" name="state" value="CLOSED" id="milestone-close" class="radio-btn form-check-input" th:attr="checked=${!openChecked} ? 'checked'"><label for="milestone-close" class="bold" th:text="#{milestone.state.closed}"></label>
                                     </div>
                                 </dd>
                             </dl>

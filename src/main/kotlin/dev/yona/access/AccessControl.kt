@@ -286,7 +286,7 @@ class AccessControl(
         return dev.yona.util.RequestMemo.entity("project:$id") { projects.findById(id).orElse(null) }
     }
 
-    /** 사용자가 사이트 관리자이면 `true`이다. 현재 세션 사용자는 v1.6 `User.isSiteManager`처럼 처음 계산한 값이 유지된다 ([SessionPermissions]). */
+    /** 사용자가 사이트 관리자이면 `true`이다. 한 요청 안에서는 한 번만 읽는다([SessionPermissions]). */
     fun isSiteManager(user: User?): Boolean = permissions.siteManager(user?.id)
 
     /**
@@ -312,7 +312,7 @@ class AccessControl(
         return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { projectUsers.existsByUserIdAndProjectId(userId, projectId) } == true
     }
 
-    /** v1.6 `user.isManagerOf(project)`: 현재 세션 사용자는 처음 계산한 값이 유지된다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */
+    /** v1.6 `user.isManagerOf(project)`: 한 요청 안에서는 현재 사용자의 값을 한 번만 읽는다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */
     private fun isProjectManager(user: User?, project: Project): Boolean = permissions.projectManager(user?.id, project.id)
 
     private fun isProjectManager(user: User?, projectId: Long?): Boolean {

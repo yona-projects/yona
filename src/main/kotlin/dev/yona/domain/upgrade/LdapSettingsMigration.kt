@@ -20,26 +20,33 @@ class LdapSettingsMigration(private val settings: LdapSettingsService, private v
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 아직 옮기지 않은 건수(0 또는 1)이다. */
-    fun pending(): Long = if (properties.ldap.enabled && !settings.isSaved()) 1 else 0
+    /**
+     * 아직 옮기지 않은 건수(0 또는 1)이다. 저장 검증을 통과하지 못하는 설정은 다시 이관해도 옮겨지지 않으므로 세지 않는다. 세면 서버를 켤 때마다 이관하라는 경고가 나온다.
+     */
+    fun pending(): Long = if (applicable() && settings.connectionError(form()) == null) 1 else 0
 
     /** 옮긴 건수(0 또는 1)를 돌려준다. */
     fun migrate(): Int {
-        if (pending() == 0L) return 0
-        val file = properties.ldap
-        val form = LdapSettingsForm(
-            enabled = true, protocol = file.protocol?.takeIf { it.isNotBlank() } ?: properties.protocol, host = file.host, port = file.port, baseDn = file.baseDn,
-            distinguishedNamePostfix = file.distinguishedNamePostfix, loginProperty = file.loginProperty, displayNameProperty = file.displayNameProperty,
-            userNameProperty = file.userNameProperty, emailProperty = file.emailProperty, useEmailBaseLogin = file.useEmailBaseLogin,
-            fallbackToLocalLogin = file.fallbackToLocalLogin, englishNameAttributeName = file.englishNameAttributeName,
-            bindDn = file.bindDn, bindPassword = file.bindPassword.takeIf { it.isNotEmpty() }
-        )
-        return when (val result = settings.save(form, null)) {
+        if (!applicable()) return 0
+        return when (val result = settings.save(form(), null)) {
             is SsoSaveResult.Saved -> 1
             is SsoSaveResult.Rejected -> {
                 log.warn("Could not move the LDAP settings to the site settings ({}); the settings file values stay in use", result.error)
                 0
             }
         }
+    }
+
+    private fun applicable(): Boolean = properties.ldap.enabled && !settings.isSaved()
+
+    private fun form(): LdapSettingsForm {
+        val file = properties.ldap
+        return LdapSettingsForm(
+            enabled = true, protocol = file.protocol?.takeIf { it.isNotBlank() } ?: properties.protocol, host = file.host, port = file.port, baseDn = file.baseDn,
+            distinguishedNamePostfix = file.distinguishedNamePostfix, loginProperty = file.loginProperty, displayNameProperty = file.displayNameProperty,
+            userNameProperty = file.userNameProperty, emailProperty = file.emailProperty, useEmailBaseLogin = file.useEmailBaseLogin,
+            fallbackToLocalLogin = file.fallbackToLocalLogin, englishNameAttributeName = file.englishNameAttributeName,
+            bindDn = file.bindDn, bindPassword = file.bindPassword.takeIf { it.isNotEmpty() }
+        )
     }
 }

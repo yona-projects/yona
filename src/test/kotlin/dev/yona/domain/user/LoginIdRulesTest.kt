@@ -44,7 +44,7 @@ class LoginIdRulesTest {
     }
 
     @Test
-    fun `예약어 목록은 v1 6 라우트의 첫 구간과 네 개의 추가어이다`() {
-        assertEquals(35, LoginIdRules.RESERVED_WORDS.size) // v1.6의 34개에 `sso`(엔터프라이즈 SSO 경로, X-16)를 더했다
+    fun `예약어 목록은 v1 6 라우트의 첫 구간과 v2가 더한 최상위 주소이다`() {
+        assertEquals(41, LoginIdRules.RESERVED_WORDS.size) // v1.6의 34개에 `sso`, `mcp`, `oauth2`, `internal`, `translation`, `-_-actuator`, `-_-error`를 더했다
     }
 }

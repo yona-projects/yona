@@ -127,7 +127,7 @@ class ExternalPullRequestReviewApiController(
      * `threadId`가 있으면 그 스레드에 이어 달고, 없으면 새 스레드를 만든다(줄 범위를 모두 주면 줄 스레드, 아니면 변경 전체 스레드). `pending: true`는 "리뷰 시작/리뷰에 추가"이며
      * 내 임시 스레드의 답글은 항상 임시이다. 응답은 201 `{"comment": {...}, "threadId": 번호}`이다.
      */
-    @ApiOperation(operationId = "createPullRequestComment", tags = [ApiTags.PULL_REQUEST_REVIEW], summary = "코드 리뷰 줄 댓글 달기", description = "`threadId`가 있으면 그 스레드에 이어 달고, 없으면 새 스레드를 만든다(줄 범위를 모두 주면 줄 스레드, 아니면 변경 전체 스레드). `pending: true`는 \"리뷰 시작이나 리뷰에 추가\"이며 내 임시 스레드의 답글은 항상 임시이다. 첨부는 `POST /files`로 먼저 올린 번호를 `temporaryUploadFiles`에 담는다.")
+    @ApiOperation(operationId = "createPullRequestComment", tags = [ApiTags.PULL_REQUEST_REVIEW], summary = "코드 리뷰 줄 댓글 달기", description = "`threadId`가 있으면 그 스레드에 이어 달고, 없으면 새 스레드를 만든다(줄 범위를 모두 주면 줄 스레드, 아니면 변경 전체 스레드). `pending: true`는 \"리뷰 시작이나 리뷰에 추가\"이며 내 임시 스레드의 답글은 항상 임시이다. 첨부는 `POST /-_-api/v1/files`로 먼저 올린 번호를 `temporaryUploadFiles`에 담는다.")
     @BodyDoc(description = "댓글", required = true, content = [Content(schema = Schema(implementation = ReviewCommentCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 댓글과 스레드 번호", content = [Content(schema = Schema(implementation = ReviewCommentCreated::class))])
     @ApiResponse(responseCode = "400", description = "내용이 비었거나 `commitId`가 이 풀 리퀘스트의 커밋이 아니거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

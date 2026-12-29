@@ -23,8 +23,9 @@
  * </pre>
  *
  * <h4>서버 계약</h4>
- * 성공(2xx)이면 상태가 204이고 `Location` 머리글이 있을 때 그곳으로 이동하고, 아니면 화면을 새로 고친다.
- * 실패(2xx가 아님, 네트워크 오류)는 `request:error`로 알리고, 그 이벤트를 `preventDefault()`하지 않았으면 오류 알림(`$yona.alert`)을 띄운다.
+ * 성공(2xx, 303)이면 상태가 204이고 `Location` 머리글이 있을 때 그곳으로 이동하고, 아니면 화면을 새로 고친다.
+ * 303은 따라가지 않으므로 상태만 알 수 있고(303으로 알린다), 서버가 남긴 안내는 새로 고친 화면에 보인다.
+ * 실패(그 밖의 상태, 네트워크 오류)는 `request:error`로 알리고, 그 이벤트를 `preventDefault()`하지 않았으면 오류 알림(`$yona.alert`)을 띄운다.
  * v1.6은 실패해도 아무 알림이 없어 눌러도 반응이 없는 것처럼 보였다(project-F9). 스스로 알리는 처리기는 `request:error`에서 `preventDefault()`한다.
  * 요소 없이 `send`를 직접 부르면 알림 없이 결과만 돌려준다.
  *
@@ -41,7 +42,7 @@
 
 import { register } from "./namespace.js";
 import { onContent } from "./content.js";
-import { releaseIfStayed } from "./util.js";
+import { failureKey, releaseIfStayed } from "./util.js";
 
 const Request = (function(){
 
@@ -82,8 +83,7 @@ const Request = (function(){
         if(!elSource || typeof $yona === "undefined" || typeof $yona.alert !== "function" || typeof Messages !== "function"){
             return;
         }
-        const sKey = nStatus === 403 ? "error.forbidden" : (nStatus === 404 ? "error.notfound" : "error.internalServerError");
-        $yona.alert(Messages(sKey));
+        $yona.alert(Messages(failureKey(nStatus)));
     }
 
     /**
@@ -107,16 +107,20 @@ const Request = (function(){
         const pResult = fetch(sUrl, {
             "method" : String(sMethod).toUpperCase(),
             "headers": {"X-Requested-With": "XMLHttpRequest"},
-            "cache"  : "no-store"
+            "cache"  : "no-store",
+            // 303을 따라가면 그 화면이 다음 화면에 한 번만 보일 안내(flash)를 써 버려, 새로 고친 화면에는 안내가 없다
+            "redirect": "manual"
         }).then((oResponse) =>{
-            if(!oResponse.ok){
+            const bRedirected = oResponse.type === "opaqueredirect";
+            const nStatus = bRedirected ? 303 : oResponse.status;
+            if(!oResponse.ok && !bRedirected){
                 oPending.delete(sKey);
                 if(_dispatch(elSource, "request:error", {"status": oResponse.status, "response": oResponse}) !== false){
                     _alertFailure(elSource, oResponse.status);
                 }
                 return {"ok": false, "status": oResponse.status};
             }
-            if(_dispatch(elSource, "request:load", {"status": oResponse.status, "response": oResponse}) !== false){
+            if(_dispatch(elSource, "request:load", {"status": nStatus, "response": oResponse}) !== false){
                 releaseIfStayed(() =>{ oPending.delete(sKey); });
                 const sLocation = oResponse.headers.get("Location");
                 if(oResponse.status === 204 && sLocation){
@@ -127,7 +131,7 @@ const Request = (function(){
             } else {
                 oPending.delete(sKey);
             }
-            return {"ok": true, "status": oResponse.status};
+            return {"ok": true, "status": nStatus};
         }, () =>{
             oPending.delete(sKey);
             if(_dispatch(elSource, "request:error", {"status": 0, "response": null}) !== false){

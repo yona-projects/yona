@@ -11,8 +11,8 @@
 */-->
 <div xmlns:th="http://www.thymeleaf.org" th:fragment="defaultPageButton(viewType)" class="mb-3">
     <th:block th:if="${viewType == 'TAB_NOTI' or viewType == 'TAB_MY_ISSUES'}">
-        <th:block th:if="${requestPath != '/' and requestPath.substring(1) != currentUser.loginDefaultPage}">
-            <button id="setDefaultLoginPage" type="button" class="ybtn hide-in-mobile" th:data-url="${requestPath.substring(1)}" th:title="#{button.setDefaultLoginPage}" data-bs-trigger="hover" data-bs-placement="bottom" data-bs-toggle="popover" th:data-bs-content="#{button.setDefaultLoginPage.desc}" th:text="#{button.setDefaultLoginPage}"></button>
+        <th:block th:if="${homeAlias != true and sitePath != '/' and sitePath.substring(1) != currentUser.loginDefaultPage}">
+            <button id="setDefaultLoginPage" type="button" class="ybtn hide-in-mobile" th:data-url="${sitePath.substring(1)}" th:title="#{button.setDefaultLoginPage}" data-bs-trigger="hover" data-bs-placement="bottom" data-bs-toggle="popover" th:data-bs-content="#{button.setDefaultLoginPage.desc}" th:text="#{button.setDefaultLoginPage}"></button>
         </th:block>
     </th:block>
 </div>

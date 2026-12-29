@@ -48,7 +48,7 @@ import java.util.Date
  * 마일스톤이다. v1.6 `MilestoneApp`(`app/controllers/MilestoneApp.java`)에 해당한다.
  *
  * 목록과 보기는 프로젝트를 읽을 수 있는 사용자, 만들기는 프로젝트 구성원, 고치기, 열기, 닫기, 지우기는 마일스톤의 수정, 삭제
- * 권한이 있는 사용자(프로젝트 구성원)가 할 수 있다. 보기 화면의 이슈 목록은 이슈 화면을 옮길 때 더한다.
+ * 권한이 있는 사용자(프로젝트 구성원)가 할 수 있다.
  */
 @Controller
 @AnonymousCheck
@@ -304,7 +304,7 @@ class MilestoneController(
 
     private fun createView(project: Project, input: MilestoneInput, errors: Map<String, List<String>>, flashKey: String? = null): ModelAndView =
         formView("milestone/create", "title.newMilestone", project, input, errors, flashKey)
-            .addObject("openChecked", true)
+            .addObject("openChecked", input.state != State.CLOSED.name) // 오류로 다시 그릴 때는 고른 상태를 지킨다
 
     private fun editView(project: Project, milestone: Milestone, input: MilestoneInput, errors: Map<String, List<String>>, flashKey: String? = null): ModelAndView =
         formView("milestone/edit", "title.editMilestone", project, input, errors, flashKey)

@@ -410,12 +410,26 @@ class ProjectListTest : AbstractIntegrationTest() {
 class ProjectListHiddenTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var users: dev.yona.domain.user.UserRepository
 
     @Test
     fun `목록을 숨기면 403 화면을 보여 준다`() {
         val result = mockMvc.perform(get("/projects")).andExpect(status().isForbidden).andReturn()
         val doc = Jsoup.parse(result.response.contentAsString)
         assertEquals("You are not authorized to access this page or not logged in.", doc.selectFirst(".error-wrap p")?.text())
+    }
+
+    /** 숨긴 목록은 로그인한 사용자에게도 403이므로 사이드바가 그 주소로 보내지 않는다. */
+    @Test
+    fun `목록을 숨기면 로그인한 사용자의 사이드바에도 목록 링크가 없다`() {
+        val salt = dev.yona.security.LegacyPasswordHasher.generateSalt()
+        val user = users.save(dev.yona.domain.user.User(loginId = "plh1", name = "plh1", email = "plh1@example.com", state = dev.yona.domain.enumeration.UserState.ACTIVE, passwordSalt = salt, password = dev.yona.security.LegacyPasswordHasher.hash("1234", salt)))
+        try {
+            val session = org.springframework.mock.web.MockHttpSession().also { mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/users/login").session(it).param("loginIdOrEmail", "plh1").param("password", "1234")) }
+            mockMvc.perform(get("/projects").session(session)).andExpect(status().isForbidden); mockMvc.perform(get("/orgs").session(session)).andExpect(status().isForbidden)
+            val links = Jsoup.parse(mockMvc.perform(get("/notifications").session(session)).andExpect(status().isOk).andReturn().response.contentAsString).select(".shell-sidebar a.nav-link").map { it.attr("href") }
+            assertTrue("/user/issues" in links, "$links"); assertTrue(links.none { it.startsWith("/projects") || it == "/orgs" }, "$links")
+        } finally { users.delete(user) }
     }
 }
 

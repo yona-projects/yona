@@ -23,10 +23,10 @@ enum class DataType {
     /** 불린. DB의 NULL은 `false`로 내보낸다. JSON `null`은 `false`이다. */
     BOOLEAN,
 
-    /** 시각. 에폭 밀리초이며 0이거나 JSON `null`이면 SQL NULL이다. */
+    /** 시각. 에폭 밀리초이며 숫자가 아니면(JSON `null`) SQL NULL이다. 0은 에폭 시각이다(R-56-6). */
     TIMESTAMP,
 
-    /** 날짜(`ATTACHMENT.created_date`만). 에폭 밀리초이며 0이거나 JSON `null`이면 SQL NULL이다. */
+    /** 날짜(`ATTACHMENT.created_date`만). 에폭 밀리초이며 숫자가 아니면(JSON `null`) SQL NULL이다. */
     DATE,
 
     /** 긴 문자열. JSON `null`이면 SQL NULL이다. */
@@ -66,7 +66,7 @@ data class DataColumn(val name: String, val type: DataType, val key: String = na
  * 내보내기와 가져오기의 테이블 하나이다. v1.6 `app/data/exchangers 아래 `DataExchanger` 클래스들`의 `getTable`, `getSelectSql`, `hasSequence`에 해당한다.
  *
  * @property name DB 테이블 이름(대문자). JSON 필드 이름이기도 하다. 사용자 테이블은 `N4USER`이다
- * @property hasSequence 배열 뒤에 `<이름>_SEQ` 값을 함께 쓰는 테이블이다. 조인 테이블 9개는 거짓이다
+ * @property hasSequence 배열 뒤에 `<이름>_SEQ` 값을 함께 쓰는 테이블이다. `id`가 없는 조인 테이블은 거짓이다
  * @property columns 컬럼 목록. 내보내기의 컬럼 순서이기도 하다
  */
 class DataTable(val name: String, val hasSequence: Boolean, vararg columns: DataColumn) {

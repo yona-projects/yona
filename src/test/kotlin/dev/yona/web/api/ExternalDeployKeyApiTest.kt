@@ -107,11 +107,13 @@ class ExternalDeployKeyApiTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `없는 프로젝트는 403이고 Git이 아닌 프로젝트는 400이다`() {
+    fun `없는 프로젝트는 403이고 모르는 종류의 저장소는 400이며 Subversion은 된다`() {
         val (_, token) = newUser(listOf("admin:deploy_key"))
         json(get("/-_-api/v1/owners/nobody/projects/none/deploy_keys"), token).andExpect(status().isForbidden)
         val svn = newProject("Subversion")
-        json(get(path(svn)), joined(svn, RoleType.MANAGER, listOf("read:deploy_key"))).andExpect(status().isBadRequest)
+        json(get(path(svn)), joined(svn, RoleType.MANAGER, listOf("read:deploy_key"))).andExpect(status().isOk)
+        val other = newProject("SVN")
+        json(get(path(other)), joined(other, RoleType.MANAGER, listOf("read:deploy_key"))).andExpect(status().isBadRequest)
     }
 
     @Test

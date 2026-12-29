@@ -123,6 +123,7 @@ class ReviewCommentController(
 
     @PostMapping("/{user}/{project}/pullRequest/{pullRequestId}/comments")
     @IsCreatable(ResourceType.REVIEW_COMMENT)
+    @CodeAccessCheck // 풀 리퀘스트 화면을 볼 수 없는 사람은 댓글도 쓸 수 없다
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun newPullRequestComment(

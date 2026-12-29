@@ -60,7 +60,8 @@ class PullRequestMergerTest : AbstractIntegrationTest() {
         menuSettings.save(ProjectMenuSetting(project = origin, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
         repositories.createRepository(origin)
         GitTestSupport.pushCommits(repositories, origin, TestCommit("기반", mapOf("a.txt" to "line1\nline2\nline3\n".toByteArray())))
-        return origin to forks.fork(origin, "mgf$n", "mgp$n", ProjectScope.PUBLIC, user())
+        val forker = user()
+        return origin to forks.fork(origin, requireNotNull(forker.loginId), "mgp$n", ProjectScope.PUBLIC, forker)
     }
 
     private fun pullRequest(origin: Project, fork: Project, fromBranch: String = "refs/heads/master"): PullRequest = pullRequests.save(

@@ -14,6 +14,7 @@ import dev.yona.domain.pullrequest.ReviewResult
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.web.access.RequiresVcs
@@ -50,6 +51,7 @@ class PullRequestReviewController(
      */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviews")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck // 풀 리퀘스트 화면을 볼 수 없는 사람은 리뷰도 쓸 수 없다
     @IsAllowed(Operation.READ, resourceType = ResourceType.PULL_REQUEST)
     @Transactional
     @RequiresVcs(VcsCapability.PULL_REQUESTS)

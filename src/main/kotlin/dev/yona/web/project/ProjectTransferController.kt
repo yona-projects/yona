@@ -25,7 +25,7 @@ import org.springframework.web.servlet.ModelAndView
 
 /**
  * 프로젝트 이전 화면, 요청, 수락이다. v1.6 `ProjectApp.transferForm`, `transferProject`, `acceptTransfer`
- * (`app/controllers/ProjectApp.java:596-690`)에 해당한다. 화면과 요청은 프로젝트를 지울 수 있는 사용자(관리자)만 쓸 수 있다.
+ * (`app/controllers/ProjectApp.java:596-690`)에 해당한다. 요청은 프로젝트를 지울 수 있는 사용자(관리자)만 할 수 있고, 화면은 설정을 고칠 수 있는 사용자에게 열린다.
  */
 @Controller
 @AnonymousCheck

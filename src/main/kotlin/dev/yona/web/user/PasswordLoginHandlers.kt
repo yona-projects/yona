@@ -149,7 +149,7 @@ class LoginAttemptKey(private val users: dev.yona.domain.user.UserRepository) {
  * | 승인 대기 잠금 | 로그인 폼, `user.locked` | 403 `user.locked` |
  * | 삭제 | 잘못된 자격과 같다(계정의 존재를 알리지 않는다, usersec-F11) | 403 `user.login.invalid` |
  * | 잠김(5번 틀림) | 로그인 폼, `user.login.tooMany` | 429 `user.login.tooMany` |
- * | 맞은 뒤 잠김 | 로그아웃하고 Referer로(없으면 `null` 문자열, R-03), `user.locked`와 로그아웃 안내 | 403 `user.locked` |
+ * | 맞은 뒤 잠김 | 로그아웃하고 Referer로(없으면 홈으로, R-03), `user.locked`와 로그아웃 안내 | 403 `user.locked` |
  * | 잘못된 자격 | 로그인 폼, `user.login.invalid`(LDAP 안내가 있으면 함께) | 403 `user.login.invalid` |
  */
 @Component

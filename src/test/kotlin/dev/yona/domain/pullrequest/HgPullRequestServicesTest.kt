@@ -64,7 +64,8 @@ class HgPullRequestServicesTest : AbstractIntegrationTest() {
         repositories.createRepository(origin)
         HgTestSupport.commit(dir(origin), "기반", mapOf("a.txt" to "line1\nline2\n"))
         HgTestSupport.bookmark(dir(origin), "main")
-        return origin to forks.fork(origin, "hsf$n-$stamp", "hsp$n", ProjectScope.PUBLIC, user())
+        val forker = user()
+        return origin to forks.fork(origin, requireNotNull(forker.loginId), "hsp$n", ProjectScope.PUBLIC, forker)
     }
 
     /** 포크에서 [bookmark] 이름표로 커밋을 더하고 그 노드를 돌려준다. */

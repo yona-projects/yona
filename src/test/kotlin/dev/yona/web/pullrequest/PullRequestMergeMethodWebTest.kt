@@ -200,6 +200,8 @@ class PullRequestMergeMethodWebTest : AbstractIntegrationTest() {
         reload(pr).also { it.rebaseBlocked = "merge-commits"; pullRequests.save(it) }
         val doc = page(s, pr)
         assertEquals(listOf("merge", "squash", "rebase"), doc.select("#merge-method-menu li").map { it.attr("data-method") })
+        // 방식을 바꾸면 표시도 옮겨야 하므로 모든 항목에 두고 고른 것만 보인다
+        assertEquals(listOf(true, false, false), doc.select("#merge-method-menu li").map { !it.selectFirst(".merge-method-check")!!.attr("style").contains("display:none") })
         assertTrue(doc.select("#merge-method-menu").hasClass("dropdown-menu") && doc.select("#btnMergeOptions").hasClass("dropdown-toggle"), "부트스트랩 드롭다운을 쓴다")
         // 분할 단추는 Bootstrap 5 그대로이다: btn-group 안에 .btn 두 개, 토글은 dropdown-toggle-split. 모서리와 여백을 맞추는 별도 style은 없다.
         val accept = doc.selectFirst("#merge-box .btn-group > #btnAccept")!!
@@ -227,7 +229,6 @@ class PullRequestMergeMethodWebTest : AbstractIntegrationTest() {
         assertTrue(doc.selectFirst("#merge-options textarea[name=commitMessage]")!!.text().contains("from pull-request ${pr.number}"))
         val rebase = doc.select("#merge-method-menu li[data-method=rebase]").single()
         assertTrue(rebase.hasClass("disabled")); assertTrue(rebase.text().contains("병합 커밋"), rebase.text())
-        assertEquals("merge", doc.select("#merge-method-menu li:has(.merge-method-check)").single().attr("data-method"))
         assertEquals("merge", doc.selectFirst("#merge-options input[name=method]")!!.attr("value"))
         assertEquals(url(s, pr, "/accept"), doc.selectFirst("#btnAccept")!!.attr("data-url"))
         assertTrue(doc.select("#merge-options input[name=commitTitle]").isNotEmpty())

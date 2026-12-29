@@ -647,4 +647,12 @@ class MilestoneTest : AbstractIntegrationTest() {
         // 보내지 않은 값은 저장된 값이다
         assertEquals("옛 내용", refused("title" to "가".repeat(256)).selectFirst("textarea[name=contents]")!!.text())
     }
+
+    @Test
+    fun `입력 오류로 다시 그린 만들기 폼에 고른 상태가 남는다`() {
+        val project = newProject(); val session = login(manager(project))
+        fun checked(state: String?) = Jsoup.parse(mockMvc.perform(post("${base(project)}/milestones").session(session).param("title", "v1").param("contents", "내용").param("dueDate", "2026-13-40").apply { state?.let { param("state", it) } }).andReturn().response.contentAsString)
+            .select("input[name=state][checked]").map { it.attr("value") }
+        assertEquals(listOf("CLOSED"), checked("CLOSED")); assertEquals(listOf("OPEN"), checked("OPEN")); assertEquals(listOf("OPEN"), checked(null))
+    }
 }

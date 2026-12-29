@@ -109,7 +109,7 @@ const View = function(htOptions){
                 document.location.reload();
             },
             "error"  : function(oRes){
-                const bOnWatching = welTarget.hasClass("blue");
+                const bOnWatching = /\/unwatch$/.test(sURL);
                 const sActionMsg = Messages(bOnWatching ? "project.unwatch" : "project.watch");
 
                 $yona.notify(Messages("error.failedTo", sActionMsg, oRes.status, oRes.statusText));

@@ -22,6 +22,7 @@ import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
+import dev.yona.web.access.NullProjectCheck
 import dev.yona.web.error.ErrorViews
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -41,6 +42,8 @@ import java.security.MessageDigest
 
 /**
  * 이슈 화면이 쓰는 JSON API이다. v1.6 `IssueApi`(`app/controllers/api/IssueApi.java`)의 담당자, 공유자, 가중치, 변경 감지, 본문과 댓글 갱신에 해당한다.
+ *
+ * 이슈 메뉴를 끈 프로젝트에서는 화면처럼 모두 404이다(A-464).
  *
  * JSON을 요구하는 요청에 JSON이 아닌 본문이 오면 `400`(`Expecting Json data`)이다. 다른 사람이 먼저 고친 본문을 덮어쓰려 하면 `409`이다.
  */
@@ -113,6 +116,7 @@ class IssueApiController(
      * 수정 권한이 없으면 403이다(v1.6은 아무것도 바꾸지 않고 이슈 주소만 돌려줬다. 보안 보강, A-459).
      */
     @PostMapping("/{owner}/{projectName}/issue/{number}/assignees")
+    @NullProjectCheck
     @Transactional
     fun updateAssignees(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
@@ -177,6 +181,7 @@ class IssueApiController(
 
     /** 공유자를 추가하거나 삭제한다. 본문은 `{"sharer": {"loginId", "type": "user|project"}, "action": "add|delete"}`이다. */
     @PostMapping("/{owner}/{projectName}/issue/{number}/share")
+    @NullProjectCheck
     @Transactional
     fun updateSharer(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
@@ -205,10 +210,12 @@ class IssueApiController(
     // --- 가중치 ---
 
     @PostMapping("/{owner}/{projectName}/issue/{number}/upvoteWeight")
+    @NullProjectCheck
     @Transactional
     fun upvoteWeight(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long): Any = weight(owner, projectName, number, 1)
 
     @PostMapping("/{owner}/{projectName}/issue/{number}/downvoteWeight")
+    @NullProjectCheck
     @Transactional
     fun downvoteWeight(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long): Any = weight(owner, projectName, number, -1)
 
@@ -223,12 +230,14 @@ class IssueApiController(
 
     /** 열려 있는 이슈 화면이 주기적으로 부르는 변경 감지이다. 본문 체크섬과 댓글 수를 비교해 결과를 돌려준다. */
     @PostMapping("/{owner}/{projectName}/issue/{number}/detectChange")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional(readOnly = true)
     fun detectChange(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        // 이슈 보기와 같은 규칙이다. 이슈만 공유받은 비구성원도 댓글을 쓰므로 프로젝트의 읽기 권한을 요구하지 않는다
+        if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val result = linkedMapOf<String, Any?>()
         val received = json.findValue("issueBodyChecksum")?.asString("").orEmpty()
         val receivedCount = json.findValue("numOfComments")?.asInt(0) ?: 0
@@ -250,14 +259,16 @@ class IssueApiController(
 
     /**
      * 댓글을 쓰는 중에 알림을 받을 사용자를 미리 보여 준다. 본문: `{"comment", "parentCommentId"}`(한 줄 댓글이면 부모 댓글 번호).
-     * 응답: `{"receivers": [사용자 노드]}`. v1.6은 권한을 확인하지 않는다.
+     * 응답: `{"receivers": [사용자 노드]}`. 이슈를 읽을 수 있어야 한다. v1.6은 권한을 확인하지 않는다.
      */
     @PostMapping("/{owner}/{projectName}/issue/{number}/commentNotiReceivers")
-    @IsAllowed(Operation.READ)
+    @NullProjectCheck
     @Transactional(readOnly = true)
     fun commentNotiReceivers(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, issue) = find(owner, projectName, number) ?: return ErrorViews.notFound()
+        // 이슈 보기와 같은 규칙이다. 이슈만 공유받은 비구성원도 댓글을 쓰므로 프로젝트의 읽기 권한을 요구하지 않는다
+        if (!accessControl.isAllowed(currentUserProvider.get().user, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val viewer = currentUserProvider.get().user
         val parentId = json.findValue("parentCommentId")?.asString("")?.takeIf { it.isNotBlank() }?.toLongOrNull()
         val parent = parentId?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
@@ -271,6 +282,7 @@ class IssueApiController(
 
     /** 체크리스트 갱신으로 이슈 본문을 바꾼다. 본문: `{"content", "original"}`. `original`이 저장된 본문과 다르면 `409`이다. */
     @PatchMapping("/{owner}/{projectName}/issue/{number}/content")
+    @NullProjectCheck
     @Transactional
     fun updateIssueContent(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
         val viewer = currentUserProvider.get().user ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
@@ -287,6 +299,7 @@ class IssueApiController(
      * 응답의 `author`는 댓글을 쓴 사람이 아니라 고친 사람이다. v1.6의 계약이라 그대로 둔다. 외부 REST의 `editIssueComment`는 쓴 사람을 돌려준다.
      */
     @PatchMapping("/{owner}/{projectName}/issue/{number:[0-9]+}/comments/{commentId}")
+    @NullProjectCheck
     @Transactional
     fun updateIssueComment(
         @PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest
@@ -294,6 +307,7 @@ class IssueApiController(
 
     /** 외부 API용 같은 처리이다. 응답의 `author`도 고친 사람이다. */
     @PutMapping("/{owner}/{projectName}/issue/{number}/comments/{commentId}")
+    @NullProjectCheck
     @Transactional
     fun updateIssueCommentByApi(
         @PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable commentId: Long, request: HttpServletRequest

@@ -26,7 +26,7 @@ import org.springframework.web.servlet.ModelAndView
 
 /**
  * 프로젝트 설정의 규칙 묶음 목록과 편집 화면이다(추가 개발 항목 X-34, `decisions.md` D-46). GitHub의 "Rules > Rulesets"처럼 목록 화면에서 규칙 묶음을 고르고, 편집 화면에서
- * 이름, 적용 상태, 바이패스, 대상 브랜치, 규칙을 정해 저장한다. 설정을 고칠 수 있는 사용자(프로젝트 관리자)만 쓰며 Git 프로젝트에서만 동작한다.
+ * 이름, 적용 상태, 바이패스, 대상 브랜치, 규칙을 정해 저장한다. 설정을 고칠 수 있는 사용자(프로젝트 관리자)만 쓰며 Git과 Mercurial 프로젝트에서 동작한다.
  */
 @Controller
 @RequiresVcs(VcsCapability.PROTECTED_REFS)

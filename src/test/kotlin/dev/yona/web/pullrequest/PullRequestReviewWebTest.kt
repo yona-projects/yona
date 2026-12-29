@@ -584,4 +584,17 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
         mockMvc.perform(submit(s, pr, login(s.manager), "APPROVED")).andExpect(status().isSeeOther)
         assertEquals(listOf(ReviewVerdict.COMMENTED, ReviewVerdict.APPROVED, ReviewVerdict.APPROVED), reviewsOf(pr).map { it.verdict })
     }
+
+    @Test
+    fun `코드를 구성원에게만 연 프로젝트에서는 비구성원이 리뷰와 댓글을 쓰거나 멘션 후보를 볼 수 없다`() {
+        val s = setup(); val pr = open(s); val outsider = login(user())
+        s.origin.isCodeAccessibleMemberOnly = true; projects.save(s.origin)
+        val base = "/${s.origin.owner}/${s.origin.name}"
+        mockMvc.perform(submit(s, pr, outsider, "COMMENTED", "의견")).andExpect(status().isForbidden)
+        mockMvc.perform(post("$base/pullRequest/${pr.id}/comments").session(outsider).param("contents", "댓글")).andExpect(status().isForbidden)
+        mockMvc.perform(get("$base/mentionListAtPullRequest").session(outsider).param("pullRequestId", pr.id.toString()).param("mentionType", "user")).andExpect(status().isForbidden)
+        mockMvc.perform(get("$base/mentionListAtCommitDiff").session(outsider).param("commitId", "HEAD").param("mentionType", "user")).andExpect(status().isForbidden)
+        assertEquals(0, reviewsOf(pr).size)
+        mockMvc.perform(submit(s, pr, login(s.member), "COMMENTED", "의견")).andExpect(status().isSeeOther)
+    }
 }

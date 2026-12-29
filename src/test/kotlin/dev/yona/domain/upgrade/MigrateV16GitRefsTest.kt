@@ -91,6 +91,14 @@ class MigrateV16GitRefsTest {
     }
 
     @Test
+    fun `Git 저장소가 아직 없으면 이관은 성공이고 나중에 돌리라고 알린다`() {
+        data.mkdirs()
+        val (code, out) = run(fakeJava(), emptyMap(), "--yona.data-dir=${data.path}")
+        assertEquals(0, code, out)
+        assertTrue(out.contains("migrate-git-refs.sh"), "직접 돌릴 스크립트를 알려야 한다: $out")
+    }
+
+    @Test
     fun `환경 변수 YONA_DATA_DIR로도 데이터 디렉터리를 알 수 있다`() {
         v16Repo()
         val (code, out) = run(fakeJava(), mapOf("YONA_DATA_DIR" to data.path))

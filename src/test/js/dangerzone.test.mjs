@@ -53,7 +53,11 @@ export const tests = CASES.flatMap((c) => [
     assert.equal(await disabled(page, c.exec), true);
     await page.close();
   } },
-]).concat([[400, 'project.changedMeanwhile'], [500, 'project.delete.error']].map(([status, message]) => (
+]).concat([{ name: 'Transfer: 받는 사람 이름을 인코딩해 보낸다', run: async () => {
+    const c = CASES[1]; const page = await openCase(c);
+    await page.fill('#owner', '가 나&x=1'); await page.fill('#' + c.input, 'tester/proj1'); await page.click('#' + c.exec); await page.waitForTimeout(50);
+    assert.deepEqual(await page.evaluate(() => window.__sent), ['put /x/transfer?owner=' + encodeURIComponent('가 나&x=1')]); await page.close();
+  } }]).concat([[400, 'project.changedMeanwhile'], [500, 'project.delete.error']].map(([status, message]) => (
   { name: `Delete: 삭제가 ${status}로 거절되면 ${message}로 안내하고 다시 누를 수 있다`, run: async () => {
     const c = CASES[0]; const page = await openCase(c);
     await page.evaluate((code) => {

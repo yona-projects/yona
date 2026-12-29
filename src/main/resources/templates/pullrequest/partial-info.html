@@ -39,7 +39,7 @@
                         <a href="#" class="dropdown-item py-2" th:classappend="${!option.available} ? 'disabled'" th:attr="aria-disabled=${!option.available}" style="white-space:normal;">
                             <span class="d-flex justify-content-between align-items-baseline gap-3">
                                 <strong th:text="${option.label}"></strong>
-                                <span class="merge-method-check text-success" th:if="${option.code == header.accept.defaultMethod}">&#10003;</span>
+                                <span class="merge-method-check text-success" th:style="${option.code != header.accept.defaultMethod} ? 'display:none'">&#10003;</span>
                             </span>
                             <small class="d-block mt-1 text-body-secondary" th:text="${option.reason ?: option.description}"></small>
                         </a>
@@ -79,8 +79,7 @@
                             main.textContent = submit.textContent = item.getAttribute('data-label');
                             fields.style.display = method === 'rebase' ? 'none' : 'block';
                             Array.prototype.forEach.call(box.querySelectorAll('.merge-method-item'), function (other) {
-                                var check = other.querySelector('.merge-method-check');
-                                if (check) { check.style.display = other === item ? '' : 'none'; }
+                                other.querySelector('.merge-method-check').style.display = other === item ? '' : 'none';
                             });
                         });
                     });

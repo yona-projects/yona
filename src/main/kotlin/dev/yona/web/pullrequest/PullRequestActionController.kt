@@ -37,7 +37,7 @@ import org.springframework.web.servlet.ModelAndView
 /**
  * 풀 리퀘스트의 받아들이기, 닫기, 다시 열기, 수정, 보내는 브랜치 삭제와 복원이다. v1.6 `PullRequestApp.accept`, `close`, `open`, `editPullRequestForm`,
  * `editPullRequest`, `deleteFromBranch`, `restoreFromBranch`(`app/controllers/PullRequestApp.java:384-560`)에 해당한다. 모두 로그인해야 하고 풀 리퀘스트에 대한
- * 권한(받아들이기 `ACCEPT`, 닫기 `CLOSE`, 다시 열기 `REOPEN`, 수정과 브랜치 삭제 `UPDATE`)이 필요하다. 끝나면 풀 리퀘스트 화면으로 303 이동한다.
+ * 권한(받아들이기 `ACCEPT`, 닫기 `CLOSE`, 다시 열기 `REOPEN`, 수정 `UPDATE`)이 필요하다. 보내는 브랜치의 삭제와 복원은 읽을 수 있고 보내는 프로젝트의 브랜치를 관리할 수 있어야 한다. 끝나면 풀 리퀘스트 화면으로 303 이동한다.
  *
  * 로그인 검사(`@AnonymousCheck(requiresLogin = true)`)는 v1.6처럼 메서드마다 `@IsAllowed` 앞에 둔다. 클래스에만 달면 접근 검사가 안쪽에서
  * 실행되어 로그인하지 않은 요청이 로그인 폼(303) 대신 권한 검사의 403을 먼저 받는다([AccessChainInterceptor]의 실행 순서). 클래스의

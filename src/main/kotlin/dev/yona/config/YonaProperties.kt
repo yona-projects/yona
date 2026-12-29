@@ -11,7 +11,7 @@ import java.time.temporal.ChronoUnit
  *
  * @property siteName 사이트 이름. 화면 제목과 환영 문구에 쓰인다 (`application.siteName`)
  * @property feedbackUrl 상단 메뉴의 피드백 링크. 비우면 링크를 숨긴다 (`application.feedback.url`)
- * @property hideProjectListing 익명 사용자와 게스트에게 프로젝트 목록을 숨긴다 (`application.hide.project.listing`)
+ * @property hideProjectListing 프로젝트와 조직의 목록(`/projects`, `/orgs`)을 모두에게 숨긴다 (`application.hide.project.listing`)
  * @property sendYonaUsage 사용 통계(Google Analytics 4)를 보낸다 (`application.send.yona.usage`). v1.6은 UA 태그였고 X-21에서 GA4로 바꿨다
  * @property showUserEmail 사용자 이메일을 화면에 보여 준다 (`application.show.user.email`)
  * @property navbarCustomLinkName 상단 메뉴에 추가할 링크 이름 (`application.navbar.custom.link.name`)
@@ -20,7 +20,7 @@ import java.time.temporal.ChronoUnit
  * @property loginPagePasswordPlaceholder 로그인 화면 비밀번호 입력란의 안내 문구 (`application.login.page.password.placeholder`)
  * @property projectDefaultScope 프로젝트 생성 화면에서 기본으로 고르는 공개 범위. `private`이면 비공개를 고른다 (`project.default.scope.when.create`)
  * @property projectDefaultMenus 프로젝트 생성 화면에서 기본으로 켜는 메뉴를 쉼표로 이은 값 (`project.default.menus.when.create`)
- * @property displayPrivateRepositories 프로젝트 목록에 비공개 프로젝트도 보여 준다. 읽을 수 없으면 흐리게 표시한다 (`application.displayPrivateRepositories`)
+ * @property displayPrivateRepositories 프로젝트 목록에 비공개 프로젝트도 자세히 보여 준다 (`application.displayPrivateRepositories`)
  * @property dataDir 저장소와 첨부 파일을 둘 데이터 디렉터리. 비우면 JVM 시스템 속성 `yona.data`, 그것도 없으면 작업 디렉터리를 쓴다 (D-16)
  * @property importUploadMaxBytes 데이터 가져오기 이어 올리기(TUS)로 받을 수 있는 파일의 최대 크기(바이트)이다. 기본은 10GB이다 (D-144)
  * @property importUploadExpireHours 끝나지 않은 이어 올리기 조각을 지우기까지 두는 시간이다. 기본은 24시간이다 (D-144)
@@ -47,7 +47,7 @@ import java.time.temporal.ChronoUnit
  * @property imap 메일 수신(IMAP) 설정이다
  * @property mailboxPollingInterval IDLE을 쓸 수 없을 때 새 메일을 확인하는 주기(밀리초) (`application.mailbox.polling.interval`, 기본 5분)
  * @property ldap LDAP 로그인 설정이다
- * @property protocol LDAP 접속 프로토콜(`ldap` 또는 `ldaps`). v1.6은 `ldap.protocol`이 아니라 접두어 없는 최상위 `protocol` 키를 읽는다. 같게 한다(R-60)
+ * @property protocol LDAP 접속 프로토콜(`ldap` 또는 `ldaps`). v1.6은 `ldap.protocol`이 아니라 접두어 없는 최상위 `protocol` 키만 읽었다. 지금은 `yona.ldap.protocol`이 있으면 그것을 먼저 쓴다(R-60)
  * @property secret 사이트 비밀 키이다. 기본값이거나 비어 있으면 처음 기동한 것으로 보고 모든 요청에서 기본 관리자 계정을 정하는 화면을 보인다 (`application.secret`)
  * @property smtp 보내는 메일 주소 설정이다. SMTP 접속 정보는 `spring.mail.*`로 설정한다
  * @property easymail 가입 안내 메일의 보내는 사람이다 (`play-easymail.from.*`)
@@ -60,7 +60,7 @@ import java.time.temporal.ChronoUnit
  * @property applicationContext 서버를 하위 경로에 둘 때의 경로. 앞뒤 슬래시 없이 쓴다 (`application.context`)
  * @property allowsAnonymousAccess 익명 사용자의 접근을 허용한다. 끄면 `@AnonymousCheck` 화면이 모두 로그인을 요구한다 (`application.allowsAnonymousAccess`)
  * @property auditRetentionDays 감사 로그를 보존하는 날수(`yona.audit-retention-days`, 기본 365). 0이면 영구 보존한다. 만료 기록은 삭제 전에 보관 파일로 옮긴다(X-9, D-62)
- * @property auditGitRetentionDays `git.*` 이벤트의 보존 일수(`yona.audit-git-retention-days`, 기본 90). 지나면 보관 파일로 옮기고 개인정보 필드를 비운다(행은 남는다). 0이면 따로 비우지 않고 `auditRetentionDays`를 따른다(D-63)
+ * @property auditGitRetentionDays 푸시(`git.*`, `hg.*`) 이벤트의 보존 일수(`yona.audit-git-retention-days`, 기본 90). 지나면 보관 파일로 옮기고 개인정보 필드를 비운다(행은 남는다). 0이면 따로 비우지 않고 `auditRetentionDays`를 따른다(D-63)
  * @property auditStreamWebhookUrl 감사 기록을 JSON으로 POST해 보낼 웹훅 주소(`yona.audit-stream-webhook-url`). 비어 있거나 http와 https가 아니면 보내지 않는다(D-63)
  * @property auditStreamWebhookSecret 웹훅 본문에 HMAC-SHA256 서명(`X-Yona-Signature: sha256=<16진수>`)을 만들 비밀값(`yona.audit-stream-webhook-secret`). 비어 있으면 서명하지 않는다
  * @property auditStreamBatchSize 한 번에 보내는 기록 수(`yona.audit-stream-batch-size`, 기본 100)

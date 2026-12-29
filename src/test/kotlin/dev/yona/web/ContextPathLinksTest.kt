@@ -221,4 +221,16 @@ class ContextPathLinksTest : AbstractIntegrationTest() {
         // 이미 접두어가 붙은 주소(로그인 뒤 돌아갈 곳, 로그아웃 전 화면)에는 다시 붙이지 않는다
         kotlin.test.assertEquals("/yona/yona/proj", location(post("$context/users/login").param("loginIdOrEmail", "cp1").param("password", "1234").param("redirectUrl", "/yona/yona/proj")))
     }
+
+    @Test
+    fun `사이드바의 활성 표시와 기본 페이지 단추와 이어 올리기도 하위 경로를 안다`() {
+        val (_, session) = fixture(); val user = users.findByLoginIdIgnoreCase("cp1")!!; siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = user)); entityManager.flush()
+        kotlin.test.assertEquals(listOf("/yona/sites/userList"), Jsoup.parse(render("/sites/userList", session)).select(".shell-sidebar a.nav-link.active").map { it.attr("href") })
+        kotlin.test.assertEquals(listOf("notifications", "user/issues"), listOf("/notifications", "/user/issues").map { Jsoup.parse(render(it, session)).selectFirst("#setDefaultLoginPage")!!.attr("data-url") })
+        kotlin.test.assertNull(Jsoup.parse(render("/", session)).selectFirst("#setDefaultLoginPage"))
+        fun tus(request: org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder) = mockMvc.perform(request.contextPath(context).session(session).header("Tus-Resumable", "1.0.0")).andReturn().response
+        val created = tus(post("$context/sites/tus").header("Upload-Length", "3")); kotlin.test.assertEquals(201, created.status)
+        val location = created.getHeader("Location")!!; assertTrue(location.startsWith("$context/sites/tus/"), location)
+        kotlin.test.assertEquals(204, tus(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head(location)).status)
+    }
 }

@@ -114,7 +114,7 @@ class IssueCreateItem(
     @get:Schema(description = "마감일(같은 형식). 읽을 수 없으면 비워 둔다") val dueDate: String? = null,
     @get:Schema(description = "라벨 목록. 프로젝트에 없는 라벨은 건너뛴다. 라벨을 먼저 만들어야 한다") val labels: List<LabelByName>? = null,
     @get:Schema(description = "이 번호로 만든다(가져오기). 생략하면 다음 번호") val number: Long? = null,
-    @get:Schema(description = "먼저 올린 첨부(`POST /files`)의 번호들") val temporaryUploadFiles: List<String>? = null
+    @get:Schema(description = "먼저 올린 첨부(`POST /-_-api/v1/files`)의 번호들") val temporaryUploadFiles: List<String>? = null
 )
 
 @Schema(description = "작성자를 이메일로 가리킨다")

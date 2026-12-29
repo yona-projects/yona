@@ -258,7 +258,7 @@ class BoardListTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `비공개 프로젝트는 403이고 없는 프로젝트는 404이다`() {
+    fun `비공개 프로젝트와 없는 프로젝트는 모두 403이다`() {
         val secret = newProject(ProjectScope.PRIVATE)
         page(secret, login(newUser())).andExpect(status().isForbidden)
         mockMvc.perform(get("/nobody/noproject/posts")).andExpect(status().isForbidden)

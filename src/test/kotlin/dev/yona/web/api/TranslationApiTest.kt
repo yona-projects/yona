@@ -28,6 +28,8 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.http.MediaType
 
+import kotlin.test.assertEquals
+
 /**
  * 번역 API(`POST /translation`)를 검증한다. 번역 서비스 호출은 [TranslationClient]를 대체해 확인한다.
  *
@@ -135,5 +137,20 @@ class TranslationApiTest : AbstractIntegrationTest() {
         // 읽을 수 없는 글과 없는 글은 구분되지 않는다
         translate(other.number).andExpect(status().isForbidden)
         translate(99).andExpect(status().isForbidden)
+    }
+
+    @Test
+    fun `번역 단추는 요청할 수 있는 로그인한 사용자에게만 보인다`() {
+        val project = projects.save(Project(owner = "tro5", name = "trp5", vcs = "GIT", projectScope = ProjectScope.PUBLIC, lastIssueNumber = 1, lastPostingNumber = 1))
+        entityManager.persist(dev.yona.domain.project.ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+        issues.save(Issue(project = project, number = 1, title = "제목", body = "본문", state = State.OPEN, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        val post = dev.yona.domain.board.Posting(project = project, number = 1, title = "글", body = "본문", notice = false, readme = false, numOfComments = 1, createdDate = Date(), updatedDate = Date()).also { entityManager.persist(it) }
+        entityManager.persist(dev.yona.domain.board.PostingComment(contents = "댓글", createdDate = Date(), authorLoginId = "x", authorName = "x", posting = post, projectId = project.id!!)); entityManager.flush(); entityManager.clear()
+        val session = login(newUser())
+        fun buttons(path: String, session: MockHttpSession?) = org.jsoup.Jsoup.parse(
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/tro5/trp5/$path").apply { session?.let { session(it) } }).andExpect(status().isOk).andReturn().response.contentAsString
+        ).select("#translate, .comment-translate").size
+        assertEquals(listOf(1, 2), listOf("issue/1", "post/1").map { buttons(it, session) })
+        assertEquals(listOf(0, 0), listOf("issue/1", "post/1").map { buttons(it, null) })
     }
 }

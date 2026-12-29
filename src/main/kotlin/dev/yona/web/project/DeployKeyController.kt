@@ -25,7 +25,7 @@ import org.springframework.web.servlet.ModelAndView
 
 /**
  * 프로젝트 설정의 배포 키 화면이다(추가 개발 항목 X-3, `decisions.md` D-66). 사용자 설정의 SSH 키와 GPG 키 화면과 같은 구성으로, 목록 화면과 추가 화면 두 개로 나누고
- * 목록의 행 동작은 삭제 하나뿐이다. 설정을 고칠 수 있는 사용자(프로젝트 관리자)만 쓰며 Git 프로젝트에서만 동작한다. 다른 저장소의 키 삭제는 404이다.
+ * 목록의 행 동작은 삭제 하나뿐이다. 설정을 고칠 수 있는 사용자(프로젝트 관리자)만 쓴다. 다른 저장소의 키 삭제는 404이다.
  */
 @Controller
 @RequiresVcs(VcsCapability.DEPLOY_KEYS)

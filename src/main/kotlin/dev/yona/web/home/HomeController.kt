@@ -37,10 +37,13 @@ class HomeController(
     fun index(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = currentUserProvider.get().user
         val loginDefaultPage = user?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }
-        if (!loginDefaultPage.isNullOrBlank()) {
-            return RedirectSupport.see(request, response, loginDefaultPage)
+        // 홈의 다른 주소를 저장한 값으로 이동하면 다시 여기로 와서 끝나지 않는다
+        if (!loginDefaultPage.isNullOrBlank() && loginDefaultPage.trim('/') !in HOME_ALIASES) {
+            // 앞의 `/`를 뺀 값이라 `/users/login`에서 그대로 보내면 `/users/` 아래의 주소가 된다
+            val atRoot = request.requestURI.removePrefix(request.contextPath.orEmpty()).trimEnd('/').isEmpty()
+            return RedirectSupport.see(request, response, if (atRoot || loginDefaultPage.startsWith("/")) loginDefaultPage else "/$loginDefaultPage")
         }
-        return notificationsPage()
+        return notificationsPage().addObject("homeAlias", true)
     }
 
     @GetMapping("/notifications")
@@ -79,5 +82,8 @@ class HomeController(
     private companion object {
         /** 첫 화면에 보여 주는 알림 개수이다 (v1.6 `partial_notifications(0, 20)`). */
         const val PAGE_SIZE = 20
+
+        /** 홈 화면을 여는 다른 주소이다. */
+        val HOME_ALIASES = setOf("", "users/login", "-_-api", "-_-api/v1")
     }
 }

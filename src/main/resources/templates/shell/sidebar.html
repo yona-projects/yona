@@ -1,12 +1,12 @@
 <!--/*
   새 셸의 사이드바 조각이다(D-141). 항목과 보이는 조건은 서버의 ShellNav가 정하고 이 조각은 그대로 그린다.
   매개변수: menu(NavMenu), title(사이드바 머리 글자), id(사이드바 요소 id), active(활성 항목 이름. null이면 요청 경로에서 판정)
-  1024px 아래(Bootstrap lg 미만)에서는 offcanvas 서랍이 되고, 상단 바의 햄버거가 연다(shell/shortcuts.ts, A-682).
-  활성 항목은 현재 요청 경로(requestPath)에서 menu.activeKey가 판정한다.
+  992px 아래(Bootstrap lg 미만)에서는 offcanvas 서랍이 되고, 상단 바의 햄버거가 연다(shell/shortcuts.ts, A-682).
+  활성 항목은 현재 요청 경로(sitePath, 컨텍스트 경로 제외)에서 menu.activeKey가 판정한다.
   D-136: 사이드바는 본문(.shell-main)만 바꾸는 이동을 선언하고, swap-safe 표지가 있는 화면에서만 shell/navigation.ts가 켠다.
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="sidebar(menu, title, id, active)"
-          th:with="activeKey=${active != null ? active : menu.activeKey(requestPath ?: '')}">
+          th:with="activeKey=${active != null ? active : menu.activeKey(sitePath ?: '')}">
 <script type="text/javascript">/*[- 첫 그림 전에 기억한 숨김 상태를 적용한다(깜빡임 방지). 같은 키를 shell/sidebar.js가 쓴다 -]*/try{if(localStorage.getItem('shellSidebarCollapsed')==='true')document.documentElement.setAttribute('data-sidebar','collapsed')}catch(e){}</script>
 <script type="module">import { initSidebar } from 'yona/shell/sidebar.js'; import { initNavigation } from 'yona/shell/navigation.js'; import { initFill } from 'yona/shell/fill.js'; import { initShortcuts } from 'yona/shell/shortcuts.js'; initShortcuts(); initSidebar(); initNavigation(); initFill();</script>
 <th:block th:replace="~{shell/icons :: icons}"></th:block>

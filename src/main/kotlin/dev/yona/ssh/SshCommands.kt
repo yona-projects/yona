@@ -6,7 +6,7 @@ import java.io.OutputStream
 /**
  * SSH 명령이 요구하는 저장소 접근이다(추가 개발 항목 X-3, `decisions.md` D-66). 어떤 저장소 종류의 명령인지는 처리기가 정하고, 인가는 종류와 무관하게 이 요청으로 판정한다.
  *
- * @property vcs 저장소 종류(`GIT`, 나중에 Mercurial)
+ * @property vcs 저장소 종류(`GIT`, `Mercurial`, `Subversion`)
  * @property owner 프로젝트 소유자 이름
  * @property name 프로젝트 이름
  * @property write 푸시처럼 저장소를 바꾸는 명령이면 `true`, 복제처럼 읽기만 하면 `false`이다

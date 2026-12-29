@@ -2,7 +2,7 @@
   이식 원본: app/views/common/loginDialog.scala.html
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="loginDialog">
-<div id="loginDialog" class="modal loginDialog" tabindex="-1" role="dialog"><div class="modal-dialog"><div class="modal-content">
+<div id="loginDialog" th:attr="data-users-path=@{/users/}" class="modal loginDialog" tabindex="-1" role="dialog"><div class="modal-dialog"><div class="modal-content">
   <div class="modal-body">
     <div class="float-end">
       <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

@@ -34,7 +34,7 @@ import java.util.Date
  * 사이트 관리의 데이터 화면, 내려받기, 올리기와 아바타 도구이다. v1.6 `SiteApp.data`, `exportData`, `importData`, `noAvatarUsers`,
  * `setAttachmentToUserAvatar`(`app/controllers/SiteApp.java:352-431`)에 해당한다. 사이트 관리자만 쓴다.
  *
- * 데이터 화면은 사이드바에 링크가 없고 주소로만 들어간다(v1.6도 같다). 올리기는 기존 데이터를 교체하므로 [DataService]의 설명을 본다.
+ * 올리기는 기존 데이터를 교체하므로 [DataService]의 설명을 본다.
  */
 @Controller
 // v1.6 SiteApp: @With(SiteManagerAuthAction) 다음 @AnonymousCheck 순서라 익명은 관리자 검사의 403을 먼저 받는다
@@ -99,6 +99,9 @@ class SiteDataController(
     fun tus(request: HttpServletRequest, response: HttpServletResponse) {
         // TUS 서버는 Content-Type이 정확히 application/offset+octet-stream이어야 받는다(아니면 406). 인코딩 필터나 프록시가 charset을 덧붙여도 받도록 뗀다
         val normalized = object : jakarta.servlet.http.HttpServletRequestWrapper(request) {
+            // TUS 서버는 올리기 주소를 컨텍스트 경로 없이 안다. 응답의 Location에는 LocationEncodingFilter가 다시 붙인다
+            override fun getRequestURI(): String = super.getRequestURI().removePrefix(request.contextPath.orEmpty())
+
             override fun getHeader(name: String): String? {
                 val value = super.getHeader(name)
                 return if (name.equals("Content-Type", ignoreCase = true)) value?.substringBefore(';')?.trim() else value

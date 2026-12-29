@@ -7,6 +7,7 @@
 
 import { register } from "./namespace.js";
 import { onContent } from "./content.js";
+import { failureKey } from "./util.js";
 
 const Comment = (function(){
     const htElement = {};
@@ -52,7 +53,13 @@ const Comment = (function(){
     function _onClickDeleteConfirm(weEvt) {
         weEvt.preventDefault();
         weEvt.stopPropagation();
-        yona.Request.send('delete', htElement.deleteUrl);
+        yona.Request.send('delete', htElement.deleteUrl).then((result) => {
+            if (!result.ok) {
+                // 확인 창이 떠 있으면 알림이 가려진다
+                bootstrap.Modal.getOrCreateInstance(htElement.welDeleteModal[0]).hide();
+                $yona.alert(Messages(failureKey(result.status)));
+            }
+        });
     }
 
     function _toggleEditForm(){

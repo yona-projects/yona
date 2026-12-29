@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * SSH의 `git-lfs-authenticate`가 주는 짧은 수명의 LFS 토큰이다(추가 개발 항목 X-8 단계 4, `decisions.md` D-79 8번). 사용자, 프로젝트, 동작(내려받기 또는 올리기),
  * 만료 시각에 묶인 서명 값이고 **LFS 경로에서만** 통한다(`Authorization: Bearer yona_lfs_…`). 서버는 아무것도 저장하지 않고(서명으로 검증), 사이트 비밀 키
- * (`application.secret`)로 HMAC-SHA256 서명한다. 수명은 [TTL_SECONDS]이다.
+ * (`yona.secret`)로 HMAC-SHA256 서명한다. 수명은 [TTL_SECONDS]이다.
  */
 @Component
 class LfsTokens(private val properties: YonaProperties) {

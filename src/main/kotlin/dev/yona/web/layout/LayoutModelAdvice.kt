@@ -76,11 +76,16 @@ class LayoutModelFactory(
         "flashMessages" to flashTranslator.translate(RequestContextUtils.getInputFlashMap(request).orEmpty() + RequestContextUtils.getOutputFlashMap(request)),
         "helper" to templateHelper,
         "ssoLogin" to ssoLoginOptions.view(),
-        // 안쪽으로 넘긴(forward) 요청도 처음 요청한 경로를 쓴다. v1.6 `request().path()`가 `/go` 같은 주소를 그대로 보여 주기 때문이다
-        "requestPath" to ((request.getAttribute(jakarta.servlet.RequestDispatcher.FORWARD_REQUEST_URI) as? String) ?: request.requestURI),
+        "requestPath" to requestPath(request),
+        // 컨텍스트 경로를 뗀 경로이다. 메뉴의 활성 항목과 기본 페이지처럼 사이트 안의 주소와 견주거나 저장하는 곳에서 쓴다
+        "sitePath" to requestPath(request).removePrefix(request.contextPath.orEmpty()).ifEmpty { "/" },
         "isMac" to (request.getHeader("User-Agent")?.contains("Macintosh") == true),
         "requestUri" to listOfNotNull(request.requestURI, request.queryString).joinToString("?")
     )
+
+    /** 안쪽으로 넘긴(forward) 요청도 처음 요청한 경로를 쓴다. v1.6 `request().path()`가 `/go` 같은 주소를 그대로 보여 주기 때문이다. */
+    private fun requestPath(request: HttpServletRequest): String =
+        (request.getAttribute(jakarta.servlet.RequestDispatcher.FORWARD_REQUEST_URI) as? String) ?: request.requestURI
 
     private companion object {
         /** 설치 직후 기본 관리자 계정의 로그인 ID이다 (v1.6 `SiteAdmin.SITEADMIN_DEFAULT_LOGINID`). */

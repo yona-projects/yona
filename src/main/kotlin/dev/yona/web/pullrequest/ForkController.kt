@@ -42,7 +42,7 @@ data class ExistingFork(val label: String, val href: String)
  * 포크는 두 단계이다. `POST /fork`가 복제 안내 화면을 보여 주면 그 화면의 스크립트가 3초 뒤 `POST /clone`을 Ajax로 불러
  * 실제로 복제하고 결과 JSON(`{"status": "success"|"failed", "url": ...}`)의 주소로 이동한다.
  *
- * 이름이 규칙에 맞지 않거나 공개 범위가 올바르지 않으면 v1.6은 입력 묶기 오류를 `get()`으로 읽다 예외가 나 500이었다. 그대로 따른다.
+ * 이름이 규칙에 맞지 않거나 공개 범위가 올바르지 않으면 v1.6은 입력 묶기 오류를 `get()`으로 읽다 예외가 나 500이었다. 폼 제출은 400 화면, 비동기 요청은 실패 응답으로 고쳤다(pullrequest-F17).
  */
 @Controller
 @AnonymousCheck

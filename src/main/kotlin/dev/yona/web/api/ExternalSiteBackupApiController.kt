@@ -40,7 +40,7 @@ class ExternalSiteBackupApiController(
 
     /**
      * DB 전체를 `yona-data-<yyyyMMddHHmm>.json` 파일로 내려준다. 웹 내려받기와 같은 내용이다. 웹은 비동기 스트림을 쓰지만 토큰 인증은 비동기 재전달에서 인증 정보를 잃어
-     * 뒤늦게 403 화면이 이어 붙으므로, 여기서는 요청 스레드에서 바로 응답에 쓴다. 쓰는 동안의 오류는 로그만 남아 파일이 잘릴 수 있다.
+     * 뒤늦게 403 화면이 이어 붙으므로, 여기서는 요청 스레드에서 바로 응답에 쓴다. 쓰는 동안의 오류는 다시 던져, 보내기 전이면 500이고 보내는 도중이면 연결이 끊겨 잘린 파일이 성공으로 끝나지 않는다.
      */
     @ApiOperation(operationId = "exportSiteData", tags = [ApiTags.USER], summary = "사이트 데이터 내려받기(사이트 관리자)", description = "DB 전체를 `yona-data-<yyyyMMddHHmm>.json` 파일로 내려준다. 웹 `/sites/export`와 같은 내용이다. Git 저장소 디렉터리와 첨부 파일 본문은 들어 있지 않다. 사이트 관리자이면서 `site_admin` 범위가 있는 토큰만 쓸 수 있다.")
     @ApiResponse(responseCode = "200", description = "JSON 파일(`application/x-download`)", content = [Content(mediaType = "application/x-download", schema = Schema(type = "string", format = "binary"))])
@@ -56,6 +56,7 @@ class ExternalSiteBackupApiController(
             response.outputStream.flush()
         } catch (e: Exception) {
             log.error("Failed to export data", e)
+            throw e
         }
     }
 

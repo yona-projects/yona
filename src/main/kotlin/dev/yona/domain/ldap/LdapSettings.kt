@@ -125,23 +125,27 @@ class LdapSettingsService(private val repository: LdapSettingsRepository, privat
     @Transactional(readOnly = true)
     fun enabled(): Boolean = effective().enabled
 
+    /** 접속 정보(프로토콜, 서버 주소, 포트, 기준 DN)를 저장할 수 없으면 그 까닭이다. 규칙은 [save]에 있다. */
+    fun connectionError(form: LdapSettingsForm): SsoSaveError? {
+        val host = form.host.trim(); val port = form.port.trim()
+        fun validPort() = port.toIntOrNull()?.let { it in 1..65535 } == true
+        return when {
+            form.protocol.trim().lowercase() !in setOf("ldap", "ldaps") -> SsoSaveError.LDAP_PROTOCOL_INVALID
+            (form.enabled || host.isNotEmpty()) && !HOST.matches(host) -> SsoSaveError.LDAP_HOST_REQUIRED
+            (form.enabled || port.isNotEmpty()) && !validPort() -> SsoSaveError.LDAP_PORT_INVALID
+            form.enabled && form.baseDn.isBlank() -> SsoSaveError.LDAP_BASE_DN_REQUIRED
+            else -> null
+        }
+    }
+
     /**
      * 설정을 저장한다. 켤 때는 서버 주소(글자, 숫자, `.`, `-`, `_`, `:`, 대괄호만), 포트(1~65535), 기준 DN이 맞아야 하고 프로토콜은 `ldap`이나 `ldaps`여야 한다. 끄는 저장은 서버 정보가 비어 있어도 된다.
      * 열보다 긴 값은 받지 않는다. 비운 서버 정보는 빈 값으로 저장해 설정 파일의 값으로 되돌아가지 않게 하고, 비울 수 없는 속성 이름은 설정 파일의 값(없으면 기본값)으로 채운다.
      */
     @Transactional
     fun save(form: LdapSettingsForm, actor: User?): SsoSaveResult {
-        val protocol = form.protocol.trim().lowercase()
-        if (protocol != "ldap" && protocol != "ldaps") return SsoSaveResult.Rejected(SsoSaveError.LDAP_PROTOCOL_INVALID)
-        val host = form.host.trim(); val port = form.port.trim(); val baseDn = form.baseDn.trim()
-        if (form.enabled) {
-            if (host.isEmpty() || !HOST.matches(host)) return SsoSaveResult.Rejected(SsoSaveError.LDAP_HOST_REQUIRED)
-            if (port.toIntOrNull()?.let { it in 1..65535 } != true) return SsoSaveResult.Rejected(SsoSaveError.LDAP_PORT_INVALID)
-            if (baseDn.isEmpty()) return SsoSaveResult.Rejected(SsoSaveError.LDAP_BASE_DN_REQUIRED)
-        } else {
-            if (host.isNotEmpty() && !HOST.matches(host)) return SsoSaveResult.Rejected(SsoSaveError.LDAP_HOST_REQUIRED)
-            if (port.isNotEmpty() && port.toIntOrNull()?.let { it in 1..65535 } != true) return SsoSaveResult.Rejected(SsoSaveError.LDAP_PORT_INVALID)
-        }
+        connectionError(form)?.let { return SsoSaveResult.Rejected(it) }
+        val protocol = form.protocol.trim().lowercase(); val host = form.host.trim(); val port = form.port.trim(); val baseDn = form.baseDn.trim()
         val file = properties.ldap
         fun property(value: String, default: String) = value.trim().ifEmpty { default }
         val postfix = form.distinguishedNamePostfix.trim(); val login = property(form.loginProperty, file.loginProperty); val displayName = property(form.displayNameProperty, file.displayNameProperty)

@@ -74,6 +74,7 @@ class BoardCommentTest : AbstractIntegrationTest() {
     @Autowired private lateinit var labels: IssueLabelRepository
     @Autowired private lateinit var categories: IssueLabelCategoryRepository
     @Autowired private lateinit var mentions: MentionRepository
+    @Autowired private lateinit var mentionService: dev.yona.domain.notification.MentionService
     @Autowired private lateinit var events: ApplicationEvents
     @Autowired private lateinit var entityManager: EntityManager
 
@@ -225,6 +226,20 @@ class BoardCommentTest : AbstractIntegrationTest() {
         val saved = comments.findAll().single()
         assertEquals(listOf(target.loginId), mentions.findAll().filter { it.resourceType == ResourceType.NONISSUE_COMMENT && it.resourceId == saved.id.toString() }.map { it.user?.loginId })
         assertEquals(ResourceType.NONISSUE_COMMENT, attachments.findById(temp.id!!).get().containerType)
+    }
+
+    @Test
+    fun `댓글이나 글을 지우면 멘션 기록도 지운다`() {
+        val project = newProject(); val member = join(newUser(), project); val target = newUser("bc-gone"); val session = login(member)
+        post(project, member)
+        fun mentioned() = mentions.findAll().count { it.user?.id == target.id }
+        repeat(2) { send(project, session, "comment", "contents" to "확인 @bc-gone").andExpect(status().isSeeOther) }
+        mentionService.update(ResourceType.BOARD_POST, postings.findAll().last().id.toString(), "본문 @bc-gone"); entityManager.flush()
+        assertEquals(3, mentioned())
+        mockMvc.perform(delete("${base(project)}/post/1/comment/${comments.findAll().first().id}/delete").session(session)).andExpect(status().isSeeOther)
+        assertEquals(2, mentioned())
+        mockMvc.perform(delete("${base(project)}/post/1/delete").session(session)).andExpect(status().isSeeOther)
+        assertEquals(0, mentioned())
     }
 
     @Test

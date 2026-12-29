@@ -134,9 +134,9 @@ class ShellNavTest {
     }
 
     @Test
-    fun `Subversion은 규칙과 배포 키와 LFS가 없고 Mercurial은 LFS 이름이 다르다`() {
+    fun `Subversion은 규칙과 LFS가 없고 Mercurial은 LFS 이름이 다르다`() {
         val svn = ShellNav.projectSettings(project(vcs = "Subversion"))
-        assertEquals(listOf("general", "members", "labels", "webhooks", "danger"), svn.keys())
+        assertEquals(listOf("general", "members", "deployKeys", "labels", "webhooks", "danger"), svn.keys())
         val hg = ShellNav.projectSettings(project(vcs = "Mercurial")).items.first { it.key == "lfs" }
         assertEquals("project.lfs.hg", hg.labelKey)
     }

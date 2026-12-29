@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/project/setting.scala.html
-  모델: title, projectView, canEditIssueTemplate(이슈 템플릿 편집 단추를 보일지), branches(기본 브랜치 선택지), defaultBranchName, oldPlaceHtml, maxReviewerCount
+  모델: title, projectView, canEditIssueTemplate(이슈 템플릿 편집 단추를 보일지), branches(기본 브랜치 선택지), defaultBranchName, oldPlaceHtml
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PROJECT_SETTING', ~{::settingPage})}">
@@ -95,7 +95,7 @@
             <section class="setting-section" id="settingCode" th:if="${vcs.pullRequests}">
                 <div class="setting-section-head"><h4 th:text="#{project.setting.section.code}"></h4></div>
                 <div class="setting-section-body">
-                    <!--/* 기본 브랜치를 지원하는 저장소 종류(Git, Mercurial)에만 보인다. Subversion에는 지원이 없다. Mercurial은 북마크 이름을 기억해 기본으로 삼는다(code-F7) */-->
+                    <!--/* 기본 브랜치를 바꿀 수 있는 저장소 종류(Git)에만 보인다. Mercurial은 `default`로 고정이고(D-147) Subversion에는 브랜치가 없다 */-->
                     <div class="setting-field" id="defaultBranceSettingPanel" th:if="${vcs.defaultBranch}" style="" th:styleappend="${projectView.menuSetting.code != true} ? 'display:none;'">
                         <label class="setting-label" for="project-default-branch" th:text="#{code.branches.defaultBranch}"></label>
                         <select class="form-select" id="project-default-branch" name="defaultBranch"

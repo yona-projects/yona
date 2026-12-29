@@ -68,7 +68,7 @@ const Transfer = function(htOptions){
             }
             bSending = true;
             _syncExecButton();
-            yona.http.ajax(htOptions.sTransferURL + "?owner=" + $("#owner").val(), {
+            yona.http.ajax(htOptions.sTransferURL + "?owner=" + encodeURIComponent($("#owner").val()), {
                 "method" : "put",
                 "success": function(oRes, sStatus, oXHR){
                     releaseIfStayed(() =>{ bSending = false; _syncExecButton(); });

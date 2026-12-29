@@ -64,6 +64,7 @@ class HgSshServerTest {
     }
 
     @Autowired private lateinit var server: SshServerLifecycle
+    @Autowired private lateinit var registry: io.micrometer.core.instrument.MeterRegistry
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
@@ -405,5 +406,13 @@ class HgSshServerTest {
         }
         assertEquals("public", HgTestSupport.phase(serverDir(), node))
         assertTrue(projects.findById(project.id!!).get().lastPushedDate != null)
+    }
+
+    @Test
+    fun `지표의 저장소 종류는 HTTP와 같은 hg이다`() {
+        fun count(vcs: String) = registry.find("yona.vcs.request").tag("vcs", vcs).timers().sumOf { it.count() }
+        val before = count("hg")
+        assertEquals(0, clone(project, register(member)).second.first)
+        assertTrue(count("hg") > before); assertEquals(0L, count("mercurial"))
     }
 }

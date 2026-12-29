@@ -22,12 +22,12 @@ enum class VcsType(val columnValue: String, val capabilities: Set<VcsCapability>
         )
     ),
 
-    /** Subversion. v1.6에서 Git 전용이던 기능을 지원하지 않고, 커밋을 리비전 번호로 가리킨다. */
-    SUBVERSION("Subversion", setOf(VcsCapability.NUMERIC_REVISIONS, VcsCapability.AUTHOR_LOGIN_IDS)),
+    /** Subversion. v1.6에서 Git 전용이던 기능을 지원하지 않고, 커밋을 리비전 번호로 가리킨다. 배포 키는 `svn+ssh` 접속에 쓴다(X-55). */
+    SUBVERSION("Subversion", setOf(VcsCapability.NUMERIC_REVISIONS, VcsCapability.AUTHOR_LOGIN_IDS, VcsCapability.DEPLOY_KEYS)),
 
     /**
-     * Mercurial(hg4j, X-7, D-86). 이름표(bookmark)를 브랜치로 보인다. 기능은 구현이 끝나는 단계마다 더한다: 지금은 읽기(브랜치와 태그 목록, 내려받기,
-     * 커밋 작성자의 이메일, README 글)과 서빙(배포 키와 보호 규칙, 6단계), 포크(7a), 풀 리퀘스트(8단계)이고, LFS와 서명(9단계)은 아직 아니다.
+     * Mercurial(hg4j, X-7, D-86). 이름표(bookmark)를 브랜치로 보인다. 큰 파일은 저장소 안에 두므로(D-90) Yona의 Git LFS 저장소를 쓰는 기능([VcsCapability.LFS])은 없고 상태 화면만 있다.
+     * 기본 브랜치는 `default`로 고정이라 바꿀 수 없다(D-147).
      */
     MERCURIAL(
         "Mercurial",

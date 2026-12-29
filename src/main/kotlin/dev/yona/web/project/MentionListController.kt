@@ -9,6 +9,7 @@ import dev.yona.domain.user.User
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.access.CodeAccessCheck
 import dev.yona.web.access.IsAllowed
 import dev.yona.web.error.ErrorViews
 import dev.yona.web.organization.OrganizationViewFactory
@@ -74,6 +75,7 @@ class MentionListController(
      */
     @GetMapping("/{user}/{project}/mentionListAtCommitDiff")
     @IsAllowed(Operation.READ)
+    @CodeAccessCheck // 커밋 작성자를 알리므로 코드를 볼 수 있어야 한다
     fun mentionListAtCommitDiff(
         @PathVariable("user") owner: String,
         @PathVariable("project") name: String,
@@ -109,6 +111,7 @@ class MentionListController(
      */
     @GetMapping("/{user}/{project}/mentionListAtPullRequest")
     @IsAllowed(Operation.READ)
+    @CodeAccessCheck // 커밋 작성자를 알리므로 코드를 볼 수 있어야 한다
     fun mentionListAtPullRequest(
         @PathVariable("user") owner: String,
         @PathVariable("project") name: String,

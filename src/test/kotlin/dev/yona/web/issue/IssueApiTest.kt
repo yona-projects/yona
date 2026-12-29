@@ -537,4 +537,14 @@ class IssueApiTest : AbstractIntegrationTest() {
         vote(other, "comment/${comment.id}/vote"); entityManager.flush(); entityManager.clear()
         assertTrue(comments.findById(comment.id!!).get().voters.isEmpty())
     }
+
+    @Test
+    fun `비공개 프로젝트의 이슈만 공유받은 사람도 댓글을 쓰는 동안 받을 사람과 변경을 볼 수 있다`() {
+        val secret = newProject(ProjectScope.PRIVATE); val member = join(newUser(), secret); val guest = newUser()
+        val shared = issue(secret, author = member)
+        entityManager.persist(IssueSharer(created = java.time.LocalDate.now(), loginId = guest.loginId, user = guest, issue = shared)); entityManager.flush(); entityManager.clear()
+        val s = login(guest)
+        json(post(api(secret, "issues/${shared.number}/commentNotiReceivers")), s, """{"comment":"hi"}""").andExpect(status().isOk)
+        json(post(api(secret, "issues/${shared.number}/detectChange")), s, """{"issueBodyChecksum":"x","numOfComments":0}""").andExpect(status().isOk)
+    }
 }

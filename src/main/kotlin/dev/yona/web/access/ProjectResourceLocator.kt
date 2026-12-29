@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component
  * | `COMMIT_COMMENT` | 5, 코멘트 번호 | `/:user/:project/commit/:commitId/comments/:id/delete` |
  * | `ISSUE_LABEL_CATEGORY` | 5, 분류 번호 | `/:user/:project/issue/label/category/:id` |
  *
- * 마일스톤, 라벨, 분류, 코멘트는 번호만으로 찾아서 다른 프로젝트의 것도 찾는다(v1.6 결함, R-12).
+ * 마일스톤, 라벨, 분류, 코멘트는 번호만으로 찾아서 다른 프로젝트의 것도 찾는다. 경로의 프로젝트에 속하는지는 컨트롤러가 확인한다(R-12).
  */
 @Component
 class ProjectResourceLocator(

@@ -53,7 +53,7 @@ class SshCommandRunner(
     /** 인가하고 실행한다. 시간과 결과를 `yona.vcs.request`로 남긴다(HTTP와 같은 지표, 결과는 `ok`, `denied`, `not_found`, `error`). */
     private fun execute(handler: SshVcsHandler, request: SshRepositoryRequest, line: String, principal: SshPrincipal, streams: SshStreams, reject: (String) -> Unit): Int {
         var exit = 1
-        val vcs = request.vcs.lowercase()
+        val vcs = VcsMetrics.vcsOf(request.vcs)
         metrics.request(vcs, request.service, "code") { measured ->
             if (request.deferred) {
                 // 저장소가 명령 줄에 없으면(svnserve -t) 처리기가 프로토콜의 첫 메시지에서 알아낸 뒤 이 인가로 판정한다. 사용자를 잠그거나 키를 지운 것도 그때 반영된다

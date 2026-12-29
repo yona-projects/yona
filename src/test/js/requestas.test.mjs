@@ -14,6 +14,7 @@ async function open(html = '') {
     window.fetch = function (url, opts) {
       window.__fetch.push({ url: String(url), method: opts.method, headers: opts.headers });
       if (window.__reply === 'network') return Promise.reject(new TypeError('network'));
+      if (window.__reply.redirected) return Promise.resolve(opts.redirect === 'manual' ? { type: 'opaqueredirect', status: 0, ok: false, headers: new Headers() } : (window.__fetch.push({ url: '(따라감)' }), new Response('', { status: 200 })));
       const r = window.__reply; const headers = r.location ? { Location: r.location } : {};
       return Promise.resolve(new Response(r.status === 204 ? null : (r.text || ''), { status: r.status, headers }));
     };
@@ -53,6 +54,14 @@ export const tests = [
     const page = await open('<button id="b" data-request-method="put" data-request-uri="/x">x</button>');
     await page.click('#b'); await settle(page); await comeBack(page); await reply(page, { status: 204 }); await page.click('#b'); await settle(page);
     assert.deepEqual((await state(page)).nav, [['reload'], ['reload']]); await page.close();
+  } },
+  { name: '303으로 답하면 따라가지 않고 화면만 새로 고친다(따라가면 다음 화면에 한 번만 보일 안내를 먼저 써 버린다)', run: async () => {
+    const page = await open('<button id="b" data-request-method="post" data-request-uri="/x">x</button>');
+    await page.evaluate(() => { window.__err = 0; document.getElementById('b').addEventListener('request:error', () => { window.__err++; }); });
+    await reply(page, { redirected: true }); await page.click('#b'); await settle(page);
+    const s = await state(page); assert.deepEqual(s.fetch.map((f) => f.url), ['/x']); assert.deepEqual(s.nav, [['reload']]); assert.equal(await page.evaluate(() => window.__err), 0);
+    assert.deepEqual(await page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); return yona.Request.send('post', '/y'); }), { ok: true, status: 303 });
+    await page.close();
   } },
   { name: '실패(403, 500, 네트워크 오류)는 이동도 새로 고침도 하지 않고 request:error 로 알린다', run: async () => {
     const page = await open('<button id="b" data-request-method="delete" data-request-uri="/x">x</button>');

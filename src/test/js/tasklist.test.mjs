@@ -11,8 +11,8 @@ async function base(html, file, init, before) {
     $yona.showAlert = (m) => window.__alerts.push(m); $yona.notify = (m) => window.__notes.push([m]);
     window.temporarySaveHandler = (el, flag) => window.__saved.push([el.length, flag]);
     window.autosize = { update: () => { window.__auto++; } };
-    window.bootstrap = { Modal: { getOrCreateInstance: (el) => ({ show: () => window.__modal.push(['show', el.id]) }) }, Popover: { getOrCreateInstance: () => { window.__pop++; } } };
-    yona.Request = { send: (m, u) => window.__req.push([m, u]) };
+    window.bootstrap = { Modal: { getOrCreateInstance: (el) => ({ show: () => window.__modal.push(['show', el.id]), hide: () => window.__modal.push(['hide', el.id]) }) }, Popover: { getOrCreateInstance: () => { window.__pop++; } } };
+    yona.Request = { send: (m, u) => { window.__req.push([m, u]); return Promise.resolve({ ok: true }); } };
     yona.http = { ajax: (o) => { window.__ajax.push(o); const h = { done(cb) { if (window.__ok) setTimeout(() => cb(window.__ok), 0); return h; }, fail(cb) { if (window.__fail) setTimeout(() => cb(window.__fail), 0); return h; },
       // 실제 yona.http처럼 await할 수 있다. 응답을 정하지 않으면 끝내 완료되지 않는다
       then(ok, bad) { return new Promise((res, rej) => { if (window.__ok) setTimeout(() => res(window.__ok), 0); else if (window.__fail) setTimeout(() => rej(window.__fail), 0); }).then(ok, bad); } }; return h; } };
@@ -81,6 +81,14 @@ export const tests = [
     const page = await base(`<div id="comments"><button data-toggle="comment-delete" data-request-uri="/c/1">삭제</button></div><div id="comment-delete-modal"></div><button id="comment-delete-confirm"></button>`, 'esm/Comment.js', () => { yona.Comment.init({}); });
     await page.evaluate(() => { $('[data-toggle=comment-delete]').trigger('click'); const e = $.Event('click'); $('#comment-delete-confirm').trigger(e); window.__prev = e.isDefaultPrevented(); });
     assert.deepEqual(await get(page, '__modal'), [['show', 'comment-delete-modal']]); assert.deepEqual(await get(page, '__req'), [['delete', '/c/1']]); assert.equal(await get(page, '__prev'), true); await page.close();
+  } },
+  { name: '댓글: 삭제하지 못하면 확인 창을 닫고 까닭을 알린다', run: async () => {
+    const page = await base(`<div id="comments"><button data-toggle="comment-delete" data-request-uri="/c/1">삭제</button></div><div id="comment-delete-modal"></div><button id="comment-delete-confirm"></button>`, 'esm/Comment.js', () => { yona.Comment.init({}); });
+    for (const [status, key] of [[403, 'error.forbidden'], [404, 'error.notfound'], [500, 'error.internalServerError'], [0, 'error.internalServerError']]) {
+      await page.evaluate((status) => { window.__modal = []; window.__alerts = []; $yona.alert = (m) => window.__alerts.push(m); yona.Request.send = () => Promise.resolve({ ok: false, status }); $('[data-toggle=comment-delete]').trigger('click'); $('#comment-delete-confirm').trigger('click'); }, status); await page.waitForTimeout(20);
+      assert.deepEqual(await get(page, '__alerts'), [key]); assert.deepEqual(await get(page, '__modal'), [['show', 'comment-delete-modal'], ['hide', 'comment-delete-modal']]);
+    }
+    assert.deepEqual(page.errors, []); await page.close();
   } },
   { name: '댓글: 수정 단추와 취소 단추는 수정 폼과 본문을 서로 바꿔 보이고, 새 댓글 칸을 숨기며 autosize를 갱신한다. 수정 폼마다 임시 저장을 건다', run: async () => {
     const page = await base(`<div id="comments"><div class="comment"><button data-toggle="comment-edit" data-comment-id="5">수정</button><div id="comment-editform-5" style="display:none"><textarea></textarea><button class="ybtn-cancel" data-comment-id="5">취소</button></div><div id="comment-body-5">본문</div><div class="add-a-comment">c</div></div></div><div data-bs-toggle="popover"></div>`, 'esm/Comment.js', () => { yona.Comment.init({}); });

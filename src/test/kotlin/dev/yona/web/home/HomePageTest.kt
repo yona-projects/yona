@@ -183,6 +183,17 @@ class HomePageTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `홈의 다른 주소에는 설정 단추가 없고 그 주소를 기본 페이지로 저장했어도 끝없이 이동하지 않는다`() {
+        val (session, user) = login("home5b")
+        assertNull(page("/users/login", session).selectFirst("#setDefaultLoginPage"))
+        settings.save(UserSetting(user = user, loginDefaultPage = "users/login"))
+        for (path in listOf("/", "/users/login")) mockMvc.perform(get(path).session(session)).andExpect(status().isOk)
+        // 상대 주소로 저장한 값은 홈이 아닌 주소에서 `/users/` 아래로 풀리지 않는다
+        settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = "user/issues" })
+        mockMvc.perform(get("/users/login").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/issues"))
+    }
+
+    @Test
     fun `이미 기본 페이지로 정한 화면에서는 설정 버튼이 사라진다`() {
         val (session, user) = login("home6")
         settings.save(UserSetting(user = user, loginDefaultPage = "notifications"))

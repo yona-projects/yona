@@ -75,6 +75,7 @@ class VcsTypeTest {
         assertThat(git.numericRevisions).isFalse()
         val svn = VcsSupport("Subversion")
         assertThat(svn.pullRequests).isFalse()
+        assertThat(svn.deployKeys).isTrue()
         assertThat(svn.onlineEditing).isFalse()
         assertThat(svn.numericRevisions).isTrue()
         // 모르는 값은 아무것도 지원하지 않는다(v1.6의 `"GIT".equals(vcs)`가 거짓인 것과 같다)
@@ -105,10 +106,10 @@ class VcsTypeTest {
         )
 
 
-        /** v1.6에서 `@IsOnlyGitAvailable`이 붙었던 기능이다. */
+        /** v1.6에서 `@IsOnlyGitAvailable`이 붙었거나 Git에만 있는 기능이다. */
         val GIT_ONLY_IN_V16 = listOf(
             VcsCapability.BRANCHES, VcsCapability.TAGS, VcsCapability.FORK, VcsCapability.PULL_REQUESTS,
-            VcsCapability.DEPLOY_KEYS, VcsCapability.LFS, VcsCapability.PROTECTED_REFS
+            VcsCapability.LFS, VcsCapability.PROTECTED_REFS
         )
     }
 }

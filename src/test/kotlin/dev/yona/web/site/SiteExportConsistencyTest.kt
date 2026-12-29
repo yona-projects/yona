@@ -47,6 +47,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var backfill: PullRequestReviewBackfill
     @Autowired private lateinit var migration: ReviewerSettingMigration
     @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
+    @Autowired private lateinit var tokens: dev.yona.domain.apitoken.ApiTokenRepository
     @MockitoSpyBean private lateinit var data: DataService
 
     /** 연결 설정 호출을 기록하는 데이터 소스이다. */
@@ -152,5 +153,14 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest)
         val entry = auditLogs.findAll().single { it.action == "site.data_imported" && it.actorLogin == "ex2" }
         assertEquals(dev.yona.domain.audit.AuditOutcome.FAILURE, entry.outcome); assertTrue(entry.details!!.contains("IllegalStateException"), entry.details)
+    }
+
+    @Test
+    fun `REST 내려받기도 쓰다가 실패하면 정상 응답으로 끝내지 않는다`() {
+        val admin = users.save(User(loginId = "ex2", name = "ex2", email = "ex2@example.com", state = UserState.ACTIVE, createdDate = Date())); siteAdmins.save(SiteAdmin(admin = admin))
+        dev.yona.support.ApiTokenSupport.grant(tokens, admin, "ex2token")
+        Mockito.doThrow(IllegalStateException("쓰다가 실패")).`when`(data).export(Mockito.any(java.io.OutputStream::class.java) ?: ByteArrayOutputStream())
+        val outcome = runCatching { mockMvc.perform(get("/-_-api/v1/admin/export").header("Authorization", "token ex2token")).andReturn().response.status }
+        assertTrue(outcome.isFailure || outcome.getOrThrow() >= 500, "정상 응답으로 끝났다: $outcome")
     }
 }

@@ -51,9 +51,10 @@ export const tests = [
     assert.deepEqual(out, [['user.login.failed.network', 'block'], ['user.login.bad', 'block'], ['user.login.failed.client', 'block'], ['user.login.failed.server', 'block'], ['user.login.failed', 'block']]); assert.equal(await get(page, '__shake'), 5); await page.close();
   } },
   { name: '로그인 대화상자: 주소가 /users/ 아래이면 아무 처리기도 붙이지 않고, 다른 주소이면 붙인다', run: async () => {
-    for (const [url, shown] of [['http://t.test/users/loginform', undefined], ['http://t.test/acme/web', true]]) {
+    for (const [url, shown, prefix] of [['http://t.test/users/loginform', undefined], ['http://t.test/acme/web', true], ['http://t.test/yona/users/loginform', undefined, '/yona/users/'], ['http://t.test/yona/users-x/web', true, '/yona/users/'], ['http://t.test/users/web', true, '/yona/users/']]) {
       const page = await pageWith({ stubs: false, html: LOGIN, url, scripts: [MSG, 'common/yona.Common.js'] });
       await page.evaluate(() => { window.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => { window.__shown = true; } }) } }; });
+      if (prefix) await page.evaluate((v) => { document.getElementById('loginDialog').setAttribute('data-users-path', v); }, prefix);
       await page.addScriptTag({ content: classicFromEsm('esm/LoginDialog.js') });
       await page.evaluate(() => new Promise((r) => $(r))); await page.evaluate(() => { $('a[data-login]').trigger('click'); });
       assert.deepEqual(page.errors, [], url); assert.equal(await get(page, '__shown'), shown, url); await page.close();

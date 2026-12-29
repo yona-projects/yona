@@ -336,7 +336,7 @@
         $root.find(".comment-body").filter(mentionsMe).closest(".comment").addClass("mentioned");
         $root.find(".user-link").filter(mentionsMe).addClass("me");
 
-        $root.find('.comment-translate').one('click', function (e) {
+        $root.find('.comment-translate').on('click', function () {
             var $button = $(this);
             var payload = {
                 owner: /*[[${project.owner}]]*/ "",
@@ -344,7 +344,8 @@
                 type: "issue-comment",
                 number: $(this).data("commentId")
             };
-            yona.http.ajax({
+            // 요청하는 동안에는 다시 누를 수 없고, 번역하지 못하면 알린 뒤 다시 누를 수 있게 한다
+            yona.util.sendOnce(this, function () { return yona.http.ajax({
                 url: /*[[@{/translation}]]*/ "/translation",
                 data: JSON.stringify(payload),
                 type: "POST",
@@ -353,7 +354,9 @@
             }).done(function (data) {
                 $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
                 $button.attr("disabled", true);
-            });
+            }).fail(function () {
+                $yona.alert(Messages("error.internalServerError"));
+            }); });
         });
 
         $root.find(".editorSeries")
@@ -389,7 +392,7 @@
             $('#sharer-list .select2-search__field').focus();
         });
 
-        $('#translate').one('click', function (e) {
+        $('#translate').on('click', function () {
             // v1.6은 성공 콜백의 `$(this)`가 버튼이 아니라 요청 설정 객체여서 버튼이 비활성화되지 않았다(C064). 버튼을 미리 잡아 둔다
             var $button = $(this);
             var data = {
@@ -398,7 +401,8 @@
                 type: "issue",
                 number: /*[[${#strings.toString(issue.number)}]]*/ ""
             };
-            yona.http.ajax({
+            // 요청하는 동안에는 다시 누를 수 없고, 번역하지 못하면 알린 뒤 다시 누를 수 있게 한다
+            yona.util.sendOnce(this, function () { return yona.http.ajax({
                 url: /*[[@{/translation}]]*/ "/translation",
                 data: JSON.stringify(data),
                 type: "POST",
@@ -407,7 +411,9 @@
             }).done(function (data) {
                 $(".markdown-wrap").first().html(data.translated);
                 $button.attr("disabled", true);
-            });
+            }).fail(function () {
+                $yona.alert(Messages("error.internalServerError"));
+            }); });
         });
 
         // 이메일 복사 단추: 추천한 사람 모달 안에 있어 포커스를 가두는 모달을 넘겨 복사한다(yona.Clipboard)

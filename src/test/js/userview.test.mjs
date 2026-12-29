@@ -43,5 +43,19 @@ export const tests = [
       assert.deepEqual(page.errors, []);
       await page.close();
     }
+  },
+  {
+    name: '지켜보기와 그만두기에 실패하면 한 일에 맞는 이름으로 알린다',
+    async run() {
+      const page = await pageWith({ html: '<a class="watchBtn" id="w" href="/o/p/watch">지켜보기</a><a class="watchBtn" id="u" href="/o/p/unwatch">그만두기</a>', scripts: ['common/yona.Common.js', 'esm/service/user.View.js'] });
+      const said = await page.evaluate(async () => {
+        const out = []; window.Messages = (k, a) => (a ? k + ':' + a : k); window._initTwoColumnMode = () => {}; $yona.notify = (m) => out.push(m);
+        yona.http.ajax = (url, o) => { o.error({ status: 500, statusText: 'x' }); return Promise.resolve(); };
+        new yona.user.View({ sTabSelected: 'issues' });
+        for (const id of ['w', 'u']) { document.getElementById(id).click(); await new Promise((r) => setTimeout(r, 20)); }
+        return out;
+      });
+      await page.close(); assert.deepEqual(said, ['error.failedTo:project.watch', 'error.failedTo:project.unwatch']);
+    }
   }
 ];

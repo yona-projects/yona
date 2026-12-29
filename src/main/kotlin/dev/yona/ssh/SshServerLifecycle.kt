@@ -35,8 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * 내장 SSH 서버(Apache MINA SSHD)의 시작과 종료이다(추가 개발 항목 X-3, `decisions.md` D-66). `yona.ssh.mina.enabled=true`일 때만 만들어지고, 꺼져 있으면 포트를 열지 않는다.
  *
- * 인증은 공개키뿐이다(비밀번호, 키보드 입력, 호스트 기반 인증은 열지 않는다). 접속 사용자 이름은 `yona.ssh.user`(기본 `git`)와 Mercurial용 `yona.ssh.hg-user`(기본 `hg`)이고, 키의 지문으로 사용자나 배포 키를 알아낸다([SshAccess]).
- * 셸, SFTP, 포트 전달은 열지 않으며 저장소 명령(`git-upload-pack`, `git-receive-pack`)만 [SshVcsHandler]가 처리한다. 호스트 키는 데이터 디렉터리의
+ * 인증은 공개키뿐이다(비밀번호, 키보드 입력, 호스트 기반 인증은 열지 않는다). 접속 사용자 이름은 `yona.ssh.user`(기본 `git`)와 Mercurial용 `yona.ssh.hg-user`(기본 `hg`), Subversion용 `yona.ssh.svn-user`(기본 `svn`)이고, 키의 지문으로 사용자나 배포 키를 알아낸다([SshAccess]).
+ * 셸, SFTP, 포트 전달은 열지 않으며 Git, Git LFS, Mercurial, Subversion의 저장소 명령만 [SshVcsHandler]가 처리한다. 호스트 키는 데이터 디렉터리의
  * `ssh/ssh_host_ed25519_key`에 처음 시작할 때 만들어 두고 계속 쓴다(재시작해도 같아야 클라이언트가 호스트 키 변경 경고를 내지 않는다).
  */
 @Component

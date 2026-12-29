@@ -43,9 +43,9 @@ class ExternalDeployKeyApiController(
     private val users: dev.yona.domain.user.UserRepository
 ) {
 
-    @ApiOperation(operationId = "listDeployKeys", tags = [ApiTags.PROJECT], summary = "프로젝트의 배포 키 목록", description = "프로젝트의 배포 키를 최근에 등록한 순서로 돌려준다. 프로젝트 관리자만 읽는다. Git이나 Mercurial 프로젝트가 아니면 400이다. 필요한 범위는 `read:deploy_key`이다.")
+    @ApiOperation(operationId = "listDeployKeys", tags = [ApiTags.PROJECT], summary = "프로젝트의 배포 키 목록", description = "프로젝트의 배포 키를 최근에 등록한 순서로 돌려준다. 프로젝트 관리자만 읽는다. 저장소 종류를 알 수 없으면 400이다. 필요한 범위는 `read:deploy_key`이다.")
     @ApiResponse(responseCode = "200", description = "키 목록", content = [Content(schema = Schema(implementation = DeployKeyList::class))])
-    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "저장소 종류를 알 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/deploy_keys")
@@ -57,7 +57,7 @@ class ExternalDeployKeyApiController(
 
     @ApiOperation(operationId = "getDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 한 건", description = "프로젝트의 배포 키 한 개를 돌려준다. 없거나 다른 프로젝트의 키이면 404이다. 필요한 범위는 `read:deploy_key`이다.")
     @ApiResponse(responseCode = "200", description = "키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
-    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "저장소 종류를 알 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @ApiResponse(responseCode = "404", description = "키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -72,7 +72,7 @@ class ExternalDeployKeyApiController(
     @ApiOperation(operationId = "createDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 등록", description = "본문 `{\"name\", \"publicKey\"(필수), \"readOnly\"}`로 배포 키를 등록한다. `readOnly`를 생략하면 읽기 전용이다. 받을 수 없는 키는 400이고 이미 등록된 키(지문이 같은 키, 사용자 키 포함)는 409이다. 저장소당 50개까지이다. 필요한 범위는 `write:deploy_key`이다.")
     @BodyDoc(description = "등록할 키", required = true, content = [Content(schema = Schema(implementation = DeployKeyCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "등록한 키", content = [Content(schema = Schema(implementation = DeployKeyResult::class))])
-    @ApiResponse(responseCode = "400", description = "받을 수 없는 키이거나 본문이 틀렸거나 Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "받을 수 없는 키이거나 본문이 틀렸거나 저장소 종류를 알 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @ApiResponse(responseCode = "409", description = "이미 등록된 키이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -95,7 +95,7 @@ class ExternalDeployKeyApiController(
 
     @ApiOperation(operationId = "deleteDeployKey", tags = [ApiTags.PROJECT], summary = "배포 키 삭제", description = "프로젝트의 배포 키를 지운다. 이 키를 쓰는 서버는 저장소에 접근할 수 없게 된다. 없거나 다른 프로젝트의 키이면 404이다. 필요한 범위는 `admin:deploy_key`이다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
-    @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "저장소 종류를 알 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "401", description = "토큰이 없거나 올바르지 않다.")
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나, 프로젝트 설정을 고칠 수 없다.")
     @ApiResponse(responseCode = "404", description = "키가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -107,13 +107,13 @@ class ExternalDeployKeyApiController(
         return ResponseEntity.noContent().build<Void>()
     }
 
-    /** 토큰 주인과 프로젝트를 확인한다. 토큰이 없으면 401, 프로젝트가 없거나 읽을 수 없거나 설정을 고칠 수 없으면 403, Git이나 Mercurial 프로젝트가 아니면 400이다. */
+    /** 토큰 주인과 프로젝트를 확인한다. 토큰이 없으면 401, 프로젝트가 없거나 읽을 수 없거나 설정을 고칠 수 없으면 403, 저장소 종류를 알 수 없으면 400이다. */
     private inline fun authorize(owner: String, projectName: String, request: HttpServletRequest, reject: (Any) -> Nothing): Project {
         val user = requests.tokenUser(request) ?: reject(requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request"))
         request.setAttribute(CALLER, user)
         val project = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) reject(requests.message(HttpStatus.FORBIDDEN, "Forbidden request"))
-        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEPLOY_KEYS)) reject(requests.message(HttpStatus.BAD_REQUEST, "deploy keys are only for Git and Mercurial projects"))
+        if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEPLOY_KEYS)) reject(requests.message(HttpStatus.BAD_REQUEST, "this repository type does not support deploy keys"))
         return project
     }
 

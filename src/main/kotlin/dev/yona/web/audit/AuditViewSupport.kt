@@ -14,10 +14,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Date
 
-/** 감사 로그 표의 한 줄이다. [details]는 줄여 보이고 [detailsFull]은 마우스를 올렸을 때 보인다. */
+/** 감사 로그 표의 한 줄이다. */
 data class AuditRow(
     val id: Long, val time: String, val actorType: String, val actor: String, val action: String, val outcome: String, val targetType: String, val target: String,
-    val ip: String, val details: String, val detailsFull: String
+    val ip: String
 )
 
 /**
@@ -47,13 +47,11 @@ class AuditViewSupport(private val query: AuditQueryService, private val helper:
         request.getParameter(name)?.takeIf { it.isNotBlank() }?.let { "$name=" + URLEncoder.encode(it.trim(), Charsets.UTF_8) }
     }.joinToString("&")
 
-    fun rowOf(entry: AuditLog): AuditRow {
-        val details = entry.details.orEmpty()
-        return AuditRow(
+    fun rowOf(entry: AuditLog): AuditRow =
+        AuditRow(
             entry.id, helper.dateString(Date(entry.createdMillis), "yyyy-MM-dd HH:mm:ss"), entry.actorType.name, entry.actorLogin.orEmpty(), entry.action, entry.outcome.name,
-            entry.targetType.orEmpty(), entry.targetLabel.orEmpty(), entry.ip.orEmpty(), if (details.length > 120) details.take(120) + "…" else details, details
+            entry.targetType.orEmpty(), entry.targetLabel.orEmpty(), entry.ip.orEmpty()
         )
-    }
 
     /**
      * 화면 모델이다. [base]는 이 화면의 경로(질의 문자열 제외)이고 내려받기는 `[base]/export`이다. 필터 입력란이 채울 값(`filter`), 표의 줄(`rows`),

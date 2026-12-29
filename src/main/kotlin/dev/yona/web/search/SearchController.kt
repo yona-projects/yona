@@ -28,7 +28,7 @@ import org.springframework.web.servlet.ModelAndView
  * 범위는 전체(`/search`), 조직(`/organizations/:name/search`), 프로젝트(`/:user/:project/search`)이다. 쿼리 `keyword`(공백만이어도 유효),
  * `searchType`(`auto`이면 결과가 있는 첫 종류), `pageNum`(1부터)을 받는다. 한 쪽은 20개이다.
  *
- * 오류 응답은 범위마다 다르다. 조직 범위의 앞쪽 검사는 본문 없는 400이다.
+ * 오류 응답은 범위마다 다르다. 조직 범위의 앞쪽 검사는 400 화면이다.
  */
 @Controller
 @AnonymousCheck
