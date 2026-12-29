@@ -108,6 +108,13 @@ class UserPageTest : AbstractIntegrationTest() {
     private fun titles(doc: Document, selector: String) = doc.select("$selector li.post-item a.title").filter { !it.hasClass("project") && it.text().isNotBlank() }.map { it.text().trim() }
 
     @Test
+    fun `로그인하지 않은 사람의 구독 단추는 로그인 창을 연다`() {
+        val owner = newUser(); val member = newUser(); join(member, project(owner, "watchlogin"))
+        fun logins(session: MockHttpSession?) = page("/${member.loginId}", session).select("a.watchBtn").map { it.attr("data-login") }
+        assertEquals(listOf("required"), logins(null).distinct()); assertEquals(listOf(""), logins(login(newUser())).distinct())
+    }
+
+    @Test
     fun `프로필 상자에 이름과 로그인 ID와 이메일과 가입일이 보인다`() {
         val u = newUser(englishName = "Gil Dong", created = Date(1_709_640_000_000L))
         val doc = page("/${u.loginId}")

@@ -34,12 +34,12 @@
     <div class="stats-wrap float-end">
         <div class="stats">
             <th:block th:if="${project.showWatchButton}">
-                <a th:if="${project.watching}" th:href="@{${base + '/unwatch'}}" class="ybtn watchBtn">
+                <a th:if="${project.watching}" th:href="@{${base + '/unwatch'}}" class="ybtn watchBtn" th:attr="data-login=${currentUser.anonymous ? 'required' : null}">
                     <i class="yobicon-eye-open yobicon-middle yobicon-white"></i>
                     <th:block th:text="#{notification.unwatch}"></th:block>
                     <span class="num-badge" th:text="${project.watchingCount}"></span>
                 </a>
-                <a th:if="${!project.watching and project.publicScope}" th:href="@{${base + '/watch'}}" class="ybtn watchBtn">
+                <a th:if="${!project.watching and project.publicScope}" th:href="@{${base + '/watch'}}" class="ybtn watchBtn" th:attr="data-login=${currentUser.anonymous ? 'required' : null}">
                     <i class="yobicon-eye-close yobicon-middle yobicon-white"></i>
                     <th:block th:text="#{notification.watch}"></th:block>
                     <span class="num-badge" th:text="${project.watchingCount}"></span>

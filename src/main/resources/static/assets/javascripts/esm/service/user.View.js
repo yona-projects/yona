@@ -101,6 +101,9 @@ const View = function(htOptions){
      */
     function _onClickBtnWatch(weEvt){
         const welTarget = $(this);
+        if(welTarget.attr("data-login") === "required"){
+            return;     // 로그인하지 않았다. 로그인 창이 이 누름을 받는다
+        }
         const sURL = welTarget.attr("href");
 
         sendOnce(this, () => yona.http.ajax(sURL, {

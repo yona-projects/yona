@@ -223,11 +223,14 @@ class ProjectDeletionServiceTest : AbstractIntegrationTest() {
         exec("insert into unwatch (user_id, resource_type, resource_id) values (${member.id}, 'PROJECT', '$pid')")
         prIds.forEach { exec("insert into watch (user_id, resource_type, resource_id) values (${member.id}, 'PULL_REQUEST', '$it')") }
         assertEquals(1 + prIds.size.toLong(), count("watch"))
+        // 커밋의 번호는 `프로젝트번호:커밋`이다. 번호의 앞이 같은 다른 프로젝트의 것은 지우지 않는다
+        for (table in listOf("watch", "unwatch")) for (owner in listOf("$pid", "${pid}9")) exec("insert into $table (user_id, resource_type, resource_id) values (${member.id}, 'COMMIT', '$owner:abc')")
 
         service.delete(p)
         em.flush(); em.clear()
         assertEquals(0, count("watch", "resource_type in ('PROJECT', 'PULL_REQUEST')"))
         assertEquals(0, count("unwatch", "resource_type = 'PROJECT'"))
+        for (table in listOf("watch", "unwatch")) assertEquals(listOf("${pid}9:abc"), em.createNativeQuery("select resource_id from $table where resource_type = 'COMMIT'").resultList)
     }
 
     @Test

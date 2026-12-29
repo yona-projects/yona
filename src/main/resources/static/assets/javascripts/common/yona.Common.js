@@ -306,6 +306,12 @@ $yona = yona.Common = (function(){
                     "getResponseHeader": function(sName){ return oResponse.headers.get(sName); }
                 };
 
+                // 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 것은 저장되지 않은 것이다
+                const oGate = oResponse.redirected ? yona.util.gateFailure(oResponse) : null;
+                if(oGate){
+                    return fail(Object.assign(oXHR, oGate, {"responseText": ""}), "error", oGate.statusText);
+                }
+
                 if(!(oResponse.ok || oResponse.status === 304)){
                     return fail(oXHR, "error", oResponse.statusText);
                 }

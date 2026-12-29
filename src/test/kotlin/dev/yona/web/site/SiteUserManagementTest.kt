@@ -283,12 +283,14 @@ class SiteUserManagementTest : AbstractIntegrationTest() {
         target.enrolledOrganizations.add(org)
         entityManager.persist(FavoriteProject(user = target, project = p, projectName = p.name))
         entityManager.persist(Watch(user = target, resourceType = ResourceType.PROJECT, resourceId = p.id.toString()))
+        val shared = dev.yona.domain.issue.Issue(project = p, number = 77, title = "공유", state = dev.yona.domain.enumeration.State.OPEN).also { entityManager.persist(it) }
+        entityManager.persist(dev.yona.domain.issue.IssueSharer(user = target, issue = shared, loginId = target.loginId, created = java.time.LocalDate.now()))
         entityManager.flush()
         mockMvc.perform(delete("/sites/user/delete${target.id}").session(login(me))).andExpect(status().isSeeOther)
         entityManager.flush(); entityManager.clear()
         fun count(table: String) = (entityManager.createNativeQuery("select count(*) from $table where user_id = :id").setParameter("id", target.id).singleResult as Number).toInt()
         assertEquals(0, count("organization_user")); assertEquals(0, count("user_enrolled_organization"))
-        assertEquals(0, count("favorite_project")); assertEquals(0, count("watch"))
+        assertEquals(0, count("favorite_project")); assertEquals(0, count("watch")); assertEquals(0, count("issue_sharer"))
     }
 
     @Test

@@ -101,8 +101,8 @@ class SiteUserService(
         // 지우면 이름과 이메일이 지워지므로 로그인 ID와 이전 상태만 남긴다(개인정보는 기록에 남기지 않는다)
         audit.record(dev.yona.domain.audit.auditUser("site.user_deleted", user, mapOf("previousState" to user.state?.name)))
         entityManager.createQuery("delete from ProjectUser pu where pu.user.id = :user").setParameter("user", user.id).executeUpdate()
-        // v1.6은 프로젝트 구성원 행만 지워 삭제된 계정이 조직 구성원 목록과 수, 즐겨찾기, 구독에 남았다. 함께 지운다(R-52-5)
-        for (table in listOf("organization_user", "user_enrolled_organization", "favorite_project", "favorite_issue", "favorite_organization", "watch")) {
+        // v1.6은 프로젝트 구성원 행만 지워 삭제된 계정이 조직 구성원 목록과 수, 즐겨찾기, 구독, 이슈 공유에 남았다. 함께 지운다(R-52-5)
+        for (table in listOf("organization_user", "user_enrolled_organization", "favorite_project", "favorite_issue", "favorite_organization", "watch", "issue_sharer")) {
             entityManager.createNativeQuery("delete from $table where user_id = :id").setParameter("id", user.id).executeUpdate()
         }
         applyState(user, UserState.DELETED)

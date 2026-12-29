@@ -258,10 +258,30 @@ export function sendOnce(target, send, leaves = false) {
  * @returns {string} `Messages`에 넘길 키
  */
 export function failureKey(status) {
+  if (status === 401) {
+    return "user.login.alert";
+  }
   if (status === 403) {
     return "error.forbidden";
   }
   return status === 404 ? "error.notfound" : "error.internalServerError";
+}
+
+/**
+ * 요청이 처리되지 않고 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔는지 본다. `fetch`가 이동을 따라가 그 화면을 200으로 받으므로, 상태만 보면 저장된 것처럼 보인다.
+ *
+ * @param {Response} response `fetch`의 응답
+ * @returns {?{status: number, statusText: string}} 넘어갔으면 대신 알릴 상태(로그인 401, 2단계 인증 403)와 그 까닭, 아니면 `null`
+ */
+export function gateFailure(response) {
+  if (!response.redirected) {
+    return null;
+  }
+  const path = new URL(response.url, window.location.href).pathname;
+  if (path.endsWith("/users/loginform")) {
+    return { status: 401, statusText: Messages("user.login.alert") };
+  }
+  return path.endsWith("/user/editform/two-factor") ? { status: 403, statusText: Messages("twoFactor.enforced") } : null;
 }
 
 /** 앞 요청이 끝나기를 기다리느라 아직 보내지 않은 저장의 수이다. */
@@ -370,4 +390,4 @@ export function rewriteText(textarea, rewrite) {
   textarea.setSelectionRange(cursor, cursor);
 }
 
-register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, failureKey, refreshMessage, projectNameError });
+register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, failureKey, gateFailure, refreshMessage, projectNameError });

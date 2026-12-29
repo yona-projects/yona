@@ -418,8 +418,11 @@ class ExternalIssueApiTest : AbstractIntegrationTest() {
         attachments.save(Attachment(name = "b.png", hash = "hash-import-reply", containerType = ResourceType.NONISSUE_COMMENT, containerId = child.id!!, mimeType = "image/png", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
         val file = attachments.save(Attachment(name = "a.txt", hash = "hash-import", containerType = ResourceType.BOARD_POST, containerId = post.id!!, mimeType = "text/plain", size = 1L, createdDate = Date(), ownerLoginId = user.loginId))
         entityManager.persist(dev.yona.domain.notification.NotificationEvent(title = "t", senderId = user.id, created = Date(), resourceType = ResourceType.BOARD_POST, resourceId = post.id.toString(), eventType = dev.yona.domain.enumeration.EventType.NEW_POSTING))
+        for ((type, id) in listOf(ResourceType.BOARD_POST to post.id, ResourceType.NONISSUE_COMMENT to child.id)) entityManager.persist(dev.yona.domain.notification.Mention(resourceType = type, resourceId = id.toString(), user = users.findById(user.id!!).get()))
+        entityManager.persist(dev.yona.domain.misc.RecentIssue(user = users.findById(user.id!!).get(), postingId = post.id, title = "글", createdDate = Date()))
         entityManager.flush(); entityManager.clear()
         json(post(api(project, "issues/imports?postNumber=1")), user.token, null).andExpect(status().isOk).andExpect(jsonPath("$.number").value(1))
+        assertEquals(listOf(0L, 0L), listOf("Mention m where m.resourceType in (dev.yona.domain.enumeration.ResourceType.BOARD_POST, dev.yona.domain.enumeration.ResourceType.NONISSUE_COMMENT)", "RecentIssue r where r.postingId = ${post.id}").map { (entityManager.createQuery("select count(*) from $it").singleResult as Number).toLong() })
         entityManager.flush(); entityManager.clear()
         val imported = issues.findAll().single { it.project?.id == project.id }
         assertEquals("글", imported.title); assertEquals("이력", imported.history); assertEquals(Date(1_700_000_000_000L), imported.createdDate)

@@ -18,9 +18,12 @@
  *   `success(data, textStatus, xhr)`, `error(xhr, textStatus, errorThrown)`, `complete(xhr, textStatus)`를 `context`를 `this`로 불러 주고, 돌려주는 객체의
  *   `done`, `fail`, `always`, `then`, `catch`가 같은 인자를 받는다. `xhr`는 `status`, `statusText`, `responseText`, `responseJSON`, `getResponseHeader`를 가진다.
  *
+ * 다르게 한 것: 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 응답은 저장되지 않은 것이므로 실패(401, 403)로 알린다(A-768).
+ *
  * 알려진 차이: 취소(`xhr.abort()`)와 `async: false`, `jsonp`, `xhrFields`는 지원하지 않는다(쓰는 곳이 없다).
  */
 import { register } from "./namespace.js";
+import { gateFailure } from "./util.js";
 
 /** `jQuery.param`과 같은 규칙으로 값을 `key=value&...` 글자로 만든다. [traditional]이 참이면 배열을 `key[]`가 아니라 `key=1&key=2`로 쓴다. */
 export function param(data, traditional = false) {
@@ -143,6 +146,10 @@ export function ajax(urlOrOptions, maybeOptions) {
   const networkError = () => { throw { xhr: createXhr(null, ""), textStatus: "error", error: "" }; };
   const run = fetch(url, { method, headers, body, credentials: "same-origin" }).then(
     (response) => response.text().then((text) => {
+      const gate = gateFailure(response);
+      if (gate) {
+        throw { xhr: Object.assign(createXhr(response, ""), gate), textStatus: "error", error: gate.statusText };
+      }
       const xhr = createXhr(response, text);
       const ok = (response.status >= 200 && response.status < 300) || response.status === 304;
       if (!ok) {

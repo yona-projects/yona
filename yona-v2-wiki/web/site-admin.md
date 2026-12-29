@@ -36,7 +36,7 @@ updated: 2026-12-29
 | `DELETE /sites/user/delete{id}` | 자기 자신이나 기본 관리자이면 안내 `site.userList.selfProtect`, 프로젝트의 유일한 매니저이면 `site.userList.deleteAlert`, 조직의 유일한 관리자이면 `organization.member.atLeastOneAdmin`과 빈 403. 아니면 프로젝트와 조직 구성원에서 모두 빼고 삭제 처리 | `/sites/userList`로 303. 없는 사용자는 404 |
 | `POST /:user?action=resetPassword` | 사이트 관리자가 여섯 글자 임시 비밀번호를 만들어 JSON으로 알려 준다([signup-and-password.md](signup-and-password.md)) | JSON |
 
-삭제 처리는 상태를 `DELETED`로 바꾸고 이름 앞에 `[DELETED]`, 이메일을 `deleted-<ID>@noreply.yona.io`, 비밀번호와 소금을 빈 값으로 하며 사용자 행은 남긴다. 알림 수신 기록과 가입 신청, 즐겨찾기, 구독, 보조 이메일, 사이트 관리자 등록, 토큰과 키(API 토큰, GPG, SSH), OAuth 앱과 승인, 2단계 인증, SSO 연결, LFS 잠금을 지우고 담당 이슈와 풀 리퀘스트의 담당자를 비운다.
+삭제 처리는 상태를 `DELETED`로 바꾸고 이름 앞에 `[DELETED]`, 이메일을 `deleted-<ID>@noreply.yona.io`, 비밀번호와 소금을 빈 값으로 하며 사용자 행은 남긴다. 알림 수신 기록과 가입 신청, 즐겨찾기, 구독, 이슈 공유, 보조 이메일, 사이트 관리자 등록, 토큰과 키(API 토큰, GPG, SSH), OAuth 앱과 승인, 2단계 인증, SSO 연결, LFS 잠금을 지우고 담당 이슈와 풀 리퀘스트의 담당자를 비운다.
 
 ## 프로젝트, 게시글, 이슈 목록
 

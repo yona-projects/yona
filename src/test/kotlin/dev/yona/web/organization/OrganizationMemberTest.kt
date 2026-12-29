@@ -62,6 +62,9 @@ class OrganizationMemberTest : AbstractIntegrationTest() {
     @Autowired private lateinit var roles: RoleRepository
     @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var events: ApplicationEvents
+    @Autowired private lateinit var attachments: dev.yona.domain.misc.AttachmentService
+    @Autowired private lateinit var attachmentRows: dev.yona.domain.misc.AttachmentRepository
+    @Autowired private lateinit var notificationEvents: dev.yona.domain.notification.NotificationEventRepository
 
     private var sequence = 0
 
@@ -390,6 +393,16 @@ class OrganizationMemberTest : AbstractIntegrationTest() {
         organizations.flush()
         assertFalse(organizations.findById(org.id!!).isPresent)
         assertEquals(0, organizationUsers.findMembers(org.id!!).size)
+    }
+
+    @Test
+    fun `조직을 지우면 로고와 원본 파일과 조직의 알림도 지운다`() {
+        val org = newOrg(); val admin = join(org, newUser(), RoleType.ORG_ADMIN)
+        val logo = attachments.store("logo-${System.nanoTime()}".byteInputStream(), "logo.png", dev.yona.domain.enumeration.ResourceType.ORGANIZATION, org.id!!, admin.loginId).attachment
+        assertTrue(attachments.fileOf(logo).isFile)
+        val event = notificationEvents.save(dev.yona.domain.notification.NotificationEvent(title = "가입 신청", created = Date(), resourceType = dev.yona.domain.enumeration.ResourceType.ORGANIZATION, resourceId = org.id.toString(), eventType = dev.yona.domain.enumeration.EventType.ORGANIZATION_MEMBER_ENROLL_REQUEST, receivers = mutableSetOf(admin)))
+        deleteOrg(org, login(admin)).andExpect(status().isSeeOther)
+        assertFalse(attachmentRows.existsById(logo.id!!)); assertFalse(notificationEvents.existsById(event.id!!))
     }
 
     @Test

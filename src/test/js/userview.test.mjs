@@ -57,5 +57,17 @@ export const tests = [
       });
       await page.close(); assert.deepEqual(said, ['error.failedTo:project.watch', 'error.failedTo:project.unwatch']);
     }
+  },
+  {
+    name: '로그인하지 않은 사람의 지켜보기는 요청하지 않고 로그인 창에 맡긴다',
+    async run() {
+      const page = await pageWith({ html: '<a class="watchBtn" id="w" href="/o/p/watch" data-login="required">지켜보기</a>', scripts: ['common/yona.Common.js', 'esm/service/user.View.js'] });
+      const out = await page.evaluate(() => {
+        let sent = 0, asked = 0; window._initTwoColumnMode = () => {}; yona.http.ajax = () => { sent++; return Promise.resolve(); };
+        $(document.body).on('click', '[data-login="required"]', (e) => { asked++; e.preventDefault(); });
+        new yona.user.View({ sTabSelected: 'issues' }); document.getElementById('w').click(); return [sent, asked];
+      });
+      await page.close(); assert.deepEqual(out, [0, 1]);
+    }
   }
 ];

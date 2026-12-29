@@ -672,10 +672,11 @@ class BoardWriteTest : AbstractIntegrationTest() {
     @Test
     fun `글을 지우면 목록으로 가고 댓글과 첨부도 지운다`() {
         val project = newProject(); val member = join(newUser(), project)
-        val p = post(project, member)
+        val p = post(project, member); entityManager.persist(dev.yona.domain.misc.RecentIssue(user = member, postingId = p.id, title = p.title, createdDate = java.util.Date()))
         mockMvc.perform(delete("${base(project)}/post/1/delete").session(login(member))).andExpect(status().isSeeOther).andExpect(header().string("Location", "${base(project)}/posts"))
         entityManager.flush(); entityManager.clear()
         assertNull(postings.findById(p.id!!).orElse(null))
+        assertEquals(0L, entityManager.createQuery("select count(r) from RecentIssue r where r.postingId = :id", java.lang.Long::class.java).setParameter("id", p.id).singleResult.toLong(), "최근 본 기록")
         assertEquals(1, events.stream(dev.yona.domain.board.PostingDeletedActivity::class.java).count())
     }
 

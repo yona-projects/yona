@@ -92,6 +92,10 @@ class ProjectDeletionService(
 
         removeRelated(ResourceType.MILESTONE, ids("select m.id from Milestone m where m.project.id = :id", projectId))
         removeRelated(ResourceType.COMMIT_COMMENT, ids("select c.id from CommitComment c where c.project.id = :id", projectId))
+        // 커밋의 구독은 번호가 숫자가 아니라 `프로젝트번호:커밋`이다
+        for (entity in listOf("Watch", "Unwatch")) {
+            em.createQuery("delete from $entity r where r.resourceType = :type and r.resourceId like :prefix").setParameter("type", ResourceType.COMMIT).setParameter("prefix", "$projectId:%").executeUpdate()
+        }
         // 웹훅
         native("delete from webhook_thread where webhook_id in (select id from webhook where project_id = :id)", projectId)
         native("delete from webhook where project_id = :id", projectId)
@@ -199,6 +203,7 @@ class ProjectDeletionService(
         removeRelated(ResourceType.BOARD_POST, ids("select p.id from Posting p where p.project.id = :id", projectId))
         native("delete from posting_issue_label where posting_id in (select id from posting where project_id = :id)", projectId)
         native("delete from posting_comment where project_id = :id", projectId)
+        native("delete from recent_issue where posting_id in (select id from posting where project_id = :id)", projectId)
         native("delete from posting where project_id = :id", projectId)
     }
 

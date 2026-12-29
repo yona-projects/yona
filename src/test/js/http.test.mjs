@@ -2,7 +2,7 @@
 // 한 페이지에 jQuery와 yona.http를 함께 올리고, 서버(page.route)가 받은 요청과 콜백이 받은 값을 기록해 둘을 비교한다.
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { esmPage, JS } from './harness.mjs';
+import { pageWith, esmPage, JS } from './harness.mjs';
 
 const RESPONSES = {
   '/api/json': { status: 200, type: 'application/json', body: '{"a":1,"b":[1,2]}', headers: { 'X-T': 'yes' } },
@@ -121,5 +121,20 @@ export const tests = CASES.map(([name, source]) => ({ name: `yona.http: ${name}`
     });
     await page.closeAll(); assert.deepEqual(r.jquery, [['ok', 1], ['fail', 404], ['catch', 404], 1, ['chain', 500, 'x']]); assert.deepEqual(r.yona, r.jquery);
     const sent = ['/api/json', '/api/404', '/api/404', '/api/json', '/api/500json']; assert.deepEqual(requests.map((q) => q.url), [...sent, ...sent]);
+  } },
+  { name: '로그인이나 2단계 인증 설정 화면으로 넘어간 응답은 성공이 아니라 까닭이 있는 실패이다', run: async () => {
+    const page = await pageWith({ stubs: false, scripts: ['common/yona.Common.js'] });
+    const out = await page.evaluate(async () => {
+      window.Messages = (k) => k; const got = [];
+      const answer = (path) => { window.fetch = () => Promise.resolve({ ok: true, status: 200, statusText: 'OK', redirected: true, url: 'http://t.test' + path, headers: new Headers({ 'Content-Type': 'text/html' }), text: () => Promise.resolve('<html>') }); };
+      for (const path of ['/users/loginform?redirectUrl=%2Fx', '/yona/users/loginform', '/user/editform/two-factor', '/o/p/issue/1']) {
+        answer(path);
+        await yona.http.post('/x').then(() => got.push('성공'), (xhr) => got.push([xhr.status, xhr.statusText, Messages(yona.util.failureKey(xhr.status))]));
+        await $yona.sendForm({ sURL: '/x', fOnLoad: () => got.push('성공'), fOnError: (xhr) => got.push([xhr.status, xhr.statusText]) });
+      }
+      return got;
+    });
+    const login = [401, 'user.login.alert'], factor = [403, 'twoFactor.enforced'];
+    assert.deepEqual(out, [[...login, 'user.login.alert'], login, [...login, 'user.login.alert'], login, [...factor, 'error.forbidden'], factor, '성공', '성공']); await page.close();
   } },
 ]);

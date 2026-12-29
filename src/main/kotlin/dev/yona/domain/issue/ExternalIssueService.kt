@@ -277,8 +277,10 @@ class ExternalIssueService(
         postings.delete(posting)
         postings.flush()
         // v1.6 `deleteOnly()`는 구독 기록만 지우고 알림 이벤트는 남긴다
-        commentIds.forEach { issueService.deleteWatchRows(ResourceType.NONISSUE_COMMENT, it.toString()) }
+        commentIds.forEach { issueService.deleteWatchRows(ResourceType.NONISSUE_COMMENT, it.toString()); mentions.deleteAll(ResourceType.NONISSUE_COMMENT, it.toString()) }
         issueService.deleteWatchRows(ResourceType.BOARD_POST, postingId.toString())
+        mentions.deleteAll(ResourceType.BOARD_POST, postingId.toString())
+        entityManager.createQuery("delete from RecentIssue r where r.postingId = :id").setParameter("id", postingId).executeUpdate()
         return issue
     }
 

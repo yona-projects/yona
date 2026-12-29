@@ -44,7 +44,8 @@ class OrganizationManagementService(
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
     private val audit: dev.yona.domain.audit.AuditRecorder,
-    private val oauthApps: dev.yona.domain.oauth2server.OAuthClientService
+    private val oauthApps: dev.yona.domain.oauth2server.OAuthClientService,
+    private val notifications: dev.yona.domain.notification.NotificationEvents
 ) {
 
     @PersistenceContext
@@ -231,10 +232,12 @@ class OrganizationManagementService(
         return null
     }
 
-    /** 조직과 구성원 행, 가입 신청을 지운다. 즐겨찾기는 외래 키 규칙(`CASCADE`)으로 지워진다. */
+    /** 조직과 구성원 행, 가입 신청, 로고(쓰는 곳이 없으면 원본 파일도), 조직에 걸린 알림을 지운다. 즐겨찾기는 외래 키 규칙(`CASCADE`)으로 지워진다. */
     fun delete(organization: Organization) {
         val orgId = requireNotNull(organization.id)
         audit.record(dev.yona.domain.audit.auditOrganization("org.deleted", organization))
+        attachments.deleteAll(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId)
+        notifications.deleteBy(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId.toString())
         // 추가 항목(X-39, D-78): 조직이 소유한 OAuth 앱과 그 앱의 인가와 승인도 지운다(토큰이 주인 없이 남지 않게 한다)
         oauthApps.deleteOwnedBy(dev.yona.domain.oauth2server.ClientOwner.of(organization))
         em.createNativeQuery("delete from organization_oauth_approval where organization_id = :id").setParameter("id", orgId).executeUpdate()

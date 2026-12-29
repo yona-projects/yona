@@ -81,7 +81,7 @@ const View = function(){
         try{
             sErrorMsg = Messages(JSON.parse(oXHR.responseText).errorMsg);
         }catch(e){
-            sErrorMsg = Messages("organization.member.leave.unknownerror");
+            sErrorMsg = Messages(oXHR.status === 401 ? "user.login.alert" : "organization.member.leave.unknownerror");
         }
 
         bootstrap.Modal.getOrCreateInstance(htElement.welAlertLeave[0]).hide();

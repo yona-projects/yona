@@ -174,6 +174,8 @@ class PostingService(
         attachments.deleteAll(ResourceType.BOARD_POST, id)
         issueService.deleteResourceRelations(ResourceType.BOARD_POST, id.toString())
         mentions.deleteAll(ResourceType.BOARD_POST, id.toString())
+        // 최근 본 기록의 게시글 번호에는 외래 키가 없어 함께 지워지지 않는다. 남으면 사람마다 정해진 기록 수를 차지한다
+        entityManager.createQuery("delete from RecentIssue r where r.postingId = :id").setParameter("id", id).executeUpdate()
         entityManager.flush()
         posting.labels.clear()
         postings.delete(posting)

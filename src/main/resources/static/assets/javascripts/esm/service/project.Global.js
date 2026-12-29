@@ -98,6 +98,9 @@ const Global = function(htOptions){
                     $yona.notify(Messages("user.enroll.failed.network"), 3000);
                 }else{
                     switch(true){
+                        case oXHR.status == 401:
+                            $yona.notify(Messages("user.login.alert"), 3000);
+                            break;
                         case oXHR.status == 403:
                             $yona.notify(Messages("error.forbidden"), 3000);
                             break;
