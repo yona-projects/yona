@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 게시판
 
-구현은 아래와 같다. 테스트는 `BoardListTest` 16, `BoardViewTest` 21, `BoardWriteTest` 57, `BoardCommentTest` 23, `OrganizationBoardTest` 12, `OnlineCommitTest` 17, `LineEndingTest` 5건.
+구현은 아래와 같다. 테스트는 `BoardListTest`, `BoardViewTest`, `BoardWriteTest`, `BoardCommentTest`, `OrganizationBoardTest`, `OnlineCommitTest`, `LineEndingTest`.
 
 | 기능 | 구현 |
 |---|---|

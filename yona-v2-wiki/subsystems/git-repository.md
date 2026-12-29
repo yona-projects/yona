@@ -49,4 +49,4 @@ smart-HTTP 서빙, push 훅 체인, 포크 복제, 파일과 커밋 조회, 아�
 
 ## 검증
 
-`GitRepositoryServiceTest` 14건(위치, bare 저장소 생성, 기본 브랜치, 재생성 시 이전 내용 삭제, 삭제, 없는 저장소 삭제, 연 상태에서 삭제, 한글 이름, 알 수 없는 VCS, Subversion 위치, 옮기기 실패와 트랜잭션 취소 때 되돌리기), `DataDirectoryTest` 4건.
+`GitRepositoryServiceTest`(위치, bare 저장소 생성, 기본 브랜치, 재생성 시 이전 내용 삭제, 삭제, 없는 저장소 삭제, 연 상태에서 삭제, 한글 이름, 알 수 없는 VCS, Subversion 위치, 옮기기 실패와 트랜잭션 취소 때 되돌리기), `DataDirectoryTest`.

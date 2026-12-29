@@ -42,11 +42,13 @@ data class NotificationItem(
 class NotificationItemAssembler(
     private val messages: NotificationMessages,
     private val users: UserRepository,
-    private val avatars: AvatarService
+    private val avatars: AvatarService,
+    private val readers: dev.yona.domain.notification.NotificationReaders
 ) {
 
+    /** [events]를 화면에 보일 값으로 바꾼다. [viewer]가 지금 읽을 수 없는 대상의 알림은 뺀다([dev.yona.domain.notification.NotificationReaders]). */
     @Transactional(readOnly = true)
-    fun assemble(events: List<NotificationEvent>, viewer: User?): List<NotificationItem> = events.map { event ->
+    fun assemble(events: List<NotificationEvent>, viewer: User?): List<NotificationItem> = events.filter { viewer == null || readers.mayRead(it, viewer) }.map { event ->
         val sender = event.senderId?.let { users.findById(it).orElse(null) }
         val message = messages.message(event, viewer?.lang ?: Locale.getDefault().toLanguageTag()).orEmpty()
         NotificationItem(

@@ -36,7 +36,7 @@ updated: 2026-12-29
 | 상황 | 결과 | 시험 |
 |---|---|---|
 | 기본 비밀 키로 처음 기동한다 | 지금처럼 고정 해시를 두고 설정 화면이 비밀번호를 바꾼다 | `InitialAdminPasswordTest` |
-| 비밀 키를 미리 준 배포 | `yona.initial-admin-password`가 있으면 그 값, 없으면 24자 무작위 값으로 `admin`을 만든다. 무작위이면 기동 로그에 한 번 알린다 | `InitialAdminPasswordTest`(4건) |
+| 비밀 키를 미리 준 배포 | `yona.initial-admin-password`가 있으면 그 값, 없으면 24자 무작위 값으로 `admin`을 만든다. 무작위이면 기동 로그에 한 번 알린다 | `InitialAdminPasswordTest` |
 | 비밀 키 없이 한 번 기동한 뒤에 비밀 키를 설정으로 준다 | 다음 기동에서 관리자가 아직 공개된 초기 비밀번호를 쓰면 같은 규칙으로 바꾼다. 관리자가 바꾼 비밀번호는 건드리지 않는다 | `비밀 키를 나중에 설정으로 준 사이트도 다음 기동에서 공개된 초기 비밀번호를 바꾼다` |
 
 시험 기반(`AbstractIntegrationTest`)이 `yona.initial-admin-password=admin00`을 주어 기존 시험이 그대로 돈다.

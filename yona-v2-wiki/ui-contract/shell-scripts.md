@@ -151,7 +151,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 | `Calendar` | `data-toggle="calendar"` 입력란에 달력(`YYYY-MM-DD`). 처음 초기화는 `change`를 내지 않는다(R-146) |
 | `FormValidator` | `required`, `min_length[n]`, `max_length[n]`, `matches[필드]`, `valid_email`, `callback_이름`. 한 필드에서 처음 실패한 규칙 하나만 오류. 양식의 `onsubmit`에 연결 |
 | `Elevator` | 위/아래 스크롤 단추(`jq-top`, `jq-bottom`, 크기 클래스 `jq-sml`, `jq-mid`, `jq-big`) |
-| `SubmitOnce` | `data-submit-once` 속성이 있는 폼이 `submit`되면(문서 위임) 다음 순서(`setTimeout 0`)에 폼 안 모든 `[type=submit]`을 `disabled`로 잠근다. 단추를 제출 중에 바로 잠그면 브라우저가 단추의 `name`과 `value`를 보내지 않을 수 있어서이다. 검증 등으로 제출이 취소되면(`defaultPrevented`) 잠그지 않는다. `pageshow` 때(뒤로 가기로 복원된 때 포함) 풀어 준다. 사용처는 OAuth 앱, 개인용 토큰 만들기, 이메일 추가, 사용자 기본 정보 수정 폼(oauth-F3, usersec-F16). `index.js`가 가져온다(`ui/SubmitOnce.js`, 시험 `esm.test.mjs`) |
+| `SubmitOnce` | `data-submit-once` 속성이 있는 폼이 `submit`되면(문서 위임) 다음 순서(`setTimeout 0`)에 폼 안 모든 `[type=submit]`을 `disabled`로 잠근다. 단추를 제출 중에 바로 잠그면 브라우저가 단추의 `name`과 `value`를 보내지 않을 수 있어서이다. 검증 등으로 제출이 취소되면(`defaultPrevented`) 잠그지 않는다. `pageshow` 때(뒤로 가기로 복원된 때 포함) 풀어 준다. 사용처는 OAuth 앱, 개인용 토큰 만들기, 이메일 추가, 이메일 확인, 사용자 기본 정보 수정 폼(oauth-F3, usersec-F16). `index.js`가 가져온다(`ui/SubmitOnce.js`, 시험 `esm.test.mjs`) |
 | `ItemSearch` | `data-toggle="item-search"` 입력란에 처음 초점이 갈 때 연결하고(문서에 `focusin` 한 번), 키를 뗀 뒤 200ms 뒤 `data-items`가 가리키는 `data-item` 항목을 `data-value`(소문자)가 입력값(소문자)을 포함하는지로 보이고 숨긴다. 입력이 공백뿐이면 모두 보인다. 사용처: 마일스톤 보기의 이슈 거르기, 그룹 홈의 프로젝트 거르기 |
 | `Favicon` | 파비콘에 글자 배지(기본 `#d00` 배경, 흰 글자)를 그린다 |
 

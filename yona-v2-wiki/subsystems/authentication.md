@@ -115,4 +115,4 @@ v1.6은 최초 기동 시 `application.secret`이 기본값이면 관리자 비�
 시도를 비밀번호나 코드를 확인하기 **전에** 예약한다(`AttemptStore.reserve`, 행 잠금). 한도(5)를 넘는 시도는 확인 없이 거절하고 15분 잠근다. 2단계 코드, 기기 코드, 비밀번호 변경의 현재 비밀번호에도 적용하며, 이 셋은 5번째 오답에서 바로 잠근다(`settleFailure`). 비밀번호 로그인과 비밀번호 재설정 메일 요청(키 `password-reset:u<사용자 번호>`)은 여섯 번째 시도를 거절할 때부터 잠근다. 키 입력은 200자로 자른다. 새 키를 동시에 처음 만들 때는 새 행을 `persist`로 넣어 중복 키 오류를 `retrying`이 다시 시도한다(병합이 횟수를 덮어쓰던 경쟁 결함, A-663). 시험은 `AttemptLimiterStoreTest` 두 건과 로그인, 2단계, 기기 인증 시험이다. 마지막 시도로부터 15분이 지난 횟수는 잊는다. 한계: IP 단위 제한과 횟수 행의 청소는 하지 않는다. 로그아웃으로 폐기한 쿠키의 행은 만료되면 하루에 한 번 지운다(`RevokedCookiePurger`).
 
 ### 비밀 파일 권한 (M-11, A-658)
-`config/secret.properties`와 SSH 중계 내부 비밀 값은 `PrivateFiles.write`로 쓴다. 임시 파일을 처음부터 `rw-------`로 만들어 쓴 뒤 옮기므로 쓰는 동안에도 다른 계정이 읽지 못하고, 느슨한 권한의 기존 파일은 교체되며 좁아진다. `.gitignore`에 `/config/`, `/data/`를 더했다. 시험은 `PrivateFilesTest`(2건).
+`config/secret.properties`와 SSH 중계 내부 비밀 값은 `PrivateFiles.write`로 쓴다. 임시 파일을 처음부터 `rw-------`로 만들어 쓴 뒤 옮기므로 쓰는 동안에도 다른 계정이 읽지 못하고, 느슨한 권한의 기존 파일은 교체되며 좁아진다. `.gitignore`에 `/config/`, `/data/`를 더했다. 시험은 `PrivateFilesTest`.

@@ -44,7 +44,7 @@ updated: 2026-12-29
 
 ## 검증
 
-`ErrorPagesTest` 9건(404 두 가지, 403 두 가지, 400, 500, 시간 초과). 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/ErrorViewTestController.kt`에 있다.
+`ErrorPagesTest`(404 두 가지, 403 두 가지, 400, 500, 시간 초과). 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/ErrorViewTestController.kt`에 있다.
 
 ## 끝 슬래시 제거 이동 (동등성 점검 9e에서 추가)
 

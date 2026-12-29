@@ -251,7 +251,7 @@ updated: 2026-12-29
 | `기본으로 설정` `button[data-request-method=post]` | `setDefaultUrl != null` = `UPDATE` 권한이고 기본이 아닌 행이며 종류가 `DEFAULT_BRANCH`를 지원함(Git) | 기본 브랜치로 정함 | `POST .../code/<ref>/setAsDefault` | XHR이면 `200`, 아니면 `303 .../branches`. `Request.js`가 새로 고침. 지원하지 않는 종류이거나 없는 브랜치이면 `400` | `UPDATE` |
 | `삭제` `a.branch-delete[data-request-method=delete][data-confirm]` | `deleteUrl != null` = `DELETE` 권한, 기본이 아님, Mercurial topic이 아님, 삭제를 막는 규칙 묶음이 없거나 모두 우회 가능 | 캡처 단계 `click` 처리기(`T:code/branches.html`)가 `confirm(code.branches.deleteConfirm(<이름>))`을 먼저 묻고 취소면 `preventDefault`+`stopImmediatePropagation`. 확인하면 요청을 보냄 | `DELETE .../code/<ref>/` | `303 .../branches`(새로 고침). 규칙이 삭제를 막으면 `403`, 없는 브랜치는 `404`, 기본 브랜치는 `400` | `DELETE` + 규칙 |
 
-Mercurial에는 `기본으로 설정`이 없다. 기본 브랜치가 `default`로 고정이라 단추가 나오지 않고 요청은 `400`이다(D-147). `삭제`의 `href`가 `DELETE` 주소라 JS 없이 열면 `GET`이 되어 `405`(발견 code-F13). 브랜치 이름은 참조 전체 이름을 두 번 인코딩해 주소에 넣는다.
+Mercurial에는 `기본으로 설정`이 없다. 기본 브랜치가 `default`로 고정이라 단추가 나오지 않고 요청은 `400`이다(D-147). `삭제`의 `href`가 `DELETE` 주소라 JS 없이 열면 `GET`이 된다. 브랜치는 그 브랜치의 코드 화면으로 가고 태그는 `404`이다(발견 code-F13). 브랜치 이름은 참조 전체 이름을 두 번 인코딩해 주소에 넣는다.
 
 ---
 
@@ -298,7 +298,7 @@ Mercurial에는 `기본으로 설정`이 없다. 기본 브랜치가 `default`�
 | code-F10 **[그 뒤 지움]** | 죽은 코드 | 스레드 조각에는 `button.btn-thread`(답글 열기)가 없다. 그래서 Git 화면에서 실행되지 않던 `code.Diff`의 `_onClickBtnReplyOnThread`와 `CodeCommentBox`의 `thread-id` 경로(`welTarget.data("thread-id")`)는 그 뒤 지웠다. 답글 폼은 처음부터 `display:block`이다. `btn-thread`는 `svn-diff.html`의 mustache 템플릿에만 있다 | `T:code/partial-comment-thread.html`, `S:esm/service/code.Diff.js` |
 | code-F11 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 마크업 | 미니맵 요소는 `svn-diff.html`에만 있다. Git 화면의 `code.Diff`는 미니맵 계산을 하지만 `#minimap`이 없어 효과가 없다(스타일 `.minimap-outer`는 `app/assets/stylesheets/scss/_page.scss`) | `T:code/svn-diff.html`, `S:esm/service/code.Diff.js` |
 | code-F12 **[검증: 수정함(A-464, 2026-11-11)]** | 계약 | 리뷰 카드의 댓글 수가 커밋 보기는 "댓글이 2개 이상이면 전체 수", 변경 탭은 "전체 수 - 1(답글 수)"로 달랐다. (2026-11-11 수정: 변경 탭도 "2개 이상이면 전체 수") | `K:code/CommitViewController.kt`, `K:pullrequest/PullRequestPageAssembler.kt` |
-| code-F13 **[검증: 결함 아님]** | 화면 | `a[data-request-method=delete]`의 `href`가 `DELETE`(또는 `POST`) 전용 주소라 JS가 처리하지 못하면 `GET`이 되어 `405`가 된다(브랜치 삭제, 태그 삭제) | `T:code/branches.html`, `T:code/tags.html` |
+| code-F13 **[검증: 결함 아님]** | 화면 | `a[data-request-method=delete]`의 `href`가 `DELETE`(또는 `POST`) 전용 주소라 JS가 처리하지 못하면 `GET`이 되어 지워지지 않는다(브랜치는 코드 화면으로 가고 태그는 `404`이다) | `T:code/branches.html`, `T:code/tags.html` |
 | code-F14 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 화면 일관성 | 파일 단위 스레드의 삭제는 확인 모달 없이 즉시 `DELETE`하고(`nonRanged`), 코드 스레드의 삭제는 모달을 거친다 | `T:code/partial-comment-thread.html` |
 | code-F15 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 메시지 | 일본어 번들에 이 영역 키 21개가 없었다(`code.authorDate`, `code.copyCommitId`, `code.download`, `code.new.file`, `code.open`, `code.open.desc`, `code.viewRaw`, `code.tooBigFileForCodeBrowser`, `code.looseFileSizeLimitForCodeBrowser`, `commentThread.close/open`, `common.comment.delete/edit` 등). 기본 번들(영어)로 대체되었다. (2026-11-11 수정: 일본어 번들에 키를 더했다. `templates/code/*.html`이 `#{}`로 쓰는 정적 키 62개가 기본, 한국어, 일본어, 러시아어, 우즈베크어 번들에 모두 있다) | `src/main/resources/messages_ja_JP.properties` |
 | code-F16 **[검증: 문서 문제]** | 권한 해석(위키 보완) | 브랜치, 태그 삭제와 기본 브랜치 설정은 "삭제 권한", "수정 권한"이라고만 적혀 있으나 실제로는 프로젝트 자체의 `DELETE`, `UPDATE`라 일반 구성원은 불가이고 매니저, 조직 관리자, 사이트 관리자만 가능하다 | `K:code/BranchController.kt`, `K:code/TagController.kt`, `src/main/kotlin/dev/yona/access/AccessControl.kt` |

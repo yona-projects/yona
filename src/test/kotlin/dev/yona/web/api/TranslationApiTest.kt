@@ -160,8 +160,10 @@ class TranslationApiTest : AbstractIntegrationTest() {
         entityManager.persist(dev.yona.domain.project.ProjectMenuSetting(project = project, code = true, issue = false, pullRequest = true, review = true, milestone = true, board = true))
         val issue = issues.save(Issue(project = project, number = 1, title = "제목", body = "본문", state = State.OPEN, numOfComments = 1, weight = 0, createdDate = Date(), updatedDate = Date()))
         val comment = dev.yona.domain.comment.IssueComment(contents = "댓글", createdDate = Date(), authorLoginId = "x", authorName = "x", issue = issue, projectId = project.id!!).also { entityManager.persist(it) }; entityManager.flush()
-        val session = login(newUser())
-        for ((type, number) in listOf("issue" to 1L, "issue-comment" to comment.id!!)) {
+        val session = login(newUser()); val setting = entityManager.createQuery("select m from ProjectMenuSetting m where m.project.id = :id", dev.yona.domain.project.ProjectMenuSetting::class.java).setParameter("id", project.id).singleResult
+        // 옮겨 온 자료처럼 값이 없어도 화면과 같이 꺼진 것이다
+        for (off in listOf(false, null)) for ((type, number) in listOf("issue" to 1L, "issue-comment" to comment.id!!)) {
+            setting.issue = off; entityManager.flush()
             mockMvc.perform(post("/translation").session(session).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro6","projectName":"trp6","type":"$type","number":$number}""")).andExpect(status().isNotFound)
         }
         org.mockito.Mockito.verifyNoInteractions(client)

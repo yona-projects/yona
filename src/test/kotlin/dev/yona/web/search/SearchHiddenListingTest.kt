@@ -95,4 +95,17 @@ class SearchHiddenListingTest : AbstractIntegrationTest() {
         assertEquals(400, status(login(outsider)), "조직에 속하지 않은 사용자")
         assertEquals(400, status(null), "익명")
     }
+
+    @Test
+    fun `목록 숨김이어도 조직의 구성원은 그 조직의 공개 프로젝트를 전체와 조직 범위에서 찾는다`() {
+        val org = organizations.save(Organization(name = "hiddenorg2", descr = "d", created = Date())); val member = newUser()
+        organizationUsers.save(OrganizationUser(user = member, organization = org, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
+        val p = projects.save(Project(owner = org.name, name = "hiddenneedle-p", vcs = "GIT", projectScope = ProjectScope.PUBLIC, organization = org, createdDate = Date()))
+        menuSettings.save(ProjectMenuSetting(project = p, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+        issues.save(Issue(project = p, number = 1, title = "hiddenneedle", body = "x", state = State.OPEN, numOfComments = 0, weight = 0, createdDate = Date(), updatedDate = Date()))
+        fun found(path: String, type: String, session: MockHttpSession) = Jsoup.parse(mockMvc.perform(get(path).session(session).param("searchType", type).param("keyword", "hiddenneedle")).andExpect(status().isOk).andReturn().response.contentAsString).select("ul.search-list-wrap li.search-list-item").size
+        val session = login(member)
+        for (path in listOf("/search", "/organizations/hiddenorg2/search")) for (type in listOf("issue", "project")) assertEquals(1, found(path, type, session), "$path $type")
+        for (type in listOf("issue", "project")) assertEquals(0, found("/search", type, login(newUser())))
+    }
 }

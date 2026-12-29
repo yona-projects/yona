@@ -120,7 +120,7 @@ updated: 2026-12-29
 
 ## 6. 시험 근거
 
-`OrganizationListsTest`(28), `OrganizationBoardTest`(13). 스크립트는 `listviews.test.mjs`, `twocolumn.test.mjs`, `htmx.test.mjs`. `contributorId`, 두 단 보기와 조직 목록의 조합 시험은 찾지 못했다.
+`OrganizationListsTest`, `OrganizationBoardTest`. 스크립트는 `listviews.test.mjs`, `twocolumn.test.mjs`, `htmx.test.mjs`. `contributorId`, 두 단 보기와 조직 목록의 조합 시험은 찾지 못했다.
 
 ## 갱신 기록 (2026-11-11 재조사)
 

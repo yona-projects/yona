@@ -1,10 +1,10 @@
 <!--/*
   이식 원본: app/views/index/partial_notifications.scala.html
   매개변수: notifications(NotificationItem 목록), from(시작 위치), size(개수)
-  홈 화면의 첫 20개와 `GET /notification`(더 보기)이 함께 쓴다. 목록이 비어 있지 않으면 More 단추와 그 스크립트를 덧붙인다.
+  홈 화면의 첫 20개와 `GET /notification`(더 보기)이 함께 쓴다. 읽은 알림이 있으면 More 단추와 그 스크립트를 덧붙인다. 읽을 수 없는 알림이 빠져 목록이 비어도(moreNotifications) 단추는 남긴다.
 */-->
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="list(notifications, from, size)">
-    <div class="warning-none" th:if="${#lists.isEmpty(notifications)}">
+    <div class="warning-none" th:if="${#lists.isEmpty(notifications) and moreNotifications != true}">
         <i class="yobicon-danger"></i> <th:block th:text="#{notification.none}"></th:block>
     </div>
 
@@ -38,7 +38,7 @@
         </div>
     </li>
 
-    <th:block th:unless="${#lists.isEmpty(notifications)}">
+    <th:block th:if="${!#lists.isEmpty(notifications) or moreNotifications == true}">
     <li><a href="javascript:void(0);" id="notification-more" class="ybtn" th:text="#{notification.more}">More</a></li>
     <script type="text/javascript" th:inline="javascript">
         $(document).ready(function(){

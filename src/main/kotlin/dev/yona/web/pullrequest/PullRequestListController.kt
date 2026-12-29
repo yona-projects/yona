@@ -126,7 +126,7 @@ class PullRequestListController(
     private fun list(owner: String, name: String, category: PullRequestCategory, request: HttpServletRequest, response: HttpServletResponse): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
-        if (project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, viewer)) {
+        if (accessControl.isCodeHidden(viewer, project)) {
             return ErrorViews.forbidden("error.forbidden", views.of(project))
         }
 
@@ -191,7 +191,7 @@ class PullRequestListController(
 
     /** [viewer]가 [project]의 풀 리퀘스트를 볼 수 있는지이다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 본다. */
     private fun canRead(project: Project, viewer: User?): Boolean =
-        accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && (project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, viewer))
+        accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && !accessControl.isCodeHidden(viewer, project)
 
     private fun searchAction(base: String, category: PullRequestCategory) = when (category) {
         PullRequestCategory.SENT -> "$base/sentPullRequests"

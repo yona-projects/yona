@@ -59,6 +59,11 @@ class MarkdownPreviewAccessTest : AbstractIntegrationTest() {
         assertFalse(hidden in html, html); assertTrue(shown in html, html)
         assertEquals(1, Regex("project-link").findAll(html).count(), html)
     }
+
+    @Test
+    fun `깨진 JSON이나 빈 본문을 보내면 서버 오류가 아니라 400이다`() {
+        for (body in listOf("{\"body\":", "")) assertEquals(400, mockMvc.perform(post("/markdown/any/any").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().response.status, body)
+    }
 }
 
 /** 익명 접근을 막은 사이트의 미리보기이다. */

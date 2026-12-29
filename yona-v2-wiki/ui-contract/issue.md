@@ -210,7 +210,7 @@ updated: 2026-12-29
 | `issue/partial-subtasks.html` | 45 | issue-view.md 3.3 |
 | `issue/partial-voter-list.html` | 34 | issue-view.md 3.2, 3.4 |
 | `issue/partial-voters.html` | 25 | issue-view.md 3.2 |
-| `issue/view.html` | 467 | issue-view.md 전체 |
+| `issue/view.html` | 473 | issue-view.md 전체 |
 | `reviewthread/list.html` | 124 | issue-my.md 나 |
 
 `issue/` 22개 + `reviewthread/` 1개 = 23개 전체를 2026-11-11 재조사에서 현재 코드와 다시 대조했다(담당 범위인 목록, 보기, 내 이슈, 공통 조각 19개 + `reviewthread/` 1개는 이 재조사에서 직접 읽었고, 작성, 수정 폼 `create.html`, `edit.html`과 `partial-select-subtask.html`은 다른 담당이 다시 확인한다). 함께 읽은 공통 조각(다른 담당의 글에 정리된다): `common/comment-form`, `comment-update-form`, `child-comments`, `editor`, `file-uploader`, `two-column-mode-checkbox-area`, `show-subtasks-checkbox`, `comment-delete-modal`, `tasklist-bar`, `my-series-menu-tab`, `help/keymap`, `common/select2`, `common/calendar`, `milestone/partial-status`. 읽은 스크립트: `issue.View.js`, `issue.List.js`, `issue.MassUpdate.js`, `issue.Write.js`, `issue.Assginee.js`, `issue.Sharer.js`, `detectChange.js`, `Tasklist.js`, `SubComment.js`, `ReceiverList.js`, `Subtask.js`, `TitleHeadAutoCompletion.js`, `showSubtask.js`, `twoColumnMode.js`, `review.List.js`, `Comment.js`, `CommentForm.js`, `CommentAttachmentsUpdate.js`(앞부분), `Request.js`, `ShortcutKey.js`, `Pagination.js`, `yona.Htmx.js`, `yona.Csrf.js`, `http.js`(앞부분), `Dropdown.js`, `Select2.js`(`issuelabel` 부분), `temporarySaveHandler.js`, `Usermenu.js`(즐겨찾기 부분).

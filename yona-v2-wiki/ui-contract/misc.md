@@ -215,7 +215,7 @@ GitHub 저장소 목록 100개씩 100쪽까지, 이슈 전송 0.5초 간격(분�
 
 위에서 아래: 필터 폼(`showFilter`일 때만, 12열 그리드 `row g-2`: 행위자 3, 조치 3, 결과 2, 대상 4, IP 3, 시작일 3, 종료일 3, 단추 3. 주소에 `projectId`나 `targetType` 조건이 있으면 그 입력란 3씩을 더 보인다), 합계 줄(`audit.pager.info`: `기록 N건, P/T쪽`)과 내려받기 링크와 `무결성 검증` 단추, 검증 결과 줄, 표(`table-sm`, 6열: 시각, 행위자, 조치, 결과, 대상, IP. 좁은 화면에서는 `.table-responsive`로 표만 옆으로 민다, D-155), 이전/다음 링크. 열 폭 규칙은 `col-lg-*`(992px 미만에서 세로로 쌓임)이고 `hide-in-mobile` 같은 규칙은 없다. 표 `text-nowrap` 열: 시각, 조치, IP.
 - 빈 상태: 표에 한 줄 `audit.empty`(`colspan=6`)(`list.html`). 이전/다음 `nav`는 둘 중 하나라도 있을 때만.
-- 결과 배지 색: `SUCCESS` 초록(`text-bg-success`), `DENIED` 빨강, 그 밖(`FAILURE`) 노랑. 상세(`details`)는 화면에 보이지 않고 내려받기에 있다(`AuditViewSupport.rowOf`는 값을 만들지만 표가 쓰지 않는다).
+- 결과 배지 색: `SUCCESS` 초록(`text-bg-success`), `DENIED` 빨강, 그 밖(`FAILURE`) 노랑. 상세(`details`)는 화면에 없고 내려받기에만 있다.
 
 ### 3. 동작 요소 표
 

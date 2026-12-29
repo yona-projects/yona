@@ -368,7 +368,7 @@ updated: 2026-12-29
 
 ## 11. 시험 근거
 
-조직 화면의 시험은 `src/test/kotlin/dev/yona/web/organization/`에 있다: `OrganizationCreateTest`(10), `OrganizationViewTest`(27), `OrganizationSettingTest`(23), `OrganizationMemberTest`(30), `OrganizationListsTest`(28), `OrganizationBoardTest`(13), `OrganizationOAuthAppsTest`(10), `OrganizationOAuthPolicyTest`(5). 가입 신청은 `EnrollTest`. 스크립트 시험은 `src/test/js/orgmisc.test.mjs`(New, Setting, View, Global), `member.test.mjs`(Member), `orgdelete.test.mjs`(Delete). 조직 감사 화면은 `domain/audit/AuditViewTest`. `item-search` 모듈은 `ItemSearchModuleTest`, F8의 사이트 관리자 구성원 조합은 `OrganizationMemberTest`가 확인한다.
+조직 화면의 시험은 `src/test/kotlin/dev/yona/web/organization/`에 있다: `OrganizationCreateTest`, `OrganizationViewTest`, `OrganizationSettingTest`, `OrganizationMemberTest`, `OrganizationListsTest`, `OrganizationBoardTest`, `OrganizationOAuthAppsTest`, `OrganizationOAuthPolicyTest`. 가입 신청은 `EnrollTest`. 스크립트 시험은 `src/test/js/orgmisc.test.mjs`(New, Setting, View, Global), `member.test.mjs`(Member), `orgdelete.test.mjs`(Delete). 조직 감사 화면은 `domain/audit/AuditViewTest`. `item-search` 모듈은 `ItemSearchModuleTest`, F8의 사이트 관리자 구성원 조합은 `OrganizationMemberTest`가 확인한다.
 
 ## 12. 범위 점검
 

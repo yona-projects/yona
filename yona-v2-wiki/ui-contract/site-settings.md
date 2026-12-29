@@ -132,7 +132,7 @@ updated: 2026-12-29
 
 ## 7. 시험 근거
 
-`SiteSecurityTest`(10), `SiteSignupSettingTest`(4), `SiteOAuthAppsTest`(6), `SiteLfsTest`(6), `SiteSsoTest`(21) (모두 `src/test/kotlin/dev/yona/web/site/`). 로그인 쪽 효과는 `sso/SsoOidcLoginTest`, `SsoSaml2LoginTest`, `SsoWithOidcProviderTest`, LDAP은 `ldap` 시험 묶음. 설정 저장 직후 로그인에 반영되는지(재시작 불필요)를 한 시험으로 묶어 확인하는 곳은 찾지 못했다(서비스가 매번 DB를 읽는다는 코드 근거만 있다).
+`SiteSecurityTest`, `SiteSignupSettingTest`, `SiteOAuthAppsTest`, `SiteLfsTest`, `SiteSsoTest` (모두 `src/test/kotlin/dev/yona/web/site/`). 로그인 쪽 효과는 `sso/SsoOidcLoginTest`, `SsoSaml2LoginTest`, `SsoWithOidcProviderTest`, LDAP은 `ldap` 시험 묶음. 설정 저장 직후 로그인에 반영되는지(재시작 불필요)를 한 시험으로 묶어 확인하는 곳은 찾지 못했다(서비스가 매번 DB를 읽는다는 코드 근거만 있다).
 
 ## 갱신 기록 (2026-11-11 재조사)
 

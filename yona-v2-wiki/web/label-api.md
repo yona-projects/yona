@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 라벨 JSON API
 
-프로젝트에 붙이는 전역 라벨(분류와 이름, 예: 언어, 라이선스)의 검색과 붙이기, 떼기 요청이다. 화면(템플릿과 JS)이 직접 부르는 곳은 없고 요청과 응답 계약만 v1.6과 같게 옮겼다. 이슈 라벨은 [issue-labels.md](issue-labels.md)가 다룬다. 구현은 `LabelApiController`, `LabelService`, 테스트는 `LabelApiTest` 21건이다.
+프로젝트에 붙이는 전역 라벨(분류와 이름, 예: 언어, 라이선스)의 검색과 붙이기, 떼기 요청이다. 화면(템플릿과 JS)이 직접 부르는 곳은 없고 요청과 응답 계약만 v1.6과 같게 옮겼다. 이슈 라벨은 [issue-labels.md](issue-labels.md)가 다룬다. 구현은 `LabelApiController`, `LabelService`, 테스트는 `LabelApiTest`이다.
 
 ## 요청
 

@@ -79,4 +79,4 @@ v1.6 액션은 컨트롤러를 부르지 않고 `Result`를 곧바로 돌려줬�
 
 ## 검증
 
-`ProjectChecksTest` 30건. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/ProjectCheckTestControllers.kt`에 있다.
+`ProjectChecksTest`. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/ProjectCheckTestControllers.kt`에 있다.

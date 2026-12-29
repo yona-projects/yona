@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 댓글과 추천
 
-구현은 `IssueCommentController`(등록, 수정, 삭제), `IssueVoteController`(추천), `IssueCommentService`이다. 테스트 `IssueCommentTest` 27건.
+구현은 `IssueCommentController`(등록, 수정, 삭제), `IssueVoteController`(추천), `IssueCommentService`이다. 테스트 `IssueCommentTest`.
 
 ## 등록과 수정 (`POST issue/:number/comments`, `POST issue/:number/comments/:commentId`)
 

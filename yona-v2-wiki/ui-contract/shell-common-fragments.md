@@ -100,8 +100,8 @@ updated: 2026-12-29
 | `[data-toggle=comment-delete]` 클릭(컨테이너 위임) | 주소(`data-request-uri`)를 기억하고 모달을 연다 | 없음 | `Comment.js` |
 | "예" `#comment-delete-confirm` | 기억한 주소로 삭제. 같은 요청이 끝나기 전에는 다시 보내지 않는다. 실패하면 모달을 닫고 `$yona.alert`로 까닭을 알린다(403 `error.forbidden`, 404 `error.notfound`, 그 밖과 연결 실패 `error.internalServerError`, A-764) | `DELETE <주소>`(`yona.Request.send('delete', url)`) | `Comment.js` |
 | 삭제 성공 | 2xx면 화면 새로 고침(204+`Location`이면 그곳) | 응답 상태만 본다 | `Request.js` |
-| 삭제 실패 | **화면에 아무 알림 없음**(v1.6 그대로). 요소 없이 `send`를 직접 부르므로 `Request.js`의 기본 오류 알림이 뜨지 않는다 | | `Comment.js`, `Request.js` |
-| `.add-a-comment` 클릭 | `.child-comment-input-form` 토글, textarea에 초점. `CTRL\|⌘+ENTER`(keydown)는 폼 제출, `Esc`(keyup)는 모든 한 줄 입력 폼을 숨기고 `.add-a-comment`를 보인다 | 제출 때 `POST` 위 주소 | `SubComment.js` |
+| 삭제 실패 | 모달을 닫고 `$yona.alert`로 까닭을 알린다(A-764. v1.6은 알림이 없었다). 요소 없이 `send`를 직접 부르므로 `Request.js`의 기본 오류 알림은 뜨지 않는다 | | `Comment.js`, `Request.js` |
+| `.add-a-comment` 클릭 | `.child-comment-input-form` 토글, textarea에 초점. `CTRL\|⌘+ENTER`(keydown)는 폼 제출, `Esc`(keyup)는 그 댓글의 한 줄 입력 폼을 숨기고 `.add-a-comment`를 보인다 | 제출 때 `POST` 위 주소 | `SubComment.js` |
 | `.comment` 마우스 오버/아웃, 키보드 초점 들어옴/나감 | 고치거나 답글을 쓰는 중이 아니면 `.add-a-comment`, `.new-issue-by`, `.share-link`를 300ms 페이드로 보이고 숨긴다 | 없음 | `SubComment.js` |
 | `.subcomment-author` | 로드 때 마지막 `<p>` 끝(없으면 `.contents` 끝)으로 옮겨 붙이고 원래 자리는 지운다 | 없음 | `SubComment.js` |
 
@@ -194,7 +194,7 @@ updated: 2026-12-29
 |---|---|
 | `project-layout` | project 15, code 11, pullrequest 7, wiki 5, board 4, issue 4, milestone 4, error 3, reviewthread 1, search 1 |
 | `organization-layout` | organization 4, error 1, search 1 |
-| `site-layout` | user 28, organization 10, error 4, project 3, issue 1, site 1, oauth2 1, help 1, index 1, search 1 |
+| `site-layout` | user 29, organization 10, error 4, project 3, issue 1, site 1, oauth2 1, help 1, index 1, search 1 |
 | `site-mng-layout` | site 14 |
 | `layout/layout` 직접 | `error/notfound-default` 1 |
 | `migration-layout` | migration 1 |

@@ -25,9 +25,9 @@ import org.springframework.web.bind.annotation.ResponseBody
 @ResponseBody
 @dev.yona.web.access.AnonymousCheck
 class ExternalTrackerActivityApiController(
+    private val accessControl: dev.yona.access.AccessControl,
     private val support: PullRequestApiSupport,
     private val activity: TrackerActivityService,
-    private val projectService: dev.yona.domain.project.ProjectService,
     private val users: UserRepository,
     private val siteUrls: SiteUrls,
     private val emails: dev.yona.domain.user.EmailRepository,
@@ -69,7 +69,7 @@ class ExternalTrackerActivityApiController(
         val roster = maintainers?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         val base = UrlPaths.projectPath(project.owner, project.name)
         // 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 구성원에게만 보인다(R-159)
-        val codeVisible = project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, requireNotNull(target.user))
+        val codeVisible = !accessControl.isCodeHidden(target.user, project)
         val items = activity.commented(requireNotNull(project.id), login, from, to, triagedOnly = kind == "triaged", maintainers = roster, phrases = phraseList, includePullRequests = codeVisible).map { thread ->
             val url = siteUrls.path("$base/${if (thread.isPullRequest) "pullRequest" else "issue"}/${thread.number}")
             linkedMapOf(

@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 수정
 
-구현은 `IssueEditController`(폼, 수정), `IssueService.update`(변경, 이동, 이벤트), `IssueHistory`(변경 이력), `diff_match_patch`(v1.6 소스 그대로)이다. 화면은 `issue/edit.html`이다. 테스트는 `IssueEditTest` 36건과 `IssueServiceTest`의 수정 시험이다.
+구현은 `IssueEditController`(폼, 수정), `IssueService.update`(변경, 이동, 이벤트), `IssueHistory`(변경 이력), `diff_match_patch`(v1.6 소스 그대로)이다. 화면은 `issue/edit.html`이다. 테스트는 `IssueEditTest`와 `IssueServiceTest`의 수정 시험이다.
 
 ## 폼 (`GET issue/:number/editform`)
 

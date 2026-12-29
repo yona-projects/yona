@@ -23,7 +23,7 @@ updated: 2026-12-29
 v1.6은 로그인만 요구했다. v2는 프로젝트별 주소를 그 프로젝트의 매니저, 소속 조직의 관리자, 사이트 매니저에게만 연다(출발 프로젝트 목록과 같은 기준). 그 밖의 사용자는 403, 없는 프로젝트는 404이다.
 
 ## 관련
-A-94(구현 판단), R-58(v1.6 결함). 테스트는 `MigrationPageTest` 12건, `MigrationExportTest` 18건, `RestGithubTokenClientTest` 5건이다.
+A-94(구현 판단), R-58(v1.6 결함). 테스트는 `MigrationPageTest`, `MigrationExportTest`, `RestGithubTokenClientTest`이다.
 
 
 ## 화면 문구의 다국어 (R-58-4, A-372)

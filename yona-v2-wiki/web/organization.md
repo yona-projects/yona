@@ -66,4 +66,4 @@ updated: 2026-12-29
 
 ## 검증
 
-`LoginIdRulesTest` 6건, `OrganizationCreateTest` 10건, `OrganizationViewTest` 26건, `OrganizationSettingTest` 22건, `OrganizationMemberTest` 30건, `EnrollTest` 11건.
+`LoginIdRulesTest`, `OrganizationCreateTest`, `OrganizationViewTest`, `OrganizationSettingTest`, `OrganizationMemberTest`, `EnrollTest`.

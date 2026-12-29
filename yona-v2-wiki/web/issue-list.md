@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 목록과 검색
 
-`GET /:user/:project/issues`이다. 구현은 `IssueListController`, `IssueSearchService`(조건과 질의), `IssueListService`(보조 조회), `IssueListAssembler`(한 줄 조립), `IssueFormOptions`(선택지), `IssueExcelExporter`이고 화면은 `issue/{list,partial-list-wrap,partial-list,partial-searchform,partial-list-quicksearch,partial-select-label,partial-massupdate}.html`이다. 테스트는 `IssueSearchServiceTest` 22건, `IssueListTest` 27건, `IssueExcelTest` 5건이다.
+`GET /:user/:project/issues`이다. 구현은 `IssueListController`, `IssueSearchService`(조건과 질의), `IssueListService`(보조 조회), `IssueListAssembler`(한 줄 조립), `IssueFormOptions`(선택지), `IssueExcelExporter`이고 화면은 `issue/{list,partial-list-wrap,partial-list,partial-searchform,partial-list-quicksearch,partial-select-label,partial-massupdate}.html`이다. 테스트는 `IssueSearchServiceTest`, `IssueListTest`, `IssueExcelTest`이다.
 
 프로젝트를 읽을 수 있어야 하고(`READ`), 이슈 메뉴를 끈 프로젝트이면 `404`이다(issue-F24). 목록을 보면 로그인한 사용자의 최근 방문에 기록된다.
 

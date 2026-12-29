@@ -59,8 +59,11 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
      * [path]는 질의에서 받는 프로젝트를 가리키는 경로이다.
      */
     fun pullRequestProject(viewer: User, path: String): ReadCondition = Builder(viewer).run {
-        if (siteManager) return build(path, null)
-        build(path, "(${readableProject(path)}) and ($path.isCodeAccessibleMemberOnly is null or $path.isCodeAccessibleMemberOnly = false or ${member(path)})")
+        val open = "($path.isCodeAccessibleMemberOnly is null or $path.isCodeAccessibleMemberOnly = false)"
+        // 막힌 조직의 프로젝트는 구성원의 요청이어도 익명과 같게 본다([AccessControl.isCodeHidden])
+        val denied = blocked(path)?.let { "(not ($it) or $open)" }
+        val readable = if (siteManager) null else "(${readableProject(path)}) and ($open or ${member(path)})"
+        build(path, listOfNotNull(readable, denied).joinToString(" and ").ifEmpty { null })
     }
 
     private inner class Builder(private val viewer: User) {
@@ -93,11 +96,16 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
             return ReadCondition(if (clauses.isEmpty()) "(1 = 1)" else clauses.joinToString(" and ", "(", ")"), parameters)
         }
 
-        private fun masked(path: String): String? {
+        /** [path]가 이 요청의 앱을 막는 조직의 프로젝트인 조건이다. 막는 조직이 없으면 `null`이다. */
+        fun blocked(path: String): String? {
             val denied = orgPolicy.deniedOrganizationIds()
             if (denied.isEmpty()) return null
             parameters["readDenied"] = denied
-            val blocked = "coalesce($path.organization.id, -1L) in :readDenied"
+            return "coalesce($path.organization.id, -1L) in :readDenied"
+        }
+
+        private fun masked(path: String): String? {
+            val blocked = blocked(path) ?: return null
             if (accessControl.isAnonymousNotAllowed()) return "not ($blocked)"
             parameters["readPublic"] = ProjectScope.PUBLIC
             return "not ($blocked and $path.projectScope <> :readPublic)"

@@ -56,7 +56,7 @@ UPDATE_BS_BASELINE=1 ./gradlew test --tests '*LegacyBootstrapLintTest'   # 낡�
 
 - **건너뜀**: 가려져 있거나 시간 안에 누를 수 없었던 트리거는 실패가 아니라 건너뜀으로 기록한다(사용자가 누를 수 없는 것을 깨졌다고 단정할 수 없다). 건너뜀 수는 `report.json`에 있다.
 - **모달 판정**: 이 사이트는 대상 모달 대신 공용 대화상자(`yobiDialog`)를 여는 화면이 있어 "보이는 모달이 하나라도 있으면 열림"으로 본다.
-- **알려진 기준 오류**: `compare` 화면의 `Cannot read properties of undefined (reading 'top')`는 v1.6 코드(`yobi.code.Diff.js`의 `_setReviewListHeight`)가 리뷰 목록이 없는 화면에서 내는 오류이다. 기준 결함이므로 목록에 `knownErrors`로 두고, 전환 중에 새로 생기는 오류와 구분했다. 지금의 `esm/service/code.Diff.js`에는 이 함수가 없고 목록의 항목만 남아 있다.
+- **알려진 기준 오류**: `compare` 화면의 `Cannot read properties of undefined (reading 'top')`는 v1.6 코드(`yobi.code.Diff.js`의 `_setReviewListHeight`)가 리뷰 목록이 없는 화면에서 내는 오류이다. 기준 결함이므로 목록에 `knownErrors`로 두고, 전환 중에 새로 생기는 오류와 구분했다. 지금의 `esm/service/code.Diff.js`에는 이 함수가 없고 목록의 항목도 지웠다. `knownErrors`를 읽는 기능만 `e2e/crawl.mjs`에 남아 있다.
 - **다루지 못하는 것**: 확인 단추를 누른 뒤의 흐름(폼 제출, 삭제 확정), 메일 인증 링크처럼 비밀 값이 필요한 경로, 파일 내려받기와 JSON 경로. 폼 제출 같은 흐름은 기존 서버 시험(MockMvc)이 맡는다.
 - **이주 화면(`/migration`)**: 이 서버의 설정으로는 접근할 수 없어 403이 정상이다.
 - 화면은 영어(`en-US`) 로케일로 본다. 다른 언어는 메시지 번들 시험(`MessageParityTest`)이 맡는다.

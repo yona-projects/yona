@@ -84,7 +84,7 @@ v1.6은 사용자마다 토큰 하나를 만들어 보여 주고 `token_reset`�
 
 ## 검증
 
-`ProfileEditTest` 39건, `EmailSettingsTest` 29건, `AttachmentUploadTest` 26건, `UserApiTest` 10건.
+`ProfileEditTest`, `EmailSettingsTest`, `AttachmentUploadTest`, `UserApiTest`.
 
 ## 보안 점검 명세 (2026-12, 사후 작성)
 결정: 2026-12-18 선생님이 점검의 높음 8건과 중간 항목을 TDD로 고치라고 하셨다(D-152). 항목마다 v1.6 원본을 먼저 읽어 정상 동작인지 결함인지 판정했고 근거는 `decisions.md`의 A-행에 있다. 이 절은 고친 뒤의 동작을 표로 고정한다.

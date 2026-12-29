@@ -246,7 +246,7 @@ class PullRequestCreateController(
      */
     private fun unreadable(viewer: User, vararg targets: dev.yona.domain.project.Project): Boolean = targets.any {
         !accessControl.isAllowed(viewer, it.asResource(), dev.yona.domain.enumeration.Operation.READ) ||
-            (it.isCodeAccessibleMemberOnly == true && !projectService.hasMember(it, viewer))
+            accessControl.isCodeHidden(viewer, it)
     }
 
     /**

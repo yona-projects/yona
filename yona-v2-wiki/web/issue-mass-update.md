@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 일괄 변경
 
-`POST /:user/:project/issues`이다. 이슈 목록의 일괄 변경 막대와 이슈 보기 오른쪽 창(상태, 담당자, 마일스톤, 라벨, 마감일)이 같은 주소를 쓴다. 구현은 `IssueMassUpdateController`와 `IssueMassUpdateService`이고 테스트는 `IssueMassUpdateTest` 26건이다.
+`POST /:user/:project/issues`이다. 이슈 목록의 일괄 변경 막대와 이슈 보기 오른쪽 창(상태, 담당자, 마일스톤, 라벨, 마감일)이 같은 주소를 쓴다. 구현은 `IssueMassUpdateController`와 `IssueMassUpdateService`이고 테스트는 `IssueMassUpdateTest`이다.
 
 ## 요청
 

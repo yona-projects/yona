@@ -48,7 +48,7 @@ updated: 2026-12-29
 - 그룹(조직) 화면: [organization.md](organization.md)
 - 기존 위키: [../subsystems/access-control.md](../subsystems/access-control.md), [user-security.md](user-security.md), [../architecture/two-factor.md](../architecture/two-factor.md), [../architecture/audit-log.md](../architecture/audit-log.md), [../architecture/enterprise-sso.md](../architecture/enterprise-sso.md), [../subsystems/initial-data.md](../subsystems/initial-data.md)
 
-조사 방법은 읽기 전용이다. 템플릿 230개 전체를 `siteAdmin`, `siteManager`, `admin`, `manager`, `canUpdate` 같은 이름으로 grep하고, 걸린 템플릿과 연결된 컨트롤러, 접근 검사 체인, 서비스를 열어 읽었다. 앱과 Gradle은 실행하지 않았다. 230개는 조사한 때의 수이고 지금은 `shell/` 아래의 사이드바 조각이 더해져 231개이다.
+조사 방법은 읽기 전용이다. 템플릿 230개 전체를 `siteAdmin`, `siteManager`, `admin`, `manager`, `canUpdate` 같은 이름으로 grep하고, 걸린 템플릿과 연결된 컨트롤러, 접근 검사 체인, 서비스를 열어 읽었다. 앱과 Gradle은 실행하지 않았다. 230개는 조사한 때의 수이고 지금은 232개이다(5개가 없어지고 7개가 생겼다, [ui-screen-map.md](../architecture/ui-screen-map.md)).
 
 ## 영역 요약
 

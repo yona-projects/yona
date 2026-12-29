@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 라벨과 라벨 분류
 
-프로젝트 설정의 "Issue Label" 탭(`GET /:user/:project/issue/labelsform`)과 편집 화면 스크립트(`issue.LabelEditor`)가 쓰는 요청을 옮겼다. 구현은 `IssueLabelController`, `IssueLabelService`, `IssueLabelStyles`, 화면은 `project/issue-labels.html`과 `project/partial-issue-labels-list.html`이다. 테스트 `IssueLabelTest` 37건.
+프로젝트 설정의 "Issue Label" 탭(`GET /:user/:project/issue/labelsform`)과 편집 화면 스크립트(`issue.LabelEditor`)가 쓰는 요청을 옮겼다. 구현은 `IssueLabelController`, `IssueLabelService`, `IssueLabelStyles`, 화면은 `project/issue-labels.html`과 `project/partial-issue-labels-list.html`이다. 테스트 `IssueLabelTest`.
 
 ## 권한
 

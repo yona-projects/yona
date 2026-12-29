@@ -140,7 +140,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 
 ## 5. 프로젝트 삭제 (`project/danger.html`의 `#danger-delete`)
 
-`GET /deleteform`은 `/setting/danger`로 옮겨 간다(A-535). 화면: 경고 문구 `project.delete.description`, 삭제 단추 `#btnDelete`, 확인 창 `#alertDeletion`(이름 입력 `#deleteConfirmName`, 실행 `#btnDeleteExec`). 스크립트 `project.Delete`(옵션 `sDeleteURL`, `sProjectName`): `주인/이름`을 그대로 입력해야 실행 단추가 켜진다(A-537, A-538). 실행: `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). 이미 없는 프로젝트의 303은 따라가지 않고 화면을 새로 고친다. 실패하면 창을 닫고, 400이면 `$yona.alert(project.changedMeanwhile)`, 그 밖에는 `$yona.alert(project.delete.error)`. 서버(`ProjectDeleteController.delete`): 프로젝트가 없으면 303 `/`, 그 사이 다른 요청이 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못했으면 400(A-761), 아니면 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
+`GET /deleteform`은 `/setting/danger`로 옮겨 간다(A-535). 화면: 경고 문구 `project.delete.description`, 삭제 단추 `#btnDelete`, 확인 창 `#alertDeletion`(이름 입력 `#deleteConfirmName`, 실행 `#btnDeleteExec`). 스크립트 `project.Delete`(옵션 `sDeleteURL`, `sProjectName`): `주인/이름`을 그대로 입력해야 실행 단추가 켜진다(A-537, A-538). 실행: `yona.Request.send("delete", sDeleteURL)`(`DELETE /{u}/{p}/delete`). 성공 204 + `Location: /`이면 `Request`가 이동(`esm/Request.js`). 검사한 뒤에 지워진 프로젝트의 303은 따라가지 않고 화면을 새로 고친다. 실패하면 창을 닫고, 400이면 `$yona.alert(project.changedMeanwhile)`, 그 밖에는 `$yona.alert(project.delete.error)`(이미 없는 프로젝트는 권한 검사에서 403이라 이쪽이다). 서버(`ProjectDeleteController.delete`): 검사한 뒤에 지워졌으면 303 `/`, 그 사이 다른 요청이 바꿨거나 다른 작업이 끝나지 않아 15초 안에 시작하지 못했으면 400(A-761), 아니면 프로젝트와 저장소, 위키, LFS를 삭제. Ajax이면 204 + `Location: /`, 아니면 303 `/`. 권한은 DELETE. 시험: `ProjectDeleteTest`.
 
 ## 6. 저장소 종류 변경 (`project/danger.html`의 `#danger-vcs`)
 

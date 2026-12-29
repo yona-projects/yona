@@ -88,7 +88,7 @@ updated: 2026-12-29
 
 ## 7. 시험 근거
 
-`OrganizationOAuthAppsTest`(10), `OrganizationOAuthPolicyTest`(5). 정책이 토큰 접근에 미치는 효과는 `oauth2server` 시험 묶음에서 다룬다(이 조사에서 개별 확인하지 않았다).
+`OrganizationOAuthAppsTest`, `OrganizationOAuthPolicyTest`. 정책이 토큰 접근에 미치는 효과는 `oauth2server` 시험 묶음에서 다룬다(이 조사에서 개별 확인하지 않았다).
 
 ## 갱신 기록 (2026-11-11 재조사)
 

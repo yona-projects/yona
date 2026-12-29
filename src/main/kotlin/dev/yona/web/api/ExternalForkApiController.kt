@@ -4,7 +4,6 @@ import dev.yona.access.AccessControl
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.ProjectNameRules
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.ForkService
 import dev.yona.web.access.AnonymousCheck
 import jakarta.servlet.http.HttpServletRequest
@@ -35,7 +34,6 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalForkApiController(
-    private val projectService: ProjectService,
     private val apiProjects: ApiProjects,
     private val forks: ForkService,
     private val projectJson: ProjectJson,
@@ -63,7 +61,7 @@ class ExternalForkApiController(
         val original = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isProjectResourceCreatable(user, original, ResourceType.FORK)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         // 코드를 구성원에게만 연 프로젝트는 포크로 저장소가 통째로 복제되므로 비구성원은 막는다. v1.6은 이 경로를 검사하지 않았다(보안 점검 H-6)
-        if (original.isCodeAccessibleMemberOnly == true && !projectService.hasMember(original, user)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (accessControl.isCodeHidden(user, original)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(original.vcs, dev.yona.domain.vcs.VcsCapability.FORK)) return requests.message(HttpStatus.BAD_REQUEST, "only Git and Mercurial projects can be forked")
         val json = requests.optionalJson(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
 

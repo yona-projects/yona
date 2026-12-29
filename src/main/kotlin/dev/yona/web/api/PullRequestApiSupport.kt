@@ -4,7 +4,6 @@ import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.user.User
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component
  */
 @Component
 class PullRequestApiSupport(
-    private val projectService: ProjectService,
     private val apiProjects: ApiProjects,
     private val pullRequestService: PullRequestService,
     private val accessControl: AccessControl,
@@ -39,7 +37,7 @@ class PullRequestApiSupport(
     fun target(owner: String, projectName: String, number: Long?, request: HttpServletRequest, operation: Operation = Operation.READ, requireCodeAccess: Boolean = true): Target {
         val user = requests.tokenUser(request) ?: return Target(error = requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request"))
         val project = apiProjects.readable(owner, projectName, user)
-        if (requireCodeAccess && project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, user)) throw ApiHiddenProjectException()
+        if (requireCodeAccess && accessControl.isCodeHidden(user, project)) throw ApiHiddenProjectException()
         if (number == null) return Target(user, project)
         val pullRequest = pullRequestService.findOne(project, number) ?: return Target(error = requests.message(HttpStatus.NOT_FOUND, "no pull request by request"))
         if (!accessControl.isAllowed(user, pullRequest.asResource(), operation)) return Target(error = requests.message(HttpStatus.FORBIDDEN, "forbidden"))

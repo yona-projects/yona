@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 화면 JSON API
 
-구현은 `IssueApiController`, `ApiUserNodes`(사용자 후보 검색과 노드), `IssueJson`(외부 API용 이슈 JSON), `IssueSharerService`, `IssueService.adjustWeight/replaceBody`, `IssueCommentService.replaceContents`이다. 테스트 `IssueApiTest` 36건.
+구현은 `IssueApiController`, `ApiUserNodes`(사용자 후보 검색과 노드), `IssueJson`(외부 API용 이슈 JSON), `IssueSharerService`, `IssueService.adjustWeight/replaceBody`, `IssueCommentService.replaceContents`이다. 테스트 `IssueApiTest`.
 
 기준 경로(`…`)는 `/:owner/:projectName`이다. v1.6은 `/-_-api/v1/owners/:owner/projects/:projectName` 아래였는데, 이 이름 공간이 토큰 전용이 되면서(X-5, D-36) 화면이 쓰는 주소를 옮겼다. 남의 초안은 없는 이슈와 같게 `404`이다(A-711). JSON을 요구하는 요청에 JSON이 아닌 본문이 오면 `400` `{"message":"Expecting Json data"}`.
 
@@ -47,4 +47,4 @@ v1.6 `ProjectApi.getResult` 형식이다: `number, id, title, type(ISSUE_POST), 
 
 ## 번역 API
 
-`POST /translation`(`TranslationApiController`, `TranslationClient`). v1.6의 주소는 `/-_-api/v1/translation`이었다. 로그인해야 하고 그 글을 읽을 수 있어야 한다(프로젝트를 읽을 수 없으면 `403`, 읽을 수 있는 프로젝트의 남의 초안과 이슈 메뉴를 끈 프로젝트의 이슈와 댓글은 `404`). 본문 `{owner, projectName, type, number}`의 `type`은 `issue`, `posting`(글 번호), `issue-comment`, `post-comment`(댓글 번호). `yona.translation-api`가 비었으면 `412` `Precondition Failed`, 없는 대상은 `404`, 번역 서비스가 답하지 않거나 오류로 답하면 `502`. 글은 `Title: 제목\r\n\r\n본문`, 댓글은 내용을 쓴다. `&`를 `%26`으로 바꿔 `\r\n`으로 줄을 나누고 4500자 안쪽 덩어리로 묶어 번역 서비스에 `source=ko&target=en&text=…`(인코딩하지 않는다)로 차례로 보낸다. 설정한 헤더(`yona.translation-header-key`, `-value`)로 인증하고 응답의 `result.translatedText`를 줄바꿈으로 이어 마크다운으로 그려 `{"translated": HTML}`로 돌려준다. 공백뿐인 덩어리는 줄바꿈 하나이고, 응답에 번역문이 없는 덩어리는 원문을 그대로 둔다(R-75). 테스트 `TranslationClientTest` 8건, `TranslationApiTest` 7건.
+`POST /translation`(`TranslationApiController`, `TranslationClient`). v1.6의 주소는 `/-_-api/v1/translation`이었다. 로그인해야 하고 그 글을 읽을 수 있어야 한다(프로젝트를 읽을 수 없으면 `403`, 읽을 수 있는 프로젝트의 남의 초안과 이슈 메뉴를 끈 프로젝트의 이슈와 댓글은 `404`). 본문 `{owner, projectName, type, number}`의 `type`은 `issue`, `posting`(글 번호), `issue-comment`, `post-comment`(댓글 번호). `yona.translation-api`가 비었으면 `412` `Precondition Failed`, 없는 대상은 `404`, 번역 서비스가 답하지 않거나 오류로 답하면 `502`. 글은 `Title: 제목\r\n\r\n본문`, 댓글은 내용을 쓴다. `&`를 `%26`으로 바꿔 `\r\n`으로 줄을 나누고 4500자 안쪽 덩어리로 묶어 번역 서비스에 `source=ko&target=en&text=…`(인코딩하지 않는다)로 차례로 보낸다. 설정한 헤더(`yona.translation-header-key`, `-value`)로 인증하고 응답의 `result.translatedText`를 줄바꿈으로 이어 마크다운으로 그려 `{"translated": HTML}`로 돌려준다. 공백뿐인 덩어리는 줄바꿈 하나이고, 응답에 번역문이 없는 덩어리는 원문을 그대로 둔다(R-75). 테스트 `TranslationClientTest`, `TranslationApiTest`.

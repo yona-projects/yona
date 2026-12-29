@@ -111,7 +111,7 @@ class ExternalPullRequestWriteApiController(
         if (projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
-        if (isCodeHidden(from, viewer)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
+        if (accessControl.isCodeHidden(viewer, from)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         // 보내는 프로젝트의 커밋이 받는 프로젝트에 드러나므로 토큰의 범위도 보내는 프로젝트에 닿아야 한다
         scopeGuard.deny(from, request)?.let { return it }
         val fromBranch = branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request")
@@ -165,7 +165,7 @@ class ExternalPullRequestWriteApiController(
         val body = requests.json(request) ?: return support.badRequest("Expecting Json data")
         if (listOf("title", "body", "fromBranch", "toBranch", "temporaryUploadFiles").none { body.has(it) }) return support.badRequest("nothing to update")
         val editor = requireNotNull(target.user)
-        if (body.has("fromBranch") && (!accessControl.isAllowed(editor, from.asResource(), Operation.READ) || isCodeHidden(from, editor))) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
+        if (body.has("fromBranch") && (!accessControl.isAllowed(editor, from.asResource(), Operation.READ) || accessControl.isCodeHidden(editor, from))) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         if (body.has("fromBranch")) scopeGuard.deny(from, request)?.let { return it }
         val title = if (body.has("title")) body.get("title").text("title") else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
@@ -206,8 +206,6 @@ class ExternalPullRequestWriteApiController(
         return full.takeIf { name -> branches.branches(project).any { it.name == name } }
     }
 
-    /** 코드를 구성원에게만 연 프로젝트의 비구성원이면 `true`이다. 받는 프로젝트뿐 아니라 보내는 프로젝트에도 확인해야 병합 결과로 코드가 드러나지 않는다(A-459). */
-    private fun isCodeHidden(project: Project, viewer: dev.yona.domain.user.User): Boolean = project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, viewer)
 
     /** 출발 프로젝트가 받는 프로젝트 자신이거나 그 포크이거나 원본이면 `true`이다 (v1.6 `Project.getAssociationProjects`). */
     private fun isAssociated(from: Project, to: Project): Boolean =

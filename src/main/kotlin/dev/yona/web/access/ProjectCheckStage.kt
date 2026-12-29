@@ -70,9 +70,7 @@ class ProjectCheckStage(
                     is RequiresVcs -> if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, annotation.value)) {
                         throw ViewResultException(ErrorViews.badRequest("error.badrequest.only.available.for.git"))
                     }
-                    is CodeAccessCheck -> if (project.isCodeAccessibleMemberOnly == true &&
-                        !projectService.hasMember(project, currentUserProvider.get().user)
-                    ) {
+                    is CodeAccessCheck -> if (accessControl.isCodeHidden(currentUserProvider.get().user, project)) {
                         throw ViewResultException(forbiddenOrLogin(request))
                     }
                     else -> Unit

@@ -24,7 +24,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 `redirectUrl`에는 요청 경로를 담고 GET이면 쿼리 문자열도 담아 전체를 인코딩한다(oauth-F7). v1.6은 `context.request().path()`를 써서 쿼리 문자열이 사라졌다.
 
-검증: `AnonymousCheckTest` 9건, `AnonymousCheckClosedSiteTest` 3건. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/AnonymousCheckTestControllers.kt`에 있다.
+검증: `AnonymousCheckTest`, `AnonymousCheckClosedSiteTest`. 테스트 전용 엔드포인트는 `src/test/kotlin/dev/yona/support/AnonymousCheckTestControllers.kt`에 있다.
 
 ## 구현된 부분: `AccessControl` (리소스별 권한)
 
@@ -40,7 +40,8 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 2. 익명 접근을 막는 사이트(`yona.allows-anonymous-access=false`)에서 익명이면 거부.
 3. 남이 쓴 이슈 초안과 거기 딸린 리소스는 사이트 관리자에게도 거부(A-688). 삭제(DELETE)는 이 규칙을 보지 않는다.
 4. 사이트 관리자(`site_admin`에 있는 사용자)이면 허용.
-5. `GlobalResource`이면 전역 규칙, 아니면 프로젝트 규칙. 프로젝트가 없으면 `IllegalStateException`.
+5. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글과 스레드, 커밋, 커밋 댓글과 그 첨부는 프로젝트 구성원이 아니면 거부한다(A-764, `isCodeHidden`). 조직의 관리자와 구성원도 프로젝트 구성원이 아니면 거부한다. Git, SSH, Subversion으로 받고 올리는 것은 따로이다(수정 권한이 있으면 된다).
+6. `GlobalResource`이면 전역 규칙, 아니면 프로젝트 규칙. 프로젝트가 없으면 `IllegalStateException`.
 
 ### 전역 리소스 규칙
 
@@ -82,8 +83,8 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 생성 권한
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
-- `isProjectResourceCreatable`: 익명 불가. 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
-- `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
+- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글은 구성원과 사이트 관리자만(온라인 커밋은 푸시처럼 조직의 관리자와 구성원도 된다). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
+- `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이거나 숨긴 코드에서 나온 것이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
 
 ### v1.6 결함과 고친 부분
 
@@ -93,7 +94,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 - R-09: v1.6은 프로젝트 매니저 판정이 "코드는 삭제할 수 없다" 규칙보다 먼저 평가되어 매니저가 코드도 삭제할 수 있다. v2는 코드 삭제를 먼저 거부한다.
 - R-10: 존재하지 않는 이슈를 ISSUE_POST로 검사하면 v1.6은 담당자 조회에서 NullPointerException이다. v2는 담당자가 없는 것으로 본다.
 
-검증: `AccessControlTest` 49건, `AccessControlClosedSiteTest` 1건.
+검증: `AccessControlTest`, `AccessControlClosedSiteTest`.
 
 ## 이후 구현된 부분
 

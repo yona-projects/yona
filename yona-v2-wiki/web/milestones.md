@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 마일스톤
 
-구현은 `MilestoneController`, `MilestoneService`, `MilestoneStatusService`(진행 현황), 화면은 `milestone/{list,create,edit,view}.html`이다. 테스트 `MilestoneTest` 44건.
+구현은 `MilestoneController`, `MilestoneService`, `MilestoneStatusService`(진행 현황), 화면은 `milestone/{list,create,edit,view}.html`이다. 테스트 `MilestoneTest`.
 
 ## 권한
 

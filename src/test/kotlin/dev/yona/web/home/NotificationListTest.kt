@@ -195,4 +195,19 @@ class NotificationListTest : AbstractIntegrationTest() {
         val result = mockMvc.perform(get("/notification").param("from", "0").param("limit", "20")).andExpect(status().isOk).andReturn().response
         assertTrue(Jsoup.parse(result.contentAsString).select("li.notification-stream").isEmpty())
     }
+
+    @Test
+    fun `지금 읽을 수 없는 대상의 알림은 보이지 않고 그 앞의 알림은 더 보기로 읽는다`() {
+        val me = user(); val sender = user(); val open = issue(sender); val closed = issue(sender); val session = login(me)
+        event(sender, me, open, EventType.NEW_ISSUE, null, "옛 본문", ago = 60_000)
+        repeat(20) { event(sender, me, closed, EventType.NEW_ISSUE, null, "비밀 본문") }
+        closed.project!!.projectScope = ProjectScope.PRIVATE; projects.save(closed.project!!)
+        for (path in listOf("/notifications", "/notification?from=0&limit=20")) {
+            val doc = page(path, session); assertEquals(0, doc.select("li.notification-stream").size, path); assertTrue("비밀 본문" !in doc.html()); assertNotNull(doc.selectFirst("#notification-more"), path)
+        }
+        assertEquals(listOf("옛 본문"), page("/notification?from=20&limit=20", session).select("li.notification-stream .message").map { it.text() })
+        // 공유를 해제했다는 알림은 읽을 권한을 잃은 사람에게 알리는 것이다
+        event(sender, me, closed, EventType.ISSUE_SHARER_CHANGED, me.loginId, null)
+        assertEquals(1, page("/notifications", session).select("li.notification-stream").size)
+    }
 }

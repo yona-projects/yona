@@ -277,7 +277,7 @@ updated: 2026-12-29
 
 ## 15. 시험 근거
 
-`src/test/kotlin/dev/yona/web/site/`의 `SiteUserManagementTest`(35), `SiteContentListsTest`(14), `SiteMailTest`(21), `SiteUpdateAndDiagnosticTest`(13), `SiteUpdateCheckOffTest`, `SiteDataTest`(21), `SiteTusImportTest`, `SiteExportConsistencyTest`(6), `SitePageNumZeroTest`(4). 접근 체인은 `web/access/ClosedSiteChainTest`, `AccessChainOrderTest`. 감사 화면은 `domain/audit/AuditViewTest`, `AuditStreamViewTest`. 비밀번호 찾기는 `web/user/PasswordResetTest`, `PasswordResetSsoTest`. 스크립트는 `src/test/js/`에서 `requestas.test.mjs`(`yona.Request`), `site.test.mjs`(프로젝트 삭제), `dataimport.test.mjs`(`site.DataImport`), `misc.test.mjs`(`site.MassMail`), `templatedetails.test.mjs`와 `overlap.test.mjs`(사용자 목록 인라인 스크립트)이다.
+`src/test/kotlin/dev/yona/web/site/`의 `SiteUserManagementTest`, `SiteContentListsTest`, `SiteMailTest`, `SiteUpdateAndDiagnosticTest`, `SiteUpdateCheckOffTest`, `SiteDataTest`, `SiteTusImportTest`, `SiteExportConsistencyTest`, `SitePageNumZeroTest`. 접근 체인은 `web/access/ClosedSiteChainTest`, `AccessChainOrderTest`. 감사 화면은 `domain/audit/AuditViewTest`, `AuditStreamViewTest`. 비밀번호 찾기는 `web/user/PasswordResetTest`, `PasswordResetSsoTest`. 스크립트는 `src/test/js/`에서 `requestas.test.mjs`(`yona.Request`), `site.test.mjs`(프로젝트 삭제), `dataimport.test.mjs`(`site.DataImport`), `misc.test.mjs`(`site.MassMail`), `templatedetails.test.mjs`와 `overlap.test.mjs`(사용자 목록 인라인 스크립트)이다.
 
 ## 16. 범위 점검
 

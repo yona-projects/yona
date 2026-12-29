@@ -234,7 +234,7 @@ class AutoLinkRenderer(
      * 보는 사람이 [project]의 코드를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트의 커밋은 커밋 화면과 같이 구성원에게만 드러낸다. 메일은 로그인한 사용자 없이 그리고 받는 사람이
      * 구성원인지 알 수 없으므로 링크로 바꾸지 않는다.
      */
-    private fun codeAccessible(project: Project): Boolean = project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, currentUserProvider.get().user)
+    private fun codeAccessible(project: Project): Boolean = !accessControl.isCodeHidden(currentUserProvider.get().user, project)
 
     /** Git 저장소에서 [sha]가 가리키는 커밋의 전체 번호와 짧은 번호이다. 없거나 여럿에 맞으면 `null`이다. */
     private fun gitCommit(repository: Repository, sha: String): Pair<String, String>? = try {

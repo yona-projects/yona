@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 화면 동작 계약(v2 UI 계약)
 
-`ui-improvements` 브랜치의 **템플릿 230개 전부**를 기준으로, 화면의 모든 단추, 링크, 폼, 단축키, 레이아웃 규칙, 팝업과 모달을 스크립트, 컨트롤러, 권한까지 따라가 정리한 문서이다. 새 UI는 이 계약대로 동작하면 기존 기능과 같아야 한다. 조사는 담당 영역 여덟 개로 나누어 했고, 각 파일 끝의 "범위 점검" 표에 템플릿별로 어느 절에서 다루었는지 적었다(230개 모두 언급됨을 확인했다). 230개는 조사한 때의 수이고 지금은 231개이다(`shell/`의 사이드바 조각이 더해졌다).
+`ui-improvements` 브랜치의 **템플릿 230개 전부**를 기준으로, 화면의 모든 단추, 링크, 폼, 단축키, 레이아웃 규칙, 팝업과 모달을 스크립트, 컨트롤러, 권한까지 따라가 정리한 문서이다. 새 UI는 이 계약대로 동작하면 기존 기능과 같아야 한다. 조사는 담당 영역 여덟 개로 나누어 했고, 각 파일 끝의 "범위 점검" 표에 템플릿별로 어느 절에서 다루었는지 적었다(230개 모두 언급됨을 확인했다). 230개는 조사한 때의 수이고 지금은 232개이다(5개가 없어지고 7개가 생겼다, [ui-screen-map.md](../architecture/ui-screen-map.md)).
 
 **`next`와의 관계(2026-11-11)**: 이 조사로 찾아 고친 소스 변경(A-457~A-465)은 `next`에도 같은 내용으로 들어 있고 두 브랜치의 `src`는 같다(2026-11-11 확인). 이 `ui-contract/`와 재현 기록은 그때 `ui-improvements`에만 있었으나 2026-11-16에 `next`로 합쳤고 지금은 `next`에서 고친다. 아래 표에서 "수정됨"이라고 한 항목은 두 브랜치 모두에 적용되어 있다.
 
@@ -25,7 +25,7 @@ updated: 2026-12-29
 | 코드 주고받기와 코드 | [pullrequest.md](pullrequest.md), [code.md](code.md), [code-diff-script.md](code-diff-script.md), [code-vcs.md](code-vcs.md) | `pullrequest/`, `code/`(28개) |
 | 그룹과 사이트 관리 | [organization.md](organization.md), [organization-lists.md](organization-lists.md), [organization-oauth.md](organization-oauth.md), [site.md](site.md), [site-settings.md](site-settings.md) | `organization/`, `site/`(31개) |
 | 게시판, 위키, 검색 등 | [board.md](board.md), [wiki.md](wiki.md), [search.md](search.md), [misc.md](misc.md) | `board/`, `wiki/`, `search/`, `migration/`, `welcome/`, `audit/`(24개) |
-| 사용자와 인증 | [user.md](user.md), [user-security.md](user-security.md), [oauth.md](oauth.md) | `user/`, `oauth/`, `oauth2/`(35개) |
+| 사용자와 인증 | [user.md](user.md), [user-security.md](user-security.md), [oauth.md](oauth.md) | `user/`, `oauth/`, `oauth2/`(36개) |
 | 사이트 관리자 역할(횡단) | [admin-role.md](admin-role.md) | 관리자 전용 요소, 우회 규칙, 설정 영향, 전체 템플릿 대상 |
 
 ## 수정으로 달라진 화면 계약 (2026-11-11, A-462, A-464, A-465)
@@ -35,7 +35,7 @@ updated: 2026-12-29
 **주소와 스크립트 규칙**
 - **컨텍스트 경로**: 서버를 하위 경로(`yona.application-context`, 예 `https://서버/yona/`)에 올려도 모든 내부 주소는 접두어를 가져야 한다. 템플릿은 `@{...}`나 `@{|/${값}|}`를 쓰고, 서버가 만드는 주소(아바타, 로고, 이벤트 줄 HTML)는 `SiteUrls.path`를 쓴다. 정적 스크립트는 전역 `window.yonaContextPath`를 앞에 붙인다. 인라인 `background-image:url(...)`도 같다. 시험 `ContextPathLinksTest`가 `/yona` 경로로 주요 화면을 그려 접두어 없는 주소를 찾는다. 사용자가 본문에 직접 쓴 `/assets/...` 같은 주소는 대상이 아니다.
 - **알림 문구**: `$yona.alert`와 `$yona.notify`는 넘긴 글을 HTML로 해석한다. 사용자가 정한 값(라벨, 프로젝트, 사용자 이름, 서버 응답 본문)은 `$yona.escapeHtml`로 감싸서 넘긴다. 고정 문구는 `Messages(키)`를 쓰고 영어 문구를 박지 않는다.
-- **중복 제출**: 만들기 폼은 `data-submit-once`를 달면 제출 뒤 제출 단추가 잠긴다(`esm/ui/SubmitOnce.js`). 토큰 만들기, OAuth 앱, 이메일 추가, 프로필 폼에 적용했다.
+- **중복 제출**: 만들기 폼은 `data-submit-once`를 달면 제출 뒤 제출 단추가 잠긴다(`esm/ui/SubmitOnce.js`). 토큰 만들기, OAuth 앱, 이메일 추가와 확인, 프로필 폼에 적용했다.
 - **상태를 바꾸는 요청**: 이슈 다음 상태는 화면이 POST로 보낸다(`POST .../issue/{n}/nextstate`, GET도 받는다).
 
 **기능 규칙이 바뀐 화면**

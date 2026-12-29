@@ -73,13 +73,13 @@ class HomeController(
 
     /** [page]로 이동하면 다시 홈이 열리는지이다. 브라우저처럼 `.`과 `..` 구간을 풀고 질의와 해시를 뗀 경로로 본다. */
     private fun opensHome(page: String): Boolean =
-        org.springframework.util.StringUtils.cleanPath(page.substringBefore('?').substringBefore('#').trim('/')).trim('/') in HOME_ALIASES
+        org.springframework.util.StringUtils.cleanPath(page.substringBefore('?').substringBefore('#').trim('/')).split('/').dropWhile { it == ".." || it == "." }.joinToString("/").trim('/') in HOME_ALIASES
 
     private fun notificationsPage(): ModelAndView {
         val user = currentUserProvider.get().user
-        val notifications = user?.let { items.assemble(notificationEvents.findByReceiver(it, 0, PAGE_SIZE), it) }.orEmpty()
+        val events = user?.let { notificationEvents.findByReceiver(it, 0, PAGE_SIZE) }.orEmpty()
         return ModelAndView("index/notifications")
-            .addObject("notifications", notifications)
+            .addObject("notifications", items.assemble(events, user)).addObject("moreNotifications", events.isNotEmpty())
             .addObject("menuTab", "TAB_NOTI")
     }
 

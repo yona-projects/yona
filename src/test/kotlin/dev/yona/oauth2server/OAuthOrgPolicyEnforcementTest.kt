@@ -208,4 +208,19 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
         policy.setRestricted(w.org, true, w.admin)
         for (path in paths) body(path).let { assertTrue("비밀" !in it && "공개 일감" in it, "$path: $it") }
     }
+
+    @Test
+    fun `승인하지 않은 앱에는 코드를 구성원에게만 연 공개 프로젝트의 풀 리퀘스트와 코드가 구성원의 토큰이어도 보이지 않는다`() {
+        val w = World(); w.open.isCodeAccessibleMemberOnly = true; projects.save(w.open)
+        em.persist(dev.yona.domain.pullrequest.PullRequest(title = "숨긴 요청", body = "b", toProject = w.open, fromProject = w.open, toBranch = "refs/heads/master", fromBranch = "refs/heads/f", contributor = w.member, created = Date(), updated = Date(), state = dev.yona.domain.enumeration.State.OPEN, number = 1).also { it.assignees.add(w.member) })
+        em.flush()
+        val base = "/-_-api/v1/owners/${w.org.name}/projects/open"; val t = token(w.member, app(user()))
+        fun answer(path: String) = mockMvc.perform(get(path).header("Authorization", bearer(t))).andReturn().response
+        val lists = listOf("/-_-api/v1/user/status", "/-_-api/v1/search/pullrequests?keyword=숨긴")
+        assertEquals(200, answer("$base/pullrequests").status); for (path in lists) assertTrue("숨긴 요청" in answer(path).contentAsString, path)
+        policy.setRestricted(w.org, true, w.admin)
+        for (path in listOf("$base/pullrequests", "$base/pullrequests/1", "$base/activity/commits")) assertEquals(403, answer(path).status, path)
+        for (path in lists) answer(path).let { assertEquals(200, it.status); assertTrue("숨긴 요청" !in it.contentAsString, path) }
+        assertEquals(200, answer("$base/issues").status)
+    }
 }

@@ -42,7 +42,7 @@ updated: 2026-12-29
 저장(`NotificationEvents`):
 - `add`: 같은 리소스의 직전 이벤트가 `yona.notification-draft-time`(기본 30초) 안에 같은 사용자의 같은 종류이면 합친다(A→B, B→C ⇒ A→C. B→A이면 둘 다 지운다). 삭제, 새 커밋, 가입 승인, 리뷰 판정과 해제, 리뷰 요청은 서로 다른 일이라 합치지 않는다(D-162, D-35).
 - `addWithoutSkip`: 직전 값을 정확히 되돌릴 때만 지운다. 수신자는 공유자 추가일 때만 거른다.
-- 수신자 거르기: 아이디가 없거나, 리소스를 읽을 수 없거나(코드를 구성원에게만 연 프로젝트의 풀 리퀘스트와 리뷰는 구성원만, A-764), 프로젝트를 구독 중이면서 이 종류를 끈 사용자를 뺀다(프로젝트를 구독하지 않으면 남긴다). 거른 뒤 수신자가 없으면 저장하지 않는다.
+- 수신자 거르기: 아이디가 없거나, 리소스를 읽을 수 없거나(코드를 구성원에게만 연 프로젝트의 풀 리퀘스트와 리뷰는 구성원만, A-764), 프로젝트를 구독 중이면서 이 종류를 끈 사용자를 뺀다(프로젝트를 구독하지 않으면 남긴다). 거른 뒤 수신자가 없으면 저장하지 않는다. 메일을 보내기 직전과 웹의 알림 목록에서도 지금 읽을 수 있는지 다시 본다(`NotificationReaders`). 공유 해제와 가입 신청의 처리, 삭제 알림은 권한이 없어도 보인다.
 - 저장하면 메일 대기열(`notification_mail`) 행도 만든다.
 
 웹훅은 `WebhookListener`가 같은 활동을 받아 따로 보낸다([webhooks.md](webhooks.md)).
@@ -92,4 +92,4 @@ updated: 2026-12-29
 
 ## 테스트
 
-`NotificationEventsTest` 15, `NotificationListenerTest` 14, `NotificationMemberRequestTest` 4, `NotificationReceiversTest` 7, `MailDiffTest` 7, `NotificationMessagesTest` 15, `NotificationMergerTest` 4, `MailRecipientsTest` 6, `MailHtmlTest` 9, `NotificationMailSenderTest` 18, `NotificationMailSchedulerTest` 8, `SystemMailsTest` 11, `NotificationCleanerTest` 4, `NotificationListTest` 10, `ProjectWatchTest` 11.
+`NotificationEventsTest`, `NotificationListenerTest`, `NotificationMemberRequestTest`, `NotificationReceiversTest`, `MailDiffTest`, `NotificationMessagesTest`, `NotificationMergerTest`, `MailRecipientsTest`, `MailHtmlTest`, `NotificationMailSenderTest`, `NotificationMailSchedulerTest`, `SystemMailsTest`, `NotificationCleanerTest`, `NotificationListTest`, `ProjectWatchTest`.

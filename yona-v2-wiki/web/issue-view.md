@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 보기, 다음 상태, 삭제
 
-구현은 `IssueViewController`, `IssueViewAssembler`(화면 모델), `IssueEventHtml`(타임라인 이벤트), `IssueService`(`toNextState`, `canBeDeleted`, `delete`), `RecentIssueService`이고 화면은 `issue/{view,partial-comments,partial-comment,partial-index-comments,partial-voters,partial-voter-list,partial-show-selected-label,partial-subtasks}.html`, `common/{comment-form,comment-update-form,child-comments,child-comment-form,comment-delete-modal,partial-history,attachment-file,tasklist-bar}.html`이다. 테스트는 `IssueViewTest` 61건, `IssueActionsTest` 13건과 `IssueServiceTest`의 상태, 삭제 시험이다.
+구현은 `IssueViewController`, `IssueViewAssembler`(화면 모델), `IssueEventHtml`(타임라인 이벤트), `IssueService`(`toNextState`, `canBeDeleted`, `delete`), `RecentIssueService`이고 화면은 `issue/{view,partial-comments,partial-comment,partial-index-comments,partial-voters,partial-voter-list,partial-show-selected-label,partial-subtasks}.html`, `common/{comment-form,comment-update-form,child-comments,child-comment-form,comment-delete-modal,partial-history,attachment-file,tasklist-bar}.html`이다. 테스트는 `IssueViewTest`, `IssueActionsTest`와 `IssueServiceTest`의 상태, 삭제 시험이다.
 
 ## 보기 (`GET /:user/:project/issue/:number`)
 
@@ -29,7 +29,7 @@ updated: 2026-12-29
 - **작성자**: 아바타, 표시 이름, 아이디. 변경 이력이 있으면 익명에게는 로그인 링크, 로그인한 사용자에게는 대화상자(정화한 HTML)와 마지막 수정자, 시각.
 - **본문**: 마크다운 렌더링(수정 권한이 있으면 체크리스트를 고칠 수 있게 `data-allowed-update`), 숨은 폼(체크리스트 갱신 API용 본문 원문), 첨부 목록(JSON), 비어 있으면 빈 칸.
 - **동작 줄**: 구독 단추(구독 권한이 있을 때, 구독 중이면 `ybtn-watching`), 공유 단추(수정 권한), 가중치 올림, 내림, 추천(댓글을 쓸 수 있으면 링크, 아니면 로그인 안내)과 추천자 아바타, 번역 단추(번역 API가 설정된 경우에 로그인한 사용자만. 실패하면 알리고 다시 누를 수 있다), 수정, 삭제 아이콘(삭제할 수 없는 이슈는 설명이 붙은 비활성 단추, 수정 권한이 없으면 "원본 보기" 아이콘).
-- **공유자**: 수정 권한이 있으면 입력 상자(`issueSharer`, 로그인 ID를 쉼표로 이은 값), 없으면 이름 목록.
+- **공유자**: 수정 권한이 있으면 다중 선택 상자(`select#issueSharer`, 값은 로그인 ID), 없으면 이름 목록.
 - **하위 이슈**: 부모와 열림, 닫힘 하위 이슈 목록과 진행 막대. 공유받은 하위 이슈에서는 보이지 않는다.
 - **댓글(초안은 제외)**: 시간 순서로 댓글과 이벤트를 섞은 타임라인, 댓글 등록 폼(권한이 없으면 비활성 상자). 한 줄 댓글은 부모 댓글 아래에 보이고 타임라인에는 따로 나오지 않는다. 각 댓글에 새 이슈로 만들기, 추천자(5명을 넘으면 요약과 대화상자), 추천 단추, 수정(`common/comment-update-form`), 삭제 단추가 있다.
 - **오른쪽 창**: 새 하위 이슈, 담당자(수정 권한이 있으면 선택, 없으면 이름), 마일스톤(없으면 새 마일스톤 링크, 수정 권한이 있으면 선택, 없으면 링크), 마감일과 상태(기한 지남, 남은 기간), 라벨(수정 권한이 있으면 선택, 없으면 목록 링크), 댓글 색인(앞 60자, 멘션 표시). 이 폼(`issueUpdateForm`)의 마일스톤, 마감일, 라벨은 바뀔 때마다 일괄 변경(`POST issues`)으로, 담당자는 `POST issue/:number/assignees`로 보낸다. v1.6의 수정, 삭제 아이콘은 이 창에서 없앴다(A-592).
@@ -39,9 +39,9 @@ updated: 2026-12-29
 
 `IssueEventHtml`이 `li.event`를 만든다. 상태(`issue.event.open|closed`), 담당자(자신에게 할당, 할당, 해제), 마일스톤, 커밋 참조, 이동, 풀 리퀘스트 참조, 공유자 추가, 삭제(이어지면 제목 생략), 라벨 추가, 삭제(색 상자), 그 밖(`값 by 사용자`)을 그린다. 본문 변경 이벤트는 그리지 않는다. 사용자가 쓴 값은 모두 이스케이프한다.
 
-### 추천자 대화상자 (v1.6 동작 재현)
+### 추천자 대화상자
 
-v1.6은 추천자 아바타를 그리면서 같은 집합에서 현재 사용자를 실제로 빼 버려, 그 뒤에 그려지는 추천자 대화상자에는 **현재 사용자가 빠지고**, 추천자가 나 하나뿐이면 대화상자가 없다(R-25).
+v1.6은 추천자 아바타를 그리면서 같은 집합에서 현재 사용자를 실제로 빼 버려, 그 뒤에 그려지는 추천자 대화상자에는 **현재 사용자가 빠지고**, 추천자가 나 하나뿐이면 대화상자가 없다. v2는 고쳐서 나를 포함한 모든 추천자를 보인다(R-25).
 
 ## 타임라인 조각 (`GET issue/:number/timeline`)
 

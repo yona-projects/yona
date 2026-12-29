@@ -46,6 +46,7 @@ import kotlin.test.assertTrue
 class AccessControlTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var accessControl: AccessControl
+    @Autowired private lateinit var entityManager: jakarta.persistence.EntityManager
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var projectUsers: ProjectUserRepository
@@ -112,6 +113,19 @@ class AccessControlTest : AbstractIntegrationTest() {
         assertEquals(listOf(false, true, true), listOf(colleague, member, admin).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.REVIEW_COMMENT) })
         assertEquals(listOf(false, false, true), listOf(author, colleague, member).map { accessControl.isResourceCreatable(it, hidden[2], ResourceType.REVIEW_COMMENT) })
         assertTrue(accessControl.isProjectResourceCreatable(outsider, project, ResourceType.ISSUE_POST))
+        // 온라인 커밋은 푸시와 같은 규칙이다. 조직의 구성원과 관리자는 이 설정과 관계없이 푸시할 수 있다
+        assertEquals(listOf(false, true, true, true), listOf(outsider, colleague, orgAdmin, member).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.COMMIT) })
+    }
+
+    @Test
+    fun `코드 알림의 받는 사람을 거르는 질의는 비구성원 수만큼 늘지 않는다`() {
+        val project = project(ProjectScope.PUBLIC, user()); project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val member = user().also { join(it, project, RoleType.MEMBER) }; val resource = projectResource(project, ResourceType.PULL_REQUEST)
+        fun queries(outsiders: Int): Long {
+            val receivers = List(outsiders) { user() } + member; entityManager.flush()
+            return dev.yona.support.QueryCounter.count { assertEquals(listOf(member), accessControl.readersAmong(receivers, resource)) }
+        }
+        val few = queries(2); assertEquals(few, queries(30))
     }
 
     // --- 이슈 초안 ---

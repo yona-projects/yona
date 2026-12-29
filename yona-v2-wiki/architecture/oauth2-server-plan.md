@@ -8,7 +8,7 @@ updated: 2026-12-29
 
 > **상태: 구현 완료(2026-11-02).** 구현된 모습은 [oauth2-server.md](oauth2-server.md)이다. 아래는 구현 전에 세운 계획이며 단계 0~8의 결과는 그 문서와 `decisions.md` A-329가 기록한다. (처음에는 선생님이 착수를 지시하기 전에는 구현하지 않는다는 조건이 있었고 착수 지시를 받아 구현했다.) 결정은 [decisions.md](../decisions.md) D-71에서 2026-11-02에 확정되었다(OIDC는 X-40으로 미루고, git과 SVN HTTP에는 OAuth 토큰을 받지 않는다). 뒤로 미룬 조직 소유 앱(X-39), OIDC(X-40), MCP 서버(X-6)도 그 뒤에 모두 구현했다.
 >
-> 구현이 계획과 다른 것: `oauth2`는 처음에 로그인 ID 예약어에 더하지 않았다가 2026-12-29에 더했다(A-765). `.well-known`은 로그인 ID 형식에 맞지 않아 더할 필요가 없다. 감사 이벤트는 `oauth.client_registered`가 아니라 `oauth.client_created`, `oauth.revoked`가 아니라 `oauth.authorization_revoked`이고 `oauth.denied`는 없다. 지표는 `yona.oauth.tokens{grant, client_type}` 하나이다. CIMD 문서 가져오기의 한도는 주소당이 아니라 서버 전체 분당 60번, 한 사용자 분당 20번이다. OIDC의 사용자 정보 주소는 `/oauth2/userinfo`이다.
+> 구현이 계획과 다른 것: `oauth2`는 처음에 로그인 ID 예약어에 더하지 않았다가 2026-12-29에 더했다(A-765). `.well-known`은 로그인 ID 형식에 맞지 않아 더할 필요가 없다. 감사 이벤트는 `oauth.client_registered`가 아니라 `oauth.client_created`, `oauth.revoked`가 아니라 `oauth.authorization_revoked`이고 `oauth.denied`는 없다. 지표는 `yona.oauth.tokens{grant, client_type}` 하나이다. CIMD 문서 가져오기의 한도는 주소당이 아니라 서버 전체 분당 60번, 한 사용자 분당 20번이고 같은 주소는 10초에 한 번이다. OIDC의 사용자 정보 주소는 `/oauth2/userinfo`이다.
 
 ## 1. 목적
 

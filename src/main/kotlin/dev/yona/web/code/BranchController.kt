@@ -69,7 +69,7 @@ class BranchController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         // 원본으로 보낸 풀 리퀘스트는 원본의 풀 리퀘스트를 볼 수 있는 사람에게만 보인다. 제목과 주소에 비공개 원본의 내용과 이름이 드러난다
-        val original = originals.visible(project, viewer)?.takeIf { it.isCodeAccessibleMemberOnly != true || projectService.hasMember(it, viewer) }
+        val original = originals.visible(project, viewer)?.takeIf { !accessControl.isCodeHidden(viewer, it) }
         val head = branchService.headBranch(project, original) ?: return ErrorViews.notFound("error.notfound", views.of(project), "code")
         val others = branchService.branches(project, original).filter { it.name != head.name }
         // v1.6 branches.scala.html은 project.asResource()(전역 리소스)로 판정한다. 요청 처리(@IsAllowed)와 같은 기준이다.

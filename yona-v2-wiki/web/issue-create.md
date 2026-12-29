@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 이슈 등록
 
-구현은 `IssueCreateController`(폼, 등록), `IssueService`(만들기), `IssueFormSupport`(선택지), `IssueFormApiController`(자동 완성), `TitleHeadService`, `MentionService`, `IssueEventService`이다. 화면은 `issue/{create,partial-assignee,partial-select-subtask}.html`이다. 테스트는 `IssueCreateTest` 36건, `IssueServiceTest` 44건(수정, 상태, 삭제 포함), `IssueEventServiceTest` 6건, `TitleHeadServiceTest` 4건, `MentionServiceTest` 9건, `IssueFormApiTest` 10건이다.
+구현은 `IssueCreateController`(폼, 등록), `IssueService`(만들기), `IssueFormSupport`(선택지), `IssueFormApiController`(자동 완성), `TitleHeadService`, `MentionService`, `IssueEventService`이다. 화면은 `issue/{create,partial-assignee,partial-select-subtask}.html`이다. 테스트는 `IssueCreateTest`, `IssueServiceTest`(수정, 상태, 삭제 포함), `IssueEventServiceTest`, `TitleHeadServiceTest`, `MentionServiceTest`, `IssueFormApiTest`이다.
 
 ## 폼 (`GET /:user/:project/issueform`)
 

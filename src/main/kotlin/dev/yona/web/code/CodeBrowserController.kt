@@ -59,7 +59,7 @@ class CodeBrowserController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         notSupported(project)?.let { return it }
         val viewer = currentUserProvider.get().user
-        if (project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, viewer)) {
+        if (accessControl.isCodeHidden(viewer, project)) {
             return ErrorViews.forbidden("error.forbidden", views.of(project))
         }
         if (service.isEmpty(project)) {

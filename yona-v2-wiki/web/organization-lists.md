@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 조직 이슈 목록과 풀 리퀘스트 목록
 
-조직 사이드바(`ShellNav.organization`. v1.6은 조직 메뉴의 탭)의 "Issue", "Pull Request" 항목이 여는 화면이다. 조직에 속한 프로젝트 가운데 현재 사용자가 볼 수 있는 프로젝트의 이슈, 풀 리퀘스트를 한곳에 모아 보여 준다. 조직 게시판 목록([organization.md](organization.md))과 같은 틀(`organizationLayout`, 조직 머리말, 사이드바)을 쓴다. 2026-10-25 동등성 점검(9a)에서 메뉴 링크는 있는데 화면이 없는 것으로 드러나 이식했다. 테스트는 `OrganizationListsTest` 28건이다.
+조직 사이드바(`ShellNav.organization`. v1.6은 조직 메뉴의 탭)의 "Issue", "Pull Request" 항목이 여는 화면이다. 조직에 속한 프로젝트 가운데 현재 사용자가 볼 수 있는 프로젝트의 이슈, 풀 리퀘스트를 한곳에 모아 보여 준다. 조직 게시판 목록([organization.md](organization.md))과 같은 틀(`organizationLayout`, 조직 머리말, 사이드바)을 쓴다. 2026-10-25 동등성 점검(9a)에서 메뉴 링크는 있는데 화면이 없는 것으로 드러나 이식했다. 테스트는 `OrganizationListsTest`이다.
 
 ## 요청
 

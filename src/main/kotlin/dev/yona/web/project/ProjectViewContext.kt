@@ -143,7 +143,7 @@ class ProjectViewContext(
     val member: Boolean by lazy { deps.projectService.hasMember(project, viewer) }
 
     /** 코드를 볼 수 있으면 `true`이다. 코드 열람을 구성원으로 제한한 프로젝트는 구성원만 볼 수 있다. */
-    val codeAccessible: Boolean get() = project.isCodeAccessibleMemberOnly != true || member
+    val codeAccessible: Boolean by lazy { !deps.accessControl.isCodeHidden(viewer, project) }
 
     /** 화면에 보일 포크의 원본이다. 포크가 아니거나 보는 사용자가 원본을 읽을 수 없으면 `null`이다. */
     val original: Project? by lazy { deps.originals.visible(project, viewer) }

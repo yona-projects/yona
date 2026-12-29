@@ -35,4 +35,4 @@ v1.6은 조회 결과를 `CacheStore.projectMap`(`소유자/이름 -> 프로젝�
 
 ## 검증
 
-`ProjectServiceTest` 15건: 대소문자, URL 인코딩, 한글, 이전 위치 폴백과 최신 선택, 현재 이름 우선, 소속 판정, 개수 규칙.
+`ProjectServiceTest`: 대소문자, URL 인코딩, 한글, 이전 위치 폴백과 최신 선택, 현재 이름 우선, 소속 판정, 개수 규칙.

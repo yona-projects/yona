@@ -197,7 +197,7 @@ class SearchService(
 
         /** 볼 수 있는 프로젝트의 조건이다. 전체 범위와 조직 범위의 기준이 다르다. */
         private fun visibleProjects(projectPath: String): String {
-            // 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원에게만 보인다. v1.6은 프로젝트 검색만 따르고 이슈와 글 검색은 우회할 수 있었다(R-50-4)
+            // 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원과 소속 조직의 구성원에게만 보인다. v1.6은 프로젝트 검색만 따르고 이슈와 글 검색은 우회할 수 있었다(R-50-4)
             val hide = properties.hideProjectListing
             val id = me() ?: return (if (hide) "1 = 0" else "$projectPath.projectScope = :publicScope").also { params["publicScope"] = ProjectScope.PUBLIC }
             params["me"] = id
@@ -207,7 +207,7 @@ class SearchService(
             if (organization != null) {
                 val organizationMember = isOrganizationMember(requireNotNull(organization.id), id)
                 return if (organizationMember) {
-                    params["publicScopes"] = if (hide) listOf(ProjectScope.PROTECTED) else listOf(ProjectScope.PUBLIC, ProjectScope.PROTECTED)
+                    params["publicScopes"] = listOf(ProjectScope.PUBLIC, ProjectScope.PROTECTED)
                     "($member or $projectPath.projectScope in :publicScopes)"
                 } else {
                     if (hide) "($member)" else "($member or $projectPath.projectScope = :publicScope)"
@@ -231,7 +231,7 @@ class SearchService(
             return base
         }
 
-        /** 프로젝트 검색의 가시성이다. 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원만 찾는다. */
+        /** 프로젝트 검색의 가시성이다. 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원과 소속 조직의 구성원만 찾는다. */
         private fun projectCondition(): String {
             val hide = properties.hideProjectListing
             val organization = scope.organization?.let { params["scopeOrg"] = it.id; " and i.organization.id = :scopeOrg" }.orEmpty()
@@ -246,8 +246,8 @@ class SearchService(
             val organizations = myOrganizationIds(id)
             if (organizations.isNotEmpty()) {
                 params["myOrganizations"] = organizations
-                params["protectedScope"] = ProjectScope.PROTECTED
-                visible += "(i.organization.id in :myOrganizations and i.projectScope = :protectedScope)"
+                params["privateScope"] = ProjectScope.PRIVATE
+                visible += "(i.organization.id in :myOrganizations and i.projectScope <> :privateScope)"
             }
             visible += "exists (select 1 from ProjectUser pu where pu.project.id = i.id and pu.user.id = :me)"
             return "(${visible.joinToString(" or ")}) and ${readable("i")} and ${keywordMatches()}$organization"

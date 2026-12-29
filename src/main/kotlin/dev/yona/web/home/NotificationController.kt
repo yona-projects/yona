@@ -27,9 +27,9 @@ class NotificationController(
     fun notifications(@RequestParam from: Int, @RequestParam limit: Int): ModelAndView {
         if (from < 0 || limit !in 1..MAX_LIMIT) return ErrorViews.badRequest()
         val user = currentUserProvider.get().user
-        val notifications = user?.let { items.assemble(events.findByReceiver(it, from, limit), it) }.orEmpty()
+        val found = user?.let { events.findByReceiver(it, from, limit) }.orEmpty()
         return ModelAndView("index/partial-notifications :: list(notifications=${'$'}{notifications}, from=${'$'}{from}, size=${'$'}{size})")
-            .addObject("notifications", notifications).addObject("from", from).addObject("size", limit)
+            .addObject("notifications", items.assemble(found, user)).addObject("moreNotifications", found.isNotEmpty()).addObject("from", from).addObject("size", limit)
     }
 
     private companion object {

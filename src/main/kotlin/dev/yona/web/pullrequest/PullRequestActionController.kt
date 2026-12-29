@@ -229,7 +229,7 @@ class PullRequestActionController(
     /** 지금 사용자가 [project]의 코드를 볼 수 있으면 `true`이다. 풀 리퀘스트를 만들 때와 같은 기준이다: 프로젝트를 읽을 수 있고, 코드를 구성원에게만 연 프로젝트이면 구성원이어야 한다. */
     private fun canReadCode(project: Project): Boolean {
         val viewer = currentUserProvider.get().user
-        return accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && (project.isCodeAccessibleMemberOnly != true || projectService.hasMember(project, viewer))
+        return accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && !accessControl.isCodeHidden(viewer, project)
     }
 
     private fun find(owner: String, name: String, id: Long): Pair<Project, PullRequest>? {

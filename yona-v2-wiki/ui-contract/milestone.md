@@ -72,7 +72,7 @@ updated: 2026-12-29
 `menuSetting.milestone`이 켜져 있으면 인라인 스크립트가 `yona.ShortcutKey.setKeymapLink({"N": "/{u}/{p}/newMilestoneForm"})`를 등록한다. 입력란에 초점이 있으면 동작하지 않는다. **`canCreate` 조건이 없어서** 만들 권한이 없는 사용자가 `N`을 누르면 서버가 로그인 303 또는 403을 돌려준다(milestone-F6). 사이드바 이동으로 화면을 떠나면 `N`을 푼다. 메뉴의 `M` 단축키는 `project/menu`가 등록한다.
 
 ### 2.5 빈 상태, 경계
-마일스톤이 없으면 `milestone.is.empty`. 마일스톤이 1개면 정렬 링크와 검색 상자가 없다. 이슈는 열림, 닫힘으로 나눠 번호순(`IssueRepository.findSummariesByMilestoneIds`)이며 개수 제한이 없고 초안은 빼고 하위 이슈는 넣는다.
+마일스톤이 없으면 `milestone.is.empty`. 마일스톤이 1개면 정렬 링크와 검색 상자가 없다. 이슈는 열림, 닫힘으로 나눠 id 순(`IssueRepository.findSummariesByMilestoneIds`)이며 개수 제한이 없고 초안은 빼고 하위 이슈는 넣는다.
 
 ### 2.6 시험
 `MilestoneTest` (`src/test/kotlin/dev/yona/web/issue/MilestoneTest.kt`).
@@ -137,7 +137,7 @@ updated: 2026-12-29
 | 파일 올리기 | 조각 `fileUploader('MILESTONE', id)` | `signedIn` | 첨부를 올리고 본문에 끼움(`yona.Files`, `yona.Attachments`). 만들기는 `null`, 고치기는 마일스톤 id | `create.html`, `milestone.Write.js` |
 | 저장 | 제출 | 항상 | 클라이언트 검사를 통과하면 기다리던 임시 저장을 취소하고 `removeCurrentPageTemprarySavedContent()`로 지운 뒤 제출. 걸리면 임시 저장은 남는다 | `milestone.Write.js` |
 | 취소 | 링크 | 항상 | `/milestones` | `create.html` |
-| 상태 라디오 | 라디오 `state` | 항상 | `OPEN`, `CLOSED`. 만들기는 늘 열림(오류로 다시 그려도), 고치기는 현재 값(오류로 다시 그리면 제출한 값) | |
+| 상태 라디오 | 라디오 `state` | 항상 | `OPEN`, `CLOSED`. 만들기는 처음에 열림이고 오류로 다시 그리면 고른 상태, 고치기는 현재 값(오류로 다시 그리면 제출한 값) | |
 | 마감일 `#dueDate` | 입력 | 항상 | 직접 입력하거나 달력에서 고름. 입력란을 벗어나면(`blur`) 달력에 반영하고 값을 `YYYY-MM-DD`로 바로잡음(`2027-2-3`, `/` 또는 `.` 구분도 받음) | `milestone.Write.js`, `esm/ui/Calendar.js` `inline` |
 | 달력 `#datepicker` | 항상 보이는 달력(vanilla-calendar-pro) | 항상 | 날짜를 고르면 입력란에 `YYYY-MM-DD` 채움(`change`는 내지 않음). 월, 요일 이름은 `yona.language`를 따름 | `Calendar.js` `inline` |
 

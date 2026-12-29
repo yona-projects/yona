@@ -19,6 +19,8 @@ import kotlin.test.assertTrue
 class LdapSettingsServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: LdapSettingsService
+    @Autowired private lateinit var properties: dev.yona.config.YonaProperties
+    @Autowired private lateinit var audit: dev.yona.domain.audit.AuditRecorder
     @Autowired private lateinit var repository: LdapSettingsRepository
     @Autowired private lateinit var logs: dev.yona.domain.audit.AuditLogRepository
 
@@ -232,5 +234,12 @@ class LdapSettingsServiceTest : AbstractIntegrationTest() {
         val details = logs.findAll().single { it.action == "site.sso_changed" }.details!!
         for (expected in listOf("otherMail", "ou=new", "\"login_property\":\"uid\"", "\"user_name_property\":\"uid\"", "\"display_name_property\":\"displayName\"", "\"english_name_attribute\":\"givenName\"", "\"bind_password_changed\":true")) assertTrue(details.contains(expected), "$expected: $details")
         assertFalse(details.contains("svc-pw-secret"))
+    }
+
+    @Test
+    fun `비운 속성 이름을 채울 설정 파일의 값이 너무 길면 저장하지 않고 알린다`() {
+        val long = properties.copy(ldap = properties.ldap.copy(loginProperty = "p".repeat(101)))
+        val service = LdapSettingsService(repository, long, audit)
+        assertEquals(SsoSaveError.TOO_LONG, assertIs<SsoSaveResult.Rejected>(service.save(form().copy(loginProperty = " "), null)).error)
     }
 }
