@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { sendOnce, statusMessage } from "../util.js";
+import { failureMessage, sendOnce } from "../util.js";
 
 const Home = function(htOptions){
 
@@ -101,7 +101,7 @@ const Home = function(htOptions){
 
                     switch(oXHR.status){
                         case 403:
-                            sErrorMsg = Messages("project.member.notExist");
+                            sErrorMsg = failureMessage(oXHR, "project.member.notExist");
                             break;
 
                         case 404:
@@ -109,7 +109,7 @@ const Home = function(htOptions){
                             break;
 
                         default:
-                            sErrorMsg = Messages("error.badrequest");
+                            sErrorMsg = failureMessage(oXHR, "error.badrequest");
                             break;
                     }
 
@@ -138,7 +138,7 @@ const Home = function(htOptions){
             });
         } catch (err) {
             // v1.6은 콘솔에만 남겨 저장이 실패해도 아무 반응이 없었다(project-F14). 오류를 알리고 편집 상태를 유지한다.
-            $yona.alert(statusMessage(err && err.status));
+            $yona.alert(failureMessage(err));
             return;
         }
 

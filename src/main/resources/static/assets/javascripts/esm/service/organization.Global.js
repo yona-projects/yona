@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { sendOnce } from "../util.js";
+import { failureMessage, sendOnce } from "../util.js";
 
 const Global = function(htOptions){
     const htElement = {};
@@ -57,8 +57,8 @@ const Global = function(htOptions){
             "success": function(){
                 document.location.reload();
             },
-            "error": function(){
-                $yona.notify(Messages("error.internalServerError"));
+            "error": function(oXHR){
+                $yona.notify(failureMessage(oXHR, "error.internalServerError"));
             }
         }), true);
 

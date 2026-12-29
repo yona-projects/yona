@@ -21,7 +21,7 @@
 
 import { register } from "../namespace.js";
 import { saveRole } from "./member.Role.js";
-import { sendOnce, serverUrl } from "../util.js";
+import { failureMessage, sendOnce, serverUrl } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -208,7 +208,7 @@ const Member = function(htOptions){
         switch(oXHR.status){
             case 403:
                 var sNeedle = Messages("project.member.ownerCannotLeave");
-                sErrorMsg = (oXHR.responseText.indexOf(sNeedle) > -1) ? sNeedle : Messages("error.forbidden");
+                sErrorMsg = (oXHR.responseText.indexOf(sNeedle) > -1) ? sNeedle : failureMessage(oXHR);
                 break;
 
             case 404:
@@ -216,7 +216,7 @@ const Member = function(htOptions){
                 break;
 
             default:
-                sErrorMsg = Messages("error.badrequest");
+                sErrorMsg = failureMessage(oXHR, "error.badrequest");
                 break;
         }
 

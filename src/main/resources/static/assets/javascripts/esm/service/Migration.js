@@ -14,7 +14,7 @@
  * 서버가 내려 주는 값(토큰, 로그인 아이디, 이메일, OAuth state)은 `#migration-app`의 `data-*` 속성으로 받는다.
  */
 
-import { latestRequest } from "../util.js";
+import { gateFailure, latestRequest } from "../util.js";
 
 // ES 모듈로 불러온다(<script type="module">). 모듈은 지연 실행되어 head의 클래식 스크립트(jQuery, vue.global.prod.js, yona.Common.js)가 먼저 준비된다.
 const CONFIG = {
@@ -73,7 +73,9 @@ function http(config) {
 
     // 본문을 읽다가 끊긴 것도 연결 실패이다
     return fetch(config.url, init).then((response) => {
-        return response.text().then((text) => build(response, text));
+        // 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 것은 처리되지 않은 것이다
+        const gate = gateFailure(response);
+        return response.text().then((text) => (gate ? {...build(response, ""), ...gate} : build(response, text)));
     }).then((result) => {
         if (result.status >= 200 && result.status < 300) {
             return result;
@@ -107,7 +109,7 @@ function successWithData(response) {
 let reportFailure = function () {};
 
 /**
- * 요청 실패를 콘솔과 화면의 시스템 메시지 영역(`#system-msg`)에 상태와 주소로 남긴다(연결 실패의 상태는 0으로 보인다).
+ * 요청 실패를 콘솔과 화면의 시스템 메시지 영역(`#system-msg`)에 상태와 주소로 남긴다(연결 실패의 상태는 0으로 보인다). 로그인 화면으로 넘어간 것이면 그 까닭도 남긴다.
  * v1.6은 콘솔에만 기록해 화면에는 아무 안내가 없었다(migration-F8). 부른 쪽이 성공으로 여기지 않도록 거부는 그대로 전한다.
  *
  * @param {{status?: number, config?: {url?: string}}} response 거부된 응답 객체
@@ -115,7 +117,7 @@ let reportFailure = function () {};
  */
 function error(response) {
     console.error(response);
-    reportFailure(Math.max(response.status, 0) + " " + response.config.url);
+    reportFailure(Math.max(response.status, 0) + " " + response.config.url + (response.gated ? " " + response.statusText : ""));
     throw response;
 }
 

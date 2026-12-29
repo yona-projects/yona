@@ -20,6 +20,7 @@
  */
 
 import { register } from "../namespace.js";
+import { failureMessage } from "../util.js";
 
 const MassMail = function(htOptions){
 
@@ -111,9 +112,9 @@ const MassMail = function(htOptions){
             "htData"    : aProjects,
             "sDataType" : "json",
             // site-F9: 없는 프로젝트처럼 요청이 실패하면 v1.6은 단추가 "처리 중"인 채로 남았다. 안내하고 단추를 되돌린다.
-            "fOnError"  : function() {
+            "fOnError"  : function(oXHR) {
                 _setLoading(htElement.welBtnWriteEmail, false);
-                $yona.alert(Messages("error.badrequest"));
+                $yona.alert(failureMessage(oXHR, "error.badrequest"));
             },
             "fOnLoad"   : function(data) {
                 if (data.length === 0) {

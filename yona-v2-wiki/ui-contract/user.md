@@ -97,7 +97,7 @@ updated: 2026-12-29
 | 이슈 행(`li.post-item`) | 행 | | 클릭하면 그 행의 `.child-issue-list`가 보인다(제목 링크 클릭은 전파를 막아 영향 없음) | 없음 | | | `user.View.js` |
 | 이슈 제목 링크, 프로젝트 링크, 작성자, 담당자, 라벨, 마일스톤, 댓글 수, 추천 수, 상위 이슈 링크 | 링크 | 데이터에 따라 | 이동 | `GET /{owner}/{project}/issue/{n}`, `/{owner}/{project}`, `/{loginId}`, `/{owner}/{project}/issues?state=&labelIds=`, `/{owner}/{project}/milestone/{id}` 등 | 각 화면 | 각 화면의 권한 | `partial-issues.html` |
 | 풀 리퀘스트 행 링크 | 링크 | 데이터에 따라 | 이동 | `GET /{owner}/{project}/pullRequest/{n}`, `...#comments` 등 | | | `partial-pull-requests.html` |
-| 프로젝트 행의 `watch`/`unwatch` 단추(`.watchBtn`) | 링크(`a`) | `project.showWatchButton`(= 보는 사람이 프로젝트 소유자가 아님, **비로그인 포함**)이고, 구독 중이면 `unwatch`, 구독 중이 아니고 `publicScope`이면 `watch` | 클릭하면 기본 이동을 막고 Ajax `POST`, 성공하면 페이지 새로고침, 실패하면 `$yona.notify(error.failedTo(...))` | `POST /{owner}/{project}/watch` 또는 `/unwatch` | 성공 `200`(본문 없음), 읽기 권한 없음과 프로젝트 없음 `403`. 비로그인은 `303` 로그인 화면이다. 스크립트의 요청이 그 화면(`200`)까지 따라가 성공으로 보고 새로고침만 한다 | 클래스에 `@AnonymousCheck(requiresLogin=true)`, 메서드에 `@IsAllowed(READ)`(`K/web/project/WatchProjectController.kt`) | `partial-projectlist.html`, `user.View.js` |
+| 프로젝트 행의 `watch`/`unwatch` 단추(`.watchBtn`) | 링크(`a`) | `project.showWatchButton`(= 보는 사람이 프로젝트 소유자가 아님, **비로그인 포함**)이고, 구독 중이면 `unwatch`, 구독 중이 아니고 `publicScope`이면 `watch` | 클릭하면 기본 이동을 막고 Ajax `POST`, 성공하면 페이지 새로고침, 실패하면 `$yona.notify(error.failedTo(...))` | `POST /{owner}/{project}/watch` 또는 `/unwatch` | 성공 `200`(본문 없음), 읽기 권한 없음과 프로젝트 없음 `403`. 비로그인이면 단추에 `data-login="required"`가 있어 요청하지 않고 로그인 창을 연다. 화면을 연 뒤 세션이 끝났으면 `303` 로그인 화면이고 스크립트가 401 실패로 알린다(A-768) | 클래스에 `@AnonymousCheck(requiresLogin=true)`, 메서드에 `@IsAllowed(READ)`(`K/web/project/WatchProjectController.kt`) | `partial-projectlist.html`, `user.View.js` |
 | 프로젝트 "탈퇴"(`a.leaveProject`) | 링크 | `project.canLeave`(= 페이지 주인이 프로젝트 소유자가 아니고, 페이지 주인과 보는 사람이 같음) | `confirm(userinfo.leaveProject.confirm, 프로젝트명)` 뒤, 숨은 `<form method=post>`을 만들어 `data-leave-url`로 제출 | `POST /info/leave/{owner}/{project}` | 성공 `303 /{loginId}?daysAgo=14&selected=projects`, 프로젝트 없음 `404`, 권한 없음 `403` | `Operation.LEAVE`: 프로젝트 멤버이고 소유자가 아닐 때(사이트 관리자는 `isAllowed`가 항상 참이라 통과하지만 `removeMember`가 의미 있는지는 별개) | `partial-projectlist.html`, `user.View.js`, `K/web/user/UserLeaveController.kt`, `K/access/AccessControl.kt` |
 | 프로젝트 이름(참여 중인 프로젝트는 `소유자 / 이름`), 로고, 원본 프로젝트, 소유자 링크 | 링크 | 데이터에 따라 | 이동 | `GET /{owner}/{project}`, `/{owner}` | | | `partial-projectlist.html` |
 
@@ -121,7 +121,7 @@ updated: 2026-12-29
 | 활동 목록 | 읽을 수 있는 프로젝트의 것만(`hideProjectListing`이면 빈 목록) | 같음 | 같음 | 모두 읽을 수 있음 | `accessControl.isAllowed(viewer, project, READ)` |
 | 프로필 수정 단추 | 안 보임 | 안 보임 | 보임 | 안 보임 | 서버는 `/user/editform`이 본인 것만 다룬다 |
 | 탈퇴 단추 | 안 보임 | 안 보임 | 보임(소유자가 아닌 프로젝트만) | 안 보임 | 서버는 `LEAVE`로 따로 검사 |
-| 구독 단추 | 보임(누르면 새로고침만 됨) | 보임 | 소유 프로젝트는 숨김 | 같음 | 서버는 로그인과 `READ`를 검사 |
+| 구독 단추 | 보임(누르면 로그인 창) | 보임 | 소유 프로젝트는 숨김 | 같음 | 서버는 로그인과 `READ`를 검사 |
 
 시험: `TT/web/user/UserPageTest.kt`, `UserLeaveTest.kt`.
 

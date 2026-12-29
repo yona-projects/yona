@@ -221,7 +221,7 @@
                 $(".markdown-wrap").first().html(data.translated);
                 $button.attr("disabled", true);
             }).fail(function (failure) {
-                $yona.alert(Messages(yona.util.failureKey(failure.status)));
+                $yona.alert(yona.util.failureMessage(failure));
             }); });
         });
 
@@ -244,7 +244,7 @@
                 $("#comment-body-" + payload.number).find(".markdown-wrap").html(data.translated)
                 $button.attr("disabled", true);
             }).fail(function (failure) {
-                $yona.alert(Messages(yona.util.failureKey(failure.status)));
+                $yona.alert(yona.util.failureMessage(failure));
             }); });
         });
 

@@ -152,8 +152,8 @@
         var resetPasswordUrl = null;
         var resetFailed = /*[[#{site.user.resetPasswordFailed}]]*/ "";
         /** 서버가 이유를 주지 않은 실패(프록시의 오류 화면, 네트워크 오류)에는 일반 오류 문구를 보인다. */
-        function alertResetFailure(result){
-            var reason = result && result.reason ? result.reason : Messages('error.internalServerError');
+        function alertResetFailure(result, failure){
+            var reason = result && result.reason ? result.reason : yona.util.failureMessage(failure || {}, 'error.internalServerError');
             $yona.alert(resetFailed + "<br>" + $yona.escapeHtml(reason));
         }
         document.getElementById('resetPasswordGo').addEventListener('click', function(){
@@ -178,7 +178,7 @@
                 })
                 .fail(function(data){
                     done();
-                    alertResetFailure(data.responseJSON);
+                    alertResetFailure(data.responseJSON, data);
                 });
         });
         document.getElementById('resetPasswordResult').addEventListener('hidden.bs.modal', function(){ $('#resetPasswordValue').text(''); });

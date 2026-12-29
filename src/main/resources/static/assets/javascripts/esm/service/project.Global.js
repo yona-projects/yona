@@ -24,7 +24,7 @@
  */
 
 import { register } from "../namespace.js";
-import { sendOnce } from "../util.js";
+import { failureMessage, sendOnce } from "../util.js";
 
 const Global = function(htOptions){
     const htElement = {};
@@ -98,11 +98,8 @@ const Global = function(htOptions){
                     $yona.notify(Messages("user.enroll.failed.network"), 3000);
                 }else{
                     switch(true){
-                        case oXHR.status == 401:
-                            $yona.notify(Messages("user.login.alert"), 3000);
-                            break;
-                        case oXHR.status == 403:
-                            $yona.notify(Messages("error.forbidden"), 3000);
+                        case oXHR.status == 401 || oXHR.status == 403:
+                            $yona.notify(failureMessage(oXHR), 3000);
                             break;
                         case clientErrorStatus.test(oXHR.status):
                             $yona.notify(Messages("user.enroll.failed.client"), 3000);

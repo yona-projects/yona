@@ -91,7 +91,7 @@ export const tests = [
     assert.deepEqual(await get(page, '__a'), ['/vcs', 'post', { targetVcs: 'GIT' }]);
     await page.evaluate(() => { $('input[name=targetVcs][value=Mercurial]').prop('checked', true).trigger('change'); });
     assert.deepEqual(await page.evaluate(() => [$('.vcs-description').text(), $('.vcs-requestion').text()]), ['설명M', '요청M']);
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__hidden'), ['alertChangeVCS']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.changeVCS.error']);
+    await page.evaluate(() => { window.__ajax[0][1].error({ status: 500 }); }); assert.deepEqual(await get(page, '__hidden'), ['alertChangeVCS']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.changeVCS.error']);
     await page.evaluate(() => { $('#btnChangeVCSExec').trigger('click'); window.__b = window.__ajax[1][1].data; });
     assert.deepEqual(await get(page, '__b'), { targetVcs: 'Mercurial' }, '실패한 뒤에는 바꾼 종류로 다시 보낼 수 있다'); await page.close();
   } },
@@ -101,12 +101,12 @@ export const tests = [
     assert.deepEqual(await get(page, '__ajax'), [], '이름을 입력하지 않았는데 요청이 갔다');
     await page.evaluate(() => { $('#transferConfirmName').val('o/p').trigger('input'); $('#btnTransferExec').trigger('click').trigger('click'); });
     const ajax = await get(page, '__ajax'); assert.equal(ajax.length, 1); assert.deepEqual([ajax[0][0], ajax[0][1].method], ['/transfer?owner=newowner', 'put']);
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__hidden'), ['alertTransfer']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.transfer.error']); await page.close();
+    await page.evaluate(() => { window.__ajax[0][1].error({ status: 500 }); }); assert.deepEqual(await get(page, '__hidden'), ['alertTransfer']); assert.deepEqual((await get(page, '__alerts')).slice(-1), ['project.transfer.error']); await page.close();
   } },
   { name: '프로젝트 이전: 실패한 뒤 다시 "예"를 누르면 다시 요청한다 (v1_6은 .one이라 한 번 실패하면 아무 반응이 없었다, 고쳤다, project-F19)', run: async () => {
     const page = await base(`<button id="btnTransferExec"></button><input id="transferConfirmName" value="o/p"><input id="owner" value="newowner"><div id="alertTransfer"></div>`, 'esm/service/project.Transfer.js', 'yona.project.Transfer', { sTransferURL: '/transfer', sProjectName: 'o/p' });
     await page.evaluate(() => { $('#btnTransferExec').trigger('click'); });
-    await page.evaluate(() => { window.__ajax[0][1].error(); });
+    await page.evaluate(() => { window.__ajax[0][1].error({ status: 500 }); });
     await page.evaluate(() => { $('#btnTransferExec').trigger('click'); });
     assert.equal((await get(page, '__ajax')).length, 2); await page.close();
   } },

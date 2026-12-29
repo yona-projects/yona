@@ -69,7 +69,7 @@
                         }
                     });
                 }).fail(function(failure) {
-                    $yona.alert(Messages(yona.util.failureKey(failure.status)));
+                    $yona.alert(yona.util.failureMessage(failure));
                 }); });
             });
         });

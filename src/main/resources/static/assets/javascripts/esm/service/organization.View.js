@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { sendOnce } from "../util.js";
+import { failureMessage, sendOnce } from "../util.js";
 
 const View = function(){
 
@@ -81,7 +81,7 @@ const View = function(){
         try{
             sErrorMsg = Messages(JSON.parse(oXHR.responseText).errorMsg);
         }catch(e){
-            sErrorMsg = Messages(oXHR.status === 401 ? "user.login.alert" : "organization.member.leave.unknownerror");
+            sErrorMsg = failureMessage(oXHR, "organization.member.leave.unknownerror");
         }
 
         bootstrap.Modal.getOrCreateInstance(htElement.welAlertLeave[0]).hide();

@@ -118,7 +118,7 @@ updated: 2026-12-29
 
 ### 3.1 `yona.http` (`esm/http.js`)
 
-`$.ajax`, `$.get`, `$.post`, `$.getJSON`과 같은 호출 모양을 `fetch`로 구현. 같은 출처에는 `X-Requested-With: XMLHttpRequest`, `Accept`는 `dataType`에 따라(`json`은 `application/json, text/javascript, */*; q=0.01`, 없으면 `*/*`). 데이터는 `jQuery.param` 규칙. 2xx와 304가 성공. 결과 객체는 `done/fail/always/then/catch`를 가진 jqXHR 모양이고 `await`할 수 있다(거절 값은 `xhr`). 오류의 `xhr.readyState`는 응답이 있으면 4이고 **응답이 없는 연결 실패이면 0**이다(`http.js`, F2). 로그인 대화상자와 `project.Global.js`가 0으로 네트워크 오류를 가른다. 취소(`abort`), `async:false`, `jsonp`, `xhrFields`는 지원하지 않는다. 시험 `http.test.mjs`.
+`$.ajax`, `$.get`, `$.post`, `$.getJSON`과 같은 호출 모양을 `fetch`로 구현. 같은 출처에는 `X-Requested-With: XMLHttpRequest`, `Accept`는 `dataType`에 따라(`json`은 `application/json, text/javascript, */*; q=0.01`, 없으면 `*/*`). 데이터는 `jQuery.param` 규칙. 2xx와 304가 성공. 로그인 화면으로 넘어간 응답은 401, 2단계 인증 설정 화면으로 넘어간 응답은 403 실패이고(`yona.util.gateFailure`) 본문은 비어 있으며 `statusText`에 번역한 까닭이 있다(A-768). 실패 문구는 `yona.util.failureMessage(xhr, 키?)`로 고르면 넘어간 까닭이 먼저 나온다. 결과 객체는 `done/fail/always/then/catch`를 가진 jqXHR 모양이고 `await`할 수 있다(거절 값은 `xhr`). 오류의 `xhr.readyState`는 응답이 있으면 4이고 **응답이 없는 연결 실패이면 0**이다(`http.js`, F2). 로그인 대화상자와 `project.Global.js`가 0으로 네트워크 오류를 가른다. 취소(`abort`), `async:false`, `jsonp`, `xhrFields`는 지원하지 않는다. 시험 `http.test.mjs`.
 
 ### 3.2 `yona.Request` (`esm/Request.js`)
 
@@ -128,7 +128,7 @@ updated: 2026-12-29
 
 htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOnHistoryMiss=true`(뒤로 가기는 서버에서 새로 읽음), `includeIndicatorStyles=false`, `allowEval=false`, `attributesToSettle=[]`(교체 뒤 속성 되돌림 끔). 요청 시점에 폼의 현재 `action`을 `detail.path`로 쓴다(풀 리퀘스트 목록 탭). 요청 시작과 끝에 `NProgress`. **응답에 문자열 `list-container`도 `data-swap-safe`(셸 사이드바 이동이 본문을 바꿔도 되는 화면의 표지, D-136)도 없으면 교체하지 않고** `location.assign(요청 경로)`로 일반 이동한다(로그인 화면 응답 등). 사이드바 이동의 응답이 지금 화면과 다른 상단 줄을 쓰면(프로젝트와 조직의 줄과 사이트의 줄) 그때도 일반 이동한다. `responseError`, `sendError`, `timeout`도 일반 이동. `yona.Htmx.submit(폼)`은 `requestSubmit()`(htmx가 가로채도록)이고 없으면 jQuery `.submit()`. 서버는 `HX-Request: true`이고 `HX-Boosted: true`가 아닌 요청을 목록 조각 요청으로 본다(`AjaxRequests.isHtmx`. 사이드바 이동은 `HX-Boosted`라 전체 화면을 받는다). 시험 `htmx.test.mjs`, `HtmxListSwapTest.kt`.
 
-`$yona.sendForm({sURL, htOptForm:{method, enctype}, htData, fOnLoad, fOnError, sDataType})`: `&amp;` 같은 문자 참조를 풀고, 방식 기본 POST(옵션 객체가 있고 `method`가 없으면 GET), GET은 질의 문자열, POST는 urlencoded, `multipart/form-data`면 `FormData`. 헤더 `X-Requested-With`. 사용처: 파일 삭제(`_method=delete`), 관심 등록 등. 시험 `sendform.test.mjs`.
+`$yona.sendForm({sURL, htOptForm:{method, enctype}, htData, fOnLoad, fOnError, sDataType})`: `&amp;` 같은 문자 참조를 풀고, 방식 기본 POST(옵션 객체가 있고 `method`가 없으면 GET), GET은 질의 문자열, POST는 urlencoded, `multipart/form-data`면 `FormData`. 헤더 `X-Requested-With`. 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 응답은 `yona.http`처럼 401, 403으로 `fOnError`를 부른다. 사용처: 파일 삭제(`_method=delete`), 관심 등록 등. 시험 `sendform.test.mjs`.
 
 ## 4. `esm/*` 공통 모듈
 
@@ -163,7 +163,7 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 - `yona.Mention({target, url})`: `textarea`를 `<text-expander keys="@ : #" data-mention-url=url>`로 감싼다. `@` 사용자와 `#` 이슈는 서버(`url?query=&mentionType=`)에서, `:` 이모지는 내장 목록(60여 개). 후보 10개, 질의 20자 제한, 사용자 검색은 마지막 입력 300ms 뒤. 이벤트는 문서 전체에서 캡처 단계 한 번(복제한 입력란도 동작).
 - `yona.OriginalMessage.hide(요소들)`: 본문에서 `---...---` 구분선 줄 이후를 숨기고 `...` 단추로 토글.
 - `findNotiReceiversHandler($textarea, url)`(`ReceiverList.js`): 입력 1초 뒤(디바운스) `POST url` JSON `{comment, parentCommentId}`로 알림 받을 사람을 묻고 `.notification-receiver-list`에 최대 10명 + `+N`을 그린다. 실패하면 `[상태 글자] 이유\n\n`에 메시지 `common.refreshPage`를 이은 알림창(`refreshMessage`). 마지막 조회의 응답만 쓴다.
-- `esm/dates.js`: `yona.dates.isValidDate`(ISO 8601과 RFC 2822 범위 검사, moment 호환), `fromNow`(상대 시각, en/ko/ja/ru/uz), `esm/util.js`: `yona.util.debounce`, `rafThrottle`, 겹친 요청을 다루는 `latestRequest`(마지막 응답만), `sendOnce`(거듭 누르기 막기), `saveInOrder`와 `savesFinished`(고른 순서대로 저장), `releaseIfStayed`(화면을 떠나지 않으면 잠금 풀기), 주소와 문구 도우미 `serverUrl`, `encodePath`, `decodeSafely`, `opensNewTab`, `statusMessage`, `refreshMessage`, `rewriteText`, `projectNameError`.
+- `esm/dates.js`: `yona.dates.isValidDate`(ISO 8601과 RFC 2822 범위 검사, moment 호환), `fromNow`(상대 시각, en/ko/ja/ru/uz), `esm/util.js`: `yona.util.debounce`, `rafThrottle`, 겹친 요청을 다루는 `latestRequest`(마지막 응답만), `sendOnce`(거듭 누르기 막기), `saveInOrder`와 `savesFinished`(고른 순서대로 저장), `releaseIfStayed`(화면을 떠나지 않으면 잠금 풀기), 주소와 문구 도우미 `serverUrl`, `encodePath`, `decodeSafely`, `opensNewTab`, `failureKey`, `failureMessage`, `gateFailure`, `refreshMessage`, `rewriteText`, `projectNameError`.
 - `esm/content.js`: 화면의 일부를 바꿔 끼운 뒤 새 요소를 초기화하는 공통 방식이다. 모듈은 `onContent(함수)`로 초기화를 등록하고, 영역을 바꾼 쪽은 `contentReplaced(루트)`를 불러 `yona:content-replaced` 이벤트(`detail.root`)를 보낸다.
 
 ### 4.4 `esm/LoginDialog.js`, `webauthn.js`

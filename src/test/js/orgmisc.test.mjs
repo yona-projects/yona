@@ -68,7 +68,7 @@ export const tests = [
     const page = await base(`<a id="enrollBtn" href="/org/enroll">e</a>`, 'esm/service/organization.Global.js', 'yona.organization.Global');
     const prevented = await page.evaluate(() => { const e = $.Event('click'); $('#enrollBtn').trigger(e); return e.isDefaultPrevented(); });
     const [url, o] = (await get(page, '__ajax'))[0]; assert.equal(prevented, true); assert.deepEqual([url, o.method], ['/org/enroll', 'post']);
-    await page.evaluate(() => { window.__ajax[0][1].error(); }); assert.deepEqual(await get(page, '__notes'), ['error.internalServerError']); await page.close();
+    await page.evaluate(() => { window.__ajax[0][1].error({ status: 500 }); }); assert.deepEqual(await get(page, '__notes'), ['error.internalServerError']); await page.close();
   } },
 
   { name: '마일스톤 보기: 첨부 영역마다 내려받기를 붙이되 이미 붙은 곳은 건너뛴다', run: async () => {

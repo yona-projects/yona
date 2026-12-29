@@ -113,16 +113,6 @@ export function opensNewTab(event) {
 }
 
 /**
- * 실패한 요청의 상태에 맞는 일반 안내 문구이다. 서버가 이유를 글자로 주지 않은 응답(오류 화면의 HTML, 네트워크 오류)에 쓴다.
- *
- * @param {number} status HTTP 상태(네트워크 오류는 0)
- * @returns {string} 번역된 안내 문구
- */
-export function statusMessage(status) {
-  return Messages(status === 403 ? "error.forbidden" : (status === 404 ? "error.notfound" : "error.internalServerError"));
-}
-
-/**
  * 화면의 내용이 서버와 달라 저장하지 못했을 때의 안내이다. 서버가 JSON으로 이유를 주었으면 함께 보이고, 새로 고치라고 알린다.
  *
  * @param {{statusText: string, responseText: string}} failure 실패한 응답
@@ -271,7 +261,7 @@ export function failureKey(status) {
  * 요청이 처리되지 않고 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔는지 본다. `fetch`가 이동을 따라가 그 화면을 200으로 받으므로, 상태만 보면 저장된 것처럼 보인다.
  *
  * @param {Response} response `fetch`의 응답
- * @returns {?{status: number, statusText: string}} 넘어갔으면 대신 알릴 상태(로그인 401, 2단계 인증 403)와 그 까닭, 아니면 `null`
+ * @returns {?{status: number, statusText: string, gated: boolean}} 넘어갔으면 대신 알릴 상태(로그인 401, 2단계 인증 403)와 그 까닭, 아니면 `null`
  */
 export function gateFailure(response) {
   if (!response.redirected) {
@@ -279,9 +269,20 @@ export function gateFailure(response) {
   }
   const path = new URL(response.url, window.location.href).pathname;
   if (path.endsWith("/users/loginform")) {
-    return { status: 401, statusText: Messages("user.login.alert") };
+    return { status: 401, statusText: Messages("user.login.alert"), gated: true };
   }
-  return path.endsWith("/user/editform/two-factor") ? { status: 403, statusText: Messages("twoFactor.enforced") } : null;
+  return path.endsWith("/user/editform/two-factor") ? { status: 403, statusText: Messages("twoFactor.enforced"), gated: true } : null;
+}
+
+/**
+ * 실패한 요청을 사용자에게 알리는 문구이다. 로그인이나 2단계 인증이 필요해 넘어간 것([gateFailure])이면 언제나 그 까닭이다.
+ *
+ * @param {{status: number, statusText: string, gated: (boolean|undefined)}} failure 실패한 응답
+ * @param {string} [key] 그 밖의 실패에 쓸 문구의 키. 없으면 상태로 고른다([failureKey])
+ * @returns {string} 번역한 문구
+ */
+export function failureMessage(failure, key) {
+  return failure.gated ? failure.statusText : Messages(key || failureKey(failure.status));
 }
 
 /** 앞 요청이 끝나기를 기다리느라 아직 보내지 않은 저장의 수이다. */
@@ -390,4 +391,4 @@ export function rewriteText(textarea, rewrite) {
   textarea.setSelectionRange(cursor, cursor);
 }
 
-register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, statusMessage, failureKey, gateFailure, refreshMessage, projectNameError });
+register("yona.util", { releaseIfStayed, savesFinished, rewriteText, latestRequest, sendOnce, saveInOrder, debounce, rafThrottle, serverUrl, decodeSafely, encodePath, opensNewTab, failureKey, failureMessage, gateFailure, refreshMessage, projectNameError });

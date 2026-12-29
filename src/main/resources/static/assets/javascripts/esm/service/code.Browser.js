@@ -21,7 +21,7 @@
 
 import { register } from "../namespace.js";
 import { fromNow } from "../dates.js";
-import { decodeSafely, encodePath, latestRequest, opensNewTab, serverUrl, statusMessage } from "../util.js";
+import { decodeSafely, encodePath, failureMessage, latestRequest, opensNewTab, serverUrl } from "../util.js";
 
 const Browser = function(htOptions){
 
@@ -255,7 +255,7 @@ const Browser = function(htOptions){
                     _showFolderLists();
                     NProgress.done();
                 }
-                $yona.notify(statusMessage(oXHR.status));
+                $yona.notify(failureMessage(oXHR));
             }
         });
     }

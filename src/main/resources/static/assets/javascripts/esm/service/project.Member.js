@@ -21,7 +21,7 @@
 
 import { register } from "../namespace.js";
 import { saveRole } from "./member.Role.js";
-import { sendOnce, serverUrl, statusMessage } from "../util.js";
+import { failureMessage, sendOnce, serverUrl } from "../util.js";
 
 const Member = function(htOptions){
 
@@ -192,9 +192,9 @@ const Member = function(htOptions){
      */
     function _reasonOf(res){
         try {
-            return JSON.parse(res.responseText).loginId.pop() || statusMessage(res.status);
+            return JSON.parse(res.responseText).loginId.pop() || failureMessage(res);
         } catch (e) {
-            return statusMessage(res.status);
+            return failureMessage(res);
         }
     }
 
@@ -243,7 +243,7 @@ const Member = function(htOptions){
         switch(oXHR.status){
             case 403:
                 var sNeedle = Messages("project.member.ownerCannotLeave");
-                sErrorMsg = (oXHR.responseText.indexOf(sNeedle) > -1) ? sNeedle : Messages("error.forbidden");
+                sErrorMsg = (oXHR.responseText.indexOf(sNeedle) > -1) ? sNeedle : failureMessage(oXHR);
                 break;
 
             case 404:
@@ -251,7 +251,7 @@ const Member = function(htOptions){
                 break;
 
             default:
-                sErrorMsg = Messages("error.badrequest");
+                sErrorMsg = failureMessage(oXHR, "error.badrequest");
                 break;
         }
 
@@ -277,7 +277,7 @@ const Member = function(htOptions){
             "sURL"   : sURL,
             "htData" : {"id": sRoleId},
             "fOnError": function(oXHR){
-                $yona.notify(statusMessage(oXHR.status));
+                $yona.notify(failureMessage(oXHR));
             }
         });
     }

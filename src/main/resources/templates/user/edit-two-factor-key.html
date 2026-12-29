@@ -39,7 +39,7 @@
 <script type="module" th:src="@{/assets/javascripts/esm/webauthn.js}"></script>
 <script type="text/javascript" th:inline="javascript">
     $(function () {
-        function showError(key) { $("#security-key-error").text(Messages(key)).show(); }
+        function showError(key, failure) { $("#security-key-error").text(yona.util.failureMessage(failure || {}, key)).show(); }
         if (!window.YonaWebAuthn || !YonaWebAuthn.supported()) { $("#security-key-add").prop("disabled", true); showError("twoFactor.securityKey.unsupported"); return; }
         $("#security-key-add").on("click", function () {
             $("#security-key-error").hide();
@@ -50,7 +50,7 @@
             }).then(function () {
                 location.href = /*[[@{/user/two-factor/webauthn/done}]]*/ "";
             }).catch(function (e) {
-                showError(e && e.responseJSON && e.responseJSON.message ? e.responseJSON.message : "twoFactor.securityKey.rejected");
+                showError(e && e.responseJSON && e.responseJSON.message ? e.responseJSON.message : "twoFactor.securityKey.rejected", e);
                 return false;
             }); }, true);
         });

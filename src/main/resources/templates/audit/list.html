@@ -77,7 +77,7 @@
         if (!button) return;
         button.addEventListener("click", function () {
             yona.util.sendOnce(button, function () { return fetch(button.getAttribute("data-url") || (window.location.pathname.replace(/\/$/, "") + "/verify"), { credentials: "same-origin", headers: { "Accept": "application/json" } })
-                .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+                .then(function (r) { var gate = yona.util.gateFailure(r); if (gate) throw gate; if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(function (v) {
                     var text = v.ok ? out.getAttribute("data-ok").replace("{0}", v.checked) : out.getAttribute("data-broken").replace("{0}", v.brokenId).replace("{1}", v.reason);
                     // 사슬이 이어져 있어도 끝 행을 다시 만든 적이 있으면 그 앞의 기록이 지워졌을 수 있으므로 함께 알린다
@@ -86,8 +86,8 @@
                     out.className = "audit-verify-result small mb-2 " + (!v.ok ? "text-danger" : v.rebuiltId ? "text-warning-emphasis" : "text-success");
                 })
                 // 권한이 없거나(403) 서버 오류이면 아무 일도 없던 것처럼 보이지 않게 실패를 알린다(audit-F4)
-                .catch(function () {
-                    out.textContent = out.getAttribute("data-failed");
+                .catch(function (failure) {
+                    out.textContent = failure.gated ? failure.statusText : out.getAttribute("data-failed");
                     out.className = "audit-verify-result small mb-2 text-danger";
                 }); });
         });

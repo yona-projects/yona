@@ -311,7 +311,7 @@ updated: 2026-12-29
 | 모달 | 모달 | | 제목 `organization.delete.requestion`, 본문 `organization.delete.reaccept`, 그룹 이름 입력란 `#deleteConfirmName`(안내 `organization.delete.confirmName`), 실행 단추 `#btnDeleteExec`. 이름을 대소문자까지 그대로 입력해야 실행 단추가 켜지고, 열 때마다 입력을 비운다. 닫는 법 Bootstrap 기본(닫기, Esc, 바깥 클릭) | | | | delete-form.html |
 | 실행 (`#btnDeleteExec`, `organization.delete.this`) | 단추 | 모달 안. 입력한 이름이 그룹 이름과 같을 때만 켜짐 | `yona.http.ajax({type:"delete", url: 조직 주소})`. 보낸 뒤 답이 올 때까지 단추를 끈다 | `DELETE /organizations/{name}` | 성공(2xx, 서버는 `303 /`이고 fetch가 따라간다)이면 홈(`sHomeURL`, 컨텍스트 경로를 붙인다, organization-F26)으로 이동. 오류이면 모달을 닫고 `$yona.alert(Messages(응답 errorMsg))`, 파싱 실패 시 `organization.delete.error` | 서버 판정 `Operation.DELETE`(조직 관리자 또는 사이트 관리자). 실패 응답은 모두 `404 {"errorMsg": 키}`: 조직 없음 `organization.member.unknownOrganization`, 권한 없음 `organization.member.needManagerRole`, 프로젝트가 남음 `organization.delete.impossible.project.exist` | delete-form.html; organization.Delete.js; OrganizationSettingController.kt; OrganizationManagementService.kt |
 
-삭제는 구성원 행, 가입 신청, 즐겨찾기, 조직이 소유한 OAuth 앱과 승인과 정책을 함께 지우고 감사 이벤트 `org.deleted`를 남긴다 (OrganizationManagementService.kt). 스크립트는 `organization.Delete`(`esm/service/organization.Delete.js`)이고 `$yona.loadModule("organization.Delete", {"sDeleteURL", "sOrgName", "sHomeURL"})`로 시작한다. 단축키 없음.
+삭제는 구성원 행, 가입 신청, 즐겨찾기, 로고와 조직의 알림, 조직이 소유한 OAuth 앱과 승인과 정책을 함께 지우고 감사 이벤트 `org.deleted`를 남긴다 (OrganizationManagementService.kt). 스크립트는 `organization.Delete`(`esm/service/organization.Delete.js`)이고 `$yona.loadModule("organization.Delete", {"sDeleteURL", "sOrgName", "sHomeURL"})`로 시작한다. 단축키 없음.
 
 ## 9. 조직 감사 로그 `organization/audit.html`
 

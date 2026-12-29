@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { releaseIfStayed } from "../util.js";
+import { failureMessage, releaseIfStayed } from "../util.js";
 
 const NO_CONTENT = 204;
 
@@ -99,11 +99,11 @@ const ChangeVCS = function(options){
                     document.location.reload();
                 }
             },
-            "error": function(){
+            "error": function(oXHR){
                 isSending = false;
                 syncExecButton();
                 bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertChangeVCS")).hide();
-                $yona.alert(Messages("project.changeVCS.error"));
+                $yona.alert(failureMessage(oXHR, "project.changeVCS.error"));
             }
         };
         // 바꿀 종류를 고르게 한 화면이면 고른 종류를 보낸다. 없으면 v1.6처럼 번갈아 바꾼다

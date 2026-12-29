@@ -6,6 +6,7 @@
  **/
 
 import { register } from "./namespace.js";
+import { gateFailure } from "./util.js";
 
 const Files = (function(){
     const htVar = {};
@@ -148,7 +149,11 @@ const Files = (function(){
     function _readResponse(oXHR){
         const bSuccess = (oXHR.status >= 200 && oXHR.status < 300) || oXHR.status === 304;
         const sText = oXHR.responseText;
+        const oGate = gateFailure({"redirected": !!oXHR.responseURL, "url": oXHR.responseURL});
 
+        if(oGate){
+            return {"error": {...oGate, "responseText": ""}};
+        }
         if(!bSuccess){
             return {"error": {"status": oXHR.status, "statusText": oXHR.statusText || "error", "responseText": sText}};
         }

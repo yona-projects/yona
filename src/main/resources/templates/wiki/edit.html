@@ -72,7 +72,7 @@
             data.append("file", input.files[0]);
             error.classList.add("d-none");
             fetch(input.getAttribute("data-upload-url"), { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
-                .then(function (response) { if (!response.ok) throw new Error(response.status); return response.json(); })
+                .then(function (response) { var gate = yona.util.gateFailure(response); if (gate) throw gate; if (!response.ok) throw new Error(response.status); return response.json(); })
                 .then(function (file) {
                     var box = document.querySelector("textarea[name=content]");
                     var at = box.selectionStart == null ? box.value.length : box.selectionStart;
@@ -80,7 +80,7 @@
                     box.selectionStart = box.selectionEnd = at + file.markdown.length;
                     box.dispatchEvent(new Event("input", { bubbles: true }));
                 })
-                .catch(function () { error.textContent = error.getAttribute("data-message"); error.classList.remove("d-none"); })
+                .catch(function (failure) { error.textContent = failure.gated ? failure.statusText : error.getAttribute("data-message"); error.classList.remove("d-none"); })
                 .then(function () { input.value = ""; });
         });
     })();

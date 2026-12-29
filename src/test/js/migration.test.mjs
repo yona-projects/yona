@@ -117,6 +117,13 @@ export const tests = [
     const shown = await page.locator('#system-msg .messages').allTextContents().then((l) => l.join(' '));
     assert.ok(shown.includes('403') && shown.includes('/migration/alpha/projects/one'), shown); await page.close();
   } },
+  { name: '화면을 연 뒤 세션이 끝나 로그인 화면으로 넘어가면 성공으로 보지 않고 까닭을 보인다', run: async () => {
+    const page = await mount();
+    await page.evaluate(() => { window.fetch = () => Promise.resolve({ ok: true, status: 200, redirected: true, url: 'http://t.test/users/loginform', headers: new Headers({ 'Content-Type': 'text/html' }), text: () => Promise.resolve('<html>') }); });
+    await clickSource(page, 0);
+    const shown = await page.locator('#system-msg .messages').allTextContents().then((l) => l.join(' '));
+    assert.ok(shown.includes('401 /migration/alpha/projects/one') && shown.includes('user.login.alert'), shown); await page.close();
+  } },
   { name: '대상 선택(조직, 관리자): 조직 멤버십을 확인하고 이미 있는 마일스톤, 게시글, 이슈를 조회하며 경고는 없다', run: async () => {
     const page = await mount({ routes: { ...ORG_ADMIN, '/migration/alpha/projects/one': { body: SOURCE_DETAIL }, 'https://api.github.com/repos/myorg/repoA/': { body: [] } } });
     await clickSource(page); await clickDestination(page, 0);

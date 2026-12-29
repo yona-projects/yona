@@ -20,7 +20,7 @@
  */
 
 import { register } from "../namespace.js";
-import { releaseIfStayed } from "../util.js";
+import { failureMessage, releaseIfStayed } from "../util.js";
 
 const Transfer = function(htOptions){
             
@@ -81,11 +81,11 @@ const Transfer = function(htOptions){
                         document.location.reload();
                     }
                 },
-                "error": function(){
+                "error": function(oXHR){
                     bSending = false;
                     _syncExecButton();
                     bootstrap.Modal.getOrCreateInstance(document.querySelector("#alertTransfer")).hide();
-                    $yona.alert(Messages("project.transfer.error"));
+                    $yona.alert(failureMessage(oXHR, "project.transfer.error"));
                     return false;
                 }
             });
