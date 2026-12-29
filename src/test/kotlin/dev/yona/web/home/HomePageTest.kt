@@ -199,7 +199,12 @@ class HomePageTest : AbstractIntegrationTest() {
         // 이동한 화면을 연 뒤에 홈을 다시 열면 또 이동한다
         page("/user/issues", session); mockMvc.perform(get("/").session(session)).andExpect(status().isSeeOther)
         // 이동 표지가 화면의 알림으로 보이지 않는다
-        assertTrue("fromHome" !in mockMvc.perform(get("/user/issues").session(session)).andReturn().response.contentAsString)
+        val shown = mockMvc.perform(get("/user/issues").session(session)).andExpect(status().isOk).andReturn().modelAndView!!.model["flashMessages"] as dev.yona.web.layout.FlashMessages
+        assertEquals(emptyList(), shown.notices)
+        // 홈의 다른 주소를 그대로 저장했으면 이동하지 않는다. `/-_-api`로 가면 세션을 보지 않아 로그인하지 않은 홈이 나온다
+        for (saved in listOf("-_-api", "/-_-api/v1/", "users/login", "/")) {
+            settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = saved }); assertEquals(200, mockMvc.perform(get("/").session(session)).andReturn().response.status, saved)
+        }
     }
 
     @Test

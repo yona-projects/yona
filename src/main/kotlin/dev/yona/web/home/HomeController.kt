@@ -37,8 +37,8 @@ class HomeController(
     fun index(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = currentUserProvider.get().user
         val loginDefaultPage = user?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }
-        // 저장한 값이 홈의 다른 주소이면 이동해도 다시 여기로 온다. 주소를 적는 방법이 많아 값을 해석하지 않고, 홈에서 온 이동이면 멈추고 홈을 보인다
-        if (!loginDefaultPage.isNullOrBlank() && !RedirectSupport.isFromHome(request)) {
+        // 홈의 다른 주소를 저장했으면 이동하지 않는다. 주소를 적는 방법이 많아 모두 가려낼 수 없으므로, 홈에서 온 이동이 다시 홈에 와도 멈추고 홈을 보인다
+        if (!loginDefaultPage.isNullOrBlank() && loginDefaultPage.trim('/') !in HOME_ALIASES && !RedirectSupport.isFromHome(request)) {
             RedirectSupport.markFromHome(request, response)
             // 앞의 `/`를 뺀 값이라 `/users/login`에서 그대로 보내면 `/users/` 아래의 주소가 된다
             val atRoot = request.requestURI.removePrefix(request.contextPath.orEmpty()).trimEnd('/').isEmpty()
@@ -83,5 +83,8 @@ class HomeController(
     private companion object {
         /** 첫 화면에 보여 주는 알림 개수이다 (v1.6 `partial_notifications(0, 20)`). */
         const val PAGE_SIZE = 20
+
+        /** 홈 화면을 여는 다른 주소이다. */
+        val HOME_ALIASES = setOf("", "users/login", "-_-api", "-_-api/v1")
     }
 }

@@ -75,7 +75,7 @@ object RedirectSupport {
         RequestContextUtils.getOutputFlashMap(request).putAll(flashMap)
     }
 
-    /** 바로 다음 요청이 홈에서 온 이동인지 알 수 있게 [FROM_HOME]만 심는다. 앞 요청이 남긴 알림은 [see]처럼 이어 받지 않는다. */
+    /** 바로 다음 요청이 홈에서 온 이동인지 알 수 있게 [FROM_HOME]만 심는다. 앞 요청이 남긴 알림은 [see]처럼 이어 받지 않는다. 홈을 잇달아 두 번 열면(두 번 누르기 등) 뒤의 요청이 표지를 가져가 기본 페이지 대신 홈을 볼 수 있다. */
     fun markFromHome(request: HttpServletRequest, response: HttpServletResponse) {
         RequestContextUtils.getFlashMapManager(request)?.saveOutputFlashMap(FlashMap().apply { put(FROM_HOME, true) }, request, response)
     }
