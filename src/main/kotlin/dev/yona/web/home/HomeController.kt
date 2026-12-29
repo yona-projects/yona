@@ -37,8 +37,9 @@ class HomeController(
     fun index(request: HttpServletRequest, response: HttpServletResponse): Any {
         val user = currentUserProvider.get().user
         val loginDefaultPage = user?.id?.let { userSettings.findByUserId(it)?.loginDefaultPage }
-        // 홈의 다른 주소를 저장한 값으로 이동하면 다시 여기로 와서 끝나지 않는다
-        if (!loginDefaultPage.isNullOrBlank() && !opensHome(loginDefaultPage, request.contextPath.orEmpty())) {
+        // 저장한 값이 홈의 다른 주소이면 이동해도 다시 여기로 온다. 주소를 적는 방법이 많아 값을 해석하지 않고, 홈에서 온 이동이면 멈추고 홈을 보인다
+        if (!loginDefaultPage.isNullOrBlank() && !RedirectSupport.isFromHome(request)) {
+            RedirectSupport.markFromHome(request, response)
             // 앞의 `/`를 뺀 값이라 `/users/login`에서 그대로 보내면 `/users/` 아래의 주소가 된다
             val atRoot = request.requestURI.removePrefix(request.contextPath.orEmpty()).trimEnd('/').isEmpty()
             return RedirectSupport.see(request, response, if (atRoot || loginDefaultPage.startsWith("/")) loginDefaultPage else "/$loginDefaultPage")
@@ -71,15 +72,6 @@ class HomeController(
         return mapOf("defaultLoginPage" to setting.loginDefaultPage)
     }
 
-    /**
-     * [page]로 이동하면 다시 홈이 열리는지이다. 브라우저와 서버가 보는 것처럼 [contextPath] 아래의 주소로 풀어 `.`과 `..` 구간, 퍼센트 인코딩, `;` 매개변수, 질의와 해시를 없앤 경로로 견준다.
-     */
-    private fun opensHome(page: String, contextPath: String): Boolean {
-        val resolved = runCatching { java.net.URI("http://yona$contextPath/").resolve(dev.yona.util.UrlPaths.encodeLocation(page)).normalize().path }.getOrNull() ?: return false
-        val path = resolved.split('/').map { it.substringBefore(';') }.filter { it.isNotEmpty() && it != ".." }.joinToString("/", "/")
-        return path.removePrefix(contextPath).trim('/') in HOME_ALIASES
-    }
-
     private fun notificationsPage(): ModelAndView {
         val user = currentUserProvider.get().user
         val events = user?.let { notificationEvents.findByReceiver(it, 0, PAGE_SIZE) }.orEmpty()
@@ -91,8 +83,5 @@ class HomeController(
     private companion object {
         /** 첫 화면에 보여 주는 알림 개수이다 (v1.6 `partial_notifications(0, 20)`). */
         const val PAGE_SIZE = 20
-
-        /** 홈 화면을 여는 다른 주소이다. */
-        val HOME_ALIASES = setOf("", "users/login", "-_-api", "-_-api/v1")
     }
 }

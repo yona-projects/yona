@@ -187,13 +187,19 @@ class HomePageTest : AbstractIntegrationTest() {
         val (session, user) = login("home5b")
         assertNull(page("/users/login", session).selectFirst("#setDefaultLoginPage"))
         settings.save(UserSetting(user = user, loginDefaultPage = "users/login"))
-        for (saved in listOf("users/login", "users/login?a=1", "users/login/#x", "./", "./users/login", "x/../users/./login", "..", "../users/login", "x/../..", "../../?a=1", "users/login;x", "%75sers/login", "users;a=1/login")) {
+        for (saved in listOf("users/login", "users/login?a=1", "users/login/#x", "./", "./users/login", "x/../users/./login", "..", "../users/login", "x/../..", "../../?a=1", "users/login;x", "%75sers/login", "users;a=1/login", "users/login?q=100%", "users/login#a#b", "x/%2e%2e/users/login", "%2e/users/login")) {
             settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = saved })
-            for (path in listOf("/", "/users/login")) mockMvc.perform(get(path).session(session)).andExpect(status().isOk)
+            // 한 번은 이동해도, 그 이동으로 다시 홈에 오면 홈을 보인다
+            val first = mockMvc.perform(get("/").session(session)).andReturn().response
+            if (first.status != 200) mockMvc.perform(get("/users/login").session(session)).andExpect(status().isOk)
         }
         // 상대 주소로 저장한 값은 홈이 아닌 주소에서 `/users/` 아래로 풀리지 않는다
         settings.save(settings.findByUserId(user.id!!)!!.apply { loginDefaultPage = "user/issues" })
         mockMvc.perform(get("/users/login").session(session)).andExpect(status().isSeeOther).andExpect(header().string("Location", "/user/issues"))
+        // 이동한 화면을 연 뒤에 홈을 다시 열면 또 이동한다
+        page("/user/issues", session); mockMvc.perform(get("/").session(session)).andExpect(status().isSeeOther)
+        // 이동 표지가 화면의 알림으로 보이지 않는다
+        assertTrue("fromHome" !in mockMvc.perform(get("/user/issues").session(session)).andReturn().response.contentAsString)
     }
 
     @Test
@@ -211,6 +217,11 @@ class HomePageTest : AbstractIntegrationTest() {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.defaultLoginPage").value("user/issues"))
         assertEquals("user/issues", settings.findByUserId(user.id!!)?.loginDefaultPage)
+    }
+
+    @Test
+    fun `답할 수 없는 형식만 받겠다고 하면 서버 오류가 아니라 406이다`() {
+        mockMvc.perform(post("/user/defultLoginPage").header("Accept", "text/html").queryParam("path", "issues")).andExpect(status().isNotAcceptable)
     }
 
     @Test

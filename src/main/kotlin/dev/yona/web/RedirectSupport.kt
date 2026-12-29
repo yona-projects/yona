@@ -49,6 +49,9 @@ object RedirectSupport {
     /** flash 안에서 값을 넣은 순서를 `\u0001`로 이어 적어 두는 보조 키이다. 화면에 나오지 않는다. v1.6 flash 쿠키가 순서를 지키는 것과 맞춘다. */
     const val ORDER = "\u0000order"
 
+    /** 홈이 기본 페이지로 보낸 이동임을 바로 다음 요청에만 알리는 키이다([dev.yona.web.home.HomeController]). 화면에 나오지 않고 그다음 요청으로 이어지지 않는다. */
+    const val FROM_HOME = "\u0000fromHome"
+
     /** `true`이면 `forward:`로 이동한 요청이 앞서 읽은 flash를 다시 심어 다음 요청에도 보이게 한다. */
     const val CARRY_ATTRIBUTE = "dev.yona.web.RedirectSupport.carry"
 
@@ -71,6 +74,14 @@ object RedirectSupport {
         RequestContextUtils.getFlashMapManager(request)?.saveOutputFlashMap(flashMap, request, response)
         RequestContextUtils.getOutputFlashMap(request).putAll(flashMap)
     }
+
+    /** 바로 다음 요청이 홈에서 온 이동인지 알 수 있게 [FROM_HOME]만 심는다. 앞 요청이 남긴 알림은 [see]처럼 이어 받지 않는다. */
+    fun markFromHome(request: HttpServletRequest, response: HttpServletResponse) {
+        RequestContextUtils.getFlashMapManager(request)?.saveOutputFlashMap(FlashMap().apply { put(FROM_HOME, true) }, request, response)
+    }
+
+    /** 이 요청이 [markFromHome]으로 표시한 이동의 바로 다음 요청이면 `true`이다. */
+    fun isFromHome(request: HttpServletRequest): Boolean = RequestContextUtils.getInputFlashMap(request)?.get(FROM_HOME) == true
 
     /**
      * 서블릿 필터와 인증 처리기(디스패처 서블릿 앞)에서 다음 요청에 한 번만 보일 값을 저장한다(X-16 SSO 로그인 실패 안내). 이 시점에는 요청에 flash 관리자와 출력 flash가 아직 없어
@@ -107,7 +118,7 @@ object RedirectSupport {
      * 새 값을 심지 않는 응답에서는 값이 사라진다.
      */
     private fun carriedOver(request: HttpServletRequest): Map<String, Any> =
-        RequestContextUtils.getInputFlashMap(request)?.mapNotNull { (k, v) -> v?.let { k to it } }?.toMap().orEmpty()
+        RequestContextUtils.getInputFlashMap(request)?.mapNotNull { (k, v) -> v?.takeIf { k != FROM_HOME }?.let { k to it } }?.toMap().orEmpty()
 
     /**
      * @param location 이동할 위치. ASCII 바깥의 글자는 퍼센트 인코딩해 `Location` 헤더에 넣는다([dev.yona.util.UrlPaths.encodeLocation])

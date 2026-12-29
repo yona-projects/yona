@@ -2,6 +2,7 @@ package dev.yona.domain.notification
 
 import dev.yona.access.AccessControl
 import dev.yona.access.GlobalResource
+import dev.yona.access.ProjectResource
 import dev.yona.access.Resource
 import dev.yona.access.ResourceLookup
 import dev.yona.domain.enumeration.EventType
@@ -23,7 +24,10 @@ class NotificationReaders(private val lookup: ResourceLookup, private val access
      */
     fun among(event: NotificationEvent, receivers: Collection<User>): Collection<User> {
         val resource = lookup.get(requireNotNull(event.resourceType), requireNotNull(event.resourceId))
-        return if (isOpen(event, resource)) receivers else accessControl.readersAmong(receivers, resource).filterNot { isCommitHidden(event, resource, it) }
+        if (isOpen(event, resource)) return receivers
+        val project = if (isCommitNote(event, resource)) resource.project else null
+        // 새 커밋 알림은 커밋을 볼 수 있는 사람에게 보낸다. 받는 사람마다 구성원을 조회하지 않게 커밋 리소스로 한 번에 거른다
+        return accessControl.readersAmong(receivers, if (project != null) ProjectResource("${project.id}:", ResourceType.COMMIT, project) else resource)
     }
 
     /** [viewer]가 받은 [event]를 목록에 보여도 되면 `true`이다. 대상이 없어졌으면 판단할 수 없어 받은 그대로 보인다(v1.6과 같다). */
@@ -45,5 +49,7 @@ class NotificationReaders(private val lookup: ResourceLookup, private val access
 
     /** 새 커밋 알림은 프로젝트에 걸려 있지만 본문이 커밋 메시지이므로 코드를 볼 수 있는 사람에게만 보인다. */
     private fun isCommitHidden(event: NotificationEvent, resource: Resource, user: User): Boolean =
-        event.eventType == EventType.NEW_COMMIT && resource.type == ResourceType.PROJECT && resource.project?.let { accessControl.isCodeHidden(user, it) } == true
+        isCommitNote(event, resource) && resource.project?.let { accessControl.isCodeHidden(user, it) } == true
+
+    private fun isCommitNote(event: NotificationEvent, resource: Resource): Boolean = event.eventType == EventType.NEW_COMMIT && resource.type == ResourceType.PROJECT
 }

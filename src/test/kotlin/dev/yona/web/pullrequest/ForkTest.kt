@@ -159,6 +159,10 @@ class ForkTest : AbstractIntegrationTest() {
         assertNotNull(fork.createdDate); assertEquals("http://localhost:9000/myfork", fork.siteurl)
         val menu = menuSettings.findFirstByProjectId(fork.id!!)!!
         assertEquals(listOf(true, false, true, false, true, true), listOf(menu.code, menu.issue, menu.pullRequest, menu.review, menu.milestone, menu.board))
+        // 옮겨 온 자료처럼 값이 없으면 꺼진 것이므로 꺼진 채로 복사한다
+        menuSettings.save(menuSettings.findFirstByProjectId(p.id!!)!!.also { it.issue = null; it.board = null })
+        mockMvc.perform(post("/${p.owner}/${p.name}/clone").session(login(me)).param("owner", me.loginId!!).param("name", "myfork2").param("projectScope", "PUBLIC")).andExpect(status().isOk)
+        assertEquals(listOf(true, false, false), menuSettings.findFirstByProjectId(projects.findByOwnerIgnoreCaseAndNameIgnoreCase(me.loginId!!, "myfork2")!!.id!!)!!.let { listOf(it.code, it.issue, it.board) })
         assertTrue(projectUsers.existsByUserIdAndProjectIdAndRoleId(me.id!!, fork.id!!, RoleType.MANAGER.id))
         assertTrue(projectUsers.existsByUserIdAndProjectIdAndRoleId(1L, fork.id!!, RoleType.SITEMANAGER.id))
         assertEquals(repositories.refNames(p), repositories.refNames(fork))

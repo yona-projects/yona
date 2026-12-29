@@ -107,12 +107,13 @@ class ForkService(
         return fork
     }
 
+    /** 원본의 메뉴 설정을 복사한다. 원본에 설정이 없으면 모두 켜고, 설정은 있는데 값이 비었으면 화면처럼 꺼진 것으로 본다. */
     private fun copyMenuSetting(original: Project, fork: Project) {
         val source = menuSettings.findFirstByProjectId(requireNotNull(original.id))
+        fun on(value: (ProjectMenuSetting) -> Boolean?) = source == null || value(source) == true
         menuSettings.save(
             ProjectMenuSetting(
-                project = fork, code = source?.code ?: true, issue = source?.issue ?: true, pullRequest = source?.pullRequest ?: true,
-                review = source?.review ?: true, milestone = source?.milestone ?: true, board = source?.board ?: true,
+                project = fork, code = on { it.code }, issue = on { it.issue }, pullRequest = on { it.pullRequest }, review = on { it.review }, milestone = on { it.milestone }, board = on { it.board },
                 // 포크는 새 프로젝트이므로 위키를 켠다(원본의 설정을 따르지 않는다, D-61)
                 wiki = true
             )

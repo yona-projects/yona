@@ -114,6 +114,10 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
         return notFound(request, response)
     }
 
+    /** 요청이 받겠다고 한 형식(`Accept`)으로 답할 수 없다. 오류 화면도 그 형식이 아니므로 본문 없이 답한다. */
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException::class)
+    fun notAcceptable(): ResponseEntity<Void> = ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build()
+
     /** 필수 요청 파라미터가 없거나 경로 변수, 파라미터의 타입이 맞지 않거나 본문을 JSON으로 읽을 수 없거나 JSON이 아니면 400 화면이다 (v1.6 `Global.onBadRequest`). */
     @ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class, BindFailureException::class, org.springframework.http.converter.HttpMessageNotReadableException::class, org.springframework.web.HttpMediaTypeNotSupportedException::class)
     fun badRequest(e: Exception, request: HttpServletRequest, response: HttpServletResponse): Any {

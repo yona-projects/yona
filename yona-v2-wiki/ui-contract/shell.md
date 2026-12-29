@@ -356,7 +356,7 @@ IE 안내 상자(`.unsupported.hidden`)는 항상 그려지지만 내용 주석�
 | 항목 | 내용 |
 |---|---|
 | 컨트롤러 | `HomeController.index`(`GET /`, `/users/login`, `/-_-api`, `/-_-api/v1/`, `HomeController.kt`), `notifications`(`GET /notifications`). 클래스에 `@AnonymousCheck` |
-| 홈 전용 분기 | `loginDefaultPage`가 비어 있지 않으면 `RedirectSupport.see(...)`로 이동(303). `/notifications`는 이동하지 않는다. `/users/login`으로 들어와도 기본 로그인 페이지가 있으면 그리로 보낸다(그때는 앞에 `/`를 붙인다). 저장한 값이 홈의 다른 주소(`users/login`, `-_-api`, `-_-api/v1`)이면 끝없이 이동하지 않도록 이동하지 않고 홈을 그린다(A-764). `/-_-api`와 `/-_-api/v1/`은 토큰 전용 이름 공간이라 세션을 보지 않으므로 로그인했어도 소개 화면이다(시험 `HomePageTest.kt`) |
+| 홈 전용 분기 | `loginDefaultPage`가 비어 있지 않으면 `RedirectSupport.see(...)`로 이동(303). `/notifications`는 이동하지 않는다. `/users/login`으로 들어와도 기본 로그인 페이지가 있으면 그리로 보낸다(그때는 앞에 `/`를 붙인다). 이동한 바로 다음 요청이 다시 홈이면(저장한 값이 홈의 다른 주소이면) 끝없이 이동하지 않도록 멈추고 홈을 그린다(A-764). `/-_-api`와 `/-_-api/v1/`은 토큰 전용 이름 공간이라 세션을 보지 않으므로 로그인했어도 소개 화면이다(시험 `HomePageTest.kt`) |
 | 모델 | `notifications`(최대 20개 `NotificationItem`), `menuTab="TAB_NOTI"` |
 | 레이아웃 | `siteLayout(site.siteName, 'SITE_HOME', ::notificationsPage)` |
 | 익명 | `index/partial-intro`(소개)만. 알림 영역과 스크립트 대상이 없다 |

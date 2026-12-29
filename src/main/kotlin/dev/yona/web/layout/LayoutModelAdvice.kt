@@ -129,7 +129,7 @@ class FlashMessageTranslator(private val messages: MessageSource) {
             value?.toString()?.let { TemplateHelper.escapeHtml(lookup(it, locale)) } ?: ""
         // v1.6의 flash는 쿠키 하나라 넣은 순서가 그대로 보인다. 순서 정보가 있으면 그 순서를 따른다.
         val order = (flash[RedirectSupport.ORDER] as? String)?.split('\u0001').orEmpty()
-        val keys = flash.keys.filter { it != TITLE && it != DESCRIPTION && it != RedirectSupport.ORDER }
+        val keys = flash.keys.filter { it != TITLE && it != DESCRIPTION && it != RedirectSupport.ORDER && it != RedirectSupport.FROM_HOME }
             .sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
         return FlashMessages(
             notices = keys.map { text(flash[it]) },

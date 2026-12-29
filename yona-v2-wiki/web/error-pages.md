@@ -29,6 +29,7 @@ updated: 2026-12-29
 | 처리하지 못한 예외 | 운영 모드에서만 500 화면 (`onError`). 개발 모드는 Play 개발용 화면 | 항상 500 화면, 원인은 로그에 남긴다 |
 | 쿼리 제한 시간 초과 | 원인이 `PersistenceException`이고 메시지에 `timed out`이면 `error.timeout` | 같다. 원인의 메시지도 함께 본다(Play는 원인의 메시지를 감싸 전달했다) |
 | 잘못된 요청(바인딩 실패 등) | `onBadRequest` -> 400 화면 | 필수 파라미터가 없거나 타입이 맞지 않거나 본문을 JSON으로 읽을 수 없으면(`MissingServletRequestParameterException`, `MethodArgumentTypeMismatchException`, `BindFailureException`, `HttpMessageNotReadableException`, `HttpMediaTypeNotSupportedException`) 400 화면. 그 밖에는 컨트롤러가 직접 `ErrorViews.badRequest()`를 돌려준다 |
+| 받겠다고 한 형식(`Accept`)으로 답할 수 없음 | 없음 | 본문 없는 406 |
 | 프로젝트 이름이 그사이 쓰였거나 프로젝트가 다른 요청으로 바뀜(A-761) | 없음 | `project.name.duplicate`, `project.changedMeanwhile`의 400 화면 |
 
 외부 REST(`/-_-api/`)의 요청에는 화면 대신 같은 상태의 `{"message": 문장}` JSON을 돌려준다. 이름 겹침과 바뀜은 `409`이다.
