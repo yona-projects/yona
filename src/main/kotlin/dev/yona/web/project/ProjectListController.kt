@@ -57,11 +57,13 @@ class ProjectListController(
         @RequestParam(name = "labelIds", required = false) labelIds: List<String>?,
         @RequestParam(name = "tab", required = false) tab: String?
     ): Any {
-        if (properties.hideProjectListing) return ErrorViews.forbidden("error.auth.unauthorized.waringMessage")
+        val canSeeAll = permissions.siteManager(currentUserProvider.get().user?.id)
+        val namesOnly = HttpPreference.isJsonPreferred(request.getHeader(HttpHeaders.ACCEPT))
+        // 목록을 숨겨도 사이트 관리자는 전체 메일의 받는 프로젝트를 이름으로 찾는다
+        if (properties.hideProjectListing && !(namesOnly && canSeeAll)) return ErrorViews.forbidden("error.auth.unauthorized.waringMessage")
 
         response.setHeader(HttpHeaders.VARY, "Accept")
-        val canSeeAll = permissions.siteManager(currentUserProvider.get().user?.id)
-        return if (HttpPreference.isJsonPreferred(request.getHeader(HttpHeaders.ACCEPT))) {
+        return if (namesOnly) {
             namesAsJson(query, canSeeAll)
         } else {
             pagedList(query, pageNum, parseLabelIds(labelIds), canSeeAll, tab)

@@ -409,6 +409,8 @@ class ProjectListTest : AbstractIntegrationTest() {
 @TestPropertySource(properties = ["yona.hide-project-listing=true"])
 class ProjectListHiddenTest : AbstractIntegrationTest() {
 
+    @Autowired private lateinit var siteAdmins: dev.yona.domain.user.SiteAdminRepository
+
     @Autowired private lateinit var mockMvc: MockMvc
     @Autowired private lateinit var users: dev.yona.domain.user.UserRepository
 
@@ -429,6 +431,15 @@ class ProjectListHiddenTest : AbstractIntegrationTest() {
             mockMvc.perform(get("/projects").session(session)).andExpect(status().isForbidden); mockMvc.perform(get("/orgs").session(session)).andExpect(status().isForbidden)
             val links = Jsoup.parse(mockMvc.perform(get("/notifications").session(session)).andExpect(status().isOk).andReturn().response.contentAsString).select(".shell-sidebar a.nav-link").map { it.attr("href") }
             assertTrue("/user/issues" in links, "$links"); assertTrue(links.none { it.startsWith("/projects") || it == "/orgs" }, "$links")
+            // 본문과 없는 주소의 화면에도 없다. 오류 화면은 누구에게나 같으므로 로그인하지 않은 채로 본다
+            for (html in listOf(mockMvc.perform(get("/").session(session)), mockMvc.perform(get("/nothing/at/all"))).map { it.andReturn().response.contentAsString }) {
+                assertEquals(emptyList(), Jsoup.parse(html).select("a[href^=/projects], a[href=/orgs]").map { it.attr("href") })
+            }
+            // 사이트 관리자가 전체 메일의 받는 프로젝트를 찾는 자동 완성은 된다
+            fun names() = mockMvc.perform(get("/projects").session(session).accept(org.springframework.http.MediaType.APPLICATION_JSON)).andReturn().response.status
+            assertEquals(403, names())
+            val admin = siteAdmins.save(dev.yona.domain.user.SiteAdmin(admin = user))
+            try { assertEquals(200, names()); mockMvc.perform(get("/projects").session(session)).andExpect(status().isForbidden) } finally { siteAdmins.delete(admin) }
         } finally { users.delete(user) }
     }
 }

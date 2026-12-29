@@ -37,7 +37,7 @@
                         </td>
                         <td th:text="#{app.welcome.group.desc}"></td>
                     </tr>
-                    <tr>
+                    <tr th:if="${!site.hideProjectListing}">
                         <td>
                             <a th:href="@{/projects}" class="ybtn ybtn-success" th:text="#{title.projectList}">
                             </a>

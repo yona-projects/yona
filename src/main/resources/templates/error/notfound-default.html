@@ -11,7 +11,7 @@
         <div class="gnb-inner">
             <a th:href="@{/}" class="logo"><h1 class="blind" th:text="${site.siteName}"></h1></a>
             <ul class="gnb-nav">
-                <li>
+                <li th:if="${!site.hideProjectListing}">
                     <a th:href="@{/projects}" th:text="#{title.projectList}" th:title="#{title.projectList}"></a>
                 </li>
                 <li>
