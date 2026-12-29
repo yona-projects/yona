@@ -2828,3 +2828,8 @@ shell/fill.ts. CSS flex 방식은 상단 바 겹침 때문에 폐기했다.
 ## [2026-12-29] lint | 최종 리뷰 8회(22차). 코드 지적은 없고 문서만 낮음 2건, 사소함 2건이다. 문서 24개에 되풀이한 설명을 `ui-contract/shell-scripts.md` 3.4절 한 곳으로 모으고 나머지는 그곳을 가리키게 했다
 
 ## [2026-12-29] lint | 최종 리뷰 9회(23차). 22차에서 새로 쓴 문장 3곳(낮음 2건, 사소함 1건)을 고쳤다. 코드는 바뀌지 않았다
+
+## [2026-12-29] fix | 옛 토큰 범위 이관이 MariaDB에서 SQL 문법 오류로 실패하던 것을 고쳤다
+- 커밋 `749a12430`의 GitHub CI에서 MariaDB만 `ScopeColumnMigratorTest` 4건이 실패했다(6,906건 중 4건, 48분 43초). PostgreSQL, MSSQL, Cubrid는 통과했다.
+- 원인: 옛 토큰 표시가 없는 `device_authorization`을 읽는 SQL의 `cast(null as smallint)`를 MariaDB가 받지 않는다. 앞선 시험은 `api_token`에만 옛 열을 만들어 이 SQL이 실행되지 않았고, 기기 인증까지 시험을 넓히면서 드러났다.
+- 수정: 형 변환 없이 `0`을 읽는다. 로컬 MariaDB에서 4건의 실패를 확인한 뒤 고쳤고, 관련 5건이 H2, MariaDB, PostgreSQL, MSSQL, Cubrid에서 모두 통과했다(DB마다 약 20초).

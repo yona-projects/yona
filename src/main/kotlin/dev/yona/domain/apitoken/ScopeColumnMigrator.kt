@@ -49,7 +49,8 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
         var moved = 0
         for (target in targets) {
             if (!hasOldColumn(target.table)) continue
-            val legacyColumn = if (target.hasLegacyFlag) "is_legacy" else "cast(null as smallint)"
+            // 옛 토큰 표시가 없는 표는 표시가 꺼진 것으로 읽는다. MariaDB의 cast는 smallint를 받지 않으므로 형 변환 없이 숫자를 그대로 적는다
+            val legacyColumn = if (target.hasLegacyFlag) "is_legacy" else "0"
             val rows = entityManager.createNativeQuery("select id, scopes, $legacyColumn from ${target.table} where scopes is not null and scopes <> ''").resultList
             for (row in rows) {
                 val columns = row as Array<*>
