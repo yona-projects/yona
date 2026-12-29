@@ -2,6 +2,7 @@ package dev.yona.domain.apitoken
 
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.TestDatabase
+import dev.yona.support.withOtherCubridUser
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -41,6 +42,16 @@ class ScopeColumnMigratorNoColumnTest : AbstractIntegrationTest() {
                     st.execute("drop database `$other`")
                 }
             }
+        }
+    }
+
+    @Test
+    fun `읽을 수 있는 다른 사용자의 테이블에만 옛 열이 있으면 이관할 것도 오류도 없다`() {
+        assumeTrue(TestDatabase.current == TestDatabase.CUBRID, "다른 사용자의 열이 함께 보이는 DB여야 한다")
+        val columns = "id bigint primary key, scopes varchar(1000)"
+        withOtherCubridUser(url, mapOf("api_token" to columns, "device_authorization" to columns)) {
+            assertEquals(0L, migrator.pending())
+            assertEquals(0, migrator.migrate())
         }
     }
 }

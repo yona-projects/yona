@@ -2,10 +2,16 @@ package dev.yona.domain.site
 
 import dev.yona.support.TestDatabase
 import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.withOtherCubridUser
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.jdbc.core.JdbcTemplate
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -27,6 +33,7 @@ class DataExchangeTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: DataService
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Value("\${spring.datasource.url}") private lateinit var url: String
 
     private val mapper = JsonMapper.builder().build()
 
@@ -107,6 +114,29 @@ class DataExchangeTest : AbstractIntegrationTest() {
     }
 
     // --- 가져오기 ---
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `내보낸 파일을 그대로 가져오면 다음 번호를 복원하지 못했다는 경고가 없다`(output: CapturedOutput) {
+        service.import(ByteArrayInputStream(baseline))
+        assertEquals(emptyList(), Regex("Failed to restore the sequence of \\w+").findAll(output.out).map { it.value }.toList())
+    }
+
+    /**
+     * Cubrid의 가져오기는 외래 키를 떼었다가 다시 붙인다. 같은 이름의 테이블(`issue`)이 다른 사용자에게도 있으면 같은 키를 두 번 떼려다 경고를 남겼고,
+     * 그 사용자에게만 있는 테이블의 키까지 조회했다.
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `읽을 수 있는 다른 사용자의 테이블이 있어도 자기 외래 키만 한 번씩 떼었다 붙인다`(output: CapturedOutput) {
+        assumeTrue(TestDatabase.current == TestDatabase.CUBRID, "가져올 때 외래 키를 떼는 DB여야 한다")
+        fun keys() = jdbc.queryForObject("select count(*) from db_index where owner_name = upper(user) and is_foreign_key = 'YES'", Int::class.java)!!
+        val before = keys()
+        withOtherCubridUser(url, mapOf("issue" to "id bigint primary key", "neighbor_only" to "id bigint primary key")) { service.import(ByteArrayInputStream(baseline)) }
+        assertFalse("Could not detach the foreign key" in output.out, "자기 외래 키를 두 번 떼려 하지 않는다")
+        assertTrue(before > 0)
+        assertEquals(before, keys(), "뗀 외래 키를 모두 다시 붙인다")
+    }
 
     @Test
     fun `루트가 객체가 아니면 아무것도 바꾸지 않는다`() {

@@ -32,9 +32,9 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
      * 직접 쓴 SQL에 넣을 순서 열의 이름이다. `position`은 Cubrid의 예약어라 대괄호로 감싼다. `hibernate.auto_quote_keyword`는 하이버네이트가 만든 SQL에만 적용되어
      * 네이티브 SQL의 열 이름은 감싸지 않는다.
      */
-    private val positionColumn: String by lazy {
-        if (entityManager.unwrap(SessionImplementor::class.java).factory.jdbcServices.dialect is CUBRIDDialect) "[position]" else "position"
-    }
+    private val positionColumn: String by lazy { if (isCubrid) "[position]" else "position" }
+
+    private val isCubrid: Boolean by lazy { entityManager.unwrap(SessionImplementor::class.java).factory.jdbcServices.dialect is CUBRIDDialect }
 
     /** 아직 문자열로 남은 행의 수이다. 옛 열이 없으면 0이다. */
     @Transactional(readOnly = true)
@@ -76,12 +76,20 @@ class ScopeColumnMigrator(private val entityManager: EntityManager) {
 
     /**
      * 표에 옛 `scopes` 열이 남아 있는지 본다. 이름의 대소문자는 DB마다 달라 소문자와 대문자를 모두 찾는다. MariaDB와 MySQL은 데이터베이스를 정하지 않으면
-     * 같은 서버의 다른 데이터베이스에 있는 열까지 찾으므로 지금 데이터베이스로 좁힌다.
+     * 같은 서버의 다른 데이터베이스에 있는 열까지 찾으므로 지금 데이터베이스로 좁힌다. Cubrid 드라이버의 `getColumns`는 데이터베이스와 스키마 인자를 쓰지 않아
+     * 읽을 수 있는 다른 사용자의 열까지 돌려주므로, 접속한 사용자의 열만 `db_attribute`에서 직접 찾는다.
      */
     private fun hasOldColumn(table: String): Boolean =
         entityManager.unwrap(Session::class.java).doReturningWork { connection ->
             val metaData = connection.metaData
-            val schema = try { connection.schema } catch (_: java.sql.SQLException) { metaData.userName?.lowercase() }
-            listOf(table to "scopes", table.uppercase() to "SCOPES").any { (t, c) -> metaData.getColumns(connection.catalog, schema, t, c).use { it.next() } }
+            if (isCubrid) {
+                connection.prepareStatement("select 1 from db_attribute where owner_name = upper(?) and class_name = ? and attr_name = 'scopes'").use { st ->
+                    st.setString(1, metaData.userName)
+                    st.setString(2, table)
+                    st.executeQuery().use { it.next() }
+                }
+            } else {
+                listOf(table to "scopes", table.uppercase() to "SCOPES").any { (t, c) -> metaData.getColumns(connection.catalog, connection.schema, t, c).use { it.next() } }
+            }
         }
 }

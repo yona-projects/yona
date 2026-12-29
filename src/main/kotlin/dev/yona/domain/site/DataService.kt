@@ -590,7 +590,7 @@ class DataService(
      * 실패해도 가져오기는 계속한다.
      */
     private fun restoreSequence(connection: Connection, product: String, ids: Identifiers, table: DataTable, requested: Long) {
-        if (requested < 1) return
+        if (requested < 1 || table.name in ASSIGNED_ID_TABLES) return
         try {
             connection.createStatement().use { statement ->
                 val largest = statement.executeQuery("select coalesce(max(${ids.column(table, "id")}), 0) from ${ids.table(table)}").use { rs -> rs.next(); rs.getLong(1) }
@@ -635,10 +635,13 @@ class DataService(
         }
     }
 
+    /** 접속한 사용자의 외래 키를 모두 읽는다. Cubrid 드라이버의 `getTables`는 스키마 인자를 쓰지 않아 읽을 수 있는 다른 사용자의 테이블까지 돌려주므로 소유자를 확인해 거른다. */
     private fun readForeignKeys(connection: Connection): List<DetachedKey> {
         val tables = mutableListOf<String>()
         val schema = connection.metaData.userName?.lowercase()
-        connection.metaData.getTables(connection.catalog, schema, "%", arrayOf("TABLE")).use { rs -> while (rs.next()) tables += rs.getString("TABLE_NAME") }
+        connection.metaData.getTables(connection.catalog, schema, "%", arrayOf("TABLE")).use { rs ->
+            while (rs.next()) if (rs.getString("TABLE_SCHEM").equals(schema, ignoreCase = true)) tables += rs.getString("TABLE_NAME")
+        }
         class Row(val seq: Int, val column: String, val parentColumn: String)
         val result = mutableListOf<DetachedKey>()
         for (table in tables) {
@@ -800,6 +803,9 @@ class DataService(
     private companion object {
         /** 임시 저장 리뷰(X-26, D-38)의 임시 행을 내보내지 않는 테이블이다. */
         val PENDING_TABLES = setOf("COMMENT_THREAD", "REVIEW_COMMENT")
+
+        /** 번호를 데이터베이스가 아니라 애플리케이션이 정하는 테이블이다. 복원할 다음 번호가 없다. 파일의 `_SEQ` 값은 형식을 지키려고 그대로 쓴다. */
+        val ASSIGNED_ID_TABLES = setOf("AUDIT_LOG", "AUDIT_CHAIN_HEAD")
 
         /** 반복 읽기가 읽은 행의 공유 잠금을 끝까지 쥐는 DB의 제품 이름이다. 내보내기가 쓰는 쪽과 서로 막으므로 반복 읽기를 쓰지 않는다. */
         val LOCK_BASED_REPEATABLE_READ = listOf("Microsoft SQL Server", "CUBRID")
