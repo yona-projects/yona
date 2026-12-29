@@ -29,7 +29,7 @@ updated: 2026-11-11
 
 # 사용자 영역 화면 계약 3: OAuth 동의 화면, OAuth 앱 설정, 기기 승인
 
-> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+> 이 문서의 실패 문구는 요청이 서버의 처리기에 닿은 경우이다. 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 경우의 안내는 [shell-scripts.md](shell-scripts.md) 3.4절에 있다(A-768).
 
 이 글은 `oauth2/consent.html`, `oauth/partial-apps.html`, `user/edit-oauth-*.html`, `user/device.html`을 다룬다. 이 기능들은 모두 v1.6에 없는 추가 개발 항목이다(X-1, X-37i, X-39; `decisions.md` D-71, D-52, D-78). 서버 구조는 `architecture/oauth2-server.md`, `architecture/api-token.md`가 이미 설명하므로 여기서는 화면이 서버와 맺는 계약만 적는다. 줄임말 `T/`=`src/main/resources/templates/`, `K/`=`src/main/kotlin/dev/yona/`, `M/`=`src/main/resources/`, `TT/`=`src/test/kotlin/dev/yona/`. 인증과 쿠키 규칙은 [user-security.md](user-security.md) 2절.
 

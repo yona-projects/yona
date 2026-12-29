@@ -24,7 +24,7 @@ updated: 2026-12-29
 
 # 화면 동작 계약: 코드 주고받기(풀 리퀘스트)
 
-> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+> 이 문서의 실패 문구는 요청이 서버의 처리기에 닿은 경우이다. 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 경우의 안내는 [shell-scripts.md](shell-scripts.md) 3.4절에 있다(A-768).
 
 `templates/pullrequest/`(14개)를 기준으로 화면 하나하나의 요소, 요청, 권한, 스크립트를 정리한 계약이다. 새 UI는 이 표의 요청과 응답 계약, 권한 규칙, 조건을 그대로 지키면 기존 기능과 같다. **코드 비교(diff) 화면 안의 줄 댓글, 미니맵, 접기, 드래그 선택** 같은 스크립트 동작은 [code-diff-script.md](code-diff-script.md)에, 코드 쪽 화면은 [code.md](code.md)에, 저장소 종류별 차이와 프로토콜 서빙은 [code-vcs.md](code-vcs.md)에 있다. 기존 위키(`web/pull-request-*.md`, `web/fork.md`, `subsystems/pull-request-merge.md`, `subsystems/access-control.md`, `architecture/ui-shortcuts.md`)와 같은 내용은 다시 쓰지 않고 링크로 가리키며, 이 문서는 새로 확인한 사실, 빠진 부분, 어긋난 부분을 더한다.
 
@@ -358,7 +358,7 @@ updated: 2026-12-29
 |---|---|---|---|---|---|---|---|
 | 보내는 프로젝트 `#fromProjectId`, 받는 프로젝트 `#toProjectId` | select2 | 항상 | 값이 바뀌면 **페이지를 새로 읽음**: `location.search = "?fromProjectId=..&toProjectId=.."`(입력 중인 제목과 본문, 브랜치, 담당자, 라벨은 사라짐) | `GET .../newPullRequestForm?fromProjectId=&toProjectId=` | 전체 화면 | 같음 | `T:pullrequest/create.html`, `S:git.Write.js` |
 | 보내는 브랜치 `#fromBranch`, 받는 브랜치 `#toBranch` | select2(`data-format=branch`) | 항상 | 값이 바뀌면 병합 결과를 Ajax로 읽음 | `GET .../newPullRequest/mergeResult?title=&fromProjectId=&toProjectId=&fromBranch=&toBranch=` | HTML 조각 `#mergeResult`(응답 헤더 `Cache-Control: no-cache, no-store`) | 로그인, FORK 만들기, 게스트 `403`, 읽을 수 없는 프로젝트 `403`, 없는 브랜치 `400` | `S:git.Write.js` |
-| 상태 칸 `#status` | 알림 | 항상 | 처음 글자 `pullRequest.is.merging`(노랑). 병합 결과 뒤 `alert-info`(변경 없음 `pullRequest.diff.noChanges`), `alert-success`(`pullRequest.is.safe`), `alert-danger`(`pullRequest.is.not.safe`)로 바뀜. 실패하면 `alert-danger`와 `pullRequest.error.newPullRequestForm`(상태 코드, 글자) | | | | `S:git.Write.js` |
+| 상태 칸 `#status` | 알림 | 항상 | 처음 글자 `pullRequest.is.merging`(노랑). 병합 결과 뒤 `alert-info`(변경 없음 `pullRequest.diff.noChanges`), `alert-success`(`pullRequest.is.safe`), `alert-danger`(`pullRequest.is.not.safe`)로 바뀜. 실패하면 `alert-danger`와 `pullRequest.error.newPullRequestForm`(상태 코드, 글자). 로그인 화면 등으로 넘어갔으면 그 까닭만 보인다 | | | | `S:git.Write.js` |
 | 제목 `#title` | 입력 | 항상 | 최대 255자(`maxlength`). 키를 처음 누르면(Enter 제외) `isUserHasTyped` 표시 후 그 처리기를 뗌 | | | | `git.Write.js` |
 | 본문 편집기 `body` | `common/editor` | 항상 | 입력 이름 `body`. 임시 저장(`temporarySaveHandler`)이 붙고, 검사를 통과해 제출하면 초안을 지움 | | | | |
 | 첨부 | `common/file-uploader('PULL_REQUEST', null)` | 항상 | 업로드, 본문에 삽입 | | | | |
@@ -428,7 +428,7 @@ updated: 2026-12-29
 ### 6.2 `POST .../fork`와 clone 화면
 
 - `K:pullrequest/ForkController.kt`: `bind`가 `ProjectNameRules.violations(name)`이 있거나 `projectScope`가 모르는 값이면 `null`을 돌려주고, `/fork`는 `400`(`error.validation`, 프로젝트 레이아웃, 메뉴 `PULL_REQUEST`) 오류 화면이다(발견 PR-F17). 대상 소유자에게 같은 이름이 이미 있으면 `303`으로 `.../newFork?forkOwner=<대상>`에 경고 `project.name.duplicate`. 아니면 **화면** `pullrequest/clone`(상태 200)을 그린다. 어노테이션 `@Transactional(readOnly = true)`.
-- `T:pullrequest/clone.html`: `legend`(`fork.forking(원본 소유자, 원본 이름, 대상 소유자, 대상 이름)`)와 안내 2문단. 문서 준비 때 `NProgress.start()` 후 **3초 뒤** `yona.http.post(cloneUrl, {owner, name, projectScope}, cb)`를 보낸다. 응답 `{status, url}`: `status === "failed"`이면 `$yona.alert(fork.failed)` 확인 뒤 `location.replace(data.url)`, 아니면 곧바로 `location.replace(data.url)`. 요청 자체가 실패하면(시간 초과, 세션 만료, 서버 오류) 진행 막대를 끝내고 같은 알림 뒤 원본의 `pullRequests`로 간다.
+- `T:pullrequest/clone.html`: `legend`(`fork.forking(원본 소유자, 원본 이름, 대상 소유자, 대상 이름)`)와 안내 2문단. 문서 준비 때 `NProgress.start()` 후 **3초 뒤** `yona.http.post(cloneUrl, {owner, name, projectScope}, cb)`를 보낸다. 응답 `{status, url}`: `status === "failed"`이면 `$yona.alert(fork.failed)` 확인 뒤 `location.replace(data.url)`, 아니면 곧바로 `location.replace(data.url)`. 요청 자체가 실패하면(시간 초과, 세션 만료, 서버 오류) 진행 막대를 끝내고 같은 알림(2단계 인증 설정 화면 등으로 넘어갔으면 그 까닭) 뒤 원본의 `pullRequests`로 간다.
 - `POST .../clone`: `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`, `@ResponseBody`. 이름 규칙 위반이나 모르는 공개 범위, 같은 이름이 있거나 원본이 없으면 `{"status":"failed","url":"<원본>/pullRequests"}`. 포크 중 예외도 같은 실패. 성공이면 `{"status":"success","url":"<새 프로젝트>"}`. 이 메서드에는 메서드 수준 `@AnonymousCheck(requiresLogin)`가 없고 클래스 수준만 있다(익명은 `IsCreatable`에서 `403`).
 
 ### 6.3 권한

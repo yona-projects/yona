@@ -12,7 +12,7 @@ updated: 2026-12-29
 
 # UI 계약: 사이트 설정 화면 넷
 
-> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+> 이 문서의 실패 문구는 요청이 서버의 처리기에 닿은 경우이다. 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 경우의 안내는 [shell-scripts.md](shell-scripts.md) 3.4절에 있다(A-768).
 
 모두 v1.6에 없는 추가 화면이다. 틀(`site-mng-layout`), 관리자 권한 판정, 반영 방식 표, CSRF, flash는 [site.md](site.md) 2절. 모든 화면과 요청은 `@SiteManagerOnly`이고 비사이트 관리자(비로그인 포함)는 `403 error.auth.unauthorized.waringMessage`이다. 모든 저장은 DB에 쓰며 요청마다 읽으므로 **재시작이 필요 없다**(OIDC 제공자 서명 키만 파일 설정이라 재시작, site.md 2.3절).
 

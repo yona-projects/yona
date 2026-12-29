@@ -13,7 +13,7 @@ updated: 2026-12-29
 
 # UI 계약: 조직 설정의 OAuth 앱 화면 넷
 
-> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+> 이 문서의 실패 문구는 요청이 서버의 처리기에 닿은 경우이다. 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 경우의 안내는 [shell-scripts.md](shell-scripts.md) 3.4절에 있다(A-768).
 
 모두 v1.6에 없는 추가 화면이다(X-39, decisions.md D-78). 설정 사이드바(`ShellNav.organizationSettings`)의 링크는 컨텍스트 경로를 붙인 `th:href="@{...}"`이다(사이드바의 계약은 [organization.md](organization.md)). 공통 틀, 권한 용어, CSRF는 [organization.md](organization.md) 2절. OAuth 서버 자체는 [../architecture/oauth2-server.md](../architecture/oauth2-server.md). 사용자 설정의 같은 화면은 `oauth/partial-apps.html`을 공유하며 소유자만 다르다.
 

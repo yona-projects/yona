@@ -21,7 +21,7 @@ updated: 2026-12-29
 
 # UI 계약: 사이트 관리
 
-> 실패 문구의 표는 요청이 서버의 처리기에 닿은 경우이다. 화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되어 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어갔으면, 표의 상태별 문구 대신 그 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 상태 자리에 401이나 403과 그 까닭이 들어가고, `data-request-method` 단추는 새로 고친 화면에 서버의 안내가 보인다. 후보 검색과 주기 갱신은 알리지 않는다. 규칙은 [shell-scripts.md](shell-scripts.md) 3.1절과 3.2절에 있다(A-768).
+> 이 문서의 실패 문구는 요청이 서버의 처리기에 닿은 경우이다. 요청이 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 경우의 안내는 [shell-scripts.md](shell-scripts.md) 3.4절에 있다(A-768).
 
 이 영역은 두 파일이다. 이 파일은 사이트 관리 틀, 사용자 관리, 프로젝트와 게시글과 이슈 목록, 메일, 업데이트, 진단, 데이터, 감사, 비밀번호 찾기, 그리고 전체 발견 사항과 범위 점검이다. 보안, OAuth 앱, LFS, SSO 화면은 [site-settings.md](site-settings.md)에 있다. 이미 있는 글은 [../web/site-admin.md](../web/site-admin.md), [../subsystems/data-exchange.md](../subsystems/data-exchange.md), [../architecture/audit-log.md](../architecture/audit-log.md), [../architecture/enterprise-sso.md](../architecture/enterprise-sso.md), [../architecture/git-lfs.md](../architecture/git-lfs.md). 위키 글과 코드가 다른 곳은 발견 사항에 적었다(코드가 맞다).
 

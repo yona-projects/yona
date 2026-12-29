@@ -130,6 +130,16 @@ htmx 전역 설정(jquery-pjax 대체, D-96): `historyCacheSize=0`과 `refreshOn
 
 `$yona.sendForm({sURL, htOptForm:{method, enctype}, htData, fOnLoad, fOnError, sDataType})`: `&amp;` 같은 문자 참조를 풀고, 방식 기본 POST(옵션 객체가 있고 `method`가 없으면 GET), GET은 질의 문자열, POST는 urlencoded, `multipart/form-data`면 `FormData`. 헤더 `X-Requested-With`. 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 응답은 `yona.http`처럼 401, 403으로 `fOnError`를 부른다. 사용처: 파일 삭제(`_method=delete`), 관심 등록 등. 시험 `sendform.test.mjs`.
 
+### 3.4 로그인 화면이나 2단계 인증 설정 화면으로 넘어간 요청
+
+화면을 연 뒤 세션이 끝났거나 2단계 인증이 의무가 되면, 서버의 접근 검사가 요청을 `303`으로 넘긴다(로그인을 요구하지 않는 처리기는 넘기지 않고 `403`을 준다). 방식에 따라 이렇게 알린다(A-768).
+
+| 요청 방식 | 안내 |
+|---|---|
+| `yona.http`, `$yona.sendForm`, 첨부 올리기, 프로젝트 이전, 위키 첨부, 감사 기록 검증 | 401이나 403 실패로 다루고 까닭(`user.login.alert`, `twoFactor.enforced`)을 보인다. `error.failedTo`처럼 상태를 함께 적는 문구에는 401이나 403과 까닭이 들어간다. 자동 완성 후보와 주기 갱신은 알리지 않는다 |
+| `yona.Request`(`data-request-method`) | 넘어간 것을 따라가지 않고 화면을 새로 고친다. 서버가 안내를 심었으면(2단계 인증 강제와 `displaysFlashMessage`를 켠 처리기) 새 화면에 보인다 |
+| 보통 폼과 링크 | 브라우저가 그 화면으로 이동한다. 서버가 안내를 심었으면 그 화면에 보이고, 아니면(OAuth 기기 승인 등) 로그인 화면만 열린다 |
+
 ## 4. `esm/*` 공통 모듈
 
 ### 4.1 진입점 `esm/index.js`와 `namespace.js`
