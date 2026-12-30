@@ -45,9 +45,9 @@ class ExternalForkApiController(
     /**
      * 포크를 만든다. 본문의 항목은 모두 선택이다. `owner`는 포크가 놓일 소유자로 내 로그인 ID(기본)이거나 내가 관리하는 조직의 이름이다(다른 값은 403).
      * `name`은 프로젝트 이름 규칙을 지켜야 하고(400) 없으면 소유자에게 비어 있는 이름(원본 이름, 있으면 `이름-1`)이며, 같은 이름이 있으면 409이다. `projectScope`는
-     * `PUBLIC`, `PROTECTED`(조직만, 아니면 400), `PRIVATE`이고 없으면 원본을 따르되 `PROTECTED`는 소유자가 조직이 아니면 `PRIVATE`이다. 성공하면 201과 만든 프로젝트이다.
+     * `PUBLIC`, `PROTECTED`(조직만, 아니면 400), `PRIVATE`이며 원본보다 넓으면 400이다(D-169). 없으면 원본을 따르되 `PROTECTED`는 소유자가 조직이 아니면 `PRIVATE`이다. 성공하면 201과 만든 프로젝트이다.
      */
-    @ApiOperation(operationId = "createFork", tags = [ApiTags.FORK], summary = "프로젝트 포크하기", description = "프로젝트를 사용자나 조직으로 포크한다. Git과 Mercurial 프로젝트만 되고, 포크할 권한이 있어야 한다. 같은 소유자에게 같은 이름(대소문자 무시)이 있으면 409, 내가 관리하지 않는 곳에 만들려 하면 403, `PROTECTED`를 조직이 아닌 곳에 쓰면 400이다. 본문은 모두 선택이다.")
+    @ApiOperation(operationId = "createFork", tags = [ApiTags.FORK], summary = "프로젝트 포크하기", description = "프로젝트를 사용자나 조직으로 포크한다. Git과 Mercurial 프로젝트만 되고, 포크할 권한이 있어야 한다. 같은 소유자에게 같은 이름(대소문자 무시)이 있으면 409, 내가 관리하지 않는 곳에 만들려 하면 403, `PROTECTED`를 조직이 아닌 곳에 쓰면 400이다. 원본보다 넓은 공개 범위도 400이고, 코드를 구성원에게만 여는 설정은 포크가 물려받는다. 본문은 모두 선택이다.")
     @BodyDoc(description = "포크 설정", required = false, content = [Content(schema = Schema(implementation = ForkRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 포크 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니거나 이름, 공개 범위가 틀렸거나 본문이 JSON이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -86,6 +86,9 @@ class ExternalForkApiController(
         } else {
             val requested = ProjectScope.entries.firstOrNull { it.name == scopeNode.asString("") } ?: return requests.message(HttpStatus.BAD_REQUEST, "projectScope must be PUBLIC, PROTECTED or PRIVATE")
             if (requested == ProjectScope.PROTECTED && !organization) return requests.message(HttpStatus.BAD_REQUEST, "PROTECTED is only for organizations")
+            // 포크로 비공개 코드가 공개되지 않게 원본보다 넓은 범위는 받지 않는다(D-169)
+            val allowed = forks.allowedScopes(original, destination)
+            if (requested !in allowed) return requests.message(HttpStatus.BAD_REQUEST, "projectScope must be one of ${allowed.joinToString { it.name }}, because a fork cannot be more visible than the original")
             requested
         }
 

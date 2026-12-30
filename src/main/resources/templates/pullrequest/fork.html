@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/git/fork.scala.html
-  모델: title, projectView(원본), original, forkAction, cancelUrl, forkOwner, forkName, owners(ForkOwnerOption), existing(ExistingFork), protectedAllowed
+  모델: title, projectView(원본), original, forkAction, cancelUrl, forkOwner, forkName, owners(ForkOwnerOption), existing(ExistingFork), scopes(고를 수 있는 공개 범위, 넓은 것부터)
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'PULL_REQUEST', ~{::forkPage})}">
@@ -62,16 +62,17 @@
                         <dt th:text="#{project.shareOption}"></dt>
                         <dd>
                             <ul class="list-unstyled project-scopes">
-                                <li>
+                                <!--/* 원본보다 넓은 범위는 고를 수 없고 가장 넓은 것이 골라져 있다(D-169). 공개 프로젝트의 화면은 v1.6과 같다 */-->
+                                <li th:if="${#lists.contains(scopes, 'PUBLIC')}">
                                     <input name="projectScope" type="radio" id="public" value="PUBLIC" class="radio-btn float-start form-check-input" checked="checked">
                                     <label for="public"><strong class="ml5" th:text="#{project.public}"></strong><span class="note" th:utext="#{project.public.notice}"></span></label>
                                 </li>
-                                <li th:if="${protectedAllowed}" class="mt-2">
-                                    <input name="projectScope" type="radio" id="protected" value="PROTECTED" class="radio-btn float-start form-check-input">
+                                <li th:if="${#lists.contains(scopes, 'PROTECTED')}" class="mt-2">
+                                    <input name="projectScope" type="radio" id="protected" value="PROTECTED" class="radio-btn float-start form-check-input" th:checked="${scopes[0] == 'PROTECTED'}">
                                     <label for="protected"><strong class="ml5" th:text="#{project.protected}"></strong><span class="note" th:utext="#{project.protected.notice}"></span></label>
                                 </li>
                                 <li class="mt-2">
-                                    <input name="projectScope" type="radio" id="private" value="PRIVATE" class="radio-btn float-start form-check-input">
+                                    <input name="projectScope" type="radio" id="private" value="PRIVATE" class="radio-btn float-start form-check-input" th:checked="${scopes[0] == 'PRIVATE'}">
                                     <label for="private"><strong class="ml5" th:text="#{project.private}"></strong><span class="note" th:utext="#{project.private.notice}"></span></label>
                                 </li>
                             </ul>

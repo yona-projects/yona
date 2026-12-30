@@ -207,7 +207,7 @@ class SearchService(
             val id = me() ?: return (if (hide) "1 = 0" else "$projectPath.projectScope = :publicScope").also { params["publicScope"] = ProjectScope.PUBLIC }
             params["me"] = id
             params["publicScope"] = ProjectScope.PUBLIC
-            val member = MembershipConditions.member(projectPath, "me")
+            val member = MembershipConditions.reader(projectPath, "me")
             val organization = scope.organization
             if (organization != null) {
                 val organizationMember = permissions.belongsToOrganization(id, organization.id)
@@ -254,7 +254,7 @@ class SearchService(
                 params["privateScope"] = ProjectScope.PRIVATE
                 visible += "(i.organization.id in :myOrganizations and i.projectScope <> :privateScope)"
             }
-            visible += MembershipConditions.member("i", "me")
+            visible += MembershipConditions.reader("i", "me")
             return "(${visible.joinToString(" or ")}) and ${readable("i")} and ${keywordMatches()}$organization"
         }
     }

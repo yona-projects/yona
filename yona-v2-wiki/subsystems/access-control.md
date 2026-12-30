@@ -102,4 +102,4 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 
 ## 팀 권한 (X-44, 2026-12-31)
 
-팀으로 얻은 권한은 `TeamAccess`가 구하고 `SessionPermissions`(한 사람), `MembershipConditions`(질의), `MembershipReader`(번호)가 등록된 구성원과 합친다. 쓰기는 구성원, 관리는 프로젝트 관리자와 같다. 팀은 권한을 올리기만 한다. 탈퇴, 구성원 목록, 새 커밋 알림은 등록된 구성원만 본다. 읽기 팀이 여는 것은 T3에서 정한다. 자세한 것은 [팀 단계 2 명세](../architecture/team-stage-2.md)에 있다.
+팀으로 얻은 권한은 `TeamAccess`가 구하고 `SessionPermissions`(한 사람), `MembershipConditions`(질의), `MembershipReader`(번호)가 등록된 구성원과 합친다. 쓰기는 구성원, 관리는 프로젝트 관리자와 같다. 팀은 권한을 올리기만 한다. 탈퇴, 구성원 목록, 새 커밋 알림은 등록된 구성원만 본다. 읽기 팀(`projectReader`)은 비공개 프로젝트에서 공개 프로젝트의 로그인 사용자와 같은 일을 하고 이슈의 담당자가 될 수 있다. 자세한 것은 [팀 단계 2 명세](../architecture/team-stage-2.md)와 [단계 3 명세](../architecture/team-stage-3.md)에 있다.

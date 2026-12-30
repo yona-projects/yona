@@ -35,7 +35,7 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
     fun listedProject(viewer: User, path: String): ReadCondition = Builder(viewer).run {
         if (!properties.hideProjectListing || siteManager) return ReadCondition("(1 = 1)", emptyMap())
         parameters["readPublic"] = ProjectScope.PUBLIC
-        ReadCondition("($path.projectScope <> :readPublic or ${member(path)} or ${organizationMember(path)})", parameters)
+        ReadCondition("($path.projectScope <> :readPublic or ${reader(path)} or ${organizationMember(path)})", parameters)
     }
 
     /**
@@ -70,9 +70,9 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
         val siteManager = accessControl.isSiteManager(viewer)
         val parameters = linkedMapOf<String, Any>()
 
-        fun member(path: String): String {
+        fun reader(path: String): String {
             parameters["readUser"] = requireNotNull(viewer.id)
-            return MembershipConditions.member(path, "readUser")
+            return MembershipConditions.reader(path, "readUser")
         }
 
         fun codeMember(path: String): String {
@@ -85,12 +85,12 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
             return MembershipConditions.inOrganization(path, "readUser")
         }
 
-        /** 공개 프로젝트(게스트는 뺀다), 구성원인 프로젝트, 관리하는 조직의 프로젝트, 속한 조직의 비공개가 아닌 프로젝트이다. */
+        /** 공개 프로젝트(게스트는 뺀다), 구성원이거나 읽기 이상의 팀에 있는 프로젝트, 관리하는 조직의 프로젝트, 속한 조직의 비공개가 아닌 프로젝트이다. */
         fun readableProject(path: String): String {
             parameters["readOrgAdmin"] = RoleType.ORG_ADMIN.id
             parameters["readPrivate"] = ProjectScope.PRIVATE
             val public = if (viewer.isGuest == true) "" else "$path.projectScope = :readPublic or ".also { parameters["readPublic"] = ProjectScope.PUBLIC }
-            return public + member(path) +
+            return public + reader(path) +
                 " or ${MembershipConditions.inAdministeredOrganization(path, "readUser", "readOrgAdmin")}" +
                 " or ($path.projectScope <> :readPrivate and ${organizationMember(path)})"
         }

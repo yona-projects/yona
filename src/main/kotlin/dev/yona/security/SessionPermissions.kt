@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component
  * - 요청 밖(예약 작업 등)에서의 질문
  * - 프로젝트 멤버 여부([projectMember]): v1.6 `User.isMemberOf(Project)`는 기억하지 않는다.
  *
- * 팀으로 얻은 권한(X-44, `decisions.md` D-84)도 여기서 더한다. 쓰기는 구성원, 관리는 매니저와 같다. 등록된 구성원에게는 팀을 묻지 않는다.
+ * 팀으로 얻은 권한(X-44, `decisions.md` D-84)도 여기서 더한다. 읽기는 프로젝트를 보고 의견을 쓰기만 하고([projectReader]), 쓰기는 구성원, 관리는 매니저와 같다. 등록된 구성원에게는 팀을 묻지 않는다.
  */
 @Component
 class SessionPermissions(
@@ -52,6 +52,10 @@ class SessionPermissions(
         if (userId == null || projectId == null) return false
         return registeredInProject(userId, projectId) || teams.of(userId, projectId).atLeast(TeamPermission.WRITE)
     }
+
+    /** 사용자가 프로젝트에 속해 있거나 읽기 이상의 권한이 있는 팀에 있으면 `true`이다. */
+    fun projectReader(userId: Long?, projectId: Long?): Boolean =
+        registeredInProject(userId, projectId) || (userId != null && projectId != null && teams.of(userId, projectId).atLeast(TeamPermission.READ))
 
     /** [projectManager]와 같지만 기억한 값을 쓰지 않고 등록을 매번 조회한다 (v1.6 정적 `ProjectUser.isManager`). */
     fun projectManagerNow(userId: Long?, projectId: Long?): Boolean =

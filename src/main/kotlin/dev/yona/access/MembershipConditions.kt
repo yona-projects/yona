@@ -22,16 +22,23 @@ object MembershipConditions {
     /** 구성원과 같은 일을 하는 팀의 단계이다. */
     private const val WRITERS = "(dev.yona.domain.team.TeamPermission.WRITE, dev.yona.domain.team.TeamPermission.ADMIN)"
 
+    /** 프로젝트를 볼 수 있는 팀의 단계이다. */
+    private const val READERS = "(dev.yona.domain.team.TeamPermission.READ, dev.yona.domain.team.TeamPermission.WRITE, dev.yona.domain.team.TeamPermission.ADMIN)"
+
     /**
-     * [user] 식의 사용자가 [project] 식의 프로젝트에 쓰기 이상의 권한이 있는 팀에 있는 조건이다. [organization]은 그 프로젝트가 속한 조직의 번호를 나타내는 식이다.
+     * [user] 식의 사용자가 [project] 식의 프로젝트에 [levels] 가운데 하나의 권한이 있는 팀에 있는 조건이다. [organization]은 그 프로젝트가 속한 조직의 번호를 나타내는 식이다.
      */
-    private fun writingTeam(user: String, project: String, organization: String): String =
-        "exists (select 1 from TeamUser teaming where teaming.user.id = $user and teaming.team.organization.id = $organization and (teaming.team.allProjectsPermission in $WRITERS or " +
-            "exists (select 1 from TeamProject granting where granting.team.id = teaming.team.id and granting.project.id = $project and granting.permission in $WRITERS)))"
+    private fun inTeam(user: String, project: String, organization: String, levels: String): String =
+        "exists (select 1 from TeamUser teaming where teaming.user.id = $user and teaming.team.organization.id = $organization and (teaming.team.allProjectsPermission in $levels or " +
+            "exists (select 1 from TeamProject granting where granting.team.id = teaming.team.id and granting.project.id = $project and granting.permission in $levels)))"
 
     /** [path]의 프로젝트에 `:[user]`가 구성원이나 쓰기 이상의 팀으로 접근하는 조건이다. 역할은 보지 않는다. */
     fun member(path: String, user: String): String =
-        "(${registered(path, user)} or ${writingTeam(":$user", "$path.id", "$path.organization.id")})"
+        "(${registered(path, user)} or ${inTeam(":$user", "$path.id", "$path.organization.id", WRITERS)})"
+
+    /** [path]의 프로젝트에 `:[user]`가 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */
+    fun reader(path: String, user: String): String =
+        "(${registered(path, user)} or ${inTeam(":$user", "$path.id", "$path.organization.id", READERS)})"
 
     private fun registered(path: String, user: String): String =
         "exists (select 1 from ProjectUser membership where membership.project.id = $path.id and membership.user.id = :$user)"
@@ -59,10 +66,10 @@ object MembershipConditions {
         return cb.exists(sub)
     }
 
-    /** [userPath]의 사용자가 `:[project]`에 구성원이나 쓰기 이상의 팀으로 접근하는 조건이다. */
-    fun accessibleTo(userPath: String, project: String): String =
+    /** [userPath]의 사용자가 `:[project]`에 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */
+    fun readableBy(userPath: String, project: String): String =
         "(exists (select 1 from ProjectUser membership where membership.user.id = $userPath.id and membership.project.id = :$project) or " +
-            "${writingTeam("$userPath.id", ":$project", "(select placed.organization.id from Project placed where placed.id = :$project)")})"
+            "${inTeam("$userPath.id", ":$project", "(select placed.organization.id from Project placed where placed.id = :$project)", READERS)})"
 
     /** [path]의 프로젝트가 속한 조직에 `:[user]`가 속하는 조건이다. 역할은 보지 않는다. */
     fun inOrganization(path: String, user: String): String =

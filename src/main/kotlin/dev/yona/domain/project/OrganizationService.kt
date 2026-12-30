@@ -109,7 +109,7 @@ class OrganizationService(
         val orgId = requireNotNull(organization.id)
         val userId = viewer?.id
         val parameters = linkedMapOf<String, Any>("org" to orgId)
-        fun projectMember(): String { parameters["user"] = requireNotNull(userId); return MembershipConditions.member("p", "user") }
+        fun projectMember(): String { parameters["user"] = requireNotNull(userId); return MembershipConditions.reader("p", "user") }
         val condition = when {
             userId != null && (permissions.organizationRole(userId, orgId, RoleType.ORG_ADMIN) || permissions.siteManager(userId)) -> null
             userId != null && permissions.organizationRole(userId, orgId, RoleType.ORG_MEMBER) ->

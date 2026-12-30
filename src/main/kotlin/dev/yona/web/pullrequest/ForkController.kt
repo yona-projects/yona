@@ -80,7 +80,7 @@ class ForkController(
             .addObject("forkName", forks.suggestName(project, destination))
             .addObject("owners", ownerOptions(project, user.loginId.orEmpty(), organizations, destination))
             .addObject("existing", forks.existingForks(project, destination).map { ExistingFork("${it.owner} / ${it.name}", siteUrls.path(dev.yona.util.UrlPaths.projectPath(it.owner, it.name))) })
-            .addObject("protectedAllowed", forks.isOrganization(destination))
+            .addObject("scopes", forks.allowedScopes(project, destination).map { it.name })
     }
 
     @PostMapping("/{user}/{project}/fork")
@@ -97,8 +97,8 @@ class ForkController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val user = requireNotNull(currentUserProvider.get().user)
         // v1.6은 `form.get()` 예외로 500이었다(pullrequest-F17). 입력 검사 오류로 400 오류 화면을 보인다.
-        val scope = bind(forkName, projectScope) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val destination = forks.destination(request.getParameter("owner"), user)
+        val scope = bind(project, destination, forkName, projectScope) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
 
         forks.nameHolder(destination, forkName.orEmpty())?.let {
@@ -134,8 +134,9 @@ class ForkController(
         val destination = forks.destination(request.getParameter("owner"), user)
         val failed = linkedMapOf("status" to "failed", "url" to siteUrls.path("${dev.yona.util.UrlPaths.projectPath(original?.owner, original?.name)}/pullRequests"))
         // v1.6은 이름이나 공개 범위가 규칙에 맞지 않으면 500이었다(pullrequest-F17). 다른 실패와 같이 실패로 답해 화면이 알리게 한다.
-        val scope = bind(forkName, projectScope) ?: return failed
-        if (original == null || forks.nameHolder(destination, forkName.orEmpty()) != null) return failed
+        if (original == null) return failed
+        val scope = bind(original, destination, forkName, projectScope) ?: return failed
+        if (forks.nameHolder(destination, forkName.orEmpty()) != null) return failed
         return try {
             val fork = forks.fork(original, destination, requireNotNull(forkName), scope, user)
             linkedMapOf("status" to "success", "url" to siteUrls.path(dev.yona.util.UrlPaths.projectPath(fork.owner, fork.name)))
@@ -151,10 +152,10 @@ class ForkController(
         }
     }
 
-    /** 폼 값이 프로젝트 규칙에 맞는지 보고 공개 범위를 돌려준다. 맞지 않으면 `null`이다(v1.6은 `form.get()` 예외로 500이었다). */
-    private fun bind(name: String?, projectScope: String?): ProjectScope? {
+    /** 폼 값이 프로젝트 규칙에 맞고 [original]보다 넓지 않은지(D-169) 보고 공개 범위를 돌려준다. 맞지 않으면 `null`이다(v1.6은 `form.get()` 예외로 500이었다). */
+    private fun bind(original: Project, destination: String, name: String?, projectScope: String?): ProjectScope? {
         if (ProjectNameRules.violations(name).isNotEmpty()) return null
-        return projectScope?.let { value -> ProjectScope.entries.firstOrNull { it.name == value } }
+        return projectScope?.let { value -> forks.allowedScopes(original, destination).firstOrNull { it.name == value } }
     }
 
     private fun adminOrganizations(user: dev.yona.domain.user.User) = forks.adminOrganizationNames(user)

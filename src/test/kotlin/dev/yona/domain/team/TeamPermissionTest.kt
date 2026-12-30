@@ -1,13 +1,10 @@
 package dev.yona.domain.team
 
 import dev.yona.access.AccessControl
-import dev.yona.access.ProjectResource
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
-import dev.yona.domain.project.Project
 import dev.yona.domain.team.TeamPermission.ADMIN
 import dev.yona.domain.team.TeamPermission.READ
 import dev.yona.domain.team.TeamPermission.WRITE
@@ -15,6 +12,7 @@ import dev.yona.domain.user.User
 import dev.yona.security.SessionPermissions
 import dev.yona.support.AbstractIntegrationTest
 import dev.yona.support.TeamTestSupport
+import dev.yona.support.abilities
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.annotation.Transactional
@@ -52,26 +50,16 @@ class TeamPermissionTest : AbstractIntegrationTest() {
         )
     }
 
-    /** 프로젝트와 그 안의 리소스에 할 수 있는 일을 모두 모은다. 탈퇴는 등록한 사람의 일이라 뺀다. */
-    private fun abilities(user: User, project: Project): Set<String> {
-        val types = listOf(ResourceType.ISSUE_POST, ResourceType.ISSUE_COMMENT, ResourceType.BOARD_POST, ResourceType.MILESTONE, ResourceType.CODE, ResourceType.PULL_REQUEST, ResourceType.COMMENT_THREAD, ResourceType.WIKI_PAGE, ResourceType.PROJECT_LABELS)
-        val inside = Operation.entries.flatMap { operation -> types.filter { accessControl.isAllowed(user, ProjectResource("0", it, project), operation) }.map { "$operation $it" } }
-        val outside = (Operation.entries - Operation.LEAVE).filter { accessControl.isAllowed(user, project.asResource(), it) }.map { "$it PROJECT" }
-        val made = ResourceType.entries.filter { accessControl.isProjectResourceCreatable(user, project, it) }.map { "CREATE $it" }
-        val privileged = listOfNotNull("BYPASS".takeIf { accessControl.canBypass(user, project) }, "TEMPLATE".takeIf { accessControl.canChangeIssueTemplate(user, project) })
-        return (inside + outside + made + privileged).toSet()
-    }
-
     @Test
     fun `쓰기는 구성원이 하는 일과 같고 관리는 관리자가 하는 일과 같다`() {
         for (scope in ProjectScope.entries) {
             val organization = given.organization(); val project = given.project(organization, scope = scope)
             // 견주는 사람도 조직 구성원이어야 조직 규칙으로 얻는 것이 같다
-            val member = abilities(given.orgUser(organization).also { given.join(it, project) }, project)
-            val manager = abilities(given.orgUser(organization).also { given.join(it, project, RoleType.MANAGER) }, project)
+            val member = accessControl.abilities(given.orgUser(organization).also { given.join(it, project) }, project)
+            val manager = accessControl.abilities(given.orgUser(organization).also { given.join(it, project, RoleType.MANAGER) }, project)
             assertNotEquals(member, manager)
-            assertEquals(listOf(member, member), listOf(given.teammate(organization, project, WRITE), given.teammate(organization, all = WRITE)).map { abilities(it, project) }, "$scope 쓰기")
-            assertEquals(listOf(manager, manager), listOf(given.teammate(organization, project, ADMIN), given.teammate(organization, all = ADMIN)).map { abilities(it, project) }, "$scope 관리")
+            assertEquals(listOf(member, member), listOf(given.teammate(organization, project, WRITE), given.teammate(organization, all = WRITE)).map { accessControl.abilities(it, project) }, "$scope 쓰기")
+            assertEquals(listOf(manager, manager), listOf(given.teammate(organization, project, ADMIN), given.teammate(organization, all = ADMIN)).map { accessControl.abilities(it, project) }, "$scope 관리")
         }
     }
 

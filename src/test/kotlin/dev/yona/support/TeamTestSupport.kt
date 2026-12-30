@@ -1,8 +1,18 @@
 package dev.yona.support
 
+import dev.yona.access.AccessControl
+import dev.yona.access.ProjectResource
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
+import dev.yona.domain.issue.Assignee
+import dev.yona.domain.issue.AssigneeRepository
+import dev.yona.domain.issue.Issue
+import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OrganizationUser
@@ -34,6 +44,7 @@ class TeamTestSupport(
     private val users: UserRepository, private val siteAdmins: SiteAdminRepository, private val roles: RoleRepository,
     private val organizations: OrganizationRepository, private val organizationUsers: OrganizationUserRepository,
     private val projects: ProjectRepository, private val projectUsers: ProjectUserRepository,
+    private val issues: IssueRepository, private val assignees: AssigneeRepository,
     private val teams: TeamRepository, private val teamUsers: TeamUserRepository, private val teamProjects: TeamProjectRepository
 ) {
     private var sequence = 0
@@ -64,6 +75,16 @@ class TeamTestSupport(
     fun put(team: Team, user: User, role: TeamRole = TeamRole.MEMBER) { teamUsers.save(TeamUser(team = team, user = user, role = role, createdDate = Date())) }
     fun grant(team: Team, project: Project, permission: TeamPermission) { teamProjects.save(TeamProject(team = team, project = project, permission = permission, createdDate = Date())) }
 
+    fun leave(team: Team, user: User) = teamUsers.deleteAll(teamUsers.findAll().filter { it.team?.id == team.id && it.user?.id == user.id })
+
+    /** [author]가 쓴 열린 이슈를 만든다. */
+    fun issue(project: Project, author: User = user("author"), assignee: User? = null, title: String = "이슈"): Issue = issues.save(
+        Issue(
+            project = project, number = (++sequence).toLong(), title = title, state = State.OPEN, authorId = author.id, authorLoginId = author.loginId, createdDate = Date(), updatedDate = Date(),
+            assignee = assignee?.let { assignees.save(Assignee(user = it, project = project)) }
+        )
+    )
+
     companion object {
         /** 만든 사용자의 비밀번호이다. */
         const val PASSWORD = "1234"
@@ -74,4 +95,14 @@ class TeamTestSupport(
 
     /** 지금 데이터베이스에 있는 팀의 프로젝트 권한이다: 프로젝트 번호 -> 권한. */
     fun projectsOf(team: Team): Map<Long, TeamPermission> = teamProjects.findAll().filter { it.team?.id == team.id }.associate { it.project!!.id!! to it.permission!! }
+}
+
+/** 사용자가 프로젝트와 그 안의 (남이 만든) 리소스에 할 수 있는 일을 모두 모은다. 탈퇴는 등록한 사람의 일이라 뺀다. 두 사람이 똑같은 일을 하는지 견줄 때 쓴다. */
+fun AccessControl.abilities(user: User, project: Project): Set<String> {
+    val types = listOf(ResourceType.ISSUE_POST, ResourceType.ISSUE_COMMENT, ResourceType.BOARD_POST, ResourceType.MILESTONE, ResourceType.CODE, ResourceType.PULL_REQUEST, ResourceType.COMMENT_THREAD, ResourceType.WIKI_PAGE, ResourceType.PROJECT_LABELS)
+    val inside = Operation.entries.flatMap { operation -> types.filter { isAllowed(user, ProjectResource("0", it, project), operation) }.map { "$operation $it" } }
+    val outside = (Operation.entries - Operation.LEAVE).filter { isAllowed(user, project.asResource(), it) }.map { "$it PROJECT" }
+    val made = ResourceType.entries.filter { isProjectResourceCreatable(user, project, it) }.map { "CREATE $it" }
+    val privileged = listOfNotNull("BYPASS".takeIf { canBypass(user, project) }, "TEMPLATE".takeIf { canChangeIssueTemplate(user, project) })
+    return (inside + outside + made + privileged).toSet()
 }

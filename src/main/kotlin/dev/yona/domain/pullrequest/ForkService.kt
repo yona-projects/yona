@@ -70,6 +70,14 @@ class ForkService(
     @Transactional(readOnly = true)
     fun nameHolder(destination: String, name: String): dev.yona.domain.project.NameHolder? = names.holder(destination, name)
 
+    /**
+     * [original]을 [destination] 소유자 아래로 포크할 때 고를 수 있는 공개 범위이다. 넓은 것부터이고 비어 있지 않다. 원본보다 넓은 것은 고를 수 없다(`decisions.md` D-169. v1.6은 비공개 프로젝트도
+     * 공개로 포크했다). 그룹 공개는 조직만 쓴다.
+     */
+    @Transactional(readOnly = true)
+    fun allowedScopes(original: Project, destination: String): List<ProjectScope> =
+        WIDEST_FIRST.dropWhile { it != (original.projectScope ?: ProjectScope.PUBLIC) }.filter { it != ProjectScope.PROTECTED || isOrganization(destination) }
+
     /** 소유자 이름이 조직 이름이면 `true`이다. 포크 폼이 조직에는 "그룹 내 공개"를 더 보여 준다. */
     @Transactional(readOnly = true)
     fun isOrganization(owner: String): Boolean = organizations.existsByNameIgnoreCase(owner)
@@ -79,14 +87,18 @@ class ForkService(
      * 소유자가 조직이면 조직에 연결한다. 만든 사람은 매니저, 사이트 관리자는 SITEMANAGER 역할을 받는다 (v1.6 `Project.create`).
      * v1.6처럼 구독과 방문 기록은 남기지 않는다. 원본과 같은 조직으로 포크하면 원본에 직접 추가한 팀의 권한도 물려받는다(X-44).
      *
+     * 코드를 구성원에게만 여는 설정도 물려받는다(D-169).
+     *
      * 저장소 복제가 실패하면 예외가 나가고 트랜잭션이 취소되어 프로젝트가 남지 않는다. v1.6은 복제 뒤에 프로젝트를 저장했으므로
      * 같은 결과이다. 복제한 저장소는 트랜잭션이 취소될 때 [RepositoryService.cloneRepository]가 지운다.
      *
+     * @throws IllegalArgumentException [scope]가 [allowedScopes]에 없다. 부르는 쪽이 먼저 확인한다
      * @throws dev.yona.domain.project.ProjectNameTakenException 확인한 뒤에 다른 요청이 같은 이름을 차지했다
      * @throws dev.yona.domain.project.ProjectChangedException 그 사이 다른 요청이 받는 조직의 이름을 바꿨다. 또는 다른 작업이 끝나지 않아 시작하지 못했다
      */
     @Transactional
     fun fork(original: Project, destination: String, name: String, scope: ProjectScope, creator: User): Project {
+        require(scope in allowedScopes(original, destination)) { "A fork cannot be more visible than the original: $scope" }
         val organization = organizations.findByNameIgnoreCase(destination)
         // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
         val owner = organization?.name ?: destination
@@ -94,7 +106,7 @@ class ForkService(
         names.holder(owner, name)?.let { throw dev.yona.domain.project.ProjectNameTakenException(owner, name, it) }
         val fork = Project(
             owner = owner, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
-            organization = organization, originalProject = original
+            organization = organization, originalProject = original, isCodeAccessibleMemberOnly = original.isCodeAccessibleMemberOnly == true
         )
         repositories.cloneRepository(original, fork)
         fork.siteurl = "http://localhost:9000/${fork.name}"
@@ -126,6 +138,9 @@ class ForkService(
     }
 
     private companion object {
+        /** 공개 범위를 넓은 것부터 늘어놓은 것이다. */
+        val WIDEST_FIRST = listOf(ProjectScope.PUBLIC, ProjectScope.PROTECTED, ProjectScope.PRIVATE)
+
         /** 사이트 관리자의 사용자 번호이다 (v1.6 `User.SITE_MANAGER_ID`). */
         const val SITE_MANAGER_ID = 1L
     }

@@ -108,7 +108,7 @@ class MembershipQueriesTest : AbstractIntegrationTest() {
     fun `사용자를 고르는 조건은 한 사람을 묻는 판정과 같다`() {
         assertSameChoice(
             places.associate { place -> place.name!! to people.values.filter { permissions.projectMember(it.id, place.id) }.map { it.id!! }.toSet() },
-            places.associate { place -> place.name!! to usersWhere(MembershipConditions.accessibleTo("u", "project"), "project" to place.id) }, people.size
+            places.associate { place -> place.name!! to usersWhere(MembershipConditions.readableBy("u", "project"), "project" to place.id) }, people.size
         )
         assertSameChoice(
             groups.associate { group -> group.name!! to people.values.filter { permissions.belongsToOrganization(it.id, group.id) }.map { it.id!! }.toSet() },
@@ -119,18 +119,18 @@ class MembershipQueriesTest : AbstractIntegrationTest() {
     @Test
     fun `구성원의 번호는 등록한 순서이고 사이트 관리자와 일반 구성원을 골라 뺄 수 있다`() {
         fun names(ids: List<Long>) = ids.map { id -> people.entries.first { it.value.id == id }.key }
-        assertEquals(listOf("site", "manager", "member", "late"), names(reader.projectMemberIds(placeIds[0], withSiteManagers = true)))
-        assertEquals(listOf("manager", "member", "late"), names(reader.projectMemberIds(placeIds[0], withSiteManagers = false)))
+        assertEquals(listOf("site", "manager", "member", "late"), names(reader.projectReaderIds(placeIds[0], withSiteManagers = true)))
+        assertEquals(listOf("manager", "member", "late"), names(reader.projectReaderIds(placeIds[0], withSiteManagers = false)))
         assertEquals(listOf("orgmember", "orgadmin"), names(reader.organizationMemberIds(groups[0].id!!)))
         assertEquals(listOf("orgadmin"), names(reader.organizationMemberIds(groups[0].id!!, adminsOnly = true)))
-        assertEquals(emptyList(), names(reader.projectMemberIds(placeIds[3], withSiteManagers = true)))
+        assertEquals(emptyList(), names(reader.projectReaderIds(placeIds[3], withSiteManagers = true)))
     }
 
     @Test
     fun `구성원을 사용자로 읽어도 번호로 읽은 것과 순서가 같다`() {
-        assertEquals(listOf("site", "manager", "member", "late"), reader.projectMembers(placeIds[0]).map { it.name })
+        assertEquals(listOf("site", "manager", "member", "late"), reader.projectReaders(placeIds[0]).map { it.name })
         assertEquals(listOf("orgmember", "orgadmin"), reader.organizationMembers(groups[0].id!!).map { it.name })
-        assertEquals(emptyList(), reader.projectMembers(placeIds[3]).map { it.name })
+        assertEquals(emptyList(), reader.projectReaders(placeIds[3]).map { it.name })
     }
 
     @Test

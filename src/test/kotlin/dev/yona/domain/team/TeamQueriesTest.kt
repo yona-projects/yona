@@ -81,6 +81,16 @@ class TeamQueriesTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `프로젝트를 고르는 읽기 조건은 읽기 이상의 팀을 넣고 판정과 같다`() {
+        val expected = mapOf(
+            "all" to setOf("closed", "granted", "other"), "allRead" to setOf("closed", "granted", "other"), "read" to setOf("closed", "granted"), "write" to setOf("closed", "granted"),
+            "admin" to setOf("closed", "granted"), "teamless" to emptySet(), "registered" to setOf("closed", "granted")
+        )
+        assertEquals(expected, people.mapValues { (_, user) -> chosen(MembershipConditions.reader("p", "me"), mapOf("me" to user.id)) })
+        assertEquals(expected, judged { user, project -> permissions.projectReader(user.id, project.id) })
+    }
+
+    @Test
     fun `코드를 보는 조건은 직접 추가한 팀이면 단계와 상관없이 넣고 판정과 같다`() {
         val expected = mapOf(
             "all" to emptySet(), "allRead" to emptySet(), "read" to setOf("closed", "granted"), "write" to setOf("closed", "granted"), "admin" to setOf("closed", "granted"),
@@ -94,19 +104,19 @@ class TeamQueriesTest : AbstractIntegrationTest() {
     @Test
     fun `사용자를 고르는 조건과 번호는 등록된 사람이 앞이고 한 사람은 한 번이다`() {
         val granted = places.getValue("granted").id!!
-        val byQuery = entityManager.createQuery("select u.id from User u where u.id in :ids and ${MembershipConditions.accessibleTo("u", "project")}", java.lang.Long::class.java)
+        val byQuery = entityManager.createQuery("select u.id from User u where u.id in :ids and ${MembershipConditions.readableBy("u", "project")}", java.lang.Long::class.java)
             .setParameter("ids", people.values.map { it.id }).setParameter("project", granted).resultList.map { it.toLong() }
-        assertEquals(setOf("all", "write", "admin", "registered"), names(byQuery).toSet())
-        assertEquals(listOf("registered", "all", "write", "admin"), names(reader.projectMemberIds(granted, withSiteManagers = false)))
-        assertEquals(listOf("registered", "all", "write", "admin"), names(reader.projectMemberIds(granted, withSiteManagers = true)))
-        assertEquals(listOf("registered", "all", "write", "admin"), names(reader.projectMembers(granted).map { it.id }))
-        assertEquals(emptyList(), names(reader.projectMemberIds(places.getValue("personal").id!!, withSiteManagers = true)))
+        assertEquals(setOf("all", "allRead", "read", "write", "admin", "registered"), names(byQuery).toSet())
+        assertEquals(listOf("registered", "all", "allRead", "read", "write", "admin"), names(reader.projectReaderIds(granted, withSiteManagers = false)))
+        assertEquals(listOf("registered", "all", "allRead", "read", "write", "admin"), names(reader.projectReaderIds(granted, withSiteManagers = true)))
+        assertEquals(listOf("registered", "all", "allRead", "read", "write", "admin"), names(reader.projectReaders(granted).map { it.id }))
+        assertEquals(emptyList(), names(reader.projectReaderIds(places.getValue("personal").id!!, withSiteManagers = true)))
     }
 
     @Test
     fun `목록의 읽기 조건과 풀 리퀘스트 조건은 하나씩 연 것과 같다`() {
         val projectsRead = mapOf(
-            "all" to setOf("closed", "granted", "other"), "allRead" to setOf("closed"), "read" to setOf("closed"), "write" to setOf("closed", "granted"), "admin" to setOf("closed", "granted"),
+            "all" to setOf("closed", "granted", "other"), "allRead" to setOf("closed", "granted", "other"), "read" to setOf("closed", "granted"), "write" to setOf("closed", "granted"), "admin" to setOf("closed", "granted"),
             "teamless" to setOf("closed"), "registered" to setOf("closed", "granted")
         )
         assertEquals(projectsRead, people.mapValues { (_, user) -> conditions.project(user, "p").let { chosen(it.clause, it.parameters) } })

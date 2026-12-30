@@ -45,7 +45,7 @@ class IssueListService(private val entityManager: EntityManager, private val mem
     @Transactional(readOnly = true)
     fun assignableUsers(project: Project, viewer: User?, viewerIsSiteManager: Boolean): List<User> {
         val ids = linkedSetOf<Long>()
-        ids += memberships.projectMemberIds(requireNotNull(project.id), withSiteManagers = false)
+        ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = false)
         project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()

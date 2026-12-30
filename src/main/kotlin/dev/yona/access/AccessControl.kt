@@ -57,7 +57,7 @@ class AccessControl(
      *
      * 사이트 관리자, 조직 관리자, 프로젝트 멤버, 조직 구성원(공개/보호 프로젝트)은 무엇이든 만들 수 있다.
      * 코드를 구성원에게만 연 프로젝트의 리뷰, 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만 만든다([isCodeHidden]).
-     * 비공개 프로젝트의 비멤버는 만들 수 없고, 공개 프로젝트의 로그인 사용자는 이슈, 게시글, 댓글, 포크,
+     * 비공개 프로젝트의 비멤버는 만들 수 없고, 공개 프로젝트의 로그인 사용자와 읽기 팀은 이슈, 게시글, 댓글, 포크,
      * 코드 댓글, 리뷰 댓글만 만들 수 있다.
      */
     fun isProjectResourceCreatable(user: User?, project: Project, resourceType: ResourceType): Boolean {
@@ -70,7 +70,8 @@ class AccessControl(
             return true
         }
 
-        if (!project.isPublic()) return false
+        // 읽기 팀은 비공개 프로젝트에서 공개 프로젝트의 로그인 사용자와 같은 것을 만든다(X-44 T3)
+        if (!project.isPublic() && !isProjectReader(user, project)) return false
 
         return resourceType in PUBLIC_CREATABLE_TYPES
     }
@@ -163,7 +164,7 @@ class AccessControl(
     private fun isGlobalResourceAllowed(user: User?, resource: GlobalResource, operation: Operation): Boolean {
         if (operation == Operation.ASSIGN_ISSUE && resource.type == ResourceType.PROJECT) {
             val project = findProject(resource) ?: return false
-            return isProjectMember(user, project) || (!project.isPrivate() && isOrganizationMember(project.organization, user))
+            return isProjectReader(user, project) || (!project.isPrivate() && isOrganizationMember(project.organization, user))
         }
 
         // 임시 첨부는 올린 사람만 쓸 수 있다.
@@ -175,7 +176,7 @@ class AccessControl(
             if (resource.type == ResourceType.PROJECT) {
                 val project = findProject(resource) ?: return false
                 return (project.isPublic() && user?.isGuest != true) ||
-                    isProjectMember(user, project) ||
+                    isProjectReader(user, project) ||
                     isOrganizationAdmin(project.organization, user) ||
                     isAllowedIfGroupMember(project, user)
             }
@@ -186,7 +187,7 @@ class AccessControl(
         if (operation == Operation.WATCH && resource.type == ResourceType.PROJECT) {
             val project = findProject(resource) ?: return false
             return (project.isPublic() && user != null) ||
-                isProjectMember(user, project) || isOrganizationAdmin(project.organization, user) ||
+                isProjectReader(user, project) || isOrganizationAdmin(project.organization, user) ||
                 isAllowedIfGroupMember(project, user)
         }
 
@@ -255,12 +256,12 @@ class AccessControl(
         // 멤버, 조직 구성원, 비멤버, 익명에 대한 기본 규칙
         return when (operation) {
             Operation.READ ->
-                (project.isPublic() && user?.isGuest != true) || isProjectMember(user, project) ||
+                (project.isPublic() && user?.isGuest != true) || isProjectReader(user, project) ||
                     isAllowedIfSharer(user, resource) || isAllowedIfGroupMember(project, user)
             Operation.UPDATE -> isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
             Operation.DELETE -> resource.type != ResourceType.CODE && isProjectMember(user, project)
             Operation.ACCEPT, Operation.CLOSE, Operation.REOPEN -> isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
-            Operation.WATCH -> (project.isPublic() && user != null) || isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
+            Operation.WATCH -> (project.isPublic() && user != null) || isProjectReader(user, project) || isAllowedIfGroupMember(project, user)
             else -> false
         }
     }
@@ -268,11 +269,11 @@ class AccessControl(
     // --- 보조 규칙 ---
 
     /**
-     * 작성자와 담당자의 권한이 살아 있으려면 갖춰야 하는 접근 조건이다. 공개 프로젝트이거나 구성원이거나, 조직의 공개 또는 보호 프로젝트를 보는 조직 구성원이면 `true`이다.
+     * 작성자와 담당자의 권한이 살아 있으려면 갖춰야 하는 접근 조건이다. 공개 프로젝트이거나 구성원이나 읽기 팀이거나, 조직의 공개 또는 보호 프로젝트를 보는 조직 구성원이면 `true`이다.
      * 이 조건을 바꾸면 [ReadConditions.issue]도 함께 바꿔야 한다.
      */
     private fun hasProjectAccess(user: User?, project: Project): Boolean =
-        project.isPublic() || isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
+        project.isPublic() || isProjectReader(user, project) || isAllowedIfGroupMember(project, user)
 
     /** 조직에 속한 공개 또는 보호 프로젝트는 그 조직의 구성원에게 열린다. */
     private fun isAllowedIfGroupMember(project: Project, user: User?): Boolean =
@@ -338,6 +339,13 @@ class AccessControl(
         val projectId = requireNotNull(project.id)
         // 댓글마다 고치고 지울 권한을 묻는 화면이 같은 질의를 되풀이하지 않게 읽기 요청 안에서 한 번만 조회한다
         return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { permissions.projectMember(userId, projectId) } == true
+    }
+
+    /** 프로젝트에 속해 있거나 읽기 이상의 팀에 있으면 `true`이다. */
+    private fun isProjectReader(user: User?, project: Project): Boolean {
+        val userId = user?.id ?: return false
+        val projectId = requireNotNull(project.id)
+        return dev.yona.util.RequestMemo.value("projectReader:$userId:$projectId") { permissions.projectReader(userId, projectId) } == true
     }
 
     /** 코드를 구성원에게만 연 프로젝트의 코드를 볼 수 있으면 `true`이다. */

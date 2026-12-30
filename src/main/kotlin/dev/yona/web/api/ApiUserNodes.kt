@@ -40,7 +40,7 @@ class ApiUserNodes(
     fun searchCandidates(project: Project, query: String, type: String?): Found<User> {
         if (project.isPublic()) return search(query, type)
         val projectId = requireNotNull(project.id)
-        val inProject = MembershipConditions.accessibleTo("u", "projectId")
+        val inProject = MembershipConditions.readableBy("u", "projectId")
         val organizationId = project.organization?.id ?: return search(query, type, " and $inProject", mapOf("projectId" to projectId))
         return search(
             query, type, " and ($inProject or ${MembershipConditions.belongsTo("u", "organizationId")})",

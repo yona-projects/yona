@@ -46,7 +46,7 @@ class MentionListService(
         if (query.isNotEmpty() && project.isPublic()) return withViewerLast(searchActive(query), viewer)
         val ids = linkedSetOf<Long>()
         collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { ids += requireNotNull(it.id) }
-        ids += memberships.projectMemberIds(requireNotNull(project.id), withSiteManagers = true)
+        ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = true)
         project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id)) }
         ids += authorAndWatcherIds(project, viewer)
         ids += sharerIds(project, number, resourceType, viewer)
@@ -213,7 +213,7 @@ class MentionListService(
         return result
     }
 
-    private fun projectMembers(project: Project): List<User> = memberships.projectMembers(requireNotNull(project.id))
+    private fun projectMembers(project: Project): List<User> = memberships.projectReaders(requireNotNull(project.id))
 
     private fun groupMembers(project: Project): List<User> = project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()
 
