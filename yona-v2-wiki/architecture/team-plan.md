@@ -244,7 +244,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 | 앞서 적은 것 | 확인한 것 |
 |---|---|
-| "코드를 구성원에게만 여는 설정은 조직 관리자에게도 코드를 숨긴다" | **화면과 외부 REST에서만 그렇다.** Git, Mercurial, Subversion, SSH는 구성원이 아니어도 수정 권한이 있으면 받을 수 있어(`RepositoryAccess`, `SshAccess`) 조직 관리자는 복제할 수 있다. 지금 동작은 바꾸지 않고, 팀의 규칙은 4.4절처럼 두 쪽을 같게 한다 |
+| "코드를 구성원에게만 여는 설정은 조직 관리자에게도 코드를 숨긴다" | **화면과 외부 REST에서만 그렇다.** Git, Mercurial, Subversion, SSH는 구성원이 아니어도 수정 권한이 있으면 받을 수 있어(`RepositoryAccess`, `SshAccess`) 조직 관리자는 복제할 수 있다. **2026-12-31에 D-168로 두 쪽을 같게 막기로 정했다**(T2) |
 | `project_user`를 읽는 파일이 25개(2026-11-03) | **34개로 늘었다**(판정 함수를 부르는 파일 포함). 4.8절 (3)의 표에 없던 것: 접근 판정은 `ReadConditions`, `SearchService`, `ProjectViewFactory`, 후보는 `IssueListService`, `MentionListService`, 사용자의 프로젝트 목록은 `UserMenuService`, 정리는 `SiteUserService`, `ProjectDeletionService`. 단계 0에서 모두 다시 나눈다 |
 | 팀 이름은 프로젝트 이름과 같은 글자를 쓴다 | 프로젝트 이름은 한글을 받지만 **멘션의 정규식(`MentionService.PATTERN`)은 한글을 읽지 못한다.** 한글 팀은 부를 수 없다. 한글 아이디와 한글 조직도 지금 같은 한계가 있다. 단계 5에서 정규식이 한글을 받게 고치고, 조사가 붙는 문제를 4.5절처럼 다룬다 |
 | 읽을 수 없는 사람에게는 멘션을 보내지 않는다 | 이슈 등은 `AccessControl.readersAmong`으로 거른다. 팀 권한이 판정에 들어가면 함께 적용된다. 모든 알림 경로를 확인한 것은 아니므로 단계 5에서 시험한다 |
@@ -269,7 +269,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### 5.2 단계 목록
 
-상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md)
+상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md), [단계 2](team-stage-2.md)
 
 | 단계 | 내용 | 끝나는 기준 |
 |---|---|---|
