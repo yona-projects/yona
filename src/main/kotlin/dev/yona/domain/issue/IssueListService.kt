@@ -1,6 +1,5 @@
 package dev.yona.domain.issue
 
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
@@ -13,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional
  * `User.findUsersByProjectAndOrganization`과 `Issue`의 개수 조회 메서드에 해당한다.
  */
 @Service
-class IssueListService(private val entityManager: EntityManager) {
+class IssueListService(private val entityManager: EntityManager, private val memberships: dev.yona.access.MembershipReader) {
 
     /**
      * 프로젝트에 이슈를 쓴 사람을 이름 순으로 돌려준다. 초안은 남에게 보이지 않으므로 초안만 쓴 사람은 담지 않는다. [viewer]가 없으면 더하고 이름 순으로 다시 정렬한다
@@ -46,18 +45,8 @@ class IssueListService(private val entityManager: EntityManager) {
     @Transactional(readOnly = true)
     fun assignableUsers(project: Project, viewer: User?, viewerIsSiteManager: Boolean): List<User> {
         val ids = linkedSetOf<Long>()
-        entityManager.createQuery("select pu.user.id from ProjectUser pu where pu.project.id = :project and pu.role.id <> :siteManager", java.lang.Long::class.java)
-            .setParameter("project", project.id).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList.forEach { ids += it.toLong() }
-        project.organization?.let { organization ->
-            val jpql = if (project.isPrivate()) {
-                "select ou.user.id from OrganizationUser ou where ou.organization.id = :organization and ou.role.id = :admin"
-            } else {
-                "select ou.user.id from OrganizationUser ou where ou.organization.id = :organization"
-            }
-            val query = entityManager.createQuery(jpql, java.lang.Long::class.java).setParameter("organization", organization.id)
-            if (project.isPrivate()) query.setParameter("admin", RoleType.ORG_ADMIN.id)
-            query.resultList.forEach { ids += it.toLong() }
-        }
+        ids += memberships.projectMemberIds(requireNotNull(project.id), withSiteManagers = false)
+        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()
         // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704). 나누지 않아도 되면 순서는 데이터베이스가 정한다
@@ -121,7 +110,7 @@ class IssueListService(private val entityManager: EntityManager) {
         entityManager.createQuery(
             "select p from Project p where p.id in (select f.project.id from FavoriteProject f where f.user.id = :user) " +
                 "or p.id in (select r.project.id from RecentProject r where r.userId = :user) " +
-                "or p.id in (select pu.project.id from ProjectUser pu where pu.user.id = :user)", Project::class.java
+                "or ${dev.yona.access.MembershipConditions.member("p", "user")}", Project::class.java
         ).setParameter("user", user.id).resultList
             .sortedWith(compareBy<Project, String>(String.CASE_INSENSITIVE_ORDER) { it.owner.orEmpty() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
 

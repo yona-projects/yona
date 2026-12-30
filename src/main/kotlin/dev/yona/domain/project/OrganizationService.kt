@@ -1,5 +1,6 @@
 package dev.yona.domain.project
 
+import dev.yona.access.MembershipConditions
 import dev.yona.security.SessionPermissions
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.ProjectScope
@@ -108,10 +109,10 @@ class OrganizationService(
         val orgId = requireNotNull(organization.id)
         val userId = viewer?.id
         val parameters = linkedMapOf<String, Any>("org" to orgId)
-        fun projectMember(): String { parameters["user"] = requireNotNull(userId); return "exists (select 1 from ProjectUser pu where pu.project.id = p.id and pu.user.id = :user)" }
+        fun projectMember(): String { parameters["user"] = requireNotNull(userId); return MembershipConditions.member("p", "user") }
         val condition = when {
-            userId != null && (organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_ADMIN.id) || permissions.siteManager(userId)) -> null
-            userId != null && organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, userId, RoleType.ORG_MEMBER.id) ->
+            userId != null && (permissions.organizationRole(userId, orgId, RoleType.ORG_ADMIN) || permissions.siteManager(userId)) -> null
+            userId != null && permissions.organizationRole(userId, orgId, RoleType.ORG_MEMBER) ->
                 "p.projectScope is null or p.projectScope <> :scope or ${projectMember()}".also { parameters["scope"] = ProjectScope.PRIVATE }
             properties.hideProjectListing -> return null
             userId == null -> "p.projectScope = :scope".also { parameters["scope"] = ProjectScope.PUBLIC }

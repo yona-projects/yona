@@ -1,5 +1,6 @@
 package dev.yona.domain.project
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
@@ -34,7 +35,8 @@ class ProjectCreateService(
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
     private val organizations: OrganizationRepository,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
+    private val names: OwnedNames,
     private val roles: RoleRepository,
     private val menuSettings: ProjectMenuSettingRepository,
     private val watchService: WatchService,
@@ -84,7 +86,7 @@ class ProjectCreateService(
         val ownerIsOrganization = owner != null && organizations.existsByNameIgnoreCase(owner)
         if (ownerUser == null && !ownerIsOrganization) errors.reject("owner", "project.owner.invalidate")
         if (ownerUser != null && ownerUser.id != creator?.id) errors.reject("owner", "project.owner.invalidate")
-        if (owner != null && name != null && projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) {
+        if (owner != null && name != null && names.taken(owner, name)) {
             errors.reject("name", "project.name.duplicate")
         }
 
@@ -112,7 +114,7 @@ class ProjectCreateService(
         val owner = organization?.name ?: users.findByLoginIdIgnoreCase(written)?.loginId ?: written
         val name = requireNotNull(form.name)
         nameLocks.holdUntilCompletion(owner, name, organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw ProjectNameTakenException(owner, name)
+        if (names.taken(owner, name)) throw ProjectNameTakenException(owner, name)
         val project = Project(
             owner = owner,
             name = form.name,
@@ -138,12 +140,7 @@ class ProjectCreateService(
         return project
     }
 
-    private fun isOrganizationAdmin(organization: Organization, user: User?): Boolean {
-        val userId = user?.id ?: return false
-        return organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(
-            requireNotNull(organization.id), userId, RoleType.ORG_ADMIN.id
-        )
-    }
+    private fun isOrganizationAdmin(organization: Organization, user: User?): Boolean = permissions.organizationRole(user?.id, organization.id, RoleType.ORG_ADMIN)
 
     private fun assignRole(userId: Long, project: Project, roleType: RoleType) {
         projectUsers.save(

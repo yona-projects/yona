@@ -1,5 +1,6 @@
 package dev.yona.web.pullrequest
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.domain.comment.CodeCommentThread
 import dev.yona.domain.comment.CommentThread
@@ -10,7 +11,6 @@ import dev.yona.domain.enumeration.PullRequestCommitState
 import dev.yona.domain.enumeration.PullRequestReviewAction
 import dev.yona.domain.enumeration.ThreadState
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.MergeMethod
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestChangesService
@@ -57,7 +57,7 @@ import org.springframework.web.util.HtmlUtils
 @Component
 class PullRequestPageAssembler(
     private val accessControl: AccessControl,
-    private val projectUsers: ProjectUserRepository,
+    private val permissions: SessionPermissions,
     private val threads: CommentThreadRepository,
     private val commits: PullRequestCommitRepository,
     private val merger: dev.yona.domain.pullrequest.PullRequestMerger,
@@ -212,7 +212,7 @@ class PullRequestPageAssembler(
         if (pullRequest.isConflict == false) return PullRequestStateView("safe", null, null, null, null)
         val help = if (isContributor) {
             // v1.6는 인수를 거꾸로 넘겨 (프로젝트 번호, 사용자 번호) 구성원 여부를 봐 구성원이어도 로그인 ID가 주소에 들어가지 않았다(C122, R-43-1)
-            val member = viewer?.id?.let { projectUsers.existsByUserIdAndProjectId(it, requireNotNull(to.id)) } == true
+            val member = permissions.projectMember(viewer?.id, to.id)
             ConflictHelp(
                 CodePageAssembler.branchItemName(pullRequest.fromBranch.orEmpty()), CodePageAssembler.branchItemName(pullRequest.toBranch.orEmpty()),
                 repositoryUrls.urlFor(to, request, if (member) viewer?.loginId else null).orEmpty(), base

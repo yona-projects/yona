@@ -9,7 +9,6 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.user.SiteAdminRepository
@@ -38,7 +37,7 @@ import java.util.Locale
 class UserPageAssembler(
     private val accessControl: AccessControl,
     private val recent: dev.yona.domain.user.RecentActivityQueries,
-    private val projects: ProjectRepository,
+    private val memberships: dev.yona.access.MembershipReader,
     private val projectUsers: ProjectUserRepository,
     private val users: UserRepository,
     private val siteAdmins: SiteAdminRepository,
@@ -78,7 +77,7 @@ class UserPageAssembler(
         val userId = requireNotNull(user.id)
         // v1.6 `JodaDateUtil.before(days)`: 오늘 0시에서 달력으로 N일 전 0시이다(현재 시각에서 24시간 x N이 아니다)
         val since = Date.from(LocalDate.now(clock).minusDays(daysAgo.toLong()).atStartOfDay(clock.zone).toInstant())
-        val memberProjects = projects.findProjectsByMember(userId).distinctBy { it.id }.filter { readable(it) }
+        val memberProjects = memberships.projectsOf(userId).filter { readable(it) }
             .sortedWith(PROJECT_ORDER)
         // v1.6은 초안을 거르지 않아 남이 쓴 초안도 이슈 건수에 들어갔다(R-48-1). 본인 초안은 열림과 닫힘 어느 목록에도 나오지 않는데
         // 건수에만 들어가 배지와 목록 합이 어긋났다(user-F10). 초안은 건수에서도 모두 뺀다. 초안은 프로젝트의 초안 목록에서 본다.

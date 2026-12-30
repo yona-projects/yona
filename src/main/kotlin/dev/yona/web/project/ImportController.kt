@@ -1,13 +1,12 @@
 package dev.yona.web.project
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.config.YonaProperties
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.FormErrors
 import dev.yona.domain.project.ImportResult
 import dev.yona.domain.project.ProjectImportForm
 import dev.yona.domain.project.ProjectImportService
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.security.AvatarService
@@ -38,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper
 @AnonymousCheck
 class ImportController(
     private val importService: ProjectImportService,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
     private val attachments: AttachmentRepository,
     private val avatars: AvatarService,
     private val accessControl: AccessControl,
@@ -80,8 +79,7 @@ class ImportController(
 
     private fun buildForm(form: ProjectImportForm, errors: FormErrors): ModelAndView {
         val user = currentUserProvider.get().user
-        val adminOrganizations = user?.id?.let { organizationUsers.findByUserIdAndRoleId(it, RoleType.ORG_ADMIN.id) }.orEmpty()
-            .mapNotNull { it.organization }.map { OrganizationOption(it.name.orEmpty(), organizationLogoUrl(it.id)) }
+        val adminOrganizations = permissions.administeredOrganizations(user?.id).map { OrganizationOption(it.name.orEmpty(), organizationLogoUrl(it.id)) }
         val locale = LocaleContextHolder.getLocale()
         val translated = errors.fields().mapValues { (_, keys) -> keys.map { messages.getMessage(it, null, it, locale) ?: it } }
         return ModelAndView("project/importing")

@@ -15,7 +15,7 @@ updated: 2026-12-30
 
 # 팀 기능 단계 0 상세 명세: 구성원 판정 모으기 (X-44)
 
-> **상태: 명세 작성 완료, 구현 전(2026-12-30).** 진행 상태와 이슈는 [2.1 로드맵](../roadmap-2.1.md)에서 추적한다. 전체 계획은 [team-plan.md](team-plan.md)이고 모든 단계에 공통인 진행 규칙은 그 문서의 5.1절이다.
+> **상태: 구현 완료(2026-12-31). 결과는 9절이다.** 진행 상태와 이슈는 [2.1 로드맵](../roadmap-2.1.md)에서 추적한다. 전체 계획은 [team-plan.md](team-plan.md)이고 모든 단계에 공통인 진행 규칙은 그 문서의 5.1절이다.
 
 ## 1. 목적과 범위
 
@@ -68,11 +68,24 @@ updated: 2026-12-30
 | `accessibleTo(userPath, project)` | `userPath`의 사용자가 `:project`에 구성원으로 접근한다. 담당자 후보에 쓴다 |
 | `inOrganization(path, user)` | `path`의 프로젝트가 속한 조직에 `:user`가 속한다(역할 무관) |
 | `inAdministeredOrganization(path, user, adminRole)` | 그 조직의 관리자이다 |
+| `belongsTo(userPath, organization)` | `userPath`의 사용자가 `:organization`에 속한다(역할 무관). 담당자 후보에 쓴다 |
 
 - 매개변수의 이름은 부르는 쪽이 정한다. 같은 질의에 두 번 넣어도 별칭이 겹치지 않게 `exists` 안에서만 별칭을 쓴다.
 - `ProjectListService`는 Criteria를 쓰므로 같은 뜻의 함수를 하나 더 둔다. `in (하위 질의)`는 Cubrid에서 실패하므로 `exists`를 쓴다.
 
-### 3.3 이름 확인: `dev.yona.domain.project.OwnedNames`
+### 3.3 번호와 목록을 읽는 컴포넌트: `dev.yona.access.MembershipReader`
+
+멘션과 담당자 후보는 **등록한 순서**대로 모아 앞에서 자른다. 3.2절의 조건으로 바꾸면 순서가 달라지므로 순서를 지켜 읽는 함수를 따로 둔다. 구현을 준비하며 찾았다(2026-12-30).
+
+| 함수 | 뜻 |
+|---|---|
+| `projectMemberIds(projectId, withSiteManagers)` | 구성원으로 접근하는 사용자의 번호. 등록한 순서이다 |
+| `organizationMemberIds(organizationId, adminsOnly)` | 조직 구성원의 번호. 등록한 순서이다 |
+| `projectMembers(projectId)`, `organizationMembers(organizationId)` | 위와 같은 순서로 사용자를 읽는다. 멘션 후보가 쓴다. 번호로 읽고 다시 사용자를 읽으면 질의가 늘어난다 |
+| `organizationIdsOf(userId)` | 사용자가 속한 조직의 번호 |
+| `projectsOf(userId)` | 사용자가 구성원인 프로젝트. 등록한 순서이고 사이트 관리자 역할로 들어간 것도 있다. `ProjectRepository.findProjectsByMember`를 옮긴다 |
+
+### 3.4 이름 확인: `dev.yona.domain.project.OwnedNames`
 
 "이 소유자 아래에서 이 이름을 쓸 수 있는가"를 답하는 컴포넌트이다.
 
@@ -114,9 +127,10 @@ updated: 2026-12-30
 | `ReadConditions.member` | `member` |
 | `OrganizationService.visible` | `member` |
 | `SearchService`의 보이는 프로젝트 두 곳 | `member` |
-| `AccessControl.readersAmong` | 구성원 번호를 한 번에 읽는 함수로 옮긴다 |
-| `IssueListService.assignableUsers`, `ApiUserNodes.searchCandidates`, `MentionListService`의 두 곳 | `accessibleTo` |
-| `UserMenuService.justMember`, `ProjectListService`(참여 중), `IssueListService.movableProjects`, `ProjectRepository.findProjectsByMember` | `joined`나 `member`. 사이트 관리자 역할을 빼는지는 지금 그대로 둔다 |
+| `ApiUserNodes.searchCandidates` | `accessibleTo` |
+| `AccessControl.readersAmong`, `IssueListService.assignableUsers`, `MentionListService`의 두 곳 | `MembershipReader.projectMemberIds` |
+| `ProjectRepository.findProjectsByMember`를 쓰는 세 곳 | `MembershipReader.projectsOf` |
+| `UserMenuService.justMember`, `ProjectListService`(참여 중), `IssueListService.movableProjects` | `joined`나 `member`. 사이트 관리자 역할을 빼는지는 지금 그대로 둔다 |
 
 **다. 등록된 구성원을 다루는 곳: 그대로 둔다**
 
@@ -129,7 +143,8 @@ updated: 2026-12-30
 | 가. 역할 하나 | `AccessControl.hasOrganizationRole`, `ProjectCreateService`, `ProjectImportService`, `ExternalProjectApiController`, `MigrationService.canExport`, `OrganizationViewContext.hasRole`, `OrganizationService.visible` | `organizationRole` |
 | 가. 역할 무관 | `EnrollController`(조직), `OrganizationViewContext.guest`, `ExternalSearchApiController`, `SearchService.isOrganizationMember` | `belongsToOrganization` |
 | 가. 관리하는 조직 목록 | `ForkService`, `MigrationService.sourceProjects`, `OAuthAppViewSupport` 두 곳, `ImportController`, `ProjectCreateController` | `administeredOrganizations` |
-| 나. 질의 | `ReadConditions` 두 곳, `SearchService.myOrganizationIds`, `IssueListService`, `ApiUserNodes`, `MentionListService` 두 곳 | `MembershipConditions` |
+| 나. 질의 | `ReadConditions` 두 곳, `ApiUserNodes` | `MembershipConditions` |
+| 나. 번호 | `SearchService.myOrganizationIds`, `IssueListService`, `MentionListService` 두 곳 | `MembershipReader` |
 | 다. 그대로 | `OrganizationManagementService`, `OrganizationService.create`, `ExternalOrganizationApiController`, `OrganizationViewContext`의 목록과 마지막 관리자, `SiteUserService`, `OAuthAuthorization`, `OAuthOrgPolicy`, `MentionService`, `UserRepository`, `SearchService`(조직 안의 사용자 찾기) | |
 
 `AccessControl.hasOrganizationRole`은 지금 기억하지 않는데 `organizationRole`은 한 요청 안에서 기억한다. 쓰기 요청이 역할을 바꾼 뒤 같은 요청에서 다시 묻는 곳이 있으면 결과가 달라진다. 구현할 때 그런 곳이 있는지 확인하고, 있으면 기억하지 않는 함수를 둔다.
@@ -142,19 +157,20 @@ updated: 2026-12-30
 
 ### 5.1 먼저 실패해야 하는 새 시험
 
-새 함수는 컴파일만 되도록 `TODO()`로 두고 시험을 쓴다. 표의 "실패하는 까닭"대로 실패하는지 확인한 뒤에 구현한다. 한 시험 안에 참이어야 하는 경우와 거짓이어야 하는 경우를 함께 넣는다. 거짓만 보는 시험은 구현이 없어도 통과할 수 있다.
+새 함수는 컴파일만 되도록 `TODO()`로 두고 시험을 쓴다. 시험이 10개로 늘었다(8번을 둘로 나눴다). 표의 "실패하는 까닭"대로 실패하는지 확인한 뒤에 구현한다. 한 시험 안에 참이어야 하는 경우와 거짓이어야 하는 경우를 함께 넣는다. 거짓만 보는 시험은 구현이 없어도 통과할 수 있다.
 
 | # | 시험 | 확인하는 것 | 고치기 전에 실패하는 까닭 |
 |---|---|---|---|
-| 1 | `MembershipStructureTest`: 프로젝트 | 4.1절 "다"에 적은 파일 말고는 `ProjectUserRepository`를 쓰거나 질의에 `ProjectUser`를 적지 않는다. "다"의 파일이 실제로 쓰고 있는지도 본다 | 가와 나의 파일이 모두 걸린다. **실패 목록이 4.1절의 표와 같은지 견준다** |
+| 1 | `MembershipStructureTest`: 프로젝트 | 4.1절 "다"에 적은 파일 말고는 `ProjectUserRepository`를 쓰거나 질의에 `ProjectUser`를 적지 않는다. 한 파일에 판정과 목록이 섞여 있을 수 있으므로 **파일마다 쓰는 함수와 질의의 수까지** 견준다. 적어 두고 쓰지 않는 것도 실패이다 | 가와 나의 파일이 모두 걸린다. **실패 목록이 4.1절의 표와 같은지 견준다** |
 | 2 | 같은 시험: 조직 | `OrganizationUser`도 같다 | 4.2절의 가와 나가 걸린다 |
 | 3 | 같은 시험: 이름 | `existsByOwner…`를 `OwnedNames`만 부른다 | 4.3절의 파일이 걸린다 |
 | 4 | `SessionPermissionsTest`: `registeredInProject` | 구성원, 매니저, 사이트 관리자 역할은 참, 남과 `null`은 거짓 | 구현이 없다 |
 | 5 | 같은 시험: `projectManagerNow` | 매니저는 참, 구성원은 거짓. 한 요청 안에서 역할을 바꾸면 바로 바뀐다. `projectManager`는 바뀌지 않는다 | 구현이 없다 |
 | 6 | 같은 시험: `belongsToOrganization` | 관리자와 일반 구성원 모두 참, 남은 거짓 | 구현이 없다 |
 | 7 | 같은 시험: `administeredOrganizations` | 관리자인 조직만, 번호 순으로 | 구현이 없다 |
-| 8 | `MembershipConditionsTest` | 사용자 7명과 프로젝트의 모든 짝에서 다섯 조건으로 고른 결과가 `SessionPermissions`의 답과 같다. 고른 것이 하나 이상이고 전부도 아닌지 함께 본다 | 구현이 없다 |
-| 9 | `OwnedNamesTest` | 대소문자가 다른 이름도 쓰이는 것으로 본다. 다른 소유자의 같은 이름과 자기 자신은 아니다 | 구현이 없다 |
+| 8 | `MembershipConditionsTest` | 사용자 7명과 프로젝트의 모든 짝에서 여섯 조건으로 고른 결과가 `SessionPermissions`의 답과 같다. 고른 것이 하나 이상이고 전부도 아닌지 함께 본다 | 구현이 없다 |
+| 9 | `MembershipReaderTest` | 번호와 프로젝트를 등록한 순서대로 돌려준다. 사이트 관리자 역할과 일반 구성원을 넣고 빼는 것이 다르다. 남의 것은 없다 | 구현이 없다 |
+| 10 | `OwnedNamesTest` | 대소문자가 다른 이름도 쓰이는 것으로 본다. 다른 소유자의 같은 이름과 자기 자신은 아니다 | 구현이 없다 |
 
 ### 5.2 처음부터 통과하는 것이 맞는 기존 시험
 
@@ -168,7 +184,7 @@ updated: 2026-12-30
 
 **사용자 8명:** 사이트 관리자, 조직 관리자, 조직 구성원, 프로젝트 매니저, 프로젝트 구성원, 다른 프로젝트의 구성원, 아무 데도 속하지 않은 사용자, 로그인하지 않은 사람
 
-**조직 프로젝트 4개:** 공개, 보호, 비공개, 비공개이면서 코드를 구성원에게만 여는 것
+**조직 프로젝트 7개:** 공개, 보호, 비공개, 비공개이면서 코드를 구성원에게만 여는 것, 공개이면서 코드를 구성원에게만 여는 것, 한 사람만 구성원인 것, 저장소가 빈 것
 
 | 장면 | 기록하는 것 |
 |---|---|
@@ -196,8 +212,8 @@ updated: 2026-12-30
 ## 6. 순서
 
 1. `e2e/membership.mjs`를 만들고 지금의 jar로 두 번 돌려 기준 결과를 남긴다.
-2. 새 함수를 `TODO()`로 만들고 5.1절의 시험 9개를 쓴다. 9개가 모두 표의 까닭으로 실패하는지 확인한다. 통과하는 것이 있으면 시험을 고친다.
-3. 3절의 함수를 구현한다. 시험 4~9가 통과한다. 1~3은 아직 실패한다.
+2. 새 함수를 `TODO()`로 만들고 5.1절의 시험 10개를 쓴다. 10개가 모두 표의 까닭으로 실패하는지 확인한다. 통과하는 것이 있으면 시험을 고친다.
+3. 3절의 함수를 구현한다. 시험 4~10이 통과한다. 1~3은 아직 실패한다.
 4. 4.1절 가, 나, 4.2절, 4.3절의 차례로 바꾼다. 묶음마다 관련된 기존 시험을 돌린다. 마지막에 시험 1~3이 통과한다.
 5. 관련 시험을 H2와 Cubrid에서 돌린다.
 6. 바꾼 뒤의 jar로 화면 비교를 돌려 차이가 없는 것을 확인한다.
@@ -205,7 +221,7 @@ updated: 2026-12-30
 
 ## 7. 끝나는 기준
 
-- 5.1절의 시험 9개가 실패했다가 통과한 기록이 `log.md`에 있다.
+- 5.1절의 시험 10개가 실패했다가 통과한 기록이 `log.md`에 있다.
 - 기존 시험을 고치지 않았고 모두 통과한다.
 - 화면 비교의 차이가 0건이다.
 - 질의 수가 늘지 않았다.
@@ -215,3 +231,17 @@ updated: 2026-12-30
 
 - **"참여 중인 프로젝트"의 기준이 화면마다 조금 다르다.** 사이드바와 `/projects`는 사이트 관리자 역할로 들어간 프로젝트를 빼고, 사용자 페이지와 외부 REST와 이슈 옮기기는 빼지 않는다. 소유자를 견줄 때 사이드바만 대소문자를 구분한다. **단계 4에서 반드시 하나로 맞춘다**(선생님 지시, [2.1 로드맵](../roadmap-2.1.md) I-01).
 - 단계 2에서 `projectMember`와 `MembershipConditions`에 팀을 더하면 4.1절의 가와 나가 모두 바뀐다. `registeredInProject`는 바꾸지 않는다.
+
+## 9. 결과 (2026-12-31)
+
+| 확인 | 결과 |
+|---|---|
+| 새 시험 15개(함수 기준) | 구현하기 전에 모두 실패했다. 구조 시험 3개는 4절의 표와 같은 파일을 찾았고 나머지는 구현이 없어 실패했다. 지금은 모두 통과한다 |
+| 관련된 기존 시험 | H2에서 새 시험을 포함해 216개 클래스가 통과했다(15분 32초). 기존 시험은 고치지 않았다 |
+| Cubrid | 질의를 바꾼 곳의 36개 클래스가 통과했다(2분 19초) |
+| 화면 비교 | 고치기 전과 후의 1,457개 항목이 모두 같다. 같은 jar로 두 번 돌렸을 때도 차이가 없었다. 스크린샷 1,144장에서 다른 것은 포트 번호와 지난 시각뿐이다 |
+| 실제로 누른 것 | 가입 신청과 취소, 구성원을 매니저로 바꾸기, 탈퇴, 조직 이름으로 프로젝트 만들기와 겹치는 이름의 거절이 전후 모두 된다 |
+
+- 명세를 쓸 때 찾지 못한 것이 하나 있었다. 멘션과 담당자 후보는 등록한 순서가 결과에 영향을 주어 `MembershipReader`를 더했다(3.3절).
+- 역할을 바꾸는 요청은 모두 권한을 바꾸기 전에 묻고, 바꾼 뒤 다시 묻지 않는다. 그래서 조직 역할은 기억하는 함수로 합쳤다(I-02).
+- `NoheadViews`는 사이트 관리자 역할의 행을 빼고 판정했는데 이제 빼지 않는다. 사이트 관리자에서 내려온 기본 관리자 계정만 달라지며, 그 사람의 복제 주소에 아이디가 들어간다. 프로젝트 홈의 복제 주소와 같아진 것이다(I-03).

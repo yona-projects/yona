@@ -1,5 +1,6 @@
 package dev.yona.web.api
 
+import dev.yona.access.MembershipConditions
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
@@ -39,10 +40,10 @@ class ApiUserNodes(
     fun searchCandidates(project: Project, query: String, type: String?): Found<User> {
         if (project.isPublic()) return search(query, type)
         val projectId = requireNotNull(project.id)
-        val inProject = "exists (select 1 from ProjectUser pu where pu.user = u and pu.project.id = :projectId)"
+        val inProject = MembershipConditions.accessibleTo("u", "projectId")
         val organizationId = project.organization?.id ?: return search(query, type, " and $inProject", mapOf("projectId" to projectId))
         return search(
-            query, type, " and ($inProject or exists (select 1 from OrganizationUser ou where ou.user = u and ou.organization.id = :organizationId))",
+            query, type, " and ($inProject or ${MembershipConditions.belongsTo("u", "organizationId")})",
             mapOf("projectId" to projectId, "organizationId" to organizationId)
         )
     }

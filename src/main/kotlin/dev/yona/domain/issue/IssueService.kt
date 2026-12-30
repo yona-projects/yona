@@ -82,7 +82,7 @@ class IssueService(
     private val events: IssueEventService,
     private val attachments: AttachmentService,
     private val labelService: IssueLabelService,
-    private val projectUsers: dev.yona.domain.project.ProjectUserRepository,
+    private val permissions: dev.yona.security.SessionPermissions,
     private val notificationReceivers: dev.yona.domain.notification.NotificationReceivers,
     private val accessControl: dev.yona.access.AccessControl,
     private val notifications: dev.yona.domain.notification.NotificationEvents
@@ -493,7 +493,7 @@ class IssueService(
             moved.milestone = null
             entityManager.createQuery("update IssueComment c set c.projectId = :project where c.issue.id = :id")
                 .setParameter("project", target.id).setParameter("id", moved.id).executeUpdate()
-            if (moved.labels.isNotEmpty() && projectUsers.existsByUserIdAndProjectId(requireNotNull(actor.id), requireNotNull(target.id))) {
+            if (moved.labels.isNotEmpty() && permissions.projectMember(actor.id, target.id)) {
                 moved.labels = transferLabels(moved, target)
             } else {
                 moved.labels = mutableSetOf()

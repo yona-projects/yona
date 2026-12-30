@@ -125,4 +125,48 @@ class SessionPermissionsTest : AbstractIntegrationTest() {
         assertEquals(true, permissions.organizationRole(user.id, org.id, RoleType.ORG_ADMIN), "다음 요청에는 권한이 바뀐 것이 바로 반영된다")
         assertEquals(false, permissions.organizationRole(user.id, org.id, RoleType.ORG_MEMBER))
     }
+
+    private fun join(user: User, project: Project, role: RoleType): ProjectUser =
+        projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(role.id).get()))
+
+    private fun join(user: User, organization: Organization, role: RoleType): OrganizationUser =
+        organizationUsers.save(OrganizationUser(user = user, organization = organization, role = roles.findById(role.id).get()))
+
+    @Test
+    fun `프로젝트에 등록된 사람은 역할과 상관없이 등록된 구성원이고 남은 아니다`() {
+        val project = newProject(); val other = newProject()
+        for (role in listOf(RoleType.MANAGER, RoleType.MEMBER, RoleType.SITEMANAGER)) {
+            val user = newUser().also { join(it, project, role) }
+            assertEquals(true, permissions.registeredInProject(user.id, project.id), role.name)
+            assertEquals(false, permissions.registeredInProject(user.id, other.id), "${role.name} 다른 프로젝트")
+        }
+        assertEquals(listOf(false, false, false), listOf(permissions.registeredInProject(newUser().id, project.id), permissions.registeredInProject(null, project.id), permissions.registeredInProject(newUser().id, null)))
+    }
+
+    @Test
+    fun `지금 매니저인지는 같은 요청 안에서 역할이 바뀌면 바로 바뀌고 기억하는 판정은 그대로이다`() {
+        val user = newUser(); val project = newProject()
+        asSessionUser(user)
+        val row = join(user, project, RoleType.MANAGER)
+        assertEquals(listOf(true, true), listOf(permissions.projectManagerNow(user.id, project.id), permissions.projectManager(user.id, project.id)))
+        row.role = roles.findById(RoleType.MEMBER.id).get(); projectUsers.saveAndFlush(row)
+        assertEquals(listOf(false, true), listOf(permissions.projectManagerNow(user.id, project.id), permissions.projectManager(user.id, project.id)))
+        assertEquals(listOf(false, false), listOf(permissions.projectManagerNow(null, project.id), permissions.projectManagerNow(user.id, null)))
+    }
+
+    @Test
+    fun `조직에 속한 사람은 관리자와 일반 구성원 모두이고 남은 아니다`() {
+        val organization = organizations.save(Organization(name = "spo${++sequence}"))
+        val admin = newUser().also { join(it, organization, RoleType.ORG_ADMIN) }; val member = newUser().also { join(it, organization, RoleType.ORG_MEMBER) }
+        assertEquals(listOf(true, true, false), listOf(admin, member, newUser()).map { permissions.belongsToOrganization(it.id, organization.id) })
+        assertEquals(listOf(false, false), listOf(permissions.belongsToOrganization(null, organization.id), permissions.belongsToOrganization(admin.id, null)))
+    }
+
+    @Test
+    fun `관리하는 조직은 관리자인 것만 관리자가 된 순서로 나온다`() {
+        val user = newUser(); val (first, second, joined) = (1..3).map { organizations.save(Organization(name = "spo${++sequence}")) }
+        join(user, second, RoleType.ORG_ADMIN); join(user, joined, RoleType.ORG_MEMBER); join(user, first, RoleType.ORG_ADMIN)
+        assertEquals(listOf(second.id, first.id), permissions.administeredOrganizations(user.id).map { it.id })
+        assertEquals(emptyList(), permissions.administeredOrganizations(null) + permissions.administeredOrganizations(newUser().id))
+    }
 }

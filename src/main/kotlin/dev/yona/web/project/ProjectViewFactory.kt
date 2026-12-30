@@ -9,7 +9,6 @@ import dev.yona.domain.misc.WatchRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
 import jakarta.servlet.http.HttpServletRequest
@@ -28,7 +27,6 @@ class ProjectViewFactory(
     watches: WatchRepository,
     unwatches: UnwatchRepository,
     favorites: FavoriteProjectRepository,
-    projectUsers: ProjectUserRepository,
     users: UserRepository,
     permissions: SessionPermissions,
     repositoryUrls: RepositoryUrls,
@@ -37,7 +35,7 @@ class ProjectViewFactory(
 
     private val dependencies = ProjectViewContext.Dependencies(
         projectService, accessControl, menuSettings, attachments, watches, unwatches, favorites,
-        projectUsers, users, permissions, repositoryUrls, originals
+        users, permissions, repositoryUrls, originals
     )
 
     /** 현재 요청의 사용자가 보는 [project]의 화면 정보이다. */

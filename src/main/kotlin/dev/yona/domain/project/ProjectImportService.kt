@@ -1,5 +1,6 @@
 package dev.yona.domain.project
 
+import dev.yona.security.SessionPermissions
 import dev.yona.domain.vcs.VcsType
 import dev.yona.util.LegacyText
 import dev.yona.domain.enumeration.RoleType
@@ -56,7 +57,8 @@ class ProjectImportService(
     private val users: UserRepository,
     private val projects: ProjectRepository,
     private val organizations: OrganizationRepository,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
+    private val names: OwnedNames,
     private val projectUsers: ProjectUserRepository,
     private val menuSettings: ProjectMenuSettingRepository,
     private val roles: RoleRepository,
@@ -125,10 +127,10 @@ class ProjectImportService(
 
         if (!ownerIsUser && organization == null) errors.reject("owner", "project.owner.invalidate")
         if (ownerIsUser && ownerUser?.id != creator.id) errors.reject("owner", "project.owner.invalidate")
-        if (organization != null && !organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(requireNotNull(organization.id), requireNotNull(creator.id), RoleType.ORG_ADMIN.id)) {
+        if (organization != null && !permissions.organizationRole(creator.id, organization.id, RoleType.ORG_ADMIN)) {
             return Checked.Failed(ImportResult.Forbidden)
         }
-        if (owner != null && name != null && projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) errors.reject("name", "project.name.duplicate")
+        if (owner != null && name != null && names.taken(owner, name)) errors.reject("name", "project.name.duplicate")
         if (LegacyText.isBlank(form.url)) errors.reject("url", key("project.import.error.empty.url", vcs))
         else if (!isAllowedSource(form.url.orEmpty())) errors.reject("url", key("project.import.error.wrong.url", vcs))
         if (errors.hasErrors()) {
@@ -148,7 +150,7 @@ class ProjectImportService(
         val owner = requireNotNull(project.owner)
         val name = requireNotNull(project.name)
         nameLocks.holdUntilCompletion(owner, name, project.organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) return duplicated()
+        if (names.taken(owner, name)) return duplicated()
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지운다(새 프로젝트를 만들 때와 같다)
         repositories.deleteRepository(project)
         check(repositories.moveRepository(temporary, owner, name)) { "가져온 저장소를 $owner/$name 으로 옮기지 못했습니다" }

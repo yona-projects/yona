@@ -29,6 +29,7 @@ class ProjectTransferService(
     private val members: ProjectMemberService,
     private val users: UserRepository,
     private val organizations: OrganizationRepository,
+    private val names: OwnedNames,
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
     private val accessControl: AccessControl,
@@ -105,7 +106,7 @@ class ProjectTransferService(
         transfers.findByProjectId(requireNotNull(project.id)).forEach { transfers.delete(it) }
         transfers.flush()
 
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, newName)) throw ProjectNameTakenException(destination, newName)
+        if (names.taken(destination, newName)) throw ProjectNameTakenException(destination, newName)
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")
         }

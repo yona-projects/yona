@@ -193,7 +193,7 @@ SSH는 `GitSshHandler.parsePath`가 두 조각이 아니면 거절하는 것을 
 | 다. 이 조직에 등록된 사람 | `OrganizationManagementService`(추가, 역할, 내보내기, 마지막 관리자), `ExternalOrganizationApiController`(구성원 목록), `OrganizationViewContext`(목록과 마지막 관리자), `SiteUserService`(하나뿐인 관리자), `OAuthAuthorization`(승인한 구성원 수) | 적용하지 않음. 화면의 구성원 목록에는 상위에서 이어받은 사람을 따로 표시한다 |
 | 라. 알림을 받는 사람 | `MentionService`, `UserRepository`의 조직 관리자 조회 | 적용하지 않음(12절 3번) |
 
-구현을 시작할 때 이 표를 코드와 다시 대조하고, 표에 없는 파일이 `organization_user`를 읽으면 실패하는 구조 시험을 둔다.
+가와 나는 T0에서 한곳으로 모았다([팀 단계 0 상세 명세](team-stage-0.md) 4.2절). `MembershipStructureTest`가 표에 없는 파일이 `organization_user`를 읽으면 실패한다.
 
 ## 7. 동작
 

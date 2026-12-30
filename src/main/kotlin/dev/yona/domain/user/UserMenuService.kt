@@ -85,7 +85,7 @@ class UserMenuService(
     @Transactional(readOnly = true)
     fun justMember(user: User): List<Project> =
         entityManager.createQuery(
-            "select p from Project p where p.id in (select pu.project.id from ProjectUser pu where pu.user.id = :user and pu.role.id <> :siteManager) " +
+            "select p from Project p where ${dev.yona.access.MembershipConditions.joined("p", "user", "siteManager")} " +
                 "and (p.owner is null or p.owner <> :owner) order by p.name asc", Project::class.java
         ).setParameter("user", user.id).setParameter("siteManager", RoleType.SITEMANAGER.id).setParameter("owner", user.loginId.orEmpty()).resultList
 

@@ -76,6 +76,7 @@ class SettingValidation(val errors: FormErrors, val warning: String?) {
 class ProjectSettingService(
     private val nameLocks: ProjectNameLocks,
     private val projects: ProjectRepository,
+    private val names: OwnedNames,
     private val menuSettings: ProjectMenuSettingRepository,
     private val favorites: FavoriteProjectRepository,
     private val attachments: AttachmentService,
@@ -209,7 +210,7 @@ class ProjectSettingService(
         if (project.name != newName) {
             val owner = requireNotNull(project.owner)
             nameLocks.holdMoving(project, owner to newName)
-            if (projects.findByOwnerIgnoreCaseAndNameIgnoreCase(owner, newName).let { it != null && it.id != project.id }) throw ProjectNameTakenException(owner, newName)
+            if (names.takenByOther(owner, newName, project.id)) throw ProjectNameTakenException(owner, newName)
         } else if (defaultBranch != null) {
             nameLocks.holdMoving(project)
         }
@@ -277,10 +278,7 @@ class ProjectSettingService(
         menuSettings.save(setting)
     }
 
-    private fun isNameChangeable(project: Project, name: String): Boolean {
-        val same = projects.findByOwnerIgnoreCaseAndNameIgnoreCase(project.owner.orEmpty(), name)
-        return same == null || same.id == project.id
-    }
+    private fun isNameChangeable(project: Project, name: String): Boolean = !names.takenByOther(project.owner.orEmpty(), name, project.id)
 
     private fun isImageFile(filename: String): Boolean = LOGO_TYPES.any { filename.lowercase().endsWith(it) }
 

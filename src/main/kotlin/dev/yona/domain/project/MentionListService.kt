@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional
 @Service
 class MentionListService(
     private val entityManager: EntityManager,
+    private val memberships: dev.yona.access.MembershipReader,
     private val users: UserRepository,
     private val userLookup: dev.yona.domain.user.UserLookup,
     private val issues: IssueRepository,
@@ -45,8 +46,8 @@ class MentionListService(
         if (query.isNotEmpty() && project.isPublic()) return withViewerLast(searchActive(query), viewer)
         val ids = linkedSetOf<Long>()
         collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { ids += requireNotNull(it.id) }
-        ids += userIds("select pu.user.id from ProjectUser pu where pu.project.id = :id order by pu.id", project.id)
-        project.organization?.let { ids += userIds("select ou.user.id from OrganizationUser ou where ou.organization.id = :id order by ou.id", it.id) }
+        ids += memberships.projectMemberIds(requireNotNull(project.id), withSiteManagers = true)
+        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id)) }
         ids += authorAndWatcherIds(project, viewer)
         ids += sharerIds(project, number, resourceType, viewer)
         viewer?.id?.let { ids -= it }
@@ -212,15 +213,9 @@ class MentionListService(
         return result
     }
 
-    private fun projectMembers(project: Project): List<User> =
-        entityManager.createQuery("select pu.user from ProjectUser pu where pu.project.id = :id order by pu.id", User::class.java)
-            .setParameter("id", project.id).resultList
+    private fun projectMembers(project: Project): List<User> = memberships.projectMembers(requireNotNull(project.id))
 
-    private fun groupMembers(project: Project): List<User> {
-        val organization = project.organization ?: return emptyList()
-        return entityManager.createQuery("select ou.user from OrganizationUser ou where ou.organization.id = :id order by ou.id", User::class.java)
-            .setParameter("id", organization.id).resultList
-    }
+    private fun groupMembers(project: Project): List<User> = project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()
 
     /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람의 번호이다. 번호가 작은 사람이 먼저이다. */
     private fun authorAndWatcherIds(project: Project, viewer: User?): List<Long> {

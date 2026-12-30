@@ -15,7 +15,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import jakarta.servlet.http.HttpServletRequest
@@ -46,7 +45,6 @@ class ProjectViewContext(
         val watches: WatchRepository,
         val unwatches: UnwatchRepository,
         val favorites: FavoriteProjectRepository,
-        val projectUsers: ProjectUserRepository,
         val users: UserRepository,
         val permissions: SessionPermissions,
         val repositoryUrls: RepositoryUrls,
@@ -101,7 +99,7 @@ class ProjectViewContext(
      */
     val guest: Boolean by lazy {
         val userId = viewerId ?: return@lazy false
-        !deps.permissions.siteManager(userId) && deps.projectUsers.findFirstByUserIdAndProjectId(userId, projectId) == null
+        !deps.permissions.siteManager(userId) && !deps.permissions.projectMember(userId, projectId)
     }
 
     /** 가입을 신청한 상태이면 `true`이다 (v1.6 `User.enrolled(project)`). */
@@ -126,13 +124,13 @@ class ProjectViewContext(
      * 프로젝트를 탈퇴할 수 있으면 `true`이다 (`LEAVE` 권한이고 역할을 가진 구성원일 때).
      * v1.6은 사이트 관리자에게 구성원이 아니어도 탈퇴 단추를 보였고, 눌러도 삭제할 행이 없어 아무 일도 일어나지 않았다(project-F8). 구성원일 때만 보인다.
      */
-    val canLeave: Boolean by lazy { projectMember && deps.accessControl.isAllowed(viewer, project.asResource(), Operation.LEAVE) }
+    val canLeave: Boolean by lazy { deps.permissions.registeredInProject(viewerId, projectId) && deps.accessControl.isAllowed(viewer, project.asResource(), Operation.LEAVE) }
 
     /** 보는 사용자가 프로젝트를 탈퇴할 때 호출하는 주소이다. 익명이면 `null`이다. */
     val leaveUrl: String? get() = viewerId?.let { "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/member/$it/delete" }
 
     /** 사용자가 프로젝트에 역할을 가지고 있으면(역할 무관) `true`이다 (v1.6 `ProjectUser.isMember`). 일괄 처리 선택 상자를 보일지 정한다. */
-    val projectMember: Boolean by lazy { viewerId?.let { deps.projectUsers.existsByUserIdAndProjectId(it, projectId) } ?: false }
+    val projectMember: Boolean by lazy { deps.permissions.projectMember(viewerId, projectId) }
 
     /** 사용자가 프로젝트 관리자이면 `true`이다 (v1.6 `User.isManagerOf`). */
     val manager: Boolean by lazy {

@@ -66,7 +66,6 @@ class ProjectListService(
     /**
      * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것 중 지금 읽을 수 있는 것이다. 앞의 둘은 사용자 페이지의
      * 프로젝트 탭과 사이드바의 프로젝트 목록과 기준이 같다.
-     * `in (하위 질의)`는 괄호가 두 겹인 SQL이 되어 CUBRID가 값 하나로 읽고 실패하므로 `exists`를 쓴다.
      */
     private fun belongsTo(mine: MyProjects): Specification<Project> = Specification { root, criteriaQuery, cb ->
         val owner = cb.lower(root.get("owner"))
@@ -75,13 +74,7 @@ class ProjectListService(
         when (mine.tab) {
             ProjectListTab.PERSONAL -> cb.equal(owner, login)
             ProjectListTab.JOINED -> {
-                val sub = requireNotNull(criteriaQuery).subquery(Long::class.java)
-                val member = sub.from(ProjectUser::class.java)
-                sub.select(cb.literal(1L)).where(
-                    cb.equal(member.get<Any>("project"), root), cb.equal(member.get<User>("user").get<Long>("id"), userId),
-                    cb.notEqual(member.get<dev.yona.domain.user.Role>("role").get<Long>("id"), RoleType.SITEMANAGER.id)
-                )
-                cb.and(cb.exists(sub), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
+                cb.and(dev.yona.access.MembershipConditions.joined(root, requireNotNull(criteriaQuery), cb, userId), cb.or(cb.isNull(root.get<String>("owner")), cb.notEqual(owner, login)))
             }
             ProjectListTab.FAVORITES -> {
                 // 구성원에서 빠져 읽을 수 없게 된 프로젝트는 개수와 검색에서도 뺀다. 넣으면 검색어를 바꿔 가며 지금의 이름과 설명을 짐작할 수 있다(A-707)

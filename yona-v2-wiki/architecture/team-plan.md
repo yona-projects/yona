@@ -215,6 +215,8 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### (3) `project_user` 직접 조회 분류
 
+> **2026-12-31**: 단계 0에서 A를 `SessionPermissions`, `MembershipConditions`, `MembershipReader`로 모았다. 지금의 분류는 [단계 0 상세 명세](team-stage-0.md) 4절이고 `MembershipStructureTest`가 지킨다. 아래는 2026-11-03의 조사이다.
+
 `AccessControl` 밖에서 `project_user`를 읽는 곳은 **약 40개소, 25개 파일**이었다. 줄 단위로 읽고 세 가지로 나눴다. 2026-12-28에 여러 프로젝트를 훑는 목록과 검색의 읽기 조건을 모은 `ReadConditions`가 생겼으므로(A-721) 팀 권한은 이곳의 JPQL 조건에도 더해야 한다.
 
 | 분류 | 곳 | 팀 처리 |

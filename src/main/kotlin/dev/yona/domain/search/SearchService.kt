@@ -1,5 +1,8 @@
 package dev.yona.domain.search
 
+import dev.yona.access.MembershipReader
+import dev.yona.access.MembershipConditions
+import dev.yona.security.SessionPermissions
 import dev.yona.config.YonaProperties
 import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingComment
@@ -72,6 +75,8 @@ data class SearchPage<T>(val items: List<T>, val pageIndex: Int, val totalPageCo
 @Service
 class SearchService(
     private val entityManager: EntityManager,
+    private val permissions: SessionPermissions,
+    private val memberships: MembershipReader,
     private val properties: YonaProperties,
     private val metrics: dev.yona.observability.CollaborationMetrics,
     private val readConditions: dev.yona.access.ReadConditions
@@ -202,10 +207,10 @@ class SearchService(
             val id = me() ?: return (if (hide) "1 = 0" else "$projectPath.projectScope = :publicScope").also { params["publicScope"] = ProjectScope.PUBLIC }
             params["me"] = id
             params["publicScope"] = ProjectScope.PUBLIC
-            val member = "exists (select 1 from ProjectUser pu where pu.project.id = $projectPath.id and pu.user.id = :me)"
+            val member = MembershipConditions.member(projectPath, "me")
             val organization = scope.organization
             if (organization != null) {
-                val organizationMember = isOrganizationMember(requireNotNull(organization.id), id)
+                val organizationMember = permissions.belongsToOrganization(id, organization.id)
                 return if (organizationMember) {
                     params["publicScopes"] = listOf(ProjectScope.PUBLIC, ProjectScope.PROTECTED)
                     "($member or $projectPath.projectScope in :publicScopes)"
@@ -213,7 +218,7 @@ class SearchService(
                     if (hide) "($member)" else "($member or $projectPath.projectScope = :publicScope)"
                 }
             }
-            val organizations = myOrganizationIds(id)
+            val organizations = memberships.organizationIdsOf(id)
             val publicPart = if (hide) "" else "$projectPath.projectScope = :publicScope or "
             if (organizations.isEmpty()) return "($publicPart$member)"
             params["myOrganizations"] = organizations
@@ -243,24 +248,16 @@ class SearchService(
             params["me"] = id
             val visible = mutableListOf<String>()
             if (!hide) visible += "i.projectScope = :publicScope"
-            val organizations = myOrganizationIds(id)
+            val organizations = memberships.organizationIdsOf(id)
             if (organizations.isNotEmpty()) {
                 params["myOrganizations"] = organizations
                 params["privateScope"] = ProjectScope.PRIVATE
                 visible += "(i.organization.id in :myOrganizations and i.projectScope <> :privateScope)"
             }
-            visible += "exists (select 1 from ProjectUser pu where pu.project.id = i.id and pu.user.id = :me)"
+            visible += MembershipConditions.member("i", "me")
             return "(${visible.joinToString(" or ")}) and ${readable("i")} and ${keywordMatches()}$organization"
         }
     }
-
-    private fun myOrganizationIds(userId: Long): List<Long> =
-        entityManager.createQuery("select ou.organization.id from OrganizationUser ou where ou.user.id = :user", java.lang.Long::class.java)
-            .setParameter("user", userId).resultList.map { it.toLong() }.distinct()
-
-    private fun isOrganizationMember(organizationId: Long, userId: Long): Boolean =
-        entityManager.createQuery("select count(ou) from OrganizationUser ou where ou.organization.id = :org and ou.user.id = :user", java.lang.Long::class.java)
-            .setParameter("org", organizationId).setParameter("user", userId).singleResult > 0
 
     companion object {
         private const val PAGE_SIZE = 20

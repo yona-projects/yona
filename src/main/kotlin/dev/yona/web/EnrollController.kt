@@ -5,7 +5,6 @@ import dev.yona.domain.enumeration.RequestState
 import dev.yona.domain.notification.OrganizationMemberRequestEvent
 import dev.yona.domain.notification.ProjectMemberRequestEvent
 import dev.yona.domain.project.OrganizationService
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.CurrentUserProvider
@@ -35,7 +34,6 @@ import org.springframework.web.bind.annotation.PostMapping
 class EnrollController(
     private val projectService: ProjectService,
     private val organizationService: OrganizationService,
-    private val organizationUsers: OrganizationUserRepository,
     private val permissions: SessionPermissions,
     private val users: UserRepository,
     private val currentUserProvider: CurrentUserProvider,
@@ -62,7 +60,7 @@ class EnrollController(
     fun enrollProject(@PathVariable("user") ownerId: String, @PathVariable("project") projectName: String): Any = enrolling {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return@enrolling ErrorViews.notFound()
         val user = requireNotNull(currentUserProvider.get().user)
-        if (!projectService.isGuest(project, user)) return@enrolling ResponseEntity.badRequest().build<Void>()
+        if (!isUnregistered(project, user)) return@enrolling ResponseEntity.badRequest().build<Void>()
 
         if (!users.hasEnrolled(requireNotNull(user.id), requireNotNull(project.id))) {
             val managed = users.findById(user.id!!).get()
@@ -82,7 +80,7 @@ class EnrollController(
     fun cancelProjectEnroll(@PathVariable("user") ownerId: String, @PathVariable("project") projectName: String): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound()
         val user = requireNotNull(currentUserProvider.get().user)
-        if (!projectService.isGuest(project, user)) return ResponseEntity.badRequest().build<Void>()
+        if (!isUnregistered(project, user)) return ResponseEntity.badRequest().build<Void>()
 
         if (users.hasEnrolled(requireNotNull(user.id), requireNotNull(project.id))) {
             val managed = users.findById(user.id!!).get()
@@ -92,6 +90,10 @@ class EnrollController(
         }
         return ResponseEntity.ok().build<Void>()
     }
+
+    /** 프로젝트에 등록되지 않은 로그인 사용자이면 `true`이다. 접근할 수 있어도 등록되지 않았으면 가입을 신청할 수 있다. 사이트 관리자는 해당하지 않는다. */
+    private fun isUnregistered(project: dev.yona.domain.project.Project, user: dev.yona.domain.user.User): Boolean =
+        !permissions.siteManager(user.id) && !permissions.registeredInProject(user.id, project.id)
 
     // --- 조직 ---
 
@@ -133,7 +135,7 @@ class EnrollController(
     /** 조직에 속하지 않은 로그인 사용자이면 `true`이다. 사이트 관리자와 익명은 해당하지 않는다 (v1.6 `OrganizationUser.isGuest`). */
     private fun isOrganizationGuest(organizationId: Long?, userId: Long?): Boolean {
         if (organizationId == null || userId == null) return false
-        return !permissions.siteManager(userId) && !organizationUsers.existsByOrganizationIdAndUserId(organizationId, userId)
+        return !permissions.siteManager(userId) && !permissions.belongsToOrganization(userId, organizationId)
     }
 
     private fun accepted(message: String, organizationName: String, request: HttpServletRequest): ResponseEntity<Map<String, String>> {

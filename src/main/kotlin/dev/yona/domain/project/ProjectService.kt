@@ -23,7 +23,7 @@ import java.net.URLDecoder
 @Service
 class ProjectService(
     private val projects: ProjectRepository,
-    private val projectUsers: ProjectUserRepository,
+    private val names: OwnedNames,
     private val permissions: SessionPermissions,
     private val issues: IssueRepository,
     private val postings: PostingRepository,
@@ -131,11 +131,11 @@ class ProjectService(
      * 차지하면 그 주소는 새 프로젝트를 연다([findByOwnerAndProjectName]은 현재 이름을 먼저 본다).
      */
     fun newProjectName(loginId: String, projectName: String): String {
-        if (!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(loginId, projectName)) return projectName
+        if (!names.taken(loginId, projectName)) return projectName
         var i = 1
         while (true) {
             val candidate = "$projectName-$i"
-            if (!projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(loginId, candidate)) return candidate
+            if (!names.taken(loginId, candidate)) return candidate
             i++
         }
     }
@@ -146,7 +146,7 @@ class ProjectService(
      */
     fun isGuest(project: Project, user: User?): Boolean {
         val userId = user?.id ?: return false
-        return !permissions.siteManager(userId) && projectUsers.findFirstByUserIdAndProjectId(userId, requireNotNull(project.id)) == null
+        return !permissions.siteManager(userId) && !permissions.projectMember(userId, project.id)
     }
 
     /**
@@ -156,7 +156,7 @@ class ProjectService(
     fun hasMember(project: Project, user: User?): Boolean {
         val userId = user?.id ?: return false
         val projectId = requireNotNull(project.id)
-        return projectUsers.existsByUserIdAndProjectId(userId, projectId) ||
+        return permissions.projectMember(userId, projectId) ||
             permissions.projectManager(userId, projectId) ||
             permissions.siteManager(userId)
     }

@@ -58,7 +58,7 @@ class OrganizationViewContext(
     val siteManager: Boolean by lazy { deps.permissions.siteManager(viewerId) }
 
     /** 조직 관리자이면 `true`이다 (v1.6 `OrganizationUser.isAdmin`). */
-    val admin: Boolean by lazy { hasRole(RoleType.ORG_ADMIN) }
+    val admin: Boolean by lazy { deps.permissions.organizationRole(viewerId, orgId, RoleType.ORG_ADMIN) }
 
     /** 조직 구성원(관리자가 아닌 일반 구성원)이면 `true`이다 (v1.6 `OrganizationUser.isMember`). */
     val member: Boolean by lazy { deps.permissions.organizationRole(viewerId, orgId, RoleType.ORG_MEMBER) }
@@ -68,7 +68,7 @@ class OrganizationViewContext(
      */
     val guest: Boolean by lazy {
         val id = viewerId ?: return@lazy false
-        !siteManager && !deps.organizationUsers.existsByOrganizationIdAndUserId(orgId, id)
+        !siteManager && !deps.permissions.belongsToOrganization(id, orgId)
     }
 
     /** 가입을 신청한 상태이면 `true`이다 (v1.6 `User.enrolled(organization)`). */
@@ -99,9 +99,6 @@ class OrganizationViewContext(
         deps.organizationUsers.findMembers(orgId).filter { it.role?.id == roleType.id }.mapNotNull { it.user }.map {
             MemberItem(it.loginId.orEmpty(), UserDisplay.of(it, viewer?.lang), deps.avatars.avatarUrl(it))
         }
-
-    private fun hasRole(roleType: RoleType): Boolean =
-        viewerId?.let { deps.organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(orgId, it, roleType.id) } ?: false
 
     companion object {
         const val DEFAULT_LOGO = "/assets/images/group_default.png"

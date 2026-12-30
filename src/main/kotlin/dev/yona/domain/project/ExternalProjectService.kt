@@ -34,6 +34,7 @@ class ExternalProjectService(
     private val projects: ProjectRepository,
     private val organizations: OrganizationRepository,
     private val projectUsers: ProjectUserRepository,
+    private val names: OwnedNames,
     private val menuSettings: ProjectMenuSettingRepository,
     private val roles: RoleRepository,
     private val users: UserRepository,
@@ -60,7 +61,7 @@ class ExternalProjectService(
         // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
         val owner = organization?.name ?: spec.owner
         nameLocks.holdUntilCompletion(owner, spec.name, organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, spec.name)) throw ProjectNameTakenException(owner, spec.name)
+        if (names.taken(owner, spec.name)) throw ProjectNameTakenException(owner, spec.name)
         val project = Project(owner = owner, name = spec.name, overview = spec.overview, vcs = spec.vcs, projectScope = spec.scope, organization = organization)
         project.siteurl = "http://localhost:9000/${project.name}"
         // v1.6은 요청의 `projectCreatedDate`를 읽어 두고도 `Project.create`가 만든 날짜를 지금으로 덮어썼다. 값이 있으면 생성일로 쓴다(R-36)

@@ -1,5 +1,6 @@
 package dev.yona.web.pullrequest
 
+import dev.yona.security.SessionPermissions
 import dev.yona.repository.hg.HgTopics
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
@@ -9,7 +10,6 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSettingRepository
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectService
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestForm
 import dev.yona.domain.pullrequest.PullRequestCheckRunner
@@ -71,7 +71,7 @@ class PullRequestCreateController(
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
     private val menuSettings: ProjectMenuSettingRepository,
-    private val projectUsers: ProjectUserRepository,
+    private val permissions: SessionPermissions,
     private val branches: BranchService,
     private val repositories: RepositoryService,
     private val merger: PullRequestMerger,
@@ -121,7 +121,7 @@ class PullRequestCreateController(
             .addObject("action", "$base/pullRequests")
             .addObject("mergeResultUrl", "$base/newPullRequest/mergeResult")
             .addObject("mentionUrl", "$base/mentionList")
-            .addObject("fromProjects", associated.filter { projectUsers.existsByUserIdAndProjectId(requireNotNull(viewer.id), requireNotNull(it.id)) }.map { option(it, from) })
+            .addObject("fromProjects", associated.filter { permissions.projectMember(viewer.id, it.id) }.map { option(it, from) })
             .addObject("toProjects", associated.filter { !unreadable(viewer, it) }.map { option(it, to) })
             .addObject("fromBranches", fromBranches.map { BranchChoice(it.name, it.name == fromBranch) })
             .addObject("toBranches", toBranches.map { BranchChoice(it.name, it.name == toBranch) })

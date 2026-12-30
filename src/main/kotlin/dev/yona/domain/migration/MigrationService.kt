@@ -1,5 +1,7 @@
 package dev.yona.domain.migration
 
+import dev.yona.access.MembershipReader
+import dev.yona.security.SessionPermissions
 import dev.yona.domain.board.Posting
 import dev.yona.domain.board.PostingComment
 import dev.yona.domain.board.PostingCommentRepository
@@ -15,7 +17,6 @@ import dev.yona.domain.issue.IssueLabelRepository
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.Milestone
 import dev.yona.domain.issue.MilestoneRepository
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUserRepository
@@ -47,7 +48,8 @@ private typealias Files = Map<Long, List<Map<String, String>>>
 class MigrationService(
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
+    private val memberships: MembershipReader,
     private val siteAdmins: SiteAdminRepository,
     private val assignees: AssigneeRepository,
     private val issues: IssueRepository,
@@ -76,14 +78,14 @@ class MigrationService(
     /** 사용자가 이 프로젝트의 설정을 바꿀 수 있는지(매니저이거나 사이트 매니저) 확인한다 (v1.6 `ProjectUser.isAllowedToSettings`). */
     private fun isAllowedToSettings(user: User, project: Project): Boolean {
         val userId = requireNotNull(user.id)
-        return siteAdmins.existsByAdminId(userId) || projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, requireNotNull(project.id), RoleType.MANAGER.id)
+        return siteAdmins.existsByAdminId(userId) || permissions.projectManagerNow(userId, project.id)
     }
 
     /** 사용자가 이 프로젝트를 내보낼 수 있는지 확인한다(D-23). */
     fun canExport(user: User, project: Project): Boolean {
         if (isAllowedToSettings(user, project)) return true
         val organizationId = project.organization?.id ?: return false
-        return organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, requireNotNull(user.id), RoleType.ORG_ADMIN.id)
+        return permissions.organizationRole(user.id, organizationId, RoleType.ORG_ADMIN)
     }
 
     /**
@@ -93,10 +95,10 @@ class MigrationService(
     fun sourceProjects(user: User): List<Map<String, Any?>> {
         val userId = requireNotNull(user.id)
         val found = LinkedHashMap<Long, Project>()
-        organizationUsers.findByUserIdAndRoleId(userId, RoleType.ORG_ADMIN.id).forEach { ou ->
-            projects.findByOrganizationId(requireNotNull(ou.organization?.id)).forEach { found.putIfAbsent(requireNotNull(it.id), it) }
+        permissions.administeredOrganizations(userId).forEach { organization ->
+            projects.findByOrganizationId(requireNotNull(organization.id)).forEach { found.putIfAbsent(requireNotNull(it.id), it) }
         }
-        projects.findProjectsByMember(userId).filter { isAllowedToSettings(user, it) }.forEach { found.putIfAbsent(requireNotNull(it.id), it) }
+        memberships.projectsOf(userId).filter { isAllowedToSettings(user, it) }.forEach { found.putIfAbsent(requireNotNull(it.id), it) }
         return found.values.sortedWith(compareBy<Project> { it.owner }.thenBy { it.name }).map { project ->
             linkedMapOf(
                 "owner" to project.owner, "projectName" to project.name, "private" to project.isPrivate(),

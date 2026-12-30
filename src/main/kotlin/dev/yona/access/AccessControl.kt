@@ -10,11 +10,9 @@ import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.issue.IssueSharerRepository
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationRepository
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectTransferRepository
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import org.springframework.stereotype.Service
@@ -37,15 +35,14 @@ class AccessControl(
     private val properties: YonaProperties,
     private val users: UserRepository,
     private val projects: ProjectRepository,
-    private val projectUsers: ProjectUserRepository,
     private val organizations: OrganizationRepository,
-    private val organizationUsers: OrganizationUserRepository,
     private val transfers: ProjectTransferRepository,
     private val issues: IssueRepository,
     private val issueComments: IssueCommentRepository,
     private val issueSharers: IssueSharerRepository,
     private val siteAdmins: dev.yona.domain.user.SiteAdminRepository,
     private val permissions: SessionPermissions,
+    private val memberships: MembershipReader,
     private val orgPolicy: dev.yona.security.OAuthOrgPolicyGuard
 ) {
 
@@ -132,7 +129,7 @@ class AccessControl(
         // 코드를 구성원에게만 연 프로젝트이면 구성원과 사이트 관리자를 한 번에 읽어 나머지를 뺀다
         val membersOnly = resource !is GlobalResource && resource.type in CODE_CONTENT_TYPES && resource.project?.isCodeAccessibleMemberOnly == true
         if (membersOnly) {
-            val insiders = projectUsers.findMembersIncludingSiteManager(requireNotNull(resource.project?.id)).mapNotNullTo(HashSet()) { it.user?.id }
+            val insiders = memberships.projectMemberIds(requireNotNull(resource.project?.id), withSiteManagers = true).toHashSet()
             users.mapNotNull { it.id }.chunked(MAX_IDS).forEach { insiders += siteAdmins.findAdminIds(it) }
             return users.filter { it.id in insiders && isAllowed(it, resource, Operation.READ) }
         }
@@ -195,7 +192,8 @@ class AccessControl(
 
         if (operation == Operation.LEAVE && resource.type == ResourceType.PROJECT) {
             val project = findProject(resource) ?: return false
-            return user != null && !project.isOwner(user) && isProjectMember(user, project)
+            // 접근할 수 있는지가 아니라 지울 등록이 있는지를 본다
+            return user != null && !project.isOwner(user) && permissions.registeredInProject(user.id, project.id)
         }
 
         // UPDATE, DELETE
@@ -339,16 +337,13 @@ class AccessControl(
         val userId = user?.id ?: return false
         val projectId = requireNotNull(project.id)
         // 댓글마다 고치고 지울 권한을 묻는 화면이 같은 질의를 되풀이하지 않게 읽기 요청 안에서 한 번만 조회한다
-        return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { projectUsers.existsByUserIdAndProjectId(userId, projectId) } == true
+        return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { permissions.projectMember(userId, projectId) } == true
     }
 
     /** v1.6 `user.isManagerOf(project)`: 한 요청 안에서는 현재 사용자의 값을 한 번만 읽는다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */
     private fun isProjectManager(user: User?, project: Project): Boolean = permissions.projectManager(user?.id, project.id)
 
-    private fun isProjectManager(user: User?, projectId: Long?): Boolean {
-        val userId = user?.id ?: return false
-        return projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, requireNotNull(projectId), RoleType.MANAGER.id)
-    }
+    private fun isProjectManager(user: User?, projectId: Long?): Boolean = permissions.projectManagerNow(user?.id, projectId)
 
     private fun isOrganizationAdmin(organization: Organization?, user: User?): Boolean =
         isOrganizationAdmin(organization?.id, user)
@@ -359,11 +354,7 @@ class AccessControl(
     private fun isOrganizationMember(organization: Organization?, user: User?): Boolean =
         hasOrganizationRole(organization?.id, user, RoleType.ORG_MEMBER)
 
-    private fun hasOrganizationRole(organizationId: Long?, user: User?, roleType: RoleType): Boolean {
-        val userId = user?.id ?: return false
-        if (organizationId == null) return false
-        return organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, userId, roleType.id)
-    }
+    private fun hasOrganizationRole(organizationId: Long?, user: User?, roleType: RoleType): Boolean = permissions.organizationRole(user?.id, organizationId, roleType)
 
     private companion object {
         /** 한 질의에 넘기는 번호의 수이다. */

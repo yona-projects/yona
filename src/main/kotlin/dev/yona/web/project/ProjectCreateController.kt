@@ -1,11 +1,10 @@
 package dev.yona.web.project
 
+import dev.yona.security.SessionPermissions
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.project.FormErrors
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectCreateService
 import dev.yona.domain.project.ProjectForm
 import dev.yona.domain.project.ProjectNameTakenException
@@ -39,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper
 class ProjectCreateController(
     private val currentUserProvider: CurrentUserProvider,
     private val createService: ProjectCreateService,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
     private val attachments: AttachmentRepository,
     private val avatars: AvatarService,
     private val messages: MessageSource,
@@ -106,9 +105,7 @@ class ProjectCreateController(
 
     private fun formView(form: ProjectForm, errors: FormErrors): ModelAndView {
         val user = currentUserProvider.get().user
-        val adminOrganizations = user?.id?.let { organizationUsers.findByUserIdAndRoleId(it, RoleType.ORG_ADMIN.id) }.orEmpty()
-            .mapNotNull { it.organization }
-            .map { OrganizationOption(it.name.orEmpty(), organizationLogoUrl(it.id)) }
+        val adminOrganizations = permissions.administeredOrganizations(user?.id).map { OrganizationOption(it.name.orEmpty(), organizationLogoUrl(it.id)) }
         val locale = LocaleContextHolder.getLocale()
         val translated = errors.fields().mapValues { (_, keys) ->
             keys.map { messages.getMessage(it, null, it, locale) ?: it }

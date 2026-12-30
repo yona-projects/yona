@@ -72,12 +72,12 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
 
         fun member(path: String): String {
             parameters["readUser"] = requireNotNull(viewer.id)
-            return "exists (select 1 from ProjectUser readMember where readMember.project.id = $path.id and readMember.user.id = :readUser)"
+            return MembershipConditions.member(path, "readUser")
         }
 
         fun organizationMember(path: String): String {
             parameters["readUser"] = requireNotNull(viewer.id)
-            return "$path.organization.id in (select readOrg.organization.id from OrganizationUser readOrg where readOrg.user.id = :readUser)"
+            return MembershipConditions.inOrganization(path, "readUser")
         }
 
         /** 공개 프로젝트(게스트는 뺀다), 구성원인 프로젝트, 관리하는 조직의 프로젝트, 속한 조직의 비공개가 아닌 프로젝트이다. */
@@ -86,7 +86,7 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
             parameters["readPrivate"] = ProjectScope.PRIVATE
             val public = if (viewer.isGuest == true) "" else "$path.projectScope = :readPublic or ".also { parameters["readPublic"] = ProjectScope.PUBLIC }
             return public + member(path) +
-                " or $path.organization.id in (select readAdmin.organization.id from OrganizationUser readAdmin where readAdmin.user.id = :readUser and readAdmin.role.id = :readOrgAdmin)" +
+                " or ${MembershipConditions.inAdministeredOrganization(path, "readUser", "readOrgAdmin")}" +
                 " or ($path.projectScope <> :readPrivate and ${organizationMember(path)})"
         }
 

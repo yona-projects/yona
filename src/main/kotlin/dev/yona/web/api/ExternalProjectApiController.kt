@@ -1,5 +1,6 @@
 package dev.yona.web.api
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.board.PostingRepository
@@ -19,7 +20,6 @@ import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.ExternalProject
 import dev.yona.domain.project.ExternalProjectService
 import dev.yona.domain.project.OrganizationRepository
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMemberService
 import dev.yona.domain.project.ProjectNameTakenException
@@ -71,7 +71,7 @@ class ExternalProjectApiController(
     private val projects: ProjectRepository,
     private val externalProjects: ExternalProjectService,
     private val organizations: OrganizationRepository,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
     private val labelService: IssueLabelService,
     private val labels: IssueLabelRepository,
     private val milestoneService: MilestoneService,
@@ -127,7 +127,7 @@ class ExternalProjectApiController(
         val name = json.findValue("projectName").text("projectName") ?: return requests.message(HttpStatus.BAD_REQUEST, "projectName is required")
         projectService.findByOwnerAndProjectName(owner, name)?.let { return conflict(it) }
         val organization = organizations.findByNameIgnoreCase(owner)
-        if (organization != null && !organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(requireNotNull(organization.id), requireNotNull(viewer.id), RoleType.ORG_ADMIN.id)) {
+        if (organization != null && !permissions.organizationRole(viewer.id, organization.id, RoleType.ORG_ADMIN)) {
             return requests.message(HttpStatus.FORBIDDEN, "'${viewer.name}' has no permission")
         }
         // 저장소를 만들 때 같은 위치의 디렉터리를 먼저 지우므로, 다른 저장소를 가리킬 수 있는 이름은 여기서 거절한다

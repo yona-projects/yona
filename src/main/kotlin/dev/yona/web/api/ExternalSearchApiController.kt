@@ -1,11 +1,11 @@
 package dev.yona.web.api
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.OrganizationService
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
 import dev.yona.domain.search.SearchCounts
@@ -51,7 +51,7 @@ class ExternalSearchApiController(
     private val search: SearchService,
     private val rows: SearchRowAssembler,
     private val organizationService: OrganizationService,
-    private val organizationUsers: OrganizationUserRepository,
+    private val permissions: SessionPermissions,
     private val apiProjects: ApiProjects,
     private val properties: YonaProperties,
     private val requests: ApiRequests,
@@ -90,7 +90,7 @@ class ExternalSearchApiController(
     fun searchInOrganization(@PathVariable org: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val organization = organizationService.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
-        val member = organizationUsers.existsByOrganizationIdAndUserId(requireNotNull(organization.id), requireNotNull(user.id)) || accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)
+        val member = permissions.belongsToOrganization(user.id, organization.id) || accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)
         if (properties.hideProjectListing && !member) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         return run(SearchScope(organization = organization, deniedOrganizations = orgPolicy.deniedOrganizationIds()), null, user, request)
     }

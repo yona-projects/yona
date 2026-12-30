@@ -4,7 +4,6 @@ import dev.yona.security.SessionPermissions
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.OrganizationRepository
-import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -34,7 +33,7 @@ class ForkService(
     private val projectUsers: ProjectUserRepository,
     private val menuSettings: ProjectMenuSettingRepository,
     private val organizations: OrganizationRepository,
-    private val organizationUsers: OrganizationUserRepository,
+    private val names: dev.yona.domain.project.OwnedNames,
     private val users: UserRepository,
     private val roles: RoleRepository,
     private val repositories: RepositoryService,
@@ -56,7 +55,7 @@ class ForkService(
     /** 사용자가 관리자(ORG_ADMIN)인 조직의 이름이다. 포크 폼의 소유자 선택지이다 (v1.6 `OrganizationUser.findByAdmin`). */
     @Transactional(readOnly = true)
     fun adminOrganizationNames(user: User): List<String> =
-        organizationUsers.findByUserIdAndRoleId(requireNotNull(user.id), RoleType.ORG_ADMIN.id).mapNotNull { it.organization?.name }
+        permissions.administeredOrganizations(user.id).mapNotNull { it.name }
 
     /** 포크 폼이 처음 보여 줄 프로젝트 이름이다. 소유자에게 같은 이름이 있으면 `이름-1`, `이름-2` 순으로 비어 있는 번호를 붙인다 (v1.6 `Project.copy`). */
     @Transactional(readOnly = true)
@@ -68,7 +67,7 @@ class ForkService(
 
     /** [destination] 소유자에게 같은 이름(대소문자 무시)의 프로젝트가 있으면 `true`이다 (v1.6 `Project.exists`). */
     @Transactional(readOnly = true)
-    fun nameTaken(destination: String, name: String): Boolean = projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(destination, name)
+    fun nameTaken(destination: String, name: String): Boolean = names.taken(destination, name)
 
     /** 소유자 이름이 조직 이름이면 `true`이다. 포크 폼이 조직에는 "그룹 내 공개"를 더 보여 준다. */
     @Transactional(readOnly = true)
@@ -91,7 +90,7 @@ class ForkService(
         // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
         val owner = organization?.name ?: destination
         nameLocks.holdUntilCompletion(owner, name, organization)
-        if (projects.existsByOwnerIgnoreCaseAndNameIgnoreCase(owner, name)) throw dev.yona.domain.project.ProjectNameTakenException(owner, name)
+        if (names.taken(owner, name)) throw dev.yona.domain.project.ProjectNameTakenException(owner, name)
         val fork = Project(
             owner = owner, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organization, originalProject = original

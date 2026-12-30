@@ -39,6 +39,7 @@ class ExternalProjectReadApiController(
     private val support: PullRequestApiSupport,
     private val json: ProjectJson,
     private val projects: ProjectRepository,
+    private val memberships: dev.yona.access.MembershipReader,
     private val projectLists: dev.yona.domain.project.ProjectListService,
     private val members: ProjectMemberService,
     private val listService: IssueListService,
@@ -79,7 +80,7 @@ class ExternalProjectReadApiController(
     @Transactional(readOnly = true)
     fun mine(request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val found = projects.findProjectsByMember(requireNotNull(user.id)).distinctBy { it.id }
+        val found = memberships.projectsOf(requireNotNull(user.id))
         return support.ok(linkedMapOf("projects" to found.filter { visibleToToken(it) && orgPolicy.visible(it) }.sortedBy { it.id }.let { json.projects(it, user) }))
     }
 

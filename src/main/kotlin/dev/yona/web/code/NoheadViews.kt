@@ -1,11 +1,10 @@
 package dev.yona.web.code
 
+import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.project.ProjectViewFactory
 import dev.yona.web.project.RepositoryUrls
@@ -26,8 +25,7 @@ import org.springframework.web.servlet.ModelAndView
 class NoheadViews(
     private val views: ProjectViewFactory,
     private val repositoryUrls: RepositoryUrls,
-    private val projectUsers: ProjectUserRepository,
-    private val siteAdmins: dev.yona.domain.user.SiteAdminRepository,
+    private val permissions: SessionPermissions,
     private val accessControl: AccessControl,
     private val currentUserProvider: CurrentUserProvider,
     private val messages: MessageSource
@@ -35,9 +33,8 @@ class NoheadViews(
 
     fun of(project: Project, request: HttpServletRequest): ModelAndView {
         val viewer = currentUserProvider.get().user
-        val role = viewer?.id?.let { id -> projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(id, requireNotNull(project.id), RoleType.SITEMANAGER.id)?.role?.id }
-        val siteManager = viewer?.id?.let { siteAdmins.existsByAdminId(it) } ?: false
-        val loginId = if (!siteManager && (role == RoleType.MANAGER.id || role == RoleType.MEMBER.id)) viewer?.loginId else null
+        // 사이트 관리자의 주소에는 구성원이어도 아이디를 넣지 않는다
+        val loginId = viewer?.loginId?.takeIf { !permissions.siteManager(viewer.id) && permissions.projectMember(viewer.id, project.id) }
         val subversion = project.vcs == "Subversion"
         val mercurial = project.vcs == "Mercurial"
         return ModelAndView(if (subversion) "code/nohead-svn" else if (mercurial) "code/nohead-hg" else "code/nohead")

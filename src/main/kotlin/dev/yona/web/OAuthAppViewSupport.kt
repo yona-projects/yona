@@ -1,6 +1,5 @@
 package dev.yona.web
 
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.oauth2server.ClientOwner
 import dev.yona.domain.oauth2server.OAuthClient
 import dev.yona.domain.oauth2server.RedirectUris
@@ -22,7 +21,7 @@ import java.util.Date
 class OAuthAppViewSupport(
     private val helper: TemplateHelper,
     private val oidc: OidcSettings,
-    private val organizationUsers: dev.yona.domain.project.OrganizationUserRepository,
+    private val permissions: dev.yona.security.SessionPermissions,
     private val organizations: dev.yona.domain.project.OrganizationRepository,
     private val users: dev.yona.domain.user.UserRepository
 ) {
@@ -41,7 +40,7 @@ class OAuthAppViewSupport(
      */
     fun transferTargets(actor: User, current: ClientOwner): List<TransferTarget> {
         val own = if (current.type == OAuthClient.USER) emptyList() else listOf(TransferTarget("user", actor.loginId.orEmpty(), false))
-        val organizations = organizationUsers.findByUserIdAndRoleId(requireNotNull(actor.id), RoleType.ORG_ADMIN.id).mapNotNull { it.organization }
+        val organizations = permissions.administeredOrganizations(actor.id)
             .filter { !(current.type == OAuthClient.ORGANIZATION && it.id == current.id) }.sortedBy { it.name?.lowercase() }
             .map { TransferTarget("org:${it.name}", it.name.orEmpty(), true) }
         return own + organizations
@@ -51,7 +50,7 @@ class OAuthAppViewSupport(
     fun resolveTarget(actor: User, current: ClientOwner, value: String?): ClientOwner? {
         if (value == null || transferTargets(actor, current).none { it.value == value }) return null
         if (value == "user") return ClientOwner.of(actor)
-        val organization = organizationUsers.findByUserIdAndRoleId(requireNotNull(actor.id), RoleType.ORG_ADMIN.id).mapNotNull { it.organization }.firstOrNull { "org:${it.name}" == value } ?: return null
+        val organization = permissions.administeredOrganizations(actor.id).firstOrNull { "org:${it.name}" == value } ?: return null
         return ClientOwner.of(organization)
     }
 

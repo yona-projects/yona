@@ -1,6 +1,7 @@
 package dev.yona.security
 
 import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectUserRepository
 import dev.yona.domain.user.SiteAdminRepository
@@ -37,7 +38,7 @@ class SessionPermissions(
     /** 사용자가 프로젝트의 매니저이면 `true`이다. */
     fun projectManager(userId: Long?, projectId: Long?): Boolean {
         if (userId == null || projectId == null) return false
-        val compute = { projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, projectId, RoleType.MANAGER.id) }
+        val compute = { projectManagerNow(userId, projectId) }
         return memoOf(userId)?.projectManager(projectId, compute) ?: compute()
     }
 
@@ -46,6 +47,24 @@ class SessionPermissions(
         if (userId == null || projectId == null) return false
         return projectUsers.existsByUserIdAndProjectId(userId, projectId)
     }
+
+    /** 사용자가 지금 프로젝트의 매니저이면 `true`이다. [projectManager]와 같지만 기억한 값을 쓰지 않고 매번 조회한다 (v1.6 정적 `ProjectUser.isManager`). */
+    fun projectManagerNow(userId: Long?, projectId: Long?): Boolean =
+        userId != null && projectId != null && projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, projectId, RoleType.MANAGER.id)
+
+    /**
+     * 사용자가 프로젝트에 구성원으로 **등록되어** 있으면(역할 무관) `true`이다. 접근할 수 있는지를 묻는 [projectMember]와 다르다. 탈퇴와 가입 신청처럼 등록한 행을 다루는 곳에서 쓴다.
+     */
+    fun registeredInProject(userId: Long?, projectId: Long?): Boolean =
+        userId != null && projectId != null && projectUsers.existsByUserIdAndProjectId(userId, projectId)
+
+    /** 사용자가 조직에 어떤 역할로든 속해 있으면 `true`이다. 매번 조회한다 (v1.6 `OrganizationUser.exist`). */
+    fun belongsToOrganization(userId: Long?, organizationId: Long?): Boolean =
+        userId != null && organizationId != null && organizationUsers.existsByOrganizationIdAndUserId(organizationId, userId)
+
+    /** 사용자가 관리자(`ORG_ADMIN`)인 조직이다. 관리자가 된 순서이다 (v1.6 `OrganizationUser.findByAdmin`). */
+    fun administeredOrganizations(userId: Long?): List<Organization> =
+        if (userId == null) emptyList() else organizationUsers.findByUserIdAndRoleId(userId, RoleType.ORG_ADMIN.id).sortedBy { it.id }.mapNotNull { it.organization }
 
     /** 사용자가 조직에서 [roleType] 역할을 가지고 있으면 `true`이다. */
     fun organizationRole(userId: Long?, organizationId: Long?, roleType: RoleType): Boolean {
