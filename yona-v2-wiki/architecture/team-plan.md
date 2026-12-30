@@ -9,7 +9,7 @@ sources:
   - src/main/kotlin/dev/yona/access/AccessControl.kt
   - src/main/kotlin/dev/yona/domain/notification/MentionService.kt
   - src/main/kotlin/dev/yona/domain/issue/IssueListService.kt
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # 팀 기능 구현 계획 (X-44)
@@ -17,6 +17,10 @@ updated: 2026-12-29
 > **릴리스: v2.1.0에서 구현한다(선생님 결정, 2026-11-03). 현재 v2.0.0 작업 중이므로 그 릴리스에는 포함하지 않는다.**
 >
 > **상태: 계획 작성 완료, 단계 0(상세 확인) 결과 반영(2026-11-03), 선생님 검토 대기.** 단계 0에서 GitHub 문서와 Yona 코드를 확인해 계획의 가정 일부가 틀렸음을 알았고 아래 "단계 0 결과"와 본문에 반영했다. 선생님이 범위를 "깃허브"로 정하셨고, 세부 질문 16개는 7절에 권장안과 함께 있다. 구현은 선생님이 계획을 확인하신 뒤 시작한다. 결정은 [decisions.md](../decisions.md) D-84, 로드맵은 [roadmap.md](../roadmap.md) X-44이다.
+
+> **2026-12-30**: 서브 조직([X-66](sub-organization-plan.md), D-167)보다 팀을 먼저 만든다(선생님 결정). 작업 브랜치는 `yona2_1`이다. 뒤에 올 서브 조직을 위해 두 가지를 지킨다.
+> - 조직 구성원 판정과 "이 조직에서 이 이름을 쓸 수 있는가"의 확인을 각각 한곳으로 모은다. 서브 조직은 거기에 조건을 더한다.
+> - 팀을 가리키는 글자는 마지막 `/`로 나눈다. 서브 조직의 팀은 `@조직/서브조직/팀`이 되기 때문이다.
 
 ## 1. 목표와 결론
 

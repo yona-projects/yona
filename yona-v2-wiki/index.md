@@ -137,6 +137,7 @@
 - [Apache Magpie 연동](architecture/magpie-integration-plan.md): X-23 계획, 결정, 구현 결과. 어댑터 문서는 저장소의 `docs/magpie/tools-yona/`에 있다
 - [Cubrid·MSSQL 지원](architecture/cubrid-mssql-support.md): X-46 데이터베이스별 차이와 처리, 시험 결과
 - [조직 팀 기능 계획](architecture/team-plan.md): X-44 팀(공개·비밀, 중첩), 프로젝트 권한 5단계, 팀 멘션과 리뷰 요청, 규칙 묶음 대상. 계획 작성 완료, v2.1.0에서 구현(D-84)
+- [서브 조직 명세](architecture/sub-organization-plan.md): X-66 `/조직/서브조직/프로젝트` 주소, 이름 규칙, 권한 상속, 단계. 명세 확정, X-44 다음에 구현(D-167)
 - [인증 구조 표준화 계획](architecture/auth-standardization-plan.md): X-43 비밀번호 처리를 한 곳으로(1단계), 토큰과 쿠키를 제공자와 `RememberMeServices`로(2단계), `formLogin`(3단계). 데이터 형식은 바꾸지 않는다. 2026-11-10 현재 코드에 맞게 갱신, 착수 승인(D-129), 1~3단계 구현 완료(2-4, 2-5 제외)
 - [LDAP 서버별 호환성 시험 결과](architecture/ldap-server-compat.md): `SpringLdapDirectory`(D-132)를 OpenLDAP(익명 허용, 익명 차단, 본인 항목만 읽기)와 Apache DS에 붙인 결과. 먼저 검색해 DN을 찾고(D-133) 조회용 계정은 선택. 본인 항목만 읽는 서버도 조회용 계정을 주면 된다. AD와 Apache DS의 익명 차단은 확인하지 못했다
 - [GitLab 방식 UI 정보 구조(IA) 제안](architecture/ui-ia-gitlab.md): 맥락(전역, 프로젝트, 조직, 사용자 설정, 사이트 관리)마다 왼쪽 사이드바 하나, 경로와 페이지 머리. 현재 화면 목록과 새 위치 대응표, 단계 계획(D-134, 승인). 골격은 `ui-ia-v2.md`가 대체했다. 주소와 계약은 바꾸지 않는다
