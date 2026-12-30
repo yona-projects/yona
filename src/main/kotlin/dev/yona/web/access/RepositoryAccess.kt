@@ -5,18 +5,17 @@ import dev.yona.access.ProjectResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
-import dev.yona.domain.project.ProjectService
 import dev.yona.domain.user.User
 import org.springframework.stereotype.Component
 
 /**
  * 저장소를 HTTP로 여는 요청(Git, Mercurial, Subversion, Git LFS)을 허락할지 정하는 한 벌의 규칙이다. 응답의 모양은 프로토콜마다 다르므로 부르는 쪽이 만든다.
  *
- * 토큰으로 인증했으면 범위가 이 저장소를 허용해야 하고, 읽기는 읽기 권한, 쓰기는 수정 권한이 있어야 한다. 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 읽기도 수정 권한을
- * 요구한다. 위키 저장소는 위키 페이지 권한을 보고 그 설정은 적용하지 않는다.
+ * 토큰으로 인증했으면 범위가 이 저장소를 허용해야 하고, 읽기는 읽기 권한, 쓰기는 수정 권한이 있어야 한다. 코드를 구성원에게만 여는 설정은 [AccessControl]이 본다
+ * (D-168). 위키 저장소는 위키 페이지 권한을 보고 그 설정은 적용하지 않는다.
  */
 @Component
-class RepositoryAccess(private val basicAuth: BasicAuthResolver, private val accessControl: AccessControl, private val projectService: ProjectService) {
+class RepositoryAccess(private val basicAuth: BasicAuthResolver, private val accessControl: AccessControl) {
 
     /** 판정이다. */
     enum class Decision {
@@ -41,8 +40,7 @@ class RepositoryAccess(private val basicAuth: BasicAuthResolver, private val acc
     }
 
     private fun isAllowed(user: User?, project: Project, write: Boolean, wiki: Boolean): Boolean {
-        val membersOnly = !wiki && project.isCodeAccessibleMemberOnly == true && !projectService.hasMember(project, user)
-        val operation = if (write || membersOnly) Operation.UPDATE else Operation.READ
+        val operation = if (write) Operation.UPDATE else Operation.READ
         return accessControl.isAllowed(user, ProjectResource(requireNotNull(project.id).toString(), if (wiki) ResourceType.WIKI_PAGE else ResourceType.CODE, project), operation)
     }
 }

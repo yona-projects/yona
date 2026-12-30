@@ -1,0 +1,78 @@
+package dev.yona.domain.team
+
+import dev.yona.access.AccessControl
+import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.enumeration.ResourceType
+import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.Project
+import dev.yona.domain.project.ProjectRepository
+import dev.yona.domain.sshkey.SshKeyService
+import dev.yona.domain.sshkey.TestSshKey
+import dev.yona.domain.team.TeamPermission.ADMIN
+import dev.yona.domain.team.TeamPermission.READ
+import dev.yona.domain.team.TeamPermission.WRITE
+import dev.yona.domain.user.User
+import dev.yona.ssh.SshAccess
+import dev.yona.ssh.SshAuthorization
+import dev.yona.ssh.SshRepositoryRequest
+import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.TeamTestSupport
+import dev.yona.web.access.BasicIdentity
+import dev.yona.web.access.RepositoryAccess
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.annotation.Transactional
+import kotlin.test.assertEquals
+
+/**
+ * 코드를 구성원에게만 여는 프로젝트의 코드를 누가 받고 올리는지 검증한다(I-06, `decisions.md` D-168). 화면, HTTP 저장소(Git, Mercurial, Subversion, LFS가 함께 쓰는 [RepositoryAccess]), SSH,
+ * 온라인 커밋의 답이 사람마다 같아야 한다.
+ */
+@Transactional
+class TeamCodeAccessTest : AbstractIntegrationTest() {
+
+    @Autowired private lateinit var accessControl: AccessControl
+    @Autowired private lateinit var http: RepositoryAccess
+    @Autowired private lateinit var ssh: SshAccess
+    @Autowired private lateinit var sshKeys: SshKeyService
+    @Autowired private lateinit var projects: ProjectRepository
+    @Autowired private lateinit var given: TeamTestSupport
+
+    /** 화면, HTTP, SSH로 받을 수 있는지와 HTTP, SSH, 온라인 커밋으로 올릴 수 있는지이다. */
+    private fun ways(user: User, project: Project): Pair<List<Boolean>, List<Boolean>> {
+        val key = TestSshKey.generate(); sshKeys.add(user, "k", key.publicLine); val principal = requireNotNull(ssh.authenticate(key.fingerprint))
+        fun overHttp(write: Boolean) = http.decide(BasicIdentity(user), project, write) == RepositoryAccess.Decision.ALLOWED
+        fun overSsh(write: Boolean) = ssh.authorize(principal, SshRepositoryRequest("GIT", project.owner!!, project.name!!, write)) is SshAuthorization.Allowed
+        return listOf(!accessControl.isCodeHidden(user, project), overHttp(false), overSsh(false)) to listOf(overHttp(true), overSsh(true), accessControl.isProjectResourceCreatable(user, project, ResourceType.COMMIT))
+    }
+
+    @Test
+    fun `코드를 구성원에게만 열면 화면과 Git과 SSH가 사람마다 같은 답을 낸다`() {
+        for (scope in ProjectScope.entries) {
+            val organization = given.organization(); val project = given.project(organization, scope = scope).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
+            val seen = linkedMapOf(
+                "구성원" to given.orgUser(organization).also { given.join(it, project) }, "사이트 관리자" to given.siteAdmin(),
+                "조직 관리자" to given.orgUser(organization, RoleType.ORG_ADMIN), "조직 구성원" to given.orgUser(organization), "외부인" to given.user(),
+                "직접 쓰기" to given.teammate(organization, project, WRITE), "직접 관리" to given.teammate(organization, project, ADMIN), "모두 관리" to given.teammate(organization, all = ADMIN),
+                "모두 쓰기와 직접 읽기" to given.teammate(organization, project, READ, WRITE)
+            ).mapValues { ways(it.value, project) }
+            val yes = List(3) { true }; val no = List(3) { false }
+            assertEquals(
+                mapOf(
+                    "구성원" to (yes to yes), "사이트 관리자" to (yes to yes), "조직 관리자" to (no to no), "조직 구성원" to (no to no), "외부인" to (no to no),
+                    "직접 쓰기" to (yes to yes), "직접 관리" to (yes to yes), "모두 관리" to (no to no), "모두 쓰기와 직접 읽기" to (yes to yes)
+                ),
+                seen, "$scope"
+            )
+        }
+    }
+
+    @Test
+    fun `설정을 켜지 않으면 조직 사람과 모든 프로젝트의 팀도 받고 올린다`() {
+        val organization = given.organization(); val project = given.project(organization, scope = ProjectScope.PRIVATE)
+        val people = listOf(given.orgUser(organization, RoleType.ORG_ADMIN), given.teammate(organization, all = WRITE), given.orgUser(organization))
+        // 화면의 값은 이 설정이 숨기는지이므로 켜지 않으면 언제나 참이다
+        val yes = List(3) { true }; val no = List(3) { false }
+        assertEquals(listOf(yes to yes, yes to yes, listOf(true, false, false) to no), people.map { ways(it, project) })
+    }
+}

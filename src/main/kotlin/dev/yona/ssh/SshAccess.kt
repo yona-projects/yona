@@ -101,14 +101,10 @@ class SshAccess(
     private fun usable(user: User) = user.state != UserState.LOCKED && user.state != UserState.DELETED
 
     /**
-     * 읽기는 읽기 권한, 쓰기는 수정 권한이다. 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 수정 권한을 요구한다.
-     * [dev.yona.web.git.GitHttpController]와 같은 판정이다.
+     * 읽기는 읽기 권한, 쓰기는 수정 권한이다. 코드를 구성원에게만 여는 설정은 [AccessControl]이 본다. HTTP([dev.yona.web.access.RepositoryAccess])와 같은 판정이다.
      */
-    private fun allowed(project: Project, user: User, operation: Operation): Boolean {
-        var needed = operation
-        if (project.isCodeAccessibleMemberOnly == true && !projects.hasMember(project, user)) needed = Operation.UPDATE
-        return accessControl.isAllowed(user, dev.yona.access.ProjectResource(requireNotNull(project.id).toString(), ResourceType.CODE, project), needed)
-    }
+    private fun allowed(project: Project, user: User, operation: Operation): Boolean =
+        accessControl.isAllowed(user, dev.yona.access.ProjectResource(requireNotNull(project.id).toString(), ResourceType.CODE, project), operation)
 
     private companion object {
         const val GIT = "GIT"

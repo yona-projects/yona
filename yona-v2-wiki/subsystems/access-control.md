@@ -40,7 +40,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 2. 익명 접근을 막는 사이트(`yona.allows-anonymous-access=false`)에서 익명이면 거부.
 3. 남이 쓴 이슈 초안과 거기 딸린 리소스는 사이트 관리자에게도 거부(A-688). 삭제(DELETE)는 이 규칙을 보지 않는다.
 4. 사이트 관리자(`site_admin`에 있는 사용자)이면 허용.
-5. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글과 스레드, 커밋, 커밋 댓글과 그 첨부는 프로젝트 구성원이 아니면 거부한다(A-764, `isCodeHidden`). 조직의 관리자와 구성원도 프로젝트 구성원이 아니면 거부한다. Git, SSH, Subversion으로 받고 올리는 것은 따로이다(수정 권한이 있으면 된다).
+5. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글과 스레드, 커밋, 커밋 댓글과 그 첨부는 프로젝트 구성원이나 직접 추가한 팀의 사람이 아니면 거부한다(A-764, `isCodeHidden`). 조직의 관리자와 구성원, "조직의 모든 프로젝트"로만 들어온 팀도 거부한다. **Git, Mercurial, Subversion, SSH, LFS로 받고 올리는 것도 같다**(D-168, `ResourceType.CODE`). 배포 키와 위키 저장소는 이 설정과 관계없다.
 6. `GlobalResource`이면 전역 규칙, 아니면 프로젝트 규칙. 프로젝트가 없으면 `IllegalStateException`.
 
 ### 전역 리소스 규칙
@@ -83,7 +83,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 생성 권한
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
-- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글은 구성원과 사이트 관리자만(온라인 커밋은 푸시처럼 조직의 관리자와 구성원도 된다). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
+- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만(D-168). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
 - `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이거나 숨긴 코드에서 나온 것이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
 
 ### v1.6 결함과 고친 부분
@@ -99,3 +99,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ## 이후 구현된 부분
 
 컨트롤러 쪽 애너테이션(`@IsAllowed`, `@IsCreatable`, `@GuestProhibit`, `@SiteManagerOnly`)은 `AccessChainInterceptor`가 v1.6과 같은 순서로 실행한다([../web/project-checks.md](../web/project-checks.md)).
+
+## 팀 권한 (X-44, 2026-12-31)
+
+팀으로 얻은 권한은 `TeamAccess`가 구하고 `SessionPermissions`(한 사람), `MembershipConditions`(질의), `MembershipReader`(번호)가 등록된 구성원과 합친다. 쓰기는 구성원, 관리는 프로젝트 관리자와 같다. 팀은 권한을 올리기만 한다. 탈퇴, 구성원 목록, 새 커밋 알림은 등록된 구성원만 본다. 읽기 팀이 여는 것은 T3에서 정한다. 자세한 것은 [팀 단계 2 명세](../architecture/team-stage-2.md)에 있다.

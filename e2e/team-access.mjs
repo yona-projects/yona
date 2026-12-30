@@ -1,0 +1,117 @@
+// 팀의 쓰기와 관리 권한이 프로젝트를 여는지, 코드를 구성원에게만 연 프로젝트에서 화면과 git이 같은 답을 내는지 확인한다(X-44 T2, yona-v2-wiki/architecture/team-stage-2.md 5.3절).
+// 팀을 만드는 화면은 아직 없으므로 팀은 DB에 직접 넣는다. 한 장면에 되는 사람과 안 되는 사람을 함께 둔다.
+//
+// 실행: node e2e/team-access.mjs --jar <jar> [--out 캡처 폴더] [--port 19321]
+// 하나라도 어긋나면 종료 코드 1이다.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { startServer } from './lib/server.mjs';
+import { Session } from './lib/http.mjs';
+
+const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
+const out = resolve(option('out', 'report/team-access')); mkdirSync(out, { recursive: true });
+const dataDir = mkdtempSync(join(tmpdir(), 'yona-team-access-'));
+const server = await startServer({ port: Number(option('port', 19321)), dataDir, jar: option('jar', null), extraArgs: ['--yona.smtp.mock=true'], sharedDb: true });
+const browser = await chromium.launch();
+let failed = 0;
+
+try {
+  // --- 자료: 조직 하나, 프로젝트 셋. boss가 모두 만들었다
+  //   writer: api와 closed에 쓰기 / lead: api에 관리 / roam: 조직의 모든 프로젝트에 쓰기 / reader: closed에 읽기
+  //   plain: 팀이 없는 조직 구성원 / chief: 팀이 없는 조직 관리자 / member: closed의 프로젝트 구성원
+  const people = ['boss', 'writer', 'lead', 'roam', 'reader', 'plain', 'chief', 'member'];
+  for (const id of people) await new Session(server.base).signup(id, `Name ${id}`, `${id}@example.com`);
+  const sessions = {}; for (const id of people) { sessions[id] = await new Session(server.base).login(id); await sessions[id].deviceToken(); }
+  const boss = sessions.boss; await boss.api('POST', '/orgs', { name: 'acme' });
+  for (const id of people.slice(1)) await boss.api('POST', '/orgs/acme/members', { loginId: id, role: id === 'chief' ? 'admin' : 'member' });
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'credential.helper=', '-c', 'user.email=s@example.com', '-c', 'user.name=S', ...args], { cwd, stdio: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const remote = (id, project) => `http://${id}:${sessions[id].token}@${server.base.slice(7)}/acme/${project}`;
+  /** [id]가 복제하고 커밋 하나를 올려 본다. 복제와 푸시가 되었는지를 돌려준다. */
+  const overGit = (id, project, file = `by-${id}.txt`) => {
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-git-')); const result = { clone: false, push: false };
+    try { git(dir, 'clone', '-q', remote(id, project), 'work'); result.clone = true; const work = join(dir, 'work'); writeFileSync(join(work, file), id); git(work, 'add', '.'); git(work, 'commit', '-qm', `commit by ${id}`); git(work, 'push', '-q', 'origin', 'HEAD'); result.push = true; }
+    catch (e) { if (!/\b403\b|forbidden|denied/i.test(String(e.stderr))) throw e; } finally { rmSync(dir, { recursive: true, force: true }); }
+    return result;
+  };
+  const create = async (name, scope) => {
+    await boss.api('POST', '/orgs/acme/projects', { name, scope, vcs: 'GIT' }); const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-seed-'));
+    git(dir, 'init', '-q', '-b', 'master'); writeFileSync(join(dir, 'README.md'), `# ${name}\n`); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'first'); git(dir, 'push', '-q', remote('boss', name), 'master'); rmSync(dir, { recursive: true, force: true });
+  };
+  await create('api', 'PRIVATE'); await create('closed', 'PROTECTED');
+  await boss.api('POST', '/owners/acme/projects/api/issues', { issues: [{ title: '팀이 닫을 이슈', body: '본문' }] });
+  await boss.api('PATCH', '/owners/acme/projects/closed', { isCodeAccessibleMemberOnly: true }); await boss.api('POST', '/owners/acme/projects/closed/members', { loginId: 'member', role: 'member' });
+
+  const team = (name, id, grants, all = null) => [
+    `insert into team(organization_id, name, all_projects_permission, notifications_enabled, created_date) values ((select id from organization where name = 'acme'), '${name}', ${all ? `'${all}'` : 'null'}, true, current_timestamp)`,
+    `insert into team_user(team_id, user_id, "ROLE", created_date) values ((select id from team where name = '${name}'), (select id from n4user where login_id = '${id}'), 'MEMBER', current_timestamp)`,
+    ...Object.entries(grants).map(([project, permission]) => `insert into team_project(team_id, project_id, permission, created_date) values ((select id from team where name = '${name}'), (select id from project where name = '${project}'), '${permission}', current_timestamp)`)
+  ];
+  server.sql([...team('writers', 'writer', { api: 'WRITE', closed: 'WRITE' }), ...team('leads', 'lead', { api: 'ADMIN' }), ...team('roamers', 'roam', {}, 'WRITE'), ...team('readers', 'reader', { closed: 'READ' })].join(';'));
+
+  const pages = {};
+  for (const id of people) { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await c.addCookies(sessions[id].playwrightCookies()); pages[id] = await c.newPage(); pages[id].setDefaultTimeout(8000); }
+  const go = async (id, path) => (await pages[id].goto(path, { waitUntil: 'networkidle' })).status();
+  const count = (id, selector) => pages[id].locator(selector).count();
+  const text = (id) => pages[id].locator('body').innerText();
+
+  let step = 0;
+  /** 장면 하나를 돌리고 [expected]와 견준다. [shown]의 화면을 남긴다. 장면이 오류로 멈춰도 다음 장면을 이어 간다. */
+  const scene = async (name, shown, expected, act) => {
+    let actual; try { actual = await act(); } catch (e) { actual = `오류: ${String(e.message).split('\n')[0]}`; }
+    const ok = JSON.stringify(actual) === JSON.stringify(expected); if (!ok) failed++;
+    await pages[shown].screenshot({ path: join(out, `${String(++step).padStart(2, '0')}.png`) }).catch(() => {});
+    console.log(`${ok ? '통과' : '실패'}  ${step}. ${name}${ok ? '' : `\n      기대 ${JSON.stringify(expected)}\n      결과 ${JSON.stringify(actual)}`}`);
+  };
+
+  await scene('쓰기 팀에게 비공개 프로젝트가 열리고 가입 신청과 탈퇴 단추가 없다. 팀이 없는 조직 구성원은 막힌다', 'writer', { writer: 200, plain: 403, readme: true, enroll: 0, leave: 0 }, async () => {
+    const plain = await go('plain', '/acme/api'); const writer = await go('writer', '/acme/api');
+    return { writer, plain, readme: await count('writer', '.readme, #readme, .markdown-wrap') > 0, enroll: await count('writer', '.enrollBtn'), leave: await count('writer', '#projectLeaveBtn') };
+  });
+  await scene('쓰기 팀이 목록에서 남의 이슈를 골라 닫는다', 'writer', { closed: true }, async () => {
+    await go('writer', '/acme/api/issues'); await pages.writer.locator('[data-toggle=issue-checkbox]').first().check({ force: true }); await pages.writer.locator('[data-mass-state=CLOSED]').click(); await pages.writer.waitForTimeout(1500);
+    await go('writer', '/acme/api/issues?state=closed'); return { closed: (await text('writer')).includes('팀이 닫을 이슈') };
+  });
+  await scene('설정은 관리 팀에게만 열리고 바꾼 설명이 저장된다', 'lead', { writer: 403, lead: 200, saved: '관리 팀이 바꾼 설명' }, async () => {
+    const writer = await go('writer', '/acme/api/settingform'); const lead = await go('lead', '/acme/api/settingform');
+    await pages.lead.locator('[name=overview]').fill('관리 팀이 바꾼 설명'); await Promise.all([pages.lead.waitForLoadState('networkidle'), pages.lead.locator('form:has([name=overview]) button[type=submit]').first().click()]); await pages.lead.waitForTimeout(900);
+    return { writer, lead, saved: server.sql(`select overview from project where name = 'api'`)[0][0] };
+  });
+  await scene('쓰기 팀이 git으로 올린 커밋이 화면에 보이고 팀이 없는 사람은 받지도 못한다', 'writer', { writer: { clone: true, push: true }, plain: { clone: false, push: false }, seen: true }, async () => {
+    const plain = overGit('plain', 'api'); const writer = overGit('writer', 'api'); await go('writer', '/acme/api/commits');
+    return { writer, plain, seen: (await text('writer')).includes('commit by writer') };
+  });
+  await scene('모든 프로젝트의 팀은 나중에 만든 비공개 프로젝트도 열고 다른 팀은 열지 못한다', 'roam', { roam: 200, writer: 403, push: true }, async () => {
+    await create('later', 'PRIVATE'); const writer = await go('writer', '/acme/later'); const roam = await go('roam', '/acme/later');
+    return { roam, writer, push: overGit('roam', 'later').push };
+  });
+  await scene('팀으로 들어온 비공개 프로젝트가 조직 화면과 검색에 나온다', 'writer', { writer: [true, true, true], plain: [false, false, false] }, async () => {
+    const seen = async (id) => {
+      await go(id, '/organizations/acme'); const home = await count(id, 'a[href="/acme/api"]') > 0;
+      await go(id, '/search?keyword=api&searchType=project'); const project = await count(id, '#content-wrap a[href="/acme/api"], .page-wrap-outer a[href="/acme/api"]') > 0;
+      await go(id, `/search?keyword=${encodeURIComponent('팀이 닫을')}&searchType=issue`); return [home, project, await count(id, 'a[href*="/acme/api/issue/1"]') > 0];
+    };
+    const plain = await seen('plain'); return { writer: await seen('writer'), plain };
+  });
+  await scene('새 이슈의 담당자를 고를 때 팀으로 들어온 사람이 나오고 팀이 없는 조직 구성원은 나오지 않는다', 'boss', { boss: true, writer: true, lead: true, roam: true, plain: false }, async () => {
+    await go('boss', '/acme/api/issueform'); await pages.boss.locator('#assignee + .select2 .select2-selection').click(); await pages.boss.locator('.select2-results__option', { hasText: 'Name boss' }).first().waitFor();
+    const names = (await pages.boss.locator('.select2-results__option').allInnerTexts()).join('\n');
+    return Object.fromEntries(['boss', 'writer', 'lead', 'roam', 'plain'].map((id) => [id, names.includes(`Name ${id}`)]));
+  });
+  // 읽기 팀이 올릴 수 있는 것은 그룹 공개 프로젝트에서 조직 구성원이 원래 가진 수정 권한 때문이다. 팀은 이미 가진 권한을 줄이지 않는다(team-plan.md 4.4절)
+  await scene('코드를 구성원에게만 열면 화면과 git이 사람마다 같은 답을 낸다', 'reader', {
+    member: [200, true, true], writer: [200, true, true], reader: [200, true, true], roam: [403, false, false], chief: [403, false, false], plain: [403, false, false]
+  }, async () => {
+    const seen = {};
+    for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }
+    return seen;
+  });
+  await scene('팀에서 빼면 다음 요청부터 막힌다', 'writer', { before: 200, after: 403, clone: false }, async () => {
+    const before = await go('writer', '/acme/api'); server.sql(`delete from team_user where user_id = (select id from n4user where login_id = 'writer')`);
+    return { before, after: await go('writer', '/acme/api'), clone: overGit('writer', 'api').clone };
+  });
+  console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
+} finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
+process.exit(failed ? 1 : 0);

@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service
  * 평가 순서(`isAllowed`)
  * 1. 익명 접근을 막는 사이트에서 익명이면 거부한다. 남이 쓴 이슈 초안과 거기 딸린 리소스도 거부한다(삭제 제외).
  * 2. 사이트 관리자이면 허용한다.
- * 3. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰, 커밋과 그 첨부는 구성원이 아니면 조직 관리자라도 거부한다([isCodeHidden]).
+ * 3. 코드를 구성원에게만 연 프로젝트의 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부는 구성원이 아니면 조직 관리자라도 거부한다([isCodeHidden]).
  * 4. 프로젝트에 속하지 않는 리소스는 [isGlobalResourceAllowed]로, 그 외에는 [isProjectResourceAllowed]로 판단한다.
  *
  * 규칙 표는 `yona-v2-wiki/subsystems/access-control.md`에 정리했다.
@@ -56,14 +56,13 @@ class AccessControl(
      * 작성자 권한은 보지 않는다(만들기 전에는 작성자가 없다).
      *
      * 사이트 관리자, 조직 관리자, 프로젝트 멤버, 조직 구성원(공개/보호 프로젝트)은 무엇이든 만들 수 있다.
-     * 코드를 구성원에게만 연 프로젝트의 리뷰와 댓글은 구성원만 만든다.
+     * 코드를 구성원에게만 연 프로젝트의 리뷰, 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만 만든다([isCodeHidden]).
      * 비공개 프로젝트의 비멤버는 만들 수 없고, 공개 프로젝트의 로그인 사용자는 이슈, 게시글, 댓글, 포크,
      * 코드 댓글, 리뷰 댓글만 만들 수 있다.
      */
     fun isProjectResourceCreatable(user: User?, project: Project, resourceType: ResourceType): Boolean {
         if (user == null || orgPolicy.masks(project)) return false
-        // 온라인 커밋(COMMIT)은 푸시와 같은 규칙이라 이 설정을 보지 않는다. 조직의 구성원과 관리자는 코드를 구성원에게만 열어도 푸시할 수 있다
-        if (resourceType in CODE_CONTENT_TYPES && resourceType != ResourceType.COMMIT && isCodeHidden(user, project)) return false
+        if (resourceType in CODE_CONTENT_TYPES && isCodeHidden(user, project)) return false
 
         if (isSiteManager(user) || isOrganizationAdmin(project.organization, user) ||
             isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
@@ -126,10 +125,10 @@ class AccessControl(
      * 사용자마다 역할을 조회하지 않는다. 구독자처럼 많은 사용자를 거를 때 쓴다.
      */
     fun readersAmong(users: Collection<User>, resource: Resource): List<User> {
-        // 코드를 구성원에게만 연 프로젝트이면 구성원과 사이트 관리자를 한 번에 읽어 나머지를 뺀다
+        // 코드를 구성원에게만 연 프로젝트이면 코드를 볼 수 있는 사람과 사이트 관리자를 한 번에 읽어 나머지를 뺀다
         val membersOnly = resource !is GlobalResource && resource.type in CODE_CONTENT_TYPES && resource.project?.isCodeAccessibleMemberOnly == true
         if (membersOnly) {
-            val insiders = memberships.projectMemberIds(requireNotNull(resource.project?.id), withSiteManagers = true).toHashSet()
+            val insiders = memberships.codeMemberIds(requireNotNull(resource.project?.id)).toHashSet()
             users.mapNotNull { it.id }.chunked(MAX_IDS).forEach { insiders += siteAdmins.findAdminIds(it) }
             return users.filter { it.id in insiders && isAllowed(it, resource, Operation.READ) }
         }
@@ -139,14 +138,15 @@ class AccessControl(
     }
 
     /**
-     * [project]가 코드를 구성원에게만 열었고 [user]가 구성원이나 사이트 관리자가 아니면 `true`이다. 조직의 구성원과 관리자도 프로젝트의 구성원이 아니면 웹과 REST에서 코드, 풀 리퀘스트, 리뷰를 보지
-     * 못한다. 조직이 승인하지 않은 앱의 요청이면 구성원의 토큰이어도 `true`이다(D-78). Git, SSH, Subversion으로 받고 올리는 규칙은 따로이다(수정 권한이 있으면 된다, `web/access/RepositoryAccess.kt`).
+     * [project]가 코드를 구성원에게만 열었고 [user]가 구성원, 직접 추가한 팀의 사람([SessionPermissions.codeMember]), 사이트 관리자가 아니면 `true`이다. 조직의 구성원과 관리자도 코드, 풀 리퀘스트,
+     * 리뷰를 보지 못하고 Git, Mercurial, Subversion, SSH로 받거나 올리지도 못한다(D-168. v1.6은 수정 권한이 있으면 받을 수 있었다). 조직이 승인하지 않은 앱의 요청이면 구성원의 토큰이어도
+     * `true`이다(D-78).
      */
     fun isCodeHidden(user: User?, project: Project): Boolean =
-        project.isCodeAccessibleMemberOnly == true && (orgPolicy.masks(project) || !(isProjectMember(user, project) || isSiteManager(user)))
+        project.isCodeAccessibleMemberOnly == true && (orgPolicy.masks(project) || !(isCodeMember(user, project) || isSiteManager(user)))
 
     /**
-     * [resource]가 [user]에게 숨긴 코드에서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
+     * [resource]가 [user]에게 숨긴 저장소이거나 거기서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
      * 요청과 알림에서 빠지므로 여기서 막는다(A-764).
      */
     private fun isHiddenCodeContent(user: User?, resource: Resource): Boolean {
@@ -332,12 +332,19 @@ class AccessControl(
     fun canChangeIssueTemplate(user: User?, project: Project): Boolean =
         user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user))
 
-    /** 프로젝트에 속해 있으면(역할 무관) `true`이다 (v1.6 `User.isMemberOf(Project)`). */
+    /** 프로젝트에 속해 있거나(역할 무관) 쓰기 이상의 팀에 있으면 `true`이다 (v1.6 `User.isMemberOf(Project)`). */
     private fun isProjectMember(user: User?, project: Project): Boolean {
         val userId = user?.id ?: return false
         val projectId = requireNotNull(project.id)
         // 댓글마다 고치고 지울 권한을 묻는 화면이 같은 질의를 되풀이하지 않게 읽기 요청 안에서 한 번만 조회한다
         return dev.yona.util.RequestMemo.value("projectMember:$userId:$projectId") { permissions.projectMember(userId, projectId) } == true
+    }
+
+    /** 코드를 구성원에게만 연 프로젝트의 코드를 볼 수 있으면 `true`이다. */
+    private fun isCodeMember(user: User?, project: Project): Boolean {
+        val userId = user?.id ?: return false
+        val projectId = requireNotNull(project.id)
+        return dev.yona.util.RequestMemo.value("codeMember:$userId:$projectId") { permissions.codeMember(userId, projectId) } == true
     }
 
     /** v1.6 `user.isManagerOf(project)`: 한 요청 안에서는 현재 사용자의 값을 한 번만 읽는다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */
@@ -366,8 +373,8 @@ class AccessControl(
             ResourceType.FORK, ResourceType.COMMIT_COMMENT, ResourceType.REVIEW_COMMENT
         )
 
-        /** 코드에서 나온 내용이라 코드를 볼 수 있는 사람만 보는 리소스 종류이다. */
-        val CODE_CONTENT_TYPES = setOf(ResourceType.PULL_REQUEST, ResourceType.REVIEW_COMMENT, ResourceType.COMMENT_THREAD, ResourceType.COMMIT, ResourceType.COMMIT_COMMENT)
+        /** 저장소와 코드에서 나온 내용이라 코드를 볼 수 있는 사람만 다루는 리소스 종류이다. */
+        val CODE_CONTENT_TYPES = setOf(ResourceType.CODE, ResourceType.PULL_REQUEST, ResourceType.REVIEW_COMMENT, ResourceType.COMMENT_THREAD, ResourceType.COMMIT, ResourceType.COMMIT_COMMENT)
 
         /** 작성자에게 읽기, 수정, 삭제 권한을 주는 리소스 종류이다. */
         val AUTHOR_TYPES = setOf(

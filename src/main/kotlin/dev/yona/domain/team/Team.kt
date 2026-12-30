@@ -55,7 +55,7 @@ class Team(
     var createdDate: Date? = null
 )
 
-/** 팀 구성원이다. 팀이 속한 조직의 구성원만 들어간다.. */
+/** 팀 구성원이다. 팀이 속한 조직의 구성원만 들어간다. */
 @Entity
 @Table(
     name = "team_user",

@@ -83,7 +83,7 @@ OpenSSH 공개키 한 줄(`~/.ssh/id_*.pub`)을 MINA의 `PublicKeyEntry`로 읽�
 1. **인증**: 사용자 이름이 `yona.ssh.user`, `yona.ssh.hg-user`, `yona.ssh.svn-user`가 아니면 거부(이름은 저장소 종류와 무관하게 모두 받는다). 접속한 공개키의 지문으로 `ssh_key`, 그다음 `deploy_key`를 찾는다. 잠기거나(`LOCKED`) 삭제된(`DELETED`) 사용자의 키는 인증하지 못한다.
 2. **명령 읽기**: 인증한 접속의 명령 줄을 처리기들이 차례로 읽는다. 알 수 없는 명령과 셸 요청은 `ERROR: Invalid command.`로 거부한다. git 경로는 `'/소유자/저장소.git'`, `'소유자/저장소'` 같은 모양을 받고 두 단계가 아니거나 `..`, 공백, 셸 메타 문자가 있으면 거부한다.
 3. **인가**(명령마다 다시 읽으므로 접속한 뒤 사용자가 잠기거나 키가 지워져도 그 뒤 명령은 막힌다): 읽을 수 없는 저장소는 있는지 없는지 알리지 않으려고 `ERROR: Repository not found.`이다. 읽을 수 있는데 쓸 수 없으면 `ERROR: Permission to 소유자/저장소 denied to 로그인ID.`이고, 읽기 전용 배포 키의 푸시는 `ERROR: The deploy key for 소유자/저장소 is read-only.`이다.
-   - 사용자 키: 읽기는 읽기 권한, 쓰기는 수정 권한이며 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 수정 권한을 요구한다([GitHttpController](../../src/main/kotlin/dev/yona/web/git/GitHttpController.kt)와 같은 판정).
+   - 사용자 키: 읽기는 읽기 권한, 쓰기는 수정 권한이며 코드를 구성원에게만 여는 프로젝트는 코드를 볼 수 있는 사람만 받고 올린다(D-168, [RepositoryAccess](../../src/main/kotlin/dev/yona/web/access/RepositoryAccess.kt)와 같은 판정).
    - 배포 키: 키가 속한 저장소만 읽는다(공개 저장소여도 다른 저장소는 `Repository not found`). 푸시는 읽기 전용이 아닐 때만.
 4. **실행**: 허용되면 `GitSshHandler`가 JGit `UploadPack`/`ReceivePack`을 실행한다. 푸시 훅(`preReceive`, `postReceive`)은 HTTP와 같다. 연결이 양방향 파이프라 요청과 응답을 한 연결에서 주고받는다.
 

@@ -2,6 +2,8 @@ package dev.yona.access
 
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Project
+import dev.yona.domain.team.TeamGrant
+import dev.yona.domain.team.TeamPermission
 import dev.yona.domain.user.User
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Component
@@ -12,12 +14,29 @@ import org.springframework.stereotype.Component
 @Component
 class MembershipReader(private val entityManager: EntityManager) {
 
-    /** 프로젝트에 구성원으로 접근하는 사용자의 번호이다. [withSiteManagers]가 `false`이면 사이트 관리자 역할로 들어간 사람을 뺀다. */
-    fun projectMemberIds(projectId: Long, withSiteManagers: Boolean): List<Long> {
+    /**
+     * 프로젝트에 구성원으로 접근하는 사용자의 번호이다. 등록된 사람이 앞이고 쓰기 이상의 팀으로 들어온 사람이 팀에 들어간 순서로 뒤에 온다. [withSiteManagers]가 `false`이면 사이트 관리자
+     * 역할로 들어간 사람을 뺀다.
+     */
+    fun projectMemberIds(projectId: Long, withSiteManagers: Boolean): List<Long> =
+        (registeredIds(projectId, withSiteManagers) + teamMembers(projectId) { it.atLeast(TeamPermission.WRITE) }).distinct()
+
+    private fun registeredIds(projectId: Long, withSiteManagers: Boolean): List<Long> {
         val narrowing = if (withSiteManagers) "" else " and pu.role.id <> :siteManager"
         return entityManager.createQuery("select pu.user.id from ProjectUser pu where pu.project.id = :project$narrowing order by pu.id", java.lang.Long::class.java).setParameter("project", projectId)
             .also { if (!withSiteManagers) it.setParameter("siteManager", RoleType.SITEMANAGER.id) }.resultList.map { it.toLong() }
     }
+
+    /** 팀으로 들어온 사용자의 번호이다. 팀마다 [chosen]에 맞는 것만 고른다. 규칙은 [dev.yona.domain.team.TeamAccess]와 같다. */
+    private fun teamMembers(projectId: Long, chosen: (TeamGrant) -> Boolean): List<Long> =
+        entityManager.createQuery(
+            "select tu.user.id, t.allProjectsPermission, tp.permission from TeamUser tu join tu.team t left join TeamProject tp on tp.team.id = t.id and tp.project.id = :project " +
+                "where t.organization.id = (select p.organization.id from Project p where p.id = :project) order by tu.id", Array<Any?>::class.java
+        ).setParameter("project", projectId).resultList
+            .filter { (_, all, own) -> chosen(TeamGrant(listOfNotNull(all as TeamPermission?, own as TeamPermission?).maxOrNull(), direct = own != null)) }.map { (it[0] as Number).toLong() }
+
+    /** 프로젝트가 코드를 구성원에게만 열어도 코드를 볼 수 있는 사용자의 번호이다([dev.yona.security.SessionPermissions.codeMember]). 읽기 팀도 있으므로 [projectMemberIds]와 다르다. */
+    fun codeMemberIds(projectId: Long): List<Long> = (registeredIds(projectId, withSiteManagers = true) + teamMembers(projectId) { it.direct }).distinct()
 
     /** 조직에 속한 사용자의 번호이다. [adminsOnly]이면 조직 관리자만이다. */
     fun organizationMemberIds(organizationId: Long, adminsOnly: Boolean = false): List<Long> {
@@ -26,9 +45,14 @@ class MembershipReader(private val entityManager: EntityManager) {
             .setParameter("organization", organizationId).also { if (adminsOnly) it.setParameter("admin", RoleType.ORG_ADMIN.id) }.resultList.map { it.toLong() }
     }
 
-    /** 프로젝트에 구성원으로 접근하는 사용자이다. 사이트 관리자 역할로 들어간 사람도 있다. */
-    fun projectMembers(projectId: Long): List<User> =
-        entityManager.createQuery("select pu.user from ProjectUser pu where pu.project.id = :project order by pu.id", User::class.java).setParameter("project", projectId).resultList
+    /** 프로젝트에 구성원으로 접근하는 사용자이다. 사이트 관리자 역할로 들어간 사람도 있다. 순서는 [projectMemberIds]와 같다. */
+    fun projectMembers(projectId: Long): List<User> {
+        val registered = entityManager.createQuery("select pu.user from ProjectUser pu where pu.project.id = :project order by pu.id", User::class.java).setParameter("project", projectId).resultList
+        val others = teamMembers(projectId) { it.atLeast(TeamPermission.WRITE) }.distinct() - registered.mapNotNull { it.id }.toSet()
+        // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704)
+        val byId = others.chunked(MAX_IDS).flatMap { ids -> entityManager.createQuery("select u from User u where u.id in :ids", User::class.java).setParameter("ids", ids).resultList }.associateBy { it.id }
+        return registered + others.mapNotNull { byId[it] }
+    }
 
     /** 조직에 속한 사용자이다. */
     fun organizationMembers(organizationId: Long): List<User> =
@@ -39,7 +63,12 @@ class MembershipReader(private val entityManager: EntityManager) {
         entityManager.createQuery("select ou.organization.id from OrganizationUser ou where ou.user.id = :user order by ou.id", java.lang.Long::class.java).setParameter("user", userId)
             .resultList.map { it.toLong() }.distinct()
 
-    /** 사용자가 구성원으로 접근하는 프로젝트이다. 사이트 관리자 역할로 들어간 것도 있다 (v1.6 `Project.findProjectsByMember`). */
+    /** 사용자가 구성원으로 **등록된** 프로젝트이다. 팀은 아직 보지 않는다(X-44 T4, 로드맵 I-01). 사이트 관리자 역할로 들어간 것도 있다 (v1.6 `Project.findProjectsByMember`). */
     fun projectsOf(userId: Long): List<Project> =
         entityManager.createQuery("select pu.project from ProjectUser pu where pu.user.id = :user order by pu.id", Project::class.java).setParameter("user", userId).resultList.distinctBy { it.id }
+
+    private companion object {
+        /** 한 질의에 넘기는 번호의 수이다. */
+        const val MAX_IDS = 1000
+    }
 }

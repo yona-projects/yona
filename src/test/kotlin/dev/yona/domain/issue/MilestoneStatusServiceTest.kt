@@ -5,6 +5,7 @@ import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.support.AbstractIntegrationTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.i18n.LocaleContextHolder
@@ -48,6 +49,10 @@ class MilestoneStatusServiceTest : AbstractIntegrationTest() {
 
     private fun issue(project: Project, milestone: Milestone, state: State) =
         issues.save(Issue(project = project, milestone = milestone, state = state, number = (++sequence).toLong(), title = "t"))
+
+    /** 언어는 스레드에 남으므로 되돌린다. 남기면 뒤에 도는 시험이 기본 언어로 알고 영어를 쓴다. */
+    @AfterEach
+    fun resetLocale() = LocaleContextHolder.resetLocaleContext()
 
     @Test
     fun `완료율은 닫힌 이슈 수를 전체 이슈 수로 나눈 백분율의 정수 부분이다`() {

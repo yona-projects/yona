@@ -75,6 +75,14 @@ class MembershipStructureTest {
     }
 
     @Test
+    fun `팀의 구성원 표를 질의로 읽는 곳은 저장소와 판정하는 곳뿐이다`() {
+        assertEquals(
+            setOf("MembershipConditions", "MembershipReader", "TeamAccess", "TeamRepositories"),
+            uses(Regex("""\bteamUsers\.(\w+)\("""), Regex("""\bfrom TeamUser\b|\bTeamUser::class""")).keys.toSet()
+        )
+    }
+
+    @Test
     fun `이름이 쓰이고 있는지는 한곳에서만 확인한다`() {
         assertEquals(
             // 뒤의 둘은 확인이 아니라 찾기이다: 주소로 프로젝트를 찾는 것과 이름이 `.wiki`로 끝나는 옛 프로젝트를 찾는 것

@@ -4,6 +4,8 @@ import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectUserRepository
+import dev.yona.domain.team.TeamAccess
+import dev.yona.domain.team.TeamPermission
 import dev.yona.domain.user.SiteAdminRepository
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
@@ -20,12 +22,15 @@ import org.springframework.stereotype.Component
  * - 현재 요청의 사용자가 아닌 다른 사용자에 대한 질문
  * - 요청 밖(예약 작업 등)에서의 질문
  * - 프로젝트 멤버 여부([projectMember]): v1.6 `User.isMemberOf(Project)`는 기억하지 않는다.
+ *
+ * 팀으로 얻은 권한(X-44, `decisions.md` D-84)도 여기서 더한다. 쓰기는 구성원, 관리는 매니저와 같다. 등록된 구성원에게는 팀을 묻지 않는다.
  */
 @Component
 class SessionPermissions(
     private val siteAdmins: SiteAdminRepository,
     private val projectUsers: ProjectUserRepository,
-    private val organizationUsers: OrganizationUserRepository
+    private val organizationUsers: OrganizationUserRepository,
+    private val teams: TeamAccess
 ) {
 
     /** 사용자가 사이트 관리자이면 `true`이다. [userId]가 `null`이면 `false`이다. */
@@ -35,28 +40,36 @@ class SessionPermissions(
         return memoOf(userId)?.siteManager(compute) ?: compute()
     }
 
-    /** 사용자가 프로젝트의 매니저이면 `true`이다. */
+    /** 사용자가 프로젝트의 매니저이거나 관리 권한이 있는 팀에 있으면 `true`이다. */
     fun projectManager(userId: Long?, projectId: Long?): Boolean {
         if (userId == null || projectId == null) return false
         val compute = { projectManagerNow(userId, projectId) }
         return memoOf(userId)?.projectManager(projectId, compute) ?: compute()
     }
 
-    /** 사용자가 프로젝트에 어떤 역할로든 속해 있으면 `true`이다. v1.6처럼 기억하지 않고 매번 조회한다. */
+    /** 사용자가 프로젝트에 어떤 역할로든 속해 있거나 쓰기 이상의 권한이 있는 팀에 있으면 `true`이다. 등록은 v1.6처럼 기억하지 않고 매번 조회한다. */
     fun projectMember(userId: Long?, projectId: Long?): Boolean {
         if (userId == null || projectId == null) return false
-        return projectUsers.existsByUserIdAndProjectId(userId, projectId)
+        return registeredInProject(userId, projectId) || teams.of(userId, projectId).atLeast(TeamPermission.WRITE)
     }
 
-    /** 사용자가 지금 프로젝트의 매니저이면 `true`이다. [projectManager]와 같지만 기억한 값을 쓰지 않고 매번 조회한다 (v1.6 정적 `ProjectUser.isManager`). */
+    /** [projectManager]와 같지만 기억한 값을 쓰지 않고 등록을 매번 조회한다 (v1.6 정적 `ProjectUser.isManager`). */
     fun projectManagerNow(userId: Long?, projectId: Long?): Boolean =
-        userId != null && projectId != null && projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, projectId, RoleType.MANAGER.id)
+        userId != null && projectId != null &&
+            (projectUsers.existsByUserIdAndProjectIdAndRoleId(userId, projectId, RoleType.MANAGER.id) || teams.of(userId, projectId).atLeast(TeamPermission.ADMIN))
 
     /**
      * 사용자가 프로젝트에 구성원으로 **등록되어** 있으면(역할 무관) `true`이다. 접근할 수 있는지를 묻는 [projectMember]와 다르다. 탈퇴와 가입 신청처럼 등록한 행을 다루는 곳에서 쓴다.
      */
     fun registeredInProject(userId: Long?, projectId: Long?): Boolean =
         userId != null && projectId != null && projectUsers.existsByUserIdAndProjectId(userId, projectId)
+
+    /**
+     * 프로젝트가 코드를 구성원에게만 열어도 코드를 볼 수 있으면 `true`이다. 등록된 구성원과, 단계와 상관없이 그 프로젝트에 **직접 추가한** 팀의 사람이다. "조직의 모든 프로젝트"로만 권한을 받은
+     * 팀은 관리 권한이어도 아니다. 프로젝트 관리자가 따로 닫은 것을 조직 전체 설정이 열지 않게 한다. 프로젝트를 읽을 수 있는지는 따로 확인해야 한다.
+     */
+    fun codeMember(userId: Long?, projectId: Long?): Boolean =
+        registeredInProject(userId, projectId) || (userId != null && projectId != null && teams.of(userId, projectId).direct)
 
     /** 사용자가 조직에 어떤 역할로든 속해 있으면 `true`이다. 매번 조회한다 (v1.6 `OrganizationUser.exist`). */
     fun belongsToOrganization(userId: Long?, organizationId: Long?): Boolean =

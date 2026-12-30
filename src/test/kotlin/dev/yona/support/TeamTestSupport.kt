@@ -24,6 +24,7 @@ import dev.yona.domain.user.SiteAdmin
 import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.security.LegacyPasswordHasher
 import org.springframework.stereotype.Component
 import java.util.Date
 
@@ -38,7 +39,11 @@ class TeamTestSupport(
     private var sequence = 0
     private fun next() = "${++sequence}x${System.nanoTime() % 1_000_000}"
 
-    fun user(name: String = "tm"): User { val id = "$name${next()}"; return users.save(User(loginId = id, name = name, email = "$id@example.com", state = UserState.ACTIVE)) }
+    fun user(name: String = "tm"): User {
+        val id = "$name${next()}"
+        val salt = LegacyPasswordHasher.generateSalt()
+        return users.save(User(loginId = id, name = name, email = "$id@example.com", state = UserState.ACTIVE, passwordSalt = salt, password = LegacyPasswordHasher.hash(PASSWORD, salt)))
+    }
     fun siteAdmin(): User = user("site").also { siteAdmins.save(SiteAdmin(admin = it)) }
     fun organization(): Organization = organizations.save(Organization(name = "tmorg${next()}", created = Date()))
     fun orgUser(organization: Organization, role: RoleType = RoleType.ORG_MEMBER): User = user().also { belong(it, organization, role) }
@@ -49,9 +54,20 @@ class TeamTestSupport(
     fun manager(project: Project): User = user().also { join(it, project, RoleType.MANAGER) }
     fun join(user: User, project: Project, role: RoleType = RoleType.MEMBER) { projectUsers.save(ProjectUser(user = user, project = project, role = roles.findById(role.id).get())) }
 
-    fun team(organization: Organization, name: String = "team${next()}"): Team = teams.save(Team(organization = organization, name = name, createdDate = Date()))
+    fun team(organization: Organization, name: String = "team${next()}", all: TeamPermission? = null): Team =
+        teams.save(Team(organization = organization, name = name, allProjectsPermission = all, createdDate = Date()))
+
+    /** 조직 구성원 한 명을 새 팀에 넣고, 팀에 [project]의 [permission]과 조직의 모든 프로젝트의 [all]을 준다. */
+    fun teammate(organization: Organization, project: Project? = null, permission: TeamPermission? = null, all: TeamPermission? = null): User =
+        orgUser(organization).also { user -> val team = team(organization, all = all); put(team, user); if (project != null && permission != null) grant(team, project, permission) }
+
     fun put(team: Team, user: User, role: TeamRole = TeamRole.MEMBER) { teamUsers.save(TeamUser(team = team, user = user, role = role, createdDate = Date())) }
     fun grant(team: Team, project: Project, permission: TeamPermission) { teamProjects.save(TeamProject(team = team, project = project, permission = permission, createdDate = Date())) }
+
+    companion object {
+        /** 만든 사용자의 비밀번호이다. */
+        const val PASSWORD = "1234"
+    }
 
     /** 지금 데이터베이스에 있는 팀 구성원이다: 팀 이름 -> 로그인 ID와 역할. */
     fun membersOf(team: Team): Map<String, TeamRole> = teamUsers.findAll().filter { it.team?.id == team.id }.associate { it.user!!.loginId!! to it.role!! }

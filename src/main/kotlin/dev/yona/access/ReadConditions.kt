@@ -55,14 +55,14 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
     }
 
     /**
-     * [viewer]가 풀 리퀘스트를 읽을 수 있는 프로젝트이다. 코드 접근을 구성원으로 제한한 프로젝트는 읽을 수 있어도 구성원만 풀 리퀘스트를 본다(R-159).
+     * [viewer]가 풀 리퀘스트를 읽을 수 있는 프로젝트이다. 코드 접근을 구성원으로 제한한 프로젝트는 읽을 수 있어도 구성원과 직접 추가한 팀만 풀 리퀘스트를 본다(R-159, X-44).
      * [path]는 질의에서 받는 프로젝트를 가리키는 경로이다.
      */
     fun pullRequestProject(viewer: User, path: String): ReadCondition = Builder(viewer).run {
         val open = "($path.isCodeAccessibleMemberOnly is null or $path.isCodeAccessibleMemberOnly = false)"
         // 막힌 조직의 프로젝트는 구성원의 요청이어도 익명과 같게 본다([AccessControl.isCodeHidden])
         val denied = blocked(path)?.let { "(not ($it) or $open)" }
-        val readable = if (siteManager) null else "(${readableProject(path)}) and ($open or ${member(path)})"
+        val readable = if (siteManager) null else "(${readableProject(path)}) and ($open or ${codeMember(path)})"
         build(path, listOfNotNull(readable, denied).joinToString(" and ").ifEmpty { null })
     }
 
@@ -73,6 +73,11 @@ class ReadConditions(private val accessControl: AccessControl, private val orgPo
         fun member(path: String): String {
             parameters["readUser"] = requireNotNull(viewer.id)
             return MembershipConditions.member(path, "readUser")
+        }
+
+        fun codeMember(path: String): String {
+            parameters["readUser"] = requireNotNull(viewer.id)
+            return MembershipConditions.codeMember(path, "readUser")
         }
 
         fun organizationMember(path: String): String {

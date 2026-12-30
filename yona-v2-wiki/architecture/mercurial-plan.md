@@ -314,7 +314,7 @@ data class PushedCommit(val id: String, val shortId: String, val message: String
 **4b: HTTP 서빙 앞단.** `VcsServingGate`(`web/access/VcsServingGate.kt`)가 Git 컨트롤러에서 종류와 무관한 부분을 맡는다.
 
 - `enter`: HTTP Basic 자격을 읽고 사용자를 정한다. 형식이 틀리면 400, 같은 주소의 인증 실패가 연달아 막았으면 429.
-- `admit`: 토큰 범위(403), 권한(익명 401과 `WWW-Authenticate`, 로그인한 사용자 403과 안내 문구)을 확인한다. 코드를 구성원에게만 여는 프로젝트의 읽기 승격과 위키 저장소의 위키 페이지 권한도 여기서 다룬다. 안내 문구에는 요청한 이름을 적고, Git 2.1.0 이전 클라이언트의 문자 집합 규칙(v1.6)은 `charsetByUserAgent`로 켜고 끈다.
+- `admit`: 토큰 범위(403), 권한(익명 401과 `WWW-Authenticate`, 로그인한 사용자 403과 안내 문구)을 확인한다. 코드를 구성원에게만 여는 프로젝트의 읽기 승격(2026-12-31에 D-168로 화면과 같은 판정으로 바꿨다)과 위키 저장소의 위키 페이지 권한도 여기서 다룬다. 안내 문구에는 요청한 이름을 적고, Git 2.1.0 이전 클라이언트의 문자 집합 규칙(v1.6)은 `charsetByUserAgent`로 켜고 끈다.
 - `GitHttpController`는 프로토콜(서비스 이름, 광고, 본문 풀기, 내용 형식)과 위키 이름 규칙만 남았다. Mercurial 컨트롤러는 같은 앞단을 부르고 `charsetByUserAgent = false`로 항상 UTF-8 안내를 낸다.
 - 시험: `VcsServingGateTest`(`hg` 이름으로 인증, 토큰 범위, 401과 403, 구성원 전용 코드). `GitHttpTest` 전체가 그대로 통과.
 - Subversion WebDAV(`SvnDavService`)는 흐름이 달라 이번에 옮기지 않았다. SSH는 처음부터 `SshVcsHandler`와 `SshAccess`로 종류와 무관하게 나뉘어 있다.

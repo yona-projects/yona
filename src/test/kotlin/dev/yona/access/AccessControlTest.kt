@@ -113,8 +113,8 @@ class AccessControlTest : AbstractIntegrationTest() {
         assertEquals(listOf(false, true, true), listOf(colleague, member, admin).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.REVIEW_COMMENT) })
         assertEquals(listOf(false, false, true), listOf(author, colleague, member).map { accessControl.isResourceCreatable(it, hidden[2], ResourceType.REVIEW_COMMENT) })
         assertTrue(accessControl.isProjectResourceCreatable(outsider, project, ResourceType.ISSUE_POST))
-        // 온라인 커밋은 푸시와 같은 규칙이다. 조직의 구성원과 관리자는 이 설정과 관계없이 푸시할 수 있다
-        assertEquals(listOf(false, true, true, true), listOf(outsider, colleague, orgAdmin, member).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.COMMIT) })
+        // 온라인 커밋은 푸시와 같은 규칙이다. 코드를 볼 수 없는 조직의 구성원과 관리자는 올리지도 못한다(D-168)
+        assertEquals(listOf(false, false, false, true), listOf(outsider, colleague, orgAdmin, member).map { accessControl.isProjectResourceCreatable(it, project, ResourceType.COMMIT) })
     }
 
     @Test

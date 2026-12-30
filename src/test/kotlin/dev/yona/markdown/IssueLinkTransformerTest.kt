@@ -7,6 +7,7 @@ import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.support.AbstractIntegrationTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -31,6 +32,10 @@ class IssueLinkTransformerTest : AbstractIntegrationTest() {
     @Autowired private lateinit var issues: IssueRepository
 
     private var sequence = 0
+
+    /** 언어는 스레드에 남으므로 되돌린다. 남기면 뒤에 도는 시험이 기본 언어로 알고 영어를 쓴다. */
+    @AfterEach
+    fun resetLocale() = LocaleContextHolder.resetLocaleContext()
 
     @BeforeEach
     fun english() {
