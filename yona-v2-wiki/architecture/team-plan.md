@@ -105,7 +105,7 @@ updated: 2026-12-30
 - **프로젝트 지정:** 같은 조직의 프로젝트에만 권한을 준다. 그 프로젝트의 관리자나 조직 관리자가 정한다(7.2절).
 - **조직의 모든 프로젝트:** 지금 있는 것과 앞으로 만들 것을 모두 포함하고, **비공개 프로젝트도 들어간다.** 프로젝트 관리자의 뜻과 상관없이 열리므로 조직 관리자만 정하고, 켤 때 비공개 프로젝트가 열린다는 것을 알린다(7.2절).
 - **이전과 포크:** 프로젝트를 다른 소유자로 이전하면 이전 조직 팀의 권한을 지운다. 포크는 받는 곳이 원본과 같은 조직일 때만 직접 추가한 팀과 그 단계를 복사한다(7.2절).
-- **감사 기록:** `team.create`, `team.update`, `team.delete`, `team.member_add`, `team.member_remove`, `team.member_role`, `team.project_grant`, `team.project_revoke`, `team.project_permission`, `team.all_projects_permission`. 조직 감사 화면에 나타난다.
+- **감사 기록:** `org.team_*`로 남기고 조직 감사 화면에 나타난다. 이름은 [단계 1 상세 명세](team-stage-1.md) 7절에 있다.
 
 ### 4.3 실효 권한 계산 (`TeamAccessService`)
 
@@ -269,7 +269,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### 5.2 단계 목록
 
-상세 명세: [단계 0](team-stage-0.md)
+상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md)
 
 | 단계 | 내용 | 끝나는 기준 |
 |---|---|---|
