@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+
+  v1.6에 없는 추가 화면이다(X-44, decisions.md D-84). 팀의 이름, 설명, 멘션 알림을 고치고 팀을 지운다
+  모델: title, orgView, team, tab, canManage, canManageOrganization, name, description, notificationsEnabled, errorKey(저장하지 못한 까닭의 메시지 키)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/organization-layout :: organizationLayout(${title}, 'NONE', ${orgView}, ~{::teamSettingsPage})}">
+<th:block th:fragment="teamSettingsPage" th:with="org=${orgView}">
+<th:block th:replace="~{organization/header :: header(${org})}"></th:block>
+<div class="page-wrap-outer">
+    <div class="project-page-wrap shell shell-below-banner">
+        <th:block th:replace="~{organization/menu :: sidebar(${org}, 'teams')}"></th:block>
+        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="team-screen">
+            <th:block th:with="base=${#paths.team(team.organization.name, team.name)}">
+            <th:block th:replace="~{organization/team-head :: head(${team}, ${base}, ${tab}, ${canManage})}"></th:block>
+            <form id="team-settings" class="team-form nm" method="post" th:action="@{${base + '/settings'}}">
+                <p th:if="${errorKey != null}" class="alert alert-danger team-error" role="alert" th:text="#{${errorKey}}"></p>
+                <div class="mb-3">
+                    <label for="team-name" class="form-label" th:text="#{team.name}"></label>
+                    <input type="text" id="team-name" name="name" class="form-control w-100" maxlength="255" required autocomplete="off" th:value="${name}" aria-describedby="team-name-help">
+                    <div id="team-name-help" class="form-text" th:text="#{team.name.help}"></div>
+                </div>
+                <div class="mb-3">
+                    <label for="team-description" class="form-label" th:text="#{team.description}"></label>
+                    <textarea id="team-description" name="description" class="form-control" maxlength="255" rows="3" th:text="${description}"></textarea>
+                </div>
+                <div class="form-check mb-3">
+                    <input type="checkbox" id="team-notifications" name="notificationsEnabled" value="true" class="form-check-input" th:checked="${notificationsEnabled}" aria-describedby="team-notifications-help">
+                    <label for="team-notifications" class="form-check-label" th:text="#{team.notifications}"></label>
+                    <div id="team-notifications-help" class="form-text" th:text="#{team.notifications.help}"></div>
+                </div>
+                <button type="submit" class="ybtn ybtn-success" th:text="#{button.save}"></button>
+            </form>
+            <section th:if="${canManageOrganization}" id="team-delete" class="team-box">
+                <h4 th:text="#{team.delete}"></h4>
+                <p class="text-body-secondary" th:text="#{team.delete.help}"></p>
+                <button type="button" class="ybtn ybtn-danger" data-bs-toggle="modal" data-bs-target="#team-delete-confirm" th:text="#{team.delete}"></button>
+                <form class="nm" method="post" th:action="@{${base + '/delete'}}">
+                    <div id="team-delete-confirm" class="modal" tabindex="-1" aria-labelledby="team-delete-title"><div class="modal-dialog"><div class="modal-content">
+                        <div class="modal-header"><button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button><h3 id="team-delete-title" class="modal-title" th:text="#{team.delete}"></h3></div>
+                        <div class="modal-body"><p class="mb-0" th:text="#{team.delete.confirm(${team.name})}"></p></div>
+                        <div class="modal-footer"><button type="submit" class="ybtn ybtn-danger" th:text="#{team.delete}"></button><button type="button" class="ybtn" data-bs-dismiss="modal" th:text="#{button.cancel}"></button></div>
+                    </div></div></div>
+                </form>
+            </section>
+            </th:block>
+        </div>
+        </div><!--/* .shell-main */-->
+    </div>
+</div>
+</th:block>
+</html>

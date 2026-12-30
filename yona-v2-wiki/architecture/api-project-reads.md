@@ -22,7 +22,7 @@ v1.6에 없는 추가 항목이다. 외부 도구가 프로젝트 정보, 구성
 | 요청 | 설명 |
 |---|---|
 | `GET /owners/{owner}/projects/{projectName}` | 프로젝트 정보. `{id, owner, name, overview, vcs, scope, createdAt, url, originalProject, organization, menus{code, issue, pullRequest, review, milestone, board, wiki}}` |
-| `GET /user/projects` | 내가 구성원인 프로젝트. `{projects: [...]}` |
+| `GET /user/projects` | 내가 구성원이거나 팀으로 권한을 받은 프로젝트. 사이트 관리자 역할로 들어간 것은 뺀다(2026-12-31). `{projects: [...]}` |
 | `GET /owners/{owner}/projects` | 소유자(사용자나 조직)의 프로젝트 중 내가 읽을 수 있는 것. 사이트가 프로젝트 목록을 숨기면 구성원이거나 그 조직에 속한 프로젝트만 나온다. 같은 모양 |
 | `GET .../members` | 프로젝트 구성원과 역할(`manager`, `member`). 사이트 관리자 역할은 뺀다. `{members: [{loginId, name, role}]}` |
 | `GET .../assignableusers?query=` | 담당자나 리뷰어로 정할 수 있는 사람(프로젝트 구성원과 소속 조직 구성원, 이슈 담당자 후보 규칙). `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체(최대 100명). 풀 리퀘스트를 **만들기 전에** 담당자를 정할 때 쓴다. `{users: [{loginId, name}]}` |

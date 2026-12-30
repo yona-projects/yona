@@ -1,0 +1,141 @@
+// 팀을 화면으로만 만들고 고치면서 권한이 바로 따라오는지, "참여 중인 프로젝트"가 다섯 곳에서 같은지 확인한다(X-44 T4, yona-v2-wiki/architecture/team-stage-4.md 6.2절).
+// 한 장면에 되는 사람과 안 되는 사람을 함께 둔다. 마지막에 팀 화면을 세 가지 폭으로 찍고 가로로 넘치는지 잰다.
+//
+// 실행: node e2e/team-screens.mjs --jar <jar> [--out 캡처 폴더] [--port 19325]
+// 하나라도 어긋나면 종료 코드 1이다.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { startServer } from './lib/server.mjs';
+import { Session } from './lib/http.mjs';
+
+const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
+const out = resolve(option('out', 'report/team-screens')); mkdirSync(out, { recursive: true });
+const dataDir = mkdtempSync(join(tmpdir(), 'yona-team-screens-'));
+const server = await startServer({ port: Number(option('port', 19325)), dataDir, jar: option('jar', null), extraArgs: ['--yona.smtp.mock=true'], sharedDb: true });
+const browser = await chromium.launch();
+let failed = 0;
+
+try {
+  // --- 자료: 조직 하나. boss가 조직 관리자이다
+  //   lead: 팀을 만든다 / crew: 팀에 들어간다 / plain: 팀이 없는 조직 구성원 / keeper: secret의 관리자 / stranger: 조직 밖
+  const people = ['boss', 'lead', 'crew', 'plain', 'keeper', 'stranger'];
+  for (const id of people) await new Session(server.base).signup(id, `Name ${id}`, `${id}@example.com`);
+  const sessions = {}; for (const id of people) { sessions[id] = await new Session(server.base).login(id); await sessions[id].deviceToken(); }
+  const boss = sessions.boss; await boss.api('POST', '/orgs', { name: 'acme' });
+  for (const id of ['lead', 'crew', 'plain']) await boss.api('POST', '/orgs/acme/members', { loginId: id, role: 'member' });
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'credential.helper=', '-c', 'user.email=s@example.com', '-c', 'user.name=S', ...args], { cwd, stdio: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const remote = (id, project) => `http://${id}:${sessions[id].token}@${server.base.slice(7)}/acme/${project}`;
+  let commits = 0;
+  /** [id]가 복제하고 커밋 하나를 올려 본다. `push`, `clone`, `none` 가운데 어디까지 되었는지를 돌려준다. */
+  const reach = (id, project) => {
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-git-')); let done = 'none';
+    try { git(dir, 'clone', '-q', remote(id, project), 'work'); done = 'clone'; const work = join(dir, 'work'); writeFileSync(join(work, `f${++commits}.txt`), id); git(work, 'add', '.'); git(work, 'commit', '-qm', `commit ${commits}`); git(work, 'push', '-q', 'origin', 'HEAD'); done = 'push'; }
+    catch (e) { if (!/\b403\b|forbidden|denied/i.test(String(e.stderr))) throw e; } finally { rmSync(dir, { recursive: true, force: true }); }
+    return done;
+  };
+  const create = async (name, scope, empty = false) => {
+    await boss.api('POST', '/orgs/acme/projects', { name, scope, vcs: 'GIT' }); if (empty) return; const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-seed-'));
+    git(dir, 'init', '-q', '-b', 'master'); writeFileSync(join(dir, 'README.md'), `# ${name}\n`); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'first'); git(dir, 'push', '-q', remote('boss', name), 'master'); rmSync(dir, { recursive: true, force: true });
+  };
+  await create('secret', 'PRIVATE'); await create('hidden', 'PRIVATE'); await create('vault', 'PUBLIC'); await create('blank', 'PRIVATE', true);
+  await boss.api('POST', '/owners/acme/projects/secret/members', { loginId: 'keeper', role: 'manager' });
+  await boss.api('POST', '/owners/acme/projects/vault/members', { loginId: 'keeper', role: 'member' });
+  await boss.api('POST', '/owners/acme/projects/blank/members', { loginId: 'plain', role: 'member' });
+  await boss.api('PATCH', '/owners/acme/projects/vault', { isCodeAccessibleMemberOnly: true });
+  await boss.api('POST', '/owners/acme/projects/secret/issues', { issues: [{ title: '첫 이슈', body: '본문' }] });
+  await sessions.crew.api('POST', '/user/projects', { name: 'mine', scope: 'PRIVATE', vcs: 'GIT' });
+
+  const pages = {};
+  for (const id of people) { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await c.addCookies(sessions[id].playwrightCookies()); pages[id] = await c.newPage(); pages[id].setDefaultTimeout(8000); }
+  const go = async (id, path) => (await pages[id].goto(path, { waitUntil: 'networkidle' })).status();
+  const count = (id, selector) => pages[id].locator(selector).count();
+  /** 누르고 다음 화면이 다 뜰 때까지 기다린다. */
+  const press = async (id, selector) => { await Promise.all([pages[id].waitForNavigation({ waitUntil: 'networkidle' }), pages[id].locator(selector).first().click()]); };
+  /** select2로 꾸민 고르기 상자에서 글자가 [text]인 것을 눌러 고른다. */
+  const choose = async (id, select, text) => { await pages[id].locator(`${select} + .select2 .select2-selection`).click(); await pages[id].locator('.select2-results__option', { hasText: text }).first().click(); };
+  const at = (id) => decodeURIComponent(new URL(pages[id].url()).pathname);
+  const TEAM = '/organizations/acme/teams/디자인';
+
+  let step = 0;
+  /** 장면 하나를 돌리고 [expected]와 견준다. [shown]의 화면을 남긴다. 장면이 오류로 멈춰도 다음 장면을 이어 간다. */
+  const scene = async (name, shown, expected, act) => {
+    let actual; try { actual = await act(); } catch (e) { actual = `오류: ${String(e.message).split('\n')[0]}`; }
+    const ok = JSON.stringify(actual) === JSON.stringify(expected); if (!ok) failed++;
+    await pages[shown].screenshot({ path: join(out, `${String(++step).padStart(2, '0')}.png`), fullPage: true }).catch(() => {});
+    console.log(`${ok ? '통과' : '실패'}  ${step}. ${name}${ok ? '' : `\n      기대 ${JSON.stringify(expected)}\n      결과 ${JSON.stringify(actual)}`}`);
+  };
+
+  await scene('조직 구성원이 사이드바의 팀에서 한글 이름의 팀을 만들고 공백이 있는 이름은 거절되며 조직 밖의 사람에게는 팀이 없다', 'lead', { stranger: [0, 403], refused: [true, '디자인 팀'], at: TEAM, members: ['lead'], role: '담당자' }, async () => {
+    await go('stranger', '/organizations/acme'); const item = await count('stranger', '.shell-sidebar a[href$="/teams"]'); const stranger = [item, await go('stranger', '/organizations/acme/teams')];
+    await go('lead', '/organizations/acme'); await pages.lead.locator('.shell-sidebar a[href$="/teams"]').click(); await pages.lead.locator('#new-team').waitFor(); await press('lead', '#new-team');
+    await pages.lead.locator('#team-form [name=name]').fill('디자인 팀'); await press('lead', '#team-form button[type=submit]');
+    const refused = [(await pages.lead.locator('#team-form .team-error').innerText()).trim().length > 0, await pages.lead.locator('#team-form [name=name]').inputValue()]; await pages.lead.screenshot({ path: join(out, '01-refused.png') });
+    await pages.lead.locator('#team-form [name=name]').fill('디자인'); await pages.lead.locator('#team-form [name=description]').fill('화면을 만드는 사람들'); await press('lead', '#team-form button[type=submit]');
+    return { stranger, refused, at: at('lead'), members: await pages.lead.locator('#team-members [data-login]').evaluateAll((all) => all.map((e) => e.dataset.login)), role: (await pages.lead.locator('#team-members [data-login=lead] .team-role').innerText()).trim() };
+  });
+  await scene('담당자가 고르기 상자로 구성원을 넣어 담당자로 바꾸고 일반 구성원에게는 단추가 없다', 'lead', { roles: { crew: '담당자', lead: '담당자' }, back: '구성원', crew: [0, 0, 1], plain: [0, 0, 0] }, async () => {
+    await go('lead', TEAM); await choose('lead', '#team-add-member select', 'Name crew'); await press('lead', '#team-add-member button[type=submit]');
+    const role = async (value) => { await pages.lead.locator('#team-members [data-login=crew] .team-role-form select').selectOption(value); await press('lead', '#team-members [data-login=crew] .team-role-form button[type=submit]'); return (await pages.lead.locator('#team-members [data-login=crew] .team-role').innerText()).trim(); };
+    const promoted = await role('MAINTAINER'); const roles = { crew: promoted, lead: (await pages.lead.locator('#team-members [data-login=lead] .team-role').innerText()).trim() }; const back = await role('MEMBER');
+    const buttons = async (id) => { await go(id, TEAM); return [await count(id, '#team-add-member'), await count(id, '.team-role-form'), await count(id, '.team-leave-form')]; };
+    return { roles, back, crew: await buttons('crew'), plain: await buttons('plain') };
+  });
+  await scene('조직 밖의 프로젝트 관리자가 프로젝트의 팀에서 준 권한이 바로 따라온다', 'keeper', { before: [403, 'none'], write: [200, 'push'], read: [200, 'clone'], members: true, removed: [403, 'none'] }, async () => {
+    const now = async () => [await go('crew', '/acme/secret'), reach('crew', 'secret')]; const before = await now();
+    await go('keeper', '/acme/secret/settingform'); await pages.keeper.locator('.shell-sidebar a[href$="/setting/teams"]').click(); await pages.keeper.locator('#project-add-team').waitFor();
+    await choose('keeper', '#project-add-team select[name=teamId]', '디자인'); await pages.keeper.locator('#project-add-team select[name=permission]').selectOption('WRITE'); await press('keeper', '#project-add-team button[type=submit]'); const write = await now();
+    const row = '#project-teams [data-team="디자인"]'; await pages.keeper.locator(`${row} summary`).click(); const members = (await pages.keeper.locator(`${row} .team-access-members`).innerText()).includes('@crew'); await pages.keeper.screenshot({ path: join(out, '03-members.png') });
+    await pages.keeper.locator(`${row} .team-permission-form select`).selectOption('READ'); await press('keeper', `${row} .team-permission-form button[type=submit]`); const read = await now();
+    await press('keeper', `${row} .team-remove-form button[type=submit]`); return { before, write, read, members, removed: await now() };
+  });
+  await scene('조직 관리자가 확인 창에서 조직의 모든 프로젝트를 열고 프로젝트의 팀에 출처가 나온다', 'boss', { before: 403, canceled: 403, warned: true, after: [200, 200], source: [1, 0, 0], lead: 0 }, async () => {
+    const before = await go('crew', '/acme/hidden'); await go('lead', `${TEAM}/projects`); const lead = await count('lead', '#team-all-projects form'); await go('boss', `${TEAM}/projects`);
+    const ask = async () => { await pages.boss.locator('#team-all-projects select[name=permission]').selectOption('READ'); await pages.boss.locator('#team-all-projects [data-bs-toggle=modal]').click(); await pages.boss.locator('#team-all-projects .modal.show').waitFor(); await pages.boss.waitForTimeout(400); };
+    await ask(); const warned = (await pages.boss.locator('#team-all-projects .modal').innerText()).includes('비공개'); await pages.boss.screenshot({ path: join(out, '04-confirm.png') });
+    await pages.boss.locator('#team-all-projects .modal [data-bs-dismiss=modal]').last().click(); await pages.boss.waitForTimeout(500); const canceled = await go('crew', '/acme/hidden');
+    await ask(); await press('boss', '#team-all-projects .modal button[type=submit]'); const after = [await go('crew', '/acme/hidden'), await go('crew', '/acme/secret')];
+    await go('boss', '/acme/hidden/setting/teams'); const row = '#project-teams [data-team="디자인"]';
+    return { before, canceled, warned, after, source: [await count('boss', `${row} .team-source-all`), await count('boss', `${row} .team-source-direct`), await count('boss', `${row} .team-permission-form`)], lead };
+  });
+  await scene('팀으로 들어간 프로젝트가 다섯 곳에 똑같이 나오고 사용자 페이지에 소용없는 탈퇴 단추가 없다', 'crew', { sidebar: ['blank', 'hidden', 'secret', 'vault'], list: ['blank', 'hidden', 'secret', 'vault'], profile: ['blank', 'hidden', 'secret', 'vault'], rest: ['blank', 'hidden', 'mine', 'secret', 'vault'], movable: true, leave: 0 }, async () => {
+    const names = (texts) => [...new Set(texts.map((t) => t.trim().split('/').pop().trim()))].sort(); const links = async (selector) => names(await pages.crew.locator(selector).evaluateAll((all) => all.map((e) => decodeURIComponent(new URL(e.href).pathname))));
+    const rest = names((await sessions.crew.api('GET', '/user/projects')).projects.map((p) => p.name));
+    await go('crew', '/acme/secret/issue/1'); await go('crew', '/acme/secret/issueform'); const movable = await pages.crew.locator('select#targetProjectId option').evaluateAll((all) => all.map((e) => e.textContent)); const canMove = ['hidden', 'secret', 'vault', 'blank'].every((p) => movable.join(' ').includes(p));
+    await go('crew', '/projects?tab=joined'); const list = await links('.shell-main .header a[href*="/acme/"]');
+    const fragment = await (await pages.crew.context().request.get('/user/usermenuTabContentList')).text(); await pages.crew.evaluate((html) => { const box = document.createElement('div'); box.id = 'probe'; box.hidden = true; box.innerHTML = html; document.body.append(box); }, fragment);
+    const sidebar = names(await pages.crew.locator('#probe #joinmember [data-location*="/acme/"]').evaluateAll((all) => all.map((e) => e.dataset.location.replace(/\/go$/, '')))); await go('crew', '/crew?selected=projects'); const profile = await links('#joinedProjects a.project-name'); const leave = await count('crew', '#joinedProjects [data-leave-url]');
+    return { sidebar, list, profile, rest, movable: canMove, leave };
+  });
+  await scene('팀의 이름을 바꾸면 새 주소로 가고 조직 관리자가 지우면 구성원이 바로 막힌다', 'boss', { renamed: '/organizations/acme/teams/ux/settings', leadDelete: 0, at: '/organizations/acme/teams', rows: 0, crew: 403 }, async () => {
+    await go('lead', `${TEAM}/settings`); await pages.lead.locator('#team-settings [name=name]').fill('ux'); await press('lead', '#team-settings button[type=submit]'); const renamed = at('lead'); const leadDelete = await count('lead', '#team-delete');
+    await go('boss', '/organizations/acme/teams/ux/settings'); await pages.boss.locator('#team-delete [data-bs-toggle=modal]').click(); await pages.boss.locator('#team-delete .modal.show').waitFor(); await pages.boss.waitForTimeout(400); await pages.boss.screenshot({ path: join(out, '06-delete.png') }); await press('boss', '#team-delete .modal button[type=submit]');
+    return { renamed, leadDelete, at: at('boss'), rows: await count('boss', '#team-list [data-team]'), crew: await go('crew', '/acme/hidden') };
+  });
+  await scene('조직 설정에서 구성원의 팀 만들기를 끄면 구성원에게 단추와 화면이 없고 조직 관리자는 만든다', 'boss', { before: [1, 200], after: [0, 403], boss: [1, 200] }, async () => {
+    const can = async (id) => { await go(id, '/organizations/acme/teams'); return [await count(id, '#new-team'), await go(id, '/organizations/acme/teamform')]; }; const before = await can('plain');
+    await go('boss', '/organizations/acme/settingform'); await pages.boss.locator('#team-policy [name=membersCanCreate][value=false]').check(); await press('boss', '#team-policy button[type=submit]');
+    const result = { before, after: await can('plain'), boss: await can('boss') }; await go('boss', '/organizations/acme/settingform'); return result;
+  });
+  await scene('올릴 수 있는 사람에게 처음 올리는 방법이 보이고 코드를 볼 수 없는 사람에게 복제 주소가, 읽기 팀에게 새 마일스톤이 없다', 'plain', { push: { boss: true, plain: true, crew: false }, clone: { keeper: 1, plain: 0 }, milestone: { boss: 1, crew: 0 } }, async () => {
+    await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('readers'); await press('boss', '#team-form button[type=submit]'); await choose('boss', '#team-add-member select', 'Name crew'); await press('boss', '#team-add-member button[type=submit]');
+    await go('boss', '/organizations/acme/teams/readers/projects'); await pages.boss.locator('#team-all-projects select[name=permission]').selectOption('READ'); await pages.boss.locator('#team-all-projects [data-bs-toggle=modal]').click(); await pages.boss.locator('#team-all-projects .modal.show').waitFor(); await pages.boss.waitForTimeout(400); await press('boss', '#team-all-projects .modal button[type=submit]');
+    const each = async (ids, path, read) => { const result = {}; for (const id of ids) { await go(id, path); result[id] = await read(id); } return result; };
+    const clone = await each(['keeper', 'plain'], '/acme/vault', (id) => count(id, '#cloneURL'));
+    const milestone = await each(['boss', 'crew'], '/acme/secret/issue/1', (id) => count(id, '.shell-main a[href$="/newMilestoneForm"]'));
+    return { push: await each(['boss', 'crew', 'plain'], '/acme/blank/code', async (id) => (await pages[id].locator('body').innerText()).includes('git push')).then(({ boss, plain, crew }) => ({ boss, plain, crew })), clone, milestone };
+  });
+
+  // --- 폭마다 찍는다. 팀이 있는 화면을 보이도록 자료를 조금 더 넣는다
+  if (!failed) {
+    await go('boss', '/organizations/acme/teams/readers'); await choose('boss', '#team-add-member select', 'Name lead'); await press('boss', '#team-add-member button[type=submit]');
+    await go('boss', '/organizations/acme/teams/readers/projects'); await choose('boss', '#team-add-project select[name=projectId]', 'secret'); await pages.boss.locator('#team-add-project select[name=permission]').selectOption('WRITE'); await press('boss', '#team-add-project button[type=submit]');
+    const T = '/organizations/acme/teams'; const shots = { list: T, form: '/organizations/acme/teamform', members: `${T}/readers`, projects: `${T}/readers/projects`, settings: `${T}/readers/settings`, access: '/acme/secret/setting/teams', policy: '/organizations/acme/settingform' }; let wide = [];
+    for (const width of [1280, 820, 390]) { await pages.boss.setViewportSize({ width, height: 900 }); for (const [name, path] of Object.entries(shots)) { await go('boss', path); const over = await pages.boss.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 0) wide.push(`${name}@${width}+${over}`); await pages.boss.screenshot({ path: join(out, `w${width}-${name}.png`), fullPage: true }); } }
+    if (wide.length) failed++; console.log(wide.length ? `실패  가로로 넘친다: ${wide.join(', ')}` : '통과  세 가지 폭에서 가로로 넘치지 않는다');
+  }
+  console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
+} finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
+process.exit(failed ? 1 : 0);

@@ -90,7 +90,7 @@ class MigrationService(
 
     /**
      * 출발 프로젝트 목록이다. 내가 `ORG_ADMIN`인 조직의 모든 프로젝트와, 내가 구성원인 프로젝트 중 설정을 바꿀 수 있는 것을 합쳐
-     * 소유자와 이름 순으로 정렬한다. 사이트 매니저도 자신이 구성원인 프로젝트만 담긴다.
+     * 소유자와 이름 순으로 정렬한다. 사이트 매니저도 자신이 들어가 있는 프로젝트(새 프로젝트에 자동으로 등록되는 사이트 관리자 역할 포함)만 담긴다.
      */
     fun sourceProjects(user: User): List<Map<String, Any?>> {
         val userId = requireNotNull(user.id)
@@ -98,7 +98,7 @@ class MigrationService(
         permissions.administeredOrganizations(userId).forEach { organization ->
             projects.findByOrganizationId(requireNotNull(organization.id)).forEach { found.putIfAbsent(requireNotNull(it.id), it) }
         }
-        memberships.projectsOf(userId).filter { isAllowedToSettings(user, it) }.forEach { found.putIfAbsent(requireNotNull(it.id), it) }
+        memberships.reachableProjects(userId).filter { isAllowedToSettings(user, it) }.forEach { found.putIfAbsent(requireNotNull(it.id), it) }
         return found.values.sortedWith(compareBy<Project> { it.owner }.thenBy { it.name }).map { project ->
             linkedMapOf(
                 "owner" to project.owner, "projectName" to project.name, "private" to project.isPrivate(),

@@ -23,6 +23,9 @@ class TemplatePaths {
     /** `/organizations/조직이름`을 인코딩해서 돌려준다. */
     fun organization(name: String?): String = UrlPaths.organizationPath(name)
 
+    /** 팀 화면의 주소이다. */
+    fun team(organization: String?, team: String?): String = UrlPaths.teamPath(organization, team)
+
     /** 한 조각만 인코딩한다. */
     fun segment(value: String?): String = UrlPaths.encode(value.orEmpty())
 

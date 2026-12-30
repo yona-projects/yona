@@ -5,7 +5,7 @@
   https://yona.io
 
   이식 원본: app/views/code/nohead_svn.scala.html
-  모델: title(제목 메시지 키), projectView, cloneUrl(저장소 주소), sshCloneUrl(svn+ssh 주소. 내장 SSH 서버나 시스템 sshd 연동을 켰을 때만, X-55), loginId(현재 사용자), canUpdate
+  모델: title(제목 메시지 키), projectView, cloneUrl(저장소 주소), sshCloneUrl(svn+ssh 주소. 내장 SSH 서버나 시스템 sshd 연동을 켰을 때만, X-55), loginId(현재 사용자), canPush
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::noheadPage})}">
@@ -17,7 +17,7 @@
         <div class="row nohead-wrap">
             <div class="col-lg-12">
                 <th:block th:utext="#{code.nohead}"></th:block>
-                <th:block th:if="${canUpdate}">
+                <th:block th:if="${canPush}">
                 <!--/* SSH를 켠 사이트에서만 보인다(X-55). 켜지 않으면 v1.6과 같은 안내이다. svn+ssh는 사용자가 SSH 키로 정해지므로 --username은 무시된다 */-->
                 <div th:if="${sshCloneUrl != null}" class="btn-group btn-group-sm clone-protocol mb-2" role="group">
                     <button type="button" class="btn btn-outline-secondary selected" th:attr="data-clone-url=${cloneUrl}">HTTP</button>

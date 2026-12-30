@@ -19,31 +19,35 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
 
-/** 팀을 바꾸는 요청을 거절한 이유이다. */
-enum class TeamError {
+/**
+ * 팀을 바꾸는 요청을 거절한 이유이다.
+ *
+ * @property messageKey 화면에 보일 안내의 메시지 키이다
+ */
+enum class TeamError(val messageKey: String) {
     /** 할 수 있는 사람이 아니다. */
-    FORBIDDEN,
+    FORBIDDEN("error.forbidden"),
 
     /** 이름이 규칙([dev.yona.domain.project.ProjectNameRules])에 맞지 않는다. 비었거나 공백이 있거나 너무 길다. */
-    INVALID_NAME,
+    INVALID_NAME("team.error.invalidName"),
 
     /** 같은 조직의 팀이나 프로젝트가 쓰는 이름이다. */
-    NAME_TAKEN,
+    NAME_TAKEN("team.error.nameTaken"),
 
     /** 설명이 너무 길다. */
-    DESCRIPTION_TOO_LONG,
+    DESCRIPTION_TOO_LONG("team.error.descriptionTooLong"),
 
     /** 없는 사용자이거나 이 조직의 구성원이 아니다. */
-    NOT_ORGANIZATION_MEMBER,
+    NOT_ORGANIZATION_MEMBER("team.error.notOrganizationMember"),
 
     /** 이미 팀에 있다. */
-    ALREADY_MEMBER,
+    ALREADY_MEMBER("team.error.alreadyMember"),
 
     /** 팀에 없다. */
-    NOT_MEMBER,
+    NOT_MEMBER("team.error.notMember"),
 
     /** 다른 조직의 프로젝트이다. */
-    OTHER_ORGANIZATION
+    OTHER_ORGANIZATION("team.error.otherOrganization")
 }
 
 /** 팀을 만든 결과이다. 거절했으면 [team]이 `null`이고 [error]에 이유가 있다. */
@@ -155,7 +159,10 @@ class TeamService(
     /** 팀이 [project]에 가질 권한을 정한다. [permission]이 `null`이면 거둔다. 그 프로젝트를 관리하는 사람이 한다. */
     fun setProjectPermission(team: Team, project: Project, permission: TeamPermission?, actor: User?): TeamError? {
         if (!accessControl.isAllowed(actor, project.asResource(), Operation.UPDATE)) return TeamError.FORBIDDEN
-        if (project.organization?.id == null || project.organization?.id != team.organization?.id) return TeamError.OTHER_ORGANIZATION
+        val organizationId = project.organization?.id
+        if (organizationId == null || organizationId != team.organization?.id) return TeamError.OTHER_ORGANIZATION
+        // 같은 팀과 프로젝트의 요청 둘이 겹치면 둘 다 "아직 없다"고 읽고 행을 넣어 하나가 고유 제약에 걸린다
+        organizations.lockById(organizationId)
         val row = grants.findByTeamIdAndProjectId(requireNotNull(team.id), requireNotNull(project.id))
         val before = row?.permission
         if (before == permission) return null

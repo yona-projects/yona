@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+
+  v1.6에 없는 추가 화면이다(X-44, decisions.md D-84). 팀의 구성원이다
+  모델: title, orgView, team, tab, canManage, rows(MemberRow 목록), candidates(넣을 수 있는 사람)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/organization-layout :: organizationLayout(${title}, 'NONE', ${orgView}, ~{::teamMembersPage})}">
+<th:block th:fragment="teamMembersPage" th:with="org=${orgView}">
+<th:block th:replace="~{organization/header :: header(${org})}"></th:block>
+<div class="page-wrap-outer">
+    <div class="project-page-wrap shell shell-below-banner">
+        <th:block th:replace="~{organization/menu :: sidebar(${org}, 'teams')}"></th:block>
+        <div class="shell-main">
+        <div class="team-screen">
+            <th:block th:with="base=${#paths.team(team.organization.name, team.name)}">
+            <th:block th:replace="~{organization/team-head :: head(${team}, ${base}, ${tab}, ${canManage})}"></th:block>
+            <form th:if="${canManage}" id="team-add-member" class="team-inline-form" method="post" th:action="@{${base + '/members'}}">
+                <select name="loginId" class="form-select" data-toggle="select2" data-format="user" data-width="100%" required th:attr="data-placeholder=#{team.member.choose}" th:aria-label="#{team.member.choose}">
+                    <option value=""></option>
+                    <option th:each="person : ${candidates}" th:value="${person.loginId}" th:data-login-id="${person.loginId}" th:data-avatar-url="@{${person.avatarUrl}}" th:text="${person.displayName}"></option>
+                </select>
+                <button type="submit" class="ybtn ybtn-success" th:text="#{button.add}"></button>
+            </form>
+            <p th:if="${#lists.isEmpty(rows)}" class="team-empty" th:text="#{team.member.empty}"></p>
+            <ul th:if="${!#lists.isEmpty(rows)}" id="team-members" class="list-group team-rows">
+                <li th:each="row : ${rows}" class="list-group-item team-row" th:attr="data-login=${row.person.loginId}">
+                    <div class="team-row-main team-person">
+                        <span class="avatar-wrap"><img th:src="@{${row.person.avatarUrl}}" width="40" height="40" alt=""></span>
+                        <div><a th:href="@{/{user}(user=${row.person.loginId})}" class="team-row-name" th:text="${row.person.displayName}"></a> <span class="team-role badge text-bg-light" th:text="#{${row.maintainer ? 'team.role.MAINTAINER' : 'team.role.MEMBER'}}"></span>
+                            <div class="member-id" th:text="'@' + ${row.person.loginId}"></div></div>
+                    </div>
+                    <div class="team-row-side">
+                        <form th:if="${canManage}" class="team-role-form nm" method="post" th:action="@{|${base}/members/${row.person.id}/role|}">
+                            <select name="role" class="form-select" th:aria-label="#{team.role}">
+                                <option value="MEMBER" th:selected="${!row.maintainer}" th:text="#{team.role.MEMBER}"></option>
+                                <option value="MAINTAINER" th:selected="${row.maintainer}" th:text="#{team.role.MAINTAINER}"></option>
+                            </select>
+                            <button type="submit" class="ybtn" th:text="#{team.change}"></button>
+                        </form>
+                        <form th:if="${row.self}" class="team-leave-form nm" method="post" th:action="@{|${base}/members/${row.person.id}/remove|}"><button type="submit" class="ybtn ybtn-danger" th:text="#{team.member.leave}"></button></form>
+                        <form th:if="${canManage and !row.self}" class="team-remove-form nm" method="post" th:action="@{|${base}/members/${row.person.id}/remove|}"><button type="submit" class="ybtn ybtn-danger" th:text="#{team.member.remove}"></button></form>
+                    </div>
+                </li>
+            </ul>
+            </th:block>
+        </div>
+        </div><!--/* .shell-main */-->
+    </div>
+</div>
+<th:block th:replace="~{common/select2 :: select2}"></th:block>
+</th:block>
+</html>

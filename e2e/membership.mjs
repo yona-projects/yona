@@ -131,8 +131,8 @@ async function record(jar, out, port, shots) {
     const save = () => writeFileSync(join(out, 'membership.json'), JSON.stringify(result, null, 1));
     save();
 
-    const emptyPage = (viewer) => result[viewer]['/acme/empty/code'].text; // 복제 주소는 설정 권한이 있는 사람에게만 보인다
-    check('빈 저장소의 복제 주소에 매니저의 아이디는 들어가고 조직 관리자와 사이트 관리자의 아이디는 들어가지 않는다', emptyPage('manager').includes('//manager@') && emptyPage('orgadmin').includes('git clone') && !emptyPage('orgadmin').includes('orgadmin@') && !emptyPage('admin').includes('admin@') && !emptyPage('member').includes('git clone'), emptyPage('manager').slice(0, 500));
+    const emptyPage = (viewer) => result[viewer]['/acme/empty/code'].text; // 복제 주소는 코드를 올릴 수 있는 사람에게 보인다(D-170)
+    check('빈 저장소의 복제 주소에 매니저와 구성원의 아이디는 들어가고 조직 관리자와 사이트 관리자의 아이디는 들어가지 않는다', emptyPage('manager').includes('//manager@') && emptyPage('orgadmin').includes('git clone') && !emptyPage('orgadmin').includes('orgadmin@') && !emptyPage('admin').includes('admin@') && emptyPage('member').includes('//member@'), emptyPage('manager').slice(0, 500));
 
     // 실제로 누른다
     const actions = result.actions = {};

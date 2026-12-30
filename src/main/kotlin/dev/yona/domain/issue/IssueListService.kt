@@ -103,14 +103,15 @@ class IssueListService(private val entityManager: EntityManager, private val mem
 
     /**
      * 이슈를 옮기거나 하위 이슈로 만들 때 고를 수 있는 프로젝트이다. 즐겨찾기한 프로젝트, 최근 방문한 프로젝트, 속한 프로젝트를
-     * 소유자, 이름 순(대소문자 무시)으로 모은다 (v1.6 `User.getIssueMovableProject`).
+     * 소유자, 이름 순(대소문자 무시)으로 모은다 (v1.6 `User.getIssueMovableProject`). 속한 프로젝트는 "참여 중인 프로젝트"([dev.yona.access.MembershipConditions.joined])에 내 소유와
+     * 사이트 관리자 역할로 들어간 것을 더한 것이다. 사이트 관리자는 참여하지 않는 프로젝트로도 이슈를 옮긴다.
      */
     @Transactional(readOnly = true)
     fun movableProjects(user: User): List<Project> =
         entityManager.createQuery(
             "select p from Project p where p.id in (select f.project.id from FavoriteProject f where f.user.id = :user) " +
                 "or p.id in (select r.project.id from RecentProject r where r.userId = :user) " +
-                "or ${dev.yona.access.MembershipConditions.member("p", "user")}", Project::class.java
+                "or ${dev.yona.access.MembershipConditions.reader("p", "user")}", Project::class.java
         ).setParameter("user", user.id).resultList
             .sortedWith(compareBy<Project, String>(String.CASE_INSENSITIVE_ORDER) { it.owner.orEmpty() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() })
 

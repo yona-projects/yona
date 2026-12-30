@@ -71,11 +71,11 @@ class OrganizationShellTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `메인 사이드바는 홈, 이슈, 게시판, 코드 주고받기이고 일반 구성원에게 설정이 없다`() {
+    fun `메인 사이드바는 홈, 이슈, 게시판, 코드 주고받기, 팀이고 일반 구성원에게 설정이 없다`() {
         val org = org(); val member = newUser().also { join(org, it, RoleType.ORG_MEMBER) }
         val nav = page("/organizations/${org.name}", login(member)).selectFirst("nav.shell-sidebar")
         assertNotNull(nav)
-        assertEquals(listOf("/organizations/${org.name}", "/organizations/${org.name}/issues", "/organizations/${org.name}/boards", "/organizations/${org.name}/pullrequests"), nav.select("a.nav-link").map { it.attr("href") })
+        assertEquals(listOf("/organizations/${org.name}", "/organizations/${org.name}/issues", "/organizations/${org.name}/boards", "/organizations/${org.name}/pullrequests", "/organizations/${org.name}/teams"), nav.select("a.nav-link").map { it.attr("href") })
         assertNull(nav.selectFirst(".shell-sidebar-back"))
     }
 
@@ -84,7 +84,7 @@ class OrganizationShellTest : AbstractIntegrationTest() {
         val org = org(); val admin = newUser().also { join(org, it, RoleType.ORG_ADMIN) }
         val hrefs = page("/organizations/${org.name}", login(admin)).select("nav.shell-sidebar a.nav-link").map { it.attr("href") }
         assertEquals("/organizations/${org.name}/settingform", hrefs.last())
-        assertEquals(5, hrefs.size)
+        assertEquals(6, hrefs.size)
     }
 
     @Test

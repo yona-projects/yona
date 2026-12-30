@@ -2,8 +2,7 @@ package dev.yona.web.code
 
 import dev.yona.security.SessionPermissions
 import dev.yona.access.AccessControl
-import dev.yona.access.asResource
-import dev.yona.domain.enumeration.Operation
+import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.project.Project
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.project.ProjectViewFactory
@@ -19,7 +18,7 @@ import org.springframework.web.servlet.ModelAndView
  * v1.6 `app/views/code/nohead.scala.html`에 해당한다.
  *
  * 복제 주소는 프로젝트 구성원(관리자, 멤버)에게는 `로그인ID@`를 넣어 인증 정보를 미리 채워 준다. 사이트 관리자는 구성원이어도 넣지 않는다
- * (v1.6 `ProjectUser.roleOf`가 사이트 관리자를 먼저 `sitemanager`로 돌려준다. 이 판정은 새로 읽은 사용자에게 하므로 기억된 값이 아니라 매번 조회한다). 안내 명령은 수정 권한이 있는 사용자에게만 보인다.
+ * (v1.6 `ProjectUser.roleOf`가 사이트 관리자를 먼저 `sitemanager`로 돌려준다. 이 판정은 새로 읽은 사용자에게 하므로 기억된 값이 아니라 매번 조회한다). 안내 명령은 코드를 올릴 수 있는 사용자에게만 보인다(D-170. v1.6은 프로젝트를 고칠 수 있는 사용자에게만 보였다).
  */
 @Component
 class NoheadViews(
@@ -45,6 +44,6 @@ class NoheadViews(
             // SSH를 켠 사이트의 Git 프로젝트에만 있다(D-68). 없으면 안내가 v1.6과 같다
             .addObject("sshCloneUrl", repositoryUrls.sshUrlFor(project, request))
             .addObject("loginId", viewer?.loginId.orEmpty())
-            .addObject("canUpdate", accessControl.isAllowed(viewer, project.asResource(), Operation.UPDATE))
+            .addObject("canPush", accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT))
     }
 }

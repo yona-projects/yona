@@ -23,7 +23,7 @@ updated: 2026-12-29
 | 영역 | 내용 |
 |---|---|
 | 설명 | 설명이 있으면 마크다운으로 렌더링(프로젝트 문맥 없음), 비어 있으면 안내 문구(`project.description.placeholder`). 수정 권한자에게만 수정 버튼이 있다. 입력란(255자까지)에는 현재 설명이 들어간다 |
-| 복제 주소 | 코드 메뉴가 켜져 있을 때만. 로그인했으면 `사용자@`가 들어간 주소(Subversion은 넣지 않는다). SSH 접근을 켠 사이트에서는 HTTP와 SSH를 고르는 단추가 있다 |
+| 복제 주소 | 코드 메뉴가 켜져 있고 코드를 볼 수 있을 때만(D-170). 로그인했으면 `사용자@`가 들어간 주소(Subversion은 넣지 않는다). SSH 접근을 켠 사이트에서는 HTTP와 SSH를 고르는 단추가 있다 |
 | 탭 | README / 이력 / 대시보드 링크. 활성 탭에 `active` |
 | README | 저장소 `HEAD`의 `README.md`, 없으면 `readme.md`. Subversion은 이어서 `trunk` 아래도 찾는다. 없으면 안내 문구와, 커밋을 만들 수 있는 사용자에게 `/:user/:project/postform?readme=true` 링크(Subversion은 안내 `project.svn.readme`만). 있으면 파일 이름 헤더, 렌더링한 본문, 커밋을 만들 수 있는 사용자에게 편집 링크(Subversion은 없다) |
 | 새 이슈, 포크 | 이슈 메뉴가 켜져 있으면 새 이슈, 코드 메뉴가 켜져 있고 포크를 지원하는 저장소 종류이면 포크 |
@@ -70,7 +70,7 @@ updated: 2026-12-29
 
 - **이슈 메뉴가 켜져 있을 때 왼쪽**: "담당자별 열린 이슈"(`project.dashboard.openIssuesByAssignee`), "마일스톤별 열린 이슈"(`project.dashboard.openIssuesByMilestone`).
   - 담당자별: 열린 이슈(하위 이슈 포함)가 0이면 `issue.is.empty`와 새 이슈 링크(`issue.menu.new`, 새 창)를 보인다. 아니면 프로젝트의 담당자(`project.assignees`)마다 열린 이슈 수(하위 이슈 포함, 이슈의 담당자 기준)가 0보다 크면 한 줄(아바타 20px, 이름, `@로그인ID`, 수, 비율 막대 `text-bg-warning`, 비율이 0이면 `empty`, 링크는 이슈 목록 `?state=open&assigneeId=사용자번호`)을 보이고, 마지막에 항상 "담당자 없음" 줄(`issue.noAssignee`, 담당자가 없는 열린 이슈 수, 링크 `assigneeId=-1`)을 보인다.
-  - 마일스톤별: 열린 마일스톤(`findOpenMilestones`, 마감일 오름차순)이 없으면 `milestone.is.empty`와 새 마일스톤 링크(`milestone.menu.new`)이다. 있으면 마일스톤마다 열린 이슈 수가 0보다 크면 한 줄(제목 링크 `?state=open&milestoneId=번호`, 수, 완료율 막대 `bg-success`, 툴팁 `완료율%`)을 보이고, 마지막에 "마일스톤 없음" 줄(`issue.noMilestone`, 마일스톤이 없는 열린 이슈 수, 링크 `milestoneId=-1`, 막대 없음)을 보인다.
+  - 마일스톤별: 열린 마일스톤(`findOpenMilestones`, 마감일 오름차순)이 없으면 `milestone.is.empty`와 새 마일스톤 링크(`milestone.menu.new`. 만들 수 있는 사람에게만, D-170)이다. 있으면 마일스톤마다 열린 이슈 수가 0보다 크면 한 줄(제목 링크 `?state=open&milestoneId=번호`, 수, 완료율 막대 `bg-success`, 툴팁 `완료율%`)을 보이고, 마지막에 "마일스톤 없음" 줄(`issue.noMilestone`, 마일스톤이 없는 열린 이슈 수, 링크 `milestoneId=-1`, 막대 없음)을 보인다.
 - **풀 리퀘스트 메뉴가 켜져 있고 풀 리퀘스트를 지원하는 저장소 종류이며 코드를 볼 수 있을 때 왼쪽 아래**(이슈 메뉴도 켜져 있으면 앞에 구분선): "풀 리퀘스트"(`project.dashboard.pullRequests`). 최근 받은 열린 풀 리퀘스트 10개를 한 줄씩(보낸 사람 아바타 링크 `pullRequests?contributorId=번호`, 제목 링크, 라벨과 담당자 아바타, 만든 시각)과 "더 보기"(`project.dashboard.more`, 열린 풀 리퀘스트 수가 인자이고 HTML 메시지) 링크를 보인다. 없으면 `pullRequest.is.empty`와 새 풀 리퀘스트 링크이다.
 - **이슈 메뉴가 켜져 있을 때 오른쪽**: "라벨별 열린 이슈"(`project.dashboard.openIssuesByLabel`). 프로젝트의 이슈 라벨 스타일 시트(`issue/labels.css`)를 불러오고, 분류별로 `dl.overview-label`에 분류 이름(`dt`)과 라벨마다 한 줄(라벨 링크 `?state=open&labelIds=번호`, 열린 이슈 수)을 보인다. v1.6은 분류 순서가 해시 순서이다(A-102는 이름순).
 - 이슈 목록 링크는 `/소유자/프로젝트/issues?state=open&키=값`이다(`makeIssuesLink`).

@@ -117,6 +117,9 @@ class ProjectViewContext(
     /** 저장소에 커밋을 만들 수 있으면 `true`이다. README를 만들고 고치는 링크를 보여 줄지 정한다 (v1.6 `isProjectResourceCreatable(COMMIT)`). */
     val canCreateCommit: Boolean by lazy { deps.accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT) }
 
+    /** 마일스톤을 만들 수 있으면 `true`이다. "새 마일스톤" 단추를 보여 줄지 정한다(D-170). */
+    val canCreateMilestone: Boolean by lazy { deps.accessControl.isProjectResourceCreatable(viewer, project, ResourceType.MILESTONE) }
+
     /** 프로젝트의 라벨을 바꿀 수 있으면 `true`이다. 구성원 추가 링크를 보여 줄지 정한다 (v1.6 `labelsAsResource` `UPDATE`). */
     val canUpdateLabels: Boolean by lazy { deps.accessControl.isAllowed(viewer, project.labelsAsResource(), Operation.UPDATE) }
 

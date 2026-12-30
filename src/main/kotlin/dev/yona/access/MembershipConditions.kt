@@ -1,8 +1,13 @@
 package dev.yona.access
 
 import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.Organization
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectUser
+import dev.yona.domain.team.Team
+import dev.yona.domain.team.TeamPermission
+import dev.yona.domain.team.TeamProject
+import dev.yona.domain.team.TeamUser
 import dev.yona.domain.user.Role
 import dev.yona.domain.user.User
 import jakarta.persistence.criteria.CommonAbstractCriteria
@@ -51,11 +56,15 @@ object MembershipConditions {
         "(${registered(path, user)} or exists (select 1 from TeamUser teaming, TeamProject granting where granting.team.id = teaming.team.id and granting.project.id = $path.id " +
             "and teaming.user.id = :$user and teaming.team.organization.id = $path.organization.id))"
 
-    /** 등록된 구성원으로 참여하는 조건이다. 팀은 아직 보지 않는다(X-44 T4, 로드맵 I-01). 사이트 관리자 역할(`:[siteManagerRole]`)로 들어간 것은 뺀다. */
+    /**
+     * `:[user]`가 [path]의 프로젝트에 들어가 있는 조건이다. 구성원으로 등록되었거나 읽기 이상의 팀에 있으면 참이다. 사이트 관리자 역할(`:[siteManagerRole]`)로 등록된 것은 뺀다. "참여 중인 프로젝트"와
+     * "내가 속한 프로젝트"는 모두 이 조건을 쓰며, 앞의 것은 부르는 쪽이 내 소유를 더 뺀다(로드맵 I-01).
+     */
     fun joined(path: String, user: String, siteManagerRole: String): String =
-        "exists (select 1 from ProjectUser membership where membership.project.id = $path.id and membership.user.id = :$user and membership.role.id <> :$siteManagerRole)"
+        "(exists (select 1 from ProjectUser membership where membership.project.id = $path.id and membership.user.id = :$user and membership.role.id <> :$siteManagerRole) or " +
+            "${inTeam(":$user", "$path.id", "$path.organization.id", READERS)})"
 
-    /** [joined]와 같은 조건을 Criteria로 만든다. `in (하위 질의)`는 괄호가 두 겹인 SQL이 되어 Cubrid가 값 하나로 읽고 실패하므로 `exists`를 쓴다. */
+    /** 위와 같은 조건을 Criteria로 만든다. 한쪽을 바꾸면 다른 쪽도 바꿔야 한다. `in (하위 질의)`는 괄호가 두 겹인 SQL이 되어 Cubrid가 값 하나로 읽고 실패하므로 `exists`를 쓴다. */
     fun joined(root: Root<Project>, query: CommonAbstractCriteria, cb: CriteriaBuilder, userId: Long): Predicate {
         val sub = query.subquery(Long::class.java)
         val membership = sub.from(ProjectUser::class.java)
@@ -63,7 +72,14 @@ object MembershipConditions {
             cb.equal(membership.get<Any>("project"), root), cb.equal(membership.get<User>("user").get<Long>("id"), userId),
             cb.notEqual(membership.get<Role>("role").get<Long>("id"), RoleType.SITEMANAGER.id)
         )
-        return cb.exists(sub)
+        val inTeam = query.subquery(Long::class.java); val teaming = inTeam.from(TeamUser::class.java); val team = teaming.join<TeamUser, Team>("team")
+        val given = inTeam.subquery(Long::class.java); val granting = given.from(TeamProject::class.java)
+        given.select(cb.literal(1L)).where(cb.equal(granting.get<Team>("team"), team), cb.equal(granting.get<Project>("project"), root), granting.get<TeamPermission>("permission").`in`(TeamPermission.entries))
+        inTeam.select(cb.literal(1L)).where(
+            cb.equal(teaming.get<User>("user").get<Long>("id"), userId), cb.equal(team.get<Organization>("organization"), root.get<Organization>("organization")),
+            cb.or(team.get<TeamPermission>("allProjectsPermission").`in`(TeamPermission.entries), cb.exists(given))
+        )
+        return cb.or(cb.exists(sub), cb.exists(inTeam))
     }
 
     /** [userPath]의 사용자가 `:[project]`에 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */

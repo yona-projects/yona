@@ -186,11 +186,21 @@ class ShellNavTest {
     // ---- 조직 ----
 
     @Test
-    fun `조직 사이드바는 홈, 이슈, 게시판, 코드 주고받기이고 관리자에게만 설정이 있다`() {
-        val member = ShellNav.organization("my org", canManage = false)
-        assertEquals(listOf("home", "issues", "boards", "pullRequests"), member.keys())
-        assertEquals(listOf("/organizations/my%20org", "/organizations/my%20org/issues", "/organizations/my%20org/boards", "/organizations/my%20org/pullrequests"), member.items.map { it.path })
-        assertEquals(listOf("home", "issues", "boards", "pullRequests", "settings"), ShellNav.organization("o", canManage = true).keys())
+    fun `조직 사이드바는 홈, 이슈, 게시판, 코드 주고받기이고 조직에 속한 사람에게는 팀이, 관리자에게는 설정이 더 있다`() {
+        val stranger = ShellNav.organization("my org", canManage = false, canSeeTeams = false)
+        assertEquals(listOf("home", "issues", "boards", "pullRequests"), stranger.keys())
+        assertEquals(listOf("/organizations/my%20org", "/organizations/my%20org/issues", "/organizations/my%20org/boards", "/organizations/my%20org/pullrequests"), stranger.items.map { it.path })
+        val member = ShellNav.organization("my org", canManage = false, canSeeTeams = true)
+        assertEquals(listOf("home", "issues", "boards", "pullRequests", "teams"), member.keys())
+        assertEquals("/organizations/my%20org/teams", member.items.last().path)
+        assertEquals("teams", member.activeKey("/organizations/my%20org/teams/%EB%94%94%EC%9E%90%EC%9D%B8/projects"))
+        assertEquals(listOf("home", "issues", "boards", "pullRequests", "teams", "settings"), ShellNav.organization("o", canManage = true, canSeeTeams = true).keys())
+    }
+
+    @Test
+    fun `설정의 팀은 조직의 프로젝트에만 있고 멤버 다음이다`() {
+        assertEquals("teams" to "/owner/proj/setting/teams", ShellNav.projectSettings(project().copy(inOrganization = true)).items[2].let { it.key to it.path })
+        assertTrue("teams" !in ShellNav.projectSettings(project()).keys())
     }
 
     @Test
@@ -256,7 +266,7 @@ class ShellNavTest {
         val menu = ShellNav.siteAdmin(updateAvailable = false)
         assertEquals("users", menu.activeKey("/sites/userList/?page=2#top"))
         assertEquals("users", menu.activeKey("/SITES/userlist"))
-        val org = ShellNav.organization("my org", canManage = false)
+        val org = ShellNav.organization("my org", canManage = false, canSeeTeams = false)
         assertEquals("issues", org.activeKey("/organizations/my%20org/issues"))
         assertEquals("issues", org.activeKey("/organizations/my org/issues"))
     }
@@ -314,8 +324,8 @@ class ShellNavTest {
     @Test
     fun `모든 맥락의 모든 항목에 아이콘 이름이 있고 아이콘 모음에 있는 이름이다`() {
         val menus = listOf(
-            ShellNav.project(project()), ShellNav.projectSettings(project()), ShellNav.projectSettings(project(vcs = "Mercurial")),
-            ShellNav.home(loggedIn = true, hideProjectListing = false), ShellNav.organization("org", canManage = true), ShellNav.organizationSettings("org"),
+            ShellNav.project(project()), ShellNav.projectSettings(project().copy(inOrganization = true)), ShellNav.projectSettings(project(vcs = "Mercurial")),
+            ShellNav.home(loggedIn = true, hideProjectListing = false), ShellNav.organization("org", canManage = true, canSeeTeams = true), ShellNav.organizationSettings("org"),
             ShellNav.userSettings(oauthAppsEnabled = true), ShellNav.siteAdmin(updateAvailable = true)
         )
         val missing = menus.flatMap { m -> m.items.filter { it.icon !in NavIcons.NAMES }.map { "${m.context}/${it.key}=${it.icon}" } }

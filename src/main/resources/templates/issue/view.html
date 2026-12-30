@@ -187,7 +187,8 @@
                         <dl th:if="${projectView.menuSetting.milestone}">
                             <dt th:text="#{milestone}"></dt>
                             <dd>
-                                <a th:if="${!issue.hasMilestones}" th:href="@{${base + '/newMilestoneForm'}}" class="ybtn ybtn-small ybtn-fullsize" target="_blank" th:text="#{milestone.menu.new}"></a>
+                                <a th:if="${!issue.hasMilestones and projectView.canCreateMilestone}" th:href="@{${base + '/newMilestoneForm'}}" class="ybtn ybtn-small ybtn-fullsize" target="_blank" th:text="#{milestone.menu.new}"></a>
+                                <span th:if="${!issue.hasMilestones and !projectView.canCreateMilestone}" class="text-body-secondary" th:text="#{issue.noMilestone}"></span>
                                 <th:block th:if="${issue.hasMilestones}">
                                     <select class="form-select" th:if="${issue.canUpdate}" id="milestone" name="milestone.id" data-toggle="select2" data-format="milestone" data-width="100%" th:aria-label="#{milestone}">
                                         <option value="-1" th:selected="${issue.milestoneId == null}" th:text="#{issue.noMilestone}"></option>

@@ -55,6 +55,7 @@ import kotlin.test.assertTrue
 class ProjectHomeTabsTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
@@ -266,10 +267,13 @@ class ProjectHomeTabsTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `열린 마일스톤이 없으면 안내와 새 마일스톤 링크가 나온다`() {
+    fun `열린 마일스톤이 없으면 안내가 나오고 만들 수 있는 사람에게는 새 마일스톤 링크도 나온다`() {
         val p = project()
-        val empty = home(p, "dashboard").selectFirst(".overview-milestone .empty")!!
-        assertEquals("/${p.owner}/${p.name}/newMilestoneForm", empty.selectFirst("a")!!.attr("href"))
+        fun empty(page: Document) = page.selectFirst(".overview-milestone .empty")!!
+        val member = user().also { given.join(it, p) }
+        assertEquals("/${p.owner}/${p.name}/newMilestoneForm", empty(homeAs(p, "dashboard", member)).selectFirst("a")!!.attr("href"))
+        // v1.6은 만들 수 없는 사람에게도 링크를 보였다(D-170)
+        val anonymous = empty(home(p, "dashboard")); assertTrue(anonymous.select("a").isEmpty()); assertTrue(anonymous.text().isNotBlank())
     }
 
     @Test

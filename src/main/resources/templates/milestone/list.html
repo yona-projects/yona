@@ -155,9 +155,11 @@
                 $(this).toggle($(this).text().toLowerCase().indexOf(value) !== -1);
             });
         });
+        /*[# th:if="${canCreate}"]*/
         yona.ShortcutKey.setKeymapLink({
             "N": /*[[@{${base + '/newMilestoneForm'}}]]*/ ""
         });
+        /*[/]*/
         // 사이드바 이동으로 이 화면을 떠나면 N 단축키를 푼다(값이 비면 setKeymapLink가 해제한다)
         onPageLeave(function () { yona.ShortcutKey.setKeymapLink({ "N": "" }); });
     });

@@ -9223,3 +9223,49 @@ form#newProjectForm, form#importGit {
 
 // 위아래로 이동하는 단추의 화살표이다. 라이브러리의 하늘색(#03A9F4)은 흰 바탕에서 2.6:1이라 3:1이 되는 만큼만 진하게 한다.
 .jq-top, .jq-bottom { color: #039DE3 !important; }
+
+// 팀 화면(X-44): 조직의 팀과 프로젝트의 팀 접근. 줄마다 이름과 설명을 왼쪽에, 하는 일을 오른쪽에 두고 좁은 화면에서는 아래로 내린다
+.team-screen {
+    max-width: 60rem;
+
+    h3 { margin-top: 0; }
+    > p, > .team-title-desc { margin-bottom: 16px; }
+    // 단추와 고르기 상자의 바깥 여백은 줄의 간격(gap)이 정한다
+    .form-select, .ybtn { margin: 0; }
+    .team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; p { margin: 0; } .ybtn { flex: none; } }
+    .team-form { max-width: 40rem; label.form-label { display: block; margin: 0 0 6px; } input.form-control[type="text"], textarea.form-control { width: 100%; } }
+    .team-empty { padding: 24px; border: 1px dashed #ccc; border-radius: 6px; text-align: center; color: $theme-muted-dark; }
+
+    // 고르기 상자, 단계, 단추를 한 줄에 둔다
+    .team-inline-form {
+        display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 16px;
+        .select2 { flex: 1 1 16rem; min-width: 0; max-width: 28rem; }
+        select:not([data-toggle]) { width: auto; }
+        .modal { white-space: normal; }
+    }
+
+    .team-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; padding: 12px 16px; }
+    .team-row-main { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+    .team-row-name { font-weight: 600; font-size: 1.0625rem; }
+    .team-row-desc { color: $theme-muted-dark; font-size: .875rem; }
+    .team-row-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; form { display: flex; gap: 6px; align-items: center; } select { width: auto; } }
+    .team-person { display: flex; align-items: center; gap: 12px; img { border-radius: 50%; } }
+    .badge { font-weight: 500; border: 1px solid #e3e3e3; }
+
+    summary { cursor: pointer; }
+    .team-access-members { margin: 8px 0 8px 18px; li { padding: 3px 0; } }
+
+    .team-box-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; .team-inline-form { margin-bottom: 0; } }
+}
+
+// 선택지는 한 줄에 하나씩 두고 저장 단추는 그 아래에 둔다(공용 `.form-check`는 옆으로 흐른다)
+.team-form .form-check, .team-box .form-check { display: block; }
+
+.team-box {
+    margin: 0 0 20px; padding: 16px 18px; border: 1px solid #e3e3e3; border-radius: 6px;
+    > h4 { margin: 0 0 8px; padding: 0; }
+    p { margin-bottom: 10px; }
+    .form-check + .ybtn, .form-check + .form-check + .ybtn { margin-top: 10px; }
+}
+.team-form + .team-box { margin-top: 28px; }
+#team-policy { margin-top: 20px; }

@@ -34,14 +34,14 @@ data class NavItem(
 object NavIcons {
     /** 그림이 있는 아이콘 이름의 모음이다(`dot`은 이름이 빠졌을 때의 대신 그림이라 모음에 넣지 않는다). */
     val NAMES: Set<String> = setOf(
-        "home", "code", "issue", "pullrequest", "review", "milestone", "board", "book", "gear", "users", "user", "shield", "key", "database",
+        "home", "code", "issue", "pullrequest", "review", "milestone", "board", "book", "gear", "users", "team", "user", "shield", "key", "database",
         "tag", "bolt", "swap", "trash", "branch", "folder", "grid", "apps", "bell", "file", "clipboard", "lock", "mail", "link", "download", "pulse", "login"
     )
 
     private val BY_KEY: Map<String, String> = mapOf(
         "home" to "home", "code" to "code", "issues" to "issue", "myIssues" to "issue", "pullRequests" to "pullrequest", "reviews" to "review",
         "milestones" to "milestone", "board" to "board", "boards" to "board", "posts" to "board", "wiki" to "book",
-        "settings" to "gear", "general" to "gear", "members" to "users", "users" to "user", "profile" to "user",
+        "settings" to "gear", "general" to "gear", "members" to "users", "teams" to "team", "users" to "user", "profile" to "user",
         "rulesets" to "shield", "two-factor" to "shield", "security" to "shield",
         "deployKeys" to "key", "ssh" to "key", "gpg" to "key", "token" to "key", "sso" to "login",
         "lfs" to "database", "data" to "database", "labels" to "tag", "webhooks" to "bolt", "danger" to "trash", "transfer" to "swap", "delete" to "trash", "changeVcs" to "branch",
@@ -121,6 +121,7 @@ data class ProjectNavCounts(
  *
  * @property pullRequestPath 코드 주고받기 항목의 주소이다. 포크는 보낸 요청 목록이므로 화면 문맥이 정해 준다.
  * @property settingShortcut 프로젝트 관리자일 때만 `Q` 단축키를 준다(`ProjectViewContext.settingShortcutEnabled`).
+ * @property inOrganization 조직의 프로젝트이면 `true`이다. 설정에 팀 항목이 있다.
  */
 data class ProjectNavInput(
     val owner: String,
@@ -131,7 +132,8 @@ data class ProjectNavInput(
     val settingShortcut: Boolean,
     val vcs: VcsSupport,
     val pullRequestPath: String,
-    val counts: ProjectNavCounts = ProjectNavCounts()
+    val counts: ProjectNavCounts = ProjectNavCounts(),
+    val inOrganization: Boolean = false
 )
 
 /**
@@ -198,6 +200,7 @@ object ShellNav {
         val items = buildList {
             add(NavItem("general", "project.setting", "$base/settingform"))
             add(NavItem("members", "project.member", "$base/members", null, badge(input.counts.enrolledUsers)))
+            if (input.inOrganization) add(NavItem("teams", "team.teams", "$base/setting/teams"))
             if (vcs.protectedRefs) add(NavItem("rulesets", "project.ruleset", "$base/setting/rulesets"))
             if (vcs.deployKeys) add(NavItem("deployKeys", "project.deployKey", "$base/setting/deploykeys"))
             if (vcs.lfsScreen) add(NavItem("lfs", if (vcs.lfs) "project.lfs" else "project.lfs.hg", "$base/setting/lfs"))
@@ -227,14 +230,15 @@ object ShellNav {
         return NavMenu(NavContext.HOME, null, items)
     }
 
-    /** 조직 사이드바이다. 설정은 조직 관리자에게만 보인다. */
-    fun organization(name: String, canManage: Boolean): NavMenu {
+    /** 조직 사이드바이다. 팀은 조직에 속한 사람([canSeeTeams])에게만, 설정은 조직 관리자에게만 보인다. */
+    fun organization(name: String, canManage: Boolean, canSeeTeams: Boolean): NavMenu {
         val base = UrlPaths.organizationPath(name)
         val items = buildList {
             add(NavItem("home", "title.organizationHome", base, exact = true))
             add(NavItem("issues", "menu.issue", "$base/issues"))
             add(NavItem("boards", "menu.board", "$base/boards"))
             add(NavItem("pullRequests", "menu.pullRequest", "$base/pullrequests"))
+            if (canSeeTeams) add(NavItem("teams", "team.teams", "$base/teams"))
             if (canManage) add(NavItem("settings", "organization.settingFrom", "$base/settingform"))
         }
         return NavMenu(NavContext.ORGANIZATION, null, items)

@@ -73,8 +73,8 @@ class ExternalProjectReadApiController(
         return support.ok(json.project(requireNotNull(target.project), target.user))
     }
 
-    /** 토큰 사용자가 구성원인 프로젝트이다. `public_repo`만 가진 토큰은 공개 프로젝트만 본다. 응답은 `{"projects": [...]}`이다. */
-    @ApiOperation(operationId = "listMyProjects", tags = [ApiTags.PROJECT], summary = "내가 속한 프로젝트", description = "토큰 주인이 구성원인 프로젝트이다. `public_repo`만 가진 토큰은 공개 프로젝트만 본다.")
+    /** 토큰 사용자가 구성원이나 팀으로 들어가 있는 프로젝트이다. `public_repo`만 가진 토큰은 공개 프로젝트만 본다. 응답은 `{"projects": [...]}`이다. */
+    @ApiOperation(operationId = "listMyProjects", tags = [ApiTags.PROJECT], summary = "내가 속한 프로젝트", description = "토큰 주인이 구성원이거나 팀으로 권한을 받은 프로젝트이다. `public_repo`만 가진 토큰은 공개 프로젝트만 본다.")
     @ApiResponse(responseCode = "200", description = "프로젝트 목록", content = [Content(schema = Schema(implementation = ProjectListResponse::class))])
     @GetMapping("/-_-api/v1/user/projects")
     @Transactional(readOnly = true)

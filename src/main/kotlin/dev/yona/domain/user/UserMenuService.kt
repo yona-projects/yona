@@ -75,18 +75,18 @@ class UserMenuService(
         return ids.mapNotNull { id -> id.toLongOrNull()?.let { entityManager.find(Project::class.java, it) } }.sortedBy { it.name.orEmpty().lowercase() }
     }
 
-    /** 내가 만든(소유한) 프로젝트를 만든 시각 내림차순으로 돌려준다 (v1.6 `Project.findProjectsCreatedByUser`). */
+    /** 내가 만든(소유한) 프로젝트를 만든 시각 내림차순으로 돌려준다 (v1.6 `Project.findProjectsCreatedByUser`). 소유자는 [justMember]와 같게 대소문자를 구분하지 않는다. */
     @Transactional(readOnly = true)
     fun createdByMe(user: User): List<Project> =
-        entityManager.createQuery("select p from Project p where p.owner = :owner order by p.createdDate desc", Project::class.java)
+        entityManager.createQuery("select p from Project p where lower(p.owner) = lower(:owner) order by p.createdDate desc", Project::class.java)
             .setParameter("owner", user.loginId.orEmpty()).resultList
 
-    /** 구성원이지만 소유자는 아닌 프로젝트를 이름 순서로 돌려준다. 사이트 관리자 역할로 들어간 것은 뺀다 (v1.6 `Project.findProjectsJustMemberAndNotOwner`). */
+    /** 참여 중인 프로젝트, 곧 구성원이나 팀으로 들어가 있지만 소유자는 아닌 것을 이름 순서로 돌려준다. 사이트 관리자 역할로 들어간 것은 뺀다 (v1.6 `Project.findProjectsJustMemberAndNotOwner`). */
     @Transactional(readOnly = true)
     fun justMember(user: User): List<Project> =
         entityManager.createQuery(
             "select p from Project p where ${dev.yona.access.MembershipConditions.joined("p", "user", "siteManager")} " +
-                "and (p.owner is null or p.owner <> :owner) order by p.name asc", Project::class.java
+                "and (p.owner is null or lower(p.owner) <> lower(:owner)) order by p.name asc", Project::class.java
         ).setParameter("user", user.id).setParameter("siteManager", RoleType.SITEMANAGER.id).setParameter("owner", user.loginId.orEmpty()).resultList
 
     /** 최근 본 이슈와 글을 최근 순서로 돌려준다. */

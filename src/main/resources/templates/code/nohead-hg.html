@@ -5,7 +5,7 @@
   https://yona.io
 
   Mercurial 프로젝트의 빈 저장소 안내(X-7, D-86). 이식 원본 nohead.scala.html(Git)의 구성을 따르되 명령은 hg이다. v1.6에는 없다
-  모델: title("프로젝트이름 - Code"), projectView, cloneUrl(복제 주소. 구성원이면 `로그인ID@`가 들어 있다), sshCloneUrl(SSH 복제 주소. 내장 SSH 서버나 시스템 sshd 연동을 켰을 때만, D-68), canUpdate
+  모델: title("프로젝트이름 - Code"), projectView, cloneUrl(복제 주소. 구성원이면 `로그인ID@`가 들어 있다), sshCloneUrl(SSH 복제 주소. 내장 SSH 서버나 시스템 sshd 연동을 켰을 때만, D-68), canPush
 */-->
 <html xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/project-layout :: projectLayout(${title}, ${projectView}, 'CODE', ~{::noheadPage})}">
@@ -17,7 +17,7 @@
         <div class="row nohead-wrap">
             <div class="col-lg-12">
                 <th:block th:utext="#{code.nohead}"></th:block>
-                <th:block th:if="${canUpdate}">
+                <th:block th:if="${canPush}">
                 <!--/* 내장 SSH 서버나 시스템 sshd 연동을 켠 사이트에서만 보인다(X-3, D-68). 복제 주소를 HTTP와 SSH로 바꿔 볼 수 있다. 켜지 않으면 v1.6과 같은 안내이다 */-->
                 <div th:if="${sshCloneUrl != null}" class="btn-group btn-group-sm clone-protocol mb-2" role="group">
                     <button type="button" class="btn btn-outline-secondary selected" th:attr="data-clone-url=${cloneUrl}">HTTP</button>

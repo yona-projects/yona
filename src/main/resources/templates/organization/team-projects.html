@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+
+  v1.6에 없는 추가 화면이다(X-44, decisions.md D-84). 팀이 권한을 가진 프로젝트이다. 보는 사람이 읽을 수 있는 프로젝트만 나온다
+  모델: title, orgView, team, tab, canManage, canManageOrganization, permissions(단계의 이름), rows(ProjectRow 목록), grantable(추가할 수 있는 프로젝트)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/organization-layout :: organizationLayout(${title}, 'NONE', ${orgView}, ~{::teamProjectsPage})}">
+<th:block th:fragment="teamProjectsPage" th:with="org=${orgView}">
+<th:block th:replace="~{organization/header :: header(${org})}"></th:block>
+<div class="page-wrap-outer">
+    <div class="project-page-wrap shell shell-below-banner">
+        <th:block th:replace="~{organization/menu :: sidebar(${org}, 'teams')}"></th:block>
+        <div class="shell-main">
+        <div class="team-screen">
+            <th:block th:with="base=${#paths.team(team.organization.name, team.name)}">
+            <th:block th:replace="~{organization/team-head :: head(${team}, ${base}, ${tab}, ${canManage})}"></th:block>
+            <section id="team-all-projects" class="team-box">
+                <h4 th:text="#{team.allProjects}"></h4>
+                <p class="text-body-secondary" th:text="#{team.allProjects.help}"></p>
+                <p><strong th:if="${team.allProjectsPermission != null}" class="team-all-current" th:text="#{team.allProjects.current(#{'team.permission.' + ${team.allProjectsPermission}})}"></strong><span th:if="${team.allProjectsPermission == null}" class="team-all-current" th:text="#{team.allProjects.none}"></span></p>
+                <div th:if="${canManageOrganization}" class="team-box-actions">
+                    <form class="team-inline-form" method="post" th:action="@{${base + '/all-projects'}}">
+                        <select name="permission" class="form-select" th:aria-label="#{team.permission}">
+                            <option th:each="p : ${permissions}" th:value="${p}" th:selected="${team.allProjectsPermission != null and team.allProjectsPermission.name() == p}" th:text="#{'team.permission.' + ${p}}"></option>
+                        </select>
+                        <button type="button" class="ybtn ybtn-success" data-bs-toggle="modal" data-bs-target="#team-all-confirm" th:text="#{team.allProjects.apply}"></button>
+                        <!--/* 비공개 프로젝트까지 열리므로 한 번 더 묻는다. 창이 폼 안에 있어 창의 단추가 고른 단계를 보낸다 */-->
+                        <div id="team-all-confirm" class="modal" tabindex="-1" aria-labelledby="team-all-confirm-title"><div class="modal-dialog"><div class="modal-content">
+                            <div class="modal-header"><button type="button" class="btn-close" data-bs-dismiss="modal" th:aria-label="#{button.close}"></button><h3 id="team-all-confirm-title" class="modal-title" th:text="#{team.allProjects.confirm.title}"></h3></div>
+                            <div class="modal-body"><p class="mb-0" th:text="#{team.allProjects.confirm(${team.name})}"></p></div>
+                            <div class="modal-footer"><button type="submit" class="ybtn ybtn-success" th:text="#{team.allProjects.apply}"></button><button type="button" class="ybtn" data-bs-dismiss="modal" th:text="#{button.cancel}"></button></div>
+                        </div></div></div>
+                    </form>
+                    <form th:if="${team.allProjectsPermission != null}" class="team-all-remove nm" method="post" th:action="@{${base + '/all-projects'}}"><input type="hidden" name="permission" value=""><button type="submit" class="ybtn ybtn-danger" th:text="#{team.allProjects.remove}"></button></form>
+                </div>
+            </section>
+            <form th:if="${!#lists.isEmpty(grantable)}" id="team-add-project" class="team-inline-form" method="post" th:action="@{${base + '/projects'}}">
+                <select name="projectId" class="form-select" data-toggle="select2" data-width="100%" required th:attr="data-placeholder=#{team.project.choose}" th:aria-label="#{team.project.choose}">
+                    <option value=""></option>
+                    <option th:each="project : ${grantable}" th:value="${project.id}" th:text="${project.name}"></option>
+                </select>
+                <select name="permission" class="form-select" th:aria-label="#{team.permission}">
+                    <option th:each="p : ${permissions}" th:value="${p}" th:text="#{'team.permission.' + ${p}}"></option>
+                </select>
+                <button type="submit" class="ybtn ybtn-success" th:text="#{button.add}"></button>
+            </form>
+            <p th:if="${#lists.isEmpty(rows)}" class="team-empty" th:text="#{team.project.empty}"></p>
+            <ul th:if="${!#lists.isEmpty(rows)}" id="team-projects" class="list-group team-rows">
+                <li th:each="row : ${rows}" class="list-group-item team-row" th:attr="data-project=${row.name}">
+                    <div class="team-row-main"><a class="team-row-name" th:href="@{${#paths.project(row.owner, row.name)}}" th:text="${row.name}"></a> <i th:if="${row.private}" class="yobicon-lock yobicon-small"></i>
+                        <span th:if="${!row.manageable}" class="badge text-bg-light" th:text="#{'team.permission.' + ${row.permission}}"></span></div>
+                    <div th:if="${row.manageable}" class="team-row-side">
+                        <form class="team-permission-form nm" method="post" th:action="@{${base + '/projects'}}"><input type="hidden" name="projectId" th:value="${row.id}">
+                            <select name="permission" class="form-select" th:aria-label="#{team.permission}">
+                                <option th:each="p : ${permissions}" th:value="${p}" th:selected="${p == row.permission}" th:text="#{'team.permission.' + ${p}}"></option>
+                            </select>
+                            <button type="submit" class="ybtn" th:text="#{team.change}"></button></form>
+                        <form class="team-remove-form nm" method="post" th:action="@{${base + '/projects'}}"><input type="hidden" name="projectId" th:value="${row.id}"><input type="hidden" name="permission" value=""><button type="submit" class="ybtn ybtn-danger" th:text="#{team.project.remove}"></button></form>
+                    </div>
+                </li>
+            </ul>
+            </th:block>
+        </div>
+        </div><!--/* .shell-main */-->
+    </div>
+</div>
+<th:block th:replace="~{common/select2 :: select2}"></th:block>
+</th:block>
+</html>

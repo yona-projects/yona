@@ -49,7 +49,7 @@ data class UserPullRequestRow(
  * @property showWatchButton 보는 사람이 소유자가 아니면 `true`이다
  * @property watching 보는 사람이 구독 중이면 `true`이다
  * @property watchingCount 구독자 수
- * @property canLeave 보는 사람이 이 사용자 본인이고 소유자가 아니면 `true`이다
+ * @property canLeave 보는 사람이 이 사용자 본인이고 소유자가 아니며 구성원으로 등록되어 있으면 `true`이다. 팀으로만 들어온 사람은 탈퇴할 것이 없다
  */
 data class UserProjectRow(
     val owner: String, val name: String, val logoUrl: String, val private: Boolean, val publicScope: Boolean,

@@ -63,9 +63,17 @@ class MembershipReader(private val entityManager: EntityManager) {
         entityManager.createQuery("select ou.organization.id from OrganizationUser ou where ou.user.id = :user order by ou.id", java.lang.Long::class.java).setParameter("user", userId)
             .resultList.map { it.toLong() }.distinct()
 
-    /** 사용자가 구성원으로 **등록된** 프로젝트이다. 팀은 아직 보지 않는다(X-44 T4, 로드맵 I-01). 사이트 관리자 역할로 들어간 것도 있다 (v1.6 `Project.findProjectsByMember`). */
+    /**
+     * 사용자가 구성원이나 팀으로 들어가 있는 프로젝트이다([MembershipConditions.joined]). 내 소유도 있다. 번호 순서이다 (v1.6 `Project.findProjectsByMember`. v1.6은 사이트 관리자 역할로 들어간 것도
+     * 넣어 사이드바와 달랐다).
+     */
     fun projectsOf(userId: Long): List<Project> =
-        entityManager.createQuery("select pu.project from ProjectUser pu where pu.user.id = :user order by pu.id", Project::class.java).setParameter("user", userId).resultList.distinctBy { it.id }
+        entityManager.createQuery("select p from Project p where ${MembershipConditions.joined("p", "user", "siteManager")} order by p.id", Project::class.java)
+            .setParameter("user", userId).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList
+
+    /** [projectsOf]에 사이트 관리자 역할로 들어간 것까지 더한 프로젝트이다. 참여한 곳이 아니라 다룰 수 있는 곳을 고를 때 쓴다. */
+    fun reachableProjects(userId: Long): List<Project> =
+        entityManager.createQuery("select p from Project p where ${MembershipConditions.reader("p", "user")} order by p.id", Project::class.java).setParameter("user", userId).resultList
 
     private companion object {
         /** 한 질의에 넘기는 번호의 수이다. */

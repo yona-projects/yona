@@ -1,0 +1,16 @@
+<!--/*
+  팀 화면의 머리(이름, 설명)와 탭이다(X-44). 매개변수: team(Team), base(팀의 주소), tab(members, projects, settings), canManage(설정을 볼 수 있는지)
+*/-->
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="head(team, base, tab, canManage)">
+<nav aria-label="breadcrumb"><ol class="breadcrumb">
+    <li class="breadcrumb-item"><a th:href="@{${#paths.organization(team.organization.name) + '/teams'}}" th:text="#{team.teams}"></a></li>
+    <li class="breadcrumb-item active" aria-current="page" th:text="${team.name}"></li>
+</ol></nav>
+<h3 class="team-title" th:text="${team.name}"></h3>
+<p class="text-body-secondary team-title-desc" th:text="${team.description}"></p>
+<ul class="nav nav-tabs mb-3 team-tabs">
+    <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'members'} ? 'active'" th:attr="aria-current=${tab == 'members'} ? 'page' : null" th:href="@{${base}}" th:text="#{team.members}"></a></li>
+    <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'projects'} ? 'active'" th:attr="aria-current=${tab == 'projects'} ? 'page' : null" th:href="@{${base + '/projects'}}" th:text="#{team.projects}"></a></li>
+    <li class="nav-item" th:if="${canManage}"><a class="nav-link" th:classappend="${tab == 'settings'} ? 'active'" th:attr="aria-current=${tab == 'settings'} ? 'page' : null" th:href="@{${base + '/settings'}}" th:text="#{team.settings}"></a></li>
+</ul>
+</th:block>

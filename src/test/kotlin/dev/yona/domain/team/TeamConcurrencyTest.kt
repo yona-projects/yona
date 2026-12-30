@@ -31,6 +31,8 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var logs: AuditLogRepository
     @Autowired private lateinit var heads: AuditChainHeadRepository
+    @Autowired private lateinit var cleanup: TeamCleanup
+    @Autowired private lateinit var projects: dev.yona.domain.project.ProjectRepository
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
 
     @Test
@@ -50,6 +52,27 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
             assertEquals(setOf(other.loginId), given.membersOf(team).keys)
         } finally {
             management.delete(organization); users.deleteAll(listOf(admin, member, other))
+            transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
+        }
+    }
+
+    @Test
+    fun `같은 팀에 같은 프로젝트의 권한을 겹쳐 주어도 둘 다 성공하고 권한은 하나이다`() {
+        audit.record(AuditEvent("test.prepared"))
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val team = given.team(organization); val project = given.project(organization)
+        val transactions = TransactionTemplate(transactionManager); val granted = CountDownLatch(1); val second = CountDownLatch(1)
+        try {
+            val first = CompletableFuture.runAsync {
+                transactions.executeWithoutResult { assertEquals(null, service.setProjectPermission(team, project, TeamPermission.READ, admin)); granted.countDown(); second.await(10, TimeUnit.SECONDS); Thread.sleep(700) }
+            }
+            granted.await(20, TimeUnit.SECONDS)
+            val result = CompletableFuture.supplyAsync { second.countDown(); service.setProjectPermission(team, project, TeamPermission.WRITE, admin) }
+            first.get(30, TimeUnit.SECONDS)
+            assertEquals(null, result.get(30, TimeUnit.SECONDS))
+            assertEquals(mapOf(project.id!! to TeamPermission.WRITE), given.projectsOf(team))
+        } finally {
+            transactions.executeWithoutResult { cleanup.organizationDeleted(organization.id!!) }
+            projects.delete(project); management.delete(organization); users.delete(admin)
             transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         }
     }

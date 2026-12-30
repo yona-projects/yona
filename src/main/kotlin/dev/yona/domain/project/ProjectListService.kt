@@ -64,7 +64,7 @@ class ProjectListService(
     fun count(mine: MyProjects): Long = projects.count(belongsTo(mine))
 
     /**
-     * 개인은 소유자가 나인 것, 참여 중은 소유자가 아닌 구성원인 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것 중 지금 읽을 수 있는 것이다. 앞의 둘은 사용자 페이지의
+     * 개인은 소유자가 나인 것, 참여 중은 소유자가 아니면서 구성원이나 팀으로 들어간 것(사이트 관리자 역할로 들어간 것은 뺀다), 즐겨찾기는 별표한 것 중 지금 읽을 수 있는 것이다. 앞의 둘은 사용자 페이지의
      * 프로젝트 탭과 사이드바의 프로젝트 목록과 기준이 같다.
      */
     private fun belongsTo(mine: MyProjects): Specification<Project> = Specification { root, criteriaQuery, cb ->

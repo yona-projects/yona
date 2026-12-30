@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+
+  v1.6에 없는 추가 화면이다(X-44, decisions.md D-84). 새 팀을 만든다
+  모델: title, orgView, errorKey(만들지 못한 까닭의 메시지 키), name, description(다시 그릴 때 넣은 값)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/organization-layout :: organizationLayout(${title}, 'NONE', ${orgView}, ~{::teamFormPage})}">
+<th:block th:fragment="teamFormPage" th:with="org=${orgView}, orgBase=${#paths.organization(orgView.name)}">
+<th:block th:replace="~{organization/header :: header(${org})}"></th:block>
+<div class="page-wrap-outer">
+    <div class="project-page-wrap shell shell-below-banner">
+        <th:block th:replace="~{organization/menu :: sidebar(${org}, 'teams')}"></th:block>
+        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="team-screen">
+            <h3 th:text="#{team.new}"></h3>
+            <form id="team-form" class="team-form nm" method="post" th:action="@{${orgBase + '/teams'}}">
+                <p th:if="${errorKey != null}" class="alert alert-danger team-error" role="alert" th:text="#{${errorKey}}"></p>
+                <div class="mb-3">
+                    <label for="team-name" class="form-label" th:text="#{team.name}"></label>
+                    <input type="text" id="team-name" name="name" class="form-control w-100" maxlength="255" required autocomplete="off" th:value="${name}" aria-describedby="team-name-help">
+                    <div id="team-name-help" class="form-text" th:text="#{team.name.help}"></div>
+                </div>
+                <div class="mb-3">
+                    <label for="team-description" class="form-label" th:text="#{team.description}"></label>
+                    <textarea id="team-description" name="description" class="form-control" maxlength="255" rows="3" th:text="${description}"></textarea>
+                </div>
+                <button type="submit" class="ybtn ybtn-success" th:text="#{team.create}"></button>
+                <a th:href="@{${orgBase + '/teams'}}" class="ybtn" th:text="#{button.cancel}"></a>
+            </form>
+        </div>
+        </div><!--/* .shell-main */-->
+    </div>
+</div>
+</th:block>
+</html>

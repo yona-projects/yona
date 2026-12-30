@@ -134,8 +134,10 @@ class MembershipQueriesTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `사용자가 속한 조직과 프로젝트는 등록한 순서이다`() {
-        assertEquals(listOf(0, 2, 1).map { places[it].id }, reader.projectsOf(people.getValue("member").id!!).map { it.id })
+    fun `사용자가 속한 조직은 등록한 순서이고 프로젝트는 번호 순서이다`() {
+        val member = people.getValue("member").id!!
+        assertEquals(listOf(0, 2).map { places[it].id }, reader.projectsOf(member).map { it.id }, "사이트 관리자 역할로 들어간 1번은 참여한 것이 아니다")
+        assertEquals(listOf(0, 1, 2).map { places[it].id }, reader.reachableProjects(member).map { it.id })
         assertEquals(groups.map { it.id!! }, reader.organizationIdsOf(people.getValue("orgadmin").id!!))
         assertEquals(emptyList<Any?>(), reader.projectsOf(people.getValue("stranger").id!!) + reader.organizationIdsOf(people.getValue("stranger").id!!))
     }

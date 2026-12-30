@@ -61,6 +61,15 @@
                 <button id="save" class="ybtn ybtn-success" th:text="#{button.save}"></button>
             </div>
         </form>
+        <!--/* 누가 팀을 만들 수 있는지는 v1.6에 없던 설정이라 위의 폼과 따로 보낸다(X-44) */-->
+        <form id="team-policy" class="team-screen team-box nm" method="post" th:action="@{${#paths.organization(org.name) + '/team-policy'}}">
+            <h4 th:text="#{team.policy}"></h4>
+            <div class="form-check" th:each="value : ${ {'true', 'false'} }">
+                <input type="radio" name="membersCanCreate" class="form-check-input" th:id="'team-policy-' + ${value}" th:value="${value}" th:checked="${(value == 'true') == (org.organization.membersCanCreateTeams != false)}">
+                <label class="form-check-label" th:for="'team-policy-' + ${value}" th:text="#{'team.policy.' + ${value}}"></label>
+            </div>
+            <button type="submit" class="ybtn ybtn-success" th:text="#{button.save}"></button>
+        </form>
         <script type="module" th:inline="javascript">
 /* 본문 교체 때도 모듈 등록이 끝난 뒤 초기화하도록 모듈을 먼저 불러온다(D-136) */
 await import([[@{/assets/javascripts/esm/service/organization.Setting.js}]]);

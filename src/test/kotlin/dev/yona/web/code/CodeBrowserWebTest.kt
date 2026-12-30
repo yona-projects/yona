@@ -176,7 +176,7 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `비어 있는 저장소는 처음 올리는 방법을 구성원에게만 보여 준다`() {
+    fun `비어 있는 저장소는 처음 올리는 방법을 코드를 올릴 수 있는 사람에게만 보여 준다`() {
         val p = project(); val m = member(p, RoleType.MANAGER)
         val doc = page("/${p.owner}/${p.name}/code", login(m))
         assertNotNull(doc.selectFirst(".alert.alert-block"))
@@ -188,9 +188,9 @@ class CodeBrowserWebTest : AbstractIntegrationTest() {
         assertTrue(commands.none { "master" in it }, commands.toString())
         val anonymous = page("/${p.owner}/${p.name}/code")
         assertNotNull(anonymous.selectFirst(".alert.alert-block")); assertTrue(anonymous.select("pre code").isEmpty())
-        // v1.6는 `isAllowed(현재 사용자, project.asResource(), UPDATE)`라 프로젝트 수정 권한(관리자)이 있어야 하고, 일반 구성원에게는 안내만 보인다
+        // v1.6은 프로젝트를 고칠 수 있는 사람(관리자)에게만 보였다. 코드를 올릴 수 있으면 일반 구성원에게도 보인다(D-170)
         val developer = member(p, RoleType.MEMBER)
-        assertTrue(page("/${p.owner}/${p.name}/code", login(developer)).select("pre code").isEmpty())
+        assertTrue(page("/${p.owner}/${p.name}/code", login(developer)).select("pre code").first()!!.text().contains("${developer.loginId}@"))
     }
 
     @Test

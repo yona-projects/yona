@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!--/*
+  Yona, 21st Century Project Hosting SW
+
+  v1.6에 없는 추가 화면이다(X-44, decisions.md D-84). 조직의 팀 목록이다
+  모델: title, orgView, teams(TeamSummary 목록), canCreate(팀을 만들 수 있는지)
+*/-->
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/organization-layout :: organizationLayout(${title}, 'NONE', ${orgView}, ~{::teamsPage})}">
+<th:block th:fragment="teamsPage" th:with="org=${orgView}, orgBase=${#paths.organization(orgView.name)}">
+<th:block th:replace="~{organization/header :: header(${org})}"></th:block>
+<div class="page-wrap-outer">
+    <div class="project-page-wrap shell shell-below-banner">
+        <th:block th:replace="~{organization/menu :: sidebar(${org}, 'teams')}"></th:block>
+        <div class="shell-main"><span data-swap-safe hidden></span>
+        <div class="team-screen">
+            <div class="team-head">
+                <div>
+                    <h3 th:text="#{team.teams}"></h3>
+                    <p class="text-body-secondary" th:text="#{team.list.help}"></p>
+                </div>
+                <a th:if="${canCreate}" id="new-team" th:href="@{${orgBase + '/teamform'}}" class="ybtn ybtn-success" th:text="#{team.new}"></a>
+            </div>
+            <p th:if="${#lists.isEmpty(teams)}" class="team-empty" th:text="#{team.list.empty}"></p>
+            <ul th:if="${!#lists.isEmpty(teams)}" id="team-list" class="list-group team-rows">
+                <li th:each="row : ${teams}" class="list-group-item team-row" th:attr="data-team=${row.team.name}">
+                    <div class="team-row-main">
+                        <a class="team-row-name" th:href="@{${#paths.team(org.name, row.team.name)}}" th:text="${row.team.name}"></a>
+                        <span th:if="${row.team.allProjectsPermission != null}" class="badge text-bg-light team-source-all" th:text="#{team.access.all(#{'team.permission.' + ${row.team.allProjectsPermission}})}"></span>
+                        <div class="team-row-desc" th:text="${row.team.description}"></div>
+                    </div>
+                    <div class="team-row-side text-body-secondary">
+                        <span class="team-member-count" th:text="#{team.count.members(${row.memberCount})}"></span>
+                        <span class="team-project-count" th:text="#{team.count.projects(${row.projectCount})}"></span>
+                    </div>
+                </li>
+            </ul>
+        </div>
+        </div><!--/* .shell-main */-->
+    </div>
+</div>
+</th:block>
+</html>

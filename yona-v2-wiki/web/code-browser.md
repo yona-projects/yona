@@ -11,7 +11,7 @@ updated: 2026-12-29
 
 | 요청 | 동작 |
 |---|---|
-| `GET /:user/:project/code` | 읽기 권한. 저장소가 비었으면 처음 올리는 방법(`nohead`, 구성원 이상에게는 `git clone 로그인ID@주소` 안내 포함), 아니면 기본 브랜치의 `/code/<브랜치>`로 `303` |
+| `GET /:user/:project/code` | 읽기 권한. 저장소가 비었으면 처음 올리는 방법(`nohead`, 코드를 올릴 수 있는 사람에게는 `git clone 로그인ID@주소` 안내 포함, D-170), 아니면 기본 브랜치의 `/code/<브랜치>`로 `303` |
 | `GET …/code/:branch`, `…/code/:branch/*path` | 폴더 목록 또는 파일 보기. 위쪽 폴더(`recursiveData`)부터 차례로 그린다. 없는 경로나 브랜치는 프로젝트 안의 `404`(`code`) |
 | `GET …/code/!`, `…/code/!/*path`, `…/code/:branch/!`, `…/code/:branch/!/*path` | 폴더나 파일의 메타데이터 JSON(코드 브라우저 JS가 폴더를 펼칠 때 쓴다). 없으면 빈 `404` |
 | `GET …/code/:branch/download` | 브랜치를 zip으로(`Content-Disposition: attachment; filename=<프로젝트>-<브랜치>.zip`. 브랜치 이름의 `/`는 `-`로 바꾸고, ASCII가 아닌 이름은 `filename*=UTF-8''…`로 보낸다, A-147). 없는 브랜치는 `404` |

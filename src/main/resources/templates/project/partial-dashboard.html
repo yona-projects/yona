@@ -59,7 +59,7 @@
                 <div class="overview-milestone">
                     <div th:if="${d.milestone.empty}" class="empty">
                         <p th:text="#{milestone.is.empty}"></p>
-                        <a th:href="@{${base + '/newMilestoneForm'}}" target="_blank" class="ybtn ybtn-small" th:text="#{milestone.menu.new}"></a>
+                        <a th:if="${projectView.canCreateMilestone}" th:href="@{${base + '/newMilestoneForm'}}" target="_blank" class="ybtn ybtn-small" th:text="#{milestone.menu.new}"></a>
                     </div>
                     <th:block th:unless="${d.milestone.empty}">
                         <div th:each="row : ${d.milestone.rows}" class="row">

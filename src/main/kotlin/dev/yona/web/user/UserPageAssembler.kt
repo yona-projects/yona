@@ -36,6 +36,7 @@ import java.util.Locale
 @Component
 class UserPageAssembler(
     private val accessControl: AccessControl,
+    private val permissions: dev.yona.security.SessionPermissions,
     private val recent: dev.yona.domain.user.RecentActivityQueries,
     private val memberships: dev.yona.access.MembershipReader,
     private val projectUsers: ProjectUserRepository,
@@ -162,7 +163,7 @@ class UserPageAssembler(
             createdTitle = helper.dateString(project.createdDate), createdText = helper.agoOrDateString(project.createdDate),
             lastPushedTitle = project.lastPushedDate?.let { helper.dateString(it) }, lastPushedText = project.lastPushedDate?.let { helper.agoOrDateString(it) },
             showWatchButton = viewer?.loginId != project.owner, watching = view.watching, watchingCount = view.watchingCount,
-            canLeave = pageUser.loginId != project.owner && pageUser.loginId == viewer?.loginId,
+            canLeave = pageUser.loginId == viewer?.loginId && !project.owner.equals(pageUser.loginId, ignoreCase = true) && permissions.registeredInProject(pageUser.id, projectId),
             personal = project.owner.equals(pageUser.loginId, ignoreCase = true)
         )
     }
