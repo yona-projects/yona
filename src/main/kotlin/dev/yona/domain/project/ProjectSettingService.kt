@@ -88,7 +88,7 @@ class ProjectSettingService(
     /**
      * 입력값을 검증한다. v1.6와 같은 순서로 안내를 정하므로 나중에 정한 안내가 앞의 안내를 덮는다.
      *
-     * 1. 같은 소유자에 같은 이름(대소문자 무시)이 이미 있으면(자기 자신은 제외) `project.name.duplicate`
+     * 1. 같은 소유자에 같은 이름(대소문자 무시)이 이미 있으면(자기 자신은 제외) `project.name.duplicate`, 같은 조직의 팀이 쓰면 `project.name.duplicate.team`
      * 2. 로고가 있으면 이미지 확장자(`jpg`, `jpeg`, `png`, `gif`, `bmp`)가 아니거나 5MB를 넘을 때
      * 3. 이름 규칙 위반(형식, 예약어, 길이)이 첫 오류이면 그 오류를 안내 문구로 바꾼다
      *
@@ -117,9 +117,9 @@ class ProjectSettingService(
         }
         // 폼 검증 단계 (validateWhenUpdate)
         val name = form.name
-        if (name != null && !isNameChangeable(project, name)) {
-            warning = "project.name.duplicate"
-            errors.reject("name", "project.name.duplicate")
+        if (name != null) names.holder(project.owner.orEmpty(), name, project.id)?.let {
+            warning = it.messageKey
+            errors.reject("name", it.messageKey)
         }
 
         if (logo != null && !logo.isEmpty) {
@@ -210,7 +210,7 @@ class ProjectSettingService(
         if (project.name != newName) {
             val owner = requireNotNull(project.owner)
             nameLocks.holdMoving(project, owner to newName)
-            if (names.takenByOther(owner, newName, project.id)) throw ProjectNameTakenException(owner, newName)
+            names.holder(owner, newName, project.id)?.let { throw ProjectNameTakenException(owner, newName, it) }
         } else if (defaultBranch != null) {
             nameLocks.holdMoving(project)
         }
@@ -277,8 +277,6 @@ class ProjectSettingService(
         setting.wiki = "wiki" in menus
         menuSettings.save(setting)
     }
-
-    private fun isNameChangeable(project: Project, name: String): Boolean = !names.takenByOther(project.owner.orEmpty(), name, project.id)
 
     private fun isImageFile(filename: String): Boolean = LOGO_TYPES.any { filename.lowercase().endsWith(it) }
 

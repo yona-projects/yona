@@ -30,6 +30,7 @@ class ProjectTransferService(
     private val users: UserRepository,
     private val organizations: OrganizationRepository,
     private val names: OwnedNames,
+    private val teams: dev.yona.domain.team.TeamCleanup,
     private val repositories: RepositoryService,
     private val events: ApplicationEventPublisher,
     private val accessControl: AccessControl,
@@ -106,7 +107,7 @@ class ProjectTransferService(
         transfers.findByProjectId(requireNotNull(project.id)).forEach { transfers.delete(it) }
         transfers.flush()
 
-        if (names.taken(destination, newName)) throw ProjectNameTakenException(destination, newName)
+        names.holder(destination, newName)?.let { throw ProjectNameTakenException(destination, newName, it) }
         if (!repositories.moveRepository(project, destination, newName)) {
             throw IllegalStateException("fail repository move to $destination/$newName")
         }
@@ -119,6 +120,7 @@ class ProjectTransferService(
         project.organization = newOwnerOrg
         projects.save(project)
         favorites.relocate(project)
+        teams.projectTransferred(requireNotNull(project.id))
 
         members.assignRole(project, senderId, RoleType.MEMBER, onlyIf = RoleType.MANAGER)
         if (newOwnerUser != null) members.assignRole(project, requireNotNull(newOwnerUser.id), RoleType.MANAGER)

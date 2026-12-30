@@ -113,6 +113,10 @@ server:
 | `project.webhook_created`, `webhook_deleted` | `WebhookService` | 형식, git push 포함 여부. 주소는 질의와 계정 정보를 뗀 값, **비밀값은 남기지 않음** |
 | `org.created`, `org.deleted`, `org.settings_changed` | `OrganizationService`, `OrganizationManagementService` | 이름과 설명의 전후 |
 | `org.member_added`, `member_role_changed`, `member_removed` | `OrganizationManagementService`(탈퇴는 `self: true`) | 역할 전후 |
+| `org.team_created`, `org.team_updated`, `org.team_deleted` | `TeamService`(X-44) | 대상은 팀(`조직/팀`). 바꾼 것은 이름, 설명, 멘션 알림의 전후 |
+| `org.team_member_added`, `org.team_member_role_changed`, `org.team_member_removed` | `TeamService`(본인이 나가면 `self: true`) | 대상은 사용자. 팀 이름과 역할 |
+| `org.team_project_permission_changed`, `org.team_all_projects_permission_changed` | `TeamService` | 권한의 전후. 앞의 것은 프로젝트의 감사 화면에도 나온다 |
+| `org.team_policy_changed` | `TeamService` | 조직 구성원이 팀을 만들 수 있는지 |
 | `site.admin_granted`, `site.admin_revoked` | `SiteUserService.toggleSiteAdmin` | 대상 사용자 |
 | `site.user_state_changed`, `site.user_deleted`, `site.guest_mode_changed` | `SiteUserService` | 상태 전후, 삭제는 로그인 ID와 이전 상태만(이름과 이메일은 남기지 않음) |
 | `site.data_exported`, `site.data_imported` | `SiteDataController`, `ExternalSiteBackupApiController` | 방식(`web`, `api`), 가져온 테이블과 실패한 테이블. 다 가져오지 못하면 결과가 실패이고 `aborted`가 남는다. 내보내기는 스트림이 다른 스레드에서 쓰여 요청 문맥을 잃으므로 요청 스레드에서 먼저 남김 |

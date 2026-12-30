@@ -14,8 +14,8 @@ class DataTablesTest : AbstractIntegrationTest() {
     @Autowired private lateinit var dataSource: DataSource
 
     @Test
-    fun `테이블은 84개이고(v1_6의 47개와 추가한 테이블 37개) 이름 순서로 정렬되어 있다`() {
-        assertEquals(84, DataTables.all.size)
+    fun `테이블은 87개이고(v1_6의 47개와 추가한 테이블 40개) 이름 순서로 정렬되어 있다`() {
+        assertEquals(87, DataTables.all.size)
         assertEquals(DataTables.all.map { it.name }.sorted(), DataTables.all.map { it.name })
         assertEquals("API_TOKEN", DataTables.all.first().name)
         assertEquals("WEBHOOK_THREAD", DataTables.all.last().name)

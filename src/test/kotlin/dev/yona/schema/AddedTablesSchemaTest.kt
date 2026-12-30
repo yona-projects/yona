@@ -125,6 +125,35 @@ class AddedTablesSchemaTest : AbstractIntegrationTest() {
         assertEquals(true, listOf("fingerprint") in unique, unique.toString())
     }
 
+    /** 번호가 기본 키인 연결 테이블의 열, 외래 키, 유일 인덱스, 뒤쪽 열의 인덱스를 확인한다. */
+    private fun checkTeamTable(table: String, columns: Set<String>, parents: Set<String>, unique: List<String>, indexed: List<String>?) {
+        assertEquals(columns, SchemaMetadata.actualColumns(dataSource)[table]?.keys, table)
+        assertEquals(parents, SchemaMetadata.actualForeignKeys(dataSource)[table].orEmpty().values.map { it.referencedTable }.toSet(), table)
+        assertEquals(setOf("id"), primaryKey(table)); assertEquals(setOf("id"), SchemaMetadata.actualAutoIncrement(dataSource)[table])
+        val indexes = SchemaMetadata.actualIndexes(dataSource)[table].orEmpty().values
+        assertEquals(true, indexes.any { it.unique && it.columns.toList() == unique }, "$table $indexes")
+        if (indexed != null) assertEquals(true, indexes.any { it.columns.toList() == indexed }, "$table $indexes")
+    }
+
+    @Test
+    fun `팀 테이블의 열과 외래 키와 유일 인덱스 (X-44, D-84)`() {
+        checkTeamTable("team", setOf("id", "organization_id", "name", "description", "all_projects_permission", "notifications_enabled", "created_date"), setOf("organization"), listOf("organization_id", "name"), null)
+        val columns = SchemaMetadata.actualColumns(dataSource).getValue("team")
+        assertEquals(listOf<ColumnType>(ColumnType.Varchar(255), ColumnType.Varchar(255), ColumnType.Varchar(10)), listOf("name", "description", "all_projects_permission").map { columns.getValue(it).type })
+    }
+
+    @Test
+    fun `팀 구성원과 팀 프로젝트 테이블의 열과 외래 키와 유일 인덱스 (X-44, D-84)`() {
+        checkTeamTable("team_user", setOf("id", "team_id", "user_id", "role", "created_date"), setOf("team", "n4user"), listOf("team_id", "user_id"), listOf("user_id"))
+        checkTeamTable("team_project", setOf("id", "team_id", "project_id", "permission", "created_date"), setOf("team", "project"), listOf("team_id", "project_id"), listOf("project_id"))
+    }
+
+    @Test
+    fun `조직의 팀 만들기 설정은 비어 있을 수 있는 불리언이다 (X-44, D-84)`() {
+        val column = SchemaMetadata.actualColumns(dataSource).getValue("organization")["members_can_create_teams"] ?: error("members_can_create_teams 열이 없다")
+        assertBoolean(column.type); assertEquals(true, column.nullable)
+    }
+
     @Test
     fun `Cubrid에서 다른 사용자의 테이블을 현재 스키마의 것으로 읽지 않는다`() {
         assumeTrue(TestDatabase.current == TestDatabase.CUBRID, "다른 사용자의 테이블이 메타데이터에 함께 보이는 DB여야 한다")

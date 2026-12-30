@@ -38,6 +38,8 @@ class MessageParityTest {
  * - SSO 사용자의 비밀번호 생성 차단(D-128): `site.resetPasswordEmail.ssoUser` 재설정 안내
      */
     private val addedKeys = setOf(
+        // 팀이 쓰는 이름으로 프로젝트를 만들거나 이름을 바꿀 때의 안내(X-44)
+        "project.name.duplicate.team",
         // JSON으로 보이던 입력 오류를 읽을 수 있는 문장으로 바꾼 것
         "project.webhook.payloadUrl.invalid", "issue.massUpdate.noIssue", "issue.massUpdate.exclusiveLabels",
         // 화면 스크립트와 템플릿에 고정되어 있던 문구, 아이콘 단추의 이름, 빠져 있던 창 제목

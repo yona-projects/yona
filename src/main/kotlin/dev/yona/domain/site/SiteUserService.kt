@@ -160,6 +160,8 @@ class SiteUserService(
             entityManager.createQuery("delete from Email e where e.user.id = :id").setParameter("id", id).executeUpdate()
             // 사이트 관리자 등록을 지운다. 남으면 관리자 목록과 마지막 관리자 판정에 삭제된 계정이 들어간다
             entityManager.createQuery("delete from SiteAdmin sa where sa.admin.id = :id").setParameter("id", id).executeUpdate()
+            // 추가 항목(X-44): 모든 팀에서 뺀다
+            entityManager.createNativeQuery("delete from team_user where user_id = :id").setParameter("id", id).executeUpdate()
             // 추가 항목(X-3): SSH 키도 지운다
             entityManager.createNativeQuery("delete from ssh_key where user_id = :id").setParameter("id", id).executeUpdate()
         }

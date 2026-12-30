@@ -216,6 +216,7 @@ class DataService(
                     cleanLfsLocks(connection, imported)
                     cleanProtectionRules(connection, imported)
                     cleanUserDataTables(connection, imported)
+                    cleanTeams(connection, imported)
                 } finally {
                     // 자동 커밋으로 바꾸면 진행 중인 트랜잭션이 확정되므로, 남은 변경은 먼저 되돌린다.
                     try { connection.rollback() } catch (e: Exception) { log.warn("Failed to roll back the import", e) }
@@ -405,6 +406,29 @@ class DataService(
             connection.commit()
         } catch (e: Exception) {
             log.warn("Failed to clean user data tables after the import", e)
+            try { connection.rollback() } catch (ignored: Exception) { }
+        }
+    }
+
+    /**
+     * 팀 테이블(추가 개발 항목 X-44, `decisions.md` D-84)을 가져온 뒤 바로잡는다. 파일에 가리키는 쪽(조직, 팀, 사용자, 프로젝트)은 있는데 이 테이블이 없으면 남아 있던 행이 번호가 같은
+     * 다른 조직이나 사람에게 붙으므로 비운다. 없는 것을 가리키는 행도 지운다. 팀을 가리키는 행을 팀보다 먼저 지운다.
+     */
+    private fun cleanTeams(connection: Connection, imported: List<String>) {
+        try {
+            connection.createStatement().use { statement ->
+                val noTeams = "ORGANIZATION" in imported && "TEAM" !in imported
+                for ((table, column, parent) in listOf(Triple("team_project", "project_id", "project"), Triple("team_user", "user_id", "n4user"))) {
+                    if (noTeams || (table.uppercase() !in imported && ("TEAM" in imported || parent.uppercase() in imported))) statement.executeUpdate("delete from $table")
+                    statement.executeUpdate("delete from $table where $column not in (select id from $parent)")
+                    statement.executeUpdate("delete from $table where team_id not in (select id from team where organization_id in (select id from organization))")
+                }
+                if (noTeams) statement.executeUpdate("delete from team")
+                statement.executeUpdate("delete from team where organization_id not in (select id from organization)")
+            }
+            connection.commit()
+        } catch (e: Exception) {
+            log.warn("Failed to clean teams after the import", e)
             try { connection.rollback() } catch (ignored: Exception) { }
         }
     }

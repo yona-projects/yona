@@ -32,7 +32,9 @@ const SITE_PAGES = [
 const SITE_JSON = ['/migration/projects'];
 const JSON_CALLS = ['/assignableUsers', '/assignableUsers?query=m&type=', '/mentionList?mentionType=user&query=', '/mentionList?mentionType=user&query=m', '/mentionList?mentionType=user&number=1&resourceType=issue_post&query='];
 
-const git = (cwd, ...args) => execFileSync('git', ['-c', 'credential.helper=', '-c', 'user.email=seed@example.com', '-c', 'user.name=Seed', '-c', 'init.defaultBranch=master', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/** 커밋 시각을 고정해 커밋 번호가 항상 같게 한다. 번호가 우연히 숫자로만 되면 [steady]가 커밋 번호로 알아보지 못한다. */
+const COMMITTED = '2026-01-02T03:04:05Z';
+const git = (cwd, ...args) => execFileSync('git', ['-c', 'credential.helper=', '-c', 'user.email=seed@example.com', '-c', 'user.name=Seed', '-c', 'init.defaultBranch=master', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_AUTHOR_DATE: COMMITTED, GIT_COMMITTER_DATE: COMMITTED } }).trim();
 
 async function seed(base) {
   const names = ['founder', 'orgadmin', 'orgmember', 'manager', 'member', 'other', 'nobody'];

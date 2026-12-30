@@ -302,6 +302,33 @@ object DataTables {
             DataColumn("setting_key", STRING),
             DataColumn("setting_value", STRING)
         ),
+        // 추가 개발 항목 X-44(D-84)의 조직 팀이다. v1.6 파일에는 없고, 조직만 있는 파일을 가져오면 남아 있던 팀을 비운다([DataService])
+        DataTable(
+            "TEAM", true,
+            DataColumn("id", LONG),
+            DataColumn("organization_id", LONG),
+            DataColumn("name", STRING),
+            DataColumn("description", STRING),
+            DataColumn("all_projects_permission", STRING),
+            DataColumn("notifications_enabled", BOOLEAN),
+            DataColumn("created_date", TIMESTAMP)
+        ),
+        DataTable(
+            "TEAM_PROJECT", true,
+            DataColumn("id", LONG),
+            DataColumn("team_id", LONG),
+            DataColumn("project_id", LONG),
+            DataColumn("permission", STRING),
+            DataColumn("created_date", TIMESTAMP)
+        ),
+        DataTable(
+            "TEAM_USER", true,
+            DataColumn("id", LONG),
+            DataColumn("team_id", LONG),
+            DataColumn("user_id", LONG),
+            DataColumn("role", STRING),
+            DataColumn("created_date", TIMESTAMP)
+        ),
         DataTable(
             "TITLE_HEAD", true,
             DataColumn("id", LONG),
@@ -584,7 +611,9 @@ object DataTables {
             DataColumn("id", LONG),
             DataColumn("name", STRING),
             DataColumn("descr", STRING),
-            DataColumn("created", TIMESTAMP)
+            DataColumn("created", TIMESTAMP),
+            // 추가 개발 항목 X-44(D-84)의 열이다. 없는 파일의 조직은 구성원이 팀을 만들 수 있다
+            DataColumn("members_can_create_teams", BOOLEAN, absentBoolean = true)
         ),
         DataTable(
             "ORGANIZATION_USER", true,

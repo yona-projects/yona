@@ -65,7 +65,7 @@ class ProjectCreateService(
      *    규칙 위반은 사용자에게 보여 줄 메시지(`project.name.alert`, `project.name.reserved.alert`)로 바꾼다.
      * 2. 소유자가 사용자도 조직도 아니면 `project.owner.invalidate`.
      * 3. 소유자가 사용자인데 만드는 사람 본인이 아니면 `project.owner.invalidate`.
-     * 4. 같은 소유자에 같은 이름이 있으면(대소문자 무시) `project.name.duplicate`.
+     * 4. 같은 소유자에 같은 이름의 프로젝트가 있으면(대소문자 무시) `project.name.duplicate`, 같은 조직에 같은 이름의 팀이 있으면 `project.name.duplicate.team`(X-44).
      *
      * 예약어는 대소문자를 가리지 않고 거부한다. v1.6 구현이 `ignoreCase` 분기를 거꾸로 써서 기본 설정에서
      * 오히려 대소문자를 무시하기 때문이다([refactoring-backlog.md] R-13).
@@ -86,9 +86,7 @@ class ProjectCreateService(
         val ownerIsOrganization = owner != null && organizations.existsByNameIgnoreCase(owner)
         if (ownerUser == null && !ownerIsOrganization) errors.reject("owner", "project.owner.invalidate")
         if (ownerUser != null && ownerUser.id != creator?.id) errors.reject("owner", "project.owner.invalidate")
-        if (owner != null && name != null && names.taken(owner, name)) {
-            errors.reject("name", "project.name.duplicate")
-        }
+        if (owner != null && name != null) names.holder(owner, name)?.let { errors.reject("name", it.messageKey) }
 
         // 이름 규칙 위반은 안내 문구로 바꾼다.
         errors.first("name")?.let { first ->
@@ -114,7 +112,7 @@ class ProjectCreateService(
         val owner = organization?.name ?: users.findByLoginIdIgnoreCase(written)?.loginId ?: written
         val name = requireNotNull(form.name)
         nameLocks.holdUntilCompletion(owner, name, organization)
-        if (names.taken(owner, name)) throw ProjectNameTakenException(owner, name)
+        names.holder(owner, name)?.let { throw ProjectNameTakenException(owner, name, it) }
         val project = Project(
             owner = owner,
             name = form.name,

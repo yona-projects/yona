@@ -61,8 +61,9 @@ object SchemaMetadata {
      * - X-34 브랜치 보호 규칙 묶음(D-46): `ruleset`
      * - X-9 감사 로그(D-62)와 외부 전송 위치(D-63): `audit_log`, `audit_chain_head`, `audit_stream_cursor`
      * - 로그인과 기기 코드의 실패 횟수와 잠금(A-464): `attempt_record`
+     * - X-44 조직 팀(D-84): `team`, `team_user`, `team_project`
      */
-    val INTENDED_ADDITIONS: Set<String> = setOf("pull_request_assignee", "pull_request_issue_label", "pull_request_review", "organization_oauth_policy", "organization_oauth_approval", "lfs_lock", "oidc_sso_settings", "saml2_sso_settings", "ldap_settings", "api_token", "pull_request_review_request", "ruleset", "device_authorization", "audit_log", "audit_chain_head", "audit_stream_cursor", "gpg_key", "ssh_key", "deploy_key", "two_factor_credential", "two_factor_backup_code", "known_device", "site_setting", "oauth_client", "oauth_authorization", "oauth_consent", "api_token_scope", "device_authorization_scope", "attempt_record")
+    val INTENDED_ADDITIONS: Set<String> = setOf("pull_request_assignee", "pull_request_issue_label", "pull_request_review", "organization_oauth_policy", "organization_oauth_approval", "lfs_lock", "oidc_sso_settings", "saml2_sso_settings", "ldap_settings", "api_token", "pull_request_review_request", "ruleset", "device_authorization", "audit_log", "audit_chain_head", "audit_stream_cursor", "gpg_key", "ssh_key", "deploy_key", "two_factor_credential", "two_factor_backup_code", "known_device", "site_setting", "oauth_client", "oauth_authorization", "oauth_consent", "api_token_scope", "device_authorization_scope", "attempt_record", "team", "team_user", "team_project")
 
     /**
      * v1.6 최종 스키마의 기존 테이블에 추가 개발 항목이 일부러 더한 컬럼이다(테이블 이름 -> 컬럼 이름들). 더할 때는 `decisions.md`에 근거를 적고 여기에 올린다.
@@ -71,8 +72,9 @@ object SchemaMetadata {
      * - 병합 검사가 끝까지 본 커밋과 받는 브랜치(A-714): `pull_request.checked_commit_id`, `checked_to_branch`
      * - X-26 임시 저장 리뷰(D-38): `comment_thread.pending_date`, `review_comment.pending_date`, `review_comment.edited_date`(리뷰 댓글 고치기, D-38 7번)
      * - X-17 프로젝트 위키 켜기와 끄기(D-61): `project_menu_setting.wiki`
+     * - X-44 조직 팀(D-84): `organization.members_can_create_teams`
      */
-    val INTENDED_ADDED_COLUMNS: Map<String, Set<String>> = mapOf("pull_request" to setOf("rebase_blocked", "checked_commit_id", "checked_to_branch"), "project" to setOf("is_dismissing_stale_approvals", "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge", "default_merge_method"), "comment_thread" to setOf("pending_date"), "review_comment" to setOf("pending_date", "edited_date"), "project_menu_setting" to setOf("wiki"))
+    val INTENDED_ADDED_COLUMNS: Map<String, Set<String>> = mapOf("pull_request" to setOf("rebase_blocked", "checked_commit_id", "checked_to_branch"), "project" to setOf("is_dismissing_stale_approvals", "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge", "default_merge_method"), "comment_thread" to setOf("pending_date"), "review_comment" to setOf("pending_date", "edited_date"), "project_menu_setting" to setOf("wiki"), "organization" to setOf("members_can_create_teams"))
 
     /** v1.6 컬럼 타입 문자열(MariaDB `column_type`)을 [ColumnType]으로 바꾼다. */
     private fun parseV16Type(columnType: String): ColumnType = when {

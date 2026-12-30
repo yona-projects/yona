@@ -28,6 +28,7 @@ class AuditCoverageTest {
         "domain/webhook/WebhookService.kt" to listOf("create", "delete"),
         "domain/project/OrganizationService.kt" to listOf("create"),
         "domain/project/OrganizationManagementService.kt" to listOf("addMember", "editMember", "removeMember", "leave", "update", "delete"),
+        "domain/team/TeamService.kt" to listOf("create", "update", "delete", "addMember", "changeRole", "removeMember", "setProjectPermission", "setAllProjectsPermission", "setMembersCanCreate"),
         "domain/site/SiteUserService.kt" to listOf("deleteUser", "changeState", "toggleGuest", "toggleSiteAdmin"),
         "domain/user/AccountService.kt" to listOf("resetPassword", "addEmail", "deleteEmail", "confirmEmail", "setAsMainEmail", "updateProfile"),
         "domain/user/SignupService.kt" to listOf("create"),

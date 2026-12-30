@@ -113,7 +113,7 @@ class ProjectDeletionService(
         listOf(
             "project_label", "project_user", "project_menu_setting", "project_pushed_branch", "project_transfer",
             "user_project_notification", "user_enrolled_project", "favorite_project", "recent_project", "project_visitation",
-            "title_head", "commit_comment", "ruleset", "deploy_key"
+            "title_head", "commit_comment", "ruleset", "deploy_key", "team_project"
         ).forEach { native("delete from $it where project_id = :id", projectId) }
 
         native("delete from project where id = :id", projectId)
@@ -253,7 +253,7 @@ class ProjectDeletionService(
             "issue_sharer", "issue_voter", "milestone", "posting", "posting_comment", "posting_issue_label", "project_label",
             "project_menu_setting", "project_pushed_branch", "project_transfer", "project_user", "project_visitation", "pull_request",
             "pull_request_assignee", "pull_request_commit", "pull_request_event", "pull_request_issue_label", "pull_request_review", "pull_request_review_request", "pull_request_reviewers", "recent_issue", "recent_project", "review_comment",
-            "title_head", "user_enrolled_project", "user_project_notification", "webhook", "webhook_thread"
+            "team_project", "title_head", "user_enrolled_project", "user_project_notification", "webhook", "webhook_thread"
         )
     }
 }

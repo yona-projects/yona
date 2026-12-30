@@ -7,7 +7,7 @@ updated: 2026-12-29
 
 # 데이터 내보내기와 가져오기
 
-코드: `domain/site/DataTables`(84개 테이블 명세: v1.6의 47개와 추가 항목의 테이블 23개, 사용자 데이터와 감사 기록 테이블 14개, 아래 "추가 항목의 테이블" 절과 [데이터 교정 스크립트와 알려진 한계](../architecture/data-fix-and-known-limits.md)의 R-56-2 절), `DataService`, `web/site/SiteDataController`.
+코드: `domain/site/DataTables`(87개 테이블 명세: v1.6의 47개와 추가 항목의 테이블 26개, 사용자 데이터와 감사 기록 테이블 14개, 아래 "추가 항목의 테이블" 절과 [데이터 교정 스크립트와 알려진 한계](../architecture/data-fix-and-known-limits.md)의 R-56-2 절), `DataService`, `web/site/SiteDataController`.
 
 ## 파일 모양
 
@@ -34,7 +34,7 @@ updated: 2026-12-29
 
 기존 데이터를 교체하므로 가져오기 전에 반드시 내보내기로 백업한다. Git 저장소와 첨부 파일 본문은 다루지 않는다.
 
-## 추가 항목의 테이블 (84개 중 23개)
+## 추가 항목의 테이블 (87개 중 26개)
 
 v1.6 파일에는 없는 테이블이라 **없는 파일을 가져와도 된다.** 파일에 이 테이블이 없을 때의 동작은 테이블 종류에 따라 다르다. 사용자, 프로젝트, 조직 번호를 가리키는 테이블은 파일에 그 부모 테이블이 있는데 이 테이블이 없으면(번호가 바뀌어 엉뚱하게 붙을 수 있으므로) 남아 있던 행을 비우고, 어느 경우든 없는 부모를 가리키는 행은 지운다(`DataService`의 `clean…`). **사이트 설정 테이블은 파일에 없으면 지금 설정을 그대로 둔다.**
 
@@ -49,6 +49,7 @@ v1.6 파일에는 없는 테이블이라 **없는 파일을 가져와도 된다.
 | X-39 조직 OAuth 앱 정책(2026-11-03에 더함) | `ORGANIZATION_OAUTH_POLICY`, `ORGANIZATION_OAUTH_APPROVAL` |
 | X-8 Git LFS 잠금(2026-11-03에 더함) | `LFS_LOCK`(객체 파일은 데이터 폴더 `repo/lfs`에 있어 이 파일에 들어가지 않는다) |
 | X-16, D-82 사내 로그인 설정(2026-11-03에 더함) | `LDAP_SETTINGS`, `OIDC_SSO_SETTINGS`, `SAML2_SSO_SETTINGS`(각각 한 행) |
+| X-44 조직 팀(2026-12-31에 더함). 조직은 있고 팀이 없는 파일을 가져오면 비우고, 없는 것을 가리키는 행은 지운다 | `TEAM`, `TEAM_PROJECT`, `TEAM_USER` |
 
 - **비밀 값**: `OIDC_SSO_SETTINGS.client_secret`, `SAML2_SSO_SETTINGS.sp_private_key`와 `sp_previous_private_key`, `TWO_FACTOR_CREDENTIAL.secret_encrypted`는 사이트 비밀 키(`yona.secret`)로 암호화되어 있다. **다른 사이트로 옮길 때는 비밀 키를 같게 해야 풀린다.** 다르면 SSO 설정은 가져오지만 클라이언트 비밀 값을 다시 입력하고 SP 키를 다시 만들어야 한다.
 - **내보내지 않는 것**: `device_authorization`과 `device_authorization_scope`(잠깐 쓰는 값), `user_verification`(가입 인증 코드), `attempt_record`(연속 실패 횟수). SSO와 LDAP의 **연결 정보(`user_credential`, `linked_account`)는 v1.6처럼 내보내지 않는다.** 파일에 사용자 테이블이 있으면 번호의 주인이 달라지므로 `attempt_record`를 뺀 이 테이블들을 비운다. 감사 기록(`audit_log`, `audit_chain_head`, `audit_stream_cursor`)은 2026-11-05부터 내보낸다(A-375). 그래서 사이트를 옮기면 SSO 사용자는 다음 로그인 때 확인된 같은 이메일로 다시 연결된다.

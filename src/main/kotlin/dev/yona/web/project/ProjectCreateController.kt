@@ -74,7 +74,7 @@ class ProjectCreateController(
         val project = try {
             createService.create(form, requireNotNull(creator))
         } catch (e: ProjectNameTakenException) {
-            return formView(form, FormErrors().apply { reject("name", "project.name.duplicate") }).also { it.status = HttpStatus.BAD_REQUEST }
+            return formView(form, FormErrors().apply { reject("name", e.holder.messageKey) }).also { it.status = HttpStatus.BAD_REQUEST }
         }
         return RedirectSupport.see(request, response, dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
     }

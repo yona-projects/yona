@@ -172,7 +172,10 @@ class Organization(
     var id: Long? = null,
     var name: String? = null,
     var created: Date? = null,
-    var descr: String? = null
+    var descr: String? = null,
+    /** 조직의 일반 구성원이 팀을 만들 수 있는지이다(추가 개발 항목 X-44, `decisions.md` D-84). `null`(열이 없던 옛 행)은 만들 수 있는 것으로 본다. */
+    @Column(name = "members_can_create_teams")
+    var membersCanCreateTeams: Boolean? = true
 )
 
 /** 조직 구성원과 그 역할이다. */

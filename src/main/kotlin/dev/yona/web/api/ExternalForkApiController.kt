@@ -78,7 +78,7 @@ class ExternalForkApiController(
         if (nameNode != null && !nameNode.isString) return requests.message(HttpStatus.BAD_REQUEST, "name must be a string")
         val name = if (nameNode == null) forks.suggestName(original, destination) else nameNode.asString("")
         if (ProjectNameRules.violations(name).isNotEmpty()) return requests.message(HttpStatus.BAD_REQUEST, "invalid project name")
-        if (forks.nameTaken(destination, name)) return requests.message(HttpStatus.CONFLICT, "a project with the same name exists")
+        forks.nameHolder(destination, name)?.let { return requests.message(HttpStatus.CONFLICT, it.apiMessage) }
 
         val scopeNode = json.get("projectScope")?.takeIf { !it.isNull }
         val scope = if (scopeNode == null) {
@@ -93,7 +93,7 @@ class ExternalForkApiController(
             val fork = forks.fork(original, destination, name, scope, user)
             ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to projectJson.project(fork, user)))
         } catch (e: dev.yona.domain.project.ProjectNameTakenException) {
-            requests.message(HttpStatus.CONFLICT, "a project with the same name exists")
+            requests.message(HttpStatus.CONFLICT, e.holder.apiMessage)
         } catch (e: dev.yona.domain.project.ProjectChangedException) {
             throw e // 공통 처리기가 409로 답한다
         } catch (e: Exception) {

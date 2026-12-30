@@ -53,13 +53,13 @@ class GlobalErrorHandler(private val layoutModelFactory: LayoutModelFactory, pri
     fun apiHiddenProject(): ResponseEntity<Map<String, String>> = apiError(HttpStatus.FORBIDDEN)
 
     /**
-     * 확인한 뒤에 다른 요청이 같은 이름의 프로젝트를 만들어 이름을 쓸 수 없다. 외부 REST에는 미리 확인했을 때와 같은 409이고, 화면에는 이름이 겹친다는 400 화면이다. 만들기처럼
+     * 확인한 뒤에 다른 요청이 같은 이름의 프로젝트나 팀을 만들어 이름을 쓸 수 없다. 외부 REST에는 미리 확인했을 때와 같은 409이고, 화면에는 이름이 겹친다는 400 화면이다. 만들기처럼
      * 폼이나 다른 모양으로 답하는 곳은 직접 처리한다.
      */
     @ExceptionHandler(ProjectNameTakenException::class)
     fun projectNameTaken(e: ProjectNameTakenException, request: HttpServletRequest): Any {
         log.warn("{}", e.message)
-        return if (isApi(request)) apiError(HttpStatus.CONFLICT, "a project with the same name exists") else withLayout(ErrorViews.badRequest("project.name.duplicate"), request)
+        return if (isApi(request)) apiError(HttpStatus.CONFLICT, e.holder.apiMessage) else withLayout(ErrorViews.badRequest(e.holder.messageKey), request)
     }
 
     /** 읽은 뒤에 다른 요청이 프로젝트나 그 주인인 조직을 바꿨거나 지웠거나, 다른 작업이 끝나지 않아 시작하지 못했다. 외부 REST에는 409이고, 화면에는 다시 시도하라는 400 화면이다. */

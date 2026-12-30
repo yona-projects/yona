@@ -31,6 +31,7 @@ import java.io.InputStream
 @Service
 @Transactional
 class OrganizationManagementService(
+    private val teams: dev.yona.domain.team.TeamCleanup,
     private val nameLocks: ProjectNameLocks,
     private val organizations: OrganizationRepository,
     private val organizationUsers: OrganizationUserRepository,
@@ -149,7 +150,7 @@ class OrganizationManagementService(
     private fun removeRows(orgId: Long, userId: Long): List<OrganizationUser>? {
         organizations.lockById(orgId)
         if (isLastAdmin(orgId, userId)) return null
-        return organizationUsers.findByUserForUpdate(orgId, userId).also { organizationUsers.deleteAll(it) }
+        return organizationUsers.findByUserForUpdate(orgId, userId).also { organizationUsers.deleteAll(it); teams.leftOrganization(orgId, userId) }
     }
 
     /**
@@ -242,6 +243,7 @@ class OrganizationManagementService(
         oauthApps.deleteOwnedBy(dev.yona.domain.oauth2server.ClientOwner.of(organization))
         em.createNativeQuery("delete from organization_oauth_approval where organization_id = :id").setParameter("id", orgId).executeUpdate()
         em.createNativeQuery("delete from organization_oauth_policy where organization_id = :id").setParameter("id", orgId).executeUpdate()
+        teams.organizationDeleted(orgId)
         em.createNativeQuery("delete from user_enrolled_organization where organization_id = :id").setParameter("id", orgId).executeUpdate()
         em.createNativeQuery("delete from favorite_organization where organization_id = :id").setParameter("id", orgId).executeUpdate()
         em.createNativeQuery("delete from organization_user where organization_id = :id").setParameter("id", orgId).executeUpdate()

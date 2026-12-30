@@ -652,6 +652,46 @@ class DataExchangeTest : AbstractIntegrationTest() {
         assertEquals(0, count("lfs_lock"))
     }
 
+    /** 조직 하나와 그 안의 프로젝트, 사용자, 팀, 팀의 구성원과 권한을 번호를 정해 넣는다. */
+    private fun insertTeam(base: Long) {
+        insertWithId("insert into n4user(id, login_id, name) values (?, ?, ?)", base + 1, "team$base", "팀원")
+        insertWithId("insert into organization(id, name, descr, created, members_can_create_teams) values (?, ?, null, current_timestamp, ?)", base + 2, "teamorg$base", false)
+        insertWithId("insert into project(id, name, owner, organization_id) values (?, ?, ?, ?)", base + 3, "teamp", "teamorg$base", base + 2)
+        insertWithId("insert into team(id, organization_id, name, description, all_projects_permission, notifications_enabled, created_date) values (?, ?, ?, ?, ?, ?, current_timestamp)", base + 4, base + 2, "디자인", "설명", "READ", false)
+        insertWithId("insert into team_user(id, team_id, user_id, ${q("role")}, created_date) values (?, ?, ?, ?, current_timestamp)", base + 5, base + 4, base + 1, "MAINTAINER")
+        insertWithId("insert into team_project(id, team_id, project_id, permission, created_date) values (?, ?, ?, ?, current_timestamp)", base + 6, base + 4, base + 3, "WRITE")
+    }
+
+    @Test
+    fun `팀과 구성원과 권한과 조직의 설정을 내보내고 다시 가져온다 (X-44)`() {
+        insertTeam(882100)
+        val bytes = exportBytes()
+        for (table in listOf("team_project", "team_user", "team")) jdbc.update("delete from $table")
+        jdbc.update("update organization set members_can_create_teams = null where id = 882102")
+        assertEquals(listOf(true, true, true), listOf("TEAM", "TEAM_PROJECT", "TEAM_USER").map { it in service.import(ByteArrayInputStream(bytes)).imported })
+        assertEquals(mapOf("ORGANIZATION_ID" to 882102L, "NAME" to "디자인", "DESCRIPTION" to "설명", "ALL_PROJECTS_PERMISSION" to "READ"), jdbc.queryForMap("select organization_id, name, description, all_projects_permission from team where id = 882104").mapKeys { it.key.uppercase() }.mapValues { (_, v) -> if (v is Number) v.toLong() else v })
+        assertEquals(listOf(false, false), listOf("select notifications_enabled from team where id = 882104", "select members_can_create_teams from organization where id = 882102").map { jdbc.queryForObject(it, Boolean::class.java) })
+        assertEquals("MAINTAINER", jdbc.queryForObject("select ${q("role")} from team_user where team_id = 882104 and user_id = 882101", String::class.java))
+        assertEquals("WRITE", jdbc.queryForObject("select permission from team_project where team_id = 882104 and project_id = 882103", String::class.java))
+    }
+
+    @Test
+    fun `팀이 없는 옛 파일을 가져오면 남아 있던 팀을 비우고 조직의 설정은 팀을 만들 수 있음이 된다 (X-44)`() {
+        insertTeam(882200)
+        import("""{"N4USER": [{"id": 882201, "login_id": "team882200", "name": "팀원"}], "ORGANIZATION": [{"id": 882202, "name": "teamorg882200", "descr": null, "created": 1700000000000}], "PROJECT": []}""")
+        assertEquals(listOf(0, 0, 0), listOf("team", "team_user", "team_project").map { count(it) })
+        assertEquals(true, jdbc.queryForObject("select members_can_create_teams from organization where id = 882202", Boolean::class.java))
+    }
+
+    @Test
+    fun `가져온 뒤 없는 조직이나 사용자나 프로젝트를 가리키는 팀의 행은 정리한다 (X-44)`() {
+        insertTeam(882300)
+        import("""{"TEAM": [{"id": 1, "organization_id": 882302, "name": "ok", "description": null, "all_projects_permission": null, "notifications_enabled": true, "created_date": 1700000000000}, {"id": 2, "organization_id": 999031, "name": "lost", "description": null, "all_projects_permission": null, "notifications_enabled": true, "created_date": 1700000000000}],
+            "TEAM_PROJECT": [{"id": 1, "team_id": 1, "project_id": 882303, "permission": "READ", "created_date": 1700000000000}, {"id": 2, "team_id": 1, "project_id": 999032, "permission": "READ", "created_date": 1700000000000}, {"id": 3, "team_id": 2, "project_id": 882303, "permission": "READ", "created_date": 1700000000000}],
+            "TEAM_USER": [{"id": 1, "team_id": 1, "user_id": 882301, "role": "MEMBER", "created_date": 1700000000000}, {"id": 2, "team_id": 1, "user_id": 999033, "role": "MEMBER", "created_date": 1700000000000}, {"id": 3, "team_id": 2, "user_id": 882301, "role": "MEMBER", "created_date": 1700000000000}]}""")
+        assertEquals(listOf(listOf("1"), listOf("1"), listOf("1")), listOf("team", "team_project", "team_user").map { jdbc.queryForList("select id from $it", String::class.java) })
+    }
+
     @Test
     fun `테이블 이름은 대소문자를 구분하지 않고 찾는다`() {
         import("""{"label": [{"id": 72, "name": "lower", "category": null}]}""")

@@ -88,7 +88,7 @@ class ProjectImportService(
             is Checked.Passed -> checked.project
         }
         val key = "${project.owner}/${project.name}".lowercase()
-        if (!importing.add(key)) return duplicated()
+        if (!importing.add(key)) return duplicated(NameHolder.PROJECT)
         val temporary = repositories.importing(project)
         try {
             fetch(form, temporary)?.let { return ImportResult.Rejected(it) }
@@ -104,7 +104,7 @@ class ProjectImportService(
         data class Failed(val result: ImportResult) : Checked
     }
 
-    private fun duplicated() = ImportResult.Rejected(FormErrors().apply { reject("name", "project.name.duplicate") })
+    private fun duplicated(holder: NameHolder) = ImportResult.Rejected(FormErrors().apply { reject("name", holder.messageKey) })
 
     /** 입력을 검증한다. 통과하면 아직 저장하지 않은 프로젝트를 돌려준다. */
     private fun check(form: ProjectImportForm, creator: User): Checked {
@@ -130,7 +130,7 @@ class ProjectImportService(
         if (organization != null && !permissions.organizationRole(creator.id, organization.id, RoleType.ORG_ADMIN)) {
             return Checked.Failed(ImportResult.Forbidden)
         }
-        if (owner != null && name != null && names.taken(owner, name)) errors.reject("name", "project.name.duplicate")
+        if (owner != null && name != null) names.holder(owner, name)?.let { errors.reject("name", it.messageKey) }
         if (LegacyText.isBlank(form.url)) errors.reject("url", key("project.import.error.empty.url", vcs))
         else if (!isAllowedSource(form.url.orEmpty())) errors.reject("url", key("project.import.error.wrong.url", vcs))
         if (errors.hasErrors()) {
@@ -150,7 +150,7 @@ class ProjectImportService(
         val owner = requireNotNull(project.owner)
         val name = requireNotNull(project.name)
         nameLocks.holdUntilCompletion(owner, name, project.organization)
-        if (names.taken(owner, name)) return duplicated()
+        names.holder(owner, name)?.let { return duplicated(it) }
         // 같은 이름의 프로젝트가 없는데 디렉터리가 남아 있으면 이전에 실패한 흔적이므로 지운다(새 프로젝트를 만들 때와 같다)
         repositories.deleteRepository(project)
         check(repositories.moveRepository(temporary, owner, name)) { "가져온 저장소를 $owner/$name 으로 옮기지 못했습니다" }

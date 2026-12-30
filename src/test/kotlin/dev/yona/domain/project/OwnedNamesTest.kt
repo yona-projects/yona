@@ -13,6 +13,7 @@ class OwnedNamesTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var names: OwnedNames
     @Autowired private lateinit var projects: ProjectRepository
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
 
     private fun project(owner: String, name: String) = projects.save(Project(owner = owner, name = name, vcs = "GIT", projectScope = ProjectScope.PRIVATE))
 
@@ -30,8 +31,20 @@ class OwnedNamesTest : AbstractIntegrationTest() {
         val mine = project("on-owner", "mine"); val other = project("on-owner", "other")
         assertEquals(
             mapOf("내 이름" to false, "내 이름의 대소문자" to false, "남의 이름" to true, "남이 본 내 이름" to true, "번호 없음" to true),
-            mapOf("내 이름" to names.takenByOther("on-owner", "mine", mine.id), "내 이름의 대소문자" to names.takenByOther("on-owner", "MINE", mine.id), "남의 이름" to names.takenByOther("on-owner", "Other", mine.id),
-                "남이 본 내 이름" to names.takenByOther("on-owner", "mine", other.id), "번호 없음" to names.takenByOther("on-owner", "mine", null))
+            mapOf("내 이름" to (names.holder("on-owner", "mine", mine.id) != null), "내 이름의 대소문자" to (names.holder("on-owner", "MINE", mine.id) != null), "남의 이름" to (names.holder("on-owner", "Other", mine.id) != null),
+                "남이 본 내 이름" to (names.holder("on-owner", "mine", other.id) != null), "번호 없음" to (names.holder("on-owner", "mine", null) != null))
         )
+    }
+
+    @Test
+    fun `조직의 팀이 쓰는 이름도 쓰이고 있고 누가 쓰는지 구분한다 (X-44)`() {
+        val organization = given.organization(); val owner = organization.name!!
+        given.team(organization, "Design"); val project = given.project(organization, "api"); given.team(given.organization(), "elsewhere")
+        assertEquals(
+            mapOf("design" to NameHolder.TEAM, "API" to NameHolder.PROJECT, "elsewhere" to null, "none" to null),
+            listOf("design", "API", "elsewhere", "none").associateWith { names.holder(owner.uppercase(), it) }
+        )
+        assertEquals(listOf(true, true, false), listOf(names.taken(owner, "DESIGN"), (names.holder(owner, "design", project.id) != null), (names.holder(owner, "API", project.id) != null)))
+        assertEquals(listOf(null, NameHolder.TEAM), listOf(names.holder(owner, "api", project.id), names.holder(owner, "design", project.id)))
     }
 }

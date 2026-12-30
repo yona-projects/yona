@@ -5,6 +5,7 @@ import dev.yona.access.asResource
 import dev.yona.config.YonaProperties
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.project.NameHolder
 import dev.yona.domain.project.DescriptionRules
 import dev.yona.domain.project.OrganizationService
 import dev.yona.domain.project.ProjectCreateService
@@ -187,10 +188,10 @@ class ExternalProjectManageApiController(
 
     // --- 입력 읽기 ---
 
-    /** 서비스가 돌려주는 필드별 오류를 응답으로 바꾼다. 같은 이름이 이미 있으면 409, 그 밖은 400이다. */
+    /** 서비스가 돌려주는 필드별 오류를 응답으로 바꾼다. 같은 이름의 프로젝트나 팀이 이미 있으면 409, 그 밖은 400이다. */
     private fun invalid(fields: Map<String, List<String>>): ResponseEntity<*> {
-        val duplicate = fields.values.flatten().any { it == "project.name.duplicate" }
-        return if (duplicate) requests.message(HttpStatus.CONFLICT, "a project with the same name exists")
+        val holder = fields.values.flatten().firstNotNullOfOrNull { key -> NameHolder.entries.firstOrNull { it.messageKey == key } }
+        return if (holder != null) requests.message(HttpStatus.CONFLICT, holder.apiMessage)
         else requests.message(HttpStatus.BAD_REQUEST, "invalid value: " + fields.entries.joinToString(", ") { (field, keys) -> "$field(${keys.first()})" })
     }
 

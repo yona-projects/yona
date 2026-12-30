@@ -101,8 +101,8 @@ class ForkController(
         val destination = forks.destination(request.getParameter("owner"), user)
         val base = siteUrls.path(dev.yona.util.UrlPaths.projectPath(project.owner, project.name))
 
-        if (forks.nameTaken(destination, forkName.orEmpty())) {
-            return RedirectSupport.see(request, response, "$base/newFork?forkOwner=$destination", mapOf(RedirectSupport.WARNING to "project.name.duplicate"))
+        forks.nameHolder(destination, forkName.orEmpty())?.let {
+            return RedirectSupport.see(request, response, "$base/newFork?forkOwner=$destination", mapOf(RedirectSupport.WARNING to it.messageKey))
         }
 
         return ModelAndView("pullrequest/clone")
@@ -135,7 +135,7 @@ class ForkController(
         val failed = linkedMapOf("status" to "failed", "url" to siteUrls.path("${dev.yona.util.UrlPaths.projectPath(original?.owner, original?.name)}/pullRequests"))
         // v1.6은 이름이나 공개 범위가 규칙에 맞지 않으면 500이었다(pullrequest-F17). 다른 실패와 같이 실패로 답해 화면이 알리게 한다.
         val scope = bind(forkName, projectScope) ?: return failed
-        if (original == null || forks.nameTaken(destination, forkName.orEmpty())) return failed
+        if (original == null || forks.nameHolder(destination, forkName.orEmpty()) != null) return failed
         return try {
             val fork = forks.fork(original, destination, requireNotNull(forkName), scope, user)
             linkedMapOf("status" to "success", "url" to siteUrls.path(dev.yona.util.UrlPaths.projectPath(fork.owner, fork.name)))

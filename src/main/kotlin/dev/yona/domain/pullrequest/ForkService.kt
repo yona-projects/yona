@@ -34,6 +34,7 @@ class ForkService(
     private val menuSettings: ProjectMenuSettingRepository,
     private val organizations: OrganizationRepository,
     private val names: dev.yona.domain.project.OwnedNames,
+    private val teams: dev.yona.domain.team.TeamCleanup,
     private val users: UserRepository,
     private val roles: RoleRepository,
     private val repositories: RepositoryService,
@@ -65,9 +66,9 @@ class ForkService(
     @Transactional(readOnly = true)
     fun existingForks(original: Project, destination: String): List<Project> = projects.findByOwnerAndOriginalProjectId(destination, requireNotNull(original.id))
 
-    /** [destination] 소유자에게 같은 이름(대소문자 무시)의 프로젝트가 있으면 `true`이다 (v1.6 `Project.exists`). */
+    /** [destination] 소유자 아래에서 [name](대소문자 무시)을 쓰고 있는 것이다. 쓰이지 않으면 `null`이다 (v1.6 `Project.exists`). */
     @Transactional(readOnly = true)
-    fun nameTaken(destination: String, name: String): Boolean = names.taken(destination, name)
+    fun nameHolder(destination: String, name: String): dev.yona.domain.project.NameHolder? = names.holder(destination, name)
 
     /** 소유자 이름이 조직 이름이면 `true`이다. 포크 폼이 조직에는 "그룹 내 공개"를 더 보여 준다. */
     @Transactional(readOnly = true)
@@ -76,7 +77,7 @@ class ForkService(
     /**
      * 원본을 복제해 포크 프로젝트를 만든다. 원본의 설명, VCS, 메뉴 설정을 물려받고 공개 범위와 이름은 입력을 따른다.
      * 소유자가 조직이면 조직에 연결한다. 만든 사람은 매니저, 사이트 관리자는 SITEMANAGER 역할을 받는다 (v1.6 `Project.create`).
-     * v1.6처럼 구독과 방문 기록은 남기지 않는다.
+     * v1.6처럼 구독과 방문 기록은 남기지 않는다. 원본과 같은 조직으로 포크하면 원본에 직접 추가한 팀의 권한도 물려받는다(X-44).
      *
      * 저장소 복제가 실패하면 예외가 나가고 트랜잭션이 취소되어 프로젝트가 남지 않는다. v1.6은 복제 뒤에 프로젝트를 저장했으므로
      * 같은 결과이다. 복제한 저장소는 트랜잭션이 취소될 때 [RepositoryService.cloneRepository]가 지운다.
@@ -90,7 +91,7 @@ class ForkService(
         // 조직은 대소문자를 가리지 않고 찾으므로 등록된 표기로 둔다
         val owner = organization?.name ?: destination
         nameLocks.holdUntilCompletion(owner, name, organization)
-        if (names.taken(owner, name)) throw dev.yona.domain.project.ProjectNameTakenException(owner, name)
+        names.holder(owner, name)?.let { throw dev.yona.domain.project.ProjectNameTakenException(owner, name, it) }
         val fork = Project(
             owner = owner, name = name, overview = original.overview, vcs = original.vcs, projectScope = scope,
             organization = organization, originalProject = original
@@ -102,6 +103,7 @@ class ForkService(
         copyMenuSetting(original, fork)
         assignRole(SITE_MANAGER_ID, fork, RoleType.SITEMANAGER)
         assignRole(requireNotNull(creator.id), fork, RoleType.MANAGER)
+        teams.forked(original, fork)
         audit.record(dev.yona.domain.audit.auditProject("project.forked", fork, mapOf("original" to "${original.owner}/${original.name}", "originalId" to original.id)))
         return fork
     }

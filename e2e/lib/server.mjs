@@ -1,6 +1,6 @@
 // Yona 서버를 확인 도구용으로 띄우고 내리는 도우미이다. 부트 jar를 H2 파일 DB와 전용 데이터 폴더로 실행한다.
 // 첫 실행에는 사이트 비밀 키를 정하는 화면(관리자 계정 입력)이 나오므로 한 번 채우고 다시 시작한다.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync, mkdirSync, openSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -45,15 +45,26 @@ async function poll(server, base, timeoutMs) {
   throw new Error('서버가 제때 뜨지 않았다: ' + base);
 }
 
+/** H2 파일 DB의 주소이다. [shared]이면 서버가 도는 동안 다른 프로세스도 함께 연다(`AUTO_SERVER`). */
+const databaseUrl = (dataDir, shared) => `jdbc:h2:file:${join(dataDir, 'db')};${shared ? 'AUTO_SERVER=TRUE' : 'DB_CLOSE_DELAY=-1'}`;
+
+/** `sharedDb`로 띄운 서버의 DB에 SQL을 실행한다. 조회이면 첫 줄(열 이름)을 뺀 줄을 `|`로 나눠 돌려준다. H2 드라이버는 부트 jar에서 꺼내 쓴다. */
+function runSql(dataDir, jar, sql) {
+  const lib = join(dataDir, 'h2'); if (!existsSync(lib)) execFileSync('unzip', ['-qoj', jarPath(jar), 'BOOT-INF/lib/h2-*.jar', '-d', lib]);
+  const out = execFileSync(JAVA, ['-cp', join(lib, readdirSync(lib)[0]), 'org.h2.tools.Shell', '-url', databaseUrl(dataDir, true), '-user', 'sa', '-password', '', '-sql', sql], { encoding: 'utf8' });
+  const lines = out.trim().split('\n'); const end = lines.findIndex((l) => /^\(\d+ rows?, /.test(l));
+  return end < 0 ? [] : lines.slice(1, end).map((l) => l.split('|').map((v) => v.trim()));
+}
+
 /**
  * 서버 프로세스를 띄운다. `exited`는 프로세스가 끝나면 끝난 까닭(종료 코드나 신호)으로 이행되고, `stop()`은 끝날 때까지 기다린다. 이미 끝난 프로세스이면 바로 돌아온다.
  */
-async function spawnServer(port, dataDir, jar, extraArgs = []) {
+async function spawnServer(port, dataDir, jar, extraArgs = [], sharedDb = false) {
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
   const logFile = join(dataDir, 'server.log'); const log = openSync(logFile, 'a');
   const child = spawn(JAVA, ['-Xmx1g', '-jar', jarPath(jar), `--server.port=${port}`, `--yona.data-dir=${dataDir}`, '--yona.git-default-branch=master', '--yona.update.interval=0', ...extraArgs,
-    `--spring.datasource.url=jdbc:h2:file:${join(dataDir, 'db')};DB_CLOSE_DELAY=-1`], { stdio: ['ignore', log, log], detached: false });
+    `--spring.datasource.url=${databaseUrl(dataDir, sharedDb)}`], { stdio: ['ignore', log, log], detached: false });
   let running = true;
   const exited = new Promise((done) => {
     child.once('exit', (code, signal) => { running = false; done(signal ? `신호 ${signal}` : `종료 코드 ${code}`); });
@@ -64,12 +75,12 @@ async function spawnServer(port, dataDir, jar, extraArgs = []) {
 
 /**
  * 서버를 시작한다. 데이터 폴더가 처음이면 사이트 비밀 키를 정하고 한 번 다시 시작한다.
- * 돌려주는 `stop()`은 서버를 내린다. `base`는 서버 주소이다.
+ * 돌려주는 `stop()`은 서버를 내린다. `base`는 서버 주소이다. `sharedDb`를 주면 `sql()`로 서버가 도는 동안 DB를 읽고 고칠 수 있다.
  */
-export async function startServer({ port = 19191, dataDir = join(ROOT, '.state', 'server'), jar = null, extraArgs = [] } = {}) {
+export async function startServer({ port = 19191, dataDir = join(ROOT, '.state', 'server'), jar = null, extraArgs = [], sharedDb = false } = {}) {
   const base = `http://localhost:${port}`;
   const first = !existsSync(join(dataDir, 'config', 'secret.properties'));
-  let server = await spawnServer(port, dataDir, jar, extraArgs);
+  let server = await spawnServer(port, dataDir, jar, extraArgs, sharedDb);
   await waitReady(server, base);
   if (first) {
     const body = new URLSearchParams({ loginId: ADMIN.loginId, name: ADMIN.name, email: ADMIN.email, password: ADMIN.password, retypedPassword: ADMIN.password });
@@ -87,8 +98,8 @@ export async function startServer({ port = 19191, dataDir = join(ROOT, '.state',
     }
     if (!existsSync(secretFile)) { await server.stop(); throw new Error(`환영 화면이 관리자 계정을 받아들이지 않았다(마지막 응답 HTTP ${last}). 비밀번호 정책을 확인한다`); }
     await server.stop();
-    server = await spawnServer(port, dataDir, jar, extraArgs);
+    server = await spawnServer(port, dataDir, jar, extraArgs, sharedDb);
     await waitReady(server, base);
   }
-  return { base, dataDir, first, stop: () => server.stop() };
+  return { base, dataDir, first, stop: () => server.stop(), sql: (sql) => runSql(dataDir, jar, sql) };
 }
