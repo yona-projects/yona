@@ -137,6 +137,7 @@
 - [Apache Magpie 연동](architecture/magpie-integration-plan.md): X-23 계획, 결정, 구현 결과. 어댑터 문서는 저장소의 `docs/magpie/tools-yona/`에 있다
 - [Cubrid·MSSQL 지원](architecture/cubrid-mssql-support.md): X-46 데이터베이스별 차이와 처리, 시험 결과
 - [조직 팀 기능 계획](architecture/team-plan.md): X-44 팀, 프로젝트 권한 세 단계(읽기, 쓰기, 관리), 조직의 모든 프로젝트 지정, 팀 멘션과 리뷰 요청. 확정, v2.1.0에서 구현(D-84)
+- [팀 기능 단계 0 상세 명세](architecture/team-stage-0.md): 구성원 판정과 이름 확인을 한곳으로 모은다. 바꾸는 곳, 먼저 실패할 시험 9개, Playwright 화면 비교
 - [서브 조직 명세](architecture/sub-organization-plan.md): X-66 `/조직/서브조직/프로젝트` 주소, 이름 규칙, 권한 상속, 단계. 명세 확정, X-44 다음에 구현(D-167)
 - [인증 구조 표준화 계획](architecture/auth-standardization-plan.md): X-43 비밀번호 처리를 한 곳으로(1단계), 토큰과 쿠키를 제공자와 `RememberMeServices`로(2단계), `formLogin`(3단계). 데이터 형식은 바꾸지 않는다. 2026-11-10 현재 코드에 맞게 갱신, 착수 승인(D-129), 1~3단계 구현 완료(2-4, 2-5 제외)
 - [LDAP 서버별 호환성 시험 결과](architecture/ldap-server-compat.md): `SpringLdapDirectory`(D-132)를 OpenLDAP(익명 허용, 익명 차단, 본인 항목만 읽기)와 Apache DS에 붙인 결과. 먼저 검색해 DN을 찾고(D-133) 조회용 계정은 선택. 본인 항목만 읽는 서버도 조회용 계정을 주면 된다. AD와 Apache DS의 익명 차단은 확인하지 못했다
