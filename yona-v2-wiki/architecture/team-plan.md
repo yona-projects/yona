@@ -269,7 +269,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### 5.2 단계 목록
 
-상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md), [단계 2](team-stage-2.md), [단계 3](team-stage-3.md)
+상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md), [단계 2](team-stage-2.md), [단계 3](team-stage-3.md), [단계 4](team-stage-4.md)
 
 | 단계 | 내용 | 끝나는 기준 |
 |---|---|---|
