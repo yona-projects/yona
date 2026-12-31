@@ -141,7 +141,7 @@ class PullRequestActionController(
             .addObject("open", pullRequest.open)
             .addObject("prTitle", pullRequest.title.orEmpty())
             .addObject("body", pullRequest.body.orEmpty())
-            .addObject("mergeResultUrl", "$toBase/newPullRequest/mergeResult")
+            .addObject("mergeResultUrl", "$toBase/pullRequest/${pullRequest.number}/mergeResult")
             .addObject("mentionUrl", "$toBase/mentionList?code=true")
     }
 

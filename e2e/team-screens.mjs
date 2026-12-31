@@ -272,6 +272,14 @@ try {
     const at = (name) => `/orgs/acme/teams/blind/projects/${name}`; const { keeper } = sessions; const row = async () => { await go('keeper', '/acme/secret/setting/teams'); return count('keeper', '#project-teams [data-team="blind"]'); };
     return { put: await rest(keeper, 'PUT', at('secret'), { permission: 'read' }), shown: await row(), removed: await rest(keeper, 'DELETE', at('secret')), gone: await row(), other: await rest(keeper, 'PUT', at('hidden'), { permission: 'read' }) };
   });
+  await scene('남의 포크에서 온 풀 리퀘스트와 이미 병합된 풀 리퀘스트의 제목을 수정 화면에서 고쳐 저장한다', 'lead', { open: ['고친 열린 요청', true], merged: ['고친 병합된 요청', true] }, async () => {
+    const list = (await sessions.lead.api('GET', '/owners/acme/projects/open/pullrequests?state=all')).items; const found = { open: list.find((one) => one.state === 'open'), merged: list.find((one) => one.state === 'merged') }; const seen = {};
+    for (const [state, title] of [['open', '고친 열린 요청'], ['merged', '고친 병합된 요청']]) {
+      const at = `/acme/open/pullRequest/${found[state].number}`; await go('lead', `${at}/editform`); await pages.lead.waitForTimeout(800); await pages.lead.locator('#title').fill(title); await pages.lead.screenshot({ path: join(out, `pull-edit-${state}.png`) });
+      await pages.lead.locator('form.nm button[type=submit]').first().click(); await pages.lead.waitForTimeout(1500); seen[state] = [(await sessions.lead.api('GET', `/owners/acme/projects/open/pullrequests/${found[state].number}`)).title, at === new URL(pages.lead.url()).pathname];
+    }
+    return seen;
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

@@ -236,4 +236,11 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
             call(manager, "PUT", at(project.name), """{"permission":"write"}"""), call(manager, "DELETE", at(project.name)), call(manager, "PUT", at(other.name), """{"permission":"write"}"""), call(manager, "GET", "$base/디자인"), call(given.user(), "PUT", at(project.name), """{"permission":"write"}""")
         ).map { it.status })
     }
+
+    @Test
+    fun `조직에서 나간 프로젝트의 옛 주소로 팀의 이름을 알아낼 수 없다 (I-679)`() {
+        design(); val mover = given.user(); val moved = given.project(owner = mover.loginId).also { it.previousOwnerLoginId = organization.name; it.previousName = "foo"; given.join(mover, it, dev.yona.domain.enumeration.RoleType.MANAGER) }; em.flush()
+        assertEquals(200, call(mover, "GET", "/owners/${organization.name}/projects/foo").status, moved.name)
+        assertEquals(listOf(403, 403), listOf("디자인", "없는팀").map { call(mover, "PUT", "$base/$it/projects/foo", """{"permission":"read"}""").status })
+    }
 }

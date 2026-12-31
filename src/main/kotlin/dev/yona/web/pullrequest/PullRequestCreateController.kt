@@ -26,6 +26,8 @@ import dev.yona.web.PostAttachments
 import dev.yona.web.RedirectSupport
 import dev.yona.web.TemplateHelper
 import dev.yona.web.access.AnonymousCheck
+import dev.yona.web.access.CodeAccessCheck
+import dev.yona.web.access.IsAllowed
 import dev.yona.web.access.IsCreatable
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.web.access.RequiresVcs
@@ -148,8 +150,30 @@ class PullRequestCreateController(
         val fromBranch = pullRequestBranches.canonical(from, request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).firstOrNull()?.name)
         val toBranch = pullRequestBranches.canonical(to, request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).firstOrNull { !HgTopics.isTopicBranch(to.vcs, it.name) }?.name)
         if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
-        val pullRequest = PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch)
+        return mergeResult(PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch), response)
+    }
 
+    /**
+     * 수정 화면의 병합 확인이다. 이미 있는 풀 리퀘스트의 브랜치로만 확인하므로, 보낼 수 있는지가 아니라 그 요청을 고칠 수 있는지를 본다. 남의 포크에서 온 요청도 받는 쪽의 사람이 고친다(I-678, I-680).
+     */
+    @GetMapping("/{user}/{project}/pullRequest/{id}/mergeResult")
+    @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
+    @IsAllowed(dev.yona.domain.enumeration.Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
+    @Transactional(readOnly = true)
+    @RequiresVcs(VcsCapability.PULL_REQUESTS)
+    fun mergeResultOf(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, response: HttpServletResponse): Any {
+        val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        val saved = pullRequestService.findOne(project, id) ?: return ErrorViews.notFound()
+        val from = requireNotNull(saved.fromProject)
+        val fromBranch = pullRequestBranches.canonical(from, saved.fromBranch); val toBranch = pullRequestBranches.canonical(project, saved.toBranch)
+        if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        return mergeResult(PullRequest(fromProject = from, toProject = project, fromBranch = fromBranch, toBranch = toBranch), response)
+    }
+
+    /** [pullRequest]를 병합해 본 결과의 조각이다. */
+    private fun mergeResult(pullRequest: PullRequest, response: HttpServletResponse): ModelAndView {
+        val from = requireNotNull(pullRequest.fromProject)
         val attempt = merger.attempt(pullRequest)
         val (title, body) = suggest(attempt.commits)
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")

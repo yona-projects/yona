@@ -31,6 +31,7 @@ const Write = function(options){
         vars.isMerging = false;
         vars.beginMerge = latestRequest();
         vars.mergeResultURL = options.mergeResultURL;
+        vars.isEditing = options.isEditing === true;
         vars.tplFileItem = $('#tplAttachedFile').text();
         vars.uploaderId = null;
     }
@@ -263,13 +264,14 @@ const Write = function(options){
      * @private
      */
     function _validateForm(){
-        if(vars.isMerging){
+        // 이미 만든 요청의 제목과 본문은 보낼 커밋이 없거나 병합을 확인하지 못해도 고친다. 병합되거나 닫힌 요청은 확인하지도 않는다
+        if(vars.isMerging && !vars.isEditing){
             $yona.alert(Messages("pullRequest.is.merging"));
             return false;
         }
 
         // Check whether is commit exists to send
-        if(!vars.mergeResult.numOfCommits){
+        if(!vars.mergeResult.numOfCommits && !vars.isEditing){
             $yona.alert(Messages("pullRequest.diff.noChanges"));
             return false;
         }

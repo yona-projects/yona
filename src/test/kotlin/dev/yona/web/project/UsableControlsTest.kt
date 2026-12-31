@@ -412,4 +412,16 @@ class UsableControlsTest : AbstractIntegrationTest() {
         fun found(query: String, type: String, target: String) = Regex("\"loginId\"").findAll(screen.json(manager, "$base/assignableUsers?query=$query&type=$type$target")).count()
         for (target in listOf("", "&target=pullRequest")) assertEquals(listOf(1, 0, 0), listOf(found(exact.loginId!!, "loginId", target), found("kim", "loginId", target), found("kim", "nope", target)), target)
     }
+
+    @Test
+    fun `남의 포크에서 온 풀 리퀘스트도 고칠 수 있는 사람이면 수정 화면의 병합 확인이 된다 (I-678, I-680)`() {
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); val fork = given.project(scope = ProjectScope.PUBLIC).also { it.originalProject = project; projects.save(it); repositories.createRepository(it); menuSettings.save(ProjectMenuSetting(project = it, code = true, pullRequest = true)) }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.commitFiles(repositories, fork, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, fork, "refs/heads/feature")
+        val request = given.pullRequest(project, given.manager(fork)).also { it.fromProject = fork }; val colleague = given.orgUser(project.organization!!); val outsider = given.user(); em.flush()
+        fun checked(user: User): List<Int> {
+            val form = screen.open(user, "$base/pullRequest/${request.number}/editform"); val url = Regex("mergeResultURL\": \"([^\"]*)").find(form.contentAsString)?.groupValues?.get(1)?.replace("\\/", "/") ?: return listOf(form.status)
+            return listOf(form.status, screen.open(user, "$url?fromProjectId=${fork.id}&toProjectId=${project.id}&fromBranch=refs/heads/feature&toBranch=refs/heads/master").status)
+        }
+        assertEquals(listOf(listOf(200, 200), listOf(200, 200), listOf(403)), listOf(manager, colleague, outsider).map(::checked))
+    }
 }

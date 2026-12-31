@@ -55,7 +55,7 @@ updated: 2027-01-01
 
 ## 조직의 팀 (X-44, T7)
 
-구현은 `ExternalTeamApiController`이다. 웹 화면과 같은 `TeamService`, `TeamDirectory`를 쓴다. 조직에 속한 사람과 사이트 관리자가 아니면 팀이 있는지와 상관없이 403이다. 권한은 `read`, `write`, `admin`, 팀 안의 역할은 `member`, `maintainer`이다. 자세한 규칙은 [team-stage-7.md](team-stage-7.md)에 있다.
+구현은 `ExternalTeamApiController`이다. 웹 화면과 같은 `TeamService`, `TeamDirectory`를 쓴다. 조직에 속한 사람과 사이트 관리자가 아니면 팀이 있는지와 상관없이 403이다. 다만 그 조직의 프로젝트를 관리하는 사람은 조직에 속하지 않아도 `PUT`과 `DELETE …/teams/{team}/projects/{projectName}`으로 그 프로젝트의 권한을 주고 거둔다(I-671). 권한은 `read`, `write`, `admin`, 팀 안의 역할은 `member`, `maintainer`이다. 자세한 규칙은 [team-stage-7.md](team-stage-7.md)에 있다.
 
 | 메서드와 경로 | 설명 | 범위 | 상태 |
 |---|---|---|---|

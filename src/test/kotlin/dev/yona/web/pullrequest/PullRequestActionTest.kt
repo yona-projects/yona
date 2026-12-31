@@ -376,7 +376,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         // 스크립트 안의 문자열은 슬래시를 `\/`로 쓴다
         val html = mockMvc.perform(get(url(s, pr, "/editform")).session(s.managerSession)).andExpect(status().isOk).andReturn().response.contentAsString.replace("\\/", "/")
         val origin = "/${s.origin.owner}/${s.origin.name}"; val fork = "/${s.fork.owner}/${s.fork.name}"
-        assertTrue(html.contains("$origin/newPullRequest/mergeResult"), "병합 결과 주소")
+        assertTrue(html.contains("$origin/pullRequest/${pr.number}/mergeResult"), "병합 결과 주소")
         assertTrue(html.contains("$origin/mentionList"), "멘션 목록 주소")
         assertTrue(html.contains("/markdown$origin"), "마크다운 미리보기 주소")
         assertFalse(html.contains("$fork/newPullRequest/mergeResult") || html.contains("$fork/mentionList") || html.contains("/markdown$fork"), "포크 기준 주소가 남지 않아야 한다")

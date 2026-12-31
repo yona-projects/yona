@@ -55,7 +55,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 /**
  * 조직의 팀을 다루는 외부 REST이다(추가 개발 항목 X-44, `architecture/team-stage-7.md` 1절). 누가 무엇을 하는지는 화면([dev.yona.web.organization.TeamController])과 같이 [TeamService]와 [TeamDirectory]가 정한다.
  *
- * 범위는 읽기 `read:org`, 바꾸기 `write:org`이고 프로젝트에 들어온 팀의 조회만 `read:repo`이다. 팀의 프로젝트는 그 프로젝트에 닿는 범위도 있어야 보이고 바뀐다([ApiScopeGuard]). 팀을 볼 수 없는 사람에게는 팀이 있는지와 상관없이 403이다. 권한과 역할은 소문자(`read`, `maintainer` 등)로 쓴다.
+ * 범위는 읽기 `read:org`, 바꾸기 `write:org`이고 프로젝트에 들어온 팀의 조회만 `read:repo`이다. 팀의 프로젝트는 그 프로젝트에 닿는 범위도 있어야 보이고 바뀐다([ApiScopeGuard]). 팀을 볼 수 없는 사람에게는 팀이 있는지와 상관없이 403이다. 다만 조직의 프로젝트를 관리하는 사람은 조직에 속하지 않아도 그 프로젝트의 권한을 주고 거둔다(I-671). 권한과 역할은 소문자(`read`, `maintainer` 등)로 쓴다.
  */
 @Controller
 @AnonymousCheck
@@ -248,11 +248,11 @@ class ExternalTeamApiController(
 
     // --- 도우미 ---
 
-    /** [managed]를 주면 조직에 속하지 않아도 그 프로젝트의 관리자이면 된다. 프로젝트 설정의 팀 화면에서 하는 일과 같다(I-671). */
+    /** [managed]를 주면 조직에 속하지 않아도 그 프로젝트의 관리자이면 된다. 옛 주소로 찾은, 지금은 조직에 없는 프로젝트는 아니다(I-679). 프로젝트 설정의 팀 화면에서 하는 일과 같다(I-671). */
     private inline fun inOrganization(name: String, request: HttpServletRequest, managed: String? = null, act: (Organization, User) -> Any): Any {
         val viewer = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val organization = organizationService.findByName(name) ?: return requests.notFound()
-        return if (directory.visibleTo(organization, viewer) || (managed != null && projectService.findByOwnerAndProjectName(organization.name.orEmpty(), managed)?.let { directory.manages(viewer, it) } == true)) act(organization, viewer) else denial(TeamError.FORBIDDEN)
+        return if (directory.visibleTo(organization, viewer) || (managed != null && projectService.findByOwnerAndProjectName(organization.name.orEmpty(), managed)?.let { it.organization?.id == organization.id && directory.manages(viewer, it) } == true)) act(organization, viewer) else denial(TeamError.FORBIDDEN)
     }
 
     private inline fun inTeam(organizationName: String, teamName: String, request: HttpServletRequest, managed: String? = null, act: (Team, User) -> Any): Any =

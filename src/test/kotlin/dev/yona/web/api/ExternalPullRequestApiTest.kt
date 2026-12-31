@@ -395,6 +395,12 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `짧은 이름으로 저장된 옛 풀 리퀘스트는 같은 브랜치를 함께 보내도 제목을 고친다 (I-682)`() {
+        val s = setup(); s.pr.fromBranch = "master"; em.flush()
+        call(json(patch("${s.api}/${s.pr.number}"), """{"title":"고친 제목","fromBranch":"master"}"""), token(s.manager)).andExpect(status().isOk).andExpect(jsonPath("$.title").value("고친 제목"))
+    }
+
+    @Test
     fun `저장소의 기본 브랜치는 병합한 뒤에도 지울 수 없어 409이다`() {
         val s = setup(); val t = token(s.manager)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
