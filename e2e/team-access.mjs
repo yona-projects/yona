@@ -119,6 +119,27 @@ try {
     await go('boss', '/acme/private/issue/1'); await pages.boss.locator('#issue-share-button').click(); await pages.boss.locator('#sharer-list .select2-search__field').fill('site'); await pages.boss.locator('.select2-results__option', { hasText: 'acme/site' }).first().click(); await pages.boss.waitForTimeout(1500);
     const after = await status(); await go('writer', '/acme/private/issue/1'); return { before, after: Object.fromEntries(ids.map((id, i) => [id, after[i]])) };
   });
+  // guest는 조직 밖의 사람이다. private의 프로젝트 구성원이고 자기 프로젝트 lib이 있다
+  await new Session(server.base).signup('guest', 'Name guest', 'guest@example.com'); const guest = sessions.guest = await new Session(server.base).login('guest'); await guest.deviceToken(); await boss.api('POST', '/owners/acme/projects/private/members', { loginId: 'guest', role: 'member' });
+  { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await c.addCookies(guest.playwrightCookies()); pages.guest = await c.newPage(); pages.guest.setDefaultTimeout(8000); }
+  await scene('팀으로 들어간 공개 프로젝트는 조직 밖의 사람이 보는 사용자 페이지에 나오지 않는다', 'guest', { own: true, plain: true, guest: false }, async () => {
+    const joined = async (id) => { await go(id, '/writer?selected=projects'); return (await pages[id].locator('#joinedProjects .project-name').allInnerTexts()).some((name) => name.trim().endsWith('site')); };
+    return { own: await joined('writer'), plain: await joined('plain'), guest: await joined('guest') };
+  });
+  await scene('조직 밖의 구성원이 프로젝트의 공유를 거두면 팀으로 들어온 사람도 이슈를 보지 못한다', 'writer', { before: 200, after: 403 }, async () => {
+    const before = await go('writer', '/acme/private/issue/1'); const site = await boss.api('GET', '/owners/acme/projects/site'); await guest.api('DELETE', '/owners/acme/projects/private/issues/1/sharers', { projects: [site.id] }); return { before, after: await go('writer', '/acme/private/issue/1') };
+  });
+  await scene('보낸 사람도 코드를 볼 수 없게 된 포크의 브랜치는 지우지 못한다', 'lead', { page: 200, denied: 403, branch: true }, async () => {
+    await guest.api('POST', '/user/projects', { name: 'lib', scope: 'PUBLIC', vcs: 'GIT' }); const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-fork-')); const url = (id, path) => `http://${id}:${sessions[id].token}@${server.base.slice(7)}/${path}`;
+    git(dir, 'init', '-q', '-b', 'master'); writeFileSync(join(dir, 'a.txt'), '1\n'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'first'); git(dir, 'push', '-q', url('guest', 'guest/lib'), 'master');
+    await boss.api('POST', '/owners/guest/projects/lib/forks', { owner: 'acme', name: 'libfork' }); server.sql("update team set all_projects_permission = 'WRITE' where name = 'leads'");
+    git(dir, 'checkout', '-qb', 'topic'); writeFileSync(join(dir, 'a.txt'), '2\n'); git(dir, 'commit', '-qam', 'second'); git(dir, 'push', '-q', url('lead', 'acme/libfork'), 'topic'); rmSync(dir, { recursive: true, force: true });
+    await sessions.lead.api('POST', '/owners/guest/projects/lib/pullrequests', { title: '포크의 요청', body: '', fromProject: { owner: 'acme', name: 'libfork' }, fromBranch: 'topic', toBranch: 'master' });
+    for (let i = 0; ; i++) { try { await guest.api('POST', '/owners/guest/projects/lib/pullrequests/1/merge', {}); break; } catch (e) { if (i > 20) throw e; await pages.lead.waitForTimeout(500); } }
+    await boss.api('PATCH', '/owners/acme/projects/libfork', { isCodeAccessibleMemberOnly: true }); const page = await go('lead', '/guest/lib/pullRequest/1');
+    const denied = await pages.lead.evaluate(async () => { const token = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11); return (await fetch('/guest/lib/pullRequest/1/deletefrombranch', { method: 'DELETE', headers: token ? { 'X-XSRF-TOKEN': token } : {} })).status; });
+    const refs = execFileSync('git', ['-c', 'credential.helper=', 'ls-remote', url('boss', 'acme/libfork')], { encoding: 'utf8' }); return { page, denied, branch: refs.includes('refs/heads/topic') };
+  });
   await scene('팀에서 빼면 다음 요청부터 막힌다', 'writer', { before: 200, after: 403, clone: false }, async () => {
     const before = await go('writer', '/acme/api'); server.sql(`delete from team_user where user_id = (select id from n4user where login_id = 'writer')`);
     return { before, after: await go('writer', '/acme/api'), clone: overGit('writer', 'api').clone };

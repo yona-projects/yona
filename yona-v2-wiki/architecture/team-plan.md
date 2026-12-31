@@ -156,7 +156,7 @@ Bootstrap 5와 기존 조직 화면의 틀을 따른다. 메시지는 지원하�
 |---|---|
 | 사이드바의 프로젝트 목록 "참여 중인" | `UserMenuService.justMember` |
 | 프로젝트 목록(`/projects`)의 "참여 중인" 탭과 개수 | `ProjectListService.belongsTo`(`JOINED`) |
-| 사용자 페이지의 "참여 중인 프로젝트" | `UserPageAssembler`. 보는 사람이 읽을 수 있는 것만 나온다(지금과 같다) |
+| 사용자 페이지의 "참여 중인 프로젝트" | `UserPageAssembler`. 보는 사람이 읽을 수 있는 것만 나오고, 팀으로만 들어간 것은 본인과 그 조직의 팀을 볼 수 있는 사람에게만 나온다(A-778) |
 | 이슈를 옮길 프로젝트 고르기 | `IssueListService.movableProjects` |
 | 외부 REST의 "내가 속한 프로젝트" | `ExternalProjectReadApiController`(`listMyProjects`) |
 

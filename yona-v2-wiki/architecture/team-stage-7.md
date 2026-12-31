@@ -33,7 +33,7 @@ updated: 2026-12-31
 | `DELETE …/projects/{project}` | `write:org` | 그 프로젝트의 관리자, 조직 관리자 | 204. 권한이 없던 프로젝트이면 404 |
 | `GET /owners/{owner}/projects/{projectName}/teams` | `read:repo` | 그 프로젝트의 관리자, 조직 관리자 | 들어온 팀과 권한의 출처 `{…, permission, direct, allProjects}` |
 
-- 팀 하나: `{name, path, description, organization, memberCount, projectCount, allProjectsPermission, notificationsEnabled, createdAt, role}`. `path`는 `조직/팀`이고 `role`은 토큰 주인이 팀에 있을 때만 있다. `projectCount`는 읽을 수 있는 것만 센다.
+- 팀 하나: `{name, path, description, organization, memberCount, projectCount, allProjectsPermission, notificationsEnabled, createdAt, role}`. `path`는 `조직/팀`이고 `role`은 토큰 주인이 팀에 있을 때만 있다. `projectCount`는 토큰 주인이 읽을 수 있고 토큰의 범위가 닿는 것만 센다.
 - 팀을 볼 수 없는 사람은 팀이 있는지와 상관없이 403이다. 화면과 같다.
 - **제한을 켠 조직(D-78)이 승인하지 않은 OAuth 앱의 토큰**으로는 구성원이라도 팀을 보지 못한다. `TeamDirectory.visibleTo` 한곳에서 막는다.
 

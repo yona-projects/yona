@@ -143,6 +143,9 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         fun names(vararg scopes: String) = call(admin, "GET", "$base/디자인/projects", scopes = scopes.toList()).result.toList().map { it.get("name").asString() }.sorted()
         assertEquals(listOf(listOf("open"), listOf("open", "secret"), listOf("open", "secret")), listOf(names("read:org", "public_repo"), names("read:org", "repo"), names("read:org", "read:repo")))
         assertEquals(emptyList(), names("read:org"))
+        // 수도 목록과 같다(I-276)
+        fun counts(vararg scopes: String) = listOf(call(admin, "GET", "$base/디자인", scopes = scopes.toList()).result, call(admin, "GET", base, scopes = scopes.toList()).result.single()).map { it.get("projectCount").asInt() }
+        assertEquals(listOf(listOf(0, 0), listOf(1, 1), listOf(2, 2)), listOf(counts("read:org"), counts("read:org", "public_repo"), counts("read:org", "repo")))
         fun changed(vararg scopes: String) = listOf("secret", "open").map { call(admin, "PUT", "$base/디자인/projects/$it", """{"permission":"write"}""", scopes.toList()).status } + call(admin, "PATCH", "$base/디자인", """{"allProjectsPermission":"read"}""", scopes.toList()).status
         assertEquals(listOf(403, 403, 403), changed("write:org")); assertEquals(mapOf(secret.id!! to READ, open.id!! to READ), given.projectsOf(team)); assertEquals(null, teams.findById(team.id!!).get().allProjectsPermission)
         assertEquals(listOf(403, 200, 403), changed("write:org", "public_repo")); assertEquals(listOf(200, 200, 200), changed("write:org", "repo"))

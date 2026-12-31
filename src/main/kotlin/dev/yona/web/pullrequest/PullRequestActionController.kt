@@ -214,7 +214,7 @@ class PullRequestActionController(
     }
 
     /**
-     * 보내는 브랜치를 지우거나 되살릴 수 있는지 판단한다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이거나, 요청을 보낸 사람이 자기 포크(보내는 프로젝트)의 구성원인 경우이다.
+     * 보내는 브랜치를 지우거나 되살릴 수 있는지 판단한다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이거나, 요청을 보낸 사람이 자기 포크(보내는 프로젝트)의 구성원이고 그 코드를 볼 수 있는 경우이다.
      * v1.6은 앞쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5). 권한이 넓어지는 범위는 자기 포크의 브랜치로 한정된다.
      */
     private fun mayManageFromBranch(pullRequest: PullRequest): Boolean {
@@ -223,7 +223,7 @@ class PullRequestActionController(
         val resource = dev.yona.access.ProjectResource(requireNotNull(pullRequest.id).toString(), ResourceType.PULL_REQUEST, to, authorId = pullRequest.contributor?.id)
         if (accessControl.isAllowed(user, resource, Operation.UPDATE)) return true
         val from = pullRequest.fromProject ?: return false
-        return user.id == pullRequest.contributor?.id && projectService.hasMember(from, user)
+        return user.id == pullRequest.contributor?.id && projectService.hasMember(from, user) && !accessControl.isCodeHidden(user, from)
     }
 
     /** 지금 사용자가 [project]의 코드를 볼 수 있으면 `true`이다. 풀 리퀘스트를 만들 때와 같은 기준이다: 프로젝트를 읽을 수 있고, 코드를 구성원에게만 연 프로젝트이면 구성원이어야 한다. */

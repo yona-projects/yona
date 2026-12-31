@@ -77,6 +77,11 @@ class MembershipReader(private val entityManager: EntityManager) {
         entityManager.createQuery("select p from Project p where ${MembershipConditions.joined("p", "user", "siteManager")} order by p.id", Project::class.java)
             .setParameter("user", userId).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList
 
+    /** [projectsOf] 가운데 팀이 아니라 구성원으로 등록되어 들어가 있는 프로젝트의 번호이다. */
+    fun registeredProjectIds(userId: Long): Set<Long> =
+        entityManager.createQuery("select pu.project.id from ProjectUser pu where pu.user.id = :user and pu.role.id <> :siteManager", java.lang.Long::class.java)
+            .setParameter("user", userId).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList.mapTo(HashSet()) { it.toLong() }
+
     /** [projectsOf]에 사이트 관리자 역할로 들어간 것까지 더한 프로젝트이다. 참여한 곳이 아니라 다룰 수 있는 곳을 고를 때 쓴다. */
     fun reachableProjects(userId: Long): List<Project> =
         entityManager.createQuery("select p from Project p where ${MembershipConditions.reader("p", "user")} order by p.id", Project::class.java).setParameter("user", userId).resultList

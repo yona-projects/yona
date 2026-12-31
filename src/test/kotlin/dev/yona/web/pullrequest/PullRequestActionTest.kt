@@ -177,6 +177,20 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         assertTrue("refs/heads/feature" in forkBranches(s))
     }
 
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
+
+    @Test
+    fun `보낸 사람도 코드를 볼 수 없게 된 포크의 브랜치는 지우거나 되살릴 수 없다 (I-271)`() {
+        val s = setup(); val pr = mergedFromFeature(s); val organization = given.organization(); given.belong(s.contributor, organization)
+        given.put(given.team(organization, all = dev.yona.domain.team.TeamPermission.WRITE), s.contributor)
+        projectUsers.deleteAll(projectUsers.findAll().filter { it.project?.id == s.fork.id && it.user?.id == s.contributor.id })
+        projects.save(projects.findById(s.fork.id!!).get().also { it.organization = organization; it.isCodeAccessibleMemberOnly = true })
+        val contributor = login(s.contributor)
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(s, pr, "/deletefrombranch")).session(contributor)).andExpect(status().isForbidden)
+        mockMvc.perform(post(url(s, pr, "/restorefrombranch")).session(contributor)).andExpect(status().isForbidden)
+        assertTrue("refs/heads/feature" in forkBranches(s))
+    }
+
     @Test
     fun `보호 규칙이 삭제를 막는 보내는 브랜치는 지우지 않는다 (X-33, D-45)`() {
         val s = setup(); val pr = mergedFromFeature(s)

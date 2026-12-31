@@ -82,7 +82,7 @@ class ExternalTeamApiController(
     @GetMapping(TEAMS)
     @Transactional(readOnly = true)
     fun list(@PathVariable org: String, request: HttpServletRequest): Any = inOrganization(org, request) { organization, viewer ->
-        ok(directory.list(organization, viewer).map { node(it.team, viewer, it.memberCount, it.projectCount) })
+        ok(directory.list(organization, viewer) { reaches(it) }.map { node(it.team, viewer, it.memberCount, it.projectCount) })
     }
 
     /** 팀을 만들고 만든 사람을 담당자로 둔다. */
@@ -195,7 +195,7 @@ class ExternalTeamApiController(
     @GetMapping("$TEAM/projects")
     @Transactional(readOnly = true)
     fun projects(@PathVariable org: String, @PathVariable team: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        ok(directory.projects(found, viewer).filter { scopeGuard.allows(requireNotNull(it.project), ApiRequirement.RepoRead) }.map { projectNode(requireNotNull(it.project), requireNotNull(it.permission)) })
+        ok(directory.projects(found, viewer).filter { reaches(requireNotNull(it.project)) }.map { projectNode(requireNotNull(it.project), requireNotNull(it.permission)) })
     }
 
     /** 팀이 프로젝트에 가질 권한을 정한다. */
@@ -279,7 +279,10 @@ class ExternalTeamApiController(
 
     private val Enum<*>.label: String get() = name.lowercase()
 
-    private fun node(team: Team, viewer: User, memberCount: Int = directory.members(team).size, projectCount: Int = directory.projects(team, viewer).size): Map<String, Any?> {
+    /** 토큰의 범위로 [project]의 정보를 읽을 수 있는지이다. 프로젝트의 수도 목록과 같이 센다(I-276). */
+    private fun reaches(project: Project): Boolean = scopeGuard.allows(project, ApiRequirement.RepoRead)
+
+    private fun node(team: Team, viewer: User, memberCount: Int = directory.members(team).size, projectCount: Int = directory.projects(team, viewer).count { reaches(requireNotNull(it.project)) }): Map<String, Any?> {
         val node = linkedMapOf<String, Any?>(
             "name" to team.name, "path" to team.path, "description" to team.description, "organization" to team.organization?.name, "memberCount" to memberCount, "projectCount" to projectCount,
             "allProjectsPermission" to team.allProjectsPermission?.label, "notificationsEnabled" to (team.notificationsEnabled != false), "createdAt" to pullRequestJson.iso(team.createdDate)

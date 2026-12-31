@@ -69,7 +69,7 @@ try {
   });
   await scene('명령의 이름을 잘못 적거나 역할을 비우면 실패로 끝나고 화면의 구성원이 그대로이다', { wrong: [false, false, false], crew: '담당자', warned: true }, async () => {
     const wrong = [yona('lead', 'team', 'member', 'rm', 'acme/디자인', 'crew').ok, yona('lead', 'team', 'member', 'add', 'acme/디자인', 'crew', '--role', '').ok, yona('lead', 'team', 'edit', 'acme/디자인', '--name', 'ux', '--json', '').ok]; await go(TEAM);
-    const crew = (await page.locator('#team-members [data-login="crew"] .team-role').textContent()).trim(); const full = boss.token; await boss.deviceToken('read:org', 'yona-e2e-reader'); const warned = yona('boss', 'team', 'view', 'acme/디자인').text.includes('프로젝트 1개를 표시하지 못했습니다'); boss.token = full; return { wrong, crew, warned };
+    const crew = (await page.locator('#team-members [data-login="crew"] .team-role').textContent()).trim(); const full = boss.token; await boss.deviceToken('read:org', 'yona-e2e-reader'); const warned = yona('boss', 'team', 'view', 'acme/디자인').text.includes('비공개 프로젝트는 나오지 않습니다'); boss.token = full; return { wrong, crew, warned };
   });
   await scene('명령이 브라우저로 여는 주소에 화면이 있다', { project: 200, issues: 200, pr: 200, prs: 200 }, async () => {
     const opened = join(dataDir, 'opened'); const opener = join(dataDir, 'opener'); writeFileSync(opener, `#!/bin/sh\nprintf %s "$1" > '${opened}'\n`, { mode: 0o755 }); process.env.BROWSER = opener;

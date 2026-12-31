@@ -108,4 +108,17 @@ class JoinedProjectsTest : AbstractIntegrationTest() {
         val siteManager = given.siteAdmin(); given.join(siteManager, unrelated, RoleType.SITEMANAGER)
         assertEquals(listOf(listOf("byadmin"), listOf("unrelated")), listOf(person, siteManager).map { who -> migration.sourceProjects(who).map { it["projectName"].toString() } })
     }
+
+    @Test
+    fun `팀으로 들어간 프로젝트는 그 조직의 팀을 볼 수 있는 사람에게만 사용자 페이지에 나온다 (I-273)`() {
+        val organization = given.organization(); val open = dev.yona.domain.enumeration.ProjectScope.PUBLIC
+        val person = given.orgUser(organization); val plain = given.project(organization, "openregistered", open).also { given.join(person, it) }; val byTeam = given.project(organization, "openbyteam", open)
+        given.put(given.team(organization).also { given.grant(it, byTeam, WRITE) }, person)
+        fun seen(viewer: User?): List<String> {
+            val session = MockHttpSession(); if (viewer != null) mockMvc.perform(post("/users/login").session(session).param("loginIdOrEmail", viewer.loginId!!).param("password", TeamTestSupport.PASSWORD))
+            return Jsoup.parse(mockMvc.perform(get("/${person.loginId}").param("selected", "projects").session(session)).andReturn().response.contentAsString).select("#joinedProjects .project-name").map { it.text().substringAfterLast("/").trim() }.sorted()
+        }
+        val both = listOf(plain, byTeam).names()
+        assertEquals(listOf(both, both, both, listOf(plain).names(), listOf(plain).names()), listOf(person, given.orgUser(organization), given.manager(byTeam), given.user(), null).map { seen(it) })
+    }
 }

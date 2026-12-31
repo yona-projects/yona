@@ -70,4 +70,14 @@ class TeamPeopleTest : AbstractIntegrationTest() {
         publisher.publishEvent(PullRequestReviewRuleNoticeActivity(pr)); em.flush()
         assertEquals(listOf(manager, admin, author).map { it.loginId }.sortedBy { it }, received(EventType.PULL_REQUEST_REVIEW_RULE_NOTICE))
     }
+
+    @Test
+    fun `팀을 볼 수 없는 사람이 프로젝트의 공유를 거두어도 팀으로 들어온 공유자가 남지 않고 공유자가 아니던 사람의 이력은 없다 (I-274)`() {
+        val organization = given.organization(); val shared = given.project(organization, scope = ProjectScope.PUBLIC); val registered = given.user().also { given.join(it, shared) }; given.teammate(organization, shared, WRITE)
+        val issue = given.issue(given.project()); sharing.changeByProject(issue, given.orgUser(organization), shared.id!!, true); val late = given.teammate(organization, shared, WRITE); em.flush()
+        assertEquals(2, sharers.findAll().count { it.issue?.id == issue.id }); assertEquals(true, registered.id != late.id)
+        sharing.changeByProject(issue, given.user(), shared.id!!, false); em.flush()
+        assertEquals(emptyList(), sharers.findAll().filter { it.issue?.id == issue.id }.map { it.loginId })
+        assertEquals(0, em.createQuery("select count(e) from IssueEvent e where e.issue.id = :issue and e.oldValue = :login", java.lang.Long::class.java).setParameter("issue", issue.id).setParameter("login", late.loginId).singleResult.toInt())
+    }
 }

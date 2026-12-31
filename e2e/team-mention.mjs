@@ -115,6 +115,10 @@ try {
     await go('boss', '/acme/secret/postform'); await pages.boss.locator('#title input').first().fill('REST 공지'); await pages.boss.locator('textarea[name=body]').first().fill('처음'); await pages.boss.locator('form[enctype] button.ybtn-success').first().click(); await pages.boss.waitForURL(/\/post\/\d+/);
     await boss.api('PATCH', `/owners/acme/projects/secret/posts/${new URL(pages.boss.url()).pathname.split('/').pop()}`, { body: '@late 열다섯째부름' }); return notified('열다섯째부름', ['late', 'crew']);
   });
+  await scene('이름 바로 뒤에 이슈 번호를 적으면 이슈의 링크만 되고 프로젝트의 구성원을 부르지 않는다', 'boss', { links: ['/acme/open/issue/1'], member: false, called: true }, async () => {
+    await boss.api('POST', '/owners/acme/projects/open/members', { loginId: '홍길동', role: 'member' }); await comment('boss', '/acme/open/issue/1', '@acme/open#1 열여섯째부름'); const { links } = await last('boss'); const member = (await notified('열여섯째부름', ['홍길동'])).홍길동;
+    await comment('boss', '/acme/open/issue/1', '@acme/open 열일곱째부름'); return { links, member, called: (await notified('열일곱째부름', ['홍길동'])).홍길동 };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

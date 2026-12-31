@@ -14,8 +14,10 @@ object MentionNames {
     /** 사용자, 조직, 프로젝트, 팀의 이름에 쓰는 글자와 조직과 이름을 나누는 `/`이다. */
     private const val LETTERS = "a-zA-Z0-9가-힣_./-"
 
-    /** 멘션 하나이다. 첫째 묶음이 `@` 뒤의 글자이다. */
-    val PATTERN: Pattern = Pattern.compile("(?<![$LETTERS])@([$LETTERS]+)")
+    /**
+     * 멘션 하나이다. 첫째 묶음이 `@` 뒤의 글자이다. 바로 뒤에 `#번호`나 `@커밋`이 오면 이슈나 커밋을 가리키는 글이므로 멘션이 아니다(`@조직/프로젝트#12`, I-275).
+     */
+    val PATTERN: Pattern = Pattern.compile("(?<![$LETTERS])@([$LETTERS]++)(?!#\\d|@[a-f0-9]{7,40}(?![$LETTERS]))")
 
     /** 한글이 나오기 전까지의 글자이다. v1.6의 알림이 읽던 부분이다. */
     private val LATIN = Regex("^[a-zA-Z0-9_./-]+")

@@ -123,4 +123,10 @@ class MentionReadingTest : AbstractIntegrationTest() {
         for (text in listOf("<code><b>@mrdesign</b></code>", "[**@mrdesign**](https://example.com)", "[@mrdesign](https://github.com/mrdesign)", "<a href=\"https://example.com\"><i>@mrdesign</i></a>")) assertEquals(emptySet<String?>() to emptySet(), both(text), text)
         assertEquals(setOf(english.loginId) to setOf("/mrdesign"), both("[링크](https://example.com) **@mrdesign**"))
     }
+
+    @Test
+    fun `이름 바로 뒤에 이슈 번호나 커밋이 오면 참조이므로 부르지 않는다 (I-275)`() {
+        for (body in listOf("@회사/창고#12 참고", "@회사/창고@abcdef1 참고", "@mrdesign#3", "(@mracme/web#1)")) assertEquals(Pair(emptyList<String?>(), emptyList<String>()), called(body) to linked(body).first, body)
+        for (body in listOf("@mrdesign #3", "@mrdesign# 제목", "@mrdesign#제목", "@mrdesign@홍길동")) assertEquals(true, english.loginId in called(body) && "/mrdesign" in linked(body).first, body)
+    }
 }

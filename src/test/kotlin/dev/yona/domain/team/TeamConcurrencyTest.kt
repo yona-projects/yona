@@ -246,4 +246,18 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
             } finally { TransactionTemplate(transactionManager).executeWithoutResult { deletion.delete(projects.findById(project.id!!).get()) }; management.delete(organizations.findById(other.id!!).get()) }
         }
     }
+
+    @Test
+    fun `권한이나 리뷰를 주는 요청과 프로젝트를 지우는 요청이 겹쳐도 둘 다 성공한다 (I-272)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val author = given.orgUser(organization); val team = given.team(organization).also { given.put(it, admin) }
+        val granted = given.project(organization); val reviewed = given.project(organization); val pr = given.pullRequest(reviewed, author)
+        cleaned(organization) {
+            try {
+                fun removing(project: dev.yona.domain.project.Project, first: () -> Unit) = overlapping(first, { projects.findById(project.id!!).get() }) { deletion.delete(it) }
+                removing(granted) { assertEquals(null, service.setProjectPermission(team, projects.findById(granted.id!!).get(), TeamPermission.READ, admin)) }
+                removing(reviewed) { assertEquals(dev.yona.domain.pullrequest.ReviewRequestResult.CHANGED, requests.requestTeam(pullRequests.findById(pr.id!!).get(), teams.findById(team.id!!).get(), admin)) }
+                assertEquals(emptyList(), listOf(granted, reviewed).filter { projects.existsById(it.id!!) }); assertEquals(emptyMap(), given.projectsOf(team))
+            } finally { TransactionTemplate(transactionManager).executeWithoutResult { listOf(granted, reviewed).mapNotNull { projects.findById(it.id!!).orElse(null) }.forEach { deletion.delete(it) } } }
+        }
+    }
 }

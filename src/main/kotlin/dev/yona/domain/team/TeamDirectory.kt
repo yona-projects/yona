@@ -78,11 +78,11 @@ class TeamDirectory(
     /** 번호로 팀을 찾는다. */
     fun find(id: Long): Team? = teams.findById(id).orElse(null)
 
-    /** 조직의 팀을 이름 순서로 돌려준다. */
-    fun list(organization: Organization, viewer: User): List<TeamSummary> {
+    /** 조직의 팀을 이름 순서로 돌려준다. 프로젝트의 수는 [viewer]가 읽을 수 있고 [counted]인 것만 센다. */
+    fun list(organization: Organization, viewer: User, counted: (Project) -> Boolean = { true }): List<TeamSummary> {
         val id = requireNotNull(organization.id); val readable = readableProjects(id, viewer)
         val people = members.findOfOrganization(id).groupingBy { it.team?.id }.eachCount()
-        val projects = grants.findOfOrganization(id).filter { it.project?.id in readable }.groupingBy { it.team?.id }.eachCount()
+        val projects = grants.findOfOrganization(id).filter { it.project?.id in readable && counted(requireNotNull(it.project)) }.groupingBy { it.team?.id }.eachCount()
         return teams.findByOrganizationId(id).sortedBy { it.name.orEmpty().lowercase() }.map { TeamSummary(it, people[it.id] ?: 0, projects[it.id] ?: 0) }
     }
 
