@@ -77,6 +77,14 @@ class UsableControlsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `포크 단추는 코드를 볼 수 있는 사람에게만, 새 풀 리퀘스트 단추는 만들 수 있는 사람에게만 있다 (I-313)`() {
+        val orgPerson = given.orgUser(project.organization!!, RoleType.ORG_ADMIN); val fork = "a[href$=/newFork]"; val create = ".shell-main a[href$=/newPullRequestForm]"
+        for (path in listOf("?tabId=dashboard", "/pullRequests")) assertEquals(listOf(true, true, true, false), has(listOf(manager, member, writer, reader), path, create), path)
+        project.projectScope = ProjectScope.PUBLIC; project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        assertEquals(listOf(true, true, false, false), has(listOf(member, reader, orgPerson, given.user()), "", fork))
+    }
+
+    @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)
         for (path in listOf("/issueform", "/issue/${issue.number}", "?tabId=dashboard")) assertEquals(listOf(true, true, true, false), has(people, path, ".shell-main a[href$=/newMilestoneForm]"), path)

@@ -223,9 +223,9 @@ class ExternalPullRequestApiController(
 
     /**
      * 리뷰를 요청할 수 있는 사람을 찾는다(이 풀 리퀘스트의 프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외). `query`는 이름이나 로그인 ID의 일부이고
-     * 생략하면 후보 전체이다(최대 100명). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 응답은 `{"users": [{"loginId", "name"}]}`이다.
+     * 생략하면 후보 전체이다(사람은 최대 100명, 팀은 모두). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 응답은 `{"users": [{"loginId", "name"}], "teams": [...]}`이다. 팀은 볼 수 있는 사람에게만 나온다.
      */
-    @ApiOperation(operationId = "listReviewerCandidates", tags = [ApiTags.PULL_REQUEST], summary = "리뷰어 후보", description = "리뷰를 요청할 수 있는 사람과 팀이다(프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외. 팀은 이 풀 리퀘스트를 볼 수 있는 구성원이 있어야 한다). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 최대 100명이다.")
+    @ApiOperation(operationId = "listReviewerCandidates", tags = [ApiTags.PULL_REQUEST], summary = "리뷰어 후보", description = "리뷰를 요청할 수 있는 사람과 팀이다(프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외. 팀은 이 풀 리퀘스트를 볼 수 있는 구성원이 있어야 한다). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 사람은 최대 100명이고 팀은 모두 나온다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "query", description = "이름이나 로그인 ID의 일부. 생략하면 후보 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = dev.yona.web.api.docs.ReviewerCandidateList::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

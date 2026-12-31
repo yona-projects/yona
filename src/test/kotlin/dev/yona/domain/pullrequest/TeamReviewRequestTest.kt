@@ -122,7 +122,27 @@ class TeamReviewRequestTest : AbstractIntegrationTest() {
             fun queries(act: () -> Unit): Long { val before = statistics.prepareStatementCount; act(); return statistics.prepareStatementCount - before }
             val narrow = queries { assertEquals(listOf("wanted"), service.teamCandidates(fresh(pr), "wanted", lead).map { it.name }) }; val wide = queries { assertEquals(2, service.teamCandidates(fresh(pr), "", lead).size) }
             val one = queries { assertEquals(ReviewRequestResult.CHANGED, service.requestTeam(fresh(pr), wanted, lead)) }
-            assertEquals(listOf(true, true), listOf(narrow < 25, one < 40), "검색 $narrow, 전체 $wide, 요청 $one")
+            // 상관없는 20명까지 확인하면 100개를 넘는다. 데이터베이스에 따라 저장에 드는 질의의 수가 조금 다르다
+            assertEquals(listOf(true, true), listOf(narrow < 25, one < 60), "검색 $narrow, 전체 $wide, 요청 $one")
         } finally { statistics.isStatisticsEnabled = false }
+    }
+
+    private fun <T> counted(act: () -> T): Triple<T, Long, Long> {
+        em.flush(); em.clear(); val statistics = em.entityManagerFactory.unwrap(org.hibernate.SessionFactory::class.java).statistics; statistics.isStatisticsEnabled = true; statistics.clear()
+        return try { val result = act(); Triple(result, statistics.prepareStatementCount, statistics.getEntityStatistics(User::class.java.name).loadCount) } finally { statistics.isStatisticsEnabled = false }
+    }
+
+    @Test
+    fun `조직에 사람이 많아도 후보는 필요한 만큼만 권한을 확인한다 (I-310)`() {
+        val closed = given.project(organization, scope = ProjectScope.PROTECTED); val pr = given.pullRequest(closed, author); val people = (1..40).map { given.orgUser(organization) }; crew(*people.toTypedArray(), name = "큰팀")
+        val (found, queries) = counted { service.candidates(fresh(pr), "tm", null, limit = 3).size }; assertEquals(3, found); assertEquals(true, queries < 40, "질의 ${queries}개")
+        val (teams, teamQueries) = counted { service.teamCandidates(fresh(pr), "", em.find(User::class.java, manager.id)).map { it.name } }; assertEquals(listOf<String?>("큰팀"), teams); assertEquals(true, teamQueries < 40, "질의 ${teamQueries}개")
+    }
+
+    @Test
+    fun `몇 사람이 후보인지 물을 때 조직의 사람을 모두 읽지 않는다 (I-314)`() {
+        val pr = given.pullRequest(project, author); val people = (1..20).map { given.orgUser(organization) }; val stranger = given.user()
+        val (ids, _, loaded) = counted { service.candidateIds(fresh(pr), listOf(people.first().id!!, stranger.id!!).map { em.find(User::class.java, it) }) }
+        assertEquals(setOf(people.first().id!!), ids); assertEquals(true, loaded < 10, "사용자 ${loaded}명")
     }
 }

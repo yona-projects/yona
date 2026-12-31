@@ -100,6 +100,13 @@ class TeamQueriesTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `단계가 비어 있는 팀의 프로젝트 행은 코드를 보는 조건에서도 직접 추가한 것이 아니다 (I-315)`() {
+        val closed = places.getValue("closed"); val person = given.teammate(closed.organization!!, all = WRITE)
+        given.team(closed.organization!!).let { given.put(it, person); entityManager.persist(TeamProject(team = it, project = closed, permission = null, createdDate = java.util.Date())) }; entityManager.flush()
+        assertEquals(false, permissions.codeMember(person.id, closed.id)); assertEquals(emptySet(), chosen(MembershipConditions.codeMember("p", "user"), mapOf("user" to person.id)))
+    }
+
+    @Test
     fun `사용자를 고르는 조건과 번호는 등록된 사람이 앞이고 한 사람은 한 번이다`() {
         val granted = places.getValue("granted").id!!
         val byQuery = entityManager.createQuery("select u.id from User u where u.id in :ids and ${MembershipConditions.readableBy("u", "project")}", java.lang.Long::class.java)

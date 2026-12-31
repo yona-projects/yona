@@ -63,6 +63,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalIssueApiController(
+    private val mentions: dev.yona.domain.notification.MentionService,
     private val apiProjects: ApiProjects,
     private val issues: IssueRepository,
     private val issueEvents: IssueEventRepository,
@@ -133,6 +134,8 @@ class ExternalIssueApiController(
             if (!mayImport(viewer, project, author, numberGiven)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
             Triple(node, title, author)
         }
+        // 첫째 것을 만들 때부터 프로젝트의 행이 잠기므로 모두 미리 변환한다(I-311)
+        mentions.prepare(*checked.map { (node) -> node.findValue("body").text("body") }.toTypedArray())
         val created = checked.map { (node, title, author) ->
             val issue = service.create(
                 project, author,

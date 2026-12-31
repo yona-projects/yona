@@ -36,6 +36,7 @@ class ExternalPostingService(
      */
     @Transactional
     fun create(project: Project, author: User, spec: ExternalPosting): Posting {
+        mentions.prepare(spec.body)
         val numbered = spec.number != null && spec.number > 0
         val createdDate = spec.createdDate ?: Date()
         val posting = postings.save(

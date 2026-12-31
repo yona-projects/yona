@@ -125,17 +125,21 @@ class AccessControl(
      * [users] 가운데 [resource]를 읽을 수 있는 사용자이다. 결과는 사용자마다 [isAllowed]를 부른 것과 같다. 공개 프로젝트의 리소스는 (코드를 구성원에게만 연 경우의 풀 리퀘스트와 리뷰를 빼면) 게스트가 아닌 로그인 사용자 모두가 읽으므로
      * 사용자마다 역할을 조회하지 않는다. 구독자처럼 많은 사용자를 거를 때 쓴다.
      */
-    fun readersAmong(users: Collection<User>, resource: Resource): List<User> {
+    fun readersAmong(users: Collection<User>, resource: Resource): List<User> = users.filter(readerOf(resource))
+
+    /**
+     * [resource]를 읽을 수 있는지 사용자마다 답하는 함수이다. 답은 [isAllowed]와 같다. 여러 사람에게 공통인 것은 한 번만 읽는다. 몇 사람만 찾으면 되는 곳은 이것으로 앞에서부터 확인하다 멈춘다.
+     */
+    fun readerOf(resource: Resource): (User) -> Boolean {
         // 코드를 구성원에게만 연 프로젝트이면 코드를 볼 수 있는 사람과 사이트 관리자를 한 번에 읽어 나머지를 뺀다
         val membersOnly = resource !is GlobalResource && resource.type in CODE_CONTENT_TYPES && resource.project?.isCodeAccessibleMemberOnly == true
         if (membersOnly) {
-            val insiders = memberships.codeMemberIds(requireNotNull(resource.project?.id)).toHashSet()
-            users.mapNotNull { it.id }.chunked(MAX_IDS).forEach { insiders += siteAdmins.findAdminIds(it) }
-            return users.filter { it.id in insiders && isAllowed(it, resource, Operation.READ) }
+            val insiders = memberships.codeMemberIds(requireNotNull(resource.project?.id)).toHashSet().also { it += siteAdmins.findAllAdminIds() }
+            return { it.id in insiders && isAllowed(it, resource, Operation.READ) }
         }
         val open = resource !is GlobalResource && resource.type != ResourceType.PROJECT_TRANSFER && resource.type !in CONTAINER_DEPENDENT_TYPES &&
             resource.project?.isPublic() == true && !orgPolicy.masks(resource)
-        return users.filter { (open && it.isGuest != true && !resource.isHiddenDraftFrom(it)) || isAllowed(it, resource, Operation.READ) }
+        return { (open && it.isGuest != true && !resource.isHiddenDraftFrom(it)) || isAllowed(it, resource, Operation.READ) }
     }
 
     /**

@@ -9,6 +9,10 @@ interface SiteAdminRepository : JpaRepository<SiteAdmin, Long> {
     /** 사용자가 사이트 관리자로 등록되어 있는지 확인한다 (v1.6 `SiteAdmin.exists`). */
     fun existsByAdminId(userId: Long): Boolean
 
+    /** 사이트 관리자로 등록된 모든 사용자의 번호이다. */
+    @Query("select sa.admin.id from SiteAdmin sa")
+    fun findAllAdminIds(): List<Long>
+
     /** [userIds] 가운데 사이트 관리자로 등록된 사용자의 번호를 조회한다. */
     @Query("select sa.admin.id from SiteAdmin sa where sa.admin.id in :userIds")
     fun findAdminIds(userIds: Collection<Long>): List<Long>

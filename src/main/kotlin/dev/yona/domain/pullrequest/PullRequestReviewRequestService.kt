@@ -131,12 +131,13 @@ class PullRequestReviewRequestService(
     /** [viewer]가 받는 프로젝트의 팀 이름을 알아도 되는지이다([TeamDirectory.visibleIn]). */
     fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean = directory.visibleIn(requireNotNull(pullRequest.toProject), viewer)
 
-    /** 받는 프로젝트의 조직에서, 작성자가 아닌 활성 구성원 가운데 이 풀 리퀘스트를 볼 수 있는 사람이 한 명이라도 있는 팀이다. 볼 사람이 없는 팀에 요청하면 채워지지 않는다. 사람마다 권한을 조회하므로 [chosen]인 팀의 사람만 확인한다(I-206). */
+    /** 받는 프로젝트의 조직에서, 작성자가 아닌 활성 구성원 가운데 이 풀 리퀘스트를 볼 수 있는 사람이 한 명이라도 있는 팀이다. 볼 사람이 없는 팀에 요청하면 채워지지 않는다. 사람마다 권한을 조회하므로 [chosen]인 팀만 확인한다(I-206). */
     private fun reviewableTeams(pullRequest: PullRequest, chosen: (Team) -> Boolean): List<Team> {
         val rows = teamUsers.findOfOrganization(requireNotNull(pullRequest.toProject?.organization?.id)).filter { row -> row.team?.let(chosen) == true }
-        val people = rows.mapNotNull { it.user }.distinctBy { it.id }.filter { it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id }
-        val readers = accessControl.readersAmong(people, pullRequest.asResource()).mapNotNull { it.id }.toSet()
-        return rows.filter { it.user?.id in readers }.mapNotNull { it.team }.distinctBy { it.id }
+        val reads = accessControl.readerOf(pullRequest.asResource()); val known = HashMap<Long?, Boolean>()
+        fun mayReview(user: User) = user.state == UserState.ACTIVE && user.id != pullRequest.contributor?.id && known.getOrPut(user.id) { reads(user) }
+        // 한 사람만 찾으면 되므로 팀마다 볼 수 있는 첫 사람에서 멈춘다(I-310)
+        return rows.groupBy { it.team?.id }.values.filter { members -> members.any { row -> row.user?.let(::mayReview) == true } }.mapNotNull { it.first().team }
     }
 
     /**
@@ -162,7 +163,7 @@ class PullRequestReviewRequestService(
     fun candidateIds(pullRequest: PullRequest, people: List<User>): Set<Long> {
         val possible = people.filter { it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id }
         if (possible.isEmpty()) return emptySet()
-        val members = members(pullRequest).mapTo(HashSet()) { it.id }
+        val members = listService.assignableIds(requireNotNull(pullRequest.toProject))
         return accessControl.readersAmong(possible.filter { it.id in members }, pullRequest.asResource()).mapNotNullTo(HashSet()) { it.id }
     }
 
@@ -182,6 +183,6 @@ class PullRequestReviewRequestService(
         return members(pullRequest).filter {
             it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id && it.id !in pending &&
                 (trimmed.isEmpty() || it.loginId.orEmpty().lowercase().contains(trimmed) || it.name.orEmpty().lowercase().contains(trimmed))
-        }.let { accessControl.readersAmong(it, pullRequest.asResource()) }.take(limit)
+        }.asSequence().filter(accessControl.readerOf(pullRequest.asResource())).take(limit).toList() // 필요한 만큼 찾으면 멈춘다. 사람마다 권한을 조회한다(I-310)
     }
 }

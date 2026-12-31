@@ -75,6 +75,7 @@ class ExternalIssueService(
      */
     @Transactional
     fun create(project: Project, author: User, spec: ExternalIssue, notify: Boolean, actor: User = author): Issue {
+        mentions.prepare(spec.body)
         val numbered = spec.number != null && spec.number > 0
         val createdDate = spec.createdDate ?: Date()
         val issue = issues.save(
@@ -100,6 +101,7 @@ class ExternalIssueService(
      */
     @Transactional
     fun update(issue: Issue, actor: User, title: String, body: String, milestoneTitle: String?, state: State, assignee: User?): Issue {
+        mentions.prepare(body, issue.body)
         val project = requireNotNull(issue.project)
         val oldTitle = issue.title
         issue.title = title
@@ -242,6 +244,8 @@ class ExternalIssueService(
     @Transactional
     fun importFromPosting(posting: Posting): Issue {
         val project = requireNotNull(posting.project)
+        val all = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id))
+        mentions.prepare(posting.body, *all.map { it.contents }.toTypedArray())
         val issue = issues.save(
             Issue(
                 project = project, number = issueService.nextIssueNumber(project), title = posting.title, body = posting.body, history = posting.history, state = State.OPEN,
@@ -252,7 +256,6 @@ class ExternalIssueService(
         titleHeads.save(project, issue.title)
         mentions.update(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString(), issue.body.orEmpty())
 
-        val all = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id))
         val idMap = linkedMapOf<Long, Long>()
         all.filter { it.parentComment == null }.forEach { top ->
             val copy = copyComment(top, issue, null)

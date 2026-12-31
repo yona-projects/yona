@@ -111,7 +111,7 @@
                     </th:block>
                     <div th:if="${d.pullRequests.isEmpty()}" class="empty">
                         <p th:text="#{pullRequest.is.empty}"></p>
-                        <a th:href="@{${base + '/newPullRequestForm'}}" target="_blank" class="ybtn ybtn-small" th:text="#{pullRequest.new}"></a>
+                        <a th:unless="${projectView.guest}" th:href="@{${base + '/newPullRequestForm'}}" target="_blank" class="ybtn ybtn-small" th:text="#{pullRequest.new}"></a>
                     </div>
                 </div>
             </th:block>

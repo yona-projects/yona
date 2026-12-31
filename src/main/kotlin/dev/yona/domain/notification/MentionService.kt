@@ -69,6 +69,12 @@ class MentionService(
     @Transactional(readOnly = true)
     fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
 
+    /**
+     * [bodies]를 미리 변환해 [MarkdownRenderer]의 캐시에 둔다. 부른 사람을 읽으려면 본문을 변환해야 하는데 본문에 따라 몇 초가 걸릴 수 있다. 번호를 매기거나 풀 리퀘스트를 바꾸려고 행을 잠그기 **전에** 불러, 그동안
+     * 같은 프로젝트의 다른 요청이 기다리지 않게 한다(I-311).
+     */
+    fun prepare(vararg bodies: String?) = bodies.forEach { if (it != null) wordsIn(it) }
+
     private fun resolve(body: String, viewer: Viewer?): Set<User> {
         val words = wordsIn(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
         val names = words.values.flatten().distinct()
@@ -101,6 +107,7 @@ class MentionService(
      * I-126). 마디를 이어 붙이면 목록의 앞 항목이나 강조한 낱말의 끝 글자가 `@` 바로 앞에 와서 멘션이 아니게 된다(I-161).
      */
     private fun wordsIn(body: String): List<String> {
+        // 원문에서 이름을 읽어 건너뛸지 정하면 안 된다. `_@이름_`처럼 강조 기호가 이름 글자이기도 해서 변환해야 멘션이 된다
         if ('@' !in body) return emptyList()
         return Jsoup.parse(markdown.render(body)).nodeStream(TextNode::class.java).toList().filterNot { AutoLinkRenderer.isInside(it) }.flatMap { MentionNames.read(it.wholeText) }
     }

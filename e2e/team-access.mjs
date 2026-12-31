@@ -108,6 +108,10 @@ try {
     for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }
     return seen;
   });
+  await scene('포크 단추는 코드를 볼 수 있는 사람에게만, 새 풀 리퀘스트 단추는 만들 수 있는 사람에게만 있다', 'plain', { fork: { member: 1, reader: 1, plain: 0 }, create: { writer: 1, reader: 0 } }, async () => {
+    const seen = { fork: {}, create: {} }; for (const id of ['writer', 'reader']) { await go(id, '/acme/closed/pullRequests'); seen.create[id] = await count(id, '.pr-new-wrap a[href$="/newPullRequestForm"]'); }
+    for (const id of ['member', 'reader', 'plain']) { await go(id, '/acme/closed'); seen.fork[id] = await count(id, 'a[href$="/newFork"]'); } return seen;
+  });
   await scene('코드를 볼 수 없는 사람도 홈의 README와 새 이슈의 템플릿은 본다', 'plain', { code: 403, readme: true, template: '재현 방법' }, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-template-')); git(dir, 'clone', '-q', remote('boss', 'closed'), '.'); writeFileSync(join(dir, 'ISSUE_TEMPLATE.md'), '재현 방법\n'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'template'); git(dir, 'push', '-q', 'origin', 'HEAD'); rmSync(dir, { recursive: true, force: true });
     const code = await go('plain', '/acme/closed/code'); await go('plain', '/acme/closed/issueform'); const template = (await pages.plain.locator('textarea[name=body]').first().inputValue()).trim(); await go('plain', '/acme/closed'); return { code, readme: (await pages.plain.locator('.readme-body').innerText()).includes('closed'), template };

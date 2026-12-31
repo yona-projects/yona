@@ -44,14 +44,20 @@ class IssueListService(private val entityManager: EntityManager, private val mem
      */
     @Transactional(readOnly = true)
     fun assignableUsers(project: Project, viewer: User?, viewerIsSiteManager: Boolean): List<User> {
-        val ids = linkedSetOf<Long>()
-        ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = false)
-        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
+        val ids = assignableIds(project).toMutableSet()
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()
         // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704). 나누지 않아도 되면 순서는 데이터베이스가 정한다
         val chunks = ids.chunked(usersPerQuery).map { entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", it).resultList }
         return chunks.singleOrNull() ?: chunks.flatten().sortedBy { it.name.orEmpty() }
+    }
+
+    /** [assignableUsers]의 번호이다. 보는 사람이 사이트 관리자여서 들어가는 것은 뺀다. 몇 사람이 들어 있는지만 볼 때 사용자를 모두 읽지 않으려고 쓴다. */
+    @Transactional(readOnly = true)
+    fun assignableIds(project: Project): Set<Long> {
+        val ids = memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = false).toMutableSet()
+        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
+        return ids
     }
 
     /** 이슈별 댓글 수이다. 댓글이 없는 이슈는 담지 않는다. */

@@ -45,6 +45,7 @@ enum class AcceptResult {
  */
 @Service
 class PullRequestWorkflow(
+    private val mentions: dev.yona.domain.notification.MentionService,
     private val pullRequests: PullRequestRepository,
     private val merger: PullRequestMerger,
     private val checks: PullRequestCheckRunner,
@@ -246,6 +247,7 @@ class PullRequestWorkflow(
      */
     @Transactional
     fun update(pullRequest: PullRequest, newTitle: String?, newBody: String?, newFromBranch: String?, newToBranch: String?, actor: User): Boolean {
+        mentions.prepare(newBody, pullRequest.body)
         entityManager.lockLatest(pullRequest)
         val title = newTitle ?: pullRequest.title
         val body = newBody ?: pullRequest.body

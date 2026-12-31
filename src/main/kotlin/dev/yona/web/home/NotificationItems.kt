@@ -53,6 +53,7 @@ class NotificationItemAssembler(
         val message = messages.message(event, viewer?.lang ?: Locale.getDefault().toLanguageTag()).orEmpty()
         NotificationItem(
             id = requireNotNull(event.id), iconClass = icon(requireNotNull(event.eventType), event.newValue),
+            // 게시글을 고친 알림은 v1.6처럼 확성기로 보인다(A-780)
             edit = event.eventType == EventType.ISSUE_BODY_CHANGED || event.eventType == EventType.PULL_REQUEST_BODY_CHANGED || event.eventType == EventType.COMMENT_UPDATED,
             title = event.title, url = messages.urlToView(event),
             messageHtml = HtmlSanitizer.defaultSanitize(NotificationHtml.fromMessage(message)),

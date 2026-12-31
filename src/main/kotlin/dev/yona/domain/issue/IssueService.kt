@@ -94,6 +94,7 @@ class IssueService(
      */
     @Transactional
     fun create(project: Project, author: User, input: NewIssue): Issue {
+        mentions.prepare(input.body)
         val now = Date()
         val issue = Issue(
             title = input.title, body = input.body, project = project, state = if (input.draft) State.DRAFT else State.OPEN,
@@ -289,6 +290,7 @@ class IssueService(
      */
     @Transactional
     fun update(issue: Issue, actor: User, edit: IssueEdit, target: Project? = null): Issue {
+        mentions.prepare(edit.body, issue.body)
         val previousProject = requireNotNull(issue.project)
         val moved = target != null && target.id != previousProject.id
         val oldTitle = issue.title
