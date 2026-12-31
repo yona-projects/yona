@@ -209,4 +209,14 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(403, 400), listOf(admin, given.manager(project)).map { call(it, "PATCH", "/owners/${project.owner}/projects/${project.name}", """{"defaultBranch":"none"}""").status })
         assertEquals(200, call(admin, "PATCH", "/owners/${project.owner}/projects/${project.name}", """{"description":"말"}""").status)
     }
+
+    @Test
+    fun `membersOnly는 팀을 볼 수 있는 사람에게 쓰기 팀의 리뷰도 준다 (I-588)`() {
+        val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC); val writer = given.teammate(organization, project, dev.yona.domain.team.TeamPermission.WRITE); val reader = given.teammate(organization, project, dev.yona.domain.team.TeamPermission.READ)
+        val pr = given.pullRequest(project, writer); val manager = given.manager(project)
+        for (by in listOf(writer, reader)) em.persist(dev.yona.domain.pullrequest.PullRequestReview(pullRequest = pr, authorId = by.id, authorLoginId = by.loginId, verdict = dev.yona.domain.enumeration.ReviewVerdict.COMMENTED, contents = "말", createdDate = java.util.Date()))
+        em.flush()
+        fun seen(user: User) = call(user, "GET", "/owners/${project.owner}/projects/${project.name}/activity/reviews?since=2020-01-01&membersOnly=true").body!!.get("items").toList().map { it.get("reviewer").asString() }
+        assertEquals(listOf(listOf(writer.loginId!!), emptyList<String>()), listOf(manager, given.user()).map(::seen))
+    }
 }

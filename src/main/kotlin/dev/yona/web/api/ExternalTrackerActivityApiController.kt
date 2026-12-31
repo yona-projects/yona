@@ -66,7 +66,7 @@ class ExternalTrackerActivityApiController(
         val to = if (until.isNullOrBlank()) java.util.Date() else ApiInstants.parse(until) ?: return support.badRequest("until could not be read")
         if (!from.before(to)) return support.badRequest("since must be earlier than until")
         val phraseList = phrases?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        val roster = maintainers?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+        val roster = maintainers?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.mapNotNull { users.findByLoginIdIgnoreCase(it)?.loginId }?.toSet().orEmpty()
         val base = UrlPaths.projectPath(project.owner, project.name)
         // 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 코드를 볼 수 있는 사람에게만 보인다(R-159)
         val codeVisible = !accessControl.isCodeHidden(target.user, project)

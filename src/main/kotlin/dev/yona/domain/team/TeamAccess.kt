@@ -8,16 +8,23 @@ import org.springframework.stereotype.Component
  * 한 사람이 팀으로 얻은 프로젝트 권한이다.
  *
  * @property permission 속한 팀들이 가진 권한 가운데 가장 높은 것이다. 없으면 `null`이다
- * @property direct 그 프로젝트에 직접 추가한 팀에 들어 있으면 `true`이다. 단계는 보지 않는다. "조직의 모든 프로젝트"로만 권한을 받은 팀이면 `false`이다
+ * @property code 코드를 구성원에게만 연 프로젝트의 코드에 쓰는 권한이다. 그 프로젝트에 직접 추가한 팀들의 권한 가운데 가장 높은 것이고, 직접 추가한 팀에 들어 있지 않으면 `null`이다. 직접 추가한 팀이 "조직의 모든
+ *   프로젝트"의 권한도 가졌으면 그 팀의 권한은 둘 중 높은 쪽이다. "조직의 모든 프로젝트"로만 권한을 받은 다른 팀의 권한은 섞이지 않는다
  */
-data class TeamGrant(val permission: TeamPermission?, val direct: Boolean) {
+data class TeamGrant(val permission: TeamPermission?, val code: TeamPermission?) {
+
+    /** 그 프로젝트에 직접 추가한 팀에 들어 있으면 `true`이다. 단계는 보지 않는다. */
+    val direct: Boolean get() = code != null
 
     /** [required] 이상의 권한이면 `true`이다. */
     fun atLeast(required: TeamPermission): Boolean = permission != null && permission >= required
 
     companion object {
+        /** 팀 하나가 주는 권한이다. [all]은 조직의 모든 프로젝트에, [own]은 그 프로젝트에 직접 준 권한이고 높은 쪽이 팀의 권한이다. */
+        fun ofTeam(all: TeamPermission?, own: TeamPermission?): TeamGrant = listOfNotNull(all, own).maxOrNull().let { TeamGrant(it, it.takeIf { own != null }) }
+
         /** 팀으로 얻은 권한이 없다. */
-        val NONE = TeamGrant(null, false)
+        val NONE = TeamGrant(null, null)
     }
 }
 
@@ -37,7 +44,7 @@ class TeamAccess(private val entityManager: EntityManager) {
             "select t.allProjectsPermission, tp.permission from TeamUser tu join tu.team t left join TeamProject tp on tp.team.id = t.id and tp.project.id = :project " +
                 "where tu.user.id = :user and t.organization.id = (select p.organization.id from Project p where p.id = :project)", Array<Any?>::class.java
         ).setParameter("project", projectId).setParameter("user", userId).resultList
-        val permission = rows.flatMap { it.toList() }.filterIsInstance<TeamPermission>().maxOrNull() ?: return TeamGrant.NONE
-        return TeamGrant(permission, rows.any { it[1] != null })
+        val teams = rows.map { (all, own) -> TeamGrant.ofTeam(all as TeamPermission?, own as TeamPermission?) }
+        return TeamGrant(teams.mapNotNull { it.permission }.maxOrNull(), teams.mapNotNull { it.code }.maxOrNull())
     }
 }

@@ -153,7 +153,7 @@ class AccessControl(
 
     /**
      * [user]가 [project]의 브랜치와 태그를 관리해도 되는지이다. 이 일의 권한은 프로젝트의 권한으로 따지므로, 그 권한이 있어도 코드를 볼 수 없거나 읽기 팀으로만 보는 사람(조직 관리자 등)은 따로 막는다(`decisions.md` D-178,
-     * I-564).
+     * I-564). 저장소의 종류를 바꾸거나 다시 만드는 위험 구역은 프로젝트를 지우는 것과 같은 일이라 여기에 들지 않는다(A-785).
      */
     fun canManageRefs(user: User?, project: Project, operation: Operation): Boolean = isAllowed(user, project.asResource(), operation) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
 
@@ -168,10 +168,10 @@ class AccessControl(
         (if (resource.type == ResourceType.ATTACHMENT) resource.container else resource)?.takeIf { it !is GlobalResource && it.type in CODE_CONTENT_TYPES }
 
     /**
-     * [project]가 코드를 구성원에게만 열었고 [user]가 읽기 팀으로만 코드를 볼 수 있으면 `true`이다. 이런 사람은 보고 의견을 쓰기만 한다(`decisions.md` D-178). 조직의 구성원이나 관리자로서 가진 권한은 이
+     * [project]가 코드를 구성원에게만 열었고 [user]가 읽기 팀으로만 코드를 볼 수 있으면 `true`이다. 이런 사람은 보고 의견을 쓰기만 한다(`decisions.md` D-178). 조직의 구성원이나 관리자로서, 또는 "조직의 모든 프로젝트"에 권한이 있는 다른 팀에서 가진 권한은 이
      * 프로젝트의 코드에는 닿지 않는데, 읽기 팀이 코드를 보여 준다고 그 권한까지 살아나면 안 된다. 코드가 숨겨지지 않은 사람에게 묻는다.
      */
-    private fun isCodeViewer(user: User?, project: Project): Boolean = project.isCodeAccessibleMemberOnly == true && !isSiteManager(user) && !isProjectMember(user, project)
+    private fun isCodeViewer(user: User?, project: Project): Boolean = project.isCodeAccessibleMemberOnly == true && !isSiteManager(user) && !isCodeWriter(user, project)
 
     /** 사이트가 익명 접근을 막고 있으면 `true`이다 (v1.6 `isAnonymousNotAllowed`). */
     fun isAnonymousNotAllowed(): Boolean = !properties.allowsAnonymousAccess
@@ -374,6 +374,13 @@ class AccessControl(
         val userId = user?.id ?: return false
         val projectId = requireNotNull(project.id)
         return dev.yona.util.RequestMemo.value("codeMember:$userId:$projectId") { permissions.codeMember(userId, projectId) } == true
+    }
+
+    /** 코드를 구성원에게만 연 프로젝트의 코드를 쓸 수 있으면 `true`이다. */
+    private fun isCodeWriter(user: User?, project: Project): Boolean {
+        val userId = user?.id ?: return false
+        val projectId = requireNotNull(project.id)
+        return dev.yona.util.RequestMemo.value("codeWriter:$userId:$projectId") { permissions.codeWriter(userId, projectId) } == true
     }
 
     /** v1.6 `user.isManagerOf(project)`: 한 요청 안에서는 현재 사용자의 값을 한 번만 읽는다. 프로젝트 번호로 묻는 아래 중복 정의는 정적 `ProjectUser.isManager`에 해당해 기억하지 않는다. */

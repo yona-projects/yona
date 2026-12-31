@@ -26,7 +26,7 @@ class MentionListService(
     private val issues: IssueRepository,
     private val postings: PostingRepository,
     private val originals: dev.yona.access.OriginalProjects,
-    private val accessControl: dev.yona.access.AccessControl
+    private val siteAdmins: dev.yona.domain.user.SiteAdminRepository
 ) {
 
     /**
@@ -50,8 +50,11 @@ class MentionListService(
         ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = true)
         project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
         ids += authorAndWatcherIds(project, viewer)
-        ids += sharerIds(project, number, resourceType, viewer)
+        val sharers = sharerIds(project, number, resourceType, viewer).toSet()
+        ids += sharers
         viewer?.id?.let { ids -= it }
+        // 비공개나 그룹 공개 프로젝트에서는 글을 볼 수 있는 사람만 부를 수 있다. 공유받은 이슈이면 공유받은 사람도 본다
+        readerIds(project, code = false)?.let { ids.retainAll(it + sharers) }
         return withViewerLast(firstMatching(ids, query), viewer)
     }
 
@@ -59,21 +62,14 @@ class MentionListService(
     private fun withViewerLast(ordered: List<User>, viewer: User?): List<User> =
         ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE) + listOfNotNull(viewer)
 
-    /** [ids]의 순서대로 [query]에 맞는 사용자를 [USER_COUNT_PER_PAGE]명까지 읽는다. [query]가 비었으면 모두 맞는 것으로 본다. */
-    private fun firstMatching(ids: Collection<Long>, query: String): List<User> {
-        val found = mutableListOf<Long>()
-        for (part in ids.chunked(IN_LIMIT)) {
-            found += if (query.isEmpty()) part else {
-                val matching = entityManager.createQuery("select u.id from User u where u.id in (:ids) and $MATCHES", java.lang.Long::class.java)
-                    .setParameter("ids", part).setParameter("q", dev.yona.util.LikeEscape.escape(query)).resultList.mapTo(HashSet()) { it.toLong() }
-                part.filter { it in matching }
-            }
-            if (found.size >= USER_COUNT_PER_PAGE) break
-        }
-        val shown = found.take(USER_COUNT_PER_PAGE)
-        val byId = users.findAllById(shown).associateBy { it.id }
-        return shown.mapNotNull { byId[it] }
-    }
+    /** [ids]의 순서대로 [query]에 맞는 활성 사용자를 [USER_COUNT_PER_PAGE]명까지 읽는다. [query]가 비었으면 모두 맞는 것으로 본다. */
+    private fun firstMatching(ids: Collection<Long>, query: String): List<User> =
+        ids.chunked(IN_LIMIT).asSequence().flatMap { part ->
+            val found = entityManager.createQuery("select u from User u where u.id in (:ids) and u.state = :state" + if (query.isEmpty()) "" else " and $MATCHES", User::class.java)
+                .setParameter("ids", part).setParameter("state", UserState.ACTIVE).also { if (query.isNotEmpty()) it.setParameter("q", dev.yona.util.LikeEscape.escape(query)) }.resultList.associateBy { it.id }
+            part.asSequence().mapNotNull { found[it] }
+        }.take(USER_COUNT_PER_PAGE).toList()
+
 
     private fun userIds(jpql: String, id: Long?): List<Long> =
         entityManager.createQuery(jpql, java.lang.Long::class.java).setParameter("id", id).resultList.mapNotNull { it?.toLong() }
@@ -112,11 +108,11 @@ class MentionListService(
             }
             // v1.6 `addCodeCommenters`는 커밋 작성자를 포함한 목록 전체를 뒤집는다(최근 코멘트 작성자가 먼저).
             ordered.reverse()
-            codeReaders(project).forEach { add(it) }
+            insiders(project).forEach { add(it) }
         } else {
-            searchActive(query).forEach { add(it) }
+            searchCode(project, query).forEach { add(it) }
         }
-        return withViewerLast(ordered, viewer)
+        return withViewerLast(codeReadersAmong(project, ordered), viewer)
     }
 
     /**
@@ -140,18 +136,18 @@ class MentionListService(
             }
             // v1.6 `addCommentAuthors`는 스레드를 저장된 순서로 돌고 스레드 안의 댓글도 저장된 순서로 훑은 뒤, 마지막에 목록을 뒤집는다(최근에 리뷰한 사람이 먼저).
             ordered.reverse()
-            codeReaders(project).forEach { add(it) }
+            insiders(project).forEach { add(it) }
             commitAuthorEmail?.let { email ->
                 add(userLookup.findByEmail(email))
                 if (email.contains("@")) add(users.findByLoginId(email.substring(0, email.lastIndexOf("@"))))
             }
         } else {
-            searchActive(query).forEach { add(it) }
+            searchCode(project, query).forEach { add(it) }
         }
         // 보낸 사람은 잘리지 않게 앞에서 자른 뒤에 더한다
-        val shown = ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE)
+        val shown = codeReadersAmong(project, ordered).filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE)
         // 보는 사람은 맨 뒤에 따로 더하므로, 보낸 사람이 보는 사람 자신이면 자리를 비우지 않는다
-        val contributor = pullRequest.contributor?.takeIf { sender -> sender.id != viewer?.id && shown.none { it.id == sender.id } }
+        val contributor = pullRequest.contributor?.takeIf { sender -> sender.id != viewer?.id && shown.none { it.id == sender.id } && codeReadersAmong(project, listOf(sender)).isNotEmpty() }
         return withViewerLast(if (contributor == null) shown else shown.take(USER_COUNT_PER_PAGE - 1) + contributor, viewer)
     }
 
@@ -212,11 +208,29 @@ class MentionListService(
         return result
     }
 
-    /** 프로젝트 구성원과 조직 구성원 가운데 풀 리퀘스트와 커밋을 볼 수 있는 사람이다. 볼 수 없는 사람은 멘션해도 알림을 받지 못한다(I-572). 구성원이 앞이다. */
-    private fun codeReaders(project: Project): List<User> {
-        val people = (memberships.projectReaders(requireNotNull(project.id)) + project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()).distinctBy { it.id }
-        return accessControl.readersAmong(people, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, project))
+    /** 프로젝트 구성원과 조직 구성원이다. 프로젝트 구성원이 앞이다. */
+    private fun insiders(project: Project): List<User> =
+        (memberships.projectReaders(requireNotNull(project.id)) + project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()).distinctBy { it.id }
+
+    /** [people] 가운데 [project]의 풀 리퀘스트와 커밋을 볼 수 있는 활성 사용자이다. 볼 수 없는 사람은 멘션해도 알림을 받지 못한다(I-572). */
+    private fun codeReadersAmong(project: Project, people: List<User>): List<User> =
+        readerIds(project, code = true).let { readers -> people.filter { it.state == UserState.ACTIVE && (readers == null || it.id in readers) } }
+
+    /**
+     * [project]의 글이나, [code]이면 풀 리퀘스트와 커밋을 볼 수 있는 사용자의 번호이다. 로그인한 사람이면 누구나 볼 수 있으면 `null`이다. 답은 [dev.yona.access.AccessControl]과 같고, 후보마다 질의하지 않으려고
+     * 한 번에 모은다.
+     */
+    private fun readerIds(project: Project, code: Boolean): Set<Long>? {
+        val projectId = requireNotNull(project.id); val membersOnly = code && project.isCodeAccessibleMemberOnly == true
+        if (project.isPublic() && !membersOnly) return null
+        val inside = if (membersOnly) memberships.codeMemberIds(projectId) else memberships.projectReaderIds(projectId, withSiteManagers = true) + project.organization?.let { memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }.orEmpty()
+        return inside.toHashSet().also { it += siteAdmins.findAllAdminIds() }
     }
+
+    /** 풀 리퀘스트와 커밋의 화면에서 [query]로 찾은 사용자이다. 누구나 볼 수 있는 프로젝트가 아니면 볼 수 있는 사람 가운데에서만 찾는다. */
+    private fun searchCode(project: Project, query: String): List<User> =
+        readerIds(project, code = true)?.let { readers -> firstMatching(insiders(project).mapNotNull { it.id }.filter { it in readers }, query) } ?: searchActive(query)
+
 
     /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람의 번호이다. 번호가 작은 사람이 먼저이다. */
     private fun authorAndWatcherIds(project: Project, viewer: User?): List<Long> {
@@ -238,7 +252,8 @@ class MentionListService(
     private fun sharerIds(project: Project, number: Long, resourceType: String, viewer: User?): List<Long> {
         if (resourceType != ResourceType.ISSUE_POST.resource) return emptyList()
         val issue = visibleIssue(requireNotNull(project.id), number, viewer) ?: return emptyList()
-        return userIds("select s.user.id from IssueSharer s where s.issue.id = :id order by s.id", issue.id)
+        // 부모 이슈를 공유받은 사람도 하위 이슈를 본다
+        return (userIds("select s.user.id from IssueSharer s where s.issue.id = :id order by s.id", issue.id) + issue.parent?.id?.let { userIds("select s.user.id from IssueSharer s where s.issue.id = :id order by s.id", it) }.orEmpty()).distinct()
     }
 
     /** 활성 사용자를 이름, 아이디, 영문 이름, 이메일에서 찾는다. 최근 가입 순으로 한 쪽(30명)만이다 (v1.6 `User.findUsers(0, query, ACTIVE)`). */

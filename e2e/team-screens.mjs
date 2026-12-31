@@ -210,6 +210,14 @@ try {
     for (const [path, selector] of [['/organizations/acme/teams/viewers', '.team-title-desc'], ['/organizations/acme/teams', '[data-team="viewers"] .team-row-desc, .team-row-desc']]) { await go('boss', path); lines.push((await pages.boss.locator(selector, { hasText: '첫 줄' }).first().innerText()).includes('\n')); } await pages.boss.screenshot({ path: join(out, 'team-description.png') });
     return { offered, lines };
   });
+  await scene('모든 프로젝트에 쓰기인 다른 팀에도 들어 있는 사람이 읽기 팀으로 코드를 보면 올리지 못하고, 풀 리퀘스트에서는 볼 수 있는 사람만 찾아 부른다', 'keeper', { alone: 'none', both: 'clone', member: 'push', offered: [false, true, true] }, async () => {
+    const team = async (name, body) => { await boss.api('POST', '/orgs/acme/teams', { name }); if (body) await boss.api('PATCH', `/orgs/acme/teams/${name}`, body); await boss.api('PUT', `/orgs/acme/teams/${name}/members/plain`, { role: 'member' }); };
+    await team('everywhere', { allProjectsPermission: 'write' }); const alone = await reach('plain', 'vault'); await team('lookers'); await boss.api('PUT', '/orgs/acme/teams/lookers/projects/vault', { permission: 'read' }); const both = await reach('plain', 'vault');
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-topic-')); git(dir, 'clone', '-q', remote('keeper', 'vault'), '.'); writeFileSync(join(dir, 'topic.txt'), 't'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'topic'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/topic'); rmSync(dir, { recursive: true, force: true });
+    const made = await sessions.keeper.api('POST', '/owners/acme/projects/vault/pullrequests', { title: '부르기', body: '본문', fromBranch: 'topic', toBranch: 'master' }); await go('keeper', `/acme/vault/pullRequest/${made.number}`);
+    const offered = await pages.keeper.evaluate(async (id) => { const seen = []; for (const who of ['stranger', 'plain', 'lead']) seen.push((await (await fetch(`/acme/vault/mentionListAtPullRequest?pullRequestId=${id}&mentionType=user&query=${who}`, { headers: { Accept: 'application/json' } })).text()).includes(`"${who}"`)); return seen; }, made.id);
+    return { alone, both, member: await reach('keeper', 'vault'), offered };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

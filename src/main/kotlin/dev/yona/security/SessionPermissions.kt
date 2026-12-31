@@ -83,6 +83,10 @@ class SessionPermissions(
     fun codeMember(userId: Long?, projectId: Long?): Boolean =
         registeredInProject(userId, projectId) || (userId != null && projectId != null && teams.of(userId, projectId).direct)
 
+    /** 코드를 구성원에게만 연 프로젝트의 코드를 쓸 수 있으면 `true`이다. 등록된 사람과, 직접 추가한 팀에서 쓰기 이상의 권한을 받은 사람이다(`decisions.md` D-178). */
+    fun codeWriter(userId: Long?, projectId: Long?): Boolean =
+        registeredInProject(userId, projectId) || (userId != null && projectId != null && teams.of(userId, projectId).code.let { it != null && it >= TeamPermission.WRITE })
+
     /** 사용자가 조직에 어떤 역할로든 속해 있으면 `true`이다. 매번 조회한다 (v1.6 `OrganizationUser.exist`). */
     fun belongsToOrganization(userId: Long?, organizationId: Long?): Boolean =
         userId != null && organizationId != null && organizationUsers.existsByOrganizationIdAndUserId(organizationId, userId)

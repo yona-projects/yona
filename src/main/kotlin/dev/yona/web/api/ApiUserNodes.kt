@@ -41,7 +41,7 @@ class ApiUserNodes(
     fun searchCandidates(project: Project, query: String, type: String?, siteManager: User? = null): Found<User> {
         if (project.isPublic()) return search(query, type)
         val projectId = requireNotNull(project.id)
-        val inProject = MembershipConditions.readableBy("u", "projectId") + siteManager?.let { " or u.id = ${it.id}" }.orEmpty()
+        val inProject = MembershipConditions.readableBy("u", "projectId", withSiteManagers = false) + siteManager?.let { " or u.id = ${it.id}" }.orEmpty()
         val organizationId = project.organization?.id ?: return search(query, type, " and ($inProject)", mapOf("projectId" to projectId))
         return search(
             query, type, " and ($inProject or ${MembershipConditions.belongsTo("u", "organizationId", "adminRole".takeIf { project.isPrivate() })})",

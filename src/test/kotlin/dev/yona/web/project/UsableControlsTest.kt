@@ -249,4 +249,15 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val css = File("app/assets/stylesheets").walk().filter { it.name == "_page.scss" }.joinToString("") { it.readText() }
         assertEquals(listOf(true, true), listOf("team-title-desc", "team-row-desc").map { Regex("\\.$it \\{[^}]*white-space: pre-line").containsMatchIn(css) })
     }
+
+    @Test
+    fun `볼 수 없는 사람과 잠긴 계정은 검색해도 멘션의 후보가 아니다 (I-585, I-586)`() {
+        val left = given.user(); val writing = given.issue(project, left); val gone = given.user().also { given.join(it, project); it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val request = given.pullRequest(project, manager); em.flush()
+        val people = listOf(left, gone, member)
+        fun offered(path: String, query: (User) -> String) = people.map { "\"${it.loginId}\"" in screen.json(manager, "$base/$path&mentionType=user&query=${query(it)}") }
+        val seen = listOf("mentionList?number=${writing.number}&resourceType=issue_post", "mentionListAtPullRequest?pullRequestId=${request.id}").flatMap { path -> listOf(offered(path) { "" }, offered(path) { it.loginId!! }) }
+        assertEquals(List(4) { listOf(false, false, true) }, seen)
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); em.flush()
+        assertEquals(listOf(true, false, true), offered("mentionListAtPullRequest?pullRequestId=${request.id}") { it.loginId!! })
+    }
 }

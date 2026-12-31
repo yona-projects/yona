@@ -33,7 +33,7 @@ class MembershipReader(private val entityManager: EntityManager) {
             "select tu.user.id, t.allProjectsPermission, tp.permission from TeamUser tu join tu.team t left join TeamProject tp on tp.team.id = t.id and tp.project.id = :project " +
                 "where t.organization.id = (select p.organization.id from Project p where p.id = :project) order by tu.id", Array<Any?>::class.java
         ).setParameter("project", projectId).resultList
-            .filter { (_, all, own) -> chosen(TeamGrant(listOfNotNull(all as TeamPermission?, own as TeamPermission?).maxOrNull(), direct = own != null)) }.map { (it[0] as Number).toLong() }
+            .filter { (_, all, own) -> chosen(TeamGrant.ofTeam(all as TeamPermission?, own as TeamPermission?)) }.map { (it[0] as Number).toLong() }
 
     /** 프로젝트가 코드를 구성원에게만 열어도 코드를 볼 수 있는 사용자의 번호이다([dev.yona.security.SessionPermissions.codeMember]). "조직의 모든 프로젝트"로만 들어온 팀은 빠지므로 [projectReaderIds]와 다르다. */
     fun codeMemberIds(projectId: Long): List<Long> = (registeredIds(projectId, withSiteManagers = true) + teamMembers(projectId) { it.direct }).distinct()

@@ -74,13 +74,14 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
                 "조직 관리자" to given.orgUser(organization, RoleType.ORG_ADMIN), "조직 구성원" to given.orgUser(organization), "외부인" to given.user(),
                 "직접 쓰기" to given.teammate(organization, project, WRITE), "직접 관리" to given.teammate(organization, project, ADMIN), "모두 관리" to given.teammate(organization, all = ADMIN),
                 "모두 쓰기와 직접 읽기" to given.teammate(organization, project, READ, WRITE),
+                "모두 쓰기인 팀과 직접 읽기인 다른 팀" to given.teammate(organization, all = WRITE).also { person -> given.team(organization).also { given.put(it, person); given.grant(it, project, READ) } },
                 "직접 읽기" to given.teammate(organization, project, READ), "직접 읽기인 조직 관리자" to readingAdmin(organization, project)
             ).mapValues { ways(it.value, project) }
             val yes = List(3) { true }; val no = List(3) { false }
             assertEquals(
                 mapOf(
                     "구성원" to (yes to yes), "사이트 관리자" to (yes to yes), "조직 관리자" to (no to no), "조직 구성원" to (no to no), "외부인" to (no to no),
-                    "직접 쓰기" to (yes to yes), "직접 관리" to (yes to yes), "모두 관리" to (no to no), "모두 쓰기와 직접 읽기" to (yes to yes),
+                    "직접 쓰기" to (yes to yes), "직접 관리" to (yes to yes), "모두 관리" to (no to no), "모두 쓰기와 직접 읽기" to (yes to yes), "모두 쓰기인 팀과 직접 읽기인 다른 팀" to (yes to no),
                     "직접 읽기" to (yes to no), "직접 읽기인 조직 관리자" to (yes to no)
                 ),
                 seen, "$scope"

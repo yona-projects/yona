@@ -8,7 +8,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/notification/NotificationEvents.kt
   - src/main/kotlin/dev/yona/markdown/AutoLinkRenderer.kt
   - src/main/kotlin/dev/yona/web/project/MentionListController.kt
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 팀 기능 단계 5 상세 명세: 멘션과 알림 (X-44, T5)
@@ -120,4 +120,4 @@ T4의 jar로 먼저 돌려 모두 실패하는 것을 본다.
 
 - 코드 안의 이름(I-74), 리뷰의 요약 글(I-75), 고친 게시글(I-76)의 시험 5개와 장면 3개가 실패한 뒤 통과했다. 멘션과 알림의 관련 시험을 H2에서 다시 돌려 통과했고(2분 48초), 질의가 바뀐 시험은 Cubrid에서도 통과했다. 화면 1,457개 항목의 차이는 0건이다.
 - 요약 글의 장면은 처음에 우연히 통과했다. 부른 사람이 프로젝트를 구독하고 있어 부르지 않아도 알림을 받았다. 구독하지 않는 사람으로 바꿔 실패하는 것을 확인했다.
-- 무엇이 코드인지는 화면과 같은 변환기로 정한다. `@`와 코드 표시가 함께 있을 때만 변환한다.
+- 무엇이 코드인지는 화면과 같은 변환기로 정한다. 처음에는 `@`와 코드 표시가 함께 있을 때만 변환했으나 이름을 두 번 놓쳐, 지금은 `@`가 든 본문을 모두 변환한다([단계 8](team-stage-8.md) 4.3절).

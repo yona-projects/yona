@@ -2,7 +2,7 @@
 title: 접근 제어 (익명 검사, AccessControl)
 type: subsystem
 sources: [app/actions/AnonymousCheckAction.java:42-62, app/controllers/annotation/AnonymousCheck.java, app/utils/AccessControl.java]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 접근 제어
@@ -61,7 +61,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 프로젝트 리소스 규칙 (위에서부터 먼저 맞는 것이 이긴다)
 
 1. PROJECT_TRANSFER는 ACCEPT만 허용한다. 받는 곳이 사용자면 그 본인, 조직이면 그 조직 관리자.
-2. 코드를 구성원에게만 연 프로젝트에서 읽기 팀으로만 코드를 보는 사람은, 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부에 읽기와 구독과 자기 의견을 고치고 지우는 것만 허용(D-178). 그 밖에는 프로젝트 조직의 관리자는 허용.
+2. 코드를 구성원에게만 연 프로젝트에서 읽기 팀으로만 코드를 보는 사람은, 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부에 읽기와 구독과 자기 의견을 고치고 지우는 것만 허용(D-178). 그 밖에는 프로젝트 조직의 관리자는 허용. 브랜치와 태그의 삭제, 기본 브랜치의 변경, LFS 잠금의 강제 해제는 프로젝트의 권한과 함께 `AccessControl.canManageRefs`로 확인한다. 코드를 볼 수 없거나 읽기 팀으로만 보는 사람은 할 수 없다(I-564, I-570, I-571). 저장소를 고치는 기능을 더할 때는 프로젝트의 `UPDATE`나 `DELETE`만 보지 말고 이것을 쓴다. 위험 구역의 저장소 종류 변경과 다시 만들기는 예외이다(A-785).
 3. CODE의 DELETE는 거부(R-09).
 4. 프로젝트 매니저와 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT)는 허용. 작성자는 그 프로젝트에 접근할 수 있거나 그 이슈를 공유받은 동안만이다(A-724, v1.6에는 이 조건이 없다).
 5. 작성자를 두는 위 일곱 종류의 DELETE는 여기서 끝난다. 매니저와 작성자가 아니면 거부한다(X-36, D-48).

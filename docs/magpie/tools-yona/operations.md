@@ -229,7 +229,7 @@ yona_pages yona pr list -R <upstream> --state all --author <login> --created-sin
 
 ### `list_reviews_given(<login>, <since>, <end>)`
 
-`body_length` is the total length of the review bodies in the window and `inline_comment_count` counts review-thread comments; no body is returned. Without a person, drop `reviewer=<login>&` and add `&membersOnly=true` (project members only, the counterpart of the GitHub adapter keeping `OWNER`, `MEMBER` and `COLLABORATOR` reviewers); each item is then one (change, reviewer) pair. Run the second recipe for that form:
+`body_length` is the total length of the review bodies in the window and `inline_comment_count` counts review-thread comments; no body is returned. Without a person, drop `reviewer=<login>&` and add `&membersOnly=true` (project members only, plus people whose team has the `write` or `admin` permission when the token owner administers the project; the counterpart of the GitHub adapter keeping `OWNER`, `MEMBER` and `COLLABORATOR` reviewers); each item is then one (change, reviewer) pair. Run the second recipe for that form:
 
 <!-- recipe:list_reviews_given -->
 ```bash

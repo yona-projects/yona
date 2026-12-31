@@ -29,7 +29,9 @@ class ExternalPullRequestDiscussionApiController(
     private val discussions: PullRequestDiscussionService,
     private val users: UserRepository,
     private val siteUrls: SiteUrls,
-    private val members: dev.yona.domain.project.ProjectMemberService
+    private val members: dev.yona.domain.project.ProjectMemberService,
+    private val memberships: dev.yona.access.MembershipReader,
+    private val teams: dev.yona.domain.team.TeamDirectory
 ) {
 
     /**
@@ -61,7 +63,7 @@ class ExternalPullRequestDiscussionApiController(
      */
     @io.swagger.v3.oas.annotations.Operation(operationId = "listReviewActivity", tags = [ApiTags.PULL_REQUEST], summary = "사람과 기간별 리뷰 활동", description = "사람이 창(since 이상, until 미만) 안에서 리뷰한 풀 리퀘스트이다(Magpie 연동).")
     @io.swagger.v3.oas.annotations.Parameter(name = "reviewer", description = "로그인 ID. 생략하면 프로젝트 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
-    @io.swagger.v3.oas.annotations.Parameter(name = "membersOnly", description = "`true`이면 프로젝트 구성원의 리뷰만", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @io.swagger.v3.oas.annotations.Parameter(name = "membersOnly", description = "`true`이면 프로젝트 구성원의 리뷰만. 프로젝트를 관리하는 사람의 토큰이면 쓰기나 관리 권한이 있는 팀의 리뷰도 준다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "since", description = "창의 시작(필수, 이상). `2026-02-01`(UTC 0시) 또는 ISO-8601", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, required = true)
     @io.swagger.v3.oas.annotations.Parameter(name = "until", description = "창의 끝(미만). 생략하면 지금", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "리뷰 활동", content = [Content(schema = Schema(implementation = ReviewActivityResponse::class))])
@@ -81,7 +83,9 @@ class ExternalPullRequestDiscussionApiController(
         val to = if (until.isNullOrBlank()) java.util.Date() else ApiInstants.parse(until) ?: return support.badRequest("until could not be read")
         if (!from.before(to)) return support.badRequest("since must be earlier than until")
         val base = UrlPaths.projectPath(project.owner, project.name)
-        val roster = if (membersOnly == true) members.members(project).mapNotNull { it.user?.loginId }.toSet() else null
+        // 누가 팀으로 들어왔는지는 프로젝트를 관리하는 사람에게만 알린다. 프로젝트의 팀 목록과 같다(I-588)
+        val byTeam = if (membersOnly == true && teams.manages(requireNotNull(target.user), project)) memberships.projectTeamUsers(requireNotNull(project.id), dev.yona.domain.team.TeamPermission.WRITE) else emptyList()
+        val roster = if (membersOnly == true) (members.members(project).mapNotNull { it.user?.loginId } + byTeam.mapNotNull { it.loginId }).toSet() else null
         val items = discussions.reviewsGiven(requireNotNull(project.id), login, from, to).filter { roster == null || it.reviewer in roster }.map {
             linkedMapOf(
                 "pullRequestNumber" to it.pullRequestNumber, "url" to siteUrls.path("$base/pullRequest/${it.pullRequestNumber}"), "reviewer" to it.reviewer, "firstReviewAt" to ApiInstants.format(it.firstReviewAt),

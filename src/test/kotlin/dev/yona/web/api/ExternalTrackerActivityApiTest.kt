@@ -217,6 +217,9 @@ class ExternalTrackerActivityApiTest : AbstractIntegrationTest() {
         val response = call(get("${f.api}/activity").param("actor", author.loginId!!).param("kind", "commented").param("since", "2026-02-01").param("until", "2026-03-01")
             .param("phrases", "duplicate,wontfix").param("maintainers", "${f.manager.loginId},${f.member.loginId}"), token(user())).andExpect(status().isOk)
         response.andExpect(jsonPath("$.items[0].pushbackCandidate").value(org.hamcrest.Matchers.containsString("/issue/${a.number}#comment-")))
+        // 명단의 로그인 ID도 대소문자를 가리지 않는다(I-587)
+        call(get("${f.api}/activity").param("actor", author.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01").param("phrases", "duplicate").param("maintainers", f.manager.loginId!!.uppercase()), token(user()))
+            .andExpect(jsonPath("$.items[0].pushbackCandidate").value(org.hamcrest.Matchers.containsString("#comment-")))
         // 문구나 명단이 없으면 후보는 null이다
         call(get("${f.api}/activity").param("actor", author.loginId!!).param("since", "2026-02-01").param("until", "2026-03-01"), token(user())).andExpect(jsonPath("$.items[0].pushbackCandidate").doesNotExist())
         // 응답에는 댓글 본문이 들어 있지 않다
