@@ -166,7 +166,7 @@ class UserPageAssembler(
             createdTitle = helper.dateString(project.createdDate), createdText = helper.agoOrDateString(project.createdDate),
             lastPushedTitle = project.lastPushedDate?.let { helper.dateString(it) }, lastPushedText = project.lastPushedDate?.let { helper.agoOrDateString(it) },
             showWatchButton = viewer?.loginId != project.owner, watching = view.watching, watchingCount = view.watchingCount,
-            canLeave = pageUser.loginId == viewer?.loginId && !project.owner.equals(pageUser.loginId, ignoreCase = true) && permissions.registeredInProject(pageUser.id, projectId),
+            canLeave = pageUser.loginId == viewer?.loginId && permissions.canLeaveProject(pageUser.id, project, project.owner.equals(pageUser.loginId, ignoreCase = true)),
             personal = project.owner.equals(pageUser.loginId, ignoreCase = true)
         )
     }

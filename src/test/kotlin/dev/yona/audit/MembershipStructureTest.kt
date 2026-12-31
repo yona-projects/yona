@@ -41,7 +41,7 @@ class MembershipStructureTest {
                 "ProjectMemberService" to setOf("deleteAll", "findAllForUpdate", "findFirstByUserIdAndProjectIdAndRoleIdNot", "findMembers", "findMembersIncludingSiteManager", "save"),
                 "ProjectRepositories" to setOf("질의 3"),
                 "SearchService" to setOf("질의 1"),
-                "SessionPermissions" to setOf("existsByUserIdAndProjectId", "existsByUserIdAndProjectIdAndRoleId"),
+                "SessionPermissions" to setOf("existsByUserIdAndProjectId", "existsByUserIdAndProjectIdAndRoleIdNot", "existsByUserIdAndProjectIdAndRoleId"),
                 "SiteMailService" to setOf("findMembers"),
                 "SiteUserService" to setOf("질의 3"),
                 "UserPageAssembler" to setOf("findMembers"),

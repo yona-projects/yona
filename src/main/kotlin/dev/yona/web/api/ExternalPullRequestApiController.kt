@@ -239,8 +239,8 @@ class ExternalPullRequestApiController(
         return support.ok(linkedMapOf("users" to users.map { json.user(it) }, "teams" to reviewRequests.teamCandidates(requireNotNull(target.pullRequest), query, target.user).map { json.team(it) }))
     }
 
-    /** 담당자로 지정할 수 있는 사람을 찾는다(받는 프로젝트의 이슈 담당자 후보 규칙). `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체이다. 응답은 `{"users": [...]}`이다. */
-    @ApiOperation(operationId = "listPullRequestAssigneeCandidates", tags = [ApiTags.PULL_REQUEST], summary = "담당자 후보", description = "담당자로 지정할 수 있는 사람이다(받는 프로젝트의 이슈 담당자 후보 규칙). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 최대 100명이다.")
+    /** 담당자로 지정할 수 있는 사람을 찾는다(받는 프로젝트의 이슈 담당자 후보 가운데 풀 리퀘스트를 볼 수 있는 사람). `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체이다. 응답은 `{"users": [...]}`이다. */
+    @ApiOperation(operationId = "listPullRequestAssigneeCandidates", tags = [ApiTags.PULL_REQUEST], summary = "담당자 후보", description = "담당자로 지정할 수 있는 사람이다(받는 프로젝트의 이슈 담당자 후보 가운데 풀 리퀘스트를 볼 수 있는 사람. 팀으로 들어온 사람도 있다). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 최대 100명이다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "query", description = "이름이나 로그인 ID의 일부. 생략하면 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = AssignableUserList::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

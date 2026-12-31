@@ -68,7 +68,7 @@ updated: 2026-12-31
 
 ## 내보내기와 가져오기
 
-새 테이블은 `DataTables`(그때 49개에서 50개, 지금은 84개)에 넣는다. 함께 챙길 것: 가져온 뒤의 정리(`DataService.cleanReviews`), 프로젝트, 풀 리퀘스트, 사용자 삭제 연쇄(`ProjectDeletionService`, `SiteUserService`), `SchemaMetadata.INTENDED_ADDITIONS`, `AddedTablesSchemaTest`, `DataExchangeTest`, `DataTablesTest`.
+새 테이블은 `DataTables`(그때 49개에서 50개, 지금의 수는 `DataTablesTest`)에 넣는다. 함께 챙길 것: 가져온 뒤의 정리(`DataService.cleanReviews`), 프로젝트, 풀 리퀘스트, 사용자 삭제 연쇄(`ProjectDeletionService`, `SiteUserService`), `SchemaMetadata.INTENDED_ADDITIONS`, `AddedTablesSchemaTest`, `DataExchangeTest`, `DataTablesTest`.
 
 ## 경로 (D-35 14번, 선생님 확정)
 

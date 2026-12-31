@@ -82,7 +82,7 @@ class IssueFormApiController(
         val nodes = mutableListOf<Map<String, Any?>>()
         val possible = if (target == "pullRequest") pullRequestAssignees.candidates(project, viewer) else null
         if (possible != null && query.isNotEmpty()) {
-            possible.filter { who -> listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true } }.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
+            possible.filter { who -> who.state == dev.yona.domain.enumeration.UserState.ACTIVE && listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true } }.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
             return nodesOf.json(nodes)
         }
 

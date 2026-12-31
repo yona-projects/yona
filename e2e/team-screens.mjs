@@ -176,6 +176,11 @@ try {
     for (const who of ['keeper', 'plain']) { await pages.keeper.locator('.select2-search__field').last().fill(who); await pages.keeper.waitForTimeout(1500); search[who] = (await options()).includes(`Name ${who}`); }
     return { list: { keeper: all.includes('Name keeper'), plain: all.includes('Name plain') }, search };
   });
+  await scene('등록되지 않은 사이트 관리자는 보내는 프로젝트를 고를 수 있고 탈퇴 단추가 없다', 'boss', { from: ['vault'], leave: { boss: 0, keeper: 1 } }, async () => {
+    server.sql("insert into site_admin(admin_id) select id from n4user where login_id = 'boss'"); server.sql("delete from project_user where project_id = (select id from project where name = 'vault') and user_id = (select id from n4user where login_id = 'boss')");
+    await go('boss', '/acme/vault/newPullRequestForm'); const from = (await pages.boss.locator('#fromProjectId option').allInnerTexts()).filter(Boolean).map((text) => text.split('/').pop().trim());
+    const leave = {}; for (const id of ['boss', 'keeper']) { await go(id, '/acme/vault'); leave[id] = await count(id, '#projectLeaveBtn'); } return { from, leave };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

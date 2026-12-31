@@ -25,7 +25,7 @@ v1.6에 없는 추가 항목이다. 외부 도구가 프로젝트 정보, 구성
 | `GET /user/projects` | 내가 구성원이거나 팀으로 권한을 받은 프로젝트. 사이트 관리자 역할로 들어간 것은 뺀다(2026-12-31). `{projects: [...]}` |
 | `GET /owners/{owner}/projects` | 소유자(사용자나 조직)의 프로젝트 중 내가 읽을 수 있는 것. 사이트가 프로젝트 목록을 숨기면 구성원이거나 그 조직에 속한 프로젝트만 나온다. 같은 모양 |
 | `GET .../members` | 프로젝트 구성원과 역할(`manager`, `member`). 사이트 관리자 역할은 뺀다. `{members: [{loginId, name, role}]}` |
-| `GET .../assignableusers?query=` | 담당자나 리뷰어로 정할 수 있는 사람(프로젝트 구성원과 소속 조직 구성원, 이슈 담당자 후보 규칙). `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체(최대 100명). 풀 리퀘스트를 **만들기 전에** 담당자를 정할 때 쓴다. `{users: [{loginId, name}]}` |
+| `GET .../assignableusers?query=` | 이슈의 담당자로 정할 수 있는 사람(프로젝트 구성원, 소속 조직 구성원, 프로젝트에 권한이 있는 팀의 사람). 풀 리퀘스트에는 그 풀 리퀘스트를 볼 수 있는 사람만 정할 수 있다(I-202, I-444). 리뷰어는 `reviewercandidates`로 찾는다. `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체(최대 100명). 풀 리퀘스트를 **만들기 전에** 담당자를 정할 때 쓴다. `{users: [{loginId, name}]}` |
 | `GET .../labels` | 프로젝트의 라벨. `{labels: [{id, labelName, labelColor, category, categoryId, isExclusive}]}`. 풀 리퀘스트 REST가 라벨을 번호로 받으므로 여기서 번호를 알아낸다 |
 | `GET .../milestones?state=open\|closed\|all` | 마일스톤(기본 열린 것, 마감일 순). `{milestones: [{id, title, state, description, dueDate}]}` |
 | `GET .../issues` | 이슈 목록과 검색. 아래. Magpie 연동(X-23)으로 `createdSince`, `createdUntil`과 항목의 `closedAt`, `authorFirstTime`이 더해졌다 |

@@ -23,12 +23,12 @@ v1.6에 없는 추가 항목이다(로드맵 X-14). 결정과 근거는 [decisio
 기존 `pull_request` 테이블은 바꾸지 않았다. v1.6 스키마와 다른 테이블이므로 `V16SchemaTest`는 "의도한 추가 목록"(`SchemaMetadata.INTENDED_ADDITIONS`)을 허용한다.
 
 - **삭제 연쇄**: 프로젝트를 지우면(`ProjectDeletionService`) 그 프로젝트와 포크가 보내거나 받은 풀 리퀘스트의 연결 행이 지워진다. 이슈 라벨을 지우면(`IssueLabelService.deleteLabel`) 풀 리퀘스트에서도 떨어진다. 사용자를 삭제 처리하면(`SiteUserService.changeState`) 담당자에서 빠진다.
-- **내보내기와 가져오기**: `DataTables`에 두 테이블을 넣었다(이 항목을 더한 때 49개, 지금은 84개). v1.6 파일에는 이 테이블이 없어 그대로 가져와진다. 가져온 뒤 없는 풀 리퀘스트, 사용자, 라벨을 가리키는 연결 행은 지운다(`DataService`).
+- **내보내기와 가져오기**: `DataTables`에 두 테이블을 넣었다(이 항목을 더한 때 49개, 지금의 수는 `DataTablesTest`). v1.6 파일에는 이 테이블이 없어 그대로 가져와진다. 가져온 뒤 없는 풀 리퀘스트, 사용자, 라벨을 가리키는 연결 행은 지운다(`DataService`).
 
 ## 담당자 지정
 
 - **권한**: 풀 리퀘스트 수정 권한(`Operation.UPDATE`, v1.6 `@IsAllowed(UPDATE, PULL_REQUEST)`)을 그대로 따른다. 프로젝트 구성원과 공개, 보호 조직 프로젝트의 조직 구성원이다.
-- **후보**: v1.6 이슈 담당자 후보 규칙(`User.findUsersByProjectAndOrganization`)을 그대로 쓴다. v2에서는 `IssueListService.assignableUsers`이다. (1) 프로젝트 구성원 전원, (2) 조직 소유 프로젝트이면 비공개는 조직 관리자만 공개와 보호는 조직 구성원 전원, (3) 보는 사람이 사이트 관리자이면 그 사람 자신. 이름순이다. 후보가 아닌 사람은 지정할 수 없다(400).
+- **후보**: v1.6 이슈 담당자 후보 규칙(`User.findUsersByProjectAndOrganization`)을 그대로 쓴다. v2에서는 `IssueListService.assignableUsers`이다. (1) 프로젝트 구성원 전원, (2) 조직 소유 프로젝트이면 비공개는 조직 관리자만 공개와 보호는 조직 구성원 전원, (3) 보는 사람이 사이트 관리자이면 그 사람 자신. 이름순이다. (4) 프로젝트에 권한이 있는 팀의 사람(X-44). 이 가운데 풀 리퀘스트를 볼 수 없는 사람은 뺀다(I-444). 후보가 아닌 사람은 지정할 수 없다(400).
 - **요청**: `POST /:user/:project/pullRequest/:번호/assignees`, JSON 본문 `{"assignees":["로그인ID"]}`(빈 목록은 해제). 응답은 `{"assignee", "assignees"}` JSON이다(처음에는 `assigneeId` 매개변수를 받는 폼 요청이었다. 아래 "후속 변경"). 로그인하지 않았으면 로그인 화면으로, 권한이 없으면 403이다.
 - 같은 사람을 다시 지정하거나 이미 비었는데 비우면 아무 일도 하지 않는다(이벤트, 알림 없음).
 - 한도가 1명이므로 다시 지정하면 기존 담당자가 새 담당자로 바뀌고, 이벤트의 이전 값은 기존 담당자이다.

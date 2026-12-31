@@ -71,6 +71,12 @@ class SessionPermissions(
         userId != null && projectId != null && projectUsers.existsByUserIdAndProjectId(userId, projectId)
 
     /**
+     * 사용자가 프로젝트에서 나갈 수 있으면 `true`이다. 소유자는 나갈 수 없고, 프로젝트를 만들 때 기본 관리자에게 주는 사이트 관리자 행은 탈퇴로 지우지 않는다(I-491).
+     */
+    fun canLeaveProject(userId: Long?, project: dev.yona.domain.project.Project, owner: Boolean): Boolean =
+        userId != null && !owner && projectUsers.existsByUserIdAndProjectIdAndRoleIdNot(userId, requireNotNull(project.id), dev.yona.domain.enumeration.RoleType.SITEMANAGER.id)
+
+    /**
      * 프로젝트가 코드를 구성원에게만 열어도 코드를 볼 수 있으면 `true`이다. 등록된 구성원과, 단계와 상관없이 그 프로젝트에 **직접 추가한** 팀의 사람이다. "조직의 모든 프로젝트"로만 권한을 받은
      * 팀은 관리 권한이어도 아니다. 프로젝트 관리자가 따로 닫은 것을 조직 전체 설정이 열지 않게 한다. 프로젝트를 읽을 수 있는지는 따로 확인해야 한다.
      */

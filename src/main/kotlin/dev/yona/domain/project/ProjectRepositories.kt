@@ -66,6 +66,7 @@ interface ProjectUserRepository : JpaRepository<ProjectUser, Long> {
 
     /** 사용자가 프로젝트에 속해 있는지 확인한다. 역할은 보지 않는다 (v1.6 `ProjectUser.isMember`). */
     fun existsByUserIdAndProjectId(userId: Long, projectId: Long): Boolean
+    fun existsByUserIdAndProjectIdAndRoleIdNot(userId: Long, projectId: Long, roleId: Long): Boolean
 
     /** 사용자가 프로젝트에서 지정한 역할인지 확인한다 (v1.6 `ProjectUser.isManager`는 역할 MANAGER). */
     fun existsByUserIdAndProjectIdAndRoleId(userId: Long, projectId: Long, roleId: Long): Boolean

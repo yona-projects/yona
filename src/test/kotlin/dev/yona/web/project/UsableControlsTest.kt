@@ -110,6 +110,26 @@ class UsableControlsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `등록되지 않은 사이트 관리자도 새 풀 리퀘스트에서 보내는 프로젝트를 고를 수 있다 (I-490)`() {
+        val site = given.siteAdmin(); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray()))
+        assertEquals(listOf(project.id.toString()), screen.page(site, "$base/newPullRequestForm").select("select[name=fromProjectId] option").map { it.attr("value") }.filter { it.isNotEmpty() })
+    }
+
+    @Test
+    fun `탈퇴 단추는 나갈 수 있는 구성원에게만 있다 (I-491)`() {
+        val site = given.siteAdmin(); val own = given.project(owner = site.loginId).also { given.join(site, it, RoleType.MANAGER) }; val hired = given.siteAdmin().also { given.join(it, project) }; given.join(site, project, RoleType.SITEMANAGER)
+        menuSettings.save(ProjectMenuSetting(project = own, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true, wiki = true)); repositories.createRepository(own)
+        fun leaves(user: User, at: Project) = screen.page(user, "/${at.owner}/${at.name}").select("#projectLeaveBtn").isNotEmpty()
+        assertEquals(listOf(true, true, false, false), listOf(leaves(member, project), leaves(hired, project), leaves(site, project), leaves(site, own)))
+    }
+
+    @Test
+    fun `잠긴 계정은 풀 리퀘스트의 담당자로 찾아지지 않는다 (I-492)`() {
+        member.state = dev.yona.domain.enumeration.UserState.LOCKED; em.flush()
+        assertEquals(listOf(false, true), listOf(member, writer).map { "\"${it.loginId}\"" in screen.open(manager, "$base/assignableUsers?target=pullRequest&query=${it.loginId}").contentAsString })
+    }
+
+    @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)
         for (path in listOf("/issueform", "/issue/${issue.number}", "?tabId=dashboard")) assertEquals(listOf(true, true, true, false), has(people, path, ".shell-main a[href$=/newMilestoneForm]"), path)
