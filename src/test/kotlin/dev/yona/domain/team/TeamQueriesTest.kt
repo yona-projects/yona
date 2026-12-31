@@ -71,12 +71,11 @@ class TeamQueriesTest : AbstractIntegrationTest() {
     private fun names(ids: Collection<Long?>) = ids.mapNotNull { id -> people.entries.firstOrNull { it.value.id == id }?.key }
 
     @Test
-    fun `프로젝트를 고르는 구성원 조건은 쓰기 이상의 팀을 넣고 판정과 같다`() {
+    fun `구성원 판정은 쓰기 이상의 팀을 넣는다`() {
         val expected = mapOf(
             "all" to setOf("closed", "granted", "other"), "allRead" to emptySet(), "read" to emptySet(), "write" to setOf("closed", "granted"), "admin" to setOf("closed", "granted"),
             "teamless" to emptySet(), "registered" to setOf("closed", "granted")
         )
-        assertEquals(expected, people.mapValues { (_, user) -> chosen(MembershipConditions.member("p", "me"), mapOf("me" to user.id)) })
         assertEquals(expected, judged { user, project -> permissions.projectMember(user.id, project.id) })
     }
 

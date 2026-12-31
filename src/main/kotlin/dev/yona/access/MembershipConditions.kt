@@ -25,9 +25,6 @@ import jakarta.persistence.criteria.Root
  */
 object MembershipConditions {
 
-    /** 구성원과 같은 일을 하는 팀의 단계이다. */
-    private const val WRITERS = "(dev.yona.domain.team.TeamPermission.WRITE, dev.yona.domain.team.TeamPermission.ADMIN)"
-
     /** 프로젝트를 볼 수 있는 팀의 단계이다. */
     private const val READERS = "(dev.yona.domain.team.TeamPermission.READ, dev.yona.domain.team.TeamPermission.WRITE, dev.yona.domain.team.TeamPermission.ADMIN)"
 
@@ -37,10 +34,6 @@ object MembershipConditions {
     private fun inTeam(user: String, project: String, organization: String, levels: String): String =
         "exists (select 1 from TeamUser teaming where teaming.user.id = $user and teaming.team.organization.id = $organization and (teaming.team.allProjectsPermission in $levels or " +
             "exists (select 1 from TeamProject granting where granting.team.id = teaming.team.id and granting.project.id = $project and granting.permission in $levels)))"
-
-    /** [path]의 프로젝트에 `:[user]`가 구성원이나 쓰기 이상의 팀으로 접근하는 조건이다. 역할은 보지 않는다. */
-    fun member(path: String, user: String): String =
-        "(${registered(path, user)} or ${inTeam(":$user", "$path.id", "$path.organization.id", WRITERS)})"
 
     /** [path]의 프로젝트에 `:[user]`가 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */
     fun reader(path: String, user: String): String =

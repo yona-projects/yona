@@ -50,7 +50,8 @@ class NotificationListener(
     private val history: dev.yona.repository.CommitHistoryService,
     private val mentionService: MentionService,
     private val teams: dev.yona.domain.team.TeamDirectory,
-    private val reviewCommentRepository: dev.yona.domain.comment.ReviewCommentRepository
+    private val reviewCommentRepository: dev.yona.domain.comment.ReviewCommentRepository,
+    private val membership: dev.yona.access.MembershipReader
 ) {
 
     // --- 이슈 ---
@@ -313,7 +314,7 @@ class NotificationListener(
     fun onReviewRuleNotice(activity: dev.yona.domain.pullrequest.PullRequestReviewRuleNoticeActivity) {
         val pullRequest = activity.pullRequest
         val author = pullRequest.contributor ?: return
-        val managers = users.findUsersByProjectRole(requireNotNull(pullRequest.toProject?.id), RoleType.MANAGER.id)
+        val managers = managersOf(requireNotNull(pullRequest.toProject?.id))
         events.add(
             pullRequestNote(author, pullRequest, EventType.PULL_REQUEST_REVIEW_RULE_NOTICE, "Re: " + pullRequestTitle(pullRequest), null, null, (managers + author).distinctBy { it.id })
         )
@@ -350,6 +351,10 @@ class NotificationListener(
 
     private fun pullRequestTitle(pullRequest: PullRequest) = "[${pullRequest.toProject?.name}] ${pullRequest.title} (#${pullRequest.number})"
 
+    /** 프로젝트를 관리하는 사람이다. 등록된 관리자가 앞이고 관리 팀으로 들어온 사람이 뒤이다. */
+    private fun managersOf(projectId: Long): List<User> =
+        (users.findUsersByProjectRole(projectId, RoleType.MANAGER.id) + membership.projectTeamUsers(projectId, dev.yona.domain.team.TeamPermission.ADMIN)).distinctBy { it.id }
+
     // --- 가입 신청 ---
 
     @EventListener
@@ -357,8 +362,8 @@ class NotificationListener(
         val project = event.project
         val sender = event.actor ?: event.user
         val projectId = requireNotNull(project.id)
-        // 프로젝트를 구독 중인(구독을 해제하지 않은) 관리자만 받는다 (v1.6 `getReceivers(project)`).
-        val managers = users.findUsersByProjectRole(projectId, RoleType.MANAGER.id).filter { manager ->
+        // 프로젝트를 구독 중인(구독을 해제하지 않은) 관리자만 받는다 (v1.6 `getReceivers(project)`). 관리 팀의 사람도 관리자이다(D-173).
+        val managers = managersOf(projectId).filter { manager ->
             val managerId = requireNotNull(manager.id)
             watches.existsByUserIdAndResourceTypeAndResourceId(managerId, ResourceType.PROJECT, projectId.toString()) &&
                 !unwatches.existsByUserIdAndResourceTypeAndResourceId(managerId, ResourceType.PROJECT, projectId.toString())

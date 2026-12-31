@@ -108,6 +108,13 @@ try {
     for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }
     return seen;
   });
+  await scene('이슈를 프로젝트에 공유하면 쓰기와 관리 팀의 사람이 열어 보고 읽기 팀과 팀이 없는 사람은 보지 못한다', 'writer', { before: [403, 403, 403, 403], after: { writer: 200, roam: 200, reader: 403, plain: 403 } }, async () => {
+    // 공유할 곳으로 고를 수 있는 것은 공개 프로젝트이다(v1.6과 같다)
+    await create('private', 'PRIVATE'); await create('site', 'PUBLIC'); server.sql(["update team set all_projects_permission = null where name = 'roamers'", ...Object.entries({ writers: 'WRITE', roamers: 'ADMIN', readers: 'READ' }).map(([team, permission]) => `insert into team_project(team_id, project_id, permission, created_date) values ((select id from team where name = '${team}'), (select id from project where name = 'site'), '${permission}', current_timestamp)`)].join(';'));
+    await boss.api('POST', '/owners/acme/projects/private/issues', { issues: [{ title: '공유할 이슈', body: '본문' }] }); const ids = ['writer', 'roam', 'reader', 'plain']; const status = async () => { const all = []; for (const id of ids) all.push(await go(id, '/acme/private/issue/1')); return all; }; const before = await status();
+    await go('boss', '/acme/private/issue/1'); await pages.boss.locator('#issue-share-button').click(); await pages.boss.locator('#sharer-list .select2-search__field').fill('site'); await pages.boss.locator('.select2-results__option', { hasText: 'acme/site' }).first().click(); await pages.boss.waitForTimeout(1500);
+    const after = await status(); await go('writer', '/acme/private/issue/1'); return { before, after: Object.fromEntries(ids.map((id, i) => [id, after[i]])) };
+  });
   await scene('팀에서 빼면 다음 요청부터 막힌다', 'writer', { before: 200, after: 403, clone: false }, async () => {
     const before = await go('writer', '/acme/api'); server.sql(`delete from team_user where user_id = (select id from n4user where login_id = 'writer')`);
     return { before, after: await go('writer', '/acme/api'), clone: overGit('writer', 'api').clone };

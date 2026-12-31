@@ -21,7 +21,9 @@ class IssueSharerService(
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
     private val events: IssueEventService,
-    private val publisher: ApplicationEventPublisher
+    private val publisher: ApplicationEventPublisher,
+    private val membership: dev.yona.access.MembershipReader,
+    private val teams: dev.yona.domain.team.TeamDirectory
 ) {
 
     /** 공유자 변경 결과이다. [name]은 사용자의 이름이나 프로젝트의 이름이다. */
@@ -39,12 +41,17 @@ class IssueSharerService(
         return Change(if (add) "added" else "deleted", dev.yona.domain.user.UserDisplay.of(user, viewerLang))
     }
 
-    /** 프로젝트의 구성원을 모두 공유자로 추가하거나 삭제한다. 사이트 관리자 역할 행은 뺀다. 프로젝트가 없으면 `null`이다. */
+    /**
+     * 프로젝트의 구성원과 쓰기 이상의 팀으로 들어온 사람을 모두 공유자로 추가하거나 삭제한다(D-173). 사이트 관리자 역할 행은 뺀다. [actor]가 그 조직의 팀을 볼 수 없으면 등록된 구성원만이다. 공유자 목록으로
+     * 팀의 구성원이 드러나기 때문이다. 프로젝트가 없으면 `null`이다.
+     */
     @Transactional
     fun changeByProject(issue: Issue, actor: User, projectId: Long, add: Boolean): Change? {
         val project = projects.findById(projectId).orElse(null) ?: return null
         // v1.6 ProjectUser.findMemberListByProject: 사이트 관리자 역할 행을 빼고 사용자 이름 오름차순이다
-        projectUsers.findMembers(projectId, dev.yona.domain.enumeration.RoleType.SITEMANAGER.id).mapNotNull { it.user }.forEach { apply(issue, actor, it, add) }
+        val registered = projectUsers.findMembers(projectId, dev.yona.domain.enumeration.RoleType.SITEMANAGER.id).mapNotNull { it.user }
+        val throughTeams = if (project.organization?.let { teams.visibleTo(it, actor) } == true) membership.projectTeamUsers(projectId, dev.yona.domain.team.TeamPermission.WRITE) else emptyList()
+        (registered + throughTeams).distinctBy { it.id }.forEach { apply(issue, actor, it, add) }
         return Change(if (add) "added" else "deleted", project.name)
     }
 

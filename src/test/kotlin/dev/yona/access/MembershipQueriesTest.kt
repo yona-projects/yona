@@ -81,8 +81,8 @@ class MembershipQueriesTest : AbstractIntegrationTest() {
     @Test
     fun `프로젝트를 고르는 조건은 한 사람을 묻는 판정과 같다`() {
         assertSameChoice(
-            people.mapValues { (_, user) -> places.filter { permissions.projectMember(user.id, it.id) }.map { it.id!! }.toSet() },
-            people.mapValues { (_, user) -> projectsWhere(MembershipConditions.member("p", "me"), "me" to user.id) }, places.size
+            people.mapValues { (_, user) -> places.filter { permissions.projectReader(user.id, it.id) }.map { it.id!! }.toSet() },
+            people.mapValues { (_, user) -> projectsWhere(MembershipConditions.reader("p", "me"), "me" to user.id) }, places.size
         )
         assertSameChoice(
             people.mapValues { (_, user) -> places.filter { permissions.belongsToOrganization(user.id, it.organization?.id) }.map { it.id!! }.toSet() },

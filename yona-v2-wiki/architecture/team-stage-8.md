@@ -54,6 +54,10 @@ updated: 2026-12-31
 | `TeamServiceTest`(더함) | 줄바꿈의 길이, 빈 설명의 감사 기록 |
 | `StackedCommentTest`(새로) | 잇따른 주석 |
 
+### 4.2 결정받은 지적 (D-173)
+
+이슈 공유, 가입 신청 알림, 리뷰 규칙 안내에 팀으로 들어온 사람을 넣는다(I-86, I-87). `TeamPeopleTest`가 확인하고, `team-access.mjs`에 화면의 장면을 더한다. `MembershipConditions.member`를 지운다(I-91).
+
 ## 5. 마지막 확인
 
 - 관련 시험을 H2와 Cubrid에서 돌린다. 팀의 Playwright 시나리오 여덟 개와 `magpiecheck.mjs`를 모두 다시 돌리고, `membership.mjs`의 차이가 명세한 것뿐이다.

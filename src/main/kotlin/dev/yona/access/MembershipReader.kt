@@ -48,10 +48,16 @@ class MembershipReader(private val entityManager: EntityManager) {
     /** 프로젝트에 구성원으로 접근하는 사용자이다. 사이트 관리자 역할로 들어간 사람도 있다. 순서는 [projectReaderIds]와 같다. */
     fun projectReaders(projectId: Long): List<User> {
         val registered = entityManager.createQuery("select pu.user from ProjectUser pu where pu.project.id = :project order by pu.id", User::class.java).setParameter("project", projectId).resultList
-        val others = teamMembers(projectId) { it.atLeast(TeamPermission.READ) }.distinct() - registered.mapNotNull { it.id }.toSet()
+        val known = registered.mapNotNull { it.id }.toSet()
+        return registered + projectTeamUsers(projectId, TeamPermission.READ).filterNot { it.id in known }
+    }
+
+    /** 팀으로 [least] 이상의 권한을 얻은 사용자이다. 팀에 들어간 순서이고 한 번씩만 나온다. 구성원으로 등록되어 있는지는 보지 않는다. */
+    fun projectTeamUsers(projectId: Long, least: TeamPermission): List<User> {
+        val ids = teamMembers(projectId) { it.atLeast(least) }.distinct()
         // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704)
-        val byId = others.chunked(MAX_IDS).flatMap { ids -> entityManager.createQuery("select u from User u where u.id in :ids", User::class.java).setParameter("ids", ids).resultList }.associateBy { it.id }
-        return registered + others.mapNotNull { byId[it] }
+        val byId = ids.chunked(MAX_IDS).flatMap { part -> entityManager.createQuery("select u from User u where u.id in :ids", User::class.java).setParameter("ids", part).resultList }.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
     }
 
     /** 조직에 속한 사용자이다. */
