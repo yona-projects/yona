@@ -102,6 +102,9 @@ class ProjectViewContext(
         !deps.permissions.siteManager(userId) && !deps.permissions.projectMember(userId, projectId)
     }
 
+    /** 가입을 신청했고 아직 등록되지 않았으면 `true`이다. 팀으로 이미 들어와 있어도 신청은 남아 있으므로 취소할 수 있어야 한다(I-210). */
+    val enrolling: Boolean by lazy { enrolled && !deps.permissions.registeredInProject(viewerId, projectId) }
+
     /** 가입을 신청한 상태이면 `true`이다 (v1.6 `User.enrolled(project)`). */
     val enrolled: Boolean by lazy { viewerId?.let { deps.users.hasEnrolled(it, projectId) } ?: false }
 

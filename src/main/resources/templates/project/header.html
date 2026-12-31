@@ -35,7 +35,7 @@
             </div>
             <div class="project-util-wrap">
                 <ul class="project-util">
-                    <li th:if="${view.guest}">
+                    <li th:if="${view.guest or view.enrolling}">
                         <th:block th:if="${view.enrolled}">
                         <button class="ybtn ybtn-small ybtn-info dropdown-toggle" type="button" data-bs-toggle="dropdown" th:aria-label="#{project.member.enrollment.request}">
                             <i class="yobicon-addfriend"></i>

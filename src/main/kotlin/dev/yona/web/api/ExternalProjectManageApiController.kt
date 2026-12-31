@@ -87,7 +87,7 @@ class ExternalProjectManageApiController(
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "이름이나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "조직이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 이름의 프로젝트가 있거나, 그 사이 다른 요청이 조직의 이름을 바꿨다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "같은 이름의 프로젝트나 조직의 팀이 있거나, 그 사이 다른 요청이 조직의 이름을 바꿨다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/orgs/{org}/projects")
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
     fun createForOrganization(@PathVariable org: String, request: HttpServletRequest): Any {

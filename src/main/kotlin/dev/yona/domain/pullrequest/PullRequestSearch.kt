@@ -60,6 +60,8 @@ data class PullRequestSearchCondition(
     val noAssignee: Boolean = false,
     val labelIds: Set<Long> = emptySet(),
     val reviewRequestedId: Long? = null,
+    /** [reviewRequestedId]가 든 팀에 요청된 것도 찾는다. 결과로 팀에 누가 있는지 드러나므로, 묻는 사람이 그 팀을 볼 수 있거나 자기를 물을 때만 켠다(I-201) */
+    val reviewRequestedThroughTeams: Boolean = false,
     /** 이 시각 이상에 만든 것만(Magpie 연동, X-23) */
     val createdSince: java.util.Date? = null,
     /** 이 시각 미만에 만든 것만 */
@@ -133,9 +135,11 @@ class PullRequestSearchService(private val pullRequests: PullRequestRepository) 
             val sub = query!!.subquery(Long::class.java)
             val pr = sub.correlate(root)
             sub.select(cb.literal(1L)).where(cb.equal(pr.join<PullRequest, dev.yona.domain.user.User>("reviewRequests").get<Long>("id"), reviewer))
-            val throughTeam = query.subquery(Long::class.java); val same = throughTeam.correlate(root)
-            throughTeam.select(cb.literal(1L)).where(MembershipConditions.inTeam(same.join<PullRequest, Team>("teamReviewRequests"), throughTeam, cb, reviewer), cb.notEqual(root.get<User>("contributor").get<Long>("id"), reviewer))
-            predicates += cb.or(cb.exists(sub), cb.exists(throughTeam))
+            predicates += if (!condition.reviewRequestedThroughTeams) cb.exists(sub) else {
+                val throughTeam = query.subquery(Long::class.java); val same = throughTeam.correlate(root)
+                throughTeam.select(cb.literal(1L)).where(MembershipConditions.inTeam(same.join<PullRequest, Team>("teamReviewRequests"), throughTeam, cb, reviewer), cb.notEqual(root.get<User>("contributor").get<Long>("id"), reviewer))
+                cb.or(cb.exists(sub), cb.exists(throughTeam))
+            }
         }
         if (condition.noAssignee) predicates += cb.isEmpty(root.get<MutableSet<dev.yona.domain.user.User>>("assignees"))
         condition.labelIds.forEach { label ->

@@ -122,4 +122,10 @@ class TeamPagesTest : AbstractIntegrationTest() {
         fun kept(vararg form: Pair<String, String>) = org.jsoup.Jsoup.parse(screen.send(maintainer, "$home/settings", "name" to "taken", "description" to "쓴 설명", *form).contentAsString).let { page -> listOf(page.select("#team-settings [name=name]").attr("value"), page.select("#team-settings [name=description]").text(), page.select("#team-notifications").hasAttr("checked")) }
         assertEquals(listOf(listOf("taken", "쓴 설명", false), listOf("taken", "쓴 설명", true)), listOf(kept(), kept("notificationsEnabled" to "true")))
     }
+
+    @Test
+    fun `넣을 사람이 없으면 구성원을 넣는 폼이 없다 (I-209)`() {
+        assertEquals(1, screen.page(maintainer, home).select("#team-add-member").size)
+        given.put(team, admin); given.put(team, member); assertEquals(0, screen.page(maintainer, home).select("#team-add-member").size)
+    }
 }

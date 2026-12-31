@@ -16,7 +16,7 @@
         <div class="team-screen">
             <th:block th:with="base=${#paths.team(team.organization.name, team.name)}">
             <th:block th:replace="~{organization/team-head :: head(${team}, ${base}, ${tab}, ${canManage})}"></th:block>
-            <form th:if="${canManage}" id="team-add-member" class="team-inline-form" method="post" th:action="@{${base + '/members'}}">
+            <form th:if="${canManage and !#lists.isEmpty(candidates)}" id="team-add-member" class="team-inline-form" method="post" th:action="@{${base + '/members'}}">
                 <select name="loginId" class="form-select" data-toggle="select2" data-format="user" data-width="100%" required th:attr="data-placeholder=#{team.member.choose}" th:aria-label="#{team.member.choose}">
                     <option value=""></option>
                     <option th:each="person : ${candidates}" th:value="${person.loginId}" th:data-login-id="${person.loginId}" th:data-avatar-url="@{${person.avatarUrl}}" th:text="${person.displayName}"></option>

@@ -82,6 +82,10 @@ try {
     const finds = async (id, text) => { await go(id, OPEN); return (await (await search(id, text)).allInnerTexts()).join().includes(text); }; const found = [await finds('guest', '디자'), await finds('guest', 'crew')];
     await go('boss', OPEN); await requestTeam('boss'); const seen = async (id) => { await go(id, OPEN); return [await count(id, PENDING), await count(id, `${PENDING} a[href*="/teams/"]`), await count(id, `${PENDING} .review-cancel`)]; }; const own = await seen('boss'); return { found, box, boss: own, guest: await seen('guest'), stranger: await seen('stranger') };
   });
+  await scene('받은 리뷰 요청으로 거를 때 팀을 볼 수 없는 사람에게는 팀의 요청이 나오지 않는다', 'stranger', { boss: true, crew: true, stranger: false }, async () => {
+    const id = String(server.sql(`select id from n4user where login_id = 'crew'`)[0][0]); const listed = async (who) => { await go(who, `/acme/open/pullRequests?reviewRequestedId=${id}`); return (await count(who, 'a[href$="/acme/open/pullRequest/2"]')) > 0; };
+    return { boss: await listed('boss'), crew: await listed('crew'), stranger: await listed('stranger') };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

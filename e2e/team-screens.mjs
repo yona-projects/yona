@@ -140,6 +140,14 @@ try {
     return { status: await pages.boss.locator('#team-settings [name=name]').inputValue(), checked: await pages.boss.locator('#team-notifications').isChecked(), saved };
   });
 
+  await scene('넣을 사람이 없으면 구성원을 넣는 폼이 없고, 신청한 뒤 팀으로 들어온 사람은 신청을 취소한다', 'crew', { form: [1, 0], request: 1, afterTeam: [1, 0], canceled: 0 }, async () => {
+    const T = '/organizations/acme/teams/everyone'; await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('everyone'); await press('boss', '#team-form button[type=submit]'); const form = [await count('boss', '#team-add-member')];
+    server.sql(`insert into team_user(team_id, user_id, "ROLE", created_date) select t.id, ou.user_id, 'MEMBER', current_timestamp from organization_user ou join team t on t.organization_id = ou.organization_id where t.name = 'everyone' and not exists (select 1 from team_user tu where tu.team_id = t.id and tu.user_id = ou.user_id)`); await go('boss', T); form.push(await count('boss', '#team-add-member'));
+    await boss.api('POST', '/orgs/acme/projects', { name: 'joinme', scope: 'PUBLIC', vcs: 'GIT' }); await go('crew', '/acme/joinme'); const enroll = (path) => count('crew', `.enrollBtn[href$="${path}"]`); const request = await enroll('/joinme/enroll');
+    await pages.crew.locator('.project-util .dropdown-toggle').first().click(); await pages.crew.locator('.enrollBtn[href$="/joinme/enroll"]').click(); await pages.crew.waitForTimeout(1500); await boss.api('PUT', '/orgs/acme/teams/everyone/projects/joinme', { permission: 'write' });
+    await go('crew', '/acme/joinme'); const afterTeam = [await enroll('/cancel/enroll'), await enroll('/joinme/enroll')]; await pages.crew.locator('.project-util .dropdown-toggle').first().click(); await pages.crew.locator('.enrollBtn[href$="/cancel/enroll"]').click(); await pages.crew.waitForTimeout(1500); await go('crew', '/acme/joinme'); return { form, request, afterTeam, canceled: await enroll('/cancel/enroll') };
+  });
+
   // --- 폭마다 찍는다. 팀이 있는 화면을 보이도록 자료를 조금 더 넣는다
   if (!failed) {
     await go('boss', '/organizations/acme/teams/readers'); await choose('boss', '#team-add-member select', 'Name lead'); await press('boss', '#team-add-member button[type=submit]');

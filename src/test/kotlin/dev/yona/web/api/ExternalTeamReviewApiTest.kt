@@ -71,4 +71,23 @@ class ExternalTeamReviewApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(404, 200), listOf(outside, manager).map { screen.send(it, "$view/teamReviewRequests/${pending.id}/delete").status }); em.flush(); em.clear()
         assertEquals(listOf(200, 200, 404), cancel(manager))
     }
+
+    @Test
+    fun `리뷰를 요청받은 사람으로 거를 때 팀을 볼 수 없는 사람에게는 팀의 요청을 알리지 않는다 (I-201)`() {
+        val organization = given.organization(); val project = given.project(organization, scope = ProjectScope.PUBLIC); val manager = given.manager(project); val insider = given.orgUser(organization); val outsider = given.user(); val crew = given.orgUser(organization)
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true, wiki = true))
+        val team = given.team(organization, "보안").also { given.put(it, crew) }; val pr = given.pullRequest(project, given.orgUser(organization)); em.flush()
+        assertEquals(200, call(manager, "POST", "/owners/${organization.name}/projects/${project.name}/pullrequests/${pr.number}/requestedreviewers", """{"reviewer":"${team.path}"}""").first)
+        val screen = dev.yona.support.TeamScreenClient(mockMvc); val list = "/${organization.name}/${project.name}/pullRequests?reviewRequestedId=${crew.id}"
+        fun listed(viewer: User?) = "/pullRequest/${pr.number}\"" in screen.open(viewer, list).contentAsString
+        assertEquals(listOf(true, true, true, false, false), listOf(crew, insider, manager, outsider, null).map { listed(it) })
+        fun viaRest(viewer: User) = query(viewer, "/owners/${organization.name}/projects/${project.name}/pullrequests", "reviewRequested=${crew.loginId}").second!!.get("items").size()
+        assertEquals(listOf(1, 1, 0), listOf(crew, insider, outsider).map { viaRest(it) })
+    }
+
+    private fun query(user: User, path: String, query: String): Pair<Int, JsonNode?> {
+        call(user, "GET", path)
+        val response = mockMvc.perform(request(HttpMethod.GET, URI.create("/-_-api/v1$path?$query")).header("Authorization", "token ${granted.getValue(user.id!!)}")).andReturn().response
+        return response.status to JsonMapper.builder().build().readTree(response.contentAsString)
+    }
 }

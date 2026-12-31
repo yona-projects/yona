@@ -91,7 +91,7 @@ class PullRequestReviewRequestService(
     fun requestTeam(pullRequest: PullRequest, team: Team, actor: User): ReviewRequestResult {
         entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
-        if (!teamsVisibleTo(pullRequest, actor) || team.id !in reviewableTeams(pullRequest).map { it.id }) return ReviewRequestResult.NOT_CANDIDATE
+        if (!teamsVisibleTo(pullRequest, actor) || reviewableTeams(pullRequest) { it.id == team.id }.isEmpty()) return ReviewRequestResult.NOT_CANDIDATE
         // 팀을 지우는 요청이 확인과 저장 사이에 끼어들면 외래 키에 걸린다. 팀 삭제와 같은 행을 잠그고 다시 본다
         organizations.lockById(requireNotNull(team.organization?.id))
         if (!teams.existsById(requireNotNull(team.id))) return ReviewRequestResult.NOT_CANDIDATE
@@ -125,18 +125,15 @@ class PullRequestReviewRequestService(
     fun teamCandidates(pullRequest: PullRequest, query: String, viewer: User?): List<Team> {
         if (!teamsVisibleTo(pullRequest, viewer)) return emptyList()
         val pending = pullRequest.teamReviewRequests.mapNotNull { it.id }.toSet()
-        return reviewableTeams(pullRequest).filter { it.id !in pending && it.path.contains(query.trim(), ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
+        return reviewableTeams(pullRequest) { it.id !in pending && it.path.contains(query.trim(), ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
     }
 
-    /** [viewer]가 받는 프로젝트의 팀 이름을 알아도 되는지이다. 조직 밖의 프로젝트 관리자는 프로젝트 설정의 팀 화면에서 이미 본다. */
-    fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean {
-        val project = requireNotNull(pullRequest.toProject); val organization = project.organization ?: return false
-        return viewer != null && (directory.visibleTo(organization, viewer) || directory.manages(viewer, project))
-    }
+    /** [viewer]가 받는 프로젝트의 팀 이름을 알아도 되는지이다([TeamDirectory.visibleIn]). */
+    fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean = directory.visibleIn(requireNotNull(pullRequest.toProject), viewer)
 
-    /** 받는 프로젝트의 조직에서, 작성자가 아닌 활성 구성원 가운데 이 풀 리퀘스트를 볼 수 있는 사람이 한 명이라도 있는 팀이다. 볼 사람이 없는 팀에 요청하면 채워지지 않는다. */
-    private fun reviewableTeams(pullRequest: PullRequest): List<Team> {
-        val rows = teamUsers.findOfOrganization(requireNotNull(pullRequest.toProject?.organization?.id))
+    /** 받는 프로젝트의 조직에서, 작성자가 아닌 활성 구성원 가운데 이 풀 리퀘스트를 볼 수 있는 사람이 한 명이라도 있는 팀이다. 볼 사람이 없는 팀에 요청하면 채워지지 않는다. 사람마다 권한을 조회하므로 [chosen]인 팀의 사람만 확인한다(I-206). */
+    private fun reviewableTeams(pullRequest: PullRequest, chosen: (Team) -> Boolean): List<Team> {
+        val rows = teamUsers.findOfOrganization(requireNotNull(pullRequest.toProject?.organization?.id)).filter { row -> row.team?.let(chosen) == true }
         val people = rows.mapNotNull { it.user }.distinctBy { it.id }.filter { it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id }
         val readers = accessControl.readersAmong(people, pullRequest.asResource()).mapNotNull { it.id }.toSet()
         return rows.filter { it.user?.id in readers }.mapNotNull { it.team }.distinctBy { it.id }
@@ -155,17 +152,18 @@ class PullRequestReviewRequestService(
 
     /**
      * [user]가 이 풀 리퀘스트의 리뷰 요청을 받을 수 있는지이다: 활성 사용자이고 작성자가 아니며 받는 프로젝트의 구성원이거나 소속 조직의 구성원이다
-     * (비공개 조직 프로젝트는 조직 관리자만, 담당자 후보 규칙과 같다).
+     * (비공개 조직 프로젝트는 조직 관리자만, 담당자 후보 규칙과 같다). 코드를 구성원에게만 연 프로젝트처럼 이 풀 리퀘스트를 볼 수 없는 사람은 요청받아도 리뷰하지 못하므로 뺀다(I-202).
      */
     @Transactional(readOnly = true)
-    fun isCandidate(pullRequest: PullRequest, user: User): Boolean = user.state == UserState.ACTIVE && user.id != pullRequest.contributor?.id && user.id in members(pullRequest).map { it.id }
+    fun isCandidate(pullRequest: PullRequest, user: User): Boolean = user.state == UserState.ACTIVE && user.id != pullRequest.contributor?.id && user.id in members(pullRequest).map { it.id } &&
+        accessControl.readersAmong(listOf(user), pullRequest.asResource()).isNotEmpty()
 
     /** 받는 프로젝트에 속한 사람들이다(프로젝트 구성원과 소속 조직 구성원). */
     private fun members(pullRequest: PullRequest): List<User> = listService.assignableUsers(requireNotNull(pullRequest.toProject), null, false)
 
     /**
      * 리뷰를 요청할 수 있는 사람을 이름이나 로그인 ID로 찾는다(최대 [limit]명, 이름 순서). 화면의 검색 상자는 빈 검색어에 목록을 보이지 않지만([listAll]이 `false`),
-     * REST는 빈 검색어에 후보 전체를 돌려준다([listAll]이 `true`). 받는 프로젝트나 소속 조직에 속한 활성 사용자만 나오고 작성자와 이미 대기 중인 사람은 뺀다.
+     * REST는 빈 검색어에 후보 전체를 돌려준다([listAll]이 `true`). 받는 프로젝트나 소속 조직에 속하고 이 풀 리퀘스트를 볼 수 있는 활성 사용자만 나오고 작성자와 이미 대기 중인 사람은 뺀다.
      * 요청하는 본인이 속해 있으면 후보에 들어간다(자기 자신에게도 요청할 수 있고 알림은 가지 않는다).
      */
     @Transactional(readOnly = true)
@@ -176,6 +174,6 @@ class PullRequestReviewRequestService(
         return members(pullRequest).filter {
             it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id && it.id !in pending &&
                 (trimmed.isEmpty() || it.loginId.orEmpty().lowercase().contains(trimmed) || it.name.orEmpty().lowercase().contains(trimmed))
-        }.take(limit)
+        }.let { accessControl.readersAmong(it, pullRequest.asResource()) }.take(limit)
     }
 }

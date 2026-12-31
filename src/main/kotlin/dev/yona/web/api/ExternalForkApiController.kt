@@ -52,7 +52,7 @@ class ExternalForkApiController(
     @ApiResponse(responseCode = "201", description = "만든 포크 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니거나 이름, 공개 범위가 틀렸거나 본문이 JSON이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "그 사이 다른 요청이 받는 조직의 이름을 바꿨거나 같은 이름의 프로젝트가 있다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "그 사이 다른 요청이 받는 조직의 이름을 바꿨거나 같은 이름의 프로젝트나 조직의 팀이 있다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "500", description = "저장소 복제에 실패했다. 프로젝트는 남지 않는다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/forks")
     fun fork(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {

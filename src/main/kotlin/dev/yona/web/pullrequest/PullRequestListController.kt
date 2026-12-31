@@ -96,7 +96,8 @@ class PullRequestListController(
     private val listService: dev.yona.domain.issue.IssueListService,
     private val labelService: dev.yona.domain.issue.IssueLabelService,
     private val formOptions: dev.yona.web.issue.IssueFormOptions,
-    private val originals: dev.yona.access.OriginalProjects
+    private val originals: dev.yona.access.OriginalProjects,
+    private val teams: dev.yona.domain.team.TeamDirectory
 ) {
 
     @GetMapping("/{user}/{project}/pullRequests")
@@ -123,6 +124,9 @@ class PullRequestListController(
         @PathVariable("user") owner: String, @PathVariable("project") name: String, request: HttpServletRequest, response: HttpServletResponse
     ): Any = list(owner, name, PullRequestCategory.SENT, request, response)
 
+    /** 리뷰를 요청받은 사람으로 자기를 고른 것이면 `true`이다. 자기가 든 팀은 알아도 된다. */
+    private fun asksAboutSelf(condition: PullRequestSearchCondition, viewer: User?) = viewer != null && condition.reviewRequestedId == viewer.id
+
     private fun list(owner: String, name: String, category: PullRequestCategory, request: HttpServletRequest, response: HttpServletResponse): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
@@ -136,10 +140,12 @@ class PullRequestListController(
             assigneeId = request.getParameter("assigneeId")?.toLongOrNull(), noAssignee = request.getParameter("assigneeId") == NO_ASSIGNEE,
             labelIds = request.getParameterValues("labelIds").orEmpty().mapNotNull { it.toLongOrNull() }.toSet(),
             reviewRequestedId = request.getParameter("reviewRequestedId")?.toLongOrNull()
-        )
+        ).let { it.copy(reviewRequestedThroughTeams = asksAboutSelf(it, viewer) || teams.visibleIn(project, viewer)) }
         val projectLabels = labelService.labels(project)
         // 보낸 요청은 받는 프로젝트의 것이라, 보내는 프로젝트를 볼 수 있어도 받는 프로젝트를 읽을 수 없으면 제목과 주소를 알리지 않는다
         val sentCondition = condition.withCategory(PullRequestCategory.SENT).copy(
+            // 보낸 요청의 팀은 다른 조직의 것일 수 있다
+            reviewRequestedThroughTeams = asksAboutSelf(condition, viewer),
             toProjectIds = pullRequests.findReceivingProjects(requireNotNull(project.id)).filter { canRead(it, viewer) }.mapNotNull { it.id }
         )
         val page = search.search(if (category == PullRequestCategory.SENT) sentCondition else condition)

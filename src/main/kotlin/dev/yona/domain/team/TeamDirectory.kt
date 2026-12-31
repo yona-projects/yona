@@ -57,6 +57,12 @@ class TeamDirectory(
     fun visibleTo(organization: Organization, viewer: User?): Boolean =
         !orgPolicy.blocks(organization) && (permissions.siteManager(viewer?.id) || permissions.belongsToOrganization(viewer?.id, organization.id))
 
+    /**
+     * [viewer]가 [project]에 들어온 팀과 그 구성원을 알아도 되는지이다. 팀을 볼 수 있는 사람과, 프로젝트 설정의 팀 화면에서 이미 보는 프로젝트 관리자이다. 팀의 구성원이 결과로 드러나는 곳(리뷰 요청의 후보와 거르기)에서
+     * 확인한다.
+     */
+    fun visibleIn(project: Project, viewer: User?): Boolean = viewer != null && project.organization?.let { visibleTo(it, viewer) || manages(viewer, project) } == true
+
     /** [user]의 팀 안의 역할이다. 팀에 없으면 `null`이다. */
     fun roleOf(team: Team, user: User): TeamRole? = members.findByTeamIdAndUserId(requireNotNull(team.id), requireNotNull(user.id))?.role
 

@@ -116,4 +116,11 @@ class MentionReadingTest : AbstractIntegrationTest() {
         for (text in listOf("- @홍길동\n- @mrdesign", "1. @홍길동\n2. 둘째 @mrdesign", "| 이름 | 담당 |\n|---|---|\n| @홍길동 | @mrdesign |", "@홍길동\n@mrdesign", "@홍길동  \n@mrdesign", "@홍길동\n\n@mrdesign")) assertEquals(two, both(text), text)
         for (text in listOf("- 첫째\n- @mrdesign", "| 검토 | @mrdesign |\n|---|---|\n| 가 | 나 |", "**리뷰어**@mrdesign", "확인`git pull`@mrdesign", "<b>가</b>@mrdesign")) assertEquals(one, both(text), text)
     }
+
+    @Test
+    fun `코드나 링크 안에 다른 요소가 있어도 그 안의 이름은 부르지 않고 링크도 되지 않는다 (I-203, I-207)`() {
+        fun both(markdown: String) = called(markdown).toSet() to linkedHtml(markdownRenderer.render(markdown)).first.filterNot { it.startsWith("https:") }.toSet()
+        for (text in listOf("<code><b>@mrdesign</b></code>", "[**@mrdesign**](https://example.com)", "[@mrdesign](https://github.com/mrdesign)", "<a href=\"https://example.com\"><i>@mrdesign</i></a>")) assertEquals(emptySet<String?>() to emptySet(), both(text), text)
+        assertEquals(setOf(english.loginId) to setOf("/mrdesign"), both("[링크](https://example.com) **@mrdesign**"))
+    }
 }

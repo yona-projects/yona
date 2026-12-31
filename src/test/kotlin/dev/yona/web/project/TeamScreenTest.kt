@@ -64,6 +64,7 @@ class TeamScreenTest : AbstractIntegrationTest() {
 
     private fun login(user: User) = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", TeamTestSupport.PASSWORD)) }
     private fun open(user: User, path: String = "") = mockMvc.perform(get("/${project.owner}/${project.name}$path").session(login(user))).andReturn().response
+    private fun has(user: User, path: String, selector: String) = Jsoup.parse(open(user, path).contentAsString).select(selector).isNotEmpty()
     private fun people() = listOf(teamless, registered, writer, admin, everywhere)
 
     @Test
@@ -75,7 +76,6 @@ class TeamScreenTest : AbstractIntegrationTest() {
 
     @Test
     fun `팀으로 들어온 사람에게는 가입 신청과 탈퇴 단추가 없고 이슈를 한꺼번에 고칠 수 있다`() {
-        fun has(user: User, path: String, selector: String) = Jsoup.parse(open(user, path).contentAsString).select(selector).isNotEmpty()
         assertEquals(listOf(true to false, false to false, false to false), listOf(registered, writer, everywhere).map { has(it, "", "#projectLeaveBtn") to has(it, "", ".enrollBtn") })
         assertEquals(listOf(true, true, true), listOf(registered, writer, everywhere).map { has(it, "/issues", "#mass-update-form") })
     }
@@ -97,5 +97,14 @@ class TeamScreenTest : AbstractIntegrationTest() {
         }
         val expected = call(registered); assertEquals(200, expected.first)
         assertEquals(listOf(expected, expected), listOf(writer, everywhere).map(::call)); assertEquals(true, call(teamless).let { it.first >= 403 && it.second >= 403 })
+    }
+
+    @Autowired private lateinit var users: dev.yona.domain.user.UserRepository
+
+    @Test
+    fun `가입을 신청한 사람이 팀으로 들어오면 신청을 취소할 수 있고 새로 신청하는 단추는 없다 (I-210)`() {
+        for (person in listOf(writer, registered)) { person.enrolledProjects.add(project); users.save(person) }
+        assertEquals(listOf(true, false, false), listOf(writer, everywhere, registered).map { has(it, "", ".enrollBtn[href$=/cancel/enroll]") })
+        assertEquals(listOf(false, false, false), listOf(writer, everywhere, registered).map { has(it, "", ".enrollBtn[href$=${project.name}/enroll]") })
     }
 }

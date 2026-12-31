@@ -98,7 +98,31 @@ class TeamReviewRequestTest : AbstractIntegrationTest() {
     fun `리뷰가 요청된 풀 리퀘스트를 찾으면 내가 든 팀의 것도 나오고 내가 만든 것은 나오지 않는다`() {
         val member = given.orgUser(organization); val team = crew(member, author); val pr = given.pullRequest(project, author); val mine = given.pullRequest(project, member); val none = given.pullRequest(project, author)
         for (each in listOf(pr, mine)) assertEquals(ReviewRequestResult.CHANGED, service.requestTeam(each, team, manager)); em.flush()
-        fun found(user: User) = search.search(PullRequestSearchCondition(project = project, category = PullRequestCategory.OPEN, reviewRequestedId = user.id), 50).items.map { it.id }.toSet()
+        fun found(user: User) = search.search(PullRequestSearchCondition(project = project, category = PullRequestCategory.OPEN, reviewRequestedId = user.id, reviewRequestedThroughTeams = true), 50).items.map { it.id }.toSet()
         assertEquals(listOf(setOf(pr.id), setOf(mine.id), emptySet()), listOf(member, author, manager).map { found(it) }); assertEquals(false, none.id in found(member))
+    }
+
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `풀 리퀘스트를 볼 수 없는 사람은 리뷰어 후보가 아니고 요청할 수도 없다 (I-202)`() {
+        val closed = given.project(organization, scope = ProjectScope.PROTECTED).also { it.isCodeAccessibleMemberOnly = true }; val lead = given.manager(closed); val registered = given.orgUser(organization).also { given.join(it, closed) }
+        val plain = given.orgUser(organization); val everywhere = given.teammate(organization, all = dev.yona.domain.team.TeamPermission.WRITE); val direct = given.teammate(organization, closed, dev.yona.domain.team.TeamPermission.READ); val pr = given.pullRequest(closed, given.manager(closed)); em.flush()
+        val people = listOf(lead, registered, direct, plain, everywhere)
+        assertEquals(listOf(true, true, true, false, false), people.map { person -> person.id in service.candidates(pr, person.loginId!!, lead).map { it.id } })
+        assertEquals(List(3) { ReviewRequestResult.CHANGED } + List(2) { ReviewRequestResult.NOT_CANDIDATE }, people.map { service.request(fresh(pr), it, lead) })
+    }
+
+    @Test
+    fun `팀을 찾거나 요청할 때 상관없는 팀의 사람까지 권한을 확인하지 않는다 (I-206)`() {
+        val hidden = given.project(organization); val lead = given.manager(hidden); val wanted = given.team(organization, "wanted").also { team -> given.grant(team, hidden, dev.yona.domain.team.TeamPermission.READ); given.put(team, given.orgUser(organization)) }
+        given.team(organization, "crowd").also { team -> given.grant(team, hidden, dev.yona.domain.team.TeamPermission.READ); repeat(20) { given.put(team, given.orgUser(organization)) } }; val pr = given.pullRequest(hidden, given.manager(hidden)); em.flush(); em.clear()
+        val statistics = emf.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
+        try {
+            fun queries(act: () -> Unit): Long { val before = statistics.prepareStatementCount; act(); return statistics.prepareStatementCount - before }
+            val narrow = queries { assertEquals(listOf("wanted"), service.teamCandidates(fresh(pr), "wanted", lead).map { it.name }) }; val wide = queries { assertEquals(2, service.teamCandidates(fresh(pr), "", lead).size) }
+            val one = queries { assertEquals(ReviewRequestResult.CHANGED, service.requestTeam(fresh(pr), wanted, lead)) }
+            assertEquals(listOf(true, true), listOf(narrow < 25, one < 40), "검색 $narrow, 전체 $wide, 요청 $one")
+        } finally { statistics.isStatisticsEnabled = false }
     }
 }

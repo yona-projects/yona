@@ -51,7 +51,8 @@ class ExternalPullRequestApiController(
     private val users: dev.yona.domain.user.UserRepository,
     private val history: dev.yona.repository.CommitHistoryService,
     private val gpgVerification: dev.yona.domain.gpgkey.GpgVerificationService,
-    private val trackerActivity: dev.yona.domain.issue.TrackerActivityService
+    private val trackerActivity: dev.yona.domain.issue.TrackerActivityService,
+    private val teams: dev.yona.domain.team.TeamDirectory
 ) {
 
     /**
@@ -71,7 +72,7 @@ class ExternalPullRequestApiController(
     @io.swagger.v3.oas.annotations.Parameter(name = "q", description = "제목, 본문, 커밋 메시지, 리뷰 댓글에서 찾을 낱말", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "author", description = "보낸 사람의 로그인 ID. 없는 사용자는 400", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "assignee", description = "담당자의 로그인 ID. 없는 사용자는 400", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
-    @io.swagger.v3.oas.annotations.Parameter(name = "reviewRequested", description = "리뷰를 요청받은 사람의 로그인 ID. 없는 사용자는 400", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
+    @io.swagger.v3.oas.annotations.Parameter(name = "reviewRequested", description = "리뷰를 요청받은 사람의 로그인 ID. 그 사람이 든 팀에 요청된 것은 팀을 볼 수 있거나 자기를 찾을 때만 나온다. 없는 사용자는 400", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @io.swagger.v3.oas.annotations.Parameter(name = "labelIds", description = "라벨 번호(쉼표로 구분하거나 반복). 모두 가진 풀 리퀘스트만 찾는다", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트 목록", content = [Content(schema = Schema(implementation = PullRequestListResponse::class))])
     @ApiResponse(responseCode = "400", description = "`state`, `sort`, `labelIds`, 기간이 틀렸거나 없는 사용자이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -116,6 +117,7 @@ class ExternalPullRequestApiController(
             PullRequestSearchCondition(
                 target.project, category, filter = request.getParameter("q")?.takeIf { it.isNotBlank() }, contributorId = userId("author"), pageNum = page.coerceAtLeast(1),
                 assigneeId = userId("assignee"), labelIds = labelIds, reviewRequestedId = userId("reviewRequested"),
+                reviewRequestedThroughTeams = userId("reviewRequested") == target.user?.id || teams.visibleIn(requireNotNull(target.project), target.user),
                 createdSince = createdSince, createdUntil = createdUntil, updatedBefore = instant("updatedBefore"), mergedSince = mergedSince, mergedUntil = mergedUntil, orderBy = orderBy
             ), size
         )

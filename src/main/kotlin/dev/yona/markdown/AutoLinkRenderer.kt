@@ -21,6 +21,7 @@ import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
 import org.springframework.stereotype.Component
@@ -352,14 +353,15 @@ class AutoLinkRenderer(
     private fun escapeHtml(text: String) =
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    private fun isIgnoreElement(element: Element) = element.tagName().uppercase() in IGNORE_TAG_NAMES
+    /** 코드나 링크이거나 그 안에 든 요소이면 `true`이다. 사이에 강조가 있어도 그 안의 글자는 참조가 아니다(I-203). */
+    private fun isIgnoreElement(element: Element) = isInside(element)
 
     /** 일치한 부분의 앞이나 뒤가 단어 문자(영문, 숫자, 밑줄)이면 참조가 아니라고 본다. */
     private fun isWrappedNonCharacter(body: String, matcher: Matcher): Boolean =
         (matcher.start() != 0 && WORD.matcher(body.substring(matcher.start() - 1, matcher.start())).find()) ||
             (matcher.end() != body.length && WORD.matcher(body.substring(matcher.end(), matcher.end() + 1)).find())
 
-    private companion object {
+    internal companion object {
 
         /** Mercurial의 짧은 커밋 번호 길이이다. */
         const val HG_SHORT_ID_LENGTH = 12
@@ -369,6 +371,9 @@ class AutoLinkRenderer(
 
         val WORD: Pattern = Pattern.compile("\\w")
         val IGNORE_TAG_NAMES = setOf("CODE", "A")
+
+        /** [node]가 참조를 읽지 않는 요소(코드, 링크)이거나 그 안에 있으면 `true`이다. 멘션의 알림([dev.yona.domain.notification.MentionService])도 이것으로 같은 글자를 읽는다. */
+        fun isInside(node: Node): Boolean = generateSequence(node) { it.parent() }.any { it.nodeName().uppercase() in IGNORE_TAG_NAMES }
 
         /**
          * 값을 HTML 글자로 이스케이프한다. 자동 링크의 결과는 다시 정화되지 않으므로 HTML에 넣는 모든 값에 쓴다. 사용자 이름은 정화를 거치며 `&amp;` 같은 엔티티로 저장되어 있을 수 있어,
