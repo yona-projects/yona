@@ -238,7 +238,7 @@ class PullRequestWorkflow(
     }
 
     /**
-     * 제목, 본문, 브랜치를 고친다. 이슈 언급 이벤트는 지우고 새 제목과 본문으로 다시 남긴다. v1.6 `updateWith`는 브랜치가 바뀌어도 병합 검사를
+     * 제목, 본문, 브랜치를 고친다. 이슈 언급 이벤트는 지우고 새 제목과 본문으로 다시 남긴다. 본문이 바뀌면 새로 멘션된 사용자에게 알린다(D-174). v1.6 `updateWith`는 브랜치가 바뀌어도 병합 검사를
      * 다시 하지 않아 충돌과 병합 가능 표시가 낡았다. 브랜치가 바뀌면 다시 열기처럼 병합 검사를 다시 시작한다(R-43-3).
      *
      * 병합된 요청의 브랜치는 무엇을 병합했는지의 기록이므로 바꾸려 하면 아무것도 고치지 않고 `false`이다(A-717). 제목과 본문은 고칠 수 있다.
@@ -260,6 +260,7 @@ class PullRequestWorkflow(
             reviewService.dismissApprovalsForNewBranches(pullRequest)
             pullRequest.reviewers.clear()
         }
+        val oldBody = pullRequest.body.orEmpty()
         service.deleteIssueEvents(pullRequest)
         pullRequest.toBranch = toBranch
         pullRequest.fromBranch = fromBranch
@@ -268,6 +269,7 @@ class PullRequestWorkflow(
         pullRequest.updated = Date()
         pullRequests.save(pullRequest)
         service.addIssueEvents(pullRequest)
+        if (oldBody != body.orEmpty()) publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_BODY_CHANGED, oldBody, body.orEmpty(), actor))
         if (branchChanged) {
             val id = requireNotNull(pullRequest.id)
             val actorId = requireNotNull(actor.id)

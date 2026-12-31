@@ -107,6 +107,14 @@ try {
   await scene('목록과 표에서 여러 사람을 부르면 모두 링크가 되고 모두 알림이 간다', 'boss', { links: ['/홍길동', '/late', '/crew'], 홍길동: true, late: true, crew: true, plain: false }, async () => {
     await comment('boss', '/acme/secret/issue/1', '열셋째부름\n\n- @홍길동\n- 둘째 @late\n\n| 검토 | @crew |\n|---|---|\n| 가 | 나 |'); const { links } = await last('boss'); return { links, ...await notified('열셋째부름', ['홍길동', 'late', 'crew', 'plain']) };
   });
+  await scene('풀 리퀘스트의 본문을 고치며 새로 부른 사람에게만 알림이 간다', 'late', { late: true, crew: false }, async () => {
+    const write = async (text) => { await go('boss', '/acme/secret/pullRequest/1/editform'); await pages.boss.locator('textarea[name=body]').first().fill(text); await pages.boss.locator('form:has(textarea[name=body]) button[type=submit]').first().click(); await pages.boss.waitForURL(/\/pullRequest\/1$/); };
+    await write('@late 열넷째부름'); return notified('열넷째부름', ['late', 'crew']); // crew는 구독자이지만 부르지 않았다
+  });
+  await scene('REST로 자기 게시글을 고치며 새로 부른 사람에게만 알림이 간다', 'late', { late: true, crew: false }, async () => {
+    await go('boss', '/acme/secret/postform'); await pages.boss.locator('#title input').first().fill('REST 공지'); await pages.boss.locator('textarea[name=body]').first().fill('처음'); await pages.boss.locator('form[enctype] button.ybtn-success').first().click(); await pages.boss.waitForURL(/\/post\/\d+/);
+    await boss.api('PATCH', `/owners/acme/projects/secret/posts/${new URL(pages.boss.url()).pathname.split('/').pop()}`, { body: '@late 열다섯째부름' }); return notified('열다섯째부름', ['late', 'crew']);
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

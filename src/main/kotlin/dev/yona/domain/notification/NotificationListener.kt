@@ -119,8 +119,16 @@ class NotificationListener(
     @EventListener
     fun onPostingUpdated(activity: PostingUpdatedActivity) {
         val posting = activity.posting
-        val before = events.mergedOldValue(ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), EventType.POSTING_BODY_CHANGED, activity.actor, activity.oldBody)
-        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, receivers.forPostingBodyChanged(posting, before.orEmpty(), activity.actor)))
+        val id = requireNotNull(posting.id).toString()
+        val before = events.mergedOldValue(ResourceType.BOARD_POST, id, EventType.POSTING_BODY_CHANGED, activity.actor, activity.oldBody)
+        val all = receivers.forPostingBodyChanged(posting, before.orEmpty(), activity.actor)
+        val chosen = if (!activity.mentionedOnly) all else {
+            // 모두에게 알린 앞의 수정과 합쳐지면 그 알림을 받기로 한 구독자는 남긴다
+            val kept = events.mergedReceivers(ResourceType.BOARD_POST, id, EventType.POSTING_BODY_CHANGED, activity.actor).mapTo(HashSet()) { it.id }
+            val called = receivers.newlyMentioned(before, posting.body, activity.actor).mapTo(HashSet()) { it.id }
+            all.filter { it.id in kept || it.id in called }
+        }
+        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, chosen))
     }
 
     @EventListener
@@ -280,6 +288,11 @@ class NotificationListener(
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, null, currentCommitsMessage(pullRequest), receivers.forPullRequest(pullRequest, actor)))
             EventType.PULL_REQUEST_ASSIGNEE_CHANGED ->
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestAssigneeChanged(pullRequest, activity.oldValue, actor)))
+            // 본문을 고치며 새로 멘션된 사용자에게만 알린다. 구독자에게는 v1.6처럼 알리지 않는다(D-174)
+            EventType.PULL_REQUEST_BODY_CHANGED -> {
+                val before = events.mergedOldValue(ResourceType.PULL_REQUEST, requireNotNull(pullRequest.id).toString(), activity.type, actor, activity.oldValue)
+                events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.newlyMentioned(before, activity.newValue, actor)))
+            }
             // 추가 항목 X-27(D-37): 리뷰 요청은 요청받은 사람이나 팀의 구성원에게만 알린다(취소는 알림이 없다)
             EventType.PULL_REQUEST_REVIEW_REQUESTED ->
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestReviewRequested(pullRequest, requestedPeople(activity.newValue.orEmpty(), pullRequest), actor)))

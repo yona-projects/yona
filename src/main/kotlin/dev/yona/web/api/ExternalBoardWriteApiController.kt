@@ -114,6 +114,7 @@ class ExternalBoardWriteApiController(
 
     /**
      * 게시글을 부분 수정한다. 본문의 `title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 둔다. 제목이 비면 400이다. 본문이 바뀌면 변경 이력이 쌓인다.
+     * 자기 글을 고치면 새로 멘션된 사용자에게만 알린다(D-174). 남의 글을 고치면 화면에서와 같이 작성자와 구독자에게도 알린다.
      * 게시글을 고칠 수 있어야 한다(구성원은 남의 글도 고친다, D-48). 결과: `{"result": {...}}`.
      */
     @ApiOperation(operationId = "patchPost", tags = [ApiTags.BOARD], summary = "게시글 부분 수정", description = "`title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 두고 본문이 바뀌면 변경 이력이 쌓인다. 제목이 비면 400이다. 구성원은 남의 글도 고친다.")
@@ -131,7 +132,7 @@ class ExternalBoardWriteApiController(
         if (!json.has("title") && !json.has("body")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, body")
         val title = if (json.has("title")) ApiTitles.of(json.get("title")) else posting.title.orEmpty()
         val body = if (json.has("body")) json.get("body").text("body").orEmpty() else posting.body.orEmpty()
-        postingService.update(posting, user, PostForm(title, body, posting.notice == true, posting.readme == true), false)
+        postingService.update(posting, user, PostForm(title, body, posting.notice == true, posting.readme == true), notifyMail = false, notifyMentioned = true)
         return ok(linkedMapOf("result" to issueJson.postingDetail(posting)))
     }
 

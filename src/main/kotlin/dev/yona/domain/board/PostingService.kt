@@ -75,9 +75,10 @@ class PostingService(
     /**
      * 게시글을 고친다. 본문이 바뀌었으면 변경 이력을 앞에 쌓고, 제목 머리말 개수와 멘션을 새 값에 맞춘다.
      * [notifyMail]이 켜져 있거나 [editor]가 작성자가 아니면 [PostingUpdatedActivity]를 발행한다. `readme` 표시는 폼 값을 따른다.
+     * 그렇지 않아도 [notifyMentioned]가 켜져 있고 본문이 바뀌었으면 새로 멘션된 사용자에게만 알린다. 알릴지 고르는 상자가 없는 REST가 쓴다(D-174).
      */
     @Transactional
-    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean): Posting {
+    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false): Posting {
         val oldBody = posting.body.orEmpty()
         val oldTitle = posting.title
         val now = Date()
@@ -88,7 +89,8 @@ class PostingService(
         posting.readme = form.readme
         posting.updatedDate = now
         posting.updatedByAuthorId = editor.id
-        if (notifyMail || posting.authorLoginId != editor.loginId) publisher.publishEvent(PostingUpdatedActivity(posting, oldBody, editor))
+        val notifyAll = notifyMail || posting.authorLoginId != editor.loginId
+        if (notifyAll || (notifyMentioned && oldBody != form.body)) publisher.publishEvent(PostingUpdatedActivity(posting, oldBody, editor, mentionedOnly = !notifyAll))
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()
         postings.save(posting)
         mentions.update(ResourceType.BOARD_POST, posting.id.toString(), form.body)

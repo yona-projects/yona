@@ -145,7 +145,7 @@ class NotificationMailSender(
         val acceptsReply = replyTo != null
 
         val joined = htmlText.joinToString(SEPARATOR)
-        val html = if (main.eventType == EventType.ISSUE_BODY_CHANGED || main.eventType == EventType.POSTING_BODY_CHANGED) {
+        val html = if (main.eventType == EventType.ISSUE_BODY_CHANGED || main.eventType == EventType.POSTING_BODY_CHANGED || main.eventType == EventType.PULL_REQUEST_BODY_CHANGED) {
             wrap(lang, joined, urlToView, base, acceptsReply)
         } else {
             wrap(lang, renderMarkdown(joined, base, lang), urlToView, base, acceptsReply)

@@ -14,7 +14,7 @@ data class PullRequestCreatedActivity(val pullRequest: PullRequest, val actor: U
  * `afterPullRequestCommitChanged`, `afterMerge`를 부르던 지점에서 발행한다.
  *
  * @property type `PULL_REQUEST_STATE_CHANGED`(값은 상태 이름 소문자), `PULL_REQUEST_COMMIT_CHANGED`(값은 쓰지 않는다),
- *   `PULL_REQUEST_MERGED`(새 값은 `conflict`, `resolved`, `merged`)
+ *   `PULL_REQUEST_MERGED`(새 값은 `conflict`, `resolved`, `merged`), `PULL_REQUEST_BODY_CHANGED`(값은 고치기 전과 뒤의 본문)
  */
 data class PullRequestChangedActivity(
     val pullRequest: PullRequest, val type: EventType, val oldValue: String?, val newValue: String?, val actor: User,

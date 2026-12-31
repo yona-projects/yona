@@ -16,7 +16,11 @@ data class PostingCreatedActivity(val posting: Posting, val actor: User)
  *
  * @property oldBody 고치기 전의 본문
  */
-data class PostingUpdatedActivity(val posting: Posting, val oldBody: String?, val actor: User)
+data class PostingUpdatedActivity(
+    val posting: Posting, val oldBody: String?, val actor: User,
+    /** 새로 멘션된 사용자에게만 알린다. 구독자와 작성자에게는 알리지 않는다(D-174) */
+    val mentionedOnly: Boolean = false
+)
 
 /**
  * 게시글이 지워졌음을 알리는 애플리케이션 이벤트이다. v1.6 `NotificationEvent.afterResourceDeleted`를 부르던 지점에서 발행한다.

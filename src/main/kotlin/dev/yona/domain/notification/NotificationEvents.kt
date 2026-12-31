@@ -72,8 +72,18 @@ class NotificationEvents(
      */
     @Transactional(readOnly = true)
     fun mergedOldValue(type: ResourceType, resourceId: String, eventType: EventType, sender: User, oldValue: String?): String? {
-        val note = NewNotification(sender, type, resourceId, eventType, null, oldValue, null, emptyList())
-        return lastEvent(note)?.takeIf { eventType !in NEVER_MERGED && sameUserAndType(note, it) }?.let { return it.oldValue } ?: oldValue
+        val last = mergeable(type, resourceId, eventType, sender) ?: return oldValue
+        return last.oldValue
+    }
+
+    /** [sender]의 [eventType] 알림을 [add]로 저장하면 지워질 직전 알림을 받기로 한 사용자이다. 합쳐지지 않으면 비어 있다. 일부에게만 알리는 변경이 모두에게 알린 앞의 변경을 지우지 않게 할 때 쓴다. */
+    @Transactional(readOnly = true)
+    fun mergedReceivers(type: ResourceType, resourceId: String, eventType: EventType, sender: User): Set<User> =
+        mergeable(type, resourceId, eventType, sender)?.receivers?.toSet().orEmpty()
+
+    private fun mergeable(type: ResourceType, resourceId: String, eventType: EventType, sender: User): NotificationEvent? {
+        val note = NewNotification(sender, type, resourceId, eventType, null, null, null, emptyList())
+        return lastEvent(note)?.takeIf { eventType !in NEVER_MERGED && sameUserAndType(note, it) }
     }
 
     /**

@@ -306,7 +306,13 @@ class NotificationReceivers(
     /** 글 본문이 바뀔 때 받을 사용자이다. 필수 수신자에 새로 멘션된 사용자를 더하고 [actor]를 뺀다. 이슈의 [forBodyChanged]와 같다(D-172. v1.6은 글에서는 새로 멘션된 사용자에게 알리지 않았다). */
     @Transactional(readOnly = true)
     fun forPostingBodyChanged(posting: Posting, oldBody: String, actor: User): Set<User> = Group().also {
-        it.addAll(mandatoryForPosting(posting, EventType.POSTING_BODY_CHANGED, actor)); it.addAll(mentions.mentionedUsers(posting.body.orEmpty()) - mentions.mentionedUsers(oldBody).toSet()); it.remove(actor)
+        it.addAll(mandatoryForPosting(posting, EventType.POSTING_BODY_CHANGED, actor)); it.addAll(newlyMentioned(oldBody, posting.body, actor))
+    }.toSet()
+
+    /** 본문을 [oldBody]에서 [newBody]로 고치며 새로 멘션된 사용자이다. 고친 [actor]는 뺀다(D-174). */
+    @Transactional(readOnly = true)
+    fun newlyMentioned(oldBody: String?, newBody: String?, actor: User): Set<User> = Group().also {
+        it.addAll(mentions.mentionedUsers(newBody.orEmpty()) - mentions.mentionedUsers(oldBody.orEmpty()).toSet()); it.remove(actor)
     }.toSet()
 
     // --- 댓글 ---

@@ -64,7 +64,7 @@ class NotificationMessages(
             EventType.NEW_ISSUE, EventType.NEW_POSTING, EventType.NEW_PULL_REQUEST, EventType.NEW_COMMIT, EventType.COMMENT_UPDATED -> new
             // v1.6은 두 값을 그대로 이어 이전 값이 없는 Subversion 커밋 댓글의 끝에 글자 null이 붙었다
             EventType.NEW_COMMENT -> new.orEmpty() + old.orEmpty()
-            EventType.ISSUE_BODY_CHANGED, EventType.POSTING_BODY_CHANGED -> MailDiff.html(old, new)
+            EventType.ISSUE_BODY_CHANGED, EventType.POSTING_BODY_CHANGED, EventType.PULL_REQUEST_BODY_CHANGED -> MailDiff.html(old, new)
             EventType.MEMBER_ENROLL_REQUEST -> enroll(new, "notification.member.enroll") { key -> text(key) }
             EventType.ORGANIZATION_MEMBER_ENROLL_REQUEST -> enroll(new, "notification.organization.member.enroll") { key -> text(key) }
             EventType.ISSUE_MOVED -> text("notification.type.issue.moved", old, new)
@@ -184,7 +184,7 @@ class NotificationMessages(
     /** 메일 일반 텍스트 본문에 들어갈 문구이다. 본문 변경은 `---`, `+++` 접두어 형식이다. */
     @Transactional(readOnly = true)
     fun plainMessage(event: NotificationEvent, lang: String): String? = when (event.eventType) {
-        EventType.ISSUE_BODY_CHANGED, EventType.POSTING_BODY_CHANGED -> MailDiff.plain(event.oldValue, event.newValue)
+        EventType.ISSUE_BODY_CHANGED, EventType.POSTING_BODY_CHANGED, EventType.PULL_REQUEST_BODY_CHANGED -> MailDiff.plain(event.oldValue, event.newValue)
         else -> message(event, lang)?.replace("\n\n<br />\n", "\n\n")
     }
 
