@@ -10,7 +10,7 @@ sources:
   - src/main/kotlin/dev/yona/web/code/ReviewListController.kt
   - src/main/kotlin/dev/yona/domain/comment/ReviewSearchService.kt
   - src/main/resources/static/assets/javascripts/esm/service/review.List.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 내 이슈, 리뷰 목록 계약
@@ -89,7 +89,7 @@ updated: 2026-12-29
 | 항목 | 내용 |
 |---|---|
 | URL | `GET /:user/:project/reviews`(`K/web/code/ReviewListController.kt`) |
-| 어노테이션 | 메서드 `@AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)`, `@IsAllowed(READ)`, `@CodeAccessCheck`(코드 접근을 구성원으로 제한한 프로젝트는 구성원이 아니면 403). 메서드 어노테이션이 소스 순서로 실행되므로 비로그인은 먼저 로그인 폼 303을 받는다 |
+| 어노테이션 | 메서드 `@AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)`, `@IsAllowed(READ)`, `@CodeAccessCheck`(코드 접근을 구성원으로 제한한 프로젝트는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 403). 메서드 어노테이션이 소스 순서로 실행되므로 비로그인은 먼저 로그인 폼 303을 받는다 |
 | 템플릿 | `reviewthread/list`, 레이아웃 `project-layout(프로젝트이름 - 메시지(menu.review), projectView, 'PROJECT_REVIEW', reviewPage)`, 왼쪽 사이드바 `project/menu :: sidebar(projectView, 'PROJECT_REVIEW')`(`list.html`) |
 | 모델 | `title="menu.review"`, `projectView`, `cond`, `rows`(`ReviewRow`), `totalPageCount`, `meId`, `quick{everyone, participant, author}`, `openCount`, `closedCount`, `excelUrl`(`ReviewListController.kt`) |
 | 입력 | `state`(`OPEN` 기본, `CLOSED`, 대소문자 무시), `authorId`, `participantId`, `orderBy`(`createdDate` 기본, 허용 목록 밖은 `createdDate`), `orderDir`(`asc\|desc`), `filter`, `pageNum`(1부터), `format=xls`. 숫자 아님, 모르는 `state`, 모르는 `orderDir`은 400 |
@@ -138,7 +138,7 @@ CSRF 대상 요청은 없다(전부 GET).
 
 ## 6. 권한과 경계
 
-로그인한 사용자 중 프로젝트를 읽을 수 있는 사람만. 코드 접근을 구성원으로 제한한 프로젝트(`isCodeAccessibleMemberOnly`)는 구성원만 본다. 그 밖에 구성원 여부, 역할에 따른 차이는 없다. 스레드 작성자는 첫 리뷰 댓글의 작성자다. 문구 `review.is.empty`(`messages_ko_KR.properties`). 시험: `src/test/kotlin/dev/yona/web/code/ReviewListTest.kt`(접근, 줄 구성, 탭, 조건, 정렬, 쪽, 엑셀). `review.List.js`는 `src/test/js/listviews.test.mjs`가 확인한다.
+로그인한 사용자 중 프로젝트를 읽을 수 있는 사람만. 코드 접근을 구성원으로 제한한 프로젝트(`isCodeAccessibleMemberOnly`)는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)만 본다. 그 밖에 구성원 여부, 역할에 따른 차이는 없다. 스레드 작성자는 첫 리뷰 댓글의 작성자다. 문구 `review.is.empty`(`messages_ko_KR.properties`). 시험: `src/test/kotlin/dev/yona/web/code/ReviewListTest.kt`(접근, 줄 구성, 탭, 조건, 정렬, 쪽, 엑셀). `review.List.js`는 `src/test/js/listviews.test.mjs`가 확인한다.
 
 ## 갱신 기록 (2026-11-11 재조사)
 

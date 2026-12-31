@@ -59,7 +59,7 @@ annotation class DefaultProjectCheck
 annotation class NullProjectCheck
 
 /**
- * 코드 열람을 구성원으로 제한한 프로젝트(`is_code_accessible_member_only`)에서 비구성원을 막는다.
+ * 코드 열람을 구성원으로 제한한 프로젝트(`is_code_accessible_member_only`)에서 코드를 볼 수 없는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자가 아닌 사람)을 막는다.
  * 프로젝트 존재와 읽기 검사를 먼저 한다. v1.6 `@With(CodeAccessCheckAction.class)`이다.
  */
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS)

@@ -86,6 +86,16 @@ class ApiUserNodes(
         if (node !in nodes) nodes += node
     }
 
+    /**
+     * 담당자 상자가 이미 정해진 담당자의 이름과 사진을 물을 때(`type=loginId`)의 답이다. [found] 가운데 아이디가 정확히 [query]인 사람을 앞에 둔다. [assigned]에 있으면 잠긴 계정처럼 더 고를 수 없는
+     * 사람이어도 넣는다. 화면은 첫 사람을 쓴다(I-642).
+     */
+    fun exactFirst(found: List<User>, assigned: () -> List<User>, query: String, type: String?): List<User> {
+        if (type != "loginId") return found
+        val exact = found.firstOrNull { it.loginId == query } ?: assigned().firstOrNull { it.loginId == query } ?: return found
+        return listOf(exact) + found.filter { it.id != exact.id }
+    }
+
     /** 이름을 바꿔 보여 주는 노드이다("나에게 할당" 등). 아바타는 비운다. */
     fun customNode(loginId: String?, name: String, nodes: MutableList<Map<String, Any?>>) {
         val node = linkedMapOf<String, Any?>("loginId" to loginId, "name" to name, "avatarUrl" to "")

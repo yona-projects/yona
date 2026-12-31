@@ -60,7 +60,7 @@ class ExternalForkApiController(
         // 만들기 권한은 게스트를 거르지 않으므로 웹의 `@IsCreatable`처럼 읽기부터 확인한다
         val original = apiProjects.readable(owner, projectName, user)
         if (!accessControl.isProjectResourceCreatable(user, original, ResourceType.FORK)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
-        // 코드를 구성원에게만 연 프로젝트는 포크로 저장소가 통째로 복제되므로 비구성원은 막는다. v1.6은 이 경로를 검사하지 않았다(보안 점검 H-6)
+        // 코드를 구성원에게만 연 프로젝트는 포크로 저장소가 통째로 복제되므로 코드를 볼 수 없는 사람은 막는다. v1.6은 이 경로를 검사하지 않았다(보안 점검 H-6)
         if (accessControl.isCodeHidden(user, original)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(original.vcs, dev.yona.domain.vcs.VcsCapability.FORK)) return requests.message(HttpStatus.BAD_REQUEST, "only Git and Mercurial projects can be forked")
         val json = requests.optionalJson(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")

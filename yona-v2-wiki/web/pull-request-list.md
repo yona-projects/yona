@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 목록
 type: web
 sources: [app/controllers/PullRequestApp.java:326-367, app/controllers/PullRequestApp.java:694-762, app/models/PullRequest.java:752-830, app/views/git/list.scala.html, app/views/git/partial_search.scala.html, app/views/git/partial_list.scala.html, app/views/git/partial_recently_pushed_branches.scala.html, app/controllers/ProjectApp.java:1325-1334]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 풀 리퀘스트 목록
@@ -16,7 +16,7 @@ updated: 2026-12-31
 | `GET /:user/:project/sentPullRequests` | 보냄(`sent`) | 보내는 프로젝트(받는 프로젝트를 읽을 수 없는 요청은 뺀다) | 전체 | `created` 내림차순 |
 | `DELETE /:user/:project/pushedBranch/:id/delete` | | | | 최근 푸시 기록 닫기(삭제 권한, 로그인 필요) |
 
-읽기 권한이 필요하다. 코드 접근을 구성원으로 제한한 프로젝트는 비구성원에게 403이다. 풀 리퀘스트를 지원하지 않는 저장소(Subversion)는 400이다. `HX-Request: true`(htmx, 사이드바 이동의 `HX-Boosted` 요청은 제외)이면 `div[list-container]` 조각(`pullrequest/partial-search :: search`)만 돌려주고 `Cache-Control: no-cache, no-store`를 붙인다.
+읽기 권한이 필요하다. 코드 접근을 구성원으로 제한한 프로젝트는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 403이다. 풀 리퀘스트를 지원하지 않는 저장소(Subversion)는 400이다. `HX-Request: true`(htmx, 사이드바 이동의 `HX-Boosted` 요청은 제외)이면 `div[list-container]` 조각(`pullrequest/partial-search :: search`)만 돌려주고 `Cache-Control: no-cache, no-store`를 붙인다.
 
 ## 검색
 

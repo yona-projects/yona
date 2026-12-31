@@ -29,7 +29,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/user.Setting.js
   - src/main/resources/static/assets/javascripts/esm/service/user.NotificationProjects.js
   - src/main/resources/static/assets/javascripts/esm/Request.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 사용자 영역 화면 계약 1: 사용자 페이지, 프로필 설정, 이메일, 알림, 내 파일
@@ -74,7 +74,7 @@ updated: 2026-12-29
 
 - 프로젝트: 이 사용자가 멤버인 프로젝트 중 보는 사람이 `READ` 가능한 것만, 최근 푸시 내림차순(푸시가 없으면 뒤, 이름순)(`UserPageAssembler.kt`). 소유자가 이 사용자인 것(`personalProjects`)과 나머지(`joinedProjects`)로 나눈다(A-684).
 - 이슈: 최근 `daysAgo`일(오늘 0시 기준 달력 N일 전 0시부터) 안에 갱신된 이슈 가운데 이 사용자가 작성했거나 담당한 것 중 읽을 수 있는 것. 최근 갱신 순으로 200개(`MAX_ITEMS`)까지이고 더 있으면 `issuesTruncated`이다(`RecentActivityQueries.kt`). 초안(`isDraft` 또는 상태 `DRAFT`)은 작성자 본인의 것이어도 모두 뺀다(R-48-1, `user-F10`). 건수 배지와 목록의 합이 맞게 하기 위함이며 초안은 프로젝트의 초안 목록에서 본다.
-- 풀 리퀘스트: 같은 기간에 갱신된 열린 것 가운데 이 사용자가 기여자인 것 중 읽을 수 있는 것. 닫힌 것과 병합된 것은 빠진다(R-48-3). 코드를 구성원에게만 연 프로젝트의 것은 구성원에게만 보인다. 200개까지이고 더 있으면 `pullRequestsTruncated`이다.
+- 풀 리퀘스트: 같은 기간에 갱신된 열린 것 가운데 이 사용자가 기여자인 것 중 읽을 수 있는 것. 닫힌 것과 병합된 것은 빠진다(R-48-3). 코드를 구성원에게만 연 프로젝트의 것은 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)에게만 보인다. 200개까지이고 더 있으면 `pullRequestsTruncated`이다.
 - 프로필: 이메일은 `properties.showUserEmail`일 때만, 아바타 256px, `since`는 `MMM dd, yyyy`(US 로캘), `ownPage`는 보는 사람의 로그인 ID와 같을 때, `locked`는 상태 `LOCKED`만(삭제된 사용자에는 붙지 않음), `siteManager`는 사이트 관리자 여부.
 
 ### 2.3 레이아웃 계약

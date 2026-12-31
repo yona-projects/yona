@@ -345,4 +345,15 @@ class UsableControlsTest : AbstractIntegrationTest() {
         fun edit(user: User, branch: String) = screen.send(user, "$base/pullRequest/${request.number}/edit", "title" to "고친 제목", "body" to "b", "fromBranch" to "refs/heads/$branch", "toBranch" to "refs/heads/master").status
         assertEquals(listOf(403, 303), listOf(edit(manager, "release"), edit(manager, "feature"))); given.join(manager, fork); em.flush(); assertEquals(303, edit(manager, "release"))
     }
+
+    @Test
+    fun `더 고를 수 없는 지금의 담당자도 이름과 사진으로 보이고 비슷한 아이디의 다른 사람이 앞에 오지 않는다 (I-642)`() {
+        val site = given.user().also { given.join(it, project, RoleType.SITEMANAGER) }; val gone = given.user().also { given.join(it, project) }
+        val similar = given.user().also { it.loginId = "${member.loginId}0"; given.join(it, project) }; val assigned = listOf(site, gone, member).map { given.issue(project, manager, it) }; gone.state = dev.yona.domain.enumeration.UserState.LOCKED; em.flush()
+        fun first(path: String, who: User, type: String) = Regex("\"loginId\":\"([^\"]*)\"").find(screen.json(manager, "$path/assignableUsers?query=${who.loginId}$type"))?.groupValues?.get(1)
+        val people = listOf(site, gone, member)
+        assertEquals(List(2) { people.map { it.loginId } }, listOf(people.zip(assigned).map { (who, at) -> first("$base/issue/${at.number}", who, "&type=loginId") }, people.map { first(base, it, "&type=loginId") }))
+        // 새로 찾아 고를 때는 나오지 않는다. 담당자가 아닌 사람은 아이디를 정확히 물어도 나오지 않는다
+        assertEquals(listOf(null, null, null), listOf(first(base, site, ""), first(base, gone, ""), first(base, given.user().also { em.flush() }, "&type=loginId"))); assertEquals(false, similar.id == member.id)
+    }
 }

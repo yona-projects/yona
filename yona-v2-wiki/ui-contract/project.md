@@ -136,7 +136,7 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 | 위키 (W) | `menuSetting.wiki == true` | `/wiki` | |
 | 설정 | `view.canUpdate`(프로젝트 관리자, 그룹 관리자, 사이트 관리자) | `/settingform`. 가입 신청 수 배지 | |
 
-`codeAccessible`는 코드 열람을 구성원으로 제한한 프로젝트에서 비구성원에게 거짓이다(`ProjectViewContext.kt`).
+`codeAccessible`는 코드 열람을 구성원으로 제한한 프로젝트에서 코드를 볼 수 없는 사람에게 거짓이다(`ProjectViewContext.kt`).
 
 단축키(사이드바에 보이는 항목에서 만든다(`NavMenu.shortcuts`, D-137). 설정 화면에서도 메인 사이드바의 단축키를 등록한다. `menu.html`, `$yona.loadModule("project.Global", {htKeyMap})` → `ShortcutKey.setKeymapLink`): `H` 홈, `B` 게시판(`menuSetting.board`), `C` 코드(`menuSetting.code and view.codeAccessible`), `I` 이슈 `/issues`(`menuSetting.issue`), `M` 마일스톤(`menuSetting.milestone`), `P` 풀 리퀘스트(`menuSetting.pullRequest and vcs.pullRequests and view.codeAccessible`), `Q` 설정 화면(설정 항목이 보이고 `view.settingShortcutEnabled`일 때, 곧 프로젝트 `MANAGER` 역할일 때만 켬, `ProjectViewContext.kt`). 입력란에 초점이 있으면 동작하지 않는다. `R`, `W`에는 단축키가 없다. 코드 열람을 구성원으로 제한한 프로젝트의 비구성원에게는 `C`, `P` 단축키가 등록되지 않는다(항목과 같은 조건, project-F6). 단축키 목록의 주소는 모두 `@{}`로 컨텍스트 경로를 가진다.
 

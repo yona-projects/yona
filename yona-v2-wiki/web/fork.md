@@ -2,7 +2,7 @@
 title: 포크
 type: web
 sources: [app/controllers/PullRequestApp.java:72-153, app/views/git/fork.scala.html, app/views/git/clone.scala.html, app/models/Project.java:604-616, app/models/Project.java:786-816, app/playRepository/GitRepository.java:170-180, app/playRepository/GitRepository.java:1739-1775]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 포크
@@ -33,6 +33,6 @@ updated: 2026-12-31
 ### "코드 접근을 구성원으로 제한"과 포크 (H-6, A-648)
 | 상황 | 결과 | 시험 |
 |---|---|---|
-| 코드를 구성원에게만 연 프로젝트를 비구성원이 포크한다(폼, 포크, 복제, 외부 포크 API) | 거절한다(웹 `403`, API `403`) | `ForkTest` `코드를 구성원에게만 연 프로젝트는 비구성원이 포크할 수 없다`, `ExternalForkApiTest` 같은 이름 |
+| 코드를 구성원에게만 연 프로젝트를 코드를 볼 수 없는 사람이 포크한다(폼, 포크, 복제, 외부 포크 API) | 거절한다(웹 `403`, API `403`) | `ForkTest` `코드를 구성원에게만 연 프로젝트는 비구성원이 포크할 수 없다`, `ExternalForkApiTest` 같은 이름 |
 | 원본보다 넓은 공개 범위로 포크한다(D-169) | 화면에 나오지 않는다. 직접 보내면 `POST /fork`는 `400`, `POST /clone`은 실패, REST는 `400`. v1.6은 비공개 프로젝트도 공개로 포크했다 | `ForkScopeTest` |
 | 코드를 구성원에게만 연 프로젝트를 구성원이 포크한다(D-169) | 포크도 이 설정이 켜진다. v1.6은 꺼졌다 | `ForkScopeTest` |

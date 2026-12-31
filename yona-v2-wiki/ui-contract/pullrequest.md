@@ -90,7 +90,7 @@ updated: 2027-01-01
 
 ### 1.1 화면 개요
 
-- 컨트롤러 `K:pullrequest/PullRequestListController.kt`. 권한은 `@IsAllowed(READ)`(프로젝트), `@RequiresVcs(PULL_REQUESTS)`. 코드 접근을 구성원으로 제한한 프로젝트(`isCodeAccessibleMemberOnly`)는 비구성원에게 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 개별 풀 리퀘스트의 요청에도 같은 검사가 `@CodeAccessCheck`로 있다(발견 PR-F3, A-764).
+- 컨트롤러 `K:pullrequest/PullRequestListController.kt`. 권한은 `@IsAllowed(READ)`(프로젝트), `@RequiresVcs(PULL_REQUESTS)`. 코드 접근을 구성원으로 제한한 프로젝트(`isCodeAccessibleMemberOnly`)는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 개별 풀 리퀘스트의 요청에도 같은 검사가 `@CodeAccessCheck`로 있다(발견 PR-F3, A-764).
 - 모델: `title="menu.pullRequest"`, `projectView`, `categoryCode`(`open|closed|sent`), `filter`, `hasContributorFilter`(보냄 탭이 아니면 true), `searchAction`, `openAction`, `closedAction`, `sentAction`, `openCount`, `closedCount`, `sentLabel`(`병합된 수 / 보낸 수`. 보는 사람이 읽을 수 없는 받는 프로젝트로 보낸 요청은 보냄 목록과 이 수에서 뺀다), `forked`(`originalProject != null`), `newPullRequestUrl`, `contributors`, `assignees`, `reviewRequestedMe`(로그인 때만), `labelGroups`, `selectedLabelIds`, `hasLabels`, `pushedBranches`, `rows`, `totalPages`. 최근 푸시 줄(`pushedBranches`)의 각 항목은 `label`, `ago`, `newPullRequestUrl`, `deleteUrl`, `deletable`(보는 사람이 그 포크 프로젝트에 `DELETE` 권한이 있는지)을 가진다.
 - 레이아웃: `layout/project-layout`(메뉴 `PULL_REQUEST`) 안의 `div.page-wrap-outer > .project-page-wrap.shell`에 프로젝트 사이드바(`project/menu :: sidebar`)와 본문 `.shell-main > partial-search`가 있다(`T:pullrequest/list.html`).
 - 한 쪽 15개(`D:pullrequest/PullRequestSearch.kt`의 `itemsPerPage`). 정렬은 열림 `number` 내림차순, 닫힘 `received` 내림차순, 보냄 `created` 내림차순, 같은 값은 `id` 내림차순([web/pull-request-list.md](../web/pull-request-list.md)).
@@ -348,7 +348,7 @@ updated: 2027-01-01
 
 ### 4.1 화면 개요
 
-- `GET /:user/:project/newPullRequestForm`(`K:pullrequest/PullRequestCreateController.kt`): 어노테이션 순서 `@AnonymousCheck(requiresLogin)`, `@IsCreatable(FORK)`, `@Transactional`, `@RequiresVcs(PULL_REQUESTS)`. 현재 URL 프로젝트에서 **구성원이 아닌 로그인 사용자(게스트)는 `403`**(`guestError`, 메시지 `Guest is not allowed this request`). 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없는 사용자(읽기 권한이 없거나, 코드 접근을 구성원으로 제한한 프로젝트의 비구성원)는 `403`(`error.forbidden`, 현재 프로젝트 레이아웃)이다(`unreadable`, 발견 PR-F1). 쿼리 `fromProjectId`, `toProjectId`, `fromBranch`, `toBranch`로 초기값을 정한다. 번호의 프로젝트가 없으면 `404`이다. 브랜치를 주지 않으면 보내는 쪽은 첫 브랜치, 받는 쪽은 받는 프로젝트의 기본 브랜치이다. 어느 쪽 저장소든 브랜치가 없으면 `400`(`error.pullRequest.empty.from.repository`, `...to.repository`, 메뉴 `PULL_REQUEST` 또는 `PROJECT_HOME`).
+- `GET /:user/:project/newPullRequestForm`(`K:pullrequest/PullRequestCreateController.kt`): 어노테이션 순서 `@AnonymousCheck(requiresLogin)`, `@IsCreatable(FORK)`, `@Transactional`, `@RequiresVcs(PULL_REQUESTS)`. 현재 URL 프로젝트에서 **구성원이 아닌 로그인 사용자(게스트)는 `403`**(`guestError`, 메시지 `Guest is not allowed this request`). 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없는 사용자(읽기 권한이 없거나, 코드 접근을 구성원으로 제한한 프로젝트의 코드를 볼 수 없는 사람)는 `403`(`error.forbidden`, 현재 프로젝트 레이아웃)이다(`unreadable`, 발견 PR-F1). 쿼리 `fromProjectId`, `toProjectId`, `fromBranch`, `toBranch`로 초기값을 정한다. 번호의 프로젝트가 없으면 `404`이다. 브랜치를 주지 않으면 보내는 쪽은 첫 브랜치, 받는 쪽은 받는 프로젝트의 기본 브랜치이다. 어느 쪽 저장소든 브랜치가 없으면 `400`(`error.pullRequest.empty.from.repository`, `...to.repository`, 메뉴 `PULL_REQUEST` 또는 `PROJECT_HOME`).
 - 모델: `title="title.newPullRequest"`, `action=$base/pullRequests`, `mergeResultUrl=$base/newPullRequest/mergeResult`, `mentionUrl=$base/mentionList`, `fromProjects`(연관 프로젝트 중 내가 구성원인 것), `toProjects`(연관 프로젝트 가운데 내가 읽을 수 있는 것), `fromBranches`, `toBranches`, `state="OPEN"`, `body=""`, `assigneeArea`, `labelArea`(받는 프로젝트에 대한 `UPDATE` 권한이 있을 때만, 없으면 `null`), `labelsCssUrl`.
 - 레이아웃 `T:pullrequest/create.html`: `form.nm`(multipart) 안에 `.pull-request-wrap`(왼쪽 `float-start` 보내는 곳 + 화살표 + 오른쪽 `float-end` 받는 곳), 상태 칸 `#status`, `div.row`(왼쪽 `span-left-pane`: 제목, 편집기, 첨부, 단추. 오른쪽 `col-lg-3 right-menu`: `#pr-meta` 담당자와 라벨, 담당자 영역이 있을 때만, 없으면 왼쪽이 `col-lg-12`), `커밋` 탭 + `#__commits` 영역.
 
@@ -412,7 +412,7 @@ updated: 2027-01-01
 
 ### 6.1 포크 폼
 
-- `GET /:user/:project/newFork?forkOwner=`: `@AnonymousCheck(requiresLogin)`, `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`(`K:pullrequest/ForkController.kt`). 포크의 세 요청 모두 코드 접근을 구성원으로 제한한 프로젝트에서는 구성원만 쓴다. `forkOwner`가 내가 관리자(`ORG_ADMIN`)인 조직의 이름이면 그 조직, 아니면 내 로그인 ID가 대상(`D:pullrequest/ForkService.kt`). 모델: `original`(`소유자 / 이름`), `forkAction=$base/fork`, `cancelUrl=$base/pullRequests`, `forkOwner`, `forkName`(소유자에게 같은 이름이 있으면 `이름-1` 형태), `owners`(나 + 내가 관리자인 조직), `existing`(대상이 이미 포크한 프로젝트), `scopes`(고를 수 있는 공개 범위. 원본보다 넓지 않고, `PROTECTED`는 대상이 조직일 때만).
+- `GET /:user/:project/newFork?forkOwner=`: `@AnonymousCheck(requiresLogin)`, `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`(`K:pullrequest/ForkController.kt`). 포크의 세 요청 모두 코드 접근을 구성원으로 제한한 프로젝트에서는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)만 쓴다. `forkOwner`가 내가 관리자(`ORG_ADMIN`)인 조직의 이름이면 그 조직, 아니면 내 로그인 ID가 대상(`D:pullrequest/ForkService.kt`). 모델: `original`(`소유자 / 이름`), `forkAction=$base/fork`, `cancelUrl=$base/pullRequests`, `forkOwner`, `forkName`(소유자에게 같은 이름이 있으면 `이름-1` 형태), `owners`(나 + 내가 관리자인 조직), `existing`(대상이 이미 포크한 프로젝트), `scopes`(고를 수 있는 공개 범위. 원본보다 넓지 않고, `PROTECTED`는 대상이 조직일 때만).
 - 요소(`T:pullrequest/fork.html`):
 
 | 요소 | 조건 | 동작 | 요청 | 응답 |

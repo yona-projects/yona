@@ -2,7 +2,7 @@
 title: 프로젝트 리뷰 목록
 type: web
 sources: [app/controllers/ReviewThreadApp.java:36-190, app/models/support/ReviewSearchCondition.java, app/models/CommentThread.java:153-160,172-177, app/views/reviewthread/list.scala.html, app/views/reviewthread/partial_list.scala.html, public/javascripts/service/yobi.review.List.js, conf/routes:248]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 리뷰 목록
@@ -15,7 +15,7 @@ updated: 2026-12-29
 |---|---|---|
 | `GET /:user/:project/reviews` | `state`(기본 `OPEN`), `authorId`, `participantId`, `orderBy`(기본 `createdDate`), `orderDir`(기본 `desc`), `filter`, `pageNum`(기본 1), `format` | 리뷰 목록 화면. `format=xls`이면 엑셀 |
 
-- 클래스는 `@AnonymousCheck`, 액션은 `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`와 `@IsAllowed(READ)`이다. 로그인하지 않으면 로그인 화면으로 보내고, 프로젝트를 읽을 수 없으면 `403`이다. v2는 `@CodeAccessCheck`도 있어 코드 접근을 구성원으로 제한한 프로젝트의 비구성원은 `403`이다.
+- 클래스는 `@AnonymousCheck`, 액션은 `@AnonymousCheck(requiresLogin=true, displaysFlashMessage=true)`와 `@IsAllowed(READ)`이다. 로그인하지 않으면 로그인 화면으로 보내고, 프로젝트를 읽을 수 없으면 `403`이다. v2는 `@CodeAccessCheck`도 있어 코드 접근을 구성원으로 제한한 프로젝트에서는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 `403`이다.
 - 프로젝트 사이드바의 리뷰 항목이 활성(`PROJECT_REVIEW`)이다. 문서 제목은 `프로젝트 이름 - Review`이다.
 
 ## 검색 조건 (`ReviewSearchCondition.asExpressionList(project)`)

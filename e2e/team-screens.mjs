@@ -254,6 +254,12 @@ try {
     for (const [name, grant] of [['governors', null], ['builders', 'write']]) { await boss.api('POST', '/orgs/acme/teams', { name }); await boss.api('PUT', `/orgs/acme/teams/${name}/members/crew`, { role: 'member' }); if (grant) await boss.api('PUT', `/orgs/acme/teams/${name}/projects/vault`, { permission: grant }); else await boss.api('PATCH', `/orgs/acme/teams/${name}`, { allProjectsPermission: 'admin' }); }
     return { branch, title, tag: await rest(crew, 'DELETE', '/owners/acme/projects/vault/tags/v1'), own: await rest(keeper, 'DELETE', '/owners/acme/projects/vault/tags/v2') };
   });
+  await scene('잠긴 지금의 담당자도 담당자 상자에 이름으로 보이고 새로 찾으면 나오지 않는다', 'boss', { shown: true, edit: true, search: false }, async () => {
+    await boss.api('POST', '/owners/acme/projects/secret/issues/1/assignees', { assignees: ['crew'] }); server.sql("update n4user set state = 'LOCKED' where login_id = 'crew'");
+    const box = async (path) => { await go('boss', path); await pages.boss.waitForTimeout(800); return (await pages.boss.locator('#assignee + .select2').innerText()).includes('Name crew'); };
+    const shown = await box('/acme/secret/issue/1'); const edit = await box('/acme/secret/issue/1/editform'); const search = await pages.boss.evaluate(async () => (await (await fetch('/acme/secret/assignableUsers?query=crew', { headers: { Accept: 'application/json' } })).text()).includes('"crew"'));
+    return { shown, edit, search };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);
