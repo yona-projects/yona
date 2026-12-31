@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.Date
+import kotlin.test.assertEquals
 
 /**
  * 사용자 현황 REST(로드맵 X-37e, `decisions.md` D-52)를 검증한다. `GET /user/status`는 토큰 주인의 담당 이슈, 담당 풀 리퀘스트, 리뷰 요청, 멘션된 이슈, 최근 알림을 한 번에 주고
@@ -49,6 +50,7 @@ import java.util.Date
 class ExternalUserStatusApiTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var apiTokenRepository: dev.yona.domain.apitoken.ApiTokenRepository
     @Autowired private lateinit var projects: ProjectRepository
@@ -230,5 +232,14 @@ class ExternalUserStatusApiTest : AbstractIntegrationTest() {
         kotlin.test.assertEquals(small, large, "담당한 항목마다 나가는 질의가 있다")
         entityManager.clear()
         json("/-_-api/v1/user/status?limit=2", tokenOf(many)).andExpect(jsonPath("$.assignedIssues.openCount").value(20)).andExpect(jsonPath("$.assignedIssues.closedCount").value(20)).andExpect(jsonPath("$.assignedIssues.items.length()").value(2)).andExpect(jsonPath("$.assignedPullRequests.closedCount").value(40))
+    }
+
+    @Test
+    fun `리뷰 요청의 현황에는 내가 든 팀에 요청된 풀 리퀘스트도 한 번씩 나오고 내가 만든 것은 나오지 않는다`() {
+        val organization = given.organization(); val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC); val member = given.orgUser(organization); val author = given.orgUser(organization)
+        val team = given.team(organization).also { given.put(it, member); given.put(it, author) }; val both = given.pullRequest(project, author); val mine = given.pullRequest(project, member)
+        both.teamReviewRequests += team; both.reviewRequests += member; mine.teamReviewRequests += team; entityManager.flush()
+        fun count(user: User): Int { val token = "teamstatus${user.id}"; dev.yona.support.ApiTokenSupport.grant(apiTokenRepository, user, token); return Regex("\"reviewRequests\":\\{\"openCount\":(\\d+)").find(mockMvc.perform(get("/-_-api/v1/user/status").header("Authorization", "token $token")).andReturn().response.contentAsString)!!.groupValues[1].toInt() }
+        assertEquals(listOf(1, 1), listOf(count(member), count(author)))
     }
 }

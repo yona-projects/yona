@@ -32,6 +32,8 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var logs: AuditLogRepository
     @Autowired private lateinit var heads: AuditChainHeadRepository
     @Autowired private lateinit var cleanup: TeamCleanup
+    @Autowired private lateinit var deletion: dev.yona.domain.project.ProjectDeletionService
+    @Autowired private lateinit var requests: dev.yona.domain.pullrequest.PullRequestReviewRequestService
     @Autowired private lateinit var projects: dev.yona.domain.project.ProjectRepository
     @Autowired private lateinit var transactionManager: PlatformTransactionManager
 
@@ -73,6 +75,34 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
         } finally {
             transactions.executeWithoutResult { cleanup.organizationDeleted(organization.id!!) }
             projects.delete(project); management.delete(organization); users.delete(admin)
+            transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
+        }
+    }
+
+    @Test
+    fun `지우는 중인 팀에 사람과 권한과 리뷰 요청을 더하면 오류 없이 팀이 없다고 답한다`() {
+        audit.record(AuditEvent("test.prepared"))
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val member = given.orgUser(organization); val project = given.project(organization); val pr = given.pullRequest(project, given.manager(project))
+        val transactions = TransactionTemplate(transactionManager)
+        try {
+            /** 팀을 지우는 트랜잭션이 끝나기 전에 [act]를 시작한 결과이다. */
+            fun <T> during(act: (Team) -> T): T {
+                val team = given.team(organization).also { given.put(it, admin) }; val deleted = CountDownLatch(1); val started = CountDownLatch(1)
+                val removal = CompletableFuture.runAsync { transactions.executeWithoutResult { assertEquals(null, service.delete(team, admin)); deleted.countDown(); started.await(10, TimeUnit.SECONDS); Thread.sleep(700) } }
+                deleted.await(20, TimeUnit.SECONDS)
+                val result = CompletableFuture.supplyAsync { started.countDown(); act(team) }; removal.get(30, TimeUnit.SECONDS); return result.get(30, TimeUnit.SECONDS)
+            }
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.addMember(it, member.loginId, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.setProjectPermission(it, project, TeamPermission.READ, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.setAllProjectsPermission(it, TeamPermission.READ, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.update(it, "renamed", null, true, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.changeRole(it, admin.id!!, TeamRole.MAINTAINER, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.removeMember(it, admin.id!!, admin) })
+            assertEquals(TeamError.UNKNOWN_TEAM, during { service.delete(it, admin) })
+            assertEquals(dev.yona.domain.pullrequest.ReviewRequestResult.NOT_CANDIDATE, during { requests.requestTeam(pr, it, admin) })
+        } finally {
+            transactions.executeWithoutResult { deletion.delete(projects.findById(project.id!!).get()); cleanup.organizationDeleted(organization.id!!) }
+            management.delete(organization); users.deleteAll(users.findAll().filter { it.loginId!!.startsWith("tm") })
             transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         }
     }

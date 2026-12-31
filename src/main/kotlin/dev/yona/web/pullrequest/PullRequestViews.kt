@@ -40,8 +40,8 @@ data class ReviewerRow(
     val rerequestUrl: String? = null
 )
 
-/** 리뷰를 요청받고 아직 리뷰하지 않은 사람 한 줄이다(추가 항목 X-27, `decisions.md` D-37). [cancelUrl]은 편집 권한자에게만 있다. */
-data class PendingReviewRow(val loginId: String, val name: String, val href: String, val avatarUrl: String, val cancelUrl: String?)
+/** 리뷰를 요청받고 아직 리뷰하지 않은 사람이나 팀 한 줄이다(추가 항목 X-27, `decisions.md` D-37). 팀이면 [loginId]와 [name]이 `조직/팀`이고, 팀을 볼 수 없는 사람에게는 [href]가 없다(X-44). [cancelUrl]은 편집 권한자에게만 있다. */
+data class PendingReviewRow(val loginId: String, val name: String, val href: String?, val avatarUrl: String, val cancelUrl: String?)
 
 /**
  * 개요 화면의 리뷰 영역이다. [formUrl]이 있으면(로그인한 사용자) 판정 폼을 보이며 [verdictOptions]는 고를 수 있는 판정 이름이다.

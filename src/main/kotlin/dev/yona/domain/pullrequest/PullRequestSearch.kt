@@ -2,7 +2,10 @@ package dev.yona.domain.pullrequest
 
 import dev.yona.domain.comment.ReviewComment
 import dev.yona.domain.enumeration.PullRequestCommitState
+import dev.yona.access.MembershipConditions
 import dev.yona.domain.enumeration.State
+import dev.yona.domain.team.Team
+import dev.yona.domain.user.User
 import dev.yona.domain.project.Project
 import jakarta.persistence.criteria.Predicate
 import java.util.Date
@@ -42,7 +45,7 @@ enum class PullRequestCategory(val code: String, val projectField: String, val o
  * @property toProjectIds 받는 프로젝트가 이 목록에 있는 요청만 찾는다. `null`이면 가리지 않는다
  * @property noAssignee 담당자가 없는 요청만 보인다
  * @property assigneeId 담당자. v1.6에 없는 추가 항목이다(로드맵 X-14, `decisions.md` D-34)
- * @property reviewRequestedId 리뷰가 요청된 사람. 이 사람에게 대기 중인 리뷰 요청이 있는 요청만 찾는다(로드맵 X-27, `decisions.md` D-37, GitHub의 `review-requested`)
+ * @property reviewRequestedId 리뷰가 요청된 사람. 이 사람이나 이 사람이 든 팀에 대기 중인 리뷰 요청이 있는 요청만 찾는다. 팀으로 찾을 때는 자신이 만든 것을 뺀다(로드맵 X-27, `decisions.md` D-37, GitHub의 `review-requested`)
  * @property labelIds 고른 라벨 번호. 모든 라벨을 가진 요청만 찾는다(이슈 목록과 같다, D-34)
  */
 data class PullRequestSearchCondition(
@@ -130,7 +133,9 @@ class PullRequestSearchService(private val pullRequests: PullRequestRepository) 
             val sub = query!!.subquery(Long::class.java)
             val pr = sub.correlate(root)
             sub.select(cb.literal(1L)).where(cb.equal(pr.join<PullRequest, dev.yona.domain.user.User>("reviewRequests").get<Long>("id"), reviewer))
-            predicates += cb.exists(sub)
+            val throughTeam = query.subquery(Long::class.java); val same = throughTeam.correlate(root)
+            throughTeam.select(cb.literal(1L)).where(MembershipConditions.inTeam(same.join<PullRequest, Team>("teamReviewRequests"), throughTeam, cb, reviewer), cb.notEqual(root.get<User>("contributor").get<Long>("id"), reviewer))
+            predicates += cb.or(cb.exists(sub), cb.exists(throughTeam))
         }
         if (condition.noAssignee) predicates += cb.isEmpty(root.get<MutableSet<dev.yona.domain.user.User>>("assignees"))
         condition.labelIds.forEach { label ->

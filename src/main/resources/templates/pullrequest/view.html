@@ -92,10 +92,15 @@
                         <dd th:if="${#lists.isEmpty(reviewArea.rows) and #lists.isEmpty(reviewArea.pending)}" class="empty" th:text="#{pullRequest.review.area.empty}"></dd>
                         <!--/* 리뷰 요청이 대기 중인 사람(추가 항목 X-27, decisions.md D-37). 편집 권한자에게는 취소 단추가 있다 */-->
                         <dd th:each="r : ${reviewArea.pending}" class="reviewer-row pending" th:attr="data-login-id=${r.loginId}">
-                            <a th:href="${r.href}" class="usf-group">
+                            <!--/* 팀을 볼 수 없는 사람에게는 요청받은 팀의 이름만 보인다(X-44) */-->
+                            <a th:href="${r.href}" class="usf-group" th:if="${r.href != null}">
                                 <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20" alt=""></span>
                                 <strong class="name" th:text="${r.name}"></strong>
                             </a>
+                            <span class="usf-group" th:unless="${r.href != null}">
+                                <span class="avatar-wrap smaller"><img th:src="@{${r.avatarUrl}}" width="20" height="20" alt=""></span>
+                                <strong class="name" th:text="${r.name}"></strong>
+                            </span>
                             <span class="verdict verdict-pending" th:text="#{pullRequest.review.state.pending}"></span>
                             <button th:if="${r.cancelUrl != null}" type="button" class="ybtn ybtn-mini review-cancel" th:attr="data-url=${r.cancelUrl}" th:title="#{pullRequest.review.request.cancel}"><i class="yobicon-removefriend"></i></button>
                         </dd>

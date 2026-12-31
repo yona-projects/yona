@@ -693,6 +693,16 @@ class DataExchangeTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `팀의 리뷰 요청을 내보내고 다시 가져오며 없는 팀이나 풀 리퀘스트를 가리키는 행은 정리한다 (X-44 T6)`() {
+        insertTeam(882400); insertWithId("insert into pull_request(id, title, number, to_project_id, from_project_id) values (?, ?, ?, ?, ?)", 882410L, "요청", 1L, 882403L, 882403L)
+        fun rows() = jdbc.queryForList("select team_id from pull_request_review_team_request order by team_id", String::class.java)
+        jdbc.update("insert into pull_request_review_team_request(pull_request_id, team_id) values (882410, 882404)"); val bytes = exportBytes(); jdbc.update("delete from pull_request_review_team_request")
+        assertTrue("PULL_REQUEST_REVIEW_TEAM_REQUEST" in service.import(ByteArrayInputStream(bytes)).imported); assertEquals(listOf("882404"), rows())
+        import("""{"PULL_REQUEST_REVIEW_TEAM_REQUEST": [{"pull_request_id": 882410, "team_id": 882404}, {"pull_request_id": 882410, "team_id": 999041}, {"pull_request_id": 999042, "team_id": 882404}]}"""); assertEquals(listOf("882404"), rows())
+        import("""{"ORGANIZATION": [{"id": 882402, "name": "teamorg882400", "descr": null, "created": 1700000000000}]}"""); assertEquals(emptyList(), rows(), "팀이 없는 옛 파일")
+    }
+
+    @Test
     fun `테이블 이름은 대소문자를 구분하지 않고 찾는다`() {
         import("""{"label": [{"id": 72, "name": "lower", "category": null}]}""")
         assertEquals(listOf("lower"), jdbc.queryForList("select name from label", String::class.java))

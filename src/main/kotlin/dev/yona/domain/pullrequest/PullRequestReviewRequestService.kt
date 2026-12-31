@@ -1,9 +1,16 @@
 package dev.yona.domain.pullrequest
 
+import dev.yona.access.AccessControl
+import dev.yona.access.asResource
 import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.IssueListService
+import dev.yona.domain.project.OrganizationRepository
+import dev.yona.domain.team.Team
+import dev.yona.domain.team.TeamDirectory
+import dev.yona.domain.team.TeamRepository
+import dev.yona.domain.team.TeamUserRepository
 import dev.yona.domain.user.User
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -30,6 +37,7 @@ enum class ReviewRequestResult {
  * 대기 중인 요청만 연결 테이블 `pull_request_review_request`에 저장하며([PullRequest.reviewRequests]) 이력은 타임라인 이벤트가 남긴다.
  * 요청 대상은 **그 프로젝트나 소속 조직에 속한 활성 사용자**이고(담당자 후보 규칙을 그대로 쓴다, [IssueListService.assignableUsers]) 작성자는 제외한다. 이미 리뷰한 사람도 다시 요청할 수 있다(GitHub의 다시 요청).
  * 요청하면 타임라인에 기록하고 요청받은 사람에게 알림과 웹훅을 보낸다. 취소는 타임라인에만 남긴다. 리뷰를 제출하면 [fulfil]이 요청을 말없이 지운다.
+ * 팀에도 요청할 수 있다([requestTeam], X-44).
  * 새 커밋으로 오래된 승인이 해제되어도 자동으로 다시 요청하지 않는다.
  */
 @Service
@@ -38,6 +46,11 @@ class PullRequestReviewRequestService(
     private val events: PullRequestEventService,
     private val publisher: ApplicationEventPublisher,
     private val listService: IssueListService,
+    private val directory: TeamDirectory,
+    private val teams: TeamRepository,
+    private val teamUsers: TeamUserRepository,
+    private val organizations: OrganizationRepository,
+    private val accessControl: AccessControl,
     private val entityManager: jakarta.persistence.EntityManager
 ) {
 
@@ -70,10 +83,68 @@ class PullRequestReviewRequestService(
         return ReviewRequestResult.CHANGED
     }
 
-    /** 리뷰를 제출한 [reviewer]의 대기 중인 요청을 말없이 지운다(리뷰 이벤트가 이미 타임라인에 있다). 요청의 행은 리뷰를 제출하는 쪽이 이미 잠갔다. */
+    /**
+     * [team]에 리뷰를 요청한다(X-44, `architecture/team-stage-6.md` 2절). 팀 구성원 한 명이 리뷰를 제출하면 [fulfil]이 요청을 지운다. 알림은 이 풀 리퀘스트를 볼 수 있는 구성원에게 간다.
+     */
+    @Transactional
+    fun requestTeam(pullRequest: PullRequest, team: Team, actor: User): ReviewRequestResult {
+        entityManager.lockLatest(pullRequest)
+        if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
+        if (!teamsVisibleTo(pullRequest, actor) || team.id !in reviewableTeams(pullRequest).map { it.id }) return ReviewRequestResult.NOT_CANDIDATE
+        // 팀을 지우는 요청이 확인과 저장 사이에 끼어들면 외래 키에 걸린다. 팀 삭제와 같은 행을 잠그고 다시 본다
+        organizations.lockById(requireNotNull(team.organization?.id))
+        if (!teams.existsById(requireNotNull(team.id))) return ReviewRequestResult.NOT_CANDIDATE
+        if (pullRequest.teamReviewRequests.any { it.id == team.id }) return ReviewRequestResult.UNCHANGED
+        pullRequest.teamReviewRequests.add(team)
+        pullRequests.save(pullRequest)
+        events.addReviewRequest(actor, pullRequest, team.path, requested = true)
+        publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_REVIEW_REQUESTED, null, team.path, actor))
+        return ReviewRequestResult.CHANGED
+    }
+
+    /** 대기 중인 [team]의 요청을 취소한다. 알림은 보내지 않고 타임라인에만 남긴다. */
+    @Transactional
+    fun cancelTeam(pullRequest: PullRequest, team: Team, actor: User): ReviewRequestResult {
+        entityManager.lockLatest(pullRequest)
+        if (!pullRequest.teamReviewRequests.removeIf { it.id == team.id }) return ReviewRequestResult.UNCHANGED
+        pullRequests.save(pullRequest)
+        events.addReviewRequest(actor, pullRequest, team.path, requested = false)
+        return ReviewRequestResult.CHANGED
+    }
+
+    /**
+     * 리뷰를 요청할 수 있는 팀 가운데 이름이나 `조직/이름`에 [query]가 든 것이다. 이미 대기 중인 팀은 뺀다. 이름 순서이다. 팀을 볼 수 없는 [viewer](조직 밖의 작성자 등)에게는 비어 있다.
+     */
+    @Transactional(readOnly = true)
+    fun teamCandidates(pullRequest: PullRequest, query: String, viewer: User?): List<Team> {
+        if (!teamsVisibleTo(pullRequest, viewer)) return emptyList()
+        val pending = pullRequest.teamReviewRequests.mapNotNull { it.id }.toSet()
+        return reviewableTeams(pullRequest).filter { it.id !in pending && it.path.contains(query.trim(), ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
+    }
+
+    /** [viewer]가 받는 프로젝트의 팀 이름을 알아도 되는지이다. 조직 밖의 프로젝트 관리자는 프로젝트 설정의 팀 화면에서 이미 본다. */
+    private fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean {
+        val project = requireNotNull(pullRequest.toProject); val organization = project.organization ?: return false
+        return viewer != null && (directory.visibleTo(organization, viewer) || directory.manages(viewer, project))
+    }
+
+    /** 받는 프로젝트의 조직에서, 작성자가 아닌 활성 구성원 가운데 이 풀 리퀘스트를 볼 수 있는 사람이 한 명이라도 있는 팀이다. 볼 사람이 없는 팀에 요청하면 채워지지 않는다. */
+    private fun reviewableTeams(pullRequest: PullRequest): List<Team> {
+        val rows = teamUsers.findOfOrganization(requireNotNull(pullRequest.toProject?.organization?.id))
+        val people = rows.mapNotNull { it.user }.distinctBy { it.id }.filter { it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id }
+        val readers = accessControl.readersAmong(people, pullRequest.asResource()).mapNotNull { it.id }.toSet()
+        return rows.filter { it.user?.id in readers }.mapNotNull { it.team }.distinctBy { it.id }
+    }
+
+    /**
+     * 리뷰를 제출한 [reviewer]와 그 사람이 든 팀의 대기 중인 요청을 말없이 지운다(리뷰 이벤트가 이미 타임라인에 있다). 요청의 행은 리뷰를 제출하는 쪽이 이미 잠갔다. 작성자는 리뷰어가 아니므로 작성자가 남긴
+     * 의견은 팀의 요청을 채우지 않는다.
+     */
     @Transactional
     fun fulfil(pullRequest: PullRequest, reviewer: User) {
-        if (pullRequest.reviewRequests.removeIf { it.id == reviewer.id }) pullRequests.save(pullRequest)
+        val alone = pullRequest.reviewRequests.removeIf { it.id == reviewer.id }
+        val withTeam = reviewer.id != pullRequest.contributor?.id && pullRequest.teamReviewRequests.removeIf { teamUsers.findByTeamIdAndUserId(requireNotNull(it.id), requireNotNull(reviewer.id)) != null }
+        if (alone || withTeam) pullRequests.save(pullRequest)
     }
 
     /**

@@ -179,6 +179,7 @@ class TeamController(
         when (val error = service.update(team, name, description, request.getParameter("notificationsEnabled") == "true", viewer)) {
             null -> RedirectSupport.see(request, response, "${url(team)}/settings", mapOf(RedirectSupport.SUCCESS to "team.saved"))
             TeamError.FORBIDDEN -> forbidden(requireNotNull(team.organization))
+            TeamError.UNKNOWN_TEAM -> ErrorViews.notFound(error.messageKey)
             else -> rejected(settingsView(team, viewer), error, name, description)
         }
     }
@@ -217,6 +218,7 @@ class TeamController(
     private fun answer(error: TeamError?, team: Team, location: String, request: HttpServletRequest, response: HttpServletResponse): Any = when (error) {
         null -> RedirectSupport.see(request, response, location)
         TeamError.FORBIDDEN -> forbidden(requireNotNull(team.organization))
+        TeamError.UNKNOWN_TEAM -> ErrorViews.notFound(error.messageKey)
         TeamError.OTHER_ORGANIZATION -> ErrorViews.badRequest(error.messageKey)
         else -> RedirectSupport.see(request, response, location, mapOf(RedirectSupport.WARNING to error.messageKey))
     }

@@ -33,6 +33,10 @@ updated: 2026-12-31
 
 사이드바, `/projects?tab=joined`, 사용자 페이지, 외부 REST(`/user/projects`), 이슈를 옮길 프로젝트는 모두 `MembershipConditions.joined`를 쓴다: 등록되었거나(사이트 관리자 역할은 뺀다) 읽기 이상의 팀으로 들어간 프로젝트. 앞의 셋은 내 소유를 뺀다. 이슈를 옮길 프로젝트는 즐겨찾기, 최근 방문, 사이트 관리자 역할로 들어간 것을 더한다. `JoinedProjectsTest`가 다섯 곳을 견준다.
 
+## 팀에 리뷰 요청
+
+풀 리퀘스트의 리뷰어 칸에서 사람과 함께 팀(`조직/팀`)을 찾아 요청한다. 후보는 팀을 볼 수 있는 사람과 프로젝트 관리자에게만 나오고, 풀 리퀘스트를 볼 수 있는 구성원이 있는 팀뿐이다. 구성원 한 명이 리뷰하면 그 사람이 든 팀의 요청이 모두 지워진다. 요청은 `POST …/pullRequest/:번호/reviewRequests`에 `{"reviewer": "조직/팀"}`, 취소는 `POST …/teamReviewRequests/:팀 번호/delete`이다. 규칙은 [team-stage-6.md](../architecture/team-stage-6.md) 2절에 있다.
+
 ## 검증
 
-`OrganizationTeamsTest`, `TeamPagesTest`, `ProjectTeamsTest`, `UsableControlsTest`, `JoinedProjectsTest`, `TeamConcurrencyTest`, `e2e/team-screens.mjs`.
+`OrganizationTeamsTest`, `TeamPagesTest`, `ProjectTeamsTest`, `UsableControlsTest`, `JoinedProjectsTest`, `TeamConcurrencyTest`, `TeamReviewRequestTest`, `TeamReviewScreenTest`, `e2e/team-screens.mjs`, `e2e/team-review.mjs`.

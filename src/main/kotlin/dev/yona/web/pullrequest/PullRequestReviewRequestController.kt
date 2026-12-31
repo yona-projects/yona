@@ -7,7 +7,10 @@ import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestReviewRequestService
 import dev.yona.domain.pullrequest.PullRequestService
 import dev.yona.domain.pullrequest.ReviewRequestResult
+import dev.yona.domain.team.Team
+import dev.yona.domain.team.TeamDirectory
 import dev.yona.domain.user.User
+import dev.yona.web.organization.OrganizationViewFactory
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.AvatarService
 import dev.yona.security.CurrentUserProvider
@@ -39,11 +42,13 @@ class PullRequestReviewRequestController(
     private val pullRequestService: PullRequestService,
     private val reviewRequests: PullRequestReviewRequestService,
     private val users: UserRepository,
+    private val teams: TeamDirectory,
+    private val organizationViews: OrganizationViewFactory,
     private val avatars: AvatarService,
     private val currentUserProvider: CurrentUserProvider
 ) {
 
-    /** 리뷰를 요청한다. 본문은 `{"reviewer": "로그인ID"}`이다. 없는 사용자, 후보가 아닌 사람, 닫힌 풀 리퀘스트는 400이고 이미 대기 중이면 그대로 성공이다. */
+    /** 리뷰를 요청한다. 본문은 `{"reviewer": "로그인ID"}`이고 팀이면 `{"reviewer": "조직/팀"}`이다(X-44). 없는 사용자, 후보가 아닌 사람, 닫힌 풀 리퀘스트는 400이고 이미 대기 중이면 그대로 성공이다. */
     @PostMapping("/{user}/{project}/pullRequest/{id}/reviewRequests", consumes = [MediaType.APPLICATION_JSON_VALUE])
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @CodeAccessCheck
@@ -53,8 +58,9 @@ class PullRequestReviewRequestController(
     fun request(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, @RequestBody(required = false) body: Map<String, Any?>?): Any {
         val pullRequest = find(owner, name, id) ?: return ErrorViews.notFound()
         val login = body?.get("reviewer")?.toString()?.takeIf { it.isNotBlank() } ?: return ErrorViews.badRequest("error.validation")
-        val reviewer = users.findByLoginId(login) ?: return ErrorViews.badRequest("error.validation")
-        val result = reviewRequests.request(pullRequest, reviewer, requireNotNull(currentUserProvider.get().user))
+        val actor = requireNotNull(currentUserProvider.get().user)
+        val result = if ('/' in login) reviewRequests.requestTeam(pullRequest, team(pullRequest, login) ?: return ErrorViews.badRequest("error.validation"), actor)
+        else reviewRequests.request(pullRequest, users.findByLoginId(login) ?: return ErrorViews.badRequest("error.validation"), actor)
         if (result == ReviewRequestResult.NOT_CANDIDATE || result == ReviewRequestResult.NOT_OPEN) return ErrorViews.badRequest("error.validation")
         return json(pendingBody(pullRequest))
     }
@@ -73,7 +79,21 @@ class PullRequestReviewRequestController(
         return json(pendingBody(pullRequest))
     }
 
-    /** 리뷰를 요청할 사람을 이름이나 로그인 ID로 찾는다(최대 20명, 빈 검색어는 빈 목록). 응답은 `[{"loginId", "name", "avatarUrl"}]`이다. */
+    /** 대기 중인 팀의 요청을 취소한다. 대기 중이 아니면 아무 일도 하지 않고 지금 목록을 돌려준다. 팀 이름에는 주소에서 뜻이 있는 글자가 들어갈 수 있어 번호로 받는다. */
+    @PostMapping("/{user}/{project}/pullRequest/{id}/teamReviewRequests/{teamId}/delete")
+    @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
+    @CodeAccessCheck
+    @IsAllowed(Operation.UPDATE, resourceType = ResourceType.PULL_REQUEST)
+    @Transactional
+    @RequiresVcs(VcsCapability.PULL_REQUESTS)
+    fun cancelTeam(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, @PathVariable teamId: Long): Any {
+        val pullRequest = find(owner, name, id) ?: return ErrorViews.notFound()
+        val team = teams.find(teamId)?.takeIf { it.organization?.id == pullRequest.toProject?.organization?.id } ?: return ErrorViews.notFound()
+        reviewRequests.cancelTeam(pullRequest, team, requireNotNull(currentUserProvider.get().user))
+        return json(pendingBody(pullRequest))
+    }
+
+    /** 리뷰를 요청할 사람을 이름이나 로그인 ID로, 팀을 이름으로 찾는다(사람은 최대 20명이고 팀이 그 뒤에 온다. 빈 검색어는 빈 목록). 응답은 `[{"loginId", "name", "avatarUrl"}]`이다. */
     @GetMapping("/{user}/{project}/pullRequest/{id}/reviewRequestCandidates")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @CodeAccessCheck
@@ -82,13 +102,19 @@ class PullRequestReviewRequestController(
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun candidates(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, @RequestParam(required = false, defaultValue = "") query: String): Any {
         val pullRequest = find(owner, name, id) ?: return ErrorViews.notFound()
-        return json(reviewRequests.candidates(pullRequest, query, currentUserProvider.get().user).map { userNode(it) })
+        val viewer = currentUserProvider.get().user
+        val found = if (query.isBlank()) emptyList() else reviewRequests.teamCandidates(pullRequest, query, viewer)
+        return json(reviewRequests.candidates(pullRequest, query, viewer).map { userNode(it) } + found.map { teamNode(it) })
     }
 
     private fun find(owner: String, name: String, id: Long): PullRequest? =
         projectService.findByOwnerAndProjectName(owner, name)?.let { pullRequestService.findOne(it, id) }
 
-    private fun pendingBody(pullRequest: PullRequest): Map<String, Any?> = mapOf("pending" to pullRequest.reviewRequests.sortedBy { it.id }.map { userNode(it) })
+    private fun pendingBody(pullRequest: PullRequest): Map<String, Any?> = mapOf("pending" to pullRequest.reviewRequests.sortedBy { it.id }.map { userNode(it) } + pullRequest.teamReviewRequests.sortedBy { it.path.lowercase() }.map { teamNode(it) })
+
+    private fun team(pullRequest: PullRequest, path: String): Team? = pullRequest.toProject?.organization?.takeIf { it.name.equals(path.substringBeforeLast("/"), ignoreCase = true) }?.let { teams.find(it, path.substringAfterLast("/")) }
+
+    private fun teamNode(team: Team): Map<String, Any?> = mapOf("loginId" to team.path, "name" to team.name, "avatarUrl" to organizationViews.of(requireNotNull(team.organization)).logoUrl)
 
     private fun userNode(user: User): Map<String, Any?> = mapOf("loginId" to user.loginId, "name" to user.name, "avatarUrl" to avatars.avatarUrl(user, AVATAR_SIZE))
 

@@ -140,15 +140,15 @@ class NotificationReceivers(
     }.toSet()
 
     /**
-     * 리뷰를 요청받을 때 받을 사용자이다(추가 항목 X-27, `decisions.md` D-37). GitHub처럼 **요청받은 사람([reviewer])만** 받고, 요청한 [actor]는 뺀다.
+     * 리뷰를 요청받을 때 받을 사용자이다(추가 항목 X-27, `decisions.md` D-37). GitHub처럼 **요청받은 사람([reviewers]. 팀이면 그 구성원)만** 받고, 요청한 [actor]는 뺀다.
      * 프로젝트에서 이 종류를 받지 않겠다고 한 사용자와 이 풀 리퀘스트의 구독을 해제한 사용자도 뺀다.
      */
     @Transactional(readOnly = true)
-    fun forPullRequestReviewRequested(pullRequest: dev.yona.domain.pullrequest.PullRequest, reviewer: User?, actor: User?): Set<User> {
+    fun forPullRequestReviewRequested(pullRequest: dev.yona.domain.pullrequest.PullRequest, reviewers: Collection<User>, actor: User?): Set<User> {
         val id = requireNotNull(pullRequest.id).toString()
         val projectId = requireNotNull(pullRequest.toProject?.id)
         val group = Group()
-        group.add(reviewer)
+        group.addAll(reviewers)
         group.removeAll(unwatches.findByResourceTypeAndResourceId(ResourceType.PULL_REQUEST, id).mapNotNull { it.user })
         group.removeAll(eventUsers(projectId, EventType.PULL_REQUEST_REVIEW_REQUESTED, false))
         group.remove(actor)

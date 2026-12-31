@@ -91,8 +91,8 @@ class ExternalUserStatusApiController(
         val mentioned = issueSection(user, issueSearch.mentioningIssueIds(me).chunked(ID_CHUNK), limit) { ids -> "i.id in :ids" to mapOf("ids" to ids) }
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(
             linkedMapOf(
-                "assignedIssues" to assigned, "assignedPullRequests" to pullSection(user, "pr.assignees", limit),
-                "reviewRequests" to pullSection(user, "pr.reviewRequests", limit), "mentionedIssues" to mentioned,
+                "assignedIssues" to assigned, "assignedPullRequests" to pullSection(user, "pr.id in (select mine.id from PullRequest mine join mine.assignees person where person.id = :me)", limit),
+                "reviewRequests" to pullSection(user, REVIEW_REQUESTED, limit), "mentionedIssues" to mentioned,
                 "notifications" to recentNotifications(user).map { event ->
                     val sender = event.senderId?.let { users.findById(it).orElse(null) }
                     linkedMapOf(
@@ -125,10 +125,10 @@ class ExternalUserStatusApiController(
         )
     }
 
-    /** [people](`pr.assignees`, `pr.reviewRequests`)에 [user]가 있는 풀 리퀘스트의 열림과 닫힘(병합 포함) 수와, 열린 것 가운데 최근에 고친 [limit]개이다. */
-    private fun pullSection(user: User, people: String, limit: Int): Map<String, Any?> {
+    /** [mine]에 맞는(`:me`는 [user]의 번호) 풀 리퀘스트의 열림과 닫힘(병합 포함) 수와, 열린 것 가운데 최근에 고친 [limit]개이다. */
+    private fun pullSection(user: User, mine: String, limit: Int): Map<String, Any?> {
         val readable = readConditions.pullRequestProject(user, "pr.toProject")
-        val from = "from PullRequest pr join $people person where person.id = :me and ${readable.clause}"
+        val from = "from PullRequest pr where $mine and ${readable.clause}"
         fun <T> query(jpql: String, type: Class<T>) = entityManager.createQuery(jpql, type).setParameter("me", requireNotNull(user.id)).also { readable.bind(it) }
         val counts = query("select pr.state, count(pr) $from group by pr.state", Array<Any?>::class.java).resultList.associate { (state, count) -> state as State? to count as Long }
         val open = query("select pr $from and pr.state = :open order by pr.updated desc, pr.id desc", PullRequest::class.java).setParameter("open", State.OPEN).setMaxResults(limit).resultList
@@ -160,6 +160,10 @@ class ExternalUserStatusApiController(
     }
 
     private companion object {
+        /** 나나 내가 든 팀에 리뷰가 요청된 풀 리퀘스트이다. 팀으로 찾을 때는 내가 만든 것을 뺀다([dev.yona.domain.pullrequest.PullRequestSearchCondition.reviewRequestedId]와 같다). */
+        val REVIEW_REQUESTED = "(pr.id in (select mine.id from PullRequest mine join mine.reviewRequests person where person.id = :me) or (pr.contributor.id <> :me and pr.id in " +
+            "(select asked.id from PullRequest asked join asked.teamReviewRequests team where team.id in (${dev.yona.access.MembershipConditions.teamIdsOf("me")}))))"
+
         const val DEFAULT_LIMIT = 10
         const val MAX_LIMIT = 100
         const val NOTIFICATIONS = 10

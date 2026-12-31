@@ -20,6 +20,21 @@ interface TeamRepository : JpaRepository<Team, Long> {
     @Query("select t from Team t join fetch t.organization o where lower(o.name) in :owners and lower(t.name) in :names")
     fun findNamed(owners: List<String>, names: List<String>): List<Team>
 
+    /** 팀에 대기 중인 리뷰 요청을 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from pull_request_review_team_request where team_id = :teamId", nativeQuery = true)
+    fun deleteReviewRequests(teamId: Long)
+
+    /** 조직의 모든 팀에 대기 중인 리뷰 요청을 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from pull_request_review_team_request where team_id in (select id from team where organization_id = :organizationId)", nativeQuery = true)
+    fun deleteReviewRequestsOfOrganization(organizationId: Long)
+
+    /** 프로젝트가 받은 풀 리퀘스트에서 팀에 대기 중인 리뷰 요청을 지운다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from pull_request_review_team_request where pull_request_id in (select id from pull_request where to_project_id = :projectId)", nativeQuery = true)
+    fun deleteReviewRequestsOfProject(projectId: Long)
+
     /** 조직의 팀을 모두 지운다. 딸린 행을 먼저 지워야 한다. */
     @Modifying(flushAutomatically = true)
     @Query("delete from Team t where t.organization.id = :organizationId")

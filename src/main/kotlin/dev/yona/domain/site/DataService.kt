@@ -423,6 +423,9 @@ class DataService(
                     statement.executeUpdate("delete from $table where $column not in (select id from $parent)")
                     statement.executeUpdate("delete from $table where team_id not in (select id from team where organization_id in (select id from organization))")
                 }
+                if (noTeams || ("PULL_REQUEST_REVIEW_TEAM_REQUEST" !in imported && ("TEAM" in imported || "PULL_REQUEST" in imported))) statement.executeUpdate("delete from pull_request_review_team_request")
+                statement.executeUpdate("delete from pull_request_review_team_request where pull_request_id not in (select id from pull_request)")
+                statement.executeUpdate("delete from pull_request_review_team_request where team_id not in (select id from team where organization_id in (select id from organization))")
                 if (noTeams) statement.executeUpdate("delete from team")
                 statement.executeUpdate("delete from team where organization_id not in (select id from organization)")
             }

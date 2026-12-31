@@ -22,7 +22,7 @@ updated: 2026-12-29
 
 - `filter`: 제목, 본문, 병합 커밋(`mergedCommitIdTo`), 이 요청의 리뷰 댓글 내용, 현재(`CURRENT`) 커밋의 메시지와 해시에서 대소문자 구별 없이 찾는다. `%`, `_`는 글자 그대로 찾는다.
 - `contributorId`: 보낸 사람. 보냄 목록에서는 입력란이 없다.
-- `assigneeId`(번호 또는 `none`), `labelIds`(고른 라벨을 모두 가진 것), `reviewRequestedId`(리뷰 요청이 대기 중인 사람): v1.6에 없는 추가 필터이다. 보냄 목록에는 이 입력란이 없다. [pull-request-assignee-label.md](pull-request-assignee-label.md), [pull-request-review.md](pull-request-review.md)를 본다.
+- `assigneeId`(번호 또는 `none`), `labelIds`(고른 라벨을 모두 가진 것), `reviewRequestedId`(리뷰 요청이 대기 중인 사람. 그 사람이 든 팀의 요청도 찾고 그때는 자신이 만든 것을 뺀다, X-44): v1.6에 없는 추가 필터이다. 보냄 목록에는 이 입력란이 없다. [pull-request-assignee-label.md](pull-request-assignee-label.md), [pull-request-review.md](pull-request-review.md)를 본다.
 - `pageNum`: 한 쪽 15개. 값이 없는 정렬 기준(`received` 등)은 뒤로 보낸다(MariaDB 동작에 맞춤). 같은 값이면 `id` 큰 것이 앞이다(A-74).
 
 ## 화면

@@ -12,6 +12,7 @@ import dev.yona.domain.user.Role
 import dev.yona.domain.user.User
 import jakarta.persistence.criteria.CommonAbstractCriteria
 import jakarta.persistence.criteria.CriteriaBuilder
+import jakarta.persistence.criteria.Path
 import jakarta.persistence.criteria.Predicate
 import jakarta.persistence.criteria.Root
 
@@ -80,6 +81,16 @@ object MembershipConditions {
             cb.or(team.get<TeamPermission>("allProjectsPermission").`in`(TeamPermission.entries), cb.exists(given))
         )
         return cb.or(cb.exists(sub), cb.exists(inTeam))
+    }
+
+    /** `:[user]`가 든 팀의 번호를 고르는 하위 질의이다. */
+    fun teamIdsOf(user: String): String = "select teaming.team.id from TeamUser teaming where teaming.user.id = :$user"
+
+    /** [team]이 가리키는 팀에 [userId]의 사용자가 든 조건을 Criteria로 만든다. */
+    fun inTeam(team: Path<Team>, query: CommonAbstractCriteria, cb: CriteriaBuilder, userId: Long): Predicate {
+        val sub = query.subquery(Long::class.java); val teaming = sub.from(TeamUser::class.java)
+        sub.select(cb.literal(1L)).where(cb.equal(teaming.get<Team>("team"), team), cb.equal(teaming.get<User>("user").get<Long>("id"), userId))
+        return cb.exists(sub)
     }
 
     /** [userPath]의 사용자가 `:[project]`에 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */

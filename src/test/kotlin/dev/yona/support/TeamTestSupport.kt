@@ -21,6 +21,8 @@ import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.project.ProjectUser
 import dev.yona.domain.project.ProjectUserRepository
+import dev.yona.domain.pullrequest.PullRequest
+import dev.yona.domain.pullrequest.PullRequestRepository
 import dev.yona.domain.team.Team
 import dev.yona.domain.team.TeamPermission
 import dev.yona.domain.team.TeamProject
@@ -45,6 +47,7 @@ class TeamTestSupport(
     private val organizations: OrganizationRepository, private val organizationUsers: OrganizationUserRepository,
     private val projects: ProjectRepository, private val projectUsers: ProjectUserRepository,
     private val issues: IssueRepository, private val assignees: AssigneeRepository,
+    private val pullRequests: PullRequestRepository,
     private val teams: TeamRepository, private val teamUsers: TeamUserRepository, private val teamProjects: TeamProjectRepository
 ) {
     private var sequence = 0
@@ -82,6 +85,14 @@ class TeamTestSupport(
         Issue(
             project = project, number = (++sequence).toLong(), title = title, state = State.OPEN, authorId = author.id, authorLoginId = author.loginId, createdDate = Date(), updatedDate = Date(),
             assignee = assignee?.let { assignees.save(Assignee(user = it, project = project)) }
+        )
+    )
+
+    /** [author]가 보낸 열린 풀 리퀘스트를 만든다. 저장소의 브랜치는 만들지 않는다. */
+    fun pullRequest(project: Project, author: User, head: String? = null): PullRequest = pullRequests.save(
+        PullRequest(
+            toProject = project, fromProject = project, number = (++sequence).toLong(), title = "요청", body = "본문", contributor = author, state = State.OPEN, toBranch = "refs/heads/master", fromBranch = "refs/heads/feature",
+            created = Date(), updated = Date(), mergedCommitIdFrom = head, mergedCommitIdTo = head
         )
     )
 

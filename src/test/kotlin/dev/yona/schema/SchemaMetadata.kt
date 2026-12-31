@@ -61,9 +61,9 @@ object SchemaMetadata {
      * - X-34 브랜치 보호 규칙 묶음(D-46): `ruleset`
      * - X-9 감사 로그(D-62)와 외부 전송 위치(D-63): `audit_log`, `audit_chain_head`, `audit_stream_cursor`
      * - 로그인과 기기 코드의 실패 횟수와 잠금(A-464): `attempt_record`
-     * - X-44 조직 팀(D-84): `team`, `team_user`, `team_project`
+     * - X-44 조직 팀(D-84): `team`, `team_user`, `team_project`, `pull_request_review_team_request`
      */
-    val INTENDED_ADDITIONS: Set<String> = setOf("pull_request_assignee", "pull_request_issue_label", "pull_request_review", "organization_oauth_policy", "organization_oauth_approval", "lfs_lock", "oidc_sso_settings", "saml2_sso_settings", "ldap_settings", "api_token", "pull_request_review_request", "ruleset", "device_authorization", "audit_log", "audit_chain_head", "audit_stream_cursor", "gpg_key", "ssh_key", "deploy_key", "two_factor_credential", "two_factor_backup_code", "known_device", "site_setting", "oauth_client", "oauth_authorization", "oauth_consent", "api_token_scope", "device_authorization_scope", "attempt_record", "team", "team_user", "team_project")
+    val INTENDED_ADDITIONS: Set<String> = setOf("pull_request_assignee", "pull_request_issue_label", "pull_request_review", "organization_oauth_policy", "organization_oauth_approval", "lfs_lock", "oidc_sso_settings", "saml2_sso_settings", "ldap_settings", "api_token", "pull_request_review_request", "ruleset", "device_authorization", "audit_log", "audit_chain_head", "audit_stream_cursor", "gpg_key", "ssh_key", "deploy_key", "two_factor_credential", "two_factor_backup_code", "known_device", "site_setting", "oauth_client", "oauth_authorization", "oauth_consent", "api_token_scope", "device_authorization_scope", "attempt_record", "team", "team_user", "team_project", "pull_request_review_team_request")
 
     /**
      * v1.6 최종 스키마의 기존 테이블에 추가 개발 항목이 일부러 더한 컬럼이다(테이블 이름 -> 컬럼 이름들). 더할 때는 `decisions.md`에 근거를 적고 여기에 올린다.

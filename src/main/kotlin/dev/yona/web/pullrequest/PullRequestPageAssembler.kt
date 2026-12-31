@@ -68,6 +68,8 @@ class PullRequestPageAssembler(
     private val labelService: dev.yona.domain.issue.IssueLabelService,
     private val userLookup: UserLookup,
     private val avatars: AvatarService,
+    private val teams: dev.yona.domain.team.TeamDirectory,
+    private val organizationViews: dev.yona.web.organization.OrganizationViewFactory,
     private val repositoryUrls: RepositoryUrls,
     private val messages: MessageSource,
     private val helper: TemplateHelper,
@@ -149,6 +151,12 @@ class PullRequestPageAssembler(
         val canRequest = canEdit && pullRequest.open
         val pendingRows = pullRequest.reviewRequests.sortedBy { it.id }.map { user ->
             PendingReviewRow(user.loginId.orEmpty(), user.name.orEmpty(), siteUrls.path("/${user.loginId}"), avatars.avatarUrl(user), if (canRequest) "$base/reviewRequests/${user.loginId}/delete" else null)
+        } + pullRequest.teamReviewRequests.sortedBy { it.path.lowercase() }.map { team ->
+            val organization = requireNotNull(team.organization)
+            PendingReviewRow(
+                team.path, team.path, if (teams.visibleTo(organization, viewer)) siteUrls.path(UrlPaths.teamPath(organization.name, team.name)) else null, organizationViews.of(organization).logoUrl,
+                if (canRequest) "$base/teamReviewRequests/${team.id}/delete" else null
+            )
         }
         val rows = pullRequest.latestReviews.values.filter { it.authorId !in pendingIds }.sortedWith(compareBy({ it.createdDate }, { it.id })).map { review ->
             val reviewer = review.authorId?.let { id -> users.findById(id).orElse(null) }
@@ -288,7 +296,10 @@ class PullRequestPageAssembler(
             // 추가 항목 X-27(D-37): 리뷰를 요청했거나 요청을 취소했다
             EventType.PULL_REQUEST_REVIEW_REQUESTED, EventType.PULL_REQUEST_REVIEW_UNREQUESTED -> {
                 val requested = event.eventType == EventType.PULL_REQUEST_REVIEW_REQUESTED
-                val target = (if (requested) event.newValue else event.oldValue)?.let { userHtml(it) }.orEmpty()
+                val name = if (requested) event.newValue else event.oldValue
+                // 값에 `/`가 있으면 팀이다(X-44). 나중에 이름이 바뀌거나 지워질 수 있으므로 그때의 이름을 글자로만 보인다
+                if (name != null && '/' in name) return TimelineEvent(id, "changed", "pullRequest.event.reviewRequest", text(if (requested) "pullRequest.event.message.teamReviewRequested" else "pullRequest.event.message.teamReviewUnrequested", user, HtmlUtils.htmlEscape(name)), ago, agoTitle, null, emptyList())
+                val target = name?.let { userHtml(it) }.orEmpty()
                 TimelineEvent(id, "changed", "pullRequest.event.reviewRequest", text(if (requested) "pullRequest.event.message.reviewRequested" else "pullRequest.event.message.reviewUnrequested", user, target), ago, agoTitle, null, emptyList())
             }
             // 추가 항목 X-12(D-35): 리뷰 판정을 제출했거나 해제했다

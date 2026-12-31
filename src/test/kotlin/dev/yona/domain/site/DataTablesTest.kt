@@ -14,8 +14,8 @@ class DataTablesTest : AbstractIntegrationTest() {
     @Autowired private lateinit var dataSource: DataSource
 
     @Test
-    fun `테이블은 87개이고(v1_6의 47개와 추가한 테이블 40개) 이름 순서로 정렬되어 있다`() {
-        assertEquals(87, DataTables.all.size)
+    fun `테이블은 88개이고(v1_6의 47개와 추가한 테이블 41개) 이름 순서로 정렬되어 있다`() {
+        assertEquals(88, DataTables.all.size)
         assertEquals(DataTables.all.map { it.name }.sorted(), DataTables.all.map { it.name })
         assertEquals("API_TOKEN", DataTables.all.first().name)
         assertEquals("WEBHOOK_THREAD", DataTables.all.last().name)
@@ -38,7 +38,7 @@ class DataTablesTest : AbstractIntegrationTest() {
         assertEquals(
             setOf(
                 "API_TOKEN_SCOPE", "AUDIT_STREAM_CURSOR", "POSTING_ISSUE_LABEL", "COMMENT_THREAD_N4USER", "ISSUE_COMMENT_VOTER", "ISSUE_ISSUE_LABEL", "ISSUE_VOTER", "LDAP_SETTINGS", "NOTIFICATION_EVENT_N4USER",
-                "OAUTH_AUTHORIZATION", "OIDC_SSO_SETTINGS", "ORGANIZATION_OAUTH_POLICY", "SAML2_SSO_SETTINGS", "PROJECT_LABEL", "PULL_REQUEST_ASSIGNEE", "PULL_REQUEST_ISSUE_LABEL", "PULL_REQUEST_REVIEWERS", "PULL_REQUEST_REVIEW_REQUEST", "SITE_SETTING", "USER_ENROLLED_ORGANIZATION", "USER_ENROLLED_PROJECT"
+                "OAUTH_AUTHORIZATION", "OIDC_SSO_SETTINGS", "ORGANIZATION_OAUTH_POLICY", "SAML2_SSO_SETTINGS", "PROJECT_LABEL", "PULL_REQUEST_ASSIGNEE", "PULL_REQUEST_ISSUE_LABEL", "PULL_REQUEST_REVIEWERS", "PULL_REQUEST_REVIEW_REQUEST", "PULL_REQUEST_REVIEW_TEAM_REQUEST", "SITE_SETTING", "USER_ENROLLED_ORGANIZATION", "USER_ENROLLED_PROJECT"
             ),
             DataTables.all.filter { !it.hasSequence }.map { it.name }.toSet()
         )

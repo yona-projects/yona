@@ -46,6 +46,9 @@ enum class TeamError(val messageKey: String) {
     /** 팀에 없다. */
     NOT_MEMBER("team.error.notMember"),
 
+    /** 팀이 없다. 그사이 다른 요청이 지웠다. */
+    UNKNOWN_TEAM("team.error.unknown"),
+
     /** 다른 조직의 프로젝트이다. */
     OTHER_ORGANIZATION("team.error.otherOrganization")
 }
@@ -100,6 +103,7 @@ class TeamService(
     fun update(team: Team, name: String?, description: String?, notificationsEnabled: Boolean, actor: User?): TeamError? {
         if (!canManage(team, actor)) return TeamError.FORBIDDEN
         violation(name, description)?.let { return it }
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         // 자기 이름의 대소문자만 바꾸는 것은 자기 이름과 겹치는 것이 아니다
         if (!name.equals(team.name, ignoreCase = true) && !claimName(requireNotNull(team.organization), requireNotNull(name))) return TeamError.NAME_TAKEN
         val changes = AuditDetails.diff(
@@ -116,8 +120,10 @@ class TeamService(
     /** 팀과 그 구성원, 권한을 지운다. 조직 관리자와 사이트 관리자만 한다. */
     fun delete(team: Team, actor: User?): TeamError? {
         if (!managesOrganization(requireNotNull(team.organization), actor)) return TeamError.FORBIDDEN
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         val id = requireNotNull(team.id)
         audit.record(teamEvent("org.team_deleted", team))
+        teams.deleteReviewRequests(id)
         grants.deleteAll(grants.findByTeamId(id)); members.deleteAll(members.findByTeamId(id)); teams.delete(team)
         return null
     }
@@ -127,9 +133,8 @@ class TeamService(
         if (!canManage(team, actor)) return TeamError.FORBIDDEN
         val user = loginId?.let { users.findByLoginId(it) } ?: return TeamError.NOT_ORGANIZATION_MEMBER
         // 조직에서 내보내는 요청이 확인과 저장 사이에 끼어들면 조직 구성원이 아닌 사람이 팀에 남는다. 내보내기와 같은 행을 잠근다
-        val organizationId = requireNotNull(team.organization?.id)
-        organizations.lockById(organizationId)
-        if (!permissions.belongsToOrganization(user.id, organizationId)) return TeamError.NOT_ORGANIZATION_MEMBER
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
+        if (!permissions.belongsToOrganization(user.id, team.organization?.id)) return TeamError.NOT_ORGANIZATION_MEMBER
         if (members.findByTeamIdAndUserId(requireNotNull(team.id), requireNotNull(user.id)) != null) return TeamError.ALREADY_MEMBER
         members.save(TeamUser(team = team, user = user, role = TeamRole.MEMBER, createdDate = Date()))
         audit.record(memberEvent("org.team_member_added", team, user, mapOf("role" to TeamRole.MEMBER.name)))
@@ -139,6 +144,7 @@ class TeamService(
     /** 팀 안의 역할을 바꾼다. */
     fun changeRole(team: Team, userId: Long, role: TeamRole, actor: User?): TeamError? {
         if (!canManage(team, actor)) return TeamError.FORBIDDEN
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         val row = members.findByTeamIdAndUserId(requireNotNull(team.id), userId) ?: return TeamError.NOT_MEMBER
         val before = row.role
         if (before == role) return null
@@ -150,6 +156,7 @@ class TeamService(
     /** 팀에서 뺀다. 본인은 팀을 관리할 수 없어도 스스로 나갈 수 있다. */
     fun removeMember(team: Team, userId: Long, actor: User?): TeamError? {
         if (actor?.id != userId && !canManage(team, actor)) return TeamError.FORBIDDEN
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         val row = members.findByTeamIdAndUserId(requireNotNull(team.id), userId) ?: return TeamError.NOT_MEMBER
         members.delete(row)
         audit.record(memberEvent("org.team_member_removed", team, requireNotNull(row.user), mapOf("role" to row.role?.name, "self" to (actor?.id == userId))))
@@ -162,7 +169,7 @@ class TeamService(
         val organizationId = project.organization?.id
         if (organizationId == null || organizationId != team.organization?.id) return TeamError.OTHER_ORGANIZATION
         // 같은 팀과 프로젝트의 요청 둘이 겹치면 둘 다 "아직 없다"고 읽고 행을 넣어 하나가 고유 제약에 걸린다
-        organizations.lockById(organizationId)
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         val row = grants.findByTeamIdAndProjectId(requireNotNull(team.id), requireNotNull(project.id))
         val before = row?.permission
         if (before == permission) return null
@@ -179,6 +186,7 @@ class TeamService(
     /** 팀이 조직의 모든 프로젝트에 가질 권한을 정한다. [permission]이 `null`이면 거둔다. 비공개 프로젝트도 열리므로 조직 관리자와 사이트 관리자만 한다. */
     fun setAllProjectsPermission(team: Team, permission: TeamPermission?, actor: User?): TeamError? {
         if (!managesOrganization(requireNotNull(team.organization), actor)) return TeamError.FORBIDDEN
+        if (!holds(team)) return TeamError.UNKNOWN_TEAM
         val before = team.allProjectsPermission
         if (before == permission) return null
         team.allProjectsPermission = permission; teams.save(team)
@@ -196,6 +204,11 @@ class TeamService(
     }
 
     // --- 도우미 ---
+
+    /**
+     * 조직 행을 커밋까지 잠그고 팀이 아직 있으면 `true`이다. 팀을 바꾸는 요청은 모두 이것을 먼저 거쳐 차례대로 처리된다. 그러지 않으면 팀을 지우는 요청과 겹쳐 없는 팀에 행을 넣다가 오류가 난다(로드맵 I-77).
+     */
+    private fun holds(team: Team): Boolean { organizations.lockById(requireNotNull(team.organization?.id)); return teams.existsById(requireNotNull(team.id)) }
 
     /** 조직 관리자나 사이트 관리자이면 `true`이다. */
     private fun managesOrganization(organization: Organization, user: User?): Boolean = user != null && accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)
@@ -215,10 +228,10 @@ class TeamService(
     }
 
     private fun teamEvent(action: String, team: Team, details: Map<String, Any?> = emptyMap()) =
-        auditOrganization(action, requireNotNull(team.organization), details).copy(targetType = "team", targetId = team.id?.toString(), targetLabel = "${team.organization?.name}/${team.name}")
+        auditOrganization(action, requireNotNull(team.organization), details).copy(targetType = "team", targetId = team.id?.toString(), targetLabel = team.path)
 
     private fun memberEvent(action: String, team: Team, user: User, details: Map<String, Any?>) =
-        teamEvent(action, team, mapOf("team" to "${team.organization?.name}/${team.name}") + details).copy(targetType = "user", targetId = user.id?.toString(), targetLabel = user.loginId)
+        teamEvent(action, team, mapOf("team" to team.path) + details).copy(targetType = "user", targetId = user.id?.toString(), targetLabel = user.loginId)
 
     private companion object {
         /** 설명의 최대 글자 수이다. 열의 길이와 같다. */

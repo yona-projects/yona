@@ -40,6 +40,8 @@ class TeamCleanupTest : AbstractIntegrationTest() {
     @Autowired private lateinit var siteUsers: SiteUserService
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var teams: TeamRepository
+    @Autowired private lateinit var service: TeamService
+    @Autowired private lateinit var cleanup: TeamCleanup
     @Autowired private lateinit var em: EntityManager
 
     private lateinit var organization: Organization; private lateinit var other: Organization
@@ -121,5 +123,17 @@ class TeamCleanupTest : AbstractIntegrationTest() {
         em.flush()
         assertEquals(mapOf("inside" to listOf(TeamPermission.WRITE, TeamPermission.READ), "outside" to listOf(null, null), "personal" to listOf(null, null), "original" to listOf(TeamPermission.WRITE, TeamPermission.READ)),
             mapOf("inside" to inside, "outside" to outside, "personal" to personal, "original" to original).mapValues { (_, project) -> listOf(first, second).map { given.projectsOf(it)[project.id] } })
+    }
+
+    @Test
+    fun `팀이나 조직을 지우거나 프로젝트를 지우거나 이전하면 대기 중인 리뷰 요청도 없어지고 다른 것은 남는다`() {
+        fun request(project: Project) = given.pullRequest(project, stays).also { it.teamReviewRequests += listOf(first, second); em.persist(it); em.flush() }
+        fun pending(pr: dev.yona.domain.pullrequest.PullRequest): Set<Long?> { em.flush(); em.clear(); return em.find(dev.yona.domain.pullrequest.PullRequest::class.java, pr.id).teamReviewRequests.map { it.id }.toSet() }
+        val kept = request(given.project(organization)); val moved = request(shared()); val gone = request(given.project(organization)); assertEquals(setOf(first.id, second.id), pending(kept))
+        transfers.request(moved.toProject!!, given.manager(moved.toProject!!), given.user().loginId!!); em.flush(); val row = transferRows.findByProjectId(moved.toProject!!.id!!).single(); transfers.accept(row.id!!, row.confirmKey!!, null) { true }
+        assertEquals(listOf(emptySet(), setOf(first.id, second.id)), listOf(moved, kept).map { pending(it) })
+        deletion.delete(em.find(Project::class.java, gone.toProject!!.id)); assertEquals(null, em.find(dev.yona.domain.pullrequest.PullRequest::class.java, gone.id))
+        assertEquals(null, service.delete(em.find(Team::class.java, first.id), em.find(User::class.java, admin.id))); assertEquals(setOf(second.id), pending(kept))
+        cleanup.organizationDeleted(organization.id!!); assertEquals(emptySet(), pending(kept))
     }
 }

@@ -77,6 +77,7 @@ class ProjectTeamController(
         return when (service.setProjectPermission(team, project, form.permission, viewer)) {
             null -> RedirectSupport.see(request, response, next(project, viewer))
             TeamError.FORBIDDEN -> ErrorViews.forbidden("error.forbidden", views.of(project))
+            TeamError.UNKNOWN_TEAM -> ErrorViews.notFound("team.error.unknown")
             else -> ErrorViews.badRequest("team.error.otherOrganization")
         }
     }

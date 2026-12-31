@@ -115,7 +115,18 @@ class PullRequest(
         inverseJoinColumns = [JoinColumn(name = "user_id")],
         indexes = [Index(name = "ix_pull_request_review_request_user", columnList = "user_id")]
     )
-    var reviewRequests: MutableSet<User> = mutableSetOf()
+    var reviewRequests: MutableSet<User> = mutableSetOf(),
+    /**
+     * 리뷰를 요청받고 아직 구성원이 리뷰하지 않은 팀들이다(**대기 중인 요청만** 둔다). v1.6에 없는 추가 항목이다(X-44, `architecture/team-stage-6.md`). [reviewRequests]와 같은 모양의 연결 테이블
+     * `pull_request_review_team_request`에 저장한다.
+     */
+    @ManyToMany @BatchSize(size = 50) @JoinTable(
+        name = "pull_request_review_team_request",
+        joinColumns = [JoinColumn(name = "pull_request_id")],
+        inverseJoinColumns = [JoinColumn(name = "team_id")],
+        indexes = [Index(name = "ix_pr_review_team_request_team", columnList = "team_id")]
+    )
+    var teamReviewRequests: MutableSet<dev.yona.domain.team.Team> = mutableSetOf()
 )
 
 /** 풀 리퀘스트에 포함된 커밋이다. */

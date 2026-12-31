@@ -53,7 +53,10 @@ class Team(
     var notificationsEnabled: Boolean? = true,
     @Column(name = "created_date")
     var createdDate: Date? = null
-)
+) {
+    /** 팀을 가리키는 글자 `조직/팀`이다. 멘션과 리뷰 요청의 이력이 쓴다. 로그인 ID에는 `/`가 없어 사람과 섞이지 않는다. */
+    val path: String get() = "${organization?.name}/$name"
+}
 
 /** 팀 구성원이다. 팀이 속한 조직의 구성원만 들어간다. */
 @Entity

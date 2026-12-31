@@ -824,6 +824,12 @@ object DataTables {
             DataColumn("pull_request_id", LONG),
             DataColumn("user_id", LONG)
         ),
+        // 추가 개발 항목 X-44가 더한 연결 테이블이다. 팀에 대기 중인 리뷰 요청만 담는다.
+        DataTable(
+            "PULL_REQUEST_REVIEW_TEAM_REQUEST", false,
+            DataColumn("pull_request_id", LONG),
+            DataColumn("team_id", LONG)
+        ),
         DataTable(
             "PULL_REQUEST_REVIEWERS", false,
             DataColumn("pull_request_id", LONG),

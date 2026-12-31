@@ -49,6 +49,7 @@ class NotificationListener(
     private val siteUrls: dev.yona.util.SiteUrls,
     private val history: dev.yona.repository.CommitHistoryService,
     private val mentionService: MentionService,
+    private val teams: dev.yona.domain.team.TeamDirectory,
     private val reviewCommentRepository: dev.yona.domain.comment.ReviewCommentRepository
 ) {
 
@@ -277,9 +278,9 @@ class NotificationListener(
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, null, currentCommitsMessage(pullRequest), receivers.forPullRequest(pullRequest, actor)))
             EventType.PULL_REQUEST_ASSIGNEE_CHANGED ->
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestAssigneeChanged(pullRequest, activity.oldValue, actor)))
-            // 추가 항목 X-27(D-37): 리뷰 요청은 요청받은 사람에게만 알린다(취소는 알림이 없다)
+            // 추가 항목 X-27(D-37): 리뷰 요청은 요청받은 사람이나 팀의 구성원에게만 알린다(취소는 알림이 없다)
             EventType.PULL_REQUEST_REVIEW_REQUESTED ->
-                events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestReviewRequested(pullRequest, activity.newValue?.let { users.findByLoginId(it) }, actor)))
+                events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestReviewRequested(pullRequest, requestedPeople(activity.newValue.orEmpty(), pullRequest), actor)))
             // 추가 항목 X-12(D-35): 리뷰 판정 제출과 해제. 해제는 해제된 리뷰어에게도 알린다
             EventType.PULL_REQUEST_REVIEW_SUBMITTED -> {
                 // 임시 저장 리뷰(X-26, D-38)의 줄 댓글이 함께 공개되면 줄 댓글마다가 아니라 이 알림 하나로 보낸다. 요약 글과 줄 댓글에서 멘션된 사용자도 받는다(D-172)
@@ -319,6 +320,11 @@ class NotificationListener(
     }
 
     /** 새 커밋 알림의 본문이다. 현재 커밋을 작성일 내림차순으로 `짧은 해시 짧은 메시지` 줄로 나열한다 (v1.6 `newPullRequestCommitChangedMessage`). */
+    /** 리뷰를 요청받은 [target](로그인 ID나 `조직/팀`)이 가리키는 사람이다. 팀이면 작성자를 뺀 활성 구성원이고, 팀의 멘션 알림 설정은 보지 않는다. */
+    private fun requestedPeople(target: String, pullRequest: PullRequest): List<User> =
+        if ('/' in target) pullRequest.teamReviewRequests.filter { it.path == target }.flatMap { teams.members(it) }.mapNotNull { it.user }.filter { it.state == dev.yona.domain.enumeration.UserState.ACTIVE && it.id != pullRequest.contributor?.id }
+        else listOfNotNull(users.findByLoginId(target))
+
     private fun currentCommitsMessage(pullRequest: PullRequest): String {
         val builder = StringBuilder("### ").append(messages.getMessage("notification.pullrequest.current.commits", null, java.util.Locale.getDefault())).append("\n")
         pullRequestCommits.findByPullRequestId(requireNotNull(pullRequest.id))
