@@ -207,6 +207,19 @@ class PullRequestPageAssembler(
         )
     }
 
+    /**
+     * 보내는 브랜치를 지우거나 되살릴 수 있는지 판단한다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이거나, 요청을 보낸 사람이 자기 포크(보내는 프로젝트)의 구성원이고 그 코드를 볼 수 있는 경우이다.
+     * 화면의 단추와 요청이 같은 규칙을 쓴다(I-544). v1.6은 앞쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5). 권한이 넓어지는 범위는 자기 포크의 브랜치로 한정된다.
+     */
+    fun mayManageFromBranch(pullRequest: PullRequest, user: User?): Boolean {
+        if (user == null) return false
+        val to = requireNotNull(pullRequest.toProject)
+        val resource = dev.yona.access.ProjectResource(requireNotNull(pullRequest.id).toString(), dev.yona.domain.enumeration.ResourceType.PULL_REQUEST, to, authorId = pullRequest.contributor?.id)
+        if (accessControl.isAllowed(user, resource, dev.yona.domain.enumeration.Operation.UPDATE)) return true
+        val from = pullRequest.fromProject ?: return false
+        return user.id == pullRequest.contributor?.id && (permissions.siteManager(user.id) || permissions.projectMember(user.id, from.id)) && !accessControl.isCodeHidden(user, from)
+    }
+
     /** 상태 조각이다. [canDelete], [canRestore]는 병합된 요청의 보낸 브랜치 삭제, 복원 가능 여부이다. */
     fun state(pullRequest: PullRequest, viewer: User?, canDelete: Boolean, canRestore: Boolean, request: HttpServletRequest): PullRequestStateView {
         val base = baseUrl(pullRequest)
@@ -216,7 +229,7 @@ class PullRequestPageAssembler(
         if (pullRequest.merged) {
             val receiver = pullRequest.receiver
             val view = receiver?.let { ReceiverView(siteUrls.path("/${it.loginId}"), avatars.avatarUrl(it, RECEIVER_AVATAR), it.name.orEmpty(), it.loginId.orEmpty()) }
-            val actions = if (isContributor) {
+            val actions = if (isContributor && mayManageFromBranch(pullRequest, viewer)) {
                 BranchActions(if (canDelete) "$base/deletefrombranch" else null, if (canRestore) "$base/restorefrombranch" else null, pullRequest.fromBranch.orEmpty())
             } else null
             return PullRequestStateView("merged", null, view, receiver?.let { text("pullRequest.merged.the.pullrequest", it.name, siteUrls.path("/${it.loginId}")) }, actions)

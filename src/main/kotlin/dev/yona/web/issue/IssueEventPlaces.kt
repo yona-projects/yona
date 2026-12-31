@@ -75,7 +75,7 @@ class IssueEventPlaces(
         fun isReadable(project: Project): Boolean =
             project.id == current.id || readable.getOrPut(requireNotNull(project.id)) { allows(project) && accessControl.isAllowed(viewer, project.asResource(), Operation.READ) }
 
-        /** [project]의 커밋과 풀 리퀘스트를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트이면 구성원이어야 한다. */
+        /** [project]의 커밋과 풀 리퀘스트를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트이면 코드를 볼 수 있어야 한다. */
         fun isCodeReadable(project: Project): Boolean = codeReadable.getOrPut(requireNotNull(project.id)) {
             allows(project) && accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && !accessControl.isCodeHidden(viewer, project)
         }

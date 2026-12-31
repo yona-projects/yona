@@ -39,7 +39,7 @@ class ExternalTrackerActivityApiController(
      * `kind`가 `commented`(기본)이면 이슈와 풀 리퀘스트 모두이고, `triaged`이면 **다른 사람이 연 이슈**만이다. `phrases`(쉼표로 나눈 문구)와 `maintainers`(쉼표로 나눈 로그인 ID)를 함께 주면
      * 스레드마다 구성원이 처음 남긴 문구 댓글의 주소를 `pushbackCandidate`에 담는다(댓글 본문은 응답에 없다).
      */
-    @io.swagger.v3.oas.annotations.Operation(operationId = "listTrackerActivity", tags = [ApiTags.ISSUE], summary = "사람과 기간별 댓글 활동", description = "사람이 창(since 이상, until 미만) 안에서 댓글을 단 이슈와 풀 리퀘스트이다. 날짜는 처음 댓글을 단 시각이다(Magpie 연동). 초안은 나오지 않고, 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 구성원에게만 나온다.")
+    @io.swagger.v3.oas.annotations.Operation(operationId = "listTrackerActivity", tags = [ApiTags.ISSUE], summary = "사람과 기간별 댓글 활동", description = "사람이 창(since 이상, until 미만) 안에서 댓글을 단 이슈와 풀 리퀘스트이다. 날짜는 처음 댓글을 단 시각이다(Magpie 연동). 초안은 나오지 않고, 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)에게만 나온다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "actor", description = "로그인 ID(필수)", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, required = true)
     @io.swagger.v3.oas.annotations.Parameter(name = "since", description = "창의 시작(필수, 이상). `2026-02-01`(UTC 0시) 또는 ISO-8601", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY, required = true)
     @io.swagger.v3.oas.annotations.Parameter(name = "until", description = "창의 끝(미만). 생략하면 지금", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
@@ -68,7 +68,7 @@ class ExternalTrackerActivityApiController(
         val phraseList = phrases?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         val roster = maintainers?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         val base = UrlPaths.projectPath(project.owner, project.name)
-        // 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 구성원에게만 보인다(R-159)
+        // 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 코드를 볼 수 있는 사람에게만 보인다(R-159)
         val codeVisible = !accessControl.isCodeHidden(target.user, project)
         val items = activity.commented(requireNotNull(project.id), login, from, to, triagedOnly = kind == "triaged", maintainers = roster, phrases = phraseList, includePullRequests = codeVisible).map { thread ->
             val url = siteUrls.path("$base/${if (thread.isPullRequest) "pullRequest" else "issue"}/${thread.number}")

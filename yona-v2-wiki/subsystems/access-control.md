@@ -83,7 +83,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 생성 권한
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
-- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만(D-168). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 불가. 공개 프로젝트의 로그인 사용자는 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
+- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만(D-168). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 읽기 팀의 사람만 가능하다. 공개 프로젝트의 로그인 사용자와 읽기 팀의 사람은 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
 - `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이거나 숨긴 코드에서 나온 것이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
 
 ### v1.6 결함과 고친 부분

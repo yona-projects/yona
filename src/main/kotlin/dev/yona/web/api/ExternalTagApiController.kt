@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 
 /**
  * 태그 REST이다(로드맵 X-37c, `decisions.md` D-52). 목록과 지우기는 웹의 태그 화면([dev.yona.web.code.TagController], X-18)에 있고, 만들기는 REST에만 있다.
- * 읽기는 코드를 읽을 수 있어야 하고(코드를 구성원에게만 여는 프로젝트는 구성원), 만들기는 코드를 고칠 수 있는 사용자(푸시할 수 있는 구성원)이며, 지우기는 웹처럼 프로젝트를
+ * 읽기는 코드를 읽을 수 있어야 하고(코드를 구성원에게만 여는 프로젝트는 구성원, 직접 추가한 팀의 사람, 사이트 관리자), 만들기는 코드를 고칠 수 있는 사용자(푸시할 수 있는 구성원)이며, 지우기는 웹처럼 프로젝트를
  * 지울 수 있는 사용자(프로젝트 관리자)이다. Git과 Mercurial 프로젝트만 된다. 범위는 `repo`나 공개 프로젝트의 `public_repo`이다(표는 `ApiScopeRules`).
  */
 @Controller
@@ -46,7 +46,7 @@ class ExternalTagApiController(
 ) {
 
     /** 태그 목록이다. 태그 시각이 최근인 순서이다. 결과: `{"tags": [...]}`. */
-    @ApiOperation(operationId = "listTags", tags = [ApiTags.PROJECT], summary = "태그 목록", description = "저장소의 태그를 태그 시각이 최근인 순서로 돌려준다. 코드를 읽을 수 있어야 한다(코드를 구성원에게만 여는 프로젝트는 구성원). Git과 Mercurial 프로젝트만 된다.")
+    @ApiOperation(operationId = "listTags", tags = [ApiTags.PROJECT], summary = "태그 목록", description = "저장소의 태그를 태그 시각이 최근인 순서로 돌려준다. 코드를 읽을 수 있어야 한다(코드를 구성원에게만 여는 프로젝트는 구성원, 직접 추가한 팀의 사람, 사이트 관리자). Git과 Mercurial 프로젝트만 된다.")
     @ApiResponse(responseCode = "200", description = "태그 목록", content = [Content(schema = Schema(implementation = TagList::class))])
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

@@ -16,6 +16,7 @@
             <h3 th:text="#{team.teams}"></h3>
             <p class="text-body-secondary" th:text="#{team.access.help}"></p>
             <p th:if="${project.isCodeAccessibleMemberOnly == true}" id="team-code-notice" class="alert alert-info" th:text="#{team.access.codeNotice}"></p>
+            <p th:if="${!project.isPrivate()}" id="team-scope-notice" class="alert alert-info" th:text="#{team.access.scopeNotice}"></p>
             <form th:if="${!#lists.isEmpty(addable)}" id="project-add-team" class="team-inline-form" method="post" th:action="@{${action}}">
                 <select name="teamId" class="form-select" data-toggle="select2" data-width="100%" required th:attr="data-placeholder=#{team.access.choose}" th:aria-label="#{team.access.choose}">
                     <option value=""></option>

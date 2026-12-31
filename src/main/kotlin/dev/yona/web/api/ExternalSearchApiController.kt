@@ -113,7 +113,7 @@ class ExternalSearchApiController(
 
     /**
      * 풀 리퀘스트를 낱말로 찾는다(로드맵 X-37f, `decisions.md` D-52). 쿼리: `keyword`(필수, 제목이나 본문), `state`(`all` 기본, `open`, `closed`(닫힘과 병합)), `pageNum`(1부터).
-     * 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽, 코드 접근을 구성원으로 제한했으면 구성원인 프로젝트)의 풀 리퀘스트만 나오고 한 쪽은 20개이다. 응답은 `{"keyword", "state", "items": [풀 리퀘스트], "page", "pageSize", "totalPages",
+     * 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽, 코드 접근을 구성원으로 제한했으면 코드를 볼 수 있는 프로젝트)의 풀 리퀘스트만 나오고 한 쪽은 20개이다. 응답은 `{"keyword", "state", "items": [풀 리퀘스트], "page", "pageSize", "totalPages",
      * "totalCount"}`이다. 웹 검색에는 풀 리퀘스트 종류가 없어 이 경로에만 있다. 비공개 프로젝트까지 찾으므로 `repo` 범위가 필요하다.
      */
     @ApiOperation(operationId = "searchPullRequests", tags = [ApiTags.SEARCH], summary = "풀 리퀘스트 검색", description = "제목이나 본문에 낱말이 들어 있는 풀 리퀘스트를 찾는다. 토큰 주인이 읽을 수 있는 프로젝트(받는 쪽)의 것만 나오고, 코드 접근을 구성원으로 제한한 프로젝트의 것은 구성원과 직접 추가한 팀의 사람과 사이트 관리자에게만 나온다. 항목의 `mergeMethods`에는 저장소를 열어야 아는 이유(`topic`, `missing-branch`)가 없으므로 한 건 조회로 확인한다. 웹 통합 검색에는 풀 리퀘스트 종류가 없어 이 경로로만 찾는다. 한 프로젝트 안에서 조건으로 거르려면 `GET .../pullrequests`의 `q`, `author`, `assignee`를 쓴다. 비공개 프로젝트까지 찾으므로 `repo` 범위가 필요하다.")

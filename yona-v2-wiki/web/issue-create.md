@@ -45,7 +45,7 @@ updated: 2026-12-31
 화면이 쓰는 주소이다. v1.6은 `/-_-api/v1/owners/:owner/projects/:name` 아래였다(D-36).
 
 - `GET /:owner/:name/titleHeads?query=`: 검색어가 들어 있는 제목 머리말 키워드(이름, 빈도)와 프로젝트의 모든 라벨을 `{"result": [...]}`로. JSON을 받지 못하면 `406`.
-- `GET /:owner/:name/assignableUsers?query=&type=`: 검색어가 없으면 "나에게 할당"(로그인 ID, 이름 `Assign to me`)과 담당할 수 있는 사용자(이름 순), 있으면 활성 사용자 검색 결과(로그인 ID, 이름, 영문 이름에 포함. 최대 10명이고 더 있으면 `Content-Range: items 10/전체`). 비공개 프로젝트의 검색 결과는 프로젝트나 조직의 구성원으로 좁힌다. `type=loginId` 등을 주면 그 항목이 같은 사용자(A-24에 따라 `loginId`, `name`, `email`, `englishName`만).
+- `GET /:owner/:name/assignableUsers?query=&type=`: 검색어가 없으면 "나에게 할당"(로그인 ID, 이름 `Assign to me`)과 담당할 수 있는 사용자(이름 순), 있으면 활성 사용자 검색 결과(로그인 ID, 이름, 영문 이름에 포함. 최대 10명이고 더 있으면 `Content-Range: items 10/전체`). 비공개 프로젝트의 검색 결과는 프로젝트를 열 수 있는 사람(구성원, 팀의 사람, 조직 관리자)으로 좁힌다(I-536). `target=pullRequest`를 주면 풀 리퀘스트의 담당자로 정할 수 있는 사람만 나온다(I-444). `type=loginId` 등을 주면 그 항목이 같은 사용자(A-24에 따라 `loginId`, `name`, `email`, `englishName`만).
 
 ## 이슈 타임라인 이벤트
 

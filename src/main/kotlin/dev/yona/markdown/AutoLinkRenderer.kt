@@ -98,7 +98,7 @@ class AutoLinkRenderer(
     private inner class CommitLinks(private val readable: (Project) -> Boolean) : AutoCloseable {
 
         private inner class Source(project: Project) {
-            /** 이 프로젝트의 커밋을 링크로 바꿔도 되는지. 프로젝트를 읽을 수 있고 코드 메뉴가 켜져 있어야 하며, 코드를 구성원에게만 연 프로젝트이면 보는 사람이 구성원이어야 한다. */
+            /** 이 프로젝트의 커밋을 링크로 바꿔도 되는지. 프로젝트를 읽을 수 있고 코드 메뉴가 켜져 있어야 하며, 코드를 구성원에게만 연 프로젝트이면 보는 사람이 코드를 볼 수 있어야 한다. */
             val available = readable(project) && codeAccessible(project) && menuSettings.findFirstByProjectId(requireNotNull(project.id)).let { it == null || it.code == true }
             val git by lazy { try { repositories.openGitRepository(project).also { opened += it } } catch (e: java.io.IOException) { null } }
             val hg by lazy { openHg(project)?.also { opened += it } }
@@ -240,7 +240,7 @@ class AutoLinkRenderer(
         issues.findByProjectIdAndNumber(projectId, number)?.takeIf { accessControl.isAllowed(currentUserProvider.get().user, it.asResource(), dev.yona.domain.enumeration.Operation.READ) }
 
     /**
-     * 보는 사람이 [project]의 코드를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트의 커밋은 커밋 화면과 같이 구성원에게만 드러낸다. 메일은 로그인한 사용자 없이 그리고 받는 사람이
+     * 보는 사람이 [project]의 코드를 볼 수 있는지이다. 코드를 구성원에게만 연 프로젝트의 커밋은 커밋 화면과 같이 코드를 볼 수 있는 사람에게만 드러낸다. 메일은 로그인한 사용자 없이 그리고 받는 사람이
      * 구성원인지 알 수 없으므로 링크로 바꾸지 않는다.
      */
     private fun codeAccessible(project: Project): Boolean = !accessControl.isCodeHidden(currentUserProvider.get().user, project)

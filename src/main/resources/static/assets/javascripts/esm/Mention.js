@@ -46,6 +46,8 @@
     const LIMIT = 10;
     /** 질의 최대 길이(At.js `maxLen`). 넘으면 후보를 열지 않는다 */
     const MAX_QUERY_LENGTH = 20;
+    /** `조직/팀`처럼 빗금이 든 질의의 최대 길이. 조직과 팀의 이름이 길어도 끝까지 찾는다(X-44) */
+    const MAX_PATH_QUERY_LENGTH = 255;
     /** 사용자 검색의 입력 지연(밀리초). v1.6은 마지막 입력 300ms 뒤에 서버에 묻는다 */
     const USER_SEARCH_DELAY = 300;
     /** 감싼 요소에 서버 주소를 남기는 속성 */
@@ -251,7 +253,7 @@
         const htContext = _contextOf(elExpander);
         const nKeyPos = elTarget.selectionEnd - sQuery.length - sKey.length;
         const sBefore = nKeyPos > 0 ? elTarget.value.charAt(nKeyPos - 1) : "";
-        if((sBefore && !/\s/.test(sBefore)) || sQuery.length > MAX_QUERY_LENGTH){
+        if((sBefore && !/\s/.test(sBefore)) || sQuery.length > (sQuery.includes("/") ? MAX_PATH_QUERY_LENGTH : MAX_QUERY_LENGTH)){
             htContext.latest = Promise.resolve({"key": sKey, "query": sQuery, "items": []}); // 앞서 기다리던 후보도 열지 않는다
             return;
         }

@@ -197,6 +197,14 @@ class PullRequestViewTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `브랜치를 지울 수 없게 된 보낸 사람에게는 병합된 요청의 삭제 단추가 없다 (I-544)`() {
+        val s = setup(); withCommit(s, "feature"); val pr = open(s, fromBranch = "refs/heads/feature")
+        pr.state = State.MERGED; pr.receiver = s.manager; pullRequests.save(pr); projectUsers.deleteAll(projectUsers.findAll().filter { it.user?.id == s.contributor.id }); projectUsers.flush()
+        val alert = page(url(s, pr), login(s.contributor)).selectFirst("#state .alert-info")!!
+        assertNull(alert.selectFirst("button[data-request-method=delete]"))
+    }
+
+    @Test
     fun `하단 단추는 권한에 따라 수정, 닫기, 다시 열기가 나오고 구독 단추도 나온다`() {
         val s = withCommit(setup()); val pr = open(s)
         val manager = page(url(s, pr), login(s.manager))

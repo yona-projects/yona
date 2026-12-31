@@ -190,6 +190,11 @@ try {
     await go('crew', '/acme/secret/issues'); const mine = await pages.crew.locator('select#assigneeId option:not([data-login-id])', { hasText: '할당된 이슈' }).count();
     const found = {}; for (const who of ['keeper', 'plain']) found[who] = (await (await pages.boss.context().request.get(`/acme/secret/assignableUsers?query=${who}`, { headers: { Accept: 'application/json' } })).text()).includes(`"${who}"`); return { mine, found };
   });
+  await scene('긴 조직/팀 이름을 끝까지 쳐도 멘션 후보가 나오고, 그룹 공개 프로젝트의 팀 화면은 이미 가진 권한이 줄지 않는다고 알린다', 'boss', { shown: true, notice: { vault: 1, secret: 0 } }, async () => {
+    await boss.api('POST', '/orgs/acme/teams', { name: 'platform-engineering' }); await go('boss', '/acme/secret/issue/1'); const box = pages.boss.locator('textarea[name=contents]').first(); await box.click(); await pages.boss.keyboard.type('@acme/platform-engineer', { delay: 40 });
+    const shown = await pages.boss.getByText('acme/platform-engineering').first().waitFor({ timeout: 4000 }).then(() => true, () => false); await pages.boss.screenshot({ path: join(out, 'mention-long.png') });
+    const notice = {}; for (const name of ['vault', 'secret']) { await go('boss', `/acme/${name}/setting/teams`); notice[name] = await count('boss', '#team-scope-notice'); if (name === 'vault') await pages.boss.screenshot({ path: join(out, 'team-scope-notice.png') }); } return { shown, notice };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

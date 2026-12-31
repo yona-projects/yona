@@ -67,7 +67,7 @@ class TeamProjectRequest(@get:Schema(description = "권한", allowableValues = [
 @Schema(description = "프로젝트에 들어온 팀")
 class ProjectTeamDetail(
     @get:Schema(description = "팀 이름") val name: String, @get:Schema(description = "`조직/팀`") val path: String, @get:Schema(description = "설명", nullable = true) val description: String?, @get:Schema(description = "구성원 수") val memberCount: Int,
-    @get:Schema(description = "실제로 쓰는 권한. 아래 둘 가운데 높은 쪽이다", allowableValues = ["read", "write", "admin"]) val permission: String,
+    @get:Schema(description = "팀으로 얻는 권한. 아래 둘 가운데 높은 쪽이다. 사람이 조직 구성원 등으로 이미 가진 권한은 이보다 높을 수 있고 줄지 않는다", allowableValues = ["read", "write", "admin"]) val permission: String,
     @get:Schema(description = "이 프로젝트에 직접 추가한 권한. 없으면 `null`", allowableValues = ["read", "write", "admin"], nullable = true) val direct: String?,
     @get:Schema(description = "조직의 모든 프로젝트에 가진 권한. 없으면 `null`", allowableValues = ["read", "write", "admin"], nullable = true) val allProjects: String?
 )

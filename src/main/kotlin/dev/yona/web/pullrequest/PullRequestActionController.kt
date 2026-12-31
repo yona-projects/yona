@@ -47,6 +47,7 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 @AnonymousCheck
 class PullRequestActionController(
+    private val assembler: PullRequestPageAssembler,
     private val pullRequestBranches: dev.yona.domain.pullrequest.PullRequestBranchService,
     private val projectService: ProjectService,
     private val pullRequestService: PullRequestService,
@@ -194,7 +195,7 @@ class PullRequestActionController(
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun deleteFromBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
-        if (!mayManageFromBranch(pullRequest)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!assembler.mayManageFromBranch(pullRequest, currentUserProvider.get().user)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 확인한 뒤 다른 푸시로 브랜치가 움직이는 등 지우지 못했으면 아무 일도 없는 화면만 보이지 않게 이유를 알린다
         if (!workflow.deleteFromBranch(pullRequest)) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.fromBranch.notDeleted"))
         return redirect(request, response, project, pullRequest)
@@ -208,25 +209,12 @@ class PullRequestActionController(
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun restoreFromBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
-        if (!mayManageFromBranch(pullRequest)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!assembler.mayManageFromBranch(pullRequest, currentUserProvider.get().user)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         if (!workflow.restoreFromBranch(pullRequest)) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.fromBranch.notRestored"))
         return redirect(request, response, project, pullRequest)
     }
 
-    /**
-     * 보내는 브랜치를 지우거나 되살릴 수 있는지 판단한다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이거나, 요청을 보낸 사람이 자기 포크(보내는 프로젝트)의 구성원이고 그 코드를 볼 수 있는 경우이다.
-     * v1.6은 앞쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5). 권한이 넓어지는 범위는 자기 포크의 브랜치로 한정된다.
-     */
-    private fun mayManageFromBranch(pullRequest: PullRequest): Boolean {
-        val user = currentUserProvider.get().user ?: return false
-        val to = requireNotNull(pullRequest.toProject)
-        val resource = dev.yona.access.ProjectResource(requireNotNull(pullRequest.id).toString(), ResourceType.PULL_REQUEST, to, authorId = pullRequest.contributor?.id)
-        if (accessControl.isAllowed(user, resource, Operation.UPDATE)) return true
-        val from = pullRequest.fromProject ?: return false
-        return user.id == pullRequest.contributor?.id && projectService.hasMember(from, user) && !accessControl.isCodeHidden(user, from)
-    }
-
-    /** 지금 사용자가 [project]의 코드를 볼 수 있으면 `true`이다. 풀 리퀘스트를 만들 때와 같은 기준이다: 프로젝트를 읽을 수 있고, 코드를 구성원에게만 연 프로젝트이면 구성원이어야 한다. */
+    /** 지금 사용자가 [project]의 코드를 볼 수 있으면 `true`이다. 풀 리퀘스트를 만들 때와 같은 기준이다: 프로젝트를 읽을 수 있고, 코드를 구성원에게만 연 프로젝트이면 코드를 볼 수 있어야 한다. */
     private fun canReadCode(project: Project): Boolean {
         val viewer = currentUserProvider.get().user
         return accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && !accessControl.isCodeHidden(viewer, project)

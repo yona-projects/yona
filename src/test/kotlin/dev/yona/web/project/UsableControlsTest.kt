@@ -127,6 +127,9 @@ class UsableControlsTest : AbstractIntegrationTest() {
     fun `잠긴 계정은 풀 리퀘스트의 담당자로 찾아지지 않는다 (I-492)`() {
         member.state = dev.yona.domain.enumeration.UserState.LOCKED; em.flush()
         assertEquals(listOf(false, true), listOf(member, writer).map { "\"${it.loginId}\"" in screen.open(manager, "$base/assignableUsers?target=pullRequest&query=${it.loginId}").contentAsString })
+        // 찾기 전의 목록에도 없고 정할 수도 없다(I-545)
+        assertEquals(listOf(false, true), listOf(member, writer).map { "\"${it.loginId}\"" in screen.open(manager, "$base/assignableUsers?target=pullRequest").contentAsString })
+        assertEquals(dev.yona.domain.pullrequest.AssignResult.NOT_CANDIDATE, assignees.set(given.pullRequest(project, manager), member, manager))
     }
 
     @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
@@ -162,6 +165,12 @@ class UsableControlsTest : AbstractIntegrationTest() {
         fun mine(who: User) = screen.page(who, "$base/issues").select("select#assigneeId option[value=${who.id}]:not([data-login-id])").isNotEmpty()
         assertEquals(listOf(true, true, true), listOf(member, writer, reader).map(::mine))
         project.projectScope = ProjectScope.PUBLIC; projects.save(project); em.flush(); assertEquals(false, mine(given.user()))
+    }
+
+    @Test
+    fun `공개와 그룹 공개 프로젝트의 팀 화면은 조직 구성원의 권한이 줄지 않는 것을 알린다 (I-547)`() {
+        fun noticed() = screen.page(manager, "$base/setting/teams").select("#team-scope-notice").isNotEmpty()
+        assertEquals(listOf(false, true, true), listOf(ProjectScope.PRIVATE, ProjectScope.PROTECTED, ProjectScope.PUBLIC).map { project.projectScope = it; projects.save(project); em.flush(); noticed() })
     }
 
     @Test

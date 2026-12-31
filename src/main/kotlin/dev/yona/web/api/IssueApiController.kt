@@ -72,7 +72,7 @@ class IssueApiController(
 
     /**
      * 이슈의 담당자 후보이다. 검색어가 없으면 "나에게 할당", 작성자, "담당자 없음", 현재 담당자, 담당할 수 있는 사용자 순이고,
-     * 있으면 활성 사용자 검색 결과(최대 10명)이다. 비공개 프로젝트의 검색은 구성원(과 조직 구성원)만 찾는다.
+     * 있으면 활성 사용자 검색 결과(최대 10명)이다. 비공개 프로젝트의 검색은 프로젝트를 열 수 있는 사람(구성원, 팀의 사람, 조직 관리자)만 찾는다(I-536).
      */
     @GetMapping("/{owner}/{projectName}/issue/{number}/assignableUsers")
     @IsAllowed(Operation.READ)
