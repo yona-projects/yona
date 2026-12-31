@@ -8,7 +8,7 @@ sources:
   - src/main/resources/static/assets/javascripts/common/yona.Htmx.js
   - src/main/resources/static/assets/javascripts/common/yona.Csrf.js
   - src/main/resources/templates/issue/partial-list-wrap.html
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 새 UI의 htmx 활용 설계
@@ -16,7 +16,7 @@ updated: 2026-12-29
 > **상태: 승인(`decisions.md` D-136, 2026-11-11), 사이드바 이동만 구현했다.** 선생님이 "htmx도 적극 활용하라"고 지시하셨다. 이 문서는 **어디에 어떻게 쓸지**, **지금 구조와 부딪히는 곳**, **결정할 것**을 정한 설계이다. 구현한 것과 그 방식은 [ui-shell-implementation.md](ui-shell-implementation.md)에 있고, 설계와 다르게 된 것은 다음과 같다(A-473, A-475, A-477).
 >
 > - 서버는 조각을 따로 만들지 않는다. 사이드바 이동은 전체 문서를 받아 `hx-select=".shell-main"`과 `hx-select-oob="#shellSidebar, #pageTitle"`로 고른다. 그래서 6절의 조각 응답과 `Vary: HX-Request`는 쓰지 않는다(14절 결정 2의 (나)에 해당한다). `HX-Boosted`가 있으면 목록 화면도 조각이 아니라 전체 화면을 준다.
-> - 본문 영역의 표지는 `#shell-main`이 아니라 `.shell-main` 클래스이다. 화면 단위 옵트인은 `data-swap-safe` 표지로 하고 템플릿 63개에 있다.
+> - 본문 영역의 표지는 `#shell-main`이 아니라 `.shell-main` 클래스이다. 화면 단위 옵트인은 `data-swap-safe` 표지로 하고 템플릿 66개에 있다(2.1의 팀 화면 3개를 더한 수).
 > - 수명주기 모듈은 `src/main/frontend/ts/core/page.ts`이다. 떠날 때 부를 정리 함수를 `onPageLeave`로 등록한다. 본문이 바뀌면 `yona:content-replaced` 이벤트를 보낸다.
 > - 폼 제출(422), 행 갱신, 지연 불러오기, 입력 중 검색, 폴링, 전환기의 IndexedDB 보관은 구현하지 않았다.
 

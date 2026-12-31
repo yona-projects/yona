@@ -260,6 +260,12 @@ try {
     const shown = await box('/acme/secret/issue/1'); const edit = await box('/acme/secret/issue/1/editform'); const search = await pages.boss.evaluate(async () => (await (await fetch('/acme/secret/assignableUsers?query=crew', { headers: { Accept: 'application/json' } })).text()).includes('"crew"'));
     return { shown, edit, search };
   });
+  await scene('잠긴 계정은 REST로도 팀에 넣지 못하고, 조직 밖의 프로젝트 관리자가 공유하면 쓰기 팀의 사람도 공유받는다', 'keeper', { locked: 409, shared: [true, true] }, async () => {
+    const locked = await rest(boss, 'PUT', '/orgs/acme/teams/lookers/members/crew', { role: 'member' }); const id = (await boss.api('GET', '/owners/acme/projects/secret')).id;
+    await sessions.keeper.api('POST', '/owners/acme/projects/secret/issues', { issues: [{ title: '공유할 이슈', body: '본문' }] }); const { items } = await sessions.keeper.api('GET', '/owners/acme/projects/secret/issues?state=open'); const issue = items.find((one) => one.title === '공유할 이슈');
+    const text = JSON.stringify(await sessions.keeper.api('POST', `/owners/acme/projects/secret/issues/${issue.number}/sharers`, { projects: [id] })); await go('keeper', `/acme/secret/issue/${issue.number}`);
+    return { locked, shared: ['keeper', 'plain'].map((who) => text.includes(`"${who}"`)) };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

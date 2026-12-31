@@ -9,7 +9,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/{issue.List,board.List,twoColumnMode}.js
   - src/main/resources/static/assets/javascripts/esm/Pagination.js
   - src/main/resources/static/assets/javascripts/common/yona.Htmx.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # UI 계약: 조직 목록 화면 셋
@@ -89,7 +89,7 @@ updated: 2026-12-29
 
 ### 4.1 개요
 
-`GET /organizations/{name}/pullrequests?category=open|closed&filter=&contributorId=&pageNum=`, `GET /organizations/{name}/closedPullrequests` (`category=closed`과 같다) → `pullRequestList` (OrganizationListController.kt). `category`가 `open`이 아니면 모두 닫힌 목록이다. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 그 프로젝트의 구성원과 사이트 관리자에게만 보인다(A-764). 쪽 크기 15 (PullRequestSearch.kt). 모델: `title`, `orgView`, `filter`, `open`, `openAction`, `closedAction`, `searchAction`, `openCount`, `closedCount`, `rows`, `totalPages`.
+`GET /organizations/{name}/pullrequests?category=open|closed&filter=&contributorId=&pageNum=`, `GET /organizations/{name}/closedPullrequests` (`category=closed`과 같다) → `pullRequestList` (OrganizationListController.kt). `category`가 `open`이 아니면 모두 닫힌 목록이다. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트는 그 프로젝트의 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)에게만 보인다(A-764, D-168). 쪽 크기 15 (PullRequestSearch.kt). 모델: `title`, `orgView`, `filter`, `open`, `openAction`, `closedAction`, `searchAction`, `openCount`, `closedCount`, `rows`, `totalPages`.
 
 ### 4.2 레이아웃
 

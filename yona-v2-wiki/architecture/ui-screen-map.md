@@ -30,7 +30,7 @@ updated: 2027-01-01
 > **지금과의 관계(2026-12-29 코드 대조)**: 이 문서는 2026-11-11의 조사 결과이고, 그 뒤 새 셸을 구현했다. 구현한 모양은 `ui-shell-implementation.md`가 설명한다. 아래에서 크게 달라진 것은 다음과 같다.
 > - 본문 영역은 `#shell-main`이 아니라 클래스 `.shell-main`이고, 사이드바는 `shell/sidebar`, 항목 판정은 `ShellNav`이다. 경로(breadcrumb) 부품, `?` 안내, 알림 아이콘, IndexedDB 저장소는 만들지 않았다.
 > - H-셸은 `data-swap-safe` 표지로 구현했고 표지가 있는 템플릿은 62개이다. H-셸+폼(`hx-post`, 422 조각, `HX-Redirect`)은 구현하지 않아 폼은 일반 제출이나 `yona.http` 요청이다.
-> - 템플릿은 지금 232개이다. 없어진 것 5개는 `project/change-vcs`, `project/delete`, `project/transfer`, `project/partial-settingmenu`, `organization/partial-settingmenu`이고, 새로 생긴 것 7개는 아래 "조사 뒤에 생긴 템플릿"에 있다.
+> - 템플릿은 지금 239개이다. 2.1에서 팀 화면 7개(`organization/teams`, `team-form`, `team-head`, `team-members`, `team-projects`, `team-settings`, `project/teams`)가 더 생겼고 [팀 화면](../web/teams.md)에 있다. 그 앞의 232개까지는 이렇다. 없어진 것 5개는 `project/change-vcs`, `project/delete`, `project/transfer`, `project/partial-settingmenu`, `organization/partial-settingmenu`이고, 새로 생긴 것 7개는 아래 "조사 뒤에 생긴 템플릿"에 있다.
 
 ## 읽는 법
 
@@ -157,7 +157,7 @@ updated: 2027-01-01
 | 전역: 탐색(프로젝트 목록, 그룹 목록) | 사이트가 허용하고 `hideProjectListing`이 꺼졌을 때만 | `hideProjectListing`이 꺼졌을 때만(게스트는 `/projects`가 `/`로 303) | 같음 | 같음 | 같음 | 같음. `hideProjectListing`이 켜지면 화면은 관리자도 403이고 항목도 없다(`ProjectListController`, `OrganizationController`) |
 | 상단 바 렌치(사이트 관리) | 없음 | 없음 | 없음 | 없음 | 없음 | 보임 |
 | 프로젝트 > 홈 | 읽기 권한이 있으면 보임 | 같음 | 보임 | 보임 | 조직 소유면 보임 | 보임 |
-| 프로젝트 > 코드(파일, 커밋, 브랜치, 태그), 협업(코드 주고받기, 리뷰) | 메뉴 켜짐 + `codeAccessible` | 같음 | 보임 | 보임 | 코드 열람을 구성원으로 제한했으면 구성원이 아닐 때 **숨김** | 보임(`isCodeHidden` 허용) |
+| 프로젝트 > 코드(파일, 커밋, 브랜치, 태그), 협업(코드 주고받기, 리뷰) | 메뉴 켜짐 + `codeAccessible` | 같음 | 보임 | 보임 | 코드 열람을 구성원으로 제한했으면 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아닐 때 **숨김** | 보임(`isCodeHidden` 허용) |
 | 프로젝트 > 계획(이슈, 마일스톤) | 메뉴 켜짐일 때만. **꺼지면 항목 숨김과 주소 404가 일치** | 같음 | 같음 | 같음 | 같음 | 같음(관리자도 404, 우회 없음) |
 | 프로젝트 > 게시판 | 메뉴 켜짐일 때(꺼져도 목록 주소는 열리고 글쓰기 단추만 없음) | 같음 | 같음 | 같음 | 같음 | 같음 |
 | 프로젝트 > 위키 | `menuSetting.wiki == true`일 때 | 같음 | 같음 | 같음 | 같음 | 같음 |
@@ -568,7 +568,7 @@ updated: 2027-01-01
 
 ## 범위 점검
 
-2026-11-11의 템플릿 230개가 전수 대응표에 한 번씩 들어갔는지 디렉터리별로 확인했다. 지금의 232개와 다른 것은 위 8절과 맨 위의 설명에 있다(`find src/main/resources/templates -name '*.html'` 결과와 표의 템플릿 열을 대조해 누락 0, 중복 0, 목록에 없는 행 0).
+2026-11-11의 템플릿 230개가 전수 대응표에 한 번씩 들어갔는지 디렉터리별로 확인했다. 지금의 239개와 다른 것은 위 8절과 맨 위의 설명에 있다(`find src/main/resources/templates -name '*.html'` 결과와 표의 템플릿 열을 대조해 누락 0, 중복 0, 목록에 없는 행 0).
 
 | 디렉터리 | 개수 | 대응표 구역 | 템플릿 |
 |---|---|---|---|

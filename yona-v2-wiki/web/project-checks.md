@@ -2,7 +2,7 @@
 title: 프로젝트 검사 애너테이션 (IsAllowed, IsCreatable 등)
 type: web
 sources: [app/actions/AbstractProjectCheckAction.java, app/actions/IsAllowedAction.java, app/actions/IsCreatableAction.java, app/actions/IsOnlyGitAvailableAction.java, app/actions/CodeAccessCheckAction.java, app/actions/DefaultProjectCheckAction.java, app/actions/NullProjectCheckAction.java, app/actions/GuestProhibitAction.java, app/models/resource/Resource.java:226-247, app/utils/PathVariable.java, ../yona-v1.6-wiki/web/actions-and-annotations.md]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 검사 애너테이션
@@ -18,7 +18,7 @@ v1.6은 Play의 action composition(`@With(...Action.class)`)으로 컨트롤러 
 | `@RequiresVcs(기능)` | | 프로젝트의 저장소 종류가 그 기능(`VcsCapability`)을 지원하지 않으면 400 `error.badrequest.only.available.for.git` | `IsOnlyGitAvailableAction`(Git만 허용) |
 | `@DefaultProjectCheck` | | 프로젝트 존재와 읽기 권한만 검사 | `DefaultProjectCheckAction` |
 | `@NullProjectCheck` | | 프로젝트가 있는지 검사한다. 프로젝트와, 주소가 가리키는 이슈나 게시글을 모두 읽을 수 없으면 없는 프로젝트와 같게 답한다. 그 밖의 권한은 컨트롤러가 본다. v1.6은 존재만 검사했다 | `NullProjectCheckAction` |
-| `@CodeAccessCheck` | | 코드 열람이 구성원 전용인 프로젝트에서 비구성원을 막는다 | `CodeAccessCheckAction` |
+| `@CodeAccessCheck` | | 코드 열람이 구성원 전용인 프로젝트에서 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 막는다 | `CodeAccessCheckAction` |
 | `@GuestProhibit(displaysFlashMessage=true)` | | 게스트 계정을 홈으로 보내고 `error.forbidden.or.not.allowed` 안내를 남긴다 | `GuestProhibitAction` |
 
 모두 메서드 또는 클래스에 붙일 수 있고, 둘 다 붙어 있으면 메서드의 것을 먼저 실행하고 클래스의 것도 실행한다.

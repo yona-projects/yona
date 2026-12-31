@@ -2,12 +2,12 @@
 title: 화면 동작 계약(v2 UI 계약) 안내
 type: ui-contract
 sources: [src/main/resources/templates/**, src/main/resources/static/assets/javascripts/**, src/main/kotlin/dev/yona/web/**, src/main/kotlin/dev/yona/security/**]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 화면 동작 계약(v2 UI 계약)
 
-`ui-improvements` 브랜치의 **템플릿 230개 전부**를 기준으로, 화면의 모든 단추, 링크, 폼, 단축키, 레이아웃 규칙, 팝업과 모달을 스크립트, 컨트롤러, 권한까지 따라가 정리한 문서이다. 새 UI는 이 계약대로 동작하면 기존 기능과 같아야 한다. 조사는 담당 영역 여덟 개로 나누어 했고, 각 파일 끝의 "범위 점검" 표에 템플릿별로 어느 절에서 다루었는지 적었다(230개 모두 언급됨을 확인했다). 230개는 조사한 때의 수이고 지금은 232개이다(5개가 없어지고 7개가 생겼다, [ui-screen-map.md](../architecture/ui-screen-map.md)).
+`ui-improvements` 브랜치의 **템플릿 230개 전부**를 기준으로, 화면의 모든 단추, 링크, 폼, 단축키, 레이아웃 규칙, 팝업과 모달을 스크립트, 컨트롤러, 권한까지 따라가 정리한 문서이다. 새 UI는 이 계약대로 동작하면 기존 기능과 같아야 한다. 조사는 담당 영역 여덟 개로 나누어 했고, 각 파일 끝의 "범위 점검" 표에 템플릿별로 어느 절에서 다루었는지 적었다(230개 모두 언급됨을 확인했다). 230개는 조사한 때의 수이고 지금은 239개이다(5개가 없어지고 14개가 생겼다. 2.1의 팀 화면 7개는 [팀 화면](../web/teams.md)에 있다, [ui-screen-map.md](../architecture/ui-screen-map.md)).
 
 **`next`와의 관계(2026-11-11)**: 이 조사로 찾아 고친 소스 변경(A-457~A-465)은 `next`에도 같은 내용으로 들어 있고 두 브랜치의 `src`는 같다(2026-11-11 확인). 이 `ui-contract/`와 재현 기록은 그때 `ui-improvements`에만 있었으나 2026-11-16에 `next`로 합쳤고 지금은 `next`에서 고친다. 아래 표에서 "수정됨"이라고 한 항목은 두 브랜치 모두에 적용되어 있다.
 

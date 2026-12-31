@@ -41,6 +41,8 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelRepository
     @Autowired private lateinit var sharers: dev.yona.domain.issue.IssueSharerRepository
     @Autowired private lateinit var access: dev.yona.access.AccessControl
+    @Autowired private lateinit var sharing: dev.yona.domain.issue.IssueSharerService
+    @Autowired private lateinit var teamService: dev.yona.domain.team.TeamService
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
@@ -355,5 +357,22 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(List(2) { people.map { it.loginId } }, listOf(people.zip(assigned).map { (who, at) -> first("$base/issue/${at.number}", who, "&type=loginId") }, people.map { first(base, it, "&type=loginId") }))
         // 새로 찾아 고를 때는 나오지 않는다. 담당자가 아닌 사람은 아이디를 정확히 물어도 나오지 않는다
         assertEquals(listOf(null, null, null), listOf(first(base, site, ""), first(base, gone, ""), first(base, given.user().also { em.flush() }, "&type=loginId"))); assertEquals(false, similar.id == member.id)
+    }
+
+    @Test
+    fun `풀 리퀘스트를 쓰는 화면도 구성원이 아닌 사이트 관리자를 검색하고 후보가 잘리면 알린다 (I-649, I-651)`() {
+        project.projectScope = ProjectScope.PUBLIC; project.isCodeAccessibleMemberOnly = true; projects.save(project); val ops = given.siteAdmin(); val many = (1..12).map { given.user().also { given.join(it, project); it.name = "여럿 $it" } }; em.flush()
+        assertEquals(listOf(true, false), listOf("query=${ops.loginId}&", "").map { "\"${ops.loginId}\"" in screen.json(manager, "$base/mentionList?mentionType=user&code=true&${it}x=1") })
+        val cut = screen.jsonResponse(manager, "$base/assignableUsers?target=pullRequest&query=여럿"); assertEquals("items 10/12", cut.getHeader("Content-Range"))
+        val exact = many.first().also { it.loginId = "kim${it.id}" }; many[1].loginId = "kim${exact.id}0"; em.flush()
+        assertEquals(exact.loginId, Regex("\"loginId\":\"([^\"]*)\"").find(screen.json(manager, "$base/assignableUsers?target=pullRequest&query=${exact.loginId}&type=loginId"))?.groupValues?.get(1))
+    }
+
+    @Test
+    fun `조직 밖의 프로젝트 관리자가 공유해도 쓰기 팀의 사람이 공유받고 잠긴 계정은 팀에 넣지 못한다 (I-650, I-652)`() {
+        assertEquals("added", sharing.changeByProject(issue, manager, project.id!!, true)?.action); em.flush()
+        assertEquals(true, sharers.findByIssueId(issue.id!!).any { it.loginId == writer.loginId })
+        val organization = project.organization!!; val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val gone = given.orgUser(organization).also { it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val team = given.team(organization); em.flush()
+        assertEquals("INACTIVE_USER", teamService.addMember(team, gone.loginId, admin)?.name); assertEquals(null, given.membersOf(team)[gone.loginId])
     }
 }

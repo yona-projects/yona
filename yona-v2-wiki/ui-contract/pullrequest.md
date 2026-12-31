@@ -64,7 +64,7 @@ updated: 2027-01-01
 | `POST .../:id/close`, `POST .../:id/open` | 같은 파일 | 로그인, `CLOSE`, `REOPEN`. 닫기는 열린 요청만, 다시 열기는 병합되지 않은 닫힌 요청만 | 개요 하단 단추 |
 | `DELETE .../:id/deletefrombranch`, `POST .../:id/restorefrombranch` | 같은 파일 | 로그인, `READ`(`PULL_REQUEST`) 다음 `canManageFromBranch`: 받는 프로젝트에서 요청을 고칠 수 있는 사람(`UPDATE`) 또는 요청을 보낸 사람이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴 수 있어야 한다. 아니면 `403`. 지우거나 되살리지 못하면 `303` 개요에 경고(`pullRequest.fromBranch.notDeleted`, `notRestored`) | 병합된 요청의 상태 칸 |
 | `POST .../:id/reviews`, `POST .../:id/reviews/:reviewId/dismissals` | `K:pullrequest/PullRequestReviewController.kt` | 로그인, `READ`(해제는 `ACCEPT`) | 리뷰 판정 폼, 해제 폼 |
-| `POST .../:id/reviewRequests`, `.../reviewRequests/:reviewer/delete`, `GET .../reviewRequestCandidates` | `K:pullrequest/PullRequestReviewRequestController.kt` | 로그인, `UPDATE` | 리뷰어 상자 |
+| `POST .../:id/reviewRequests`, `.../reviewRequests/:reviewer/delete`, `.../teamReviewRequests/:teamId/delete`(팀의 요청 취소), `GET .../reviewRequestCandidates` | `K:pullrequest/PullRequestReviewRequestController.kt` | 로그인, `UPDATE` | 리뷰어 상자 |
 | `POST .../:id/assignees`, `POST .../:id/labels` | `K:pullrequest/PullRequestAssigneeLabelController.kt` | 로그인, `UPDATE` | 담당자와 라벨 상자 |
 | `POST .../:id/pendingReview/comments/:commentId/delete`, `POST .../:id/pendingReview/discard` | `K:pullrequest/PendingReviewController.kt` | 로그인, 프로젝트 읽기와 코드 접근(`@CodeAccessCheck`), 내 임시 댓글만 | 임시 리뷰 막대, 임시 댓글 삭제 |
 | `POST .../pullRequest/:pullRequestId/comments` | `K:code/ReviewCommentController.kt` | 로그인, 프로젝트에 `REVIEW_COMMENT` 만들기, 코드 접근(`@CodeAccessCheck`). 번호의 요청이 경로의 프로젝트(받는 프로젝트) 것이 아니면 `404` | 변경 탭의 댓글 입력 |
@@ -143,7 +143,7 @@ updated: 2027-01-01
 
 ### 1.6 빈 상태, 경계 값
 
-- 한 쪽 15개. 보낸 사람 선택지는 `users.findPullRequestContributors`(이 프로젝트로 요청을 보낸 적이 있는 사용자), 담당자 선택지는 이슈의 담당 가능 사용자 규칙(`listService.assignableUsers`).
+- 한 쪽 15개. 보낸 사람 선택지는 `users.findPullRequestContributors`(이 프로젝트로 요청을 보낸 적이 있는 사용자), 담당자 선택지는 풀 리퀘스트의 담당자로 정할 수 있는 사람(볼 수 있는 활성 사용자, I-444, I-545)과 이미 담당자인 사람.
 - 최근 푸시 기록은 **한 시간**(`RECENT_MILLIS`, `K:...ListController.kt`). 보여 주는 대상: 포크 프로젝트이면 그 프로젝트의 기록 전부(작성자 구분 없음), 아니면 현재 사용자가 `PULL_REQUEST`를 만들 수 있고 로그인했을 때 그 사용자가 이 프로젝트에서 포크한 프로젝트들의 기록.
 
 ---
@@ -236,11 +236,11 @@ updated: 2027-01-01
 | 승인 수 `dd.review-count` | 표시 | 프로젝트가 필요한 승인 수를 켰을 때(`requiredReviewerCount>0`) | `승인 n/m` | 없음 | | | |
 | 작성자 안내 | 표시 | 필요 승인 수가 있고 작성자가 리뷰어 목록에 있을 때 | `pullRequest.review.author.not.counted` | | | | |
 | 빈 상태 | 표시 | 리뷰 줄도 대기 줄도 없을 때 | `pullRequest.review.area.empty` | | | | |
-| 대기 중 줄 `dd.reviewer-row.pending` | 표시 | 리뷰 요청이 대기 중인 사람 | 아바타, 이름 링크, `리뷰 대기 중` 라벨. **`취소` 단추 `button.review-cancel`**(`data-url`)는 `canRequest`(수정 권한 + 열림)일 때만 | `POST <PR>/reviewRequests/<로그인ID>/delete`(본문 `{}`) | JSON `{"pending":[{loginId,name,avatarUrl}]}`. 성공하면 토스트(`pullRequest.review.request.cancelled`) + 리뷰 영역과 타임라인을 다시 읽음 | `UPDATE`. 서버는 열림 여부를 보지 않고 대기 중이 아니면 아무 일 없이 현재 목록을 돌려줌. 없는 사용자는 `404` | `K:...ReviewRequestController.kt` |
+| 대기 중 줄 `dd.reviewer-row.pending` | 표시 | 리뷰 요청이 대기 중인 사람과 팀 | 아바타, 이름 링크, `리뷰 대기 중` 라벨. **`취소` 단추 `button.review-cancel`**(`data-url`)는 `canRequest`(수정 권한 + 열림)일 때만 | `POST <PR>/reviewRequests/<로그인ID>/delete`(본문 `{}`). 팀이면 `POST <PR>/teamReviewRequests/<팀 번호>/delete` | JSON `{"pending":[{loginId,name,avatarUrl}]}`. 성공하면 토스트(`pullRequest.review.request.cancelled`) + 리뷰 영역과 타임라인을 다시 읽음 | `UPDATE`. 서버는 열림 여부를 보지 않고 대기 중이 아니면 아무 일 없이 현재 목록을 돌려줌. 없는 사용자는 `404` | `K:...ReviewRequestController.kt` |
 | 리뷰어 줄 `dd.reviewer-row[data-verdict]` | 표시 | 리뷰어별 최신 판정(대기 중인 사람은 빠짐) | 아바타, 이름, 판정 글자(`verdict-<판정>`, 툴팁은 시각), 해제됨 표시(툴팁은 시스템 해제면 새 커밋 때문일 때 `pullRequest.review.dismissed.stale`, 브랜치가 바뀌었을 때 `pullRequest.review.dismissed.branches`, 아니면 사유) | | | | |
 | 다시 요청 `button.review-rerequest` | 단추 | `canRequest`이고 작성자가 아닌 리뷰어 | 클릭이면 JSON `{reviewer:<로그인ID>}` | `POST <PR>/reviewRequests` | JSON 대기 목록. 후보가 아니거나 닫힌 요청은 `400`(`error.validation`). 성공이면 토스트 `pullRequest.review.request.done` | `UPDATE` | `K:...ReviewRequestController.kt` |
 | 해제 폼 `form.review-dismiss` | 폼 | `canAccept`이고 아직 해제되지 않았고 판정이 `COMMENTED`가 아닌 줄 | 사유 입력(`name=message`, 최대 255자) + `리뷰 해제` | `POST <PR>/reviews/<리뷰번호>/dismissals` | 성공 `303` 개요. 사유 없음, 이미 해제 `400`, 없는 리뷰 `404` | `ACCEPT` | `K:...ReviewController.kt` |
-| 리뷰 요청 상자 `select#review-request` | select2(원격 검색) | `canRequest`(수정 권한 + 열림) | 한 글자 이상 입력(`minimumInputLength:1`)해 후보를 고르면 즉시 요청. 아래 스크립트 | `GET <PR>/reviewRequestCandidates?query=` → `POST <PR>/reviewRequests` | 후보 응답은 최대 20명, 빈 검색어는 빈 목록 | `UPDATE` | `K:...ReviewRequestController.kt` |
+| 리뷰 요청 상자 `select#review-request` | select2(원격 검색) | `canRequest`(수정 권한 + 열림) | 한 글자 이상 입력(`minimumInputLength:1`)해 후보를 고르면 즉시 요청. 아래 스크립트 | `GET <PR>/reviewRequestCandidates?query=` → `POST <PR>/reviewRequests` | 후보 응답은 최대 20명이고 그 뒤에 요청할 수 있는 팀(`조직/팀`)이 온다. 빈 검색어는 빈 목록 | `UPDATE` | `K:...ReviewRequestController.kt` |
 
 **스크립트 `pullrequest.Reviewers.js`**(`view.html`: 요청 상자가 있거나 리뷰 줄이나 대기 줄이 있을 때만 불러옴): 상자 값이 바뀌면 `POST <data-request-url>`(JSON `{reviewer}`)를 보내고 성공하면 토스트와 함께 `window.location.href`를 다시 읽어 `DOMParser`로 `#review-area`만 바꾸고(스크립트 제거) 요청 상자를 다시 묶는다. 읽어 온 문서에 `#review-area`가 없으면 바꾸지 않는다. 고른 요청이 실패하면 상자를 비운다. 타임라인은 `data-timeline-url`(담당자 영역이 있을 때만 값이 있고 없으면 빈 문자열)로 다시 읽는다. 취소와 다시 요청 단추는 문서에 위임하고, 응답을 기다리는 동안 거듭 누르면 보내지 않는다. 실패하면 토스트 `error.failedTo`(`pullRequest.review.area.title`, 상태 코드, 상태 글자).
 
@@ -427,9 +427,9 @@ updated: 2027-01-01
 
 ### 6.2 `POST .../fork`와 clone 화면
 
-- `K:pullrequest/ForkController.kt`: `bind`가 `ProjectNameRules.violations(name)`이 있거나 `projectScope`가 모르는 값이면 `null`을 돌려주고, `/fork`는 `400`(`error.validation`, 프로젝트 레이아웃, 메뉴 `PULL_REQUEST`) 오류 화면이다(발견 PR-F17). 대상 소유자에게 같은 이름이 이미 있으면 `303`으로 `.../newFork?forkOwner=<대상>`에 경고 `project.name.duplicate`. 아니면 **화면** `pullrequest/clone`(상태 200)을 그린다. 어노테이션 `@Transactional(readOnly = true)`.
+- `K:pullrequest/ForkController.kt`: `bind`가 `ProjectNameRules.violations(name)`이 있거나 `projectScope`가 모르는 값이거나 원본보다 넓은 공개 범위이면(D-169) `null`을 돌려주고, `/fork`는 `400`(`error.validation`, 프로젝트 레이아웃, 메뉴 `PULL_REQUEST`) 오류 화면이다(발견 PR-F17). 대상 소유자에게 같은 이름이 이미 있으면 `303`으로 `.../newFork?forkOwner=<대상>`에 경고 `project.name.duplicate`(조직의 팀이 쓰는 이름이면 `project.name.duplicate.team`). 아니면 **화면** `pullrequest/clone`(상태 200)을 그린다. 어노테이션 `@Transactional(readOnly = true)`.
 - `T:pullrequest/clone.html`: `legend`(`fork.forking(원본 소유자, 원본 이름, 대상 소유자, 대상 이름)`)와 안내 2문단. 문서 준비 때 `NProgress.start()` 후 **3초 뒤** `yona.http.post(cloneUrl, {owner, name, projectScope}, cb)`를 보낸다. 응답 `{status, url}`: `status === "failed"`이면 `$yona.alert(fork.failed)` 확인 뒤 `location.replace(data.url)`, 아니면 곧바로 `location.replace(data.url)`. 요청 자체가 실패하면(시간 초과, 세션 만료, 서버 오류) 진행 막대를 끝내고 같은 알림(2단계 인증 설정 화면으로 넘어갔으면 그 까닭) 뒤 원본의 `pullRequests`로 간다.
-- `POST .../clone`: `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`, `@ResponseBody`. 이름 규칙 위반이나 모르는 공개 범위, 같은 이름이 있거나 원본이 없으면 `{"status":"failed","url":"<원본>/pullRequests"}`. 포크 중 예외도 같은 실패. 성공이면 `{"status":"success","url":"<새 프로젝트>"}`. 이 메서드에는 메서드 수준 `@AnonymousCheck(requiresLogin)`가 없고 클래스 수준만 있다(익명은 `IsCreatable`에서 `403`).
+- `POST .../clone`: `@IsCreatable(FORK)`, `@CodeAccessCheck`, `@RequiresVcs(FORK)`, `@ResponseBody`. 이름 규칙 위반이나 모르는 공개 범위, 원본보다 넓은 공개 범위, 같은 이름의 프로젝트나 팀이 있거나 원본이 없으면 `{"status":"failed","url":"<원본>/pullRequests"}`. 포크 중 예외도 같은 실패. 성공이면 `{"status":"success","url":"<새 프로젝트>"}`. 이 메서드에는 메서드 수준 `@AnonymousCheck(requiresLogin)`가 없고 클래스 수준만 있다(익명은 `IsCreatable`에서 `403`).
 
 ### 6.3 권한
 

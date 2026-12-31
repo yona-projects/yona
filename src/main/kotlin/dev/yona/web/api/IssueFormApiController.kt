@@ -84,8 +84,11 @@ class IssueFormApiController(
         val nodes = mutableListOf<Map<String, Any?>>()
         val possible = if (target == "pullRequest") pullRequestAssignees.candidates(project, viewer) else null
         if (possible != null && query.isNotEmpty()) {
-            possible.filter { who -> listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true } }.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
-            return nodesOf.json(nodes)
+            // 이슈의 검색과 같이, 열 명을 넘으면 전체 수를 알리고 `type`이 있으면 그 항목에서만 찾는다
+            val fields: (dev.yona.domain.user.User) -> List<String?> = { who -> when (type) { "loginId" -> listOf(who.loginId); "name" -> listOf(who.name); "englishName" -> listOf(who.englishName); "email" -> listOf(who.email); else -> listOf(who.loginId, who.name, who.englishName) } }
+            val matching = nodesOf.exactFirst(possible.filter { who -> fields(who).any { it?.contains(query, ignoreCase = true) == true } }, { emptyList() }, query, type)
+            matching.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).also { if (matching.size > ApiUserNodes.MAX_FETCH_USERS) it.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${matching.size}") }.body(nodes)
         }
 
         if (query.isEmpty()) {

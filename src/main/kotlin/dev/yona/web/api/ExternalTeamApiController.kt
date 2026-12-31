@@ -162,7 +162,7 @@ class ExternalTeamApiController(
     @ApiResponse(responseCode = "200", description = "구성원", content = [Content(schema = Schema(implementation = TeamMemberResult::class))])
     @ApiResponse(responseCode = "400", description = "역할이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "조직이나 팀이나 사용자가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "조직 구성원이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "조직 구성원이 아니거나 활성 계정이 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PutMapping("$TEAM/members/{loginId}")
     @Transactional
     fun setMember(@PathVariable org: String, @PathVariable team: String, @PathVariable loginId: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
@@ -267,6 +267,7 @@ class ExternalTeamApiController(
         TeamError.NAME_TAKEN -> requests.message(HttpStatus.CONFLICT, "the name is already used by a team or project of the organization")
         TeamError.DESCRIPTION_TOO_LONG -> requests.message(HttpStatus.BAD_REQUEST, "description is too long")
         TeamError.NOT_ORGANIZATION_MEMBER -> requests.message(HttpStatus.CONFLICT, "not a member of the organization")
+        TeamError.INACTIVE_USER -> requests.message(HttpStatus.CONFLICT, "the account is not active")
         TeamError.ALREADY_MEMBER -> requests.message(HttpStatus.CONFLICT, "already a member")
         TeamError.NOT_MEMBER, TeamError.UNKNOWN_TEAM -> requests.notFound()
         TeamError.OTHER_ORGANIZATION -> requests.message(HttpStatus.BAD_REQUEST, "the project belongs to another organization")

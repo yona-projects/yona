@@ -130,7 +130,7 @@ updated: 2027-01-01
 |---|---|
 | 비로그인 | `303 → /users/loginform?redirectUrl=...`, 경고 `user.login.alert` |
 | 프로젝트 없음 | 403 오류 화면(`error.forbidden.or.notfound`, `ProjectCheckStage`). 비로그인은 앞의 로그인 검사에서 303이다 |
-| 읽기 권한 없음, 코드 접근이 구성원으로 제한된 프로젝트의 비구성원(엑셀 포함) | 403 오류 화면 |
+| 읽기 권한 없음, 코드 접근이 구성원으로 제한된 프로젝트의 코드를 볼 수 없는 사람(엑셀 포함) | 403 오류 화면 |
 | 숫자 아닌 `authorId`, `participantId`, `pageNum`, 모르는 `state`, 모르는 `orderDir` | `400` HTML |
 | `format=xls` | 엑셀 |
 

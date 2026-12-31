@@ -55,7 +55,11 @@ class MentionListService(
         ids += sharers
         viewer?.id?.let { ids -= it }
         // 비공개나 그룹 공개 프로젝트에서는 글을 볼 수 있는 사람만 부를 수 있다. 공유받은 이슈이면 공유받은 사람도 본다
-        readerIds(project, code)?.let { ids.retainAll(it + sharers) }
+        readerIds(project, code)?.let {
+            ids.retainAll(it + sharers)
+            if (query.isNotEmpty()) ids += it // 구성원이 아닌 사이트 관리자도 볼 수 있으므로 검색하면 나온다(I-649)
+            viewer?.id?.let { me -> ids -= me }
+        }
         return withViewerLast(firstMatching(ids, query), viewer)
     }
 

@@ -19,7 +19,7 @@ sources:
   - ui-client-storage.md
   - ui-shortcuts.md
   - esm-skeleton.md
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 스크립트 TypeScript 전환 조사: 현황과 단계 후보
@@ -63,7 +63,7 @@ updated: 2026-12-29
 - **TypeScript 빌드가 있다(D-139 승인, A-470).** 원본은 `src/main/frontend/ts`, 컴파일러는 `build-tools/ts`(`typescript 5.9.3`, `tsc` 단독), Gradle `installTs`와 `compileTs`가 빌드 때 `build/generated/ts`에 만들고 커밋하지 않는다. 6절의 권장안 그대로이다. 설명은 [ui-ts-build.md](ui-ts-build.md)에 있다.
 - **TypeScript로 새로 쓴 모듈은 6개(576줄)이다**: `core/config.ts`, `core/page.ts`, `shell/fill.ts`, `shell/navigation.ts`, `shell/shortcuts.ts`, `shell/sidebar.ts`. 전역 선언은 `types/yona-globals.d.ts`이다. **옛 `esm/` 모듈은 하나도 `.ts`로 옮기지 않았다**(7.3절의 묶음 0~7은 시작하지 않았다). IndexedDB 저장소(N2)도 없다.
 - **`esm/`는 97개 모듈 약 2만 줄이다.** 표의 88개는 모두 남아 있고 9개가 늘었다: `EventLabel.js`, `content.js`(영역을 바꾼 뒤의 초기화), `service/code.DiffTree.js`, `service/member.Role.js`, `service/oauth.Transfer.js`, `service/organization.Delete.js`, `service/pullrequest.Timeline.js`, `service/site.DataImport.js`, `service/user.NotificationProjects.js`. `common/` 3개는 981줄이다.
-- **`<script`를 가진 템플릿은 107개**(전체 232개), 인라인 JS는 120블록 2,125줄, `th:inline="javascript"` 블록은 82개이다. `project/change-vcs.html`, `project/delete.html`, `project/transfer.html`은 `project/danger.html` 하나로 합쳤고, 웹훅 등록은 `project/webhook-new.html`로 나뉘었다.
+- **`<script`를 가진 템플릿은 107개**(전체 239개), 인라인 JS는 120블록 2,125줄, `th:inline="javascript"` 블록은 82개이다. `project/change-vcs.html`, `project/delete.html`, `project/transfer.html`은 `project/danger.html` 하나로 합쳤고, 웹훅 등록은 `project/webhook-new.html`로 나뉘었다.
 - **`$yona.loadModule`의 폴백 불러오기는 없앴다.** 등록되지 않은 모듈이면 콘솔 오류를 남기고 `false`를 돌려준다. `$yona.setScriptPath`도 없다.
 - **JS 시험은 106개 파일이고 푸시하면 CI가 모두 돌린다**(`.github/workflows/ci.yml`의 `node src/test/js/run.mjs`, A-687). Gradle과는 지금도 연결하지 않았다. Playwright는 상위 폴더가 아니라 `src/test/js/package.json`이 고정한 판을 쓴다.
 

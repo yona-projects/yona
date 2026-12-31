@@ -26,7 +26,7 @@ updated: 2026-12-31
 | `PATCH …/teams/{team}` `{name, description, notificationsEnabled, allProjectsPermission}` | `write:org` | 팀을 관리하는 사람. `allProjectsPermission`은 조직 관리자 | 보낸 항목만 바꾼다. `allProjectsPermission`이 `null`이면 거둔다 |
 | `DELETE …/teams/{team}` | `write:org` | 조직 관리자 | 204 |
 | `GET …/teams/{team}/members` | `read:org` | 위와 같다 | `{loginId, name, role}` |
-| `PUT …/members/{loginId}` `{role}` | `write:org` | 팀을 관리하는 사람 | 넣거나 역할을 바꾼다. 역할을 생략하면 새 사람은 `member`이고 이미 있으면 그대로 둔다. 없는 사용자는 404, **조직 구성원이 아니면 409** |
+| `PUT …/members/{loginId}` `{role}` | `write:org` | 팀을 관리하는 사람 | 넣거나 역할을 바꾼다. 역할을 생략하면 새 사람은 `member`이고 이미 있으면 그대로 둔다. 없는 사용자는 404, **조직 구성원이 아니거나 잠긴 계정이면 409**(I-652) |
 | `DELETE …/members/{loginId}` | `write:org` | 팀을 관리하는 사람, 본인 | 204. 팀에 없으면 404 |
 | `GET …/teams/{team}/projects` | `read:org` | 위와 같다 | 읽을 수 있는 프로젝트만 `{owner, name, permission}` |
 | `PUT …/projects/{project}` `{permission}` | `write:org` | 그 프로젝트의 관리자, 조직 관리자 | 200. 없거나 읽을 수 없으면 404 |

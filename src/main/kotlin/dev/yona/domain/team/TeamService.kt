@@ -42,6 +42,9 @@ enum class TeamError(val messageKey: String) {
     /** 없는 사용자이거나 이 조직의 구성원이 아니다. */
     NOT_ORGANIZATION_MEMBER("team.error.notOrganizationMember"),
 
+    /** 잠겼거나 지워진 계정이다. 들어올 수 없는 사람이라 팀에 새로 넣지 않는다. */
+    INACTIVE_USER("team.error.inactiveUser"),
+
     /** 이미 팀에 있다. */
     ALREADY_MEMBER("team.error.alreadyMember"),
 
@@ -149,6 +152,7 @@ class TeamService(
             // 조직에서 내보내는 요청도 같은 조직 행을 잠그므로 여기서는 나갔는지가 정해져 있다
             if (!permissions.belongsToOrganization(user.id, current.organization?.id)) return@changing TeamError.NOT_ORGANIZATION_MEMBER
             if (memberOf(current, requireNotNull(user.id)) != null) return@changing TeamError.ALREADY_MEMBER
+            if (user.state != dev.yona.domain.enumeration.UserState.ACTIVE) return@changing TeamError.INACTIVE_USER
             members.save(TeamUser(team = current, user = user, role = TeamRole.MEMBER, createdDate = Date()))
             audit.record(memberEvent("org.team_member_added", current, user, mapOf("role" to TeamRole.MEMBER.name)))
             null

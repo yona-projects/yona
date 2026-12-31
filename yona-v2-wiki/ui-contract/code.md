@@ -90,7 +90,7 @@ updated: 2027-01-01
 
 | 요청 | 응답 |
 |---|---|
-| `GET /code` | 저장소가 비면 nohead 화면 `200`, 아니면 `303 /code/<기본 브랜치>`(`refs/heads/` 접두어 제거). 코드 제한 프로젝트의 비구성원은 `403` |
+| `GET /code` | 저장소가 비면 nohead 화면 `200`, 아니면 `303 /code/<기본 브랜치>`(`refs/heads/` 접두어 제거). 코드 제한 프로젝트에서는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 `403` |
 | `GET /code/:branch[/*path]` | 폴더 또는 파일 화면 `200`. 없으면 `404` |
 | `GET /code/!`, `/code/:branch/!`, `.../!/*path` | JSON `200`. 없으면 본문 없는 `404` |
 | 파일 크기 한도 | `yona.code-browser-max-file-size`(기본 1MB, 정의 `K:`가 아니라 `YonaProperties.codeBrowserMaxFileSize`). 넘으면 `data`가 비어 `tooBig` |
@@ -100,7 +100,7 @@ updated: 2027-01-01
 ## 2. 비어 있는 저장소(nohead 3종)
 
 - 그리는 곳: `CodeBrowserController.codeBrowser`가 `service.isEmpty(project)`일 때 `NoheadViews.of`(`K:code/NoheadViews.kt`). 템플릿은 `project.vcs`가 Subversion이면 `nohead-svn`, Mercurial이면 `nohead-hg`, 아니면 `nohead`. 제목 `프로젝트 - 코드`(Subversion은 `title.commitHistory`). 커밋 이력 화면은 이 화면을 쓰지 않는다(빈 저장소는 `404`, 발견 code-F6).
-- 모델: `cloneUrl`(구성원이면 `로그인ID@` 포함, 사이트 관리자와 Subversion은 넣지 않음), `sshCloneUrl`(SSH를 켠 사이트만. Git, Mercurial, Subversion 모두, X-55), `loginId`, `canUpdate`(프로젝트 `UPDATE`).
+- 모델: `cloneUrl`(구성원과 쓰기 이상의 팀으로 들어온 사람이면 `로그인ID@` 포함, 사이트 관리자와 Subversion은 넣지 않음), `sshCloneUrl`(SSH를 켠 사이트만. Git, Mercurial, Subversion 모두, X-55), `loginId`, `canPush`(커밋을 만들 수 있는지. 코드를 올릴 수 있는 사람이다).
 - 요소(`T:code/nohead.html`): `code.nohead`(HTML 안내 글), **코드를 올릴 수 있는 `canPush`일 때만**(D-170) 안내 블록 전체. SSH를 켰으면 `HTTP`/`SSH` 전환 단추(`.clone-protocol`, 클릭이 선택 표시와 `.clone-url` 글자를 바꿈, 인라인 스크립트). 이어서 명령 예시 4단락(복제 후 첫 커밋, 새로 만들기, 원격 추가, pull과 push)의 `pre code`. Mercurial(`nohead-hg.html`)은 `hg` 명령 3단락, Subversion(`nohead-svn.html`)은 `svn co <주소> --username <로그인ID>`와 첫 커밋 예시 하나와 인증 방법 안내(`.nohead-auth-http`는 개인용 토큰, SSH를 켰으면 `.nohead-auth-ssh`도). SSH를 켰으면 세 화면 모두 전환 단추가 있다.
 - 스크립트 `code.Nohead.js`: 창이 포커스를 받으면 즉시 한 번, 그 뒤 5초마다 `GET code/HEAD/!/`(상대 주소, 페이지가 `/o/p/code`일 때 `/o/p/code/HEAD/!/`)를 보내 성공(JSON `200`)하면 `document.location.reload()`. 블러에서 멈춘다. 저장소가 비어 있는 동안 메타 응답이 `404`라 계속 대기한다. 비구성원도(안내 블록이 없어도) 폴링한다.
 - 권한: 읽기(`/code`의 `@IsAllowed(READ)`와 구성원 제한). 안내 블록은 프로젝트 `UPDATE` 권한자(매니저, 조직 관리자, 사이트 관리자)만.
@@ -202,7 +202,7 @@ updated: 2027-01-01
 |---|---|---|---|
 | `POST /:user/:project/commit/:commitId/comments` | `contents`(필수), `thread.id`(선택), 범위(`path`, `startSide`, `startLine`, `startColumn`, `endSide`, `endLine`, `endColumn`: 줄과 열 네 값이 모두 숫자이면 코드 범위 스레드, 아니면 파일 단위) | `@IsCreatable(COMMIT_COMMENT)`, `@CodeAccessCheck` | `303 <댓글 위치>`. `contents` 비면 `400`(메뉴 `PROJECT_HOME`), 커밋 없음 `404`, 스레드 불일치 `400`(메뉴 `CODE`) |
 | `POST /:user/:project/pullRequest/:pullRequestId/comments[?commitId=]` | 위 + `pending=true`(임시 저장). `commitId`는 쿼리 문자열만 읽는다 | `@IsCreatable(REVIEW_COMMENT)`, `@CodeAccessCheck`, `@RequiresVcs(PULL_REQUESTS)`. 번호의 PR은 경로의 프로젝트(받는 프로젝트) 것이어야 한다 | `303 .../pullRequest/<번호>/changes[/<커밋>]#comment-<번호>`. 첨부 flash. 내용 비면 `400`, 없거나 경로 프로젝트의 것이 아닌 번호 `404`, 스레드 불일치 `400` |
-| `POST /threads/:id/open`, `/close` | 없음 | 스레드에 `REOPEN`, `CLOSE`(작성자, 매니저, 구성원, 조직 구성원, 조직 관리자, 사이트 관리자). 코드를 구성원에게만 연 프로젝트에서는 구성원과 사이트 관리자만이고 댓글의 수정과 삭제도 같다(A-764) | `200` 빈 본문. 없으면 `404`, 권한 없음 `403`(익명도 `403`) |
+| `POST /threads/:id/open`, `/close` | 없음 | 스레드에 `REOPEN`, `CLOSE`(작성자, 매니저, 구성원, 조직 구성원, 조직 관리자, 사이트 관리자). 코드를 구성원에게만 연 프로젝트에서는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)만이고, 읽기 팀으로만 보는 사람은 자기가 쓴 것만이다(D-178). 댓글의 수정과 삭제도 같다(A-764) | `200` 빈 본문. 없으면 `404`, 권한 없음 `403`(익명도 `403`) |
 | `POST /comments/review_comment/:id/edit` | `contents` | 로그인. 공개 댓글 `UPDATE`, 임시 댓글 작성자 | `200 {id, edited, bodyHtml}`, 권한 없음 `403`, 공백 `400`, 없는 임시 댓글 `404` |
 | `DELETE /comments/review_comment/:id`, `DELETE /comments/code_comment/:id` | 없음 | 댓글 `DELETE`(작성자, 매니저, 조직 관리자, 사이트 관리자. 일반 구성원은 불가, D-48) | `200` 빈 본문. 종류 모름, 없는 대상 `400`, 권한 없음 `403` |
 | `POST <PR>/pendingReview/comments/:commentId/delete` | 없음 | 로그인, 코드 접근(`@CodeAccessCheck`), 내 임시 댓글만 | `303 <PR>/changes`, 아니면 `404` |
