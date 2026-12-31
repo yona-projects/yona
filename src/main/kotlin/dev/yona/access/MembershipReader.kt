@@ -70,16 +70,16 @@ class MembershipReader(private val entityManager: EntityManager) {
             .resultList.map { it.toLong() }.distinct()
 
     /**
-     * 사용자가 구성원이나 팀으로 들어가 있는 프로젝트이다([MembershipConditions.joined]). 내 소유도 있다. 번호 순서이다 (v1.6 `Project.findProjectsByMember`. v1.6은 사이트 관리자 역할로 들어간 것도
+     * 사용자가 구성원이나 팀으로 들어가 있는 프로젝트이다([MembershipConditions.joined]). 내 소유는 사이트 관리자 역할로만 등록되어 있어도 있다(I-687). 번호 순서이다 (v1.6 `Project.findProjectsByMember`. v1.6은 사이트 관리자 역할로 들어간 것도
      * 넣어 사이드바와 달랐다).
      */
     fun projectsOf(userId: Long): List<Project> =
-        entityManager.createQuery("select p from Project p where ${MembershipConditions.joined("p", "user", "siteManager")} order by p.id", Project::class.java)
+        entityManager.createQuery("select p from Project p where ${MembershipConditions.joined("p", "user", "siteManager")} or $OWNED order by p.id", Project::class.java)
             .setParameter("user", userId).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList
 
-    /** [projectsOf] 가운데 팀이 아니라 구성원으로 등록되어 들어가 있는 프로젝트의 번호이다. */
+    /** [projectsOf] 가운데 팀이 아니라 구성원으로 등록되어 들어가 있거나 자신이 소유한 프로젝트의 번호이다. */
     fun registeredProjectIds(userId: Long): Set<Long> =
-        entityManager.createQuery("select pu.project.id from ProjectUser pu where pu.user.id = :user and pu.role.id <> :siteManager", java.lang.Long::class.java)
+        entityManager.createQuery("select p.id from Project p where exists (select 1 from ProjectUser pu where pu.project.id = p.id and pu.user.id = :user and pu.role.id <> :siteManager) or $OWNED", java.lang.Long::class.java)
             .setParameter("user", userId).setParameter("siteManager", RoleType.SITEMANAGER.id).resultList.mapTo(HashSet()) { it.toLong() }
 
     /** [projectsOf]에 사이트 관리자 역할로 들어간 것까지 더한 프로젝트이다. 참여한 곳이 아니라 다룰 수 있는 곳을 고를 때 쓴다. */
@@ -89,5 +89,8 @@ class MembershipReader(private val entityManager: EntityManager) {
     private companion object {
         /** 한 질의에 넘기는 번호의 수이다. */
         const val MAX_IDS = 1000
+
+        /** `:user`의 사용자가 프로젝트 `p`를 소유한 조건이다. */
+        const val OWNED = "exists (select 1 from User me where me.id = :user and lower(me.loginId) = lower(p.owner))"
     }
 }

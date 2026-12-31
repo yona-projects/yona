@@ -165,6 +165,8 @@ class PullRequestCreateController(
     fun mergeResultOf(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, response: HttpServletResponse): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         val saved = pullRequestService.findOne(project, id) ?: return ErrorViews.notFound()
+        // 병합되거나 닫힌 뒤에 보내는 저장소에 올린 커밋은 이 요청의 것이 아니다. 읽을 수 없는 포크의 새 커밋이 드러나지 않게 열린 요청만 확인한다(I-686)
+        if (saved.state != dev.yona.domain.enumeration.State.OPEN) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val from = requireNotNull(saved.fromProject)
         val fromBranch = pullRequestBranches.canonical(from, saved.fromBranch); val toBranch = pullRequestBranches.canonical(project, saved.toBranch)
         if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")

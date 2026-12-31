@@ -43,6 +43,7 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var access: dev.yona.access.AccessControl
     @Autowired private lateinit var sharing: dev.yona.domain.issue.IssueSharerService
     @Autowired private lateinit var teamService: dev.yona.domain.team.TeamService
+    @Autowired private lateinit var memberships: dev.yona.access.MembershipReader
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
@@ -423,5 +424,20 @@ class UsableControlsTest : AbstractIntegrationTest() {
             return listOf(form.status, screen.open(user, "$url?fromProjectId=${fork.id}&toProjectId=${project.id}&fromBranch=refs/heads/feature&toBranch=refs/heads/master").status)
         }
         assertEquals(listOf(listOf(200, 200), listOf(200, 200), listOf(403)), listOf(manager, colleague, outsider).map(::checked))
+    }
+
+    @Test
+    fun `병합된 풀 리퀘스트의 수정 화면 주소로 그 뒤에 비공개 포크에 올린 커밋을 볼 수 없다 (I-686)`() {
+        val fork = given.project().also { it.originalProject = project; projects.save(it); repositories.createRepository(it) }
+        for (target in listOf(project, fork)) dev.yona.support.GitTestSupport.commitFiles(repositories, target, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, fork, "refs/heads/feature")
+        val request = given.pullRequest(project, given.manager(fork)).also { it.fromProject = fork }; em.flush(); val path = "$base/pullRequest/${request.number}/mergeResult"
+        val open = screen.open(member, path).status; request.state = dev.yona.domain.enumeration.State.MERGED; em.flush(); val merged = screen.open(member, path).status; request.state = dev.yona.domain.enumeration.State.CLOSED; em.flush()
+        assertEquals(listOf(200, 400, 400), listOf(open, merged, screen.open(member, path).status))
+    }
+
+    @Test
+    fun `자기가 소유한 프로젝트는 사이트 관리자로만 등록되어 있어도 참여 중인 프로젝트이다 (I-687)`() {
+        val boss = given.user(); val own = given.project(owner = boss.loginId!!.uppercase()).also { given.join(boss, it, RoleType.SITEMANAGER) }; val other = given.project().also { given.join(boss, it, RoleType.SITEMANAGER) }; em.flush()
+        assertEquals(listOf(true, false), memberships.projectsOf(boss.id!!).map { it.id }.let { ids -> listOf(own, other).map { it.id in ids } })
     }
 }

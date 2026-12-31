@@ -124,6 +124,9 @@ const Write = function(options){
         vars.isMerging = !!(data.fromBranch && data.toBranch);
 
         if(!vars.isMerging){
+            if(vars.isEditing){ // 지운 브랜치의 요청이다. 확인 중이라는 안내를 남기지 않는다
+                _showMergeResult({"message": Messages("pullRequest.diff.noChanges"), "cssClass": "alert-info"});
+            }
             NProgress.done();
             return;
         }
@@ -288,7 +291,8 @@ const Write = function(options){
         }
 
         // Check whether required field is empty
-        const requiredField = _getFormValue();
+        // 수정 화면의 브랜치는 바꿀 수 없고, 지운 브랜치이면 비어 있다. 숨은 입력란이 원래 값을 보낸다
+        const requiredField = vars.isEditing ? {"title": _getFormValue().title} : _getFormValue();
 
         for(const fieldName in requiredField){
             if(requiredField[fieldName].length === 0){
