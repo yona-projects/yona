@@ -2,7 +2,7 @@
 title: Subversion
 type: web
 sources: [app/playRepository/SVNRepository.java, app/playRepository/SvnCommit.java, app/controllers/SvnApp.java, app/controllers/CodeApp.java, app/controllers/CodeHistoryApp.java, app/controllers/CompareApp.java, app/views/code/nohead_svn.scala.html, app/views/code/svnDiff.scala.html, app/views/code/compare_svn.scala.html, app/utils/PlayServletRequest.java, app/utils/PlayServletResponse.java, app/models/CommitComment.java, app/models/Project.java:350-395]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Subversion

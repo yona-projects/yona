@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 보기
 type: web
 sources: [app/controllers/PullRequestApp.java:369-420, app/controllers/ReviewApp.java, app/views/git/view.scala.html, viewChanges.scala.html, partial_info.scala.html, partial_state.scala.html, partial_branch.scala.html, partial_pull_request_event.scala.html, partial_reviewlist.scala.html, app/models/PullRequest.java:1005-1184, app/models/CodeCommentThread.java, app/controllers/ProjectApp.java:541-600]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 풀 리퀘스트 보기

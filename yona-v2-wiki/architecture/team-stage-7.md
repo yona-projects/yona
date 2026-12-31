@@ -7,7 +7,7 @@ sources:
   - src/main/kotlin/dev/yona/security/ApiScopeRules.kt
   - src/main/kotlin/dev/yona/web/api/ExternalPullRequestWriteApiController.kt
   - docs/magpie/tools-yona/operations.md
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 팀 기능 단계 7 상세 명세: REST, yona-cli, Magpie (X-44, T7)

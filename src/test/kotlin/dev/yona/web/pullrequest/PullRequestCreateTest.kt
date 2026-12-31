@@ -224,7 +224,7 @@ class PullRequestCreateTest : AbstractIntegrationTest() {
         assertTrue(doc.selectFirst("#mergeResult")!!.hasAttr("data-pullrequest-title"), "비어 있어도 속성은 남는다 (v1.6)")
         assertEquals("", doc.selectFirst("#mergeResult")!!.attr("data-pullrequest-title"))
         assertEquals("둘째\n첫째", doc.selectFirst("#mergeResult")!!.attr("data-pullrequest-body"))
-        val none = page("/${s.fork.owner}/${s.fork.name}/newPullRequest/mergeResult?fromProjectId=${s.origin.id}&toProjectId=${s.origin.id}&fromBranch=refs/heads/master&toBranch=refs/heads/master", login(s.owner))
+        val none = page("/${s.fork.owner}/${s.fork.name}/newPullRequest/mergeResult?fromProjectId=${s.fork.id}&toProjectId=${s.fork.id}&fromBranch=refs/heads/master&toBranch=refs/heads/master", login(s.owner))
         assertTrue(none.selectFirst("#mergeResult")!!.hasAttr("data-pullrequest-body"), "본문 속성도 비어 있어도 남는다")
         assertNotNull(none.selectFirst("#mergeResult h5")); assertNull(none.selectFirst("#mergeResult")!!.attr("data-conflict").takeIf { it.isNotEmpty() })
     }
@@ -436,7 +436,7 @@ class PullRequestCreateTest : AbstractIntegrationTest() {
         assertEquals(404, result(from = "99999999999999999999"))
         assertEquals(400, result(fromBranch = "refs/heads/none")); assertEquals(400, result(toBranch = "refs/heads/none"))
         assertEquals(200, result(fromBranch = null, toBranch = null))
-        val empty = projects.save(Project(owner = s.owner.loginId, name = "empty${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(empty)
+        val empty = projects.save(Project(owner = s.owner.loginId, name = "empty${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(empty); projectUsers.save(ProjectUser(user = s.owner, project = empty, role = roles.findById(RoleType.MANAGER.id).get())); em.flush()
         assertEquals(400, result(from = empty.id.toString(), fromBranch = null))
         mockMvc.perform(get("/${s.fork.owner}/${s.fork.name}/newPullRequestForm").session(session).param("fromProjectId", "99999999999999999999")).andExpect(status().isNotFound)
     }

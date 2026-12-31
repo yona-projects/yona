@@ -387,4 +387,22 @@ class UsableControlsTest : AbstractIntegrationTest() {
         )
         assertEquals(listOf(listOf(0, 403, 403), listOf(1, 200, 303)), listOf(both, writer).map(::answers))
     }
+
+    @Test
+    fun `자기 포크의 화면에서 시작해도 보낼 수 없는 저장소의 브랜치로는 풀 리퀘스트를 만들지 못한다 (I-664)`() {
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val both = given.teammate(project.organization!!, all = WRITE).also { person -> given.team(project.organization!!).also { given.put(it, person); given.grant(it, project, READ) } }
+        fun fork(user: User) = given.project().also { it.originalProject = project; projects.save(it); repositories.createRepository(it); menuSettings.save(ProjectMenuSetting(project = it, code = true, pullRequest = true)); given.join(user, it, RoleType.MANAGER); dev.yona.support.GitTestSupport.commitFiles(repositories, it, mapOf("a.txt" to "1".toByteArray())) }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/feature")
+        val forks = listOf(both, writer).map { it to fork(it) }; em.flush()
+        val ids = "fromProjectId=${project.id}"
+        val seen = forks.map { (user, own) -> val at = "/${own.owner}/${own.name}"
+            listOf(
+                screen.page(user, "$at/newPullRequestForm").select("select[name=fromProjectId] option[value=${project.id}]").size, screen.open(user, "$at/newPullRequestForm?$ids&toProjectId=${own.id}").status,
+                screen.open(user, "$at/newPullRequest/mergeResult?$ids&toProjectId=${own.id}&fromBranch=refs/heads/feature&toBranch=refs/heads/master").status,
+                screen.send(user, "$at/pullRequests", "fromProjectId" to project.id.toString(), "toProjectId" to own.id.toString(), "fromBranch" to "refs/heads/feature", "toBranch" to "refs/heads/master", "title" to "t", "body" to "b").status
+            )
+        }
+        assertEquals(listOf(listOf(0, 403, 403, 403), listOf(1, 200, 200, 303)), seen)
+    }
 }

@@ -1,6 +1,5 @@
 package dev.yona.web.pullrequest
 
-import dev.yona.security.SessionPermissions
 import dev.yona.repository.hg.HgTopics
 import dev.yona.access.AccessControl
 import dev.yona.access.asResource
@@ -71,7 +70,6 @@ class PullRequestCreateController(
     private val projectService: ProjectService,
     private val projects: ProjectRepository,
     private val menuSettings: ProjectMenuSettingRepository,
-    private val permissions: SessionPermissions,
     private val branches: BranchService,
     private val repositories: RepositoryService,
     private val merger: PullRequestMerger,
@@ -105,7 +103,7 @@ class PullRequestCreateController(
 
         val from = selectedProject(project, request.getParameter("fromProjectId"), false, viewer) ?: return ErrorViews.notFound()
         val to = selectedProject(project, request.getParameter("toProjectId"), true, viewer) ?: return ErrorViews.notFound()
-        if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (unreadable(viewer, from, to) || !maySendFrom(from, viewer)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val fromBranches = branches.branches(from)
         val toBranches = branches.branches(to)
         if (fromBranches.isEmpty()) return ErrorViews.badRequest("error.pullRequest.empty.from.repository", views.of(from), "PULL_REQUEST")
@@ -121,7 +119,7 @@ class PullRequestCreateController(
             .addObject("action", "$base/pullRequests")
             .addObject("mergeResultUrl", "$base/newPullRequest/mergeResult")
             .addObject("mentionUrl", "${siteUrls.path(dev.yona.util.UrlPaths.projectPath(to.owner, to.name))}/mentionList?code=true")
-            .addObject("fromProjects", associated.filter { (permissions.siteManager(viewer.id) || permissions.projectMember(viewer.id, it.id)) && !unreadable(viewer, it) }.map { option(it, from) })
+            .addObject("fromProjects", associated.filter { maySendFrom(it, viewer) && !unreadable(viewer, it) }.map { option(it, from) })
             .addObject("toProjects", associated.filter { !unreadable(viewer, it) }.map { option(it, to) })
             .addObject("fromBranches", fromBranches.map { BranchChoice(it.name, it.name == fromBranch) })
             .addObject("toBranches", toBranches.map { BranchChoice(it.name, it.name == toBranch) })
@@ -145,7 +143,7 @@ class PullRequestCreateController(
 
         val from = selectedProject(project, request.getParameter("fromProjectId"), false, viewer) ?: return ErrorViews.notFound()
         val to = selectedProject(project, request.getParameter("toProjectId"), true, viewer) ?: return ErrorViews.notFound()
-        if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (unreadable(viewer, from, to) || !maySendFrom(from, viewer)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 만들 때와 같이 있는 브랜치만 받는다. 빈 저장소이면 고를 브랜치가 없다
         val fromBranch = pullRequestBranches.canonical(from, request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).firstOrNull()?.name)
         val toBranch = pullRequestBranches.canonical(to, request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).firstOrNull { !HgTopics.isTopicBranch(to.vcs, it.name) }?.name)
@@ -182,7 +180,7 @@ class PullRequestCreateController(
         val from = request.getParameter("fromProjectId")?.toLongOrNull()?.let { projects.findById(it).orElse(null) }
         val to = request.getParameter("toProjectId")?.toLongOrNull()?.let { projects.findById(it).orElse(null) }
         if (from == null || to == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
-        if (unreadable(viewer, from, to)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (unreadable(viewer, from, to) || !maySendFrom(from, viewer)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val fromRef = pullRequestBranches.canonical(from, fromBranch) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val toRef = pullRequestBranches.canonical(to, toBranch) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
@@ -221,9 +219,13 @@ class PullRequestCreateController(
 
     /** 게스트(구성원이 아닌 로그인 사용자)와 읽기 팀으로만 코드를 보는 사람(D-178)은 풀 리퀘스트 화면을 쓸 수 없다. 403 오류 화면을 돌려준다 (v1.6 `validateBeforePullRequest`). */
     private fun guestError(project: Project, viewer: User): ModelAndView? =
-        if (projectService.isGuest(project, viewer) || !accessControl.isProjectResourceCreatable(viewer, project, ResourceType.PULL_REQUEST)) {
+        if (!maySendFrom(project, viewer)) {
             ErrorViews.badRequest("Guest is not allowed this request", views.of(project), "PROJECT_HOME").also { it.status = HttpStatus.FORBIDDEN }
         } else null
+
+    /** [viewer]가 [project]의 브랜치를 풀 리퀘스트로 보낼 수 있는지이다. 주소의 프로젝트뿐 아니라 고른 보내는 프로젝트에도 묻는다. REST와 같은 규칙이다(I-664). */
+    private fun maySendFrom(project: Project, viewer: User): Boolean =
+        !projectService.isGuest(project, viewer) && accessControl.isProjectResourceCreatable(viewer, project, ResourceType.PULL_REQUEST)
 
     /** 현재 프로젝트, 그 포크, 포크이면 원본(읽을 수 있고 코드와 풀 리퀘스트 메뉴를 켠 경우)이다 (v1.6 `Project.getAssociationProjects`). */
     private fun associationProjects(project: Project, viewer: User): List<Project> {
