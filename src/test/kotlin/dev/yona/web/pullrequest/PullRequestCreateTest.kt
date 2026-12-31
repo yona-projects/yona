@@ -414,6 +414,18 @@ class PullRequestCreateTest : AbstractIntegrationTest() {
         assertTrue(hidden.id.toString() in options(member))
     }
 
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
+
+    @Test
+    fun `보내는 프로젝트 선택지에는 코드를 볼 수 없는 포크가 나오지 않는다 (I-284)`() {
+        val s = setup(); val organization = given.organization(); val member = user(); given.belong(member, organization); given.put(given.team(organization, all = dev.yona.domain.team.TeamPermission.WRITE), member)
+        projectUsers.save(ProjectUser(user = member, project = s.origin, role = roles.findById(RoleType.MEMBER.id).get()))
+        fun fork(closed: Boolean) = projects.save(Project(owner = organization.name, name = "fork${++sequence}", vcs = "GIT", projectScope = ProjectScope.PUBLIC, originalProject = s.origin, organization = organization, isCodeAccessibleMemberOnly = closed))
+        val open = fork(false); val closed = fork(true)
+        val options = page("/${s.origin.owner}/${s.origin.name}/newPullRequestForm", login(member)).select("#fromProjectId option").map { it.attr("value") }
+        assertEquals(listOf(true, false), listOf(open, closed).map { it.id.toString() in options })
+    }
+
     @Test
     fun `병합 결과는 잘못된 프로젝트 번호와 없는 브랜치와 빈 저장소를 오류 없이 거절한다`() {
         val s = setup(); val session = login(s.owner)

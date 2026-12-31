@@ -32,7 +32,7 @@ class MembershipStructureTest {
                 "ForkService" to setOf("save"),
                 "IssueSharerService" to setOf("findMembers"),
                 "MembershipConditions" to setOf("질의 4"),
-                "MembershipReader" to setOf("질의 2"),
+                "MembershipReader" to setOf("질의 3"),
                 "MentionService" to setOf("findMembers"),
                 "MigrationService" to setOf("findMembers"),
                 "NotificationReceivers" to setOf("findMembers"),

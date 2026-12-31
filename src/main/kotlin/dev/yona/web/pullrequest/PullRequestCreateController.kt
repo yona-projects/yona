@@ -121,7 +121,7 @@ class PullRequestCreateController(
             .addObject("action", "$base/pullRequests")
             .addObject("mergeResultUrl", "$base/newPullRequest/mergeResult")
             .addObject("mentionUrl", "$base/mentionList")
-            .addObject("fromProjects", associated.filter { permissions.projectMember(viewer.id, it.id) }.map { option(it, from) })
+            .addObject("fromProjects", associated.filter { permissions.projectMember(viewer.id, it.id) && !unreadable(viewer, it) }.map { option(it, from) })
             .addObject("toProjects", associated.filter { !unreadable(viewer, it) }.map { option(it, to) })
             .addObject("fromBranches", fromBranches.map { BranchChoice(it.name, it.name == fromBranch) })
             .addObject("toBranches", toBranches.map { BranchChoice(it.name, it.name == toBranch) })

@@ -10,7 +10,7 @@ class SharerListResult(@get:Schema(description = "추가한 순서의 공유자"
 @Schema(description = "공유자를 더하거나 뺄 요청. `sharers`와 `projects` 중 하나 이상이 필요하다")
 class SharersRequest(
     @get:Schema(description = "사용자의 로그인 ID 목록") val sharers: List<String>? = null,
-    @get:Schema(description = "프로젝트 번호 목록. 그 프로젝트의 구성원이 모두 공유자가 된다(읽을 수 있는 프로젝트만)") val projects: List<Long>? = null
+    @get:Schema(description = "프로젝트 번호 목록. 그 프로젝트의 구성원과 쓰기와 관리 팀의 사람이 모두 공유자가 된다(읽을 수 있는 프로젝트만). 조직의 팀을 볼 수 없는 사람이 더하면 팀의 사람은 빠진다") val projects: List<Long>? = null
 )
 
 @Schema(description = "가중치(중요도) 올리기와 내리기 요청")

@@ -39,7 +39,7 @@ updated: 2026-12-31
 
 ## 외부 REST와 명령
 
-화면의 일은 모두 외부 REST와 `yona team` 명령으로도 할 수 있다(T7). 경로와 범위는 [api-org-search-webhook.md](../architecture/api-org-search-webhook.md)의 "조직의 팀"에 있다.
+화면의 일은 외부 REST와 `yona team` 명령으로도 할 수 있다(T7). 조직 설정의 "구성원의 팀 만들기"만 화면에서 바꾸며 REST의 응답에도 없다. 경로와 범위는 [api-org-search-webhook.md](../architecture/api-org-search-webhook.md)의 "조직의 팀"에 있다.
 
 ## 검증
 

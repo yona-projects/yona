@@ -78,11 +78,11 @@ class ExternalIssueExtrasApiController(
     }
 
     /**
-     * 공유자를 더한다. 본문 `{"sharers": [로그인 ID], "projects": [프로젝트 번호]}` 중 하나 이상이다. 프로젝트를 주면 그 구성원이 모두 공유자가 된다(웹의
+     * 공유자를 더한다. 본문 `{"sharers": [로그인 ID], "projects": [프로젝트 번호]}` 중 하나 이상이다. 프로젝트를 주면 그 구성원과 쓰기와 관리 팀의 사람이 모두 공유자가 된다. 팀을 볼 수 없는 사람이 더하면 등록된 구성원만이다(D-173, 웹의
      * "프로젝트로 공유"와 같다). 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 공개가 아닌 프로젝트를 가리키려면 토큰에 `repo` 범위가 있어야 한다(403). 이슈를 고칠 수 있어야 한다.
      * 결과는 바뀐 뒤의 공유자 목록이다.
      */
-    @ApiOperation(operationId = "addIssueSharers", tags = [ApiTags.ISSUE], summary = "이슈 공유자 더하기", description = "사용자(`sharers`)나 프로젝트(`projects`, 그 구성원이 모두)를 공유자로 더한다. 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다.")
+    @ApiOperation(operationId = "addIssueSharers", tags = [ApiTags.ISSUE], summary = "이슈 공유자 더하기", description = "사용자(`sharers`)나 프로젝트(`projects`, 그 구성원과 쓰기와 관리 팀의 사람 모두)를 공유자로 더한다. 조직의 팀을 볼 수 없는 사람이 더하면 팀의 사람은 빠진다. 없는 사용자나 읽을 수 없는 프로젝트가 하나라도 있으면 아무것도 바꾸지 않고 400이다. 이슈를 고칠 수 있어야 한다.")
     @BodyDoc(description = "공유자", required = true, content = [Content(schema = Schema(implementation = SharersRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 뒤의 공유자 목록", content = [Content(schema = Schema(implementation = SharerListResult::class))])
     @ApiResponse(responseCode = "400", description = "`sharers`와 `projects`가 모두 없거나 없는 사용자와 프로젝트가 있다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

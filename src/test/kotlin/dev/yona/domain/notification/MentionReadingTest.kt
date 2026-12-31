@@ -129,4 +129,10 @@ class MentionReadingTest : AbstractIntegrationTest() {
         for (body in listOf("@회사/창고#12 참고", "@회사/창고@abcdef1 참고", "@mrdesign#3", "(@mracme/web#1)")) assertEquals(Pair(emptyList<String?>(), emptyList<String>()), called(body) to linked(body).first, body)
         for (body in listOf("@mrdesign #3", "@mrdesign# 제목", "@mrdesign#제목", "@mrdesign@홍길동")) assertEquals(true, english.loginId in called(body) && "/mrdesign" in linked(body).first, body)
     }
+
+    @Test
+    fun `빗금으로 이어 부른 사람을 모두 부른다 (I-287)`() {
+        assertEquals(listOf(english.loginId, korean.loginId, inside.loginId), called("@mrdesign/@홍길동/@mrinside 확인")); assertEquals(listOf("/mrdesign", "/홍길동", "/mrinside"), linked("@mrdesign/@홍길동/@mrinside 확인").first)
+        for (body in listOf("@mracme/디자인에게", "me@mrdesign.com/")) assertEquals(Pair(emptyList<String?>(), emptyList<String>()), called(body) to linked(body).first, body)
+    }
 }

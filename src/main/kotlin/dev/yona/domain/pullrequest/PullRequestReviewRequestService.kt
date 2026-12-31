@@ -155,8 +155,16 @@ class PullRequestReviewRequestService(
      * (비공개 조직 프로젝트는 조직 관리자만, 담당자 후보 규칙과 같다). 코드를 구성원에게만 연 프로젝트처럼 이 풀 리퀘스트를 볼 수 없는 사람은 요청받아도 리뷰하지 못하므로 뺀다(I-202).
      */
     @Transactional(readOnly = true)
-    fun isCandidate(pullRequest: PullRequest, user: User): Boolean = user.state == UserState.ACTIVE && user.id != pullRequest.contributor?.id && user.id in members(pullRequest).map { it.id } &&
-        accessControl.readersAmong(listOf(user), pullRequest.asResource()).isNotEmpty()
+    fun isCandidate(pullRequest: PullRequest, user: User): Boolean = candidateIds(pullRequest, listOf(user)).isNotEmpty()
+
+    /** [people] 가운데 리뷰를 요청받을 수 있는 사람의 번호이다([isCandidate]). */
+    @Transactional(readOnly = true)
+    fun candidateIds(pullRequest: PullRequest, people: List<User>): Set<Long> {
+        val possible = people.filter { it.state == UserState.ACTIVE && it.id != pullRequest.contributor?.id }
+        if (possible.isEmpty()) return emptySet()
+        val members = members(pullRequest).mapTo(HashSet()) { it.id }
+        return accessControl.readersAmong(possible.filter { it.id in members }, pullRequest.asResource()).mapNotNullTo(HashSet()) { it.id }
+    }
 
     /** 받는 프로젝트에 속한 사람들이다(프로젝트 구성원과 소속 조직 구성원). */
     private fun members(pullRequest: PullRequest): List<User> = listService.assignableUsers(requireNotNull(pullRequest.toProject), null, false)

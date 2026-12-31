@@ -192,6 +192,15 @@ class PullRequestReviewRequestWebTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `프로젝트에 속하지 않아 리뷰를 요청할 수 없는 사람의 판정에는 다시 요청 단추가 없다 (I-286)`() {
+        val s = setup(); val stranger = user()
+        for (who in listOf(stranger, s.member)) mockMvc.perform(submitReview(s, who, "COMMENTED", "의견")).andExpect(status().is3xxRedirection)
+        val rows = page(s.url, login(s.manager)).select("#review-area .reviewer-row").associate { it.attr("data-login-id") to (it.selectFirst("button.review-rerequest") != null) }
+        assertEquals(mapOf(stranger.loginId!! to false, s.member.loginId!! to true), rows)
+        mockMvc.perform(requestReview(s, stranger, s.manager)).andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `다시 요청하면 최신 판정 줄 대신 대기 중 줄로 바뀌고 리뷰를 제출하면 다시 판정으로 돌아간다`() {
         val s = setup()
         mockMvc.perform(submitReview(s, s.member, "APPROVED"))

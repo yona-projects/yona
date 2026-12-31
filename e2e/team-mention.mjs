@@ -119,6 +119,9 @@ try {
     await boss.api('POST', '/owners/acme/projects/open/members', { loginId: '홍길동', role: 'member' }); await comment('boss', '/acme/open/issue/1', '@acme/open#1 열여섯째부름'); const { links } = await last('boss'); const member = (await notified('열여섯째부름', ['홍길동'])).홍길동;
     await comment('boss', '/acme/open/issue/1', '@acme/open 열일곱째부름'); return { links, member, called: (await notified('열일곱째부름', ['홍길동'])).홍길동 };
   });
+  await scene('빗금으로 이어 부른 사람도 모두 링크가 되고 알림이 간다', 'boss', { links: ['/late', '/홍길동'], late: true, 홍길동: true }, async () => {
+    await comment('boss', '/acme/secret/issue/1', '@late/@홍길동 열여덟째부름'); const { links } = await last('boss'); return { links, ...await notified('열여덟째부름', ['late', '홍길동']) };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

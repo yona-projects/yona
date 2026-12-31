@@ -86,6 +86,9 @@ try {
     const id = String(server.sql(`select id from n4user where login_id = 'crew'`)[0][0]); const listed = async (who) => { await go(who, `/acme/open/pullRequests?reviewRequestedId=${id}`); return (await count(who, 'a[href$="/acme/open/pullRequest/2"]')) > 0; };
     return { boss: await listed('boss'), crew: await listed('crew'), stranger: await listed('stranger') };
   });
+  await scene('프로젝트에 속하지 않아 요청할 수 없는 사람의 판정에는 다시 요청 단추가 없다', 'boss', { stranger: 0, guest: 1 }, async () => {
+    for (const id of ['stranger', 'guest']) await review(id, '/acme/open/pullRequest/1'); await go('boss', '/acme/open/pullRequest/1'); const button = (id) => count('boss', `#review-area .reviewer-row[data-login-id="${id}"] button.review-rerequest`); return { stranger: await button('stranger'), guest: await button('guest') };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

@@ -140,6 +140,10 @@ try {
     const denied = await pages.lead.evaluate(async () => { const token = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11); return (await fetch('/guest/lib/pullRequest/1/deletefrombranch', { method: 'DELETE', headers: token ? { 'X-XSRF-TOKEN': token } : {} })).status; });
     const refs = execFileSync('git', ['-c', 'credential.helper=', 'ls-remote', url('boss', 'acme/libfork')], { encoding: 'utf8' }); return { page, denied, branch: refs.includes('refs/heads/topic') };
   });
+  await scene('풀 리퀘스트를 만들 때 코드를 볼 수 없는 포크는 보내는 곳에 나오지 않는다', 'lead', { page: 200, hidden: 0, open: 1 }, async () => {
+    await guest.api('POST', '/owners/guest/projects/lib/members', { loginId: 'lead', role: 'member' }); const page = await go('lead', '/guest/lib/newPullRequestForm'); const listed = () => pages.lead.locator('#fromProjectId option', { hasText: 'libfork' }).count(); const hidden = await listed();
+    await boss.api('PATCH', '/owners/acme/projects/libfork', { isCodeAccessibleMemberOnly: false }); await go('lead', '/guest/lib/newPullRequestForm'); return { page, hidden, open: await listed() };
+  });
   await scene('팀에서 빼면 다음 요청부터 막힌다', 'writer', { before: 200, after: 403, clone: false }, async () => {
     const before = await go('writer', '/acme/api'); server.sql(`delete from team_user where user_id = (select id from n4user where login_id = 'writer')`);
     return { before, after: await go('writer', '/acme/api'), clone: overGit('writer', 'api').clone };

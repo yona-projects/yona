@@ -159,8 +159,12 @@ class PullRequestPageAssembler(
                 if (canCancelTeam) "$base/teamReviewRequests/${team.id}/delete" else null
             )
         }
-        val rows = pullRequest.latestReviews.values.filter { it.authorId !in pendingIds }.sortedWith(compareBy({ it.createdDate }, { it.id })).map { review ->
-            val reviewer = review.authorId?.let { id -> users.findById(id).orElse(null) }
+        val reviews = pullRequest.latestReviews.values.filter { it.authorId !in pendingIds }.sortedWith(compareBy({ it.createdDate }, { it.id }))
+        val reviewers = users.findAllById(reviews.mapNotNull { it.authorId }).associateBy { it.id }
+        // 프로젝트에 속하지 않은 사람도 공개 프로젝트에서는 의견을 남긴다. 그런 사람에게는 요청할 수 없다(I-286)
+        val requestable = if (canRequest) reviewRequests.candidateIds(pullRequest, reviewers.values.toList()) else emptySet()
+        val rows = reviews.map { review ->
+            val reviewer = reviewers[review.authorId]
             val verdict = review.effectiveVerdict ?: dev.yona.domain.enumeration.ReviewVerdict.COMMENTED
             ReviewerRow(
                 loginId = review.authorLoginId.orEmpty(), name = reviewer?.name ?: review.authorLoginId.orEmpty(), href = siteUrls.path("/${review.authorLoginId}"),
@@ -168,7 +172,7 @@ class PullRequestPageAssembler(
                 dismissedReason = review.dismissedReason, systemDismissed = review.dismissedDate != null && review.dismissedByLoginId == null, branchesChanged = review.dismissedReason == dev.yona.domain.pullrequest.PullRequestReviewService.NEW_BRANCHES_REASON,
                 dismissUrl = if (canAccept && review.dismissedDate == null && review.verdict != dev.yona.domain.enumeration.ReviewVerdict.COMMENTED) "$base/reviews/${review.id}/dismissals" else null,
                 ago = helper.agoOrDateString(review.createdDate), agoTitle = helper.dateString(review.createdDate),
-                rerequestUrl = if (canRequest && review.authorId != pullRequest.contributor?.id) "$base/reviewRequests" else null
+                rerequestUrl = if (review.authorId in requestable) "$base/reviewRequests" else null
             )
         }
         val pendingComments = if (viewer != null) pendingReader.count(pullRequest, viewer) else 0L
