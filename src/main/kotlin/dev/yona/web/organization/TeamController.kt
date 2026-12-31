@@ -220,7 +220,7 @@ class TeamController(
     private fun answer(error: TeamError?, team: Team, location: String, request: HttpServletRequest, response: HttpServletResponse): Any = when (error) {
         null -> RedirectSupport.see(request, response, location)
         TeamError.FORBIDDEN -> forbidden(requireNotNull(team.organization))
-        TeamError.UNKNOWN_TEAM, TeamError.UNKNOWN_PROJECT -> ErrorViews.notFound(error.messageKey)
+        TeamError.UNKNOWN_TEAM -> ErrorViews.notFound(error.messageKey)
         TeamError.OTHER_ORGANIZATION -> ErrorViews.badRequest(error.messageKey)
         else -> RedirectSupport.see(request, response, location, mapOf(RedirectSupport.WARNING to error.messageKey))
     }

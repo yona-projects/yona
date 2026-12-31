@@ -268,7 +268,7 @@ class ExternalTeamApiController(
         TeamError.DESCRIPTION_TOO_LONG -> requests.message(HttpStatus.BAD_REQUEST, "description is too long")
         TeamError.NOT_ORGANIZATION_MEMBER -> requests.message(HttpStatus.CONFLICT, "not a member of the organization")
         TeamError.ALREADY_MEMBER -> requests.message(HttpStatus.CONFLICT, "already a member")
-        TeamError.NOT_MEMBER, TeamError.UNKNOWN_TEAM, TeamError.UNKNOWN_PROJECT -> requests.notFound()
+        TeamError.NOT_MEMBER, TeamError.UNKNOWN_TEAM -> requests.notFound()
         TeamError.OTHER_ORGANIZATION -> requests.message(HttpStatus.BAD_REQUEST, "the project belongs to another organization")
     }
 

@@ -52,10 +52,7 @@ enum class TeamError(val messageKey: String) {
     UNKNOWN_TEAM("team.error.unknown"),
 
     /** 다른 조직의 프로젝트이다. */
-    OTHER_ORGANIZATION("team.error.otherOrganization"),
-
-    /** 프로젝트가 없다. 그사이 다른 요청이 지웠다. */
-    UNKNOWN_PROJECT("error.notfound.project")
+    OTHER_ORGANIZATION("team.error.otherOrganization")
 }
 
 /** 팀을 만든 결과이다. 거절했으면 [team]이 `null`이고 [error]에 이유가 있다. */

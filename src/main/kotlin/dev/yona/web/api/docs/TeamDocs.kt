@@ -9,7 +9,7 @@ class TeamDetail(
     @get:Schema(description = "설명", nullable = true) val description: String?,
     @get:Schema(description = "조직 이름") val organization: String,
     @get:Schema(description = "구성원 수") val memberCount: Int,
-    @get:Schema(description = "직접 추가한 프로젝트 가운데 토큰 주인이 읽을 수 있는 것의 수") val projectCount: Int,
+    @get:Schema(description = "직접 추가한 프로젝트 가운데 토큰 주인이 읽을 수 있고 토큰의 범위(`read:repo`, 공개 프로젝트는 `public_repo`)가 닿는 것의 수") val projectCount: Int,
     @get:Schema(description = "조직의 모든 프로젝트에 가진 권한. 없으면 `null`", allowableValues = ["read", "write", "admin"], nullable = true) val allProjectsPermission: String?,
     @get:Schema(description = "팀을 멘션하면 구성원에게 알리는지") val notificationsEnabled: Boolean,
     @get:Schema(description = "만든 시각", nullable = true) val createdAt: String?,
