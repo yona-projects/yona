@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 동작
 type: web
 sources: [app/controllers/PullRequestApp.java:384-560, app/models/PullRequest.java:320-355, app/models/PullRequest.java:533-565, app/models/PullRequest.java:667-675, app/actors/RelatedPullRequestMergingActor.java, app/views/git/edit.scala.html]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트 동작

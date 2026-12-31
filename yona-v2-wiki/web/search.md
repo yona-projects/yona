@@ -2,7 +2,7 @@
 title: 검색
 type: web
 sources: [app/controllers/SearchApp.java, app/models/Search.java, app/models/SearchResult.java, app/models/enumeration/SearchType.java, app/views/search/*, app/views/common/navbar.scala.html]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 검색

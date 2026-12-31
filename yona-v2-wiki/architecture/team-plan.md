@@ -107,7 +107,7 @@ updated: 2026-12-31
 - **이전과 포크:** 프로젝트를 다른 소유자로 이전하면 이전 조직 팀의 권한을 지운다. 포크는 받는 곳이 원본과 같은 조직일 때만 직접 추가한 팀과 그 단계를 복사한다(7.2절).
 - **감사 기록:** `org.team_*`로 남기고 조직 감사 화면에 나타난다. 이름은 [단계 1 상세 명세](team-stage-1.md) 7절에 있다.
 
-### 4.3 실효 권한 계산 (`TeamAccessService`)
+### 4.3 실효 권한 계산 (`TeamAccess`)
 
 사용자 U의 프로젝트 P에 대한 팀 권한은 다음과 같이 구한다.
 
@@ -210,7 +210,7 @@ GitHub의 단계 표와 `AccessControl`, 컨트롤러의 권한 어노테이션�
 
 | 분류 | 곳 | 팀 처리 |
 |---|---|---|
-| **A. 접근 판정**(팀 권한을 반영해야 한다) | `AccessControl`(`isProjectMember`, `isProjectManager`), `SessionPermissions.projectManager`·`projectMember`, `ProjectService.hasMember`·`isGuest`, `ProjectViewContext.guest`·`projectMember`, `ApiUserNodes.searchCandidates`, `BoardWriteController`(공지 권한, 파일 올리기), `PullRequestCreateController`(보내는 프로젝트 후보), `PullRequestPageAssembler`(충돌 도움말의 주소), `IssueService`(이슈 이동 때 라벨 옮기기), `OrganizationService.visibleProjects`, `NoheadViews`, `MigrationService.isAllowedToSettings`, `ProjectTransferService`(보내는 사람이 관리자인지) | 실효 권한 서비스(`TeamAccessService`)로 바꾼다. 단계 2의 주된 일이다 |
+| **A. 접근 판정**(팀 권한을 반영해야 한다) | `AccessControl`(`isProjectMember`, `isProjectManager`), `SessionPermissions.projectManager`·`projectMember`, `ProjectService.hasMember`·`isGuest`, `ProjectViewContext.guest`·`projectMember`, `ApiUserNodes.searchCandidates`, `BoardWriteController`(공지 권한, 파일 올리기), `PullRequestCreateController`(보내는 프로젝트 후보), `PullRequestPageAssembler`(충돌 도움말의 주소), `IssueService`(이슈 이동 때 라벨 옮기기), `OrganizationService.visibleProjects`, `NoheadViews`, `MigrationService.isAllowedToSettings`, `ProjectTransferService`(보내는 사람이 관리자인지) | 실효 권한 서비스(`TeamAccess`)로 바꾼다. 단계 2의 주된 일이다 |
 | **B. 구성원 목록·관리**(그대로 둔다) | `ProjectMemberService`, `ExternalProjectMemberApiController`, `ExternalProjectService`, `ProjectCreateService`, `ProjectImportService`, `ForkService`(포크 소유자 등록), `ProjectTransferService`(이전 뒤의 역할 정리), `UserPageAssembler.memberCount`, `ProjectHomeService.members`, `ProjectListService`, `MigrationService` 개수, `OrganizationController`, `SiteMailService`(전체 메일) | 팀 접근은 구성원 목록에 섞지 않는다. 별도 "팀 접근" 목록으로 보인다. v1.6의 구성원 계약이 그대로 유지된다 |
 | **C. 수신자·멘션**(정책 결정이 필요하다) | `NotificationReceivers`(풀 리퀘스트 병합 수신자, 새 커밋 수신자는 구독한 **구성원**만), `MentionService.projectMembers`(`@소유자/프로젝트`), `IssueSharerService.changeByProject`(프로젝트 구성원을 공유자로 추가) | **팀 접근자를 "구성원"으로 보지 않는다**(새 커밋 알림을 모든 팀 접근자에게 보내면 소음이 크다). 팀 구성원은 직접 구독해야 받는다(7.1절) |
 
@@ -280,7 +280,7 @@ GitHub의 단계 표와 `AccessControl`, 컨트롤러의 권한 어노테이션�
 |---|---|---|
 | 0 판정 모으기 | 프로젝트와 조직의 구성원 판정(4.8절 A, [서브 조직 명세](sub-organization-plan.md) 6.3절의 가와 나)을 한곳으로 모은다. 조직 안의 이름 확인도 한곳에 둔다. 동작은 바꾸지 않는다 | 기존 시험이 고치지 않은 채 통과 |
 | 1 도메인과 저장 | 테이블 3개, `TeamService`(이름, 구성원, 담당자), 정리(조직 탈퇴와 삭제, 사용자 삭제, 프로젝트 이전과 삭제), 내보내기와 가져오기, 감사 기록 | 서비스 시험, 스키마 시험(H2, Cubrid) |
-| 2 접근 제어: 쓰기와 관리 | `TeamAccessService`, 조직의 모든 프로젝트, 담당자와 리뷰어 후보, 화면의 권한 문맥(게스트 판정 포함) | **팀이 없을 때 기존 시험 전체 통과**, 팀 경로의 동작별 시험 |
+| 2 접근 제어: 쓰기와 관리 | `TeamAccess`, 조직의 모든 프로젝트, 담당자와 리뷰어 후보, 화면의 권한 문맥(게스트 판정 포함) | **팀이 없을 때 기존 시험 전체 통과**, 팀 경로의 동작별 시험 |
 | 3 접근 제어: 읽기 | 4.8절 (2)의 표에서 읽기에 허용한 동작만 연다. 표에 없는 동작은 거절한다 | 동작별 허용, 거절 표 시험. Git, Mercurial, Subversion, SSH의 받기와 올리기 포함 |
 | 4 화면 | 조직의 팀 탭, 팀 화면, 프로젝트의 팀 접근, 참여 중인 프로젝트 목록 | **참여 중인 프로젝트의 기준이 다섯 곳에서 같다(I-01, 필수)**. 화면 시험, Playwright(PC, 휴대폰, 태블릿) |
 | 5 멘션과 알림 | `@조직/팀`, 한글 이름, 알림 끔, 자동 완성 | 멘션 시험 |

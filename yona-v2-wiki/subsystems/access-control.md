@@ -61,7 +61,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 프로젝트 리소스 규칙 (위에서부터 먼저 맞는 것이 이긴다)
 
 1. PROJECT_TRANSFER는 ACCEPT만 허용한다. 받는 곳이 사용자면 그 본인, 조직이면 그 조직 관리자.
-2. 프로젝트 조직의 관리자는 허용.
+2. 코드를 구성원에게만 연 프로젝트에서 읽기 팀으로만 코드를 보는 사람은, 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부에 읽기와 구독과 자기 의견을 고치고 지우는 것만 허용(D-178). 그 밖에는 프로젝트 조직의 관리자는 허용.
 3. CODE의 DELETE는 거부(R-09).
 4. 프로젝트 매니저와 작성자(ISSUE_POST, ISSUE_COMMENT, NONISSUE_COMMENT, BOARD_POST, COMMIT_COMMENT, COMMENT_THREAD, REVIEW_COMMENT)는 허용. 작성자는 그 프로젝트에 접근할 수 있거나 그 이슈를 공유받은 동안만이다(A-724, v1.6에는 이 조건이 없다).
 5. 작성자를 두는 위 일곱 종류의 DELETE는 여기서 끝난다. 매니저와 작성자가 아니면 거부한다(X-36, D-48).
@@ -83,7 +83,7 @@ v1.6의 접근 제어는 두 겹이다. (1) 컨트롤러 액션에 붙은 애너
 ### 생성 권한
 
 - `isGlobalResourceCreatable`: 로그인한 사용자.
-- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만(D-168). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 읽기 팀의 사람만 가능하다. 공개 프로젝트의 로그인 사용자와 읽기 팀의 사람은 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
+- `isProjectResourceCreatable`: 익명 불가. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰 댓글, 커밋 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만(D-168). 읽기 팀으로만 코드를 보는 사람은 댓글만(D-178). 그 밖은 사이트 관리자, 조직 관리자, 멤버, 조직 구성원(공개/보호)은 무엇이든. 비공개 프로젝트의 비멤버는 읽기 팀의 사람만 가능하다. 공개 프로젝트의 로그인 사용자와 읽기 팀의 사람은 ISSUE_POST, BOARD_POST, ISSUE_COMMENT, NONISSUE_COMMENT, FORK, COMMIT_COMMENT, REVIEW_COMMENT만.
 - `isResourceCreatable(user, container, type)`: 남이 쓴 이슈 초안이거나 숨긴 코드에서 나온 것이면 거부하고, 컨테이너의 작성자, 담당자, 공유자는 허용. 작성자와 담당자는 프로젝트에 접근할 수 있을 때만이다(A-724). 아니면 컨테이너가 PROJECT이면 그 프로젝트, 프로젝트에 속한 리소스이면 `container.project`로 판단한다. 그 밖의 전역 리소스이면 로그인한 사용자에게 허용한다(R-08).
 
 ### v1.6 결함과 고친 부분

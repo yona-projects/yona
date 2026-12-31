@@ -1,7 +1,6 @@
 package dev.yona.web.code
 
 import dev.yona.access.AccessControl
-import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectService
@@ -67,7 +66,7 @@ class TagController(
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
         // 태그를 지우는 단추는 태그를 관리할 수 있는 종류(Git)에서만 보인다
         val canDelete = dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT) &&
-            accessControl.isAllowed(currentUserProvider.get().user, project.asResource(), Operation.DELETE)
+            accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.DELETE)
         val base = siteUrls.path(UrlPaths.projectPath(owner, name))
         return ModelAndView("code/tags")
             .addObject("title", "title.tags")
@@ -95,6 +94,7 @@ class TagController(
     @Transactional
     fun deleteTag(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable tag: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        if (!accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.DELETE)) return ErrorViews.forbidden()
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return ErrorViews.badRequest("error.badrequest.only.available.for.git")
         val user = requireNotNull(currentUserProvider.get().user) { "삭제 권한 검사를 통과했으면 사용자가 있다" }
         val remover = dev.yona.repository.TagAuthor(user.name.orEmpty().ifBlank { user.loginId.orEmpty() }, user.email.orEmpty().ifBlank { "${user.loginId}@localhost" })

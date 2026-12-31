@@ -2,7 +2,6 @@ package dev.yona.web.api
 
 import dev.yona.access.AccessControl
 import dev.yona.access.ProjectResource
-import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.repository.TagCreateError
@@ -111,7 +110,7 @@ class ExternalTagApiController(
         target.error?.let { return it }
         val project = requireNotNull(target.project)
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.TAG_MANAGEMENT)) return requests.message(HttpStatus.BAD_REQUEST, "only Git and Mercurial projects can delete tags")
-        if (!accessControl.isAllowed(requireNotNull(target.user), project.asResource(), Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (!accessControl.canManageRefs(requireNotNull(target.user), project, Operation.DELETE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val remover = requireNotNull(target.user).let { u -> dev.yona.repository.TagAuthor(u.name.orEmpty().ifBlank { u.loginId.orEmpty() }, u.email.orEmpty().ifBlank { "${u.loginId}@localhost" }) }
         if (hgTagPolicy.blocks(project, requireNotNull(target.user))) return requests.message(HttpStatus.FORBIDDEN, PROTECTED)
         if (!tagService.delete(project, name.removePrefix("/"), remover)) return requests.message(HttpStatus.NOT_FOUND, "no tag by request")

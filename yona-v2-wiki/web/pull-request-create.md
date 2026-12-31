@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 만들기
 type: web
 sources: [app/controllers/PullRequestApp.java:134-316, app/views/git/create.scala.html, app/views/git/partial_merge_result.scala.html, app/models/Project.java:850-859, app/models/PullRequest.java:1005-1020]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트 만들기

@@ -195,6 +195,11 @@ try {
     const shown = await pages.boss.getByText('acme/platform-engineering').first().waitFor({ timeout: 4000 }).then(() => true, () => false); await pages.boss.screenshot({ path: join(out, 'mention-long.png') });
     const notice = {}; for (const name of ['vault', 'secret']) { await go('boss', `/acme/${name}/setting/teams`); notice[name] = await count('boss', '#team-scope-notice'); if (name === 'vault') await pages.boss.screenshot({ path: join(out, 'team-scope-notice.png') }); } return { shown, notice };
   });
+  await scene('읽기 팀으로만 코드를 보는 조직 관리자에게는 브랜치를 지우거나 기본으로 정하는 단추가 없다', 'lead', { lead: [200, 0], keeper: [200, 1] }, async () => {
+    await boss.api('PATCH', '/orgs/acme/members/lead', { role: 'admin' }); await boss.api('POST', '/orgs/acme/teams', { name: 'viewers' }); await boss.api('PUT', '/orgs/acme/teams/viewers/members/lead', { role: 'member' }); await boss.api('PUT', '/orgs/acme/teams/viewers/projects/vault', { permission: 'read' });
+    await boss.api('PATCH', '/owners/acme/projects/vault/members/keeper', { role: 'manager' }); const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-branch-')); git(dir, 'clone', '-q', remote('keeper', 'vault'), '.'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/old'); rmSync(dir, { recursive: true, force: true });
+    const seen = {}; for (const id of ['lead', 'keeper']) { const status = await go(id, '/acme/vault/branches'); seen[id] = [status, Math.min(1, await count(id, '[data-request-method=delete], [data-request-uri$="/setAsDefault"]'))]; } return seen;
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

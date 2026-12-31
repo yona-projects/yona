@@ -20,6 +20,9 @@ class TeamScreenClient(private val mockMvc: MockMvc) {
 
     fun open(user: User?, path: String): MockHttpServletResponse = mockMvc.perform(get(URI.create(encode(path))).also { if (user != null) it.session(session(user)) }).andReturn().response
 
+    /** [user]로 로그인해 DELETE 요청을 보낸다. */
+    fun delete(user: User, path: String): MockHttpServletResponse = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(URI.create(encode(path))).session(session(user))).andReturn().response
+
     fun page(user: User, path: String): Document = Jsoup.parse(open(user, path).contentAsString)
 
     fun send(user: User, path: String, vararg form: Pair<String, String>): MockHttpServletResponse =

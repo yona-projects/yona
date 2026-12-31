@@ -73,9 +73,8 @@ class BranchController(
         val head = branchService.headBranch(project, original) ?: return ErrorViews.notFound("error.notfound", views.of(project), "code")
         val others = branchService.branches(project, original).filter { it.name != head.name }
         // v1.6 branches.scala.html은 project.asResource()(전역 리소스)로 판정한다. 요청 처리(@IsAllowed)와 같은 기준이다.
-        val resource = project.asResource()
-        val canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE)
-        val canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE)
+        val canUpdate = accessControl.canManageRefs(viewer, project, Operation.UPDATE)
+        val canDelete = accessControl.canManageRefs(viewer, project, Operation.DELETE)
         val defaultSegment = UrlPaths.routeSegment(head.name.removePrefix("refs/heads/"))
         val base = siteUrls.path(UrlPaths.projectPath(owner, name))
         return ModelAndView("code/branches")
@@ -119,6 +118,7 @@ class BranchController(
     @Transactional
     fun deleteBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        if (!accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.DELETE)) return ErrorViews.forbidden()
         val branchName = UrlPaths.decodeSegmentOrSelf(branch)
         // 목록에 있는 이름 그대로여야 한다. `heads/main`처럼 다르게 적으면 삭제를 막는 규칙에 걸리지 않는다(A-709)
         if (!branchService.exists(project, branchName)) return ErrorViews.notFound()
@@ -138,6 +138,7 @@ class BranchController(
     @Transactional
     fun setAsDefault(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable branch: String, request: HttpServletRequest): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        if (!accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.UPDATE)) return ErrorViews.forbidden()
         // 기본 브랜치를 정할 수 없는 종류이거나 없는 브랜치이면 500이 아니라 400이다(Mercurial은 `default`로 고정이다, D-147)
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEFAULT_BRANCH)) return ErrorViews.badRequest()
         try {

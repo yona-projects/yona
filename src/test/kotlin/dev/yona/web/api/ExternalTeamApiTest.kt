@@ -196,4 +196,10 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(1, 1), listOf("이슈 목록", "풀 리퀘스트 목록").map { answers.getValue(it).body!!.get("items").size() })
         assertEquals(member.loginId, answers.getValue("이슈의 담당자").result.get("assignees").get(0).get("loginId").asString())
     }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 조직 관리자는 REST로 태그를 지우지 못한다 (I-564)`() {
+        val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PROTECTED).also { it.isCodeAccessibleMemberOnly = true }; given.team(organization).also { given.put(it, admin); given.grant(it, project, dev.yona.domain.team.TeamPermission.READ) }; em.flush()
+        assertEquals(listOf(403, 404), listOf(admin, given.manager(project)).map { call(it, "DELETE", "/owners/${project.owner}/projects/${project.name}/tags/none").status })
+    }
 }

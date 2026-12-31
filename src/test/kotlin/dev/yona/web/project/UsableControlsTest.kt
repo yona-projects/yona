@@ -174,6 +174,17 @@ class UsableControlsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `읽기 팀으로만 코드를 보는 조직 관리자는 브랜치와 태그를 지우거나 기본 브랜치를 바꾸지 못하고 단추도 없다 (I-564)`() {
+        project.projectScope = ProjectScope.PROTECTED; project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val chief = given.orgUser(project.organization!!, RoleType.ORG_ADMIN).also { person -> given.team(project.organization!!).also { given.put(it, person); given.grant(it, project, READ) } }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/old"); dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/tags/v1"); em.flush()
+        fun seen(user: User) = listOf(screen.open(user, "$base/branches").status, screen.page(user, "$base/branches").select("[data-request-method=delete], [data-request-uri$=/setAsDefault]").size.coerceAtMost(1), screen.page(user, "$base/tags").select("[data-request-method=delete]").size)
+        assertEquals(listOf(listOf(200, 0, 0), listOf(200, 1, 1)), listOf(seen(chief), seen(manager)))
+        assertEquals(listOf(403, 403, 403), listOf(screen.send(chief, "$base/code/refs%2Fheads%2Fold/setAsDefault").status, screen.delete(chief, "$base/tags/v1").status, screen.delete(chief, "$base/code/refs%2Fheads%2Fold/").status))
+        assertEquals(listOf(303, 303), listOf(screen.delete(manager, "$base/tags/v1").status, screen.delete(manager, "$base/code/refs%2Fheads%2Fold/").status))
+    }
+
+    @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)
         for (path in listOf("/issueform", "/issue/${issue.number}", "?tabId=dashboard")) assertEquals(listOf(true, true, true, false), has(people, path, ".shell-main a[href$=/newMilestoneForm]"), path)

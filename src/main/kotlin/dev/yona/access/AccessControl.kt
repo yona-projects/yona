@@ -56,7 +56,7 @@ class AccessControl(
      * 작성자 권한은 보지 않는다(만들기 전에는 작성자가 없다).
      *
      * 사이트 관리자, 조직 관리자, 프로젝트 멤버, 조직 구성원(공개/보호 프로젝트)은 무엇이든 만들 수 있다.
-     * 코드를 구성원에게만 연 프로젝트의 리뷰, 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만 만든다([isCodeHidden]).
+     * 코드를 구성원에게만 연 프로젝트의 리뷰, 댓글, 온라인 커밋은 코드를 볼 수 있는 사람만 만든다([isCodeHidden]). 읽기 팀으로만 코드를 보는 사람은 댓글만 만든다(D-178).
      * 비공개 프로젝트의 비멤버는 만들 수 없고, 공개 프로젝트의 로그인 사용자와 읽기 팀은 이슈, 게시글, 댓글, 포크,
      * 코드 댓글, 리뷰 댓글만 만들 수 있다.
      */
@@ -150,6 +150,12 @@ class AccessControl(
      */
     fun isCodeHidden(user: User?, project: Project): Boolean =
         project.isCodeAccessibleMemberOnly == true && (orgPolicy.masks(project) || !(isCodeMember(user, project) || isSiteManager(user)))
+
+    /**
+     * [user]가 [project]의 브랜치와 태그를 관리해도 되는지이다. 이 일의 권한은 프로젝트의 권한으로 따지므로, 그 권한이 있어도 코드를 볼 수 없거나 읽기 팀으로만 보는 사람(조직 관리자 등)은 따로 막는다(`decisions.md` D-178,
+     * I-564).
+     */
+    fun canManageRefs(user: User?, project: Project, operation: Operation): Boolean = isAllowed(user, project.asResource(), operation) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
 
     /**
      * [resource]가 [user]에게 숨긴 저장소이거나 거기서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는

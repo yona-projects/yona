@@ -2,7 +2,7 @@
 title: 태그 화면
 type: web
 sources: [app/controllers/BranchApp.java, app/playRepository/GitRepository.java:839-880, app/views/code/branches.scala.html, next:src/main/kotlin/com/github/yonaprojects/yona/web/TagViewController.kt, next:src/main/kotlin/com/github/yonaprojects/yona/web/TagApiController.kt]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 태그 화면
@@ -33,7 +33,7 @@ v1.6의 `GitRepository.getBranches()`는 `refs/heads`, `refs/tags`, `refs/remote
 
 ## 삭제 (`DELETE /:user/:project/tags/:tag`)
 
-- 권한은 브랜치 삭제와 같은 `Operation.DELETE`(프로젝트 매니저, 사이트 관리자, 조직 관리자). 익명과 일반 구성원은 403이다(v1.6 브랜치 삭제와 같다).
+- 권한은 브랜치 삭제와 같은 `Operation.DELETE`(프로젝트 매니저, 사이트 관리자, 조직 관리자). 익명과 일반 구성원은 403이다(v1.6 브랜치 삭제와 같다). 코드를 구성원에게만 연 프로젝트에서 읽기 팀으로만 코드를 보는 조직 관리자도 403이다(D-178, I-564).
 - `refs/tags/<이름>`만 지운다. 없는 태그나 브랜치 이름(`master`, `refs/heads/master`)이면 404이고 아무것도 지우지 않는다.
 - 이름은 주소에서 두 번 디코딩한다(`UrlPaths.decodeSegmentOrSelf`). 슬래시가 든 이름도 지워진다.
 - Mercurial은 태그를 지우면 `default`에 커밋이 쌓이므로, 보호 규칙이 막으면 403이다.
