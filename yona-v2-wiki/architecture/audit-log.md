@@ -1,5 +1,9 @@
 ---
 title: 감사 로그 (X-9)
+type: architecture
+sources:
+  - decisions.md
+updated: 2026-12-31
 ---
 
 # 감사 로그

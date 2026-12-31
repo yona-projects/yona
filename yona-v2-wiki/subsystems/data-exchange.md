@@ -2,7 +2,7 @@
 title: 데이터 내보내기와 가져오기
 type: subsystem
 sources: [app/data/DataService.java, app/data/DefaultExchanger.java, app/data/exchangers 아래 47개 클래스(v2는 추가 항목의 테이블을 더함, D-34 D-35 D-36 D-37 등), app/controllers/SiteApp.java:352-382, docs/ko/spec/export-and-import.md]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 데이터 내보내기와 가져오기
@@ -14,7 +14,7 @@ updated: 2026-12-29
 최상위 JSON 객체에 테이블 이름(대문자, 사용자 테이블은 `N4USER`)마다 행의 배열이 있고, 시퀀스가 있는 테이블은 그 뒤에 `<이름>_SEQ`(다음 번호)가 이어진다. 필드는 테이블 이름 순서(문자열 비교)이다. 조인 테이블 9개(`COMMENT_THREAD_N4USER`, `ISSUE_COMMENT_VOTER`, `ISSUE_ISSUE_LABEL`, `ISSUE_VOTER`, `NOTIFICATION_EVENT_N4USER`, `PROJECT_LABEL`, `PULL_REQUEST_REVIEWERS`, `USER_ENROLLED_ORGANIZATION`, `USER_ENROLLED_PROJECT`)에는 시퀀스가 없다. v2가 더한 테이블 가운데 번호 열이 없거나 한 행만 두는 12개(`API_TOKEN_SCOPE`, `SITE_SETTING` 등)도 같다.
 
 - 행의 키는 소문자 컬럼 이름이고 컬럼 순서는 `DataTables`의 목록과 같다. `ATTACHMENT.container_type`은 v1.6이 키를 `content_type`으로 썼다. v2는 `container_type`으로 쓰고 가져올 때 옛 `content_type` 키도 읽는다(R-56-8, A-372).
-- 값: 정수와 `int`는 숫자, 문자열과 긴 문자열은 문자열, 시각은 에폭 밀리초(`ATTACHMENT.created_date`는 날짜의 밀리초), 불린은 `true/false`(DB NULL은 `false`). DB NULL은 JSON `null`이다. `ATTACHMENT.container_id`와 `PROJECT_TRANSFER.sender_id`는 DB는 정수이지만 JSON은 문자열이다.
+- 값: 정수와 `int`는 숫자, 문자열과 긴 문자열은 문자열, 시각은 에폭 밀리초(`ATTACHMENT.created_date`는 날짜의 밀리초), 불린은 `true/false`(DB NULL은 그 열의 "키가 없을 때의 값"이고, 정해 두지 않은 열은 `false`). DB NULL은 JSON `null`이다. `ATTACHMENT.container_id`와 `PROJECT_TRANSFER.sender_id`는 DB는 정수이지만 JSON은 문자열이다.
 - 엔티티에 있어도 v1.6 Exchanger가 다루지 않는 컬럼과 테이블(즐겨찾기, 웹훅, 소셜 로그인 정보, 사용자 설정, 인증 요청 등)은 v1.6 파일에 없다. v2는 그 컬럼과 즐겨찾기, 웹훅, 최근 방문, 사용자 설정 등 14개 테이블을 더해 내보낸다(R-56-2, A-375).
 
 ## 내보내기

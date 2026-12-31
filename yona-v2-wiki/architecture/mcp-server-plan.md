@@ -2,6 +2,9 @@
 title: MCP 서버(X-6) 구현 계획
 type: plan
 updated: 2026-12-29
+sources:
+  - architecture/mcp-server.md
+  - decisions.md
 ---
 
 # MCP 서버(X-6) 구현 계획

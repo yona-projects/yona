@@ -2,7 +2,7 @@
 title: 이슈 보기, 다음 상태, 삭제
 type: web
 sources: [app/controllers/IssueApp.java:248-309, 680-700, 938-958, app/views/issue/view.scala.html, app/views/issue/partial_*.scala.html, app/views/common/{commentForm,commentUpdateForm,childComments,child_commentForm,commentDeleteModal,partial_history,attachmentFile}.scala.html, app/models/Issue.java, app/models/RecentIssue.java]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이슈 보기, 다음 상태, 삭제

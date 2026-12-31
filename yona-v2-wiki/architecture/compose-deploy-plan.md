@@ -2,6 +2,10 @@
 title: docker-compose 배포 설계
 type: plan
 updated: 2026-12-29
+sources:
+  - deploy/compose/test-compose.sh
+  - architecture/container-image-plan.md
+  - architecture/fresh-install-guide.md
 ---
 
 # docker-compose 배포 설계

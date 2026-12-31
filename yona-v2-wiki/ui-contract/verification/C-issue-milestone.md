@@ -2,6 +2,9 @@
 title: 담당 C 이슈, 마일스톤 영역 발견 사항 재현과 v1.6 대조
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - v1.6 소스(60a5ac406)
+  - 공식 배포판 v1.16.0의 실행 결과
 ---
 
 # 담당 C: 이슈, 마일스톤 영역 발견 사항 재현과 v1.6 대조

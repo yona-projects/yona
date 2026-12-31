@@ -2,6 +2,8 @@
 title: 리뷰 목록 높이 비교(현재와 CSS 방식)
 type: architecture
 updated: 2026-12-29
+sources:
+  - yona-v2-wiki/architecture/review-list-height
 ---
 
 # 리뷰 목록 높이: 현재 방식과 CSS 방식 비교

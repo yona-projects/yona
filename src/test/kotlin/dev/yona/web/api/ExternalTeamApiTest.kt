@@ -151,4 +151,12 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(403, 404), listOf(listOf("write:org"), listOf("write:org", "repo")).map { call(admin, "PUT", "$base/디자인/projects/nowhere", """{"permission":"read"}""", it).status }, "범위가 모자라면 있는지도 알리지 않는다")
         assertEquals(200, call(admin, "PUT", "$base/디자인/members/${member.loginId}", scopes = listOf("write:org")).status, "구성원은 조직의 일이다")
     }
+
+    @Test
+    fun `사이트 관리자의 프로젝트 만들기는 팀이 쓰는 이름도 프로젝트가 쓰는 이름처럼 400과 status 409로 알린다 (I-129)`() {
+        design(); given.project(organization, "taken"); val site = given.siteAdmin().also { given.belong(it, organization, RoleType.ORG_ADMIN) }; em.flush()
+        val answers = listOf("디자인", "taken").map { call(site, "POST", "/owners/${organization.name}/projects", """{"projectName":"$it"}""") }
+        assertEquals(listOf(400 to "409", 400 to "409"), answers.map { it.status to it.body?.get("status")?.asString() }); assertEquals(listOf("Conflict", "Conflict"), answers.map { it.body!!.get("reason").asString() })
+        assertEquals("a team with the same name exists", answers[0].body!!.get("message").asString())
+    }
 }

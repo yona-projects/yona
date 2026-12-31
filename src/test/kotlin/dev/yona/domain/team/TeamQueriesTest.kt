@@ -9,7 +9,6 @@ import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ProjectScope
 import dev.yona.domain.enumeration.ResourceType
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.team.TeamPermission.ADMIN

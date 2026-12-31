@@ -2,7 +2,7 @@
 title: SSH 접근과 SSH 키, 배포 키 설계
 type: architecture
 sources: [yona-v2-wiki/decisions.md D-66]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # SSH 접근, SSH 키, 배포 키 (X-3, D-66)

@@ -15,7 +15,7 @@ sources:
   - https://docs.gitlab.com/user/group/subgroups/
   - https://docs.github.com/en/organizations/organizing-members-into-teams/about-teams
   - https://codeberg.org/forgejo/forgejo/issues/9550
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 서브 조직 명세 (X-66)

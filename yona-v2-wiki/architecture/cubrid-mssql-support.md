@@ -1,3 +1,12 @@
+---
+title: Cubrid 11.4와 MSSQL 지원 (X-46)
+type: architecture
+sources:
+  - decisions.md
+  - roadmap.md
+updated: 2026-12-29
+---
+
 # Cubrid 11.4와 MSSQL 지원 (X-46)
 
 > **상태: MSSQL 완료(전체 시험 4,375건 통과). Cubrid는 전체 연속 실행 4,379건 중 7건만 실패하고(모두 스키마 메타데이터 조회), 그 클래스들은 단독으로 통과한다(2026-11-04). 이전의 `this.con is null` 실패는 해결했다.** 그 뒤 A-606과 A-607을 고친 전체 시험에서 Cubrid도 모두 통과했다(2026-11-16, 연속 2회). 지금 두 데이터베이스의 시험은 CI가 돌린다. 결정은 [decisions.md](../decisions.md) D-85, 로드맵은 [roadmap.md](../roadmap.md) X-46이다.

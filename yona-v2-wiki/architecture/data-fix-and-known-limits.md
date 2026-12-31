@@ -1,3 +1,13 @@
+---
+title: 데이터 교정 스크립트와 알려진 한계
+type: architecture
+sources:
+  - tools/data-fix/restore-null-ids.sql
+  - tools/data-fix/normalize-prev-commit-id.sql
+  - decisions.md
+updated: 2026-12-29
+---
+
 # 데이터 교정 스크립트와 알려진 한계
 
 v1.6에서 온 동작을 의도적으로 그대로 두었거나 고친 결과, 운영 데이터에 남을 수 있는 흔적과 그 교정 방법, 그리고 고치지 않기로 정한 한계를 적는다. 판단은 [decisions.md](../decisions.md)의 A-372에 있다.

@@ -1,3 +1,11 @@
+---
+title: 관측성 (X-10)
+type: architecture
+sources:
+  - decisions.md
+updated: 2026-12-29
+---
+
 # 관측성 (X-10)
 
 결정은 [decisions.md](../decisions.md) D-64이다. 지표, 추적, 로그를 모두 OTLP로 수집기(Grafana Alloy 또는 OTel Collector)에 보내고 Grafana 스택(Mimir 또는 Prometheus, Tempo, Loki)이 받는다. v1.6에 없는 추가 항목이다(D-28).

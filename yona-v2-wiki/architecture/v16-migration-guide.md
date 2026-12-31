@@ -1,3 +1,15 @@
+---
+title: v1.6 데이터베이스를 이어받아 v2로 올리는 이관 가이드
+type: architecture
+sources:
+  - scripts/migrate-v16-h2.sh
+  - scripts/migrate-v16.sh
+  - tools/migrate-git-refs.sh
+  - docs/yona-ssh-system-sshd.md
+  - src/test/resources/schema/v16-columns.tsv
+updated: 2026-12-31
+---
+
 # v1.6 데이터베이스를 이어받아 v2로 올리는 이관 가이드
 
 운영자용 절차서는 GitHub 위키의 [Yona v1.6에서 2.0.0-rc3로 이전하기](https://github.com/yona-projects/yona/wiki/Yona-v1.6%EC%97%90%EC%84%9C-2.0.0-rc3%EB%A1%9C-%EC%9D%B4%EC%A0%84%ED%95%98%EA%B8%B0)이다. 이 문서는 그 근거와 검증 기록이다.

@@ -236,6 +236,8 @@ class OrganizationManagementService(
     /** 조직과 구성원 행, 가입 신청, 로고(쓰는 곳이 없으면 원본 파일도), 조직에 걸린 알림을 지운다. 즐겨찾기는 외래 키 규칙(`CASCADE`)으로 지워진다. */
     fun delete(organization: Organization) {
         val orgId = requireNotNull(organization.id)
+        // 팀을 만들거나 바꾸는 요청과 차례를 맞춘다. 그러지 않으면 정리한 뒤에 생긴 팀이 조직을 가리켜 삭제가 실패한다(I-125)
+        organizations.lockById(orgId)
         audit.record(dev.yona.domain.audit.auditOrganization("org.deleted", organization))
         attachments.deleteAll(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId)
         notifications.deleteBy(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId.toString())

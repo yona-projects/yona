@@ -2,7 +2,7 @@
 title: Git smart-HTTP 서비스
 type: subsystem
 sources: [app/controllers/GitApp.java, app/playRepository/RepositoryService.java:183-300, app/utils/BasicAuthAction.java, app/playRepository/hooks/*]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Git smart-HTTP 서비스

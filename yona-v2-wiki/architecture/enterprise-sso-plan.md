@@ -2,6 +2,9 @@
 title: 엔터프라이즈 SSO(X-16) 구현 계획
 type: plan
 updated: 2026-12-29
+sources:
+  - architecture/enterprise-sso.md
+  - decisions.md
 ---
 
 # 엔터프라이즈 SSO(X-16) 구현 계획

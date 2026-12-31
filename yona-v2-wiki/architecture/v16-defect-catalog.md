@@ -2,6 +2,9 @@
 title: v1.6 소스 결함 후보 전체 목록 (5차 검증)
 type: architecture
 updated: 2026-12-29
+sources:
+  - architecture/hand-crafted-request-differences.md
+  - refactoring-backlog.md
 ---
 
 # v1.6 소스 결함 후보 전체 목록 (5차 검증)

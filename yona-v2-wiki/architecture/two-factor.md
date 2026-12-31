@@ -1,3 +1,13 @@
+---
+title: 2단계 인증(X-2, D-69)
+type: architecture
+sources:
+  - src/main/kotlin/dev/yona/domain/twofactor/TwoFactorService.kt
+  - src/main/kotlin/dev/yona/domain/twofactor/WebAuthnService.kt
+  - decisions.md
+updated: 2026-12-29
+---
+
 # 2단계 인증(X-2, D-69)
 
 v1.6에는 없는 추가 개발 항목이다. 2단계 인증을 켜지 않은 사용자의 로그인은 v1.6 그대로이다(켜는 것은 선택이고, 관리자가 강제할 수 있다).

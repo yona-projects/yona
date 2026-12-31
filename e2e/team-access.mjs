@@ -108,6 +108,10 @@ try {
     for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }
     return seen;
   });
+  await scene('코드를 구성원에게만 열면 코드를 볼 수 없는 조직 관리자에게 이슈 템플릿 단추가 없고 주소로도 열리지 않는다', 'chief', { boss: [200, 1, 200], chief: [200, 0, 403], openChief: [200, 1, 200] }, async () => {
+    const template = async (id, project) => { const page = await go(id, `/acme/${project}/settingform`); const button = await count(id, '#issueTemplateEdit'); return [page, button, await go(id, `/acme/${project}/postform?issueTemplate=true`)]; };
+    const seen = { boss: await template('boss', 'closed'), chief: await template('chief', 'closed'), openChief: await template('chief', 'api') }; await go('chief', '/acme/closed/settingform'); return seen;
+  });
   await scene('이슈를 프로젝트에 공유하면 쓰기와 관리 팀의 사람이 열어 보고 읽기 팀과 팀이 없는 사람은 보지 못한다', 'writer', { before: [403, 403, 403, 403], after: { writer: 200, roam: 200, reader: 403, plain: 403 } }, async () => {
     // 공유할 곳으로 고를 수 있는 것은 공개 프로젝트이다(v1.6과 같다)
     await create('private', 'PRIVATE'); await create('site', 'PUBLIC'); server.sql(["update team set all_projects_permission = null where name = 'roamers'", ...Object.entries({ writers: 'WRITE', roamers: 'ADMIN', readers: 'READ' }).map(([team, permission]) => `insert into team_project(team_id, project_id, permission, created_date) values ((select id from team where name = '${team}'), (select id from project where name = 'site'), '${permission}', current_timestamp)`)].join(';'));

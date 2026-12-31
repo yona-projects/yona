@@ -6,13 +6,13 @@ import dev.yona.domain.audit.AuditDetails
 import dev.yona.domain.audit.AuditRecorder
 import dev.yona.domain.audit.auditOrganization
 import dev.yona.domain.enumeration.Operation
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OwnedNames
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectNameLocks
 import dev.yona.domain.project.ProjectNameRules
+import dev.yona.domain.project.ProjectRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.SessionPermissions
@@ -48,11 +48,14 @@ enum class TeamError(val messageKey: String) {
     /** 팀에 없다. */
     NOT_MEMBER("team.error.notMember"),
 
-    /** 팀이 없다. 그사이 다른 요청이 지웠다. */
+    /** 팀이나 그 조직이 없다. 그사이 다른 요청이 지웠다. */
     UNKNOWN_TEAM("team.error.unknown"),
 
     /** 다른 조직의 프로젝트이다. */
-    OTHER_ORGANIZATION("team.error.otherOrganization")
+    OTHER_ORGANIZATION("team.error.otherOrganization"),
+
+    /** 프로젝트가 없다. 그사이 다른 요청이 지웠다. */
+    UNKNOWN_PROJECT("error.notfound.project")
 }
 
 /** 팀을 만든 결과이다. 거절했으면 [team]이 `null`이고 [error]에 이유가 있다. */
@@ -73,6 +76,7 @@ class TeamService(
     private val members: TeamUserRepository,
     private val grants: TeamProjectRepository,
     private val organizations: OrganizationRepository,
+    private val projects: ProjectRepository,
     private val users: UserRepository,
     private val permissions: SessionPermissions,
     private val accessControl: AccessControl,
@@ -101,7 +105,7 @@ class TeamService(
         violation(name, text)?.let { return TeamCreation(null, it) }
         lockName(organization, requireNotNull(name))
         // 조직에서 내보내는 요청이 확인과 저장 사이에 끼어들면 조직 밖의 사람이 담당자로 남는다(I-82)
-        val current = hold(organization)
+        val current = hold(organization, actor) ?: return TeamCreation(null, TeamError.UNKNOWN_TEAM)
         if (!canCreate(current, actor)) return TeamCreation(null, TeamError.FORBIDDEN)
         if (names.taken(requireNotNull(current.name), name)) return TeamCreation(null, TeamError.NAME_TAKEN)
         val team = teams.save(Team(organization = current, name = name, description = text, notificationsEnabled = notificationsEnabled, createdDate = Date()))
@@ -116,7 +120,7 @@ class TeamService(
         val text = cleaned(description)
         violation(name ?: team.name, text)?.let { return it }
         if (name != null) lockName(requireNotNull(team.organization), name)
-        return changing(team, { canManage(it, actor) }) { current ->
+        return changing(team, actor, { canManage(it, actor) }) { current ->
             // 자기 이름의 대소문자만 바꾸는 것은 자기 이름과 겹치는 것이 아니다
             if (name != null && !name.equals(current.name, ignoreCase = true) && names.taken(requireNotNull(current.organization?.name), name)) return@changing TeamError.NAME_TAKEN
             val before = mapOf("name" to current.name, "description" to current.description, "notificationsEnabled" to (current.notificationsEnabled != false))
@@ -132,7 +136,7 @@ class TeamService(
     }
 
     /** 팀과 그 구성원, 권한을 지운다. 조직 관리자와 사이트 관리자만 한다. */
-    fun delete(team: Team, actor: User?): TeamError? = changing(team, { managesOrganization(requireNotNull(it.organization), actor) }) { current ->
+    fun delete(team: Team, actor: User?): TeamError? = changing(team, actor, { managesOrganization(requireNotNull(it.organization), actor) }) { current ->
         val id = requireNotNull(current.id)
         audit.record(teamEvent("org.team_deleted", current))
         teams.deleteReviewRequests(id)
@@ -144,7 +148,7 @@ class TeamService(
     fun addMember(team: Team, loginId: String?, actor: User?): TeamError? {
         if (!canManage(team, actor)) return TeamError.FORBIDDEN
         val user = loginId?.let { users.findByLoginId(it) } ?: return TeamError.NOT_ORGANIZATION_MEMBER
-        return changing(team, { canManage(it, actor) }) { current ->
+        return changing(team, actor, { canManage(it, actor) }) { current ->
             // 조직에서 내보내는 요청도 같은 조직 행을 잠그므로 여기서는 나갔는지가 정해져 있다
             if (!permissions.belongsToOrganization(user.id, current.organization?.id)) return@changing TeamError.NOT_ORGANIZATION_MEMBER
             if (memberOf(current, requireNotNull(user.id)) != null) return@changing TeamError.ALREADY_MEMBER
@@ -155,7 +159,7 @@ class TeamService(
     }
 
     /** 팀 안의 역할을 바꾼다. */
-    fun changeRole(team: Team, userId: Long, role: TeamRole, actor: User?): TeamError? = changing(team, { canManage(it, actor) }) { current ->
+    fun changeRole(team: Team, userId: Long, role: TeamRole, actor: User?): TeamError? = changing(team, actor, { canManage(it, actor) }) { current ->
         val row = memberOf(current, userId) ?: return@changing TeamError.NOT_MEMBER
         val before = row.role
         if (before == role) return@changing null
@@ -165,7 +169,7 @@ class TeamService(
     }
 
     /** 팀에서 뺀다. 본인은 팀을 관리할 수 없어도 스스로 나갈 수 있다. */
-    fun removeMember(team: Team, userId: Long, actor: User?): TeamError? = changing(team, { actor?.id == userId || canManage(it, actor) }) { current ->
+    fun removeMember(team: Team, userId: Long, actor: User?): TeamError? = changing(team, actor, { actor?.id == userId || canManage(it, actor) }) { current ->
         val row = memberOf(current, userId) ?: return@changing TeamError.NOT_MEMBER
         members.delete(row)
         audit.record(memberEvent("org.team_member_removed", current, requireNotNull(row.user), mapOf("role" to row.role?.name, "self" to (actor?.id == userId))))
@@ -174,25 +178,30 @@ class TeamService(
 
     /** 팀이 [project]에 가질 권한을 정한다. [permission]이 `null`이면 거둔다. 그 프로젝트를 관리하는 사람이 한다. */
     fun setProjectPermission(team: Team, project: Project, permission: TeamPermission?, actor: User?): TeamError? {
-        val managed = accessControl.isAllowed(actor, project.asResource(), Operation.UPDATE)
-        if (managed && (project.organization == null || project.organization?.id != team.organization?.id)) return TeamError.OTHER_ORGANIZATION
-        return changing(team, { managed }) { current ->
-            val row = grants.findByTeamIdAndProjectId(requireNotNull(current.id), requireNotNull(project.id))?.also { entities.refresh(it) }
+        if (!managesProject(project, actor)) return TeamError.FORBIDDEN
+        if (!sameOrganization(team, project)) return TeamError.OTHER_ORGANIZATION
+        return changing(team, actor, { true }) { current ->
+            // 프로젝트를 지우는 요청과 겹치면 없는 프로젝트를 가리키는 행이 생긴다. 행을 잠그고 권한과 조직을 다시 본다(I-120)
+            if (projects.lockById(requireNotNull(project.id)) == 0) return@changing TeamError.UNKNOWN_PROJECT
+            val target = projects.findById(requireNotNull(project.id)).get().also { entities.refresh(it) }
+            if (!managesProject(target, actor)) return@changing TeamError.FORBIDDEN
+            if (!sameOrganization(current, target)) return@changing TeamError.OTHER_ORGANIZATION
+            val row = grants.findByTeamIdAndProjectId(requireNotNull(current.id), requireNotNull(target.id))?.also { entities.refresh(it) }
             val before = row?.permission
             if (before == permission) return@changing null
             when {
                 permission == null -> grants.delete(requireNotNull(row))
-                row == null -> grants.save(TeamProject(team = current, project = project, permission = permission, createdDate = Date()))
+                row == null -> grants.save(TeamProject(team = current, project = target, permission = permission, createdDate = Date()))
                 else -> { row.permission = permission; grants.save(row) }
             }
-            val details = mapOf("project" to "${project.owner}/${project.name}", "from" to before?.name, "to" to permission?.name)
-            audit.record(teamEvent("org.team_project_permission_changed", current, details).copy(projectId = project.id))
+            val details = mapOf("project" to "${target.owner}/${target.name}", "from" to before?.name, "to" to permission?.name)
+            audit.record(teamEvent("org.team_project_permission_changed", current, details).copy(projectId = target.id))
             null
         }
     }
 
     /** 팀이 조직의 모든 프로젝트에 가질 권한을 정한다. [permission]이 `null`이면 거둔다. 비공개 프로젝트도 열리므로 조직 관리자와 사이트 관리자만 한다. */
-    fun setAllProjectsPermission(team: Team, permission: TeamPermission?, actor: User?): TeamError? = changing(team, { managesOrganization(requireNotNull(it.organization), actor) }) { current ->
+    fun setAllProjectsPermission(team: Team, permission: TeamPermission?, actor: User?): TeamError? = changing(team, actor, { managesOrganization(requireNotNull(it.organization), actor) }) { current ->
         val before = current.allProjectsPermission
         if (before == permission) return@changing null
         current.allProjectsPermission = permission; teams.save(current)
@@ -203,7 +212,7 @@ class TeamService(
     /** 조직의 일반 구성원이 팀을 만들 수 있는지를 정한다. 조직 관리자와 사이트 관리자만 한다. */
     fun setMembersCanCreate(organization: Organization, allowed: Boolean, actor: User?): TeamError? {
         if (!managesOrganization(organization, actor)) return TeamError.FORBIDDEN
-        val current = hold(organization)
+        val current = hold(organization, actor) ?: return TeamError.UNKNOWN_TEAM
         if (!managesOrganization(current, actor)) return TeamError.FORBIDDEN
         if ((current.membersCanCreateTeams != false) == allowed) return null
         current.membersCanCreateTeams = allowed; organizations.save(current)
@@ -217,28 +226,37 @@ class TeamService(
      * [team]의 조직 행을 커밋까지 잠그고 다시 읽은 팀으로 [act]를 한다. [allowed]는 잠그기 전과 뒤에 모두 확인한다. 팀을 바꾸는 요청은 모두 이것을 거쳐 차례대로 처리된다. 그러지 않으면 팀을 지우는 요청과
      * 겹쳐 없는 팀에 행을 넣다가 오류가 난다(I-77).
      */
-    private inline fun changing(team: Team, allowed: (Team) -> Boolean, act: (Team) -> TeamError?): TeamError? {
+    private inline fun changing(team: Team, actor: User?, allowed: (Team) -> Boolean, act: (Team) -> TeamError?): TeamError? {
         if (!allowed(team)) return TeamError.FORBIDDEN
-        hold(requireNotNull(team.organization))
+        hold(requireNotNull(team.organization), actor) ?: return TeamError.UNKNOWN_TEAM
         val id = requireNotNull(team.id)
         if (!teams.existsById(id)) return TeamError.UNKNOWN_TEAM
         val current = teams.findById(id).get().also { entities.refresh(it) }
         return if (allowed(current)) act(current) else TeamError.FORBIDDEN
     }
 
-    /** 조직 행을 커밋까지 잠그고 다시 읽은 조직이다. 아직 쓰지 않은 변경은 다시 읽기 전에 쓴다. */
-    private fun hold(organization: Organization): Organization {
+    /**
+     * 조직 행을 커밋까지 잠그고 다시 읽은 조직이다. 그사이 지워졌으면 `null`이다. 아직 쓰지 않은 변경은 다시 읽기 전에 쓴다. 기다리는 사이에 [actor]의 역할이 바뀌었을 수 있으므로 요청 안에서 기억한 판정도
+     * 잊는다.
+     */
+    private fun hold(organization: Organization, actor: User?): Organization? {
         entities.flush()
-        val id = requireNotNull(organization.id); organizations.lockById(id)
+        val id = requireNotNull(organization.id)
+        if (organizations.lockById(id) == 0) return null
+        permissions.forget(actor?.id)
         return organizations.findById(id).get().also { entities.refresh(it) }
     }
 
     /** 팀에 든 [userId]의 지금 행이다. 조직 행을 잠근 뒤에 부른다. */
     private fun memberOf(team: Team, userId: Long): TeamUser? = members.findByTeamIdAndUserId(requireNotNull(team.id), userId)?.also { entities.refresh(it) }
 
-    /** 조직 관리자나 사이트 관리자이면 `true`이다. 조직의 역할은 요청 안에서 기억한 값이 아니라 지금 값으로 본다. */
-    private fun managesOrganization(organization: Organization, user: User?): Boolean = user != null && accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE) &&
-        (permissions.siteManager(user.id) || permissions.organizationRoleNow(user.id, organization.id, RoleType.ORG_ADMIN))
+    /** 조직 관리자나 사이트 관리자이면 `true`이다. */
+    private fun managesOrganization(organization: Organization, user: User?): Boolean = user != null && accessControl.isAllowed(user, organization.asResource(), Operation.UPDATE)
+
+    /** 프로젝트를 관리하는 사람이면 `true`이다. */
+    private fun managesProject(project: Project, user: User?): Boolean = accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)
+
+    private fun sameOrganization(team: Team, project: Project): Boolean = project.organization != null && project.organization?.id == team.organization?.id
 
     /** 설명의 줄바꿈을 한 글자로 맞춘다. 화면의 글자 수 제한은 줄바꿈을 하나로 세지만 폼은 두 글자(CRLF)로 보낸다. 빈 설명은 없는 것이다. */
     private fun cleaned(description: String?): String? = description?.replace("\r\n", "\n")?.takeIf { it.isNotBlank() }

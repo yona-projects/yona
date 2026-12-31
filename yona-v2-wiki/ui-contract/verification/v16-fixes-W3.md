@@ -2,6 +2,9 @@
 title: W3 v1.6 결함 수정 결과 (이슈, 마일스톤)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - ui-contract/verification/C-issue-milestone.md
+  - decisions.md
 ---
 
 # W3 v1.6 결함 수정 결과 (이슈, 마일스톤)

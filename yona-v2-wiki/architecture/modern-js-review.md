@@ -2,6 +2,8 @@
 title: 소규모 lib 파일과 화면별 JS의 현대화 검토
 type: architecture
 updated: 2026-12-29
+sources:
+  - architecture/standard-refactor-plan.md
 ---
 
 # 소규모 lib 파일과 화면별 JS의 현대화 검토 (2026-11-10, 선생님 요청)

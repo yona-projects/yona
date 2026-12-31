@@ -2,6 +2,9 @@
 title: Git LFS(X-8) 구현 계획
 type: plan
 updated: 2026-12-29
+sources:
+  - architecture/git-lfs.md
+  - decisions.md
 ---
 
 # Git LFS(X-8) 구현 계획

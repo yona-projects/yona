@@ -2,6 +2,8 @@
 title: UI 계약 발견 사항 재현 검증 D (그룹 화면과 사이트 관리)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - yona-v2-wiki/web/organization.md
 ---
 
 # 검증 D: 그룹(조직) 화면과 사이트 관리

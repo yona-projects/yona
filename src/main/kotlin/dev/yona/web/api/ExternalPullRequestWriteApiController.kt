@@ -402,8 +402,8 @@ class ExternalPullRequestWriteApiController(
         return support.ok(json.of(pullRequest))
     }
 
-    /** 대기 중인 팀의 리뷰 요청을 취소한다. 그 팀이 없으면 404이고 대기 중이 아니면 그대로 성공이다. */
-    @ApiOperation(operationId = "cancelPullRequestTeamReviewRequest", tags = [ApiTags.PULL_REQUEST], summary = "팀의 리뷰 요청 취소", description = "팀에 대기 중인 리뷰 요청을 취소한다. 그 팀이 없으면 404이고 대기 중이 아니면 그대로 성공이다.")
+    /** 대기 중인 팀의 리뷰 요청을 취소한다. 그 팀이 없거나 팀을 볼 수 없으면 404이고 대기 중이 아니면 그대로 성공이다. */
+    @ApiOperation(operationId = "cancelPullRequestTeamReviewRequest", tags = [ApiTags.PULL_REQUEST], summary = "팀의 리뷰 요청 취소", description = "팀에 대기 중인 리뷰 요청을 취소한다. 그 팀이 없거나 팀을 볼 수 없으면 404이고 대기 중이 아니면 그대로 성공이다.")
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트나 팀이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$BASE/requestedreviewers/{org}/{team}")
@@ -412,7 +412,9 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
-        reviewRequests.cancelTeam(pullRequest, team(pullRequest, org, team) ?: return requests.message(HttpStatus.NOT_FOUND, "no team by request"), requireNotNull(target.user))
+        // 팀을 볼 수 없는 사람에게는 있는 팀인지 알리지 않는다
+        val result = team(pullRequest, org, team)?.let { reviewRequests.cancelTeam(pullRequest, it, requireNotNull(target.user)) } ?: ReviewRequestResult.NOT_CANDIDATE
+        if (result == ReviewRequestResult.NOT_CANDIDATE) return requests.message(HttpStatus.NOT_FOUND, "no team by request")
         return support.ok(json.of(pullRequest))
     }
 

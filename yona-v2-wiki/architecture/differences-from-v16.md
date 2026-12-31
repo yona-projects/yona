@@ -2,7 +2,7 @@
 title: v1.6과 달라진 점(장부)
 type: architecture
 sources: [build.sbt, conf/application.conf, conf/evolutions/default]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # v1.6과 달라진 점(장부)

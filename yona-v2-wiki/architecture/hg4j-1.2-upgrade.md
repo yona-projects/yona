@@ -1,3 +1,11 @@
+---
+title: hg4j 1.2.0(클린룸 재작성) 전환 (2026-12-12)
+type: architecture
+sources:
+  - architecture/hg-topics.md
+updated: 2026-12-29
+---
+
 # hg4j 1.2.0(클린룸 재작성) 전환 (2026-12-12)
 
 ## 배경

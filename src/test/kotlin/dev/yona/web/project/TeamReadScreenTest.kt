@@ -2,12 +2,9 @@ package dev.yona.web.project
 
 import dev.yona.domain.apitoken.ApiTokenRepository
 import dev.yona.domain.issue.Issue
-import dev.yona.domain.issue.IssueRepository
-import dev.yona.domain.enumeration.State
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSetting
 import dev.yona.domain.project.ProjectMenuSettingRepository
-import dev.yona.domain.team.TeamPermission.ADMIN
 import dev.yona.domain.team.TeamPermission.WRITE
 import dev.yona.domain.user.User
 import dev.yona.repository.RepositoryService
@@ -27,7 +24,6 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.annotation.Transactional
 import java.io.File
-import java.util.Date
 import kotlin.test.assertEquals
 import dev.yona.domain.comment.IssueCommentRepository
 import dev.yona.domain.team.TeamPermission.READ

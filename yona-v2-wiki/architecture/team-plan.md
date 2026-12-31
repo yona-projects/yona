@@ -9,7 +9,7 @@ sources:
   - src/main/kotlin/dev/yona/access/AccessControl.kt
   - src/main/kotlin/dev/yona/domain/notification/MentionService.kt
   - src/main/kotlin/dev/yona/domain/issue/IssueListService.kt
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 팀 기능 구현 계획 (X-44)

@@ -2,6 +2,13 @@
 title: 컨테이너 이미지(Dockerfile) 설계
 type: plan
 updated: 2026-12-29
+sources:
+  - deploy/docker/Dockerfile
+  - deploy/docker/test-image.sh
+  - architecture/compose-deploy-plan.md
+  - architecture/helm-chart-plan.md
+  - architecture/fresh-install-guide.md
+  - architecture/ssh.md
 ---
 
 # 컨테이너 이미지(Dockerfile) 설계

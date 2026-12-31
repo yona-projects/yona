@@ -2,6 +2,9 @@
 title: 표준 기능 리팩터링 중 동작이 달라지는 부분
 type: architecture
 updated: 2026-12-29
+sources:
+  - src/main/resources/static/assets/javascripts
+  - decisions.md
 ---
 
 # 동작이 달라지는 부분 (D-123을 진행하며 모은 목록)

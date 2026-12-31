@@ -78,6 +78,7 @@ class ProjectTeamController(
             null -> RedirectSupport.see(request, response, next(project, viewer))
             TeamError.FORBIDDEN -> ErrorViews.forbidden("error.forbidden", views.of(project))
             TeamError.UNKNOWN_TEAM -> ErrorViews.notFound("team.error.unknown")
+            TeamError.UNKNOWN_PROJECT -> ErrorViews.notFound("error.notfound.project")
             else -> ErrorViews.badRequest("team.error.otherOrganization")
         }
     }

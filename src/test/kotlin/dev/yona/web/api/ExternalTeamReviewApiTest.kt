@@ -57,4 +57,18 @@ class ExternalTeamReviewApiTest : AbstractIntegrationTest() {
         val (status, body) = call(manager, "POST", "$path/requestedreviewers", """{"reviewer":"$name"}"""); assertEquals(200, status); assertEquals(listOf(name), paths(body, "requestedTeams")); assertEquals(0, body!!.get("requestedReviewers").size())
         assertEquals(listOf(404, 200), listOf("없는팀", "디자인").map { call(manager, "DELETE", "$path/requestedreviewers/${organization.name}/$it").first }); assertEquals(emptyList(), pullRequests.findById(pr.id!!).get().teamReviewRequests.toList())
     }
+
+    @Test
+    fun `팀을 볼 수 없는 사람은 팀의 리뷰 요청을 취소하지 못하고 있는 팀인지도 알 수 없다 (I-121)`() {
+        val organization = given.organization(); val project = given.project(organization, scope = ProjectScope.PUBLIC); val manager = given.orgUser(organization).also { given.join(it, project, RoleType.MANAGER) }; val outside = given.user().also { given.join(it, project) }
+        menuSettings.save(ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true, wiki = true))
+        val pending = given.team(organization, "대기").also { given.put(it, given.orgUser(organization)) }; given.team(organization, "비밀"); val pr = given.pullRequest(project, given.orgUser(organization)); em.flush()
+        val path = "/owners/${organization.name}/projects/${project.name}/pullrequests/${pr.number}"; assertEquals(200, call(manager, "POST", "$path/requestedreviewers", """{"reviewer":"${pending.path}"}""").first)
+        fun cancel(user: User) = listOf("대기", "비밀", "없는팀").map { call(user, "DELETE", "$path/requestedreviewers/${organization.name}/$it").first }
+        assertEquals(listOf(404, 404, 404), cancel(outside)); assertEquals(listOf("대기"), pullRequests.findById(pr.id!!).get().teamReviewRequests.map { it.name })
+        val screen = dev.yona.support.TeamScreenClient(mockMvc); val view = "/${organization.name}/${project.name}/pullRequest/${pr.number}"
+        assertEquals(listOf(1 to 1, 1 to 0), listOf(manager, outside).map { screen.page(it, view).select("#review-area .reviewer-row.pending").let { row -> row.size to row.select(".review-cancel").size } })
+        assertEquals(listOf(404, 200), listOf(outside, manager).map { screen.send(it, "$view/teamReviewRequests/${pending.id}/delete").status }); em.flush(); em.clear()
+        assertEquals(listOf(200, 200, 404), cancel(manager))
+    }
 }

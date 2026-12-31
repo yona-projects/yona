@@ -97,6 +97,7 @@ class TeamController(
         when {
             team != null -> RedirectSupport.see(request, response, url(team))
             error == TeamError.FORBIDDEN -> forbidden(organization)
+            error == TeamError.UNKNOWN_TEAM -> ErrorViews.notFound("organization.member.unknownOrganization")
             else -> rejected(view("organization/team-form", organization), requireNotNull(error), name, description)
         }
     }
@@ -180,7 +181,7 @@ class TeamController(
             null -> RedirectSupport.see(request, response, "${url(team)}/settings", mapOf(RedirectSupport.SUCCESS to "team.saved"))
             TeamError.FORBIDDEN -> forbidden(requireNotNull(team.organization))
             TeamError.UNKNOWN_TEAM -> ErrorViews.notFound(error.messageKey)
-            else -> rejected(settingsView(team, viewer), error, name, description)
+            else -> rejected(settingsView(team, viewer), error, name, description).addObject("notificationsEnabled", request.getParameter("notificationsEnabled") == "true")
         }
     }
 
@@ -218,7 +219,7 @@ class TeamController(
     private fun answer(error: TeamError?, team: Team, location: String, request: HttpServletRequest, response: HttpServletResponse): Any = when (error) {
         null -> RedirectSupport.see(request, response, location)
         TeamError.FORBIDDEN -> forbidden(requireNotNull(team.organization))
-        TeamError.UNKNOWN_TEAM -> ErrorViews.notFound(error.messageKey)
+        TeamError.UNKNOWN_TEAM, TeamError.UNKNOWN_PROJECT -> ErrorViews.notFound(error.messageKey)
         TeamError.OTHER_ORGANIZATION -> ErrorViews.badRequest(error.messageKey)
         else -> RedirectSupport.see(request, response, location, mapOf(RedirectSupport.WARNING to error.messageKey))
     }

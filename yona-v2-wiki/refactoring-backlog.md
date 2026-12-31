@@ -1,3 +1,15 @@
+---
+title: v1.6 결함 재현 목록
+type: review
+sources:
+  - src/test/js/template.test.mjs
+  - architecture/v16-retained-defects.md
+  - roadmap.md
+  - architecture/v16-defect-catalog.md
+  - architecture/mobile-screen-checklist.md
+updated: 2026-12-29
+---
+
 # v1.6 결함 재현 목록
 
 v1.6을 그대로 따른다는 원칙에 따라 처음에는 결함도 같게 재현하고, 개선 후보로 여기에 모았다. 개선은 선생님의 승인을 받은 뒤에만 한다.

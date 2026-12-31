@@ -2,6 +2,9 @@
 title: Git LFS 서버(X-8)
 type: architecture
 updated: 2026-12-29
+sources:
+  - architecture/git-lfs-plan.md
+  - decisions.md
 ---
 
 # Git LFS 서버(X-8)

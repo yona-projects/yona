@@ -1,3 +1,11 @@
+---
+title: OAuth2 인가 서버(X-1, D-71)
+type: architecture
+sources:
+  - architecture/oauth2-server-plan.md
+updated: 2026-12-29
+---
+
 # OAuth2 인가 서버(X-1, D-71)
 
 v1.6에는 없는 추가 개발 항목이다. Yona가 OAuth 2.1 인가 서버가 되어, 사용자의 승인을 받은 외부 앱이 개인용 토큰(PAT)을 손으로 붙여 넣지 않고 외부 API(`/-_-api/v1`)에 접근한다. 직접 쓰임은 MCP 서버(X-6)의 인증 기반과 제3자 앱의 위임 접근이다. 계획과 결정 근거는 [oauth2-server-plan.md](oauth2-server-plan.md)와 `decisions.md` D-71이다. 이 문서는 구현된 모습이다.

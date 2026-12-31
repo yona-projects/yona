@@ -2,6 +2,13 @@
 title: 프로젝트 영역 발견 사항 재현과 v1.6 대조 (담당 E)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - conf/application.conf (60a5ac406)
+  - app/views/project/webhooks.scala.html (60a5ac406)
+  - app/models/ProjectMenuSetting.java (60a5ac406)
+  - app/views/projectMenu.scala.html (60a5ac406)
+  - app/controllers/WatchProjectApp.java (60a5ac406)
+  - app/utils/AccessControl.java (60a5ac406)
 ---
 
 # 프로젝트 영역 발견 사항 재현과 v1.6 대조 (담당 E)

@@ -29,9 +29,9 @@ updated: 2026-12-31
 | `PUT …/members/{loginId}` `{role}` | `write:org` | 팀을 관리하는 사람 | 넣거나 역할을 바꾼다. 역할을 생략하면 새 사람은 `member`이고 이미 있으면 그대로 둔다. 없는 사용자는 404, **조직 구성원이 아니면 409** |
 | `DELETE …/members/{loginId}` | `write:org` | 팀을 관리하는 사람, 본인 | 204. 팀에 없으면 404 |
 | `GET …/teams/{team}/projects` | `read:org` | 위와 같다 | 읽을 수 있는 프로젝트만 `{owner, name, permission}` |
-| `PUT …/projects/{project}` `{permission}` | `write:org` | 그 프로젝트의 관리자 | 200. 없거나 읽을 수 없으면 404 |
-| `DELETE …/projects/{project}` | `write:org` | 그 프로젝트의 관리자 | 204. 권한이 없던 프로젝트이면 404 |
-| `GET /owners/{owner}/projects/{projectName}/teams` | `read:repo` | 그 프로젝트의 관리자 | 들어온 팀과 권한의 출처 `{…, permission, direct, allProjects}` |
+| `PUT …/projects/{project}` `{permission}` | `write:org` | 그 프로젝트의 관리자, 조직 관리자 | 200. 없거나 읽을 수 없으면 404 |
+| `DELETE …/projects/{project}` | `write:org` | 그 프로젝트의 관리자, 조직 관리자 | 204. 권한이 없던 프로젝트이면 404 |
+| `GET /owners/{owner}/projects/{projectName}/teams` | `read:repo` | 그 프로젝트의 관리자, 조직 관리자 | 들어온 팀과 권한의 출처 `{…, permission, direct, allProjects}` |
 
 - 팀 하나: `{name, path, description, organization, memberCount, projectCount, allProjectsPermission, notificationsEnabled, createdAt, role}`. `path`는 `조직/팀`이고 `role`은 토큰 주인이 팀에 있을 때만 있다. `projectCount`는 읽을 수 있는 것만 센다.
 - 팀을 볼 수 없는 사람은 팀이 있는지와 상관없이 403이다. 화면과 같다.

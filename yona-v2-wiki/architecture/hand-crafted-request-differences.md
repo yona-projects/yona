@@ -2,6 +2,9 @@
 title: 직접 만든 요청에서만 닿는 v1.6과의 차이 (A-24 적용)
 type: architecture
 updated: 2026-12-29
+sources:
+  - decisions.md
+  - refactoring-backlog.md
 ---
 
 # 직접 만든 요청에서만 닿는 v1.6과의 차이

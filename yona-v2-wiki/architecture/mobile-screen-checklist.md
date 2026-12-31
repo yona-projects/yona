@@ -2,6 +2,9 @@
 title: 폰, 폴드, 태블릿 화면 전수 검사 체크리스트
 type: architecture
 updated: 2026-12-29
+sources:
+  - src/main/resources/templates
+  - decisions.md
 ---
 
 # 폰, 폴드, 태블릿 화면 전수 검사 체크리스트 (D-155)

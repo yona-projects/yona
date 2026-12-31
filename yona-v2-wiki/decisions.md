@@ -2,7 +2,7 @@
 title: 결정 기록 (기술 스택과 정책)
 type: synthesis
 sources: [../AGENTS.md, architecture/technology-decisions.md, refactoring-backlog.md]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 결정 기록

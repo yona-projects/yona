@@ -77,10 +77,10 @@ try {
     await go('boss', SECRET); await requestTeam('boss'); const again = await count('boss', PENDING); await pages.boss.locator(`${PENDING} .review-cancel`).click(); await pages.boss.waitForTimeout(1500);
     return { again, canceled: await count('boss', PENDING), timeline: (await pages.boss.locator('#comments').innerText()).includes('acme/디자인 팀에 보낸 리뷰 요청을 취소했습니다') };
   });
-  await scene('조직 밖의 프로젝트 구성원은 후보에서 팀을 찾지 못하고, 조직 밖의 사람은 요청된 팀의 이름만 링크 없이 본다', 'stranger', { found: [false, true], box: 0, boss: [1, 1], guest: [1, 0], stranger: [1, 0] }, async () => {
+  await scene('조직 밖의 프로젝트 구성원은 후보에서 팀을 찾지 못하고, 조직 밖의 사람은 요청된 팀의 이름만 링크와 취소 단추 없이 본다', 'stranger', { found: [false, true], box: 0, boss: [1, 1, 1], guest: [1, 0, 0], stranger: [1, 0, 0] }, async () => {
     const OPEN = '/acme/open/pullRequest/2'; await go('stranger', OPEN); const box = await count('stranger', '#review-request');
     const finds = async (id, text) => { await go(id, OPEN); return (await (await search(id, text)).allInnerTexts()).join().includes(text); }; const found = [await finds('guest', '디자'), await finds('guest', 'crew')];
-    await go('boss', OPEN); await requestTeam('boss'); const seen = async (id) => { await go(id, OPEN); return [await count(id, PENDING), await count(id, `${PENDING} a[href*="/teams/"]`)]; }; const own = await seen('boss'); return { found, box, boss: own, guest: await seen('guest'), stranger: await seen('stranger') };
+    await go('boss', OPEN); await requestTeam('boss'); const seen = async (id) => { await go(id, OPEN); return [await count(id, PENDING), await count(id, `${PENDING} a[href*="/teams/"]`), await count(id, `${PENDING} .review-cancel`)]; }; const own = await seen('boss'); return { found, box, boss: own, guest: await seen('guest'), stranger: await seen('stranger') };
   });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }

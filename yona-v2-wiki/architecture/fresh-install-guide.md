@@ -1,3 +1,12 @@
+---
+title: 새로 설치하는 v2 설치 가이드
+type: architecture
+sources:
+  - docs/yona-ssh-system-sshd.md
+  - architecture/v16-migration-guide.md
+updated: 2026-12-29
+---
+
 # 새로 설치하는 v2 설치 가이드
 
 v1.6 데이터가 없는 상태에서 Yona v2 서버를 처음 설치하는 순서를 정리한다. v1.6 데이터베이스를 이어받는 경우는 [이관 가이드](v16-migration-guide.md)를 본다. 이 문서는 jar를 직접 실행하는 방법이다. 설치 스크립트는 [yona-install](https://github.com/yona-projects/yona-install) 저장소에, 컨테이너와 쿠버네티스 배포 파일은 이 저장소의 [deploy](../../deploy/README.md)에 있다.

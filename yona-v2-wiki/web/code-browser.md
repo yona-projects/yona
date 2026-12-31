@@ -2,7 +2,7 @@
 title: 코드 브라우저
 type: web
 sources: [app/controllers/CodeApp.java, app/playRepository/GitRepository.java:185-640, app/playRepository/RepositoryService.java:76-125, app/views/code/view.scala.html, app/views/code/partial_view_folder.scala.html, app/views/code/partial_view_file.scala.html, app/views/code/nohead.scala.html, app/utils/TemplateHelper.scala:215-264, app/utils/TemplateHelper.scala:506-584]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 코드 브라우저

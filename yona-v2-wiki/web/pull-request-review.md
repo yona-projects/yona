@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 리뷰 판정
 type: web
 sources: [app/controllers/ReviewApp.java:36-75, app/models/PullRequest.java:194, app/models/PullRequest.java:626-650, app/models/PullRequest.java:1032-1062, app/controllers/PullRequestApp.java:435, app/actors/PullRequestActor.java:36-52, app/models/enumeration/EventType.java:31, app/views/git/partial_info.scala.html:43-60, app/views/git/partial_list.scala.html:61-65]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트 리뷰 판정 (X-12, D-35)

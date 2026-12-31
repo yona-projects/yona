@@ -115,4 +115,11 @@ class TeamPagesTest : AbstractIntegrationTest() {
         /** 그룹 구성원만 넣을 수 있다는 안내이다. */
         const val FLASH = "Only members of this group can join the team."
     }
+
+    @Test
+    fun `저장이 거절되면 보낸 이름과 설명과 멘션 알림이 그대로 있다 (I-124)`() {
+        given.team(organization, "taken")
+        fun kept(vararg form: Pair<String, String>) = org.jsoup.Jsoup.parse(screen.send(maintainer, "$home/settings", "name" to "taken", "description" to "쓴 설명", *form).contentAsString).let { page -> listOf(page.select("#team-settings [name=name]").attr("value"), page.select("#team-settings [name=description]").text(), page.select("#team-notifications").hasAttr("checked")) }
+        assertEquals(listOf(listOf("taken", "쓴 설명", false), listOf("taken", "쓴 설명", true)), listOf(kept(), kept("notificationsEnabled" to "true")))
+    }
 }

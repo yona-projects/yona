@@ -5,7 +5,7 @@ sources:
   - roadmap-2.1.md
   - roadmap.md
   - decisions.md
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 2.1 후보 항목

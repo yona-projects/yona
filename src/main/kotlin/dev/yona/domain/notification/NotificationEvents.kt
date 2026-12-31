@@ -67,6 +67,16 @@ class NotificationEvents(
     }
 
     /**
+     * [sender]의 [eventType] 알림을 [add]로 저장하면 직전 것과 합쳐지면서 이전 값이 될 값이다. 합쳐지지 않으면 [oldValue]이다. 이전 값과 견주어 받을 사람을 정할 때 쓴다. 바로 앞의 값과 견주면 앞의 알림에서 받기로
+     * 했던 사람이 합쳐지면서 빠진다(I-123).
+     */
+    @Transactional(readOnly = true)
+    fun mergedOldValue(type: ResourceType, resourceId: String, eventType: EventType, sender: User, oldValue: String?): String? {
+        val note = NewNotification(sender, type, resourceId, eventType, null, oldValue, null, emptyList())
+        return lastEvent(note)?.takeIf { eventType !in NEVER_MERGED && sameUserAndType(note, it) }?.let { return it.oldValue } ?: oldValue
+    }
+
+    /**
      * 리소스에 걸린 [eventType] 이벤트의 새 값을 바꾼다. 받은 메일의 본문을 정리한 뒤 알림 내용을 맞출 때 쓴다.
      * 이벤트를 저장하지 않았으면(받을 사람이 없었으면) 아무 일도 하지 않는다.
      */

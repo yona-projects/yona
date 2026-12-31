@@ -10,7 +10,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/project/ProjectService.kt
   - src/test/kotlin/dev/yona/security/SessionPermissionsTest.kt
   - e2e/lib/server.mjs
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # 팀 기능 단계 0 상세 명세: 구성원 판정 모으기 (X-44)

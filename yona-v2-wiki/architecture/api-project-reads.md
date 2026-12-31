@@ -4,7 +4,7 @@ type: architecture
 sources:
   - architecture/api-pull-requests.md
   - architecture/api-token.md
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 일반 REST API 1차: 프로젝트 단위 조회 (X-19, D-40)

@@ -2,6 +2,9 @@
 title: MCP 서버
 type: architecture
 updated: 2026-12-29
+sources:
+  - architecture/mcp-server-plan.md
+  - decisions.md
 ---
 
 # MCP 서버 (X-6, D-72)

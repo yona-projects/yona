@@ -328,10 +328,10 @@ class AccessControl(
     /**
      * 저장소의 `ISSUE_TEMPLATE.md`를 바꿀 수 있는지이다(추가 보안 정책 A-565, R-167). 프로젝트 관리자와 사이트 관리자만 바꾼다.
      * 프로젝트 관리자는 프로젝트 소유자 역할을 하는 사람이고 몇 명이든 둘 수 있다. 주소의 소유자 아이디와 일치하는 사용자와 조직 프로젝트의
-     * 조직 관리자도 포함한다. 구성원과 외부인은 바꾸지 못한다. 온라인 편집과 Git 푸시가 같은 기준을 쓴다.
+     * 조직 관리자도 포함한다. 구성원과 외부인은 바꾸지 못하고, 저장소에 커밋하는 일이므로 코드를 볼 수 없는 사람도 바꾸지 못한다(D-168, I-122). 온라인 편집과 Git 푸시가 같은 기준을 쓴다.
      */
     fun canChangeIssueTemplate(user: User?, project: Project): Boolean =
-        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user))
+        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user)) && !isCodeHidden(user, project)
 
     /** 프로젝트에 속해 있거나(역할 무관) 쓰기 이상의 팀에 있으면 `true`이다 (v1.6 `User.isMemberOf(Project)`). */
     private fun isProjectMember(user: User?, project: Project): Boolean {

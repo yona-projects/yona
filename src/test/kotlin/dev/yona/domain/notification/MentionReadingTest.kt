@@ -101,4 +101,11 @@ class MentionReadingTest : AbstractIntegrationTest() {
         for ((body, name) in listOf("_@mrdesign_ 확인" to "mrdesign", "__@홍길동__" to "홍길동", "_확인 @홍길동_" to "홍길동", "_@mrdesign 확인_" to "mrdesign")) assertEquals(setOf<String?>(name) to setOf("/$name"), both(body), body)
         assertEquals(emptySet<String?>() to emptySet(), both("my_@mrdesign"))
     }
+
+    @Test
+    fun `인용과 목록 안에 들여 쓴 코드의 이름도 부르지 않는다 (I-126)`() {
+        fun both(markdown: String) = called(markdown).toSet() to linkedHtml(markdownRenderer.render(markdown)).first.toSet()
+        for (code in listOf(">     @mrdesign", "-     @mrdesign", "1.      @mrdesign", "> -     @mrdesign", "<pre><code>@mrdesign</code></pre>")) assertEquals(emptySet<String?>() to emptySet(), both(code), code)
+        for (text in listOf("> @mrdesign", "- @mrdesign", "1. @mrdesign")) assertEquals(setOf(english.loginId) to setOf("/mrdesign"), both(text), text)
+    }
 }

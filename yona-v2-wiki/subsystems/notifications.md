@@ -2,7 +2,7 @@
 title: 알림 서브시스템
 type: subsystem
 sources: [app/models/NotificationEvent.java, app/models/NotificationMail.java, app/models/UserProjectNotification.java, app/models/Watch.java, app/controllers/WatchProjectApp.java, app/controllers/NotificationApp.java, app/utils/DiffUtil.java, app/views/common/notificationMail.scala.html, app/views/index/partial_notifications.scala.html, app/views/user/edit_notifications.scala.html]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 알림 서브시스템

@@ -2,6 +2,8 @@
 title: 표준 기능으로 코드 리팩터링 계획
 type: architecture
 updated: 2026-12-29
+sources:
+  - architecture/ui-ts-build.md
 ---
 
 # 표준 기능으로 코드 리팩터링 계획 (D-123, 선생님 지시 2026-11-10)

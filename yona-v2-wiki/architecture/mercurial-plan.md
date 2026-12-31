@@ -2,7 +2,7 @@
 title: Mercurial(X-7) 설계: Git 접점 조사와 공통화 계획
 type: plan
 sources: src/main 전수 검색, hg4j 1.1.0 소스, next 브랜치 P3-12와 P3-33
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Mercurial(X-7) 설계: Git 접점 조사와 공통화 계획

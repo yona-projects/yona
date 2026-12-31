@@ -2,6 +2,9 @@
 title: v1.6에서 물려받은 결함 수정 결과 W2 (코드, 코드 주고받기, 프로젝트)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - ui-contract/verification/B-code-pullrequest.md
+  - ui-contract/verification/E-project.md
 ---
 
 # 요약

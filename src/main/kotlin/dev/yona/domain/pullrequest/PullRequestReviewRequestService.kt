@@ -102,10 +102,11 @@ class PullRequestReviewRequestService(
         return ReviewRequestResult.CHANGED
     }
 
-    /** 대기 중인 [team]의 요청을 취소한다. 알림은 보내지 않고 타임라인에만 남긴다. */
+    /** 대기 중인 [team]의 요청을 취소한다. 알림은 보내지 않고 타임라인에만 남긴다. 팀을 볼 수 없는 [actor]는 요청할 수 없는 것처럼 취소할 수도 없다(I-121). */
     @Transactional
     fun cancelTeam(pullRequest: PullRequest, team: Team, actor: User): ReviewRequestResult {
         entityManager.lockLatest(pullRequest)
+        if (!teamsVisibleTo(pullRequest, actor)) return ReviewRequestResult.NOT_CANDIDATE
         if (!pullRequest.teamReviewRequests.removeIf { it.id == team.id }) return ReviewRequestResult.UNCHANGED
         pullRequests.save(pullRequest)
         events.addReviewRequest(actor, pullRequest, team.path, requested = false)
@@ -123,7 +124,7 @@ class PullRequestReviewRequestService(
     }
 
     /** [viewer]가 받는 프로젝트의 팀 이름을 알아도 되는지이다. 조직 밖의 프로젝트 관리자는 프로젝트 설정의 팀 화면에서 이미 본다. */
-    private fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean {
+    fun teamsVisibleTo(pullRequest: PullRequest, viewer: User?): Boolean {
         val project = requireNotNull(pullRequest.toProject); val organization = project.organization ?: return false
         return viewer != null && (directory.visibleTo(organization, viewer) || directory.manages(viewer, project))
     }

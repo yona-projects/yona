@@ -5,7 +5,7 @@ sources:
   - web/pull-request-review.md
   - architecture/api-token.md
   - architecture/api-auth-split.md
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트 REST API (X-15, D-39)

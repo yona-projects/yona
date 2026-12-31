@@ -2,6 +2,9 @@
 title: v1.6 결함 수정 W4 (그룹, 사이트 관리, 사용자와 인증, OAuth)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - ui-contract/verification/D-organization-site.md
+  - ui-contract/verification/G-user-oauth.md
 ---
 
 # v1.6 결함 수정 결과 W4

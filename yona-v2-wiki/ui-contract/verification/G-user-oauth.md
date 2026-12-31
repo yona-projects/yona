@@ -2,6 +2,9 @@
 title: 계약 발견 사항 재현과 v1.6 대조 G (사용자 페이지, 로그인, 2단계 인증, 가입, 재설정, 키와 토큰, OAuth, 기기 승인)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - v1.6 소스(60a5ac406)
+  - 공식 배포판 v1.16.0의 실행 결과
 ---
 
 # G 담당 검증 결과

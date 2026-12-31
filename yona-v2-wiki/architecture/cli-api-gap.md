@@ -5,7 +5,7 @@ sources:
   - ../yona-cli/internal/api/*.go
   - ../yona-cli/cmd/*.go
   - architecture/openapi-docs.md
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # yona CLI와 서버 REST의 대응표 (X-24)

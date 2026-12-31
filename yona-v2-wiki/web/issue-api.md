@@ -2,7 +2,7 @@
 title: 이슈 화면 JSON API
 type: web
 sources: [app/controllers/api/IssueApi.java:319-420, 470-640, 738-1000, 1085-1260, app/controllers/api/ProjectApi.java:277-440, public/javascripts/service/yona.issue.Assginee.js, yona.issue.Sharer.js, yona.detectChange.js, common/yona.Tasklist.js]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이슈 화면 JSON API

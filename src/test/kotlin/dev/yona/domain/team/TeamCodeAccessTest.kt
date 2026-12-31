@@ -75,4 +75,12 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
         val yes = List(3) { true }; val no = List(3) { false }
         assertEquals(listOf(yes to yes, yes to yes, listOf(true, false, false) to no), people.map { ways(it, project) })
     }
+
+    @Test
+    fun `이슈 템플릿은 코드를 볼 수 있는 관리자만 고친다 (I-122)`() {
+        val organization = given.organization(); val closed = given.project(organization).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val open = given.project(organization)
+        fun may(user: User) = listOf(closed, open).map { accessControl.canChangeIssueTemplate(user, it) }
+        val manager = given.manager(closed).also { given.join(it, open, dev.yona.domain.enumeration.RoleType.MANAGER) }; val direct = given.teammate(organization, closed, ADMIN); val everywhere = given.teammate(organization, all = ADMIN)
+        assertEquals(listOf(listOf(true, true), listOf(true, true), listOf(true, false), listOf(false, true), listOf(false, true), listOf(false, false)), listOf(manager, given.siteAdmin(), direct, given.orgUser(organization, RoleType.ORG_ADMIN), everywhere, given.orgUser(organization)).map { may(it) })
+    }
 }

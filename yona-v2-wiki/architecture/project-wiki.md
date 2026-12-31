@@ -1,6 +1,9 @@
 ---
 title: 프로젝트 위키 (X-17)
 updated: 2026-12-29
+type: architecture
+sources:
+  - decisions.md
 ---
 
 # 프로젝트 위키

@@ -2,6 +2,10 @@
 title: Helm 차트 설계
 type: plan
 updated: 2026-12-29
+sources:
+  - deploy/helm/test-chart.sh
+  - architecture/container-image-plan.md
+  - architecture/fresh-install-guide.md
 ---
 
 # Helm 차트 설계

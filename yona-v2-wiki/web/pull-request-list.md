@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 목록
 type: web
 sources: [app/controllers/PullRequestApp.java:326-367, app/controllers/PullRequestApp.java:694-762, app/models/PullRequest.java:752-830, app/views/git/list.scala.html, app/views/git/partial_search.scala.html, app/views/git/partial_list.scala.html, app/views/git/partial_recently_pushed_branches.scala.html, app/controllers/ProjectApp.java:1325-1334]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트 목록

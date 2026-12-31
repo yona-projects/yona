@@ -71,7 +71,7 @@ class NotificationListener(
         when (activity.type) {
             EventType.ISSUE_STATE_CHANGED, EventType.ISSUE_MILESTONE_CHANGED -> events.add(note(receivers.mandatoryForIssue(issue, activity.type, actor)))
             EventType.ISSUE_ASSIGNEE_CHANGED -> events.add(note(receivers.forAssigneeChanged(issue, activity.oldValue, actor)))
-            EventType.ISSUE_BODY_CHANGED -> events.add(note(receivers.forBodyChanged(issue, activity.oldValue.orEmpty(), actor)))
+            EventType.ISSUE_BODY_CHANGED -> events.add(note(receivers.forBodyChanged(issue, events.mergedOldValue(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString(), activity.type, actor, activity.oldValue).orEmpty(), actor)))
             EventType.ISSUE_MOVED -> events.add(note(activity.receivers.orEmpty()))
             EventType.ISSUE_SHARER_CHANGED -> {
                 // 초안은 작성자만 보므로 공유자에게 제목을 알리지 않는다. 더할 때는 읽기 권한으로 걸러지지만 뺄 때는 거르지 않는다(A-711)
@@ -119,7 +119,8 @@ class NotificationListener(
     @EventListener
     fun onPostingUpdated(activity: PostingUpdatedActivity) {
         val posting = activity.posting
-        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, receivers.forPostingBodyChanged(posting, activity.oldBody.orEmpty(), activity.actor)))
+        val before = events.mergedOldValue(ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), EventType.POSTING_BODY_CHANGED, activity.actor, activity.oldBody)
+        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, receivers.forPostingBodyChanged(posting, before.orEmpty(), activity.actor)))
     }
 
     @EventListener

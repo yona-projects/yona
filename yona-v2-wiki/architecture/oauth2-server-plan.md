@@ -2,6 +2,9 @@
 title: OAuth2 인증 서버(X-1) 구현 계획
 type: plan
 updated: 2026-12-29
+sources:
+  - architecture/oauth2-server.md
+  - decisions.md
 ---
 
 # OAuth2 인증 서버(X-1) 구현 계획

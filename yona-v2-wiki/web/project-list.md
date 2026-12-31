@@ -2,7 +2,7 @@
 title: 프로젝트 목록 (/projects)
 type: web
 sources: [app/controllers/ProjectApp.java:1052-1136, app/views/project/list.scala.html, app/controllers/LabelApp.java:128-139, app/utils/TemplateHelper.scala:98-115, app/utils/JodaDateUtil.java, app/models/User.java:441-445]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 프로젝트 목록

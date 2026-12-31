@@ -2,6 +2,13 @@
 title: 계약 조사 발견 사항 재현과 v1.6 대조 요약
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - ui-contract/verification/A-board-wiki-search-misc.md
+  - ui-contract/verification/B-code-pullrequest.md
+  - ui-contract/verification/C-issue-milestone.md
+  - ui-contract/verification/D-organization-site.md
+  - ui-contract/verification/E-project.md
+  - ui-contract/verification/F-shell.md
 ---
 
 # 계약 조사 발견 사항 재현과 v1.6 대조 요약

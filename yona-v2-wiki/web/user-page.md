@@ -2,7 +2,7 @@
 title: 사용자 페이지와 내 파일, 프로젝트 탈퇴
 type: web
 sources: [app/controllers/UserApp.java:709-807, 992-996, app/views/user/view.scala.html, app/views/user/partial_issues.scala.html, app/views/user/partial_pullRequests.scala.html, app/views/user/partial_projectlist.scala.html, app/views/user/userFiles.scala.html, app/models/Issue.java:524-529, app/models/PullRequest.java:219-225, app/models/Attachment.java:524-537, app/utils/RouteUtil.java:26-62]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 사용자 페이지와 내 파일, 프로젝트 탈퇴

@@ -69,6 +69,7 @@ class PullRequestPageAssembler(
     private val userLookup: UserLookup,
     private val avatars: AvatarService,
     private val teams: dev.yona.domain.team.TeamDirectory,
+    private val reviewRequests: dev.yona.domain.pullrequest.PullRequestReviewRequestService,
     private val organizationViews: dev.yona.web.organization.OrganizationViewFactory,
     private val repositoryUrls: RepositoryUrls,
     private val messages: MessageSource,
@@ -148,14 +149,14 @@ class PullRequestPageAssembler(
         val base = baseUrl(pullRequest)
         // 리뷰 요청이 대기 중인 사람은 최신 판정 줄 대신 "대기 중" 줄로 보인다(다시 요청하면 이전 판정이 가려진다, GitHub 방식)
         val pendingIds = pullRequest.reviewRequests.mapNotNull { it.id }.toSet()
-        val canRequest = canEdit && pullRequest.open
+        val canRequest = canEdit && pullRequest.open; val canCancelTeam = canRequest && reviewRequests.teamsVisibleTo(pullRequest, viewer)
         val pendingRows = pullRequest.reviewRequests.sortedBy { it.id }.map { user ->
             PendingReviewRow(user.loginId.orEmpty(), user.name.orEmpty(), siteUrls.path("/${user.loginId}"), avatars.avatarUrl(user), if (canRequest) "$base/reviewRequests/${user.loginId}/delete" else null)
         } + pullRequest.teamReviewRequests.sortedBy { it.path.lowercase() }.map { team ->
             val organization = requireNotNull(team.organization)
             PendingReviewRow(
                 team.path, team.path, if (teams.visibleTo(organization, viewer)) siteUrls.path(UrlPaths.teamPath(organization.name, team.name)) else null, organizationViews.of(organization).logoUrl,
-                if (canRequest) "$base/teamReviewRequests/${team.id}/delete" else null
+                if (canCancelTeam) "$base/teamReviewRequests/${team.id}/delete" else null
             )
         }
         val rows = pullRequest.latestReviews.values.filter { it.authorId !in pendingIds }.sortedWith(compareBy({ it.createdDate }, { it.id })).map { review ->

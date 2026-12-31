@@ -2,7 +2,7 @@
 title: 접근 제어 (익명 검사, AccessControl)
 type: subsystem
 sources: [app/actions/AnonymousCheckAction.java:42-62, app/controllers/annotation/AnonymousCheck.java, app/utils/AccessControl.java]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 접근 제어

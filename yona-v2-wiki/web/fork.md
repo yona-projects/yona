@@ -2,7 +2,7 @@
 title: 포크
 type: web
 sources: [app/controllers/PullRequestApp.java:72-153, app/views/git/fork.scala.html, app/views/git/clone.scala.html, app/models/Project.java:604-616, app/models/Project.java:786-816, app/playRepository/GitRepository.java:170-180, app/playRepository/GitRepository.java:1739-1775]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 포크

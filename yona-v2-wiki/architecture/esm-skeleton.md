@@ -2,6 +2,11 @@
 title: ES 모듈 뼈대
 type: architecture
 updated: 2026-12-29
+sources:
+  - build-tools/js-bundle/bundles.mjs
+  - src/test/js/esm.test.mjs
+  - architecture/standard-refactor-plan.md
+  - architecture/ui-ts-build.md
 ---
 
 # ES 모듈 뼈대 (D-122, 2026-11-10)

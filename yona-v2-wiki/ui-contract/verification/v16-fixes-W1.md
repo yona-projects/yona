@@ -2,6 +2,10 @@
 title: v1.6 결함 수정 결과 (담당 W1: 게시판, 이전, 시작 안내, 검색, 공통 틀)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - ui-contract/verification/A-board-wiki-search-misc.md
+  - ui-contract/verification/F-shell.md
+  - decisions.md
 ---
 
 # W1 결과

@@ -89,7 +89,7 @@ class PullRequestReviewRequestController(
     fun cancelTeam(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, @PathVariable teamId: Long): Any {
         val pullRequest = find(owner, name, id) ?: return ErrorViews.notFound()
         val team = teams.find(teamId)?.takeIf { it.organization?.id == pullRequest.toProject?.organization?.id } ?: return ErrorViews.notFound()
-        reviewRequests.cancelTeam(pullRequest, team, requireNotNull(currentUserProvider.get().user))
+        if (reviewRequests.cancelTeam(pullRequest, team, requireNotNull(currentUserProvider.get().user)) == ReviewRequestResult.NOT_CANDIDATE) return ErrorViews.notFound()
         return json(pendingBody(pullRequest))
     }
 

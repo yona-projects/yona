@@ -134,6 +134,12 @@ try {
     await go('boss', `${created}/settings`); return { created, length: (await pages.boss.locator('#team-settings [name=description]').inputValue()).length };
   });
 
+  await scene('팀 설정의 저장이 거절되면 쓴 이름과 끈 멘션 알림이 그대로 있다', 'boss', { status: 'taken', checked: false, saved: true }, async () => {
+    const lines = '/organizations/acme/teams/lines/settings'; await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('taken'); await press('boss', '#team-form button[type=submit]');
+    await go('boss', lines); const saved = await pages.boss.locator('#team-notifications').isChecked(); await pages.boss.locator('#team-notifications').uncheck(); await pages.boss.locator('#team-settings [name=name]').fill('taken'); await press('boss', '#team-settings button[type=submit]');
+    return { status: await pages.boss.locator('#team-settings [name=name]').inputValue(), checked: await pages.boss.locator('#team-notifications').isChecked(), saved };
+  });
+
   // --- 폭마다 찍는다. 팀이 있는 화면을 보이도록 자료를 조금 더 넣는다
   if (!failed) {
     await go('boss', '/organizations/acme/teams/readers'); await choose('boss', '#team-add-member select', 'Name lead'); await press('boss', '#team-add-member button[type=submit]');

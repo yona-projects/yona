@@ -2,7 +2,7 @@
 title: 이슈 등록
 type: web
 sources: [app/controllers/IssueApp.java:311-387, 562-660, app/views/issue/create.scala.html, app/views/issue/partial_assignee.scala.html, app/views/issue/partial_select_subtask.scala.html, app/controllers/api/ProjectApi.java:527-582, app/controllers/api/IssueApi.java:738-800, app/models/TitleHead.java, app/models/Mention.java, app/models/IssueEvent.java]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이슈 등록

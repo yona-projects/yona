@@ -2,7 +2,7 @@
 title: 공용 편집기 부품과 멘션 후보
 type: web
 sources: [app/views/common/editor.scala.html, app/views/common/fileUploader.scala.html, app/views/common/uploadForm.scala.html, app/views/help/markdown.scala.html, app/controllers/ProjectApp.java:383-497, app/controllers/AbstractPostingApp.java:221-268, app/controllers/AttachmentApp.java:234-259]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 공용 편집기 부품과 멘션 후보

@@ -9,6 +9,8 @@ import dev.yona.domain.team.TeamPermission
 import dev.yona.domain.user.SiteAdminRepository
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
+import org.springframework.web.context.request.RequestAttributes
+import org.springframework.web.context.request.RequestContextHolder
 
 /**
  * 사이트 관리자, 프로젝트 매니저, 조직 역할 판정의 단일 진입점이다. v1.6 `User.isSiteManager`, `isManagerOf(Project)`,
@@ -86,13 +88,14 @@ class SessionPermissions(
     /** 사용자가 조직에서 [roleType] 역할을 가지고 있으면 `true`이다. */
     fun organizationRole(userId: Long?, organizationId: Long?, roleType: RoleType): Boolean {
         if (userId == null || organizationId == null) return false
-        val compute = { organizationRoleNow(userId, organizationId, roleType) }
+        val compute = { organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, userId, roleType.id) }
         return memoOf(userId)?.orgMember(organizationId, roleType.name, compute) ?: compute()
     }
 
-    /** [organizationRole]과 같지만 기억한 값을 쓰지 않고 매번 조회한다. 조직 행을 잠근 뒤에 다시 확인할 때 쓴다. */
-    fun organizationRoleNow(userId: Long?, organizationId: Long?, roleType: RoleType): Boolean =
-        userId != null && organizationId != null && organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, userId, roleType.id)
+    /** 지금 요청에서 [userId]에 대해 기억한 판정을 잊는다. 행을 잠그고 기다린 뒤에 권한을 다시 확인할 때 쓴다. */
+    fun forget(userId: Long?) {
+        if (userId != null) RequestContextHolder.getRequestAttributes()?.removeAttribute(memoKey(userId), RequestAttributes.SCOPE_REQUEST)
+    }
 
     /**
      * [userId]가 현재 요청의 세션 사용자일 때만 그 사용자의 기억을 돌려준다. API 토큰 사용자이거나 다른 사용자이거나 요청 밖이면 `null`이다.
@@ -101,9 +104,10 @@ class SessionPermissions(
         val authentication = SecurityContextHolder.getContext().authentication as? YonaAuthentication ?: return null
         if (authentication.viaToken || authentication.principal.userId != userId) return null
         // 판정은 요청 하나 안에서만 기억한다. v1.6은 로그인 동안 기억해 승격과 해임이 반영되지 않았다(R-106)
-        val attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes() ?: return null
-        val key = "dev.yona.security.requestMemo.$userId"
-        return attributes.getAttribute(key, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) as? SessionUserMemo
-            ?: SessionUserMemo().also { attributes.setAttribute(key, it, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) }
+        val attributes = RequestContextHolder.getRequestAttributes() ?: return null
+        return attributes.getAttribute(memoKey(userId), RequestAttributes.SCOPE_REQUEST) as? SessionUserMemo
+            ?: SessionUserMemo().also { attributes.setAttribute(memoKey(userId), it, RequestAttributes.SCOPE_REQUEST) }
     }
+
+    private fun memoKey(userId: Long) = "dev.yona.security.requestMemo.$userId"
 }

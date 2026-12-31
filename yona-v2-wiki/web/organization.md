@@ -2,7 +2,7 @@
 title: 조직 (생성, 홈, 목록, 설정, 구성원, 삭제, 가입 신청)
 type: web
 sources: [app/controllers/OrganizationApp.java, app/controllers/EnrollOrganizationApp.java, app/controllers/EnrollProjectApp.java, app/views/organization/*.scala.html, app/views/organizationLayout.scala.html, app/models/Organization.java, app/models/OrganizationUser.java, app/utils/ReservedWordsValidator.java, app/models/User.java:66]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 조직

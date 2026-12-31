@@ -2,7 +2,7 @@
 title: 이식 로드맵과 진행 상태
 type: synthesis
 sources: [../AGENTS.md, ../yona-v1.6-wiki/web/templates/*.md]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이식 로드맵

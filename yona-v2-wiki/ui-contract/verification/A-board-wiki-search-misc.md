@@ -2,6 +2,9 @@
 title: UI 계약 발견 사항 재현과 v1.6 대조 (담당 A: 게시판, 위키, 검색, 이전, 시작 안내, 감사)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - src/main/resources/templates/board/view.html
+  - src/main/resources/templates/search/partial-search.html
 ---
 
 # 담당 A 재현과 v1.6 대조 결과

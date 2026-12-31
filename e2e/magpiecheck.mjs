@@ -9,7 +9,7 @@ import { ADMIN, ROOT, startServer } from './lib/server.mjs';
 import { Session } from './lib/http.mjs';
 
 const CLI_DIR = process.env.YONA_CLI_DIR || join(ROOT, '..', '..', 'yona-cli');
-const DOC_DIR = join(ROOT, '..', 'docs', 'magpie', 'tools-yona');
+const DOC_DIR = process.env.MAGPIE_DOC_DIR || join(ROOT, '..', 'docs', 'magpie', 'tools-yona'); // 고치기 전의 조리법으로 실패를 볼 때 바꾼다
 const state = join(ROOT, '.state', 'magpie'); rmSync(state, { recursive: true, force: true });
 const bin = mkdtempSync(join(tmpdir(), 'yona-cli-')); execFileSync('go', ['build', '-o', join(bin, 'yona'), '.'], { cwd: CLI_DIR, stdio: 'inherit' });
 const B = await startServer({ port: Number(process.env.E2E_PORT || 19420), dataDir: state });
@@ -184,6 +184,11 @@ try {
   check('add_org_member', run('add_org_member', { org: 'acme', login: 'dev1' }) === 'dev1' && !(await team()).includes('dev1'));
   check('add_team_member: 진짜 팀에 넣는다', run('add_team_member', { org: 'acme', team: '디자인', login: 'dev1' }) === 'dev1' && (await team()).includes('dev1'));
   check('add_team_member: 이미 있으면 그대로 성공', run('add_team_member', { org: 'acme', team: '디자인', login: 'dev1' }) === 'dev1');
+  await admin.api('POST', '/orgs/acme/projects', { name: 'app', scope: 'PUBLIC', vcs: 'GIT' }); await admin.api('PUT', `/orgs/acme/teams/${encodeURIComponent('디자인')}/projects/app`, { permission: 'write' });
+  await admin.api('POST', '/owners/acme/projects/app/issues', { issues: [{ title: '질문', body: '본문', createdAt: v16Date() }] }); await dev.api('POST', '/owners/acme/projects/app/issues/1/comments', { body: '팀의 답' });
+  const teamReply = () => run('first_reply', { owner: 'acme', project: 'app', N: 1 }); const answered = JSON.parse(teamReply());
+  check('first_reply: 쓰기 팀의 사람도 메인테이너이다', answered?.author === 'dev1' && answered.body === '팀의 답', JSON.stringify(answered));
+  await admin.api('PUT', `/orgs/acme/teams/${encodeURIComponent('디자인')}/projects/app`, { permission: 'read' }); check('first_reply: 읽기 팀의 사람은 메인테이너가 아니다', teamReply() === 'null');
   token = repoToken;
 
   // --- 라벨 분류, 본문 필드, 상태 요약 댓글 ---

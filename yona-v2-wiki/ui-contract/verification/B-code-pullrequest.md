@@ -2,6 +2,13 @@
 title: 계약 발견 사항 재현과 v1.6 대조 B(코드, 이력, 커밋, 비교, 브랜치, 태그, 코드 주고받기, 포크)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - app/views/code/compare_svn.scala.html (60a5ac406)
+  - public/javascripts/service/yobi.code.SvnDiff.js (60a5ac406)
+  - app/controllers/CodeApp.java (60a5ac406)
+  - app/views/code/diff.scala.html (60a5ac406)
+  - app/views/code/svnDiff.scala.html (60a5ac406)
+  - app/views/git/viewChanges.scala.html (60a5ac406)
 ---
 
 # 요약

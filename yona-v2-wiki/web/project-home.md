@@ -2,7 +2,7 @@
 title: 프로젝트 홈 (GET /:user/:project, PUT /:user/:project)
 type: web
 sources: [app/controllers/ProjectApp.java:85-150, app/models/History.java, app/views/project/partial_history.scala.html, app/views/project/partial_dashboard*.scala.html, app/views/project/home.scala.html, app/views/project/partial_readme.scala.html, app/views/milestone/partial_status.scala.html, app/views/common/markdown.scala.html, app/controllers/MarkdownApp.java, app/models/Milestone.java:92-279, app/models/Project.java:330-383, app/models/User.java:856-862, app/utils/Markdown.java:352-376]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 프로젝트 홈

@@ -2,6 +2,9 @@
 title: 공통 틀과 전역 스크립트 발견 사항 재현과 v1.6 대조 (담당 F)
 type: ui-contract-verification
 updated: 2026-12-29
+sources:
+  - v1.6 소스(60a5ac406)
+  - 공식 배포판 v1.16.0의 실행 결과
 ---
 
 # 공통 틀과 전역 스크립트 발견 사항 재현과 v1.6 대조 (담당 F)

@@ -110,13 +110,13 @@ class ExternalProjectApiController(
 
     /**
      * 프로젝트를 만든다. 사이트 관리자만 쓸 수 있다. 본문: `{"projectName", "projectDescription", "projectVcs", "projectScope", "members": [{"email", "role"}]}`.
-     * 같은 이름이 있으면 `400`과 `{"status": 409}`, 소유자가 조직이면 조직 관리자여야 한다. 이름 규칙([dev.yona.domain.project.ProjectNameRules])을 어기거나, 소유자가
+     * 같은 이름의 프로젝트나 조직의 팀이 있으면 `400`과 `{"status": 409}`, 소유자가 조직이면 조직 관리자여야 한다. 이름 규칙([dev.yona.domain.project.ProjectNameRules])을 어기거나, 소유자가
      * 있는 사용자나 조직이 아니거나, 모르는 저장소 종류이면 `400`이다.
      */
     @ApiOperation(operationId = "createProject", tags = [ApiTags.PROJECT], summary = "프로젝트 만들기(사이트 관리자)", description = "프로젝트를 만든다. 사이트 관리자만 쓸 수 있다. 소유자가 조직이면 조직 관리자여야 한다. 소유자는 이미 있는 사용자나 조직이어야 하고 이름은 프로젝트 이름 규칙을 지켜야 한다. 같은 이름이 있으면 400과 `{\"status\": 409}`를 돌려준다. `members`에는 이메일로 구성원을 넣는다.")
     @BodyDoc(description = "만들 프로젝트", required = true, content = [Content(schema = Schema(implementation = ProjectCreateRequest::class))])
     @ApiResponse(responseCode = "201", description = "만든 프로젝트", content = [Content(schema = Schema(implementation = ProjectCreated::class))])
-    @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 이름, 소유자, 저장소 종류가 틀렸거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
+    @ApiResponse(responseCode = "400", description = "필수 항목이 빠졌거나 이름, 소유자, 저장소 종류가 틀렸거나 사이트 관리자가 아니거나 같은 이름이 있다(그때는 `status` 409와 이미 있는 프로젝트. 조직의 팀이 쓰는 이름이면 프로젝트 대신 `message`).", content = [Content(schema = Schema(implementation = ProjectCreateError::class))])
     @ApiResponse(responseCode = "409", description = "그 사이 다른 요청이 소유자인 조직의 이름을 바꿨다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PostMapping("/-_-api/v1/owners/{owner}/projects")
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED) // 이름을 잠근 뒤 먼저 끝난 요청이 보여야 한다([ProjectNameLocks])
@@ -145,8 +145,9 @@ class ExternalProjectApiController(
         val project = try {
             externalProjects.create(ExternalProject(registeredOwner, name, overview, vcs, scope(json), members, createdDate(json)), viewer)
         } catch (e: ProjectNameTakenException) {
-            // 위에서 확인한 뒤에 다른 요청이 먼저 만들었다
-            return conflict(projectService.findByOwnerAndProjectName(e.owner, e.name) ?: throw e)
+            // 위에서 확인한 뒤에 다른 요청이 먼저 만들었거나 조직의 팀이 쓰는 이름이다
+            return projectService.findByOwnerAndProjectName(e.owner, e.name)?.let { conflict(it) }
+                ?: ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("status" to 409, "reason" to "Conflict", "message" to e.holder.apiMessage))
         }
         return created(projectNode(project))
     }

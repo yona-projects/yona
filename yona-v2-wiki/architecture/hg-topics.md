@@ -1,3 +1,12 @@
+---
+title: Mercurial topic 지원(D-148)
+type: architecture
+sources:
+  - src/test/resources/hg/yona_test_topic.py
+  - architecture/hg4j-1.2-upgrade.md
+updated: 2026-12-29
+---
+
 # Mercurial topic 지원(D-148)
 
 topic은 hg-evolve의 가벼운 기능 브랜치이다. changeset extra의 `topic` 값이며 changeset이 draft인 동안에만 뜻이 있다. v1.6에는 Mercurial이 없으므로 이 문서는 v2의 추가 기능을 설명한다.

@@ -181,4 +181,37 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
             other.get(10, TimeUnit.SECONDS); assertEquals(null, rename.get(10, TimeUnit.SECONDS)); assertEquals("newname", teams.findById(team.id!!).get().name)
         }
     }
+
+    @Autowired private lateinit var projectUsers: dev.yona.domain.project.ProjectUserRepository
+    @Autowired private lateinit var siteUsers: dev.yona.domain.site.SiteUserService
+
+    @Test
+    fun `기다리는 사이 프로젝트 관리자에서 빠지거나 프로젝트가 지워지면 팀에 권한을 주지 못한다 (I-120)`() {
+        val organization = given.organization(); val team = given.team(organization); val project = given.project(organization); val doomed = given.project(organization); val manager = given.manager(project).also { given.join(it, doomed, RoleType.MANAGER) }; val staying = given.manager(project)
+        cleaned(organization) {
+            try {
+                fun during(target: dev.yona.domain.project.Project, first: () -> Unit) = overlapping({ organizations.lockById(organization.id!!); first() }, { projects.findById(target.id!!).get() }) { service.setProjectPermission(team, it, TeamPermission.ADMIN, manager) }
+                assertEquals(TeamError.FORBIDDEN, during(project) { projectUsers.deleteAll(projectUsers.findAll().filter { it.project?.id == project.id && it.user?.id == manager.id }) })
+                assertEquals(TeamError.UNKNOWN_PROJECT, during(doomed) { deletion.delete(projects.findById(doomed.id!!).get()) })
+                assertEquals(null, service.setProjectPermission(team, project, TeamPermission.READ, staying)); assertEquals(mapOf(project.id!! to TeamPermission.READ), given.projectsOf(team))
+            } finally { TransactionTemplate(transactionManager).executeWithoutResult { listOf(project, doomed).mapNotNull { projects.findById(it.id!!).orElse(null) }.forEach { deletion.delete(it) } } }
+        }
+    }
+
+    @Test
+    fun `조직이나 사용자를 지우는 요청과 겹쳐도 오류가 없고 지운 사람이 팀에 남지 않는다 (I-125)`() {
+        audit.record(AuditEvent("test.prepared")); val transactions = TransactionTemplate(transactionManager)
+        val created = given.organization(); val deleted = given.organization(); val kept = given.organization(); val admin = given.orgUser(kept, RoleType.ORG_ADMIN).also { given.belong(it, created, RoleType.ORG_ADMIN); given.belong(it, deleted, RoleType.ORG_ADMIN) }; val leaving = given.orgUser(kept); val team = given.team(kept)
+        try {
+            overlapping({ assertEquals(null, service.create(created, "late", null, admin).error) }, { organizations.findById(created.id!!).get() }) { management.delete(it) }
+            assertEquals(false, organizations.existsById(created.id!!)); assertEquals(emptyList(), teams.findByOrganizationId(created.id!!))
+            assertEquals(TeamError.UNKNOWN_TEAM, overlapping({ management.delete(organizations.findById(deleted.id!!).get()) }, { organizations.findById(deleted.id!!).get() }) { service.create(it, "late", null, admin).error })
+            assertEquals(TeamError.NOT_ORGANIZATION_MEMBER, overlapping({ siteUsers.deleteUser(users.findById(leaving.id!!).get()) }, { teams.findById(team.id!!).get() }) { service.addMember(it, leaving.loginId, admin) })
+            assertEquals(null, overlapping({ assertEquals(null, service.addMember(team, admin.loginId, admin)) }, { users.findById(admin.id!!).get() }) { siteUsers.deleteUser(it); null })
+            assertEquals(emptyMap(), given.membersOf(team))
+        } finally {
+            for (organization in listOf(created, deleted, kept)) organizations.findById(organization.id!!).ifPresent { management.delete(it) }
+            users.deleteAll(users.findAll().filter { it.loginId!!.startsWith("tm") }); transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
+        }
+    }
 }

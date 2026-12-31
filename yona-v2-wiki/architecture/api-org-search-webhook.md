@@ -68,9 +68,9 @@ updated: 2026-12-31
 | `PUT /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 넣거나 역할(`role`)을 바꾼다. 조직 구성원이 아니면 409, 없는 사용자 404 | `write:org` | **완료**(2026-12-31) |
 | `DELETE /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 빼기. 자신이면 나가기 | `write:org` | **완료**(2026-12-31) |
 | `GET /-_-api/v1/orgs/{org}/teams/{team}/projects` | 직접 권한을 가진 프로젝트 가운데 토큰 주인이 읽을 수 있고 토큰의 범위(`read:repo`, 공개는 `public_repo`)가 닿는 것 | `read:org` | **완료**(2026-12-31) |
-| `PUT /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 권한(`permission`)을 정한다. 그 프로젝트의 관리자만. 읽을 수 없는 프로젝트는 404. 그 프로젝트에 닿는 범위(`repo`, 공개는 `public_repo`)도 있어야 한다 | `write:org` | **완료**(2026-12-31) |
+| `PUT /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 권한(`permission`)을 정한다. 그 프로젝트의 관리자와 조직 관리자. 읽을 수 없는 프로젝트는 404. 그 프로젝트에 닿는 범위(`repo`, 공개는 `public_repo`)도 있어야 한다 | `write:org` | **완료**(2026-12-31) |
 | `DELETE /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 직접 준 권한을 거둔다. 범위는 위와 같다 | `write:org` | **완료**(2026-12-31) |
-| `GET /-_-api/v1/owners/{owner}/projects/{projectName}/teams` | 프로젝트에 들어온 팀과 권한의 출처. 그 프로젝트의 관리자만 | `read:repo` | **완료**(2026-12-31) |
+| `GET /-_-api/v1/owners/{owner}/projects/{projectName}/teams` | 프로젝트에 들어온 팀과 권한의 출처. 그 프로젝트의 관리자와 조직 관리자 | `read:repo` | **완료**(2026-12-31) |
 
 ## b단계: 웹훅 (X-30b)
 
