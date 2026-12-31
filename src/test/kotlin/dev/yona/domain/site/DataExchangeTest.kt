@@ -258,6 +258,13 @@ class DataExchangeTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `가져온 풀 리퀘스트의 짧은 브랜치 이름을 전체 이름으로 바꾼다 (I-711)`() {
+        insertWithId("insert into pull_request(id, title, number, created, from_branch, to_branch) values (?, ?, ?, current_timestamp, ?, ?)", 881103L, "짧은", 1L, "feature", "main")
+        import("{}")
+        assertEquals("refs/heads/feature refs/heads/main", jdbc.queryForObject("select concat(from_branch, ' ', to_branch) from pull_request where id = 881103", String::class.java))
+    }
+
+    @Test
     fun `이슈 댓글은 v1_6 파일처럼 project_id 키가 없어도 이슈의 프로젝트로 채워 가져온다 (R-130)`() {
         TestDatabase.assumeOrphanRowsSurviveImport()
         val issue = """{"id": 880001, "title": "t", "body": "b", "created_date": 1700000000000, "num_of_comments": 1, "milestone_id": null, "author_id": 1, "author_login_id": "a", "author_name": "A",

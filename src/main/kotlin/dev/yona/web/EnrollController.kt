@@ -80,9 +80,11 @@ class EnrollController(
     fun cancelProjectEnroll(@PathVariable("user") ownerId: String, @PathVariable("project") projectName: String): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound()
         val user = requireNotNull(currentUserProvider.get().user)
-        if (!isUnregistered(project, user)) return ResponseEntity.badRequest().build<Void>()
+        // 신청이 남아 있으면 그 뒤에 구성원이나 사이트 관리자가 되었어도 취소한다. 조직과 같다(C097, I-713)
+        val hasRecord = users.hasEnrolled(requireNotNull(user.id), requireNotNull(project.id))
+        if (!hasRecord && !isUnregistered(project, user)) return ResponseEntity.badRequest().build<Void>()
 
-        if (users.hasEnrolled(requireNotNull(user.id), requireNotNull(project.id))) {
+        if (hasRecord) {
             val managed = users.findById(user.id!!).get()
             managed.enrolledProjects.removeIf { it.id == project.id }
             users.save(managed)

@@ -24,7 +24,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/board.List.js
   - src/main/resources/static/assets/javascripts/esm/service/board.View.js
   - src/main/resources/static/assets/javascripts/esm/service/board.Write.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # UI 계약: 게시판 (`board/`)
@@ -203,8 +203,8 @@ updated: 2026-12-29
 | "변경 이력" (로그인) | 링크, 모달 `#-yona-posting-history` | `historyHtml != null`이고 로그인 | 이력 모달 열기 | 없음 | 모달 내용은 `common/partial-history` | | `view.html` |
 | 지켜보기 `#watch-button` | 단추 | `post.canWatch` | 지켜보지 않으면 `watch`, 지켜보면 `unwatch` | `POST /watch?resource.type=board_post&resource.id={id}` 또는 `POST /unwatch?...`(`$yona.sendForm`, 본문 없음, `X-Requested-With`) | 성공하면 `data-watching` 반전, 클래스 `ybtn-watching` 토글, 글자를 `post.unwatch`/`post.watch`로 바꾸고 3초 알림 `post.watch.start`/`post.unwatch.start`. 실패하면 `error.failedTo` 알림 | 서버는 **읽기 권한만** 본다. 익명은 403 본문 `Anonymous cannot watch it.`, 읽기 불가는 403 `You have no permission to watch it.`(`WatchController.kt`). `unwatch`는 JSON이 아니면 리소스 주소로 303 | `view.html`의 `#watch-button`, `board.View.js`의 `watch-button` 처리기, `WatchController.kt` |
 | 번역 `#translate` | 단추 | `site.translationApiConfigured`이고 로그인한 사용자(A-764) | 본문 번역 요청. 요청하는 동안에는 다시 보내지 않는다(`yona.util.sendOnce`) | `POST /translation` JSON `{owner, projectName, type:"posting", number}` | 응답 `{translated}`(마크다운 렌더 HTML)로 첫 `.markdown-wrap`을 바꾸고 단추를 비활성화 | 서버: 로그인하지 않았으면 로그인 폼으로 303, 번역 설정 없음이면 412, 프로젝트를 읽을 수 없으면 403, 글 없음 404, 번역 서비스가 실패하면 502(`TranslationApiController.kt`). 실패하면 `$yona.alert`로 알리고(403 `error.forbidden`, 404 `error.notfound`, 그 밖 `error.internalServerError`) 다시 누를 수 있다 | `view.html` |
-| 글 수정 아이콘(행동 줄) | 단추(`th:data-href="@{\|{base}/post/{n}/editform\|}"`를 `onclick="window.location = this.dataset.href"`가 읽어 컨텍스트 경로가 붙는다, [board-F17](#발견-사항) 수정함) | `post.canUpdate` | `{base}/post/{n}/editform`으로 이동 | `GET` | | `editPostForm` 자체가 읽기만 요구 | `view.html` |
-| 원본 보기 아이콘 | 링크 안 단추 | `!post.canUpdate` | 같은 수정 화면(저장 단추 없음)으로 이동. 툴팁 `button.show.original` | `GET .../editform` | | | `view.html` |
+| 글 수정 아이콘(행동 줄) | 단추(`th:data-href="@{\|{base}/post/{n}/editform\|}"`를 `onclick="window.location = this.dataset.href"`가 읽어 컨텍스트 경로가 붙는다, [board-F17](#발견-사항) 수정함) | `post.canEdit`(수정 권한. README 글이면 커밋 권한도) | `{base}/post/{n}/editform`으로 이동 | `GET` | | `editPostForm` 자체가 읽기만 요구 | `view.html` |
+| 원본 보기 아이콘 | 링크 안 단추 | `!post.canEdit` | 같은 수정 화면(저장 단추 없음)으로 이동. 툴팁 `button.show.original` | `GET .../editform` | | | `view.html` |
 | 삭제 아이콘 | 링크 `#deleteConfirm`(모달) | `post.canDelete` | 삭제 확인창 | 없음 | | | `view.html` |
 | 삭제 확인창 "예" | 단추 `data-request-method="delete"` | 모달 안 | 삭제 요청 | `DELETE {base}/post/{n}/delete` (`Request.js`, `X-Requested-With`) | 204 + `Location: {base}/posts`이면 목록으로 이동 | `@IsAllowed(DELETE, BOARD_POST)` + 컨트롤러 재검사. 403 | `view.html`, `BoardWriteController.kt` |
 | 삭제 확인창 "아니요", X | 단추 | | 닫기 | | | | `view.html` |
@@ -221,7 +221,7 @@ updated: 2026-12-29
 | 한 줄 댓글 `x` | 링크 `data-toggle="comment-delete"` | `child.canDelete` | 위와 같이 삭제 모달 | `DELETE {base}/post/{n}/comment/{childId}/delete` | | | `common/child-comments.html` |
 | 댓글 작성자 아바타, 이름, 시각 | 링크 | 항상 | 사용자 페이지, `#comment-{id}` 앵커 | | | | `partial-comments.html` |
 | `[Link]` | 링크(`display:none`) | 항상 있으나 숨김 | | | | | `partial-comments.html` |
-| 본문 체크리스트 | `Tasklist.js` | 본문에 체크리스트가 있고 `data-allowed-update=post.canUpdate` | 체크 토글 | `PATCH {base}/post/{n}/content` JSON `{content, original}` | 다른 사람이 먼저 바꿨으면 409 `{message, storedContent}`. 요청 주소는 본문 폼의 `action`(`@{'/' + owner + '/' + project + '/post/' + n + '/content'}`로 컨텍스트 경로가 붙는다, [board-F17](#발견-사항) 수정함) | 수정 권한(익명 401) | `view.html`, `Tasklist.js`, `BoardApiController.kt` |
+| 본문 체크리스트 | `Tasklist.js` | 본문에 체크리스트가 있고 `data-allowed-update`(`post.canUpdate`이고 저장소의 README를 보이는 글이 아닐 때) | 체크 토글 | `PATCH {base}/post/{n}/content` JSON `{content, original}` | 다른 사람이 먼저 바꿨으면 409 `{message, storedContent}`. 요청 주소는 본문 폼의 `action`(`@{'/' + owner + '/' + project + '/post/' + n + '/content'}`로 컨텍스트 경로가 붙는다, [board-F17](#발견-사항) 수정함) | 수정 권한(익명 401) | `view.html`, `Tasklist.js`, `BoardApiController.kt` |
 | `elevator` | 오른쪽 아래 위로 가기 | 스크립트가 그림 | `yona.ui.Elevator.init({shape:'rounded', glass:true})` | | | | `view.html` |
 
 ### 4. 스크립트 동작
@@ -242,7 +242,7 @@ updated: 2026-12-29
 |---|---|---|
 | `L` | 목록(`listUrl`)으로 | `view.html`. 항상 |
 | `N` | 글쓰기 | `menuSetting.board`일 때만 |
-| `E` | 수정 화면 | `post.canUpdate`일 때만 |
+| `E` | 수정 화면 | `post.canEdit`일 때만 |
 | `CTRL+ENTER` | 한 줄 댓글 제출 | `SubComment.js` (`ctrlKey` 또는 `metaKey` + Enter). 큰 댓글 폼의 같은 키는 `common/editor` 담당 |
 
 입력란에 초점이 있으면 위 단일 키는 동작하지 않는다.
@@ -377,7 +377,7 @@ updated: 2026-12-29
 ### 1. 화면 개요
 
 - `editPostForm` (`BoardWriteController.kt`, `@NullProjectCheck`): 프로젝트가 없거나 읽을 수 없으면 403(익명은 로그인 화면), 글이 없으면 404(`error.notfound`, 프로젝트 틀). README 글이면 본문은 저장소 README. 이 화면은 **읽기 권한만 있어도 열린다.**
-- 모델: `title`(`post.modify`), `projectView`, `errors`, `number`, `postId`, `titleValue`, `bodyValue`, `notice`, `readme`, `allowedToNotice`, `canCommit`, `isGit`, `canUpdate`, `authoredByViewer`, `baseCommit`.
+- 모델: `title`(`post.modify`), `projectView`, `errors`, `number`, `postId`, `titleValue`, `bodyValue`, `notice`, `readme`, `allowedToNotice`, `canCommit`, `isGit`, `canUpdate`(README 글이면 커밋 권한도 본다), `authoredByViewer`, `baseCommit`.
 - `allowedToNotice`는 `allowedToNotice(viewer, project)`로 작성 화면과 같은 `isProjectResourceCreatable(BOARD_NOTICE)`(사이트 관리자, 조직 관리자, 직접 구성원, 그룹 구성원)이다([board-F4](#발견-사항)). 오류 재그림(400)은 같은 판정을 컨트롤러에서 직접 계산해 넘긴다.
 
 ### 2. 레이아웃 계약

@@ -47,6 +47,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 @AnonymousCheck
 @ResponseBody
 class ExternalBoardWriteApiController(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val apiProjects: ApiProjects,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
@@ -113,11 +114,11 @@ class ExternalBoardWriteApiController(
     // --- 수정과 삭제 ---
 
     /**
-     * 게시글을 부분 수정한다. 본문의 `title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 둔다. 제목이 비면 400이다. 본문이 바뀌면 변경 이력이 쌓인다.
+     * 게시글을 부분 수정한다. 본문의 `title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 둔다. 제목이 비면 400이다. 저장소의 README를 보이는 글의 `body`도 400이다. 그 본문은 저장소의 파일이라 커밋해야 바뀐다(I-712). 본문이 바뀌면 변경 이력이 쌓인다.
      * 자기 글을 고치면 새로 멘션된 사용자에게만 알린다(D-174). 남의 글을 고치면 화면에서와 같이 작성자와 구독자에게도 알린다.
      * 게시글을 고칠 수 있어야 한다(구성원은 남의 글도 고친다, D-48). 결과: `{"result": {...}}`.
      */
-    @ApiOperation(operationId = "patchPost", tags = [ApiTags.BOARD], summary = "게시글 부분 수정", description = "`title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 두고 본문이 바뀌면 변경 이력이 쌓인다. 제목이 비면 400이다. 구성원은 남의 글도 고친다.")
+    @ApiOperation(operationId = "patchPost", tags = [ApiTags.BOARD], summary = "게시글 부분 수정", description = "`title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 두고 본문이 바뀌면 변경 이력이 쌓인다. 제목이 비거나 저장소의 README를 보이는 글의 `body`를 보내면 400이다. 구성원은 남의 글도 고친다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = PostPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 게시글", content = [Content(schema = Schema(implementation = PostResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 제목이 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -130,6 +131,7 @@ class ExternalBoardWriteApiController(
         val posting = find(owner, projectName, number, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         if (!json.has("title") && !json.has("body")) return requests.message(HttpStatus.BAD_REQUEST, "no updatable field: title, body")
+        if (json.has("body") && readmePosts.showsRepositoryFile(posting)) return requests.message(HttpStatus.BAD_REQUEST, dev.yona.domain.board.ReadmePosts.BODY_IS_FILE)
         val title = if (json.has("title")) ApiTitles.of(json.get("title")) else posting.title.orEmpty()
         val body = if (json.has("body")) json.get("body").text("body").orEmpty() else posting.body.orEmpty()
         postingService.update(posting, user, PostForm(title, body, posting.notice == true, posting.readme == true), notifyMail = false, notifyMentioned = true)

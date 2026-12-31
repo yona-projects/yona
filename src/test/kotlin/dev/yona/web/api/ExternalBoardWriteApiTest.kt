@@ -239,4 +239,14 @@ class ExternalBoardWriteApiTest : AbstractIntegrationTest() {
         val post = postings.findById(p.id!!).get(); post.labels.clear(); post.labels.addAll(listOf(a, b).map { labels.findById(it.id!!).get() }); entityManager.flush(); entityManager.clear()
         json(post(api(project, "posts/1/labels")), token, """{"labels":[${c.id}]}""").andExpect(status().isOk).andExpect(jsonPath("$.result.labels.length()").value(3))
     }
+
+    @Test
+    fun `저장소의 README를 보이는 글의 본문은 바꿀 수 없고 제목은 바꾼다 (I-712)`() {
+        val project = newProject(); val (member, token) = joined(project); val p = posting(project, member).also { it.readme = true; postings.save(it) }
+        json(patch(api(project, "posts/1")), token, """{"body":"새 글"}""").andExpect(status().isBadRequest)
+        json(patch(api(project, "posts/1")), token, """{"title":"새 제목"}""").andExpect(status().isOk)
+        assertEquals(Triple("새 제목", "본문", true), reload(p).let { Triple(it.title, it.body, it.readme) })
+        project.vcs = "Subversion"; projects.save(project)
+        json(patch(api(project, "posts/1")), token, """{"body":"새 글"}""").andExpect(status().isOk)
+    }
 }

@@ -2,7 +2,7 @@
 title: 게시판
 type: web
 sources: [app/controllers/BoardApp.java, app/controllers/AbstractPostingApp.java, app/controllers/api/BoardApi.java, app/views/board/*.scala.html, app/views/organization/group_board_list*.scala.html, app/playRepository/BareCommit.java, app/utils/GitUtil.java, app/utils/LineEnding.java]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 게시판
@@ -28,7 +28,7 @@ updated: 2026-12-29
 ## 보기
 
 - 머리(번호, 제목, 시각), 작성자, 본문(마크다운. 비면 빈 내용 표시), 변경 이력(익명은 로그인 링크, 아니면 대화상자), 체크리스트 갱신용 숨은 폼, 첨부, 구독 단추(구독 권한이 있을 때), 번역 단추(번역 API를 설정했고 로그인한 사용자만. 실패하면 알리고 다시 누를 수 있다), 편집(수정 권한이 없으면 "See text"), 삭제 대화상자, 댓글 목록과 입력, 오른쪽 창(쓰기 단추, 라벨 선택기 또는 라벨 목록). 편집과 삭제 아이콘은 본문 아래에만 있다(A-591).
-- README 글은 저장소 `HEAD` 최상위의 첫 README(`README.md`, `readme.md`, `README.markdown`, `readme.markdown`)를 본문으로 보여 준다. 없으면 빈 본문. Git과 Mercurial 프로젝트에서만 그렇고 Subversion은 글의 본문을 보여 준다.
+- README 글은 저장소 `HEAD` 최상위의 첫 README(`README.md`, `readme.md`, `README.markdown`, `readme.markdown`)를 본문으로 보여 준다. 없으면 빈 본문. Git과 Mercurial 프로젝트에서만 그렇고 Subversion은 글의 본문을 보여 준다. 고치면 커밋하므로 커밋할 수 있는 사람만 고친다(`ReadmePosts`, A-790). 체크리스트와 외부 REST로는 본문을 바꿀 수 없고 `400`이다. 라벨과 제목은 바꾼다.
 - `Accept: application/json`이면 `{title, type, author, authorName, created_at, body, attachments, comments}`를 돌려준다.
 - 로그인한 사용자가 보면 최근 본 목록(`RecentIssue`의 `postingId`)에 남는다.
 
@@ -44,8 +44,8 @@ updated: 2026-12-29
 
 ## 수정과 삭제
 
-- 수정 폼은 읽을 수 있으면 열린다(저장 단추는 수정 권한이 있을 때). 공지 선택은 구성원과 사이트 관리자에게, README 선택은 Git이나 Mercurial이고 커밋 권한이 있을 때, 알림 메일 선택은 작성자이고 README가 아닐 때 보인다.
-- 수정(`POST /post/:n/edit`): 읽을 수 없는 글은 입력 검사보다 먼저 `403`(v1.6은 검사 뒤라 오류 화면에 저장된 제목과 본문이 실렸다, A-459), 제목 오류는 `400`(제출한 값을 되돌려 준다), 수정 권한이 없으면 `403`, 본문이 없으면 `413`. `readme`가 켜져 있으면 `README.md`를 커밋하고 다른 README 글의 표시를 푼다. 폼 값을 반영한다(공지 권한이 있으면 체크하지 않은 공지는 해제, 권한이 없으면 보낸 공지 값을 무시하고 지금 값을 유지한다. 새 글도 공지 권한이 없으면 공지로 저장하지 않는다. v1.6은 폼 값을 그대로 저장했다, A-459). 본문이 바뀌면 변경 이력을 앞에 쌓는다. 제목 머리말 개수를 새 제목으로 옮기고 멘션을 맞춘다. 알림 메일을 고르거나 작성자가 아니면 수정 활동을 발행한다.
+- 수정 폼은 읽을 수 있으면 열린다(저장 단추는 수정 권한이 있을 때. README 글이면 커밋 권한도 있어야 한다). 공지 선택은 구성원과 사이트 관리자에게, README 선택은 Git이나 Mercurial이고 커밋 권한이 있을 때, 알림 메일 선택은 작성자이고 README가 아닐 때 보인다.
+- 수정(`POST /post/:n/edit`): 읽을 수 없는 글은 입력 검사보다 먼저 `403`(v1.6은 검사 뒤라 오류 화면에 저장된 제목과 본문이 실렸다, A-459), 제목 오류는 `400`(제출한 값을 되돌려 준다), 수정 권한이 없거나 README 글을 커밋할 수 없으면 `403`, 본문이 없으면 `413`. `readme`가 켜져 있으면 `README.md`를 커밋하고 다른 README 글의 표시를 푼다. 폼 값을 반영한다(공지 권한이 있으면 체크하지 않은 공지는 해제, 권한이 없으면 보낸 공지 값을 무시하고 지금 값을 유지한다. 새 글도 공지 권한이 없으면 공지로 저장하지 않는다. v1.6은 폼 값을 그대로 저장했다, A-459). 본문이 바뀌면 변경 이력을 앞에 쌓는다. 제목 머리말 개수를 새 제목으로 옮기고 멘션을 맞춘다. 알림 메일을 고르거나 작성자가 아니면 수정 활동을 발행한다.
 - 삭제(`DELETE /post/:n/delete`): 댓글(첨부, 알림 이벤트 포함), 제목 머리말, 첨부, 알림 이벤트, 글과 댓글의 멘션 기록, 글의 최근 본 기록을 지운다. Ajax면 `204`와 목록 주소, 아니면 목록으로 `303`. v1.6은 멘션 기록과 최근 본 기록을 남겼다(R-24, A-764, A-768).
 
 ## 댓글

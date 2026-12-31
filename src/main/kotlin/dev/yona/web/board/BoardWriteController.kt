@@ -50,6 +50,7 @@ import org.springframework.web.util.UriUtils
 @Controller
 @AnonymousCheck
 class BoardWriteController(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projectService: ProjectService,
     private val postings: PostingRepository,
     private val postingService: PostingService,
@@ -190,7 +191,7 @@ class BoardWriteController(
      * README를 커밋하지 못하면 글도 고치지 않고 [rejected]가 그리는 화면을 돌려준다.
      */
     private fun edit(project: Project, posting: Posting, viewer: User, request: HttpServletRequest, response: HttpServletResponse, rejected: (CommitFailure) -> Any): Any {
-        if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!readmePosts.canEdit(viewer, posting)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val body = request.getParameter("body") ?: return ErrorViews.requestTextEntityTooLarge()
         // 공지 권한이 없으면 보낸 값을 무시하고 지금 값을 유지한다(A-459)
         val notice = if (allowedToNotice(viewer, project)) checked(request, "notice") else posting.notice == true
@@ -387,7 +388,7 @@ class BoardWriteController(
             .addObject("allowedToNotice", allowedToNotice)
             .addObject("canCommit", accessControl.isProjectResourceCreatable(viewer, project, ResourceType.COMMIT))
             .addObject("isGit", dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING))
-            .addObject("canUpdate", accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE))
+            .addObject("canUpdate", readmePosts.canEdit(viewer, posting))
             .addObject("authoredByViewer", viewer != null && posting.authorLoginId == viewer.loginId)
 
     private companion object {

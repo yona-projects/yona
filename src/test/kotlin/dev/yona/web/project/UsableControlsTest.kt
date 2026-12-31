@@ -463,4 +463,27 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val page = screen.page(manager, "$base/pullRequest/${request.number}/editform")
         assertEquals(listOf(full, full), listOf("fromBranch", "toBranch").map { page.selectFirst("select[name=$it] option[selected]")?.attr("value") })
     }
+
+    @Autowired private lateinit var postings: dev.yona.domain.board.PostingRepository
+
+    @Test
+    fun `커밋할 수 없는 사람은 저장소의 README를 보이는 글을 고칠 수 없고 README 표시가 풀리지 않는다 (I-710)`() {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "- [ ] 할 일".toByteArray()))
+        project.projectScope = ProjectScope.PUBLIC; project.isCodeAccessibleMemberOnly = true; projects.save(project); val orgAdmin = given.orgUser(project.organization!!, RoleType.ORG_ADMIN)
+        val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = "옛 글", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = true, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
+        assertEquals(listOf(true, false), has(listOf(member, orgAdmin), "/post/1", "[data-href$=/post/1/editform]"), "고치기 단추")
+        assertEquals(listOf(true, false), listOf(member, orgAdmin).map { "setKeymapLink" in screen.open(it, "$base/post/1").contentAsString && Regex("""["']?E["']?\s*:""").containsMatchIn(screen.open(it, "$base/post/1").contentAsString) }, "단축키")
+        assertEquals(listOf(true, false), has(listOf(member, orgAdmin), "/post/1/editform", "button.ybtn-success"), "저장 단추")
+        assertEquals(listOf(false, false), has(listOf(member, orgAdmin), "/post/1", "[data-allowed-update=true]"), "체크리스트는 커밋하지 못한다")
+        assertEquals(403 to true, screen.send(orgAdmin, "$base/post/1/edit", "title" to "README", "body" to "고친 글").status to (postings.findById(post.id!!).get().readme == true))
+        post.readme = false; postings.save(post); em.flush()
+        assertEquals(listOf(true, true), has(listOf(member, orgAdmin), "/post/1", "[data-href$=/post/1/editform]"), "보통 글은 그대로 고친다")
+    }
+
+    @Test
+    fun `가입을 신청한 뒤 사이트 관리자가 된 사람도 신청을 취소할 수 있다 (I-713)`() {
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); val admin = given.siteAdmin(); admin.enrolledProjects.add(project); em.flush()
+        assertEquals(200, screen.send(admin, "$base/cancel/enroll").status); em.flush()
+        assertEquals(false, admin.enrolledProjects.any { it.id == project.id })
+    }
 }

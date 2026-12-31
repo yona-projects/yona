@@ -109,7 +109,7 @@ updated: 2027-01-01
 | 원본 링크 | 링크 | `view.original != null`(포크이고 보는 사람이 원본을 읽을 수 있을 때) | 원본 홈으로 | GET | | 읽기 | |
 | 가입 신청 드롭다운 | 단추+메뉴 | `view.guest`(로그인했고 이 프로젝트 역할도 쓰기 이상의 팀도 없으며 사이트 관리자가 아님)이거나 `view.enrolling`(이미 신청함) | 메뉴 열기 | | | | |
 | 가입 신청 (`#enrollBtn`) | 링크 | 게스트이고 아직 신청 안 함 | 클릭을 가로채 POST 후 새로고침 | `POST /{owner}/{name}/enroll` | 200이면 `reload`. 실패: 403 `error.forbidden`, 그 밖의 4xx `user.enroll.failed.client`, 5xx `…failed.server`, 네트워크 `…failed.network`(토스트 3초) | `@DefaultProjectCheck`(읽기) → 클래스 `@AnonymousCheck(requiresLogin)`. 게스트가 아니면 400 | `project.Global.js`, `EnrollController.kt` |
-| 신청 취소 (`#enrollBtn`) | 링크 | 게스트이고 이미 신청함 | 같은 방식 | `POST /{owner}/{name}/cancel/enroll` | 같음 | 같음 | `EnrollController.kt` |
+| 신청 취소 (`#enrollBtn`) | 링크 | `view.enrolling`(신청했고 아직 등록되지 않음. 사이트 관리자도, I-713) | 같은 방식 | `POST /{owner}/{name}/cancel/enroll` | 같음 | 같음 | `EnrollController.kt` |
 | 구독자 수 (`.watcher-count`) | 링크 | `view.canWatch` | 구독자 목록으로 이동. 구독 중이면 초록(`btn-success`), 아니면 회색. 툴팁 `project.watcher.number` | GET `/{owner}/{name}/watchers` | 구독자 목록 | 읽기 | |
 | 알림 설정 변경 | 링크 | `canWatch` | `/user/editform/notifications#<projectId>` | GET | 사용자 알림 설정 | 로그인 | |
 | 구독 / 구독 해제 (`.watchBtn`) | 링크 | `canWatch`, 구독 상태에 따라 하나 | 클릭을 가로채 POST 후 새로고침 | `POST /{owner}/{name}/watch` 또는 `/unwatch` | 200이면 `reload`, 실패하면 토스트 `error.failedTo(project.watch, 상태)`. 구독 해제는 이 프로젝트의 알림 종류 설정도 지운다 | 서버는 **READ**만 검사한다(화면은 WATCH). 클래스 `@AnonymousCheck(requiresLogin)` | `project.Global.js`, `WatchProjectController.kt` |

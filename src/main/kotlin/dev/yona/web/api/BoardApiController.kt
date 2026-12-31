@@ -35,6 +35,7 @@ import java.security.MessageDigest
 @AnonymousCheck
 @ResponseBody
 class BoardApiController(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projectService: ProjectService,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
@@ -67,7 +68,7 @@ class BoardApiController(
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("id" to project.owner, "labels" to posting.labels.size))
     }
 
-    /** 체크리스트 갱신으로 글 본문을 바꾼다. 본문: `{"content", "original"}`. `original`이 저장된 본문과 다르면 `409`이다. */
+    /** 체크리스트 갱신으로 글 본문을 바꾼다. 본문: `{"content", "original"}`. `original`이 저장된 본문과 다르면 `409`이고, 저장소의 README를 보이는 글이면 `400`이다(I-712). */
     @PatchMapping("/{owner}/{projectName}/post/{number}/content")
     @Transactional
     fun updatePostingContent(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, request: HttpServletRequest): Any {
@@ -75,6 +76,7 @@ class BoardApiController(
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val (_, posting) = find(owner, projectName, number) ?: return ErrorViews.notFound()
         if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (readmePosts.showsRepositoryFile(posting)) return requests.message(HttpStatus.BAD_REQUEST, dev.yona.domain.board.ReadmePosts.BODY_IS_FILE)
         if (modifiedByOthers(posting.body.orEmpty(), json.findValue("original")?.asString("").orEmpty())) return conflicted(posting.body.orEmpty())
         postingService.replaceBody(posting, json.findValue("content")?.asString("").orEmpty())
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(issueJson.ofPosting(posting))

@@ -79,6 +79,14 @@ class TeamMentionTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `볼 수 없는 팀이나 프로젝트를 한글 앞까지 자른 이름의 프로젝트로 잇지 않는다 (I-705)`() {
+        val project = given.project(organization, name = "QA", scope = ProjectScope.PUBLIC); given.team(organization, "QA팀"); given.project(organization, name = "QA비밀")
+        SecurityContextHolder.setContext(SecurityContextImpl(YonaAuthentication.of(given.user())))
+        fun linked(text: String, forMail: Boolean = false) = "project-link" in renderer.render("<p>@${organization.name}/$text</p>", project, null, forMail)
+        assertEquals(listOf(false, false, false, true, true), listOf(linked("QA팀"), linked("QA팀", forMail = true), linked("QA비밀"), linked("QA에서"), linked("QA")))
+    }
+
+    @Test
     fun `팀을 여럿 불러도 질의가 늘지 않는다`() {
         val names = (1..12).map { n -> given.team(organization, "q$n").also { given.put(it, given.orgUser(organization)) }.name }
         val one = QueryCounter.count { assertEquals(1, called("@${organization.name}/q1").size) }

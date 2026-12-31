@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component
 /** 게시글 보기 화면이 필요로 하는 값을 모은다. v1.6 `board/view.scala.html`, `partial_comments.scala.html`이 계산하던 값이다. */
 @Component
 class BoardViewAssembler(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val postingComments: PostingCommentRepository,
     private val users: UserRepository,
     private val watches: WatchRepository,
@@ -52,7 +53,7 @@ class BoardViewAssembler(
         val resource = post.asResource()
         val lang = viewer?.lang
         // README 글은 저장소 README를 본문으로 보여 준다. 저장소에 README가 없으면 빈 본문이다 (v1.6 `StringUtils.defaultString(BareRepository.readREADME(project))`).
-        val body = if (post.readme == true && dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) readme.readFirstFound(project).orEmpty() else post.body.orEmpty()
+        val body = if (readmePosts.showsRepositoryFile(post)) readme.readFirstFound(project).orEmpty() else post.body.orEmpty()
         val author = post.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
         val allComments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(postId)
         val projectLabels = labelService.labels(project)
@@ -68,7 +69,7 @@ class BoardViewAssembler(
             createdTitle = helper.dateString(post.createdDate), createdAgo = helper.agoOrDateString(post.createdDate),
             authorLoginId = post.authorLoginId, authorName = author?.name ?: post.authorName, authorAvatarUrl = author?.let { avatars.avatarUrl(it, 32) }.orEmpty(),
             viewerAnonymous = viewer == null,
-            canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE), canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
+            canUpdate = accessControl.isAllowed(viewer, resource, Operation.UPDATE), canEdit = readmePosts.canEdit(viewer, post), repositoryReadme = readmePosts.showsRepositoryFile(post), canDelete = accessControl.isAllowed(viewer, resource, Operation.DELETE),
             canWatch = accessControl.isAllowed(viewer, resource, Operation.WATCH), watching = viewer != null && isWatching(viewer, postId),
             canComment = accessControl.isResourceCreatable(viewer, resource, ResourceType.NONISSUE_COMMENT),
             labels = tags, labelGroups = formOptions.labelGroups(projectLabels), selectedLabelIds = LinkedHashSet(tags.map { it.id }),

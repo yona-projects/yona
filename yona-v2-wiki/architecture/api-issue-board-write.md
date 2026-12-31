@@ -6,7 +6,7 @@ sources:
   - app/controllers/api/BoardApi.java (60a5ac406)
   - conf/routes (60a5ac406)
   - https://docs.github.com/en/rest/issues
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 이슈와 게시판 쓰기 REST (X-29) 추적표
@@ -56,7 +56,7 @@ D-36 4번("모든 토큰이 범위와 사용자의 실제 권한의 교집합만
 |---|---|---|
 | `GET posts` | 게시글 목록. 공지도 함께 나온다. `q`, `labelIds`(하나라도 붙은 글), `sort`, `order`, `page`, `pageSize` | **완료**(2026-10-30) |
 | `GET posts/{number}` | 게시글 한 건(본문, 라벨, 공지 여부, 첨부, 댓글) | **완료**(2026-10-30) |
-| `PATCH posts/{number}` | 제목, 본문 부분 수정(구성원도 가능). 공지와 README 표시는 그대로 둔다 | **완료**(2026-10-30) |
+| `PATCH posts/{number}` | 제목, 본문 부분 수정(구성원도 가능). 공지와 README 표시는 그대로 둔다. 저장소의 README를 보이는 글의 본문은 400이다(I-712) | **완료**(2026-10-30) |
 | `DELETE posts/{number}` | 게시글 삭제(작성자와 관리자만, D-48) | **완료**(2026-10-30) |
 | `GET posts/{number}/comments`, `PATCH posts/{number}/comments/{commentId}`, `DELETE posts/{number}/comments/{commentId}` | 댓글 목록, 수정(구성원도 가능), 삭제(작성자와 관리자만) | **완료**(2026-10-30) |
 | `POST posts/{number}/labels`, `DELETE posts/{number}/labels/{labelId}` | 게시글 라벨 더하기와 떼기(더해서 생기는 배타 분류 중복과 다른 프로젝트 라벨은 400) | **완료**(2026-10-30) |

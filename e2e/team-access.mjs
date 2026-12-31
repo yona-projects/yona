@@ -152,6 +152,19 @@ try {
     await guest.api('POST', '/owners/guest/projects/lib/members', { loginId: 'lead', role: 'member' }); const page = await go('lead', '/guest/lib/newPullRequestForm'); const listed = () => pages.lead.locator('#fromProjectId option', { hasText: 'libfork' }).count(); const hidden = await listed();
     await boss.api('PATCH', '/owners/acme/projects/libfork', { isCodeAccessibleMemberOnly: false }); await go('lead', '/guest/lib/newPullRequestForm'); return { page, hidden, open: await listed() };
   });
+  await scene('커밋할 수 없는 조직 관리자는 README 글을 고칠 수 없고 README 표시가 남는다', 'chief', { member: 1, chief: 0, keys: [true, false], marked: 1 }, async () => {
+    await go('member', '/acme/closed/postform?readme=true'); await pages.member.locator('#title input, input#title').first().fill('README'); await Promise.all([pages.member.waitForNavigation({ waitUntil: 'networkidle' }), pages.member.locator('form[enctype] button.ybtn-success').first().click()]);
+    const at = '/acme/closed/post/1/editform'; const save = 'form[enctype] button.ybtn-success'; await go('member', at); const member = await count('member', save); await go('chief', at); const chief = await count('chief', save);
+    if (chief) await Promise.all([pages.chief.waitForNavigation({ waitUntil: 'networkidle' }), pages.chief.locator(save).first().click()]);
+    const keys = []; for (const id of ['member', 'chief']) { await go(id, '/acme/closed/post/1'); await pages[id].keyboard.press('e'); await pages[id].waitForTimeout(1500); keys.push(pages[id].url().endsWith('/editform')); }
+    await go('chief', '/acme/closed/posts'); return { member, chief, keys, marked: await pages.chief.locator('.badge', { hasText: 'README' }).count() };
+  });
+  await scene('가입을 신청한 뒤 사이트 관리자가 된 사람도 신청을 취소한다', 'plain', { before: 1, after: 0 }, async () => {
+    const press = async () => { await pages.plain.locator('li:has(.enrollBtn) button.dropdown-toggle').first().click(); await pages.plain.locator('.enrollBtn').first().click(); await pages.plain.waitForTimeout(1500); };
+    const cancel = '.enrollBtn[href$="/cancel/enroll"]'; await go('plain', '/acme/closed'); await press();
+    server.sql(`insert into site_admin(admin_id) values ((select id from n4user where login_id = 'plain'))`); await go('plain', '/acme/closed'); const before = await count('plain', cancel);
+    await press(); await go('plain', '/acme/closed'); return { before, after: await count('plain', cancel) };
+  });
   await scene('팀에서 빼면 다음 요청부터 막힌다', 'writer', { before: 200, after: 403, clone: false }, async () => {
     const before = await go('writer', '/acme/api'); server.sql(`delete from team_user where user_id = (select id from n4user where login_id = 'writer')`);
     return { before, after: await go('writer', '/acme/api'), clone: overGit('writer', 'api').clone };

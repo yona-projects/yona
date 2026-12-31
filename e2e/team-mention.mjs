@@ -126,6 +126,10 @@ try {
     await boss.api('POST', '/orgs/acme/projects', { name: 'oldname', scope: 'PUBLIC', vcs: 'GIT' }); await boss.api('PATCH', '/owners/acme/projects/oldname', { name: 'newname' }); await boss.api('POST', '/orgs/acme/teams', { name: 'oldname' });
     await comment('boss', '/acme/open/issue/1', '@acme/oldname 열아홉째부름'); const insider = (await last('boss')).links; await go('stranger', '/acme/open/issue/1'); return { insider, outsider: (await last('stranger')).links };
   });
+  await scene('볼 수 없는 한글 이름의 팀을 한글 앞까지 자른 이름의 프로젝트로 잇지 않는다', 'stranger', { insider: ['/organizations/acme/teams/QA팀'], outsider: [] }, async () => {
+    await boss.api('POST', '/orgs/acme/projects', { name: 'QA', scope: 'PUBLIC', vcs: 'GIT' }); await boss.api('POST', '/orgs/acme/teams', { name: 'QA팀' });
+    await comment('boss', '/acme/open/issue/1', '@acme/QA팀 스무째부름'); const insider = (await last('boss')).links; await go('stranger', '/acme/open/issue/1'); return { insider, outsider: (await last('stranger')).links };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

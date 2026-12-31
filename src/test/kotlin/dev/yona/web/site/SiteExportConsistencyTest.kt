@@ -46,6 +46,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var properties: YonaProperties
     @Autowired private lateinit var backfill: PullRequestReviewBackfill
     @Autowired private lateinit var migration: ReviewerSettingMigration
+    @Autowired private lateinit var recovery: dev.yona.domain.pullrequest.PullRequestCheckRecovery
     @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var tokens: dev.yona.domain.apitoken.ApiTokenRepository
     @MockitoSpyBean private lateinit var data: DataService
@@ -64,7 +65,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Test
     fun `내보내기는 DB에 맞게 읽기 전용 반복 읽기 트랜잭션 하나로 읽거나 기본 격리로 읽는다`() {
         val calls = mutableListOf<String>()
-        val service = DataService(recordingSource(calls), properties, backfill, migration)
+        val service = DataService(recordingSource(calls), properties, backfill, migration, recovery)
         service.export(ByteArrayOutputStream())
         val product = dataSource.connection.use { it.metaData.databaseProductName }
         if (service.usesRepeatableRead(product)) {
@@ -79,7 +80,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     /** SQL Server와 Cubrid의 반복 읽기는 쓰는 쪽과 서로 막으므로 쓰지 않는다. MSSQL에서 내려받기가 시간 초과로 실패했던 문제를 막는다. */
     @Test
     fun `잠금 방식 DB에서는 반복 읽기를 쓰지 않는다`() {
-        val service = DataService(dataSource, properties, backfill, migration)
+        val service = DataService(dataSource, properties, backfill, migration, recovery)
         assertEquals(false, service.usesRepeatableRead("Microsoft SQL Server"))
         assertEquals(false, service.usesRepeatableRead("CUBRID"))
         listOf("H2", "PostgreSQL", "MariaDB", "MySQL").forEach { assertEquals(true, service.usesRepeatableRead(it), it) }
@@ -129,7 +130,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     fun `가져오기가 준비하다 실패해도 외래 키 검사를 끈 채로 연결을 돌려주지 않는다`() {
         org.junit.jupiter.api.Assumptions.assumeTrue(dataSource.connection.use { it.metaData.databaseProductName } == "H2")
         val calls = mutableListOf<String>()
-        val service = DataService(statementSource(calls, brokenColumns = true), properties, backfill, migration)
+        val service = DataService(statementSource(calls, brokenColumns = true), properties, backfill, migration, recovery)
         assertTrue(runCatching { service.import("{}".byteInputStream()) }.isFailure)
         assertEquals(calls.count { it.endsWith("FALSE") }, calls.count { it.endsWith("TRUE") }, calls.toString())
     }
@@ -137,7 +138,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Test
     fun `내보내기는 테이블의 모든 행을 한꺼번에 메모리에 올리지 않게 가져올 행 수를 정한다`() {
         val calls = mutableListOf<String>()
-        DataService(statementSource(calls), properties, backfill, migration).export(ByteArrayOutputStream())
+        DataService(statementSource(calls), properties, backfill, migration, recovery).export(ByteArrayOutputStream())
         val sizes = calls.filter { it.startsWith("fetchSize:") }.map { it.substringAfter(':').toInt() }
         assertEquals(dev.yona.domain.site.DataTables.all.size, sizes.size); assertTrue(sizes.all { it > 0 }, sizes.toString())
     }

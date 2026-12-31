@@ -134,7 +134,7 @@ class AutoLinkRenderer(
      */
     private inner class References(private val lang: String?, private val readable: (Project) -> Boolean, private val paths: ProjectPaths, private val forMail: Boolean) {
         private val issues = HashMap<Pair<Long, Long>, Issue?>()
-        private val names = HashMap<String, Link?>()
+        private val names = HashMap<String, Named?>()
 
         /** [project]의 [number]번 이슈이다. 없거나 보는 사람이 읽을 수 없으면 `null`이다. */
         fun issue(project: Project, number: Long): Issue? {
@@ -144,19 +144,29 @@ class AutoLinkRenderer(
         }
 
         /** `@` 뒤에 읽은 [text]가 가리키는 사용자, 조직, 프로젝트, 팀의 링크이다. 이름이 아닌 뒤의 글자는 링크 밖에 둔다. */
-        fun mention(text: String): Link? = MentionNames.candidates(text).firstNotNullOfOrNull { name -> name(name)?.copy(rest = text.substring(name.length)) }
+        fun mention(text: String): Link? {
+            for (name in MentionNames.candidates(text)) named(name)?.let { return it.link?.copy(rest = text.substring(name.length)) }
+            return null
+        }
 
-        private fun name(path: String): Link? {
-            if (path !in names) names[path] = if ('/' in path) ownedLink(path) else userLink(path, lang)
+        /**
+         * [path]가 가리키는 것이다. 그런 이름이 없으면 `null`이고, 있지만 보는 사람에게 보일 수 없으면 링크가 없다. 보일 수 없다고 더 짧은 이름으로 찾으면 엉뚱한 곳을 가리킨다(`@조직/QA팀`이 프로젝트 `QA`의
+         * 링크가 된다). 알림([dev.yona.domain.notification.MentionService])과 같은 이름에서 멈춘다(I-705).
+         */
+        private fun named(path: String): Named? {
+            if (path !in names) names[path] = if ('/' in path) owned(path) else userLink(path, lang)?.let { Named(it) }
             return names[path]
         }
 
-        /** 팀이 쓰는 이름이면 팀의 링크이거나 링크가 없다. 팀은 이름을 바꾼 프로젝트의 옛 이름을 쓸 수 있어, 팀을 볼 수 없다고 그 프로젝트의 링크로 바꾸면 엉뚱한 곳을 가리킨다(I-705). */
-        private fun ownedLink(path: String): Link? {
+        /** 팀은 이름을 바꾼 프로젝트의 옛 이름을 쓸 수 있으므로 팀을 먼저 찾는다. */
+        private fun owned(path: String): Named? {
             val team = organizations.findByNameIgnoreCase(path.substringBeforeLast("/"))?.let { teams.find(it, path.substringAfterLast("/")) }
-            return if (team != null) teamLink(team, forMail) else projectLink(paths.find(path), readable)
+            return if (team != null) Named(teamLink(team, forMail)) else paths.find(path)?.let { Named(projectLink(it, readable)) }
         }
     }
+
+    /** 있는 이름이다. [link]가 `null`이면 보는 사람에게 보일 수 없다. */
+    private class Named(val link: Link?)
 
     /**
      * [body]의 참조를 링크로 바꿔 돌려준다.
@@ -318,8 +328,8 @@ class AutoLinkRenderer(
         return Link(siteUrls.path(UrlPaths.teamPath(organization.name, team.name)), null, "<span class='team-link'>@${escapeText(organization.name)}/${escapeText(team.name)}</span>")
     }
 
-    private fun projectLink(found: Project?, readable: (Project) -> Boolean): Link? {
-        val project = found?.takeIf { readable(it) } ?: return null
+    private fun projectLink(project: Project, readable: (Project) -> Boolean): Link? {
+        if (!readable(project)) return null
         return Link(projectUrl(project), null, "<span class='project-link'>@${escapeText(project.owner)}/${escapeText(project.name)}</span>")
     }
 

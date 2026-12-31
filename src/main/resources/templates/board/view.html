@@ -64,7 +64,7 @@
                     </div>
                     <div th:id="'post-body-' + ${post.number}">
                         <th:block th:replace="~{common/tasklist-bar :: tasklistBar}"></th:block>
-                        <div class="content markdown-wrap" th:attr="data-allowed-update=${post.canUpdate}" th:utext="${post.bodyHtml}"></div>
+                        <div class="content markdown-wrap" th:attr="data-allowed-update=${post.canUpdate and !post.repositoryReadme}" th:utext="${post.bodyHtml}"></div>
                     </div>
                 </th:block>
                 <div class="attachments" id="attachments" th:attr="data-attachments=${post.attachmentsJson}"></div>
@@ -79,9 +79,9 @@
 
                     <button th:if="${site.translationApiConfigured and !currentUser.anonymous}" type="button" id="translate" class="icon btn-transparent-with-fontsize-lineheight ml10" data-bs-toggle="tooltip" th:title="#{button.translation}"><i class="yobicon-lang"></i></button>
                     <span class="">
-                        <button th:if="${post.canUpdate}" type="button" class="icon btn-transparent-with-fontsize-lineheight ml10 pt5px" data-bs-toggle="tooltip" th:title="#{button.edit}"
+                        <button th:if="${post.canEdit}" type="button" class="icon btn-transparent-with-fontsize-lineheight ml10 pt5px" data-bs-toggle="tooltip" th:title="#{button.edit}"
                                 th:data-href="@{|${base}/post/${post.number}/editform|}" onclick="window.location = this.dataset.href"><i class="yobicon-edit-2"></i></button>
-                        <a th:unless="${post.canUpdate}" th:href="@{${base + '/post/' + post.number + '/editform'}}"><button type="button" class="icon btn-transparent-with-fontsize-lineheight ml10 pt5px" data-bs-toggle="tooltip" th:title="#{button.show.original}"><i class="yobicon-edit-2"></i></button></a>
+                        <a th:unless="${post.canEdit}" th:href="@{${base + '/post/' + post.number + '/editform'}}"><button type="button" class="icon btn-transparent-with-fontsize-lineheight ml10 pt5px" data-bs-toggle="tooltip" th:title="#{button.show.original}"><i class="yobicon-edit-2"></i></button></a>
 
                         <a th:if="${post.canDelete}" href="#deleteConfirm" data-bs-toggle="modal">
                             <button type="button" class="icon btn-transparent-with-fontsize-lineheight ml6" data-bs-toggle="tooltip" th:title="#{button.delete}"><i class="yobicon-trash"></i></button></a>
@@ -166,7 +166,7 @@
             /*[# th:if="${projectView.menuSetting.board}"]*/
             ,"N": /*[[@{${base + '/postform'}}]]*/ ""
             /*[/]*/
-            /*[# th:if="${post.canUpdate}"]*/
+            /*[# th:if="${post.canEdit}"]*/
             ,"E": /*[[@{${base + '/post/' + post.number + '/editform'}}]]*/ ""
             /*[/]*/
         });
