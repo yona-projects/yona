@@ -375,4 +375,16 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val organization = project.organization!!; val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val gone = given.orgUser(organization).also { it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val team = given.team(organization); em.flush()
         assertEquals("INACTIVE_USER", teamService.addMember(team, gone.loginId, admin)?.name); assertEquals(null, given.membersOf(team)[gone.loginId])
     }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 사람은 다른 팀의 쓰기 권한으로 풀 리퀘스트를 만들지 못하고 단추도 없다 (I-658)`() {
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val both = given.teammate(project.organization!!, all = WRITE).also { person -> given.team(project.organization!!).also { given.put(it, person); given.grant(it, project, READ) } }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/feature"); em.flush()
+        fun answers(user: User) = listOf(
+            screen.page(user, "$base/pullRequests").select("a[href$=/newPullRequestForm]").size.coerceAtMost(1), screen.open(user, "$base/newPullRequestForm").status,
+            screen.send(user, "$base/pullRequests", "fromProjectId" to project.id.toString(), "toProjectId" to project.id.toString(), "fromBranch" to "refs/heads/feature", "toBranch" to "refs/heads/master", "title" to "t", "body" to "b").status
+        )
+        assertEquals(listOf(listOf(0, 403, 403), listOf(1, 200, 303)), listOf(both, writer).map(::answers))
+    }
 }

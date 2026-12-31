@@ -15,7 +15,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/project/{OrganizationService,OrganizationManagementService}.kt
   - src/main/kotlin/dev/yona/access/AccessControl.kt
   - src/main/resources/static/assets/javascripts/esm/service/organization.{Global,New,Setting,Member,View,Delete}.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # UI 계약: 조직
@@ -84,6 +84,7 @@ updated: 2026-12-29
 | 이슈 (`issues`) | `menu.issue` | 항상 | `/organizations/{name}/issues` |
 | 게시판 (`boards`) | `menu.board` | 항상 | `/organizations/{name}/boards` |
 | 풀 리퀘스트 (`pullRequests`) | `menu.pullRequest` | 항상 | `/organizations/{name}/pullrequests` |
+| 팀 (`teams`) | `team.teams` | `canSeeTeams`(조직에 속한 사람과 사이트 관리자). [팀 화면](../web/teams.md) | `/organizations/{name}/teams` |
 | 설정 (`settings`) | `organization.settingFrom` | `view.canManage`(조직 관리자 또는 사이트 관리자). 서버도 같은 판정(`Operation.UPDATE`) | `/organizations/{name}/settingform` |
 
 ### 2.4 설정 사이드바 (`ShellNav.organizationSettings`)
@@ -242,6 +243,7 @@ updated: 2026-12-29
 | `.msg.wrongName` | 문구(처음엔 숨김) | 클라이언트 검증 실패 | `organization.name.alert` | | | | setting.html; organization.Setting.js |
 | `descr` (`#project-desc`, `maxlength=250`) | textarea | 항상 (값은 `submittedDescr` 우선) | | 바디 `descr` | | | setting.html |
 | 저장 (`#save`, `button.save`) | 제출 | 항상 | 폼 제출 | `POST /organizations/{name}/setting` | 아래 | 관리자, 사이트 관리자 | setting.html |
+| 팀 만들기 정책 | 별도의 폼 | 항상 | 조직 구성원이 팀을 만들 수 있는지를 정한다 | `POST /organizations/{name}/team-policy` | [팀 화면](../web/teams.md) | 관리자, 사이트 관리자 | setting.html |
 
 **저장 규칙과 응답** (OrganizationSettingController.kt; OrganizationManagementService.kt):
 

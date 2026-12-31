@@ -2,7 +2,7 @@
 title: 프로젝트 설정 (GET settingform, POST setting)
 type: web
 sources: [app/controllers/ProjectApp.java:160-166, app/controllers/ProjectApp.java:235-330, app/views/project/setting.scala.html, app/views/project/partial_settingmenu.scala.html, app/models/Project.java:236-242, app/models/Project.java:676-700, app/models/ProjectMenuSetting.java:56-64, app/utils/LogoUtil.java, app/playRepository/GitRepository.java:851-863, app/playRepository/GitRepository.java:1843-1863, app/playRepository/GitRepository.java:1917-1950]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 프로젝트 설정
@@ -11,7 +11,7 @@ updated: 2026-12-31
 
 ## 폼 (`GET /:user/:project/settingform`)
 
-- 제목 `Project settings - 소유자/이름`, 왼쪽에 설정 사이드바(설정, 구성원, 규칙 묶음, 배포 키, LFS, 이슈 라벨, 웹훅, 위험 구역). 규칙 묶음과 배포 키, LFS는 지원하는 저장소 종류에만 있다. 현재 주소의 항목이 `active`이다. 가입 신청이 있으면 구성원 항목에 개수 배지가 붙는다. v1.6의 이전, 삭제, 저장소 종류 변경 메뉴는 위험 구역 하나로 합쳤고(A-535), 저장소 종류 변경 구역은 코드 메뉴가 꺼져 있으면 숨긴다.
+- 제목 `Project settings - 소유자/이름`, 왼쪽에 설정 사이드바(설정, 구성원, 팀, 규칙 묶음, 배포 키, LFS, 이슈 라벨, 웹훅, 위험 구역). 팀은 조직의 프로젝트에만 있고([팀 화면](teams.md)), 규칙 묶음과 배포 키, LFS는 지원하는 저장소 종류에만 있다. 현재 주소의 항목이 `active`이다. 가입 신청이 있으면 구성원 항목에 개수 배지가 붙는다. v1.6의 이전, 삭제, 저장소 종류 변경 메뉴는 위험 구역 하나로 합쳤고(A-535), 저장소 종류 변경 구역은 코드 메뉴가 꺼져 있으면 숨긴다.
 - 로고 영역(현재 로고, 안내, 파일 선택), 이름(이전 위치가 있으면 안내), 설명.
 - 공개 범위 라디오: 공개, (조직 프로젝트만) 그룹 공개, 비공개.
 - 이슈 템플릿 편집 링크: Git과 Mercurial에서 프로젝트 관리자와 사이트 관리자에게만(A-565).

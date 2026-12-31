@@ -86,7 +86,7 @@
             <li><th:block th:replace="~{common/two-column-mode-checkbox-area :: twoColumnModeCheckboxArea}"></th:block></li>
         </ul>
         <div class="pr-new-wrap">
-            <a th:unless="${projectView.guest}" th:href="${newPullRequestUrl}" class="ybtn ybtn-success" th:text="#{pullRequest.new}"></a>
+            <a th:if="${projectView.canSendPullRequest}" th:href="${newPullRequestUrl}" class="ybtn ybtn-success" th:text="#{pullRequest.new}"></a>
         </div>
         </div>
         <div class="tab-content" style="clear:both;padding-top:15px;">

@@ -160,7 +160,7 @@ class AccessControl(
     /**
      * [user]가 병합된 [pullRequest]의 보내는 브랜치를 지우거나 되살릴 수 있는지이다. 요청을 보낸 사람이나 받는 프로젝트에서 요청을 고칠 수 있는 사람이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴
      * 수 있어야 한다. 읽기만 할 수 있는 남의 저장소의 브랜치를 자기 프로젝트로 보내 병합한 뒤 지우지 못하게 한다(I-618). 받는 쪽의 관리자는 자기 브랜치를 보낸 사람의 요청이면 v1.6처럼 지운다. 화면의 단추, 화면의
-     * 요청, REST가 같은 규칙을 쓴다(I-544, I-602, I-603). v1.6은 받는 쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5).
+     * 요청, REST가 같은 규칙을 쓴다(I-544, I-602, I-603). 단추는 그 가운데 요청을 보낸 사람에게만 보인다(v1.6과 같다). v1.6은 받는 쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5).
      */
     fun canManageFromBranch(user: User?, pullRequest: dev.yona.domain.pullrequest.PullRequest): Boolean {
         val from = pullRequest.fromProject ?: return false; val sender = pullRequest.contributor
@@ -284,7 +284,9 @@ class AccessControl(
         // 계속 고칠 수 있었고(읽기와 삭제는 막히는데 수정만 열림, board-F14), 담당자는 이슈를 계속 읽고 고칠 수 있었다.
         // 이슈를 공유받은 동안에는 프로젝트를 볼 수 없어도 그 이슈를 읽고 댓글을 쓰므로, 자기가 쓴 이슈와 댓글을 고치고 지울 수 있다.
         val hasAccess = hasProjectAccess(user, project)
-        val privileged = isProjectManager(user, project) || (isAllowedIfAuthor(user, resource) && (hasAccess || isAllowedIfSharer(user, resource)))
+        // 코드에서 나온 남의 의견은 저장소까지 관리하는 사람만 고치고 지운다. 다른 팀이 모든 프로젝트에 가진 관리 권한은 섞이지 않는다(I-657)
+        val manages = isProjectManager(user, project) && (codeSubject(resource) == null || managesCode(user, project))
+        val privileged = manages || (isAllowedIfAuthor(user, resource) && (hasAccess || isAllowedIfSharer(user, resource)))
         if (resource.type in CONTENT_TYPES && operation == Operation.DELETE) return privileged
         if (privileged || (hasAccess && isAllowedIfAssignee(user, resource))) {
             return true

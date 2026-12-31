@@ -219,9 +219,9 @@ class PullRequestCreateController(
     private fun canTriage(viewer: User, to: Project): Boolean =
         accessControl.isAllowed(viewer, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, to), dev.yona.domain.enumeration.Operation.UPDATE)
 
-    /** 게스트(구성원이 아닌 로그인 사용자)는 풀 리퀘스트 화면을 쓸 수 없다. 403 오류 화면을 돌려준다 (v1.6 `validateBeforePullRequest`). */
+    /** 게스트(구성원이 아닌 로그인 사용자)와 읽기 팀으로만 코드를 보는 사람(D-178)은 풀 리퀘스트 화면을 쓸 수 없다. 403 오류 화면을 돌려준다 (v1.6 `validateBeforePullRequest`). */
     private fun guestError(project: Project, viewer: User): ModelAndView? =
-        if (projectService.isGuest(project, viewer)) {
+        if (projectService.isGuest(project, viewer) || !accessControl.isProjectResourceCreatable(viewer, project, ResourceType.PULL_REQUEST)) {
             ErrorViews.badRequest("Guest is not allowed this request", views.of(project), "PROJECT_HOME").also { it.status = HttpStatus.FORBIDDEN }
         } else null
 

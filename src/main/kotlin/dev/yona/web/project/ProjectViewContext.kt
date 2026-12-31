@@ -123,6 +123,9 @@ class ProjectViewContext(
     /** 마일스톤을 만들 수 있으면 `true`이다. "새 마일스톤" 단추를 보여 줄지 정한다(D-170). */
     val canCreateMilestone: Boolean by lazy { deps.accessControl.isProjectResourceCreatable(viewer, project, ResourceType.MILESTONE) }
 
+    /** 새 풀 리퀘스트 단추를 보일지이다. 로그인하지 않은 사람에게는 v1.6처럼 보이고, 게스트와 읽기 팀으로만 코드를 보는 사람(D-178)에게는 숨긴다. */
+    val canSendPullRequest: Boolean by lazy { viewer == null || (!guest && deps.accessControl.isProjectResourceCreatable(viewer, project, ResourceType.PULL_REQUEST)) }
+
     /** 프로젝트의 라벨을 바꿀 수 있으면 `true`이다. 구성원 추가 링크를 보여 줄지 정한다 (v1.6 `labelsAsResource` `UPDATE`). */
     val canUpdateLabels: Boolean by lazy { deps.accessControl.isAllowed(viewer, project.labelsAsResource(), Operation.UPDATE) }
 

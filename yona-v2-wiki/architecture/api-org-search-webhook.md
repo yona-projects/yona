@@ -9,7 +9,7 @@ sources:
   - https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
   - https://docs.github.com/en/rest/orgs
   - https://docs.github.com/en/rest/repos/webhooks
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 조직, 웹훅, 검색, 포크 REST (X-30) 추적표
@@ -65,7 +65,7 @@ updated: 2026-12-31
 | `PATCH /-_-api/v1/orgs/{org}/teams/{team}` | 보낸 항목만 바꾼다. `allProjectsPermission`은 조직 관리자만 바꾸고 `null`이면 거둔다. 이 항목은 토큰에 `repo`도 있어야 한다. 하나라도 할 수 없으면 아무것도 바꾸지 않는다 | `write:org` | **완료**(2026-12-31) |
 | `DELETE /-_-api/v1/orgs/{org}/teams/{team}` | 팀 지우기. 조직 관리자만 | `write:org` | **완료**(2026-12-31) |
 | `GET /-_-api/v1/orgs/{org}/teams/{team}/members` | 구성원과 역할 | `read:org` | **완료**(2026-12-31) |
-| `PUT /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 넣거나 역할(`role`)을 바꾼다. 조직 구성원이 아니면 409, 없는 사용자 404 | `write:org` | **완료**(2026-12-31) |
+| `PUT /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 넣거나 역할(`role`)을 바꾼다. 조직 구성원이 아니거나 활성 계정이 아니면 409, 없는 사용자 404 | `write:org` | **완료**(2026-12-31) |
 | `DELETE /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 빼기. 자신이면 나가기 | `write:org` | **완료**(2026-12-31) |
 | `GET /-_-api/v1/orgs/{org}/teams/{team}/projects` | 직접 권한을 가진 프로젝트 가운데 토큰 주인이 읽을 수 있고 토큰의 범위(`read:repo`, 공개는 `public_repo`)가 닿는 것 | `read:org` | **완료**(2026-12-31) |
 | `PUT /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 권한(`permission`)을 정한다. 그 프로젝트의 관리자와 조직 관리자. 읽을 수 없는 프로젝트는 404. 그 프로젝트에 닿는 범위(`repo`, 공개는 `public_repo`)도 있어야 한다 | `write:org` | **완료**(2026-12-31) |

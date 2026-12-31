@@ -112,11 +112,11 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
         val organization = given.organization(); val closed = given.project(organization, scope = ProjectScope.PRIVATE).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val open = given.project(organization, scope = ProjectScope.PRIVATE)
         fun everywhere(user: User) = user.also { given.put(given.team(organization, all = ADMIN), it) }
         fun may(user: User) = listOf(closed, open).map { project ->
-            listOf(accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.DELETE), accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.UPDATE), accessControl.canBypass(user, project), accessControl.canChangeIssueTemplate(user, project), lfs.isManager(user, project))
+            listOf(accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.DELETE), accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.UPDATE), accessControl.canBypass(user, project), accessControl.canChangeIssueTemplate(user, project), lfs.isManager(user, project), accessControl.isAllowed(user, dev.yona.access.ProjectResource("0", ResourceType.REVIEW_COMMENT, project), dev.yona.domain.enumeration.Operation.DELETE))
         }
-        val yes = List(5) { true }; val no = List(5) { false }
+        val yes = List(6) { true }; val no = List(6) { false }
         val writer = given.orgUser(organization).also { person -> given.team(organization).also { given.put(it, person); given.grant(it, closed, WRITE) } }; val registered = given.orgUser(organization).also { given.join(it, closed) }; val admin = given.orgUser(organization, RoleType.ORG_ADMIN).also { given.join(it, closed) }
         assertEquals(listOf(listOf(no, yes), listOf(no, yes), listOf(yes, no)), listOf(everywhere(writer), everywhere(registered), given.teammate(organization, closed, ADMIN)).map(::may))
-        assertEquals(listOf(listOf(true, true, false, true, true), yes), listOf(may(admin)[0], may(given.siteAdmin())[0]))
+        assertEquals(listOf(listOf(true, true, false, true, true, true), yes), listOf(may(admin)[0], may(given.siteAdmin())[0]))
     }
 }

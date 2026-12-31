@@ -31,6 +31,7 @@ v1.6 템플릿이 `Project`의 메서드와 정적 도우미로 구하던 값을
 | `logoUrl`, `backgroundUrl` | 프로젝트(`PROJECT`)에 올린 첫 첨부(`/files/<id>`), 없으면 `/assets/images/project_default_logo.png`, `project_default.jpg`. 로고와 배경이 같은 첨부를 쓴다 | `urlToProjectLogo`, `urlToProjectBG` |
 | `favorite` | 즐겨찾기 여부 | `FavoriteProject.findByProjectId` |
 | `watching`, `watchingCount` | 구독 행이 있고 구독 해제 행이 없어야 구독 중. 구독 행 수 | `Watch.isWatching`, `getWatchingCount` |
+| `canSendPullRequest` | 새 풀 리퀘스트 단추를 보일지. 게스트와 읽기 팀으로만 코드를 보는 사람에게는 숨긴다(D-178, I-658) | |
 | `guest` | 로그인했지만 사이트 관리자가 아니고, 프로젝트 역할 행도 쓰기 이상의 팀도 없음 | `ProjectUser.isGuest` |
 | `enrolled`, `enrolledUserCount` | 가입 신청 여부, 신청자 수 | `User.enrolled`, `project.enrolledUsers.size` |
 | `canWatch`, `canUpdate` | `WATCH`, `UPDATE` 권한 | `AccessControl.isAllowed` |

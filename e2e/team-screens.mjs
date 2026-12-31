@@ -266,6 +266,10 @@ try {
     const text = JSON.stringify(await sessions.keeper.api('POST', `/owners/acme/projects/secret/issues/${issue.number}/sharers`, { projects: [id] })); await go('keeper', `/acme/secret/issue/${issue.number}`);
     return { locked, shared: ['keeper', 'plain'].map((who) => text.includes(`"${who}"`)) };
   });
+  await scene('읽기 팀으로만 코드를 보는 사람은 다른 팀의 권한으로 풀 리퀘스트를 만들지 못하고 단추도 없다', 'plain', { button: 0, form: 403, rest: 403, keeper: [1, 200] }, async () => {
+    const list = '/acme/vault/pullRequests'; const button = async (id) => { await go(id, list); return count(id, 'a[href$="/newPullRequestForm"]'); };
+    return { button: await button('plain'), form: await go('plain', '/acme/vault/newPullRequestForm'), rest: await rest(sessions.plain, 'POST', '/owners/acme/projects/vault/pullrequests', { title: 't', body: '', fromBranch: 'keep', toBranch: 'master' }), keeper: [await button('keeper'), await go('keeper', '/acme/vault/newPullRequestForm')] };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

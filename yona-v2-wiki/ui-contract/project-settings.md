@@ -54,6 +54,7 @@ updated: 2027-01-01
 |---|---|---|
 | 프로젝트 설정 (`general`) | 항상 | `/settingform` |
 | 구성원 (`members`) | 항상. 가입 신청이 있으면 수 배지 | `/members` |
+| 팀 (`teams`) | 조직의 프로젝트일 때(`inOrganization`). [팀 화면](../web/teams.md) | `/setting/teams` |
 | 규칙 묶음 (`rulesets`) | `vcs.protectedRefs`(Git, Mercurial) | `/setting/rulesets` |
 | 배포 키 (`deployKeys`) | `vcs.deployKeys`(Git, Mercurial, Subversion. A-766) | `/setting/deploykeys` |
 | LFS (`lfs`) | `vcs.lfsScreen`. 글자는 Git이면 `project.lfs`, 아니면 `project.lfs.hg` | `/setting/lfs` |
@@ -177,7 +178,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 ## 8. 이슈 라벨 (`project/issue-labels.html`, `partial-issue-labels-list.html`)
 
 ### 8.1 개요
-`GET /issue/labelsform`(`IssueLabelController.kt`, UPDATE). 모델: `canCreate`(`isProjectResourceCreatable(ISSUE_LABEL)`), `groups`(분류별 `category{id,name,exclusive}`, `canUpdate`, `labels[{id,name,color,canDelete,canUpdate}]`), `editableCategories`. 같은 목록 조각(`partial-issue-labels-list`, 조각 `labelList`와 `page`)은 `GET /issue/labels`가 `HX-Request: true`일 때도 그려진다(캐시 금지 헤더). 화면이 그 요청을 보내는 곳은 이 영역에 없다(project-F17).
+`GET /issue/labelsform`(`IssueLabelController.kt`, UPDATE). 모델: `canCreate`(`isProjectResourceCreatable(ISSUE_LABEL)`), `groups`(분류별 `category{id,name,exclusive}`, `canUpdate`, `labels[{id,name,color,canDelete,canUpdate,used{issues,posts,pulls}}]`), `editableCategories`. 같은 목록 조각(`partial-issue-labels-list`, 조각 `labelList`와 `page`)은 `GET /issue/labels`가 `HX-Request: true`일 때도 그려진다(캐시 금지 헤더). 화면이 그 요청을 보내는 곳은 이 영역에 없다(project-F17).
 
 ### 8.2 레이아웃
 `label-editor-wrap` 안에: 제목과 설명, 새 라벨 폼(`#frmNewLabel`), 목록 `#labelsList`(머리줄 이름/동작, 분류마다 `div.category-wrap[data-category, data-category-name]`: 소제목 줄에 분류 이름, 단일/다중 아이콘(툴팁), 선택 방식과 라벨 수, `분류 수정` 단추, 그 아래 라벨 표), 맨 아래 접이식 라벨 복사(`details#copyLabelBox` 안의 `#copyLabel`, A-556). 모달 둘 `#editCategory`, `#editLabel`. 폼 둘은 `canCreate`일 때만.
@@ -194,7 +195,7 @@ UPDATE. 시험: `ProjectSettingTest`, `ProjectSettingScriptTest`.
 | 추가 `label.add` | 제출 | | 가로채서 검증: 셋 다 필수(`label.error.empty`), 색 유효성. **새 분류**이면 `$yona.confirm(label.category.new.confirm)`에서 "다중/단일 선택" 중 하나를 고르게 하고 다시 제출. 같은 분류에 같은 이름이 이미 화면에 있으면 `label.error.duplicated` | `POST /{u}/{p}/issue/labels` 폼 `labelName, labelColor, categoryName, categoryIsExclusive`(템플릿 입력 이름 `category/name/color`와 다름, 스크립트가 바꿔 보냄) | 201(+JSON `{id,name,color,category,categoryId}`)이면 새로고침(`reload(true)`). 204(같은 분류에 같은 이름 있음)는 `label.error.creationFailed` 경고. 400 JSON 오류 `{항목:[메시지]}`는 줄 바꿔 `$yona.alert` | `issue-labels.html`, `LabelEditor` `_onSubmitForm`, `_requestAddLabel`, `IssueLabelController.kt`. 폼 `action`은 `@{${base + '/issue/labels'}}`(`issue-labels.html`) |
 | 분류 수정 | 단추 | `group.canUpdate` | 모달 `#editCategory`(이름, 단일/다중 선택) 열기 | | | `partial-issue-labels-list.html`, `LabelEditor` `_onClickBtnEditCategory` |
 | 분류 모달 저장 | 단추 | | `PUT {category-update-uri}` `id, name, isExclusive, project.id` | `PUT /{u}/{p}/issue/label/category/{id}` | 200이면 새로고침. 같은 이름의 다른 분류가 있으면 400, 경로의 프로젝트에 속한 분류가 아니면 404. 실패하면 `label.failedTo`(본문이 JSON이 아니면 `error.failedTo`) 경고를 띄우고 고치던 값을 다시 쓸 수 있게 모달을 닫지 않음 | `LabelEditor` `_onClickBtnSubmitEditCategory`, `IssueLabelController.kt` |
-| 라벨 삭제 | 단추 | `label.canDelete` | `$yona.confirm(label.confirm.delete)`의 "예"면 `POST {delete-uri}` 폼 `_method=delete` | `POST /{u}/{p}/issue/label/{id}/delete` | 200이면 그 행을 지우고 분류에 라벨이 없으면 분류 행도 지움. 실패하면 `_showError`가 `error.failedTo`(또는 응답 JSON이 있으면 `label.failedTo`와 오류 문구) 알림을 띄우고 행은 그대로 둠. 경로의 프로젝트에 속한 라벨이 아니면 404 | `partial-issue-labels-list.html`, `LabelEditor` `_requestRemoveLabel`, `IssueLabelController.kt` |
+| 라벨 삭제 | 단추 | `label.canDelete` | `$yona.confirm(label.confirm.delete)`(라벨이 쓰이는 이슈, 게시글, 풀 리퀘스트의 수를 함께 보인다. `data-used-*`, D-176)의 "예"면 `POST {delete-uri}` 폼 `_method=delete` | `POST /{u}/{p}/issue/label/{id}/delete` | 200이면 그 행을 지우고 분류에 라벨이 없으면 분류 행도 지움. 실패하면 `_showError`가 `error.failedTo`(또는 응답 JSON이 있으면 `label.failedTo`와 오류 문구) 알림을 띄우고 행은 그대로 둠. 경로의 프로젝트에 속한 라벨이 아니면 404 | `partial-issue-labels-list.html`, `LabelEditor` `_requestRemoveLabel`, `IssueLabelController.kt` |
 | 라벨 수정 | 단추 | `label.canUpdate` | 모달 `#editLabel`(분류 선택, 이름, 현재 색 칩 `.edit-label-chip`, 색 프리셋 17개, 색상 선택기, A-558) 열기 | | | `issue-labels.html` |
 | 라벨 모달 저장 | 단추 | | 같은 분류에 같은 이름이 이미 있으면 팝오버 `label.error.duplicated.in.category`, 색이 잘못이면 팝오버 `label.error.color`, 통과하면 `PUT {update-uri}` `name, color, category.id` | `PUT /{u}/{p}/issue/label/{id}` | 200이면 새로고침. 400 JSON(`category` `error.required` 또는 `error.invalid`(다른 프로젝트의 분류 포함), `name`(같은 분류에 같은 이름이면 `label.error.duplicated`), `color`)이면 경고를 띄우고 모달을 닫지 않음 | `LabelEditor` `_onClickBtnSubmitEditLabel`, `_updateLabel`, `IssueLabelController.kt`. 경로의 프로젝트에 속하지 않은 라벨은 404 |
 | `labels.css` 링크 | 스타일 | 라벨이 하나라도 있을 때 | 라벨 색 스타일시트(ETag 304) | `GET /issue/labels.css` | 읽기 권한 | `partial-issue-labels-list.html`(`href`는 `@{}`로 컨텍스트 경로를 가짐), `IssueLabelController.kt` |

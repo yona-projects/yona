@@ -109,7 +109,7 @@ class ExternalPullRequestWriteApiController(
         val fromNode = body.get("fromProject")
         val from = if (fromNode == null) to else apiProjects.readable(fromNode.get("owner").text("fromProject.owner").orEmpty(), fromNode.get("name").text("fromProject.name").orEmpty(), viewer)
         if (!isAssociated(from, to)) return support.badRequest("fromProject must be this project or its fork or original")
-        if (projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.FORK)) {
+        if (projectService.isGuest(from, viewer) || !accessControl.isProjectResourceCreatable(viewer, from, ResourceType.PULL_REQUEST)) {
             return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         }
         if (accessControl.isCodeHidden(viewer, from)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")

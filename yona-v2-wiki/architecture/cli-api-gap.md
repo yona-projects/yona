@@ -5,7 +5,7 @@ sources:
   - ../yona-cli/internal/api/*.go
   - ../yona-cli/cmd/*.go
   - architecture/openapi-docs.md
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # yona CLI와 서버 REST의 대응표 (X-24)
@@ -80,7 +80,7 @@ updated: 2026-12-31
 |---|---|---|---|
 | `team list`, `view` | `GET /orgs/{org}/teams`, `…/{team}`, `…/members`, `…/projects` | ✅ | `view`는 세 요청을 합친다 |
 | `team create`, `edit`, `delete` | `POST`, `PATCH`, `DELETE /orgs/{org}/teams[/{team}]` | ✅ | `edit`는 지정한 항목만 보낸다. `delete`는 `--yes`가 있어야 한다 |
-| `team member add`, `remove` | `PUT`, `DELETE …/members/{loginId}` | ✅ | 조직 구성원이 아니면 409 |
+| `team member add`, `remove` | `PUT`, `DELETE …/members/{loginId}` | ✅ | 조직 구성원이 아니거나 활성 계정이 아니면 409 |
 | `team project add`, `remove` | `PUT`, `DELETE …/projects/{projectName}` | ✅ | 같은 조직의 프로젝트만 받는다 |
 | `pr edit --add-reviewer 조직/팀` | `POST …/requestedreviewers` | ✅ | 취소는 `DELETE …/requestedreviewers/{org}/{team}` |
 

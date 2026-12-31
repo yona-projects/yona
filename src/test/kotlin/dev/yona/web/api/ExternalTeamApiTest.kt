@@ -219,4 +219,12 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         fun seen(user: User) = call(user, "GET", "/owners/${project.owner}/projects/${project.name}/activity/reviews?since=2020-01-01&membersOnly=true").body!!.get("items").toList().map { it.get("reviewer").asString() }
         assertEquals(listOf(listOf(writer.loginId!!), emptyList<String>()), listOf(manager, given.user()).map(::seen))
     }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 사람은 REST로도 풀 리퀘스트를 만들지 못한다 (I-658)`() {
+        val project = given.project(organization).also { it.isCodeAccessibleMemberOnly = true }; val write = dev.yona.domain.team.TeamPermission.WRITE
+        val both = given.teammate(organization, all = write).also { person -> given.team(organization).also { given.put(it, person); given.grant(it, project, dev.yona.domain.team.TeamPermission.READ) } }; val writer = given.teammate(organization, project, write); em.flush()
+        // 저장소가 없으므로 만들 수 있는 사람은 브랜치가 없다는 400을 받는다
+        assertEquals(listOf(403, 400), listOf(both, writer).map { call(it, "POST", "/owners/${project.owner}/projects/${project.name}/pullrequests", """{"title":"t","fromBranch":"none","toBranch":"none"}""").status })
+    }
 }
