@@ -63,6 +63,7 @@ class AccessControl(
     fun isProjectResourceCreatable(user: User?, project: Project, resourceType: ResourceType): Boolean {
         if (user == null || orgPolicy.masks(project)) return false
         if (resourceType in CODE_CONTENT_TYPES && isCodeHidden(user, project)) return false
+        if (resourceType in CODE_CONTENT_TYPES && isCodeViewer(user, project)) return resourceType in PUBLIC_CREATABLE_TYPES
 
         if (isSiteManager(user) || isOrganizationAdmin(project.organization, user) ||
             isProjectMember(user, project) || isAllowedIfGroupMember(project, user)
@@ -154,11 +155,17 @@ class AccessControl(
      * [resource]가 [user]에게 숨긴 저장소이거나 거기서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
      * 요청과 알림에서 빠지므로 여기서 막는다(A-764).
      */
-    private fun isHiddenCodeContent(user: User?, resource: Resource): Boolean {
-        val subject = if (resource.type == ResourceType.ATTACHMENT) resource.container ?: return false else resource
-        if (subject is GlobalResource || subject.type !in CODE_CONTENT_TYPES) return false
-        return subject.project?.let { isCodeHidden(user, it) } == true
-    }
+    private fun isHiddenCodeContent(user: User?, resource: Resource): Boolean = codeSubject(resource)?.project?.let { isCodeHidden(user, it) } == true
+
+    /** [resource]나 그것을 담은 것이 코드에서 나온 내용이면 그것이고, 아니면 `null`이다. */
+    private fun codeSubject(resource: Resource): Resource? =
+        (if (resource.type == ResourceType.ATTACHMENT) resource.container else resource)?.takeIf { it !is GlobalResource && it.type in CODE_CONTENT_TYPES }
+
+    /**
+     * [project]가 코드를 구성원에게만 열었고 [user]가 읽기 팀으로만 코드를 볼 수 있으면 `true`이다. 이런 사람은 보고 의견을 쓰기만 한다(`decisions.md` D-178). 조직의 구성원이나 관리자로서 가진 권한은 이
+     * 프로젝트의 코드에는 닿지 않는데, 읽기 팀이 코드를 보여 준다고 그 권한까지 살아나면 안 된다. 코드가 숨겨지지 않은 사람에게 묻는다.
+     */
+    private fun isCodeViewer(user: User?, project: Project): Boolean = project.isCodeAccessibleMemberOnly == true && !isSiteManager(user) && !isProjectMember(user, project)
 
     /** 사이트가 익명 접근을 막고 있으면 `true`이다 (v1.6 `isAnonymousNotAllowed`). */
     fun isAnonymousNotAllowed(): Boolean = !properties.allowsAnonymousAccess
@@ -228,6 +235,10 @@ class AccessControl(
             if (toUser != null) return user?.loginId == destination
             val receivingOrganization = organizations.findByNameIgnoreCase(destination)
             return receivingOrganization != null && isOrganizationAdmin(receivingOrganization.id, user)
+        }
+
+        if (operation != Operation.READ && operation != Operation.WATCH) {
+            codeSubject(resource)?.takeIf { isCodeViewer(user, project) }?.let { return isAllowedIfAuthor(user, it) }
         }
 
         if (isOrganizationAdmin(project.organization, user)) return true
@@ -332,10 +343,10 @@ class AccessControl(
     /**
      * 저장소의 `ISSUE_TEMPLATE.md`를 바꿀 수 있는지이다(추가 보안 정책 A-565, R-167). 프로젝트 관리자와 사이트 관리자만 바꾼다.
      * 프로젝트 관리자는 프로젝트 소유자 역할을 하는 사람이고 몇 명이든 둘 수 있다. 주소의 소유자 아이디와 일치하는 사용자와 조직 프로젝트의
-     * 조직 관리자도 포함한다. 구성원과 외부인은 바꾸지 못하고, 저장소에 커밋하는 일이므로 코드를 볼 수 없는 사람도 바꾸지 못한다(D-168, I-122). 온라인 편집과 Git 푸시가 같은 기준을 쓴다.
+     * 조직 관리자도 포함한다. 구성원과 외부인은 바꾸지 못하고, 저장소에 커밋하는 일이므로 코드를 볼 수 없거나 읽기 팀으로만 보는 사람도 바꾸지 못한다(D-168, I-122, D-178). 온라인 편집과 Git 푸시가 같은 기준을 쓴다.
      */
     fun canChangeIssueTemplate(user: User?, project: Project): Boolean =
-        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user)) && !isCodeHidden(user, project)
+        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user)) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
 
     /** 프로젝트에 속해 있거나(역할 무관) 쓰기 이상의 팀에 있으면 `true`이다 (v1.6 `User.isMemberOf(Project)`). */
     private fun isProjectMember(user: User?, project: Project): Boolean {

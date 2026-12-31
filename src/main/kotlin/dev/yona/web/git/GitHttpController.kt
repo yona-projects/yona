@@ -32,7 +32,6 @@ class GitHttpController(
     private val gate: VcsServingGate,
     private val gitHttp: GitHttpService,
     private val recentVisits: RecentVisitService,
-    private val properties: dev.yona.config.YonaProperties,
     private val wikiService: dev.yona.domain.wiki.WikiService,
     private val metrics: dev.yona.observability.VcsMetrics
 ) {

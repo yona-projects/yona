@@ -20,7 +20,6 @@ import dev.yona.web.RedirectSupport
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsCreatable
 import dev.yona.web.error.ErrorViews
-import dev.yona.web.layout.FlashMessageTranslator
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.stereotype.Controller
@@ -54,7 +53,6 @@ class IssueCreateController(
     private val recentProjects: RecentProjectRepository,
     private val comments: IssueCommentRepository,
     private val properties: YonaProperties,
-    private val flashTranslator: FlashMessageTranslator,
     private val issueComments: dev.yona.domain.issue.IssueCommentService,
     private val messages: org.springframework.context.MessageSource
 ) {

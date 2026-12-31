@@ -100,9 +100,9 @@ try {
     const names = (await pages.boss.locator('.select2-results__option').allInnerTexts()).join('\n');
     return Object.fromEntries(['boss', 'writer', 'lead', 'roam', 'plain'].map((id) => [id, names.includes(`Name ${id}`)]));
   });
-  // 읽기 팀이 올릴 수 있는 것은 그룹 공개 프로젝트에서 조직 구성원이 원래 가진 수정 권한 때문이다. 팀은 이미 가진 권한을 줄이지 않는다(team-plan.md 4.4절)
+  // 읽기 팀으로만 코드를 볼 수 있는 사람은 그룹 공개 프로젝트의 조직 구성원이어도 올리지 못한다(D-178)
   await scene('코드를 구성원에게만 열면 화면과 git이 사람마다 같은 답을 낸다', 'reader', {
-    member: [200, true, true], writer: [200, true, true], reader: [200, true, true], roam: [403, false, false], chief: [403, false, false], plain: [403, false, false]
+    member: [200, true, true], writer: [200, true, true], reader: [200, true, false], roam: [403, false, false], chief: [403, false, false], plain: [403, false, false]
   }, async () => {
     const seen = {};
     for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }

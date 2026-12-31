@@ -46,6 +46,25 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
         return listOf(!accessControl.isCodeHidden(user, project), overHttp(false), overSsh(false)) to listOf(overHttp(true), overSsh(true), accessControl.isProjectResourceCreatable(user, project, ResourceType.COMMIT))
     }
 
+    private fun readingAdmin(organization: dev.yona.domain.project.Organization, project: Project): User = given.orgUser(organization, RoleType.ORG_ADMIN).also { person -> given.team(organization).also { given.put(it, person); given.grant(it, project, READ) } }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 사람은 의견을 쓰고 자기 의견만 고치며 병합하거나 풀 리퀘스트를 고치지 못한다 (I-541)`() {
+        for (scope in ProjectScope.entries) {
+            val organization = given.organization(); val project = given.project(organization, scope = scope).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val pr = given.pullRequest(project, given.manager(project))
+            fun may(user: User): List<Boolean> {
+                fun on(type: ResourceType, operation: dev.yona.domain.enumeration.Operation, author: Long? = null) = accessControl.isAllowed(user, dev.yona.access.ProjectResource(pr.id.toString(), type, project, authorId = author), operation)
+                return listOf(
+                    on(ResourceType.PULL_REQUEST, dev.yona.domain.enumeration.Operation.READ), accessControl.isProjectResourceCreatable(user, project, ResourceType.REVIEW_COMMENT), on(ResourceType.REVIEW_COMMENT, dev.yona.domain.enumeration.Operation.UPDATE, user.id),
+                    on(ResourceType.PULL_REQUEST, dev.yona.domain.enumeration.Operation.ACCEPT), on(ResourceType.PULL_REQUEST, dev.yona.domain.enumeration.Operation.UPDATE), on(ResourceType.PULL_REQUEST, dev.yona.domain.enumeration.Operation.CLOSE),
+                    on(ResourceType.REVIEW_COMMENT, dev.yona.domain.enumeration.Operation.UPDATE), accessControl.isProjectResourceCreatable(user, project, ResourceType.PULL_REQUEST)
+                )
+            }
+            val view = List(3) { true } + List(5) { false }; val all = List(8) { true }
+            assertEquals(listOf(view, view, all, all), listOf(given.teammate(organization, project, READ), readingAdmin(organization, project), given.teammate(organization, project, WRITE), given.orgUser(organization).also { given.join(it, project) }).map(::may), "$scope")
+        }
+    }
+
     @Test
     fun `코드를 구성원에게만 열면 화면과 Git과 SSH가 사람마다 같은 답을 낸다`() {
         for (scope in ProjectScope.entries) {
@@ -54,13 +73,15 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
                 "구성원" to given.orgUser(organization).also { given.join(it, project) }, "사이트 관리자" to given.siteAdmin(),
                 "조직 관리자" to given.orgUser(organization, RoleType.ORG_ADMIN), "조직 구성원" to given.orgUser(organization), "외부인" to given.user(),
                 "직접 쓰기" to given.teammate(organization, project, WRITE), "직접 관리" to given.teammate(organization, project, ADMIN), "모두 관리" to given.teammate(organization, all = ADMIN),
-                "모두 쓰기와 직접 읽기" to given.teammate(organization, project, READ, WRITE)
+                "모두 쓰기와 직접 읽기" to given.teammate(organization, project, READ, WRITE),
+                "직접 읽기" to given.teammate(organization, project, READ), "직접 읽기인 조직 관리자" to readingAdmin(organization, project)
             ).mapValues { ways(it.value, project) }
             val yes = List(3) { true }; val no = List(3) { false }
             assertEquals(
                 mapOf(
                     "구성원" to (yes to yes), "사이트 관리자" to (yes to yes), "조직 관리자" to (no to no), "조직 구성원" to (no to no), "외부인" to (no to no),
-                    "직접 쓰기" to (yes to yes), "직접 관리" to (yes to yes), "모두 관리" to (no to no), "모두 쓰기와 직접 읽기" to (yes to yes)
+                    "직접 쓰기" to (yes to yes), "직접 관리" to (yes to yes), "모두 관리" to (no to no), "모두 쓰기와 직접 읽기" to (yes to yes),
+                    "직접 읽기" to (yes to no), "직접 읽기인 조직 관리자" to (yes to no)
                 ),
                 seen, "$scope"
             )

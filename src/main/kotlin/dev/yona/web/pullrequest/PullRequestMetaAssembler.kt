@@ -2,7 +2,6 @@ package dev.yona.web.pullrequest
 
 import dev.yona.domain.issue.IssueLabelService
 import dev.yona.domain.pullrequest.PullRequest
-import dev.yona.domain.pullrequest.PullRequestAssigneeService
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserDisplay
 import dev.yona.security.AvatarService
@@ -43,7 +42,6 @@ data class PullRequestLabelArea(
 /** 풀 리퀘스트 보기와 목록이 쓰는 담당자와 라벨 값을 만든다(로드맵 X-14, `decisions.md` D-34). */
 @Component
 class PullRequestMetaAssembler(
-    private val assigneeService: PullRequestAssigneeService,
     private val labelService: IssueLabelService,
     private val formOptions: IssueFormOptions,
     private val avatars: AvatarService,

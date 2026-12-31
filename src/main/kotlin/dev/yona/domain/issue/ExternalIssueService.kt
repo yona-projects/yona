@@ -13,7 +13,6 @@ import dev.yona.domain.misc.AttachmentRepository
 import dev.yona.domain.notification.MentionService
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
-import dev.yona.domain.user.UserRepository
 import jakarta.persistence.EntityManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -63,7 +62,6 @@ class ExternalIssueService(
     private val postingComments: PostingCommentRepository,
     private val attachments: AttachmentRepository,
     private val events: IssueEventRepository,
-    private val users: UserRepository,
     private val publisher: ApplicationEventPublisher,
     private val entityManager: EntityManager
 ) {
