@@ -110,6 +110,9 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         return pullRequests.findAll().maxByOrNull { it.id!! }!!
     }
 
+    /** 받는 쪽의 관리자를 포크의 구성원으로도 넣는다. 보내는 브랜치는 보내는 저장소에 올릴 수 있는 사람만 바꾼다. */
+    private fun joinFork(s: Setup) { projectUsers.save(ProjectUser(user = s.manager, project = s.fork, role = roles.findById(RoleType.MEMBER.id).get())) }
+
     private fun url(s: Setup, pr: PullRequest, tail: String) = "/${s.origin.owner}/${s.origin.name}/pullRequest/${pr.number}$tail"
 
     private fun reload(pr: PullRequest) = pullRequests.findById(pr.id!!).get()
@@ -181,6 +184,16 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         val answers = listOf(remove("$base/pullRequest/${pr.number}/deletefrombranch").session(mine), post("$base/pullRequest/${pr.number}/restorefrombranch").session(mine), remove(rest).header("Authorization", "token $token"), post("$rest/restore").header("Authorization", "token $token")).map { mockMvc.perform(it).andReturn().response.status }
         assertTrue("deletefrombranch" !in mockMvc.perform(get("$base/pullRequest/${pr.number}").session(mine)).andReturn().response.contentAsString, "할 수 없는 일의 단추는 보이지 않는다")
         assertEquals(listOf(403, 403, 403, 403), answers); assertTrue("refs/heads/release" in repositories.refNames(s.origin))
+    }
+
+    @Test
+    fun `받는 쪽의 관리자는 남의 포크가 보내는 브랜치를 화면의 요청과 REST로 바꾸지 못하고 제목은 고친다`() {
+        val s = setup(); addChange(s, branch = "feature"); addChange(s, branch = "private-work"); val pr = open(s, "refs/heads/feature")
+        val token = (tokens.create(s.manager, "t", setOf("repo"), null) as dev.yona.domain.apitoken.TokenCreation.Created).value; val rest = "/-_-api/v1/owners/${s.origin.owner}/projects/${s.origin.name}/pullrequests/${pr.number}"
+        fun web(branch: String) = mockMvc.perform(post(url(s, pr, "/edit")).session(s.managerSession).param("title", "고친 제목").param("body", "b").param("fromBranch", "refs/heads/$branch").param("toBranch", "refs/heads/master")).andReturn().response.status
+        fun rest(body: String) = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(rest).header("Authorization", "token $token").contentType("application/json").content(body)).andReturn().response.status
+        assertEquals(listOf(403, 403, 303, 200), listOf(web("private-work"), rest("""{"fromBranch":"private-work"}"""), web("feature"), rest("""{"title":"또 고친 제목"}""")))
+        assertEquals("refs/heads/feature", reload(pr).fromBranch)
     }
 
     @Test
@@ -399,6 +412,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     @Test
     fun `브랜치가 바뀌면 병합 검사를 다시 시작하고 제목만 바뀌면 하지 않는다 (R-43-3, v1_6은 하지 않았다)`() {
         val s = setup(); addChange(s); val pr = open(s)
+        joinFork(s)
         GitTestSupport.appendCommits(repositories, s.fork, TestCommit("다른", mapOf("d.txt" to "d\n".toByteArray())), branch = "other")
         reload(pr).also { it.isMerging = true; pullRequests.save(it) }
         fun edit(title: String, fromBranch: String) = mockMvc.perform(
@@ -413,6 +427,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     @Test
     fun `브랜치를 바꿔 다른 열린 요청과 겹치면 받는 프로젝트(원본) 주소의 수정 폼으로 되돌려 보낸다 (R-43-2, v1_6은 포크 주소였다)`() {
         val s = setup(); addChange(s)
+        joinFork(s)
         GitTestSupport.appendCommits(repositories, s.fork, TestCommit("다른", mapOf("c.txt" to "c\n".toByteArray())), branch = "other")
         val master = open(s); open(s, fromBranch = "refs/heads/other")
         mockMvc.perform(
@@ -501,6 +516,7 @@ class PullRequestActionTest : AbstractIntegrationTest() {
     @Test
     fun `병합된 요청의 브랜치를 바꾸려 하면 바꾸지 않고 알린다 (A-717)`() {
         val s = setup(); addChange(s); addChange(s, file = "c.txt", branch = "feature"); val pr = open(s)
+        joinFork(s)
         assertEquals(dev.yona.domain.pullrequest.AcceptResult.MERGED, workflow.accept(pr, s.manager)); entityManager.flush()
         fun edit(from: String) = mockMvc.perform(post(url(s, pr, "/edit")).session(s.managerSession).param("title", "새 제목").param("body", "b").param("fromBranch", from).param("toBranch", pr.toBranch!!)).andExpect(status().isSeeOther).andReturn()
         assertEquals("pullRequest.merged.branches.fixed", edit("refs/heads/feature").flashMap["warning"]); assertTrue(reload(pr).title != "새 제목")

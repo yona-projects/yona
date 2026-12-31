@@ -163,7 +163,8 @@ class PullRequestActionController(
         val from = requireNotNull(pullRequest.fromProject)
 
         // 다른 브랜치를 고르면 그 코드가 받는 저장소로 들어와 보이므로 보내는 프로젝트의 코드를 볼 수 있어야 한다. 제목과 본문은 그대로 고칠 수 있다(A-459)
-        if (sentFrom != pullRequest.fromBranch && !canReadCode(from)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        // 보낸 사람이 내놓지 않은 브랜치로 바꾸는 것이므로 올릴 수 있어야 한다. 화면에는 바꾸는 칸이 없다
+        if (sentFrom != pullRequest.fromBranch && !(canReadCode(from) && accessControl.canPush(currentUserProvider.get().user, from))) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 이미 지운 브랜치의 요청도 제목은 고칠 수 있어야 하므로 바꾼 브랜치만 확인한다
         val fromBranch = if (sentFrom == pullRequest.fromBranch) sentFrom else pullRequestBranches.canonical(from, sentFrom) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val toBranch = if (sentTo == pullRequest.toBranch) sentTo else pullRequestBranches.canonical(project, sentTo) ?: return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")

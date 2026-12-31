@@ -170,6 +170,7 @@ class ExternalPullRequestWriteApiController(
         val title = if (body.has("title")) body.get("title").text("title") else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
+        if (fromBranch != pullRequest.fromBranch && !accessControl.canPush(requireNotNull(target.user), from)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").text("toBranch"), to) ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
         val text = if (body.has("body")) body.get("body").text("body").orEmpty() else pullRequest.body.orEmpty()
         if (fromBranch != pullRequest.fromBranch || toBranch != pullRequest.toBranch) {

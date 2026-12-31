@@ -42,5 +42,10 @@ try {
   const honest = await merged(reader, ['owner', 'app'], { owner: 'reader', name: 'copy' }, 'topic');
   check('자기 포크의 브랜치: 단추', 1, await buttons(honest.page)); await page.locator('[data-request-uri$=deletefrombranch], [href$=deletefrombranch], [data-href$=deletefrombranch]').first().click(); await page.waitForTimeout(1500);
   check('자기 포크의 브랜치: 화면에서 지움', false, alive('reader/copy', 'topic'));
+  // 받는 쪽의 관리자가 남의 포크가 보내는 브랜치를 바꾸지 못한다. 바꾸어 병합하면 보낸 사람이 내놓지 않은 브랜치를 지울 수 있다
+  writeFileSync(join(work, 'b.txt'), 'b'); git('add', '.'); git('commit', '-qm', 'more'); git('push', '-q', remote('reader', 'reader/copy'), 'HEAD:refs/heads/offered', 'HEAD:refs/heads/private-work');
+  const made = await reader.api('POST', '/owners/owner/projects/app/pullrequests', { title: '보내기', body: '', fromProject: { owner: 'reader', name: 'copy' }, fromBranch: 'offered', toBranch: 'master' });
+  const patch = async (body) => (await fetch(`${server.base}/-_-api/v1/owners/owner/projects/app/pullrequests/${made.number}`, { method: 'PATCH', headers: { Authorization: `token ${owner.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
+  check('받는 쪽의 관리자: 브랜치 바꾸기, 제목 고치기', [403, 200], [await patch({ fromBranch: 'private-work' }), await patch({ title: '고친 제목' })]);
 } finally { await browser.close(); await server.stop(); rmSync(work, { recursive: true, force: true }); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

@@ -156,9 +156,14 @@ class AccessControl(
     fun canManageFromBranch(user: User?, pullRequest: dev.yona.domain.pullrequest.PullRequest): Boolean {
         val from = pullRequest.fromProject ?: return false; val sender = pullRequest.contributor
         if (user == null || (user.id != sender?.id && !isAllowed(user, pullRequest.asResource(), Operation.UPDATE))) return false
-        fun pushes(who: User?) = who != null && isAllowed(who, ProjectResource(from.id.toString(), ResourceType.CODE, from), Operation.UPDATE)
-        return pushes(user) || pushes(sender)
+        return canPush(user, from) || canPush(sender, from)
     }
+
+    /**
+     * [user]가 [project]의 저장소에 올릴 수 있는지이다. 풀 리퀘스트가 보내는 브랜치를 바꾸는 것도 이 권한이 있어야 한다. 받는 쪽의 사람이 보낸 사람이 내놓지 않은 브랜치로 바꾸어 병합하면 [canManageFromBranch]로 그
+     * 브랜치를 지울 수 있기 때문이다.
+     */
+    fun canPush(user: User?, project: Project): Boolean = user != null && isAllowed(user, ProjectResource(project.id.toString(), ResourceType.CODE, project), Operation.UPDATE)
 
     /**
      * [resource]가 [user]에게 숨긴 코드에서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
