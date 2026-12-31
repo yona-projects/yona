@@ -230,7 +230,7 @@ object ShellNav {
         return NavMenu(NavContext.HOME, null, items)
     }
 
-    /** 조직 사이드바이다. 팀은 조직에 속한 사람([canSeeTeams])에게만, 설정은 조직 관리자에게만 보인다. */
+    /** 조직 사이드바이다. 팀은 조직에 속한 사람과 사이트 관리자([canSeeTeams])에게만, 설정은 조직 관리자에게만 보인다. */
     fun organization(name: String, canManage: Boolean, canSeeTeams: Boolean): NavMenu {
         val base = UrlPaths.organizationPath(name)
         val items = buildList {

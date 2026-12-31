@@ -2,7 +2,7 @@
 title: 사용자 페이지와 내 파일, 프로젝트 탈퇴
 type: web
 sources: [app/controllers/UserApp.java:709-807, 992-996, app/views/user/view.scala.html, app/views/user/partial_issues.scala.html, app/views/user/partial_pullRequests.scala.html, app/views/user/partial_projectlist.scala.html, app/views/user/userFiles.scala.html, app/models/Issue.java:524-529, app/models/PullRequest.java:219-225, app/models/Attachment.java:524-537, app/utils/RouteUtil.java:26-62]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 사용자 페이지와 내 파일, 프로젝트 탈퇴
@@ -23,7 +23,7 @@ updated: 2026-12-31
 |---|---|---|
 | 이슈 | 담당자이거나 작성자(`authorId`)이고 `updatedDate`가 daysAgo일 전 0시 이후. 초안은 뺀다 | 갱신 최근 순, 같으면 상태 순 |
 | 풀 리퀘스트 | 보낸 사람(`contributor`)이고 `updated`가 daysAgo일 전 0시 이후인 열린 것. v1.6은 상태를 가리지 않았다(R-48) | 갱신 최근 순 |
-| 프로젝트 | 구성원이나 팀으로 들어가 있는 프로젝트(`MembershipReader.projectsOf`). 사이트 관리자 역할로 들어간 것은 뺀다. 팀으로만 들어간 것은 본인과 그 조직의 팀을 볼 수 있는 사람에게만 보인다(A-778) | 마지막 푸시가 최근인 것이 앞, 푸시 기록이 없으면 뒤, 같으면 이름 순 |
+| 프로젝트 | 소유한 프로젝트와, 구성원이나 팀으로 들어가 있는 프로젝트(`MembershipReader.projectsOf`). 소유하지 않고 사이트 관리자 역할로만 들어간 것은 뺀다. 팀으로만 들어간 것은 본인과 그 조직의 팀을 볼 수 있는 사람에게만 보인다(A-778) | 마지막 푸시가 최근인 것이 앞, 푸시 기록이 없으면 뒤, 같으면 이름 순 |
 
 모든 항목은 **보는 사람이 프로젝트를 읽을 수 있을 때만** 보인다(`Operation.READ`). 코드 접근을 구성원으로 제한한 프로젝트의 풀 리퀘스트는 구성원, 직접 추가한 팀의 사람, 사이트 관리자에게만 보인다(D-168). v1.6은 초안 이슈를 거르지 않았다(R-48).
 

@@ -135,8 +135,8 @@ class PullRequestActionController(
             .addObject("pullRequestId", pullRequest.id)
             .addObject("fromLabel", "${from.owner} / ${from.name}").addObject("fromProjectId", from.id).addObject("fromBranch", pullRequest.fromBranch)
             .addObject("toLabel", "${toProject.owner} / ${toProject.name}").addObject("toProjectId", toProject.id).addObject("toBranch", pullRequest.toBranch)
-            .addObject("fromBranches", fromBranches.map { BranchChoice(it, it == pullRequest.fromBranch) })
-            .addObject("toBranches", branches.branches(toProject).map { BranchChoice(it.name, it.name == pullRequest.toBranch) })
+            .addObject("fromBranches", fromBranches.map { BranchChoice(it, sameBranch(it, pullRequest.fromBranch)) })
+            .addObject("toBranches", branches.branches(toProject).map { BranchChoice(it.name, sameBranch(it.name, pullRequest.toBranch)) })
             .addObject("state", (pullRequest.state ?: dev.yona.domain.enumeration.State.OPEN).name)
             .addObject("open", pullRequest.open)
             .addObject("prTitle", pullRequest.title.orEmpty())
@@ -144,6 +144,9 @@ class PullRequestActionController(
             .addObject("mergeResultUrl", "$toBase/pullRequest/${pullRequest.number}/mergeResult")
             .addObject("mentionUrl", "$toBase/mentionList?code=true")
     }
+
+    /** 옛 풀 리퀘스트에는 브랜치가 `refs/heads/`를 뺀 짧은 이름으로 담겨 있을 수 있어 그것을 빼고 견준다(I-703). */
+    private fun sameBranch(name: String, stored: String?): Boolean = name.removePrefix("refs/heads/") == stored?.removePrefix("refs/heads/")
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/edit")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)

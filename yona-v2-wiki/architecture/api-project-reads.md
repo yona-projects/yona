@@ -4,7 +4,7 @@ type: architecture
 sources:
   - architecture/api-pull-requests.md
   - architecture/api-token.md
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 일반 REST API 1차: 프로젝트 단위 조회 (X-19, D-40)
@@ -22,7 +22,7 @@ v1.6에 없는 추가 항목이다. 외부 도구가 프로젝트 정보, 구성
 | 요청 | 설명 |
 |---|---|
 | `GET /owners/{owner}/projects/{projectName}` | 프로젝트 정보. `{id, owner, name, overview, vcs, scope, createdAt, url, originalProject, organization, menus{code, issue, pullRequest, review, milestone, board, wiki}}` |
-| `GET /user/projects` | 내가 구성원이거나 팀으로 권한을 받은 프로젝트. 사이트 관리자 역할로 들어간 것은 뺀다(2026-12-31). `{projects: [...]}` |
+| `GET /user/projects` | 내가 소유했거나, 구성원이거나, 팀으로 권한을 받은 프로젝트. 소유하지 않았는데 사이트 관리자 역할로 들어간 것은 뺀다(2026-12-31). `{projects: [...]}` |
 | `GET /owners/{owner}/projects` | 소유자(사용자나 조직)의 프로젝트 중 내가 읽을 수 있는 것. 사이트가 프로젝트 목록을 숨기면 구성원이거나 그 조직에 속한 프로젝트만 나온다. 같은 모양 |
 | `GET .../members` | 프로젝트 구성원과 역할(`manager`, `member`). 사이트 관리자 역할은 뺀다. `{members: [{loginId, name, role}]}` |
 | `GET .../assignableusers?query=` | 이슈의 담당자로 정할 수 있는 사람(프로젝트 구성원, 소속 조직 구성원, 프로젝트에 권한이 있는 팀의 사람). 풀 리퀘스트에는 그 풀 리퀘스트를 볼 수 있는 사람만 정할 수 있다(I-202, I-444). 리뷰어는 `reviewercandidates`로 찾는다. `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체(최대 100명). 풀 리퀘스트를 **만들기 전에** 담당자를 정할 때 쓴다. `{users: [{loginId, name}]}` |

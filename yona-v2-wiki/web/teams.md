@@ -2,7 +2,7 @@
 title: 팀 화면 (조직의 팀, 프로젝트의 팀 접근)
 type: web
 sources: [src/main/kotlin/dev/yona/web/organization/TeamController.kt, src/main/kotlin/dev/yona/web/project/ProjectTeamController.kt, src/main/kotlin/dev/yona/domain/team/TeamDirectory.kt, src/main/resources/templates/organization/team-*.html, src/main/resources/templates/project/teams.html]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 팀 화면
@@ -31,7 +31,7 @@ updated: 2026-12-31
 
 ## 참여 중인 프로젝트
 
-사이드바, `/projects?tab=joined`, 사용자 페이지, 외부 REST(`/user/projects`)는 `MembershipConditions.joined`를 쓴다: 등록되었거나(사이트 관리자 역할은 뺀다) 읽기 이상의 팀으로 들어간 프로젝트. 앞의 셋은 내 소유를 뺀다. 이슈를 옮길 프로젝트는 `MembershipConditions.reader`를 쓰고 즐겨찾기, 최근 방문, 사이트 관리자 역할로 들어간 것을 더한다. `JoinedProjectsTest`가 다섯 곳을 견준다.
+사이드바, `/projects?tab=joined`, 사용자 페이지, 외부 REST(`/user/projects`)는 `MembershipConditions.joined`를 쓴다: 등록되었거나(사이트 관리자 역할은 뺀다) 읽기 이상의 팀으로 들어간 프로젝트. 사이드바와 `/projects?tab=joined`는 내 소유를 뺀다. 사용자 페이지와 외부 REST는 역할과 상관없이 내 소유를 언제나 넣는다(I-687). 이슈를 옮길 프로젝트는 `MembershipConditions.reader`를 쓰고 즐겨찾기, 최근 방문, 사이트 관리자 역할로 들어간 것을 더한다. `JoinedProjectsTest`가 다섯 곳을 견준다.
 
 ## 팀에 리뷰 요청
 

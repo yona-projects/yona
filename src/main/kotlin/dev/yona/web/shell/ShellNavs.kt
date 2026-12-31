@@ -25,7 +25,7 @@ class ShellNavs(
     /** 내 설정 사이드바이다. OAuth 앱 항목은 사용자 앱 사용 설정이 켜졌을 때만 보인다. */
     fun userSettings(): NavMenu = ShellNav.userSettings(siteSettings.oauthUserAppsEnabled())
 
-    /** 조직 메인 사이드바이다. 팀 항목은 조직에 속한 사람([canSeeTeams])에게만, 설정 항목은 조직 관리자([canManage])에게만 보인다. */
+    /** 조직 메인 사이드바이다. 팀 항목은 조직에 속한 사람과 사이트 관리자([canSeeTeams])에게만, 설정 항목은 조직 관리자([canManage])에게만 보인다. */
     fun organization(name: String, canManage: Boolean, canSeeTeams: Boolean): NavMenu = ShellNav.organization(name, canManage, canSeeTeams)
 
     /** 조직 설정 사이드바이다. 맨 위에 조직으로 돌아가는 단추가 붙는다. */

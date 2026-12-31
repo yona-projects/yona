@@ -455,4 +455,12 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val names = screen.page(manager, "$base/pullRequests").select("select[name=assigneeId] option").map { it.text() }
         assertEquals((people + left).map { it.name }, names.filter { name -> (people + left).any { it.name == name } })
     }
+
+    @Test
+    fun `브랜치를 짧은 이름으로 담은 옛 풀 리퀘스트의 수정 화면은 그 브랜치를 고른 채이다 (I-703)`() {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray()))
+        val full = repositories.defaultBranch(project); val request = given.pullRequest(project, manager).also { it.fromBranch = full.removePrefix("refs/heads/"); it.toBranch = full.removePrefix("refs/heads/") }; em.flush()
+        val page = screen.page(manager, "$base/pullRequest/${request.number}/editform")
+        assertEquals(listOf(full, full), listOf("fromBranch", "toBranch").map { page.selectFirst("select[name=$it] option[selected]")?.attr("value") })
+    }
 }
