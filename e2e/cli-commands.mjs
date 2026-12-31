@@ -16,7 +16,7 @@ let failed = 0; let count = 0;
 
 try {
   for (const id of ['boss', 'crew']) await new Session(server.base).signup(id, `Name ${id}`, `${id}@example.com`);
-  const boss = await new Session(server.base).login('boss'); await boss.deviceToken(); const work = mkdtempSync(join(dataDir, 'work-'));
+  const boss = await new Session(server.base).login('boss'); await boss.deviceToken('repo user admin:org admin:gpg_key admin:ssh_key admin:deploy_key'); const work = mkdtempSync(join(dataDir, 'work-'));
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: join(dataDir, 'gitconfig'), YONA_CLI_CONFIG_DIR: join(dataDir, 'cli') };
   const git = (...args) => execFileSync('git', ['-c', 'user.email=s@example.com', '-c', 'user.name=S', ...args], { cwd: work, stdio: 'pipe', env });
   /** 명령을 돌린다. 성공해야 하고 [expected]가 있으면 출력에 있어야 한다. */
@@ -43,6 +43,8 @@ try {
   git('checkout', '-q', '-B', 'clash', 'master'); writeFileSync(join(work, 'a.txt'), '3\n'); git('commit', '-qam', 'clash'); git('push', '-q', 'origin', 'clash'); const clash = ['pr', 'create', '--title', '충돌', '--from', 'acme/web', '--from-branch', 'clash', '--to-branch', 'master', '-R', 'acme/web']; run(clash, '#2');
   for (let i = 0; i < 20 && JSON.parse(run(['pr', 'view', '2', '--json', 'isConflict'])).isConflict !== true; i++) { count--; await new Promise((x) => setTimeout(x, 500)); } run(['pr', 'view', '2', '--json', 'isConflict'], 'true'); run(['pr', 'comment', '2', '--body', '리베이스해 주세요']);
   const again = spawnSync(cli, clash, { cwd: work, encoding: 'utf8', env }); count++; if (again.status === 0 || !again.stderr.includes('#2')) { failed++; console.log(`실패  같은 브랜치의 풀 리퀘스트\n      ${again.stderr}`); }
+  // 공개 프로젝트의 이슈는 구성원이 아닌 사람도 맡는다. 이름의 대소문자는 가리지 않는다
+  run(['project', 'create', 'acme/open', '--scope', 'PUBLIC']); run(['issue', 'create', '--title', '밖의 담당자', '--assignee', 'Crew', '-R', 'acme/open'], '#1'); run(['issue', 'view', '1', '-R', 'acme/open', '--json', 'assignees'], '"crew"'); run(['pr', 'view', '2', '--json', 'mergedAt'], 'null');
   run(['project', 'fork', 'acme/web', '--to-owner', 'boss']);
   run(['wiki', 'create', 'Home', '--content', '첫 글']); run(['wiki', 'edit', 'Home', '--content', '둘째 글']); run(['wiki', 'view', 'Home'], '둘째 글'); run(['wiki', 'list'], 'Home'); run(['wiki', 'history', 'Home']); const [newer, older] = JSON.parse(run(['wiki', 'history', 'Home', '--json', 'id'])).map((r) => r.id); run(['wiki', 'diff', newer, 'Home'], '둘째'); run(['wiki', 'compare', older, newer, 'Home'], '둘째'); run(['wiki', 'create', 'Old', '--content', 'x']); run(['wiki', 'edit', 'Old', '--new-title', 'New']); run(['wiki', 'view', 'New'], 'x'); run(['wiki', 'attach', 'a.txt'], 'uploads/'); run(['wiki', 'file', 'a.txt']); run(['wiki', 'delete', 'Home']);
   run(['search', 'issues', '고침']); run(['api', '/-_-api/v1/search?searchType=issue&keyword=[고 침]'], 'items'); run(['search', 'prs', '요청']); run(['search', 'projects', 'web']); run(['status']);
