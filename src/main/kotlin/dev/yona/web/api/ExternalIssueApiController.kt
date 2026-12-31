@@ -228,7 +228,7 @@ class ExternalIssueApiController(
             if (!node.isArray || node.size() > 1) return PatchParse.Bad("assignees must be a list with at most one login id")
             if (node.size() == 1) {
                 assignee = node.get(0).asString("").takeIf { it.isNotBlank() } ?: return PatchParse.Bad("assignees must contain a login id")
-                if (users.findByLoginId(assignee) == null) return PatchParse.Bad("no user by request: $assignee")
+                assignee = users.findByLoginIdIgnoreCase(assignee)?.loginId ?: return PatchParse.Bad("no user by request: $assignee")
             }
         }
         var labelIds: Set<Long> = emptySet()
@@ -414,8 +414,8 @@ class ExternalIssueApiController(
         if (!accessControl.isAllowed(user, issue.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val node = json.get("assignees")
         if (node == null || !node.isArray || node.size() != 1) return requests.message(HttpStatus.BAD_REQUEST, "assignees must be a list with exactly one login id")
-        val loginId = node.get(0).asString("").takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "assignees must contain a login id")
-        if (users.findByLoginId(loginId) == null) return requests.message(HttpStatus.BAD_REQUEST, "no user by request: $loginId")
+        val given = node.get(0).asString("").takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "assignees must contain a login id")
+        val loginId = users.findByLoginIdIgnoreCase(given)?.loginId ?: return requests.message(HttpStatus.BAD_REQUEST, "no user by request: $given")
         service.patch(issue, user, IssuePatch(assigneeSet = true, assigneeLoginId = loginId))
         return result(HttpStatus.OK, issue, user, request)
     }

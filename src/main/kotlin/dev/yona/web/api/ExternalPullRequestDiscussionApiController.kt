@@ -76,8 +76,7 @@ class ExternalPullRequestDiscussionApiController(
         val target = support.target(owner, projectName, null, request)
         target.error?.let { return it }
         val project = requireNotNull(target.project)
-        val login = reviewer?.trim()?.takeIf { it.isNotEmpty() }
-        if (login != null && users.findByLoginId(login) == null) return support.badRequest("no user by $login")
+        val login = reviewer?.trim()?.takeIf { it.isNotEmpty() }?.let { users.findByLoginIdIgnoreCase(it)?.loginId ?: return support.badRequest("no user by $it") }
         val from = ApiInstants.parse(since) ?: return support.badRequest("since is required (e.g. 2026-02-01 or 2026-02-01T00:00:00Z)")
         val to = if (until.isNullOrBlank()) java.util.Date() else ApiInstants.parse(until) ?: return support.badRequest("until could not be read")
         if (!from.before(to)) return support.badRequest("since must be earlier than until")

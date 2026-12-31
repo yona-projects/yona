@@ -169,7 +169,7 @@ class ExternalTeamApiController(
         val json = requests.optionalJson(request) ?: return@inTeam expectingJson()
         val role = if (json.has("role")) TeamRole.entries.firstOrNull { it.name.lowercase() == json.get("role").text("role") } ?: throw ApiBadRequestException("role must be member or maintainer") else null
         if (!service.canManage(found, viewer)) return@inTeam denial(TeamError.FORBIDDEN)
-        val target = users.findByLoginId(loginId) ?: return@inTeam requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginIdIgnoreCase(loginId) ?: return@inTeam requests.message(HttpStatus.NOT_FOUND, "no user by request")
         service.addMember(found, target.loginId, viewer)?.takeIf { it != TeamError.ALREADY_MEMBER }?.let { return@inTeam denial(it) }
         if (role != null) service.changeRole(found, requireNotNull(target.id), role, viewer)?.let { return@inTeam denial(it) }
         ok(memberNode(directory.members(found).first { it.user?.id == target.id }))
@@ -182,7 +182,7 @@ class ExternalTeamApiController(
     @DeleteMapping("$TEAM/members/{loginId}")
     @Transactional
     fun removeMember(@PathVariable org: String, @PathVariable team: String, @PathVariable loginId: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        val target = users.findByLoginId(loginId) ?: return@inTeam requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginIdIgnoreCase(loginId) ?: return@inTeam requests.message(HttpStatus.NOT_FOUND, "no user by request")
         service.removeMember(found, requireNotNull(target.id), viewer)?.let { denial(it) } ?: noContent()
     }
 

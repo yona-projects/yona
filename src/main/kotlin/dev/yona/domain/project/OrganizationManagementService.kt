@@ -73,7 +73,7 @@ class OrganizationManagementService(
      * @return 거부 이유의 메시지 키. 성공이면 `null`
      */
     fun addMember(organization: Organization?, actor: User?, loginId: String?): String? {
-        val target = loginId?.let { users.findByLoginId(it) } ?: return "organization.member.unknownUser"
+        val target = loginId?.let { users.findByLoginIdIgnoreCase(it) } ?: return "organization.member.unknownUser"
         if (target.isGuest == true) return "error.forbidden.to.guest.user"
         if (organization == null) return "organization.member.unknownOrganization"
         if (!accessControl.isAllowed(actor, organization.asResource(), Operation.UPDATE)) return "organization.member.needManagerRole"

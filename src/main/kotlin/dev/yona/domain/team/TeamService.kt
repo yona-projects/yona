@@ -144,7 +144,7 @@ class TeamService(
     /** 조직 구성원 [loginId]를 팀에 넣는다. */
     fun addMember(team: Team, loginId: String?, actor: User?): TeamError? {
         if (!canManage(team, actor)) return TeamError.FORBIDDEN
-        val user = loginId?.let { users.findByLoginId(it) } ?: return TeamError.NOT_ORGANIZATION_MEMBER
+        val user = loginId?.let { users.findByLoginIdIgnoreCase(it) } ?: return TeamError.NOT_ORGANIZATION_MEMBER
         return changing(team, actor, { canManage(it, actor) }) { current ->
             // 조직에서 내보내는 요청도 같은 조직 행을 잠그므로 여기서는 나갔는지가 정해져 있다
             if (!permissions.belongsToOrganization(user.id, current.organization?.id)) return@changing TeamError.NOT_ORGANIZATION_MEMBER

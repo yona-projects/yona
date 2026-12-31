@@ -119,7 +119,7 @@ class ExternalOrganizationApiController(
         val roleType = if (json.has("role")) roleOf(json.get("role")) ?: return requests.message(HttpStatus.BAD_REQUEST, "role must be admin or member") else RoleType.ORG_MEMBER
         // 권한과 대상 사용자는 서비스의 검사 순서(사용자, 게스트, 조직, 권한, 이미 구성원)를 따른다
         denial(management.addMember(organization, user, loginId))?.let { return it }
-        val target = requireNotNull(users.findByLoginId(loginId))
+        val target = requireNotNull(users.findByLoginIdIgnoreCase(loginId))
         if (roleType == RoleType.ORG_ADMIN) denial(management.editMember(organization, user, requireNotNull(target.id), RoleType.ORG_ADMIN.id.toString()))?.let { return it }
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to memberNode(organization, target)))
     }
@@ -137,7 +137,7 @@ class ExternalOrganizationApiController(
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val json = requests.json(request) ?: return requests.message(HttpStatus.BAD_REQUEST, "Expecting Json data")
         val organization = organizationService.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
-        val target = users.findByLoginId(loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginIdIgnoreCase(loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
         val roleType = roleOf(json.get("role")) ?: return requests.message(HttpStatus.BAD_REQUEST, "role must be admin or member")
         denial(management.editMember(organization, user, requireNotNull(target.id), roleType.id.toString()))?.let { return it }
         return ok(linkedMapOf("result" to memberNode(organization, target)))
@@ -153,7 +153,7 @@ class ExternalOrganizationApiController(
     fun removeMember(@PathVariable org: String, @PathVariable loginId: String, request: HttpServletRequest): Any {
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val organization = organizationService.findByName(org) ?: return requests.message(HttpStatus.NOT_FOUND, "not found")
-        val target = users.findByLoginId(loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginIdIgnoreCase(loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
         denial(management.removeMember(organization, user, requireNotNull(target.id)))?.let { return it }
         return ResponseEntity.noContent().build<Void>()
     }

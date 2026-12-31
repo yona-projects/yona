@@ -109,7 +109,7 @@ class ExternalProjectMemberApiController(
         val user = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val project = apiProjects.readable(owner, projectName, user)
         // 구성원인지는 본인과 관리하는 사람에게만 알린다. 응답이 다르면 읽을 수 없는 프로젝트의 구성원도 알아낼 수 있다
-        if (users.findByLoginId(loginId)?.id != user.id && !accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
+        if (users.findByLoginIdIgnoreCase(loginId)?.id != user.id && !accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val target = memberOf(project, loginId) ?: return requests.message(HttpStatus.NOT_FOUND, "no member by request")
         if (project.isOwner(target)) return requests.message(HttpStatus.FORBIDDEN, "the owner cannot leave the project")
         memberService.removeMember(project, requireNotNull(target.id))
@@ -118,7 +118,7 @@ class ExternalProjectMemberApiController(
 
     /** 이 프로젝트의 구성원인 사용자이다(사이트 관리자 역할 행은 구성원으로 세지 않는다). 아니면 `null`이다. */
     private fun memberOf(project: Project, loginId: String): User? {
-        val target = users.findByLoginId(loginId) ?: return null
+        val target = users.findByLoginIdIgnoreCase(loginId) ?: return null
         return target.takeIf { projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(requireNotNull(it.id), requireNotNull(project.id), RoleType.SITEMANAGER.id) != null }
     }
 

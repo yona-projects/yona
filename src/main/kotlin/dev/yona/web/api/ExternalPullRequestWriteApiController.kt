@@ -190,7 +190,7 @@ class ExternalPullRequestWriteApiController(
 
     /** [login]이 [to]의 담당자 후보이면 그 사용자이고 아니면 `null`이다. */
     private fun candidate(login: String, to: Project, viewer: dev.yona.domain.user.User): dev.yona.domain.user.User? {
-        val who = users.findByLoginId(login) ?: return null
+        val who = users.findByLoginIdIgnoreCase(login) ?: return null
         return who.takeIf { assignees.candidates(to, viewer).any { c -> c.id == who.id } }
     }
 
@@ -336,7 +336,7 @@ class ExternalPullRequestWriteApiController(
         val node: JsonNode = requests.json(request)?.get("assignees")?.takeIf { it.isArray } ?: return support.badRequest("assignees must be an array")
         val logins = node.toList().mapNotNull { it.text("assignees") }.filter { it.isNotBlank() }
         if (logins.size > PullRequestAssigneeService.MAX_ASSIGNEES) return support.badRequest("too many assignees")
-        val assignee = logins.firstOrNull()?.let { users.findByLoginId(it) ?: return support.badRequest("no user by $it") }
+        val assignee = logins.firstOrNull()?.let { users.findByLoginIdIgnoreCase(it) ?: return support.badRequest("no user by $it") }
         val pullRequest = requireNotNull(target.pullRequest)
         if (assignees.set(pullRequest, assignee, requireNotNull(target.user)) == AssignResult.NOT_CANDIDATE) return support.badRequest("not an assignable user")
         return support.ok(json.of(pullRequest))
@@ -382,7 +382,7 @@ class ExternalPullRequestWriteApiController(
         val login = requests.json(request)?.get("reviewer").text("reviewer")?.takeIf { it.isNotBlank() } ?: return support.badRequest("reviewer is required")
         val pullRequest = requireNotNull(target.pullRequest); val actor = requireNotNull(target.user)
         val result = if ('/' in login) team(pullRequest, login.substringBeforeLast("/"), login.substringAfterLast("/"))?.let { reviewRequests.requestTeam(pullRequest, it, actor) } ?: ReviewRequestResult.NOT_CANDIDATE
-        else reviewRequests.request(pullRequest, users.findByLoginId(login) ?: return support.badRequest("no user by $login"), actor)
+        else reviewRequests.request(pullRequest, users.findByLoginIdIgnoreCase(login) ?: return support.badRequest("no user by $login"), actor)
         if (result == ReviewRequestResult.NOT_CANDIDATE || result == ReviewRequestResult.NOT_OPEN) return support.badRequest("cannot request a review from $login")
         return support.ok(json.of(pullRequest))
     }
@@ -396,7 +396,7 @@ class ExternalPullRequestWriteApiController(
     fun cancelReviewRequest(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable reviewer: String, request: HttpServletRequest): Any {
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
-        val user = users.findByLoginId(reviewer) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by $reviewer")
+        val user = users.findByLoginIdIgnoreCase(reviewer) ?: return requests.message(HttpStatus.NOT_FOUND, "no user by $reviewer")
         val pullRequest = requireNotNull(target.pullRequest)
         reviewRequests.cancel(pullRequest, user, requireNotNull(target.user))
         return support.ok(json.of(pullRequest))

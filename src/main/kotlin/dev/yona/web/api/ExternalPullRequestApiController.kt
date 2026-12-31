@@ -108,7 +108,7 @@ class ExternalPullRequestApiController(
         }
         val size = (pageSize ?: search.itemsPerPage).coerceIn(1, MAX_PAGE_SIZE)
         // 조건(X-37f, D-52): 낱말, 보낸 사람, 담당자, 리뷰 요청을 받은 사람(로그인 ID), 라벨 번호(모두 가진 것). 없는 사용자는 400이다
-        fun userId(name: String): Long? = request.getParameter(name)?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginId(login)?.id }
+        fun userId(name: String): Long? = request.getParameter(name)?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginIdIgnoreCase(login)?.id }
         for (name in listOf("author", "assignee", "reviewRequested")) {
             if (!request.getParameter(name).isNullOrBlank() && userId(name) == null) return requests.message(HttpStatus.BAD_REQUEST, "no user by $name")
         }

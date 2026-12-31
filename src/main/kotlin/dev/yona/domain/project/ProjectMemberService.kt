@@ -73,7 +73,7 @@ class ProjectMemberService(
      * 사용자가 없거나 이미 구성원이면 추가하지 않고 이유를 돌려준다.
      */
     fun addMember(project: Project, actor: User?, loginId: String?): AddResult {
-        val user = loginId?.let { users.findByLoginId(it) }
+        val user = loginId?.let { users.findByLoginIdIgnoreCase(it) }
             ?: return AddResult(null, AddFailure.NOT_EXIST)
         // 행에 유일 제약이 없으므로 프로젝트를 잠그고 확인한다. 추가 단추를 두 번 누르면 행이 둘 생겨, 내보낸 뒤에도 비공개 프로젝트를 읽을 수 있었다.
         // v1.6 `user.isMemberOf(project)`는 역할을 가리지 않으므로 사이트 관리자 행도 센다

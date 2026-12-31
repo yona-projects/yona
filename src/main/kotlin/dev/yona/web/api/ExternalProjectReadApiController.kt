@@ -195,8 +195,8 @@ class ExternalProjectReadApiController(
         if (state !in setOf("open", "closed", "all")) return support.badRequest("state must be open, closed or all")
         if (sort !in SORTS) return support.badRequest("sort must be one of ${SORTS.joinToString(", ")}")
         if (order != "asc" && order != "desc") return support.badRequest("order must be asc or desc")
-        val assigneeId = assignee?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginId(login)?.id ?: return support.badRequest("no user by $login") }
-        val authorId = author?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginId(login)?.id ?: return support.badRequest("no user by $login") }
+        val assigneeId = assignee?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginIdIgnoreCase(login)?.id ?: return support.badRequest("no user by $login") }
+        val authorId = author?.takeIf { it.isNotBlank() }?.let { login -> users.findByLoginIdIgnoreCase(login)?.id ?: return support.badRequest("no user by $login") }
         val labelIds = requests.ids(request, "labelIds")
         val size = (pageSize ?: DEFAULT_PAGE_SIZE).coerceIn(1, MAX_PAGE_SIZE)
         val current = page.coerceAtLeast(1)

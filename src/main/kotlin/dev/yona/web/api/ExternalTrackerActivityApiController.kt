@@ -60,8 +60,8 @@ class ExternalTrackerActivityApiController(
         target.error?.let { return it }
         val project = requireNotNull(target.project)
         if (kind != "commented" && kind != "triaged") return support.badRequest("kind must be commented or triaged")
-        val login = actor?.trim()?.takeIf { it.isNotEmpty() } ?: return support.badRequest("actor is required")
-        if (users.findByLoginId(login) == null) return support.badRequest("no user by $login")
+        val given = actor?.trim()?.takeIf { it.isNotEmpty() } ?: return support.badRequest("actor is required")
+        val login = users.findByLoginIdIgnoreCase(given)?.loginId ?: return support.badRequest("no user by $given")
         val from = ApiInstants.parse(since) ?: return support.badRequest("since is required (e.g. 2026-02-01 or 2026-02-01T00:00:00Z)")
         val to = if (until.isNullOrBlank()) java.util.Date() else ApiInstants.parse(until) ?: return support.badRequest("until could not be read")
         if (!from.before(to)) return support.badRequest("since must be earlier than until")
@@ -97,7 +97,7 @@ class ExternalTrackerActivityApiController(
         target.error?.let { return it }
         val project = requireNotNull(target.project)
         val login = author?.trim()?.takeIf { it.isNotEmpty() } ?: return support.badRequest("author is required")
-        val person = users.findByLoginId(login) ?: return support.badRequest("no user by $login")
+        val person = users.findByLoginIdIgnoreCase(login) ?: return support.badRequest("no user by $login")
         if (limit != null && limit < 1) return support.badRequest("limit must be at least 1")
         val wanted = (listOfNotNull(person.email) + emails.findByUserIdOrderById(requireNotNull(person.id)).filter { it.valid == true }.mapNotNull { it.email }).map { it.lowercase() }.toSet()
         val max = (limit ?: 30).coerceAtMost(100)

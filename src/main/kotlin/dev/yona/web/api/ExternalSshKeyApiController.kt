@@ -107,7 +107,7 @@ class ExternalSshKeyApiController(
     @Transactional(readOnly = true)
     fun listOf(@PathVariable user: String, request: HttpServletRequest): Any {
         requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
-        val target = users.findByLoginId(user)?.takeUnless { it.state == UserState.LOCKED || it.state == UserState.DELETED } ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
+        val target = users.findByLoginIdIgnoreCase(user)?.takeUnless { it.state == UserState.LOCKED || it.state == UserState.DELETED } ?: return requests.message(HttpStatus.NOT_FOUND, "no user by request")
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("keys" to keys.list(target).map { public(it) }))
     }
 

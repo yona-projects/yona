@@ -55,7 +55,7 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
 
     private fun call(user: User, method: String, path: String, json: String? = null, scopes: List<String>? = null): Answer {
         val token = granted.getOrPut(user.id!! to scopes) { "teamapi${user.id}x${granted.size}".also { ApiTokenSupport.grant(tokens, user, it, scopes) } }
-        val response = mockMvc.perform(request(HttpMethod.valueOf(method), URI(null, null, "/-_-api/v1$path", null).toASCIIString().let(URI::create)).header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).also { if (json != null) it.content(json) }).andReturn().response
+        val response = mockMvc.perform(request(HttpMethod.valueOf(method), URI(null, null, "/-_-api/v1${path.substringBefore('?')}", path.substringAfter('?', "").ifEmpty { null }, null).toASCIIString().let(URI::create)).header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).also { if (json != null) it.content(json) }).andReturn().response
         em.flush(); em.clear(); response.characterEncoding = "UTF-8"; return Answer(response.status, response.contentAsString.takeIf { it.isNotBlank() }?.let(mapper::readTree))
     }
     private val base get() = "/orgs/${organization.name}/teams"
@@ -177,5 +177,23 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
             assertEquals(200, call(author, "PATCH", "$target/$id", """{"body":"@${before.loginId} @${late.loginId} 부름"}""").status)
             assertEquals(setOf(late.loginId), received().drop(count).single(), target)
         }
+    }
+
+    @Test
+    fun `로그인 ID의 대소문자를 다르게 적어도 같은 사람이다 (I-557)`() {
+        val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC); val owner = given.manager(project); val at = "/owners/${project.owner}/projects/${project.name}"; val issue = given.issue(project, owner)
+        val pr = given.pullRequest(project, owner); design(); val newcomer = given.user(); em.flush(); val other = { user: User -> user.loginId!!.uppercase() }
+        assertEquals(true, listOf(member, newcomer).all { other(it) != it.loginId })
+        val answers = linkedMapOf(
+            "팀에 넣기" to call(admin, "PUT", "$base/디자인/members/${other(member)}", """{"role":"member"}"""), "팀에서 빼기" to call(admin, "DELETE", "$base/디자인/members/${other(member)}"),
+            "프로젝트에 넣기" to call(owner, "POST", "$at/members", """{"loginId":"${other(newcomer)}"}"""), "프로젝트에서 빼기" to call(owner, "DELETE", "$at/members/${other(newcomer)}"),
+            "조직에 넣기" to call(admin, "POST", "/orgs/${organization.name}/members", """{"loginId":"${other(newcomer)}"}"""), "조직에서 빼기" to call(admin, "DELETE", "/orgs/${organization.name}/members/${other(newcomer)}"),
+            "이슈의 담당자" to call(owner, "PATCH", "$at/issues/${issue.number}", """{"assignees":["${other(member)}"]}"""), "이슈 목록" to call(owner, "GET", "$at/issues?assignee=${other(member)}&author=${other(owner)}"),
+            "풀 리퀘스트의 담당자" to call(owner, "POST", "$at/pullrequests/${pr.number}/assignees", """{"assignees":["${other(member)}"]}"""), "풀 리퀘스트 목록" to call(owner, "GET", "$at/pullrequests?assignee=${other(member)}&author=${other(owner)}"),
+            "리뷰 요청" to call(owner, "POST", "$at/pullrequests/${pr.number}/requestedreviewers", """{"reviewer":"${other(member)}"}"""), "리뷰 요청 취소" to call(owner, "DELETE", "$at/pullrequests/${pr.number}/requestedreviewers/${other(member)}")
+        )
+        assertEquals(emptyMap(), answers.filterValues { it.status !in 200..204 }.mapValues { "${it.value.status} ${it.value.body}" })
+        assertEquals(listOf(1, 1), listOf("이슈 목록", "풀 리퀘스트 목록").map { answers.getValue(it).body!!.get("items").size() })
+        assertEquals(member.loginId, answers.getValue("이슈의 담당자").result.get("assignees").get(0).get("loginId").asString())
     }
 }
