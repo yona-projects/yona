@@ -98,8 +98,8 @@ updated: 2027-01-01
 | `project/menu.html` | `view.canUpdate`(사이드바의 "프로젝트 설정" 항목. `ShellNavs`가 값을 옮기고 `ShellNav.project`가 정한다) | `ProjectViewContext.kt` `isAllowed(UPDATE)` | 항상 보임(관리자 포함) |
 | `project/home.html` | `projectView.canUpdate` | `ProjectViewContext.kt` | 소개 편집 단추 보임 |
 | `project/home.html` | `projectView.canUpdate` | `ProjectViewContext.kt` `isAllowed(UPDATE)` (project-F7: 일반 구성원에게는 숨긴다. `canUpdateLabels`는 이 링크에 더는 쓰이지 않는다) | 구성원 추가 링크 보임 |
-| `project/home.html` | `projectView.canLeave` | `ProjectViewContext.kt` `projectMember && isAllowed(LEAVE)` (project-F8) | **프로젝트에 역할 행이 있을 때만 "탈퇴" 단추가 보인다.** 구성원이 아닌 관리자에게는 없다(발견 admin-role-F7) |
-| `user/partial-projectlist.html` | `project.canLeave` | `UserPageAssembler.kt` `pageUser.loginId != project.owner && pageUser.loginId == viewer?.loginId` | 관리자 판정과 무관하다. 보는 사람이 그 프로필 본인이고 소유자가 아닐 때만 |
+| `project/home.html` | `projectView.canLeave` | `ProjectViewContext.kt`가 `SessionPermissions.canLeaveProject`(소유자가 아니고 사이트 관리자 역할이 아닌 행으로 등록된 사람)을 쓴다(project-F8) | **프로젝트에 역할 행이 있을 때만 "탈퇴" 단추가 보인다.** 구성원이 아닌 관리자에게는 없다(발견 admin-role-F7) |
+| `user/partial-projectlist.html` | `project.canLeave` | `UserPageAssembler.kt`. 보는 사람이 그 프로필 본인이고 `SessionPermissions.canLeaveProject`(소유자가 아니고 사이트 관리자 역할이 아닌 행으로 등록된 사람)일 때 | 관리자 판정과 무관하다. 보는 사람이 그 프로필 본인이고 탈퇴할 수 있을 때만 |
 | `project/header.html` | `view.guest`(가입 신청 팝업) | `ProjectViewContext.kt` | 관리자는 게스트가 아니므로 **가입 신청 단추가 없다** |
 | `project/header.html` | `view.canWatch` | `ProjectViewContext.kt` | 항상 보임 |
 | `project/partial-readme.html` | `view.canCreateCommit` | `isProjectResourceCreatable(COMMIT)` | 보임 |
@@ -202,7 +202,7 @@ updated: 2027-01-01
 | 화면 숨김, 서버 허용 | 라벨 편집 링크 `issue/partial-select-label.html` | `view.manager`는 프로젝트 매니저만이다. 서버는 관리자의 라벨 편집(`IssueLabelController`, `@IsAllowed` 계열)을 허용한다 |
 | 화면 숨김, 서버 허용 | `Q` 단축키와 키 안내(`project/menu.html`, `help/keymap.html`) | `settingShortcutEnabled = manager`. 관리자는 설정 항목은 보이나 단축키는 없다. 서버는 `/settingform`을 허용한다 |
 | 화면 숨김, 서버 부분 허용 | 사용자 목록에서 기본 `admin`(번호 1) | `SiteUserService.findUsers`가 `u.id <> 1`로 뺀다. 직접 요청 중 삭제와 잠금은 서버가 403/flash로 막는다(`isProtectedFromLoss`, 5-3). 게스트 전환, 2단계 인증 해제, SSO 해제, 비밀번호 초기화는 막지 않는다(발견 admin-role-F5) |
-| 화면 일부만 표시, 서버는 모두 허용 | 프로젝트의 "탈퇴" 단추 | 단추는 `projectMember && isAllowed(LEAVE)`라 역할 행이 있는 프로젝트에만 보이지만(project-F8), 서버 `UserLeaveController.kt`은 관리자에게 `LEAVE`가 항상 true라 모든 프로젝트에서 허용한다(발견 admin-role-F7) |
+| 화면 일부만 표시, 서버는 모두 허용 | 프로젝트의 "탈퇴" 단추 | 단추는 `SessionPermissions.canLeaveProject`(소유자가 아니고 사이트 관리자 역할이 아닌 행으로 등록된 사람)에게만 보여 역할 행이 있는 프로젝트에만 보이지만(project-F8), 서버 `UserLeaveController.kt`은 관리자에게 `LEAVE`가 항상 true라 모든 프로젝트에서 허용한다(발견 admin-role-F7) |
 | 화면 표시, 서버가 넓혀 주지 않음 | 검색 범위 "전체"(`navbar.html`) | `web/search/SearchController.kt`의 전체 검색(`SearchService.visibleProjects`)에는 관리자 분기가 없다. 목록 숨김일 때도 항목은 보인다(발견 admin-role-F3) |
 | 화면 숨김, 서버 거부 | 목록 숨김일 때 홈 사이드바의 프로젝트 목록, 그룹 목록 | 상단 바의 `/projects` 링크(`navbar.html`)와 홈 사이드바의 두 항목(`ShellNavs.home`)을 관리자를 포함해 모두에게 숨겨 서버의 403과 맞는다(2026-12-29부터, A-764). 전체 메일의 자동 완성이 쓰는 이름 목록(`Accept: application/json`)만 사이트 관리자에게 열려 있다 |
 | 화면과 서버 모두 관리자 전용 | `/sites/*`, 렌치 | 일치 |

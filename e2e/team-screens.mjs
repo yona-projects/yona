@@ -280,6 +280,12 @@ try {
     }
     return seen;
   });
+  await scene('비공개가 된 포크에 보내는 브랜치가 없는 열린 풀 리퀘스트의 수정 화면이 오류를 보이지 않는다', 'lead', { state: 'open', error: 0, notice: 1 }, async () => {
+    const { stranger, lead } = sessions; const found = (await lead.api('GET', '/owners/acme/projects/open/pullrequests?state=open')).items[0]; await stranger.api('PATCH', '/owners/stranger/projects/openfork', { scope: 'PRIVATE' });
+    server.sql(`update pull_request set from_branch = 'refs/heads/gone' where id = ${found.id}`); // 푸시로 지우면 풀 리퀘스트도 지워지므로 이미 없는 브랜치로 바꾼다
+    await go('lead', `/acme/open/pullRequest/${found.number}/editform`); await pages.lead.waitForTimeout(1000);
+    return { state: found.state, error: await count('lead', '#status.alert-danger'), notice: await count('lead', '#status.alert-info') };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

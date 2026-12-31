@@ -225,7 +225,9 @@ class PullRequestListController(
         val candidates = assigneeService.candidates(project, viewer)
         // 지금은 정할 수 없어도 이미 담당한 사람으로는 찾을 수 있어야 한다(I-510)
         val assigned = pullRequests.findAssignees(requireNotNull(project.id)).filter { person -> candidates.none { it.id == person.id } }
-        (candidates + assigned).sortedBy { it.name.orEmpty() }.forEach {
+        // 더할 사람이 없으면 데이터베이스가 정한 순서 그대로이다. 풀 리퀘스트 화면의 담당자 상자와 같다
+        val people = if (assigned.isEmpty()) candidates else (candidates + assigned).sortedBy { it.name.orEmpty().lowercase() }
+        people.forEach {
             options += ContributorOption(it.id.toString(), it.name.orEmpty(), avatars.avatarUrl(it), it.loginId, selectedId != null && selectedId == it.id)
         }
         return options

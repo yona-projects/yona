@@ -17,7 +17,7 @@ sources:
   - src/main/kotlin/dev/yona/web/access/ProjectCheckStage.kt
   - src/main/resources/static/assets/javascripts/esm/service/issue.List.js
   - src/main/resources/static/assets/javascripts/esm/service/issue.MassUpdate.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 이슈 목록 화면 계약
@@ -96,7 +96,7 @@ htmx 요청이 `X-Requested-With`도 함께 보내도 htmx가 우선이다. 쪽 
 | 검색어 `filter` | 텍스트 입력 | 항상 | Enter로 폼 제출(htmx). 제목, 본문, 댓글에서 대소문자 무시로 찾는다 | `filter=` | 조각 교체 | READ | 검색 `K/domain/issue/IssueSearchService.kt`의 `filter` 절 |
 | 돋보기 버튼 `[data-submit]` | 버튼 | 항상 | 클릭하면 폼 제출 | 위와 같음 | 위와 같음 | READ | `issue.List.js` |
 | 작성자 `authorId` | select2(`data-format=user`) | 항상. 옵션: 전체(`""`), "내가 작성"(값=내 번호, 담당자 후보에 들어 있을 때만, `search.showAuthoredByMe`), 작성자들(`search.authors`) | 값 바뀌면 제출(`[data-search]`의 change) | `authorId=` | 조각 교체 | READ | `issue.List.js` |
-| 담당자 `assigneeId` | select2(`data-format=user`) | 항상. 옵션: 전체, `-1` 담당자 없음, "내게 할당"(`projectView.projectMember`일 때만, 값=내 번호), 담당자들 | 위와 같음 | `assigneeId=` | 위와 같음 | READ | |
+| 담당자 `assigneeId` | select2(`data-format=user`) | 항상. 옵션: 전체, `-1` 담당자 없음, "내게 할당"(`search.showAuthoredByMe`, 곧 담당자가 될 수 있는 사람일 때만. 프로젝트와 조직의 구성원, 읽기 이상의 팀의 사람, 사이트 관리자이다. 값=내 번호), 담당자들 | 위와 같음 | `assigneeId=` | 위와 같음 | READ | |
 | 마일스톤 `milestoneId` | select2(`data-format=milestone`) | `search.hasMilestones`(프로젝트에 마일스톤이 하나라도 있을 때). 옵션: 전체, `-1` 마일스톤 없음, 열림, 닫힘 optgroup | 위와 같음 | `milestoneId=` | 위와 같음. 선택한 마일스톤이 있으면 그 아래에 `milestone/partial-status`(진행 막대, 마감일) + `<hr>` | READ | |
 | 마감일 `dueDate` | 텍스트 + 달력(`data-toggle=calendar`) + `.btn-calendar` | 항상 | 날짜를 고르거나 값이 바뀌면 `change` → 제출. 제출 직전 `isValidDate`로 검사해 틀리면 `issue.error.invalid.duedate` 알림 후 중단 | `dueDate=yyyy-MM-dd`(그날까지, 그날 포함) | 조각 교체 | READ | 검증 `issue.List.js`(`htmx:beforeRequest` 위임) |
 | 라벨 `labelIds` | select2 다중(`data-format=issuelabel`, `data-allow-clear`) | `search.labels`가 비어 있지 않을 때만 `dl`을 그린다 | 값 바뀌면 제출. 고른 라벨을 모두 가진 이슈만 찾는다 | `labelIds=`(여러 번) | 조각 교체 | READ | `partial-select-label.html`, 서버 `IssueSearchService.addLabels` |

@@ -32,7 +32,7 @@ updated: 2027-01-01
 | 1 | 병합 방식을 하나도 허용하지 않거나 기본 방식이 허용한 것이 아님 | `project.merge.description` |
 | 1 | 설명이 255자를 넘음 | `project.description.tooLong` |
 | 1 | 기본 브랜치가 저장소에 없는 브랜치 | `error.notfound.branch` |
-| 2 | 같은 소유자에 같은 이름이 이미 있음(대소문자 무시, 자기 자신 제외) | `project.name.duplicate` |
+| 2 | 같은 소유자에 같은 이름이 이미 있음(대소문자 무시, 자기 자신 제외). 조직의 팀이 쓰는 이름 | `project.name.duplicate`. 팀이면 `project.name.duplicate.team` |
 | 3 | 로고가 있고 확장자가 jpg, jpeg, png, gif, bmp가 아님 | `project.logo.alert` |
 | 3 | 로고가 5MB(5,120,000바이트) 초과 | `project.logo.fileSizeAlert` |
 | 4 | 이름이 형식 위반이면 `project.name.alert`, 예약어(`.`, `..`, `.git`, `.wiki`로 끝나는 이름)이면 `project.name.reserved.alert`, 너무 길면 `project.name.tooLong` | (앞의 안내를 덮어쓴다) |

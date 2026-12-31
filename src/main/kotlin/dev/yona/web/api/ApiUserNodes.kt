@@ -34,7 +34,7 @@ class ApiUserNodes(
     fun search(query: String, type: String?): Found<User> = search(query, type, "", emptyMap())
 
     /**
-     * [search]와 같이 찾되 [project]의 담당자가 될 수 있는 사용자만이다. 공개 프로젝트는 누구나 되고, 그 밖에는 구성원과 조직 구성원만 된다. 비공개 프로젝트의 조직 구성원은 조직 관리자만이고,
+     * [search]와 같이 찾되 [project]의 담당자가 될 수 있는 사용자만이다. 공개 프로젝트는 누구나 되고, 그 밖에는 구성원과 읽기 이상의 팀으로 들어온 사람과 조직 구성원만 된다. 비공개 프로젝트의 조직 구성원은 조직 관리자만이고,
      * [siteManager]는 보는 사람이 사이트 관리자일 때 그 사람이며 구성원이 아니어도 된다. 검색하기 전의 목록([dev.yona.domain.issue.IssueListService.assignableUsers])과 같다(I-536, I-575).
      * v1.6은 전체 사용자에서 앞의 [MAX_FETCH_USERS]명을 고른 뒤 구성원을 걸러, 뒤에 가입한 구성원은 이름을 정확히 넣어도 나오지 않고 전체 수에 구성원이 아닌 사람까지 셌다.
      */

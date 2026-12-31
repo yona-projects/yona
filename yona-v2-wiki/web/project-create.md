@@ -2,7 +2,7 @@
 title: 프로젝트 생성 (/projectform, POST /projects)
 type: web
 sources: [app/controllers/ProjectApp.java:152-292, app/views/project/create.scala.html, app/models/Project.java:55-58, app/models/Project.java:142-148, app/models/RecentProject.java, app/validation/ExConstraints.java:40-80, app/models/User.java:1166-1197, app/utils/TemplateHelper.scala:647-651]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 생성
@@ -23,7 +23,7 @@ updated: 2026-12-29
 |---|---|
 | 권한 | 로그인한 사용자만. 소유자가 조직 이름이면 그 조직의 **관리자**여야 한다. 아니면 `403`, 문구는 요청 언어로 번역한 `project.error.noPermission`(영어는 `'<사용자 표시 이름>' has no permission`. v1.6은 이 영어 문장이 번역 없이 나왔다). 익명의 표시 이름은 `user.notExists.name` |
 | 입력 검사 | 이름 필수(`error.required`), 이름 문자 규칙 `^[a-zA-Z0-9-_.가-힣]+$`(위반하면 `project.name.alert`), 예약어 `.`, `..`, `.git`과 `.wiki`로 끝나는 이름(`project.name.reserved.alert`), 이름 길이는 UTF-8로 246바이트까지(`project.name.tooLong`), 설명은 255자까지, 공개 범위와 저장소 종류는 알려진 값(`error.invalid`) |
-| 폼 검사 | 소유자가 사용자도 조직도 아님 -> `project.owner.invalidate`. 소유자가 다른 사용자 -> `project.owner.invalidate`. 같은 소유자에 같은 이름(대소문자 무시) -> `project.name.duplicate` |
+| 폼 검사 | 소유자가 사용자도 조직도 아님 -> `project.owner.invalidate`. 소유자가 다른 사용자 -> `project.owner.invalidate`. 같은 소유자에 같은 이름(대소문자 무시) -> `project.name.duplicate`. 조직의 팀이 쓰는 이름 -> `project.name.duplicate.team`(X-44) |
 | 실패 | `400`과 함께 같은 폼을 다시 그린다. 입력값 유지, 소유자 오류는 폼 안에 바로, 나머지는 오류 JSON(`{"필드":["번역된 메시지", ...]}`)으로 JS가 보여 준다 |
 | 저장 | 프로젝트 저장(`siteurl`은 `http://localhost:9000/<이름>`으로 고정, 만든 날짜는 지금), 사이트 관리자(사용자 1)를 `SITEMANAGER` 역할로, 만든 사람을 `MANAGER` 역할로 등록, 고른 종류의 저장소 생성, 메뉴 설정 저장(체크한 항목만 켜짐), 만든 사람이 프로젝트 구독, 최근 방문 기록, 감사 기록(`project.created`) |
 | 성공 | `303`으로 `/<소유자>/<이름>` |

@@ -2,7 +2,7 @@
 title: 프로젝트 이전과 저장소 종류 변경
 type: web
 sources: [app/controllers/ProjectApp.java:596-690, app/controllers/ProjectApp.java:714-790, app/views/project/transfer.scala.html, app/views/project/change_vcs.scala.html, app/models/ProjectTransfer.java, app/models/Project.java:658-670, app/models/Project.java:786-799, app/models/Project.java:891-897]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 이전
@@ -18,7 +18,7 @@ updated: 2026-12-29
 | 그 밖 | 이전 요청 저장, 이벤트 알림, flash `project.transfer.is.requested`, `303` 프로젝트 홈. `X-Requested-With: XMLHttpRequest`이면 `204`와 `Location` |
 
 - 요청은 (프로젝트, 보낸 사람, 받는 곳)당 하나이다. 같은 요청을 다시 보내면 새로 만들지 않고 50자 영숫자 열쇠와 시각만 새로 정한다.
-- 받는 곳이 조직이면 조직 이름이, 사용자이면 로그인 ID가 받는 곳이 된다. 받는 쪽 소유자에 같은 이름의 프로젝트가 있으면 새 이름에 `-1`, `-2`처럼 번호를 붙인다.
+- 받는 곳이 조직이면 조직 이름이, 사용자이면 로그인 ID가 받는 곳이 된다. 받는 쪽 소유자에 같은 이름의 프로젝트나 팀이 있으면 새 이름에 `-1`, `-2`처럼 번호를 붙인다.
 - v1.6은 이 때 받는 사람(사용자 또는 조직 관리자들)에게 수락 링크를 메일로 보낸다. v2는 `ProjectTransferRequestedEvent`를 발행하고 `SystemMailListener`가 받아 `SystemMails.projectTransfer`로 메일을 보낸다. 이메일이 없는 사람은 뺀다. 수락 주소는 `/project/transfer/{id}/{열쇠}`이다.
 
 ## 수락 (`GET /project/transfer/:id/:key`, 로그인 필요)
@@ -36,7 +36,7 @@ updated: 2026-12-29
 2. 기다리는 사이 열쇠가 바뀌었거나 요청이 지워졌으면 `404`이다. 아니면 그 프로젝트의 이전 요청을 모두 지운다. **처리한 요청 자신도 여기서 지워진다.** v1.6 `deleteExisting`은 같은 보낸 사람과 받는 곳의 것만 지워, 먼저 보낸 다른 링크로 새 소유자의 동의 없이 다시 이전할 수 있었다.
 3. 저장소 디렉터리를 옮긴다. 실패하면 오류이고 DB 변경은 취소된다.
 4. 이전 위치(소유자, 이름, 시각)를 기록한다(마지막 변경이 없거나 25시간 이상 지났을 때만).
-5. 소유자, 이름을 바꾸고 조직은 받는 곳이 조직이면 그 조직, 사용자이면 없음으로 한다. 즐겨찾기한 행의 소유자와 이름도 함께 바꾼다.
+5. 소유자, 이름을 바꾸고 조직은 받는 곳이 조직이면 그 조직, 사용자이면 없음으로 한다. 즐겨찾기한 행의 소유자와 이름도 함께 바꾼다. 조직이 바뀌면 옛 조직의 팀에 준 권한과 팀에 요청한 리뷰를 거둔다(X-44).
 6. 보낸 사람이 관리자였으면 멤버로 낮추고, 받는 곳이 사용자이면 그 사용자를 관리자로 한다(조직이면 아무도 관리자가 되지 않는다).
 
 # 저장소 종류 변경

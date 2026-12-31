@@ -12,7 +12,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/milestone.Write.js
   - src/main/resources/static/assets/javascripts/esm/service/milestone.View.js
   - src/main/resources/static/assets/javascripts/esm/ui/Calendar.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 마일스톤 화면 계약
@@ -71,7 +71,7 @@ updated: 2026-12-29
 행에 보이는 정보: `닫힘수 / (열림수 + 닫힘수)`. 열린 마일스톤이면 `state == all`일 때 상태 글자(`milestone.state.open`), 마감일이 있으면 `마감일 yyyy-MM-dd (N일 남음 등)`이고 기한이 지나면 `over` 클래스. 닫힌 마일스톤은 상태 글자(전체 탭에서)와 마감일만(경과 표시 없음). 이슈가 하나라도 있으면 `completionRate %`. 진행 막대 너비는 `status.completionRate`.
 
 ### 2.4 단축키, 스크립트
-`menuSetting.milestone`이 켜져 있으면 인라인 스크립트가 `yona.ShortcutKey.setKeymapLink({"N": "/{u}/{p}/newMilestoneForm"})`를 등록한다. 입력란에 초점이 있으면 동작하지 않는다. **`canCreate` 조건이 없어서** 만들 권한이 없는 사용자가 `N`을 누르면 서버가 로그인 303 또는 403을 돌려준다(milestone-F6). 사이드바 이동으로 화면을 떠나면 `N`을 푼다. 메뉴의 `M` 단축키는 `project/menu`가 등록한다.
+`menuSetting.milestone`이 켜져 있고 `canCreate`이면 인라인 스크립트가 `yona.ShortcutKey.setKeymapLink({"N": "/{u}/{p}/newMilestoneForm"})`를 등록한다. 입력란에 초점이 있으면 동작하지 않는다. v1.6은 `canCreate`를 보지 않아 만들 권한이 없는 사용자가 누르면 로그인 303이나 403이었다(milestone-F6, D-170에서 고쳤다). 사이드바 이동으로 화면을 떠나면 `N`을 푼다. 메뉴의 `M` 단축키는 `project/menu`가 등록한다.
 
 ### 2.5 빈 상태, 경계
 마일스톤이 없으면 `milestone.is.empty`. 마일스톤이 1개면 정렬 링크와 검색 상자가 없다. 이슈는 열림, 닫힘으로 나눠 id 순(`IssueRepository.findSummariesByMilestoneIds`)이며 개수 제한이 없고 초안은 빼고 하위 이슈는 넣는다.
@@ -183,7 +183,7 @@ updated: 2026-12-29
 | milestone-F3 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 클라이언트는 본문이 비면 제출을 막지만 서버는 본문을 필수로 보지 않는다(제목, 상태만 필수. 고치기는 `contents` 값 자체가 없으면 413) | `milestone.Write.js`, `MilestoneController.kt` | |
 | milestone-F4 **[검증: 결함 아님]** | 조사 때는 만들기 폼만 `enctype="multipart/form-data"`였고 지금은 고치기 폼도 같다. 마감일 입력란의 `autocomplete="off"`도 만들기에만 있다 | `create.html`, `edit.html` | |
 | milestone-F5 **[지금은 없음]** | 조사 때 `milestone.View.js`의 라벨 클릭 처리기(`a.issue-label[data-color]`)가 붙는 요소가 없었다(템플릿 전체에 `data-color` 속성이 없음). 지금은 그 처리기를 지웠고 목록 화면의 라벨은 링크가 아닌 `span`이다 | `milestone.View.js`, `list.html` | |
-| milestone-F6 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 목록의 `N` 단축키는 `canCreate`를 보지 않고 등록된다. 권한이 없으면 로그인 303 또는 403으로 간다 | `list.html` | |
+| milestone-F6 **[검증: v1.6 결함, 수정됨(D-170, 2026-12-30)]** | 목록의 `N` 단축키가 `canCreate`를 보지 않고 등록되어, 권한이 없으면 로그인 303 또는 403으로 갔다. 지금은 만들 수 있는 사람에게만 등록한다 | `list.html` | |
 | milestone-F7 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 열기, 닫기, 삭제의 실패(403, 404, 500)는 화면에 아무 표시가 없다(`yona.Request`는 `request:error` 이벤트만 낸다) | `esm/Request.js` | (2026-11-11 수정: `milestone.View.js`이 단추마다 `request:error`를 듣고 `error.failedTo` 알림을 띄운다) |
 | milestone-F8 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 검증 오류 재표시는 상태 코드 200이다(프로젝트 설정 등은 400). 제목 중복 검사에서 대소문자를 가리는지는 데이터베이스의 비교 규칙을 따르고, 고칠 때는 자기 자신을 뺀다 | `MilestoneController.kt`, `MilestoneRepository.existsByProjectIdAndTitle`, `existsByProjectIdAndTitleAndIdNot` | |
 | milestone-F9 **[검증: v1.6 결함 유지, 미수정(v1.6과 같아 지침대로 유지)]** | 목록의 서버 정렬은 `title`도 받지만 화면에는 마감일과 완료율 링크만 있다 | `MilestoneService.kt`, `list.html` | 서버에만 있는 경로 |

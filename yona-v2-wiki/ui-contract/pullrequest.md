@@ -91,7 +91,7 @@ updated: 2027-01-01
 ### 1.1 화면 개요
 
 - 컨트롤러 `K:pullrequest/PullRequestListController.kt`. 권한은 `@IsAllowed(READ)`(프로젝트), `@RequiresVcs(PULL_REQUESTS)`. 코드 접근을 구성원으로 제한한 프로젝트(`isCodeAccessibleMemberOnly`)는 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)이 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 개별 풀 리퀘스트의 요청에도 같은 검사가 `@CodeAccessCheck`로 있다(발견 PR-F3, A-764).
-- 모델: `title="menu.pullRequest"`, `projectView`, `categoryCode`(`open|closed|sent`), `filter`, `hasContributorFilter`(보냄 탭이 아니면 true), `searchAction`, `openAction`, `closedAction`, `sentAction`, `openCount`, `closedCount`, `sentLabel`(`병합된 수 / 보낸 수`. 보는 사람이 읽을 수 없는 받는 프로젝트로 보낸 요청은 보냄 목록과 이 수에서 뺀다), `forked`(`originalProject != null`), `newPullRequestUrl`, `contributors`, `assignees`, `reviewRequestedMe`(로그인 때만), `labelGroups`, `selectedLabelIds`, `hasLabels`, `pushedBranches`, `rows`, `totalPages`. 최근 푸시 줄(`pushedBranches`)의 각 항목은 `label`, `ago`, `newPullRequestUrl`, `deleteUrl`, `deletable`(보는 사람이 그 포크 프로젝트에 `DELETE` 권한이 있는지)을 가진다.
+- 모델: `title="menu.pullRequest"`, `projectView`, `categoryCode`(`open|closed|sent`), `filter`, `hasContributorFilter`(보냄 탭이 아니면 true), `searchAction`, `openAction`, `closedAction`, `sentAction`, `openCount`, `closedCount`, `sentLabel`(`병합된 수 / 보낸 수`. 보는 사람이 읽을 수 없는 받는 프로젝트로 보낸 요청은 보냄 목록과 이 수에서 뺀다), `forked`(`originalProject != null`), `newPullRequestUrl`, `contributors`, `assignees`, `reviewRequestedMe`(로그인 때만), `labelGroups`, `selectedLabelIds`, `hasLabels`, `pushedBranches`, `rows`, `totalPages`. 최근 푸시 줄(`pushedBranches`)의 각 항목은 `label`, `ago`, `newPullRequestUrl`, `creatable`(그 프로젝트에서 풀 리퀘스트를 보낼 수 있는지, I-658), `deleteUrl`, `deletable`(보는 사람이 그 포크 프로젝트에 `DELETE` 권한이 있는지)을 가진다.
 - 레이아웃: `layout/project-layout`(메뉴 `PULL_REQUEST`) 안의 `div.page-wrap-outer > .project-page-wrap.shell`에 프로젝트 사이드바(`project/menu :: sidebar`)와 본문 `.shell-main > partial-search`가 있다(`T:pullrequest/list.html`).
 - 한 쪽 15개(`D:pullrequest/PullRequestSearch.kt`의 `itemsPerPage`). 정렬은 열림 `number` 내림차순, 닫힘 `received` 내림차순, 보냄 `created` 내림차순, 같은 값은 `id` 내림차순([web/pull-request-list.md](../web/pull-request-list.md)).
 - 응답 헤더: htmx 요청(`HX-Request: true`이고 사이드바 이동의 `HX-Boosted: true`가 아님)이면 뷰가 `pullrequest/partial-search :: search`이고 `Cache-Control: no-cache, no-store`가 붙는다. 같은 URL을 일반으로 열면 전체 페이지(`pullrequest/list`).
@@ -101,7 +101,7 @@ updated: 2027-01-01
 - `div[list-container]`(htmx 교체 영역) 하나가 `row cb`로 좌측 검색 단(`col-lg-2 left-menu search-wrap hide-in-mobile`)과 본문 단(`col-lg-10 span-hard-wrap#span10`)을 갖는다(`T:pullrequest/partial-search.html`).
   - `hide-in-mobile`: 화면 너비 720px 이하에서 `display:none !important`(`app/assets/stylesheets/scss/_responsive.scss`). 따라서 모바일에서는 검색 단 전체(필터 입력, 보낸 사람, 담당자, 라벨)가 사라지고 탭과 목록만 남는다.
   - 목록 줄의 오른쪽 열(`col-lg-2 hide-in-mobile`: 담당자 또는 받은 사람 아바타, 상태 글자)도 모바일에서 사라진다.
-- 본문 단 위쪽: 최근 푸시 브랜치 알림(`h5` + `alert alert-info`), 한 줄(`.pr-tab-row`)에 놓인 탭(`nav nav-tabs.pullrequeset-tab-menu`: 열림, 닫힘, 포크일 때 보냄, 마지막 `li`에 두 단 보기 체크박스)과 오른쪽 `새 코드 보내기` 단추(`.pr-new-wrap`, A-569), 목록 `ul.post-list-wrap`.
+- 본문 단 위쪽: 최근 푸시 브랜치 알림(`h5` + `alert alert-info`), 한 줄(`.pr-tab-row`)에 놓인 탭(`nav nav-tabs.pullrequeset-tab-menu`: 열림, 닫힘, 포크일 때 보냄, 마지막 `li`에 두 단 보기 체크박스)과 오른쪽 `새 코드 보내기` 단추(`.pr-new-wrap`, A-569. `projectView.canSendPullRequest`일 때만), 목록 `ul.post-list-wrap`.
 - **빈 상태**: 행이 없으면 `div.error-wrap`(`i.ico.ico-err1` + `pullRequest.is.empty`)을 `ul` 안에 그리고 페이지 막대(`#pagination`)는 그리지 않는다.
 - 목록 줄에는 `th:attr="href=${r.href}"`로 `<li>`에 `href` 속성이 붙는다(링크가 아니라 두 단 보기 스크립트가 쓰는 표지).
 
@@ -116,7 +116,7 @@ updated: 2027-01-01
 | 리뷰 요청 `#reviewRequested` | select | 로그인(`reviewRequestedMe != null`) | 전체 또는 `나에게 요청됨` | `reviewRequestedId=<내 번호>` | 위와 같음(값이 바뀌면 바로 제출) | 읽기 | `K:...ListController.kt` |
 | 라벨 `#labelIds` | select2 다중 | `hasLabels`(프로젝트 라벨이 있음) | 라벨 고르기 | `labelIds=<번호>&labelIds=...`(라벨마다 하나씩 AND) | 위와 같음(값이 바뀌면 바로 제출). 라벨 색 CSS는 `list.html`이 불러온다 | 읽기 | `T:issue/partial-select-label.html`, `D:pullrequest/PullRequestSearch.kt` |
 | `새 코드 보내기` | 링크 | 항상 | 이동 | `GET .../newPullRequestForm` | 만들기 폼(익명이면 로그인으로) | 로그인, FORK 만들기, 구성원 | `K:...ListController.kt` |
-| 최근 푸시 알림의 `pullRequest`(링크) | 링크 | 최근 한 시간 안에 푸시한 브랜치가 있을 때 | 이동 | `GET <포크 주소>/newPullRequestForm?fromBranch=<브랜치>&toBranch=<원본 기본 브랜치>` | 만들기 폼 | 위와 같음 | `K:...ListController.kt`의 `pushedBranchRows` |
+| 최근 푸시 알림의 `pullRequest`(링크) | 링크 | 최근 한 시간 안에 푸시한 브랜치가 있고 `creatable`일 때 | 이동 | `GET <포크 주소>/newPullRequestForm?fromBranch=<브랜치>&toBranch=<원본 기본 브랜치>` | 만들기 폼 | 위와 같음 | `K:...ListController.kt`의 `pushedBranchRows` |
 | 최근 푸시 알림 닫기 `a.btn-close` | `data-request-method=delete` | 그 줄의 `deletable`이 참일 때만(보는 사람이 포크 프로젝트에 `DELETE` 권한이 있을 때) | 클릭이면 `DELETE`(주소는 `data-request-uri`) | `DELETE <포크 주소>/pushedBranch/:id/delete` | `200` 빈 응답이면 **페이지 새로 고침**(`Request.js`가 `stopPropagation`하므로 부트스트랩 `alert` 닫힘 애니메이션은 동작하지 않는다) | 서버는 프로젝트 `DELETE`(매니저, 조직 관리자, 사이트 관리자)와 로그인 필요. 화면도 같은 권한(`deletable`)이 있을 때만 단추를 그린다(발견 PR-F9) | `K:...ListController.kt` |
 | 목록 줄 | `li.post-item` 안의 링크들 | 행이 있을 때 | 제목 링크 `a.title`(충돌이면 `conflict` 클래스), 아바타(보낸 사람 `/로그인ID`), 라벨 배지(`r.href`로 이동), 리뷰 진행(`/changes`로), 리뷰어 수(`<PR>#reviewers`), 담당자 또는 받은 사람 아바타 | 모두 `GET` 이동 | 보낸 사람 아바타는 기본 아바타이면 Gravatar | 읽기 | |
 | 두 단 보기 체크박스 `#two-column-mode` | 체크박스 | 항상 | 아래 1.4 | | | | |
@@ -138,7 +138,7 @@ updated: 2027-01-01
 | 정상 | `200` HTML(전체 또는 조각) |
 | `pageNum`, `contributorId`, `assigneeId`가 숫자가 아님 | 무시하고 기본값(`toIntOrNull`, `toLongOrNull`). `pageNum` 0 이하는 첫 쪽(`coerceAtLeast(0)`) |
 | 프로젝트가 없거나 읽을 수 없음 | `403`(`error.forbidden.or.notfound`, 익명이면 로그인 화면) |
-| 코드 접근 제한과 비구성원 | `403`(`error.forbidden`, 프로젝트 레이아웃) |
+| 코드 접근 제한 프로젝트의 코드를 볼 수 없는 사람 | `403`(`error.forbidden`, 프로젝트 레이아웃) |
 | Subversion | `400` |
 
 ### 1.6 빈 상태, 경계 값
@@ -383,7 +383,7 @@ updated: 2027-01-01
 
 ### 4.5 만들기 요청 `POST .../pullRequests`
 
-- 컨트롤러 `K:pullrequest/PullRequestCreateController.kt`: `title`, `fromBranch`, `toBranch`가 비었거나 `title`이 255자 초과이면 `400`(`error.validation`, 메뉴 `PULL_REQUEST`). 프로젝트 번호가 숫자가 아니거나 프로젝트가 없으면 `400`. 그 프로젝트에 없는 브랜치이면 `400`. 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없으면(읽기 권한 없음, 또는 코드 접근 제한 프로젝트의 비구성원) `403`(`error.forbidden`). `body` 파라미터가 없으면 `413`(`requestTextEntityTooLarge`). 받는 프로젝트에 `UPDATE` 권한이 있으면 `assigneeLoginId`(후보가 아니면 `400`)와 `labelIds`(받는 프로젝트의 라벨이 아니면 `400`)를 받고, 없으면 무시한다.
+- 컨트롤러 `K:pullrequest/PullRequestCreateController.kt`: `title`, `fromBranch`, `toBranch`가 비었거나 `title`이 255자 초과이면 `400`(`error.validation`, 메뉴 `PULL_REQUEST`). 프로젝트 번호가 숫자가 아니거나 프로젝트가 없으면 `400`. 그 프로젝트에 없는 브랜치이면 `400`. 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없으면(읽기 권한 없음, 또는 코드 접근 제한 프로젝트의 코드를 볼 수 없는 사람), 또는 고른 보내는 프로젝트에서 풀 리퀘스트를 보낼 수 없으면(게스트, 읽기 팀으로만 코드를 보는 사람, I-664) `403`(`error.forbidden`). `body` 파라미터가 없으면 `413`(`requestTextEntityTooLarge`). 받는 프로젝트에 `UPDATE` 권한이 있으면 `assigneeLoginId`(후보가 아니면 `400`)와 `labelIds`(받는 프로젝트의 라벨이 아니면 `400`)를 받고, 없으면 무시한다.
 - 같은 두 프로젝트와 두 브랜치 사이에 열린 요청이 이미 있으면 새로 만들지 않고 그 요청으로 `303`. 만들면 첨부를 옮기고 담당자, 라벨을 적용하고 병합 검사를 백그라운드로 시작한 뒤 `303`으로 새 PR 개요(flash는 첨부 결과).
 - **서버가 확인하지 않는 것**: 두 프로젝트가 연관 프로젝트인지. 확인하는 것은 URL의 프로젝트에 대한 `FORK` 만들기, URL의 프로젝트와 고른 보내는 프로젝트에서 풀 리퀘스트를 보낼 수 있는지(게스트와 읽기 팀으로만 코드를 보는 사람은 `403`, I-658, I-664), 보내는 쪽과 받는 쪽 프로젝트의 읽기 권한(코드 접근 제한 포함)이다(발견 PR-F1).
 

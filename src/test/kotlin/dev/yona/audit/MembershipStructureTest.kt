@@ -75,11 +75,13 @@ class MembershipStructureTest {
     }
 
     @Test
-    fun `팀의 구성원 표를 질의로 읽는 곳은 저장소와 판정하는 곳과 멘션과 리뷰 요청뿐이다`() {
+    fun `팀의 구성원 표를 읽는 곳은 저장소와 판정하는 곳과 팀을 다루는 곳과 멘션과 리뷰 요청뿐이다`() {
+        // 저장소를 받는 이름은 파일마다 다르다
+        val holders = sources.filter { file -> file.readText().let { text -> Regex("""\b(\w+)\s*:\s*(?:[\w.]+\.)?TeamUserRepository\b""").findAll(text).any { Regex("""\b${it.groupValues[1]}\.\w+\(""").containsMatchIn(text) } } }.map { it.nameWithoutExtension }
         assertEquals(
-            // 멘션과 리뷰 요청은 부른 팀의 명단을 읽는다. 권한을 정하는 것이 아니다
-            setOf("MembershipConditions", "MembershipReader", "MentionService", "PullRequestReviewRequestService", "TeamAccess", "TeamRepositories"),
-            uses(Regex("""\bteamUsers\.(\w+)\("""), Regex("""\bfrom TeamUser\b|\bTeamUser::class""")).keys.toSet()
+            // 팀을 다루는 곳(TeamCleanup, TeamDirectory, TeamService)과 멘션과 리뷰 요청은 팀의 명단을 읽는다. 프로젝트의 권한을 정하는 것이 아니다
+            setOf("MembershipConditions", "MembershipReader", "MentionService", "PullRequestReviewRequestService", "TeamAccess", "TeamCleanup", "TeamDirectory", "TeamRepositories", "TeamService"),
+            uses(Regex("""(?!)()"""), Regex("""\bfrom TeamUser\b|\bTeamUser::class""")).keys + holders
         )
     }
 

@@ -169,22 +169,25 @@ class PullRequestCreateController(
         if (saved.state != dev.yona.domain.enumeration.State.OPEN) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val from = requireNotNull(saved.fromProject)
         val fromBranch = pullRequestBranches.canonical(from, saved.fromBranch); val toBranch = pullRequestBranches.canonical(project, saved.toBranch)
-        if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
+        if (fromBranch == null || toBranch == null) return mergeResultView(emptyList(), false, from, response) // 지운 브랜치이다. 보낼 커밋이 없다(I-695)
         return mergeResult(PullRequest(fromProject = from, toProject = project, fromBranch = fromBranch, toBranch = toBranch), response)
     }
 
     /** [pullRequest]를 병합해 본 결과의 조각이다. */
     private fun mergeResult(pullRequest: PullRequest, response: HttpServletResponse): ModelAndView {
-        val from = requireNotNull(pullRequest.fromProject)
         val attempt = merger.attempt(pullRequest)
-        val (title, body) = suggest(attempt.commits)
+        return mergeResultView(attempt.commits, attempt.conflict, requireNotNull(pullRequest.fromProject), response)
+    }
+
+    private fun mergeResultView(commits: List<CommitInfo>, conflict: Boolean, from: Project, response: HttpServletResponse): ModelAndView {
+        val (title, body) = suggest(commits)
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
         return ModelAndView("pullrequest/partial-merge-result")
-            .addObject("commitCount", attempt.commits.size)
+            .addObject("commitCount", commits.size)
             .addObject("suggestedTitle", title)
             .addObject("suggestedBody", body)
-            .addObject("conflict", attempt.conflict)
-            .addObject("rows", attempt.commits.map { row(it, from) })
+            .addObject("conflict", conflict)
+            .addObject("rows", commits.map { row(it, from) })
     }
 
     @PostMapping("/{user}/{project}/pullRequests")

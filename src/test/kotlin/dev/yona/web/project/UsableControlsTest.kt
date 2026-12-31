@@ -440,4 +440,19 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val boss = given.user(); val own = given.project(owner = boss.loginId!!.uppercase()).also { given.join(boss, it, RoleType.SITEMANAGER) }; val other = given.project().also { given.join(boss, it, RoleType.SITEMANAGER) }; em.flush()
         assertEquals(listOf(true, false), memberships.projectsOf(boss.id!!).map { it.id }.let { ids -> listOf(own, other).map { it.id in ids } })
     }
+
+    @Test
+    fun `보내는 브랜치를 지운 열린 풀 리퀘스트의 병합 확인은 오류가 아니라 보낼 커밋이 없는 것이다 (I-695)`() {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); val request = given.pullRequest(project, manager); em.flush()
+        val answer = screen.open(member, "$base/pullRequest/${request.number}/mergeResult")
+        assertEquals(200 to "0", answer.status to org.jsoup.Jsoup.parse(answer.contentAsString).selectFirst("#mergeResult")?.attr("data-commits"))
+    }
+
+    @Test
+    fun `담당자 필터의 이름은 대소문자를 가리지 않고 늘어놓는다 (I-696)`() {
+        val people = listOf("alice", "Bob", "carol").map { name -> given.user().also { it.name = name; given.join(it, project) } }; val left = given.user().also { it.name = "Dave" }
+        given.pullRequest(project, manager).also { it.assignees.add(left) }; em.flush()
+        val names = screen.page(manager, "$base/pullRequests").select("select[name=assigneeId] option").map { it.text() }
+        assertEquals((people + left).map { it.name }, names.filter { name -> (people + left).any { it.name == name } })
+    }
 }

@@ -66,7 +66,7 @@ updated: 2027-01-01
 | 프로젝트 READ | 사이트 관리자, 프로젝트 멤버(역할 무관), 읽기 이상의 팀의 사람, 그룹 관리자, 공개 프로젝트이고 게스트 계정이 아닌 사용자(익명 포함, 사이트가 익명 접근을 허용할 때), 그룹(조직) 프로젝트의 그룹 구성원(공개 또는 보호) | `AccessControl.kt` |
 | 프로젝트 UPDATE, DELETE | 사이트 관리자, 프로젝트 `MANAGER` 역할, 관리 팀의 사람, 그룹 관리자. 일반 멤버는 불가 | |
 | 프로젝트 WATCH | 공개 프로젝트의 로그인 사용자, 멤버, 읽기 이상의 팀의 사람, 그룹 관리자, 그룹 구성원, 사이트 관리자 | |
-| 프로젝트 LEAVE | 로그인했고 소유자가 아니며 구성원으로 등록된 사람(팀으로만 들어온 사람은 아니다). 사이트 관리자는 멤버가 아니어도 권한 판정은 항상 참(이 먼저 돈다). 홈의 탈퇴 단추는 여기에 `projectMember`(역할을 가진 구성원)를 더해 비구성원 사이트 관리자에게는 숨긴다 | `ProjectViewContext.kt` |
+| 프로젝트 LEAVE | 로그인했고 소유자가 아니며 구성원으로 등록된 사람(팀으로만 들어온 사람은 아니다). 사이트 관리자는 멤버가 아니어도 권한 판정은 항상 참(이 먼저 돈다). 홈의 탈퇴 단추는 `SessionPermissions.canLeaveProject`(소유자가 아니고 사이트 관리자 역할이 아닌 행으로 등록된 사람)으로 정해, 팀으로만 들어온 사람과 등록되지 않은 사이트 관리자에게는 숨긴다 | `ProjectViewContext.kt` |
 | 마일스톤, 라벨 등 프로젝트 리소스 UPDATE | 사이트 관리자, 그룹 관리자, 프로젝트 관리자, 멤버, 그룹 구성원 | |
 | 프로젝트 리소스 DELETE (마일스톤, 라벨) | 사이트 관리자, 그룹 관리자, 프로젝트 관리자, 멤버. 그룹 구성원만으로는 불가 | |
 | 프로젝트 안 리소스 만들기 (`isProjectResourceCreatable`) | 로그인 필수. 사이트 관리자, 그룹 관리자, 멤버, 그룹 구성원은 모두 가능, 공개 프로젝트의 비멤버와 읽기 팀의 사람은 이슈, 게시글, 댓글, 포크, 코드 댓글, 리뷰 댓글만. 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트, 리뷰, 커밋과 그 댓글은 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)만 만들고, 읽기 팀으로만 보는 사람은 댓글만이다(D-168, D-178) | |
@@ -107,7 +107,7 @@ updated: 2027-01-01
 | 잠금 아이콘 | 표시 | 비공개 프로젝트 | 없음 | | | | |
 | `G` 표시 | 표시 | 보호(그룹) 프로젝트, `title`은 메시지 `organization.label.groupProject` | 없음 | | | | |
 | 원본 링크 | 링크 | `view.original != null`(포크이고 보는 사람이 원본을 읽을 수 있을 때) | 원본 홈으로 | GET | | 읽기 | |
-| 가입 신청 드롭다운 | 단추+메뉴 | `view.guest`(로그인했고 이 프로젝트 역할이 없으며 사이트 관리자가 아님) | 메뉴 열기 | | | | |
+| 가입 신청 드롭다운 | 단추+메뉴 | `view.guest`(로그인했고 이 프로젝트 역할도 쓰기 이상의 팀도 없으며 사이트 관리자가 아님)이거나 `view.enrolling`(이미 신청함) | 메뉴 열기 | | | | |
 | 가입 신청 (`#enrollBtn`) | 링크 | 게스트이고 아직 신청 안 함 | 클릭을 가로채 POST 후 새로고침 | `POST /{owner}/{name}/enroll` | 200이면 `reload`. 실패: 403 `error.forbidden`, 그 밖의 4xx `user.enroll.failed.client`, 5xx `…failed.server`, 네트워크 `…failed.network`(토스트 3초) | `@DefaultProjectCheck`(읽기) → 클래스 `@AnonymousCheck(requiresLogin)`. 게스트가 아니면 400 | `project.Global.js`, `EnrollController.kt` |
 | 신청 취소 (`#enrollBtn`) | 링크 | 게스트이고 이미 신청함 | 같은 방식 | `POST /{owner}/{name}/cancel/enroll` | 같음 | 같음 | `EnrollController.kt` |
 | 구독자 수 (`.watcher-count`) | 링크 | `view.canWatch` | 구독자 목록으로 이동. 구독 중이면 초록(`btn-success`), 아니면 회색. 툴팁 `project.watcher.number` | GET `/{owner}/{name}/watchers` | 구독자 목록 | 읽기 | |
@@ -146,7 +146,7 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 `GET /{user}/{project}?tabId=readme|history|dashboard` (`ProjectHomeController.kt`, `@IsAllowed(READ)`). 모델: `title`(`이름 - 홈 |:| 설명`), `projectView`, `tabId`(공백이면 `readme`, 그 밖의 값은 그대로 받음), `overviewHtml`(설명을 마크다운으로 렌더링, 없으면 `null`), `readmeFileName`, `readmeHtml`, `members`(사이트 관리자 제외, 이름 오름차순), `milestone`(메뉴가 켜져 있고 마감일이 가장 이른 열린 마일스톤의 현황, 없으면 `null`), `history`(`tabId=history`일 때만), `dashboard`(`tabId=dashboard`일 때만). 방문 기록을 남긴다(`recentVisits.visits`). 화면은 `layout/project-layout`의 `PROJECT_HOME`.
 
 ### 4.2 레이아웃
-`page-wrap-outer > project-page-wrap`. 폭이 좁을 때만 보이는 경로(`project-breadcrumb hide show-in-mobile`). 위쪽 `project-home-header`: 설명(`col-lg-9`), 복제 상자(`col-lg-3 hide-in-mobile`, 코드 메뉴가 켜졌을 때). 아래 두 단: 왼쪽 `col-lg-9 span-left-pane`(탭과 탭 내용), 오른쪽 `col-lg-3 span-right-pane`(회색 상자: 새 이슈와 포크 단추, 마일스톤 현황, 구성원, 탈퇴). 720px 이하에서 오른쪽 단 전체가 숨는다. 알 수 없는 `tabId`는 어느 탭도 활성이 아니고 탭 내용이 비어 있다(탭 내용은 `readme`, `history`, `dashboard` 일치 때만 나옴).
+`page-wrap-outer > project-page-wrap`. 폭이 좁을 때만 보이는 경로(`project-breadcrumb hide show-in-mobile`). 위쪽 `project-home-header`: 설명(`col-lg-9`), 복제 상자(`col-lg-3 hide-in-mobile`, 코드 메뉴가 켜졌고 코드를 볼 수 있을 때). 아래 두 단: 왼쪽 `col-lg-9 span-left-pane`(탭과 탭 내용), 오른쪽 `col-lg-3 span-right-pane`(회색 상자: 새 이슈와 포크 단추, 마일스톤 현황, 구성원, 탈퇴). 720px 이하에서 오른쪽 단 전체가 숨는다. 알 수 없는 `tabId`는 어느 탭도 활성이 아니고 탭 내용이 비어 있다(탭 내용은 `readme`, `history`, `dashboard` 일치 때만 나옴).
 
 ### 4.3 동작 요소 표
 
@@ -163,11 +163,11 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 | README 만들기 | 링크 | README 없음, `vcs.readmePosting` 그리고 `canCreateCommit` | `/postform?readme=true` | GET | | 서버는 글쓰기 화면에서 검사 | `partial-readme.html` |
 | README 수정 | 링크 | README 있음, `vcs.onlineEditing` 그리고 `canCreateCommit` | 같음 | GET | | | `partial-readme.html` |
 | 새 이슈 | 링크 | `menuSetting.issue` | `/{o}/{n}/issueform` | GET | | 보임 조건에 로그인 검사 없음 | |
-| 포크 | 링크 | `menuSetting.code` 그리고 `vcs.fork` | `/{o}/{n}/newFork` | GET | 포크 폼 (`web/pullrequest/ForkController.kt`) | | |
+| 포크 | 링크 | `menuSetting.code`, `vcs.fork`, `codeAccessible`(D-170) | `/{o}/{n}/newFork` | GET | 포크 폼 (`web/pullrequest/ForkController.kt`) | | |
 | 마일스톤 현황 | 조각 | `milestone != null` | 제목 링크 `/{o}/{n}/milestone/{id}`, 마감일(닫히지 않았으면 `(until)`, 지났으면 `over`), 진행 막대, 닫힘/전체 | GET | | | `home.html`, `milestone/partial-status.html` |
 | 구성원 추가 `#member-add-link` | 링크 | `canUpdate`(프로젝트 관리자, 그룹 관리자, 사이트 관리자) | `/{o}/{n}/members` | GET | 구성원 화면과 같은 조건이라 일반 멤버에게는 보이지 않는다(project-F7) | | |
 | 구성원 한 줄 | 링크 둘 | 항상 | `/{loginId}` 사용자 페이지. 아바타 `src`는 `@{}`로 컨텍스트 경로를 가진다 | | | | |
-| 프로젝트 탈퇴 `#projectLeaveBtn` | 단추 | `canLeave`(`LEAVE` 권한이고 역할을 가진 구성원) | 확인 모달 `#alertLeave` 열기. `data-href`는 `@{${leaveUrl}}`로 컨텍스트 경로를 가진다 | 없음 | | | `project.Home.js` |
+| 프로젝트 탈퇴 `#projectLeaveBtn` | 단추 | `canLeave`(`SessionPermissions.canLeaveProject`(소유자가 아니고 사이트 관리자 역할이 아닌 행으로 등록된 사람)) | 확인 모달 `#alertLeave` 열기. `data-href`는 `@{${leaveUrl}}`로 컨텍스트 경로를 가진다 | 없음 | | | `project.Home.js` |
 | 모달 "예" `#leaveBtn` | 단추 | 모달 | 탈퇴 요청을 보낸다. 클릭 처리기는 `#projectLeaveBtn`을 누를 때마다 이전 것을 떼고 다시 붙인다 | `DELETE {data-href}` (`/{o}/{n}/member/{내 id}/delete`) | 성공 JSON `{location}`으로 `replace`. 오류: 403 `project.member.notExist`, 404 `project.is.empty`, 그 밖 `error.badrequest`를 `$yona.alert` | 읽기 권한과 (본인이거나 UPDATE). 소유자는 403 `project.member.ownerCannotLeave` | `project.Home.js`, `ProjectMemberController.kt` |
 | 모달 "아니오", 닫기 X | 단추 | 모달 | 닫기(`data-bs-dismiss`) | | | | |
 
@@ -177,7 +177,7 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 
 **최근 이력** (`partial-history.html`): 커밋, 열린 이슈, 게시글, 풀 리퀘스트를 각각 최근 10건씩 모아 시각 내림차순으로 보인다. 코드를 볼 수 없는 사람(`codeAccessible`이 거짓)에게는 커밋과 풀 리퀘스트를 뺀다(`ProjectHistoryService.kt`, `LIMIT=10`, 전체 상한 없음, 최대 40줄). 줄: 아바타(사용자 페이지 링크), 머리글 HTML(사용자, 종류 문구, 짧은 제목 링크와 제목 링크), 상대 시각(툴팁은 절대 시각). 목록이 비어도 별도 문구가 없다.
 
-**대시보드** (`partial-dashboard.html`, `DashboardView`): 왼쪽 단에 `issueMenu`가 켜졌으면 "담당자별 열린 이슈"(담당자별 건수, 아바타, 비율 막대, "담당자 없음" 줄. 비면 "이슈 없음"과 새 이슈 링크), "마일스톤별 열린 이슈"(완료율 막대, "마일스톤 없음" 줄. 비면 안내와 새 마일스톤 링크), `pullRequestArea`(`menuSetting.pullRequest and codeAccessible and vcs.pullRequests`)가 켜졌으면 최근 풀 리퀘스트 10건(`RECENT_PULL_REQUESTS=10`, 기여자 링크, 제목, 라벨, 담당자, 경과 시간, "더 보기 (열린 개수)" 링크 `/pullRequests`, 비면 안내와 새 풀 리퀘스트 링크). 오른쪽 단(`issueMenu`일 때만): "라벨별 열린 이슈"(분류별 라벨, 건수, 링크 `issues?state=open&labelIds=`). 링크는 `issueBase`(`/issues?state=open`)에 `&assigneeId=`(없음은 -1), `&milestoneId=`(없음은 -1), `&labelIds=`를 붙인다. 새 이슈, 새 마일스톤, 새 풀 리퀘스트 링크는 `target="_blank"`이다.
+**대시보드** (`partial-dashboard.html`, `DashboardView`): 왼쪽 단에 `issueMenu`가 켜졌으면 "담당자별 열린 이슈"(담당자별 건수, 아바타, 비율 막대, "담당자 없음" 줄. 비면 "이슈 없음"과 새 이슈 링크), "마일스톤별 열린 이슈"(완료율 막대, "마일스톤 없음" 줄. 비면 안내와, `canCreateMilestone`이면 새 마일스톤 링크), `pullRequestArea`(`menuSetting.pullRequest and codeAccessible and vcs.pullRequests`)가 켜졌으면 최근 풀 리퀘스트 10건(`RECENT_PULL_REQUESTS=10`, 기여자 링크, 제목, 라벨, 담당자, 경과 시간, "더 보기 (열린 개수)" 링크 `/pullRequests`, 비면 안내와, `canSendPullRequest`이면 새 풀 리퀘스트 링크). 오른쪽 단(`issueMenu`일 때만): "라벨별 열린 이슈"(분류별 라벨, 건수, 링크 `issues?state=open&labelIds=`). 링크는 `issueBase`(`/issues?state=open`)에 `&assigneeId=`(없음은 -1), `&milestoneId=`(없음은 -1), `&labelIds=`를 붙인다. 새 이슈, 새 마일스톤, 새 풀 리퀘스트 링크는 `target="_blank"`이다.
 
 ### 4.5 스크립트, 팝업, 단축키
 - 모듈 `project.Home`(`project.Home.js`), `common/markdown` 조각(마크다운 렌더러 설정). 옵션 `sURLProject`(인라인 스크립트에서 `[[@{${#paths.project(...)}}]]`로 컨텍스트 경로를 붙여 넘김, `home.html`).

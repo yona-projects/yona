@@ -10,7 +10,7 @@ sources:
   - src/main/kotlin/dev/yona/domain/project/ProjectService.kt
   - src/test/kotlin/dev/yona/security/SessionPermissionsTest.kt
   - e2e/lib/server.mjs
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 팀 기능 단계 0 상세 명세: 구성원 판정 모으기 (X-44)
@@ -168,8 +168,8 @@ updated: 2026-12-31
 | 5 | 같은 시험: `projectManagerNow` | 매니저는 참, 구성원은 거짓. 한 요청 안에서 역할을 바꾸면 바로 바뀐다. `projectManager`는 바뀌지 않는다 | 구현이 없다 |
 | 6 | 같은 시험: `belongsToOrganization` | 관리자와 일반 구성원 모두 참, 남은 거짓 | 구현이 없다 |
 | 7 | 같은 시험: `administeredOrganizations` | 관리자인 조직만, 번호 순으로 | 구현이 없다 |
-| 8 | `MembershipConditionsTest` | 사용자 7명과 프로젝트의 모든 짝에서 여섯 조건으로 고른 결과가 `SessionPermissions`의 답과 같다. 고른 것이 하나 이상이고 전부도 아닌지 함께 본다 | 구현이 없다 |
-| 9 | `MembershipReaderTest` | 번호와 프로젝트를 등록한 순서대로 돌려준다. 사이트 관리자 역할과 일반 구성원을 넣고 빼는 것이 다르다. 남의 것은 없다 | 구현이 없다 |
+| 8 | `MembershipQueriesTest`(처음 계획은 `MembershipConditionsTest`) | 사용자 7명과 프로젝트의 모든 짝에서 여섯 조건으로 고른 결과가 `SessionPermissions`의 답과 같다. 고른 것이 하나 이상이고 전부도 아닌지 함께 본다 | 구현이 없다 |
+| 9 | `MembershipQueriesTest`(처음 계획은 `MembershipReaderTest`) | 번호와 프로젝트를 등록한 순서대로 돌려준다. 사이트 관리자 역할과 일반 구성원을 넣고 빼는 것이 다르다. 남의 것은 없다 | 구현이 없다 |
 | 10 | `OwnedNamesTest` | 대소문자가 다른 이름도 쓰이는 것으로 본다. 다른 소유자의 같은 이름과 자기 자신은 아니다 | 구현이 없다 |
 
 ### 5.2 처음부터 통과하는 것이 맞는 기존 시험

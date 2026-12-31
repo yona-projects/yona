@@ -236,7 +236,7 @@ class SearchService(
             return base
         }
 
-        /** 프로젝트 검색의 가시성이다. 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원과 소속 조직의 구성원만 찾는다. */
+        /** 프로젝트 검색의 가시성이다. 사이트가 프로젝트 목록을 숨기면 공개 프로젝트도 구성원, 읽기 이상의 팀으로 들어온 사람, 소속 조직의 구성원만 찾는다. */
         private fun projectCondition(): String {
             val hide = properties.hideProjectListing
             val organization = scope.organization?.let { params["scopeOrg"] = it.id; " and i.organization.id = :scopeOrg" }.orEmpty()

@@ -2,7 +2,7 @@
 title: 조직 (생성, 홈, 목록, 설정, 구성원, 삭제, 가입 신청)
 type: web
 sources: [app/controllers/OrganizationApp.java, app/controllers/EnrollOrganizationApp.java, app/controllers/EnrollProjectApp.java, app/views/organization/*.scala.html, app/views/organizationLayout.scala.html, app/models/Organization.java, app/models/OrganizationUser.java, app/utils/ReservedWordsValidator.java, app/models/User.java:66]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 조직
@@ -54,7 +54,7 @@ updated: 2026-12-31
 
 ## 삭제 (`GET deleteForm`, `DELETE /organizations/:name`)
 
-화면은 설정과 같은 권한이고, 조직 이름을 입력해 확인해야 지울 수 있다. 삭제는 없는 조직, 삭제 권한 없음, 프로젝트가 남아 있음을 모두 **`404` JSON**(`errorMsg`)으로 알린다(v1.6이 `notFound`를 쓴다). 성공하면 구성원 행, 가입 신청, 즐겨찾기, 로고와 조직의 알림(v1.6은 남겼다, A-768), 조직이 가진 OAuth 앱과 조직을 지우고 `303` `/`.
+화면은 설정과 같은 권한이고, 조직 이름을 입력해 확인해야 지울 수 있다. 삭제는 없는 조직, 삭제 권한 없음, 프로젝트가 남아 있음을 모두 **`404` JSON**(`errorMsg`)으로 알린다(v1.6이 `notFound`를 쓴다). 성공하면 조직의 팀(구성원, 프로젝트 권한, 리뷰 요청까지), 구성원 행, 가입 신청, 즐겨찾기, 로고와 조직의 알림(v1.6은 남겼다, A-768), 조직이 가진 OAuth 앱과 조직을 지우고 `303` `/`.
 
 ## 가입 신청 (`POST /organizations/:name/enroll`, `.../cancel/enroll`, `POST /:user/:project/enroll`, `.../cancel/enroll`)
 
