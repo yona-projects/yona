@@ -335,4 +335,14 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val (viewer, hidden) = outsiders()
         assertEquals(List(2) { listOf(200, 403) }, listOf("assignableUsers?target=pullRequest", "mentionList?mentionType=user&code=true").map { path -> listOf(viewer, hidden).map { screen.jsonStatus(it, "$base/$path") } })
     }
+
+    @Test
+    fun `보내는 저장소에 올릴 수 없는 사람은 남의 풀 리퀘스트가 보내는 브랜치를 바꾸지 못하고 제목은 고친다 (I-633)`() {
+        val fork = given.project(scope = ProjectScope.PUBLIC).also { repositories.createRepository(it); menuSettings.save(ProjectMenuSetting(project = it, code = true, pullRequest = true)) }; val sender = given.manager(fork)
+        for (target in listOf(project, fork)) dev.yona.support.GitTestSupport.commitFiles(repositories, target, mapOf("a.txt" to "1".toByteArray()))
+        for (name in listOf("feature", "release")) dev.yona.support.GitTestSupport.createRef(repositories, fork, "refs/heads/$name")
+        val request = given.pullRequest(project, sender).also { it.fromProject = fork }; em.flush()
+        fun edit(user: User, branch: String) = screen.send(user, "$base/pullRequest/${request.number}/edit", "title" to "고친 제목", "body" to "b", "fromBranch" to "refs/heads/$branch", "toBranch" to "refs/heads/master").status
+        assertEquals(listOf(403, 303), listOf(edit(manager, "release"), edit(manager, "feature"))); given.join(manager, fork); em.flush(); assertEquals(303, edit(manager, "release"))
+    }
 }

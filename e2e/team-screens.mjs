@@ -246,6 +246,14 @@ try {
     const cookie = [...thief.cookies].map(([k, v]) => `${k}=${v}`).join('; '); const candidates = []; for (const path of ['assignableUsers?target=pullRequest', 'mentionList?mentionType=user&code=true']) candidates.push((await fetch(`${server.base}/acme/vault/${path}`, { headers: { Accept: 'application/json', Cookie: cookie }, redirect: 'manual' })).status);
     return { removed, alive, candidates };
   });
+  await scene('받는 쪽의 관리자는 남의 포크가 보내는 브랜치를 바꾸지 못하고, 다른 팀의 관리 권한으로 닫힌 저장소의 태그를 지우지 못한다', 'boss', { branch: 403, title: 200, tag: 403, own: 204 }, async () => {
+    const { stranger, keeper, crew } = sessions; const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-swap-')); git(dir, 'clone', '-q', `http://stranger:${stranger.token}@${server.base.slice(7)}/stranger/openfork`, '.'); writeFileSync(join(dir, 'swap.txt'), 's'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'swap'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/swap', 'HEAD:refs/heads/keep'); rmSync(dir, { recursive: true, force: true });
+    const made = await stranger.api('POST', '/owners/acme/projects/open/pullrequests', { title: '바꾸기', body: '', fromProject: { owner: 'stranger', name: 'openfork' }, fromBranch: 'swap', toBranch: 'master' }); const at = `/owners/acme/projects/open/pullrequests/${made.number}`;
+    const branch = await rest(sessions.lead, 'PATCH', at, { fromBranch: 'keep' }); const title = await rest(sessions.lead, 'PATCH', at, { title: '고친 제목' });
+    const tags = mkdtempSync(join(tmpdir(), 'yona-team-screens-tag-')); git(tags, 'clone', '-q', remote('keeper', 'vault'), '.'); git(tags, 'tag', 'v1'); git(tags, 'tag', 'v2'); git(tags, 'push', '-q', 'origin', 'v1', 'v2'); rmSync(tags, { recursive: true, force: true });
+    for (const [name, grant] of [['governors', null], ['builders', 'write']]) { await boss.api('POST', '/orgs/acme/teams', { name }); await boss.api('PUT', `/orgs/acme/teams/${name}/members/crew`, { role: 'member' }); if (grant) await boss.api('PUT', `/orgs/acme/teams/${name}/projects/vault`, { permission: grant }); else await boss.api('PATCH', `/orgs/acme/teams/${name}`, { allProjectsPermission: 'admin' }); }
+    return { branch, title, tag: await rest(crew, 'DELETE', '/owners/acme/projects/vault/tags/v1'), own: await rest(keeper, 'DELETE', '/owners/acme/projects/vault/tags/v2') };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

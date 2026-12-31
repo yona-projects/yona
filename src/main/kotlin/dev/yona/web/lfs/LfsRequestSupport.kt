@@ -1,7 +1,6 @@
 package dev.yona.web.lfs
 
 import dev.yona.access.AccessControl
-import dev.yona.access.asResource
 import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.lfs.LfsService
@@ -94,9 +93,9 @@ class LfsRequestSupport(
         RepositoryAccess.Decision.FORBIDDEN -> error(HttpStatus.FORBIDDEN, "You do not have permission for this repository")
     }
 
-    /** [user]가 프로젝트 설정을 고칠 수 있는 관리자이면 `true`이다(잠금 강제 풀기의 조건). */
+    /** [user]가 저장소를 관리할 수 있는 관리자이면 `true`이다(잠금 강제 풀기의 조건). */
     fun isManager(user: dev.yona.domain.user.User?, project: Project): Boolean =
-        user != null && accessControl.isAllowed(user, project.asResource(), Operation.UPDATE)
+        accessControl.canManageRefs(user, project, Operation.UPDATE)
 
     fun lfsJson(status: HttpStatus, body: Any): ResponseEntity<Any> = ResponseEntity.status(status).contentType(LFS_JSON).body(body)
 

@@ -368,6 +368,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     @Test
     fun `병합한 뒤 출발 브랜치를 지우고 되살릴 수 있다`() {
         val s = setup(); val t = token(s.manager); topicBranch(s)
+        joinFork(s)
         call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), t).andExpect(status().isOk)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
         call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isOk)
@@ -377,6 +378,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     @Test
     fun `받는 프로젝트의 구성원이 아니어도 보낸 사람은 자기 포크의 출발 브랜치를 지우고 되살린다 (I-603)`() {
         val s = setup(); val sender = token(s.contributor); topicBranch(s)
+        joinFork(s)
         call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), token(s.manager)).andExpect(status().isOk)
         call(post("${s.api}/${s.pr.number}/merge"), token(s.manager)).andExpect(status().isOk)
         call(delete("${s.api}/${s.pr.number}/fromBranch"), sender).andExpect(status().isOk)
@@ -542,6 +544,9 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
 
     // --- 만들기와 고치기 ---
 
+    /** 받는 쪽의 관리자를 포크의 구성원으로도 넣는다. 보내는 브랜치는 보내는 저장소에 올릴 수 있는 사람만 바꾼다(I-633). */
+    private fun joinFork(s: Setup) { projectUsers.save(ProjectUser(user = s.manager, project = s.fork, role = roles.findById(RoleType.MEMBER.id).get())) }
+
     /** 포크에 새 브랜치 `topic`을 만든다(이미 있는 풀 리퀘스트와 다른 브랜치 쌍이 필요하다). */
     private fun topicBranch(s: Setup, name: String = "topic") {
         GitTestSupport.appendCommits(repositories, s.fork, TestCommit("주제 커밋", mapOf("c.txt" to "c\n".toByteArray())), branch = name, baseBranch = "master")
@@ -608,6 +613,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     @Test
     fun `제목과 본문과 브랜치를 고칠 수 있고 입력 오류와 중복은 거절한다`() {
         val s = setup(); topicBranch(s); topicBranch(s, "other-topic"); val t = token(s.manager)
+        joinFork(s)
         call(json(patch("${s.api}/${s.pr.number}"), """{"title":"고친 제목","body":"고친 본문"}"""), t).andExpect(status().isOk)
             .andExpect(jsonPath("$.title").value("고친 제목")).andExpect(jsonPath("$.body").value("고친 본문")).andExpect(jsonPath("$.fromBranch").value("refs/heads/master"))
         call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), t).andExpect(status().isOk).andExpect(jsonPath("$.fromBranch").value("refs/heads/topic")).andExpect(jsonPath("$.title").value("고친 제목"))
@@ -729,6 +735,7 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     @Test
     fun `지우지 못한 보내는 브랜치는 409이고 되살릴 커밋을 잃지 않는다`() {
         val s = setup(); val t = token(s.manager); topicBranch(s)
+        joinFork(s)
         call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), t).andExpect(status().isOk)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)
         call(delete("${s.api}/${s.pr.number}/fromBranch"), t).andExpect(status().isOk)

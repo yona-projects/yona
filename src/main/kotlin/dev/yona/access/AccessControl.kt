@@ -155,7 +155,7 @@ class AccessControl(
      * [user]가 [project]의 브랜치와 태그를 관리해도 되는지이다. 이 일의 권한은 프로젝트의 권한으로 따지므로, 그 권한이 있어도 코드를 볼 수 없거나 읽기 팀으로만 보는 사람(조직 관리자 등)은 따로 막는다(`decisions.md` D-178,
      * I-564). 저장소의 종류를 바꾸거나 다시 만드는 위험 구역은 프로젝트를 지우는 것과 같은 일이라 여기에 들지 않는다(A-785).
      */
-    fun canManageRefs(user: User?, project: Project, operation: Operation): Boolean = isAllowed(user, project.asResource(), operation) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
+    fun canManageRefs(user: User?, project: Project, operation: Operation): Boolean = isAllowed(user, project.asResource(), operation) && managesCode(user, project)
 
     /**
      * [user]가 병합된 [pullRequest]의 보내는 브랜치를 지우거나 되살릴 수 있는지이다. 요청을 보낸 사람이나 받는 프로젝트에서 요청을 고칠 수 있는 사람이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴
@@ -165,9 +165,14 @@ class AccessControl(
     fun canManageFromBranch(user: User?, pullRequest: dev.yona.domain.pullrequest.PullRequest): Boolean {
         val from = pullRequest.fromProject ?: return false; val sender = pullRequest.contributor
         if (user == null || (user.id != sender?.id && !isAllowed(user, pullRequest.asResource(), Operation.UPDATE))) return false
-        fun pushes(who: User?) = who != null && isAllowed(who, ProjectResource(from.id.toString(), ResourceType.CODE, from), Operation.UPDATE)
-        return pushes(user) || pushes(sender)
+        return canPush(user, from) || canPush(sender, from)
     }
+
+    /**
+     * [user]가 [project]의 저장소에 올릴 수 있는지이다. 풀 리퀘스트가 보내는 브랜치를 바꾸는 것도 이 권한이 있어야 한다. 받는 쪽의 사람이 보낸 사람이 내놓지 않은 브랜치로 바꾸어 병합하면 [canManageFromBranch]로 그
+     * 브랜치를 지울 수 있기 때문이다(I-633).
+     */
+    fun canPush(user: User?, project: Project): Boolean = user != null && isAllowed(user, ProjectResource(project.id.toString(), ResourceType.CODE, project), Operation.UPDATE)
 
     /**
      * [resource]가 [user]에게 숨긴 저장소이거나 거기서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
@@ -184,6 +189,16 @@ class AccessControl(
      * 프로젝트의 코드에는 닿지 않는데, 읽기 팀이 코드를 보여 준다고 그 권한까지 살아나면 안 된다. 코드가 숨겨지지 않은 사람에게 묻는다.
      */
     private fun isCodeViewer(user: User?, project: Project): Boolean = project.isCodeAccessibleMemberOnly == true && !isSiteManager(user) && !isCodeWriter(user, project)
+
+    /**
+     * 프로젝트를 관리하는 [user]의 권한이 [project]의 저장소에도 닿으면 `true`이다. 코드를 구성원에게만 연 프로젝트에서는 매니저로 등록되었거나, 직접 추가한 팀에서 관리 권한을 받았거나, 코드에 올릴 수 있는 조직
+     * 관리자이거나, 사이트 관리자여야 한다. "조직의 모든 프로젝트"로만 관리 권한을 받은 다른 팀의 권한은 섞이지 않는다(I-632). 그 밖의 프로젝트에서는 언제나 닿는다.
+     */
+    private fun managesCode(user: User?, project: Project): Boolean {
+        if (project.isCodeAccessibleMemberOnly != true) return true
+        if (isCodeHidden(user, project) || isCodeViewer(user, project)) return false
+        return isSiteManager(user) || permissions.codeManager(user?.id, project.id) || (user != null && project.isOwner(user)) || isOrganizationAdmin(project.organization, user)
+    }
 
     /** 사이트가 익명 접근을 막고 있으면 `true`이다 (v1.6 `isAnonymousNotAllowed`). */
     fun isAnonymousNotAllowed(): Boolean = !properties.allowsAnonymousAccess
@@ -356,7 +371,7 @@ class AccessControl(
      * 바이패스를 허용하지 않은 규칙 묶음이 하나라도 있으면 우회하지 못한다. 규칙 묶음 목록이 비어 있으면 관리자 여부만 본다.
      */
     fun canBypass(user: User?, project: Project, rulesets: List<dev.yona.domain.project.Ruleset> = emptyList()): Boolean =
-        user != null && rulesets.all { it.bypassAdmins == true } && (isSiteManager(user) || isProjectManager(user, project))
+        user != null && rulesets.all { it.bypassAdmins == true } && (isSiteManager(user) || isProjectManager(user, project) && managesCode(user, project))
 
     /**
      * 저장소의 `ISSUE_TEMPLATE.md`를 바꿀 수 있는지이다(추가 보안 정책 A-565, R-167). 프로젝트 관리자와 사이트 관리자만 바꾼다.
@@ -364,7 +379,7 @@ class AccessControl(
      * 조직 관리자도 포함한다. 구성원과 외부인은 바꾸지 못하고, 저장소에 커밋하는 일이므로 코드를 볼 수 없거나 읽기 팀으로만 보는 사람도 바꾸지 못한다(D-168, I-122, D-178). 온라인 편집과 Git 푸시가 같은 기준을 쓴다.
      */
     fun canChangeIssueTemplate(user: User?, project: Project): Boolean =
-        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user)) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
+        user != null && (isSiteManager(user) || isProjectManager(user, project) || project.isOwner(user) || isOrganizationAdmin(project.organization, user)) && managesCode(user, project)
 
     /** 프로젝트에 속해 있거나(역할 무관) 쓰기 이상의 팀에 있으면 `true`이다 (v1.6 `User.isMemberOf(Project)`). */
     private fun isProjectMember(user: User?, project: Project): Boolean {

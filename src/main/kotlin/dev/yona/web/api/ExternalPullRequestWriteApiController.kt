@@ -171,6 +171,7 @@ class ExternalPullRequestWriteApiController(
         val title = if (body.has("title")) body.get("title").text("title") else pullRequest.title
         if (title.isNullOrEmpty() || title.length > MAX_TITLE) return support.badRequest("title is required and must be at most $MAX_TITLE characters")
         val fromBranch = if (body.has("fromBranch")) branchName(body.get("fromBranch").text("fromBranch"), from) ?: return support.badRequest("no fromBranch by request") else requireNotNull(pullRequest.fromBranch)
+        if (fromBranch != pullRequest.fromBranch && !accessControl.canPush(editor, from)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         val toBranch = if (body.has("toBranch")) branchName(body.get("toBranch").text("toBranch"), to) ?: return support.badRequest("no toBranch by request") else requireNotNull(pullRequest.toBranch)
         val text = if (body.has("body")) body.get("body").text("body").orEmpty() else pullRequest.body.orEmpty()
         if (fromBranch != pullRequest.fromBranch || toBranch != pullRequest.toBranch) {
@@ -290,7 +291,7 @@ class ExternalPullRequestWriteApiController(
     }
 
     /** 병합된 풀 리퀘스트의 출발 브랜치를 지운다(화면의 "브랜치 삭제"). 병합하지 않았거나 지울 수 없는 브랜치이면 409이다. */
-    @ApiOperation(operationId = "deletePullRequestFromBranch", tags = [ApiTags.PULL_REQUEST], summary = "보내는 브랜치 지우기", description = "병합된 풀 리퀘스트의 보내는 브랜치를 지운다(화면의 \"브랜치 삭제\"). 병합하지 않은 풀 리퀘스트, 기본 브랜치, 규칙 묶음이 삭제를 막은 브랜치는 지울 수 없다. 받는 프로젝트에서 요청을 고칠 수 있는 사람과, 보내는 프로젝트의 코드에 올릴 수 있는 보낸 사람이 한다.")
+    @ApiOperation(operationId = "deletePullRequestFromBranch", tags = [ApiTags.PULL_REQUEST], summary = "보내는 브랜치 지우기", description = "병합된 풀 리퀘스트의 보내는 브랜치를 지운다(화면의 \"브랜치 삭제\"). 병합하지 않은 풀 리퀘스트, 기본 브랜치, 규칙 묶음이 삭제를 막은 브랜치는 지울 수 없다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이나 보낸 사람이 하고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴 수 있어야 한다.")
     @ApiResponse(responseCode = "409", description = "병합하지 않았거나 지울 수 없는 브랜치이다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

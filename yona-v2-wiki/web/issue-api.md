@@ -2,7 +2,7 @@
 title: 이슈 화면 JSON API
 type: web
 sources: [app/controllers/api/IssueApi.java:319-420, 470-640, 738-1000, 1085-1260, app/controllers/api/ProjectApi.java:277-440, public/javascripts/service/yona.issue.Assginee.js, yona.issue.Sharer.js, yona.detectChange.js, common/yona.Tasklist.js]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 이슈 화면 JSON API
@@ -17,7 +17,7 @@ updated: 2026-12-31
 | `POST …/issue/:n/assignees` | `{"assignees":["아이디"]}`. 수정 권한이 있을 때만 바꾼다(없으면 `403`이고 바꾸지 않는다. v1.6은 200으로 `{"issue": 이슈 주소}`만 돌려줬다, A-459). 빈 목록은 `400` `No assignee`. 없는 아이디나 빈 아이디는 담당자를 비우고 이름은 `None`. 응답 `{"assignee":{loginId,name},"issue":"/o/p/issue/n"}`. 담당자 변경 이벤트는 일괄 변경과 같은 서비스로 남긴다. |
 | `GET …/issue/:n/findSharer?query=a,b` | 로그인 아이디가 일치하는 공유자를 추가한 날짜 순으로. 읽기 권한이 필요하다(없으면 `403`, A-459). |
 | `GET …/issue/:n/sharableUsers?query=` | 활성 사용자와 공개 프로젝트(이름 검색). 합계가 10을 넘으면 각각 5개까지, `Content-Range`. 프로젝트 노드는 `loginId`가 프로젝트 번호, `name`이 `소유자/이름`, `type: project`. |
-| `POST …/issue/:n/share` | `{"sharer":{"loginId","type":"user\|project"},"action":"add\|delete"}`. 수정 권한이 없으면 `403` `Permission denied`, 공유자가 없으면 `400` `No sharer`, 없는 사용자이거나 읽을 수 없는 프로젝트이면 `400` `Wrong sharer: …`. 프로젝트이면 구성원을 모두 추가하거나 삭제한다. 응답 `{"action":"added\|deleted","sharer":이름}`. `ISSUE_SHARER_CHANGED` 이벤트를 중간 값 합치기 없이 남긴다(추가는 `""→아이디`, 삭제는 `아이디→""`). |
+| `POST …/issue/:n/share` | `{"sharer":{"loginId","type":"user\|project"},"action":"add\|delete"}`. 수정 권한이 없으면 `403` `Permission denied`, 공유자가 없으면 `400` `No sharer`, 없는 사용자이거나 읽을 수 없는 프로젝트이면 `400` `Wrong sharer: …`. 프로젝트이면 구성원과 쓰기 이상의 팀으로 들어온 사람을 모두 추가하거나 삭제한다. 조직의 팀을 볼 수 없는 사람이 추가하면 등록된 구성원만이고, 삭제하면 이미 공유받은 팀의 사람도 빠진다(D-173). 응답 `{"action":"added\|deleted","sharer":이름}`. `ISSUE_SHARER_CHANGED` 이벤트를 중간 값 합치기 없이 남긴다(추가는 `""→아이디`, 삭제는 `아이디→""`). |
 | `POST …/issue/:n/upvoteWeight`, `downvoteWeight` | 수정 권한이 있어야 한다(없으면 `403` `Permission denied`). 가중치를 ±1하고 `{"weight"}`. 한 바이트 열의 범위를 넘으면 끝 값에서 멈춘다. 수정 시각은 바꾸지 않는다. |
 | `POST …/issue/:n/detectChange` | 로그인해야 하고(`401` `unauthorized request`) 이슈를 읽을 수 있어야 한다(없으면 `403`, v1.6은 읽기 검사가 없었다, A-459). 이슈만 공유받은 비구성원도 된다(A-764). `{issueBodyChecksum, numOfComments}`와 현재 값을 비교해 `{issueBodyChanged, numOfComments, issueBodyChecksum(본문 SHA-1), issueUpdateDate, result:"ok"}`. 받은 댓글 수가 현재보다 적으면 `commentAuthorName`(마지막 댓글 작성자)도 준다. |
 | `PATCH …/issue/:n/content` | 체크리스트 갱신. `{content, original}`. 로그인(`401`), 수정 권한(`403` `Forbidden request`), `original`이 저장된 본문과 다르면 `409` `{message:"Already modified by someone.", storedContent}`(비교는 `\r`을 지우고 앞뒤 공백을 뗀 SHA-1). 본문만 바꾸고 이력, 이벤트, 수정 시각은 건드리지 않는다. 댓글 수를 다시 세고 멘션을 맞춘다. 응답은 `IssueJson`. |

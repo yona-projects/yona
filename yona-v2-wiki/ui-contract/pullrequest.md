@@ -62,7 +62,7 @@ updated: 2027-01-01
 |---|---|---|---|
 | `POST .../pullRequest/:id/accept` | `K:pullrequest/PullRequestActionController.kt` | 로그인, `ACCEPT`(`PULL_REQUEST`), 열린 요청만 | 머리의 병합 단추 |
 | `POST .../:id/close`, `POST .../:id/open` | 같은 파일 | 로그인, `CLOSE`, `REOPEN`. 닫기는 열린 요청만, 다시 열기는 병합되지 않은 닫힌 요청만 | 개요 하단 단추 |
-| `DELETE .../:id/deletefrombranch`, `POST .../:id/restorefrombranch` | 같은 파일 | 로그인, `READ`(`PULL_REQUEST`) 다음 `canManageFromBranch`: 받는 프로젝트에서 요청을 고칠 수 있는 사람(`UPDATE`) 또는 요청을 보낸 사람이면서 보내는 프로젝트(자기 포크)의 코드에 올릴 수 있는 사람(I-602). 아니면 `403`. 지우거나 되살리지 못하면 `303` 개요에 경고(`pullRequest.fromBranch.notDeleted`, `notRestored`) | 병합된 요청의 상태 칸 |
+| `DELETE .../:id/deletefrombranch`, `POST .../:id/restorefrombranch` | 같은 파일 | 로그인, `READ`(`PULL_REQUEST`) 다음 `canManageFromBranch`: 받는 프로젝트에서 요청을 고칠 수 있는 사람(`UPDATE`) 또는 요청을 보낸 사람이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴 수 있어야 한다. 아니면 `403`. 지우거나 되살리지 못하면 `303` 개요에 경고(`pullRequest.fromBranch.notDeleted`, `notRestored`) | 병합된 요청의 상태 칸 |
 | `POST .../:id/reviews`, `POST .../:id/reviews/:reviewId/dismissals` | `K:pullrequest/PullRequestReviewController.kt` | 로그인, `READ`(해제는 `ACCEPT`) | 리뷰 판정 폼, 해제 폼 |
 | `POST .../:id/reviewRequests`, `.../reviewRequests/:reviewer/delete`, `GET .../reviewRequestCandidates` | `K:pullrequest/PullRequestReviewRequestController.kt` | 로그인, `UPDATE` | 리뷰어 상자 |
 | `POST .../:id/assignees`, `POST .../:id/labels` | `K:pullrequest/PullRequestAssigneeLabelController.kt` | 로그인, `UPDATE` | 담당자와 라벨 상자 |
@@ -213,7 +213,7 @@ updated: 2027-01-01
 | `safe` | 충돌 없음(`isConflict == false`) | 초록 `pullRequest.is.safe` | |
 | `conflict` | 그 밖(충돌) | 빨강 `pullRequest.is.not.safe` | 보낸 사람 본인에게만 충돌 해결 방법 10단계(`ol`. 접혀 있고 단추로 펼치는 `#conflictHelp`, A-568)와 `button.page.refresh` 링크(`conflictHelp.refreshUrl` = PR 개요 주소). 복제 주소는 구성원이면 로그인 ID를 포함 |
 
-- 요청: 삭제 `DELETE <PR>/deletefrombranch`, 복원 `POST <PR>/restorefrombranch`. 둘 다 `@IsAllowed(READ, PULL_REQUEST)`를 통과한 뒤 `canManageFromBranch`로 판정한다: 받는 프로젝트에서 이 PR에 `UPDATE` 권한이 있거나, 요청을 보낸 사람(`pullRequest.contributor`)이면서 보내는 프로젝트(자기 포크)의 코드에 올릴 수 있으면 허용이고 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 허용되면 `303` 개요이고 `Request.js`가 새로 고침한다. 병합된 요청이 아니거나, 이미 없는 브랜치이거나, 그사이 움직였거나, 저장소의 현재 브랜치이거나, 삭제를 막는 규칙 묶음이 있거나, Mercurial topic이면 지우지 않고 경고를 남긴다(`D:pullrequest/PullRequestBranchService.kt`). 화면 조건(`isContributor`와 브랜치 상태)과 서버 판정이 이어져, 받는 프로젝트의 구성원이 아닌 보낸 사람도 자기 포크에 올릴 수 있으면 눌러서 된다(`K:pullrequest/PullRequestActionController.kt`, 발견 PR-F5).
+- 요청: 삭제 `DELETE <PR>/deletefrombranch`, 복원 `POST <PR>/restorefrombranch`. 둘 다 `@IsAllowed(READ, PULL_REQUEST)`를 통과한 뒤 `canManageFromBranch`로 판정한다: 받는 프로젝트에서 이 PR에 `UPDATE` 권한이 있거나, 요청을 보낸 사람(`pullRequest.contributor`)이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴 수 있으면 허용이고 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 허용되면 `303` 개요이고 `Request.js`가 새로 고침한다. 병합된 요청이 아니거나, 이미 없는 브랜치이거나, 그사이 움직였거나, 저장소의 현재 브랜치이거나, 삭제를 막는 규칙 묶음이 있거나, Mercurial topic이면 지우지 않고 경고를 남긴다(`D:pullrequest/PullRequestBranchService.kt`). 화면 조건(`isContributor`와 브랜치 상태)과 서버 판정이 이어져, 받는 프로젝트의 구성원이 아닌 보낸 사람도 자기 포크에 올릴 수 있으면 눌러서 된다(`K:pullrequest/PullRequestActionController.kt`, 발견 PR-F5).
 - 변경 탭에서는 상태 칸을 `canDelete=false, canRestore=false`로 그려 삭제, 복원 단추가 없다(`K:...ViewController.kt`).
 - **자동 갱신 폴링**: 2.7을 본다.
 

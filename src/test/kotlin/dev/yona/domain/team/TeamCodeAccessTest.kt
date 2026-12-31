@@ -33,6 +33,7 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var accessControl: AccessControl
     @Autowired private lateinit var http: RepositoryAccess
+    @Autowired private lateinit var lfs: dev.yona.web.lfs.LfsRequestSupport
     @Autowired private lateinit var ssh: SshAccess
     @Autowired private lateinit var sshKeys: SshKeyService
     @Autowired private lateinit var projects: ProjectRepository
@@ -104,5 +105,18 @@ class TeamCodeAccessTest : AbstractIntegrationTest() {
         fun may(user: User) = listOf(closed, open).map { accessControl.canChangeIssueTemplate(user, it) }
         val manager = given.manager(closed).also { given.join(it, open, dev.yona.domain.enumeration.RoleType.MANAGER) }; val direct = given.teammate(organization, closed, ADMIN); val everywhere = given.teammate(organization, all = ADMIN)
         assertEquals(listOf(listOf(true, true), listOf(true, true), listOf(true, false), listOf(false, true), listOf(false, true), listOf(false, false)), listOf(manager, given.siteAdmin(), direct, given.orgUser(organization, RoleType.ORG_ADMIN), everywhere, given.orgUser(organization)).map { may(it) })
+    }
+
+    @Test
+    fun `모든 프로젝트를 관리하는 다른 팀의 권한은 코드를 구성원에게만 연 프로젝트의 저장소를 관리하는 데 쓰이지 않는다 (I-632)`() {
+        val organization = given.organization(); val closed = given.project(organization, scope = ProjectScope.PRIVATE).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val open = given.project(organization, scope = ProjectScope.PRIVATE)
+        fun everywhere(user: User) = user.also { given.put(given.team(organization, all = ADMIN), it) }
+        fun may(user: User) = listOf(closed, open).map { project ->
+            listOf(accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.DELETE), accessControl.canManageRefs(user, project, dev.yona.domain.enumeration.Operation.UPDATE), accessControl.canBypass(user, project), accessControl.canChangeIssueTemplate(user, project), lfs.isManager(user, project))
+        }
+        val yes = List(5) { true }; val no = List(5) { false }
+        val writer = given.orgUser(organization).also { person -> given.team(organization).also { given.put(it, person); given.grant(it, closed, WRITE) } }; val registered = given.orgUser(organization).also { given.join(it, closed) }; val admin = given.orgUser(organization, RoleType.ORG_ADMIN).also { given.join(it, closed) }
+        assertEquals(listOf(listOf(no, yes), listOf(no, yes), listOf(yes, no)), listOf(everywhere(writer), everywhere(registered), given.teammate(organization, closed, ADMIN)).map(::may))
+        assertEquals(listOf(listOf(true, true, false, true, true), yes), listOf(may(admin)[0], may(given.siteAdmin())[0]))
     }
 }

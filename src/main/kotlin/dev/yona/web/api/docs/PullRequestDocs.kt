@@ -158,7 +158,7 @@ class PullRequestRefNode(val number: Long, val url: String)
 class PullRequestPatchRequest(
     @get:Schema(description = "제목. 비울 수 없고 255자까지") val title: String? = null,
     @get:Schema(description = "본문") val body: String? = null,
-    @get:Schema(description = "보내는 브랜치") val fromBranch: String? = null,
+    @get:Schema(description = "보내는 브랜치. 보내는 프로젝트의 코드에 올릴 수 있는 사람만 바꾼다") val fromBranch: String? = null,
     @get:Schema(description = "받는 브랜치") val toBranch: String? = null,
     @get:Schema(description = "첨부로 더할, 먼저 올린 파일의 번호들") val temporaryUploadFiles: List<String>? = null
 )

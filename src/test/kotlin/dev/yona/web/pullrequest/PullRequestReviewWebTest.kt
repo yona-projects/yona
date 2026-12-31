@@ -390,6 +390,8 @@ class PullRequestReviewWebTest : AbstractIntegrationTest() {
     @Test
     fun `보내는 브랜치를 바꾸거나 아직 검사하지 않은 커밋이 있으면 옛 승인으로 병합하지 못한다 (A-713, A-714)`() {
         val s = setup(usingReviewers = true); val pr = open(s)
+        // 보내는 브랜치는 보내는 저장소에 올릴 수 있는 사람만 바꾼다(I-633)
+        projectUsers.save(ProjectUser(user = s.manager, project = s.fork, role = roles.findById(RoleType.MEMBER.id).get()))
         // 규칙 묶음은 요청의 프로젝트에 올라와 있어야 한다
         val rule = branchProtections.findAll().first { it.project?.id == s.origin.id }; if (s.origin.rulesets.none { it.id == rule.id }) s.origin.rulesets.add(rule)
         fun current() = pullRequests.findById(pr.id!!).get()
