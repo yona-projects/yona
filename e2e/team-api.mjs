@@ -67,6 +67,10 @@ try {
     const permission = async () => { await go('/acme/secret/setting/teams'); return page.locator('#project-teams [data-team="디자인"]').getAttribute('data-permission'); }; const secret = await permission();
     return { hidden: [view.ok, view.text.includes('acme/secret')], refused, member, secret, full: [yona('boss', 'team', 'project', 'add', 'acme/디자인', 'secret', '--permission', 'admin').ok, await permission()] };
   });
+  await scene('명령의 이름을 잘못 적거나 역할을 비우면 실패로 끝나고 화면의 구성원이 그대로이다', { wrong: [false, false, false], crew: '담당자', warned: true }, async () => {
+    const wrong = [yona('lead', 'team', 'member', 'rm', 'acme/디자인', 'crew').ok, yona('lead', 'team', 'member', 'add', 'acme/디자인', 'crew', '--role', '').ok, yona('lead', 'team', 'edit', 'acme/디자인', '--name', 'ux', '--json', '').ok]; await go(TEAM);
+    const crew = (await page.locator('#team-members [data-login="crew"] .team-role').textContent()).trim(); const full = boss.token; await boss.deviceToken('read:org', 'yona-e2e-reader'); const warned = yona('boss', 'team', 'view', 'acme/디자인').text.includes('프로젝트 1개를 표시하지 못했습니다'); boss.token = full; return { wrong, crew, warned };
+  });
   await scene('담당자가 아닌 사람은 고치거나 지우지 못하고 관리자가 지우면 화면에서 없어진다', { plain: [false, false], kept: 1, edited: [true, 'ux'], noYes: false, deleted: true, rows: 0 }, async () => {
     const plain = [yona('plain', 'team', 'edit', 'acme/디자인', '--name', 'mine').ok, yona('plain', 'team', 'delete', 'acme/디자인', '--yes').ok]; await go('/organizations/acme/teams'); const kept = await page.locator('#team-list [data-team="디자인"]').count();
     const renamed = yona('lead', 'team', 'edit', 'acme/디자인', '--name', 'ux').ok; await go('/organizations/acme/teams/ux'); const title = (await page.locator('.team-title').innerText()).trim();
