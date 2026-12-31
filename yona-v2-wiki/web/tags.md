@@ -2,7 +2,7 @@
 title: 태그 화면
 type: web
 sources: [app/controllers/BranchApp.java, app/playRepository/GitRepository.java:839-880, app/views/code/branches.scala.html, next:src/main/kotlin/com/github/yonaprojects/yona/web/TagViewController.kt, next:src/main/kotlin/com/github/yonaprojects/yona/web/TagApiController.kt]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 태그 화면

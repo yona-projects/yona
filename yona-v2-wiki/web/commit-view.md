@@ -2,7 +2,7 @@
 title: 커밋 보기와 두 커밋 비교
 type: web
 sources: [app/controllers/CodeHistoryApp.java:107-157, app/controllers/CompareApp.java, app/views/code/diff.scala.html, app/views/code/compare.scala.html, app/views/partial_comment_thread.scala.html, app/models/Commit.java, app/controllers/ProjectApp.java:500-538]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 커밋 보기와 두 커밋 비교
@@ -13,7 +13,7 @@ updated: 2026-12-29
 |---|---|
 | `GET /:user/:project/commit/:id` | 커밋 보기. 없는 커밋은 `error.notfound.commit` 404 |
 | `GET /:user/:project/compare/:revA..:revB` | 두 커밋 비교. 어느 쪽이든 없으면 404, 차이가 없으면 `code.noChanges` 안내 |
-| `GET /:user/:project/mentionListAtCommitDiff` | 코드 리뷰 편집기의 멘션 후보. 코드 접근(`@CodeAccessCheck`)이 필요하다(A-764). 커밋이 없으면 404 (A-72) |
+| `GET /:user/:project/mentionListAtCommitDiff` | 코드 리뷰 편집기의 멘션 후보. 코드 접근(`@CodeAccessCheck`)이 필요하다(A-764). 프로젝트와 조직의 구성원은 코드를 볼 수 있는 사람만 나온다(I-572). 커밋이 없으면 404 (A-72) |
 | `/watch`, `/unwatch` | 리소스 종류 `commit`, 번호 `프로젝트번호:커밋해시`를 받는다 |
 
 ## 구성

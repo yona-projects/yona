@@ -33,8 +33,8 @@
             </div></div>
         </div>
 
-        <h4 class="lfs-title" th:text="#{lfs.locks.title}"></h4>
-        <div class="lfs-locks-card">
+        <h4 class="lfs-title" th:unless="${codeHidden}" th:text="#{lfs.locks.title}"></h4>
+        <div class="lfs-locks-card" th:unless="${codeHidden}">
             <p class="form-text mb-2" th:text="#{lfs.locks.description}"></p>
             <p id="lfs-locks-empty" class="empty mb-0" th:if="${#lists.isEmpty(locks)}" th:text="#{lfs.locks.empty}"></p>
             <table id="lfs-locks" class="table table-striped mb-0" th:if="${!#lists.isEmpty(locks)}">
@@ -45,7 +45,7 @@
                     <td th:text="${l.owner}"></td>
                     <td th:text="${l.lockedText}"></td>
                     <td class="text-end">
-                        <form method="post" th:action="@{${base + '/setting/lfs/locks/' + l.id + '/delete'}}" th:attr="data-confirm=#{lfs.locks.release.confirm}">
+                        <form method="post" th:if="${canRelease}" th:action="@{${base + '/setting/lfs/locks/' + l.id + '/delete'}}" th:attr="data-confirm=#{lfs.locks.release.confirm}">
                             <button type="submit" class="btn btn-danger btn-sm" th:text="#{lfs.locks.release}"></button>
                         </form>
                     </td>

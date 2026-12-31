@@ -86,9 +86,9 @@ object MembershipConditions {
         return cb.exists(sub)
     }
 
-    /** [userPath]의 사용자가 `:[project]`에 구성원이나 읽기 이상의 팀으로 접근하는 조건이다. */
+    /** [userPath]의 사용자가 `:[project]`에 구성원(사이트 관리자 역할 제외)이나 읽기 이상의 팀으로 접근하는 조건이다. */
     fun readableBy(userPath: String, project: String): String =
-        "(exists (select 1 from ProjectUser membership where membership.user.id = $userPath.id and membership.project.id = :$project) or " +
+        "(exists (select 1 from ProjectUser membership where membership.user.id = $userPath.id and membership.project.id = :$project and membership.role.id <> ${RoleType.SITEMANAGER.id}) or " +
             "${inTeam("$userPath.id", ":$project", "(select placed.organization.id from Project placed where placed.id = :$project)", READERS)})"
 
     /** [path]의 프로젝트가 속한 조직에 `:[user]`가 속하는 조건이다. 역할은 보지 않는다. */

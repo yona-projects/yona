@@ -97,8 +97,8 @@ class ExternalTagApiController(
         return ResponseEntity.status(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON).body(linkedMapOf("result" to node(requireNotNull(result.tag))))
     }
 
-    /** 태그를 지운다. 프로젝트를 지울 수 있는 사용자만 한다. 이름에 슬래시가 들어 있어도 된다(`release/1.0`). 없는 태그나 태그가 아닌 이름은 404이다. 성공하면 204이다. */
-    @ApiOperation(operationId = "deleteTag", tags = [ApiTags.PROJECT], summary = "태그 지우기", description = "태그를 지운다. 이름에 슬래시가 있어도 된다(`.../tags/release/1.0`). 웹의 태그 화면처럼 프로젝트를 지울 수 있는 사용자(프로젝트 관리자)만 한다. 없는 태그나 브랜치 이름은 404이다.")
+    /** 태그를 지운다. 프로젝트를 지울 수 있는 사용자만 하고, 코드를 볼 수 없거나 읽기 팀으로만 보는 사람은 하지 못한다(D-178). 이름에 슬래시가 들어 있어도 된다(`release/1.0`). 없는 태그나 태그가 아닌 이름은 404이다. 성공하면 204이다. */
+    @ApiOperation(operationId = "deleteTag", tags = [ApiTags.PROJECT], summary = "태그 지우기", description = "태그를 지운다. 이름에 슬래시가 있어도 된다(`.../tags/release/1.0`). 웹의 태그 화면처럼 프로젝트를 지울 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 한다. 코드를 볼 수 없거나 읽기 팀으로만 보는 조직 관리자는 403이다. 없는 태그나 브랜치 이름은 404이다.")
     @ApiResponse(responseCode = "204", description = "지웠다.")
     @ApiResponse(responseCode = "400", description = "Git이나 Mercurial 프로젝트가 아니다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "태그가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

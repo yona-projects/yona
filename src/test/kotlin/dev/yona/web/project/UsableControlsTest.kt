@@ -36,6 +36,8 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var repositories: RepositoryService
+    @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
+    @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
     private lateinit var screen: TeamScreenClient
     private lateinit var project: Project
@@ -190,5 +192,61 @@ class UsableControlsTest : AbstractIntegrationTest() {
         for (path in listOf("/issueform", "/issue/${issue.number}", "?tabId=dashboard")) assertEquals(listOf(true, true, true, false), has(people, path, ".shell-main a[href$=/newMilestoneForm]"), path)
         assertEquals(listOf(true, false), has(listOf(manager, reader), "/issue/${own.number}/editform", "a[href$=/newMilestoneForm]"))
         assertEquals(listOf(true, false), listOf(member, reader).map { "/newMilestoneForm" in screen.open(it, "$base/milestones").contentAsString })
+    }
+
+    /** 코드를 구성원에게만 연 프로젝트의 조직 관리자 둘이다. 앞 사람은 읽기 팀으로 코드를 보고 뒤 사람은 보지 못한다. */
+    private fun outsiders(): List<User> {
+        project.projectScope = ProjectScope.PROTECTED; project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        return listOf(given.orgUser(project.organization!!, RoleType.ORG_ADMIN).also { person -> given.team(project.organization!!).also { given.put(it, person); given.grant(it, project, READ) } }, given.orgUser(project.organization!!, RoleType.ORG_ADMIN))
+    }
+
+    @Test
+    fun `코드를 쓸 수 없는 조직 관리자는 설정에서도 기본 브랜치를 바꾸지 못하고 나머지 설정은 저장한다 (I-570)`() {
+        val chiefs = outsiders(); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/dev"); em.flush()
+        val before = repositories.defaultBranch(project)
+        fun save(user: User, overview: String) = screen.send(user, "$base/setting", "name" to project.name!!, "overview" to overview, "defaultBranch" to "refs/heads/dev", "code" to "true").status to repositories.defaultBranch(project)
+        assertEquals(listOf(0, 0, 1), (chiefs + manager).map { screen.page(it, "$base/settingform").select("#project-default-branch").size })
+        assertEquals(chiefs.map { 303 to before }, chiefs.map { save(it, "말${it.id}") }); assertEquals("말${chiefs.last().id}", projects.findById(project.id!!).get().overview)
+        assertEquals(303 to "refs/heads/dev", save(manager, "끝"))
+    }
+
+    @Test
+    fun `코드를 볼 수 없는 조직 관리자에게는 LFS의 경로를 보이지 않고 읽기 팀으로만 보면 잠금을 풀지 못한다 (I-571)`() {
+        val (viewer, hidden) = outsiders(); val lock = locks.save(dev.yona.domain.lfs.LfsLock(projectId = project.id, path = "비밀.bin", pathHash = "0".repeat(64), ownerUserId = manager.id, lockedDate = java.util.Date())); em.flush()
+        fun seen(user: User) = screen.page(user, "$base/setting/lfs").let { listOf("비밀.bin" in it.text(), it.select("#lfs-locks form").isNotEmpty()) }
+        assertEquals(listOf(listOf(true, false), listOf(false, false), listOf(true, true)), listOf(viewer, hidden, manager).map(::seen))
+        assertEquals(listOf(403, 403, 303), listOf(viewer, hidden, manager).map { screen.send(it, "$base/setting/lfs/locks/${lock.id}/delete").status })
+    }
+
+    @Test
+    fun `프로젝트를 읽을 수 없는 조직 구성원은 멘션의 후보가 아니다 (I-572)`() {
+        val plain = given.orgUser(project.organization!!); val chief = given.orgUser(project.organization!!, RoleType.ORG_ADMIN); em.flush()
+        fun offered(json: String) = listOf(plain, chief, member).map { "\"${it.loginId}\"" in json }
+        val request = given.pullRequest(project, manager); em.flush()
+        fun both() = listOf("$base/mentionList?number=${issue.number}&resourceType=issue_post&mentionType=user", "$base/mentionListAtPullRequest?pullRequestId=${request.id}&mentionType=user").map { offered(screen.json(manager, it)) }
+        assertEquals(listOf(listOf(false, true, true), listOf(false, true, true)), both())
+        project.projectScope = ProjectScope.PROTECTED; project.isCodeAccessibleMemberOnly = true; projects.save(project); em.flush()
+        assertEquals(listOf(listOf(true, true, true), listOf(false, false, true)), both())
+    }
+
+    @Test
+    fun `잠긴 계정은 이슈의 담당자 후보가 아니고 사이트 관리자의 등록도 후보로 세지 않는다 (I-573, I-575)`() {
+        val gone = given.user().also { given.join(it, project); it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val site = given.user().also { given.join(it, project, RoleType.SITEMANAGER) }; val boss = given.siteAdmin(); em.flush()
+        fun offered(viewer: User, query: String, who: User) = "\"${who.loginId}\"" in screen.json(viewer, "/${project.owner}/${project.name}/assignableUsers?query=$query")
+        assertEquals(listOf(false, false, true), listOf(gone, site, member).map { offered(manager, "", it) })
+        assertEquals(listOf(false, false, true), listOf(gone, site, member).map { offered(manager, it.loginId!!, it) })
+        assertEquals(listOf(true, true), listOf("", boss.loginId!!).map { offered(boss, it, boss) })
+    }
+
+    @Test
+    fun `이전할 곳의 로그인 ID는 대소문자를 가리지 않는다 (I-574)`() {
+        val target = given.user(); em.flush()
+        assertEquals(target.loginId, (transfers.request(project, manager, target.loginId!!.uppercase()) as? dev.yona.domain.project.ProjectTransferService.RequestResult.Requested)?.transfer?.destination)
+    }
+
+    @Test
+    fun `팀 설명의 줄바꿈을 그대로 보이는 규칙이 있다 (I-576)`() {
+        val css = File("app/assets/stylesheets").walk().filter { it.name == "_page.scss" }.joinToString("") { it.readText() }
+        assertEquals(listOf(true, true), listOf("team-title-desc", "team-row-desc").map { Regex("\\.$it \\{[^}]*white-space: pre-line").containsMatchIn(css) })
     }
 }

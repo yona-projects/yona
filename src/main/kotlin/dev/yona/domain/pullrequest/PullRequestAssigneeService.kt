@@ -56,10 +56,10 @@ class PullRequestAssigneeService(
     @Transactional(readOnly = true)
     fun candidates(pullRequest: PullRequest, viewer: User?): List<User> = candidates(requireNotNull(pullRequest.toProject), viewer)
 
-    /** 활성 계정만 고른다(I-545). 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트를 볼 수 없는 사람은 맡아도 열지 못하므로 뺀다(I-444). 아직 만들기 전인 풀 리퀘스트의 받는 프로젝트 [project]에서 [viewer]가 담당자로 고를 수 있는 사람들이다(생성 폼). */
+    /** 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트를 볼 수 없는 사람은 맡아도 열지 못하므로 뺀다(I-444). 아직 만들기 전인 풀 리퀘스트의 받는 프로젝트 [project]에서 [viewer]가 담당자로 고를 수 있는 사람들이다(생성 폼). */
     @Transactional(readOnly = true)
     fun candidates(project: dev.yona.domain.project.Project, viewer: User?): List<User> {
-        val assignable = listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer)).filter { it.state == dev.yona.domain.enumeration.UserState.ACTIVE }
+        val assignable = listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer))
         // 이슈의 담당자 후보는 모두 프로젝트를 읽을 수 있다. 코드를 구성원에게만 열었을 때만 사람마다 확인한다(I-507)
         if (project.isCodeAccessibleMemberOnly != true) return assignable
         return accessControl.readersAmong(assignable, dev.yona.access.ProjectResource("new", dev.yona.domain.enumeration.ResourceType.PULL_REQUEST, project))

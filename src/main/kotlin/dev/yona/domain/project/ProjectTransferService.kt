@@ -62,7 +62,7 @@ class ProjectTransferService(
      * 새로 만들지 않고 열쇠와 시각만 새로 정한다. 저장하면 요청 이벤트를 알린다.
      */
     fun request(project: Project, sender: User, destination: String?): RequestResult {
-        val destUser = destination?.let { users.findByLoginId(it) }
+        val destUser = destination?.let { users.findByLoginIdIgnoreCase(it) }
         val destOrg = destination?.let { organizations.findByNameIgnoreCase(it) }
         if (destUser == null && destOrg == null) return RequestResult.UnknownDestination
 

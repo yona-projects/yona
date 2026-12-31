@@ -131,7 +131,7 @@ class ProjectCreated(
     val id: Long, val owner: String, val name: String, val overview: String?, val vcs: String?
 )
 
-@Schema(description = "프로젝트 만들기 실패 응답(400). 같은 이름이 있으면 `status` 409와 `project`(이미 있는 프로젝트)를 담고, 그 밖의 실패는 `message`만 담는다")
+@Schema(description = "프로젝트 만들기 실패 응답(400). 같은 이름의 프로젝트가 있으면 `status` 409와 `project`(이미 있는 프로젝트)를 담고, 같은 이름의 팀이 있으면 `project` 대신 `message`를 담는다. 그 밖의 실패는 `message`만 담는다")
 class ProjectCreateError(
     @get:Schema(description = "같은 이름이 있을 때 409", example = "409") val status: Int? = null,
     @get:Schema(description = "같은 이름이 있을 때 `Conflict`", example = "Conflict") val reason: String? = null,

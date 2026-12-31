@@ -202,4 +202,11 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PROTECTED).also { it.isCodeAccessibleMemberOnly = true }; given.team(organization).also { given.put(it, admin); given.grant(it, project, dev.yona.domain.team.TeamPermission.READ) }; em.flush()
         assertEquals(listOf(403, 404), listOf(admin, given.manager(project)).map { call(it, "DELETE", "/owners/${project.owner}/projects/${project.name}/tags/none").status })
     }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 조직 관리자는 REST로 기본 브랜치를 바꾸지 못한다 (I-570)`() {
+        val project = given.project(organization, scope = dev.yona.domain.enumeration.ProjectScope.PROTECTED).also { it.isCodeAccessibleMemberOnly = true }; given.team(organization).also { given.put(it, admin); given.grant(it, project, dev.yona.domain.team.TeamPermission.READ) }; em.flush()
+        assertEquals(listOf(403, 400), listOf(admin, given.manager(project)).map { call(it, "PATCH", "/owners/${project.owner}/projects/${project.name}", """{"defaultBranch":"none"}""").status })
+        assertEquals(200, call(admin, "PATCH", "/owners/${project.owner}/projects/${project.name}", """{"description":"말"}""").status)
+    }
 }

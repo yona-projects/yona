@@ -19,7 +19,7 @@ sources:
   - src/main/kotlin/dev/yona/web/project/
   - src/main/kotlin/dev/yona/web/issue/IssueLabelController.kt
   - src/main/resources/static/assets/javascripts/esm/service/
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 설정 계열 화면 계약 (2/2)
@@ -41,7 +41,7 @@ updated: 2026-12-29
 | `webhooks.html`, `webhook-new.html` | `GET /webhooks`, `GET /webhooks/new`, `POST /webhooks`, `DELETE /webhooks/{id}` | `WebhookController` | UPDATE |
 | `issue-labels.html` + `partial-issue-labels-list.html` | `GET /issue/labelsform` 외 | `web/issue/IssueLabelController` 외 | 화면은 UPDATE |
 | `deploykeys.html`, `deploykey-new.html` | `GET/POST /setting/deploykeys`, `GET /setting/deploykeys/new`, `POST /setting/deploykeys/{id}/delete` | `DeployKeyController` | UPDATE, `@RequiresVcs(DEPLOY_KEYS)` |
-| `lfs.html`, `lfs-hg.html` | `GET /setting/lfs`, `POST /setting/lfs/locks/{id}/delete` | `ProjectLfsController` | UPDATE, `@RequiresVcs(LFS_SCREEN)` (잠금 해제는 `LFS`) |
+| `lfs.html`, `lfs-hg.html` | `GET /setting/lfs`, `POST /setting/lfs/locks/{id}/delete` | `ProjectLfsController` | UPDATE, `@RequiresVcs(LFS_SCREEN)` (잠금 해제는 `LFS`와 코드를 쓸 권한). 코드를 볼 수 없으면 목록이 없다(I-571) |
 | `rulesets.html`, `ruleset-form.html` | `GET /setting/rulesets`, `GET /setting/rulesets/new`, `POST /setting/rulesets`, `GET/POST /setting/rulesets/{id}`, `POST /setting/rulesets/{id}/delete` | `RulesetController` | UPDATE, `@RequiresVcs(PROTECTED_REFS)` |
 
 모든 화면은 `layout/project-layout`의 `PROJECT_SETTING`이고(마일스톤 제외) 맨 앞에 `project/menu`(설정 전용 사이드바, D-141)를 끼운다. 설정 화면에 들어가려면 프로젝트 관리자(`MANAGER` 역할), 그룹 관리자, 사이트 관리자여야 한다(`AccessControl.kt`). 일반 멤버는 403 `error.forbidden`(프로젝트 레이아웃), 익명은 403 로그인 화면이다. 이 영역에서 로그인이 필요한 요청은 모두 같은 규칙이므로 이후 표의 "권한" 칸에는 필요한 연산만 쓴다.
@@ -64,7 +64,7 @@ updated: 2026-12-29
 ## 2. 프로젝트 설정 (`project/setting.html`)
 
 ### 2.1 개요
-`GET /{u}/{p}/settingform` → 모델 `title`, `projectView`, `branches`(참조 이름 중 `refs/heads/*`만, `DEFAULT_BRANCH` 능력이 있을 때만, 곧 Git에서만 읽음. 없으면 빈 목록), `defaultBranchName`, `branchItemNames`(이름 → 짧은 이름), `oldPlaceHtml`(이전 위치 안내 HTML), `canEditIssueTemplate`(이슈 템플릿을 바꿀 수 있는지, A-565), `requestPath` (`ProjectSettingController.kt`). `POST /{u}/{p}/setting`(multipart): 필드 `id`, `watchingCount`(숨김, 서버가 읽지 않음), `name`, `overview`, `projectScope`, `isCodeAccessibleMemberOnly`, `isDismissingStaleApprovals`, `allowMergeCommit`, `allowSquashMerge`, `allowRebaseMerge`, `defaultMergeMethod`, `defaultBranch`, 메뉴 체크박스(`code`, `issue`, `pullRequest`, `review`, `milestone`, `board`, `wiki`), 파일 `logoPath`. 서버는 이 이름들만 읽는다(`bind`, 결정 A-24).
+`GET /{u}/{p}/settingform` → 모델 `title`, `projectView`, `branches`(참조 이름 중 `refs/heads/*`만, `DEFAULT_BRANCH` 능력이 있을 때만, 곧 Git에서만 읽음. 없으면 빈 목록), `defaultBranchName`, `branchItemNames`(이름 → 짧은 이름), `oldPlaceHtml`(이전 위치 안내 HTML), `canChangeDefaultBranch`(기본 브랜치를 바꿀 수 있는지. 아니면 고르는 칸이 없고 보낸 값을 무시한다, I-570), `canEditIssueTemplate`(이슈 템플릿을 바꿀 수 있는지, A-565), `requestPath` (`ProjectSettingController.kt`). `POST /{u}/{p}/setting`(multipart): 필드 `id`, `watchingCount`(숨김, 서버가 읽지 않음), `name`, `overview`, `projectScope`, `isCodeAccessibleMemberOnly`, `isDismissingStaleApprovals`, `allowMergeCommit`, `allowSquashMerge`, `allowRebaseMerge`, `defaultMergeMethod`, `defaultBranch`, 메뉴 체크박스(`code`, `issue`, `pullRequest`, `review`, `milestone`, `board`, `wiki`), 파일 `logoPath`. 서버는 이 이름들만 읽는다(`bind`, 결정 A-24).
 
 ### 2.2 레이아웃
 저장 단추가 하나인 폼 `form#saveSetting.setting-form` 안에 왼쪽 제목과 오른쪽 내용으로 된 구역(`section.setting-section`) 넷이 이어진다(A-563).

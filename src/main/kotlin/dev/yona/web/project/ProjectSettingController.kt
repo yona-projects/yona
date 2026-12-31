@@ -62,7 +62,10 @@ class ProjectSettingController(
         response: HttpServletResponse
     ): Any {
         val project = projectService.findByOwnerAndProjectName(ownerId, projectName) ?: return ErrorViews.notFound("error.notfound")
-        val form = bind(request)
+        val form = bind(request).let {
+            // 바꿀 수 없는 사람에게는 고르는 칸이 없다. 보내도 그 항목만 무시한다(D-178)
+            if (accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.UPDATE)) it else it.copy(defaultBranch = null)
+        }
         val logo = logoFile?.let(::toUpload)
 
         val validation = settingService.validate(project, form, logo)
@@ -105,6 +108,8 @@ class ProjectSettingController(
             .addObject("title", "title.projectSetting")
             .addObject("projectView", view)
             .addObject("branches", branches.filter { itemType(it) == "branch" })
+            // 코드를 볼 수 없거나 읽기 팀으로만 보는 사람은 기본 브랜치를 바꾸지 못한다(D-178)
+            .addObject("canChangeDefaultBranch", accessControl.canManageRefs(currentUserProvider.get().user, project, Operation.UPDATE))
             .addObject("defaultBranchName", itemName(defaultBranch))
             .addObject("branchItemNames", branches.filter { itemType(it) == "branch" }.associateWith { itemName(it) })
             .addObject("oldPlaceHtml", oldPlace)

@@ -92,7 +92,7 @@ class IssueFormApiController(
             return nodesOf.json(nodes)
         }
 
-        val found = nodesOf.searchCandidates(project, query, type)
+        val found = nodesOf.searchCandidates(project, query, type, viewer?.takeIf(accessControl::isSiteManager))
         found.items.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
         if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")

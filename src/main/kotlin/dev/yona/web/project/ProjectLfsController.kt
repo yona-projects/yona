@@ -41,7 +41,8 @@ class ProjectLfsController(
     private val views: ProjectViewFactory,
     private val helper: TemplateHelper,
     private val currentUserProvider: CurrentUserProvider,
-    private val hgLfs: dev.yona.repository.hg.HgLfsStore
+    private val hgLfs: dev.yona.repository.hg.HgLfsStore,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /** 잠금 목록의 한 줄이다. */
@@ -59,22 +60,26 @@ class ProjectLfsController(
         // Mercurial은 큰 파일 본문을 저장소 안에 hg4j가 두므로 용량 제한과 잠금이 없다. 같은 주소에서 사용량과 파일 목록만 보인다(D-90)
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, VcsCapability.LFS)) return hgForm(project)
         val usage = storage.usage(project); val quota = settings.lfsProjectQuota()
-        val rows = locks.list(project, null, null, null, LfsLockService.MAX_LIMIT).locks.map { LockRow(requireNotNull(it.id), it.path.orEmpty(), it.ownerUserId?.let { id -> users.findById(id).orElse(null)?.loginId }.orEmpty(), helper.dateString(it.lockedDate)) }
+        // 경로는 코드의 일부이므로 코드를 볼 수 없는 사람에게는 보이지 않는다
+        val viewer = currentUserProvider.get().user; val hidden = accessControl.isCodeHidden(viewer, project)
+        val rows = if (hidden) emptyList() else locks.list(project, null, null, null, LfsLockService.MAX_LIMIT).locks.map { LockRow(requireNotNull(it.id), it.path.orEmpty(), it.ownerUserId?.let { id -> users.findById(id).orElse(null)?.loginId }.orEmpty(), helper.dateString(it.lockedDate)) }
         return ModelAndView("project/lfs").addObject("title", "project.lfs").addObject("projectView", views.of(project))
             .addObject("enabled", lfs.available(project)).addObject("objectCount", usage.objects).addObject("usageText", readable(usage.bytes))
-            .addObject("quotaText", if (quota > 0) readable(quota) else null).addObject("maxObjectText", readable(settings.lfsMaxObjectSize())).addObject("locks", rows)
+            .addObject("quotaText", if (quota > 0) readable(quota) else null).addObject("maxObjectText", readable(settings.lfsMaxObjectSize())).addObject("locks", rows).addObject("codeHidden", hidden)
+            .addObject("canRelease", accessControl.canManageRefs(viewer, project, Operation.UPDATE))
     }
 
     /** Mercurial의 LFS 화면이다(D-90): 저장 사용량, 기본 위치 머리의 LFS 파일 목록, 클라이언트 설정 안내. */
     private fun hgForm(project: Project): Any {
         val owner = requireNotNull(project.owner); val name = requireNotNull(project.name)
         val usage = hgLfs.usage(owner, name)
-        val files = hgLfs.trackedFiles(owner, name).map { HgFileRow(it.path, readable(it.size), it.oid) }
+        val hidden = accessControl.isCodeHidden(currentUserProvider.get().user, project)
+        val files = if (hidden) emptyList() else hgLfs.trackedFiles(owner, name).map { HgFileRow(it.path, readable(it.size), it.oid) }
         return ModelAndView("project/lfs-hg").addObject("title", "project.lfs.hg").addObject("projectView", views.of(project))
-            .addObject("objectCount", usage.objects).addObject("usageText", readable(usage.bytes)).addObject("files", files)
+            .addObject("objectCount", usage.objects).addObject("usageText", readable(usage.bytes)).addObject("files", files).addObject("codeHidden", hidden)
     }
 
-    /** 잠금을 강제로 풀고 화면으로 돌아간다. 이 프로젝트의 잠금이 아니거나 없으면 404이다. */
+    /** 잠금을 강제로 풀고 화면으로 돌아간다. 이 프로젝트의 잠금이 아니거나 없으면 404이고, 코드를 볼 수 없거나 읽기 팀으로만 보는 사람은 403이다(D-178). */
     @PostMapping("/{user}/{project}/setting/lfs/locks/{id}/delete")
     @IsAllowed(Operation.UPDATE)
     @RequiresVcs(VcsCapability.LFS)
@@ -82,6 +87,7 @@ class ProjectLfsController(
     fun release(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound("error.notfound")
         val actor = currentUserProvider.get().user?.id?.let { users.findById(it).orElse(null) } ?: return ErrorViews.forbidden()
+        if (!accessControl.canManageRefs(actor, project, Operation.UPDATE)) return ErrorViews.forbidden()
         return when (locks.unlock(project, actor, id, force = true, mayForce = true)) {
             is LfsLockService.Released -> RedirectSupport.see(request, response, url(project), mapOf(RedirectSupport.SUCCESS to "lfs.lock.released"))
             else -> ErrorViews.notFound("error.notfound")

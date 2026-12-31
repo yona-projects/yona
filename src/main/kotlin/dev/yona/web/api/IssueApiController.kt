@@ -87,7 +87,8 @@ class IssueApiController(
         val nodes = mutableListOf<Map<String, Any?>>()
 
         if (query.isEmpty()) {
-            val author = issue.authorId?.let { users.findById(it).orElse(null) }
+            // 잠긴 계정에는 새로 맡길 수 없다(I-573)
+            val author = issue.authorId?.let { users.findById(it).orElse(null) }?.takeIf { it.state == dev.yona.domain.enumeration.UserState.ACTIVE }
             val assignee = issue.assignee?.user
             val viewerLogin = viewer?.loginId.orEmpty()
             if (assignee != null) {
@@ -104,7 +105,7 @@ class IssueApiController(
             return nodesOf.json(nodes)
         }
 
-        val found = nodesOf.searchCandidates(project, query, type)
+        val found = nodesOf.searchCandidates(project, query, type, viewer?.takeIf(accessControl::isSiteManager))
         found.items.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
         if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")

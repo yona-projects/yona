@@ -120,15 +120,15 @@ class ExternalProjectManageApiController(
     /**
      * 프로젝트 설정을 바꾼다. 본문의 `name`, `description`, `scope`, `isCodeAccessibleMemberOnly`, `isDismissingStaleApprovals`, `allowMergeCommit`, `allowSquashMerge`,
      * `allowRebaseMerge`, `defaultMergeMethod`(`merge`, `squash`, `rebase`), `defaultBranch`(Git, 있는 브랜치), `menus`(보낸 메뉴만) 중 보낸 항목만 바꾼다. 이름이 바뀌면
-     * 저장소 디렉터리도 옮긴다. 값이 틀리면 400, 바꾼 이름이 같은 소유자의 다른 프로젝트와 겹치면 409이다. 프로젝트를 고칠 수 있어야 한다(프로젝트 관리자, 조직 관리자,
+     * 저장소 디렉터리도 옮긴다. 값이 틀리면 400, 바꾼 이름이 같은 소유자의 다른 프로젝트나 그 조직의 팀과 겹치면 409이다. 기본 브랜치는 코드를 쓸 수 있는 사람만 바꾼다(D-178). 프로젝트를 고칠 수 있어야 한다(프로젝트 관리자, 조직 관리자,
      * 사이트 관리자). 결과: `{"result": {...}}`.
      */
-    @ApiOperation(operationId = "updateProject", tags = [ApiTags.PROJECT], summary = "프로젝트 설정 바꾸기", description = "이름, 설명, 공개 범위, 코드 접근 제한, 병합 방식 설정, 기본 브랜치, 메뉴 중 보낸 항목만 바꾼다. 웹 화면의 설정과 같은 규칙이다. 프로젝트를 고칠 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 한다.")
+    @ApiOperation(operationId = "updateProject", tags = [ApiTags.PROJECT], summary = "프로젝트 설정 바꾸기", description = "이름, 설명, 공개 범위, 코드 접근 제한, 병합 방식 설정, 기본 브랜치, 메뉴 중 보낸 항목만 바꾼다. 웹 화면의 설정과 같은 규칙이다. 프로젝트를 고칠 수 있는 사용자(프로젝트 관리자, 조직 관리자, 사이트 관리자)만 한다. 기본 브랜치는 코드를 볼 수 없거나 읽기 팀으로만 보는 사람이 바꿀 수 없다(403).")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = ProjectUpdateRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 프로젝트", content = [Content(schema = Schema(implementation = ProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "바꿀 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
-    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름이 있거나, 이름이나 기본 브랜치를 바꾸는 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꿨다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "409", description = "같은 소유자에게 같은 이름의 프로젝트나 팀이 있거나, 이름이나 기본 브랜치를 바꾸는 사이 다른 요청이 프로젝트의 이름, 소유자, 저장소 종류를 바꿨다. 다른 작업이 끝나지 않아 15초 안에 시작하지 못한 때도 같다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("/-_-api/v1/owners/{owner}/projects/{projectName}")
     @Transactional
     fun update(@PathVariable owner: String, @PathVariable projectName: String, request: HttpServletRequest): Any {
@@ -151,6 +151,8 @@ class ExternalProjectManageApiController(
         val defaultBranch = optionalString(json, "defaultBranch") { return it }?.let { branch ->
             if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEFAULT_BRANCH)) return requests.message(HttpStatus.BAD_REQUEST, "defaultBranch is only for Git projects")
             val ref = if (branch.startsWith("refs/heads/")) branch else "refs/heads/$branch"
+            // 지금과 같은 값은 바꾸는 것이 아니다
+            if (!accessControl.canManageRefs(user, project, Operation.UPDATE) && repositories.defaultBranch(project) != ref) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
             if (ref !in repositories.refNames(project)) return requests.message(HttpStatus.BAD_REQUEST, "no branch by request: $branch")
             ref
         }

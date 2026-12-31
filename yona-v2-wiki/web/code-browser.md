@@ -2,7 +2,7 @@
 title: 코드 브라우저
 type: web
 sources: [app/controllers/CodeApp.java, app/playRepository/GitRepository.java:185-640, app/playRepository/RepositoryService.java:76-125, app/views/code/view.scala.html, app/views/code/partial_view_folder.scala.html, app/views/code/partial_view_file.scala.html, app/views/code/nohead.scala.html, app/utils/TemplateHelper.scala:215-264, app/utils/TemplateHelper.scala:506-584]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 코드 브라우저
@@ -19,7 +19,7 @@ updated: 2026-12-31
 | `GET …/image/:rev/*path` | 내용으로 감지한 이미지 종류로 |
 | `GET …/files/:rev/*path` | 이름과 내용으로 감지한 종류 그대로 브라우저에서 연다(v1.6은 읽기 권한만 요구했다. v2는 다른 주소와 같이 코드 접근 제한도 본다, code-F3) |
 
-코드를 구성원에게만 여는 프로젝트(`is_code_accessible_member_only`)는 비구성원에게 `403`이다(`@CodeAccessCheck`). 브랜치와 태그를 지우거나 기본 브랜치를 바꾸는 요청도 같다(A-764). 프로젝트 홈의 README는 프로젝트의 소개라 v1.6처럼 그대로 보인다.
+코드를 구성원에게만 여는 프로젝트(`is_code_accessible_member_only`)는 비구성원에게 `403`이다(`@CodeAccessCheck`). 프로젝트에 직접 넣은 팀의 사람은 볼 수 있다. 브랜치와 태그를 지우거나 기본 브랜치를 바꾸는 요청도 같고(A-764), 읽기 팀으로만 코드를 보는 사람은 이 요청도 `403`이다(D-178). 설정 화면과 REST의 기본 브랜치도 같다(I-570). 프로젝트 홈의 README는 프로젝트의 소개라 v1.6처럼 그대로 보인다.
 
 ## 메타데이터 JSON
 

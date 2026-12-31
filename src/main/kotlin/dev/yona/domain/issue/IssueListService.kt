@@ -40,7 +40,7 @@ class IssueListService(private val entityManager: EntityManager, private val mem
 
     /**
      * 이슈 담당자로 정할 수 있는 사람이다. 프로젝트 구성원(사이트 관리자 역할 제외)과 읽기 이상의 팀으로 들어온 사람, 소속 조직의 구성원(비공개 프로젝트는 조직 관리자만),
-     * 사이트 관리자인 [viewer]를 이름 순으로 모은다 (v1.6 `User.findUsersByProjectAndOrganization`).
+     * 사이트 관리자인 [viewer]를 이름 순으로 모은다. 활성 계정만이다(I-573) (v1.6 `User.findUsersByProjectAndOrganization`).
      */
     @Transactional(readOnly = true)
     fun assignableUsers(project: Project, viewer: User?, viewerIsSiteManager: Boolean): List<User> {
@@ -48,7 +48,7 @@ class IssueListService(private val entityManager: EntityManager, private val mem
         if (viewerIsSiteManager) viewer?.id?.let { ids += it }
         if (ids.isEmpty()) return emptyList()
         // SQL Server는 한 문장의 매개변수가 2,100개를 넘으면 거절하므로 나누어 읽는다(A-704). 나누지 않아도 되면 순서는 데이터베이스가 정한다
-        val chunks = ids.chunked(usersPerQuery).map { entityManager.createQuery("select u from User u where u.id in :ids order by u.name", User::class.java).setParameter("ids", it).resultList }
+        val chunks = ids.chunked(usersPerQuery).map { entityManager.createQuery("select u from User u where u.id in :ids and u.state = :active order by u.name", User::class.java).setParameter("ids", it).setParameter("active", dev.yona.domain.enumeration.UserState.ACTIVE).resultList }
         return chunks.singleOrNull() ?: chunks.flatten().sortedBy { it.name.orEmpty() }
     }
 

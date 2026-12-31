@@ -25,7 +25,8 @@ class MentionListService(
     private val userLookup: dev.yona.domain.user.UserLookup,
     private val issues: IssueRepository,
     private val postings: PostingRepository,
-    private val originals: dev.yona.access.OriginalProjects
+    private val originals: dev.yona.access.OriginalProjects,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     /**
@@ -47,7 +48,7 @@ class MentionListService(
         val ids = linkedSetOf<Long>()
         collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { ids += requireNotNull(it.id) }
         ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = true)
-        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id)) }
+        project.organization?.let { ids += memberships.organizationMemberIds(requireNotNull(it.id), adminsOnly = project.isPrivate()) }
         ids += authorAndWatcherIds(project, viewer)
         ids += sharerIds(project, number, resourceType, viewer)
         viewer?.id?.let { ids -= it }
@@ -111,8 +112,7 @@ class MentionListService(
             }
             // v1.6 `addCodeCommenters`는 커밋 작성자를 포함한 목록 전체를 뒤집는다(최근 코멘트 작성자가 먼저).
             ordered.reverse()
-            projectMembers(project).forEach { add(it) }
-            groupMembers(project).forEach { add(it) }
+            codeReaders(project).forEach { add(it) }
         } else {
             searchActive(query).forEach { add(it) }
         }
@@ -140,8 +140,7 @@ class MentionListService(
             }
             // v1.6 `addCommentAuthors`는 스레드를 저장된 순서로 돌고 스레드 안의 댓글도 저장된 순서로 훑은 뒤, 마지막에 목록을 뒤집는다(최근에 리뷰한 사람이 먼저).
             ordered.reverse()
-            projectMembers(project).forEach { add(it) }
-            groupMembers(project).forEach { add(it) }
+            codeReaders(project).forEach { add(it) }
             commitAuthorEmail?.let { email ->
                 add(userLookup.findByEmail(email))
                 if (email.contains("@")) add(users.findByLoginId(email.substring(0, email.lastIndexOf("@"))))
@@ -213,9 +212,11 @@ class MentionListService(
         return result
     }
 
-    private fun projectMembers(project: Project): List<User> = memberships.projectReaders(requireNotNull(project.id))
-
-    private fun groupMembers(project: Project): List<User> = project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()
+    /** 프로젝트 구성원과 조직 구성원 가운데 풀 리퀘스트와 커밋을 볼 수 있는 사람이다. 볼 수 없는 사람은 멘션해도 알림을 받지 못한다(I-572). 구성원이 앞이다. */
+    private fun codeReaders(project: Project): List<User> {
+        val people = (memberships.projectReaders(requireNotNull(project.id)) + project.organization?.let { memberships.organizationMembers(requireNotNull(it.id)) }.orEmpty()).distinctBy { it.id }
+        return accessControl.readersAmong(people, dev.yona.access.ProjectResource("new", ResourceType.PULL_REQUEST, project))
+    }
 
     /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람의 번호이다. 번호가 작은 사람이 먼저이다. */
     private fun authorAndWatcherIds(project: Project, viewer: User?): List<Long> {

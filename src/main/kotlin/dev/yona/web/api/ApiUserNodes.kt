@@ -34,15 +34,15 @@ class ApiUserNodes(
     fun search(query: String, type: String?): Found<User> = search(query, type, "", emptyMap())
 
     /**
-     * [search]와 같이 찾되 [project]의 담당자가 될 수 있는 사용자만이다. 공개 프로젝트는 누구나 되고, 그 밖에는 구성원과 조직 구성원만 된다. 비공개 프로젝트의 조직 구성원은 조직 관리자만이다
-     * ([dev.yona.domain.issue.IssueListService.assignableIds]와 같다, I-536).
+     * [search]와 같이 찾되 [project]의 담당자가 될 수 있는 사용자만이다. 공개 프로젝트는 누구나 되고, 그 밖에는 구성원과 조직 구성원만 된다. 비공개 프로젝트의 조직 구성원은 조직 관리자만이고,
+     * [siteManager]는 보는 사람이 사이트 관리자일 때 그 사람이며 구성원이 아니어도 된다. 검색하기 전의 목록([dev.yona.domain.issue.IssueListService.assignableUsers])과 같다(I-536, I-575).
      * v1.6은 전체 사용자에서 앞의 [MAX_FETCH_USERS]명을 고른 뒤 구성원을 걸러, 뒤에 가입한 구성원은 이름을 정확히 넣어도 나오지 않고 전체 수에 구성원이 아닌 사람까지 셌다.
      */
-    fun searchCandidates(project: Project, query: String, type: String?): Found<User> {
+    fun searchCandidates(project: Project, query: String, type: String?, siteManager: User? = null): Found<User> {
         if (project.isPublic()) return search(query, type)
         val projectId = requireNotNull(project.id)
-        val inProject = MembershipConditions.readableBy("u", "projectId")
-        val organizationId = project.organization?.id ?: return search(query, type, " and $inProject", mapOf("projectId" to projectId))
+        val inProject = MembershipConditions.readableBy("u", "projectId") + siteManager?.let { " or u.id = ${it.id}" }.orEmpty()
+        val organizationId = project.organization?.id ?: return search(query, type, " and ($inProject)", mapOf("projectId" to projectId))
         return search(
             query, type, " and ($inProject or ${MembershipConditions.belongsTo("u", "organizationId", "adminRole".takeIf { project.isPrivate() })})",
             mapOf("projectId" to projectId, "organizationId" to organizationId) + if (project.isPrivate()) mapOf("adminRole" to dev.yona.domain.enumeration.RoleType.ORG_ADMIN.id) else emptyMap()

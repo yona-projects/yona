@@ -200,6 +200,16 @@ try {
     await boss.api('PATCH', '/owners/acme/projects/vault/members/keeper', { role: 'manager' }); const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-branch-')); git(dir, 'clone', '-q', remote('keeper', 'vault'), '.'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/old'); rmSync(dir, { recursive: true, force: true });
     const seen = {}; for (const id of ['lead', 'keeper']) { const status = await go(id, '/acme/vault/branches'); seen[id] = [status, Math.min(1, await count(id, '[data-request-method=delete], [data-request-uri$="/setAsDefault"]'))]; } return seen;
   });
+  const rest = async (who, method, path, body) => (await fetch(`${server.base}/-_-api/v1${path}`, { method, headers: { Authorization: `token ${who.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
+  await scene('읽기 팀으로만 코드를 보는 조직 관리자는 설정과 REST에서도 기본 브랜치를 바꾸지 못한다', 'lead', { lead: [200, 0, 403], keeper: [200, 1, 200] }, async () => {
+    const seen = {}; for (const [id, who] of [['lead', sessions.lead], ['keeper', sessions.keeper]]) { const status = await go(id, '/acme/vault/settingform'); seen[id] = [status, await count(id, '#project-default-branch'), await rest(who, 'PATCH', '/owners/acme/projects/vault', { defaultBranch: 'old' })]; } return seen;
+  });
+  await scene('비공개 프로젝트에서는 읽을 수 없는 조직 구성원이 멘션의 후보가 아니고, 팀 설명의 줄바꿈이 보인다', 'keeper', { offered: [false, true], lines: [true, true] }, async () => {
+    const offered = await pages.keeper.evaluate(async () => { const json = await (await fetch('/acme/secret/mentionList?mentionType=user', { headers: { Accept: 'application/json' } })).text(); return ['plain', 'boss'].map((id) => json.includes(`"${id}"`)); });
+    await boss.api('PATCH', '/orgs/acme/teams/viewers', { description: '첫 줄\n둘째 줄' }); const lines = [];
+    for (const [path, selector] of [['/organizations/acme/teams/viewers', '.team-title-desc'], ['/organizations/acme/teams', '[data-team="viewers"] .team-row-desc, .team-row-desc']]) { await go('boss', path); lines.push((await pages.boss.locator(selector, { hasText: '첫 줄' }).first().innerText()).includes('\n')); } await pages.boss.screenshot({ path: join(out, 'team-description.png') });
+    return { offered, lines };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

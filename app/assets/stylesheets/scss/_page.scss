@@ -9230,6 +9230,7 @@ form#newProjectForm, form#importGit {
 
     h3 { margin-top: 0; }
     > p, > .team-title-desc { margin-bottom: 16px; }
+    > .team-title-desc { white-space: pre-line; }
     // 단추와 고르기 상자의 바깥 여백은 줄의 간격(gap)이 정한다
     .form-select, .ybtn { margin: 0; }
     .team-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; p { margin: 0; } .ybtn { flex: none; } }
@@ -9247,7 +9248,7 @@ form#newProjectForm, form#importGit {
     .team-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 20px; padding: 12px 16px; }
     .team-row-main { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
     .team-row-name { font-weight: 600; font-size: 1.0625rem; }
-    .team-row-desc { color: $theme-muted-dark; font-size: .875rem; }
+    .team-row-desc { color: $theme-muted-dark; font-size: .875rem; white-space: pre-line; }
     .team-row-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; form { display: flex; gap: 6px; align-items: center; } select { width: auto; } }
     .team-person { display: flex; align-items: center; gap: 12px; img { border-radius: 50%; } }
     .badge { font-weight: 500; border: 1px solid #e3e3e3; }
