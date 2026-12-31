@@ -325,8 +325,9 @@ class MentionListTest : AbstractIntegrationTest() {
     @Test
     fun `조직의 프로젝트에서는 볼 수 있는 팀이 조직 전체 다음에 나오고 이름이나 조직과 이름으로 찾는다`() {
         val organization = organizations.save(Organization(name = "mlorg${++sequence}", created = Date())); val project = newProject(organization = organization)
-        given.team(organization, "디자인"); given.team(organization, "web"); given.team(organization, "quiet").also { it.notificationsEnabled = false; teams.save(it) }
+        val made = listOf("디자인", "web", "quiet").map { given.team(organization, it) }; made.last().also { it.notificationsEnabled = false; teams.save(it) }
         val member = newUser().also { given.belong(it, organization) }; val outsider = join(newUser(), project); val prefix = "${organization.name}/"
+        made.forEach { given.put(it, member) } // 사람이 없는 팀은 불러도 아무도 받지 못해 나오지 않는다(I-605)
         fun found(user: User, query: String = "") = loginIds(project, login(user), "query" to query).filter { it.startsWith(prefix) }
         assertEquals(listOf(listOf("${prefix}web", "${prefix}디자인"), emptyList()), listOf(member, outsider).map { found(it) })
         assertEquals(listOf(listOf("${prefix}디자인"), listOf("${prefix}디자인"), listOf("${prefix}web"), emptyList()), listOf("디자", "${prefix}디", "WE", "없음").map { found(member, it) })

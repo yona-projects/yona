@@ -375,6 +375,16 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `받는 프로젝트의 구성원이 아니어도 보낸 사람은 자기 포크의 출발 브랜치를 지우고 되살린다 (I-603)`() {
+        val s = setup(); val sender = token(s.contributor); topicBranch(s)
+        call(json(patch("${s.api}/${s.pr.number}"), """{"fromBranch":"topic"}"""), token(s.manager)).andExpect(status().isOk)
+        call(post("${s.api}/${s.pr.number}/merge"), token(s.manager)).andExpect(status().isOk)
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), sender).andExpect(status().isOk)
+        call(post("${s.api}/${s.pr.number}/fromBranch/restore"), sender).andExpect(status().isOk)
+        call(delete("${s.api}/${s.pr.number}/fromBranch"), token(user())).andExpect(status().isForbidden)
+    }
+
+    @Test
     fun `저장소의 기본 브랜치는 병합한 뒤에도 지울 수 없어 409이다`() {
         val s = setup(); val t = token(s.manager)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)

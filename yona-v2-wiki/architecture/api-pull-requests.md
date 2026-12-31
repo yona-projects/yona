@@ -45,7 +45,7 @@ v1.6에 없는 추가 항목이다. 개인용 API 토큰으로 풀 리퀘스트�
 | `POST /{number}/close` | 닫기 | 병합된 것은 409, 이미 닫힌 것은 그대로 성공 |
 | `POST /{number}/reopen` | 다시 열기 | 열려 있거나 병합된 것은 409 |
 | `POST /{number}/merge` `{"method":"merge"}` | 받아들이기 | `method`(`merge`, `squash`, `rebase`)와 `commitTitle`, `commitMessage`는 모두 생략할 수 있다. 방식을 생략하면 프로젝트의 기본 방식이고, 모르는 값은 400 `Unsupported merge method: ...`, 프로젝트가 허용하지 않은 방식은 400 `Merge method not allowed: ...`이다. 제목과 본문은 병합 커밋과 스쿼시에만 쓴다. 리베이스는 한 커밋에서라도 충돌하거나 병합 커밋이 섞여 있으면 409이다([병합 방식](pull-request-merge-methods.md), X-28). 열려 있지 않거나 병합 중이거나 충돌하거나 리뷰 조건을 채우지 못했거나 규칙 묶음이 받는 브랜치의 갱신을 막거나 보내는 브랜치가 없거나 같은 프로젝트에서 다른 병합이 돌고 있으면 409. 프로젝트 관리자와 사이트 관리자는 화면처럼 규칙을 건너뛸 수 있으나, 막은 규칙 묶음이 모두 관리자의 우회를 허용해야 한다 |
-| `DELETE /{number}/fromBranch`, `POST /{number}/fromBranch/restore` | 수정 | 병합된 풀 리퀘스트의 출발 브랜치 지우기와 되살리기. 병합하지 않았거나 기본 브랜치이거나 규칙 묶음이 삭제를 막으면 409이다. 토큰의 범위가 출발 프로젝트에도 닿아야 한다 |
+| `DELETE /{number}/fromBranch`, `POST /{number}/fromBranch/restore` | 수정, 또는 보내는 프로젝트의 코드에 올릴 수 있는 보낸 사람(I-603) | 병합된 풀 리퀘스트의 출발 브랜치 지우기와 되살리기. 병합하지 않았거나 기본 브랜치이거나 규칙 묶음이 삭제를 막으면 409이다. 토큰의 범위가 출발 프로젝트에도 닿아야 한다 |
 | `POST /{number}/assignees` `{"assignees":["로그인ID"]}` | 수정 | 1명까지, 빈 배열은 해제. 없는 사용자와 후보가 아닌 사람은 400 |
 | `POST /{number}/labels` `{"attachingLabelIds":[...],"detachingLabelIds":[...]}` | 수정 | 받는 프로젝트의 라벨만. 없는 라벨과 다른 프로젝트 라벨은 400 |
 | `POST /{number}/requestedreviewers` `{"reviewer":"로그인ID"}`, `DELETE /{number}/requestedreviewers/{로그인ID}` | 수정 | 리뷰 요청과 취소(D-37 규칙). 작성자와 프로젝트·조직에 속하지 않은 사람, 열려 있지 않은 요청은 400. 취소할 때 없는 사용자는 404. 팀이면 `{"reviewer":"조직/팀"}`과 `DELETE …/requestedreviewers/{조직}/{팀}`이고 응답의 `requestedTeams`에 나온다(X-44 T7) |

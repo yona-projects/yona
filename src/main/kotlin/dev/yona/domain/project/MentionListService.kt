@@ -58,13 +58,18 @@ class MentionListService(
         return withViewerLast(firstMatching(ids, query), viewer)
     }
 
+    /** [number]번 글이나 [code]이면 풀 리퀘스트와 커밋을 볼 수 있는 사람의 번호이다. 누구나 볼 수 있으면 `null`이다. 부를 수 있는 팀을 고를 때 쓴다. */
+    @Transactional(readOnly = true)
+    fun readers(project: Project, code: Boolean, number: Long, resourceType: String, viewer: User?): Set<Long>? =
+        readerIds(project, code)?.let { if (code) it else it + sharerIds(project, number, resourceType, viewer) }
+
     /** [ordered]에서 [viewer]를 뺀 앞의 [USER_COUNT_PER_PAGE]명 뒤에 [viewer]를 둔다. */
     private fun withViewerLast(ordered: List<User>, viewer: User?): List<User> =
         ordered.filter { it.id != viewer?.id }.take(USER_COUNT_PER_PAGE) + listOfNotNull(viewer)
 
     /** [ids]의 순서대로 [query]에 맞는 활성 사용자를 [USER_COUNT_PER_PAGE]명까지 읽는다. [query]가 비었으면 모두 맞는 것으로 본다. */
     private fun firstMatching(ids: Collection<Long>, query: String): List<User> =
-        ids.chunked(IN_LIMIT).asSequence().flatMap { part ->
+        ids.distinct().chunked(IN_LIMIT).asSequence().flatMap { part ->
             val found = entityManager.createQuery("select u from User u where u.id in (:ids) and u.state = :state" + if (query.isEmpty()) "" else " and $MATCHES", User::class.java)
                 .setParameter("ids", part).setParameter("state", UserState.ACTIVE).also { if (query.isNotEmpty()) it.setParameter("q", dev.yona.util.LikeEscape.escape(query)) }.resultList.associateBy { it.id }
             part.asSequence().mapNotNull { found[it] }
@@ -227,9 +232,9 @@ class MentionListService(
         return inside.toHashSet().also { it += siteAdmins.findAllAdminIds() }
     }
 
-    /** 풀 리퀘스트와 커밋의 화면에서 [query]로 찾은 사용자이다. 누구나 볼 수 있는 프로젝트가 아니면 볼 수 있는 사람 가운데에서만 찾는다. */
+    /** 풀 리퀘스트와 커밋의 화면에서 [query]로 찾은 사용자이다. 누구나 볼 수 있는 프로젝트가 아니면 볼 수 있는 사람 가운데에서만 찾는다. 구성원이 앞이고 사이트 관리자가 뒤이다. */
     private fun searchCode(project: Project, query: String): List<User> =
-        readerIds(project, code = true)?.let { readers -> firstMatching(insiders(project).mapNotNull { it.id }.filter { it in readers }, query) } ?: searchActive(query)
+        readerIds(project, code = true)?.let { readers -> firstMatching(insiders(project).mapNotNull { it.id }.filter { it in readers } + readers, query) } ?: searchActive(query)
 
 
     /** 프로젝트에 이슈, 게시글, 풀 리퀘스트를 쓴 사람과 프로젝트를 구독한 사람의 번호이다. 번호가 작은 사람이 먼저이다. */

@@ -218,6 +218,16 @@ try {
     const offered = await pages.keeper.evaluate(async (id) => { const seen = []; for (const who of ['stranger', 'plain', 'lead']) seen.push((await (await fetch(`/acme/vault/mentionListAtPullRequest?pullRequestId=${id}&mentionType=user&query=${who}`, { headers: { Accept: 'application/json' } })).text()).includes(`"${who}"`)); return seen; }, made.id);
     return { alone, both, member: await reach('keeper', 'vault'), offered };
   });
+  await scene('보낸 사람은 REST로도 자기 포크의 브랜치를 지우고, 볼 사람이 없는 팀은 멘션에 나오지 않는다', 'boss', { removed: 200, restored: 200, offered: [true, false] }, async () => {
+    await create('open', 'PUBLIC'); const { stranger } = sessions; const fork = (await stranger.api('POST', '/owners/acme/projects/open/forks', { owner: 'stranger', name: 'openfork' }));
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-fork-')); git(dir, 'clone', '-q', `http://stranger:${stranger.token}@${server.base.slice(7)}/stranger/openfork`, '.'); writeFileSync(join(dir, 'topic.txt'), 't'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'topic'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/topic'); rmSync(dir, { recursive: true, force: true });
+    const made = await stranger.api('POST', '/owners/acme/projects/open/pullrequests', { title: '포크의 요청', body: '', fromProject: { owner: 'stranger', name: 'openfork' }, fromBranch: 'topic', toBranch: 'master' }); const at = `/owners/acme/projects/open/pullrequests/${made.number}`;
+    for (let i = 0; ; i++) { try { await boss.api('POST', `${at}/merge`, {}); break; } catch (e) { if (i > 20) throw e; await pages.boss.waitForTimeout(500); } }
+    const removed = await rest(stranger, 'DELETE', `${at}/fromBranch`); const restored = await rest(stranger, 'POST', `${at}/fromBranch/restore`);
+    await boss.api('POST', '/orgs/acme/members', { loginId: 'stranger', role: 'member' }); await boss.api('POST', '/orgs/acme/teams', { name: 'blind' }); await boss.api('PUT', '/orgs/acme/teams/blind/members/stranger', { role: 'maintainer' }); await rest(boss, 'DELETE', '/orgs/acme/teams/blind/members/boss');
+    await go('boss', '/acme/secret'); const offered = await pages.boss.evaluate(async () => { const text = await (await fetch('/acme/secret/mentionList?mentionType=user', { headers: { Accept: 'application/json' } })).text(); return ['everywhere', 'blind'].map((name) => text.includes(`"acme/${name}"`)); });
+    return { removed, restored, offered };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

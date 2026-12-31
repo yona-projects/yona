@@ -195,7 +195,7 @@ class PullRequestActionController(
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun deleteFromBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
-        if (!assembler.mayManageFromBranch(pullRequest, currentUserProvider.get().user)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!accessControl.canManageFromBranch(currentUserProvider.get().user, pullRequest)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         // 확인한 뒤 다른 푸시로 브랜치가 움직이는 등 지우지 못했으면 아무 일도 없는 화면만 보이지 않게 이유를 알린다
         if (!workflow.deleteFromBranch(pullRequest)) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.fromBranch.notDeleted"))
         return redirect(request, response, project, pullRequest)
@@ -209,7 +209,7 @@ class PullRequestActionController(
     @RequiresVcs(VcsCapability.PULL_REQUESTS)
     fun restoreFromBranch(@PathVariable("user") owner: String, @PathVariable("project") name: String, @PathVariable id: Long, request: HttpServletRequest, response: HttpServletResponse): Any {
         val (project, pullRequest) = find(owner, name, id) ?: return ErrorViews.notFound()
-        if (!assembler.mayManageFromBranch(pullRequest, currentUserProvider.get().user)) return ErrorViews.forbidden("error.forbidden", views.of(project))
+        if (!accessControl.canManageFromBranch(currentUserProvider.get().user, pullRequest)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         if (!workflow.restoreFromBranch(pullRequest)) return redirect(request, response, project, pullRequest, mapOf(RedirectSupport.WARNING to "pullRequest.fromBranch.notRestored"))
         return redirect(request, response, project, pullRequest)
     }

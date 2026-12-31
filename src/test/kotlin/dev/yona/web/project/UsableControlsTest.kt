@@ -36,6 +36,7 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var repositories: RepositoryService
+    @Autowired private lateinit var directory: dev.yona.domain.team.TeamDirectory
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
@@ -259,5 +260,36 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(List(4) { listOf(false, false, true) }, seen)
         project.projectScope = ProjectScope.PUBLIC; projects.save(project); em.flush()
         assertEquals(listOf(true, false, true), offered("mentionListAtPullRequest?pullRequestId=${request.id}") { it.loginId!! })
+    }
+
+    @Test
+    fun `읽기 팀으로만 코드를 보는 사람은 자기가 보낸 풀 리퀘스트의 브랜치도 지우지 못한다 (I-602)`() {
+        project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val both = given.teammate(project.organization!!, all = WRITE).also { person -> given.team(project.organization!!).also { given.put(it, person); given.grant(it, project, READ) } }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray()))
+        fun answers(sender: User): List<Int> {
+            dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/feature"); val request = given.pullRequest(project, sender).also { it.state = dev.yona.domain.enumeration.State.MERGED }; em.flush()
+            return listOf(screen.delete(sender, "$base/pullRequest/${request.number}/deletefrombranch").status, screen.send(sender, "$base/pullRequest/${request.number}/restorefrombranch").status)
+        }
+        assertEquals(listOf(listOf(403, 403), listOf(303, 303)), listOf(both, writer).map(::answers))
+    }
+
+    @Test
+    fun `멘션은 참여한 사이트 관리자를 검색해도 찾고 볼 사람이 없는 팀은 보이지 않는다 (I-604, I-605)`() {
+        val organization = project.organization!!; val ops = given.siteAdmin(); val request = given.pullRequest(project, manager)
+        val seeing = given.team(organization).also { given.put(it, reader) }; val blind = given.team(organization).also { given.put(it, given.orgUser(organization)) }; em.flush()
+        val pull = "$base/mentionListAtPullRequest?pullRequestId=${request.id}&mentionType=user"
+        assertEquals(true, "\"${ops.loginId}\"" in screen.json(manager, "$pull&query=${ops.loginId}"))
+        val member = given.orgUser(organization).also { given.join(it, project) }; em.flush()
+        for (path in listOf(pull, "$base/mentionList?number=${issue.number}&resourceType=issue_post&mentionType=user")) {
+            val seen = screen.json(member, path)
+            assertEquals(listOf(true, false), listOf(seeing, blind).map { "\"${organization.name}/${it.name}\"" in seen }, path)
+        }
+    }
+
+    @Test
+    fun `잠긴 계정은 팀에 넣을 사람으로 보이지 않는다 (I-606)`() {
+        val organization = project.organization!!; val left = given.orgUser(organization).also { it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val here = given.orgUser(organization); em.flush()
+        assertEquals(listOf(false, true), directory.candidates(given.team(organization)).map { it.id }.let { ids -> listOf(left, here).map { it.id in ids } })
     }
 }

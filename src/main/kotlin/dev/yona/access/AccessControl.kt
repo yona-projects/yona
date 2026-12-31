@@ -158,6 +158,17 @@ class AccessControl(
     fun canManageRefs(user: User?, project: Project, operation: Operation): Boolean = isAllowed(user, project.asResource(), operation) && !isCodeHidden(user, project) && !isCodeViewer(user, project)
 
     /**
+     * [user]가 병합된 [pullRequest]의 보내는 브랜치를 지우거나 되살릴 수 있는지이다. 받는 프로젝트에서 요청을 고칠 수 있는 사람이거나, 요청을 보낸 사람이 보내는 프로젝트의 코드에 올릴 수 있는 경우이다. 화면의
+     * 단추, 화면의 요청, REST가 같은 규칙을 쓴다(I-544, I-602, I-603). v1.6은 앞쪽만 허용해, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5).
+     */
+    fun canManageFromBranch(user: User?, pullRequest: dev.yona.domain.pullrequest.PullRequest): Boolean {
+        if (user == null) return false
+        if (isAllowed(user, pullRequest.asResource(), Operation.UPDATE)) return true
+        val from = pullRequest.fromProject ?: return false
+        return user.id == pullRequest.contributor?.id && isAllowed(user, ProjectResource(from.id.toString(), ResourceType.CODE, from), Operation.UPDATE)
+    }
+
+    /**
      * [resource]가 [user]에게 숨긴 저장소이거나 거기서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
      * 요청과 알림에서 빠지므로 여기서 막는다(A-764).
      */

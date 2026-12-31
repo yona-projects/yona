@@ -69,10 +69,14 @@ class TeamDirectory(
     /** 조직에서 이름으로 팀을 찾는다. 대소문자를 구분하지 않는다. */
     fun find(organization: Organization, name: String): Team? = teams.findByOrganizationIdAndNameIgnoreCase(requireNotNull(organization.id), name)
 
-    /** [viewer]가 [organization]의 프로젝트에서 부를 수 있는 팀 가운데 이름이나 `조직/이름`에 [query]가 든 것이다. 알림을 끈 팀은 불러도 아무에게도 가지 않으므로 뺀다. 이름 순서이다. */
-    fun mentionable(organization: Organization, viewer: User?, query: String): List<Team> {
+    /**
+     * [viewer]가 [organization]의 프로젝트에서 부를 수 있는 팀 가운데 이름이나 `조직/이름`에 [query]가 든 것이다. 알림을 끈 팀과, 글을 볼 수 있는 활성 구성원이 없는 팀은 불러도 아무에게도 가지 않으므로
+     * 뺀다. [readers]는 글을 볼 수 있는 사람이고 누구나 볼 수 있으면 `null`이다. 이름 순서이다.
+     */
+    fun mentionable(organization: Organization, viewer: User?, query: String, readers: Set<Long>?): List<Team> {
         if (!visibleTo(organization, viewer)) return emptyList()
-        return teams.findByOrganizationId(requireNotNull(organization.id)).filter { it.notificationsEnabled != false && "${organization.name}/${it.name}".contains(query, ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
+        val reached = members.findOfOrganization(requireNotNull(organization.id)).filter { row -> row.user?.let { it.state == dev.yona.domain.enumeration.UserState.ACTIVE && (readers == null || it.id in readers) } == true }.mapTo(HashSet()) { it.team?.id }
+        return teams.findByOrganizationId(requireNotNull(organization.id)).filter { it.id in reached && it.notificationsEnabled != false && "${organization.name}/${it.name}".contains(query, ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
     }
 
     /** 번호로 팀을 찾는다. */
@@ -90,10 +94,10 @@ class TeamDirectory(
     fun members(team: Team): List<TeamUser> =
         members.findByTeamId(requireNotNull(team.id)).sortedWith(compareBy({ it.role != TeamRole.MAINTAINER }, { it.user?.name.orEmpty().lowercase() }, { it.user?.loginId.orEmpty().lowercase() }))
 
-    /** 팀에 넣을 수 있는 사람, 곧 아직 팀에 없는 조직 구성원이다. 이름 순서이다. */
+    /** 팀에 넣을 수 있는 사람, 곧 아직 팀에 없는 조직의 활성 구성원이다. 이름 순서이다. */
     fun candidates(team: Team): List<User> {
         val already = members.findByTeamId(requireNotNull(team.id)).mapNotNull { it.user?.id }.toSet()
-        return memberships.organizationMembers(requireNotNull(team.organization?.id)).distinctBy { it.id }.filter { it.id !in already }.sortedBy { it.name.orEmpty().lowercase() }
+        return memberships.organizationMembers(requireNotNull(team.organization?.id)).distinctBy { it.id }.filter { it.id !in already && it.state == dev.yona.domain.enumeration.UserState.ACTIVE }.sortedBy { it.name.orEmpty().lowercase() }
     }
 
     /** 팀을 직접 추가한 프로젝트 가운데 [viewer]가 읽을 수 있는 것이다. 이름 순서이다. */
