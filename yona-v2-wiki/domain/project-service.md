@@ -2,7 +2,7 @@
 title: 프로젝트 조회, 소속 판정, 메뉴 개수 (ProjectService)
 type: domain
 sources: [app/models/Project.java:161-177, app/models/Project.java:220-228, app/models/Project.java:905-922, app/models/Issue.java:264-270, app/models/PullRequest.java:274-279, app/models/Posting.java:147-149, app/models/CommentThread.java:172-177, app/utils/HttpUtil.java:203-211]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # ProjectService
@@ -20,9 +20,9 @@ updated: 2026-12-29
 
 v1.6은 조회 결과를 `CacheStore.projectMap`(`소유자/이름 -> 프로젝트 번호`)에 캐시했다. v2도 같은 캐시를 둔다(키는 소문자 `소유자:이름`, 최대 10,000개, 오래 쓰지 않은 항목부터 뺀다). v1.6은 이름을 바꿔도 예전 이름의 항목이 남아 예전 이름이 계속 같은 프로젝트를 열었다. v2는 캐시가 가리키는 프로젝트의 지금 소유자와 이름이 키와 다르면 항목을 버리고 다시 찾으며, 이전 위치로 찾은 결과는 캐시에 넣지 않는다(R-126). 프로젝트를 만들면 `remember`로 넣고 지우면 `forget`으로 뺀다.
 
-## 소속 판정 `hasMember(project, user)`
+## 소속 판정
 
-`project_user`에 행이 있거나(역할 무관) 매니저이거나 사이트 관리자이면 `true`. 익명(`null`)은 `false`. 코드 열람 제한(`is_code_accessible_member_only`)과 프로젝트 메뉴가 이 판정을 쓴다.
+v1.6 `Project.hasMember`에 해당하는 함수는 없앴다(2027-01-01). 구성원인지는 `SessionPermissions.projectMember`(쓰기 이상의 팀 포함), 등록한 행이 있는지는 `registeredInProject`, 코드를 볼 수 있는지는 `AccessControl.isCodeHidden`(D-168)으로 묻는다.
 
 ## 프로젝트 메뉴의 개수
 

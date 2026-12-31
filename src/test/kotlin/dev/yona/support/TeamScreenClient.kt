@@ -26,6 +26,9 @@ class TeamScreenClient(private val mockMvc: MockMvc) {
     /** [user]에게 보이는 JSON이다. */
     fun json(user: User, path: String): String = mockMvc.perform(get(URI.create(encode(path))).session(session(user)).accept("application/json")).andReturn().response.also { it.characterEncoding = "UTF-8" }.contentAsString
 
+    /** [user]가 JSON을 달라고 했을 때의 상태 코드이다. */
+    fun jsonStatus(user: User, path: String): Int = mockMvc.perform(get(URI.create(encode(path))).session(session(user)).accept("application/json")).andReturn().response.status
+
     fun page(user: User, path: String): Document = Jsoup.parse(open(user, path).contentAsString)
 
     fun send(user: User, path: String, vararg form: Pair<String, String>): MockHttpServletResponse =

@@ -87,8 +87,9 @@ class IssueApiController(
         val nodes = mutableListOf<Map<String, Any?>>()
 
         if (query.isEmpty()) {
-            // 잠긴 계정에는 새로 맡길 수 없다(I-573)
-            val author = issue.authorId?.let { users.findById(it).orElse(null) }?.takeIf { it.state == dev.yona.domain.enumeration.UserState.ACTIVE }
+            val assignable = listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer))
+            // 잠긴 계정이나 프로젝트를 열 수 없게 된 작성자에게는 맡길 수 없다(I-573, I-620)
+            val author = issue.authorId?.let { users.findById(it).orElse(null) }?.takeIf { who -> who.state == dev.yona.domain.enumeration.UserState.ACTIVE && (project.isPublic() || assignable.any { it.id == who.id }) }
             val assignee = issue.assignee?.user
             val viewerLogin = viewer?.loginId.orEmpty()
             if (assignee != null) {
@@ -100,7 +101,6 @@ class IssueApiController(
                 nodesOf.customNode(viewerLogin, nodesOf.message("issue.assignToMe"), nodes)
                 if (author != null && author.loginId != viewerLogin) nodesOf.customNode(author.loginId, nodesOf.message("issue.assignToAuthor"), nodes)
             }
-            val assignable = listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer))
             (assignable + listOfNotNull(assignee).filter { a -> assignable.none { it.id == a.id } }).forEach { nodesOf.userNode(it, viewer, nodes) }
             return nodesOf.json(nodes)
         }

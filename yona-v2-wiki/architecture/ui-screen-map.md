@@ -18,7 +18,7 @@ sources:
   - ../ui-contract/site.md
   - src/main/resources/templates/**
   - src/main/resources/static/assets/javascripts/esm/**
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 화면별 새 IA 대응표: 템플릿 전수
@@ -157,7 +157,7 @@ updated: 2026-12-29
 | 전역: 탐색(프로젝트 목록, 그룹 목록) | 사이트가 허용하고 `hideProjectListing`이 꺼졌을 때만 | `hideProjectListing`이 꺼졌을 때만(게스트는 `/projects`가 `/`로 303) | 같음 | 같음 | 같음 | 같음. `hideProjectListing`이 켜지면 화면은 관리자도 403이고 항목도 없다(`ProjectListController`, `OrganizationController`) |
 | 상단 바 렌치(사이트 관리) | 없음 | 없음 | 없음 | 없음 | 없음 | 보임 |
 | 프로젝트 > 홈 | 읽기 권한이 있으면 보임 | 같음 | 보임 | 보임 | 조직 소유면 보임 | 보임 |
-| 프로젝트 > 코드(파일, 커밋, 브랜치, 태그), 협업(코드 주고받기, 리뷰) | 메뉴 켜짐 + `codeAccessible` | 같음 | 보임 | 보임 | 코드 열람을 구성원으로 제한했으면 구성원이 아닐 때 **숨김** | 보임(`hasMember` 허용) |
+| 프로젝트 > 코드(파일, 커밋, 브랜치, 태그), 협업(코드 주고받기, 리뷰) | 메뉴 켜짐 + `codeAccessible` | 같음 | 보임 | 보임 | 코드 열람을 구성원으로 제한했으면 구성원이 아닐 때 **숨김** | 보임(`isCodeHidden` 허용) |
 | 프로젝트 > 계획(이슈, 마일스톤) | 메뉴 켜짐일 때만. **꺼지면 항목 숨김과 주소 404가 일치** | 같음 | 같음 | 같음 | 같음 | 같음(관리자도 404, 우회 없음) |
 | 프로젝트 > 게시판 | 메뉴 켜짐일 때(꺼져도 목록 주소는 열리고 글쓰기 단추만 없음) | 같음 | 같음 | 같음 | 같음 | 같음 |
 | 프로젝트 > 위키 | `menuSetting.wiki == true`일 때 | 같음 | 같음 | 같음 | 같음 | 같음 |

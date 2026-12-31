@@ -13,7 +13,7 @@ import java.net.URLDecoder
 
 /**
  * 프로젝트의 조회와 소속 판정, 프로젝트 메뉴에 보이는 개수를 담당한다.
- * v1.6 `Project`의 정적 메서드(`findByOwnerAndProjectName`, `findByPreviousPlaceOf`, `hasMember`)와
+ * v1.6 `Project`의 정적 메서드(`findByOwnerAndProjectName`, `findByPreviousPlaceOf`)와
  * 각 모델의 개수 조회(`Issue.countIssues` 등)에 해당한다.
  *
  * v1.6은 프로젝트 조회 결과를 `CacheStore.projectMap`(`소유자:이름` → 프로젝트 번호)에 캐시한다. v1.6은 이름을 바꿔도 예전 이름의 항목을 지우지 않아
@@ -149,17 +149,6 @@ class ProjectService(
         return !permissions.siteManager(userId) && !permissions.projectMember(userId, project.id)
     }
 
-    /**
-     * 사용자가 프로젝트의 구성원이면 `true`이다. 역할과 상관없이 등록되어 있거나 쓰기 이상의 팀에 있거나 사이트 관리자이면 구성원이다 (v1.6 `Project.hasMember`). 등록한 행이 있는지는
-     * [dev.yona.security.SessionPermissions.registeredInProject]로 묻는다.
-     */
-    fun hasMember(project: Project, user: User?): Boolean {
-        val userId = user?.id ?: return false
-        val projectId = requireNotNull(project.id)
-        return permissions.projectMember(userId, projectId) ||
-            permissions.projectManager(userId, projectId) ||
-            permissions.siteManager(userId)
-    }
 
     /**
      * 프로젝트의 최상위 이슈 개수이다. [State.ALL]이면 초안을 뺀 전체를 센다 (v1.6 `Issue.countIssues`).

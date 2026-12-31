@@ -2,7 +2,7 @@
 title: 프로젝트 레이아웃 (레이아웃, 메뉴, 헤더, 오류 화면)
 type: web
 sources: [app/views/projectLayout.scala.html, app/views/projectMenu.scala.html, app/views/project/header.scala.html, app/views/error/forbidden.scala.html, app/views/error/notfound.scala.html, app/views/error/badrequest.scala.html, app/utils/TemplateHelper.scala:185-204, app/controllers/CodeApp.java:219-240, app/utils/Config.java:95-150]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 프로젝트 레이아웃
@@ -34,7 +34,7 @@ v1.6 템플릿이 `Project`의 메서드와 정적 도우미로 구하던 값을
 | `guest` | 로그인했지만 사이트 관리자가 아니고, 프로젝트 역할 행도 쓰기 이상의 팀도 없음 | `ProjectUser.isGuest` |
 | `enrolled`, `enrolledUserCount` | 가입 신청 여부, 신청자 수 | `User.enrolled`, `project.enrolledUsers.size` |
 | `canWatch`, `canUpdate` | `WATCH`, `UPDATE` 권한 | `AccessControl.isAllowed` |
-| `member`, `codeAccessible` | 구성원 여부(쓰기 이상의 팀 포함), 코드 열람 가능 여부(코드 열람을 구성원으로 제한한 프로젝트는 구성원, 직접 추가한 팀, 사이트 관리자만) | `Project.hasMember` |
+| `codeAccessible` | 코드 열람 가능 여부(코드 열람을 구성원으로 제한한 프로젝트는 구성원, 직접 추가한 팀, 사이트 관리자만) | |
 | `forked`, `pullRequestPath` | 포크 여부, 풀 리퀘스트 목록 주소(포크는 `sentPullRequests`) | `isForkedFromOrigin`, `getPullRequestURL` |
 | `openIssueCount`, `openPullRequestCount`, `openReviewCount`, `postingCount` | 메뉴 배지 | [project-service.md](../domain/project-service.md) |
 | `repositoryUrl` | 저장소 복제 주소(로그인했으면 `사용자@` 포함) | `CodeApp.getURLWithLoginId` |

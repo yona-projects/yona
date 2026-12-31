@@ -79,6 +79,8 @@ class IssueFormApiController(
         if (!nodesOf.acceptsJson(request)) return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build<Void>()
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
+        // 풀 리퀘스트를 볼 수 없는 사람에게는 누가 볼 수 있는지도 알리지 않는다(I-619)
+        if (target == "pullRequest" && accessControl.isCodeHidden(viewer, project)) return ErrorViews.forbidden()
         val nodes = mutableListOf<Map<String, Any?>>()
         val possible = if (target == "pullRequest") pullRequestAssignees.candidates(project, viewer) else null
         if (possible != null && query.isNotEmpty()) {

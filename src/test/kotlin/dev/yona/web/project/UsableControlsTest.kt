@@ -40,6 +40,7 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var categories: dev.yona.domain.issue.IssueLabelCategoryRepository
     @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelRepository
     @Autowired private lateinit var sharers: dev.yona.domain.issue.IssueSharerRepository
+    @Autowired private lateinit var access: dev.yona.access.AccessControl
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
@@ -311,5 +312,27 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val (_, hidden) = outsiders(); val category = categories.save(dev.yona.domain.issue.IssueLabelCategory(project = project, name = "분류", isExclusive = false)); val label = labels.save(dev.yona.domain.issue.IssueLabel(project = project, category = category, name = "라벨", color = "#112233"))
         given.pullRequest(project, manager).also { it.labels.add(label) }; em.flush()
         assertEquals(listOf("0", "1"), listOf(hidden, manager).map { screen.page(it, "$base/issue/labelsform").selectFirst("[data-used-pulls]")!!.attr("data-used-pulls") })
+    }
+
+    @Test
+    fun `남의 저장소를 읽기만 하는 사람은 그 브랜치를 자기 프로젝트로 보내 병합해도 지우지 못한다 (I-618)`() {
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); val thief = given.user(); val own = given.project().also { repositories.createRepository(it); menuSettings.save(ProjectMenuSetting(project = it, code = true, pullRequest = true)); given.join(thief, it, RoleType.MANAGER) }
+        for (target in listOf(project, own)) dev.yona.support.GitTestSupport.commitFiles(repositories, target, mapOf("a.txt" to "1".toByteArray()))
+        dev.yona.support.GitTestSupport.createRef(repositories, project, "refs/heads/feature")
+        fun sent(from: Project, to: Project, sender: User) = given.pullRequest(to, sender).also { it.fromProject = from; it.state = dev.yona.domain.enumeration.State.MERGED }
+        val stolen = sent(project, own, thief); val honest = sent(own, project, thief); val foreign = sent(own, project, manager); em.flush()
+        fun may(user: User, request: dev.yona.domain.pullrequest.PullRequest) = access.canManageFromBranch(user, request)
+        assertEquals(403, screen.delete(thief, "/${own.owner}/${own.name}/pullRequest/${stolen.number}/deletefrombranch").status)
+        // 보낸 사람이 보내는 저장소에 올릴 수 있으면, 받는 쪽의 관리자도 v1.6처럼 지운다. 보낸 사람도 올릴 수 없는 저장소이면 아무도 지우지 못한다
+        assertEquals(listOf(false, true, true, false), listOf(may(thief, stolen), may(thief, honest), may(manager, honest), may(manager, foreign)))
+    }
+
+    @Test
+    fun `코드를 볼 수 없는 사람에게는 풀 리퀘스트의 후보를 알리지 않고 열 수 없는 작성자에게 맡기라고 하지 않는다 (I-619, I-620)`() {
+        val left = given.user(); val writing = given.issue(project, left); em.flush()
+        fun toAuthor(author: User, number: Long) = "\"${author.loginId}\"" in screen.json(manager, "$base/issue/$number/assignableUsers")
+        val mine = given.issue(project, member); em.flush(); assertEquals(listOf(false, true), listOf(toAuthor(left, writing.number!!), toAuthor(member, mine.number!!)))
+        val (viewer, hidden) = outsiders()
+        assertEquals(List(2) { listOf(200, 403) }, listOf("assignableUsers?target=pullRequest", "mentionList?mentionType=user&code=true").map { path -> listOf(viewer, hidden).map { screen.jsonStatus(it, "$base/$path") } })
     }
 }

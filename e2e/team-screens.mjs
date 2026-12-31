@@ -234,6 +234,18 @@ try {
     const guest = new Session(server.base); await guest.signup('shared', 'Name shared', 'shared@example.com'); await rest(boss, 'POST', '/owners/acme/projects/secret/issues/1/sharers', { sharers: ['shared'] });
     return { reading, blind, shared: await typed('boss', '/acme/secret/issue/1/editform', '@share', 'shared') };
   });
+  await scene('읽기만 하는 남의 저장소의 브랜치를 자기 포크로 보내 병합해도 지우지 못하고, 밖의 사람은 풀 리퀘스트의 후보를 받지 못한다', 'boss', { removed: 403, alive: true, candidates: [403, 403] }, async () => {
+    const thief = new Session(server.base); await thief.signup('thief', 'Name thief', 'thief@example.com'); await thief.login('thief'); await thief.deviceToken(); await thief.api('POST', '/owners/acme/projects/open/forks', { owner: 'thief', name: 'grab' });
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-grab-')); git(dir, 'clone', '-q', remote('boss', 'open'), '.'); writeFileSync(join(dir, 'release.txt'), 'r'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'release'); git(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/release');
+    const own = await browser.newContext({ baseURL: server.base }); await own.addCookies(thief.playwrightCookies()); const page = await own.newPage(); await page.goto('/thief/grab', { waitUntil: 'networkidle' }); const id = async (path) => (await thief.api('GET', `/owners/${path}`)).id;
+    // REST는 구성원이 아닌 저장소에서 보내지 못하게 하지만 화면의 요청은 받으므로 화면으로 보낸다
+    await page.evaluate((async ({ path, form }) => { const token = decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/) ?? [])[1] ?? ''); return (await fetch(path, { method: 'POST', headers: { 'X-XSRF-TOKEN': token }, body: new URLSearchParams(form) })).status; }), { path: '/thief/grab/pullRequests', form: { fromProjectId: await id('acme/projects/open'), toProjectId: await id('thief/projects/grab'), fromBranch: 'refs/heads/release', toBranch: 'refs/heads/master', title: '가져오기', body: '' } });
+    const [made] = (await thief.api('GET', '/owners/thief/projects/grab/pullrequests?state=all')).items; await own.close(); const at = `/owners/thief/projects/grab/pullrequests/${made.number}`;
+    for (let i = 0; ; i++) { try { await thief.api('POST', `${at}/merge`, {}); break; } catch (e) { if (i > 20) throw e; await pages.boss.waitForTimeout(500); } }
+    const removed = await rest(thief, 'DELETE', `${at}/fromBranch`); const alive = String(git(dir, 'ls-remote', 'origin', 'refs/heads/release')).includes('release'); rmSync(dir, { recursive: true, force: true });
+    const cookie = [...thief.cookies].map(([k, v]) => `${k}=${v}`).join('; '); const candidates = []; for (const path of ['assignableUsers?target=pullRequest', 'mentionList?mentionType=user&code=true']) candidates.push((await fetch(`${server.base}/acme/vault/${path}`, { headers: { Accept: 'application/json', Cookie: cookie }, redirect: 'manual' })).status);
+    return { removed, alive, candidates };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

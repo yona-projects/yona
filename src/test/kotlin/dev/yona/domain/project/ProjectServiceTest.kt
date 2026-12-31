@@ -5,7 +5,6 @@ import dev.yona.domain.board.PostingRepository
 import dev.yona.domain.comment.CodeCommentThread
 import dev.yona.domain.comment.CommentThreadRepository
 import dev.yona.domain.enumeration.ProjectScope
-import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.ThreadState
 import dev.yona.domain.enumeration.UserState
@@ -13,9 +12,6 @@ import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueRepository
 import dev.yona.domain.pullrequest.PullRequest
 import dev.yona.domain.pullrequest.PullRequestRepository
-import dev.yona.domain.user.RoleRepository
-import dev.yona.domain.user.SiteAdmin
-import dev.yona.domain.user.SiteAdminRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.support.AbstractIntegrationTest
@@ -23,15 +19,13 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.annotation.Transactional
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * v1.6 `Project`의 조회와 소속 판정, 프로젝트 메뉴의 개수 조회를 검증한다.
  *
- * 원본: `app/models/Project.java:161-177`(조회), `:220-228`(`hasMember`), `:905-922`(이전 위치 조회),
+ * 원본: `app/models/Project.java:161-177`(조회), `:905-922`(이전 위치 조회),
  * `Issue.countIssues`, `PullRequest.countOpenedPullRequests`, `Posting.countPostings`, `CommentThread.countReviewsBy`.
  */
 @Transactional
@@ -39,10 +33,7 @@ class ProjectServiceTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: ProjectService
     @Autowired private lateinit var projects: ProjectRepository
-    @Autowired private lateinit var projectUsers: ProjectUserRepository
     @Autowired private lateinit var users: UserRepository
-    @Autowired private lateinit var roles: RoleRepository
-    @Autowired private lateinit var siteAdmins: SiteAdminRepository
     @Autowired private lateinit var issues: IssueRepository
     @Autowired private lateinit var postings: PostingRepository
     @Autowired private lateinit var pullRequests: PullRequestRepository
@@ -123,20 +114,6 @@ class ProjectServiceTest : AbstractIntegrationTest() {
         assertNull(service.findByPreviousPlaceOf("x", "y"))
     }
 
-    // --- 소속 판정 ---
-
-    @Test
-    fun `멤버나 매니저나 사이트 관리자는 프로젝트의 구성원이다`() {
-        val project = project()
-        val member = user().also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MEMBER.id).get())) }
-        val manager = user().also { projectUsers.save(ProjectUser(user = it, project = project, role = roles.findById(RoleType.MANAGER.id).get())) }
-        val admin = user().also { siteAdmins.save(SiteAdmin(admin = it)) }
-        assertTrue(service.hasMember(project, member))
-        assertTrue(service.hasMember(project, manager))
-        assertTrue(service.hasMember(project, admin))
-        assertFalse(service.hasMember(project, user()))
-        assertFalse(service.hasMember(project, null), "익명은 구성원이 아니다")
-    }
 
     // --- 메뉴 개수 ---
 

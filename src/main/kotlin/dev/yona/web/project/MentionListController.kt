@@ -39,7 +39,8 @@ class MentionListController(
     private val currentUserProvider: CurrentUserProvider,
     private val history: dev.yona.repository.CommitHistoryService,
     private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository,
-    private val teams: dev.yona.domain.team.TeamDirectory
+    private val teams: dev.yona.domain.team.TeamDirectory,
+    private val accessControl: dev.yona.access.AccessControl
 ) {
 
     @GetMapping("/{user}/{project}/mentionList")
@@ -55,6 +56,8 @@ class MentionListController(
     ): Any {
         // v1.6 `mentionList`에는 읽기 권한 검사가 없어 익명도 비공개 프로젝트의 후보를 받았다(R-125). 지금은 `@IsAllowed`가 프로젝트를 찾고 읽기 권한을 확인한다.
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
+        // 후보만으로도 누가 직접 추가한 팀에 있는지 알 수 있다. 풀 리퀘스트를 볼 수 없는 사람에게는 알리지 않는다(I-619)
+        if (code && accessControl.isCodeHidden(currentUserProvider.get().user, project)) return ErrorViews.forbidden()
         val result = linkedMapOf<String, List<Map<String, String>>>()
 
         if (mentionType.equals("user", ignoreCase = true)) {

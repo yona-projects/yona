@@ -52,7 +52,7 @@ updated: 2027-01-01
 
 ## 영역 요약
 
-사이트 관리자는 DB 표 `site_admin`(`SiteAdmin.admin_id`)에 행이 있는 사용자이다(`domain/user/User.kt`). 판정의 단일 진입점은 `SessionPermissions.siteManager(userId)`(`security/SessionPermissions.kt`)이고, `AccessControl.isSiteManager`(`access/AccessControl.kt`)와 `ViewerContext.siteManager`(`web/layout/ViewerContext.kt`)가 이것을 부른다. 판정은 요청 하나 안에서만 기억한다(`SessionPermissions.kt`). 그 밖에 `ProjectService.isGuest/hasMember`, `OrganizationViewContext.siteManager`, `EnrollController.isOrganizationGuest`, `PasswordResetController`, `OrganizationService.visibleProjects`, `ProjectListController`는 `SessionPermissions.siteManager`를 직접 부르고, `SiteUserService.isSiteManager`와 `YonaPasswordAuthenticationProvider`와 `NoheadViews.kt`와 `UserPageAssembler.kt`과 `MigrationService.kt`은 `site_admin` 표를 직접 조회한다(요청 안 기억 없음).
+사이트 관리자는 DB 표 `site_admin`(`SiteAdmin.admin_id`)에 행이 있는 사용자이다(`domain/user/User.kt`). 판정의 단일 진입점은 `SessionPermissions.siteManager(userId)`(`security/SessionPermissions.kt`)이고, `AccessControl.isSiteManager`(`access/AccessControl.kt`)와 `ViewerContext.siteManager`(`web/layout/ViewerContext.kt`)가 이것을 부른다. 판정은 요청 하나 안에서만 기억한다(`SessionPermissions.kt`). 그 밖에 `ProjectService.isGuest`, `OrganizationViewContext.siteManager`, `EnrollController.isOrganizationGuest`, `PasswordResetController`, `OrganizationService.visibleProjects`, `ProjectListController`는 `SessionPermissions.siteManager`를 직접 부르고, `SiteUserService.isSiteManager`와 `YonaPasswordAuthenticationProvider`와 `NoheadViews.kt`와 `UserPageAssembler.kt`과 `MigrationService.kt`은 `site_admin` 표를 직접 조회한다(요청 안 기억 없음).
 
 | 구분 | 위치 | 요약 |
 |---|---|---|
@@ -138,7 +138,7 @@ updated: 2027-01-01
 | `@SiteManagerOnly` | `SiteManagerOnlyStage.run`(`web/access/SiteManagerOnly.kt`) | 관리자가 아니면 막는다(이것이 관리자 전용 문이다) | `ViewResultException(ErrorViews.forbidden("error.auth.unauthorized.waringMessage"))` = 403 오류 화면. 익명도 로그인 폼이 아니라 403 |
 | `@AnonymousCheck` | `AnonymousCheckStage.run`(`AnonymousCheckStage.kt`) | 관리자 분기 없음. `!allowsAnonymousAccess \|\| requiresLogin`이고 익명이면 `/users/loginform?redirectUrl=<uri>`로 303(GET 요청이면 질의 문자열을 `%3F`로 인코딩해 `redirectUrl` 값에 덧붙인다, oauth-F7) | 303 리다이렉트 + 필요하면 flash `user.login.alert` |
 | `@GuestProhibit` | `ProjectCheckStage.guestPassed`(`ProjectCheckStage.kt`) | 관리자 분기 없음. `user.isGuest == true`이면 `/`로 리다이렉트 | 303 + flash `error.forbidden.or.not.allowed` |
-| `@IsAllowed`, `@IsCreatable`, `@DefaultProjectCheck`, `@RequiresVcs`, `@CodeAccessCheck` | `ProjectCheckStage.run`. 프로젝트를 찾고 읽을 수 있는지(`readableProject`)를 한 번 확인한 뒤 `checkMenuEnabled`를 거친다 | 모두 `AccessControl`(2-2)나 `ProjectService.hasMember`(2-3)를 거쳐 관리자는 통과. **`checkMenuEnabled`는 관리자 분기가 없다**: 프로젝트 설정에서 이슈 메뉴를 끈 프로젝트의 `issues`, `issue`(라벨 관리 `issue/label*`은 제외), `issueform`, `copyLabels` 주소와 마일스톤 메뉴를 끈 프로젝트의 `milestones`, `milestone`, `newMilestoneForm` 주소는 **관리자에게도 404**이다(issue-F24, API 경로 `-_-api`는 제외) | 익명: 로그인 화면 403. 로그인: 오류 화면 403 (`error.forbidden.or.notfound` 또는 `error.forbidden`). 프로젝트 없음은 403(`projectNotFound`). 메뉴를 끈 주소는 404 오류 화면(`error.notfound`) |
+| `@IsAllowed`, `@IsCreatable`, `@DefaultProjectCheck`, `@RequiresVcs`, `@CodeAccessCheck` | `ProjectCheckStage.run`. 프로젝트를 찾고 읽을 수 있는지(`readableProject`)를 한 번 확인한 뒤 `checkMenuEnabled`를 거친다 | 모두 `AccessControl`(2-2)를 거쳐 관리자는 통과. **`checkMenuEnabled`는 관리자 분기가 없다**: 프로젝트 설정에서 이슈 메뉴를 끈 프로젝트의 `issues`, `issue`(라벨 관리 `issue/label*`은 제외), `issueform`, `copyLabels` 주소와 마일스톤 메뉴를 끈 프로젝트의 `milestones`, `milestone`, `newMilestoneForm` 주소는 **관리자에게도 404**이다(issue-F24, API 경로 `-_-api`는 제외) | 익명: 로그인 화면 403. 로그인: 오류 화면 403 (`error.forbidden.or.notfound` 또는 `error.forbidden`). 프로젝트 없음은 403(`projectNotFound`). 메뉴를 끈 주소는 404 오류 화면(`error.notfound`) |
 | `@NullProjectCheck` | 같은 단계 | 프로젝트가 있는지, 프로젝트나 주소가 가리키는 이슈나 글 하나를 읽을 수 있는지(`canRead`)를 보고 `checkMenuEnabled`를 거친다. 관리자는 읽기 판정을 통과한다. 그 밖의 권한은 컨트롤러가 본다 | 없거나 읽을 수 없으면 403 오류 화면(익명은 로그인 화면 403). 메뉴를 끈 주소는 404 |
 
 `@SiteManagerOnly`가 `@AnonymousCheck`보다 **바깥**에 있는 컨트롤러가 대부분이다(`@SiteManagerOnly` 다음 `@AnonymousCheck`, 예: `SiteUserController.kt`). 그래서 사이트가 익명을 막아도 익명은 로그인 폼이 아니라 403을 받는다(`SiteManagerOnly.kt`). 순서는 `AccessChainOrderTest`가 지킨다.
@@ -162,7 +162,7 @@ updated: 2027-01-01
 
 | 위치 | 규칙 | 관리자일 때 |
 |---|---|---|
-| `ProjectService.hasMember`(`domain/project/ProjectService.kt`) | 구성원 여부. `project_user` 행이거나 매니저이거나 **사이트 관리자** | 모든 프로젝트의 구성원으로 취급. `@CodeAccessCheck`(코드 열람을 구성원으로 제한한 프로젝트, `ProjectCheckStage.kt`)를 통과 |
+| `AccessControl.isCodeHidden`(`access/AccessControl.kt`) | 코드를 볼 수 없는지. 구성원, 직접 추가한 팀의 사람, **사이트 관리자**는 볼 수 있다 | 모든 프로젝트의 코드를 본다. `@CodeAccessCheck`(코드 열람을 구성원으로 제한한 프로젝트, `ProjectCheckStage.kt`)를 통과 |
 | `ProjectService.isGuest`, `ProjectViewContext.guest` | 역할이 없는 로그인 사용자 | 관리자는 게스트가 아니다 (v1.6 `ProjectUser.isGuest`) |
 | `OrganizationViewContext.guest`, `EnrollController.isOrganizationGuest`(`web/EnrollController.kt`) | 조직에 속하지 않은 로그인 사용자 | 관리자는 조직 게스트가 아니다. 그래서 조직 가입 신청 취소의 400 검사를 통과하지 못하는 쪽이 된다(관리자는 신청 기록이 없고 게스트도 아니므로 `ResponseEntity.badRequest()`, `EnrollController.kt`) |
 | `OrganizationService.visibleProjects`(`domain/project/OrganizationService.kt`) | 조직의 프로젝트 목록 | 조직 관리자 또는 **사이트 관리자**는 전부. `hideProjectListing`이 켜져도 관리자는 전부(첫 분기가 앞섬) |
@@ -428,7 +428,7 @@ API 경로는 먼저 `ApiScopeInterceptor`(`security/ApiScopeInterceptor.kt`)가
 | 설정 단축키 Q, 라벨 편집 링크 | 없음 | 보임 | 없음 | **없음, 서버는 허용** |
 | 프로젝트 탈퇴 단추(프로젝트 홈) | 역할 행이 있고 `LEAVE`가 참이면 | 같다 | 같다 | **역할 행이 있는 프로젝트만 보임**(구성원이 아니면 없음). 서버는 모든 프로젝트에서 허용 |
 | 가입 신청 단추(프로젝트) | 역할 없으면 보임 | 아니오 | 아니오 | **아니오(게스트가 아님)** |
-| 코드 열람 제한 프로젝트 | 구성원만 | 구성원 | 구성원 아니면 불가 | 허용(`hasMember`) |
+| 코드 열람 제한 프로젝트 | 구성원만 | 구성원 | 구성원 아니면 불가 | 허용(`isCodeHidden`) |
 | 규칙 묶음 우회(푸시, 병합) | 불가 | `bypassAdmins` 규칙이면 | 불가 | `bypassAdmins` 규칙이면 |
 | 목록 숨김일 때 `/projects` | 403 | 403 | 403 | **403**(이름 목록 JSON은 200) |
 | 목록 숨김일 때 조직 프로젝트 목록 | 제한 | 제한 | 전체 | **전체** |

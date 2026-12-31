@@ -47,7 +47,6 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 @AnonymousCheck
 class PullRequestActionController(
-    private val assembler: PullRequestPageAssembler,
     private val pullRequestBranches: dev.yona.domain.pullrequest.PullRequestBranchService,
     private val projectService: ProjectService,
     private val pullRequestService: PullRequestService,
