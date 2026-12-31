@@ -130,10 +130,6 @@ interface OAuthAuthorizationRepository : JpaRepository<OAuthAuthorization, Strin
     fun deleteByClient(@Param("clientRowId") clientRowId: Long): Int
 
     @Modifying
-    @Query("delete from OAuthAuthorization a where a.userId = :userId")
-    fun deleteByUser(@Param("userId") userId: Long): Int
-
-    @Modifying
     @Query("delete from OAuthAuthorization a where a.userId = :userId and a.clientRowId = :clientRowId")
     fun deleteByUserAndClient(@Param("userId") userId: Long, @Param("clientRowId") clientRowId: Long): Int
 }
@@ -190,10 +186,6 @@ interface OAuthConsentRepository : JpaRepository<OAuthConsent, Long> {
     @Modifying
     @Query("delete from OAuthConsent c where c.clientRowId = :clientRowId")
     fun deleteByClient(@Param("clientRowId") clientRowId: Long): Int
-
-    @Modifying
-    @Query("delete from OAuthConsent c where c.userId = :userId")
-    fun deleteByUser(@Param("userId") userId: Long): Int
 
     @Modifying
     @Query("delete from OAuthConsent c where c.userId = :userId and c.clientRowId = :clientRowId")

@@ -17,7 +17,7 @@ updated: 2026-12-31
 
 - `ProjectUserRepository.findFirstByUserIdAndProjectId`를 지운다(선생님 승인, 2026-12-31). 역할을 가리지 않아 사이트 관리자 역할의 행을 구성원으로 읽을 수 있는 조회이다.
 - 이 함수를 쓰던 시험 세 파일(`ProjectTransferTest`, `SiteUserManagementTest`, `ProjectMemberTest`)은 사이트 관리자 역할을 빼는 `findFirstByUserIdAndProjectIdAndRoleIdNot`을 쓴다.
-- 같은 종류의 함수 9개도 지운다(I-78, 선생님 승인, 2026-12-31). `UnusedRepositoryFunctionTest`가 저장소 전체에 제품이 부르지 않는 함수가 없는지 지킨다.
+- 같은 종류의 함수 11개도 지운다(I-78, I-79, 선생님 승인, 2026-12-31). `UnusedRepositoryFunctionTest`가 저장소 전체에 제품이 부르지 않는 함수가 없는지 지킨다.
 
 ## 2. 이전 안내와 릴리스 노트 (I-17, I-18)
 

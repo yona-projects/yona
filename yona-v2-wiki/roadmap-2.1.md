@@ -217,7 +217,7 @@ Yona 2.1에서 만드는 것, 각 단계의 진행 상태, 작업하다 찾은 �
 | I-76 | 게시글을 고치며 새로 부른 사람에게 알림이 가지 않는다. 이슈를 고칠 때는 간다. v1.6과 같다. 코드로 확인했다 | T5 | D-172 | 완료(2026-12-31) |
 | I-77 | 팀을 지우는 요청과 팀에 사람이나 프로젝트 권한을 더하는 요청이 겹치면 외래 키에 걸려 하나가 500이 된다. 리뷰 요청이 생기면 한 곳이 더 늘어난다. T6의 명세를 쓰다 찾았다 | T6 | 나중 요청이 "존재하지 않는 팀입니다"로 답한다. 겹친 요청의 시험이 있다 | 완료(2026-12-31) |
 | I-78 | 제품 코드가 부르지 않는 함수가 9개 더 있다(2.1 이전부터). `IssueRepository`의 `countByMilestoneIdAndState`, `findByProjectId`, `findByProjectIdOrderByIdAsc`, `RulesetRepository.findByProjectIdOrderByNameAsc`, `MentionRepository.findByUserIdAndResourceType`, `RecentProjectRepository.countByUserId`, `RecentIssueRepository.findByUserIdOrderByIdAsc`, `PullRequest.isReviewedBy`, `RepositoryService.createWiki` | T8 | **지우기로 정했다(선생님, 2026-12-31).** 이것을 쓰던 시험을 고치고, 저장소 전체에 쓰지 않는 함수가 없는지 시험으로 지킨다 | 완료(2026-12-31) |
-| I-79 | 제품과 시험 어느 쪽도 부르지 않는 함수가 2개 더 있다: `OAuthAuthorizationRepository.deleteByUser`, `OAuthConsentRepository.deleteByUser`(2.1 이전부터). 사용자를 지울 때의 정리는 `SiteUserService`가 두 테이블을 직접 지운다. I-78의 시험이 찾았다 | T8 | 지울지 정한다. 지우면 `UnusedRepositoryFunctionTest`의 예외를 없앤다 | **결정 필요** |
+| I-79 | 제품과 시험 어느 쪽도 부르지 않는 함수가 2개 더 있다: `OAuthAuthorizationRepository.deleteByUser`, `OAuthConsentRepository.deleteByUser`(2.1 이전부터). 사용자를 지울 때의 정리는 `SiteUserService`가 두 테이블을 직접 지운다. I-78의 시험이 찾았다 | T8 | **지우기로 정했다(선생님, 2026-12-31).** `UnusedRepositoryFunctionTest`의 예외가 없다 | 완료(2026-12-31) |
 
 ### 3.2 서브 조직
 
