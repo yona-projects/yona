@@ -94,7 +94,7 @@ updated: 2026-12-30
 
 - 권한은 이름(`READ`, `WRITE`, `ADMIN`)으로 저장한다. 순서를 숫자로 저장하면 사이에 단계를 끼울 때 기존 값을 바꿔야 한다. 값의 목록을 DB의 `CHECK`로 막지 않는다(`ddl-auto: update`가 고치지 못한다).
 - 하위 팀과 비밀 팀의 열은 지금 만들지 않는다. 필요할 때 빈 값을 허용하는 열로 더하면 된다.
-- 단계 6에서 `pull_request_review_team_request`(`pull_request_id`, `team_id`, `requested_by`, `created_date`)를 더한다.
+- 단계 6에서 `pull_request_review_team_request`(`pull_request_id`, `team_id`)를 더한다. 요청한 사람과 때는 타임라인에 있어 두지 않는다([단계 6](team-stage-6.md) 3절).
 
 ### 4.2 규칙
 
@@ -269,7 +269,7 @@ GitHub의 단계 표는 공식 문서에서 가져왔고, Yona의 현재 요구 
 
 ### 5.2 단계 목록
 
-상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md), [단계 2](team-stage-2.md), [단계 3](team-stage-3.md), [단계 4](team-stage-4.md), [단계 5](team-stage-5.md)
+상세 명세: [단계 0](team-stage-0.md), [단계 1](team-stage-1.md), [단계 2](team-stage-2.md), [단계 3](team-stage-3.md), [단계 4](team-stage-4.md), [단계 5](team-stage-5.md), [단계 6](team-stage-6.md)
 
 | 단계 | 내용 | 끝나는 기준 |
 |---|---|---|

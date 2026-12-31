@@ -26,7 +26,7 @@ updated: 2026-12-29
 | `IssueDeletedActivity` | `RESOURCE_DELETED` | `[프로젝트] 제목 (#번호)`, 리소스는 프로젝트 | 이전=본문, 새 값=지운 사람 | 실제 구독자 + 본문 멘션 − 지운 사람 |
 | `IssueCommentActivity` | `NEW_COMMENT`, `COMMENT_UPDATED` | `Re: …` | 이전=이전 내용, 새 값=댓글 | `NotificationReceivers.forIssueComment` |
 | `PostingCreatedActivity` | `NEW_POSTING` | `[프로젝트] 제목 (번호)` | 새 값=본문 | 글의 실제 구독자 + 멘션 − 작성자 |
-| `PostingUpdatedActivity` | `POSTING_BODY_CHANGED` | `[프로젝트] 제목 (번호)` | 이전, 새 본문 | 글 필수 수신자 |
+| `PostingUpdatedActivity` | `POSTING_BODY_CHANGED` | `[프로젝트] 제목 (번호)` | 이전, 새 본문 | 글 필수 수신자 + 새로 멘션된 사용자(D-172) |
 | `PostingDeletedActivity` | `RESOURCE_DELETED` | 〃 | 이전=본문, 새 값=지운 사람 | 글의 실제 구독자 + 멘션 − 지운 사람 |
 | `PostingCommentActivity` | `NEW_COMMENT`, `COMMENT_UPDATED` | `Re: …` | 〃 | `forPostingComment` |
 | `ProjectMemberRequestEvent`, `OrganizationMemberRequestEvent` | `MEMBER_ENROLL_REQUEST`, `MEMBER_ENROLL_ACCEPT`, `ORGANIZATION_*` | 메시지 키 `notification.member.request.*` | 새 값=상태, 이전=반대 상태 | 프로젝트는 구독 중인 관리자, 조직은 조직 관리자. 수락과 거절이면 처리한 사람을 빼고 신청한 사용자를 더한다 |
