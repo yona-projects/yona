@@ -32,6 +32,18 @@ interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecifica
     @Query("update PullRequest p set p.isMerging = false where p.isMerging = true")
     fun clearMerging(): Int
 
+    /** `refs/`로 시작하지 않는 보내는 브랜치의 이름 앞에 `refs/heads/`를 붙이고, 바꾼 행의 수를 돌려준다. `HEAD`와 빈 이름은 그대로 둔다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update PullRequest p set p.fromBranch = concat('refs/heads/', p.fromBranch) where p.fromBranch not like 'refs/%' and p.fromBranch <> 'HEAD' and p.fromBranch <> ''")
+    fun completeFromBranches(): Int
+
+    /** `refs/`로 시작하지 않는 받는 브랜치의 이름 앞에 `refs/heads/`를 붙이고, 바꾼 행의 수를 돌려준다. `HEAD`와 빈 이름은 그대로 둔다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update PullRequest p set p.toBranch = concat('refs/heads/', p.toBranch) where p.toBranch not like 'refs/%' and p.toBranch <> 'HEAD' and p.toBranch <> ''")
+    fun completeToBranches(): Int
+
     /** [projectId]번 프로젝트가 받은 풀 리퀘스트의 가장 큰 번호이다. 하나도 없으면 `null`이다. */
     @Query("select max(p.number) from PullRequest p where p.toProject.id = :projectId")
     fun findMaxNumber(projectId: Long): Long?

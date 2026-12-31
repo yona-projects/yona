@@ -147,8 +147,14 @@ class AutoLinkRenderer(
         fun mention(text: String): Link? = MentionNames.candidates(text).firstNotNullOfOrNull { name -> name(name)?.copy(rest = text.substring(name.length)) }
 
         private fun name(path: String): Link? {
-            if (path !in names) names[path] = if ('/' in path) teamLink(path, forMail) ?: projectLink(paths.find(path), readable) else userLink(path, lang)
+            if (path !in names) names[path] = if ('/' in path) ownedLink(path) else userLink(path, lang)
             return names[path]
+        }
+
+        /** 팀이 쓰는 이름이면 팀의 링크이거나 링크가 없다. 팀은 이름을 바꾼 프로젝트의 옛 이름을 쓸 수 있어, 팀을 볼 수 없다고 그 프로젝트의 링크로 바꾸면 엉뚱한 곳을 가리킨다(I-705). */
+        private fun ownedLink(path: String): Link? {
+            val team = organizations.findByNameIgnoreCase(path.substringBeforeLast("/"))?.let { teams.find(it, path.substringAfterLast("/")) }
+            return if (team != null) teamLink(team, forMail) else projectLink(paths.find(path), readable)
         }
     }
 
@@ -306,10 +312,9 @@ class AutoLinkRenderer(
     }
 
     /** 팀의 링크이다. 팀을 볼 수 없는 사람에게는 있는지도 알리지 않는다. 메일은 받는 사람마다 볼 수 있는지가 달라 링크로 바꾸지 않는다. */
-    private fun teamLink(path: String, forMail: Boolean): Link? {
-        if (forMail) return null
-        val organization = organizations.findByNameIgnoreCase(path.substringBeforeLast("/"))?.takeIf { teams.visibleTo(it, currentUserProvider.get().user) } ?: return null
-        val team = teams.find(organization, path.substringAfterLast("/")) ?: return null
+    private fun teamLink(team: dev.yona.domain.team.Team, forMail: Boolean): Link? {
+        val organization = requireNotNull(team.organization)
+        if (forMail || !teams.visibleTo(organization, currentUserProvider.get().user)) return null
         return Link(siteUrls.path(UrlPaths.teamPath(organization.name, team.name)), null, "<span class='team-link'>@${escapeText(organization.name)}/${escapeText(team.name)}</span>")
     }
 

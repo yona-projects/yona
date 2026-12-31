@@ -35,7 +35,7 @@ updated: 2027-01-01
 
 ## 팀에 리뷰 요청
 
-풀 리퀘스트의 리뷰어 칸에서 사람과 함께 팀(`조직/팀`)을 찾아 요청한다. 후보는 팀을 볼 수 있는 사람과 프로젝트 관리자에게만 나오고, 풀 리퀘스트를 볼 수 있는 구성원이 있는 팀뿐이다. 구성원 한 명이 리뷰하면 그 사람이 든 팀의 요청이 모두 지워진다. 요청은 `POST …/pullRequest/:번호/reviewRequests`에 `{"reviewer": "조직/팀"}`, 취소는 `POST …/teamReviewRequests/:팀 번호/delete`이다. 규칙은 [team-stage-6.md](../architecture/team-stage-6.md) 2절에 있다.
+풀 리퀘스트의 리뷰어 칸에서 사람과 함께 팀(`조직/팀`)을 찾아 요청한다. 후보는 팀을 볼 수 있는 사람과 프로젝트 관리자에게만 나오고, 풀 리퀘스트를 볼 수 있는 구성원이 있는 팀뿐이다. 구성원 한 명이 리뷰하면 그 사람이 든 팀의 요청이 모두 지워진다. 팀을 지우거나 프로젝트를 다른 소유자에게 이전하면 함께 지워지지만, 팀의 프로젝트 권한만 거두면 남으므로 직접 취소한다. 구성원에서 뺀 사람에게 한 요청도 그렇다(A-789). 요청은 `POST …/pullRequest/:번호/reviewRequests`에 `{"reviewer": "조직/팀"}`, 취소는 `POST …/teamReviewRequests/:팀 번호/delete`이다. 규칙은 [team-stage-6.md](../architecture/team-stage-6.md) 2절에 있다.
 
 ## 외부 REST와 명령
 

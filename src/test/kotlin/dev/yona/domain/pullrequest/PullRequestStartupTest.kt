@@ -57,6 +57,17 @@ class PullRequestStartupTest : AbstractIntegrationTest() {
         assertEquals(State.OPEN, pullRequests.findById(open.id!!).get().state); assertNull(pullRequests.findById(open.id!!).get().received)
     }
 
+    @Test
+    fun `짧은 이름으로 담은 브랜치를 전체 이름으로 바꾼다 (I-706)`() {
+        val p = project()
+        val short = pull(p, 1).also { it.fromBranch = "feature/a"; it.toBranch = "main" }; val full = pull(p, 2).also { it.fromBranch = "refs/heads/b"; it.toBranch = "HEAD" }; val none = pull(p, 3)
+        entityManager.flush(); assertEquals(2, recovery.completeBranchNames()); entityManager.clear()
+        assertEquals(
+            listOf("refs/heads/feature/a" to "refs/heads/main", "refs/heads/b" to "HEAD", null to null),
+            listOf(short, full, none).map { made -> pullRequests.findById(made.id!!).get().let { it.fromBranch to it.toBranch } }
+        )
+    }
+
     @Autowired private lateinit var recovery: PullRequestCheckRecovery
 
     @Test

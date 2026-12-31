@@ -69,6 +69,16 @@ class TeamMentionTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `이름을 바꾼 프로젝트의 옛 이름을 팀이 쓰면 팀을 볼 수 없는 사람에게 그 프로젝트의 링크로 보이지 않는다 (I-705)`() {
+        val project = given.project(organization, scope = ProjectScope.PUBLIC).also { it.previousOwnerLoginId = organization.name; it.previousName = "crew"; it.previousNameChangedTime = System.currentTimeMillis() }
+        SecurityContextHolder.setContext(SecurityContextImpl(YonaAuthentication.of(given.user())))
+        fun html(forMail: Boolean) = renderer.render("<p>@${organization.name}/crew</p>", project, null, forMail)
+        assertEquals(true, "/${project.owner}/${project.name}" in html(false), "팀이 없으면 옛 이름으로 찾는다")
+        given.team(organization, "crew")
+        assertEquals(listOf("<p>@${organization.name}/crew</p>", "<p>@${organization.name}/crew</p>"), listOf(html(false), html(true)))
+    }
+
+    @Test
     fun `팀을 여럿 불러도 질의가 늘지 않는다`() {
         val names = (1..12).map { n -> given.team(organization, "q$n").also { given.put(it, given.orgUser(organization)) }.name }
         val one = QueryCounter.count { assertEquals(1, called("@${organization.name}/q1").size) }

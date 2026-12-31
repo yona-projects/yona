@@ -122,6 +122,10 @@ try {
   await scene('빗금으로 이어 부른 사람도 모두 링크가 되고 알림이 간다', 'boss', { links: ['/late', '/홍길동'], late: true, 홍길동: true }, async () => {
     await comment('boss', '/acme/secret/issue/1', '@late/@홍길동 열여덟째부름'); const { links } = await last('boss'); return { links, ...await notified('열여덟째부름', ['late', '홍길동']) };
   });
+  await scene('이름을 바꾼 프로젝트의 옛 이름을 쓰는 팀은 볼 수 없는 사람에게 그 프로젝트의 링크로 보이지 않는다', 'stranger', { insider: ['/organizations/acme/teams/oldname'], outsider: [] }, async () => {
+    await boss.api('POST', '/orgs/acme/projects', { name: 'oldname', scope: 'PUBLIC', vcs: 'GIT' }); await boss.api('PATCH', '/owners/acme/projects/oldname', { name: 'newname' }); await boss.api('POST', '/orgs/acme/teams', { name: 'oldname' });
+    await comment('boss', '/acme/open/issue/1', '@acme/oldname 열아홉째부름'); const insider = (await last('boss')).links; await go('stranger', '/acme/open/issue/1'); return { insider, outsider: (await last('stranger')).links };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);
