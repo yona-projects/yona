@@ -160,4 +160,14 @@ class TeamServiceTest : AbstractIntegrationTest() {
     }
 
     private fun details(json: String?): Map<String, String?> = tools.jackson.databind.json.JsonMapper.builder().build().readTree(json ?: "{}").let { node -> node.propertyNames().associateWith { node[it].takeIf { v -> !v.isNull }?.asString() } }
+
+    @Test
+    fun `설명의 줄바꿈은 한 글자로 세고 빈 설명은 없는 것과 같아 기록을 남기지 않는다 (I-88, I-89)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN)
+        val lines = List(4) { "가".repeat(63) }; val team = service.create(organization, "lines", lines.joinToString("\r\n"), admin).team!!
+        assertEquals(lines.joinToString("\n"), team.description); assertEquals(TeamError.DESCRIPTION_TOO_LONG, service.create(organization, "long", "가".repeat(256), admin).error)
+        val plain = service.create(organization, "plain", null, admin).team!!; val before = recorded("org.team_updated").size
+        assertEquals(null, service.update(plain, "plain", "", true, admin)); assertEquals(before, recorded("org.team_updated").size)
+        assertEquals(null, service.update(team, "lines", " ", true, admin)); assertEquals(null, team.description); assertEquals(before + 1, recorded("org.team_updated").size)
+    }
 }

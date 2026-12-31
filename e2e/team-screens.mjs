@@ -128,6 +128,12 @@ try {
     return { push: await each(['boss', 'crew', 'plain'], '/acme/blank/code', async (id) => (await pages[id].locator('body').innerText()).includes('git push')).then(({ boss, plain, crew }) => ({ boss, plain, crew })), clone, milestone };
   });
 
+  await scene('줄바꿈이 있는 설명을 화면의 제한까지 쓸 수 있고 넘게는 쓰지 못한다', 'boss', { created: '/organizations/acme/teams/lines', length: 255 }, async () => {
+    const text = ['가', '나', '다', '라'].map((c) => c.repeat(63)).join('\n'); await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('lines');
+    await pages.boss.locator('#team-form [name=description]').click(); await pages.boss.keyboard.insertText(text + '넘침'); await press('boss', '#team-form button[type=submit]'); const created = at('boss');
+    await go('boss', `${created}/settings`); return { created, length: (await pages.boss.locator('#team-settings [name=description]').inputValue()).length };
+  });
+
   // --- 폭마다 찍는다. 팀이 있는 화면을 보이도록 자료를 조금 더 넣는다
   if (!failed) {
     await go('boss', '/organizations/acme/teams/readers'); await choose('boss', '#team-add-member select', 'Name lead'); await press('boss', '#team-add-member button[type=submit]');

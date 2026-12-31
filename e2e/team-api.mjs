@@ -62,6 +62,11 @@ try {
     const pending = async () => { await go('/acme/secret/pullRequest/1'); return page.locator('#review-area .reviewer-row.pending[data-login-id="acme/디자인"]').count(); };
     const request = yona('boss', 'pr', 'edit', '1', '--repo', 'acme/secret', '--add-reviewer', 'acme/디자인').ok; const waiting = await pending(); const cancel = yona('boss', 'pr', 'edit', '1', '--repo', 'acme/secret', '--remove-reviewer', 'acme/디자인').ok; return { request, pending: waiting, cancel, after: await pending() };
   });
+  await scene('저장소 범위가 없는 토큰은 팀의 비공개 프로젝트를 보거나 권한을 바꾸지 못하고 화면의 권한이 그대로이다', { hidden: [true, false], refused: [false, false, false], member: true, secret: 'WRITE', full: [true, 'ADMIN'] }, async () => {
+    const full = boss.token; await boss.deviceToken('read:org write:org', 'yona-e2e-narrow'); const view = yona('boss', 'team', 'view', 'acme/디자인'); const refused = [yona('boss', 'team', 'project', 'add', 'acme/디자인', 'secret', '--permission', 'admin').ok, yona('boss', 'team', 'project', 'remove', 'acme/디자인', 'secret').ok, yona('boss', 'team', 'edit', 'acme/디자인', '--all-projects', 'admin').ok]; const member = yona('boss', 'team', 'member', 'add', 'acme/디자인', 'plain').ok; boss.token = full;
+    const permission = async () => { await go('/acme/secret/setting/teams'); return page.locator('#project-teams [data-team="디자인"]').getAttribute('data-permission'); }; const secret = await permission();
+    return { hidden: [view.ok, view.text.includes('acme/secret')], refused, member, secret, full: [yona('boss', 'team', 'project', 'add', 'acme/디자인', 'secret', '--permission', 'admin').ok, await permission()] };
+  });
   await scene('담당자가 아닌 사람은 고치거나 지우지 못하고 관리자가 지우면 화면에서 없어진다', { plain: [false, false], kept: 1, edited: [true, 'ux'], noYes: false, deleted: true, rows: 0 }, async () => {
     const plain = [yona('plain', 'team', 'edit', 'acme/디자인', '--name', 'mine').ok, yona('plain', 'team', 'delete', 'acme/디자인', '--yes').ok]; await go('/organizations/acme/teams'); const kept = await page.locator('#team-list [data-team="디자인"]').count();
     const renamed = yona('lead', 'team', 'edit', 'acme/디자인', '--name', 'ux').ok; await go('/organizations/acme/teams/ux'); const title = (await page.locator('.team-title').innerText()).trim();

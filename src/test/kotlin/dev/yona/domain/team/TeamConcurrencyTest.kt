@@ -106,4 +106,79 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
             transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         }
     }
+
+    @Autowired private lateinit var teams: TeamRepository
+    @Autowired private lateinit var organizations: dev.yona.domain.project.OrganizationRepository
+    @Autowired private lateinit var nameLocks: dev.yona.domain.project.ProjectNameLocks
+
+    /** [first]의 트랜잭션이 끝나기 전에 [second]의 트랜잭션을 시작한 결과이다. [second]는 [prepare]로 읽어 둔 것을 가지고 기다린다. */
+    private fun <P, T> overlapping(first: () -> Unit, prepare: () -> P, second: (P) -> T): T {
+        val transactions = TransactionTemplate(transactionManager); val done = CountDownLatch(1); val prepared = CountDownLatch(1)
+        val later = CompletableFuture.supplyAsync { transactions.execute { val read = prepare(); prepared.countDown(); done.await(20, TimeUnit.SECONDS); listOf(second(read)) }!!.single() }
+        prepared.await(20, TimeUnit.SECONDS)
+        CompletableFuture.runAsync { transactions.executeWithoutResult { first(); done.countDown(); Thread.sleep(700) } }.get(30, TimeUnit.SECONDS)
+        return later.get(30, TimeUnit.SECONDS)
+    }
+
+    private fun cleaned(organization: dev.yona.domain.project.Organization, act: () -> Unit) {
+        audit.record(AuditEvent("test.prepared")); val transactions = TransactionTemplate(transactionManager)
+        try { act() } finally {
+            transactions.executeWithoutResult { cleanup.organizationDeleted(organization.id!!) }
+            management.delete(organizations.findById(organization.id!!).get()); users.deleteAll(users.findAll().filter { it.loginId!!.startsWith("tm") })
+            transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
+        }
+    }
+
+    @Test
+    fun `기다리던 저장이 그 사이 거둔 권한과 바뀐 이름을 되돌리지 않고 담당자에서 빠진 사람은 거절한다 (I-80)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val lead = given.orgUser(organization)
+        cleaned(organization) {
+            fun team() = given.team(organization, all = TeamPermission.ADMIN).also { given.put(it, lead, TeamRole.MAINTAINER) }
+            fun state(team: Team) = teams.findById(team.id!!).get().let { listOf(it.name, it.description, it.allProjectsPermission) }
+            val revoked = team(); val renamed = team(); val dismissed = team()
+            assertEquals(null, overlapping({ assertEquals(null, service.setAllProjectsPermission(revoked, null, admin)) }, { teams.findById(revoked.id!!).get() }) { service.update(it, it.name, "새 설명", true, lead) })
+            assertEquals(listOf(revoked.name, "새 설명", null), state(revoked))
+            assertEquals(null, overlapping({ assertEquals(null, service.update(renamed, "바뀐이름", null, true, admin)) }, { teams.findById(renamed.id!!).get() }) { service.update(it, null, "새 설명", null, lead) })
+            assertEquals(listOf("바뀐이름", "새 설명", TeamPermission.ADMIN), state(renamed))
+            assertEquals(TeamError.FORBIDDEN, overlapping({ assertEquals(null, service.removeMember(dismissed, lead.id!!, admin)) }, { teams.findById(dismissed.id!!).get().also { service.canManage(it, lead) } }) { service.update(it, it.name, "새 설명", true, lead) })
+            assertEquals(null, state(dismissed)[1])
+        }
+    }
+
+    @Test
+    fun `조직 정보를 저장하는 요청과 겹쳐도 팀 만들기 설정이 남는다 (I-80)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN)
+        cleaned(organization) {
+            overlapping({ assertEquals(null, service.setMembersCanCreate(organizations.findById(organization.id!!).get(), false, admin)) }, { organizations.findById(organization.id!!).get() }) { it.descr = "새 소개"; organizations.save(it) }
+            assertEquals(listOf<Any?>("새 소개", false), organizations.findById(organization.id!!).get().let { listOf(it.descr, it.membersCanCreateTeams) })
+        }
+    }
+
+    @Test
+    fun `조직에서 내보내는 중인 사람은 팀을 만들지 못한다 (I-82)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val leaving = given.orgUser(organization); val staying = given.orgUser(organization)
+        cleaned(organization) {
+            fun created(user: dev.yona.domain.user.User, name: String): TeamError? {
+                val transactions = TransactionTemplate(transactionManager); val removed = CountDownLatch(1); val creating = CountDownLatch(1)
+                val removal = CompletableFuture.runAsync { transactions.executeWithoutResult { assertEquals(null, management.removeMember(organization, admin, leaving.id!!)); removed.countDown(); creating.await(10, TimeUnit.SECONDS); Thread.sleep(700) } }
+                removed.await(20, TimeUnit.SECONDS)
+                val result = CompletableFuture.supplyAsync { creating.countDown(); service.create(organization, name, null, user).error }
+                removal.get(30, TimeUnit.SECONDS); return result.get(30, TimeUnit.SECONDS)
+            }
+            assertEquals(TeamError.FORBIDDEN, created(leaving, "leaving")); assertEquals(null, service.create(organization, "staying", null, staying).error)
+            assertEquals(listOf("staying"), teams.findByOrganizationId(organization.id!!).map { it.name })
+        }
+    }
+
+    @Test
+    fun `이름을 잠근 채 조직 행을 바꾸는 요청과 팀 이름을 바꾸는 요청이 서로 기다리지 않는다 (I-83)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val team = given.team(organization)
+        cleaned(organization) {
+            val transactions = TransactionTemplate(transactionManager); val named = CountDownLatch(1); val renaming = CountDownLatch(1)
+            val other = CompletableFuture.runAsync { transactions.executeWithoutResult { nameLocks.holdOrganization(organization, organization.name + "x"); named.countDown(); renaming.await(10, TimeUnit.SECONDS); Thread.sleep(700); organizations.lockById(organization.id!!) } }
+            named.await(20, TimeUnit.SECONDS)
+            val rename = CompletableFuture.supplyAsync { renaming.countDown(); service.update(team, "newname", null, true, admin) }
+            other.get(10, TimeUnit.SECONDS); assertEquals(null, rename.get(10, TimeUnit.SECONDS)); assertEquals("newname", teams.findById(team.id!!).get().name)
+        }
+    }
 }

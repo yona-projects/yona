@@ -16,6 +16,7 @@ import dev.yona.domain.team.TeamService
 import dev.yona.domain.team.TeamUser
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.security.ApiRequirement
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.api.docs.ApiTags
 import dev.yona.web.api.docs.ProjectTeamListResult
@@ -39,6 +40,7 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.interceptor.TransactionAspectSupport
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -53,7 +55,7 @@ import io.swagger.v3.oas.annotations.parameters.RequestBody as BodyDoc
 /**
  * 조직의 팀을 다루는 외부 REST이다(추가 개발 항목 X-44, `architecture/team-stage-7.md` 1절). 누가 무엇을 하는지는 화면([dev.yona.web.organization.TeamController])과 같이 [TeamService]와 [TeamDirectory]가 정한다.
  *
- * 범위는 읽기 `read:org`, 바꾸기 `write:org`이고 프로젝트에 들어온 팀의 조회만 `read:repo`이다. 팀을 볼 수 없는 사람에게는 팀이 있는지와 상관없이 403이다. 권한과 역할은 소문자(`read`, `maintainer` 등)로 쓴다.
+ * 범위는 읽기 `read:org`, 바꾸기 `write:org`이고 프로젝트에 들어온 팀의 조회만 `read:repo`이다. 팀의 프로젝트는 그 프로젝트에 닿는 범위도 있어야 보이고 바뀐다([ApiScopeGuard]). 팀을 볼 수 없는 사람에게는 팀이 있는지와 상관없이 403이다. 권한과 역할은 소문자(`read`, `maintainer` 등)로 쓴다.
  */
 @Controller
 @AnonymousCheck
@@ -67,6 +69,7 @@ class ExternalTeamApiController(
     private val accessControl: AccessControl,
     private val requests: ApiRequests,
     private val support: PullRequestApiSupport,
+    private val scopeGuard: ApiScopeGuard,
     private val pullRequestJson: PullRequestJson
 ) {
 
@@ -106,7 +109,7 @@ class ExternalTeamApiController(
     fun get(@PathVariable org: String, @PathVariable team: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer -> ok(node(found, viewer)) }
 
     /** 보낸 항목만 바꾼다. 하나라도 할 수 없거나 틀리면 아무것도 바꾸지 않는다. */
-    @ApiOperation(operationId = "updateTeam", tags = [ApiTags.ORGANIZATION], summary = "팀 설정 바꾸기", description = "보낸 항목만 바꾼다. 팀 담당자와 조직 관리자가 하고, `allProjectsPermission`은 비공개 프로젝트까지 열리므로 조직 관리자만 한다. 하나라도 할 수 없으면 아무것도 바꾸지 않는다.")
+    @ApiOperation(operationId = "updateTeam", tags = [ApiTags.ORGANIZATION], summary = "팀 설정 바꾸기", description = "보낸 항목만 바꾼다. 팀 담당자와 조직 관리자가 하고, `allProjectsPermission`은 비공개 프로젝트까지 열리므로 조직 관리자만 하고 토큰에 `repo` 범위도 있어야 한다. 하나라도 할 수 없으면 아무것도 바꾸지 않는다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = TeamPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "바뀐 팀", content = [Content(schema = Schema(implementation = TeamResult::class))])
     @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 값이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -121,11 +124,17 @@ class ExternalTeamApiController(
         // 값과 권한을 모두 확인한 뒤에 바꾼다. 앞의 것만 바뀐 채 거절하지 않게 한다
         val permission = if (everywhere && !json.get("allProjectsPermission").isNull) permission(json.get("allProjectsPermission")) else null
         if (everywhere && !accessControl.isAllowed(viewer, requireNotNull(found.organization).asResource(), Operation.UPDATE)) return@inTeam denial(TeamError.FORBIDDEN)
+        if (everywhere) scopeGuard.denyPrivate(request)?.let { return@inTeam it }
         if (settings) {
-            val name = if (json.has("name")) json.get("name").text("name") else found.name; val description = if (json.has("description")) json.get("description").text("description") else found.description
-            service.update(found, name, description, json.flag("notificationsEnabled") ?: (found.notificationsEnabled != false), viewer)?.let { return@inTeam denial(it) }
+            // 보내지 않은 항목은 `null`로 넘겨 그대로 둔다. 읽어 둔 값을 넘기면 그 사이 바뀐 것을 되돌린다
+            fun sent(name: String) = if (json.has(name)) json.get(name).text(name).orEmpty() else null
+            service.update(found, sent("name"), sent("description"), json.flag("notificationsEnabled"), viewer)?.let { return@inTeam denial(it) }
         }
-        if (everywhere) service.setAllProjectsPermission(found, permission, viewer)?.let { return@inTeam denial(it) }
+        if (everywhere) service.setAllProjectsPermission(found, permission, viewer)?.let {
+            // 확인한 뒤에 조직 관리자에서 내려온 경우이다. 앞에서 저장한 설정도 되돌린다
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+            return@inTeam denial(it)
+        }
         ok(node(found, viewer))
     }
 
@@ -180,17 +189,17 @@ class ExternalTeamApiController(
     // --- 프로젝트 권한 ---
 
     /** 팀을 직접 추가한 프로젝트 가운데 토큰 주인이 읽을 수 있는 것이다. */
-    @ApiOperation(operationId = "listTeamProjects", tags = [ApiTags.ORGANIZATION], summary = "팀의 프로젝트 목록", description = "팀을 직접 추가한 프로젝트와 권한이다. 토큰 주인이 읽을 수 있는 것만 나온다. 조직의 모든 프로젝트에 가진 권한은 팀의 `allProjectsPermission`이다.")
+    @ApiOperation(operationId = "listTeamProjects", tags = [ApiTags.ORGANIZATION], summary = "팀의 프로젝트 목록", description = "팀을 직접 추가한 프로젝트와 권한이다. 토큰 주인이 읽을 수 있고 토큰의 범위(`read:repo`, 공개 프로젝트는 `public_repo`)가 닿는 것만 나온다. 조직의 모든 프로젝트에 가진 권한은 팀의 `allProjectsPermission`이다.")
     @ApiResponse(responseCode = "200", description = "프로젝트 목록", content = [Content(schema = Schema(implementation = TeamProjectListResult::class))])
     @ApiResponse(responseCode = "404", description = "조직이나 팀이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("$TEAM/projects")
     @Transactional(readOnly = true)
     fun projects(@PathVariable org: String, @PathVariable team: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        ok(directory.projects(found, viewer).map { projectNode(requireNotNull(it.project), requireNotNull(it.permission)) })
+        ok(directory.projects(found, viewer).filter { scopeGuard.allows(requireNotNull(it.project), ApiRequirement.RepoRead) }.map { projectNode(requireNotNull(it.project), requireNotNull(it.permission)) })
     }
 
     /** 팀이 프로젝트에 가질 권한을 정한다. */
-    @ApiOperation(operationId = "setTeamProject", tags = [ApiTags.ORGANIZATION], summary = "팀에 프로젝트 권한 주기", description = "팀이 그 조직의 프로젝트에 가질 권한을 정한다. 그 프로젝트의 관리자와 조직 관리자가 한다.")
+    @ApiOperation(operationId = "setTeamProject", tags = [ApiTags.ORGANIZATION], summary = "팀에 프로젝트 권한 주기", description = "팀이 그 조직의 프로젝트에 가질 권한을 정한다. 그 프로젝트의 관리자와 조직 관리자가 한다. 프로젝트에 닿는 토큰 범위(`repo`, 공개 프로젝트는 `public_repo`)도 있어야 한다.")
     @BodyDoc(description = "권한", required = true, content = [Content(schema = Schema(implementation = TeamProjectRequest::class))])
     @ApiResponse(responseCode = "200", description = "정한 권한", content = [Content(schema = Schema(implementation = TeamProjectResult::class))])
     @ApiResponse(responseCode = "400", description = "권한이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -198,20 +207,22 @@ class ExternalTeamApiController(
     @PutMapping("$TEAM/projects/{projectName}")
     @Transactional
     fun setProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        val project = readable(found, projectName, viewer) ?: return@inTeam requests.notFound()
+        val project = readable(found, projectName, viewer) ?: return@inTeam scopeGuard.denyPrivate(request) ?: requests.notFound() // 범위가 모자라면 있는지도 알리지 않는다
+        scopeGuard.deny(project, request, modifies = true)?.let { return@inTeam it }
         val json = requests.json(request) ?: return@inTeam expectingJson()
         val permission = permission(json.get("permission"))
         service.setProjectPermission(found, project, permission, viewer)?.let { denial(it) } ?: ok(projectNode(project, permission))
     }
 
     /** 팀이 프로젝트에 직접 가진 권한을 거둔다. */
-    @ApiOperation(operationId = "removeTeamProject", tags = [ApiTags.ORGANIZATION], summary = "팀의 프로젝트 권한 거두기", description = "팀에 직접 준 권한을 거둔다. 조직의 모든 프로젝트에 가진 권한은 남는다. 그 프로젝트의 관리자와 조직 관리자가 한다.")
+    @ApiOperation(operationId = "removeTeamProject", tags = [ApiTags.ORGANIZATION], summary = "팀의 프로젝트 권한 거두기", description = "팀에 직접 준 권한을 거둔다. 조직의 모든 프로젝트에 가진 권한은 남는다. 그 프로젝트의 관리자와 조직 관리자가 한다. 프로젝트에 닿는 토큰 범위(`repo`, 공개 프로젝트는 `public_repo`)도 있어야 한다.")
     @ApiResponse(responseCode = "204", description = "거뒀다.")
     @ApiResponse(responseCode = "404", description = "조직이나 팀이나 프로젝트가 없거나 직접 준 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$TEAM/projects/{projectName}")
     @Transactional
     fun removeProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        val project = readable(found, projectName, viewer) ?: return@inTeam requests.notFound()
+        val project = readable(found, projectName, viewer) ?: return@inTeam scopeGuard.denyPrivate(request) ?: requests.notFound() // 범위가 모자라면 있는지도 알리지 않는다
+        scopeGuard.deny(project, request, modifies = true)?.let { return@inTeam it }
         if (!directory.manages(viewer, project)) return@inTeam denial(TeamError.FORBIDDEN)
         if (directory.projects(found, viewer).none { it.project?.id == project.id }) return@inTeam requests.notFound()
         service.setProjectPermission(found, project, null, viewer)?.let { denial(it) } ?: noContent()

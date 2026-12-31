@@ -146,7 +146,7 @@ class DataService(
                     columns.forEachIndexed { index, column ->
                         if (index > 0) writer.write(", ")
                         writer.write("\"${column.key}\": ")
-                        writer.write(jsonValue(rs, index + 1, column.type))
+                        writer.write(jsonValue(rs, index + 1, column))
                     }
                     writer.write("}")
                 }
@@ -154,11 +154,11 @@ class DataService(
         }
     }
 
-    /** DB 값을 JSON 조각으로 만든다. DB NULL은 `null`이고 불린만 `false`이다. */
-    private fun jsonValue(rs: java.sql.ResultSet, index: Int, type: DataType): String = when (type) {
+    /** DB 값을 JSON 조각으로 만든다. DB NULL은 `null`이다. 불린은 그 열의 "키가 없을 때의 값"([DataColumn.absentBoolean])이고 없으면 `false`이다. 열이 더해지기 전의 행이 뜻을 잃지 않는다. */
+    private fun jsonValue(rs: java.sql.ResultSet, index: Int, column: DataColumn): String = when (column.type) {
         DataType.LONG -> rs.getLong(index).let { if (rs.wasNull()) "null" else it.toString() }
         DataType.INT -> rs.getInt(index).let { if (rs.wasNull()) "null" else it.toString() }
-        DataType.BOOLEAN -> rs.getBoolean(index).toString()
+        DataType.BOOLEAN -> rs.getBoolean(index).let { if (rs.wasNull()) column.absentBoolean ?: false else it }.toString()
         DataType.TIMESTAMP -> rs.getTimestamp(index)?.time?.toString() ?: "null"
         DataType.DATE -> rs.getDate(index)?.time?.toString() ?: "null"
         DataType.STRING, DataType.CLOB, DataType.STRING_LONG -> rs.getString(index)?.let { mapper.writeValueAsString(it) } ?: "null"

@@ -86,9 +86,13 @@ class SessionPermissions(
     /** 사용자가 조직에서 [roleType] 역할을 가지고 있으면 `true`이다. */
     fun organizationRole(userId: Long?, organizationId: Long?, roleType: RoleType): Boolean {
         if (userId == null || organizationId == null) return false
-        val compute = { organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, userId, roleType.id) }
+        val compute = { organizationRoleNow(userId, organizationId, roleType) }
         return memoOf(userId)?.orgMember(organizationId, roleType.name, compute) ?: compute()
     }
+
+    /** [organizationRole]과 같지만 기억한 값을 쓰지 않고 매번 조회한다. 조직 행을 잠근 뒤에 다시 확인할 때 쓴다. */
+    fun organizationRoleNow(userId: Long?, organizationId: Long?, roleType: RoleType): Boolean =
+        userId != null && organizationId != null && organizationUsers.existsByOrganizationIdAndUserIdAndRoleId(organizationId, userId, roleType.id)
 
     /**
      * [userId]가 현재 요청의 세션 사용자일 때만 그 사용자의 기억을 돌려준다. API 토큰 사용자이거나 다른 사용자이거나 요청 밖이면 `null`이다.

@@ -15,6 +15,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
+import org.hibernate.annotations.DynamicUpdate
 import java.util.Date
 
 /**
@@ -39,6 +40,7 @@ enum class TeamRole { MEMBER, MAINTAINER }
  * @property notificationsEnabled 팀을 멘션했을 때 구성원에게 알릴지이다
  */
 @Entity
+@DynamicUpdate // 바뀐 열만 쓴다. 겹친 요청이 바꾼 다른 열을 되돌리지 않는다
 @Table(name = "team", uniqueConstraints = [UniqueConstraint(name = "uq_team_organization_name", columnNames = ["organization_id", "name"])])
 class Team(
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

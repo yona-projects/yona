@@ -73,10 +73,6 @@ class MessageParityTest {
         "deviceAuth.error.locked", "user.login.tooMany", "validation.tooLongPassword", "validation.commonPassword", "validation.passwordSameAsId", "deviceAuth.consent.requestedAt", "deviceAuth.consent.requestIp", "site.userList.selfProtect", "migration.js.confirmLog", "site.security.saveScope", "notification.more", "common.defaultPage.set", "common.defaultPage.failed", "common.updateFailed", "layout.sidebar.tooltip", "layout.madeBy", "draft.saved", "intro.heading", "intro.tagline"
     )
 
-    /**
-     * v1.6 번들에 빠져 있어 화면에 키 이름이 그대로 나오던 키를 고치려고 더한 키이다(`architecture/v16-safe-fix-candidates.md`).
-     * `common.comment.created`는 한국어 번들에만 v1.6에 있었으므로 그 번들에서는 더한 키로 세지 않는다.
-     */
     /** X-55 Subversion SSH: 빈 저장소 안내의 인증 방법 설명(HTTP는 토큰, SSH는 SSH 키). 영어 이외 번들(일본어, 러시아어, 우즈베크어)은 영어와 같다. */
     private val svnSshKeys = setOf("code.nohead.svn.auth.http", "code.nohead.svn.auth.ssh")
 
@@ -91,6 +87,10 @@ class MessageParityTest {
         // D-150: topic으로 병합할 때 병합 커밋 방식을 막는 이유
         "pullRequest.merge.merge.topic", "pullRequest.merge.target.missing")
 
+    /**
+     * v1.6 번들에 빠져 있어 화면에 키 이름이 그대로 나오던 키를 고치려고 더한 키이다(`architecture/v16-safe-fix-candidates.md`).
+     * `common.comment.created`는 한국어 번들에만 v1.6에 있었으므로 그 번들에서는 더한 키로 세지 않는다.
+     */
     private val defectFixKeys = setOf(
         // code-F15: v1.6 일본어 번들에 없어 영어로 나오던 코드 화면 문구 13개, project-F1: 한국어 번들은 대문자 `IncludeGitPush`만 있어 화면의 `includeGitPush`가 영어로 나왔다(ja, ru, uz에도 없었다)
         "code.authorDate", "code.copyCommitId", "code.download", "code.new.file", "code.open", "code.open.desc", "code.viewRaw", "code.tooBigFileForCodeBrowser", "code.looseFileSizeLimitForCodeBrowser",

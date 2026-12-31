@@ -136,4 +136,19 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(200, 403, 403), listOf(call(admin, "GET", base, scopes = listOf("read:org")).status, call(admin, "POST", base, """{"name":"no"}""", listOf("read:org")).status, call(admin, "GET", base, scopes = listOf("repo")).status))
         assertEquals(listOf(200, 403, 200), listOf(call(admin, "PATCH", "$base/디자인", """{"description":"x"}""", listOf("write:org")).status, call(admin, "DELETE", "$base/디자인", scopes = listOf("read:org")).status, call(admin, "GET", "/owners/${organization.name}/projects/${project.name}/teams", scopes = listOf("read:repo")).status))
     }
+
+    @Test
+    fun `토큰의 범위가 닿지 않는 비공개 프로젝트는 보이지 않고 권한도 바꾸지 못한다 (I-81)`() {
+        val team = design(); val secret = given.project(organization, "secret"); val open = given.project(organization, "open", ProjectScope.PUBLIC); given.grant(team, secret, READ); given.grant(team, open, READ); em.flush()
+        fun names(vararg scopes: String) = call(admin, "GET", "$base/디자인/projects", scopes = scopes.toList()).result.toList().map { it.get("name").asString() }.sorted()
+        assertEquals(listOf(listOf("open"), listOf("open", "secret"), listOf("open", "secret")), listOf(names("read:org", "public_repo"), names("read:org", "repo"), names("read:org", "read:repo")))
+        assertEquals(emptyList(), names("read:org"))
+        fun changed(vararg scopes: String) = listOf("secret", "open").map { call(admin, "PUT", "$base/디자인/projects/$it", """{"permission":"write"}""", scopes.toList()).status } + call(admin, "PATCH", "$base/디자인", """{"allProjectsPermission":"read"}""", scopes.toList()).status
+        assertEquals(listOf(403, 403, 403), changed("write:org")); assertEquals(mapOf(secret.id!! to READ, open.id!! to READ), given.projectsOf(team)); assertEquals(null, teams.findById(team.id!!).get().allProjectsPermission)
+        assertEquals(listOf(403, 200, 403), changed("write:org", "public_repo")); assertEquals(listOf(200, 200, 200), changed("write:org", "repo"))
+        fun removed(vararg scopes: String) = listOf("secret", "open").map { call(admin, "DELETE", "$base/디자인/projects/$it", scopes = scopes.toList()).status }
+        assertEquals(listOf(403, 403), removed("write:org")); assertEquals(listOf(403, 204), removed("write:org", "public_repo")); assertEquals(listOf(204, 404), removed("write:org", "repo"))
+        assertEquals(listOf(403, 404), listOf(listOf("write:org"), listOf("write:org", "repo")).map { call(admin, "PUT", "$base/디자인/projects/nowhere", """{"permission":"read"}""", it).status }, "범위가 모자라면 있는지도 알리지 않는다")
+        assertEquals(200, call(admin, "PUT", "$base/디자인/members/${member.loginId}", scopes = listOf("write:org")).status, "구성원은 조직의 일이다")
+    }
 }

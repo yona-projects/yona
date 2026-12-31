@@ -319,12 +319,12 @@ class NotificationListener(
         )
     }
 
-    /** 새 커밋 알림의 본문이다. 현재 커밋을 작성일 내림차순으로 `짧은 해시 짧은 메시지` 줄로 나열한다 (v1.6 `newPullRequestCommitChangedMessage`). */
     /** 리뷰를 요청받은 [target](로그인 ID나 `조직/팀`)이 가리키는 사람이다. 팀이면 작성자를 뺀 활성 구성원이고, 팀의 멘션 알림 설정은 보지 않는다. */
     private fun requestedPeople(target: String, pullRequest: PullRequest): List<User> =
         if ('/' in target) pullRequest.teamReviewRequests.filter { it.path == target }.flatMap { teams.members(it) }.mapNotNull { it.user }.filter { it.state == dev.yona.domain.enumeration.UserState.ACTIVE && it.id != pullRequest.contributor?.id }
         else listOfNotNull(users.findByLoginId(target))
 
+    /** 새 커밋 알림의 본문이다. 현재 커밋을 작성일 내림차순으로 `짧은 해시 짧은 메시지` 줄로 나열한다 (v1.6 `newPullRequestCommitChangedMessage`). */
     private fun currentCommitsMessage(pullRequest: PullRequest): String {
         val builder = StringBuilder("### ").append(messages.getMessage("notification.pullrequest.current.commits", null, java.util.Locale.getDefault())).append("\n")
         pullRequestCommits.findByPullRequestId(requireNotNull(pullRequest.id))

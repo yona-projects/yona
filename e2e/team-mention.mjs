@@ -101,6 +101,9 @@ try {
     await go('홍길동', `/acme/secret/pullRequest/${made.number ?? made.pullRequest?.number ?? 1}`); await pages.홍길동.locator('#review-form textarea[name=contents]').fill('@late @plain 열한째부름'); await pages.홍길동.locator('#review-form button[type=submit]').click(); await pages.홍길동.waitForTimeout(2000);
     return notified('열한째부름', ['late', 'crew', 'plain']);
   });
+  await scene('밑줄로 강조해 부른 사람도 링크가 되고 알림이 간다', 'boss', { links: ['/홍길동'], 홍길동: true, late: false }, async () => {
+    await comment('boss', '/acme/secret/issue/1', '_@홍길동_ 열두째부름'); const { links } = await last('boss'); return { links, ...await notified('열두째부름', ['홍길동', 'late']) };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

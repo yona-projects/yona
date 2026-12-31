@@ -166,6 +166,7 @@ class Project(
 
 /** 조직이다. */
 @Entity
+@org.hibernate.annotations.DynamicUpdate // 바뀐 열만 쓴다. 팀 만들기 설정과 소개를 따로 저장하는 요청이 서로 되돌리지 않는다
 @Table(name = "organization")
 class Organization(
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

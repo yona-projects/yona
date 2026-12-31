@@ -94,4 +94,11 @@ class MentionReadingTest : AbstractIntegrationTest() {
         val longer = given.user().also { it.loginId = "mrdesign님"; it.name = "긴 이름"; users.save(it) }
         assertEquals(listOf(longer.loginId), called("@mrdesign님")); assertEquals(listOf("/mrdesign님"), linked("@mrdesign님").first)
     }
+
+    @Test
+    fun `밑줄로 강조한 이름도 알림과 링크가 같다 (I-85)`() {
+        fun both(markdown: String) = called(markdown).toSet() to linkedHtml(markdownRenderer.render(markdown)).first.toSet()
+        for ((body, name) in listOf("_@mrdesign_ 확인" to "mrdesign", "__@홍길동__" to "홍길동", "_확인 @홍길동_" to "홍길동", "_@mrdesign 확인_" to "mrdesign")) assertEquals(setOf<String?>(name) to setOf("/$name"), both(body), body)
+        assertEquals(emptySet<String?>() to emptySet(), both("my_@mrdesign"))
+    }
 }

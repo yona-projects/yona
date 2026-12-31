@@ -32,20 +32,29 @@ class ApiScopeGuard(private val audit: AuditBoundary, private val orgPolicy: OAu
      * @param modifies 그 프로젝트를 바꾸는 요청이면 `true`이다. 조직의 OAuth 앱 정책이 막는 앱은 공개 프로젝트도 바꾸지 못한다(D-78)
      */
     fun deny(project: Project, request: HttpServletRequest, modifies: Boolean = false): ResponseEntity<*>? {
-        val path = request.requestURI.removePrefix(request.contextPath.orEmpty())
-        if (!allows(project)) {
-            audit.apiScopeDenied(request.method, path, MESSAGE)
-            request.setAttribute(AuditBoundary.RECORDED_ATTRIBUTE, true)
-            return requests.message(HttpStatus.FORBIDDEN, MESSAGE)
-        }
+        if (!allows(project)) return denied(request)
         val organizationId = if (modifies) orgPolicy.blockingOrganizationId(project, request.method) else null
         if (organizationId != null) {
-            audit.orgPolicyDenied(organizationId, orgPolicy.clientIdOrNull(), request.method, path)
+            audit.orgPolicyDenied(organizationId, orgPolicy.clientIdOrNull(), request.method, pathOf(request))
             request.setAttribute(AuditBoundary.RECORDED_ATTRIBUTE, true)
             return requests.message(HttpStatus.FORBIDDEN, OAuthOrgPolicyGuard.MESSAGE)
         }
         return null
     }
+
+    /** 비공개 프로젝트에 닿을 범위(`repo`)가 없으면 403 응답을 돌려주고 감사 기록을 남긴다. 있으면 `null`이다. 조직의 모든 프로젝트를 여는 것처럼 프로젝트 하나를 가리키지 않는 변경에 쓴다. */
+    fun denyPrivate(request: HttpServletRequest): ResponseEntity<*>? {
+        val authorities = (SecurityContextHolder.getContext().authentication as? YonaAuthentication)?.takeIf { it.scopes != null }?.authorities.orEmpty().mapNotNull { it.authority }.toSet()
+        return if (ApiScopeRules.allowsAuthorities(ApiRequirement.RepoOnly, authorities, null)) null else denied(request)
+    }
+
+    private fun denied(request: HttpServletRequest): ResponseEntity<*> {
+        audit.apiScopeDenied(request.method, pathOf(request), MESSAGE)
+        request.setAttribute(AuditBoundary.RECORDED_ATTRIBUTE, true)
+        return requests.message(HttpStatus.FORBIDDEN, MESSAGE)
+    }
+
+    private fun pathOf(request: HttpServletRequest): String = request.requestURI.removePrefix(request.contextPath.orEmpty())
 
     private companion object {
         /** 범위 검사가 거절할 때의 문장이다. 주소의 프로젝트를 검사하는 필터와 같다. */

@@ -96,10 +96,10 @@ class MentionService(
     }
 
     /**
-     * [body]에서 코드를 뺀 글자이다. 무엇이 코드인지는 화면과 같은 변환기가 정한다. 변환은 `@`와 코드로 보이는 표시가 함께 있을 때만 한다.
+     * [body]에서 코드를 뺀 글자이다. 무엇이 코드인지는 화면과 같은 변환기가 정한다. 변환은 `@`와 함께 코드로 보이는 표시나 밑줄이 있을 때만 한다. 밑줄은 이름에도 쓰는 글자라 `_@이름_`처럼 강조한 것은 변환해야 이름을 읽는다(I-85).
      */
     private fun outsideCode(body: String): String {
-        if ('@' !in body || !CODE_MARK.containsMatchIn(body)) return body
+        if ('@' !in body || !RENDERED_MARK.containsMatchIn(body)) return body
         return Jsoup.parse(markdown.render(body)).apply { select("code").forEach { it.replaceWith(TextNode(" ")) } }.wholeText()
     }
 
@@ -131,8 +131,8 @@ class MentionService(
         /** 한 본문에서 찾는 서로 다른 멘션의 최대 수이다. */
         const val MAX_MENTIONS = 1000
 
-        /** 코드가 있을 수 있는 표시이다: 백틱, 물결표 울타리, 들여 쓴 줄, HTML 태그. */
-        val CODE_MARK = Regex("`|~~~|(?m)^(?: {4}| {0,3}\\t)|<code", RegexOption.IGNORE_CASE)
+        /** 화면과 같은 변환을 거쳐 읽어야 할 수 있는 표시이다: 백틱, 밑줄, 물결표 울타리, 들여 쓴 줄, HTML 태그. */
+        val RENDERED_MARK = Regex("[`_]|~~~|(?m)^(?: {4}| {0,3}\\t)|<code", RegexOption.IGNORE_CASE)
 
         /** 한 질의에 넣는 이름이나 번호의 최대 개수이다(A-704). */
         const val IN_LIMIT = 1000

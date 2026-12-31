@@ -47,6 +47,9 @@ interface TeamUserRepository : JpaRepository<TeamUser, Long> {
     /** 팀에 든 한 사람이다. */
     fun findByTeamIdAndUserId(teamId: Long, userId: Long): TeamUser?
 
+    /** 팀에 [role]로 들어 있는지 확인한다. 읽어 둔 행이 아니라 지금 값을 본다. */
+    fun existsByTeamIdAndUserIdAndRole(teamId: Long, userId: Long, role: TeamRole): Boolean
+
     /** 팀의 모든 구성원이다. */
     fun findByTeamId(teamId: Long): List<TeamUser>
 
