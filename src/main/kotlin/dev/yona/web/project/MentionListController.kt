@@ -38,7 +38,8 @@ class MentionListController(
     private val avatars: AvatarService,
     private val currentUserProvider: CurrentUserProvider,
     private val history: dev.yona.repository.CommitHistoryService,
-    private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository
+    private val pullRequests: dev.yona.domain.pullrequest.PullRequestRepository,
+    private val teams: dev.yona.domain.team.TeamDirectory
 ) {
 
     @GetMapping("/{user}/{project}/mentionList")
@@ -58,7 +59,7 @@ class MentionListController(
         if (mentionType.equals("user", ignoreCase = true)) {
             val viewer = currentUserProvider.get().user
             val candidates = mentionService.users(project, number, resourceType, query, viewer)
-            result["result"] = userList(project, candidates, viewer)
+            result["result"] = userList(project, candidates, viewer, query)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
             result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
@@ -95,7 +96,7 @@ class MentionListController(
             // 커밋이 없으면 v1.6은 커밋 작성자를 읽다가 널 참조로 500이다. 커밋이 필요한 사용자 후보에서만 404로 알린다(A-72)
             if (commit == null) return ErrorViews.notFound()
             val viewer = currentUserProvider.get().user
-            result["result"] = userList(project, mentionService.usersAtCommitDiff(project, fromProject, commit.authorEmail, commit.id, query, viewer, if (dev.yona.domain.vcs.VcsCapabilities.supports(fromProject.vcs, dev.yona.domain.vcs.VcsCapability.AUTHOR_LOGIN_IDS)) commit.authorName else null), viewer)
+            result["result"] = userList(project, mentionService.usersAtCommitDiff(project, fromProject, commit.authorEmail, commit.id, query, viewer, if (dev.yona.domain.vcs.VcsCapabilities.supports(fromProject.vcs, dev.yona.domain.vcs.VcsCapability.AUTHOR_LOGIN_IDS)) commit.authorName else null), viewer, query)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
             result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
@@ -126,7 +127,7 @@ class MentionListController(
         if (mentionType.equals("user", ignoreCase = true)) {
             val viewer = currentUserProvider.get().user
             val commit = if (query.isEmpty() && commitId.isNotEmpty()) history.commit(requireNotNull(pullRequest.fromProject), commitId) ?: return ErrorViews.notFound() else null
-            result["result"] = userList(project, mentionService.usersAtPullRequest(project, pullRequest, commit?.authorEmail, query, viewer), viewer)
+            result["result"] = userList(project, mentionService.usersAtPullRequest(project, pullRequest, commit?.authorEmail, query, viewer), viewer, query)
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
             result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {
@@ -136,8 +137,8 @@ class MentionListController(
         return ResponseEntity.ok().header(HttpHeaders.VARY, HttpHeaders.ACCEPT).contentType(MediaType.APPLICATION_JSON).body(result)
     }
 
-    /** 사용자 후보에 프로젝트 전체와 조직 전체 항목을 더한다. 열 명을 넘으면 열 번째 근처에 끼워 넣는다(v1.6 동작). */
-    private fun userList(project: Project, candidates: List<User>, viewer: User?): List<Map<String, String>> {
+    /** 사용자 후보에 프로젝트 전체와 조직 전체 항목을 더한다. 열 명을 넘으면 열 번째 근처에 끼워 넣는다(v1.6 동작). 그 뒤에 [viewer]가 볼 수 있는 팀을 더한다(X-44). */
+    private fun userList(project: Project, candidates: List<User>, viewer: User?, query: String): List<Map<String, String>> {
         val people = candidates.filter { !it.loginId.isNullOrEmpty() && it.loginId != ADMIN_LOGIN_ID }
         val images = avatars.avatarUrls(people)
         val list = people.map {
@@ -163,6 +164,10 @@ class MentionListController(
             // v1.6 구현은 열 명을 넘으면 열 번째에 끼우고 맨 끝에도 한 번 더 붙인다.
             if (list.size > 9) list.add(9, orgEntry)
             list.add(orgEntry)
+            teams.mentionable(organization, viewer, query).mapTo(list) {
+                val path = "${organization.name}/${it.name}"
+                mapOf("loginid" to path, "username" to it.name.orEmpty(), "name" to it.name.orEmpty(), "searchText" to "${it.name}/$path/team", "image" to orgEntry.getValue("image"))
+            }
         }
         return list
     }

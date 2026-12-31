@@ -316,12 +316,25 @@ class NotificationReceivers(
      * @param current 지금 로그인한 사용자. 없으면 시스템이 처리하는 것으로 보고 댓글 작성자를 뺀다
      */
     @Transactional(readOnly = true)
-    fun forIssueComment(issue: Issue, commentAuthorId: Long?, contents: String, parentComment: IssueComment?, eventType: EventType, current: User?): Set<User> {
+    fun forIssueComment(issue: Issue, commentAuthorId: Long?, contents: String, parentComment: IssueComment?, eventType: EventType, current: User?): Set<User> =
+        forIssueComment(issue, commentAuthorId, contents, parentComment, eventType, current, mentions::mentionedUsers)
+
+    /**
+     * 댓글을 쓰는 [viewer]에게 미리 보여 줄 수신자이다. [viewer]가 구성원을 볼 수 없는 조직, 팀, 프로젝트는 불렀어도 펼치지 않고, 이슈를 읽을 수 없어 알림을 받지 못할 사람은 뺀다(로드맵 I-73).
+     */
+    @Transactional(readOnly = true)
+    fun previewOfIssueComment(issue: Issue, contents: String, parentComment: IssueComment?, viewer: User?): List<User> = accessControl.readersAmong(
+        forIssueComment(issue, viewer?.id, contents, parentComment, EventType.NEW_COMMENT, viewer) { mentions.mentionedUsersVisibleTo(viewer, it) }, lookup.get(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString())
+    )
+
+    private fun forIssueComment(
+        issue: Issue, commentAuthorId: Long?, contents: String, parentComment: IssueComment?, eventType: EventType, current: User?, mentioned: (String) -> Set<User>
+    ): Set<User> {
         val resourceId = requireNotNull(issue.id).toString()
         return commentReceivers(
             ResourceType.ISSUE_POST, resourceId, requireNotNull(issue.project?.id), issue.authorLoginId, issue.authorId, issue.assignee?.user,
             commentAuthorId, contents, parentComment?.let { Parent(it.authorId, it.contents.orEmpty(), issueComments.findByParentCommentIdOrderByIdAsc(requireNotNull(it.id)).mapNotNull { c -> c.authorId }) },
-            eventType, current
+            eventType, current, mentioned
         )
     }
 
@@ -331,14 +344,14 @@ class NotificationReceivers(
         commentReceivers(
             ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), requireNotNull(posting.project?.id), posting.authorLoginId, posting.authorId, null,
             commentAuthorId, contents, parentComment?.let { Parent(it.authorId, it.contents.orEmpty(), postingComments.findByParentCommentIdOrderByIdAsc(requireNotNull(it.id)).mapNotNull { c -> c.authorId }) },
-            eventType, current
+            eventType, current, mentions::mentionedUsers
         )
 
     private class Parent(val authorId: Long?, val contents: String, val childAuthorIds: List<Long>)
 
     private fun commentReceivers(
         type: ResourceType, resourceId: String, projectId: Long, postAuthorLogin: String?, postAuthorId: Long?, assignee: User?,
-        commentAuthorId: Long?, contents: String, parent: Parent?, eventType: EventType, current: User?
+        commentAuthorId: Long?, contents: String, parent: Parent?, eventType: EventType, current: User?, mentioned: (String) -> Set<User>
     ): Set<User> {
         val group = Group()
         group.addAll(watches.findByResourceTypeAndResourceId(type, resourceId).mapNotNull { it.user })
@@ -347,7 +360,7 @@ class NotificationReceivers(
         if (parent != null) {
             group.remove(postAuthorId?.let { users.findById(it).orElse(null) })
             group.add(parent.authorId?.let { users.findById(it).orElse(null) })
-            group.addAll(mentions.mentionedUsers(parent.contents))
+            group.addAll(mentioned(parent.contents))
             if (parent.authorId == commentAuthorId) parent.childAuthorIds.forEach { group.add(users.findById(it).orElse(null)) }
         }
         group.addAll(eventUsers(projectId, eventType, true))
@@ -356,7 +369,7 @@ class NotificationReceivers(
         group.retain { it.state == UserState.ACTIVE }
         // 로그인하지 않았으면 시스템이 작성자를 대신해 처리하는 것으로 보고 작성자를 뺀다.
         group.remove(current ?: commentAuthorId?.let { users.findById(it).orElse(null) })
-        group.addAll(mentions.mentionedUsers(contents))
+        group.addAll(mentioned(contents))
         return group.toSet()
     }
 

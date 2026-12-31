@@ -16,6 +16,10 @@ interface TeamRepository : JpaRepository<Team, Long> {
     /** 조직에서 [name]이라는 팀을 찾는다. 대소문자를 구분하지 않는다. */
     fun findByOrganizationIdAndNameIgnoreCase(organizationId: Long, name: String): Team?
 
+    /** 이름이 [owners] 가운데 하나인 조직에서 이름이 [names] 가운데 하나인 팀이다. 둘 다 소문자로 준다. 짝이 맞는지는 부르는 쪽이 본다. */
+    @Query("select t from Team t join fetch t.organization o where lower(o.name) in :owners and lower(t.name) in :names")
+    fun findNamed(owners: List<String>, names: List<String>): List<Team>
+
     /** 조직의 팀을 모두 지운다. 딸린 행을 먼저 지워야 한다. */
     @Modifying(flushAutomatically = true)
     @Query("delete from Team t where t.organization.id = :organizationId")
@@ -30,6 +34,10 @@ interface TeamUserRepository : JpaRepository<TeamUser, Long> {
 
     /** 팀의 모든 구성원이다. */
     fun findByTeamId(teamId: Long): List<TeamUser>
+
+    /** [teamIds]의 팀에 든 구성원이다. 팀에 들어간 순서이다. */
+    @Query("select tu from TeamUser tu join fetch tu.user where tu.team.id in :teamIds order by tu.id")
+    fun findOfTeams(teamIds: List<Long>): List<TeamUser>
 
     /** 조직의 모든 팀의 구성원이다. */
     @Query("select tu from TeamUser tu join fetch tu.team t join fetch tu.user where t.organization.id = :organizationId")

@@ -50,6 +50,8 @@ import kotlin.test.assertEquals
 class MentionListTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
+    @Autowired private lateinit var teams: dev.yona.domain.team.TeamRepository
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
@@ -318,5 +320,16 @@ class MentionListTest : AbstractIntegrationTest() {
         val params = arrayOf("number" to "7", "resourceType" to "issue_post")
         assertEquals(listOf(me.loginId, "${project.owner}/${project.name}"), loginIds(project, login(me), *params))
         kotlin.test.assertTrue(loginIds(project, login(author), *params).containsAll(listOf(commenter.loginId!!, sharer.loginId!!)))
+    }
+
+    @Test
+    fun `조직의 프로젝트에서는 볼 수 있는 팀이 조직 전체 다음에 나오고 이름이나 조직과 이름으로 찾는다`() {
+        val organization = organizations.save(Organization(name = "mlorg${++sequence}", created = Date())); val project = newProject(organization = organization)
+        given.team(organization, "디자인"); given.team(organization, "web"); given.team(organization, "quiet").also { it.notificationsEnabled = false; teams.save(it) }
+        val member = newUser().also { given.belong(it, organization) }; val outsider = join(newUser(), project); val prefix = "${organization.name}/"
+        fun found(user: User, query: String = "") = loginIds(project, login(user), "query" to query).filter { it.startsWith(prefix) }
+        assertEquals(listOf(listOf("${prefix}web", "${prefix}디자인"), emptyList()), listOf(member, outsider).map { found(it) })
+        assertEquals(listOf(listOf("${prefix}디자인"), listOf("${prefix}디자인"), listOf("${prefix}web"), emptyList()), listOf("디자", "${prefix}디", "WE", "없음").map { found(member, it) })
+        val all = loginIds(project, login(member), "query" to ""); assertEquals(all.lastIndexOf(organization.name) + 1, all.indexOf("${prefix}web"), all.toString())
     }
 }

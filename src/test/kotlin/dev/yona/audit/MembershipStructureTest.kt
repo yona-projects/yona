@@ -75,9 +75,10 @@ class MembershipStructureTest {
     }
 
     @Test
-    fun `팀의 구성원 표를 질의로 읽는 곳은 저장소와 판정하는 곳뿐이다`() {
+    fun `팀의 구성원 표를 질의로 읽는 곳은 저장소와 판정하는 곳과 멘션뿐이다`() {
         assertEquals(
-            setOf("MembershipConditions", "MembershipReader", "TeamAccess", "TeamRepositories"),
+            // 멘션은 부른 팀의 명단을 읽는다. 권한을 정하는 것이 아니다
+            setOf("MembershipConditions", "MembershipReader", "MentionService", "TeamAccess", "TeamRepositories"),
             uses(Regex("""\bteamUsers\.(\w+)\("""), Regex("""\bfrom TeamUser\b|\bTeamUser::class""")).keys.toSet()
         )
     }

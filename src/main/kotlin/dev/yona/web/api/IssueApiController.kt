@@ -259,7 +259,7 @@ class IssueApiController(
 
     /**
      * 댓글을 쓰는 중에 알림을 받을 사용자를 미리 보여 준다. 본문: `{"comment", "parentCommentId"}`(한 줄 댓글이면 부모 댓글 번호).
-     * 응답: `{"receivers": [사용자 노드]}`. 이슈를 읽을 수 있어야 한다. v1.6은 권한을 확인하지 않는다.
+     * 응답: `{"receivers": [사용자 노드]}`. 이슈를 읽을 수 있어야 한다. v1.6은 권한을 확인하지 않는다. 부른 조직, 팀, 프로젝트의 구성원을 볼 수 없는 사람에게는 그 구성원을 알리지 않는다.
      */
     @PostMapping("/{owner}/{projectName}/issue/{number}/commentNotiReceivers")
     @NullProjectCheck
@@ -272,7 +272,7 @@ class IssueApiController(
         if (!accessControl.isAllowed(viewer, issue.asResource(), Operation.READ)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val parentId = json.findValue("parentCommentId")?.asString("")?.takeIf { it.isNotBlank() }?.toLongOrNull()
         val parent = parentId?.let { comments.findById(it).orElse(null) }?.takeIf { it.issue?.id == issue.id }
-        val set = receivers.forIssueComment(issue, viewer?.id, json.findValue("comment")?.asString("").orEmpty(), parent, dev.yona.domain.enumeration.EventType.NEW_COMMENT, viewer)
+        val set = receivers.previewOfIssueComment(issue, json.findValue("comment")?.asString("").orEmpty(), parent, viewer)
         val nodes = mutableListOf<Map<String, Any?>>()
         set.forEach { nodesOf.userNode(it, viewer, nodes) }
         return nodesOf.json(linkedMapOf("receivers" to nodes))

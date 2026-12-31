@@ -1,0 +1,86 @@
+// 팀과 한글 이름을 불렀을 때 알림과 링크가 함께 되는지, 편집기의 후보로 고를 수 있는지, 볼 수 없는 사람에게 구성원이 새지 않는지 확인한다(X-44 T5, yona-v2-wiki/architecture/team-stage-5.md 5.2절).
+// 한 장면에 되는 사람과 안 되는 사람을 함께 둔다.
+//
+// 실행: node e2e/team-mention.mjs --jar <jar> [--out 캡처 폴더] [--port 19326]
+// 하나라도 어긋나면 종료 코드 1이다.
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { startServer } from './lib/server.mjs';
+import { Session } from './lib/http.mjs';
+
+const option = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? fallback : process.argv[i + 1]; };
+const out = resolve(option('out', 'report/team-mention')); mkdirSync(out, { recursive: true });
+const dataDir = mkdtempSync(join(tmpdir(), 'yona-team-mention-'));
+const server = await startServer({ port: Number(option('port', 19326)), dataDir, jar: option('jar', null), extraArgs: ['--yona.smtp.mock=true'], sharedDb: true });
+const browser = await chromium.launch();
+let failed = 0;
+
+try {
+  // --- 자료: boss가 조직 관리자이다. 비공개 secret은 crew와 홍길동이 구성원이고 plain은 조직에만 있다. 공개 open은 누구나 본다
+  const people = ['boss', 'crew', 'plain', 'stranger', '홍길동'];
+  for (const [i, id] of people.entries()) await new Session(server.base).signup(id, `Name ${id}`, `person${i}@example.com`);
+  const sessions = {}; for (const id of people) { sessions[id] = await new Session(server.base).login(id); await sessions[id].deviceToken(); }
+  const boss = sessions.boss; await boss.api('POST', '/orgs', { name: 'acme' });
+  for (const id of ['crew', 'plain', '홍길동']) await boss.api('POST', '/orgs/acme/members', { loginId: id, role: 'member' });
+  for (const [name, scope] of [['secret', 'PRIVATE'], ['open', 'PUBLIC']]) { await boss.api('POST', '/orgs/acme/projects', { name, scope, vcs: 'GIT' }); await boss.api('POST', `/owners/acme/projects/${name}/issues`, { issues: [{ title: `${name} 이슈`, body: '본문' }] }); }
+  for (const id of ['crew', '홍길동']) await boss.api('POST', '/owners/acme/projects/secret/members', { loginId: id, role: 'member' });
+
+  const pages = {};
+  for (const id of people) { const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await c.addCookies(sessions[id].playwrightCookies()); pages[id] = await c.newPage(); pages[id].setDefaultTimeout(8000); }
+  const go = async (id, path) => (await pages[id].goto(path, { waitUntil: 'networkidle' })).status();
+  const press = async (id, selector) => { await Promise.all([pages[id].waitForNavigation({ waitUntil: 'networkidle' }), pages[id].locator(selector).first().click()]); };
+  // 팀을 화면으로 만든다: 읽을 수 있는 crew와 읽을 수 없는 plain이 함께 있다
+  await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('디자인'); await press('boss', '#team-form button[type=submit]');
+  for (const id of ['crew', 'plain']) { await pages.boss.locator('#team-add-member .select2-selection').click(); await pages.boss.locator('.select2-results__option', { hasText: `Name ${id}` }).first().click(); await press('boss', '#team-add-member button[type=submit]'); }
+
+  const EDITOR = 'form:has(#dynamic-comment-btn) textarea[name=contents]';
+  /** 이슈에 댓글을 올리고 새 댓글을 돌려준다. [write]가 있으면 글자를 직접 치는 대신 그것이 채운다. */
+  const comment = async (id, path, text, write) => {
+    await go(id, path); const editor = pages[id].locator(EDITOR).last(); if (write) await write(editor); else await editor.fill(text); const written = await editor.inputValue();
+    await pages[id].locator('form:has(#dynamic-comment-btn) button[type=submit]').first().click(); await pages[id].waitForTimeout(1500); await go(id, path); return written;
+  };
+  /** 마지막 댓글의 링크(주소)와 글자이다. */
+  const last = async (id) => { const body = pages[id].locator('div[id^="comment-body-"] > .comment-body.markdown-wrap:visible').last(); return { links: await body.locator('a').evaluateAll((all) => all.map((e) => decodeURIComponent(new URL(e.href).pathname))), text: (await body.innerText()).trim() }; };
+  /** 사람마다 받은 알림 가운데 본문에 [mark]가 든 것이 있는지이다. */
+  const notified = async (mark, ids) => { const result = {}; for (const id of ids) { await go(id, '/'); result[id] = (await pages[id].locator('body').innerText()).includes(mark); } return result; };
+
+  let step = 0;
+  /** 장면 하나를 돌리고 [expected]와 견준다. [shown]의 화면을 남긴다. 장면이 오류로 멈춰도 다음 장면을 이어 간다. */
+  const scene = async (name, shown, expected, act) => {
+    let actual; try { actual = await act(); } catch (e) { actual = `오류: ${String(e.message).split('\n')[0]}`; }
+    const ok = JSON.stringify(actual) === JSON.stringify(expected); if (!ok) failed++;
+    await pages[shown].screenshot({ path: join(out, `${String(++step).padStart(2, '0')}.png`) }).catch(() => {});
+    console.log(`${ok ? '통과' : '실패'}  ${step}. ${name}${ok ? '' : `\n      기대 ${JSON.stringify(expected)}\n      결과 ${JSON.stringify(actual)}`}`);
+  };
+
+  await scene('후보에서 한글 팀을 골라 부르면 링크가 되고 읽을 수 있는 구성원에게만 알림이 간다', 'boss', { written: '@acme/디자인 첫째부름', links: ['/organizations/acme/teams/디자인'], notified: { crew: true, plain: false } }, async () => {
+    const written = await comment('boss', '/acme/secret/issue/1', null, async (editor) => {
+      await editor.click(); await editor.pressSequentially('@디', { delay: 60 }); const item = pages.boss.locator('.mention-menu li', { hasText: 'acme/디자인' }).first(); await item.waitFor(); await pages.boss.screenshot({ path: join(out, '01-menu.png') }); await item.click(); await editor.pressSequentially('첫째부름');
+    });
+    const { links } = await last('boss'); await pages.boss.screenshot({ path: join(out, '01-link.png') }); return { written, links, notified: await notified('첫째부름', ['crew', 'plain']) };
+  });
+  await scene('한글 아이디의 사용자를 부르면 링크가 되고 알림이 가며 조사를 붙이면 부르지 않는다', 'boss', { links: ['/홍길동'], notified: { 홍길동: true, crew: false }, glued: [[], { 홍길동: false }] }, async () => {
+    await comment('boss', '/acme/secret/issue/1', '@홍길동, 둘째부름'); const { links } = await last('boss'); const first = await notified('둘째부름', ['홍길동', 'crew']);
+    await comment('boss', '/acme/secret/issue/1', '@홍길동에게 셋째부름'); return { links, notified: first, glued: [(await last('boss')).links, await notified('셋째부름', ['홍길동'])] };
+  });
+  await scene('영문 이름은 마침표나 한글이 붙어도 링크와 알림이 되고 메일 주소는 부르지 않는다', 'boss', { dot: [['/crew'], '넷째부름 @Name crew.', true], glued: [['/crew'], '@Name crew님 다섯째부름', true], mail: [false, false] }, async () => {
+    const call = async (text, mark) => { await comment('boss', '/acme/secret/issue/1', text); const { links, text: shown } = await last('boss'); return [links, shown, (await notified(mark, ['crew'])).crew]; };
+    const dot = await call('넷째부름 @crew.', '넷째부름'); const glued = await call('@crew님 다섯째부름', '다섯째부름'); const [links, , sent] = await call('me@crew 여섯째부름', '여섯째부름'); return { dot, glued, mail: [links.includes('/crew'), sent] };
+  });
+  await scene('팀의 멘션 알림을 끄면 알림이 가지 않고 후보에도 나오지 않는다', 'boss', { before: true, after: false, notified: { crew: false } }, async () => {
+    const offered = async () => { await go('boss', '/acme/secret/issue/1'); const editor = pages.boss.locator(EDITOR).last(); await editor.click(); await editor.pressSequentially('@디', { delay: 60 }); await pages.boss.waitForTimeout(1500); const found = await pages.boss.locator('.mention-menu li', { hasText: 'acme/디자인' }).count() > 0; await editor.fill(''); return found; };
+    const before = await offered(); await go('boss', '/organizations/acme/teams/디자인/settings'); await pages.boss.locator('#team-notifications').uncheck(); await press('boss', '#team-settings button[type=submit]');
+    const after = await offered(); await comment('boss', '/acme/secret/issue/1', '@acme/디자인 일곱째부름'); return { before, after, notified: await notified('일곱째부름', ['crew']) };
+  });
+  await scene('조직 밖의 사람에게는 팀이 글자로 보이고 미리 보기에 조직과 팀의 구성원이 나오지 않는다', 'stranger', { member: ['/organizations/acme/teams/디자인'], stranger: [[], true], preview: { crew: true, stranger: [] } }, async () => {
+    await go('boss', '/organizations/acme/teams/디자인/settings'); await pages.boss.locator('#team-notifications').check(); await press('boss', '#team-settings button[type=submit]'); await comment('boss', '/acme/open/issue/1', '@acme/디자인 여덟째부름');
+    const member = (await (async () => { await go('plain', '/acme/open/issue/1'); return last('plain'); })()).links; await go('stranger', '/acme/open/issue/1'); const { links, text } = await last('stranger');
+    const preview = async (id) => pages[id].evaluate(async () => { const token = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11); const r = await fetch('/acme/open/issue/1/commentNotiReceivers', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-XSRF-TOKEN': token } : {}) }, body: JSON.stringify({ comment: '@acme @acme/디자인', parentCommentId: '' }) }); if (!r.ok) return `HTTP ${r.status}`; return (await r.json()).receivers.map((u) => u.loginId); });
+    await go('crew', '/acme/open/issue/1'); const seen = await preview('crew'); const hidden = await preview('stranger'); await go('stranger', '/acme/open/issue/1');
+    return { member, stranger: [links, text.includes('@acme/디자인')], preview: { crew: Array.isArray(seen) && seen.includes('plain'), stranger: Array.isArray(hidden) ? hidden.filter((id) => id !== 'boss') : hidden } };
+  });
+  console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
+} finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
+process.exit(failed ? 1 : 0);

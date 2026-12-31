@@ -145,7 +145,7 @@
 - [팀 기능 단계 2 상세 명세](architecture/team-stage-2.md): 쓰기와 관리 팀의 접근 권한, 코드를 구성원에게만 여는 설정을 Git에도 적용(D-168). 구현 완료(2026-12-31)
 - [팀 기능 단계 3 상세 명세](architecture/team-stage-3.md): 읽기 팀의 권한, 포크의 공개 범위(D-169). 구현 완료(2026-12-31)
 - [팀 기능 단계 4 상세 명세](architecture/team-stage-4.md): 팀 화면, 프로젝트의 팀 접근, "참여 중인 프로젝트"의 한 정의(I-01), 단추와 안내의 조건(D-170). 구현 완료(2026-12-31)
-- [팀 기능 단계 5 상세 명세](architecture/team-stage-5.md): 팀 멘션, 한글 이름, 알림과 링크가 이름을 읽는 한 규칙(D-171), 읽을 수 없는 사람에게 가지 않는지
+- [팀 기능 단계 5 상세 명세](architecture/team-stage-5.md): 팀 멘션, 한글 이름, 알림과 링크가 이름을 읽는 한 규칙(D-171), 읽을 수 없는 사람에게 가지 않는지. 구현 완료(2026-12-31)
 - [서브 조직 명세](architecture/sub-organization-plan.md): X-66 `/조직/서브조직/프로젝트` 주소, 이름 규칙, 권한 상속, 단계. 명세 확정, X-44 다음에 구현(D-167)
 - [인증 구조 표준화 계획](architecture/auth-standardization-plan.md): X-43 비밀번호 처리를 한 곳으로(1단계), 토큰과 쿠키를 제공자와 `RememberMeServices`로(2단계), `formLogin`(3단계). 데이터 형식은 바꾸지 않는다. 2026-11-10 현재 코드에 맞게 갱신, 착수 승인(D-129), 1~3단계 구현 완료(2-4, 2-5 제외)
 - [LDAP 서버별 호환성 시험 결과](architecture/ldap-server-compat.md): `SpringLdapDirectory`(D-132)를 OpenLDAP(익명 허용, 익명 차단, 본인 항목만 읽기)와 Apache DS에 붙인 결과. 먼저 검색해 DN을 찾고(D-133) 조회용 계정은 선택. 본인 항목만 읽는 서버도 조회용 계정을 주면 된다. AD와 Apache DS의 익명 차단은 확인하지 못했다

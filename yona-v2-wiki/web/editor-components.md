@@ -32,6 +32,8 @@ updated: 2026-12-29
 - 끝에 **프로젝트 전체**(`@project all:`, 열 명을 넘으면 열 번째 자리, 조직 프로젝트는 여덟 번째)와 **조직 전체**(`@group all: `) 항목을 붙인다. 열 명을 넘으면 조직 항목이 열 번째 자리와 맨 끝에 두 번 들어간다(v1.6 동작).
 - **이슈**: 최근 이슈 20개. 검색어가 있으면 제목에 들어 있거나 번호가 검색어로 시작하는 것. 남의 초안은 뺀다(A-711). 포크 프로젝트는 원본 프로젝트의 이슈이고, 원본을 읽을 수 없으면 포크의 이슈이다. 항목은 `name`(번호+제목), `issueNo`, `title`.
 
+조직의 프로젝트에서는 팀을 볼 수 있는 사람에게 조직 전체 다음에 `조직/팀`이 나온다. 팀 이름과 `조직/팀`에서 검색어를 찾고 알림을 끈 팀은 뺀다. 커밋과 풀 리퀘스트의 후보도 같다(X-44).
+
 ## 폼 본문 크기 한도
 
 Play의 `parsers.text.maxLength`(기본 100KB)에 해당하는 `yona.parsers-text-max-length`(기본 102400)이다. `application/x-www-form-urlencoded` 본문이 한도를 넘으면 `TextBodyLimitFilter`가 본문을 비우고 쿼리 문자열의 값만 남긴다. v1.6은 이때 컨트롤러가 빈 폼을 받아 `body`/`contents`가 `null`이면 `413`과 `error/request-text-entity-too-large` 화면(`error.tooLargeText.title`, `.limit`, 사이트 관리자에게는 `.admin`)을 보여 준다(A-36). 멀티파트(파일 올리기)에는 적용하지 않는다.

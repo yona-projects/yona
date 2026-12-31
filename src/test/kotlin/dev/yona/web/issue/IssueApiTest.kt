@@ -57,6 +57,7 @@ import kotlin.test.assertTrue
 class IssueApiTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var menuSettings: ProjectMenuSettingRepository
@@ -371,6 +372,24 @@ class IssueApiTest : AbstractIntegrationTest() {
         val parent = comments.save(IssueComment(contents = "부모", createdDate = Date(), authorId = parentAuthor.id, authorLoginId = parentAuthor.loginId, authorName = parentAuthor.name, issue = i, projectId = project.id!!))
         json(post(api(project, "issues/1/commentNotiReceivers")), login(commenter), """{"comment":"답","parentCommentId":"${parent.id}"}""")
             .andExpect(jsonPath("$.receivers.length()").value(1)).andExpect(jsonPath("$.receivers[0].loginId").value(parentAuthor.loginId))
+    }
+
+    @Test
+    fun `수신자 미리 보기는 볼 수 없는 조직과 팀과 프로젝트의 구성원을 알리지 않고 이슈를 읽을 수 없는 사람도 뺀다`() {
+        val organization = given.organization(); val secret = given.project(organization); val teammate = given.orgUser(organization); given.put(given.team(organization, "crew"), teammate)
+        val secretMember = given.user().also { given.join(it, secret) }; val stranger = newUser(); val open = newProject(); val i = issue(open)
+        val parent = comments.save(IssueComment(contents = "@${secret.owner}/${secret.name}", createdDate = Date(), authorId = i.authorId, authorLoginId = i.authorLoginId, issue = i, projectId = open.id!!))
+        fun preview(viewer: User, comment: String, parentId: Any = "", project: Project = open): Set<String> {
+            val body = json(post(api(project, "issues/1/commentNotiReceivers")), login(viewer), """{"comment":"$comment","parentCommentId":"$parentId"}""").andExpect(status().isOk).andReturn().response.contentAsString
+            return Regex("\"loginId\":\"([^\"]+)\"").findAll(body).map { it.groupValues[1] }.toSet() - setOf(i.authorLoginId.orEmpty())
+        }
+        val insider = given.orgUser(organization).also { given.join(it, secret) }
+        for ((text, member) in listOf("@${organization.name}" to teammate, "@${organization.name}/crew" to teammate, "@${secret.owner}/${secret.name}" to secretMember)) {
+            assertEquals(emptySet(), preview(stranger, text), "밖의 사람: $text"); assertTrue(member.loginId in preview(insider, text), "안의 사람: $text")
+        }
+        assertEquals(emptySet(), preview(stranger, "답", parent.id!!), "부모 댓글의 멘션"); assertTrue(secretMember.loginId in preview(insider, "답", parent.id!!))
+        val closed = newProject(ProjectScope.PRIVATE); issue(closed); val writer = join(newUser(), closed)
+        assertEquals(emptySet(), preview(writer, "@${stranger.loginId}", project = closed), "읽을 수 없는 사람은 알림을 받지 않는다")
     }
 
     @Test

@@ -32,5 +32,4 @@ internal object AutoLinkPatterns {
     val ISSUE_ONLY: Pattern = Pattern.compile("#($ISSUE)")
     val PATH_WITH_SHA: Pattern = Pattern.compile("($BOUNDED_PATH)@?($SHA)")
     val SHA_ONLY: Pattern = Pattern.compile("@?($SHA)")
-    val LOGIN_ID: Pattern = Pattern.compile("@($PATH)")
 }

@@ -58,6 +58,12 @@ class TeamDirectory(
     /** 조직에서 이름으로 팀을 찾는다. 대소문자를 구분하지 않는다. */
     fun find(organization: Organization, name: String): Team? = teams.findByOrganizationIdAndNameIgnoreCase(requireNotNull(organization.id), name)
 
+    /** [viewer]가 [organization]의 프로젝트에서 부를 수 있는 팀 가운데 이름이나 `조직/이름`에 [query]가 든 것이다. 알림을 끈 팀은 불러도 아무에게도 가지 않으므로 뺀다. 이름 순서이다. */
+    fun mentionable(organization: Organization, viewer: User?, query: String): List<Team> {
+        if (!visibleTo(organization, viewer)) return emptyList()
+        return teams.findByOrganizationId(requireNotNull(organization.id)).filter { it.notificationsEnabled != false && "${organization.name}/${it.name}".contains(query, ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
+    }
+
     /** 번호로 팀을 찾는다. */
     fun find(id: Long): Team? = teams.findById(id).orElse(null)
 

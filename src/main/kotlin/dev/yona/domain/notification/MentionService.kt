@@ -1,13 +1,20 @@
 package dev.yona.domain.notification
 
+import dev.yona.access.AccessControl
+import dev.yona.access.asResource
+import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.enumeration.RoleType
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.OrganizationUserRepository
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.ProjectUserRepository
+import dev.yona.domain.team.Team
+import dev.yona.domain.team.TeamRepository
+import dev.yona.domain.team.TeamUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
+import dev.yona.security.SessionPermissions
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,7 +33,8 @@ interface MentionRepository : JpaRepository<Mention, Long> {
  * 본문의 `@멘션`을 읽어 멘션 기록(`mention`)을 맞춘다. v1.6 `NotificationEvent.getMentionedUsers`와
  * `Mention.update`(`app/models/NotificationEvent.java:1518-1580`, `app/models/Mention.java`)에 해당한다.
  *
- * `@아이디`는 그 사용자, `@조직이름`은 조직 구성원 모두, `@소유자/프로젝트`는 프로젝트 구성원 모두를 뜻한다.
+ * `@아이디`는 그 사용자, `@조직이름`은 조직 구성원 모두, `@소유자/프로젝트`는 프로젝트 구성원 모두, `@조직/팀`은 팀 구성원 모두를 뜻한다(팀은 X-44). 이름을 읽는 규칙은 [MentionNames]에 있다.
+ * 알림을 끈 팀은 아무도 부르지 않는다. 글을 읽을 수 없는 사람은 여기서 거르지 않고 [NotificationEvents]가 알림을 저장하기 직전에 거른다.
  */
 @Service
 class MentionService(
@@ -35,26 +43,61 @@ class MentionService(
     private val organizations: OrganizationRepository,
     private val organizationUsers: OrganizationUserRepository,
     private val projectService: ProjectService,
-    private val projectUsers: ProjectUserRepository
+    private val projectUsers: ProjectUserRepository,
+    private val teams: TeamRepository,
+    private val teamUsers: TeamUserRepository,
+    private val permissions: SessionPermissions,
+    private val accessControl: AccessControl
 ) {
 
+    /** 묶음의 구성원을 볼 수 있는지 따질 사람이다. [user]가 `null`이면 로그인하지 않은 사람이다. */
+    private class Viewer(val user: User?)
+
     /**
-     * [body]에서 멘션된 사용자를 나온 순서대로 모은다. 없는 아이디는 건너뛴다. 같은 멘션은 한 번만 찾고 사용자와 조직은 한꺼번에 조회한다.
+     * [body]에서 멘션된 사용자를 나온 순서대로 모은다. 없는 이름은 건너뛴다. 같은 멘션은 한 번만 찾고 사용자, 조직, 팀은 한꺼번에 조회한다.
      * 서로 다른 멘션은 앞에서부터 [MAX_MENTIONS]개까지만 본다. 본문 하나로 질의를 끝없이 일으키지 못하게 하기 위해서이다.
      */
     @Transactional(readOnly = true)
-    fun mentionedUsers(body: String): Set<User> {
-        val words = PATTERN.findAll(body).map { it.value.substring(1) }.distinct().take(MAX_MENTIONS).toList()
-        if (words.isEmpty()) return emptySet()
-        val userOf = users.lookupByLoginIds(words)
-        val organizationIds = organizations.findAllByLowerNames(words.map { it.lowercase() }.distinct()).associate { it.name?.lowercase() to requireNotNull(it.id) }
-        val result = linkedMapOf<Long, User>()
-        for (word in words) {
-            val members = organizationIds[word.lowercase()]?.let { id -> organizationUsers.findMembers(id).mapNotNull { it.user } }.orEmpty()
-            (members + projectMembers(word) + listOfNotNull(userOf(word))).forEach { user -> user.id?.let { result.putIfAbsent(it, user) } }
+    fun mentionedUsers(body: String): Set<User> = resolve(body, null)
+
+    /**
+     * [mentionedUsers]와 같지만 [viewer]가 구성원을 볼 수 없는 묶음은 펼치지 않는다: 속하지 않은 조직과 그 팀, 읽을 수 없는 프로젝트. 멘션된 사람을 화면에 보여 줄 때 쓴다. 그러지 않으면
+     * 이름을 넣어 보는 것만으로 비공개 프로젝트와 조직의 구성원을 알 수 있다(로드맵 I-73).
+     */
+    @Transactional(readOnly = true)
+    fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
+
+    private fun resolve(body: String, viewer: Viewer?): Set<User> {
+        val words = MentionNames.read(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
+        val names = words.values.flatten().distinct()
+        if (names.isEmpty()) return emptySet()
+        val lower = names.map { it.lowercase() }.distinct()
+        val userOf = users.lookupByLoginIds(names)
+        val organizationIds = lower.chunked(IN_LIMIT).flatMap { organizations.findAllByLowerNames(it) }.associate { it.name?.lowercase() to requireNotNull(it.id) }
+        val teamOf = teamsNamed(lower.filter { '/' in it })
+        val teamMembers = teamOf.values.filter { it.notificationsEnabled != false }.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { teamUsers.findOfTeams(it) }.groupBy({ it.team?.id }, { requireNotNull(it.user) })
+        fun inOrganization(id: Long?) = viewer == null || permissions.siteManager(viewer.user?.id) || permissions.belongsToOrganization(viewer.user?.id, id)
+
+        /** [name]이 가리키는 사람이다. 그런 이름이 없으면 `null`이고, 있지만 부를 사람이 없으면 비어 있다. */
+        fun people(name: String): List<User>? {
+            teamOf[name.lowercase()]?.let { team -> return if (inOrganization(team.organization?.id)) teamMembers[team.id].orEmpty() else emptyList() }
+            if ('/' in name) return projectService.findByOwnerAndProjectName(name.substringBeforeLast("/"), name.substringAfterLast("/"))?.let { project ->
+                if (viewer != null && !accessControl.isAllowed(viewer.user, project.asResource(), Operation.READ)) emptyList() else projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNull { it.user }
+            }
+            val user = userOf(name)
+            val organizationId = organizationIds[name.lowercase()] ?: return user?.let { listOf(it) }
+            return (if (inOrganization(organizationId)) organizationUsers.findMembers(organizationId).mapNotNull { it.user } else emptyList()) + listOfNotNull(user)
         }
+
+        val result = linkedMapOf<Long, User>()
+        for (candidates in words.values) candidates.firstNotNullOfOrNull { people(it) }?.forEach { user -> user.id?.let { result.putIfAbsent(it, user) } }
         return LinkedHashSet(result.values)
     }
+
+    /** [paths](소문자로 쓴 `조직/팀`)가 가리키는 팀이다. */
+    private fun teamsNamed(paths: List<String>): Map<String, Team> = paths.chunked(IN_LIMIT / 2).flatMap { part ->
+        teams.findNamed(part.map { it.substringBeforeLast("/") }.distinct(), part.map { it.substringAfterLast("/") }.distinct())
+    }.associateBy { "${it.organization?.name}/${it.name}".lowercase() }
 
     /** 글이나 댓글을 지울 때 그 멘션 기록을 모두 지운다. */
     @Transactional
@@ -75,17 +118,11 @@ class MentionService(
         wanted.values.forEach { mentions.save(Mention(resourceType = resourceType, resourceId = resourceId, user = it)) }
     }
 
-    private fun projectMembers(word: String): List<User> {
-        if (!word.contains("/")) return emptyList()
-        val project = projectService.findByOwnerAndProjectName(word.substringBeforeLast("/"), word.substringAfterLast("/")) ?: return emptyList()
-        return projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNull { it.user }
-    }
-
     private companion object {
         /** 한 본문에서 찾는 서로 다른 멘션의 최대 수이다. */
         const val MAX_MENTIONS = 1000
 
-        /** v1.6 `User.LOGIN_ID_PATTERN_ALLOW_FORWARD_SLASH`. */
-        val PATTERN = Regex("@[a-zA-Z0-9-/]+([_.][a-z_.A-Z0-9-/]+)*")
+        /** 한 질의에 넣는 이름이나 번호의 최대 개수이다(A-704). */
+        const val IN_LIMIT = 1000
     }
 }

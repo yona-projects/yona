@@ -43,7 +43,7 @@ v1.6 `ProjectApi.getResult` 형식이다: `number, id, title, type(ISSUE_POST), 
 
 ## 댓글 알림 수신자 미리 보기
 
-`POST …/issue/:n/commentNotiReceivers`는 `{comment, parentCommentId}`로 `{"receivers": [사용자 노드]}`를 돌려준다(이슈를 읽을 수 있어야 하고 없으면 `403`이다. 이슈만 공유받은 비구성원도 된다, A-764. v1.6은 권한 확인이 없었다, A-459. JSON이 아니면 `400`). 계산은 `NotificationReceivers.forIssueComment`이다([decisions.md] A-54): 이슈 구독자, 작성자, 담당자와 프로젝트에서 이 이벤트를 받겠다고 한 사용자가 받고, 한 줄 댓글이면 이슈 작성자 대신 부모 댓글 작성자와 부모 댓글에서 멘션된 사용자가 받으며 부모 댓글 작성자가 답할 때는 앞의 한 줄 댓글 작성자도 받는다. 구독을 해제했거나 이 이벤트를 받지 않겠다고 했거나 활성이 아닌 사용자, 댓글을 쓰는 사람(로그인하지 않았으면 작성자)은 빠지고, 댓글에서 멘션된 사용자는 마지막에 더해진다. 테스트는 `NotificationReceiversTest`와 `IssueApiTest`이다.
+`POST …/issue/:n/commentNotiReceivers`는 `{comment, parentCommentId}`로 `{"receivers": [사용자 노드]}`를 돌려준다(이슈를 읽을 수 있어야 하고 없으면 `403`이다. 이슈만 공유받은 비구성원도 된다, A-764. v1.6은 권한 확인이 없었다, A-459. JSON이 아니면 `400`). 계산은 `NotificationReceivers.forIssueComment`이다([decisions.md] A-54): 이슈 구독자, 작성자, 담당자와 프로젝트에서 이 이벤트를 받겠다고 한 사용자가 받고, 한 줄 댓글이면 이슈 작성자 대신 부모 댓글 작성자와 부모 댓글에서 멘션된 사용자가 받으며 부모 댓글 작성자가 답할 때는 앞의 한 줄 댓글 작성자도 받는다. 구독을 해제했거나 이 이벤트를 받지 않겠다고 했거나 활성이 아닌 사용자, 댓글을 쓰는 사람(로그인하지 않았으면 작성자)은 빠지고, 댓글에서 멘션된 사용자는 마지막에 더해진다. 테스트는 `NotificationReceiversTest`와 `IssueApiTest`이다. 부른 조직, 팀, 프로젝트의 구성원은 보는 사람이 볼 수 있을 때만 나오고, 이슈를 읽을 수 없어 알림을 받지 못할 사람은 빠진다(로드맵 I-73. v1.6은 이름만 넣으면 비공개 프로젝트의 구성원이 나왔다).
 
 ## 번역 API
 

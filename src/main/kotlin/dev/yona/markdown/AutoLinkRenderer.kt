@@ -4,6 +4,9 @@ import dev.yona.access.asResource
 import dev.yona.util.LegacyText
 import dev.yona.domain.issue.Issue
 import dev.yona.domain.issue.IssueRepository
+import dev.yona.domain.notification.MentionNames
+import dev.yona.domain.team.TeamDirectory
+import dev.yona.util.UrlPaths
 import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.project.ProjectMenuSettingRepository
@@ -35,8 +38,10 @@ import java.util.regex.Pattern
  * | `소유자/프로젝트@SHA`, `소유자@SHA`, `@SHA`, `SHA` | 짧은 SHA로 보이는 커밋 링크 |
  * | `@사용자`, `@조직` | 사용자 링크(소개 팝오버), 조직 링크 |
  * | `@소유자/프로젝트` | 프로젝트 링크 |
+ * | `@조직/팀` | 팀 화면의 링크. 팀을 볼 수 있는 사람에게만 보인다(X-44) |
  *
  * 대상이 실제로 있고 보는 사람이 읽을 수 있을 때만 바꾸고, `code`와 `a` 요소 안의 글, 단어 문자에 붙어 있는 참조는 건드리지 않는다.
+ * `@이름`을 읽는 규칙은 알림과 같다([MentionNames], D-171).
  * 변환은 위 표의 순서대로 차례로 수행하며 매번 HTML을 다시 해석한다.
  *
  * 다른 프로젝트의 이슈를 참조하면 링크 문구 앞에 접두어가 한 번 붙는다. v1.6은 두 번 붙였고, 문구에 `$`나 `\`가 있으면 예외가 났다
@@ -55,13 +60,14 @@ class AutoLinkRenderer(
     private val currentUserProvider: CurrentUserProvider,
     private val messages: MessageSource,
     private val accessControl: dev.yona.access.AccessControl,
+    private val teams: TeamDirectory,
     private val siteUrls: SiteUrls
 ) {
 
-    /** 만들 링크이다. [displayName]은 HTML이므로 부르는 쪽이 값을 이스케이프해 넣고, [href]는 여기서 이스케이프한다. */
-    private data class Link(val href: String?, val className: String?, val displayName: String?) {
+    /** 만들 링크이다. [displayName]은 HTML이므로 부르는 쪽이 값을 이스케이프해 넣고, [href]는 여기서 이스케이프한다. [rest]는 참조로 읽었지만 이름이 아니어서 링크 뒤에 그대로 둘 글자이다. */
+    private data class Link(val href: String?, val className: String?, val displayName: String?, val rest: String = "") {
         /** v1.6 `Link.toString`: 값이 없으면 빈 문자열로 쓴다. */
-        override fun toString(): String = "<a href='${escapeText(href)}' class='${className.orEmpty()}'>${displayName.orEmpty()}</a>"
+        override fun toString(): String = "<a href='${escapeText(href)}' class='${className.orEmpty()}'>${displayName.orEmpty()}</a>$rest"
     }
 
     private fun interface ToLink {
@@ -125,7 +131,7 @@ class AutoLinkRenderer(
      * 글 하나를 그리는 동안 이슈와 `@` 참조의 조회 결과를 다시 쓴다. 자동 링크는 렌더링 캐시에 들지 않아 글을 볼 때마다 만들므로, 같은 참조가 되풀이된 글에서 나온 수만큼 질의하는 것을 막는다.
      * 찾지 못한 것(`null`)도 담는다.
      */
-    private inner class References(private val lang: String?, private val readable: (Project) -> Boolean, private val paths: ProjectPaths) {
+    private inner class References(private val lang: String?, private val readable: (Project) -> Boolean, private val paths: ProjectPaths, private val forMail: Boolean) {
         private val issues = HashMap<Pair<Long, Long>, Issue?>()
         private val names = HashMap<String, Link?>()
 
@@ -136,9 +142,11 @@ class AutoLinkRenderer(
             return issues[key]
         }
 
-        /** `@` 뒤의 [path]가 가리키는 사용자, 조직, 프로젝트의 링크이다. */
-        fun name(path: String): Link? {
-            if (path !in names) names[path] = if ('/' in path) projectLink(paths.find(path), readable) else userLink(path, lang)
+        /** `@` 뒤에 읽은 [text]가 가리키는 사용자, 조직, 프로젝트, 팀의 링크이다. 이름이 아닌 뒤의 글자는 링크 밖에 둔다. */
+        fun mention(text: String): Link? = MentionNames.candidates(text).firstNotNullOfOrNull { name -> name(name)?.copy(rest = text.substring(name.length)) }
+
+        private fun name(path: String): Link? {
+            if (path !in names) names[path] = if ('/' in path) teamLink(path, forMail) ?: projectLink(paths.find(path), readable) else userLink(path, lang)
             return names[path]
         }
     }
@@ -153,12 +161,12 @@ class AutoLinkRenderer(
      */
     fun render(body: String, project: Project, lang: String?, forMail: Boolean = false): String {
         val readable = { target: Project -> (forMail && target.id == project.id) || accessControl.isAllowed(currentUserProvider.get().user, target.asResource(), dev.yona.domain.enumeration.Operation.READ) }
-        return CommitLinks(readable).use { commits -> render(body, project, lang, readable, commits) }
+        return CommitLinks(readable).use { commits -> render(body, project, lang, readable, commits, forMail) }
     }
 
-    private fun render(body: String, project: Project, lang: String?, readable: (Project) -> Boolean, commits: CommitLinks): String {
+    private fun render(body: String, project: Project, lang: String?, readable: (Project) -> Boolean, commits: CommitLinks, forMail: Boolean): String {
         val paths = ProjectPaths(project)
-        val references = References(lang, readable, paths)
+        val references = References(lang, readable, paths, forMail)
         var html = body
         html = parse(html, AutoLinkPatterns.PATH_WITH_ISSUE, AutoLinkPatterns.ISSUE_MARK) { m ->
             val path = m.group(1)
@@ -170,7 +178,7 @@ class AutoLinkRenderer(
             commits.link(path, paths.find(path), m.group(2))
         }
         html = parse(html, AutoLinkPatterns.SHA_ONLY, AutoLinkPatterns.SHA_MARK) { m -> commits.link("", project, m.group(1)) }
-        html = parse(html, AutoLinkPatterns.LOGIN_ID) { m -> references.name(m.group(1)) }
+        html = parse(html, MentionNames.PATTERN) { m -> references.mention(m.group(1)) }
         return html
     }
 
@@ -294,6 +302,14 @@ class AutoLinkRenderer(
             siteUrls.path("/${segment(user.loginId)}"), "no-text-decoration user-link",
             "<span data-bs-toggle='popover' data-bs-placement='top' data-bs-trigger='hover' data-bs-html='true' data-bs-content=\"$content\">@$userName</span>"
         )
+    }
+
+    /** 팀의 링크이다. 팀을 볼 수 없는 사람에게는 있는지도 알리지 않는다. 메일은 받는 사람마다 볼 수 있는지가 달라 링크로 바꾸지 않는다. */
+    private fun teamLink(path: String, forMail: Boolean): Link? {
+        if (forMail) return null
+        val organization = organizations.findByNameIgnoreCase(path.substringBeforeLast("/"))?.takeIf { teams.visibleTo(it, currentUserProvider.get().user) } ?: return null
+        val team = teams.find(organization, path.substringAfterLast("/")) ?: return null
+        return Link(siteUrls.path(UrlPaths.teamPath(organization.name, team.name)), null, "<span class='team-link'>@${escapeText(organization.name)}/${escapeText(team.name)}</span>")
     }
 
     private fun projectLink(found: Project?, readable: (Project) -> Boolean): Link? {
