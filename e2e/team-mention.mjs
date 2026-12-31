@@ -3,7 +3,8 @@
 //
 // 실행: node e2e/team-mention.mjs --jar <jar> [--out 캡처 폴더] [--port 19326]
 // 하나라도 어긋나면 종료 코드 1이다.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -19,11 +20,11 @@ let failed = 0;
 
 try {
   // --- 자료: boss가 조직 관리자이다. 비공개 secret은 crew와 홍길동이 구성원이고 plain은 조직에만 있다. 공개 open은 누구나 본다
-  const people = ['boss', 'crew', 'plain', 'stranger', '홍길동'];
+  const people = ['boss', 'crew', 'plain', 'stranger', '홍길동', 'late'];
   for (const [i, id] of people.entries()) await new Session(server.base).signup(id, `Name ${id}`, `person${i}@example.com`);
   const sessions = {}; for (const id of people) { sessions[id] = await new Session(server.base).login(id); await sessions[id].deviceToken(); }
   const boss = sessions.boss; await boss.api('POST', '/orgs', { name: 'acme' });
-  for (const id of ['crew', 'plain', '홍길동']) await boss.api('POST', '/orgs/acme/members', { loginId: id, role: 'member' });
+  for (const id of ['crew', 'plain', '홍길동', 'late']) await boss.api('POST', '/orgs/acme/members', { loginId: id, role: 'member' });
   for (const [name, scope] of [['secret', 'PRIVATE'], ['open', 'PUBLIC']]) { await boss.api('POST', '/orgs/acme/projects', { name, scope, vcs: 'GIT' }); await boss.api('POST', `/owners/acme/projects/${name}/issues`, { issues: [{ title: `${name} 이슈`, body: '본문' }] }); }
   for (const id of ['crew', '홍길동']) await boss.api('POST', '/owners/acme/projects/secret/members', { loginId: id, role: 'member' });
 
@@ -34,6 +35,10 @@ try {
   // 팀을 화면으로 만든다: 읽을 수 있는 crew와 읽을 수 없는 plain이 함께 있다
   await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('디자인'); await press('boss', '#team-form button[type=submit]');
   for (const id of ['crew', 'plain']) { await pages.boss.locator('#team-add-member .select2-selection').click(); await pages.boss.locator('.select2-results__option', { hasText: `Name ${id}` }).first().click(); await press('boss', '#team-add-member button[type=submit]'); }
+
+  // late는 읽기 팀으로만 들어와 프로젝트를 구독하지 않는다. 구독해서 받는 알림과 불러서 받는 알림을 가린다
+  await go('boss', '/organizations/acme/teamform'); await pages.boss.locator('#team-form [name=name]').fill('readers'); await press('boss', '#team-form button[type=submit]'); await pages.boss.locator('#team-add-member .select2-selection').click(); await pages.boss.locator('.select2-results__option', { hasText: 'Name late' }).first().click(); await press('boss', '#team-add-member button[type=submit]');
+  await go('boss', '/organizations/acme/teams/readers/projects'); await pages.boss.locator('#team-add-project .select2-selection').click(); await pages.boss.locator('.select2-results__option', { hasText: 'secret' }).first().click(); await press('boss', '#team-add-project button[type=submit]');
 
   const EDITOR = 'form:has(#dynamic-comment-btn) textarea[name=contents]';
   /** 이슈에 댓글을 올리고 새 댓글을 돌려준다. [write]가 있으면 글자를 직접 치는 대신 그것이 채운다. */
@@ -80,6 +85,21 @@ try {
     const preview = async (id) => pages[id].evaluate(async () => { const token = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11); const r = await fetch('/acme/open/issue/1/commentNotiReceivers', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-XSRF-TOKEN': token } : {}) }, body: JSON.stringify({ comment: '@acme @acme/디자인', parentCommentId: '' }) }); if (!r.ok) return `HTTP ${r.status}`; return (await r.json()).receivers.map((u) => u.loginId); });
     await go('crew', '/acme/open/issue/1'); const seen = await preview('crew'); const hidden = await preview('stranger'); await go('stranger', '/acme/open/issue/1');
     return { member, stranger: [links, text.includes('@acme/디자인')], preview: { crew: Array.isArray(seen) && seen.includes('plain'), stranger: Array.isArray(hidden) ? hidden.filter((id) => id !== 'boss') : hidden } };
+  });
+  await scene('코드 안의 이름은 부르지 않고 코드 밖의 이름은 부른다', 'boss', { links: ['/홍길동'], late: false, 홍길동: true }, async () => {
+    await comment('boss', '/acme/secret/issue/1', '@홍길동 아홉째부름\n\n```\n@late\n```\n그리고 `@late`'); const { links } = await last('boss'); return { links, ...await notified('아홉째부름', ['late', '홍길동']) };
+  });
+  await scene('게시글을 고치며 새로 부른 사람에게만 알림이 간다', 'boss', { late: true, 홍길동: false }, async () => {
+    await go('boss', '/acme/secret/postform'); await pages.boss.locator('#title input').first().fill('공지'); await pages.boss.locator('textarea[name=body]').first().fill('@홍길동 처음'); await pages.boss.locator('form[enctype] button.ybtn-success').first().click(); await pages.boss.waitForURL(/\/post\/\d+/); const path = new URL(pages.boss.url()).pathname;
+    await go('홍길동', '/'); await go('boss', `${path}/editform`); await pages.boss.locator('textarea[name=body]').first().fill('@홍길동 @late 열째부름'); await pages.boss.locator('form[enctype] button.ybtn-success').first().click(); await pages.boss.waitForTimeout(2000);
+    return notified('열째부름', ['late', '홍길동']);
+  });
+  await scene('풀 리퀘스트 리뷰의 요약 글에서 부른 사람에게 알림이 간다', 'boss', { late: true, crew: true, plain: false }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-mention-git-')); const git = (...args) => execFileSync('git', ['-c', 'credential.helper=', '-c', 'user.email=s@example.com', '-c', 'user.name=S', ...args], { cwd: dir, stdio: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const remote = `http://boss:${boss.token}@${server.base.slice(7)}/acme/secret`; git('init', '-q', '-b', 'master'); writeFileSync(join(dir, 'a.txt'), '1\n'); git('add', '.'); git('commit', '-qm', 'first'); git('push', '-q', remote, 'master'); git('checkout', '-qb', 'feature'); writeFileSync(join(dir, 'a.txt'), '2\n'); git('commit', '-qam', 'second'); git('push', '-q', remote, 'feature'); rmSync(dir, { recursive: true, force: true });
+    const made = await boss.api('POST', '/owners/acme/projects/secret/pullrequests', { title: '요청', body: '본문', fromBranch: 'feature', toBranch: 'master' });
+    await go('홍길동', `/acme/secret/pullRequest/${made.number ?? made.pullRequest?.number ?? 1}`); await pages.홍길동.locator('#review-form textarea[name=contents]').fill('@late @plain 열한째부름'); await pages.홍길동.locator('#review-form button[type=submit]').click(); await pages.홍길동.waitForTimeout(2000);
+    return notified('열한째부름', ['late', 'crew', 'plain']);
   });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }

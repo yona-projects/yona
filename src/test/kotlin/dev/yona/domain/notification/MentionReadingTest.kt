@@ -30,6 +30,7 @@ class MentionReadingTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var service: MentionService
     @Autowired private lateinit var renderer: AutoLinkRenderer
+    @Autowired private lateinit var markdownRenderer: dev.yona.markdown.MarkdownRenderer
     @Autowired private lateinit var given: TeamTestSupport
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var organizations: OrganizationRepository
@@ -57,7 +58,8 @@ class MentionReadingTest : AbstractIntegrationTest() {
     private fun called(body: String) = service.mentionedUsers(body).map { it.loginId }
 
     /** 링크가 가리키는 주소와 링크 뒤에 남은 글자이다. */
-    private fun linked(body: String): Pair<List<String>, String> = Jsoup.parse(renderer.render("<p>$body</p>", place, null)).selectFirst("p")!!.let { p -> p.select("a").map { java.net.URLDecoder.decode(it.attr("href"), Charsets.UTF_8) } to p.ownText() }
+    private fun linked(body: String): Pair<List<String>, String> = linkedHtml("<p>$body</p>")
+    private fun linkedHtml(html: String): Pair<List<String>, String> = Jsoup.parse(renderer.render(html, place, null)).body().let { p -> p.select("a").map { java.net.URLDecoder.decode(it.attr("href"), Charsets.UTF_8) } to (p.selectFirst("p")?.ownText().orEmpty()) }
 
     @Test
     fun `한글과 영문 이름을 알림과 링크가 똑같이 읽는다`() {
@@ -70,6 +72,16 @@ class MentionReadingTest : AbstractIntegrationTest() {
             assertEquals(listOf(user.loginId), called(body), "알림: $body"); assertEquals(listOf(path), linked(body).first, "링크: $body")
         }
         for (body in listOf("@홍길동에게", "@회사/디자인에게", "me@mrdesign.com", "담당@mrdesign", "@없는이름")) assertEquals(Pair(emptyList<String?>(), emptyList<String>()), called(body) to linked(body).first, body)
+    }
+
+    @Test
+    fun `코드 안의 이름은 부르지 않고 링크도 걸지 않는다`() {
+        /** 마크다운으로 쓴 글에서 부른 사람과 링크이다. */
+        fun both(markdown: String) = called(markdown).toSet() to linkedHtml(markdownRenderer.render(markdown)).first.toSet()
+        for (code in listOf("`@mrdesign`", "``@mrdesign ` ``", "```\n@mrdesign\n```", "~~~kotlin\n@mrdesign\nfun x() = 1\n~~~", "앞\n\n    @mrdesign", "- 항목\n\n  ```\n  @mrdesign\n  ```", "<code>@mrdesign</code>", "```\n@mrdesign 닫지 않은 코드"))
+            assertEquals(emptySet<String?>() to emptySet(), both(code), code)
+        for (code in listOf("`@mrdesign` @홍길동", "@홍길동\n\n```\n@mrdesign\n```"))  assertEquals(setOf(korean.loginId) to setOf("/홍길동"), both(code), code)
+        for (text in listOf("닫지 않은 ` 표시 @mrdesign", "**@mrdesign**", "> @mrdesign", "- @mrdesign")) assertEquals(setOf(english.loginId) to setOf("/mrdesign"), both(text), text)
     }
 
     @Test

@@ -207,6 +207,14 @@ class NotificationListenerTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `글을 고치며 새로 부른 사람은 알림을 받고 전부터 부른 사람과 고친 사람은 받지 않는다`() {
+        val p = project(); val author = user(); val before = user("post-before"); val added = user("post-added"); val editor = user("post-editor"); val post = posting(p, author)
+        post.body = "@${before.loginId} @${added.loginId} @${editor.loginId}"; postings.save(post)
+        publisher.publishEvent(PostingUpdatedActivity(post, "@${before.loginId}", editor))
+        assertEquals(setOf(author.loginId, added.loginId), logins(only()))
+    }
+
+    @Test
     fun `글 삭제와 글 댓글`() {
         val p = project(); val author = user(); val commenter = user(); val post = posting(p, author)
         publisher.publishEvent(PostingDeletedActivity(p.id!!, 1, "글", "글 본문", commenter))

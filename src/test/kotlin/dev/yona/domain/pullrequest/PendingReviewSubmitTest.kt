@@ -111,6 +111,13 @@ class PendingReviewSubmitTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `요약 글에서 부른 사람도 리뷰 알림을 받고 제출한 본인은 받지 않는다`() {
+        val p = project(); val reviewer = user("summaryreviewer"); val author = user(); val mentioned = user("summarymention"); val pr = pullRequest(p, author)
+        reviews.submit(pr, reviewer, ReviewVerdict.COMMENTED, "@summarymention @summaryreviewer 확인해 주세요")
+        assertEquals(setOf(author.loginId, mentioned.loginId), notes(EventType.PULL_REQUEST_REVIEW_SUBMITTED).single().receivers.map { it.loginId }.toSet())
+    }
+
+    @Test
     fun `임시 댓글이 없는 제출은 지금까지와 같다`() {
         val p = project(); val reviewer = user(); val author = user(); val pr = pullRequest(p, author)
         assertEquals(ReviewResult.SUBMITTED, reviews.submit(pr, reviewer, ReviewVerdict.APPROVED, null))

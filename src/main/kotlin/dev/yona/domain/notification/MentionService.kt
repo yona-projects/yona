@@ -15,6 +15,9 @@ import dev.yona.domain.team.TeamUserRepository
 import dev.yona.domain.user.User
 import dev.yona.domain.user.UserRepository
 import dev.yona.security.SessionPermissions
+import dev.yona.markdown.MarkdownRenderer
+import org.jsoup.Jsoup
+import org.jsoup.nodes.TextNode
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -34,7 +37,7 @@ interface MentionRepository : JpaRepository<Mention, Long> {
  * `Mention.update`(`app/models/NotificationEvent.java:1518-1580`, `app/models/Mention.java`)에 해당한다.
  *
  * `@아이디`는 그 사용자, `@조직이름`은 조직 구성원 모두, `@소유자/프로젝트`는 프로젝트 구성원 모두, `@조직/팀`은 팀 구성원 모두를 뜻한다(팀은 X-44). 이름을 읽는 규칙은 [MentionNames]에 있다.
- * 알림을 끈 팀은 아무도 부르지 않는다. 글을 읽을 수 없는 사람은 여기서 거르지 않고 [NotificationEvents]가 알림을 저장하기 직전에 거른다.
+ * 코드 안의 이름은 링크가 되지 않는 것처럼 부르지도 않는다(D-172. v1.6은 불렀다). 알림을 끈 팀은 아무도 부르지 않는다. 글을 읽을 수 없는 사람은 여기서 거르지 않고 [NotificationEvents]가 알림을 저장하기 직전에 거른다.
  */
 @Service
 class MentionService(
@@ -47,7 +50,8 @@ class MentionService(
     private val teams: TeamRepository,
     private val teamUsers: TeamUserRepository,
     private val permissions: SessionPermissions,
-    private val accessControl: AccessControl
+    private val accessControl: AccessControl,
+    private val markdown: MarkdownRenderer
 ) {
 
     /** 묶음의 구성원을 볼 수 있는지 따질 사람이다. [user]가 `null`이면 로그인하지 않은 사람이다. */
@@ -68,7 +72,7 @@ class MentionService(
     fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
 
     private fun resolve(body: String, viewer: Viewer?): Set<User> {
-        val words = MentionNames.read(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
+        val words = MentionNames.read(outsideCode(body)).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
         val names = words.values.flatten().distinct()
         if (names.isEmpty()) return emptySet()
         val lower = names.map { it.lowercase() }.distinct()
@@ -92,6 +96,14 @@ class MentionService(
         val result = linkedMapOf<Long, User>()
         for (candidates in words.values) candidates.firstNotNullOfOrNull { people(it) }?.forEach { user -> user.id?.let { result.putIfAbsent(it, user) } }
         return LinkedHashSet(result.values)
+    }
+
+    /**
+     * [body]에서 코드를 뺀 글자이다. 무엇이 코드인지는 화면과 같은 변환기가 정한다. 변환은 `@`와 코드로 보이는 표시가 함께 있을 때만 한다.
+     */
+    private fun outsideCode(body: String): String {
+        if ('@' !in body || !CODE_MARK.containsMatchIn(body)) return body
+        return Jsoup.parse(markdown.render(body)).apply { select("code").forEach { it.replaceWith(TextNode(" ")) } }.wholeText()
     }
 
     /** [paths](소문자로 쓴 `조직/팀`)가 가리키는 팀이다. */
@@ -121,6 +133,9 @@ class MentionService(
     private companion object {
         /** 한 본문에서 찾는 서로 다른 멘션의 최대 수이다. */
         const val MAX_MENTIONS = 1000
+
+        /** 코드가 있을 수 있는 표시이다: 백틱, 물결표 울타리, 들여 쓴 줄, HTML 태그. */
+        val CODE_MARK = Regex("`|~~~|(?m)^(?: {4}| {0,3}\\t)|<code", RegexOption.IGNORE_CASE)
 
         /** 한 질의에 넣는 이름이나 번호의 최대 개수이다(A-704). */
         const val IN_LIMIT = 1000

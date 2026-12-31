@@ -117,7 +117,7 @@ class NotificationListener(
     @EventListener
     fun onPostingUpdated(activity: PostingUpdatedActivity) {
         val posting = activity.posting
-        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, receivers.mandatoryForPosting(posting, EventType.POSTING_BODY_CHANGED, activity.actor)))
+        events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, receivers.forPostingBodyChanged(posting, activity.oldBody.orEmpty(), activity.actor)))
     }
 
     @EventListener
@@ -282,9 +282,9 @@ class NotificationListener(
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, activity.newValue, receivers.forPullRequestReviewRequested(pullRequest, activity.newValue?.let { users.findByLoginId(it) }, actor)))
             // 추가 항목 X-12(D-35): 리뷰 판정 제출과 해제. 해제는 해제된 리뷰어에게도 알린다
             EventType.PULL_REQUEST_REVIEW_SUBMITTED -> {
-                // 임시 저장 리뷰(X-26, D-38)의 줄 댓글이 함께 공개되면 줄 댓글마다가 아니라 이 알림 하나로 보낸다. 줄 댓글에서 멘션된 사용자도 받는다
+                // 임시 저장 리뷰(X-26, D-38)의 줄 댓글이 함께 공개되면 줄 댓글마다가 아니라 이 알림 하나로 보낸다. 요약 글과 줄 댓글에서 멘션된 사용자도 받는다(D-172)
                 val published = if (activity.publishedCommentIds.isEmpty()) emptyList() else reviewCommentRepository.findAllById(activity.publishedCommentIds).sortedBy { it.id }
-                val mentioned = published.flatMap { mentionService.mentionedUsers(it.contents.orEmpty()) }.filter { it.id != actor.id }
+                val mentioned = (listOf(activity.newValue.orEmpty()) + published.map { it.contents.orEmpty() }).flatMap { mentionService.mentionedUsers(it) }.filter { it.id != actor.id }
                 val summary = published.joinToString("\n") { publishedLine(it) }
                 val body = listOfNotNull(activity.newValue?.takeIf { it.isNotBlank() }, summary.takeIf { it.isNotBlank() }).joinToString("\n\n")
                 events.add(pullRequestNote(actor, pullRequest, activity.type, title, activity.oldValue, body.ifEmpty { null }, receivers.forPullRequestReview(pullRequest, actor).plus(mentioned).distinctBy { it.id }))
