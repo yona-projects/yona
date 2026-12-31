@@ -70,9 +70,6 @@ interface ProjectUserRepository : JpaRepository<ProjectUser, Long> {
     /** 사용자가 프로젝트에서 지정한 역할인지 확인한다 (v1.6 `ProjectUser.isManager`는 역할 MANAGER). */
     fun existsByUserIdAndProjectIdAndRoleId(userId: Long, projectId: Long, roleId: Long): Boolean
 
-    /** 사용자가 프로젝트에서 가진 역할(매니저 또는 멤버) 행을 조회한다 (v1.6 `Role.findRoleByIds`). */
-    fun findFirstByUserIdAndProjectId(userId: Long, projectId: Long): ProjectUser?
-
     /**
      * 사용자의 프로젝트 소속 행 중 사이트 관리자 역할이 아닌 것을 찾는다 (v1.6 `ProjectUser.findByIds`).
      * 사이트 관리자는 모든 프로젝트에 별도 행이 있으므로 구성원 처리에서는 제외한다.

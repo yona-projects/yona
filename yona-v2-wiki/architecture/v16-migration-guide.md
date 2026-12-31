@@ -92,14 +92,15 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 
 `ddl-auto: update`가 더하기만 한다. v1.6의 테이블과 컬럼은 지우거나 바꾸지 않는다(리허설에서 365개 컬럼 모두 이름과 NULL 허용 여부가 그대로였다).
 
-**새 테이블 29개**
+**새 테이블 33개**
 
 - 풀 리퀘스트: `pull_request_assignee`, `pull_request_issue_label`, `pull_request_review`, `pull_request_review_request`
+- 조직의 팀: `team`, `team_user`, `team_project`, `pull_request_review_team_request`
 - 조직과 SSO: `organization_oauth_policy`, `organization_oauth_approval`, `oidc_sso_settings`, `saml2_sso_settings`, `ldap_settings`
 - 인증과 키: `api_token`, `api_token_scope`, `device_authorization`, `device_authorization_scope`, `oauth_client`, `oauth_authorization`, `oauth_consent`, `two_factor_credential`, `two_factor_backup_code`, `known_device`, `attempt_record`, `gpg_key`, `ssh_key`, `deploy_key`
 - 그 밖: `lfs_lock`, `ruleset`, `audit_log`, `audit_chain_head`, `audit_stream_cursor`, `site_setting`
 
-**기존 테이블에 더해지는 컬럼 12개** (기존 행은 v1.6과 같게 동작한다)
+**기존 테이블에 더해지는 컬럼 13개** (기존 행은 v1.6과 같게 동작한다)
 
 | 테이블 | 컬럼 | 기존 행의 값과 동작 |
 |---|---|---|
@@ -109,6 +110,7 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 | `project_menu_setting` | `wiki` | 끔 (프로젝트 위키 메뉴는 새로 켜야 보인다) |
 | `pull_request` | `rebase_blocked` | `NULL` |
 | `pull_request` | `checked_commit_id`, `checked_to_branch` | `NULL` (보호 규칙이 있는 브랜치로 처음 병합할 때 검사를 다시 한다) |
+| `organization` | `members_can_create_teams` | `NULL`이고 구성원이 팀을 만들 수 있다. 조직 설정에서 관리자로 제한한다 |
 | `comment_thread` | `pending_date` | `NULL` |
 | `review_comment` | `pending_date`, `edited_date` | `NULL` |
 
@@ -141,6 +143,7 @@ v2 쪽 사용 여부도 코드에서 확인했다: 변환기가 만드는 `yona.
 - 서버를 시작할 때 `v1.6 data has not been migrated` 경고가 없어야 한다.
 - 옛 비밀번호로 로그인되고 틀린 비밀번호는 거부되는지 본다.
 - 옛 토큰으로 `Authorization: token <값>`이나 `Yona-Token: <값>`을 보내 보호된 API(예: `/-_-api/v1/user/ssh_keys`)가 200인지 본다.
+- 프로젝트 설정의 "프로젝트 멤버만 코드 및 관련 메뉴에 접근 가능"을 켠 프로젝트가 있으면, Git을 쓰는 사람이 모두 프로젝트의 구성원인지 본다. v1.6에서는 구성원이 아닌 조직 사람도 Git으로 받고 올릴 수 있었지만 v2.1부터 막는다(D-168). 구성원으로 추가하거나 팀에 넣고 그 팀을 프로젝트에 직접 추가한다.
 - 풀 리퀘스트 목록에서 번호가 비었던 요청에 번호가 있고 `REJECTED`가 `CLOSED`로 보이는지 본다.
 
 ## 7. SSH 접근 설정 (선택)
@@ -206,7 +209,7 @@ git clone ssh://git@호스트:2222/소유자/저장소.git
 
 | 확인 | 결과 |
 |---|---|
-| 처음 시작 | 정상 시작. 테이블 61개에서 90개로 늘고 컬럼 10개 추가(지금은 12개이다. `pull_request`의 `checked_commit_id`, `checked_to_branch`가 2026-12-28에 늘었다), v1.6 컬럼은 변경 없음. 경고: 번호 없음·`REJECTED` 2건, 옛 토큰 1건, 리뷰어 설정 1건, 승인 누락 2건 |
+| 처음 시작 | 정상 시작. 테이블 61개에서 90개로 늘고 컬럼 10개 추가(그 뒤에 늘어난 것까지 지금의 목록은 3절에 있다), v1.6 컬럼은 변경 없음. 경고: 번호 없음·`REJECTED` 2건, 옛 토큰 1건, 리뷰어 설정 1건, 승인 누락 2건 |
 | 이관 1회차(13초) | 토큰 1건, 리뷰어 설정 1건, 승인 리뷰 2건 이관. 번호 없던 요청에 번호 5, `REJECTED`가 `CLOSED`로, 규칙 1개. 이관 후 미적용 0 |
 | 이관 2회차 | 모든 건수 0, DB 상태 동일(멱등) |
 | 이관 뒤 시작 | 경고 없음 |

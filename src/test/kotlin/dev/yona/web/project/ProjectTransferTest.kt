@@ -289,8 +289,8 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val sender = manager(project)
         val dest = newUser()
         accept(requested(project, sender, dest.loginId!!), login(dest))
-        assertEquals(RoleType.MANAGER.id, projectUsers.findFirstByUserIdAndProjectId(dest.id!!, project.id!!)?.role?.id)
-        assertEquals(RoleType.MEMBER.id, projectUsers.findFirstByUserIdAndProjectId(sender.id!!, project.id!!)?.role?.id)
+        assertEquals(RoleType.MANAGER.id, projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(dest.id!!, project.id!!, RoleType.SITEMANAGER.id)?.role?.id)
+        assertEquals(RoleType.MEMBER.id, projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(sender.id!!, project.id!!, RoleType.SITEMANAGER.id)?.role?.id)
     }
 
     @Test
@@ -338,8 +338,8 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val saved = reload(project)
         assertEquals(org.name, saved.owner)
         assertEquals(org.id, saved.organization?.id)
-        assertEquals(RoleType.MEMBER.id, projectUsers.findFirstByUserIdAndProjectId(sender.id!!, project.id!!)?.role?.id)
-        assertNull(projectUsers.findFirstByUserIdAndProjectId(admin.id!!, project.id!!))
+        assertEquals(RoleType.MEMBER.id, projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(sender.id!!, project.id!!, RoleType.SITEMANAGER.id)?.role?.id)
+        assertNull(projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(admin.id!!, project.id!!, RoleType.SITEMANAGER.id))
     }
 
     @Test
@@ -409,8 +409,8 @@ class ProjectTransferTest : AbstractIntegrationTest() {
         val removed = manager(project)
         val locked = manager(project)
         val requests = listOf(demoted, removed, locked).map { requested(project, it, dest.loginId!!) }
-        projectUsers.save(projectUsers.findFirstByUserIdAndProjectId(demoted.id!!, project.id!!)!!.also { it.role = roles.findById(RoleType.MEMBER.id).get() })
-        projectUsers.delete(projectUsers.findFirstByUserIdAndProjectId(removed.id!!, project.id!!)!!)
+        projectUsers.save(projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(demoted.id!!, project.id!!, RoleType.SITEMANAGER.id)!!.also { it.role = roles.findById(RoleType.MEMBER.id).get() })
+        projectUsers.delete(projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(removed.id!!, project.id!!, RoleType.SITEMANAGER.id)!!)
         users.save(locked.also { it.state = UserState.LOCKED })
         val session = login(dest)
         requests.forEach { accept(it, session).andExpect(status().isNotFound) }

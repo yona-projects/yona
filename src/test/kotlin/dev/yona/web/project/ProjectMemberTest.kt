@@ -95,7 +95,7 @@ class ProjectMemberTest : AbstractIntegrationTest() {
     private fun membersPage(project: Project, session: MockHttpSession): Document =
         Jsoup.parse(mockMvc.perform(get("/${project.owner}/${project.name}/members").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)
 
-    private fun roleOf(user: User, project: Project) = projectUsers.findFirstByUserIdAndProjectId(user.id!!, project.id!!)?.role?.id
+    private fun roleOf(user: User, project: Project) = projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(user.id!!, project.id!!, RoleType.SITEMANAGER.id)?.role?.id
 
     // --- 목록 ---
 

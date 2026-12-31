@@ -337,7 +337,7 @@ class SiteUserManagementTest : AbstractIntegrationTest() {
         assertEquals("deleted-${target.loginId}@noreply.yona.io", gone.email)
         assertEquals("", gone.password); assertEquals("", gone.passwordSalt)
         assertNotNull(gone.lastStateModifiedDate)
-        assertNull(projectUsers.findFirstByUserIdAndProjectId(target.id!!, p.id!!))
+        assertNull(projectUsers.findFirstByUserIdAndProjectIdAndRoleIdNot(target.id!!, p.id!!, RoleType.SITEMANAGER.id))
         assertNull(issues.findById(issue.id!!).get().assignee)
         assertFalse(assignees.existsById(assignee.id!!))
     }
