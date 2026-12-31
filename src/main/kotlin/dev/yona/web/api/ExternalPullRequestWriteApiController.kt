@@ -299,6 +299,7 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
+        if (!accessControl.canManageFromBranch(target.user, pullRequest)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         scopeGuard.deny(requireNotNull(pullRequest.fromProject), request, modifies = true)?.let { return it }
         if (!pullRequest.merged) return support.conflict("pull request is not merged")
         if (!workflow.deleteFromBranch(pullRequest)) return support.conflict("the source branch cannot be deleted")
@@ -316,6 +317,7 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val pullRequest = requireNotNull(target.pullRequest)
+        if (!accessControl.canManageFromBranch(target.user, pullRequest)) return requests.message(HttpStatus.FORBIDDEN, "forbidden")
         scopeGuard.deny(requireNotNull(pullRequest.fromProject), request, modifies = true)?.let { return it }
         if (!workflow.restoreFromBranch(pullRequest)) return support.conflict("the source branch cannot be restored")
         return support.ok(json.of(pullRequest))

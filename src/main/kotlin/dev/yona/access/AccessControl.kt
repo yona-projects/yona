@@ -149,6 +149,18 @@ class AccessControl(
         project.isCodeAccessibleMemberOnly == true && (orgPolicy.masks(project) || !(isProjectMember(user, project) || isSiteManager(user)))
 
     /**
+     * [user]가 병합된 [pullRequest]의 보내는 브랜치를 지우거나 되살릴 수 있는지이다. 요청을 보낸 사람이나 받는 프로젝트에서 요청을 고칠 수 있는 사람이고, 그 사람이나 보낸 사람이 보내는 프로젝트의 코드에 올릴
+     * 수 있어야 한다. 읽기만 할 수 있는 남의 저장소의 브랜치를 자기 프로젝트로 보내 병합한 뒤 지우지 못하게 한다. 받는 쪽의 관리자는 자기 브랜치를 보낸 사람의 요청이면 v1.6처럼 지운다. 화면과 REST가 같은 규칙을
+     * 쓴다. v1.6은 받는 쪽의 권한만 보아, 받는 프로젝트의 구성원이 아닌 보낸 사람에게는 단추가 보이는데도 눌러 보면 403이었다(pullrequest-F5).
+     */
+    fun canManageFromBranch(user: User?, pullRequest: dev.yona.domain.pullrequest.PullRequest): Boolean {
+        val from = pullRequest.fromProject ?: return false; val sender = pullRequest.contributor
+        if (user == null || (user.id != sender?.id && !isAllowed(user, pullRequest.asResource(), Operation.UPDATE))) return false
+        fun pushes(who: User?) = who != null && isAllowed(who, ProjectResource(from.id.toString(), ResourceType.CODE, from), Operation.UPDATE)
+        return pushes(user) || pushes(sender)
+    }
+
+    /**
      * [resource]가 [user]에게 숨긴 코드에서 나온 풀 리퀘스트, 리뷰, 커밋이나 그 첨부이면 `true`이다. 본문과 알림에 소스 코드가 들어 있다. 화면마다 따로 검사하면 프로젝트가 주소에 없는
      * 요청과 알림에서 빠지므로 여기서 막는다(A-764).
      */

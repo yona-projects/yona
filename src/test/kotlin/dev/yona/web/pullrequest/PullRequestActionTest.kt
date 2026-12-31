@@ -59,6 +59,7 @@ import kotlin.test.assertTrue
 class PullRequestActionTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var tokens: dev.yona.domain.apitoken.ApiTokenService
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var branchProtections: dev.yona.domain.project.RulesetRepository
@@ -166,6 +167,20 @@ class PullRequestActionTest : AbstractIntegrationTest() {
         assertTrue("refs/heads/feature" !in forkBranches(s))
         mockMvc.perform(post(url(s, pr, "/restorefrombranch")).session(contributor)).andExpect(status().isSeeOther)
         assertTrue("refs/heads/feature" in forkBranches(s))
+    }
+
+    @Test
+    fun `읽기만 할 수 있는 남의 저장소의 브랜치는 자기 포크로 보내 병합해도 화면과 REST로 지우지 못한다`() {
+        val s = setup(); GitTestSupport.appendCommits(repositories, s.origin, TestCommit("출시", mapOf("release.txt" to "r".toByteArray())), branch = "release")
+        val mine = login(s.contributor); val base = "/${s.fork.owner}/${s.fork.name}"
+        mockMvc.perform(post("$base/pullRequests").session(mine).param("fromProjectId", s.origin.id.toString()).param("toProjectId", s.fork.id.toString()).param("fromBranch", "refs/heads/release").param("toBranch", "refs/heads/master").param("title", "가져오기").param("body", "")).andExpect(status().isSeeOther)
+        val pr = pullRequests.findAll().maxByOrNull { it.id!! }!!
+        mockMvc.perform(post("$base/pullRequest/${pr.number}/accept").session(mine)).andExpect(status().isSeeOther); assertEquals(State.MERGED, reload(pr).state)
+        val token = (tokens.create(s.contributor, "t", setOf("repo"), null) as dev.yona.domain.apitoken.TokenCreation.Created).value; val rest = "/-_-api/v1/owners/${s.fork.owner}/projects/${s.fork.name}/pullrequests/${pr.number}/fromBranch"
+        fun remove(path: String) = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path)
+        val answers = listOf(remove("$base/pullRequest/${pr.number}/deletefrombranch").session(mine), post("$base/pullRequest/${pr.number}/restorefrombranch").session(mine), remove(rest).header("Authorization", "token $token"), post("$rest/restore").header("Authorization", "token $token")).map { mockMvc.perform(it).andReturn().response.status }
+        assertTrue("deletefrombranch" !in mockMvc.perform(get("$base/pullRequest/${pr.number}").session(mine)).andReturn().response.contentAsString, "할 수 없는 일의 단추는 보이지 않는다")
+        assertEquals(listOf(403, 403, 403, 403), answers); assertTrue("refs/heads/release" in repositories.refNames(s.origin))
     }
 
     @Test

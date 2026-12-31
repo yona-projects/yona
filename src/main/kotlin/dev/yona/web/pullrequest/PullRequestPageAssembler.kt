@@ -203,7 +203,7 @@ class PullRequestPageAssembler(
         if (pullRequest.merged) {
             val receiver = pullRequest.receiver
             val view = receiver?.let { ReceiverView(siteUrls.path("/${it.loginId}"), avatars.avatarUrl(it, RECEIVER_AVATAR), it.name.orEmpty(), it.loginId.orEmpty()) }
-            val actions = if (isContributor) {
+            val actions = if (isContributor && accessControl.canManageFromBranch(viewer, pullRequest)) {
                 BranchActions(if (canDelete) "$base/deletefrombranch" else null, if (canRestore) "$base/restorefrombranch" else null, pullRequest.fromBranch.orEmpty())
             } else null
             return PullRequestStateView("merged", null, view, receiver?.let { text("pullRequest.merged.the.pullrequest", it.name, siteUrls.path("/${it.loginId}")) }, actions)
