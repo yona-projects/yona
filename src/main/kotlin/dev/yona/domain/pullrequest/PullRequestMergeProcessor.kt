@@ -36,7 +36,8 @@ class PullRequestMergeProcessor(
     private val users: UserRepository,
     private val publisher: ApplicationEventPublisher,
     private val reviewService: PullRequestReviewService,
-    private val entityManager: jakarta.persistence.EntityManager
+    private val entityManager: jakarta.persistence.EntityManager,
+    private val mentions: dev.yona.domain.notification.MentionService
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -118,6 +119,7 @@ class PullRequestMergeProcessor(
         }
 
         // 저장소를 병합해 보는 동안 오래 걸릴 수 있다. 결과를 적기 전에 지금 값을 다시 읽고, 그사이 병합되었거나 브랜치가 바뀌었으면 이 결과는 쓰지 않는다. 브랜치를 바꾼 쪽이 검사를 새로 시작한다(A-717)
+        mentions.prepare(pullRequest.body)
         entityManager.lockLatest(pullRequest)
         if (finished(pullRequest)) {
             pullRequest.isMerging = false

@@ -25,7 +25,7 @@ class PullRequestMergeProcessorFailureTest {
         org.mockito.Mockito.doThrow(IllegalStateException("검사 실패")).`when`(merger).update(pr)
         val processor = PullRequestMergeProcessor(
             pullRequests, mock(PullRequestCommitRepository::class.java), merger, mock(PullRequestEventService::class.java), users,
-            mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java)
+            mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java), mock(dev.yona.domain.notification.MentionService::class.java)
         )
         processor.process(1, 2, newPullRequest = false)
         assertEquals(false, pr.isMerging)
@@ -41,7 +41,7 @@ class PullRequestMergeProcessorFailureTest {
             org.mockito.Mockito.doThrow(IllegalStateException("검사 실패")).`when`(merger).update(pr)
             PullRequestMergeProcessor(
                 pullRequests, mock(PullRequestCommitRepository::class.java), merger, mock(PullRequestEventService::class.java), users,
-                mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java)
+                mock(ApplicationEventPublisher::class.java), mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java), mock(dev.yona.domain.notification.MentionService::class.java)
             ).process(1, 2, newPullRequest = false)
             return pr.checkedCommitId
         }

@@ -25,6 +25,6 @@ class TeamCleanup(private val teams: TeamRepository, private val members: TeamUs
     fun forked(original: Project, fork: Project) {
         val organizationId = original.organization?.id ?: return
         if (fork.organization?.id != organizationId) return
-        grants.findByProjectIdOrderById(requireNotNull(original.id)).forEach { grants.save(TeamProject(team = it.team, project = fork, permission = it.permission, createdDate = Date())) }
+        grants.findByProjectIdOrderById(requireNotNull(original.id)).filter { it.permission != null }.forEach { grants.save(TeamProject(team = it.team, project = fork, permission = it.permission, createdDate = Date())) }
     }
 }

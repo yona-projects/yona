@@ -153,7 +153,8 @@ class TeamController(
     fun setProject(@PathVariable organizationName: String, @PathVariable teamName: String, request: HttpServletRequest, response: HttpServletResponse): Any = inTeam(organizationName, teamName) { team, viewer ->
         val form = TeamPermissionForm.read(request); val projectId = request.getParameter("projectId")?.toLongOrNull()
         if (!form.valid || projectId == null) return@inTeam ErrorViews.badRequest()
-        val project = projects.findById(projectId).orElse(null) ?: return@inTeam ErrorViews.notFound()
+        // 읽을 수 없는 프로젝트는 없는 것과 같이 답한다. 다르게 답하면 번호로 있는지 안다(I-368, REST와 같다)
+        val project = projects.findById(projectId).orElse(null)?.takeIf { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) } ?: return@inTeam ErrorViews.notFound()
         answer(service.setProjectPermission(team, project, form.permission, viewer), team, "${url(team)}/projects", request, response)
     }
 

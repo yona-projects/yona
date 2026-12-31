@@ -92,12 +92,13 @@ class PullRequestReviewRequestService(
         entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
         if (!teamsVisibleTo(pullRequest, actor) || reviewableTeams(pullRequest) { it.id == team.id }.isEmpty()) return ReviewRequestResult.NOT_CANDIDATE
+        // 프로젝트를 다른 소유자에게 옮기는 요청이 끼어들면 남의 조직 팀의 요청이 남아 아무도 취소하지 못한다(I-163). 조직보다 먼저 잠근다(I-366)
+        val projectId = requireNotNull(pullRequest.toProject?.id)
+        if (projects.lockById(projectId) == 0) return ReviewRequestResult.NOT_CANDIDATE
+        val project = projects.findById(projectId).get().also { entityManager.refresh(it) }
         // 팀을 지우는 요청이 확인과 저장 사이에 끼어들면 외래 키에 걸린다. 팀 삭제와 같은 행을 잠그고 다시 본다
         organizations.lockById(requireNotNull(team.organization?.id))
         if (!teams.existsById(requireNotNull(team.id))) return ReviewRequestResult.NOT_CANDIDATE
-        // 프로젝트를 다른 소유자에게 옮기는 요청이 끼어들면 남의 조직 팀의 요청이 남아 아무도 취소하지 못한다(I-163)
-        val project = requireNotNull(pullRequest.toProject)
-        projects.lockById(requireNotNull(project.id)); entityManager.refresh(project)
         if (project.organization?.id != team.organization?.id) return ReviewRequestResult.NOT_CANDIDATE
         if (pullRequest.teamReviewRequests.any { it.id == team.id }) return ReviewRequestResult.UNCHANGED
         pullRequest.teamReviewRequests.add(team)

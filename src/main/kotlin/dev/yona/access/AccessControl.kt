@@ -376,9 +376,6 @@ class AccessControl(
     private fun hasOrganizationRole(organizationId: Long?, user: User?, roleType: RoleType): Boolean = permissions.organizationRole(user?.id, organizationId, roleType)
 
     private companion object {
-        /** 한 질의에 넘기는 번호의 수이다. */
-        const val MAX_IDS = 1000
-
         /** 공개 프로젝트에서 로그인한 비멤버도 만들 수 있는 리소스 종류이다. */
         val PUBLIC_CREATABLE_TYPES = setOf(
             ResourceType.ISSUE_POST, ResourceType.BOARD_POST, ResourceType.ISSUE_COMMENT, ResourceType.NONISSUE_COMMENT,

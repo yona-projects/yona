@@ -219,6 +219,7 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var repositories: dev.yona.repository.RepositoryService
     @Autowired private lateinit var pullRequests: dev.yona.domain.pullrequest.PullRequestRepository
     @Autowired private lateinit var transfer: TeamCleanup
+    @Autowired private lateinit var favorites: dev.yona.domain.misc.FavoriteProjectRepository
 
     @Test
     fun `조직 안의 포크와 팀 삭제가 겹쳐도 둘 다 성공한다 (I-162)`() {
@@ -258,6 +259,34 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
                 removing(reviewed) { assertEquals(dev.yona.domain.pullrequest.ReviewRequestResult.CHANGED, requests.requestTeam(pullRequests.findById(pr.id!!).get(), teams.findById(team.id!!).get(), admin)) }
                 assertEquals(emptyList(), listOf(granted, reviewed).filter { projects.existsById(it.id!!) }); assertEquals(emptyMap(), given.projectsOf(team))
             } finally { TransactionTemplate(transactionManager).executeWithoutResult { listOf(granted, reviewed).mapNotNull { projects.findById(it.id!!).orElse(null) }.forEach { deletion.delete(it) } } }
+        }
+    }
+
+    @Test
+    fun `프로젝트를 고친 뒤 조직을 고치는 요청과 겹쳐도 서로 기다리지 않는다 (I-366)`() {
+        // Cubrid는 프로젝트를 고칠 때마다 그 조직의 행을 확인하므로 모두 프로젝트, 조직의 순서로 잠가야 한다
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val team = given.team(organization).also { given.put(it, admin) }; val project = given.project(organization); val fan = given.user()
+        val pr = given.pullRequest(project, given.orgUser(organization)); repositories.createRepository(project); favorites.save(dev.yona.domain.misc.FavoriteProject(user = fan, project = project, owner = project.owner, projectName = project.name))
+        val leaver = given.orgUser(organization); val gone = given.orgUser(organization); given.put(team, leaver); given.put(team, gone); given.join(gone, project); given.issue(project, assignee = gone)
+        cleaned(organization) {
+            try {
+                fun overlapped(act: () -> Unit) {
+                    val transactions = TransactionTemplate(transactionManager); val held = CountDownLatch(1)
+                    val other = CompletableFuture.runAsync { transactions.executeWithoutResult { projects.lockById(project.id!!); held.countDown(); Thread.sleep(1000); organizations.lockById(organization.id!!) } }
+                    held.await(20, TimeUnit.SECONDS); val mine = CompletableFuture.runAsync { transactions.executeWithoutResult { act() } }
+                    other.get(30, TimeUnit.SECONDS); mine.get(30, TimeUnit.SECONDS)
+                }
+                val failed = linkedMapOf<String, () -> Unit>(
+                    "권한 주기" to { assertEquals(null, service.setProjectPermission(teams.findById(team.id!!).get(), projects.findById(project.id!!).get(), TeamPermission.READ, admin)) },
+                    "리뷰 요청" to { assertEquals(dev.yona.domain.pullrequest.ReviewRequestResult.CHANGED, requests.requestTeam(pullRequests.findById(pr.id!!).get(), teams.findById(team.id!!).get(), admin)) },
+                    "포크" to { forks.fork(projects.findById(project.id!!).get(), organization.name!!, "forked", dev.yona.domain.enumeration.ProjectScope.PRIVATE, users.findById(admin.id!!).get()) },
+                    "조직 탈퇴" to { assertEquals(null, management.leave(organizations.findById(organization.id!!).get(), users.findById(leaver.id!!).get())) },
+                    "계정 삭제" to { siteUsers.deleteUser(users.findById(gone.id!!).get()) },
+                    "팀 삭제" to { assertEquals(null, service.delete(teams.findById(team.id!!).get(), admin)) },
+                    "이름 바꾸기" to { management.update(organizations.findById(organization.id!!).get(), organization.name + "x", null, null, null, null) }
+                ).filterValues { act -> runCatching { overlapped(act) }.onFailure { println("겹친 요청의 실패: $it") }.isFailure }.keys
+                assertEquals(emptySet(), failed)
+            } finally { TransactionTemplate(transactionManager).executeWithoutResult { projects.findByOrganizationId(organization.id!!).sortedByDescending { it.id }.forEach { deletion.delete(it) } } }
         }
     }
 }

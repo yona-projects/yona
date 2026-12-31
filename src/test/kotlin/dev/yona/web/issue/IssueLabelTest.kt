@@ -351,6 +351,19 @@ class IssueLabelTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `삭제 단추에 라벨이 쓰이는 이슈, 게시글, 풀 리퀘스트의 수가 있다 (D-176)`() {
+        val project = newProject(); val other = newProject()
+        val type = newCategory(project, "Type"); val used = newLabel(project, type, "used"); val free = newLabel(project, type, "free")
+        repeat(3) { issues.save(Issue(project = project, number = it + 1L, title = "t", body = "b", state = State.OPEN, createdDate = Date(), updatedDate = Date(), labels = mutableSetOf(used))) }
+        repeat(2) { entityManager.persist(dev.yona.domain.board.Posting(project = project, number = it + 1L, title = "t", body = "b", createdDate = Date(), updatedDate = Date(), labels = mutableSetOf(used))) }
+        entityManager.persist(dev.yona.domain.pullrequest.PullRequest(title = "t", body = "b", toProject = project, fromProject = other, toBranch = "main", fromBranch = "dev", number = 1, created = Date(), state = State.OPEN, labels = mutableSetOf(used)))
+        entityManager.flush(); entityManager.clear()
+        val page = Jsoup.parse(mockMvc.perform(get("${base(project)}/issue/labelsform").session(manager(project))).andReturn().response.contentAsString)
+        fun usage(label: IssueLabel) = page.selectFirst("button[data-delete-uri][data-label-id=${label.id}]")!!.let { b -> listOf("issues", "posts", "pulls").map { b.attr("data-used-$it") } }
+        assertEquals(mapOf("used" to listOf("3", "2", "1"), "free" to listOf("0", "0", "0")), mapOf("used" to usage(used), "free" to usage(free)))
+    }
+
+    @Test
     fun `분류에 다른 라벨이 남아 있으면 분류는 남는다`() {
         val project = newProject()
         val type = newCategory(project, "Type")

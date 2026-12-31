@@ -20,6 +20,7 @@ enum class AssignResult { CHANGED, UNCHANGED, NOT_CANDIDATE }
  */
 @Service
 class PullRequestAssigneeService(
+    private val mentions: dev.yona.domain.notification.MentionService,
     private val pullRequests: PullRequestRepository,
     private val events: PullRequestEventService,
     private val publisher: ApplicationEventPublisher,
@@ -41,6 +42,7 @@ class PullRequestAssigneeService(
     fun set(pullRequest: PullRequest, assignee: User?, actor: User): AssignResult {
         val project = requireNotNull(pullRequest.toProject)
         if (assignee != null && candidates(pullRequest, actor).none { it.id == assignee.id }) return AssignResult.NOT_CANDIDATE
+        mentions.prepare(pullRequest.body)
         entityManager.lockLatest(pullRequest)
         val old = pullRequest.assignees.firstOrNull()
         if (old?.id == assignee?.id) return AssignResult.UNCHANGED

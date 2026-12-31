@@ -112,6 +112,8 @@ class ForkService(
         fork.siteurl = "http://localhost:9000/${fork.name}"
         fork.createdDate = Date()
         // 팀을 지우는 요청과 차례를 맞춘다. 그러지 않으면 없어진 팀의 권한을 복사하거나, 복사한 권한 때문에 팀을 지우지 못한다(I-162). 오래 걸리는 복제가 끝난 뒤, 조직을 가리키는 행을 넣기 전에 잠근다
+        // 원본도 포크의 행이 가리키므로 함께 잠기는데, 다른 요청처럼 프로젝트, 조직의 순서여야 한다(I-366)
+        projects.lockById(requireNotNull(original.id))
         organization?.id?.let { organizations.lockById(it) }
         projects.save(fork)
         copyMenuSetting(original, fork)

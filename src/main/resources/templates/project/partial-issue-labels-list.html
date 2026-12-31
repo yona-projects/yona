@@ -46,7 +46,8 @@
                            data-update-uri=@{${base + '/issue/label/' + label.id}}"
                   th:text="#{button.edit}"></button>
           <button th:if="${label.canDelete}" type="button" class="ybtn ybtn-danger ybtn-small"
-                  th:attr="data-category-name=${group.category.name}, data-label-id=${label.id}, data-delete-uri=@{${base + '/issue/label/' + label.id + '/delete'}}"
+                  th:attr="data-category-name=${group.category.name}, data-label-id=${label.id}, data-delete-uri=@{${base + '/issue/label/' + label.id + '/delete'}},
+                           data-used-issues=${label.used.issues}, data-used-posts=${label.used.posts}, data-used-pulls=${label.used.pulls}"
                   th:text="#{button.delete}"></button>
         </td>
       </tr>

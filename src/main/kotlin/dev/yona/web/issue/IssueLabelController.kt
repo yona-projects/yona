@@ -291,6 +291,7 @@ class IssueLabelController(
     /** 프로젝트의 라벨을 분류별로 묶고 각 항목에 현재 사용자의 수정, 삭제 권한을 더한다. */
     private fun groups(project: Project): List<LabelGroup> {
         val viewer = currentUserProvider.get().user
+        val usages = labelService.usages(project)
         return labelService.labels(project).groupBy { requireNotNull(it.category) }.map { (category, items) ->
             LabelGroup(
                 category = CategoryItem(requireNotNull(category.id), category.name.orEmpty(), category.isExclusive == true),
@@ -299,7 +300,8 @@ class IssueLabelController(
                     LabelItem(
                         requireNotNull(it.id), it.name.orEmpty(), it.color.orEmpty(),
                         canDelete = accessControl.isAllowed(viewer, it.asResource(), Operation.DELETE),
-                        canUpdate = accessControl.isAllowed(viewer, it.asResource(), Operation.UPDATE)
+                        canUpdate = accessControl.isAllowed(viewer, it.asResource(), Operation.UPDATE),
+                        used = usages[it.id] ?: dev.yona.domain.issue.LabelUsage()
                     )
                 }
             )
@@ -354,5 +356,5 @@ data class LabelGroup(val category: CategoryItem, val canUpdate: Boolean, val la
 /** 화면에 보일 분류이다. */
 data class CategoryItem(val id: Long, val name: String, val exclusive: Boolean)
 
-/** 화면에 보일 라벨과 현재 사용자의 권한이다. */
-data class LabelItem(val id: Long, val name: String, val color: String, val canDelete: Boolean, val canUpdate: Boolean)
+/** 화면에 보일 라벨과 현재 사용자의 권한, 쓰이는 수이다. */
+data class LabelItem(val id: Long, val name: String, val color: String, val canDelete: Boolean, val canUpdate: Boolean, val used: dev.yona.domain.issue.LabelUsage)

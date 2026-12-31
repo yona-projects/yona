@@ -106,6 +106,16 @@ class TeamQueriesTest : AbstractIntegrationTest() {
         assertEquals(false, permissions.codeMember(person.id, closed.id)); assertEquals(emptySet(), chosen(MembershipConditions.codeMember("p", "user"), mapOf("user" to person.id)))
     }
 
+    @Autowired private lateinit var directory: TeamDirectory
+
+    @Test
+    fun `단계가 비어 있는 행은 팀과 프로젝트의 화면에서도 추가하지 않은 것이다 (I-367)`() {
+        val other = places.getValue("other"); val organization = other.organization!!; val admin = given.orgUser(organization, dev.yona.domain.enumeration.RoleType.ORG_ADMIN); val team = given.team(organization)
+        entityManager.persist(TeamProject(team = team, project = other, permission = null, createdDate = java.util.Date())); entityManager.flush()
+        assertEquals(false, directory.teamsOf(other).any { it.team.id == team.id }); assertEquals(true, directory.addableTeams(other).any { it.id == team.id })
+        assertEquals(emptyList(), directory.projects(team, admin)); assertEquals(true, directory.grantableProjects(team, admin).any { it.id == other.id }); assertEquals(0, directory.list(organization, admin).single { it.team.id == team.id }.projectCount)
+    }
+
     @Test
     fun `사용자를 고르는 조건과 번호는 등록된 사람이 앞이고 한 사람은 한 번이다`() {
         val granted = places.getValue("granted").id!!

@@ -83,7 +83,8 @@ class TeamPagesTest : AbstractIntegrationTest() {
         fun options(user: User) = screen.page(user, "$home/projects").select("#team-add-project [name=projectId] option").map { it.text() }.filter { it.isNotBlank() }.toSet()
         assertEquals(listOf(setOf("managed", "others"), emptySet(), setOf("managed"), emptySet()), everyone.map { options(it) }, "관리하는 프로젝트만 고른다")
         fun grant(user: User, project: Project, permission: String) = screen.send(user, "$home/projects", "projectId" to "${project.id}", "permission" to permission).status
-        assertEquals(listOf(403, 303, 403), listOf(grant(maintainer, managed, "WRITE"), grant(teammate, managed, "WRITE"), grant(teammate, others, "WRITE")))
+        // 담당자는 이 비공개 프로젝트를 읽을 수 없으므로 없는 것과 같다(I-368)
+        assertEquals(listOf(404, 303, 403), listOf(grant(maintainer, managed, "WRITE"), grant(teammate, managed, "WRITE"), grant(teammate, others, "WRITE")))
         assertEquals(mapOf(managed.id!! to WRITE), given.projectsOf(team))
         assertEquals(listOf(400, 404), listOf(grant(admin, managed, "OWNER"), screen.send(admin, "$home/projects", "projectId" to "999999999", "permission" to "READ").status))
         assertEquals(400, grant(given.siteAdmin(), given.project(given.organization()), "READ"), "다른 조직의 프로젝트")
@@ -127,5 +128,11 @@ class TeamPagesTest : AbstractIntegrationTest() {
     fun `넣을 사람이 없으면 구성원을 넣는 폼이 없다 (I-209)`() {
         assertEquals(1, screen.page(maintainer, home).select("#team-add-member").size)
         given.put(team, admin); given.put(team, member); assertEquals(0, screen.page(maintainer, home).select("#team-add-member").size)
+    }
+
+    @Test
+    fun `읽을 수 없는 프로젝트의 번호는 없는 번호와 같이 404이다 (I-368)`() {
+        val secret = given.project(); val open = given.project(scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC)
+        assertEquals(listOf(404, 404, 403), listOf(secret.id!!, 999_999_999L, open.id!!).map { screen.send(member, "$home/projects", "projectId" to it.toString(), "permission" to "READ").status })
     }
 }

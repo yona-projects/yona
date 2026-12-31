@@ -180,9 +180,11 @@ class TeamService(
     fun setProjectPermission(team: Team, project: Project, permission: TeamPermission?, actor: User?): TeamError? {
         if (!managesProject(project, actor)) return TeamError.FORBIDDEN
         if (!sameOrganization(team, project)) return TeamError.OTHER_ORGANIZATION
+        // 프로젝트를 지우는 요청과 겹치면 없는 프로젝트를 가리키는 행이 생긴다. 행을 잠그고 권한과 조직을 다시 본다(I-120). 조직보다 먼저 잠근다. Cubrid는 프로젝트를 고칠 때마다 그 조직의 행을 확인하므로
+        // 거꾸로 잠그면 이슈를 만드는 요청과도 서로 기다린다(I-366)
+        entities.flush()
+        if (projects.lockById(requireNotNull(project.id)) == 0) return TeamError.UNKNOWN_PROJECT
         return changing(team, actor, { true }) { current ->
-            // 프로젝트를 지우는 요청과 겹치면 없는 프로젝트를 가리키는 행이 생긴다. 행을 잠그고 권한과 조직을 다시 본다(I-120)
-            if (projects.lockById(requireNotNull(project.id)) == 0) return@changing TeamError.UNKNOWN_PROJECT
             val target = projects.findById(requireNotNull(project.id)).get().also { entities.refresh(it) }
             if (!managesProject(target, actor)) return@changing TeamError.FORBIDDEN
             if (!sameOrganization(current, target)) return@changing TeamError.OTHER_ORGANIZATION

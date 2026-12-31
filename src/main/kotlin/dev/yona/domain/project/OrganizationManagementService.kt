@@ -188,6 +188,9 @@ class OrganizationManagementService(
         val orgId = requireNotNull(organization.id)
         // 로고의 행을 바꾸기 전에 잠그고 확인한다
         val owned = if (organization.name != name) nameLocks.holdOrganization(organization, name) else emptyList()
+        // 팀에 권한을 주는 요청처럼 프로젝트, 조직의 순서로 잠근다. 순서가 다르면 서로 기다리다 하나가 실패한다(I-366)
+        owned.mapNotNull { it.id }.sorted().forEach { projects.lockById(it) }
+        organizations.lockById(orgId)
         if (logoName != null && logo != null) {
             attachments.deleteAll(ResourceType.ORGANIZATION, orgId)
             attachments.store(logo(), logoName, ResourceType.ORGANIZATION, orgId, uploader)

@@ -106,6 +106,7 @@ class PostingService(
      */
     @Transactional
     fun replaceLabels(posting: Posting, newLabels: Set<dev.yona.domain.issue.IssueLabel>) {
+        mentions.prepare(posting.body)
         posting.labels.clear()
         posting.labels.addAll(newLabels)
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()

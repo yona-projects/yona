@@ -64,6 +64,12 @@ class MentionLockTest : AbstractIntegrationTest() {
     @Autowired private lateinit var pullRequestService: PullRequestService
     @Autowired private lateinit var workflow: PullRequestWorkflow
     @Autowired private lateinit var reviews: PullRequestReviewService
+    @Autowired private lateinit var menuSettings: dev.yona.domain.project.ProjectMenuSettingRepository
+    @Autowired private lateinit var assignees: dev.yona.domain.pullrequest.PullRequestAssigneeService
+    @Autowired private lateinit var reviewComments: dev.yona.domain.comment.ReviewCommentService
+    @Autowired private lateinit var threads: dev.yona.domain.comment.CommentThreadRepository
+    @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelService
+    @Autowired private lateinit var issues: dev.yona.domain.issue.IssueRepository
     @Autowired private lateinit var deletion: ProjectDeletionService
     @Autowired private lateinit var logs: AuditLogRepository
     @Autowired private lateinit var heads: AuditChainHeadRepository
@@ -76,7 +82,7 @@ class MentionLockTest : AbstractIntegrationTest() {
         val converted = LinkedHashSet<String>(); val blocked = LinkedHashSet<String>()
         fun free() = runCatching {
             CompletableFuture.runAsync {
-                transactions.executeWithoutResult { projects.lockById(project.id!!); em.createQuery("update PullRequest p set p.number = p.number where p.id = :id").setParameter("id", pr.id).executeUpdate() }
+                transactions.executeWithoutResult { projects.lockById(project.id!!); em.createQuery("update PullRequest p set p.number = p.number where p.id = :id").setParameter("id", pr.id).executeUpdate(); em.createQuery("update Issue i set i.number = i.number where i.project.id = :id").setParameter("id", project.id).executeUpdate(); em.createQuery("update IssueLabel l set l.name = l.name where l.project.id = :id").setParameter("id", project.id).executeUpdate() }
             }.get(1500, TimeUnit.MILLISECONDS)
         }.isSuccess
         doAnswer { call ->
@@ -94,17 +100,34 @@ class MentionLockTest : AbstractIntegrationTest() {
             transactions.executeWithoutResult { externalIssues.importFromPosting(postings.findById(imported.id!!).get()) }
             pullRequestService.create(PullRequestForm("요청", body("풀 리퀘스트"), project, project, "refs/heads/other", "refs/heads/master"), author)
             transactions.executeWithoutResult { workflow.update(pullRequests.findById(pr.id!!).get(), null, body("고친 풀 리퀘스트"), null, null, author) }
+            menuSettings.save(dev.yona.domain.project.ProjectMenuSetting(project = project, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true))
+            val issueIds = transactions.execute { listOf("가중치", "일괄 첫째 이슈", "일괄 둘째 이슈").map { name -> given.issue(project, author).also { it.body = body(name); issues.save(it) }.id!! } }!!
+            transactions.executeWithoutResult { issueService.adjustWeight(issues.findById(issueIds[0]).get(), 1) }
+            mockMvc.perform(post("/${project.owner}/${project.name}/issues").session(signedIn(author)).param("issues[0].id", issueIds[1].toString()).param("issues[1].id", issueIds[2].toString()).param("state", "CLOSED")).andExpect(status().is3xxRedirection)
+            val labelId = transactions.execute {
+                val label = labels.createLabel(project, "bug", "#ff0000", "종류", false)!!
+                for (name in listOf("라벨을 지운 첫째 이슈", "라벨을 지운 둘째 이슈")) given.issue(project, author).also { it.body = body(name); it.labels += label; issues.save(it) }
+                label.id!!
+            }!!
+            transactions.executeWithoutResult { issueService.deleteLabel(em.find(dev.yona.domain.issue.IssueLabel::class.java, labelId)) }
+            fun described(name: String) = pullRequests.findById(pr.id!!).get().also { it.body = body(name); em.flush() }
+            fun onPullRequest(name: String, act: (dev.yona.domain.pullrequest.PullRequest) -> Unit) { transactions.executeWithoutResult { described(name) }; transactions.executeWithoutResult { act(pullRequests.findById(pr.id!!).get()) } }
+            onPullRequest("닫은 풀 리퀘스트") { workflow.close(it, called) }; onPullRequest("다시 연 풀 리퀘스트") { workflow.reopen(it, called) }; onPullRequest("담당자를 정한 풀 리퀘스트") { assignees.set(it, called, author) }
+            val thread = transactions.execute { reviewComments.commentOnPullRequest(project, pullRequests.findById(pr.id!!).get(), "a".repeat(40), author, "첫 댓글", null, null).thread!!.id!! }!!
+            onPullRequest("답글을 단 풀 리퀘스트") { reviewComments.commentOnPullRequest(project, it, null, called, "답글", thread, null) }; onPullRequest("메일로 답한 풀 리퀘스트") { reviewComments.commentByMail(threads.findById(thread).get(), called, "메일 답글") }
             transactions.executeWithoutResult { reviews.submit(pullRequests.findById(pr.id!!).get(), called, ReviewVerdict.COMMENTED, "@${author.loginId} 표시-리뷰") }
             val token = "lock${author.id}"; ApiTokenSupport.grant(tokens, author, token)
             for (kind in listOf("issues", "posts")) {
                 val items = listOf("첫째", "둘째").joinToString(",") { """{"title":"$it","body":"${body("일괄 $kind $it")}"}""" }
                 mockMvc.perform(post("/-_-api/v1/owners/${project.owner}/projects/${project.name}/$kind").header("Authorization", "token $token").contentType("application/json").content("""{"$kind":[$items]}""")).andExpect(status().isCreated)
             }
-            assertEquals(emptySet(), blocked); assertEquals(12, converted.size, "$converted")
+            assertEquals(emptySet(), blocked); assertEquals(22, converted.size, "$converted")
         } finally {
             transactions.executeWithoutResult { deletion.delete(projects.findById(project.id!!).get()) }
             transactions.executeWithoutResult { tokens.deleteAll(tokens.findAll().filter { it.user?.id == author.id }) }
             users.deleteAll(users.findAll().filter { it.loginId!!.startsWith("tm") }); transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         }
     }
+
+    private fun signedIn(user: dev.yona.domain.user.User) = org.springframework.mock.web.MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", user.loginId!!).param("password", TeamTestSupport.PASSWORD)) }
 }

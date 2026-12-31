@@ -156,6 +156,20 @@ try {
     for (const width of [1280, 820, 390]) { await pages.boss.setViewportSize({ width, height: 900 }); for (const [name, path] of Object.entries(shots)) { await go('boss', path); const over = await pages.boss.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (over > 0) wide.push(`${name}@${width}+${over}`); await pages.boss.screenshot({ path: join(out, `w${width}-${name}.png`), fullPage: true }); } }
     if (wide.length) failed++; console.log(wide.length ? `실패  가로로 넘친다: ${wide.join(', ')}` : '통과  세 가지 폭에서 가로로 넘치지 않는다');
   }
+  await scene('읽을 수 없는 프로젝트의 번호로 팀에 권한을 주려 하면 없는 번호와 같은 답이다', 'boss', { hidden: 404, none: 404 }, async () => {
+    const id = Number(server.sql("select id from project where name = 'secret'")[0][0]); await go('plain', '/organizations/acme/teams'); const team = await pages.plain.locator('#team-list [data-team]').first().getAttribute('data-team');
+    const post = (project) => pages.plain.evaluate(async ([team, project]) => { const token = document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11); return (await fetch(`/organizations/acme/teams/${encodeURIComponent(team)}/projects`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(token ? { 'X-XSRF-TOKEN': token } : {}) }, body: `projectId=${project}&permission=READ` })).status; }, [team, project]);
+    return { hidden: await post(id), none: await post(99999999) };
+  });
+  await scene('쓰이는 라벨을 지우려 하면 확인 창에 쓰이는 수가 나오고, 쓰이지 않는 라벨은 나오지 않는다', 'boss', { free: false, used: true, rows: 0 }, async () => {
+    await boss.api('POST', '/owners/acme/projects/secret/labels', { labels: [{ labelName: '쓰임', labelColor: '#ff0000', category: '확인' }, { labelName: '안쓰임', labelColor: '#00ff00', category: '확인' }] });
+    server.sql("insert into issue_issue_label(issue_id, issue_label_id) select i.id, l.id from issue i, issue_label l where i.project_id = l.project_id and i.number = 1 and l.name = '쓰임'");
+    await go('boss', '/acme/secret/issue/labelsform'); const row = (name) => pages.boss.locator('#labelsList tr', { has: pages.boss.locator(`.issue-label[data-label-name="${name}"]`) }); const dialog = pages.boss.locator('#yobiDialog.show');
+    const ask = async (name) => { await row(name).locator('[data-delete-uri]').click(); await dialog.waitFor(); await pages.boss.waitForTimeout(500); return (await dialog.innerText()).includes('이슈 1건, 게시글 0건, 풀 리퀘스트 0건'); };
+    const free = await ask('안쓰임'); await dialog.locator('.buttons button').first().click(); await dialog.waitFor({ state: 'detached' }); await pages.boss.waitForTimeout(400);
+    const used = await ask('쓰임'); await pages.boss.screenshot({ path: join(out, 'label-delete.png') }); await dialog.locator('.buttons button').last().click(); await pages.boss.waitForTimeout(1200);
+    return { free, used, rows: await row('쓰임').count() };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

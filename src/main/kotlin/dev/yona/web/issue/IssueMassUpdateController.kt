@@ -43,6 +43,7 @@ import java.util.Date
 @Controller
 @AnonymousCheck
 class IssueMassUpdateController(
+    private val mentions: dev.yona.domain.notification.MentionService,
     private val projectService: ProjectService,
     private val issues: IssueRepository,
     private val labelRepository: dev.yona.domain.issue.IssueLabelRepository,
@@ -93,6 +94,8 @@ class IssueMassUpdateController(
         // v1.6는 폼이 만든 이슈 객체를 `issue.refresh()`하는데 없는 번호이면 예외로 500이었다(R-127). 아무것도 바꾸기 전에 404로 알린다
         // 경로의 프로젝트에 속하지 않은 이슈도 404이다. v1.6은 이슈별 권한만 보아 다른 프로젝트 경로로 남의 이슈를 바꿀 수 있었다(issue-F9)
         val targets = ids.map { issues.findById(it).orElse(null)?.takeIf { found -> found.project?.id == project.id } ?: return ErrorViews.notFound() }
+        // 첫 이슈를 바꿀 때부터 행이 잠기므로 모두 미리 변환한다(I-364)
+        mentions.prepare(*targets.map { it.body }.toTypedArray())
         var updated = 0
         var rejected = 0
         var undeletable = 0

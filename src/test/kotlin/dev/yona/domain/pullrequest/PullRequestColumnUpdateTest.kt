@@ -16,6 +16,7 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
     @org.junit.jupiter.api.AfterEach
     fun removeData() { java.io.File("build/tmp/it-pull-request-columns").deleteRecursively() }
 
+    @Autowired private lateinit var mentions: dev.yona.domain.notification.MentionService
     @Autowired private lateinit var pullRequests: PullRequestRepository
     @Autowired private lateinit var pullRequestService: PullRequestService
 
@@ -101,7 +102,7 @@ class PullRequestColumnUpdateTest : AbstractIntegrationTest() {
                 TransactionTemplate(transactions, org.springframework.transaction.support.DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_REQUIRES_NEW)).executeWithoutResult { during(pullRequests.findById(id).get()) }
                 MergeUpdate(MergeAttempt(false, emptyList(), "a".repeat(40), "b".repeat(40)), "c".repeat(40))
             }.`when`(merger).update(pullRequests.findById(id).get())
-            PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, reviewService, entityManager).process(id, user.id!!, false)
+            PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, reviewService, entityManager, mentions).process(id, user.id!!, false)
         }
     }
 

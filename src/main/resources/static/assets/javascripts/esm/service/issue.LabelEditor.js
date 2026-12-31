@@ -529,16 +529,20 @@ const LabelEditor = function(options){
     /**
      * "click" event handler of label delete button
      * Show confirm to delete and send request to remove label.
+     * 쓰이는 라벨이면 이슈, 게시글, 풀 리퀘스트의 수를 함께 보인다(D-176).
      *
      * @param evt
      * @private
      */
     function _onClickBtnDeleteLabel(evt){
+        const { usedIssues, usedPosts, usedPulls } = evt.target.dataset;
+        const used = [usedIssues, usedPosts, usedPulls].some((count) => Number(count) > 0);
+
         $yona.confirm(Messages("label.confirm.delete"), (data) =>{
             if(data.nButtonIndex === 1){
                 sendOnce(evt.target, () => _requestRemoveLabel(evt.target));
             }
-        });
+        }, used ? Messages("label.confirm.delete.used", usedIssues, usedPosts, usedPulls) : "");
     }
 
     /**
