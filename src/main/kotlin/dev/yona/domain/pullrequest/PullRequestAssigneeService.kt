@@ -54,11 +54,12 @@ class PullRequestAssigneeService(
         return AssignResult.CHANGED
     }
 
-    /** [viewer]가 이 풀 리퀘스트에 담당자로 고를 수 있는 사람들이다(받는 프로젝트의 이슈 담당자 후보). */
+    /** [viewer]가 이 풀 리퀘스트에 담당자로 고를 수 있는 사람들이다(받는 프로젝트의 이슈 담당자 후보 가운데 풀 리퀘스트를 볼 수 있는 사람). */
     @Transactional(readOnly = true)
     fun candidates(pullRequest: PullRequest, viewer: User?): List<User> = candidates(requireNotNull(pullRequest.toProject), viewer)
 
-    /** 아직 만들기 전인 풀 리퀘스트의 받는 프로젝트 [project]에서 [viewer]가 담당자로 고를 수 있는 사람들이다(생성 폼). */
+    /** 코드를 구성원에게만 연 프로젝트의 풀 리퀘스트를 볼 수 없는 사람은 맡아도 열지 못하므로 뺀다(I-444). 아직 만들기 전인 풀 리퀘스트의 받는 프로젝트 [project]에서 [viewer]가 담당자로 고를 수 있는 사람들이다(생성 폼). */
     @Transactional(readOnly = true)
-    fun candidates(project: dev.yona.domain.project.Project, viewer: User?): List<User> = listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer))
+    fun candidates(project: dev.yona.domain.project.Project, viewer: User?): List<User> =
+        accessControl.readersAmong(listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer)), dev.yona.access.ProjectResource("new", dev.yona.domain.enumeration.ResourceType.PULL_REQUEST, project))
 }

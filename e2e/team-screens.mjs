@@ -170,6 +170,12 @@ try {
     const used = await ask('쓰임'); await pages.boss.screenshot({ path: join(out, 'label-delete.png') }); await dialog.locator('.buttons button').last().click(); await pages.boss.waitForTimeout(1200);
     return { free, used, rows: await row('쓰임').count() };
   });
+  await scene('코드를 볼 수 없는 사람은 풀 리퀘스트의 담당자로 고를 수 없다', 'keeper', { list: { keeper: true, plain: false }, search: { keeper: true, plain: false } }, async () => {
+    await go('keeper', '/acme/vault/newPullRequestForm'); const search = {}; const options = () => pages.keeper.locator('.select2-results').innerText();
+    await pages.keeper.locator('#assignee + .select2 .select2-selection').click(); await pages.keeper.waitForTimeout(1500); const all = await options();
+    for (const who of ['keeper', 'plain']) { await pages.keeper.locator('.select2-search__field').last().fill(who); await pages.keeper.waitForTimeout(1500); search[who] = (await options()).includes(`Name ${who}`); }
+    return { list: { keeper: all.includes('Name keeper'), plain: all.includes('Name plain') }, search };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

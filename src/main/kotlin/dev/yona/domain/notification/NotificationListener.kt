@@ -103,7 +103,9 @@ class NotificationListener(
         events.add(
             NewNotification(
                 activity.actor, ResourceType.ISSUE_COMMENT, requireNotNull(comment.id).toString(), type, replyTitle(issue), activity.previousContents, comment.contents,
-                receivers.forIssueComment(issue, comment.authorId, comment.contents.orEmpty(), comment.parentComment, type, activity.actor)
+                receivers.forIssueComment(issue, comment.authorId, comment.contents.orEmpty(), comment.parentComment, type, activity.actor).let { all ->
+                    if (activity.mentionedSince == null) all else onlyCalled(all, ResourceType.ISSUE_COMMENT, requireNotNull(comment.id).toString(), type, activity.actor, activity.mentionedSince, comment.contents)
+                }
             )
         )
     }
@@ -123,12 +125,16 @@ class NotificationListener(
         val before = events.mergedOldValue(ResourceType.BOARD_POST, id, EventType.POSTING_BODY_CHANGED, activity.actor, activity.oldBody)
         val all = receivers.forPostingBodyChanged(posting, before.orEmpty(), activity.actor)
         val chosen = if (!activity.mentionedOnly) all else {
-            // 모두에게 알린 앞의 수정과 합쳐지면 그 알림을 받기로 한 구독자는 남긴다
-            val kept = events.mergedReceivers(ResourceType.BOARD_POST, id, EventType.POSTING_BODY_CHANGED, activity.actor).mapTo(HashSet()) { it.id }
-            val called = receivers.newlyMentioned(before, posting.body, activity.actor).mapTo(HashSet()) { it.id }
-            all.filter { it.id in kept || it.id in called }
+            onlyCalled(all, ResourceType.BOARD_POST, id, EventType.POSTING_BODY_CHANGED, activity.actor, before, posting.body)
         }
         events.add(postingNote(activity.actor, posting, EventType.POSTING_BODY_CHANGED, activity.oldBody, posting.body, chosen))
+    }
+
+    /** [all] 가운데 [before]에서 [after]로 고치며 새로 부른 사람만 남긴다. 모두에게 알린 앞의 수정과 합쳐지면 그 알림을 받기로 한 사람도 남긴다. */
+    private fun onlyCalled(all: Collection<User>, resource: ResourceType, id: String, type: EventType, actor: User, before: String?, after: String?): List<User> {
+        val kept = events.mergedReceivers(resource, id, type, actor).mapTo(HashSet()) { it.id }
+        val called = receivers.newlyMentioned(before, after, actor).mapTo(HashSet()) { it.id }
+        return all.filter { it.id in kept || it.id in called }
     }
 
     @EventListener
@@ -151,7 +157,9 @@ class NotificationListener(
         events.add(
             NewNotification(
                 activity.actor, ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id).toString(), type, "Re: ${postingTitle(posting)}", activity.previousContents, comment.contents,
-                receivers.forPostingComment(posting, comment.authorId, comment.contents.orEmpty(), comment.parentComment, type, activity.actor)
+                receivers.forPostingComment(posting, comment.authorId, comment.contents.orEmpty(), comment.parentComment, type, activity.actor).let { all ->
+                    if (activity.mentionedSince == null) all else onlyCalled(all, ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id).toString(), type, activity.actor, activity.mentionedSince, comment.contents)
+                }
             )
         )
     }

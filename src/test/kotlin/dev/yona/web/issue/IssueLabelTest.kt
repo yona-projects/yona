@@ -355,6 +355,7 @@ class IssueLabelTest : AbstractIntegrationTest() {
         val project = newProject(); val other = newProject()
         val type = newCategory(project, "Type"); val used = newLabel(project, type, "used"); val free = newLabel(project, type, "free")
         repeat(3) { issues.save(Issue(project = project, number = it + 1L, title = "t", body = "b", state = State.OPEN, createdDate = Date(), updatedDate = Date(), labels = mutableSetOf(used))) }
+        issues.save(Issue(project = project, number = 9, title = "t", body = "b", state = State.OPEN, isDraft = true, createdDate = Date(), updatedDate = Date(), labels = mutableSetOf(used))) // 남의 초안은 세지 않는다(I-447)
         repeat(2) { entityManager.persist(dev.yona.domain.board.Posting(project = project, number = it + 1L, title = "t", body = "b", createdDate = Date(), updatedDate = Date(), labels = mutableSetOf(used))) }
         entityManager.persist(dev.yona.domain.pullrequest.PullRequest(title = "t", body = "b", toProject = project, fromProject = other, toBranch = "main", fromBranch = "dev", number = 1, created = Date(), state = State.OPEN, labels = mutableSetOf(used)))
         entityManager.flush(); entityManager.clear()

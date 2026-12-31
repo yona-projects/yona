@@ -193,7 +193,7 @@ class PullRequestAssigneeLabelWebTest : AbstractIntegrationTest() {
         val pane = d.selectFirst(".board-body.row > .col-lg-3.span-right-pane #pr-meta")!!
         assertEquals("${s.url}/assignees", pane.attr("data-assignees-url")); assertEquals("${s.url}/labels", pane.attr("data-labels-url"))
         assertEquals("${s.url}/timeline", pane.attr("data-timeline-url"))
-        assertEquals("/${s.origin.owner}/${s.origin.name}/assignableUsers", pane.attr("data-candidates-url"))
+        assertEquals("/${s.origin.owner}/${s.origin.name}/assignableUsers?target=pullRequest", pane.attr("data-candidates-url"))
         // select2 4.x는 숨은 input을 지원하지 않아 select이다(D-95). 선택된 option이 현재 담당자이고 이름과 아바타는 data-*로 싣는다
         val assignee = pane.selectFirst("select#assignee[name=assigneeLoginId]")!!
         val chosen = assignee.selectFirst("option[selected]")!!

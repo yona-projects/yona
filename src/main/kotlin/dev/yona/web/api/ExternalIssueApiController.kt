@@ -339,7 +339,7 @@ class ExternalIssueApiController(
         val comment = findComment(owner, projectName, number, commentId, user) ?: return requests.notFound()
         if (!accessControl.isAllowed(user, comment.asResource(), Operation.UPDATE)) return requests.message(HttpStatus.FORBIDDEN, "Forbidden request")
         val text = json.get("body").text("body")?.takeIf { it.isNotBlank() } ?: return requests.message(HttpStatus.BAD_REQUEST, "body is required")
-        commentService.update(comment, user, text, false, false)
+        commentService.update(comment, user, text, false, false, notifyMentioned = true)
         val node = linkedMapOf<String, Any?>(
             "id" to comment.id, "body" to comment.contents, "createdAt" to issueJson.iso(comment.createdDate),
             "author" to linkedMapOf("loginId" to comment.authorLoginId, "name" to comment.authorName)

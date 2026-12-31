@@ -162,4 +162,20 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         assertEquals(listOf(400 to "409", 400 to "409"), answers.map { it.status to it.body?.get("status")?.asString() }); assertEquals(listOf("Conflict", "Conflict"), answers.map { it.body!!.get("reason").asString() })
         assertEquals("a team with the same name exists", answers[0].body!!.get("message").asString())
     }
+
+    @Autowired private lateinit var notes: dev.yona.domain.notification.NotificationEventRepository
+
+    @Test
+    fun `자기 댓글을 고치며 새로 부른 사람만 알림을 받는다 (I-446)`() {
+        val project = given.project(scope = dev.yona.domain.enumeration.ProjectScope.PUBLIC); val author = given.manager(project); val before = given.user(); val late = given.user(); val path = "/owners/${project.owner}/projects/${project.name}"
+        fun received() = notes.findAll().filter { it.eventType == dev.yona.domain.enumeration.EventType.COMMENT_UPDATED }.map { note -> note.receivers.map { it.loginId }.toSet() }
+        val issue = given.issue(project, author); val posting = dev.yona.domain.board.Posting(project = project, number = 1, title = "글", body = "본문", authorId = author.id, authorLoginId = author.loginId, createdDate = java.util.Date(), updatedDate = java.util.Date()).also { em.persist(it) }; em.flush()
+        for ((target, key) in listOf("$path/issues/${issue.number}/comments" to "comment", "$path/posts/1/comments" to "body")) {
+            val made = call(author, "POST", target, """{"$key":"@${before.loginId} 처음"}"""); assertEquals(201, made.status, "$target ${made.body}")
+            val id = (call(author, "GET", target).result.last()).get("id").asLong(); val count = received().size
+            assertEquals(200, call(author, "PATCH", "$target/$id", """{"body":"@${before.loginId} 부르지 않고 고침"}""").status); assertEquals(count, received().size, target)
+            assertEquals(200, call(author, "PATCH", "$target/$id", """{"body":"@${before.loginId} @${late.loginId} 부름"}""").status)
+            assertEquals(setOf(late.loginId), received().drop(count).single(), target)
+        }
+    }
 }

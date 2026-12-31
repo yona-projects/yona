@@ -69,12 +69,13 @@ class WebhookListener(
     @EventListener
     fun onIssueComment(activity: IssueCommentActivity) = safely("이슈 댓글") {
         // 초안은 작성자만 보므로 거기 단 댓글도 밖으로 보내지 않는다(A-711)
-        if (activity.comment.issue?.isDraft == true) return@safely
+        if (activity.comment.issue?.isDraft == true || activity.mentionedSince != null) return@safely
         service.issueComment(if (activity.created) EventType.NEW_COMMENT else EventType.COMMENT_UPDATED, activity.actor, activity.comment)
     }
 
     @EventListener
     fun onPostingComment(activity: PostingCommentActivity) = safely("글 댓글") {
+        if (activity.mentionedSince != null) return@safely
         service.postingComment(if (activity.created) EventType.NEW_COMMENT else EventType.COMMENT_UPDATED, activity.actor, activity.comment)
     }
 

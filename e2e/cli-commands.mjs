@@ -49,7 +49,7 @@ try {
   run(['team', 'project', 'remove', 'acme/ux', 'web']); run(['team', 'member', 'remove', 'acme/ux', 'crew']); run(['team', 'delete', 'acme/ux', '--yes']); run(['api', '/-_-api/v1/user'], 'boss'); run(['project', 'delete', 'acme/web', '--yes']); run(['auth', 'status'], 'boss'); run(['auth', 'logout']);
   // 백업은 사이트 관리자만 한다. 내려받은 것을 그대로 올려 되돌린다
   const admin = await new Session(server.base).login(ADMIN.loginId ?? 'admin'); await admin.deviceToken('repo site_admin'); const as = ['--server', server.base, '--token', admin.token];
-  run(['admin', 'backup', 'export', '-o', 'backup.json', ...as], 'backup.json'); run(['admin', 'backup', 'import', 'backup.json', ...as], '복원했습니다');
+  run(['admin', 'backup', 'export', '-o', 'backup.json', ...as], 'backup.json'); run(['admin', 'backup', 'import', 'backup.json', '--yes', ...as], '복원했습니다');
   console.log(`명령 ${count}개 가운데 ${failed}개가 실패했다`);
 } finally { await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

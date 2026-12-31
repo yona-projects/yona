@@ -84,6 +84,31 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(listOf(true, true, false, false), has(listOf(member, reader, orgPerson, given.user()), "", fork))
     }
 
+    @Autowired private lateinit var em: jakarta.persistence.EntityManager
+    @Autowired private lateinit var assignees: dev.yona.domain.pullrequest.PullRequestAssigneeService
+
+    @Test
+    fun `최근에 올린 브랜치 옆의 풀 리퀘스트 링크는 만들 수 있는 사람에게만 있고 내 포크에 올렸으면 내게 있다 (I-445)`() {
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); val me = given.user(); val link = ".alert a[href*=newPullRequestForm]"
+        val fork = projects.save(Project(owner = me.loginId, name = project.name, vcs = "GIT", projectScope = ProjectScope.PUBLIC, originalProject = project)).also { given.join(me, it, RoleType.MANAGER); repositories.createRepository(it) }
+        menuSettings.save(ProjectMenuSetting(project = fork, code = true, issue = true, pullRequest = true, review = true, milestone = true, board = true, wiki = true))
+        em.persist(dev.yona.domain.project.PushedBranch(project = fork, name = "refs/heads/topic", pushedDate = java.util.Date())); em.flush()
+        fun shown(user: User, at: Project) = screen.page(user, "/${at.owner}/${at.name}/pullRequests").select(link).isNotEmpty()
+        assertEquals(listOf(true, false), listOf(shown(me, fork), shown(reader, fork)))
+    }
+
+    @Test
+    fun `코드를 볼 수 없는 사람은 풀 리퀘스트의 담당자 후보가 아니고 정할 수도 없다 (I-444)`() {
+        project.projectScope = ProjectScope.PROTECTED; project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val plain = given.orgUser(project.organization!!); val everywhere = given.teammate(project.organization!!, all = READ); val pr = given.pullRequest(project, manager); em.flush()
+        val people = listOf(member, writer, reader, plain, everywhere); val wanted = listOf(true, true, true, false, false)
+        assertEquals(wanted, people.map { who -> who.id in assignees.candidates(pr, manager).map { it.id } }); assertEquals(wanted, people.map { who -> who.id in assignees.candidates(project, manager).map { it.id } })
+        for (query in listOf("", "&query=")) assertEquals(wanted, people.map { "\"${it.loginId}\"" in screen.open(manager, "$base/assignableUsers?target=pullRequest$query${if (query == "") "" else it.loginId}").contentAsString }, query)
+        assertEquals(true, "\"${plain.loginId}\"" in screen.open(manager, "$base/assignableUsers").contentAsString, "이슈의 후보는 그대로이다")
+        assertEquals(wanted.map { it }, people.map { assignees.set(pr, it, manager) != dev.yona.domain.pullrequest.AssignResult.NOT_CANDIDATE })
+        val address = screen.page(manager, "$base/pullRequest/${pr.number}").selectFirst("#pr-meta")!!.attr("data-candidates-url"); assertEquals("$base/assignableUsers?target=pullRequest", address)
+    }
+
     @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)

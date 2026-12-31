@@ -43,4 +43,8 @@ data class IssueDeletedActivity(val projectId: Long, val issueNumber: Long, val 
  * @property created 새 댓글이면 `true`, 수정이면 `false`
  * @property actor 쓰거나 고친 사용자
  */
-data class IssueCommentActivity(val comment: IssueComment, val previousContents: String?, val created: Boolean, val actor: User)
+data class IssueCommentActivity(
+    val comment: IssueComment, val previousContents: String?, val created: Boolean, val actor: User,
+    /** 있으면 고치기 전의 내용이고, 새로 멘션된 사용자에게만 알린다. 웹훅도 보내지 않는다(D-174, I-446) */
+    val mentionedSince: String? = null
+)

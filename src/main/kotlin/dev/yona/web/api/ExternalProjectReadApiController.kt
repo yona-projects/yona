@@ -109,10 +109,11 @@ class ExternalProjectReadApiController(
     }
 
     /**
-     * 담당자나 리뷰어로 정할 수 있는 사람(프로젝트 구성원과 소속 조직의 구성원, 이슈 담당자 후보 규칙)이다. `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체이다(최대 100명).
+     * 이슈의 담당자로 정할 수 있는 사람(프로젝트 구성원, 소속 조직의 구성원, 프로젝트에 권한이 있는 팀의 사람)이다. 코드를 구성원에게만 연 프로젝트에서는 풀 리퀘스트를 볼 수 없는 사람을 풀 리퀘스트의 담당자나
+     * 리뷰어로 정할 수 없다. 리뷰어는 `reviewercandidates`로 찾는다. `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체이다(최대 100명).
      * 풀 리퀘스트를 만들기 **전에** 담당자를 고르는 데 쓴다. 응답은 `{"users": [{"loginId", "name"}]}`이다.
      */
-    @ApiOperation(operationId = "listAssignableUsers", tags = [ApiTags.PROJECT], summary = "담당자 후보", description = "담당자나 리뷰어로 정할 수 있는 사람(프로젝트 구성원과 소속 조직의 구성원)이다. 풀 리퀘스트를 만들기 전에 담당자를 고르는 데 쓴다. 최대 100명이다.")
+    @ApiOperation(operationId = "listAssignableUsers", tags = [ApiTags.PROJECT], summary = "담당자 후보", description = "이슈의 담당자로 정할 수 있는 사람(프로젝트 구성원, 소속 조직의 구성원, 프로젝트에 권한이 있는 팀의 사람)이다. 풀 리퀘스트를 만들기 전에 담당자를 고르는 데도 쓰지만, 코드를 구성원에게만 연 프로젝트에서 풀 리퀘스트를 볼 수 없는 사람은 거절된다. 리뷰어는 `reviewercandidates`로 찾는다. 최대 100명이다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "query", description = "이름이나 로그인 ID의 일부. 생략하면 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
     @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = AssignableUserList::class))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없다(존재를 숨기려고 구분하지 않는다).", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])

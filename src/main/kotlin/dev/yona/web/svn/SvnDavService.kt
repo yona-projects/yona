@@ -67,7 +67,7 @@ class SvnDavService(
         val owner = canonicalOwner
         val pathInfo = canonicalName + (urlPathInfo.split("/", limit = 2).getOrNull(1)?.let { "/$it" }.orEmpty())
         // 토큰으로 인증했으면 범위가 이 프로젝트의 저장소를 허용해야 한다(`repo`, 공개 프로젝트는 `public_repo`)
-        // 코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 수정 권한을 요구한다(Git과 같다). v1.6의 Subversion은 이 설정을 보지 않았다(R-62-5)
+        // 코드를 구성원에게만 여는 프로젝트는 코드를 볼 수 없으면 수정 권한이 있어도 거절한다(Git과 같다, D-168). v1.6의 Subversion은 이 설정을 보지 않았다(R-62-5)
         when (metrics.span("vcs.authorize", "vcs" to "svn") { repositoryAccess.decide(identity, project, write = request.method !in READ_METHODS) }) {
             RepositoryAccess.Decision.ALLOWED -> Unit
             RepositoryAccess.Decision.TOKEN_SCOPE -> return text(response, 403, "The token scope does not allow repository access")

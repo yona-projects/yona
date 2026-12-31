@@ -359,7 +359,7 @@ class PullRequestCreateTest : AbstractIntegrationTest() {
         val s = withMemberOwner(); label(s.origin, "bug")
         val doc = page("/${s.fork.owner}/${s.fork.name}/newPullRequestForm", login(s.owner))
         assertNotNull(doc.selectFirst("select#assignee[name=assigneeLoginId]")); assertTrue(doc.select("select#labelIds option").any { it.text() == "bug" })
-        assertEquals("/${s.origin.owner}/${s.origin.name}/assignableUsers", doc.selectFirst("#pr-meta")!!.attr("data-candidates-url"))
+        assertEquals("/${s.origin.owner}/${s.origin.name}/assignableUsers?target=pullRequest", doc.selectFirst("#pr-meta")!!.attr("data-candidates-url"))
         // v1.6 이슈 작성 폼과 같은 배치: 제목, 본문은 왼쪽 col-md-9, 담당자와 라벨은 오른쪽 col-md-3 열(세로로 쌓음)
         assertNotNull(doc.selectFirst(".row > .col-lg-9.span-left-pane #title")); assertNotNull(doc.selectFirst(".row > .col-lg-9.span-left-pane textarea[name=body]"))
         assertNotNull(doc.selectFirst(".row > .col-lg-3.span-hard-wrap.right-menu #pr-meta #assignee")); assertNotNull(doc.selectFirst(".col-lg-3.right-menu #labelIds"))

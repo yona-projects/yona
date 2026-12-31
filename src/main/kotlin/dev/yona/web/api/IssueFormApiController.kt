@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam
 @Controller
 @AnonymousCheck
 class IssueFormApiController(
+    private val pullRequestAssignees: dev.yona.domain.pullrequest.PullRequestAssigneeService,
     private val projectService: ProjectService,
     private val titleHeadService: TitleHeadService,
     private val labelService: IssueLabelService,
@@ -64,7 +65,7 @@ class IssueFormApiController(
 
     /**
      * 프로젝트의 담당자 후보이다. 검색어가 없으면 "나에게 할당"과 담당할 수 있는 사용자, 있으면 활성 사용자 검색 결과(최대 10명)이다.
-     * 비공개 프로젝트의 검색 결과는 프로젝트(와 조직) 구성원으로 좁힌다.
+     * 비공개 프로젝트의 검색 결과는 프로젝트(와 조직) 구성원으로 좁힌다. [target]이 `pullRequest`이면 풀 리퀘스트의 담당자로 정할 수 있는 사람만 나온다(I-444).
      */
     @GetMapping("/{owner}/{projectName}/assignableUsers")
     @IsAllowed(Operation.READ)
@@ -72,16 +73,22 @@ class IssueFormApiController(
     fun assignableUsers(
         @PathVariable owner: String, @PathVariable projectName: String,
         @RequestParam(name = "query", defaultValue = "") query: String,
-        @RequestParam(name = "type", required = false) type: String?, request: HttpServletRequest
+        @RequestParam(name = "type", required = false) type: String?, request: HttpServletRequest,
+        @RequestParam(name = "target", required = false) target: String? = null
     ): Any {
         if (!nodesOf.acceptsJson(request)) return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build<Void>()
         val project = projectService.findByOwnerAndProjectName(owner, projectName) ?: return ErrorViews.notFound()
         val viewer = currentUserProvider.get().user
         val nodes = mutableListOf<Map<String, Any?>>()
+        val possible = if (target == "pullRequest") pullRequestAssignees.candidates(project, viewer) else null
+        if (possible != null && query.isNotEmpty()) {
+            possible.filter { who -> listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true } }.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
+            return nodesOf.json(nodes)
+        }
 
         if (query.isEmpty()) {
-            viewer?.let { nodesOf.customNode(it.loginId, nodesOf.message("issue.assignToMe"), nodes) }
-            listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer)).forEach { nodesOf.userNode(it, viewer, nodes) }
+            viewer?.takeIf { me -> possible == null || possible.any { it.id == me.id } }?.let { nodesOf.customNode(it.loginId, nodesOf.message("issue.assignToMe"), nodes) }
+            (possible ?: listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer))).forEach { nodesOf.userNode(it, viewer, nodes) }
             return nodesOf.json(nodes)
         }
 

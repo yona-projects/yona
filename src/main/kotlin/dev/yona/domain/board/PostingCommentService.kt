@@ -52,13 +52,18 @@ class PostingCommentService(
         return comment
     }
 
-    /** 댓글을 고친다. [notifyMail]이 켜져 있거나 [actor]가 작성자가 아니면 [PostingCommentActivity]를 발행한다. 글의 수정 시각은 바꾸지 않는다. */
+    /**
+     * 댓글을 고친다. [notifyMail]이 켜져 있거나 [actor]가 작성자가 아니면 [PostingCommentActivity]를 발행한다. 글의 수정 시각은 바꾸지 않는다.
+     * [notifyMentioned]가 켜져 있으면 작성자가 고쳐도 새로 멘션된 사용자에게만 알린다. 알릴지 고르는 상자가 없는 REST가 쓴다(I-446).
+     */
     @Transactional
-    fun update(comment: PostingComment, actor: User, contents: String, notifyMail: Boolean): PostingComment {
+    fun update(comment: PostingComment, actor: User, contents: String, notifyMail: Boolean, notifyMentioned: Boolean = false): PostingComment {
+        val before = comment.contents.orEmpty()
         comment.contents = contents
         postingComments.save(comment)
         mentions.update(ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id).toString(), contents)
         if (notifyMail || comment.authorLoginId != actor.loginId) publisher.publishEvent(PostingCommentActivity(comment, null, false, actor))
+        else if (notifyMentioned && before != contents) publisher.publishEvent(PostingCommentActivity(comment, null, false, actor, mentionedSince = before))
         return comment
     }
 

@@ -29,9 +29,9 @@ class IssueLabelService(
     /** 프로젝트의 분류를 이름순으로 돌려준다. */
     fun categories(project: Project): List<IssueLabelCategory> = categories.findByProjectIdOrderByNameAsc(requireNotNull(project.id))
 
-    /** 프로젝트의 라벨마다 쓰이는 이슈, 게시글, 풀 리퀘스트의 수이다. 어디에도 쓰이지 않는 라벨은 없다. 지우기 전에 확인 창에 보인다(D-176). */
+    /** 프로젝트의 라벨마다 쓰이는 이슈, 게시글, 풀 리퀘스트의 수이다. 어디에도 쓰이지 않는 라벨은 없다. 초안은 쓴 사람만 보므로 세지 않는다(I-447). 지우기 전에 확인 창에 보인다(D-176). */
     fun usages(project: Project): Map<Long, LabelUsage> {
-        fun count(entity: String): Map<Long, Long> = entityManager.createQuery("select l.id, count(t) from $entity t join t.labels l where l.project.id = :project group by l.id", Array<Any>::class.java)
+        fun count(entity: String): Map<Long, Long> = entityManager.createQuery("select l.id, count(t) from $entity t join t.labels l where l.project.id = :project${if (entity == "Issue") " and (t.isDraft is null or t.isDraft = false)" else ""} group by l.id", Array<Any>::class.java)
             .setParameter("project", project.id).resultList.associate { it[0] as Long to it[1] as Long }
         val issues = count("Issue"); val posts = count("Posting"); val pulls = count("PullRequest")
         return (issues.keys + posts.keys + pulls.keys).associateWith { LabelUsage(issues[it] ?: 0, posts[it] ?: 0, pulls[it] ?: 0) }

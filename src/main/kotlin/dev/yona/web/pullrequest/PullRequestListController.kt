@@ -62,7 +62,7 @@ data class PullRequestRow(
 )
 
 /** 최근 푸시한 브랜치 한 줄이다. */
-data class PushedBranchRow(val label: String, val ago: String, val newPullRequestUrl: String, val deleteUrl: String, val deletable: Boolean = true)
+data class PushedBranchRow(val label: String, val ago: String, val newPullRequestUrl: String, val deleteUrl: String, val deletable: Boolean = true, val creatable: Boolean = true)
 
 /** 담당자 필터에서 "담당자 없음"을 뜻하는 `assigneeId` 값이다(GitHub의 `no:assignee`). */
 private const val NO_ASSIGNEE = "none"
@@ -245,7 +245,9 @@ class PullRequestListController(
                 "${from.owner}/${from.name}:${CodePageAssembler.branchItemName(branch.name.orEmpty())}", helper.agoOrDateString(branch.pushedDate),
                 "$base/newPullRequestForm?fromBranch=${UrlPaths.encodeEach(branch.name.orEmpty())}&toBranch=${UrlPaths.encodeEach(target)}", "$base/pushedBranch/${branch.id}/delete",
                 // v1.6은 닫기 단추를 누구에게나 보였지만 삭제 요청은 포크의 삭제 권한이 필요해 눌러도 403이었다(pullrequest-F9). 지울 수 있는 사용자에게만 보인다.
-                deletable = accessControl.isAllowed(viewer, from.asResource(), Operation.DELETE)
+                deletable = accessControl.isAllowed(viewer, from.asResource(), Operation.DELETE),
+                // 게스트가 누르면 403이다(I-445). 로그인하지 않은 사람에게는 v1.6처럼 보인다
+                creatable = viewer == null || !projectService.isGuest(from, viewer)
             )
         }
     }

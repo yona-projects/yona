@@ -90,7 +90,7 @@ class StatusNotification(
 class UserStatusResponse(
     @get:Schema(description = "내가 담당자인 이슈") val assignedIssues: StatusIssueSection,
     @get:Schema(description = "내가 담당자인 풀 리퀘스트") val assignedPullRequests: StatusPullRequestSection,
-    @get:Schema(description = "내가 리뷰를 요청받은 풀 리퀘스트") val reviewRequests: StatusPullRequestSection,
+    @get:Schema(description = "나나 내가 든 팀이 리뷰를 요청받은 풀 리퀘스트") val reviewRequests: StatusPullRequestSection,
     @get:Schema(description = "나를 멘션한 이슈(본문이나 댓글)") val mentionedIssues: StatusIssueSection,
     @get:Schema(description = "최근 알림 10건") val notifications: List<StatusNotification>
 )

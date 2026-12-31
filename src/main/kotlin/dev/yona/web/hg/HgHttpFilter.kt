@@ -29,7 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter
  *
  * 프로토콜 처리는 hg4j의 [HgHttpServer]가 한다. 이 필터는 Git의 [dev.yona.web.git.GitHttpController]처럼 프로토콜 앞에서 누가 어떤 저장소에 접근할 수
  * 있는지를 공통 앞단([VcsServingGate])으로 정한다: HTTP Basic 인증(비밀번호 칸에는 개인용 API 토큰만, D-70), 토큰 범위, 읽기 권한(복제, 가져오기)과 수정
- * 권한(푸시), 코드를 구성원에게만 여는 프로젝트의 읽기 승격, 익명 `401`과 로그인한 사용자 `403`. Mercurial 클라이언트에는 Git 2.1.0 같은 문자 집합
+ * 권한(푸시), 코드를 구성원에게만 여는 프로젝트의 거절(D-168), 익명 `401`과 로그인한 사용자 `403`. Mercurial 클라이언트에는 Git 2.1.0 같은 문자 집합
  * 제약이 없어 `403` 안내는 항상 UTF-8이다.
  */
 @Component

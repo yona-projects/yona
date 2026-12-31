@@ -54,15 +54,18 @@ class IssueCommentService(
 
     /**
      * 댓글을 고친다. 멘션 기록을 새 내용에 맞추고, [notifyMail]이 켜져 있거나 [actor]가 작성자가 아니면 [IssueCommentActivity]를 발행한다.
+     * [notifyMentioned]가 켜져 있으면 작성자가 고쳐도 새로 멘션된 사용자에게만 알린다. 알릴지 고르는 상자가 없는 REST가 쓴다(I-446).
      */
     @Transactional
-    fun update(comment: IssueComment, actor: User, contents: String, notifyMail: Boolean, withStateTransition: Boolean): IssueComment {
+    fun update(comment: IssueComment, actor: User, contents: String, notifyMail: Boolean, withStateTransition: Boolean, notifyMentioned: Boolean = false): IssueComment {
+        val before = comment.contents.orEmpty()
         comment.contents = contents
         comments.save(comment)
         mentions.update(ResourceType.ISSUE_COMMENT, requireNotNull(comment.id).toString(), contents)
         // v1.6의 `Comment.update()`는 부모를 다시 저장하지 않아 댓글 수가 어긋난 채로 남았다(C082). 댓글 수를 다시 센다
         comment.issue?.let { syncCommentCount(it) }
         if (notifyMail || comment.authorLoginId != actor.loginId) publisher.publishEvent(IssueCommentActivity(comment, null, false, actor))
+        else if (notifyMentioned && before != contents) publisher.publishEvent(IssueCommentActivity(comment, null, false, actor, mentionedSince = before))
         touchOrTransition(requireNotNull(comment.issue), actor, withStateTransition)
         return comment
     }
