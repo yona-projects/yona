@@ -70,7 +70,7 @@ data class SearchPage<T>(val items: List<T>, val pageIndex: Int, val totalPageCo
  * (v1.6은 찾았다, R-50-5). 프로젝트 범위는 라우트에서 읽기 권한을 확인하므로 프로젝트와 키워드만 본다.
  *
  * 로그인한 사용자의 결과는 위 기준에 더해 [dev.yona.access.ReadConditions]의 읽기 조건도 맞아야 한다(게스트는 구성원이 아닌 공개 프로젝트를 읽지 못한다). 코드 리뷰는 코드 접근을 구성원으로 제한한
- * 프로젝트이면 어느 범위에서든 구성원만 찾는다.
+ * 프로젝트이면 어느 범위에서든 코드를 볼 수 있는 사람(구성원, 직접 추가한 팀의 사람, 사이트 관리자)만 찾는다.
  */
 @Service
 class SearchService(

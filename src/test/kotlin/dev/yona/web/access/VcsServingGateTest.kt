@@ -33,6 +33,7 @@ import kotlin.test.assertTrue
 @Transactional
 class VcsServingGateTest : AbstractIntegrationTest() {
 
+    @Autowired private lateinit var given: dev.yona.support.TeamTestSupport
     @Autowired private lateinit var gate: VcsServingGate
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var projects: ProjectRepository
@@ -89,11 +90,14 @@ class VcsServingGateTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `코드를 구성원에게만 여는 프로젝트는 구성원이 아니면 읽기도 수정 권한을 요구한다`() {
-        val owner = user("go"); val outsider = user("gx")
-        val open = project(owner, ProjectScope.PUBLIC).also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }
-        val denied = gate.admit(open, BasicIdentity(outsider), VcsServingGate.Access(write = false), "hg", request(), MockHttpServletResponse())
-        assertEquals(HttpStatus.FORBIDDEN, denied!!.statusCode)
+    fun `코드를 구성원에게만 여는 프로젝트는 수정 권한이 있어도 코드를 볼 수 없으면 읽지 못한다`() {
+        val owner = user("go"); val outsider = user("gx"); val group = given.organization(); val colleague = given.orgUser(group)
+        val open = project(owner, ProjectScope.PUBLIC).also { it.isCodeAccessibleMemberOnly = true; it.organization = group; projects.save(it) }
+        // 조직 구성원은 공개 프로젝트를 고칠 수 있지만 등록되지 않았으므로 코드를 보지 못한다(D-168)
+        for (person in listOf(outsider, colleague)) {
+            val denied = gate.admit(open, BasicIdentity(person), VcsServingGate.Access(write = false), "hg", request(), MockHttpServletResponse())
+            assertEquals(HttpStatus.FORBIDDEN, denied!!.statusCode, person.loginId)
+        }
         assertNull(gate.admit(open, BasicIdentity(owner), VcsServingGate.Access(write = false), "hg", request(), MockHttpServletResponse()))
     }
 

@@ -41,7 +41,7 @@ v1.6에 없는 추가 항목이다. 개인용 API 토큰으로 풀 리퀘스트�
 | 요청 | 권한 | 설명 |
 |---|---|---|
 | `POST /pullrequests` `{"title","body","fromProject":{"owner","name"},"fromBranch","toBranch","assignees","labelIds","temporaryUploadFiles"}` | 출발 프로젝트를 쓸 수 있는 사람 | 만들기. 경로의 프로젝트가 받는 프로젝트이고 `fromProject`를 생략하면 같은 프로젝트이다. 브랜치는 `master`나 `refs/heads/master`. 201과 풀 리퀘스트(`Location`은 화면 주소). 제목 필수 255자, 같은 브랜치 쌍의 열린 요청이 있으면 409 `{pullRequest: {number, url}}`, 게스트는 403, 출발 프로젝트가 자신이나 포크·원본이 아니거나 브랜치가 없으면 400. 담당자와 라벨은 받는 프로젝트를 고칠 수 있는 사람만(아니면 403) |
-| `PATCH /{number}` `{"title","body","fromBranch","toBranch","temporaryUploadFiles"}` | 수정 | 주어진 것만 고친다. 제목은 비울 수 없고 255자까지, 브랜치 쌍이 다른 열린 요청과 겹치면 409, 아무것도 안 주면 400 |
+| `PATCH /{number}` `{"title","body","fromBranch","toBranch","temporaryUploadFiles"}` | 수정. `fromBranch`를 바꾸려면 보내는 프로젝트의 코드에 올릴 수 있어야 하고 아니면 403(I-633) | 주어진 것만 고친다. 제목은 비울 수 없고 255자까지, 브랜치 쌍이 다른 열린 요청과 겹치면 409, 아무것도 안 주면 400 |
 | `POST /{number}/close` | 닫기 | 병합된 것은 409, 이미 닫힌 것은 그대로 성공 |
 | `POST /{number}/reopen` | 다시 열기 | 열려 있거나 병합된 것은 409 |
 | `POST /{number}/merge` `{"method":"merge"}` | 받아들이기 | `method`(`merge`, `squash`, `rebase`)와 `commitTitle`, `commitMessage`는 모두 생략할 수 있다. 방식을 생략하면 프로젝트의 기본 방식이고, 모르는 값은 400 `Unsupported merge method: ...`, 프로젝트가 허용하지 않은 방식은 400 `Merge method not allowed: ...`이다. 제목과 본문은 병합 커밋과 스쿼시에만 쓴다. 리베이스는 한 커밋에서라도 충돌하거나 병합 커밋이 섞여 있으면 409이다([병합 방식](pull-request-merge-methods.md), X-28). 열려 있지 않거나 병합 중이거나 충돌하거나 리뷰 조건을 채우지 못했거나 규칙 묶음이 받는 브랜치의 갱신을 막거나 보내는 브랜치가 없거나 같은 프로젝트에서 다른 병합이 돌고 있으면 409. 프로젝트 관리자와 사이트 관리자는 화면처럼 규칙을 건너뛸 수 있으나, 막은 규칙 묶음이 모두 관리자의 우회를 허용해야 한다 |

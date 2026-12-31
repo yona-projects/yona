@@ -52,7 +52,7 @@ updated: 2027-01-01
 | `pullrequest/partial-timeline.html` | `GET .../pullRequest/:id/timeline` | `K:pullrequest/PullRequestViewController.kt` | 타임라인 `<li>`만. 담당자, 라벨, 리뷰 요청을 바꾼 뒤 Ajax로 다시 읽는다 |
 | `pullrequest/partial-state-page.html` + `partial-state.html` | `GET .../pullRequest/:id/state` | `K:pullrequest/PullRequestViewController.kt` | 상태 조각. XHR이면 JSON(`html` 필드 포함), 아니면 조각 HTML |
 | `pullrequest/create.html` + `partial-merge-result.html` | `GET /:user/:project/newPullRequestForm`, `GET .../newPullRequest/mergeResult`, `POST .../pullRequests` | `K:pullrequest/PullRequestCreateController.kt` | 새 요청 폼, 브랜치를 고르면 가져오는 커밋 표, 만들기 |
-| `pullrequest/edit.html` | `GET .../pullRequest/:id/editform`, `POST .../:id/edit` | `K:pullrequest/PullRequestActionController.kt` | 제목과 본문 수정(브랜치는 고정) |
+| `pullrequest/edit.html` | `GET .../pullRequest/:id/editform`, `GET .../:id/mergeResult`(`PullRequestCreateController.kt`, 열린 요청만), `POST .../:id/edit` | `K:pullrequest/PullRequestActionController.kt` | 제목과 본문 수정(브랜치는 고정) |
 | `pullrequest/fork.html` | `GET /:user/:project/newFork`, `POST .../fork` | `K:pullrequest/ForkController.kt` | 포크 만들기 폼 |
 | `pullrequest/clone.html` | `POST .../fork`의 응답(화면), 이어서 `POST .../clone`(JSON) | `K:pullrequest/ForkController.kt` | 포크 진행 안내 화면. 3초 뒤 복제 요청 |
 
@@ -72,7 +72,7 @@ updated: 2027-01-01
 | `POST /watch`, `POST /unwatch` (쿼리 `resource.type=pull_request&resource.id=<DB번호>`) | `K:WatchController.kt` | 둘 다 로그인, `READ` | 개요의 구독 단추 |
 | `GET .../mentionListAtPullRequest?pullRequestId=&commitId=` | `K:project/MentionListController.kt` | `READ`(프로젝트)와 코드 접근(`@CodeAccessCheck`, 커밋 작성자를 알리기 때문이다). 요청 번호가 경로의 프로젝트(받는 프로젝트) 것이 아니면 `404` | 개요, 변경 탭의 `@` 멘션 |
 | `GET .../mentionList` | `K:project/MentionListController.kt` | `READ` | 만들기, 수정 폼의 멘션 |
-| `GET /:owner/:project/assignableUsers` | `K:api/IssueFormApiController.kt` | `READ`, `Accept: application/json` 필요(아니면 406) | 담당자 상자의 후보 검색 |
+| `GET /:owner/:project/assignableUsers` | `K:api/IssueFormApiController.kt` | `READ`, `Accept: application/json` 필요(아니면 406). `target=pullRequest`이면 풀 리퀘스트의 담당자 후보이고 코드를 볼 수 없으면 403(I-619) | 담당자 상자의 후보 검색 |
 | `GET .../issue/labels.css` | 이슈 영역 | 읽기. 이슈 메뉴를 꺼도 막지 않는다(`ProjectCheckStage.checkMenuEnabled`가 `issue/label...`은 통과시킨다) | 라벨 색 CSS(`T:pullrequest/list.html`, `view.html`) |
 
 ### 0.3 모든 요청에 공통인 규칙
@@ -349,7 +349,7 @@ updated: 2027-01-01
 ### 4.1 화면 개요
 
 - `GET /:user/:project/newPullRequestForm`(`K:pullrequest/PullRequestCreateController.kt`): 어노테이션 순서 `@AnonymousCheck(requiresLogin)`, `@IsCreatable(FORK)`, `@Transactional`, `@RequiresVcs(PULL_REQUESTS)`. 현재 URL 프로젝트에서 **구성원이 아닌 로그인 사용자(게스트)는 `403`**(`guestError`, 메시지 `Guest is not allowed this request`). 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없는 사용자(읽기 권한이 없거나, 코드 접근을 구성원으로 제한한 프로젝트의 코드를 볼 수 없는 사람)는 `403`(`error.forbidden`, 현재 프로젝트 레이아웃)이다(`unreadable`, 발견 PR-F1). 쿼리 `fromProjectId`, `toProjectId`, `fromBranch`, `toBranch`로 초기값을 정한다. 번호의 프로젝트가 없으면 `404`이다. 브랜치를 주지 않으면 보내는 쪽은 첫 브랜치, 받는 쪽은 받는 프로젝트의 기본 브랜치이다. 어느 쪽 저장소든 브랜치가 없으면 `400`(`error.pullRequest.empty.from.repository`, `...to.repository`, 메뉴 `PULL_REQUEST` 또는 `PROJECT_HOME`).
-- 모델: `title="title.newPullRequest"`, `action=$base/pullRequests`, `mergeResultUrl=$base/newPullRequest/mergeResult`, `mentionUrl=$base/mentionList`, `fromProjects`(연관 프로젝트 중 내가 구성원인 것), `toProjects`(연관 프로젝트 가운데 내가 읽을 수 있는 것), `fromBranches`, `toBranches`, `state="OPEN"`, `body=""`, `assigneeArea`, `labelArea`(받는 프로젝트에 대한 `UPDATE` 권한이 있을 때만, 없으면 `null`), `labelsCssUrl`.
+- 모델: `title="title.newPullRequest"`, `action=$base/pullRequests`, `mergeResultUrl=$base/newPullRequest/mergeResult`, `mentionUrl`(받는 프로젝트의 `mentionList?code=true`, I-610), `fromProjects`(연관 프로젝트 가운데 내가 구성원이거나 쓰기 이상의 팀으로 들어갔고 풀 리퀘스트를 보낼 수 있는 것. 읽기 팀으로만 코드를 보는 곳은 뺀다), `toProjects`(연관 프로젝트 가운데 내가 읽을 수 있는 것), `fromBranches`, `toBranches`, `state="OPEN"`, `body=""`, `assigneeArea`, `labelArea`(받는 프로젝트에 대한 `UPDATE` 권한이 있을 때만, 없으면 `null`), `labelsCssUrl`.
 - 레이아웃 `T:pullrequest/create.html`: `form.nm`(multipart) 안에 `.pull-request-wrap`(왼쪽 `float-start` 보내는 곳 + 화살표 + 오른쪽 `float-end` 받는 곳), 상태 칸 `#status`, `div.row`(왼쪽 `span-left-pane`: 제목, 편집기, 첨부, 단추. 오른쪽 `col-lg-3 right-menu`: `#pr-meta` 담당자와 라벨, 담당자 영역이 있을 때만, 없으면 왼쪽이 `col-lg-12`), `커밋` 탭 + `#__commits` 영역.
 
 ### 4.2 동작 요소 표
@@ -385,14 +385,14 @@ updated: 2027-01-01
 
 - 컨트롤러 `K:pullrequest/PullRequestCreateController.kt`: `title`, `fromBranch`, `toBranch`가 비었거나 `title`이 255자 초과이면 `400`(`error.validation`, 메뉴 `PULL_REQUEST`). 프로젝트 번호가 숫자가 아니거나 프로젝트가 없으면 `400`. 그 프로젝트에 없는 브랜치이면 `400`. 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없으면(읽기 권한 없음, 또는 코드 접근 제한 프로젝트의 비구성원) `403`(`error.forbidden`). `body` 파라미터가 없으면 `413`(`requestTextEntityTooLarge`). 받는 프로젝트에 `UPDATE` 권한이 있으면 `assigneeLoginId`(후보가 아니면 `400`)와 `labelIds`(받는 프로젝트의 라벨이 아니면 `400`)를 받고, 없으면 무시한다.
 - 같은 두 프로젝트와 두 브랜치 사이에 열린 요청이 이미 있으면 새로 만들지 않고 그 요청으로 `303`. 만들면 첨부를 옮기고 담당자, 라벨을 적용하고 병합 검사를 백그라운드로 시작한 뒤 `303`으로 새 PR 개요(flash는 첨부 결과).
-- **서버가 확인하지 않는 것**: 보내는 프로젝트의 구성원 여부, 두 프로젝트가 연관 프로젝트인지. 확인하는 것은 URL의 프로젝트에 대한 `FORK` 만들기, 게스트 여부, 보내는 쪽과 받는 쪽 프로젝트의 읽기 권한(코드 접근 제한 포함)이다(발견 PR-F1).
+- **서버가 확인하지 않는 것**: 두 프로젝트가 연관 프로젝트인지. 확인하는 것은 URL의 프로젝트에 대한 `FORK` 만들기, URL의 프로젝트와 고른 보내는 프로젝트에서 풀 리퀘스트를 보낼 수 있는지(게스트와 읽기 팀으로만 코드를 보는 사람은 `403`, I-658, I-664), 보내는 쪽과 받는 쪽 프로젝트의 읽기 권한(코드 접근 제한 포함)이다(발견 PR-F1).
 
 ### 4.6 권한과 경계
 
 | 항목 | 값 | 정의 |
 |---|---|---|
 | 제목 최대 길이 | 255 | `K:...CreateController.kt`(`MAX_TITLE`), 입력 `maxlength=255` |
-| 폼에 보이는 보내는 곳 | 내가 구성원인 연관 프로젝트 | |
+| 폼에 보이는 보내는 곳 | 연관 프로젝트 가운데 내가 구성원이거나 쓰기 이상의 팀으로 들어갔고 풀 리퀘스트를 보낼 수 있는 것. 읽기 팀으로만 코드를 보는 곳은 뺀다 | |
 | 폼에 보이는 받는 곳 | 연관 프로젝트(현재, 그 포크, 포크이고 원본이 코드와 PR 메뉴를 켰으면 원본) 가운데 내가 읽을 수 있는 것 | |
 | 담당자, 라벨 선택 | 받는 프로젝트 `UPDATE` 권한자 | |
 
@@ -400,7 +400,7 @@ updated: 2027-01-01
 
 ## 5. 수정 폼(edit)
 
-- `GET <PR>/editform`: `@AnonymousCheck(requiresLogin)`, `@IsAllowed(UPDATE, PULL_REQUEST)`, `@RequiresVcs`. 보내는 프로젝트의 코드를 볼 수 없는 사람에게는 `fromBranches`에 이 요청의 브랜치만 담는다. 모델 `title="title.editPullRequest"`, `action=<PR>/edit`, `pullRequestId`, `fromLabel`, `fromProjectId`, `fromBranch`, `toLabel`, `toProjectId`, `toBranch`, `fromBranches`, `toBranches`, `state`(대문자 `OPEN` 등), `open`, `prTitle`, `body`, `mergeResultUrl`(받는 프로젝트의 `mergeResult`), `mentionUrl`(받는 프로젝트의 `mentionList`), `markdownProject`(`K:...ActionController.kt`). `mergeResultUrl`은 `<PR>/mergeResult`이다(I-678). 수정 화면은 `isEditing`을 넘겨, 보낼 커밋이 없거나 확인하지 못했거나 병합되고 닫힌 요청이어도 제목과 본문을 저장한다(I-681). 충돌하면 전처럼 되묻는다.
+- `GET <PR>/editform`: `@AnonymousCheck(requiresLogin)`, `@IsAllowed(UPDATE, PULL_REQUEST)`, `@RequiresVcs`. 보내는 프로젝트의 코드를 볼 수 없는 사람에게는 `fromBranches`에 이 요청의 브랜치만 담는다. 모델 `title="title.editPullRequest"`, `action=<PR>/edit`, `pullRequestId`, `fromLabel`, `fromProjectId`, `fromBranch`, `toLabel`, `toProjectId`, `toBranch`, `fromBranches`, `toBranches`, `state`(대문자 `OPEN` 등), `open`, `prTitle`, `body`, `mergeResultUrl`(`<PR>/mergeResult`), `mentionUrl`(받는 프로젝트의 `mentionList?code=true`), `markdownProject`(`K:...ActionController.kt`). 병합 확인의 주소가 만들기 폼과 다른 것은, 보낼 수 있는지가 아니라 고칠 수 있는지를 보기 때문이다(I-678). 수정 화면은 `isEditing`을 넘겨, 보낼 커밋이 없거나 확인하지 못했거나 병합되고 닫힌 요청이어도 제목과 본문을 저장한다(I-681). 충돌하면 전처럼 되묻는다.
 - 요소: 보내는 곳과 받는 곳의 프로젝트, 브랜치 선택은 **`disabled`**이고 같은 값을 숨은 입력(`fromProjectId`, `fromBranch`, `toProjectId`, `toBranch`)으로 보낸다(`T:pullrequest/edit.html`). 제목 `#title`(255, `data-is-user-has-typed=true`로 병합 결과가 덮어쓰지 못함), 편집기(`body`, `data-is-user-has-typed=true`), 첨부(`PULL_REQUEST`, PR 번호), `저장`(`button.save`), `취소`(history.back), `커밋` 탭 + `#__commits`. 열린 요청(`open`)이면 상태 칸 `#status`를 그린다.
 - 스크립트는 만들기와 같은 `git.Write`와 `yona.Mention`. `state`가 `OPEN`이면 병합 결과를 한 번 읽어 커밋 표를 채운다. 담당자와 라벨 영역은 이 폼에 없다(개요에서 고친다).
 - `POST <PR>/edit`: `title`, `fromBranch`, `toBranch` 비었거나 255자 초과 `400`(`error.validation`), `body` 파라미터 없음 `413`. 브랜치가 바뀌었는데(숨은 입력이라 화면에서는 안 바뀜) 같은 조건의 다른 열린 요청이 있으면 `303`으로 `<받는 프로젝트>/pullRequest/<번호>/editform`에 경고(`pullRequest.duplicated`). 바꾼 브랜치가 그 프로젝트에 없으면 `400`(`error.validation`), 보내는 프로젝트의 코드를 볼 수 없는데 보내는 브랜치를 바꾸면 `403`, 병합된 요청의 브랜치를 바꾸면 저장하지 않고 `303` 개요에 경고(`pullRequest.merged.branches.fixed`)이다. 브랜치를 바꾸면 그때까지의 승인을 해제한다(A-713). 성공은 `303`으로 개요(첨부 flash).
