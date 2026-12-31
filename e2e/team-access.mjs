@@ -108,6 +108,10 @@ try {
     for (const id of ['member', 'writer', 'reader', 'roam', 'chief', 'plain']) { const screen = await go(id, '/acme/closed/code'); const { clone, push } = overGit(id, 'closed'); seen[id] = [screen, clone, push]; }
     return seen;
   });
+  await scene('코드를 볼 수 없는 사람도 홈의 README와 새 이슈의 템플릿은 본다', 'plain', { code: 403, readme: true, template: '재현 방법' }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-template-')); git(dir, 'clone', '-q', remote('boss', 'closed'), '.'); writeFileSync(join(dir, 'ISSUE_TEMPLATE.md'), '재현 방법\n'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'template'); git(dir, 'push', '-q', 'origin', 'HEAD'); rmSync(dir, { recursive: true, force: true });
+    const code = await go('plain', '/acme/closed/code'); await go('plain', '/acme/closed/issueform'); const template = (await pages.plain.locator('textarea[name=body]').first().inputValue()).trim(); await go('plain', '/acme/closed'); return { code, readme: (await pages.plain.locator('.readme-body').innerText()).includes('closed'), template };
+  });
   await scene('코드를 구성원에게만 열면 코드를 볼 수 없는 조직 관리자에게 이슈 템플릿 단추가 없고 주소로도 열리지 않는다', 'chief', { boss: [200, 1, 200], chief: [200, 0, 403], openChief: [200, 1, 200] }, async () => {
     const template = async (id, project) => { const page = await go(id, `/acme/${project}/settingform`); const button = await count(id, '#issueTemplateEdit'); return [page, button, await go(id, `/acme/${project}/postform?issueTemplate=true`)]; };
     const seen = { boss: await template('boss', 'closed'), chief: await template('chief', 'closed'), openChief: await template('chief', 'api') }; await go('chief', '/acme/closed/settingform'); return seen;

@@ -256,6 +256,17 @@ class ProjectHomeTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `코드를 구성원에게만 열어도 README와 이슈 템플릿은 프로젝트를 읽는 모두에게 보인다 (D-175)`() {
+        val project = newProject().also { it.isCodeAccessibleMemberOnly = true; projects.save(it) }; val stranger = login(newUser())
+        GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "# 소개".toByteArray(), "ISSUE_TEMPLATE.md" to "## 재현 방법".toByteArray()))
+        val url = "/${project.owner}/${project.name}"
+        mockMvc.perform(get("$url/code").session(stranger)).andExpect(status().isForbidden)
+        assertEquals("소개", home(project, stranger).selectFirst(".readme-body h1")?.ownText())
+        val form = Jsoup.parse(mockMvc.perform(get("$url/issueform").session(stranger)).andExpect(status().isOk).andReturn().response.contentAsString)
+        assertEquals("## 재현 방법", form.selectFirst("textarea[name=body]")!!.text().trim())
+    }
+
+    @Test
     fun `README가 있을 때 쓸 수 있는 사용자에게는 편집 링크가 보인다`() {
         val project = newProject()
         GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "x".toByteArray()))

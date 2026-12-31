@@ -29,7 +29,7 @@ class ProjectHomeService(
     /** README 파일 이름이다. 없으면 `null`이다. */
     fun readmeFileName(project: Project): String? = readme.fileName(project)
 
-    /** README 파일 내용이다. 없으면 `null`이다. */
+    /** README 파일 내용이다. 없으면 `null`이다. 프로젝트를 소개하는 글이라, 코드를 구성원에게만 연 프로젝트에서도 프로젝트를 읽는 모두에게 보인다(D-175). */
     fun readmeText(project: Project): String? = readme.read(project)
 
     /** 코드 메뉴를 끈 프로젝트의 README 게시글 본문이다. 없으면 `null`이다 (v1.6 `Posting.findREADMEPosting`). */

@@ -59,6 +59,7 @@ class IssueCreateController(
     private val messages: org.springframework.context.MessageSource
 ) {
 
+    // 이슈 템플릿은 코드를 구성원에게만 연 프로젝트에서도 이슈를 쓰는 모두에게 보인다(D-175)
     @GetMapping("/{user}/{project}/issueform")
     @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
     @IsCreatable(ResourceType.ISSUE_POST)
