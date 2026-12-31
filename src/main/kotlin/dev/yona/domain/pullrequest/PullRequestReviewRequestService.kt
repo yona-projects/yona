@@ -6,10 +6,8 @@ import dev.yona.domain.enumeration.EventType
 import dev.yona.domain.enumeration.State
 import dev.yona.domain.enumeration.UserState
 import dev.yona.domain.issue.IssueListService
-import dev.yona.domain.project.OrganizationRepository
 import dev.yona.domain.team.Team
 import dev.yona.domain.team.TeamDirectory
-import dev.yona.domain.team.TeamRepository
 import dev.yona.domain.team.TeamUserRepository
 import dev.yona.domain.user.User
 import org.springframework.context.ApplicationEventPublisher
@@ -47,10 +45,7 @@ class PullRequestReviewRequestService(
     private val publisher: ApplicationEventPublisher,
     private val listService: IssueListService,
     private val directory: TeamDirectory,
-    private val teams: TeamRepository,
-    private val projects: dev.yona.domain.project.ProjectRepository,
     private val teamUsers: TeamUserRepository,
-    private val organizations: OrganizationRepository,
     private val accessControl: AccessControl,
     private val entityManager: jakarta.persistence.EntityManager
 ) {
@@ -92,14 +87,6 @@ class PullRequestReviewRequestService(
         entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
         if (!teamsVisibleTo(pullRequest, actor) || reviewableTeams(pullRequest) { it.id == team.id }.isEmpty()) return ReviewRequestResult.NOT_CANDIDATE
-        // 프로젝트를 다른 소유자에게 옮기는 요청이 끼어들면 남의 조직 팀의 요청이 남아 아무도 취소하지 못한다(I-163). 조직보다 먼저 잠근다(I-366)
-        val projectId = requireNotNull(pullRequest.toProject?.id)
-        if (projects.lockById(projectId) == 0) return ReviewRequestResult.NOT_CANDIDATE
-        val project = projects.findById(projectId).get().also { entityManager.refresh(it) }
-        // 팀을 지우는 요청이 확인과 저장 사이에 끼어들면 외래 키에 걸린다. 팀 삭제와 같은 행을 잠그고 다시 본다
-        organizations.lockById(requireNotNull(team.organization?.id))
-        if (!teams.existsById(requireNotNull(team.id))) return ReviewRequestResult.NOT_CANDIDATE
-        if (project.organization?.id != team.organization?.id) return ReviewRequestResult.NOT_CANDIDATE
         if (pullRequest.teamReviewRequests.any { it.id == team.id }) return ReviewRequestResult.UNCHANGED
         pullRequest.teamReviewRequests.add(team)
         pullRequests.save(pullRequest)

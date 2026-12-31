@@ -75,7 +75,6 @@ class ExternalIssueService(
      */
     @Transactional
     fun create(project: Project, author: User, spec: ExternalIssue, notify: Boolean, actor: User = author): Issue {
-        mentions.prepare(spec.body)
         val numbered = spec.number != null && spec.number > 0
         val createdDate = spec.createdDate ?: Date()
         val issue = issues.save(
@@ -101,7 +100,6 @@ class ExternalIssueService(
      */
     @Transactional
     fun update(issue: Issue, actor: User, title: String, body: String, milestoneTitle: String?, state: State, assignee: User?): Issue {
-        mentions.prepare(body, issue.body)
         val project = requireNotNull(issue.project)
         val oldTitle = issue.title
         issue.title = title
@@ -126,7 +124,6 @@ class ExternalIssueService(
      */
     @Transactional
     fun patch(issue: Issue, actor: User, patch: IssuePatch): Issue {
-        mentions.prepare(issue.body)
         val project = requireNotNull(issue.project)
         val oldTitle = issue.title
         val changes = mutableListOf<Change>()
@@ -178,7 +175,6 @@ class ExternalIssueService(
     /** 상태만 바꾼다. 바뀌면 이벤트를 남기고 활동은 발행하지 않는다(v1.6 `updateIssueState`). 수정 시각은 건드리지 않는다. */
     @Transactional
     fun updateState(issue: Issue, actor: User, state: State): Issue {
-        mentions.prepare(issue.body)
         changeState(issue, actor, state)
         return saveLikeV16(issue)
     }
@@ -234,7 +230,6 @@ class ExternalIssueService(
     /** 이슈의 라벨을 [newLabels]로 바꾼다 (v1.6 `updateIssueLabel`). */
     @Transactional
     fun replaceLabels(issue: Issue, newLabels: Set<IssueLabel>) {
-        mentions.prepare(issue.body)
         issue.labels.clear()
         issue.labels.addAll(newLabels)
         saveLikeV16(issue)
@@ -248,7 +243,6 @@ class ExternalIssueService(
     fun importFromPosting(posting: Posting): Issue {
         val project = requireNotNull(posting.project)
         val all = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id))
-        mentions.prepare(posting.body, *all.map { it.contents }.toTypedArray())
         val issue = issues.save(
             Issue(
                 project = project, number = issueService.nextIssueNumber(project), title = posting.title, body = posting.body, history = posting.history, state = State.OPEN,

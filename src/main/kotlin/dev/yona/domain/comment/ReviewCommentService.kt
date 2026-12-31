@@ -43,7 +43,6 @@ data class ReviewThreadStateActivity(val thread: CommentThread, val previous: Th
  */
 @Service
 class ReviewCommentService(
-    private val mentions: dev.yona.domain.notification.MentionService,
     private val threads: CommentThreadRepository,
     private val reviewComments: ReviewCommentRepository,
     private val commitComments: CommitCommentRepository,
@@ -78,8 +77,6 @@ class ReviewCommentService(
     fun commentOnPullRequest(
         project: Project, pullRequest: PullRequest, commitId: String?, author: User, contents: String, threadId: Long?, range: CodeRange?, pending: Boolean = false
     ): ReviewComment {
-        // 임시로 달아도 변환해 둔다. 리뷰를 제출할 때 풀 리퀘스트를 잠근 채 모두 읽는다
-        mentions.prepare(contents, pullRequest.body)
         val comment = newComment(author, contents)
         if (threadId != null) entityManager.lockLatest(pullRequest)
         // 부르는 쪽이 읽어 둔 스레드는 잠그기 전의 상태이므로 임시인지는 저장된 값으로 본다. 임시 스레드는 엔티티 조회에 보이지 않아 따로 찾고, 남의 임시 스레드에는 달 수 없다
@@ -118,7 +115,6 @@ class ReviewCommentService(
      */
     @Transactional
     fun commentByMail(thread: CommentThread, author: User, contents: String): ReviewComment {
-        mentions.prepare(contents, thread.pullRequest?.body)
         thread.pullRequest?.let {
             entityManager.lockLatest(it)
             val id = requireNotNull(thread.id)

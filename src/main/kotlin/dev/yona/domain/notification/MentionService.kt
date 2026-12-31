@@ -69,12 +69,6 @@ class MentionService(
     @Transactional(readOnly = true)
     fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
 
-    /**
-     * [bodies]를 미리 변환해 [MarkdownRenderer]의 캐시에 둔다. 부른 사람을 읽으려면 본문을 변환해야 하는데 본문에 따라 몇 초가 걸릴 수 있다. 번호를 매기거나 풀 리퀘스트를 바꾸려고 행을 잠그기 **전에** 불러, 그동안
-     * 같은 프로젝트의 다른 요청이 기다리지 않게 한다(I-311).
-     */
-    fun prepare(vararg bodies: String?) = bodies.forEach { if (it != null) wordsIn(it) }
-
     private fun resolve(body: String, viewer: Viewer?): Set<User> {
         val words = wordsIn(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
         val names = words.values.flatten().distinct()

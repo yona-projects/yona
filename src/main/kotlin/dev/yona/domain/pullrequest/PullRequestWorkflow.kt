@@ -45,7 +45,6 @@ enum class AcceptResult {
  */
 @Service
 class PullRequestWorkflow(
-    private val mentions: dev.yona.domain.notification.MentionService,
     private val pullRequests: PullRequestRepository,
     private val merger: PullRequestMerger,
     private val checks: PullRequestCheckRunner,
@@ -80,7 +79,6 @@ class PullRequestWorkflow(
         pullRequest: PullRequest, accepter: User, canBypass: (List<dev.yona.domain.project.Ruleset>) -> Boolean = { false }, method: MergeMethod? = null, commitTitle: String? = null, commitMessage: String? = null
     ): AcceptResult {
         // 병합 중 표시는 저장만 하고 아무도 확인하지 않아, 두 번 누르면 두 번 병합하고 알림도 두 번 보냈다(A-696). 표시는 병합 검사도 켜고 끄므로 여기서 따로 막는다
-        mentions.prepare(pullRequest.body)
         val id = requireNotNull(pullRequest.id)
         val result = if (!accepting.add(id)) AcceptResult.IN_PROGRESS else try {
             // 넘겨받은 요청은 앞선 병합이나 검사가 끝나기 전에 읽은 것일 수 있다. 차례가 온 뒤에 상태를 확인하고 요청을 다시 읽어, 그사이 바뀐 승인과 브랜치와 제목을 따른다
@@ -208,7 +206,6 @@ class PullRequestWorkflow(
     /** 요청을 닫는다. 받은 사람은 닫은 사람이다. 상태 변경 알림과 타임라인을 남긴다. 그사이 병합되었거나 닫혔으면 아무것도 하지 않고 `false`이다. */
     @Transactional
     fun close(pullRequest: PullRequest, actor: User): Boolean {
-        mentions.prepare(pullRequest.body)
         entityManager.lockLatest(pullRequest)
         if (!pullRequest.open) return false
         val before = pullRequest.state ?: State.OPEN
@@ -222,7 +219,6 @@ class PullRequestWorkflow(
      */
     @Transactional
     fun reopen(pullRequest: PullRequest, actor: User): Boolean {
-        mentions.prepare(pullRequest.body)
         entityManager.lockLatest(pullRequest)
         if (pullRequest.merged || pullRequest.open) return false
         val before = pullRequest.state ?: State.CLOSED
@@ -250,7 +246,6 @@ class PullRequestWorkflow(
      */
     @Transactional
     fun update(pullRequest: PullRequest, newTitle: String?, newBody: String?, newFromBranch: String?, newToBranch: String?, actor: User): Boolean {
-        mentions.prepare(newBody, pullRequest.body)
         entityManager.lockLatest(pullRequest)
         val title = newTitle ?: pullRequest.title
         val body = newBody ?: pullRequest.body

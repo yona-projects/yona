@@ -36,7 +36,6 @@ enum class DismissResult { DISMISSED, NOT_FOUND, ALREADY_DISMISSED, MESSAGE_REQU
  */
 @Service
 class PullRequestReviewService(
-    private val mentions: dev.yona.domain.notification.MentionService,
     private val pullRequests: PullRequestRepository,
     private val reviews: PullRequestReviewRepository,
     private val users: UserRepository,
@@ -75,7 +74,6 @@ class PullRequestReviewService(
     @Transactional
     fun submit(pullRequest: PullRequest, reviewer: User, verdict: ReviewVerdict, contents: String?, seenCommitId: String? = null): ReviewResult {
         val seen = pullRequest.checkedCommitId
-        mentions.prepare(contents)
         lockLatest(pullRequest)
         val author = pullRequest.contributor?.id == reviewer.id
         if (author && verdict != ReviewVerdict.COMMENTED) return ReviewResult.AUTHOR_NOT_ALLOWED

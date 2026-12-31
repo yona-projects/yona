@@ -188,9 +188,6 @@ class OrganizationManagementService(
         val orgId = requireNotNull(organization.id)
         // 로고의 행을 바꾸기 전에 잠그고 확인한다
         val owned = if (organization.name != name) nameLocks.holdOrganization(organization, name) else emptyList()
-        // 팀에 권한을 주는 요청처럼 프로젝트, 조직의 순서로 잠근다. 순서가 다르면 서로 기다리다 하나가 실패한다(I-366)
-        owned.mapNotNull { it.id }.sorted().forEach { projects.lockById(it) }
-        organizations.lockById(orgId)
         if (logoName != null && logo != null) {
             attachments.deleteAll(ResourceType.ORGANIZATION, orgId)
             attachments.store(logo(), logoName, ResourceType.ORGANIZATION, orgId, uploader)
@@ -239,8 +236,6 @@ class OrganizationManagementService(
     /** 조직과 구성원 행, 가입 신청, 로고(쓰는 곳이 없으면 원본 파일도), 조직에 걸린 알림을 지운다. 즐겨찾기는 외래 키 규칙(`CASCADE`)으로 지워진다. */
     fun delete(organization: Organization) {
         val orgId = requireNotNull(organization.id)
-        // 팀을 만들거나 바꾸는 요청과 차례를 맞춘다. 그러지 않으면 정리한 뒤에 생긴 팀이 조직을 가리켜 삭제가 실패한다(I-125)
-        organizations.lockById(orgId)
         audit.record(dev.yona.domain.audit.auditOrganization("org.deleted", organization))
         attachments.deleteAll(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId)
         notifications.deleteBy(dev.yona.domain.enumeration.ResourceType.ORGANIZATION, orgId.toString())

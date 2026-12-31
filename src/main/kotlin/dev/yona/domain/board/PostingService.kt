@@ -59,7 +59,6 @@ class PostingService(
     /** 게시글을 저장한다. 번호를 받고 제목 머리말 개수와 멘션을 맞추며 [PostingCreatedActivity]를 발행한다. */
     @Transactional
     fun create(project: Project, author: User, form: PostForm): Posting {
-        mentions.prepare(form.body)
         val now = Date()
         val posting = postings.save(
             Posting(
@@ -106,7 +105,6 @@ class PostingService(
      */
     @Transactional
     fun replaceLabels(posting: Posting, newLabels: Set<dev.yona.domain.issue.IssueLabel>) {
-        mentions.prepare(posting.body)
         posting.labels.clear()
         posting.labels.addAll(newLabels)
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()

@@ -29,7 +29,7 @@ class PullRequestMergeProcessorEventsTest {
     private val events = mock(PullRequestEventService::class.java)
     private val users = mock(UserRepository::class.java)
     private val publisher = mock(ApplicationEventPublisher::class.java)
-    private val processor = PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java), mock(dev.yona.domain.notification.MentionService::class.java))
+    private val processor = PullRequestMergeProcessor(pullRequests, commits, merger, events, users, publisher, mock(PullRequestReviewService::class.java), mock(jakarta.persistence.EntityManager::class.java))
     private val sender = User(id = 2, loginId = "sender")
 
     private fun attempt(list: List<CommitInfo>) = MergeUpdate(MergeAttempt(false, list, "0".repeat(40), "0".repeat(40)), null)

@@ -70,7 +70,6 @@ class ProjectDeletionService(
     /** [project]와 딸린 데이터를 모두 지운다. 저장소 디렉터리는 지우지 않는다([deleteWithDirectories]). */
     fun delete(project: Project) {
         val projectId = requireNotNull(project.id)
-        lock(projectId)
         // 지우기 전에 이름과 소속을 담아 남긴다(같은 트랜잭션이라 지우기가 실패하면 기록도 사라진다)
         audit.record(dev.yona.domain.audit.auditProject("project.deleted", project, mapOf("scope" to project.projectScope?.name, "vcs" to project.vcs)))
         // 이 프로젝트를 원본으로 둔 포크가 빌려 쓰던 LFS 객체를 포크로 옮겨 둔다(X-8, D-79 4번). 디렉터리는 저장소와 함께 [deleteWithDirectories]가 지운다
@@ -120,18 +119,6 @@ class ProjectDeletionService(
         native("delete from project where id = :id", projectId)
         em.flush()
         em.clear()
-    }
-
-    /**
-     * 지울 풀 리퀘스트와 프로젝트의 행을 잠근다. 잠그지 않으면 팀에 권한을 주거나 리뷰를 요청하는 다른 요청이 넣은 행을 보지 못한 채 지우다가 외래 키에 걸린다(I-272). 리뷰를 요청할 때와 같이 풀 리퀘스트,
-     * 프로젝트의 순서로 잠가 서로 기다리지 않게 한다.
-     */
-    private fun lock(projectId: Long) {
-        em.flush()
-        val projectIds = listOf(projectId) + ids("select p.id from Project p where p.originalProject.id = :id", projectId)
-        val pullRequestIds = em.createQuery("select pr.id from PullRequest pr where pr.fromProject.id in :ids or pr.toProject.id in :ids order by pr.id", java.lang.Long::class.java).setParameter("ids", projectIds).resultList
-        for (part in pullRequestIds.chunked(MAX_IDS)) em.createQuery("update PullRequest pr set pr.number = pr.number where pr.id in :ids").setParameter("ids", part).executeUpdate()
-        em.createQuery("update Project p set p.name = p.name where p.id = :id").setParameter("id", projectId).executeUpdate()
     }
 
     /** [projectIds]가 보내거나 받은 풀 리퀘스트와 그에 딸린 것을 지운다 (v1.6 `deletePullRequests`, `PullRequest.delete`). */

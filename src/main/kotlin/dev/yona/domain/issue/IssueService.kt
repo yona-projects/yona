@@ -94,7 +94,6 @@ class IssueService(
      */
     @Transactional
     fun create(project: Project, author: User, input: NewIssue): Issue {
-        mentions.prepare(input.body)
         val now = Date()
         val issue = Issue(
             title = input.title, body = input.body, project = project, state = if (input.draft) State.DRAFT else State.OPEN,
@@ -290,7 +289,6 @@ class IssueService(
      */
     @Transactional
     fun update(issue: Issue, actor: User, edit: IssueEdit, target: Project? = null): Issue {
-        mentions.prepare(edit.body, issue.body)
         val previousProject = requireNotNull(issue.project)
         val moved = target != null && target.id != previousProject.id
         val oldTitle = issue.title
@@ -363,7 +361,6 @@ class IssueService(
      */
     @Transactional
     fun adjustWeight(issue: Issue, delta: Int): Int {
-        mentions.prepare(issue.body)
         entityManager.flush()
         // 행을 잠그고 다시 읽어, 읽어 둔 값이 아니라 지금 저장된 값에 더한다
         entityManager.refresh(issue, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
@@ -378,8 +375,6 @@ class IssueService(
      */
     @Transactional
     fun deleteLabel(label: IssueLabel) {
-        // 라벨의 행을 지우기 전에 모두 변환해 둔다. 이슈가 많으면 오래 걸리는데 그동안 라벨과 이슈의 행을 잠그지 않는다(I-364)
-        entityManager.createQuery("select i.body from Issue i join i.labels l where l.id = :id", String::class.java).setParameter("id", label.id).resultList.forEach { mentions.prepare(it) }
         labelService.deleteLabel(label).forEach { issue ->
             // 댓글 수와 멘션 기록은 다시 맞추되 제목 머리말 개수는 늘리지 않는다. v1.6은 저장 때마다 한 번씩 늘렸다(R-111)
             resync(issue)
@@ -392,7 +387,6 @@ class IssueService(
      */
     @Transactional
     fun resync(issue: Issue) {
-        mentions.prepare(issue.body)
         issue.numOfComments = entityManager.createQuery("select count(c) from IssueComment c where c.issue.id = :id", java.lang.Long::class.java)
             .setParameter("id", issue.id).singleResult.toInt()
         issues.save(issue)

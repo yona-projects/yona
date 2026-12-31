@@ -32,7 +32,6 @@ data class PullRequestCreation(val pullRequest: PullRequest, val created: Boolea
  */
 @Service
 class PullRequestService(
-    private val mentions: dev.yona.domain.notification.MentionService,
     private val pullRequests: PullRequestRepository,
     private val issues: IssueRepository,
     private val issueEvents: IssueEventRepository,
@@ -76,7 +75,6 @@ class PullRequestService(
      */
     @Transactional
     fun create(form: PullRequestForm, contributor: User): PullRequestCreation {
-        mentions.prepare(form.body)
         findDuplicate(form)?.let { return PullRequestCreation(it, false) }
 
         // 받는 프로젝트 행을 잠가 번호를 매기는 순서를 맞춘다. v1.6은 잠그지 않아 동시에 만들면 번호가 겹칠 수 있었다(C081)
