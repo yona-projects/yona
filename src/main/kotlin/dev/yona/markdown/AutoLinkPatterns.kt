@@ -15,7 +15,6 @@ internal object AutoLinkPatterns {
     /** 참조 앞의 경로(`소유자/프로젝트`)로 인정하는 최대 길이이다. */
     const val MAX_PATH = 255
 
-    const val PATH = "[a-zA-Z0-9-_.가-힣/]+"
     const val ISSUE = "\\d+"
     const val SHA = "[a-f0-9]{7,40}"
 

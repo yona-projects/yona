@@ -186,6 +186,10 @@ try {
     const link = await pages.keeper.locator('a.user-link', { hasText: 'Name crew' }).first().getAttribute('href').catch(() => null);
     await go('keeper', '/acme/vault/pullRequests'); const names = await pages.keeper.locator('select[name=assigneeId] option').allInnerTexts(); return { link, filter: { keeper: names.some((n) => n.includes('Name keeper')), plain: names.some((n) => n.includes('Name plain')) } };
   });
+  await scene('읽기 팀의 사람도 내게 할당된 이슈를 고르고, 비공개 프로젝트의 담당자를 찾으면 열 수 있는 사람만 나온다', 'crew', { mine: 1, found: { keeper: true, plain: false } }, async () => {
+    await go('crew', '/acme/secret/issues'); const mine = await pages.crew.locator('select#assigneeId option:not([data-login-id])', { hasText: '할당된 이슈' }).count();
+    const found = {}; for (const who of ['keeper', 'plain']) found[who] = (await (await pages.boss.context().request.get(`/acme/secret/assignableUsers?query=${who}`, { headers: { Accept: 'application/json' } })).text()).includes(`"${who}"`); return { mine, found };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

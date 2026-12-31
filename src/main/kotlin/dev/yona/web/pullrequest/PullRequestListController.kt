@@ -195,7 +195,7 @@ class PullRequestListController(
         return ResponseEntity.ok().build()
     }
 
-    /** [viewer]가 [project]의 풀 리퀘스트를 볼 수 있는지이다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 본다. */
+    /** [viewer]가 [project]의 풀 리퀘스트를 볼 수 있는지이다. 코드 접근을 구성원으로 제한한 프로젝트는 구성원과 직접 추가한 팀의 사람과 사이트 관리자만 본다. */
     private fun canRead(project: Project, viewer: User?): Boolean =
         accessControl.isAllowed(viewer, project.asResource(), Operation.READ) && !accessControl.isCodeHidden(viewer, project)
 

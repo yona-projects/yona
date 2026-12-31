@@ -242,7 +242,7 @@ class PullRequestCreateController(
     /**
      * 보내는 쪽이나 받는 쪽 프로젝트를 읽을 수 없는 사용자인지 본다. 경로의 프로젝트만 검사하면 프로젝트 번호만 바꿔 비공개 프로젝트의
      * 브랜치와 커밋을 보거나, 그 저장소를 자기 저장소로 가져오는 요청을 만들 수 있다(v1.6은 경로의 프로젝트만 검사했다. 보안 보강, A-459).
-     * 코드 접근을 구성원으로 제한한 프로젝트는 구성원만 읽을 수 있다.
+     * 코드 접근을 구성원으로 제한한 프로젝트는 구성원과 직접 추가한 팀의 사람과 사이트 관리자만 읽을 수 있다.
      */
     private fun unreadable(viewer: User, vararg targets: dev.yona.domain.project.Project): Boolean = targets.any {
         !accessControl.isAllowed(viewer, it.asResource(), dev.yona.domain.enumeration.Operation.READ) ||

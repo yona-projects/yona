@@ -31,7 +31,7 @@ updated: 2026-12-31
 
 ## 참여 중인 프로젝트
 
-사이드바, `/projects?tab=joined`, 사용자 페이지, 외부 REST(`/user/projects`), 이슈를 옮길 프로젝트는 모두 `MembershipConditions.joined`를 쓴다: 등록되었거나(사이트 관리자 역할은 뺀다) 읽기 이상의 팀으로 들어간 프로젝트. 앞의 셋은 내 소유를 뺀다. 이슈를 옮길 프로젝트는 즐겨찾기, 최근 방문, 사이트 관리자 역할로 들어간 것을 더한다. `JoinedProjectsTest`가 다섯 곳을 견준다.
+사이드바, `/projects?tab=joined`, 사용자 페이지, 외부 REST(`/user/projects`)는 `MembershipConditions.joined`를 쓴다: 등록되었거나(사이트 관리자 역할은 뺀다) 읽기 이상의 팀으로 들어간 프로젝트. 앞의 셋은 내 소유를 뺀다. 이슈를 옮길 프로젝트는 `MembershipConditions.reader`를 쓰고 즐겨찾기, 최근 방문, 사이트 관리자 역할로 들어간 것을 더한다. `JoinedProjectsTest`가 다섯 곳을 견준다.
 
 ## 팀에 리뷰 요청
 

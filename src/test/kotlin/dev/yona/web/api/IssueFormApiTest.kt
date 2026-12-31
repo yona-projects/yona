@@ -176,8 +176,8 @@ class IssueFormApiTest : AbstractIntegrationTest() {
         val project = newProject(ProjectScope.PRIVATE).also { it.organization = organization; projects.save(it) }
         // 번호가 앞선 비구성원이 한 쪽을 채워도 뒤에 가입한 구성원이 나와야 한다
         (1..12).forEach { newUser("앞선가입자$it") }
-        val member = join(newUser("앞선가입자구성원"), project); val colleague = newUser("앞선가입자조직원")
-        organizationUsers.save(OrganizationUser(user = colleague, organization = organization, role = roles.findById(RoleType.ORG_MEMBER.id).get()))
+        val member = join(newUser("앞선가입자구성원"), project); val colleague = newUser("앞선가입자조직관리자")
+        organizationUsers.save(OrganizationUser(user = colleague, organization = organization, role = roles.findById(RoleType.ORG_ADMIN.id).get()))
         join(newUser("앞선가입자잠김", UserState.LOCKED), project)
         val session = login(member)
         fun search(query: String, type: String? = null) = mockMvc.perform(

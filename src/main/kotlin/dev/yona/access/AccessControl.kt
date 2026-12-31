@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service
  * 평가 순서(`isAllowed`)
  * 1. 익명 접근을 막는 사이트에서 익명이면 거부한다. 남이 쓴 이슈 초안과 거기 딸린 리소스도 거부한다(삭제 제외).
  * 2. 사이트 관리자이면 허용한다.
- * 3. 코드를 구성원에게만 연 프로젝트의 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부는 구성원이 아니면 조직 관리자라도 거부한다([isCodeHidden]).
+ * 3. 코드를 구성원에게만 연 프로젝트의 저장소, 풀 리퀘스트, 리뷰, 커밋과 그 첨부는 구성원이나 직접 추가한 팀의 사람이 아니면 조직 관리자라도 거부한다([isCodeHidden]).
  * 4. 프로젝트에 속하지 않는 리소스는 [isGlobalResourceAllowed]로, 그 외에는 [isProjectResourceAllowed]로 판단한다.
  *
  * 규칙 표는 `yona-v2-wiki/subsystems/access-control.md`에 정리했다.

@@ -42,7 +42,7 @@ updated: 2026-12-31
 `pull_request_review_team_request`(`pull_request_id`, `team_id`)이다. 대기 중인 요청만 둔다. 사람의 연결 테이블(`pull_request_review_request`)과 모양이 같다. 계획서 4.1절에 적은 `requested_by`와 `created_date`는 타임라인에 이미 있어 두지 않는다.
 
 - 타임라인의 값은 `조직/팀`이다. 로그인 ID에는 `/`가 없어 사람과 섞이지 않는다. 팀의 이름을 나중에 바꿔도 이력의 이름은 그때의 것이다.
-- `SchemaMetadata.INTENDED_ADDITIONS`, `DataTables`, `DataService.USER_DATA_LINKS`와 `cleanTeams`, `ProjectDeletionService.DELETED_TABLES`에 올린다.
+- `SchemaMetadata.INTENDED_ADDITIONS`, `DataTables`, `DataService.cleanTeams`, `ProjectDeletionService.DELETED_TABLES`에 올린다.
 
 ## 4. 화면과 요청
 

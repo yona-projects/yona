@@ -150,6 +150,21 @@ class UsableControlsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `비공개 조직 프로젝트의 담당자를 찾으면 목록처럼 열 수 있는 사람만 나온다 (I-536)`() {
+        val plain = given.orgUser(project.organization!!); val head = given.orgUser(project.organization!!, RoleType.ORG_ADMIN); em.flush()
+        fun found(who: User) = "\"${who.loginId}\"" in screen.open(manager, "$base/assignableUsers?query=${who.loginId}").contentAsString
+        assertEquals(listOf(true, true, true, false), listOf(member, reader, head, plain).map(::found))
+        project.projectScope = ProjectScope.PROTECTED; projects.save(project); em.flush(); assertEquals(true, found(plain))
+    }
+
+    @Test
+    fun `읽기 팀으로 들어온 사람도 이슈 목록에서 내게 할당된 것을 고른다 (I-538)`() {
+        fun mine(who: User) = screen.page(who, "$base/issues").select("select#assigneeId option[value=${who.id}]:not([data-login-id])").isNotEmpty()
+        assertEquals(listOf(true, true, true), listOf(member, writer, reader).map(::mine))
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); em.flush(); assertEquals(false, mine(given.user()))
+    }
+
+    @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)
         for (path in listOf("/issueform", "/issue/${issue.number}", "?tabId=dashboard")) assertEquals(listOf(true, true, true, false), has(people, path, ".shell-main a[href$=/newMilestoneForm]"), path)

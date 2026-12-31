@@ -32,7 +32,7 @@ class RecentActivityQueries(private val entityManager: EntityManager, private va
     }
 
     /**
-     * 사용자가 보낸 열린 풀 리퀘스트 중 [from] 이후에 갱신되었고 [viewer]가 볼 수 있는 것을 최근 갱신 순으로 [limit]개까지 읽는다. 코드를 구성원에게만 연 프로젝트의 것은 구성원에게만 보인다
+     * 사용자가 보낸 열린 풀 리퀘스트 중 [from] 이후에 갱신되었고 [viewer]가 볼 수 있는 것을 최근 갱신 순으로 [limit]개까지 읽는다. 코드를 구성원에게만 연 프로젝트의 것은 구성원과 직접 추가한 팀의 사람과 사이트 관리자에게만 보인다
      * (v1.6 `PullRequest.findOpendPullRequestsByDaysAgo`는 이름과 달리 상태를 가리지 않아 닫힌 것과 병합된 것도 나왔다, R-48-3).
      */
     @Transactional(readOnly = true)

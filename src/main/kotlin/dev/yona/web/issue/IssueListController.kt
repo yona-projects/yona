@@ -186,7 +186,7 @@ class IssueListController(
             ?.let { id -> milestones.firstOrNull { it.id == id } }?.let { milestoneStatuses.statusOf(it) }
         return SearchForm(
             authors = authors, assignees = assignees,
-            // 작성자 선택지의 "내가 쓴 이슈"는 프로젝트나 조직 구성원에게만 보인다.
+            // 작성자와 담당자의 "내가 쓴 이슈", "내게 할당된 이슈"는 담당자가 될 수 있는 사람(프로젝트와 조직의 구성원, 팀의 사람)에게만 보인다.
             showAuthoredByMe = viewer != null && assignable.any { it.id == viewer.id },
             hasMilestones = milestones.isNotEmpty(),
             openMilestones = openMilestones.map { MilestoneOption(requireNotNull(it.id), it.title.orEmpty(), it.state?.name.orEmpty()) },

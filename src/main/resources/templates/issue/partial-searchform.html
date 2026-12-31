@@ -42,7 +42,7 @@
                         data-toggle="select2" data-format="user" data-width="100%" th:aria-label="#{issue.assignee}">
                     <option value="" th:text="#{common.order.all}"></option>
                     <option value="-1" th:selected="${cond.assigneeId != null and cond.assigneeId == -1}" th:text="#{issue.noAssignee}"></option>
-                    <option th:if="${projectView.projectMember}" th:value="${currentUser.id}" th:text="#{issue.list.assignedToMe}"></option>
+                    <option th:if="${search.showAuthoredByMe}" th:value="${currentUser.id}" th:text="#{issue.list.assignedToMe}"></option>
                     <option th:each="user : ${search.assignees}" th:value="${user.id}"
                             th:selected="${cond.assigneeId != null and cond.assigneeId == user.id}"
                             th:attr="data-avatar-url=@{${user.avatarUrl}}, data-login-id=${user.loginId}" th:text="${user.displayName}"></option>

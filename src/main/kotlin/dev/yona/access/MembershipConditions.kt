@@ -99,7 +99,7 @@ object MembershipConditions {
     fun inAdministeredOrganization(path: String, user: String, adminRole: String): String =
         "$path.organization.id in (select belonging.organization.id from OrganizationUser belonging where belonging.user.id = :$user and belonging.role.id = :$adminRole)"
 
-    /** [userPath]의 사용자가 `:[organization]`에 속하는 조건이다. 역할은 보지 않는다. */
-    fun belongsTo(userPath: String, organization: String): String =
-        "exists (select 1 from OrganizationUser belonging where belonging.user.id = $userPath.id and belonging.organization.id = :$organization)"
+    /** [userPath]의 사용자가 `:[organization]`에 속하는 조건이다. [role]을 주면 `:[role]` 역할인 사람만이다. */
+    fun belongsTo(userPath: String, organization: String, role: String? = null): String =
+        "exists (select 1 from OrganizationUser belonging where belonging.user.id = $userPath.id and belonging.organization.id = :$organization${if (role == null) "" else " and belonging.role.id = :$role"})"
 }

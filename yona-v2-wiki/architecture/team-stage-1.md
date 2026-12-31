@@ -84,7 +84,7 @@ updated: 2026-12-31
 ## 6. 내보내기와 가져오기
 
 - `DataTables`에 `TEAM`, `TEAM_PROJECT`, `TEAM_USER`를 더한다(84개에서 87개). `ORGANIZATION`에 `members_can_create_teams`를 더하고, 없는 파일은 참으로 읽는다.
-- 옛 파일(조직은 있고 팀이 없는 파일)을 가져오면 남아 있던 팀을 비운다. 없는 조직, 사용자, 프로젝트를 가리키는 행은 지운다(`USER_DATA_LINKS`).
+- 옛 파일(조직은 있고 팀이 없는 파일)을 가져오면 남아 있던 팀을 비운다. 없는 조직, 사용자, 프로젝트를 가리키는 행은 지운다(`DataService.cleanTeams`).
 
 ## 7. 감사 기록
 
