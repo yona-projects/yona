@@ -153,6 +153,5 @@ class Ruleset(
 }
 
 interface RulesetRepository : JpaRepository<Ruleset, Long> {
-    fun findByProjectIdOrderByNameAsc(projectId: Long): List<Ruleset>
     fun findByProjectIdAndName(projectId: Long, name: String): Ruleset?
 }

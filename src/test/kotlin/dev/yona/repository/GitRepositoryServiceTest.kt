@@ -31,6 +31,7 @@ class GitRepositoryServiceTest {
         if (TransactionSynchronizationManager.isSynchronizationActive()) TransactionSynchronizationManager.clearSynchronization()
     }
 
+    private fun wikis() = WikiRepositories(DataDirectory(YonaProperties(dataDir = dataDir.path)))
     private fun service() = DataDirectory(YonaProperties(dataDir = dataDir.path)).let { RepositoryService(GitRepositories(it), dev.yona.repository.svn.SvnRepositories(it), WikiRepositories(it), dev.yona.domain.lfs.LfsStorage(it)) }
 
     private fun project(owner: String = "alice", name: String = "demo", vcs: String = "GIT") =
@@ -127,7 +128,7 @@ class GitRepositoryServiceTest {
     @Test
     fun `위키나 LFS를 옮기지 못하면 먼저 옮긴 코드 저장소를 되돌린다`() {
         val service = service(); val project = project()
-        service.createRepository(project); service.createWiki(project)
+        service.createRepository(project); wikis().create("alice", "demo")
         val lfs = dev.yona.domain.lfs.LfsStorage(DataDirectory(YonaProperties(dataDir = dataDir.path)))
         lfs.directoryOf("alice", "demo").mkdirs(); lfs.directoryOf("alice", "renamed").mkdirs()
         assertEquals(false, service.renameRepository(project, "renamed"))
@@ -160,7 +161,7 @@ class GitRepositoryServiceTest {
     @Test
     fun `되돌릴 때 옮긴 적이 없는 위키는 건드리지 않는다`() {
         val service = service(); val imported = project("tmp", "x"); val live = project("bob", "x")
-        service.createRepository(imported); service.createWiki(live)
+        service.createRepository(imported); wikis().create("bob", "x")
         TransactionSynchronizationManager.initSynchronization()
         assertTrue(service.moveRepository(imported, "bob", "x"))
         val registered = TransactionSynchronizationManager.getSynchronizations()

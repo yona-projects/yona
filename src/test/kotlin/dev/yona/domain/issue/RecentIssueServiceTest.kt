@@ -59,7 +59,7 @@ class RecentIssueServiceTest : AbstractIntegrationTest() {
         val user = users.save(User(loginId = "ri$tag", name = "ri", email = "ri$tag@example.com", state = UserState.ACTIVE))
         val project = projects.save(Project(owner = "ri$tag", name = "p", vcs = "GIT", projectScope = ProjectScope.PUBLIC))
         val issue = issues.save(Issue(project = project, number = 1, title = "이슈", state = State.OPEN)); val posting = postings.save(Posting(project = project, number = 1, title = "글"))
-        fun rows() = recentIssues.findByUserIdOrderByIdAsc(user.id!!)
+        fun rows() = recentIssues.findByUserIdOrderByIdDesc(user.id!!).reversed()
         try {
             request({ service.visits(user, issue) }) { assertEquals(0, rows().size, "요청의 트랜잭션에서 쓰지 않는다") }
             assertEquals(listOf(issue.id), rows().map { it.issue?.id })
@@ -87,10 +87,10 @@ class RecentIssueServiceTest : AbstractIntegrationTest() {
             val before = statistics.entityLoadCount
             request({ service.visits(user, seen.last()) })
             kotlin.test.assertTrue(statistics.entityLoadCount - before < 20, "읽은 엔티티 ${statistics.entityLoadCount - before}개")
-            assertEquals(seen.takeLast(100).map { it.id }, recentIssues.findByUserIdOrderByIdAsc(user.id!!).map { it.issue?.id })
+            assertEquals(seen.takeLast(100).map { it.id }, recentIssues.findByUserIdOrderByIdDesc(user.id!!).reversed().map { it.issue?.id })
         } finally {
             statistics.isStatisticsEnabled = false
-            recentIssues.deleteAllInBatch(recentIssues.findByUserIdOrderByIdAsc(user.id!!)); issues.deleteAll(seen); projects.delete(project); users.delete(user)
+            recentIssues.deleteAllInBatch(recentIssues.findByUserIdOrderByIdDesc(user.id!!).reversed()); issues.deleteAll(seen); projects.delete(project); users.delete(user)
         }
     }
 }

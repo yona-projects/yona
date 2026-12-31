@@ -492,14 +492,14 @@ class IssueCreateTest : AbstractIntegrationTest() {
         val ids = listOf("낮음", "높음").map { labels.save(IssueLabel(project = project, category = category, name = it, color = "#fff")).id.toString() }
         val doc = Jsoup.parse(submit(project, login(me), "title" to "t", "body" to "쓴 본문", "labelIds" to ids[0], "labelIds" to ids[1]).andExpect(status().isBadRequest).andReturn().response.contentAsString)
         assertEquals("쓴 본문", doc.selectFirst("textarea[name=body]")!!.text()); assertEquals(2, doc.select("select[name=labelIds] option[selected]").size); assertTrue("You selected more than one label from a category" in doc.html(), "이유를 알린다")
-        assertEquals(0, issues.findByProjectIdOrderByIdAsc(project.id!!).size)
+        assertEquals(0, issues.findAll().count { it.project?.id == project.id })
         submit(project, login(me), "title" to "t", "body" to "b", "labelIds" to ids[0]).andExpect(status().isSeeOther)
     }
 
     @Test
     fun `이슈 메뉴를 끈 프로젝트는 대상으로 고를 수 없고 선택지와 최근 프로젝트에서도 빠진다`() {
         val project = newProject(); val off = newProject(); val me = newUser(); for (p in listOf(project, off)) join(me, p); withoutIssues(off); val session = login(me)
-        submit(project, session, "title" to "t", "body" to "b", "targetProjectId" to off.id.toString()).andExpect(status().isNotFound); assertEquals(0, issues.findByProjectIdOrderByIdAsc(off.id!!).size)
+        submit(project, session, "title" to "t", "body" to "b", "targetProjectId" to off.id.toString()).andExpect(status().isNotFound); assertEquals(0, issues.findAll().count { it.project?.id == off.id })
         assertTrue(off.id.toString() !in form(project, session = session).select("#targetProjectId option, select[name=targetProjectId] option").map { it.attr("value") })
         recent.save(dev.yona.domain.project.RecentProject(userId = me.id!!, project = project)); recent.save(dev.yona.domain.project.RecentProject(userId = me.id!!, project = off)); entityManager.flush()
         val doc = Jsoup.parse(mockMvc.perform(get("/user/issues/new").session(session)).andExpect(status().isOk).andReturn().response.contentAsString)

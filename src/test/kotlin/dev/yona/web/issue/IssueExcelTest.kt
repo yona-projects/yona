@@ -147,7 +147,7 @@ class IssueExcelTest : AbstractIntegrationTest() {
         repeat(12) { entityManager.persist(IssueComment(contents = "댓글 $it", authorName = "갑", createdDate = Date(1_700_000_000_000L + it * 1000), issue = issue, projectId = project.id!!)) }; entityManager.flush()
         exporter.rowsPerSheet = 6
         try {
-            val book = Workbook.getWorkbook(ByteArrayInputStream(exporter.export(issues.findByProjectIdOrderByIdAsc(project.id!!))))
+            val book = Workbook.getWorkbook(ByteArrayInputStream(exporter.export(issues.findAllById(issues.findExportableIds(project.id!!, 0L)).sortedBy { it.id })))
             assertTrue(book.numberOfSheets >= 3); assertTrue(book.sheets.all { it.rows <= 6 && it.getCell(0, 0).contents == "No" })
             val comments = book.sheets.flatMap { s -> (1 until s.rows).map { s.getCell(10, it).contents } }; assertEquals(listOf("첫 댓글", "둘째 댓글") + (0 until 12).map { "댓글 $it" }, comments)
         } finally { exporter.rowsPerSheet = 65_536 }

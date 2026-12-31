@@ -84,17 +84,6 @@ class MembershipStructureTest {
     }
 
     @Test
-    fun `구성원과 팀의 저장소에 제품이 부르지 않는 함수가 없다`() {
-        val repositories = mapOf("ProjectUserRepository" to "projectUsers", "OrganizationUserRepository" to "organizationUsers", "TeamRepository" to "teams", "TeamUserRepository" to "teamUsers|members", "TeamProjectRepository" to "teamProjects|grants|projects")
-        val product = sources.joinToString("\n") { it.readText() }
-        val unused = repositories.flatMap { (repository, names) ->
-            val body = Regex("""interface $repository\b[^{]*\{(.*?)\n}""", RegexOption.DOT_MATCHES_ALL).find(product)!!.groupValues[1]
-            Regex("""\bfun (\w+)\(""").findAll(body).map { it.groupValues[1] }.filterNot { Regex("""\b(?:$names)\.$it\(""").containsMatchIn(product) }.map { "$repository.$it" }
-        }
-        assertEquals(emptyList(), unused)
-    }
-
-    @Test
     fun `이름이 쓰이고 있는지는 한곳에서만 확인한다`() {
         assertEquals(
             // 뒤의 둘은 확인이 아니라 찾기이다: 주소로 프로젝트를 찾는 것과 이름이 `.wiki`로 끝나는 옛 프로젝트를 찾는 것

@@ -87,9 +87,6 @@ interface RecentIssueRepository : JpaRepository<RecentIssue, Long> {
     /** 사용자가 게시글을 본 기록을 찾는다 (v1.6 `RecentIssue.deletePreviousPosting`). */
     fun findByUserIdAndPostingId(userId: Long, postingId: Long): List<RecentIssue>
 
-    /** 사용자의 기록을 오래된 것부터 조회한다. */
-    fun findByUserIdOrderByIdAsc(userId: Long): List<RecentIssue>
-
     /** 사용자의 기록 번호를 최근 것부터 조회한다. 이슈를 함께 읽지 않는다. */
     @org.springframework.data.jpa.repository.Query("select r.id from RecentIssue r where r.user.id = :userId order by r.id desc")
     fun findIdsByUserId(userId: Long): List<Long>

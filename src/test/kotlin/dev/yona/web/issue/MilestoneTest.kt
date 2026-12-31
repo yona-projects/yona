@@ -596,7 +596,7 @@ class MilestoneTest : AbstractIntegrationTest() {
         newIssue(project, m, State.CLOSED, 1)
         issues.save(Issue(project = project, number = 2, title = "숨길 초안", state = State.CLOSED, isDraft = true, milestone = m, createdDate = Date(), updatedDate = Date())); entityManager.flush()
         assertTrue("숨길 초안" !in page("${base(project)}/milestones").html())
-        assertEquals(1L, issues.countByMilestoneIdAndState(m.id!!, State.CLOSED)); assertEquals(1L, issues.countByProjectIdAndState(project.id!!, State.CLOSED))
+        assertEquals(listOf(listOf<Any>(m.id!!, State.CLOSED, 1L)), issues.countByMilestoneIds(listOf(m.id!!)).map { it.toList() }); assertEquals(1L, issues.countByProjectIdAndState(project.id!!, State.CLOSED))
     }
 
     @Test

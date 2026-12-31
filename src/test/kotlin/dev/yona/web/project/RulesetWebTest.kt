@@ -126,7 +126,7 @@ class RulesetWebTest : AbstractIntegrationTest() {
             val result = send(project, session, "", *params).andExpect(status().isBadRequest).andReturn()
             assertTrue(Jsoup.parse(result.response.contentAsString).select("#rulesetErrors").isNotEmpty(), params.joinToString())
         }
-        assertEquals(listOf("taken"), rulesets.findByProjectIdOrderByNameAsc(project.id!!).map { it.name })
+        assertEquals(listOf("taken"), rulesets.findAll().filter { it.project?.id == project.id }.map { it.name })
     }
 
     @Test
@@ -156,7 +156,7 @@ class RulesetWebTest : AbstractIntegrationTest() {
         mockMvc.perform(get(url(project)).session(plain)).andExpect(status().isForbidden)
         send(project, plain, "", "name" to "a", "enforcement" to "active", "pattern" to "master").andExpect(status().isForbidden)
         send(project, null, "", "name" to "a", "enforcement" to "active", "pattern" to "master").andExpect(status().is4xxClientError)
-        assertEquals(0, rulesets.findByProjectIdOrderByNameAsc(project.id!!).size)
+        assertEquals(0, rulesets.findAll().filter { it.project?.id == project.id }.size)
     }
 
     @Test

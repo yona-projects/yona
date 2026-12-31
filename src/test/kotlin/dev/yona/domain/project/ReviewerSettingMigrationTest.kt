@@ -46,7 +46,7 @@ class ReviewerSettingMigrationTest : AbstractIntegrationTest() {
         branches.forEachIndexed { index, branch -> GitTestSupport.pushCommits(repositories, it, TestCommit("커밋 $branch", mapOf("$index.txt" to "$index".toByteArray())), branch = branch, startTime = 1_700_000_000_000L + index * 1000) }
     }
 
-    private fun migratedOf(project: Project) = rules.findByProjectIdOrderByNameAsc(project.id!!)
+    private fun migratedOf(project: Project) = rules.findAll().filter { it.project?.id == project.id }.sortedBy { it.name }
 
     @Test
     fun `리뷰어를 쓰던 프로젝트는 지금 있는 브랜치마다 그 이름을 대상으로 하는 규칙 묶음을 만들고 v1_6 동작을 보존한다`() {

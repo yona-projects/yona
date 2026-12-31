@@ -1,7 +1,6 @@
 package dev.yona.domain.pullrequest
 
 import dev.yona.domain.enumeration.State
-import dev.yona.domain.user.User
 
 /** 열린 요청이면 `true`이다 (v1.6 `PullRequest.isOpen`). */
 val PullRequest.open: Boolean get() = state == State.OPEN
@@ -43,9 +42,6 @@ val PullRequestReview.effectiveVerdict: dev.yona.domain.enumeration.ReviewVerdic
 /** 변경 요청이 최신 판정으로 남아 있는 리뷰어의 로그인 ID이다. 표시에는 항상 쓰고 병합은 적용되는 규칙이 있을 때만 막는다. */
 val PullRequest.changesRequestedBy: List<String?>
     get() = latestReviews.values.filter { it.effectiveVerdict == dev.yona.domain.enumeration.ReviewVerdict.CHANGES_REQUESTED }.sortedWith(compareBy({ it.createdDate }, { it.id })).map { it.authorLoginId }
-
-/** [user]가 리뷰한 요청이면 `true`이다 (v1.6 `isReviewedBy`). */
-fun PullRequest.isReviewedBy(user: User?): Boolean = user != null && reviewers.any { it.id == user.id }
 
 /**
  * 병합을 막고 있는 규칙 묶음 목록이다. 받는 브랜치에 맞는 활성 규칙 묶음마다 자신이 켠 조건을 따진다. 갱신 제한을 켰으면 병합도 갱신이므로 막고(A-259), 필요한 승인 수가 모자라거나, 변경 요청 해결을 요구했는데 남아 있거나,

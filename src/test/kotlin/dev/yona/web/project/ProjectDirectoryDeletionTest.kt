@@ -87,7 +87,7 @@ class ProjectDirectoryDeletionTest : AbstractIntegrationTest() {
     private fun project(): Project {
         val p = projects.save(Project(owner = "pdd", name = "p${++sequence}", vcs = "GIT", projectScope = ProjectScope.PRIVATE))
         projectUsers.save(ProjectUser(user = owner, project = p, role = roles.findById(RoleType.MANAGER.id).get()))
-        repositories.createRepository(p); repositories.createWiki(p)
+        repositories.createRepository(p); wikis.create(p.owner!!, p.name!!)
         assertTrue(directories(p).all { it.isDirectory }, "시험 준비")
         return p
     }

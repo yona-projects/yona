@@ -117,9 +117,6 @@ class RepositoryService @Autowired constructor(
      */
     fun deleteLfs(project: Project) = lfs.delete(project)
 
-    /** 프로젝트의 위키 저장소를 만든다. 이미 있으면 아무 일도 하지 않는다. 프로젝트의 VCS와 무관하게 git이다 (X-17, D-60). */
-    fun createWiki(project: Project) = wiki.create(owner(project), name(project))
-
     /**
      * 프로젝트의 위키 저장소를 지운다. 없으면 아무 일도 하지 않는다. 프로젝트를 지울 때만 부른다. [deleteRepository]는 VCS를
      * 바꾸거나 가져오기에 실패했을 때도 쓰이므로 위키까지 지우지 않는다.

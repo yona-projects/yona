@@ -13,9 +13,6 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     /** 프로젝트 안의 번호로 이슈를 조회한다 (v1.6 `Issue.findByNumber`). */
     fun findByProjectIdAndNumber(projectId: Long, number: Long): Issue?
 
-    /** 프로젝트의 이슈를 번호 순서로 조회한다 (프로젝트 내보내기). */
-    fun findByProjectIdOrderByIdAsc(projectId: Long): List<Issue>
-
     /** 프로젝트의 이슈 중 초안이 아니거나 [viewerId]가 쓴 초안의 번호이다(번호 순). 초안 여부가 비어 있으면 초안이 아니다. */
     @Query("select i.id from Issue i where i.project.id = :projectId and (i.isDraft is null or i.isDraft = false or i.authorId = :viewerId) order by i.id")
     fun findExportableIds(projectId: Long, viewerId: Long): List<Long>
@@ -30,9 +27,6 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     /** 프로젝트에서 지정한 상태의 이슈를 조건에 따라 읽는다. 초안은 빠진다. */
     @Query("select i from Issue i where i.project.id = :projectId and i.state = :state and $NOT_DRAFT")
     fun findByProjectIdAndState(projectId: Long, state: State, pageable: org.springframework.data.domain.Pageable): List<Issue>
-
-    /** 프로젝트에서 가장 최근에 만든 이슈이다. 상태와 초안을 가리지 않는다 (v1.6 `Issue.findRecentlyCreated`). */
-    fun findByProjectId(projectId: Long, pageable: org.springframework.data.domain.Pageable): List<Issue>
 
     /** 담당자가 없는 지정한 상태의 이슈 수이다 (v1.6 `countOpenIssuesByAssignee(project, null)`). */
     @Query("select count(i) from Issue i where i.project.id = :projectId and i.assignee is null and i.state = :state and $NOT_DRAFT")
@@ -65,10 +59,6 @@ interface IssueRepository : JpaRepository<Issue, Long> {
     /** 프로젝트의 최상위 이슈 중 초안을 뺀 개수이다 (v1.6 `Issue.countIssues(projectId, State.ALL)`). */
     @Query("select count(i) from Issue i where i.project.id = :projectId and i.parent is null and i.state <> :state and $NOT_DRAFT")
     fun countByProjectIdAndParentIsNullAndStateNot(projectId: Long, state: State): Long
-
-    /** 마일스톤에 속한 이슈 중 지정한 상태의 개수이다 (v1.6 `Milestone.getNumOpenIssues`, `getNumClosedIssues`). */
-    @Query("select count(i) from Issue i where i.milestone.id = :milestoneId and i.state = :state and $NOT_DRAFT")
-    fun countByMilestoneIdAndState(milestoneId: Long, state: State): Long
 
     /** 마일스톤마다 상태별 이슈 수를 센다. 한 줄은 마일스톤 번호, 상태, 개수이다. 초안은 빠진다. */
     @Query("select i.milestone.id, i.state, count(i) from Issue i where i.milestone.id in :milestoneIds and $NOT_DRAFT group by i.milestone.id, i.state")

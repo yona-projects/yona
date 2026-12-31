@@ -21,10 +21,10 @@ class ReviewerSettingMigrationRunnerTest : AbstractIntegrationTest() {
         val project = projects.save(Project(owner = "mr${System.nanoTime()}", name = "mrp", vcs = "GIT", projectScope = ProjectScope.PUBLIC).also { it.isUsingReviewerCount = true; it.defaultReviewerCount = 2 })
         try {
             migration.migrate()
-            assertEquals(2, rules.findByProjectIdOrderByNameAsc(project.id!!).single().requiredApprovals)
+            assertEquals(2, rules.findAll().filter { it.project?.id == project.id }.sortedBy { it.name }.single().requiredApprovals)
             assertEquals(false, projects.findById(project.id!!).get().isUsingReviewerCount)
         } finally {
-            rules.deleteAll(rules.findByProjectIdOrderByNameAsc(project.id!!)); projects.deleteById(project.id!!)
+            rules.deleteAll(rules.findAll().filter { it.project?.id == project.id }.sortedBy { it.name }); projects.deleteById(project.id!!)
         }
     }
 }

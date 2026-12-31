@@ -3,7 +3,6 @@ package dev.yona.repository
 import dev.yona.config.YonaProperties
 import dev.yona.domain.project.Project
 import dev.yona.repository.svn.SvnRepositories
-import org.eclipse.jgit.lib.RepositoryBuilder
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -32,8 +31,8 @@ class WikiRepositoriesTest {
         return RepositoryService(GitRepositories(directory), SvnRepositories(directory), wiki(), dev.yona.domain.lfs.LfsStorage(directory))
     }
 
-    private fun project(owner: String = "alice", name: String = "demo", vcs: String = "GIT") =
-        Project(owner = owner, name = name, vcs = vcs)
+    private fun project(owner: String = "alice", name: String = "demo") =
+        Project(owner = owner, name = name, vcs = "GIT")
 
     @Test
     fun `위키 저장소 위치는 코드 저장소 옆의 repo git 소유자 이름 wiki git 이다`() {
@@ -142,14 +141,6 @@ class WikiRepositoriesTest {
         wiki().create("alice", "demo")
         service.deleteRepository(project())
         assertTrue(wiki().exists("alice", "demo"))
-    }
-
-    @Test
-    fun `Subversion 프로젝트도 위키는 git 저장소로 만든다`() {
-        val svnProject = project(vcs = "Subversion")
-        service().createWiki(svnProject)
-        wiki().open("alice", "demo").use { assertTrue(it.isBare) }
-        RepositoryBuilder().setGitDir(wiki().directoryOf("alice", "demo")).setMustExist(true).build().use { assertTrue(it.isBare) }
     }
 
     @Test
