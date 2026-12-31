@@ -405,4 +405,11 @@ class UsableControlsTest : AbstractIntegrationTest() {
         }
         assertEquals(listOf(listOf(0, 403, 403, 403), listOf(1, 200, 200, 303)), seen)
     }
+
+    @Test
+    fun `풀 리퀘스트의 담당자 검색도 type을 주면 그 항목이 똑같은 사람만 찾는다 (I-672)`() {
+        val exact = member.also { it.loginId = "kim${it.id}" }; given.user().also { it.loginId = "kim${exact.id}0"; given.join(it, project) }; em.flush()
+        fun found(query: String, type: String, target: String) = Regex("\"loginId\"").findAll(screen.json(manager, "$base/assignableUsers?query=$query&type=$type$target")).count()
+        for (target in listOf("", "&target=pullRequest")) assertEquals(listOf(1, 0, 0), listOf(found(exact.loginId!!, "loginId", target), found("kim", "loginId", target), found("kim", "nope", target)), target)
+    }
 }

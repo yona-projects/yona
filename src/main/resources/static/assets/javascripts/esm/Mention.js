@@ -25,7 +25,7 @@
  *
  * 엔진은 GitHub의 text-expander-element(2.9.4)이다(D-106). v1.6의 At.js를 대체하며 호출 모양
  * `yona.Mention({target, url})`, 서버 호출(`url?query=&mentionType=user|issue`), 정렬 규칙, 후보 10개,
- * 이모지 목록, 시작 규칙(공백 뒤에서 시작, 질의 20자까지)은 v1.6과 같다.
+ * 이모지 목록, 시작 규칙(공백 뒤에서 시작, 질의 20자까지)은 v1.6과 같다. `조직/팀`처럼 `/`가 든 질의는 255자까지이다.
  *
  * `target`에 걸리는 모든 `textarea`와 `input`을 `<text-expander keys="@ : #" data-mention-url="...">`로 감싸고,
  * 후보 목록은 `<ul class="mention-menu">`로 만들어 요소에 넘긴다. At.js와 같이 그 밖의 요소(`<review-editor>` 등)는 건드리지 않는다.
@@ -235,7 +235,7 @@
     /**
      * 질의가 바뀌었을 때 후보를 만들어 요소에 넘긴다.
      *
-     * At.js와 같이 `@`, `#`, `:` 앞이 공백이나 줄 처음일 때만, 질의가 20자 이하일 때만 연다.
+     * At.js와 같이 `@`, `#`, `:` 앞이 공백이나 줄 처음일 때만, 질의가 20자(`/`가 들어 있으면 255자) 이하일 때만 연다.
      * (요소는 `(`와 `[` 뒤에서도 열지만 At.js는 열지 않았다.)
      *
      * @param {CustomEvent} eEvt text-expander-change

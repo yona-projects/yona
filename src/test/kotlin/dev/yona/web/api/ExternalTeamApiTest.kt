@@ -227,4 +227,13 @@ class ExternalTeamApiTest : AbstractIntegrationTest() {
         // 저장소가 없으므로 만들 수 있는 사람은 브랜치가 없다는 400을 받는다
         assertEquals(listOf(403, 400), listOf(both, writer).map { call(it, "POST", "/owners/${project.owner}/projects/${project.name}/pullrequests", """{"title":"t","fromBranch":"none","toBranch":"none"}""").status })
     }
+
+    @Test
+    fun `조직 밖의 프로젝트 관리자도 설정 화면처럼 REST로 팀의 권한을 주고 거두지만 다른 것은 보지 못한다 (I-671)`() {
+        val project = given.project(organization); val other = given.project(organization); design(); val manager = given.manager(project); em.flush()
+        fun at(name: String?) = "$base/디자인/projects/$name"
+        assertEquals(listOf(200, 204, 403, 403, 403), listOf(
+            call(manager, "PUT", at(project.name), """{"permission":"write"}"""), call(manager, "DELETE", at(project.name)), call(manager, "PUT", at(other.name), """{"permission":"write"}"""), call(manager, "GET", "$base/디자인"), call(given.user(), "PUT", at(project.name), """{"permission":"write"}""")
+        ).map { it.status })
+    }
 }

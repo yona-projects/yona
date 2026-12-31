@@ -206,7 +206,7 @@ class ExternalTeamApiController(
     @ApiResponse(responseCode = "404", description = "조직이나 팀이 없거나, 프로젝트가 없거나 읽을 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PutMapping("$TEAM/projects/{projectName}")
     @Transactional
-    fun setProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
+    fun setProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request, projectName) { found, viewer ->
         val project = readable(found, projectName, viewer) ?: return@inTeam scopeGuard.denyPrivate(request) ?: requests.notFound() // 범위가 모자라면 있는지도 알리지 않는다
         scopeGuard.deny(project, request, modifies = true)?.let { return@inTeam it }
         val json = requests.json(request) ?: return@inTeam expectingJson()
@@ -220,7 +220,7 @@ class ExternalTeamApiController(
     @ApiResponse(responseCode = "404", description = "조직이나 팀이나 프로젝트가 없거나 직접 준 권한이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @DeleteMapping("$TEAM/projects/{projectName}")
     @Transactional
-    fun removeProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
+    fun removeProject(@PathVariable org: String, @PathVariable team: String, @PathVariable projectName: String, request: HttpServletRequest): Any = inTeam(org, team, request, projectName) { found, viewer ->
         val project = readable(found, projectName, viewer) ?: return@inTeam scopeGuard.denyPrivate(request) ?: requests.notFound() // 범위가 모자라면 있는지도 알리지 않는다
         scopeGuard.deny(project, request, modifies = true)?.let { return@inTeam it }
         if (!directory.manages(viewer, project)) return@inTeam denial(TeamError.FORBIDDEN)
@@ -248,14 +248,15 @@ class ExternalTeamApiController(
 
     // --- 도우미 ---
 
-    private inline fun inOrganization(name: String, request: HttpServletRequest, act: (Organization, User) -> Any): Any {
+    /** [managed]를 주면 조직에 속하지 않아도 그 프로젝트의 관리자이면 된다. 프로젝트 설정의 팀 화면에서 하는 일과 같다(I-671). */
+    private inline fun inOrganization(name: String, request: HttpServletRequest, managed: String? = null, act: (Organization, User) -> Any): Any {
         val viewer = requests.tokenUser(request) ?: return requests.message(HttpStatus.UNAUTHORIZED, "unauthorized request")
         val organization = organizationService.findByName(name) ?: return requests.notFound()
-        return if (directory.visibleTo(organization, viewer)) act(organization, viewer) else denial(TeamError.FORBIDDEN)
+        return if (directory.visibleTo(organization, viewer) || (managed != null && projectService.findByOwnerAndProjectName(organization.name.orEmpty(), managed)?.let { directory.manages(viewer, it) } == true)) act(organization, viewer) else denial(TeamError.FORBIDDEN)
     }
 
-    private inline fun inTeam(organizationName: String, teamName: String, request: HttpServletRequest, act: (Team, User) -> Any): Any =
-        inOrganization(organizationName, request) { organization, viewer -> directory.find(organization, teamName)?.let { act(it, viewer) } ?: requests.notFound() }
+    private inline fun inTeam(organizationName: String, teamName: String, request: HttpServletRequest, managed: String? = null, act: (Team, User) -> Any): Any =
+        inOrganization(organizationName, request, managed) { organization, viewer -> directory.find(organization, teamName)?.let { act(it, viewer) } ?: requests.notFound() }
 
     /** 팀의 조직에 있고 [viewer]가 읽을 수 있는 프로젝트이다. 없는 것과 읽을 수 없는 것을 구분하지 않는다. */
     private fun readable(team: Team, name: String, viewer: User): Project? = projectService.findByOwnerAndProjectName(team.organization?.name.orEmpty(), name)?.takeIf { accessControl.isAllowed(viewer, it.asResource(), Operation.READ) }

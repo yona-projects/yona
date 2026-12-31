@@ -268,6 +268,10 @@ try {
     const list = '/acme/vault/pullRequests'; const button = async (id) => { await go(id, list); return count(id, 'a[href$="/newPullRequestForm"]'); };
     return { button: await button('plain'), form: await go('plain', '/acme/vault/newPullRequestForm'), rest: await rest(sessions.plain, 'POST', '/owners/acme/projects/vault/pullrequests', { title: 't', body: '', fromBranch: 'keep', toBranch: 'master' }), keeper: [await button('keeper'), await go('keeper', '/acme/vault/newPullRequestForm')] };
   });
+  await scene('조직 밖의 프로젝트 관리자가 REST로 팀을 넣으면 설정 화면에 나오고 거두면 사라진다', 'keeper', { put: 200, shown: 1, removed: 204, gone: 0, other: 403 }, async () => {
+    const at = (name) => `/orgs/acme/teams/blind/projects/${name}`; const { keeper } = sessions; const row = async () => { await go('keeper', '/acme/secret/setting/teams'); return count('keeper', '#project-teams [data-team="blind"]'); };
+    return { put: await rest(keeper, 'PUT', at('secret'), { permission: 'read' }), shown: await row(), removed: await rest(keeper, 'DELETE', at('secret')), gone: await row(), other: await rest(keeper, 'PUT', at('hidden'), { permission: 'read' }) };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);
