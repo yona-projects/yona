@@ -60,8 +60,8 @@ class PullRequestReviewRequestService(
     fun request(pullRequest: PullRequest, reviewer: User, actor: User): ReviewRequestResult {
         entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
-        if (!isCandidate(pullRequest, reviewer)) return ReviewRequestResult.NOT_CANDIDATE
         if (pullRequest.reviewRequests.any { it.id == reviewer.id }) return ReviewRequestResult.UNCHANGED
+        if (!isCandidate(pullRequest, reviewer)) return ReviewRequestResult.NOT_CANDIDATE
         pullRequest.reviewRequests.add(reviewer)
         pullRequests.save(pullRequest)
         events.addReviewRequest(actor, pullRequest, requireNotNull(reviewer.loginId), requested = true)
@@ -86,8 +86,9 @@ class PullRequestReviewRequestService(
     fun requestTeam(pullRequest: PullRequest, team: Team, actor: User): ReviewRequestResult {
         entityManager.lockLatest(pullRequest)
         if (pullRequest.state != State.OPEN) return ReviewRequestResult.NOT_OPEN
-        if (!teamsVisibleTo(pullRequest, actor) || reviewableTeams(pullRequest) { it.id == team.id }.isEmpty()) return ReviewRequestResult.NOT_CANDIDATE
+        if (!teamsVisibleTo(pullRequest, actor)) return ReviewRequestResult.NOT_CANDIDATE
         if (pullRequest.teamReviewRequests.any { it.id == team.id }) return ReviewRequestResult.UNCHANGED
+        if (reviewableTeams(pullRequest) { it.id == team.id }.isEmpty()) return ReviewRequestResult.NOT_CANDIDATE
         pullRequest.teamReviewRequests.add(team)
         pullRequests.save(pullRequest)
         events.addReviewRequest(actor, pullRequest, team.path, requested = true)

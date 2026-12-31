@@ -41,10 +41,11 @@ class MentionListService(
      *
      * @param number 글 번호. 글에 속한 후보가 필요 없으면 `-1`
      * @param resourceType 글 종류 이름(`issue_post`, `board_post`). 그 밖은 글 후보가 없다
+     * @param code 풀 리퀘스트를 쓰거나 고치는 화면이면 `true`이다. 코드를 볼 수 있는 사람만 돌려준다(I-610)
      */
     @Transactional(readOnly = true)
-    fun users(project: Project, number: Long, resourceType: String, query: String, viewer: User?): List<User> {
-        if (query.isNotEmpty() && project.isPublic()) return withViewerLast(searchActive(query), viewer)
+    fun users(project: Project, number: Long, resourceType: String, query: String, viewer: User?, code: Boolean = false): List<User> {
+        if (query.isNotEmpty() && project.isPublic() && !(code && project.isCodeAccessibleMemberOnly == true)) return withViewerLast(searchActive(query), viewer)
         val ids = linkedSetOf<Long>()
         collectAuthorAndCommenters(project, number, resourceType, viewer).forEach { ids += requireNotNull(it.id) }
         ids += memberships.projectReaderIds(requireNotNull(project.id), withSiteManagers = true)
@@ -54,7 +55,7 @@ class MentionListService(
         ids += sharers
         viewer?.id?.let { ids -= it }
         // 비공개나 그룹 공개 프로젝트에서는 글을 볼 수 있는 사람만 부를 수 있다. 공유받은 이슈이면 공유받은 사람도 본다
-        readerIds(project, code = false)?.let { ids.retainAll(it + sharers) }
+        readerIds(project, code)?.let { ids.retainAll(it + sharers) }
         return withViewerLast(firstMatching(ids, query), viewer)
     }
 

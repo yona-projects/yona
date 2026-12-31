@@ -15,7 +15,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/code.DiffTree.js
   - src/main/resources/static/assets/javascripts/esm/service/review.CommentEdit.js
   - src/main/resources/static/assets/javascripts/esm/Comment.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 화면 동작 계약: 코드 영역
@@ -101,7 +101,7 @@ updated: 2026-12-29
 
 - 그리는 곳: `CodeBrowserController.codeBrowser`가 `service.isEmpty(project)`일 때 `NoheadViews.of`(`K:code/NoheadViews.kt`). 템플릿은 `project.vcs`가 Subversion이면 `nohead-svn`, Mercurial이면 `nohead-hg`, 아니면 `nohead`. 제목 `프로젝트 - 코드`(Subversion은 `title.commitHistory`). 커밋 이력 화면은 이 화면을 쓰지 않는다(빈 저장소는 `404`, 발견 code-F6).
 - 모델: `cloneUrl`(구성원이면 `로그인ID@` 포함, 사이트 관리자와 Subversion은 넣지 않음), `sshCloneUrl`(SSH를 켠 사이트만. Git, Mercurial, Subversion 모두, X-55), `loginId`, `canUpdate`(프로젝트 `UPDATE`).
-- 요소(`T:code/nohead.html`): `code.nohead`(HTML 안내 글), **`canUpdate`일 때만** 안내 블록 전체. SSH를 켰으면 `HTTP`/`SSH` 전환 단추(`.clone-protocol`, 클릭이 선택 표시와 `.clone-url` 글자를 바꿈, 인라인 스크립트). 이어서 명령 예시 4단락(복제 후 첫 커밋, 새로 만들기, 원격 추가, pull과 push)의 `pre code`. Mercurial(`nohead-hg.html`)은 `hg` 명령 3단락, Subversion(`nohead-svn.html`)은 `svn co <주소> --username <로그인ID>`와 첫 커밋 예시 하나와 인증 방법 안내(`.nohead-auth-http`는 개인용 토큰, SSH를 켰으면 `.nohead-auth-ssh`도). SSH를 켰으면 세 화면 모두 전환 단추가 있다.
+- 요소(`T:code/nohead.html`): `code.nohead`(HTML 안내 글), **코드를 올릴 수 있는 `canPush`일 때만**(D-170) 안내 블록 전체. SSH를 켰으면 `HTTP`/`SSH` 전환 단추(`.clone-protocol`, 클릭이 선택 표시와 `.clone-url` 글자를 바꿈, 인라인 스크립트). 이어서 명령 예시 4단락(복제 후 첫 커밋, 새로 만들기, 원격 추가, pull과 push)의 `pre code`. Mercurial(`nohead-hg.html`)은 `hg` 명령 3단락, Subversion(`nohead-svn.html`)은 `svn co <주소> --username <로그인ID>`와 첫 커밋 예시 하나와 인증 방법 안내(`.nohead-auth-http`는 개인용 토큰, SSH를 켰으면 `.nohead-auth-ssh`도). SSH를 켰으면 세 화면 모두 전환 단추가 있다.
 - 스크립트 `code.Nohead.js`: 창이 포커스를 받으면 즉시 한 번, 그 뒤 5초마다 `GET code/HEAD/!/`(상대 주소, 페이지가 `/o/p/code`일 때 `/o/p/code/HEAD/!/`)를 보내 성공(JSON `200`)하면 `document.location.reload()`. 블러에서 멈춘다. 저장소가 비어 있는 동안 메타 응답이 `404`라 계속 대기한다. 비구성원도(안내 블록이 없어도) 폴링한다.
 - 권한: 읽기(`/code`의 `@IsAllowed(READ)`와 구성원 제한). 안내 블록은 프로젝트 `UPDATE` 권한자(매니저, 조직 관리자, 사이트 관리자)만.
 
@@ -278,9 +278,9 @@ Mercurial에는 `기본으로 설정`이 없다. 기본 브랜치가 `default`�
 | 스레드 열기와 닫기 | - | 자기 스레드만 | R | R | R |
 | 댓글 삭제(공개) | - | 자기 것 | 자기 것 | R | R |
 | 브랜치 기본 설정(Git만), 브랜치와 태그 삭제 | - | - | -(`403`) | R | R |
-| nohead 안내 블록(`canUpdate`) | - | - | - | R | R |
+| nohead 안내 블록(`canPush`) | - | - | R | R | R |
 
-근거: `src/main/kotlin/dev/yona/access/AccessControl.kt`. 프로젝트 자체(`ResourceType.PROJECT`, `project.asResource()`는 `GlobalResource`)의 `UPDATE`, `DELETE`는 **프로젝트 매니저, 조직 관리자, 사이트 관리자**만 통과시킨다. 일반 구성원은 통과하지 못한다. 브랜치 목록의 `showActions`, 태그 목록의 `showActions`, nohead의 `canUpdate`, `@IsAllowed(UPDATE/DELETE)`가 모두 이 같은 판정을 쓰므로 화면과 서버는 일치한다. 삭제는 브랜치에 한해 규칙 묶음(`pushViolation(DELETE)`)이 더 막을 수 있다.
+근거: `src/main/kotlin/dev/yona/access/AccessControl.kt`. 프로젝트 자체(`ResourceType.PROJECT`, `project.asResource()`는 `GlobalResource`)의 `UPDATE`, `DELETE`는 **프로젝트 매니저, 조직 관리자, 사이트 관리자**만 통과시킨다. 일반 구성원은 통과하지 못한다. 브랜치 목록의 `showActions`, 태그 목록의 `showActions`, `@IsAllowed(UPDATE/DELETE)`가 모두 이 같은 판정을 쓰므로 화면과 서버는 일치한다. 브랜치와 태그는 `canManageRefs`로 코드를 쓸 수 있는지도 본다(I-564). nohead의 안내는 코드를 올릴 수 있는지(`canPush`)로 정한다. 삭제는 브랜치에 한해 규칙 묶음(`pushViolation(DELETE)`)이 더 막을 수 있다.
 
 ---
 

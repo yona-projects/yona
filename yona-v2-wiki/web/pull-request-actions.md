@@ -2,7 +2,7 @@
 title: 풀 리퀘스트 동작
 type: web
 sources: [app/controllers/PullRequestApp.java:384-560, app/models/PullRequest.java:320-355, app/models/PullRequest.java:533-565, app/models/PullRequest.java:667-675, app/actors/RelatedPullRequestMergingActor.java, app/views/git/edit.scala.html]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 풀 리퀘스트 동작
@@ -15,7 +15,7 @@ updated: 2026-12-31
 | `POST .../:id/close` | 닫기 | 닫힘으로 |
 | `POST .../:id/open` | 다시 열기 | 열림으로. 병합됐거나 이미 열려 있으면 400 |
 | `GET .../:id/editform`, `POST .../:id/edit` | 수정 | 제목, 본문 수정 |
-| `DELETE .../:id/deletefrombranch` | 받는 프로젝트의 수정, 또는 보낸 사람이면서 보내는 프로젝트의 구성원 | 병합된 요청의 보낸 브랜치 삭제 |
+| `DELETE .../:id/deletefrombranch` | 받는 프로젝트의 수정, 또는 보낸 사람이면서 보내는 프로젝트의 코드에 올릴 수 있는 사람(I-602) | 병합된 요청의 보낸 브랜치 삭제 |
 | `POST .../:id/restorefrombranch` | 위와 같음 | 지운 브랜치 복원 |
 
 ## 받아들이기

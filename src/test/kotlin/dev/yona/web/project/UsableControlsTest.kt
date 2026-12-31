@@ -37,6 +37,9 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var repositories: RepositoryService
     @Autowired private lateinit var directory: dev.yona.domain.team.TeamDirectory
+    @Autowired private lateinit var categories: dev.yona.domain.issue.IssueLabelCategoryRepository
+    @Autowired private lateinit var labels: dev.yona.domain.issue.IssueLabelRepository
+    @Autowired private lateinit var sharers: dev.yona.domain.issue.IssueSharerRepository
     @Autowired private lateinit var locks: dev.yona.domain.lfs.LfsLockRepository
     @Autowired private lateinit var transfers: dev.yona.domain.project.ProjectTransferService
 
@@ -291,5 +294,22 @@ class UsableControlsTest : AbstractIntegrationTest() {
     fun `잠긴 계정은 팀에 넣을 사람으로 보이지 않는다 (I-606)`() {
         val organization = project.organization!!; val left = given.orgUser(organization).also { it.state = dev.yona.domain.enumeration.UserState.LOCKED }; val here = given.orgUser(organization); em.flush()
         assertEquals(listOf(false, true), directory.candidates(given.team(organization)).map { it.id }.let { ids -> listOf(left, here).map { it.id in ids } })
+    }
+
+    @Test
+    fun `풀 리퀘스트와 이슈를 쓰고 고치는 화면도 그 글을 볼 수 있는 사람만 부르게 한다 (I-610, I-611)`() {
+        outsiders(); val plain = given.orgUser(project.organization!!); val bob = given.user(); sharers.save(dev.yona.domain.issue.IssueSharer(user = bob, loginId = bob.loginId, issue = issue))
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); val request = given.pullRequest(project, manager); em.flush()
+        fun offered(query: String) = screen.json(manager, "$base/mentionList?mentionType=user&$query").let { json -> listOf(plain, member, bob).map { "\"${it.loginId}\"" in json } }
+        assertEquals(listOf(listOf(true, true, false), listOf(false, true, false), listOf(true, true, true)), listOf(offered(""), offered("code=true"), offered("number=${issue.number}&resourceType=issue_post")))
+        fun asks(path: String) = Regex("mentionList[^\"]*").find(screen.open(manager, "$base/$path").contentAsString)?.value?.replace("\\/", "/")?.replace("\\u0026", "&")
+        assertEquals(listOf("mentionList?code=true", "mentionList?code=true", "mentionList?number=${issue.number}&resourceType=issue_post"), listOf("newPullRequestForm", "pullRequest/${request.number}/editform", "issue/${issue.number}/editform").map(::asks))
+    }
+
+    @Test
+    fun `코드를 볼 수 없는 사람에게는 라벨이 쓰인 풀 리퀘스트의 수를 알리지 않는다 (I-613)`() {
+        val (_, hidden) = outsiders(); val category = categories.save(dev.yona.domain.issue.IssueLabelCategory(project = project, name = "분류", isExclusive = false)); val label = labels.save(dev.yona.domain.issue.IssueLabel(project = project, category = category, name = "라벨", color = "#112233"))
+        given.pullRequest(project, manager).also { it.labels.add(label) }; em.flush()
+        assertEquals(listOf("0", "1"), listOf(hidden, manager).map { screen.page(it, "$base/issue/labelsform").selectFirst("[data-used-pulls]")!!.attr("data-used-pulls") })
     }
 }

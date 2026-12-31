@@ -228,6 +228,12 @@ try {
     await go('boss', '/acme/secret'); const offered = await pages.boss.evaluate(async () => { const text = await (await fetch('/acme/secret/mentionList?mentionType=user', { headers: { Accept: 'application/json' } })).text(); return ['everywhere', 'blind'].map((name) => text.includes(`"acme/${name}"`)); });
     return { removed, restored, offered };
   });
+  await scene('풀 리퀘스트를 쓰는 화면은 코드를 볼 수 있는 팀만, 공유한 이슈를 고치는 화면은 공유받은 사람도 부르게 한다', 'boss', { reading: true, blind: false, shared: true }, async () => {
+    const typed = async (id, path, text, wanted) => { await go(id, path); await pages[id].locator('textarea[name=body]').first().click(); await pages[id].keyboard.press('Control+End'); await pages[id].keyboard.type(` ${text}`, { delay: 40 }); return pages[id].locator('.mention-menu').getByText(wanted).first().waitFor({ timeout: 4000 }).then(() => true, () => false); };
+    const form = '/acme/vault/newPullRequestForm'; const reading = await typed('boss', form, '@acme/looker', 'acme/lookers'); const blind = await typed('boss', form, '@acme/blin', 'acme/blind'); await pages.boss.screenshot({ path: join(out, 'mention-form.png') });
+    const guest = new Session(server.base); await guest.signup('shared', 'Name shared', 'shared@example.com'); await rest(boss, 'POST', '/owners/acme/projects/secret/issues/1/sharers', { sharers: ['shared'] });
+    return { reading, blind, shared: await typed('boss', '/acme/secret/issue/1/editform', '@share', 'shared') };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

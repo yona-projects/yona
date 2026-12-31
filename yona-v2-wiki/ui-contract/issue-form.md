@@ -13,7 +13,7 @@ sources:
   - src/main/kotlin/dev/yona/web/api/IssueFormApiController.kt
   - src/main/resources/static/assets/javascripts/esm/service/issue.Write.js
   - src/main/resources/static/assets/javascripts/esm/Subtask.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 이슈 작성, 수정 폼 계약
@@ -49,7 +49,7 @@ updated: 2026-12-29
   - 작성: 하위 이슈 선택은 `showSubtask`(= `parentIssueId != null`, 또는 다시 그린 폼에서 `targetProjectId != null`)일 때만 펼침. 아니면 접혀 있고 두 select는 `disabled`.
   - 수정: `showSubtask`는 항상 참(수정 중이므로 `current != null`, `IssueFormSupport.kt`), 펼쳐져 있고 select 활성.
   - 담당자 `dl`: 작성은 `canAssign`(프로젝트 구성원 이상), 수정은 `canUpdateAssignee`.
-  - 마일스톤 `dl`: 작성은 `canMilestone`(마일스톤 메뉴 켬 + 구성원 이상), 수정은 메뉴 켬 + `canUpdateMilestone`. 열린 마일스톤이 없으면(작성) 또는 마일스톤이 하나도 없으면(수정) "새 마일스톤" 링크.
+  - 마일스톤 `dl`: 작성은 `canMilestone`(마일스톤 메뉴 켬 + 구성원 이상), 수정은 메뉴 켬 + `canUpdateMilestone`. 열린 마일스톤이 없으면(작성) 또는 마일스톤이 하나도 없으면(수정) "새 마일스톤" 링크(마일스톤을 만들 수 있는 `canCreateMilestone`일 때만, D-170).
   - 수정 단추 줄: 초안이면 `button.draft.publish`(한국어 "발행")와 `button.draft.save`("초안으로 저장"), 초안이 아니면 `저장`(둘 다 `canUpdate`일 때만), `취소`는 항상.
 
 ## 3. 동작 요소 표
@@ -84,7 +84,7 @@ updated: 2026-12-29
 |---|---|---|---|---|---|---|---|
 | 숨은 `authorId`, `isDraft`(false), `isPublish`(false) | 숨은 입력 | 항상 | `isDraft`, `isPublish`는 아래 단추가 제출하는 동안만 `true`로 바꾼다 | `authorId=`(서버는 읽지 않는다), `isDraft=`, `isPublish=` | | | `edit.html`, 서버 `IssueEditController.kt` |
 | 상태 `#state[data-name=state]` | 드롭다운 | `canUpdateState`. 항목 `OPEN`, `CLOSED`(현재 상태에 `active`, `data-selected`) | **동작한다**(정정, 브라우저 확인). `common/scripts.html`가 `.btn-group[data-name]`(`data-activate="manual"`이 아닌 것)을 `yona.ui.Dropdown`으로 초기화해 숨은 입력 `state`와 라벨을 만든다. 항목을 누르면 `state=OPEN\|CLOSED`가 폼에 실린다 | `state=OPEN\|CLOSED` | 서버는 `state`가 없거나 `OPEN`, `CLOSED`가 아니면 현재 상태를 유지한다 | 이슈 `UPDATE` | `edit.html`, `common/scripts.html`, `IssueEditController.kt`, `K/domain/issue/IssueService.kt` |
-| 마일스톤 | select | 메뉴 켬 + `canUpdateMilestone`. 열린/닫힌 optgroup 모두. 마일스톤이 없으면 "새 마일스톤" 링크(`@{${base}/newMilestoneForm}`) | | `milestoneId=`(보내지 않으면 **마일스톤 없음**으로 지워진다) | 다른 프로젝트의 마일스톤 번호도 없는 것으로 보아 지워진다(`IssueService.kt`). 다른 프로젝트로 옮기는 수정이면 마일스톤은 늘 비운다 | | `edit.html` |
+| 마일스톤 | select | 메뉴 켬 + `canUpdateMilestone`. 열린/닫힌 optgroup 모두. 마일스톤이 없고 만들 수 있으면(`canCreateMilestone`) "새 마일스톤" 링크(`@{${base}/newMilestoneForm}`) | | `milestoneId=`(보내지 않으면 **마일스톤 없음**으로 지워진다) | 다른 프로젝트의 마일스톤 번호도 없는 것으로 보아 지워진다(`IssueService.kt`). 다른 프로젝트로 옮기는 수정이면 마일스톤은 늘 비운다 | | `edit.html` |
 | 마감일 | 달력 | 항상, 값 `dueDateValue` | | `dueDate=` | | | `edit.html` |
 | "알림 메일" 체크 `#notificationMail[name=notificationMail][value=yes]` | 체크박스 | `!draft and authoredByViewer`(작성자 본인이 초안이 아닌 이슈를 고칠 때), 기본 체크(다시 그린 폼에서는 보낸 값, `notifiesByMail`) | 체크되면 작성자가 고쳐도 변경 이벤트와 알림을 남긴다 | `notificationMail=yes` | | | `edit.html`, `IssueEditController.kt` |
 | "저장" `#button-save` | 제출 단추 | `canUpdate and !draft` | 3초 `disabled` 후 제출 | `POST {base}/issue/{n}/edit` | `303 → {이슈 위치}/issue/{번호}`(옮겼으면 새 위치) | 이슈 `UPDATE` | `edit.html` |

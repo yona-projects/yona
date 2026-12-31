@@ -20,7 +20,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/service/project.*.js
   - src/main/resources/static/assets/javascripts/esm/Request.js
   - src/main/kotlin/dev/yona/web/access/ProjectCheckStage.kt
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 프로젝트 화면 계약 (1/2)
@@ -156,7 +156,7 @@ v1.6의 가로 메뉴는 사이드바로 바뀌었다(D-141). 조각은 셋이�
 | 설명 입력란 `#project-description-input` | 입력(`maxlength=255`) | 편집 상자 | 감싼 `<form onsubmit="return false">`는 제출을 막기만 하고, 입력란의 `keydown`이 Enter(한글 조합 중이 아닐 때)를 `#descriptionSaveBtn` 클릭으로 처리한다 | | | | `project.Home.js` |
 | 저장 (`#descriptionSaveBtn`) | 단추 | 편집 상자 | `PUT {sURLProject}` JSON `{"overview": 값}` | `PUT /{o}/{n}`, `Content-Type: application/json` | 200 `{"overview": 값}`. 값이 있으면 `yona.Markdown.render`로 설명을 다시 그리고, 비면 입력란 플레이스홀더를 그림. 상자를 닫음(답을 기다리는 사이 입력란을 더 고쳤으면 열어 둔다). **실패하면 `$yona.alert`로 알리고(403 `error.forbidden`, 404 `error.notfound`, 그 밖 `error.internalServerError`) 편집 상자를 열어 둔다** | `@AnonymousCheck(requiresLogin)` → `@IsAllowed(UPDATE)`. 서버는 `overview`가 문자열일 때만 저장하고 아니면 `null`로 저장. 255자를 넘으면 본문 없는 400(`DescriptionRules`) | `project.Home.js`, `ProjectHomeController.kt` |
 | 취소 | 단추 | 편집 상자 | 보기로 되돌림 | | | | `project.Home.js` |
-| 복제 주소 입력란 `#cloneURL` | 입력(읽기 전용) | `menuSetting.code` | 클릭하면 전체 선택 | | | | `project.Home.js` |
+| 복제 주소 입력란 `#cloneURL` | 입력(읽기 전용) | `menuSetting.code`이고 코드를 볼 수 있을 때 | 클릭하면 전체 선택 | | | | `project.Home.js` |
 | 복사 `#cloneURLBtn` | 단추 | `menuSetting.code` | `yona.Clipboard.copy(주소)`, 복사되면 토스트 `code.copyUrl.copied` 1초 | 없음 | | | `project.Home.js` |
 | HTTP/SSH 전환 | 단추 둘 | `sshCloneUrl != null`(내장 SSH 서버나 시스템 sshd 연동을 켠 사이트. Git, Mercurial, Subversion 모두) | 선택 표시를 옮기고 입력란 값을 `data-clone-url`로 바꿈(인라인 스크립트) | 없음 | | | |
 | README / 최근 이력 / 대시보드 탭 | 링크 | 항상 | 같은 URL에 `tabId`를 달아 전체 페이지 이동(README는 `tabId` 없음) | GET | | 읽기 | |

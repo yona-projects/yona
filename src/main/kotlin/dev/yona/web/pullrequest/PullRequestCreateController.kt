@@ -120,7 +120,7 @@ class PullRequestCreateController(
             .addObject("projectView", views.of(project))
             .addObject("action", "$base/pullRequests")
             .addObject("mergeResultUrl", "$base/newPullRequest/mergeResult")
-            .addObject("mentionUrl", "$base/mentionList")
+            .addObject("mentionUrl", "${siteUrls.path(dev.yona.util.UrlPaths.projectPath(to.owner, to.name))}/mentionList?code=true")
             .addObject("fromProjects", associated.filter { (permissions.siteManager(viewer.id) || permissions.projectMember(viewer.id, it.id)) && !unreadable(viewer, it) }.map { option(it, from) })
             .addObject("toProjects", associated.filter { !unreadable(viewer, it) }.map { option(it, to) })
             .addObject("fromBranches", fromBranches.map { BranchChoice(it.name, it.name == fromBranch) })

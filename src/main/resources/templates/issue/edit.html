@@ -157,7 +157,7 @@
         // yona.Mention
         yona.Mention({
             "target": "textarea[id^=editor-]",
-            "url"   : /*[[@{${base + '/mentionList'}}]]*/ ""
+            "url"   : /*[[@{${base + '/mentionList?number=' + issueNumber + '&resourceType=issue_post'}}]]*/ ""
         });
 
         yonaAssgineeModule(

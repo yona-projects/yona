@@ -62,7 +62,7 @@ updated: 2027-01-01
 |---|---|---|---|
 | `POST .../pullRequest/:id/accept` | `K:pullrequest/PullRequestActionController.kt` | 로그인, `ACCEPT`(`PULL_REQUEST`), 열린 요청만 | 머리의 병합 단추 |
 | `POST .../:id/close`, `POST .../:id/open` | 같은 파일 | 로그인, `CLOSE`, `REOPEN`. 닫기는 열린 요청만, 다시 열기는 병합되지 않은 닫힌 요청만 | 개요 하단 단추 |
-| `DELETE .../:id/deletefrombranch`, `POST .../:id/restorefrombranch` | 같은 파일 | 로그인, `READ`(`PULL_REQUEST`) 다음 `canManageFromBranch`: 받는 프로젝트에서 요청을 고칠 수 있는 사람(`UPDATE`) 또는 요청을 보낸 사람이면서 보내는 프로젝트(자기 포크)의 구성원. 아니면 `403`. 지우거나 되살리지 못하면 `303` 개요에 경고(`pullRequest.fromBranch.notDeleted`, `notRestored`) | 병합된 요청의 상태 칸 |
+| `DELETE .../:id/deletefrombranch`, `POST .../:id/restorefrombranch` | 같은 파일 | 로그인, `READ`(`PULL_REQUEST`) 다음 `canManageFromBranch`: 받는 프로젝트에서 요청을 고칠 수 있는 사람(`UPDATE`) 또는 요청을 보낸 사람이면서 보내는 프로젝트(자기 포크)의 코드에 올릴 수 있는 사람(I-602). 아니면 `403`. 지우거나 되살리지 못하면 `303` 개요에 경고(`pullRequest.fromBranch.notDeleted`, `notRestored`) | 병합된 요청의 상태 칸 |
 | `POST .../:id/reviews`, `POST .../:id/reviews/:reviewId/dismissals` | `K:pullrequest/PullRequestReviewController.kt` | 로그인, `READ`(해제는 `ACCEPT`) | 리뷰 판정 폼, 해제 폼 |
 | `POST .../:id/reviewRequests`, `.../reviewRequests/:reviewer/delete`, `GET .../reviewRequestCandidates` | `K:pullrequest/PullRequestReviewRequestController.kt` | 로그인, `UPDATE` | 리뷰어 상자 |
 | `POST .../:id/assignees`, `POST .../:id/labels` | `K:pullrequest/PullRequestAssigneeLabelController.kt` | 로그인, `UPDATE` | 담당자와 라벨 상자 |
@@ -213,7 +213,7 @@ updated: 2027-01-01
 | `safe` | 충돌 없음(`isConflict == false`) | 초록 `pullRequest.is.safe` | |
 | `conflict` | 그 밖(충돌) | 빨강 `pullRequest.is.not.safe` | 보낸 사람 본인에게만 충돌 해결 방법 10단계(`ol`. 접혀 있고 단추로 펼치는 `#conflictHelp`, A-568)와 `button.page.refresh` 링크(`conflictHelp.refreshUrl` = PR 개요 주소). 복제 주소는 구성원이면 로그인 ID를 포함 |
 
-- 요청: 삭제 `DELETE <PR>/deletefrombranch`, 복원 `POST <PR>/restorefrombranch`. 둘 다 `@IsAllowed(READ, PULL_REQUEST)`를 통과한 뒤 `canManageFromBranch`로 판정한다: 받는 프로젝트에서 이 PR에 `UPDATE` 권한이 있거나, 요청을 보낸 사람(`pullRequest.contributor`)이면서 보내는 프로젝트(자기 포크)의 구성원이면 허용이고 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 허용되면 `303` 개요이고 `Request.js`가 새로 고침한다. 병합된 요청이 아니거나, 이미 없는 브랜치이거나, 그사이 움직였거나, 저장소의 현재 브랜치이거나, 삭제를 막는 규칙 묶음이 있거나, Mercurial topic이면 지우지 않고 경고를 남긴다(`D:pullrequest/PullRequestBranchService.kt`). 화면 조건(`isContributor`와 브랜치 상태)과 서버 판정이 이어져, 받는 프로젝트의 구성원이 아닌 보낸 사람도 자기 포크의 구성원이면 눌러서 된다(`K:pullrequest/PullRequestActionController.kt`, 발견 PR-F5).
+- 요청: 삭제 `DELETE <PR>/deletefrombranch`, 복원 `POST <PR>/restorefrombranch`. 둘 다 `@IsAllowed(READ, PULL_REQUEST)`를 통과한 뒤 `canManageFromBranch`로 판정한다: 받는 프로젝트에서 이 PR에 `UPDATE` 권한이 있거나, 요청을 보낸 사람(`pullRequest.contributor`)이면서 보내는 프로젝트(자기 포크)의 코드에 올릴 수 있으면 허용이고 아니면 `403`(`error.forbidden`, 프로젝트 레이아웃)이다. 허용되면 `303` 개요이고 `Request.js`가 새로 고침한다. 병합된 요청이 아니거나, 이미 없는 브랜치이거나, 그사이 움직였거나, 저장소의 현재 브랜치이거나, 삭제를 막는 규칙 묶음이 있거나, Mercurial topic이면 지우지 않고 경고를 남긴다(`D:pullrequest/PullRequestBranchService.kt`). 화면 조건(`isContributor`와 브랜치 상태)과 서버 판정이 이어져, 받는 프로젝트의 구성원이 아닌 보낸 사람도 자기 포크에 올릴 수 있으면 눌러서 된다(`K:pullrequest/PullRequestActionController.kt`, 발견 PR-F5).
 - 변경 탭에서는 상태 칸을 `canDelete=false, canRestore=false`로 그려 삭제, 복원 단추가 없다(`K:...ViewController.kt`).
 - **자동 갱신 폴링**: 2.7을 본다.
 
@@ -419,7 +419,7 @@ updated: 2027-01-01
 |---|---|---|---|---|
 | 소유자 select `#project-owner` | 항상 | 바꾸면 `document.location.href = <option data-url>`(`.../newFork?forkOwner=<값>`)로 이동. 첫 항목은 내 로그인 ID(`selected` 없음), 조직은 현재 대상이면 selected | `GET` | 폼 다시 그림 |
 | 이름 `#inputName` `name=name` | 항상 | 입력. 옆에 `project.name.alert`. 소유자 레이블은 `for="project-owner"`로 소유자 select를 가리킴(발견 PR-F18) | | |
-| 공개 범위 라디오 `name=projectScope` | `PUBLIC`(기본 checked), `PROTECTED`(`protectedAllowed`일 때만), `PRIVATE` | 선택 | | |
+| 공개 범위 라디오 `name=projectScope` | `PUBLIC`, `PROTECTED`(`protectedAllowed`일 때만), `PRIVATE` 가운데 원본의 공개 범위보다 넓지 않은 것. 처음 값은 고를 수 있는 가장 넓은 것 | 선택 | | |
 | 이미 포크함 안내 | `existing`이 있을 때 | `fork.already.exist`와 `원본 > 포크` 링크 목록. 없으면 도움말 이미지 `/assets/images/fork-pull/fork.jpg`와 `fork.help.*` 글 | | |
 | `포크`(submit)와 `취소` | 항상 | | `POST <원본>/fork` 폼 인코딩: `owner`(숨은 입력과 select가 같은 이름), `name`, `projectScope` | 6.2 |
 
@@ -454,7 +454,7 @@ updated: 2027-01-01
 | pullrequest-F2 **[재현됨, 수정됨, A-459]** | 서버 허점 | 변경 탭의 댓글 등록(`POST /:user/:project/pullRequest/:pullRequestId/comments`)은 `:pullRequestId`를 DB 번호로 찾고 그 PR이 URL의 프로젝트에 속하는지 확인하지 않았다. 스레드는 URL의 프로젝트 소속으로 만들어졌다. 위키도 "번호가 아니라 DB 번호"라고만 적었다. (2026-11-11 수정: 번호의 PR이 URL의 프로젝트(받는 프로젝트) 것이 아니면 `404`. 멘션 후보 `mentionListAtPullRequest`도 같다) | `K:code/ReviewCommentController.kt`, `K:project/MentionListController.kt`, `D:comment/ReviewCommentService.kt`, [web/review-comments.md](../web/review-comments.md) |
 | pullrequest-F3 **[수정됨, R-159, A-459]** | 화면 일관성 | 코드 접근 구성원 제한은 목록에만 있고 개요, 변경(diff 내용), 타임라인, 상태에는 없었다. (2026-11-11 수정: 개요, 변경, 타임라인, 상태 GET에 `@CodeAccessCheck`를 붙여 비구성원은 `403`. 2026-12-29 수정: 상태를 바꾸는 요청과 멘션 후보에도 붙였다, A-764) | `K:pullrequest/PullRequestListController.kt`, `K:pullrequest/PullRequestViewController.kt`. v1.6 대조는 하지 않음 |
 | pullrequest-F4 **[수정함, A-728, R-148]** | 스크립트 결함 | 지금은 처음 그린 상태와 같으면 다시 그리지 않고, 다시 그린 영역에는 처리기를 건다(시험 `gitview.test.mjs`). 고치기 전: 상태 폴링이 `#state`를 다시 그린 뒤 `yona.Request.bind`를 부르지 않는다. 첫 폴링은 항상 다시 그리므로(`sStateHTML` 초기값 `""`) 병합된 요청의 `삭제`와 `복원`(`data-request-method`)은 첫 폴링(10초) 이후 클릭에 반응하지 않는다. `복원`은 `<a href>`라 GET으로 이동해 `405`가 되었다 | `S:esm/service/git.View.js`, `S:esm/Request.js` |
-| pullrequest-F5 **[검증: 수정함(A-464, 2026-11-11)]** | 화면과 서버 불일치 | 보낸 브랜치 `삭제`, `복원` 단추는 보낸 사람(`isContributor`)에게 보이지만 서버는 PR `UPDATE`를 요구하고, PR 작성자는 작성자 권한 목록(`AUTHOR_TYPES`)에 없어 받는 프로젝트의 구성원이 아니면 `403`이었다. (2026-11-11 수정: `canManageFromBranch`가 받는 프로젝트의 `UPDATE` 권한자 또는 보내는 프로젝트(자기 포크)의 구성원인 작성자를 허용한다. 권한이 넓어지는 범위는 자기 포크의 브랜치뿐이다) | `K:pullrequest/PullRequestPageAssembler.kt`, `K:pullrequest/PullRequestActionController.kt`, `src/main/kotlin/dev/yona/access/AccessControl.kt` |
+| pullrequest-F5 **[검증: 수정함(A-464, 2026-11-11)]** | 화면과 서버 불일치 | 보낸 브랜치 `삭제`, `복원` 단추는 보낸 사람(`isContributor`)에게 보이지만 서버는 PR `UPDATE`를 요구하고, PR 작성자는 작성자 권한 목록(`AUTHOR_TYPES`)에 없어 받는 프로젝트의 구성원이 아니면 `403`이었다. (2026-11-11 수정: `canManageFromBranch`가 받는 프로젝트의 `UPDATE` 권한자 또는 보내는 프로젝트(자기 포크)의 구성원인 작성자를 허용한다. 2027-01-01부터는 보내는 프로젝트의 코드에 올릴 수 있는 작성자이다(I-602). 권한이 넓어지는 범위는 자기 포크의 브랜치뿐이다) | `K:pullrequest/PullRequestPageAssembler.kt`, `K:pullrequest/PullRequestActionController.kt`, `src/main/kotlin/dev/yona/access/AccessControl.kt` |
 | pullrequest-F6 **[검증: v1.6 결함 유지, 수정함(A-462, 2026-11-11)]** | 서버 허점 | 병합(`accept`)과 닫기(`close`)는 PR의 상태를 확인하지 않았다(화면은 열린 요청에서만 단추를 보임). 병합 충돌 결과(`CONFLICT`)는 별도 응답 없이 개요로 `303`이다. (2026-11-11 수정: 열려 있지 않은 요청의 병합과 닫기는 `400` `error.badrequest`. 충돌 결과의 `303`은 그대로) | `D:pullrequest/PullRequestWorkflow.kt`, `K:...ActionController.kt` |
 | pullrequest-F7 **[검증: 결함 아님]** | 화면과 서버 | `닫기`, `다시 열기` 링크의 `href`가 POST 전용 주소라 JS 없이 열면 GET이 되어 `405`가 된다 | `T:pullrequest/view.html` |
 | pullrequest-F8 **[검증: 결함 아님]** | 화면과 서버 불일치 | 구독 단추는 `WATCH` 권한으로 보이지만 서버(`POST /watch`)는 로그인과 `READ`만 본다 | `K:pullrequest/PullRequestViewController.kt`, `K:WatchController.kt` |

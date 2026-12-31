@@ -21,7 +21,7 @@ sources:
   - src/main/resources/static/assets/javascripts/esm/Usermenu.js
   - src/main/kotlin/dev/yona/web/api/IssueApiController.kt
   - src/main/resources/static/assets/javascripts/esm/service/issue.View.js
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 이슈 보기 화면 계약
@@ -144,7 +144,7 @@ updated: 2026-12-29
 |---|---|---|---|---|---|---|---|
 | "새 하위 이슈" | 링크 | `projectView.menuSetting.issue` | 이동 | `GET {base}/issueform?parentIssueId={issue.parentIssueId}` | | 로그인 + 이슈 생성 | `view.html` |
 | 담당자 select2 `#assignee[name=assigneeLoginId]` | select2 | `canUpdate`, 아니면 이름 링크 또는 `issue.noAssignee` | 열면 `GET .../assignableUsers`(검색어가 없으면 나에게 할당, 작성자에게 할당, 담당자 없음, 현재 담당자, 담당 가능 사용자 순. 담당자가 없는 이슈이면 가운데 둘은 없다). 선택(`select2:selecting`)이면 바로 저장하고 `이슈.assignee: 이름` 알림 3초(이름은 `$yona.escapeHtml`로 감싼다). 이 select에는 `data-toggle=select2`가 없어 위 일괄 변경 경로를 타지 않는다 | `POST {base}/issue/{n}/assignees` JSON `{"assignees":[로그인아이디 또는 ""]}` | 200 `{"assignee":{loginId,name},"issue":경로}`. 수정 권한이 없거나 비로그인이면 403 `{"message":"Forbidden"}`(화면은 `error.failedTo` 알림을 띄우고 저장된 담당자로 되돌린다. 정상 화면은 수정 권한이 있을 때만 select를 그린다, `issue-F4`). 빈 `assignees`는 400 `No assignee` | 이슈 `UPDATE` | `view.html`, `partial-assignee.html`, `issue.Assginee.js`, `IssueApiController.kt` |
-| 마일스톤 | 링크 또는 select2 | `menuSetting.milestone`일 때만 `dl`. 마일스톤이 하나도 없으면 "새 마일스톤"(`target=_blank`, **권한과 무관**), 있으면 `canUpdate`일 때 `#milestone[name="milestone.id"]` select2(`data-format=milestone`, 옵션 `-1` 없음, 열림/닫힘 optgroup), 아니면 링크 또는 `issue.noMilestone` | 값이 바뀌면 일괄 변경 요청, 성공하면 타임라인 새로고침(`GET .../timeline`)과 `issue.update.milestone.id` 알림 | `GET {base}/newMilestoneForm`(링크), `POST {base}/issues` `milestone.id=` | `{}` JSON | 이슈 `UPDATE` | `view.html` |
+| 마일스톤 | 링크 또는 select2 | `menuSetting.milestone`일 때만 `dl`. 마일스톤이 하나도 없으면 "새 마일스톤"(`target=_blank`, 마일스톤을 만들 수 있는 `canCreateMilestone`일 때만, D-170), 있으면 `canUpdate`일 때 `#milestone[name="milestone.id"]` select2(`data-format=milestone`, 옵션 `-1` 없음, 열림/닫힘 optgroup), 아니면 링크 또는 `issue.noMilestone` | 값이 바뀌면 일괄 변경 요청, 성공하면 타임라인 새로고침(`GET .../timeline`)과 `issue.update.milestone.id` 알림 | `GET {base}/newMilestoneForm`(링크), `POST {base}/issues` `milestone.id=` | `{}` JSON | 이슈 `UPDATE` | `view.html` |
 | 마감일 `input[name=dueDate][data-toggle=calendar]` + 달력 단추 | 달력 | `canUpdate`, 아니면 날짜 글자 또는 `issue.noDuedate` | 값이 바뀌면 `isValidDate` 검사(틀리면 `issue.error.invalid.duedate`, 중단), 일괄 변경으로 `dueDate`와 `isDueDateChanged=true`. 응답의 `dueDateMsg`를 `(…)`로 `.duedate-status`에 넣고 `isOverDue`면 `overdue` 클래스. 마감일을 지워 `dueDateMsg`가 `null`이면 상태 글자를 비운다. 닫힌 이슈이면 날수(지났으면 `-3`처럼 부호 있는 값)가 온다(`issue-F8`) | `POST {base}/issues` | `{"isOverDue":bool,"dueDateMsg":문자열\|null}` | 이슈 `UPDATE` | `view.html`, `issue.View.js`, `IssueMassUpdateController.kt` |
 | 라벨 select2 `#labelIds` | select2 다중 | `projectLabels`가 비어 있지 않을 때. `canUpdate`면 select(`partial-select-label`, 배타 분류 라벨을 고르면 같은 분류의 이전 선택을 해제), 아니면 `a.issue-label.static` 목록(링크 `{base}/issues?state={이슈상태}&labelIds=`) | 선택 변화에서 `Select2.selectionChanges`로 추가분과 제거분을 구해 `attachingLabelIds`, `detachingLabelIds`로 일괄 변경 | `POST {base}/issues` | `{}` | 이슈 `UPDATE` | `view.html`, `issue.View.js`, `partial-select-label.html` |
 | 댓글 색인 `#comments`(두 번째) | 목록 | 댓글 또는 이벤트가 하나라도 있으면 `ul.comments`. 한 줄 댓글을 뺀 댓글마다 앞 60자(`...`), 작성자, 시각, 한 줄 댓글 수(`yobicon-comment2`), 멘션되었으면 `mentioned`/`mentionedInChild` | 클릭하면 `#comment-{id}`로 이동(`window.location = data-location`, 기록 push/replace) | 없음 | | | `partial-index-comments.html`, `view.html` |

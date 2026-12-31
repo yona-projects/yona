@@ -50,7 +50,8 @@ class MentionListController(
         @RequestParam(name = "number", defaultValue = "-1") number: Long,
         @RequestParam(name = "resourceType", defaultValue = "") resourceType: String,
         @RequestParam(name = "query", defaultValue = "") query: String,
-        @RequestParam(name = "mentionType", defaultValue = "") mentionType: String
+        @RequestParam(name = "mentionType", defaultValue = "") mentionType: String,
+        @RequestParam(name = "code", defaultValue = "false") code: Boolean
     ): Any {
         // v1.6 `mentionList`에는 읽기 권한 검사가 없어 익명도 비공개 프로젝트의 후보를 받았다(R-125). 지금은 `@IsAllowed`가 프로젝트를 찾고 읽기 권한을 확인한다.
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound()
@@ -58,8 +59,8 @@ class MentionListController(
 
         if (mentionType.equals("user", ignoreCase = true)) {
             val viewer = currentUserProvider.get().user
-            val candidates = mentionService.users(project, number, resourceType, query, viewer)
-            result["result"] = userList(project, candidates, viewer, query, mentionService.readers(project, code = false, number, resourceType, viewer))
+            val candidates = mentionService.users(project, number, resourceType, query, viewer, code)
+            result["result"] = userList(project, candidates, viewer, query, mentionService.readers(project, code, number, resourceType, viewer))
         }
         if (mentionType.equals("issue", ignoreCase = true)) {
             result["result"] = mentionService.issues(project, query, ISSUE_MENTION_SHOW_LIMIT, currentUserProvider.get().user).map {

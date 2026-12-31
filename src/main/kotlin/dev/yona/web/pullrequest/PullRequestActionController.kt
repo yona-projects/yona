@@ -143,7 +143,7 @@ class PullRequestActionController(
             .addObject("prTitle", pullRequest.title.orEmpty())
             .addObject("body", pullRequest.body.orEmpty())
             .addObject("mergeResultUrl", "$toBase/newPullRequest/mergeResult")
-            .addObject("mentionUrl", "$toBase/mentionList")
+            .addObject("mentionUrl", "$toBase/mentionList?code=true")
     }
 
     @PostMapping("/{user}/{project}/pullRequest/{id}/edit")

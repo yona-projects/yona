@@ -291,7 +291,8 @@ class IssueLabelController(
     /** 프로젝트의 라벨을 분류별로 묶고 각 항목에 현재 사용자의 수정, 삭제 권한을 더한다. */
     private fun groups(project: Project): List<LabelGroup> {
         val viewer = currentUserProvider.get().user
-        val usages = labelService.usages(project)
+        // 풀 리퀘스트가 몇 건인지도 볼 수 있는 사람에게만 알린다. 사이드바의 수와 같다(I-613)
+        val usages = labelService.usages(project).let { all -> if (accessControl.isCodeHidden(viewer, project)) all.mapValues { it.value.copy(pulls = 0) } else all }
         return labelService.labels(project).groupBy { requireNotNull(it.category) }.map { (category, items) ->
             LabelGroup(
                 category = CategoryItem(requireNotNull(category.id), category.name.orEmpty(), category.isExclusive == true),

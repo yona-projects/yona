@@ -37,7 +37,7 @@ sources:
   - src/main/kotlin/dev/yona/web/project/ProjectViewContext.kt
   - src/main/kotlin/dev/yona/web/organization/OrganizationViewContext.kt
   - src/main/resources/templates (230개 전체를 grep으로 훑음)
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 사이트 관리자(site admin) 역할 횡단 조사
@@ -114,7 +114,7 @@ updated: 2026-12-29
 | `organization/view.html` | `!org.leaveBlocked and org.admin` / `org.member` | `OrganizationViewContext.kt`: `leaveBlocked = admin && 조직 관리자 수 == 1`(organization-F8: 사이트 관리자의 `isAllowed` 참은 기준이 되지 않는다) | 관리자가 조직 구성원이 아니면 탈퇴 단추가 없다 |
 | `organization/header.html` | `view.guest` | `OrganizationViewContext.kt` 사이트 관리자 제외 | 가입 신청 단추가 없다 |
 | `issue/view.html`, `issue/edit.html`, `issue/partial-comment.html`, `board/view.html`, `board/edit.html`, `board/partial-comments.html`, `milestone/view.html`, `project/partial-issue-labels-list.html`(줄 번호는 각 템플릿의 `canUpdate`, `canDelete` 조건 전부) | 이슈, 글, 댓글, 마일스톤, 라벨의 `canUpdate`, `canDelete`, `canRead` 등 | `IssueViewAssembler.kt`, `BoardViewAssembler.kt`, `IssueLabelController.kt`(모두 리소스 `accessControl.isAllowed(…)`) | 관리자는 `isAllowed` 맨 앞 분기로 항상 true라 수정과 삭제 단추가 모두 보인다(OAuth 조직 정책 마스킹과 남의 이슈 초안 제외) |
-| `code/nohead.html`, `code/nohead-hg.html`, `code/nohead-svn.html` | `canUpdate` | `NoheadViews.kt` `isAllowed(project, UPDATE)` | 관리자에게 보임 |
+| `code/nohead.html`, `code/nohead-hg.html`, `code/nohead-svn.html` | `canPush` | `NoheadViews.kt` | 코드를 올릴 수 있는 사람에게 보임(D-170) |
 | `common/navbar.html` | `currentUser.memberOf(org) or currentUser.adminOf(org)` | `ViewerContext.kt` 조직 역할만 | 목록 숨김일 때 **관리자라도 조직 구성원이 아니면 조직 범위 검색 항목이 없다** |
 
 ### 1-4. 사이트 설정과 관련된 관리자 전용 문구

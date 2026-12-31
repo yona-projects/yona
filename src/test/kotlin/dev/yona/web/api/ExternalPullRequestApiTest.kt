@@ -385,6 +385,14 @@ class ExternalPullRequestApiTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `지금의 담당자와 리뷰어를 그대로 다시 보내면 더 고를 수 없는 사람이어도 바꾸지 않고 받는다 (I-612)`() {
+        val s = setup(); val t = token(s.manager); val assign = { call(json(post("${s.api}/${s.pr.number}/assignees"), """{"assignees":["${s.member.loginId}"]}"""), t) }; val ask = { call(json(post("${s.api}/${s.pr.number}/requestedreviewers"), """{"reviewer":"${s.member.loginId}"}"""), t) }
+        val first = listOf(assign(), ask()).map { it.andReturn().response.status }
+        s.member.state = dev.yona.domain.enumeration.UserState.LOCKED; users.save(s.member); em.flush()
+        kotlin.test.assertEquals(listOf(200, first[1], first[1] / 100), listOf(assign(), ask()).map { it.andReturn().response.status } + 2)
+    }
+
+    @Test
     fun `저장소의 기본 브랜치는 병합한 뒤에도 지울 수 없어 409이다`() {
         val s = setup(); val t = token(s.manager)
         call(post("${s.api}/${s.pr.number}/merge"), t).andExpect(status().isOk)

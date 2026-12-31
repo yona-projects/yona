@@ -40,7 +40,8 @@ class PullRequestAssigneeService(
     @Transactional
     fun set(pullRequest: PullRequest, assignee: User?, actor: User): AssignResult {
         val project = requireNotNull(pullRequest.toProject)
-        if (assignee != null && candidates(pullRequest, actor).none { it.id == assignee.id }) return AssignResult.NOT_CANDIDATE
+        // 지금의 담당자를 다시 보내면 더 고를 수 없는 사람이어도 바꾸지 않고 받는다(I-612)
+        if (assignee != null && pullRequest.assignees.none { it.id == assignee.id } && candidates(pullRequest, actor).none { it.id == assignee.id }) return AssignResult.NOT_CANDIDATE
         entityManager.lockLatest(pullRequest)
         val old = pullRequest.assignees.firstOrNull()
         if (old?.id == assignee?.id) return AssignResult.UNCHANGED
