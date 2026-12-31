@@ -63,7 +63,7 @@ updated: 2026-12-31
 
 ## 4. 이름이 겹치지 않게 하기 (I-05)
 
-`OwnedNames.taken`과 `takenByOther`가 팀의 이름도 본다. T0에서 모든 경로가 이 함수를 쓰게 했으므로 부르는 곳은 고치지 않는다.
+`OwnedNames.taken`과 `holder`가 팀의 이름도 본다. T0에서 모든 경로가 이 함수를 쓰게 했으므로 부르는 곳은 고치지 않는다.
 
 - 누가 쓰고 있는지에 따라 안내가 달라야 한다. `holder(owner, name, exceptProjectId)`가 `PROJECT`, `TEAM`, `null`을 돌려주고 화면과 REST가 문구를 고른다.
 - 새 메시지: `project.name.duplicate.team`("같은 이름의 팀이 있어 이 이름을 쓸 수 없습니다."). 지원하는 언어 모두에 넣는다. REST는 `a team with the same name exists`이다.

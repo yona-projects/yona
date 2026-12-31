@@ -5,7 +5,7 @@ sources:
   - tools/data-fix/restore-null-ids.sql
   - tools/data-fix/normalize-prev-commit-id.sql
   - decisions.md
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 데이터 교정 스크립트와 알려진 한계

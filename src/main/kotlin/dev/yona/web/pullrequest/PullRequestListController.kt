@@ -93,7 +93,7 @@ class PullRequestListController(
     private val currentUserProvider: CurrentUserProvider,
     private val helper: TemplateHelper,
     private val siteUrls: SiteUrls,
-    private val listService: dev.yona.domain.issue.IssueListService,
+    private val assigneeService: dev.yona.domain.pullrequest.PullRequestAssigneeService,
     private val labelService: dev.yona.domain.issue.IssueLabelService,
     private val formOptions: dev.yona.web.issue.IssueFormOptions,
     private val originals: dev.yona.access.OriginalProjects,
@@ -215,14 +215,17 @@ class PullRequestListController(
 
     /**
      * 담당자 필터의 선택지이다(D-34, GitHub 기준). 전체, 로그인했으면 "내게 할당됨"(`sentByMe`처럼 아바타 없는 항목), "담당자 없음"(`none`) 다음에
-     * 담당자 후보(받는 프로젝트의 이슈 담당자 후보 규칙)를 이름순으로 보인다.
+     * 담당자 후보(풀 리퀘스트를 볼 수 있는 이슈 담당자 후보)와 이미 담당한 사람을 이름순으로 보인다.
      */
     private fun assigneeOptions(project: Project, condition: PullRequestSearchCondition, viewer: User?): List<ContributorOption> {
         val selectedId = condition.assigneeId
         val options = mutableListOf(ContributorOption("", "", null, null, false))
         if (viewer != null) options += ContributorOption(viewer.id.toString(), "", null, null, selectedId == viewer.id)
         options += ContributorOption(NO_ASSIGNEE, "", null, null, condition.noAssignee)
-        listService.assignableUsers(project, viewer, accessControl.isSiteManager(viewer)).forEach {
+        val candidates = assigneeService.candidates(project, viewer)
+        // 지금은 정할 수 없어도 이미 담당한 사람으로는 찾을 수 있어야 한다(I-510)
+        val assigned = pullRequests.findAssignees(requireNotNull(project.id)).filter { person -> candidates.none { it.id == person.id } }
+        (candidates + assigned).sortedBy { it.name.orEmpty() }.forEach {
             options += ContributorOption(it.id.toString(), it.name.orEmpty(), avatars.avatarUrl(it), it.loginId, selectedId != null && selectedId == it.id)
         }
         return options

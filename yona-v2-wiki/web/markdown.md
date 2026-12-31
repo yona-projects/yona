@@ -2,7 +2,7 @@
 title: 서버 측 마크다운 렌더링
 type: web
 sources: [app/utils/Markdown.java:36-330, public/javascripts/lib/marked.js]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 서버 측 마크다운 렌더링

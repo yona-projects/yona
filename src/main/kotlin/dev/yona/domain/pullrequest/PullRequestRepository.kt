@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.Query
 /** 풀 리퀘스트 저장소이다. */
 interface PullRequestRepository : JpaRepository<PullRequest, Long>, JpaSpecificationExecutor<PullRequest> {
 
+    /** [projectId]가 받은 풀 리퀘스트를 담당한 사람들이다. */
+    @org.springframework.data.jpa.repository.Query("select distinct a from PullRequest p join p.assignees a where p.toProject.id = :projectId")
+    fun findAssignees(@org.springframework.data.repository.query.Param("projectId") projectId: Long): List<dev.yona.domain.user.User>
+
     /** [id]번 요청이 지금 데이터베이스에 저장된 상태이다. 이미 읽어 둔 엔티티의 값이 아니라 다시 조회한 값이다. */
     @Query("select p.state from PullRequest p where p.id = :id")
     fun findStateById(id: Long): State?

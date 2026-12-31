@@ -2,7 +2,7 @@
 title: 프로젝트 레이아웃 (레이아웃, 메뉴, 헤더, 오류 화면)
 type: web
 sources: [app/views/projectLayout.scala.html, app/views/projectMenu.scala.html, app/views/project/header.scala.html, app/views/error/forbidden.scala.html, app/views/error/notfound.scala.html, app/views/error/badrequest.scala.html, app/utils/TemplateHelper.scala:185-204, app/controllers/CodeApp.java:219-240, app/utils/Config.java:95-150]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 프로젝트 레이아웃

@@ -129,6 +129,26 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(listOf(false, true), listOf(member, writer).map { "\"${it.loginId}\"" in screen.open(manager, "$base/assignableUsers?target=pullRequest&query=${it.loginId}").contentAsString })
     }
 
+    @Autowired private lateinit var emf: jakarta.persistence.EntityManagerFactory
+
+    @Test
+    fun `풀 리퀘스트의 담당자 후보를 찾을 때 사람마다 권한을 묻지 않는다 (I-507)`() {
+        project.projectScope = ProjectScope.PROTECTED; projects.save(project); repeat(40) { given.orgUser(project.organization!!) }; em.flush(); em.clear()
+        val statistics = emf.unwrap(org.hibernate.SessionFactory::class.java).statistics.also { it.isStatisticsEnabled = true }
+        try {
+            val before = statistics.prepareStatementCount; assertEquals(true, assignees.candidates(projects.findById(project.id!!).get(), manager).size > 40)
+            assertEquals(true, statistics.prepareStatementCount - before < 20, "질의 ${statistics.prepareStatementCount - before}개")
+        } finally { statistics.isStatisticsEnabled = false }
+    }
+
+    @Test
+    fun `담당자 필터에는 풀 리퀘스트를 볼 수 있는 사람과 이미 담당한 사람만 있다 (I-510)`() {
+        project.projectScope = ProjectScope.PROTECTED; project.isCodeAccessibleMemberOnly = true; projects.save(project)
+        val never = given.orgUser(project.organization!!); val before = given.orgUser(project.organization!!); given.pullRequest(project, manager).assignees.add(before); em.flush()
+        val offered = screen.page(manager, "$base/pullRequests").select("select[name=assigneeId] option").map { it.attr("value") }
+        assertEquals(listOf(true, true, false), listOf(member, before, never).map { it.id.toString() in offered })
+    }
+
     @Test
     fun `새 마일스톤 단추와 단축키는 마일스톤을 만들 수 있는 사람에게만 있다`() {
         val people = listOf(manager, member, writer, reader); val own = given.issue(project, author = reader)

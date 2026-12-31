@@ -292,7 +292,7 @@ class AutoLinkRenderer(
         val org = organizations.findByNameIgnoreCase(loginId)
         if (org != null) return Link(siteUrls.path("/organizations/${segment(org.name)}"), null, "<span class='org-link'>@${escapeText(org.name)}</span>")
 
-        val user = users.findByLoginId(loginId) ?: return null
+        val user = users.findByLoginIdIgnoreCase(loginId) ?: return null
         val avatarUrl = avatars.avatarUrl(user, AVATAR_SIZE)
         val avatarImage = if (avatarUrl == AvatarService.DEFAULT_AVATAR_URL) "" else
             "<img src='${escapeText(if (avatarUrl.startsWith("/")) siteUrls.path(avatarUrl) else avatarUrl)}' class='avatar-wrap smaller no-margin-no-padding vertical-top' alt='@${escapeText(user.name)} ${escapeText(user.loginId)}'> "

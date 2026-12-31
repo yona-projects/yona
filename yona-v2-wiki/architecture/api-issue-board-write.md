@@ -6,7 +6,7 @@ sources:
   - app/controllers/api/BoardApi.java (60a5ac406)
   - conf/routes (60a5ac406)
   - https://docs.github.com/en/rest/issues
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이슈와 게시판 쓰기 REST (X-29) 추적표

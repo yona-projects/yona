@@ -228,6 +228,12 @@ class AutoLinkRendererTest : AbstractIntegrationTest() {
     // --- 사용자, 조직, 프로젝트 ---
 
     @Test
+    fun `대소문자를 다르게 적은 사용자도 알림이 가므로 링크로 바꾼다 (I-508)`() {
+        user("casey", "케이시"); val html = render("<p>@Casey</p>", project())
+        assertEquals("/casey", org.jsoup.Jsoup.parse(html).selectFirst("a.user-link")?.attr("href"), html)
+    }
+
+    @Test
     fun `골뱅이 사용자를 사용자 링크로 바꾼다`() {
         val project = project()
         user("dave", "데이브 (개발팀)")

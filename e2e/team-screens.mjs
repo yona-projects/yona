@@ -181,6 +181,11 @@ try {
     await go('boss', '/acme/vault/newPullRequestForm'); const from = (await pages.boss.locator('#fromProjectId option').allInnerTexts()).filter(Boolean).map((text) => text.split('/').pop().trim());
     const leave = {}; for (const id of ['boss', 'keeper']) { await go(id, '/acme/vault'); leave[id] = await count(id, '#projectLeaveBtn'); } return { from, leave };
   });
+  await scene('대소문자를 다르게 부른 사람도 링크가 되고, 담당자 필터에는 풀 리퀘스트를 볼 수 있는 사람만 있다', 'keeper', { link: '/crew', filter: { keeper: true, plain: false } }, async () => {
+    const made = await boss.api('POST', '/owners/acme/projects/vault/issues', { issues: [{ title: '대소문자', body: '@Crew 확인' }] }); await go('keeper', new URL(made[0].location, server.base).pathname);
+    const link = await pages.keeper.locator('a.user-link', { hasText: 'Name crew' }).first().getAttribute('href').catch(() => null);
+    await go('keeper', '/acme/vault/pullRequests'); const names = await pages.keeper.locator('select[name=assigneeId] option').allInnerTexts(); return { link, filter: { keeper: names.some((n) => n.includes('Name keeper')), plain: names.some((n) => n.includes('Name plain')) } };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

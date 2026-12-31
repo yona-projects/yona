@@ -2,7 +2,7 @@
 title: 프로젝트 설정 (GET settingform, POST setting)
 type: web
 sources: [app/controllers/ProjectApp.java:160-166, app/controllers/ProjectApp.java:235-330, app/views/project/setting.scala.html, app/views/project/partial_settingmenu.scala.html, app/models/Project.java:236-242, app/models/Project.java:676-700, app/models/ProjectMenuSetting.java:56-64, app/utils/LogoUtil.java, app/playRepository/GitRepository.java:851-863, app/playRepository/GitRepository.java:1843-1863, app/playRepository/GitRepository.java:1917-1950]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 프로젝트 설정

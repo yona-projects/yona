@@ -92,7 +92,7 @@ updated: 2026-12-31
 | 함수 | 뜻 |
 |---|---|
 | `taken(owner, name)` | 대소문자를 구분하지 않고 이미 쓰이고 있는가 |
-| `takenByOther(owner, name, projectId)` | 자기 자신은 빼고 쓰이고 있는가. 이름 바꾸기에 쓴다 |
+| `holder(owner, name, exceptProjectId)` | 이름을 쓰고 있는 것(프로젝트나 팀). `exceptProjectId`를 주면 자기 자신은 뺀다. 이름 바꾸기에 쓴다 |
 
 지금은 프로젝트만 본다. 단계 1에서 팀을, X-66에서 서브 조직을 여기에 더한다. 잠금(`ProjectNameLocks`)은 바꾸지 않는다.
 

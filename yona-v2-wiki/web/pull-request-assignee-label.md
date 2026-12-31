@@ -2,7 +2,7 @@
 title: 풀 리퀘스트의 담당자와 라벨
 type: web
 sources: [app/models/User.java:447-478, app/models/NotificationEvent.java:872-905, app/models/NotificationEvent.java:988-1000, app/controllers/PullRequestApp.java:326-367, next:src/main/kotlin/com/github/yonaprojects/yona/domain/pullrequest/PullRequestServiceImpl.kt, next:src/main/kotlin/com/github/yonaprojects/yona/web/PullRequestApiController.kt]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 풀 리퀘스트의 담당자와 라벨

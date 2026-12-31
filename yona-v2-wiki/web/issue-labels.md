@@ -2,7 +2,7 @@
 title: 이슈 라벨과 라벨 분류
 type: web
 sources: [app/controllers/IssueLabelApp.java, app/models/IssueLabel.java, app/models/IssueLabelCategory.java, app/views/project/issuelabels.scala.html, app/views/project/partial_issuelabels_*.scala.html, app/views/common/issueLabelColor.scala.html, public/javascripts/service/yobi.issue.LabelEditor.js]
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 이슈 라벨과 라벨 분류
