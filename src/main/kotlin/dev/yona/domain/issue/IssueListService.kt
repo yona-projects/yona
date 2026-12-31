@@ -39,7 +39,7 @@ class IssueListService(private val entityManager: EntityManager, private val mem
     internal var usersPerQuery = 1000
 
     /**
-     * 이슈 담당자로 정할 수 있는 사람이다. 프로젝트 구성원(사이트 관리자 역할 제외)과 소속 조직의 구성원(비공개 프로젝트는 조직 관리자만),
+     * 이슈 담당자로 정할 수 있는 사람이다. 프로젝트 구성원(사이트 관리자 역할 제외)과 읽기 이상의 팀으로 들어온 사람, 소속 조직의 구성원(비공개 프로젝트는 조직 관리자만),
      * 사이트 관리자인 [viewer]를 이름 순으로 모은다 (v1.6 `User.findUsersByProjectAndOrganization`).
      */
     @Transactional(readOnly = true)

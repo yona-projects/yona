@@ -94,7 +94,7 @@ class ProjectViewContext(
     val watchingCount: Long by lazy { deps.watches.countByResourceTypeAndResourceId(ResourceType.PROJECT, projectId.toString()) }
 
     /**
-     * 로그인했지만 이 프로젝트의 역할이 없는 사용자(게스트)이면 `true`이다.
+     * 로그인했지만 이 프로젝트의 역할도, 쓰기 이상의 팀도 없는 사용자(게스트)이면 `true`이다.
      * 사이트 관리자와 익명은 게스트가 아니다 (v1.6 `ProjectUser.isGuest`, `roleOf`).
      */
     val guest: Boolean by lazy {
@@ -132,7 +132,7 @@ class ProjectViewContext(
     /** 보는 사용자가 프로젝트를 탈퇴할 때 호출하는 주소이다. 익명이면 `null`이다. */
     val leaveUrl: String? get() = viewerId?.let { "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/member/$it/delete" }
 
-    /** 사용자가 프로젝트에 역할을 가지고 있으면(역할 무관) `true`이다 (v1.6 `ProjectUser.isMember`). 일괄 처리 선택 상자를 보일지 정한다. */
+    /** 사용자가 프로젝트에 역할을 가지고 있거나(역할 무관) 쓰기 이상의 팀에 있으면 `true`이다 (v1.6 `ProjectUser.isMember`). 일괄 처리 선택 상자를 보일지 정한다. */
     val projectMember: Boolean by lazy { deps.permissions.projectMember(viewerId, projectId) }
 
     /** 사용자가 프로젝트 관리자이면 `true`이다 (v1.6 `User.isManagerOf`). */

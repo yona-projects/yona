@@ -13,7 +13,7 @@ LLM이 소스를 읽고 상호 링크된 마크다운 위키를 한 번 컴파�
 
 ## 탐색 파일
 - `index.md`: 모든 페이지의 카탈로그(링크와 한 줄 요약). 질문 응답 시 가장 먼저 읽는다.
-- `log.md`: append-only 시간순 기록. 항목 접두사는 `## [YYYY-MM-DD] ingest|query|lint|build | 제목`이다.
+- `log.md`: append-only 시간순 기록. 항목은 `## [YYYY-MM-DD] 종류 | 제목`으로 시작한다. 종류는 한 낱말이며 `ingest`, `query`, `lint`, `build`와 개발 작업의 `feat`(`feature`), `fix`, `test`, `refactor`, `docs`, `ui`, `verify`, `cleanup`, `decision`을 쓴다. 이미 쓴 항목은 고치지 않는다.
 
 ## 페이지 규약
 - 언어는 한국어이고, 식별자, 경로, 코드는 원문을 유지한다.

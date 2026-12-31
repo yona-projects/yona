@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertEquals
 
-/** 개발 위키가 규약(`yona-v2-wiki/CLAUDE.md`)을 대로 모든 페이지의 머리말에 네 항목이 있는지 검증한다(I-134). */
+/** 개발 위키가 규약(`yona-v2-wiki/CLAUDE.md`)대로 모든 페이지의 머리말에 네 항목이 있는지 검증한다(I-134). */
 class WikiConventionTest {
 
     private val root = File("yona-v2-wiki")

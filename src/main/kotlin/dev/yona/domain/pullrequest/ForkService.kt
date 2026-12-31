@@ -72,11 +72,11 @@ class ForkService(
 
     /**
      * [original]을 [destination] 소유자 아래로 포크할 때 고를 수 있는 공개 범위이다. 넓은 것부터이고 비어 있지 않다. 원본보다 넓은 것은 고를 수 없다(`decisions.md` D-169. v1.6은 비공개 프로젝트도
-     * 공개로 포크했다). 그룹 공개는 조직만 쓴다.
+     * 공개로 포크했다). 범위가 비어 있는 원본은 접근 판정에서 공개가 아니므로 비공개로만 포크한다. 그룹 공개는 조직만 쓴다.
      */
     @Transactional(readOnly = true)
     fun allowedScopes(original: Project, destination: String): List<ProjectScope> =
-        WIDEST_FIRST.dropWhile { it != (original.projectScope ?: ProjectScope.PUBLIC) }.filter { it != ProjectScope.PROTECTED || isOrganization(destination) }
+        WIDEST_FIRST.dropWhile { it != (original.projectScope ?: ProjectScope.PRIVATE) }.filter { it != ProjectScope.PROTECTED || isOrganization(destination) }
 
     /** 소유자 이름이 조직 이름이면 `true`이다. 포크 폼이 조직에는 "그룹 내 공개"를 더 보여 준다. */
     @Transactional(readOnly = true)
@@ -111,6 +111,8 @@ class ForkService(
         repositories.cloneRepository(original, fork)
         fork.siteurl = "http://localhost:9000/${fork.name}"
         fork.createdDate = Date()
+        // 팀을 지우는 요청과 차례를 맞춘다. 그러지 않으면 없어진 팀의 권한을 복사하거나, 복사한 권한 때문에 팀을 지우지 못한다(I-162). 오래 걸리는 복제가 끝난 뒤, 조직을 가리키는 행을 넣기 전에 잠근다
+        organization?.id?.let { organizations.lockById(it) }
         projects.save(fork)
         copyMenuSetting(original, fork)
         assignRole(SITE_MANAGER_ID, fork, RoleType.SITEMANAGER)

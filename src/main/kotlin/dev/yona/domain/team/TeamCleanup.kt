@@ -21,7 +21,7 @@ class TeamCleanup(private val teams: TeamRepository, private val members: TeamUs
     /** 다른 소유자에게 간 프로젝트에서 이전 조직 팀의 권한과 대기 중인 리뷰 요청을 거둔다. 팀은 자기 조직의 프로젝트에만 권한을 가진다. */
     fun projectTransferred(projectId: Long) { teams.deleteReviewRequestsOfProject(projectId); grants.deleteOfProject(projectId) }
 
-    /** 같은 조직으로 포크했으면 원본에 직접 추가한 팀과 권한을 [fork]에 복사한다. 다른 곳으로 포크했으면 아무것도 하지 않는다. */
+    /** 같은 조직으로 포크했으면 원본에 직접 추가한 팀과 권한을 [fork]에 복사한다. 다른 곳으로 포크했으면 아무것도 하지 않는다. 부르는 쪽이 조직 행을 잠근 뒤에 부른다. */
     fun forked(original: Project, fork: Project) {
         val organizationId = original.organization?.id ?: return
         if (fork.organization?.id != organizationId) return

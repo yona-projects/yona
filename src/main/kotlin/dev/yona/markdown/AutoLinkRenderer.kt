@@ -190,8 +190,8 @@ class AutoLinkRenderer(
         val doc = Jsoup.parse(body)
         doc.outputSettings().prettyPrint(false)
         if (mark != null && !mark.matcher(doc.wholeText()).find()) return doc.body().html()
-        doc.getElementsMatchingOwnText(pattern).forEach { element ->
-            if (isIgnoreElement(element)) return@forEach
+        // 글자 마디마다 본다. 요소의 글자를 이어 붙여 고르면 `확인`코드`@이름`처럼 사이에 다른 요소가 있는 것을 앞 낱말에 붙은 것으로 읽는다(I-165)
+        doc.allElements.filter { element -> !isIgnoreElement(element) && element.textNodes().any { pattern.matcher(it.toString()).find() } }.forEach { element ->
             element.textNodes().forEach { node ->
                 val result = convertLink(node.toString(), pattern, toLink)
                 node.text("")

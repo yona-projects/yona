@@ -214,4 +214,36 @@ class TeamConcurrencyTest : AbstractIntegrationTest() {
             users.deleteAll(users.findAll().filter { it.loginId!!.startsWith("tm") }); transactions.executeWithoutResult { logs.deleteAllInBatch(); heads.deleteAllInBatch() }
         }
     }
+
+    @Autowired private lateinit var forks: dev.yona.domain.pullrequest.ForkService
+    @Autowired private lateinit var repositories: dev.yona.repository.RepositoryService
+    @Autowired private lateinit var pullRequests: dev.yona.domain.pullrequest.PullRequestRepository
+    @Autowired private lateinit var transfer: TeamCleanup
+
+    @Test
+    fun `조직 안의 포크와 팀 삭제가 겹쳐도 둘 다 성공한다 (I-162)`() {
+        val organization = given.organization(); val admin = given.orgUser(organization, RoleType.ORG_ADMIN); val original = given.project(organization); repositories.createRepository(original)
+        fun granted() = given.team(organization).also { given.grant(it, original, TeamPermission.WRITE) }
+        fun fork(name: String) = forks.fork(projects.findById(original.id!!).get(), organization.name!!, name, dev.yona.domain.enumeration.ProjectScope.PRIVATE, users.findById(admin.id!!).get())
+        cleaned(organization) {
+            try {
+                val first = granted(); overlapping({ assertEquals(null, service.delete(first, admin)) }, { projects.findById(original.id!!).get() }) { fork("fork1").id!! }
+                val second = granted(); assertEquals(null, overlapping({ fork("fork2") }, { teams.findById(second.id!!).get() }) { service.delete(it, admin) })
+                assertEquals(emptyList(), teams.findByOrganizationId(organization.id!!)); assertEquals(3, projects.findByOrganizationId(organization.id!!).size)
+            } finally { TransactionTemplate(transactionManager).executeWithoutResult { projects.findByOrganizationId(organization.id!!).sortedByDescending { it.id }.forEach { deletion.delete(it) } } }
+        }
+    }
+
+    @Test
+    fun `다른 조직으로 옮기는 중인 프로젝트에는 이전 조직의 팀에 리뷰를 요청하지 못한다 (I-163)`() {
+        val organization = given.organization(); val other = given.organization(); val project = given.project(organization); val manager = given.manager(project); val author = given.orgUser(organization); val team = given.team(organization).also { given.put(it, given.orgUser(organization, RoleType.ORG_ADMIN)) }
+        val pr = given.pullRequest(project, author)
+        cleaned(organization) {
+            try {
+                val result = overlapping({ projects.save(projects.findById(project.id!!).get().also { it.organization = other; it.owner = other.name }); transfer.projectTransferred(project.id!!) }, { pullRequests.findById(pr.id!!).get().also { it.toProject?.organization?.name } }) { requests.requestTeam(it, team, manager) }
+                assertEquals(dev.yona.domain.pullrequest.ReviewRequestResult.NOT_CANDIDATE, result)
+                TransactionTemplate(transactionManager).executeWithoutResult { assertEquals(0, pullRequests.findById(pr.id!!).get().teamReviewRequests.size) }
+            } finally { TransactionTemplate(transactionManager).executeWithoutResult { deletion.delete(projects.findById(project.id!!).get()) }; management.delete(organizations.findById(other.id!!).get()) }
+        }
+    }
 }

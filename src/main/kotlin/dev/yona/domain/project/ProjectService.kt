@@ -141,7 +141,7 @@ class ProjectService(
     }
 
     /**
-     * 프로젝트에 역할이 없는 로그인 사용자(게스트)이면 `true`이다. 사이트 관리자와 익명은 해당하지 않는다
+     * 프로젝트에 역할도, 쓰기 이상의 팀도 없는 로그인 사용자(게스트)이면 `true`이다. 사이트 관리자와 익명은 해당하지 않는다
      * (v1.6 `ProjectUser.isGuest`, `roleOf`).
      */
     fun isGuest(project: Project, user: User?): Boolean {
@@ -150,8 +150,8 @@ class ProjectService(
     }
 
     /**
-     * 사용자가 프로젝트의 구성원이면 `true`이다. 역할과 상관없이 `project_user`에 행이 있거나 매니저이거나
-     * 사이트 관리자이면 구성원이다 (v1.6 `Project.hasMember`).
+     * 사용자가 프로젝트의 구성원이면 `true`이다. 역할과 상관없이 등록되어 있거나 쓰기 이상의 팀에 있거나 사이트 관리자이면 구성원이다 (v1.6 `Project.hasMember`). 등록한 행이 있는지는
+     * [dev.yona.security.SessionPermissions.registeredInProject]로 묻는다.
      */
     fun hasMember(project: Project, user: User?): Boolean {
         val userId = user?.id ?: return false

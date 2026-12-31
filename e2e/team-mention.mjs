@@ -104,6 +104,9 @@ try {
   await scene('밑줄로 강조해 부른 사람도 링크가 되고 알림이 간다', 'boss', { links: ['/홍길동'], 홍길동: true, late: false }, async () => {
     await comment('boss', '/acme/secret/issue/1', '_@홍길동_ 열두째부름'); const { links } = await last('boss'); return { links, ...await notified('열두째부름', ['홍길동', 'late']) };
   });
+  await scene('목록과 표에서 여러 사람을 부르면 모두 링크가 되고 모두 알림이 간다', 'boss', { links: ['/홍길동', '/late', '/crew'], 홍길동: true, late: true, crew: true, plain: false }, async () => {
+    await comment('boss', '/acme/secret/issue/1', '열셋째부름\n\n- @홍길동\n- 둘째 @late\n\n| 검토 | @crew |\n|---|---|\n| 가 | 나 |'); const { links } = await last('boss'); return { links, ...await notified('열셋째부름', ['홍길동', 'late', 'crew', 'plain']) };
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

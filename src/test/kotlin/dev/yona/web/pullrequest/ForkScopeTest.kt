@@ -109,6 +109,15 @@ class ForkScopeTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `공개 범위가 비어 있는 프로젝트는 비공개로만 포크한다 (I-164)`() {
+        val project = original(PRIVATE).also { it.projectScope = null; projects.save(it) }
+        val offered = Jsoup.parse(mockMvc.perform(get("/${project.owner}/${project.name}/newFork?forkOwner=${owner(true)}").session(session)).andReturn().response.contentAsString).select("input[name=projectScope]").map { it.attr("value") }
+        assertEquals(listOf("PRIVATE"), offered)
+        val made = mockMvc.perform(post("/-_-api/v1/owners/${project.owner}/projects/${project.name}/forks").header("Authorization", "token forkscope${admin.id}").contentType("application/json").content("""{"name":"blank"}""")).andReturn().response
+        assertEquals(201, made.status); assertEquals(PRIVATE, projects.findByOwnerIgnoreCaseAndNameIgnoreCase(admin.loginId!!, "blank")!!.projectScope)
+    }
+
+    @Test
     fun `코드를 구성원에게만 여는 설정을 포크가 물려받아 공개로 포크해도 남에게 코드가 보이지 않는다`() {
         val visitor = given.user(); val visiting = MockHttpSession().also { mockMvc.perform(post("/users/login").session(it).param("loginIdOrEmail", visitor.loginId!!).param("password", TeamTestSupport.PASSWORD)) }
         val seen = listOf(true, false).map { closed ->

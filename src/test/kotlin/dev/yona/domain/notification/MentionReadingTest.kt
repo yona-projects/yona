@@ -108,4 +108,12 @@ class MentionReadingTest : AbstractIntegrationTest() {
         for (code in listOf(">     @mrdesign", "-     @mrdesign", "1.      @mrdesign", "> -     @mrdesign", "<pre><code>@mrdesign</code></pre>")) assertEquals(emptySet<String?>() to emptySet(), both(code), code)
         for (text in listOf("> @mrdesign", "- @mrdesign", "1. @mrdesign")) assertEquals(setOf(english.loginId) to setOf("/mrdesign"), both(text), text)
     }
+
+    @Test
+    fun `목록과 표의 칸마다, 강조나 코드 바로 뒤에 붙여 부른 이름도 알림과 링크가 같다 (I-161, I-165)`() {
+        fun both(markdown: String) = called(markdown).toSet() to linkedHtml(markdownRenderer.render(markdown)).first.toSet()
+        val two = setOf<String?>("홍길동", "mrdesign") to setOf("/홍길동", "/mrdesign"); val one = setOf<String?>("mrdesign") to setOf("/mrdesign")
+        for (text in listOf("- @홍길동\n- @mrdesign", "1. @홍길동\n2. 둘째 @mrdesign", "| 이름 | 담당 |\n|---|---|\n| @홍길동 | @mrdesign |", "@홍길동\n@mrdesign", "@홍길동  \n@mrdesign", "@홍길동\n\n@mrdesign")) assertEquals(two, both(text), text)
+        for (text in listOf("- 첫째\n- @mrdesign", "| 검토 | @mrdesign |\n|---|---|\n| 가 | 나 |", "**리뷰어**@mrdesign", "확인`git pull`@mrdesign", "<b>가</b>@mrdesign")) assertEquals(one, both(text), text)
+    }
 }

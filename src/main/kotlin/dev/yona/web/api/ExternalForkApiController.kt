@@ -82,7 +82,7 @@ class ExternalForkApiController(
 
         val scopeNode = json.get("projectScope")?.takeIf { !it.isNull }
         val scope = if (scopeNode == null) {
-            if (original.projectScope == ProjectScope.PROTECTED && !organization) ProjectScope.PRIVATE else original.projectScope ?: ProjectScope.PUBLIC
+            forks.allowedScopes(original, destination).first()
         } else {
             val requested = ProjectScope.entries.firstOrNull { it.name == scopeNode.asString("") } ?: return requests.message(HttpStatus.BAD_REQUEST, "projectScope must be PUBLIC, PROTECTED or PRIVATE")
             if (requested == ProjectScope.PROTECTED && !organization) return requests.message(HttpStatus.BAD_REQUEST, "PROTECTED is only for organizations")

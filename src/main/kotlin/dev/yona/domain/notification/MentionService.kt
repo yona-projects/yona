@@ -69,7 +69,7 @@ class MentionService(
     fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
 
     private fun resolve(body: String, viewer: Viewer?): Set<User> {
-        val words = MentionNames.read(outsideCode(body)).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
+        val words = wordsIn(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
         val names = words.values.flatten().distinct()
         if (names.isEmpty()) return emptySet()
         val lower = names.map { it.lowercase() }.distinct()
@@ -96,12 +96,15 @@ class MentionService(
     }
 
     /**
-     * [body]에서 코드를 뺀, 화면에 보이는 글자이다. 무엇이 코드이고 강조인지는 화면과 같은 변환기가 정하므로 링크가 되는 이름과 같은 이름을 읽는다(I-74, I-85, I-126).
+     * [body]에서 `@` 뒤의 글자를 나온 순서대로 읽는다. 화면과 같은 변환기로 그린 뒤 코드를 빼고 **글자 마디마다** 따로 읽어, 링크([dev.yona.markdown.AutoLinkRenderer])가 되는 이름과 같은 이름을 읽는다(I-74, I-85,
+     * I-126). 마디를 이어 붙이면 목록의 앞 항목이나 강조한 낱말의 끝 글자가 `@` 바로 앞에 와서 멘션이 아니게 된다(I-161).
      */
-    private fun outsideCode(body: String): String {
-        if ('@' !in body) return body
-        return Jsoup.parse(markdown.render(body)).apply { select("code").forEach { it.replaceWith(TextNode(" ")) } }.wholeText()
+    private fun wordsIn(body: String): List<String> {
+        if ('@' !in body) return emptyList()
+        return Jsoup.parse(markdown.render(body)).nodeStream(TextNode::class.java).toList().filter { it.closestCode() == null }.flatMap { MentionNames.read(it.wholeText) }
     }
+
+    private fun TextNode.closestCode() = generateSequence(parent()) { it.parent() }.firstOrNull { it.nodeName() == "code" }
 
     /** [paths](소문자로 쓴 `조직/팀`)가 가리키는 팀이다. */
     private fun teamsNamed(paths: List<String>): Map<String, Team> = paths.chunked(IN_LIMIT / 2).flatMap { part ->
