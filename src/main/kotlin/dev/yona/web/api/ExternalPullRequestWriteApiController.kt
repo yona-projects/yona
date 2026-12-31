@@ -58,6 +58,7 @@ class ExternalPullRequestWriteApiController(
     private val assignees: PullRequestAssigneeService,
     private val labelService: PullRequestLabelService,
     private val reviewRequests: PullRequestReviewRequestService,
+    private val teams: dev.yona.domain.team.TeamDirectory,
     private val issueLabels: IssueLabelRepository,
     private val users: UserRepository,
     private val accessControl: AccessControl,
@@ -367,8 +368,8 @@ class ExternalPullRequestWriteApiController(
         return support.ok(json.of(pullRequest))
     }
 
-    /** 리뷰를 요청한다. 본문 `{"reviewer": "로그인ID"}`이다. 없는 사용자, 후보가 아닌 사람(작성자, 프로젝트나 조직에 속하지 않은 사람), 열려 있지 않은 풀 리퀘스트는 400이다. */
-    @ApiOperation(operationId = "requestPullRequestReview", tags = [ApiTags.PULL_REQUEST], summary = "리뷰 요청하기", description = "사용자에게 리뷰를 요청한다. 없는 사용자, 후보가 아닌 사람(작성자, 프로젝트나 조직에 속하지 않은 사람), 열려 있지 않은 풀 리퀘스트는 400이다.")
+    /** 리뷰를 요청한다. 본문 `{"reviewer": "로그인ID"}`이고 팀이면 `{"reviewer": "조직/팀"}`이다(X-44). 없는 사용자, 후보가 아닌 사람(작성자, 프로젝트나 조직에 속하지 않은 사람), 열려 있지 않은 풀 리퀘스트는 400이다. */
+    @ApiOperation(operationId = "requestPullRequestReview", tags = [ApiTags.PULL_REQUEST], summary = "리뷰 요청하기", description = "사용자나 팀(`조직/팀`)에 리뷰를 요청한다. 팀은 구성원 한 명이 리뷰하면 요청이 채워진다. 없는 사용자, 후보가 아닌 사람(작성자, 프로젝트나 조직에 속하지 않은 사람), 열려 있지 않은 풀 리퀘스트는 400이다.")
     @BodyDoc(description = "리뷰어", required = true, content = [Content(schema = Schema(implementation = ReviewRequestRequest::class))])
     @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
     @ApiResponse(responseCode = "400", description = "리뷰를 요청할 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
@@ -379,9 +380,9 @@ class ExternalPullRequestWriteApiController(
         val target = support.target(owner, projectName, number, request, Operation.UPDATE)
         target.error?.let { return it }
         val login = requests.json(request)?.get("reviewer").text("reviewer")?.takeIf { it.isNotBlank() } ?: return support.badRequest("reviewer is required")
-        val reviewer = users.findByLoginId(login) ?: return support.badRequest("no user by $login")
-        val pullRequest = requireNotNull(target.pullRequest)
-        val result = reviewRequests.request(pullRequest, reviewer, requireNotNull(target.user))
+        val pullRequest = requireNotNull(target.pullRequest); val actor = requireNotNull(target.user)
+        val result = if ('/' in login) team(pullRequest, login.substringBeforeLast("/"), login.substringAfterLast("/"))?.let { reviewRequests.requestTeam(pullRequest, it, actor) } ?: ReviewRequestResult.NOT_CANDIDATE
+        else reviewRequests.request(pullRequest, users.findByLoginId(login) ?: return support.badRequest("no user by $login"), actor)
         if (result == ReviewRequestResult.NOT_CANDIDATE || result == ReviewRequestResult.NOT_OPEN) return support.badRequest("cannot request a review from $login")
         return support.ok(json.of(pullRequest))
     }
@@ -400,4 +401,22 @@ class ExternalPullRequestWriteApiController(
         reviewRequests.cancel(pullRequest, user, requireNotNull(target.user))
         return support.ok(json.of(pullRequest))
     }
+
+    /** 대기 중인 팀의 리뷰 요청을 취소한다. 그 팀이 없으면 404이고 대기 중이 아니면 그대로 성공이다. */
+    @ApiOperation(operationId = "cancelPullRequestTeamReviewRequest", tags = [ApiTags.PULL_REQUEST], summary = "팀의 리뷰 요청 취소", description = "팀에 대기 중인 리뷰 요청을 취소한다. 그 팀이 없으면 404이고 대기 중이 아니면 그대로 성공이다.")
+    @ApiResponse(responseCode = "200", description = "풀 리퀘스트", content = [Content(schema = Schema(implementation = PullRequestDetail::class))])
+    @ApiResponse(responseCode = "404", description = "풀 리퀘스트나 팀이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @DeleteMapping("$BASE/requestedreviewers/{org}/{team}")
+    @Transactional
+    fun cancelTeamReviewRequest(@PathVariable owner: String, @PathVariable projectName: String, @PathVariable number: Long, @PathVariable org: String, @PathVariable team: String, request: HttpServletRequest): Any {
+        val target = support.target(owner, projectName, number, request, Operation.UPDATE)
+        target.error?.let { return it }
+        val pullRequest = requireNotNull(target.pullRequest)
+        reviewRequests.cancelTeam(pullRequest, team(pullRequest, org, team) ?: return requests.message(HttpStatus.NOT_FOUND, "no team by request"), requireNotNull(target.user))
+        return support.ok(json.of(pullRequest))
+    }
+
+    /** 받는 프로젝트의 조직에 있는 팀이다. */
+    private fun team(pullRequest: dev.yona.domain.pullrequest.PullRequest, organization: String, name: String): dev.yona.domain.team.Team? =
+        pullRequest.toProject?.organization?.takeIf { it.name.equals(organization, ignoreCase = true) }?.let { teams.find(it, name) }
 }

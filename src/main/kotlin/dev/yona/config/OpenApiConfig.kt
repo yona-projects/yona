@@ -177,6 +177,7 @@ class OpenApiConfig {
             "milestoneId" to "마일스톤 번호이다.",
             "hookId" to "웹훅 번호이다.",
             "org" to "조직 이름이다.",
+            "team" to "팀 이름이다.",
             "loginId" to "사용자 로그인 ID이다.",
             "user" to "사용자 로그인 ID이다.",
             "threadId" to "코드 리뷰 스레드 번호이다.",

@@ -46,6 +46,7 @@ class PullRequestDetail(
     @get:Schema(description = "담당자") val assignees: List<UserSummary>,
     @get:Schema(description = "라벨") val labels: List<LabelSummary>,
     @get:Schema(description = "리뷰를 요청받은 사람") val requestedReviewers: List<UserSummary>,
+    @get:Schema(description = "리뷰를 요청받은 팀. 구성원 한 명이 리뷰하면 빠진다") val requestedTeams: List<TeamSummaryDoc>,
     @get:Schema(description = "승인 현황") val approvals: ApprovalState,
     @get:Schema(description = "병합 기준 커밋(보내는 쪽)") val mergedCommitIdFrom: String?,
     @get:Schema(description = "병합 기준 커밋(받는 쪽)") val mergedCommitIdTo: String?,
@@ -179,7 +180,7 @@ class PullRequestLabelsRequest(
 )
 
 @Schema(description = "리뷰 요청")
-class ReviewRequestRequest(@get:Schema(description = "리뷰를 요청할 사용자의 로그인 ID", requiredMode = Schema.RequiredMode.REQUIRED) val reviewer: String)
+class ReviewRequestRequest(@get:Schema(description = "리뷰를 요청할 사용자의 로그인 ID나 팀(`조직/팀`)", requiredMode = Schema.RequiredMode.REQUIRED) val reviewer: String)
 
 @Schema(description = "리뷰 제출 요청")
 class ReviewSubmitRequest(

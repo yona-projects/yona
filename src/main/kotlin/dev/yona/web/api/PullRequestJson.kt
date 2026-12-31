@@ -67,7 +67,7 @@ class PullRequestJson(
             "url" to siteUrls.path("${UrlPaths.projectPath(to.owner, to.name)}/pullRequest/${pullRequest.number}"),
             "assignees" to pullRequest.assignees.sortedBy { it.id }.map { user(it) },
             "labels" to pullRequest.labels.sortedBy { it.id }.map { linkedMapOf("id" to it.id, "labelName" to it.name, "labelColor" to it.color, "category" to it.category?.name) },
-            "requestedReviewers" to pullRequest.reviewRequests.sortedBy { it.id }.map { user(it) },
+            "requestedReviewers" to pullRequest.reviewRequests.sortedBy { it.id }.map { user(it) }, "requestedTeams" to pullRequest.teamReviewRequests.sortedBy { it.path.lowercase() }.map { team(it) },
             "approvals" to linkedMapOf("count" to pullRequest.countedApprovals, "required" to pullRequest.requiredReviewerCount, "approvers" to pullRequest.reviewers.sortedBy { it.id }.map { user(it) }),
             "mergedCommitIdFrom" to pullRequest.mergedCommitIdFrom, "mergedCommitIdTo" to pullRequest.mergedCommitIdTo, "checkedCommitId" to pullRequest.checkedCommitId,
             "mergeMethod" to mergeMethod, "mergeMethods" to mergeMethods(pullRequest, targetMissing, mergeCommitBlocked)
@@ -199,6 +199,9 @@ class PullRequestJson(
         "id" to comment.id, "body" to comment.contents, "createdAt" to iso(comment.createdDate), "editedAt" to comment.editedDate?.let { iso(it) }, "pending" to comment.isPending,
         "author" to (comment.authorId?.let { users.findById(it).orElse(null) }?.let { user(it) } ?: linkedMapOf("loginId" to comment.authorLoginId, "name" to comment.authorName))
     )
+
+    /** 팀을 가리키는 값이다(X-44). */
+    fun team(team: dev.yona.domain.team.Team): Map<String, Any?> = linkedMapOf("name" to team.name, "path" to team.path, "organization" to team.organization?.name)
 
     fun user(user: User?): Map<String, Any?>? = user?.let { linkedMapOf("loginId" to it.loginId, "name" to it.name) }
 

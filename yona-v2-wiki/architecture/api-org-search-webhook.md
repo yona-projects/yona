@@ -9,7 +9,7 @@ sources:
   - https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
   - https://docs.github.com/en/rest/orgs
   - https://docs.github.com/en/rest/repos/webhooks
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # 조직, 웹훅, 검색, 포크 REST (X-30) 추적표
@@ -29,8 +29,8 @@ updated: 2026-12-29
 
 | 범위 | 허용하는 일 |
 |---|---|
-| `read:org` | 조직과 구성원 조회(구성원은 조직 관리자만) |
-| `write:org` | 구성원 더하기, 역할 변경, 빼기 |
+| `read:org` | 조직과 구성원 조회(구성원은 조직 관리자만), 팀 조회 |
+| `write:org` | 구성원 더하기, 역할 변경, 빼기. 팀 만들기, 고치기, 지우기와 팀의 구성원, 프로젝트 권한 |
 | `admin:org` | 조직 만들기, 설정 변경, 삭제, 조직 감사 로그 조회 (`write:org`와 `read:org`를 포함) |
 | `read:repo_hook` | 웹훅 목록 |
 | `write:repo_hook` | 웹훅 만들기 (삭제 제외) |
@@ -52,6 +52,25 @@ updated: 2026-12-29
 | `POST /-_-api/v1/orgs` | 조직 만들기(`name`, `description`). 만든 사람이 관리자. 형식과 예약어 400, 중복 409, 게스트 403 | `admin:org` | **완료**(2026-10-30) |
 | `PATCH /-_-api/v1/orgs/{org}` | 이름과 설명 바꾸기(보낸 항목만). 이름이 바뀌면 프로젝트 소유자와 저장소도 옮겨진다. 예약어는 400이지만 지금 이름을 그대로 보내면 받는다(A-765) | `admin:org` | **완료**(2026-10-30) |
 | `DELETE /-_-api/v1/orgs/{org}` | 조직 지우기. 프로젝트가 남아 있으면 409, 관리자가 아니면 403 | `admin:org` | **완료**(2026-10-30) |
+
+## 조직의 팀 (X-44, T7)
+
+구현은 `ExternalTeamApiController`이다. 웹 화면과 같은 `TeamService`, `TeamDirectory`를 쓴다. 조직에 속한 사람과 사이트 관리자가 아니면 팀이 있는지와 상관없이 403이다. 권한은 `read`, `write`, `admin`, 팀 안의 역할은 `member`, `maintainer`이다. 자세한 규칙은 [team-stage-7.md](team-stage-7.md)에 있다.
+
+| 메서드와 경로 | 설명 | 범위 | 상태 |
+|---|---|---|---|
+| `GET /-_-api/v1/orgs/{org}/teams` | 이름 순서의 팀 목록 | `read:org` | **완료**(2026-12-31) |
+| `POST /-_-api/v1/orgs/{org}/teams` | 팀 만들기(`name`, `description`, `notificationsEnabled`). 만든 사람이 담당자. 규칙에 맞지 않는 이름 400, 겹치면 409 | `write:org` | **완료**(2026-12-31) |
+| `GET /-_-api/v1/orgs/{org}/teams/{team}` | 팀 한 건 | `read:org` | **완료**(2026-12-31) |
+| `PATCH /-_-api/v1/orgs/{org}/teams/{team}` | 보낸 항목만 바꾼다. `allProjectsPermission`은 조직 관리자만 바꾸고 `null`이면 거둔다. 하나라도 할 수 없으면 아무것도 바꾸지 않는다 | `write:org` | **완료**(2026-12-31) |
+| `DELETE /-_-api/v1/orgs/{org}/teams/{team}` | 팀 지우기. 조직 관리자만 | `write:org` | **완료**(2026-12-31) |
+| `GET /-_-api/v1/orgs/{org}/teams/{team}/members` | 구성원과 역할 | `read:org` | **완료**(2026-12-31) |
+| `PUT /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 넣거나 역할(`role`)을 바꾼다. 조직 구성원이 아니면 409, 없는 사용자 404 | `write:org` | **완료**(2026-12-31) |
+| `DELETE /-_-api/v1/orgs/{org}/teams/{team}/members/{loginId}` | 빼기. 자신이면 나가기 | `write:org` | **완료**(2026-12-31) |
+| `GET /-_-api/v1/orgs/{org}/teams/{team}/projects` | 직접 권한을 가진 프로젝트 가운데 읽을 수 있는 것 | `read:org` | **완료**(2026-12-31) |
+| `PUT /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 권한(`permission`)을 정한다. 그 프로젝트의 관리자만. 읽을 수 없는 프로젝트는 404 | `write:org` | **완료**(2026-12-31) |
+| `DELETE /-_-api/v1/orgs/{org}/teams/{team}/projects/{projectName}` | 직접 준 권한을 거둔다 | `write:org` | **완료**(2026-12-31) |
+| `GET /-_-api/v1/owners/{owner}/projects/{projectName}/teams` | 프로젝트에 들어온 팀과 권한의 출처. 그 프로젝트의 관리자만 | `read:repo` | **완료**(2026-12-31) |
 
 ## b단계: 웹훅 (X-30b)
 

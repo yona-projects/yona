@@ -8,6 +8,7 @@ import dev.yona.domain.enumeration.Operation
 import dev.yona.domain.project.Organization
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
+import dev.yona.security.OAuthOrgPolicyGuard
 import dev.yona.security.SessionPermissions
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
@@ -46,14 +47,18 @@ class TeamDirectory(
     private val grants: TeamProjectRepository,
     private val memberships: MembershipReader,
     private val permissions: SessionPermissions,
+    private val orgPolicy: OAuthOrgPolicyGuard,
     private val accessControl: AccessControl,
     private val readConditions: ReadConditions,
     private val entityManager: EntityManager
 ) {
 
-    /** [viewer]가 [organization]의 팀을 볼 수 있으면 `true`이다. */
+    /** [viewer]가 [organization]의 팀을 볼 수 있으면 `true`이다. 조직이 승인하지 않은 OAuth 앱의 요청이면 구성원이어도 볼 수 없다(D-78). */
     fun visibleTo(organization: Organization, viewer: User?): Boolean =
-        permissions.siteManager(viewer?.id) || permissions.belongsToOrganization(viewer?.id, organization.id)
+        !orgPolicy.blocks(organization) && (permissions.siteManager(viewer?.id) || permissions.belongsToOrganization(viewer?.id, organization.id))
+
+    /** [user]의 팀 안의 역할이다. 팀에 없으면 `null`이다. */
+    fun roleOf(team: Team, user: User): TeamRole? = members.findByTeamIdAndUserId(requireNotNull(team.id), requireNotNull(user.id))?.role
 
     /** 조직에서 이름으로 팀을 찾는다. 대소문자를 구분하지 않는다. */
     fun find(organization: Organization, name: String): Team? = teams.findByOrganizationIdAndNameIgnoreCase(requireNotNull(organization.id), name)

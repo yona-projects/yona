@@ -223,9 +223,9 @@ class ExternalPullRequestApiController(
      * 리뷰를 요청할 수 있는 사람을 찾는다(이 풀 리퀘스트의 프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외). `query`는 이름이나 로그인 ID의 일부이고
      * 생략하면 후보 전체이다(최대 100명). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 응답은 `{"users": [{"loginId", "name"}]}`이다.
      */
-    @ApiOperation(operationId = "listReviewerCandidates", tags = [ApiTags.PULL_REQUEST], summary = "리뷰어 후보", description = "리뷰를 요청할 수 있는 사람이다(프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 최대 100명이다.")
+    @ApiOperation(operationId = "listReviewerCandidates", tags = [ApiTags.PULL_REQUEST], summary = "리뷰어 후보", description = "리뷰를 요청할 수 있는 사람과 팀이다(프로젝트나 소속 조직의 구성원, 작성자와 이미 요청된 사람은 제외. 팀은 이 풀 리퀘스트를 볼 수 있는 구성원이 있어야 한다). 풀 리퀘스트를 고칠 수 있는 사람만 조회한다. 최대 100명이다.")
     @io.swagger.v3.oas.annotations.Parameter(name = "query", description = "이름이나 로그인 ID의 일부. 생략하면 후보 전체", `in` = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY)
-    @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = AssignableUserList::class))])
+    @ApiResponse(responseCode = "200", description = "후보 목록", content = [Content(schema = Schema(implementation = dev.yona.web.api.docs.ReviewerCandidateList::class))])
     @ApiResponse(responseCode = "404", description = "풀 리퀘스트가 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "403", description = "프로젝트가 없거나 읽을 수 없거나 코드를 볼 수 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @GetMapping("/-_-api/v1/owners/{owner}/projects/{projectName}/pullrequests/{number}/reviewercandidates")
@@ -234,7 +234,7 @@ class ExternalPullRequestApiController(
         val target = support.target(owner, projectName, number, request, dev.yona.domain.enumeration.Operation.UPDATE)
         target.error?.let { return it }
         val users = reviewRequests.candidates(requireNotNull(target.pullRequest), query, target.user, listAll = true, limit = MAX_PAGE_SIZE)
-        return support.ok(linkedMapOf("users" to users.map { json.user(it) }))
+        return support.ok(linkedMapOf("users" to users.map { json.user(it) }, "teams" to reviewRequests.teamCandidates(requireNotNull(target.pullRequest), query, target.user).map { json.team(it) }))
     }
 
     /** 담당자로 지정할 수 있는 사람을 찾는다(받는 프로젝트의 이슈 담당자 후보 규칙). `query`는 이름이나 로그인 ID의 일부이고 생략하면 전체이다. 응답은 `{"users": [...]}`이다. */

@@ -1,0 +1,139 @@
+package dev.yona.web.api
+
+import dev.yona.domain.apitoken.ApiTokenRepository
+import dev.yona.domain.enumeration.ProjectScope
+import dev.yona.domain.enumeration.RoleType
+import dev.yona.domain.project.Organization
+import dev.yona.domain.team.TeamPermission.ADMIN
+import dev.yona.domain.team.TeamPermission.READ
+import dev.yona.domain.team.TeamPermission.WRITE
+import dev.yona.domain.team.TeamRepository
+import dev.yona.domain.team.TeamRole
+import dev.yona.domain.user.User
+import dev.yona.support.AbstractIntegrationTest
+import dev.yona.support.ApiTokenSupport
+import dev.yona.support.TeamTestSupport
+import jakarta.persistence.EntityManager
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
+import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.net.URI
+import kotlin.test.assertEquals
+
+/** 팀의 외부 REST를 사람마다 견준다(X-44 T7, `architecture/team-stage-7.md` 1절). */
+@AutoConfigureMockMvc
+@Transactional
+class ExternalTeamApiTest : AbstractIntegrationTest() {
+
+    @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var tokens: ApiTokenRepository
+    @Autowired private lateinit var given: TeamTestSupport
+    @Autowired private lateinit var teams: TeamRepository
+    @Autowired private lateinit var em: EntityManager
+
+    private lateinit var organization: Organization
+    private lateinit var admin: User
+    private lateinit var maintainer: User
+    private lateinit var member: User
+    private lateinit var stranger: User
+    private val mapper = JsonMapper.builder().build()
+    private val granted = HashMap<Pair<Long, List<String>?>, String>()
+
+    @BeforeEach
+    fun prepare() { organization = given.organization(); admin = given.orgUser(organization, RoleType.ORG_ADMIN); maintainer = given.orgUser(organization); member = given.orgUser(organization); stranger = given.user() }
+
+    /** 응답의 상태 코드와 본문이다. */
+    private class Answer(val status: Int, val body: JsonNode?) { val result: JsonNode get() = body!!.get("result") }
+
+    private fun call(user: User, method: String, path: String, json: String? = null, scopes: List<String>? = null): Answer {
+        val token = granted.getOrPut(user.id!! to scopes) { "teamapi${user.id}x${granted.size}".also { ApiTokenSupport.grant(tokens, user, it, scopes) } }
+        val response = mockMvc.perform(request(HttpMethod.valueOf(method), URI(null, null, "/-_-api/v1$path", null).toASCIIString().let(URI::create)).header("Authorization", "token $token").contentType(MediaType.APPLICATION_JSON).also { if (json != null) it.content(json) }).andReturn().response
+        em.flush(); em.clear(); response.characterEncoding = "UTF-8"; return Answer(response.status, response.contentAsString.takeIf { it.isNotBlank() }?.let(mapper::readTree))
+    }
+    private val base get() = "/orgs/${organization.name}/teams"
+    private fun statuses(method: String, path: String, json: String? = null) = listOf(admin, maintainer, member, stranger).map { call(it, method, path, json).status }
+    private fun design() = given.team(organization, "디자인").also { given.put(it, maintainer, TeamRole.MAINTAINER); em.flush() }
+
+    @Test
+    fun `팀 목록과 팀 하나와 구성원과 프로젝트는 조직에 속한 사람만 읽는다`() {
+        design()
+        for (path in listOf(base, "$base/디자인", "$base/디자인/members", "$base/디자인/projects")) assertEquals(listOf(200, 200, 200, 403), statuses("GET", path), path)
+        assertEquals(listOf(404, 404, 404, 403), statuses("GET", "$base/없는팀")); assertEquals(404, call(admin, "GET", "/orgs/no-such-org/teams").status)
+        val row = call(maintainer, "GET", base).result.single()
+        assertEquals(listOf("디자인", "${organization.name}/디자인", organization.name, "1", "0", "maintainer"), listOf("name", "path", "organization", "memberCount", "projectCount", "role").map { row.get(it).asString() })
+        assertEquals(true, row.get("allProjectsPermission").isNull && row.get("notificationsEnabled").asBoolean()); assertEquals(false, call(member, "GET", "$base/디자인").result.has("role"), "팀에 없으면 역할이 없다")
+        assertEquals(listOf("${maintainer.loginId} maintainer"), call(member, "GET", "$base/디자인/members").result.toList().map { "${it.get("loginId").asString()} ${it.get("role").asString()}" })
+    }
+
+    @Test
+    fun `조직 구성원이 팀을 만들고 잘못된 이름과 겹치는 이름과 밖의 사람은 거절한다`() {
+        given.project(organization, "taken"); em.flush()
+        val made = call(member, "POST", base, """{"name":"web","description":"화면","notificationsEnabled":false}""")
+        assertEquals(201, made.status); assertEquals(listOf("web", "화면", "false", "maintainer"), listOf("name", "description", "notificationsEnabled", "role").map { made.result.get(it).asString() })
+        assertEquals(listOf(400, 400, 409, 409, 400, 403), listOf(member to """{"name":"두 낱말"}""", member to "{}", member to """{"name":"WEB"}""", member to """{"name":"taken"}""", member to """{"name":"long","description":"${"가".repeat(256)}"}""", stranger to """{"name":"out"}""").map { (user, json) -> call(user, "POST", base, json).status })
+        assertEquals(1, teams.findByOrganizationId(organization.id!!).size)
+    }
+
+    @Test
+    fun `보낸 항목만 바꾸고 조직의 모든 프로젝트는 조직 관리자만 바꾸며 삭제도 조직 관리자만 한다`() {
+        val id = design().id!!; fun saved() = teams.findById(id).get()
+        assertEquals(listOf(200, 200, 403, 403), statuses("PATCH", "$base/디자인", """{"description":"새 설명"}""")); assertEquals(listOf("디자인", "새 설명", true), saved().let { listOf(it.name, it.description, it.notificationsEnabled) })
+        assertEquals(listOf(200, 403, 403, 403), statuses("PATCH", "$base/디자인", """{"allProjectsPermission":"read"}""")); assertEquals(READ, saved().allProjectsPermission)
+        assertEquals("read", call(member, "GET", "$base/디자인").result.get("allProjectsPermission").asString())
+        assertEquals(listOf(400, 400, 409, 400), listOf("""{}""", """{"allProjectsPermission":"owner"}""", """{"name":"ops"}""".also { given.team(organization, "ops"); em.flush() }, """{"notificationsEnabled":"yes"}""").map { call(admin, "PATCH", "$base/디자인", it).status })
+        assertEquals(403, call(maintainer, "PATCH", "$base/디자인", """{"description":"섞음","allProjectsPermission":"admin"}""").status); assertEquals("새 설명" to READ, saved().let { it.description to it.allProjectsPermission }, "하나라도 할 수 없으면 아무것도 바꾸지 않는다")
+        assertEquals(200, call(admin, "PATCH", "$base/디자인", """{"allProjectsPermission":null}""").status); assertEquals(null, saved().allProjectsPermission)
+        assertEquals("ux", call(maintainer, "PATCH", "$base/디자인", """{"name":"ux","notificationsEnabled":false}""").result.get("name").asString()); assertEquals(false, saved().notificationsEnabled)
+        assertEquals(listOf(403, 403, 403), listOf(maintainer, member, stranger).map { call(it, "DELETE", "$base/ux").status }); assertEquals(204, call(admin, "DELETE", "$base/ux").status); assertEquals(false, teams.existsById(id))
+    }
+
+    @Test
+    fun `팀을 관리하는 사람이 구성원을 넣고 바꾸고 빼며 조직 구성원이 아니면 409로 알린다`() {
+        val team = design(); fun put(user: User, target: String?, json: String? = null) = call(user, "PUT", "$base/디자인/members/$target", json)
+        assertEquals(listOf(403, 403), listOf(member, stranger).map { put(it, member.loginId).status })
+        assertEquals("member", put(maintainer, member.loginId).result.get("role").asString()); assertEquals("maintainer", put(maintainer, member.loginId, """{"role":"maintainer"}""").result.get("role").asString())
+        assertEquals("maintainer", put(maintainer, member.loginId).result.get("role").asString(), "역할을 생략하면 그대로 둔다"); assertEquals(TeamRole.MAINTAINER, given.membersOf(team)[member.loginId])
+        assertEquals(listOf(400, 404, 409), listOf(put(maintainer, member.loginId, """{"role":"owner"}"""), put(maintainer, "nobody-here"), put(maintainer, stranger.loginId)).map { it.status })
+        assertEquals("not a member of the organization", put(maintainer, stranger.loginId).body!!.get("message").asString()); assertEquals("maintainer", put(maintainer, admin.loginId, """{"role":"maintainer"}""").result.get("role").asString())
+        assertEquals(listOf(204, 404), List(2) { call(maintainer, "DELETE", "$base/디자인/members/${admin.loginId}").status })
+        val plain = given.orgUser(organization).also { given.put(teams.findById(team.id!!).get(), it); em.flush() }
+        assertEquals(listOf(403, 204), listOf(call(plain, "DELETE", "$base/디자인/members/${maintainer.loginId}").status, call(plain, "DELETE", "$base/디자인/members/${plain.loginId}").status), "본인은 스스로 나간다")
+        assertEquals(setOf(maintainer.loginId, member.loginId), given.membersOf(team).keys.toSet<String?>())
+    }
+
+    @Test
+    fun `프로젝트 권한은 그 프로젝트의 관리자가 정하고 읽을 수 없는 프로젝트는 없는 것과 같다`() {
+        val team = design(); val secret = given.project(organization, "secret"); val open = given.project(organization, "open", ProjectScope.PUBLIC); val keeper = given.orgUser(organization).also { given.join(it, secret, RoleType.MANAGER) }; em.flush()
+        fun put(user: User, project: String, json: String) = call(user, "PUT", "$base/디자인/projects/$project", json).status
+        assertEquals(listOf(404, 200, 403, 404, 400, 400), listOf(put(maintainer, "secret", """{"permission":"write"}"""), put(keeper, "SECRET", """{"permission":"write"}"""), put(keeper, "open", """{"permission":"read"}"""), put(admin, "nothing", """{"permission":"read"}"""), put(keeper, "secret", """{"permission":"owner"}"""), put(keeper, "secret", "{}")))
+        assertEquals(200, put(admin, "open", """{"permission":"admin"}""")); assertEquals(mapOf(secret.id!! to WRITE, open.id!! to ADMIN), given.projectsOf(team))
+        fun listed(user: User) = call(user, "GET", "$base/디자인/projects").result.toList().map { "${it.get("owner").asString()}/${it.get("name").asString()} ${it.get("permission").asString()}" }
+        assertEquals(listOf(listOf("${organization.name}/open admin", "${organization.name}/secret write"), listOf("${organization.name}/open admin")), listOf(admin, member).map { listed(it) }); assertEquals("1", call(member, "GET", "$base/디자인").result.get("projectCount").asString())
+        assertEquals(listOf(404, 204, 404), listOf(call(member, "DELETE", "$base/디자인/projects/secret").status, call(keeper, "DELETE", "$base/디자인/projects/secret").status, call(keeper, "DELETE", "$base/디자인/projects/secret").status))
+        assertEquals(mapOf(open.id!! to ADMIN), given.projectsOf(team))
+    }
+
+    @Test
+    fun `프로젝트에 들어온 팀과 권한의 출처는 그 프로젝트의 관리자가 읽는다`() {
+        val project = given.project(organization, "target"); val outside = given.manager(project); val direct = given.team(organization, "direct"); given.team(organization, "whole", all = WRITE); given.team(organization, "nothing"); given.grant(direct, project, READ); em.flush()
+        fun rows(user: User) = call(user, "GET", "/owners/${organization.name}/projects/target/teams")
+        assertEquals(listOf(200, 200, 403, 403), listOf(admin, outside, member, stranger).map { rows(it).status })
+        assertEquals(listOf("direct read read null", "whole write null write"), rows(outside).result.toList().map { row -> listOf("name", "permission", "direct", "allProjects").joinToString(" ") { row.get(it).let { v -> if (v.isNull) "null" else v.asString() } } })
+        val personal = given.project(owner = stranger.loginId).also { given.join(stranger, it, RoleType.MANAGER) }; em.flush(); assertEquals(0, call(stranger, "GET", "/owners/${stranger.loginId}/projects/${personal.name}/teams").result.size())
+    }
+
+    @Test
+    fun `토큰의 범위가 모자라면 할 수 있는 사람도 거절한다`() {
+        design(); val project = given.project(organization, "scoped"); em.flush()
+        assertEquals(listOf(200, 403, 403), listOf(call(admin, "GET", base, scopes = listOf("read:org")).status, call(admin, "POST", base, """{"name":"no"}""", listOf("read:org")).status, call(admin, "GET", base, scopes = listOf("repo")).status))
+        assertEquals(listOf(200, 403, 200), listOf(call(admin, "PATCH", "$base/디자인", """{"description":"x"}""", listOf("write:org")).status, call(admin, "DELETE", "$base/디자인", scopes = listOf("read:org")).status, call(admin, "GET", "/owners/${organization.name}/projects/${project.name}/teams", scopes = listOf("read:repo")).status))
+    }
+}

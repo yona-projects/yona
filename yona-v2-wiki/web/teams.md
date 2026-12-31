@@ -37,6 +37,10 @@ updated: 2026-12-31
 
 풀 리퀘스트의 리뷰어 칸에서 사람과 함께 팀(`조직/팀`)을 찾아 요청한다. 후보는 팀을 볼 수 있는 사람과 프로젝트 관리자에게만 나오고, 풀 리퀘스트를 볼 수 있는 구성원이 있는 팀뿐이다. 구성원 한 명이 리뷰하면 그 사람이 든 팀의 요청이 모두 지워진다. 요청은 `POST …/pullRequest/:번호/reviewRequests`에 `{"reviewer": "조직/팀"}`, 취소는 `POST …/teamReviewRequests/:팀 번호/delete`이다. 규칙은 [team-stage-6.md](../architecture/team-stage-6.md) 2절에 있다.
 
+## 외부 REST와 명령
+
+화면의 일은 모두 외부 REST와 `yona team` 명령으로도 할 수 있다(T7). 경로와 범위는 [api-org-search-webhook.md](../architecture/api-org-search-webhook.md)의 "조직의 팀"에 있다.
+
 ## 검증
 
-`OrganizationTeamsTest`, `TeamPagesTest`, `ProjectTeamsTest`, `UsableControlsTest`, `JoinedProjectsTest`, `TeamConcurrencyTest`, `TeamReviewRequestTest`, `TeamReviewScreenTest`, `e2e/team-screens.mjs`, `e2e/team-review.mjs`.
+`OrganizationTeamsTest`, `TeamPagesTest`, `ProjectTeamsTest`, `UsableControlsTest`, `JoinedProjectsTest`, `TeamConcurrencyTest`, `TeamReviewRequestTest`, `TeamReviewScreenTest`, `e2e/team-screens.mjs`, `e2e/team-review.mjs`, `ExternalTeamApiTest`, `ExternalTeamReviewApiTest`, `e2e/team-api.mjs`.

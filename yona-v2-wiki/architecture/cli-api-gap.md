@@ -74,6 +74,16 @@ updated: 2026-12-29
 | `org create` | `POST /orgs` | ✅ | 이름과 설명을 보낸다. 형식 오류는 400, 이름 중복은 409이다(2026-12-27 추가) |
 | `org edit` | `PATCH /orgs/{org}` | ✅ | `--name`, `--description` 중 지정한 항목만 보낸다. 로고는 웹 화면에서만 바꾼다(2026-12-27 추가) |
 
+## 팀 (X-44 T7)
+
+| CLI 명령 | 서버 REST | 상태 | 메모 |
+|---|---|---|---|
+| `team list`, `view` | `GET /orgs/{org}/teams`, `…/{team}`, `…/members`, `…/projects` | ✅ | `view`는 세 요청을 합친다 |
+| `team create`, `edit`, `delete` | `POST`, `PATCH`, `DELETE /orgs/{org}/teams[/{team}]` | ✅ | `edit`는 지정한 항목만 보낸다. `delete`는 `--yes`가 있어야 한다 |
+| `team member add`, `remove` | `PUT`, `DELETE …/members/{loginId}` | ✅ | 조직 구성원이 아니면 409 |
+| `team project add`, `remove` | `PUT`, `DELETE …/projects/{projectName}` | ✅ | 같은 조직의 프로젝트만 받는다 |
+| `pr edit --add-reviewer 조직/팀` | `POST …/requestedreviewers` | ✅ | 취소는 `DELETE …/requestedreviewers/{org}/{team}` |
+
 ## 검색
 
 | CLI 명령 | 서버 REST | 상태 | 메모 |

@@ -178,8 +178,12 @@ try {
   check('get_profile: 없는 계정은 null', run('get_profile', { login: 'nobody' }) === 'null');
   const repoToken = token; token = await admin.deviceToken('repo read:org write:org admin:org', 'yona-e2e-org');
   await admin.api('POST', '/orgs', { name: 'acme', description: '회사' });
-  check('add_team_member', run('add_team_member', { org: 'acme', login: 'dev1' }) === 'dev1');
-  check('add_team_member: 이미 구성원이면 실패', run('add_team_member', { org: 'acme', login: 'dev1' }, { fail: true }) === null);
+  await admin.api('POST', '/orgs/acme/teams', { name: '디자인' });
+  const team = async () => (await admin.api('GET', `/orgs/acme/teams/${encodeURIComponent('디자인')}/members`)).result.map((m) => m.loginId);
+  check('add_team_member: 조직 구성원이 아니면 실패하고 아무 데도 넣지 않는다', run('add_team_member', { org: 'acme', team: '디자인', login: 'dev1' }, { fail: true }) === null && !(await team()).includes('dev1') && !(await admin.api('GET', '/orgs/acme/members')).result.some((m) => m.loginId === 'dev1'));
+  check('add_org_member', run('add_org_member', { org: 'acme', login: 'dev1' }) === 'dev1' && !(await team()).includes('dev1'));
+  check('add_team_member: 진짜 팀에 넣는다', run('add_team_member', { org: 'acme', team: '디자인', login: 'dev1' }) === 'dev1' && (await team()).includes('dev1'));
+  check('add_team_member: 이미 있으면 그대로 성공', run('add_team_member', { org: 'acme', team: '디자인', login: 'dev1' }) === 'dev1');
   token = repoToken;
 
   // --- 라벨 분류, 본문 필드, 상태 요약 댓글 ---

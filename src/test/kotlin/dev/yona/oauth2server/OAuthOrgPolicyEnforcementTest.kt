@@ -133,6 +133,14 @@ class OAuthOrgPolicyEnforcementTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `승인하지 않은 앱에는 구성원의 토큰이어도 팀을 보이지 않고 승인한 뒤에는 보인다 (X-44 T7)`() {
+        val w = World(); val client = app(user()); val t = token(w.member, client)
+        fun answer() = mockMvc.perform(get("/-_-api/v1/orgs/${w.org.name}/teams").header("Authorization", bearer(t))).andReturn().response.status
+        assertEquals(200, answer()); policy.setRestricted(w.org, true, w.admin); assertEquals(403, answer())
+        policy.decide(w.org, client.id!!, dev.yona.domain.oauth2server.ApprovalState.APPROVED, w.admin); assertEquals(200, answer())
+    }
+
+    @Test
     fun `제한한 조직에서 승인하지 않은 앱에는 없는 프로젝트와 비공개 프로젝트를 같게 답한다`() {
         val w = World(); val t = token(user(), app(user())); policy.setRestricted(w.org, true, w.admin)
         fun answer(name: String) = mockMvc.perform(get("/-_-api/v1/owners/${w.org.name}/projects/$name").header("Authorization", bearer(t))).andReturn().response.let { "${it.status} ${it.contentAsString}" }

@@ -89,11 +89,11 @@ class TeamService(
     }
 
     /** 팀을 만들고 만든 사람을 담당자로 넣는다. 조직 구성원이 아닌 사이트 관리자는 넣지 않는다. */
-    fun create(organization: Organization, name: String?, description: String?, actor: User?): TeamCreation {
+    fun create(organization: Organization, name: String?, description: String?, actor: User?, notificationsEnabled: Boolean = true): TeamCreation {
         if (!canCreate(organization, actor)) return TeamCreation(null, TeamError.FORBIDDEN)
         violation(name, description)?.let { return TeamCreation(null, it) }
         if (!claimName(organization, requireNotNull(name))) return TeamCreation(null, TeamError.NAME_TAKEN)
-        val team = teams.save(Team(organization = organization, name = name, description = description, createdDate = Date()))
+        val team = teams.save(Team(organization = organization, name = name, description = description, notificationsEnabled = notificationsEnabled, createdDate = Date()))
         if (permissions.belongsToOrganization(actor?.id, organization.id)) members.save(TeamUser(team = team, user = actor, role = TeamRole.MAINTAINER, createdDate = Date()))
         audit.record(teamEvent("org.team_created", team, mapOf("description" to description)))
         return TeamCreation(team, null)

@@ -83,6 +83,7 @@ object ApiScopeRules {
         add("DELETE", "$PROJECT/pullrequests/{number}/pendingreview", ApiRequirement.Repo)
         for (part in listOf("open", "close")) add("POST", "$PROJECT/pullrequests/{number}/threads/{threadId}/$part", ApiRequirement.Repo)
         add("DELETE", "$PROJECT/pullrequests/{number}/requestedreviewers/{reviewer}", ApiRequirement.Repo)
+        add("DELETE", "$PROJECT/pullrequests/{number}/requestedreviewers/{org}/{team}", ApiRequirement.Repo)
         // 일반 REST 1차의 조회(X-19, D-40)
         add("GET", PROJECT, ApiRequirement.Repo)
         for (part in listOf("members", "assignableusers", "labels", "milestones", "issues")) add("GET", "$PROJECT/$part", ApiRequirement.Repo)
@@ -106,6 +107,13 @@ object ApiScopeRules {
         for (m in listOf("PATCH", "DELETE")) add(m, "/-_-api/v1/orgs/{org}/members/{loginId}", ApiRequirement.Scope("write:org"))
         add("POST", "/-_-api/v1/orgs", ApiRequirement.Scope("admin:org"))
         for (m in listOf("PATCH", "DELETE")) add(m, "/-_-api/v1/orgs/{org}", ApiRequirement.Scope("admin:org"))
+        // 조직의 팀(X-44): 읽기 `read:org`, 바꾸기 `write:org`. 프로젝트에 들어온 팀은 그 프로젝트의 설정이므로 `read:repo`로 읽는다
+        val teams = "/-_-api/v1/orgs/{org}/teams"
+        for (pattern in listOf(teams, "$teams/{team}", "$teams/{team}/members", "$teams/{team}/projects")) add("GET", pattern, ApiRequirement.Scope("read:org"))
+        add("POST", teams, ApiRequirement.Scope("write:org"))
+        for (m in listOf("PATCH", "DELETE")) add(m, "$teams/{team}", ApiRequirement.Scope("write:org"))
+        for (m in listOf("PUT", "DELETE")) { add(m, "$teams/{team}/members/{loginId}", ApiRequirement.Scope("write:org")); add(m, "$teams/{team}/projects/{projectName}", ApiRequirement.Scope("write:org")) }
+        add("GET", "$PROJECT/teams", ApiRequirement.RepoRead)
         // 웹훅(X-30b, D-49): 읽기 `read:repo_hook`, 만들기 `write:repo_hook`, 삭제 `admin:repo_hook`(`repo`가 셋을 포함한다)
         add("GET", "$PROJECT/hooks", ApiRequirement.Scope("read:repo_hook"))
         add("POST", "$PROJECT/hooks", ApiRequirement.Scope("write:repo_hook"))

@@ -48,7 +48,7 @@ v1.6에 없는 추가 항목이다. 개인용 API 토큰으로 풀 리퀘스트�
 | `DELETE /{number}/fromBranch`, `POST /{number}/fromBranch/restore` | 수정 | 병합된 풀 리퀘스트의 출발 브랜치 지우기와 되살리기. 병합하지 않았거나 기본 브랜치이거나 규칙 묶음이 삭제를 막으면 409이다. 토큰의 범위가 출발 프로젝트에도 닿아야 한다 |
 | `POST /{number}/assignees` `{"assignees":["로그인ID"]}` | 수정 | 1명까지, 빈 배열은 해제. 없는 사용자와 후보가 아닌 사람은 400 |
 | `POST /{number}/labels` `{"attachingLabelIds":[...],"detachingLabelIds":[...]}` | 수정 | 받는 프로젝트의 라벨만. 없는 라벨과 다른 프로젝트 라벨은 400 |
-| `POST /{number}/requestedreviewers` `{"reviewer":"로그인ID"}`, `DELETE /{number}/requestedreviewers/{로그인ID}` | 수정 | 리뷰 요청과 취소(D-37 규칙). 작성자와 프로젝트·조직에 속하지 않은 사람, 열려 있지 않은 요청은 400. 취소할 때 없는 사용자는 404 |
+| `POST /{number}/requestedreviewers` `{"reviewer":"로그인ID"}`, `DELETE /{number}/requestedreviewers/{로그인ID}` | 수정 | 리뷰 요청과 취소(D-37 규칙). 작성자와 프로젝트·조직에 속하지 않은 사람, 열려 있지 않은 요청은 400. 취소할 때 없는 사용자는 404. 팀이면 `{"reviewer":"조직/팀"}`과 `DELETE …/requestedreviewers/{조직}/{팀}`이고 응답의 `requestedTeams`에 나온다(X-44 T7) |
 | `POST /{number}/reviews` `{"verdict","body","checkedCommitId"}` | 읽기 | 201 `{review, publishedComments}`. 승인과 변경 요청은 받아들일 권한이 필요하고 작성자는 403, 내 임시 댓글이 있으면 함께 공개되며 본문은 생략할 수 있다. 승인이나 변경 요청에 `checkedCommitId`를 보냈는데 그사이 새 커밋이 왔으면 409이다(A-714). 닫힌 요청의 승인과 변경 요청은 400 |
 | `POST /{number}/reviews/{reviewId}/dismissals` `{"message"}` | 받아들이기 | 사유 필수(없거나 이미 해제했으면 400, 없는 리뷰는 404) |
 | `POST /{number}/comments` `{"body","path","startSide","startLine","startColumn","endSide","endLine","endColumn","commitId","threadId","pending"}` | 리뷰 댓글 만들기 | 201 `{comment, threadId}`. `pending: true`는 임시 저장. 이 요청의 커밋이 아닌 `commitId`는 400, 병합 결과가 아직 없는 요청에 `commitId` 없이 새 스레드를 만들면 409 |

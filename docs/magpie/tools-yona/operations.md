@@ -12,7 +12,7 @@ Placeholder convention used below:
 - `<owner>` and `<project>` — the two halves of `<upstream>`.
 - `<login>` — a Yona login ID. `<N>` — an issue or pull request number.
 - `<title-file>`, `<body-file>` — paths of files the skill wrote with the Write tool; they hold untrusted free text verbatim.
-- `<org>` — a Yona organization (the Yona counterpart of a team).
+- `<org>` — a Yona organization. `<team>` — the name of a team in it (letters, digits, Hangul, `-`, `_`, `.`; no spaces). A team is written `<org>/<team>`.
 - `<since>`, `<end>`, `<until>` — a window: `since` inclusive, `end` / `until` exclusive. A date alone (`2026-02-01`) means 00:00 UTC; ISO-8601 (`2026-02-01T00:00:00Z`, `+09:00` allowed) is also accepted, and a value without a zone is read as UTC.
 - `$YONA_HOST` — the server base URL. The server returns relative `url` fields; every permalink below is `${YONA_HOST%/}` plus that path.
 
@@ -438,13 +438,14 @@ yona pr edit <N> -R <upstream> --add-label '<label>'
 
 ## People
 
-The Yona resolution of [`contract:people`](../people/README.md). A Yona *team* is an **organization**; Yona has no teams below it.
+The Yona resolution of [`contract:people`](../people/README.md). A Yona team belongs to an organization and is written `<org>/<team>`. It needs a Yona server 2.1 or newer.
 
 | Verb | Yona resolution |
 |---|---|
 | `get_profile(<login>)` | The recipe below: `exists` and `display_name` for any usable account (`GET /-_-api/v1/users/<login>`). `organization`, `website`, `public_email` are `null` and `linked_accounts` is `[]` because Yona keeps none of them as a public profile. A missing, locked or deleted account answers `404` and the recipe prints `null`. |
 | `list_collaborators(<repo>)` | [Collaborator lookup](#collaborator-lookup-roster). **Known limitation:** Yona site administrators can read every project and the members endpoint leaves them out, and on a public project everybody can read. The skill must therefore tell the maintainer that the list is the project roster, not every reader. |
-| `add_team_member(<org>, <login>)` | The recipe below, a write; run only after the skill's confirmation. The answer is `409` when the person is a member already. |
+| `add_team_member(<org>/<team>, <login>)` | The recipe below, a write; run only after the skill's confirmation. It succeeds without a change when the person is in the team already. The answer is `409` (`not a member of the organization`) when the person is outside the organization: **stop and tell the maintainer**. Do not add the person to the organization on your own, because organization membership also grants access that has nothing to do with the team. |
+| add a person to the organization first | `add_org_member` below, only when the maintainer asks for it after that `409`. The caller must be an organization administrator. |
 | the authenticated user (`<viewer>`) | [Authentication](#authentication) |
 
 <!-- recipe:get_profile -->
@@ -456,6 +457,12 @@ else echo "$out" >&2; exit 1; fi
 ```
 
 <!-- recipe:add_team_member -->
+```bash
+team=$(jq -rn --arg t "<team>" '$t | @uri')
+echo '{}' | yona api -X PUT "/-_-api/v1/orgs/<org>/teams/$team/members/<login>" --input - | jq -r '.result.loginId'
+```
+
+<!-- recipe:add_org_member -->
 ```bash
 jq -n --arg login "<login>" '{loginId: $login, role: "member"}' \
   | yona api -X POST /-_-api/v1/orgs/<org>/members --input - | jq -r '.result.loginId'
