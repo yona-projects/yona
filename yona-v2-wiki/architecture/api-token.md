@@ -64,7 +64,7 @@ GitHub 공식 문서([OAuth 앱의 범위](https://docs.github.com/en/apps/oauth
 - 토큰으로 할 수 있는 일 = **범위가 허용하는 일 ∧ 토큰 주인의 실제 권한**이다(D-36). 범위는 권한을 더하지 못하고 줄이기만 한다.
 - 범위 없는 토큰은 범위가 필요 없는 요청(`GET /user`)만 한다. 공개 프로젝트를 읽는 것도 대응표가 범위를 요구하므로 403이다(GitHub의 "범위 없음"과 다르다).
 - Yona의 프로젝트 공개 범위는 `PUBLIC`, `PROTECTED`, `PRIVATE` 셋이다(GitHub은 공개와 비공개 둘). `public_repo`는 **`PUBLIC` 프로젝트만**이고 `PROTECTED`와 `PRIVATE`는 `repo`가 필요하다.
-- 연산은 Yona 권한 모델의 `Operation`(`READ`, `UPDATE`, `DELETE`, `ACCEPT`(병합), `REOPEN`, `CLOSE`, `WATCH`, `LEAVE`, `ASSIGN_ISSUE`)과 만들기 권한(`isProjectResourceCreatable`)을 그대로 쓴다. 토큰은 새 연산을 만들지 않는다.
+- 연산은 Yona 권한 모델의 `Operation`(`READ`, `UPDATE`, `DELETE`, `ACCEPT`(병합), `REOPEN`, `CLOSE`, `WATCH`, `LEAVE`)과 만들기 권한(`isProjectResourceCreatable`)을 그대로 쓴다. 토큰은 새 연산을 만들지 않는다.
 
 **범위별 허용 범위**
 

@@ -151,7 +151,7 @@ updated: 2027-01-01
 
 | 메서드:줄 | 관리자 분기 | 비관리자 규칙과의 차이 |
 |---|---|---|
-| `isAllowed` | `if (isSiteManager(user)) return true`. 모든 리소스, 모든 연산(READ, UPDATE, DELETE, WATCH, LEAVE, ACCEPT, CLOSE, REOPEN, ASSIGN_ISSUE)에서 나머지 규칙보다 먼저 true | 앞의 세 줄만 예외: `orgPolicy.masks(resource)`이면 요청자를 익명(null)으로 바꾸므로 **관리자도 우회하지 못한다**(OAuth 조직 정책, X-39). 사이트가 익명 접근을 막고 `user == null`이면 false. 남이 쓴 이슈 초안과 거기 딸린 리소스는 **관리자도 false**이다(`isHiddenDraftFrom`, 삭제는 제외, A-688) |
+| `isAllowed` | `if (isSiteManager(user)) return true`. 모든 리소스, 모든 연산(READ, UPDATE, DELETE, WATCH, LEAVE, ACCEPT, CLOSE, REOPEN)에서 나머지 규칙보다 먼저 true | 앞의 세 줄만 예외: `orgPolicy.masks(resource)`이면 요청자를 익명(null)으로 바꾸므로 **관리자도 우회하지 못한다**(OAuth 조직 정책, X-39). 사이트가 익명 접근을 막고 `user == null`이면 false. 남이 쓴 이슈 초안과 거기 딸린 리소스는 **관리자도 false**이다(`isHiddenDraftFrom`, 삭제는 제외, A-688) |
 | `isProjectResourceAllowed` | 관리자 분기 없음. `isAllowed`가 이미 허용했으므로 여기까지 오지 않는다 | 프로젝트 이전 요청(PROJECT_TRANSFER)의 수락도 관리자는 앞의 `isAllowed`에서 통과한다. 작성자 권한(board-F14)은 그 프로젝트를 볼 수 있을 때(공개이거나 구성원이거나 조직 그룹 구성원)만 주는데 관리자는 이 줄에 닿기 전에 통과하므로 영향이 없다 |
 | `isProjectResourceCreatable` | 관리자는 모든 종류를 만들 수 있다(비공개 프로젝트의 비멤버도) | 일반 로그인 사용자는 공개 프로젝트에서 `PUBLIC_CREATABLE_TYPES`(이슈, 게시글, 두 댓글, 포크, 커밋 댓글, 리뷰 댓글)만. **`orgPolicy.masks(project)`이면 관리자도 false** |
 | `isResourceCreatable` | 컨테이너가 프로젝트 소속이면 위 메서드로 넘어가 관리자가 통과. 전역 컨테이너는 `isGlobalResourceCreatable`(로그인이면 누구나) | 컨테이너가 남의 이슈 초안이면 관리자도 false |

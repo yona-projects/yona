@@ -280,6 +280,13 @@ try {
     }
     return seen;
   });
+  await scene('원본의 구성원이 아닌 사람도 자기 포크에 푸시한 브랜치의 안내를 원본의 목록에서 본다', 'outsider', { mine: 1, others: 0 }, async () => {
+    await create('pushy', 'PUBLIC'); await new Session(server.base).signup('outsider', 'Name outsider', 'outsider@example.com'); const outsider = await new Session(server.base).login('outsider'); await outsider.deviceToken();
+    const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await c.addCookies(outsider.playwrightCookies()); pages.outsider = await c.newPage();
+    await outsider.api('POST', '/owners/acme/projects/pushy/forks', { owner: 'outsider', name: 'pushyfork' });
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-screens-banner-')); git(dir, 'clone', '-q', `http://outsider:${outsider.token}@${server.base.slice(7)}/outsider/pushyfork`, '.'); git(dir, 'checkout', '-qb', 'just-pushed'); writeFileSync(join(dir, 'banner.txt'), 'b'); git(dir, 'add', '.'); git(dir, 'commit', '-qm', 'banner'); git(dir, 'push', '-q', 'origin', 'just-pushed'); rmSync(dir, { recursive: true, force: true });
+    const link = 'a[href*="pushyfork/newPullRequestForm?fromBranch="][href*="just-pushed"]'; await go('boss', '/acme/pushy/pullRequests'); const others = await count('boss', link); await go('outsider', '/acme/pushy/pullRequests'); return { mine: await count('outsider', link), others };
+  });
   await scene('비공개 포크에서 온 풀 리퀘스트의 수정 화면에서 커밋을 눌러 연다', 'lead', { links: true, opened: 200 }, async () => {
     const { stranger, lead } = sessions; const found = (await lead.api('GET', '/owners/acme/projects/open/pullrequests?state=open')).items[0]; await stranger.api('PATCH', '/owners/stranger/projects/openfork', { scope: 'PRIVATE' });
     await go('lead', `/acme/open/pullRequest/${found.number}/editform`); const link = pages.lead.locator('#mergeResult .commit-id a').first(); await link.waitFor({ state: 'attached', timeout: 15000 }); const href = await link.getAttribute('href');

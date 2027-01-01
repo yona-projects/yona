@@ -36,9 +36,9 @@ class TeamReadTest : AbstractIntegrationTest() {
     @Autowired private lateinit var given: TeamTestSupport
 
     @Test
-    fun `읽기 팀이 비공개 프로젝트에서 하는 일은 공개 프로젝트의 로그인 사용자와 같고 담당자가 될 수 있다`() {
+    fun `읽기 팀이 비공개 프로젝트에서 하는 일은 공개 프로젝트의 로그인 사용자와 같다`() {
         val organization = given.organization(); val secret = given.project(organization)
-        val visitor = accessControl.abilities(given.user(), given.project(organization, scope = ProjectScope.PUBLIC)) + "ASSIGN_ISSUE PROJECT"
+        val visitor = accessControl.abilities(given.user(), given.project(organization, scope = ProjectScope.PUBLIC))
         assertEquals(listOf(visitor, visitor), listOf(given.teammate(organization, secret, READ), given.teammate(organization, all = READ)).map { accessControl.abilities(it, secret) })
         assertEquals(emptySet(), accessControl.abilities(given.orgUser(organization), secret))
     }

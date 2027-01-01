@@ -287,19 +287,6 @@ class AccessControlTest : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `이슈 담당자 지정은 멤버와 공개 또는 보호 프로젝트의 조직 구성원에게 허용된다`() {
-        val owner = user()
-        val org = organization()
-        val publicProject = project(ProjectScope.PUBLIC, owner, org)
-        val privateProject = project(ProjectScope.PRIVATE, owner, org)
-        val orgMember = user().also { joinOrg(it, org, RoleType.ORG_MEMBER) }
-        val member = user().also { join(it, privateProject, ProjectRole.MEMBER) }
-        assertTrue(allowed(orgMember, GlobalResource(publicProject.id.toString(), ResourceType.PROJECT), Operation.ASSIGN_ISSUE))
-        assertFalse(allowed(orgMember, GlobalResource(privateProject.id.toString(), ResourceType.PROJECT), Operation.ASSIGN_ISSUE))
-        assertTrue(allowed(member, GlobalResource(privateProject.id.toString(), ResourceType.PROJECT), Operation.ASSIGN_ISSUE))
-    }
-
-    @Test
     fun `임시 첨부는 올린 사람만 쓸 수 있다`() {
         val uploader = user()
         val attachment = GlobalResource("7", ResourceType.ATTACHMENT, container = GlobalResource(uploader.id.toString(), ResourceType.USER))
@@ -528,7 +515,6 @@ class AccessControlTest : AbstractIntegrationTest() {
         val project = project(ProjectScope.PUBLIC, user())
         val member = user().also { join(it, project, ProjectRole.MEMBER) }
         assertFalse(allowed(member, projectResource(project, ResourceType.BOARD_POST), Operation.LEAVE))
-        assertFalse(allowed(member, projectResource(project, ResourceType.BOARD_POST), Operation.ASSIGN_ISSUE))
     }
 
     // --- 생성 권한 ---

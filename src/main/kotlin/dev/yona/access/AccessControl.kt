@@ -206,11 +206,6 @@ class AccessControl(
     // --- 전역 리소스 ---
 
     private fun isGlobalResourceAllowed(user: User?, resource: GlobalResource, operation: Operation): Boolean {
-        if (operation == Operation.ASSIGN_ISSUE && resource.type == ResourceType.PROJECT) {
-            val project = findProject(resource) ?: return false
-            return isProjectReader(user, project) || (!project.isPrivate() && isOrganizationMember(project.organization, user))
-        }
-
         // 임시 첨부는 올린 사람만 쓸 수 있다.
         if (resource.type == ResourceType.ATTACHMENT && resource.container?.type == ResourceType.USER) {
             return user?.id?.toString() == resource.container.id

@@ -552,4 +552,14 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 9, title = "글", body = crlf, authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
         postingService.update(post, member, dev.yona.domain.board.PostForm("글", lf, false, false), notifyMail = false); assertEquals(null, post.history)
     }
+
+    @Autowired private lateinit var pushed: dev.yona.domain.project.PushedBranchRepository
+
+    @Test
+    fun `포크에 최근 푸시한 사람은 원본의 구성원이 아니어도 풀 리퀘스트 목록에서 안내를 본다 (I-729)`() {
+        project.projectScope = ProjectScope.PUBLIC; projects.save(project); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); val outsider = given.user()
+        val fork = given.project(owner = outsider.loginId, scope = ProjectScope.PUBLIC).also { it.originalProject = project; projects.save(it); repositories.createRepository(it); given.join(outsider, it, RoleType.MANAGER) }
+        pushed.save(dev.yona.domain.project.PushedBranch(pushedDate = java.util.Date(), name = "refs/heads/feature", project = fork)); em.flush()
+        assertEquals(listOf(true, false), listOf(outsider, given.user()).map { screen.page(it, "$base/pullRequests").select("a[href*=newPullRequestForm?fromBranch=]").isNotEmpty() })
+    }
 }

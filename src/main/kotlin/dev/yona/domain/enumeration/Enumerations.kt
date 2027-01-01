@@ -121,13 +121,13 @@ enum class PullRequestCommitState { PRIOR, CURRENT }
 enum class PropertyName { MAILBOX_LAST_SEEN_UID, MAILBOX_LAST_UID_VALIDITY, UPDATE_NOTICE_OFF }
 
 /**
- * 리소스에 대해 수행하는 연산의 종류이다. 권한 검사의 입력이다 (v1.6 `models.enumeration.Operation`).
+ * 리소스에 대해 수행하는 연산의 종류이다. 권한 검사의 입력이다 (v1.6 `models.enumeration.Operation`). v1.6의 `ASSIGN_ISSUE`는 2017년부터 부르는 곳이 없어 옮기지 않는다(D-180).
  *
  * @property value 화면과 URL에서 쓰는 소문자 이름
  */
 enum class Operation(val value: String) {
     READ("read"), UPDATE("edit"), DELETE("delete"), ACCEPT("accept"), REOPEN("reopen"),
-    CLOSE("close"), WATCH("watch"), LEAVE("leave"), ASSIGN_ISSUE("assign_issue");
+    CLOSE("close"), WATCH("watch"), LEAVE("leave");
 }
 
 /**

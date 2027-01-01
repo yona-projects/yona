@@ -237,7 +237,7 @@ class PullRequestListController(
     private fun pushedBranchRows(project: Project, viewer: User?): List<PushedBranchRow> {
         val branches = if (project.originalProject != null) {
             recentlyPushed(project)
-        } else if (accessControl.isProjectResourceCreatable(viewer, project, ResourceType.PULL_REQUEST) && viewer != null) {
+        } else if (viewer != null) { // 포크한 사람은 원본의 구성원이 아닐 때가 많다. v1.6은 구성원에게만 보였다(I-729)
             projects.findByOwnerAndOriginalProjectId(viewer.loginId.orEmpty(), requireNotNull(project.id)).flatMap { recentlyPushed(it) }
         } else {
             emptyList()
