@@ -7,7 +7,6 @@ import dev.yona.domain.enumeration.ResourceType
 import dev.yona.domain.issue.RecentIssueService
 import dev.yona.domain.project.ProjectService
 import dev.yona.domain.project.RecentVisitService
-import dev.yona.repository.ProjectReadmeService
 import dev.yona.security.CurrentUserProvider
 import dev.yona.web.access.AnonymousCheck
 import dev.yona.web.access.IsAllowed
@@ -29,12 +28,12 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 @AnonymousCheck
 class BoardViewController(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projectService: ProjectService,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
     private val assembler: BoardViewAssembler,
     private val attachmentJson: dev.yona.web.AttachmentJson,
-    private val readme: ProjectReadmeService,
     private val recentVisits: RecentVisitService,
     private val recentIssues: RecentIssueService,
     private val views: ProjectViewFactory,
@@ -50,7 +49,7 @@ class BoardViewController(
         val post = postings.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         val viewer = currentUserProvider.get().user
-        val body = if (post.readme == true && dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) readme.readFirstFound(project).orEmpty() else post.body
+        val body = readmePosts.body(post)
 
         if (request.getHeader("Accept").orEmpty().contains("application/json")) {
             val comments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(post.id)).map { comment ->

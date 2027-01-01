@@ -486,4 +486,17 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(200, screen.send(admin, "$base/cancel/enroll").status); em.flush()
         assertEquals(false, admin.enrolledProjects.any { it.id == project.id })
     }
+
+    @Autowired private lateinit var issueJson: dev.yona.web.api.IssueJson
+    @Autowired private lateinit var imports: dev.yona.domain.issue.ExternalIssueService
+    @Autowired private lateinit var migration: dev.yona.domain.migration.MigrationService
+
+    @Test
+    fun `저장소의 README를 보이는 글은 REST와 옮기기에서도 저장소의 내용이다 (I-716)`() {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 README".toByteArray()))
+        val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = "옛 글", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = true, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
+        assertEquals("새 README", issueJson.postingDetail(post)["body"])
+        assertEquals(true, "새 README" in migration.posts(project, false).toString())
+        assertEquals("새 README", imports.importFromPosting(post).body)
+    }
 }

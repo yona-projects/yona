@@ -152,12 +152,14 @@ try {
     await guest.api('POST', '/owners/guest/projects/lib/members', { loginId: 'lead', role: 'member' }); const page = await go('lead', '/guest/lib/newPullRequestForm'); const listed = () => pages.lead.locator('#fromProjectId option', { hasText: 'libfork' }).count(); const hidden = await listed();
     await boss.api('PATCH', '/owners/acme/projects/libfork', { isCodeAccessibleMemberOnly: false }); await go('lead', '/guest/lib/newPullRequestForm'); return { page, hidden, open: await listed() };
   });
-  await scene('커밋할 수 없는 조직 관리자는 README 글을 고칠 수 없고 README 표시가 남는다', 'chief', { member: 1, chief: 0, keys: [true, false], marked: 1 }, async () => {
+  await scene('커밋할 수 없는 조직 관리자는 README 글을 고칠 수 없고 README 표시가 남는다', 'chief', { member: 1, chief: 0, keys: [true, false], marked: 1, rest: [true, 400] }, async () => {
     await go('member', '/acme/closed/postform?readme=true'); await pages.member.locator('#title input, input#title').first().fill('README'); await Promise.all([pages.member.waitForNavigation({ waitUntil: 'networkidle' }), pages.member.locator('form[enctype] button.ybtn-success').first().click()]);
     const at = '/acme/closed/post/1/editform'; const save = 'form[enctype] button.ybtn-success'; await go('member', at); const member = await count('member', save); await go('chief', at); const chief = await count('chief', save);
     if (chief) await Promise.all([pages.chief.waitForNavigation({ waitUntil: 'networkidle' }), pages.chief.locator(save).first().click()]);
     const keys = []; for (const id of ['member', 'chief']) { await go(id, '/acme/closed/post/1'); await pages[id].keyboard.press('e'); await pages[id].waitForTimeout(1500); keys.push(pages[id].url().endsWith('/editform')); }
-    await go('chief', '/acme/closed/posts'); return { member, chief, keys, marked: await pages.chief.locator('.badge', { hasText: 'README' }).count() };
+    const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-readme-')); git(dir, 'clone', '-q', remote('member', 'closed'), '.'); writeFileSync(join(dir, 'README.md'), '푸시한 README\n'); git(dir, 'commit', '-qam', 'readme'); git(dir, 'push', '-q', 'origin', 'HEAD'); rmSync(dir, { recursive: true, force: true });
+    const post = '/owners/acme/projects/closed/posts/1'; const read = (await sessions.member.api('GET', post)).result.body.includes('푸시한 README'); const refused = await sessions.member.api('PATCH', post, { body: '새 글' }).then(() => 200, (e) => Number(/\b(4\d\d)\b/.exec(e.message)?.[1]));
+    await go('chief', '/acme/closed/posts'); return { member, chief, keys, marked: await pages.chief.locator('.badge', { hasText: 'README' }).count(), rest: [read, refused] };
   });
   await scene('가입을 신청한 뒤 사이트 관리자가 된 사람도 신청을 취소한다', 'plain', { before: 1, after: 0 }, async () => {
     const press = async () => { await pages.plain.locator('li:has(.enrollBtn) button.dropdown-toggle').first().click(); await pages.plain.locator('.enrollBtn').first().click(); await pages.plain.waitForTimeout(1500); };

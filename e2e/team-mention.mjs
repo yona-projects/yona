@@ -130,6 +130,10 @@ try {
     await boss.api('POST', '/orgs/acme/projects', { name: 'QA', scope: 'PUBLIC', vcs: 'GIT' }); await boss.api('POST', '/orgs/acme/teams', { name: 'QA팀' });
     await comment('boss', '/acme/open/issue/1', '@acme/QA팀 스무째부름'); const insider = (await last('boss')).links; await go('stranger', '/acme/open/issue/1'); return { insider, outsider: (await last('stranger')).links };
   });
+  await scene('댓글에서 자기 팀을 부른 사람은 자기 댓글의 알림을 받지 않는다', 'crew', { boss: true, crew: false }, async () => {
+    await boss.api('POST', '/orgs/acme/teams', { name: 'selfcall' }); for (const id of ['boss', 'crew']) await boss.api('PUT', `/orgs/acme/teams/selfcall/members/${id}`, { role: 'member' });
+    await comment('crew', '/acme/secret/issue/1', '@acme/selfcall 스물한째부름'); return notified('스물한째부름', ['boss', 'crew']);
+  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

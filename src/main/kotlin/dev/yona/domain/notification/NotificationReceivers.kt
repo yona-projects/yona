@@ -329,14 +329,14 @@ class NotificationReceivers(
      */
     @Transactional(readOnly = true)
     fun forIssueComment(issue: Issue, commentAuthorId: Long?, contents: String, parentComment: IssueComment?, eventType: EventType, current: User?): Set<User> =
-        forIssueComment(issue, commentAuthorId, contents, parentComment, eventType, current, mentions::mentionedUsers)
+        forIssueComment(issue, commentAuthorId, contents, parentComment, eventType, current) { mentions.mentionedUsers(it, current?.id ?: commentAuthorId) }
 
     /**
      * 댓글을 쓰는 [viewer]에게 미리 보여 줄 수신자이다. [viewer]가 구성원을 볼 수 없는 조직, 팀, 프로젝트는 불렀어도 펼치지 않고, 이슈를 읽을 수 없어 알림을 받지 못할 사람은 뺀다(로드맵 I-73).
      */
     @Transactional(readOnly = true)
     fun previewOfIssueComment(issue: Issue, contents: String, parentComment: IssueComment?, viewer: User?): List<User> = accessControl.readersAmong(
-        forIssueComment(issue, viewer?.id, contents, parentComment, EventType.NEW_COMMENT, viewer) { mentions.mentionedUsersVisibleTo(viewer, it) }, lookup.get(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString())
+        forIssueComment(issue, viewer?.id, contents, parentComment, EventType.NEW_COMMENT, viewer) { mentions.mentionedUsersVisibleTo(viewer, it, viewer?.id) }, lookup.get(ResourceType.ISSUE_POST, requireNotNull(issue.id).toString())
     )
 
     private fun forIssueComment(
@@ -356,7 +356,7 @@ class NotificationReceivers(
         commentReceivers(
             ResourceType.BOARD_POST, requireNotNull(posting.id).toString(), requireNotNull(posting.project?.id), posting.authorLoginId, posting.authorId, null,
             commentAuthorId, contents, parentComment?.let { Parent(it.authorId, it.contents.orEmpty(), postingComments.findByParentCommentIdOrderByIdAsc(requireNotNull(it.id)).mapNotNull { c -> c.authorId }) },
-            eventType, current, mentions::mentionedUsers
+            eventType, current, { mentions.mentionedUsers(it, current?.id ?: commentAuthorId) }
         )
 
     private class Parent(val authorId: Long?, val contents: String, val childAuthorIds: List<Long>)

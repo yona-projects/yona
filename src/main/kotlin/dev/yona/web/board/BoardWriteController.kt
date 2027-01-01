@@ -155,7 +155,7 @@ class BoardWriteController(
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val base = if (mayCommit(viewer, project)) baseCommit(project, null) else null
-        val body = if (posting.readme == true && dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.README_POSTING)) readmeService.readFirstFound(project) else posting.body
+        val body = readmePosts.body(posting)
         return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), body.orEmpty(), posting.title.orEmpty()).addObject("baseCommit", base.orEmpty())
     }
 

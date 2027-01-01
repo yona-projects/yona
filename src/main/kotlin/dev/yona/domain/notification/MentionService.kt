@@ -58,18 +58,20 @@ class MentionService(
     /**
      * [body]에서 멘션된 사용자를 나온 순서대로 모은다. 없는 이름은 건너뛴다. 같은 멘션은 한 번만 찾고 사용자, 조직, 팀은 한꺼번에 조회한다.
      * 서로 다른 멘션은 앞에서부터 [MAX_MENTIONS]개까지만 본다. 본문 하나로 질의를 끝없이 일으키지 못하게 하기 위해서이다.
+     *
+     * @param writerId 정하면 이 사람은 자기가 속한 팀을 불러도 들지 않는다. 자신을 직접 부르면 든다(I-715)
      */
     @Transactional(readOnly = true)
-    fun mentionedUsers(body: String): Set<User> = resolve(body, null)
+    fun mentionedUsers(body: String, writerId: Long? = null): Set<User> = resolve(body, null, writerId)
 
     /**
      * [mentionedUsers]와 같지만 [viewer]가 구성원을 볼 수 없는 묶음은 펼치지 않는다: 속하지 않은 조직과 그 팀, 읽을 수 없는 프로젝트. 멘션된 사람을 화면에 보여 줄 때 쓴다. 그러지 않으면
      * 이름을 넣어 보는 것만으로 비공개 프로젝트와 조직의 구성원을 알 수 있다(로드맵 I-73).
      */
     @Transactional(readOnly = true)
-    fun mentionedUsersVisibleTo(viewer: User?, body: String): Set<User> = resolve(body, Viewer(viewer))
+    fun mentionedUsersVisibleTo(viewer: User?, body: String, writerId: Long? = null): Set<User> = resolve(body, Viewer(viewer), writerId)
 
-    private fun resolve(body: String, viewer: Viewer?): Set<User> {
+    private fun resolve(body: String, viewer: Viewer?, writerId: Long?): Set<User> {
         val words = wordsIn(body).distinct().take(MAX_MENTIONS).associateWith { MentionNames.candidates(it) }
         val names = words.values.flatten().distinct()
         if (names.isEmpty()) return emptySet()
@@ -82,7 +84,7 @@ class MentionService(
 
         /** [name]이 가리키는 사람이다. 그런 이름이 없으면 `null`이고, 있지만 부를 사람이 없으면 비어 있다. */
         fun people(name: String): List<User>? {
-            teamOf[name.lowercase()]?.let { team -> return if (inOrganization(team.organization?.id)) teamMembers[team.id].orEmpty() else emptyList() }
+            teamOf[name.lowercase()]?.let { team -> return if (inOrganization(team.organization?.id)) teamMembers[team.id].orEmpty().filter { it.id != writerId } else emptyList() }
             if ('/' in name) return projectService.findByOwnerAndProjectName(name.substringBeforeLast("/"), name.substringAfterLast("/"))?.let { project ->
                 if (viewer != null && !accessControl.isAllowed(viewer.user, project.asResource(), Operation.READ)) emptyList() else projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNull { it.user }
             }

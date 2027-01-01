@@ -86,6 +86,19 @@ class TeamMentionTest : AbstractIntegrationTest() {
         assertEquals(listOf(false, false, false, true, true), listOf(linked("QA팀"), linked("QA팀", forMail = true), linked("QA비밀"), linked("QA에서"), linked("QA")))
     }
 
+    @Autowired private lateinit var receivers: NotificationReceivers
+
+    @Test
+    fun `댓글에서 자기 팀을 부른 사람은 자기 댓글의 알림을 받지 않고 자신을 직접 부르면 받는다 (I-715)`() {
+        val team = given.team(organization, "mine"); val writer = given.orgUser(organization); val mate = given.orgUser(organization); given.put(team, writer); given.put(team, mate)
+        val issue = given.issue(given.project(organization, scope = ProjectScope.PUBLIC), author = writer)
+        fun told(text: String, current: User?) = receivers.forIssueComment(issue, writer.id, text, null, dev.yona.domain.enumeration.EventType.NEW_COMMENT, current).map { it.loginId }.toSet()
+        fun shown(text: String) = receivers.previewOfIssueComment(issue, text, null, writer).map { it.loginId }.toSet()
+        val call = "@${organization.name}/mine 확인"
+        assertEquals(listOf(setOf(mate.loginId), setOf(mate.loginId), setOf(mate.loginId)), listOf(told(call, writer), told(call, null), shown(call)))
+        assertEquals(setOf(mate.loginId, writer.loginId), told("$call @${writer.loginId}", writer))
+    }
+
     @Test
     fun `팀을 여럿 불러도 질의가 늘지 않는다`() {
         val names = (1..12).map { n -> given.team(organization, "q$n").also { given.put(it, given.orgUser(organization)) }.name }

@@ -121,7 +121,7 @@ class ExternalBoardWriteApiController(
     @ApiOperation(operationId = "patchPost", tags = [ApiTags.BOARD], summary = "게시글 부분 수정", description = "`title`, `body` 중 보낸 항목만 바꾼다. 공지와 README 표시는 그대로 두고 본문이 바뀌면 변경 이력이 쌓인다. 제목이 비거나 저장소의 README를 보이는 글의 `body`를 보내면 400이다. 구성원은 남의 글도 고친다.")
     @BodyDoc(description = "바꿀 항목", required = true, content = [Content(schema = Schema(implementation = PostPatchRequest::class))])
     @ApiResponse(responseCode = "200", description = "고친 게시글", content = [Content(schema = Schema(implementation = PostResult::class))])
-    @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나 제목이 비었거나 255자를 넘거나 값의 형식이 틀렸다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
+    @ApiResponse(responseCode = "400", description = "보낸 항목이 없거나, 제목이 비었거나 255자를 넘거나, 값의 형식이 틀렸거나, 저장소의 README를 보이는 글의 `body`를 보냈다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @ApiResponse(responseCode = "404", description = "글이 없다.", content = [Content(schema = Schema(ref = "#/components/schemas/ErrorResponse"))])
     @PatchMapping("$PROJECT/posts/{number:[0-9]+}")
     @Transactional

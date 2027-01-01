@@ -16,7 +16,6 @@ import dev.yona.domain.user.UserDisplay
 import dev.yona.domain.user.UserRepository
 import dev.yona.markdown.MarkdownRenderer
 import dev.yona.markdown.ProjectMarkdownRenderer
-import dev.yona.repository.ProjectReadmeService
 import dev.yona.security.AvatarService
 import dev.yona.web.AttachmentListing
 import dev.yona.web.TemplateHelper
@@ -43,7 +42,6 @@ class BoardViewAssembler(
     private val attachmentListing: AttachmentListing,
     private val labelService: IssueLabelService,
     private val formOptions: IssueFormOptions,
-    private val readme: ProjectReadmeService,
     private val helper: TemplateHelper,
     private val entityManager: EntityManager
 ) {
@@ -53,7 +51,7 @@ class BoardViewAssembler(
         val resource = post.asResource()
         val lang = viewer?.lang
         // README 글은 저장소 README를 본문으로 보여 준다. 저장소에 README가 없으면 빈 본문이다 (v1.6 `StringUtils.defaultString(BareRepository.readREADME(project))`).
-        val body = if (readmePosts.showsRepositoryFile(post)) readme.readFirstFound(project).orEmpty() else post.body.orEmpty()
+        val body = readmePosts.body(post).orEmpty()
         val author = post.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
         val allComments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(postId)
         val projectLabels = labelService.labels(project)

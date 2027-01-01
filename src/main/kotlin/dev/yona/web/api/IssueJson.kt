@@ -22,6 +22,7 @@ import java.util.TimeZone
  */
 @Component
 class IssueJson(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val users: UserRepository,
     private val comments: IssueCommentRepository,
     private val postingComments: PostingCommentRepository,
@@ -79,7 +80,7 @@ class IssueJson(
         val node = linkedMapOf<String, Any?>(
             "number" to posting.number, "id" to posting.id, "title" to posting.title, "type" to ResourceType.BOARD_POST.name,
             "author" to author(context.users[posting.authorId]),
-            "createdAt" to iso(posting.createdDate), "updatedAt" to iso(posting.updatedDate), "body" to posting.body, "owner" to project.owner, "projectName" to project.name
+            "createdAt" to iso(posting.createdDate), "updatedAt" to iso(posting.updatedDate), "body" to readmePosts.body(posting), "owner" to project.owner, "projectName" to project.name
         )
         if (files.isNotEmpty()) node["attachments"] = files
         val plain = context.comments(requireNotNull(posting.id))

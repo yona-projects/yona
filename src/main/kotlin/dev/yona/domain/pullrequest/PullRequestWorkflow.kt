@@ -251,7 +251,7 @@ class PullRequestWorkflow(
         val body = newBody ?: pullRequest.body
         // 받는 브랜치마다 요구하는 승인이 다르고 보내는 브랜치마다 코드가 다르므로, 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
         fun changed(old: String?, new: String) = old.orEmpty().removePrefix("refs/heads/") != new.removePrefix("refs/heads/")
-        // 병합된 요청의 이름은 적힌 모양까지 그대로 둔다
+        // 병합된 요청의 이름은 수정으로 바꾸지 않는다. 짧은 이름은 서버를 시작할 때 전체 이름이 된다(I-706)
         if (pullRequest.merged && ((newFromBranch != null && changed(pullRequest.fromBranch, newFromBranch)) || (newToBranch != null && changed(pullRequest.toBranch, newToBranch)))) return false
         val fromBranch = newFromBranch?.takeUnless { pullRequest.merged } ?: pullRequest.fromBranch.orEmpty()
         val toBranch = newToBranch?.takeUnless { pullRequest.merged } ?: pullRequest.toBranch.orEmpty()
