@@ -52,7 +52,7 @@ class ProjectVcsService(
         val projectId = requireNotNull(project.id)
         nameLocks.holdMoving(project)
         if (readme.read(project) != null) {
-            postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadmeOnVcsChange(it) }
+            postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadme(it) }
         }
 
         // 포크가 이 프로젝트를 거쳐 빌려 쓰던 LFS 객체를 갖게 한 뒤 연결을 끊는다

@@ -2,7 +2,7 @@
 title: 알림 서브시스템
 type: subsystem
 sources: [app/models/NotificationEvent.java, app/models/NotificationMail.java, app/models/UserProjectNotification.java, app/models/Watch.java, app/controllers/WatchProjectApp.java, app/controllers/NotificationApp.java, app/utils/DiffUtil.java, app/views/common/notificationMail.scala.html, app/views/index/partial_notifications.scala.html, app/views/user/edit_notifications.scala.html]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 알림 서브시스템
@@ -24,7 +24,7 @@ updated: 2026-12-31
 | 〃 공유자 | `ISSUE_SHARER_CHANGED` | 〃 | 추가는 `"" → 아이디`, 삭제는 `아이디 → ""` | 그 공유자 한 명. 연달아 합치지 않는다 |
 | 〃 라벨 | `ISSUE_LABEL_CHANGED` | 〃 | 이전, 새 라벨 설명 | 없음(저장하지 않는다) |
 | `IssueDeletedActivity` | `RESOURCE_DELETED` | `[프로젝트] 제목 (#번호)`, 리소스는 프로젝트 | 이전=본문, 새 값=지운 사람 | 실제 구독자 + 본문 멘션 − 지운 사람 |
-| `IssueCommentActivity` | `NEW_COMMENT`, `COMMENT_UPDATED` | `Re: …` | 이전=이전 내용, 새 값=댓글 | `NotificationReceivers.forIssueComment` |
+| `IssueCommentActivity` | `NEW_COMMENT`, `COMMENT_UPDATED` | `Re: …` | 이전=이전 내용, 새 값=댓글 | `NotificationReceivers.forIssueComment`. REST로 자기 댓글을 고치면 새로 부른 사람만이고 웹훅은 보내지 않는다(I-446). 글의 댓글도 같다 |
 | `PostingCreatedActivity` | `NEW_POSTING` | `[프로젝트] 제목 (번호)` | 새 값=본문 | 글의 실제 구독자 + 멘션 − 작성자 |
 | `PostingUpdatedActivity` | `POSTING_BODY_CHANGED` | `[프로젝트] 제목 (번호)` | 이전, 새 본문 | 글 필수 수신자 + 새로 멘션된 사용자(D-172). REST로 자기 글을 고치면 새로 멘션된 사용자만(D-174) |
 | `PullRequestChangedActivity`(본문) | `PULL_REQUEST_BODY_CHANGED` | `Re: [프로젝트] 제목 (#번호)` | 이전, 새 본문 | 새로 멘션된 사용자(D-174) |
@@ -38,7 +38,7 @@ updated: 2026-12-31
 수신자 규칙(`NotificationReceivers`):
 - **실제 구독자**: 프로젝트 구독자 + 리소스 직접 구독자 + 작성자(이슈는 담당자와 추천한 사용자도) − 리소스 구독 해제자, 읽을 수 없는 사용자 제외. 삭제 알림은 멘션된 사용자도 읽을 수 있는 사람만 받는다.
 - **필수 수신자**(이슈): 이슈 직접 구독자, 작성자, 공유자, 담당자, 프로젝트에서 이 이벤트를 받겠다고 한 사용자 − 구독 해제자 − 받지 않겠다고 한 사용자 − 바꾼 사람. 글은 담당자와 공유자가 없다.
-- **멘션**: 이름은 이름에 쓸 수 없는 글자에서 끝나고 조사는 따지지 않는다. `@design님`처럼 영문 이름에 한글이 붙은 것은 v1.6처럼 한글 앞까지도 찾아본다. 규칙은 `MentionNames` 한곳에 있고 본문의 링크도 같은 것을 쓴다(D-171). `@조직/팀`은 팀 구성원 모두이며 알림을 끈 팀은 부르지 않는다. 코드와 링크 안의 이름은 부르지 않는다(D-172, I-207). 읽을 수 없는 사람은 `NotificationEvents.filterReceivers`가 저장하기 직전에 거른다. 경로마다의 확인은 [team-stage-5.md](../architecture/team-stage-5.md) 4절과 `MentionReadersTest`에 있다.
+- **멘션**: 이름은 이름에 쓸 수 없는 글자에서 끝나고 조사는 따지지 않는다. `@design님`처럼 영문 이름에 한글이 붙은 것은 v1.6처럼 한글 앞까지도 찾아본다. 규칙은 `MentionNames` 한곳에 있고 본문의 링크도 같은 것을 쓴다(D-171). `@조직/팀`은 팀 구성원 모두이며 알림을 끈 팀은 부르지 않는다. 댓글을 쓴 사람은 자기 팀을 불러도 받지 않는다(I-715). 화면에서 README 글을 고치면 알림 상자가 없으므로 새로 부른 사람에게 알린다(I-723). 코드와 링크 안의 이름은 부르지 않는다(D-172, I-207). 읽을 수 없는 사람은 `NotificationEvents.filterReceivers`가 저장하기 직전에 거른다. 경로마다의 확인은 [team-stage-5.md](../architecture/team-stage-5.md) 4절과 `MentionReadersTest`에 있다.
 - **댓글**: 위에 더해 한 줄 댓글이면 이슈 작성자 대신 부모 댓글 작성자와 부모 댓글 멘션 사용자(부모 작성자가 답하면 앞 한 줄 댓글 작성자도), 활성 상태가 아닌 사용자 제외, 댓글 멘션 사용자는 마지막에 더한다.
 
 저장(`NotificationEvents`):

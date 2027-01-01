@@ -64,7 +64,7 @@ class PostingCommentCountTest : AbstractIntegrationTest() {
         val posting = postingService.create(project, author, PostForm("[공지] 안내", "본문", false, true))
         fun counts() = heads.findAll().filter { it.project?.id == project.id }.associate { it.headKeyword to it.frequency }
         val before = counts(); assertEquals(1, before.size)
-        postingService.unmarkReadmeOnVcsChange(posting)
+        postingService.unmarkReadme(posting)
         assertEquals(before, counts()); assertEquals(false, posting.readme)
     }
 }

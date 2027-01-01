@@ -107,9 +107,8 @@ class PullRequestWorkflow(
      */
     private fun checkedSource(pullRequest: PullRequest, accepter: User): String? {
         if (checks.isPending(requireNotNull(pullRequest.id))) return null
-        fun short(branch: String?) = branch.orEmpty().removePrefix("refs/heads/")
         val tip = merger.sourceTip(pullRequest)
-        if (tip != null && tip == pullRequest.checkedCommitId && short(pullRequest.checkedToBranch) == short(pullRequest.toBranch)) return tip
+        if (tip != null && tip == pullRequest.checkedCommitId && pullRequest.checkedToBranch == pullRequest.toBranch) return tip
         checks.check(requireNotNull(pullRequest.id), requireNotNull(accepter.id))
         return null
     }
@@ -249,14 +248,13 @@ class PullRequestWorkflow(
         entityManager.lockLatest(pullRequest)
         val title = newTitle ?: pullRequest.title
         val body = newBody ?: pullRequest.body
-        // 받는 브랜치마다 요구하는 승인이 다르고 보내는 브랜치마다 코드가 다르므로, 다른 브랜치로 받은 승인은 쓰지 않는다(A-713). 짧은 이름을 전체 이름으로 바꾼 것은 같은 브랜치이다
-        fun changed(old: String?, new: String) = old.orEmpty().removePrefix("refs/heads/") != new.removePrefix("refs/heads/")
-        // 병합된 요청의 이름은 수정으로 바꾸지 않는다. 짧은 이름은 서버를 시작할 때 전체 이름이 된다(I-706)
-        if (pullRequest.merged && ((newFromBranch != null && changed(pullRequest.fromBranch, newFromBranch)) || (newToBranch != null && changed(pullRequest.toBranch, newToBranch)))) return false
+        // 병합된 요청의 브랜치는 수정으로 바꾸지 않는다
+        if (pullRequest.merged && ((newFromBranch != null && newFromBranch != pullRequest.fromBranch) || (newToBranch != null && newToBranch != pullRequest.toBranch))) return false
         val fromBranch = newFromBranch?.takeUnless { pullRequest.merged } ?: pullRequest.fromBranch.orEmpty()
         val toBranch = newToBranch?.takeUnless { pullRequest.merged } ?: pullRequest.toBranch.orEmpty()
         val branchChanged = pullRequest.fromBranch.orEmpty() != fromBranch || pullRequest.toBranch.orEmpty() != toBranch
-        if (changed(pullRequest.toBranch, toBranch) || changed(pullRequest.fromBranch, fromBranch)) {
+        // 받는 브랜치마다 요구하는 승인이 다르고 보내는 브랜치마다 코드가 다르므로, 다른 브랜치로 받은 승인은 쓰지 않는다(A-713)
+        if (branchChanged) {
             reviewService.dismissApprovalsForNewBranches(pullRequest)
             pullRequest.reviewers.clear()
         }

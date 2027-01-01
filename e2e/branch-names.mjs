@@ -35,6 +35,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await context.addCookies(again.playwrightCookies()); const page = await context.newPage();
   await page.goto(at('done'), { waitUntil: 'networkidle' }); await page.screenshot({ path: join(out, '1.png') });
   check('병합된 요청에 보낸 브랜치를 지우는 단추가 있다', true, await page.getByText('브랜치 삭제').first().isVisible().catch(() => false));
+  await page.goto(`${at('open')}/editform`, { waitUntil: 'networkidle' }); check('수정 화면이 그 브랜치를 고른 채이다', ['refs/heads/open', 'refs/heads/master'], await page.evaluate(() => ['fromBranch', 'toBranch'].map((id) => document.getElementById(id).value)));
   const status = await again.api('POST', '/owners/owner/projects/web/pullrequests', { title: '또', body: '', fromBranch: 'open', toBranch: 'master' }, { ok: [200, 201, 400, 409, 422] }).then((answer) => (answer?.number ? '만들어짐' : '막힘'), (e) => `오류 ${e.message.slice(0, 80)}`);
   check('같은 두 브랜치의 요청을 또 만들 수 없다', '막힘', status);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }

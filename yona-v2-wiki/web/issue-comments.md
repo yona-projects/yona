@@ -2,7 +2,7 @@
 title: 이슈 댓글과 추천
 type: web
 sources: [app/controllers/IssueApp.java:955-1140, app/controllers/AbstractPostingApp.java:52-82, app/controllers/VoteApp.java, app/models/Comment.java, app/models/IssueComment.java]
-updated: 2026-12-29
+updated: 2027-01-01
 ---
 
 # 이슈 댓글과 추천
@@ -13,7 +13,7 @@ updated: 2026-12-29
 
 멀티파트 폼이다. 두 주소는 같은 처리이고 폼의 `id`가 있으면 그 댓글을 고친다(v1.6은 `updateComment`가 `newComment`를 그대로 부른다).
 
-1. 그 이슈에 댓글을 쓸 권한이 없으면 `403`(공개 프로젝트는 로그인한 누구나, 비공개는 구성원과 이슈를 공유받은 사람).
+1. 그 이슈에 댓글을 쓸 권한이 없으면 `403`(누가 되는지는 [접근 제어](../subsystems/access-control.md)에 있다).
 2. `contents`가 비어 있으면 `400`과 `post.comment.empty`.
 3. `id`가 있는데 이 이슈의 댓글이 아니거나 그사이 지워졌으면 `404`. 있으면 댓글 수정 권한(작성자, 구성원)을 확인하고(없으면 `403`, v1.6은 이때 작성자를 가로채 저장했지만 v2는 막는다, A-24) 내용을 바꾼다. 작성자가 `notificationMail=yes`를 보냈거나 작성자가 아닌 사람이 고치면 수정 활동을 발행한다.
 4. 새 댓글: `parentCommentId`가 있으면 한 줄 댓글(이 이슈의 댓글만 부모가 된다, A-673). 댓글의 프로젝트 번호는 이슈의 프로젝트이다. 멘션을 기록하고 이슈의 댓글 수(`numOfComments`)를 실제 수에 맞춘다. 메일 본문에 덧붙일 "이전 내용"을 만들어 활동에 싣는다(첫 댓글은 `Original issue`, 한 줄 댓글은 앞의 한 줄 댓글이나 부모 댓글, 그 밖은 바로 앞의 댓글. 형식 `--- 제목 from @아이디  시각 ---` 뒤에 내용).

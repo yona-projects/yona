@@ -25,7 +25,7 @@ import org.springframework.web.context.request.RequestContextHolder
  * - 요청 밖(예약 작업 등)에서의 질문
  * - 프로젝트 멤버 여부([projectMember]): v1.6 `User.isMemberOf(Project)`는 기억하지 않는다.
  *
- * 팀으로 얻은 권한(X-44, `decisions.md` D-84)도 여기서 더한다. 읽기는 프로젝트를 보고 의견을 쓰기만 하고([projectReader]), 쓰기는 구성원, 관리는 매니저와 같다. 등록된 구성원에게는 팀을 묻지 않는다.
+ * 팀으로 얻은 권한(X-44, `decisions.md` D-84)도 여기서 더한다. 읽기는 프로젝트를 보고 의견을 쓰기만 하고([projectReader]), 쓰기는 구성원, 관리는 매니저와 같다. 구성원, 읽기, 코드의 판정은 등록된 구성원이면 팀을 묻지 않고, 관리의 판정은 등록된 매니저가 아니면 팀도 묻는다.
  */
 @Component
 class SessionPermissions(

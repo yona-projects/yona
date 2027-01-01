@@ -433,7 +433,7 @@ updated: 2027-01-01
 
 ### 6.3 권한
 
-`FORK` 만들기(공개 프로젝트면 로그인 사용자 모두, 비공개는 구성원과 조직). Git과 Mercurial이 지원한다(`VcsCapability.FORK`).
+`FORK` 만들기(누가 되는지는 [접근 제어](../subsystems/access-control.md)에 있다). Git과 Mercurial이 지원한다(`VcsCapability.FORK`).
 
 ---
 

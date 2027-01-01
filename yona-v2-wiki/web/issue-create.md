@@ -2,7 +2,7 @@
 title: 이슈 등록
 type: web
 sources: [app/controllers/IssueApp.java:311-387, 562-660, app/views/issue/create.scala.html, app/views/issue/partial_assignee.scala.html, app/views/issue/partial_select_subtask.scala.html, app/controllers/api/ProjectApi.java:527-582, app/controllers/api/IssueApi.java:738-800, app/models/TitleHead.java, app/models/Mention.java, app/models/IssueEvent.java]
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 이슈 등록
@@ -11,7 +11,7 @@ updated: 2026-12-31
 
 ## 폼 (`GET /:user/:project/issueform`)
 
-로그인해야 하고(안내와 함께 로그인 화면) 프로젝트에 이슈를 만들 권한이 있어야 한다(공개 프로젝트는 로그인한 누구나, 비공개는 구성원). 쿼리 `parentIssueId`는 부모 이슈를 미리 고르고(이때 본문 템플릿을 쓰지 않는다), `commentId`는 숨은 값 `referCommentId`로 넘어간다.
+로그인해야 하고(안내와 함께 로그인 화면) 프로젝트에 이슈를 만들 권한이 있어야 한다(누가 되는지는 [접근 제어](../subsystems/access-control.md)에 있다). 쿼리 `parentIssueId`는 부모 이슈를 미리 고르고(이때 본문 템플릿을 쓰지 않는다), `commentId`는 숨은 값 `referCommentId`로 넘어간다.
 
 - 본문의 처음 내용은 저장소 `HEAD`의 `ISSUE_TEMPLATE.md`이다(없거나 읽을 수 없으면 빈 본문).
 - 제목은 항상 빈 값으로 시작한다. 폼은 멀티파트(`enctype=multipart/form-data`)이다.

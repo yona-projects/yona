@@ -286,13 +286,6 @@ try {
     await go('lead', `/acme/open/pullRequest/${found.number}/editform`); await pages.lead.waitForTimeout(1000);
     return { state: found.state, error: await count('lead', '#status.alert-danger'), notice: await count('lead', '#status.alert-info') };
   });
-  await scene('브랜치를 짧은 이름으로 담은 옛 풀 리퀘스트의 수정 화면이 그 브랜치를 고른 채이다', 'stranger', { from: 'master', to: 'master' }, async () => {
-    const found = (await sessions.lead.api('GET', '/owners/acme/projects/open/pullrequests?state=open')).items[0];
-    server.sql(`update pull_request set from_branch = 'master', to_branch = 'master' where id = ${found.id}`);
-    await go('stranger', `/acme/open/pullRequest/${found.number}/editform`); await pages.stranger.waitForTimeout(1000);
-    const chosen = (name) => pages.stranger.locator(`#${name}`).evaluate((box) => box.value.replace('refs/heads/', ''));
-    return { from: await chosen('fromBranch'), to: await chosen('toBranch') };
-  });
   console.log(`장면 ${step}개 가운데 ${failed}개가 실패했다`);
 } finally { await browser.close(); await server.stop(); rmSync(dataDir, { recursive: true, force: true }); }
 process.exit(failed ? 1 : 0);

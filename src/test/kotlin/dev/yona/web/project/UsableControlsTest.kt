@@ -456,14 +456,6 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals((people + left).map { it.name }, names.filter { name -> (people + left).any { it.name == name } })
     }
 
-    @Test
-    fun `브랜치를 짧은 이름으로 담은 옛 풀 리퀘스트의 수정 화면은 그 브랜치를 고른 채이다 (I-703)`() {
-        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray()))
-        val full = repositories.defaultBranch(project); val request = given.pullRequest(project, manager).also { it.fromBranch = full.removePrefix("refs/heads/"); it.toBranch = full.removePrefix("refs/heads/") }; em.flush()
-        val page = screen.page(manager, "$base/pullRequest/${request.number}/editform")
-        assertEquals(listOf(full, full), listOf("fromBranch", "toBranch").map { page.selectFirst("select[name=$it] option[selected]")?.attr("value") })
-    }
-
     @Autowired private lateinit var postings: dev.yona.domain.board.PostingRepository
 
     @Test
@@ -520,5 +512,27 @@ class UsableControlsTest : AbstractIntegrationTest() {
     fun `저장소의 README를 보이는 글은 검색 결과에서도 저장소의 내용이다 (I-720)`() {
         val post = readmePost("옛 글 낱말"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 글 낱말".toByteArray()))
         assertEquals(true, rows.rows(listOf(post), "낱말", false, member).toString().let { "새 글" in it && "옛 글" !in it })
+    }
+
+    @Autowired private lateinit var vcsChange: dev.yona.domain.project.ProjectVcsService
+
+    @Test
+    fun `README 글을 쓴 사람이 화면에서 새로 부른 사람에게 알림이 가고 보통 글은 알림 상자를 따른다 (I-723)`() {
+        val called = given.user().also { given.join(it, project) }; val post = readmePost("처음")
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "처음\n".toByteArray()))
+        fun calls() = notified.findAll().count { event -> event.eventType == dev.yona.domain.enumeration.EventType.POSTING_BODY_CHANGED && event.receivers.any { it.id == called.id } }
+        assertEquals(303, screen.send(member, "$base/post/1/edit", "title" to "README", "readme" to "on", "body" to "처음\r\n@${called.loginId}\r\n").status); em.flush(); assertEquals(1, calls())
+        post.readme = false; post.body = "보통"; postings.save(post); em.flush()
+        assertEquals(303, screen.send(member, "$base/post/1/edit", "title" to "글", "body" to "보통 @${called.loginId}").status); em.flush(); assertEquals(1, calls())
+    }
+
+    @Test
+    fun `README 표시가 풀린 글은 풀릴 때 보이던 내용을 그대로 보인다 (I-723)`() {
+        val first = readmePost("옛 글"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "푸시한 README".toByteArray()))
+        val second = postings.save(dev.yona.domain.board.Posting(project = project, number = 2, title = "새 README", body = "둘째", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = false, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
+        assertEquals(303, screen.send(member, "$base/post/2/edit", "title" to "새 README", "readme" to "on", "body" to "둘째 README").status); em.flush()
+        assertEquals(listOf("푸시한 README" to false, "둘째 README" to true), listOf(first, second).map { it.body to (it.readme == true) })
+        second.body = "옛 둘째"; postings.save(second); em.flush()
+        vcsChange.change(project, "Subversion"); assertEquals("둘째 README" to false, second.body?.trim() to (second.readme == true))
     }
 }

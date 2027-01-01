@@ -196,13 +196,15 @@ class BoardWriteController(
         // 공지 권한이 없으면 보낸 값을 무시하고 지금 값을 유지한다(A-459)
         val notice = if (allowedToNotice(viewer, project)) checked(request, "notice") else posting.notice == true
         val form = PostForm(request.getParameter("title"), body, notice, checked(request, "readme"))
-        val oldBody = shownBefore(posting, body) // 커밋하면 저장소의 README가 바뀌므로 먼저 읽는다
+        // 커밋하면 저장소의 README가 바뀌므로 먼저 읽는다
+        val oldBody = shownBefore(posting, body); val shownAsReadme = posting.readme == true
+        val other = postingService.otherReadme(project, requireNotNull(posting.number))?.let { it to readmePosts.body(it) }
         if (form.readme) {
             if (!mayCommit(viewer, project)) return ErrorViews.forbidden("error.forbidden", views.of(project))
             commitRootFile(project, viewer, "README.md", form, request)?.let { return rejected(it) }
-            postingService.unmarkOtherReadme(project, requireNotNull(posting.number))
+            other?.let { (post, shown) -> postingService.unmarkReadme(post, shown) }
         }
-        postingService.update(posting, viewer, form, request.getParameter("notificationMail") == "yes", oldBody = oldBody)
+        postingService.update(posting, viewer, form, request.getParameter("notificationMail") == "yes", notifyMentioned = shownAsReadme, oldBody = oldBody)
         val flash = postAttachments.attach(request, viewer, ResourceType.BOARD_POST, requireNotNull(posting.id))
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}", flash)
     }

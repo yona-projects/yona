@@ -11,7 +11,7 @@ sources:
   - src/main/kotlin/dev/yona/security/SessionPermissions.kt
   - src/main/kotlin/dev/yona/web/access/RepositoryAccess.kt
   - src/main/kotlin/dev/yona/ssh/SshAccess.kt
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # 팀 기능 단계 2 상세 명세: 쓰기와 관리 권한 (X-44, T2)
@@ -38,7 +38,7 @@ updated: 2026-12-31
 
 - 팀의 조직과 프로젝트의 조직이 같을 때만 센다. 가져온 데이터가 어긋나 있어도 다른 조직의 팀이 들어오지 않는다.
 - 팀이 몇 개여도 질의는 한 번이고, 읽기 요청 안에서는 결과를 기억한다.
-- 개인으로 등록된 구성원에게는 묻지 않는다. 구성원의 요청은 질의가 늘지 않는다.
+- 구성원인지, 읽을 수 있는지, 코드를 볼 수 있는지는 개인으로 등록된 구성원이면 팀을 묻지 않는다. 관리할 수 있는지는 등록된 관리자가 아니면 팀도 묻는다.
 
 ## 3. 판정을 바꾸는 곳
 
