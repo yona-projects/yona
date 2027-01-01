@@ -28,7 +28,7 @@ updated: 2027-01-01
 ## 보기
 
 - 머리(번호, 제목, 시각), 작성자, 본문(마크다운. 비면 빈 내용 표시), 변경 이력(익명은 로그인 링크, 아니면 대화상자), 체크리스트 갱신용 숨은 폼, 첨부, 구독 단추(구독 권한이 있을 때), 번역 단추(번역 API를 설정했고 로그인한 사용자만. 실패하면 알리고 다시 누를 수 있다), 편집(수정 권한이 없으면 "See text"), 삭제 대화상자, 댓글 목록과 입력, 오른쪽 창(쓰기 단추, 라벨 선택기 또는 라벨 목록). 편집과 삭제 아이콘은 본문 아래에만 있다(A-591).
-- README 글은 저장소 `HEAD` 최상위의 첫 README(`README.md`, `readme.md`, `README.markdown`, `readme.markdown`)를 본문으로 보여 준다. 읽지 못하면 저장된 본문을 그대로 보인다(v1.6은 비어 보였다, A-793). Git과 Mercurial 프로젝트에서만 그렇고 Subversion은 글의 본문을 보여 준다. 고치면 커밋하므로 커밋할 수 있는 사람만 고친다(`ReadmePosts`, A-790). 체크리스트와 외부 REST로는 본문을 바꿀 수 없고 `400`이다. 라벨과 제목은 바꾼다. 글에 저장된 본문은 저장소의 README와 같다. 푸시와 화면의 커밋, 풀 리퀘스트 병합, 기본 브랜치 변경, 서버 시작과 자료 가져오기 때 `ReadmePosts.refresh`가 맞추므로 검색, REST, 번역, 알림은 저장된 본문을 그대로 읽는다(I-726).
+- README 글은 저장소 `HEAD` 최상위의 README(앞의 것이 먼저이다: `README.md`, `readme.md`, `README.markdown`, `readme.markdown`)를 본문으로 보여 준다. 읽지 못하면 저장된 본문을 그대로 보인다(v1.6은 비어 보였다, A-793). Git과 Mercurial 프로젝트에서만 그렇고 Subversion은 글의 본문을 보여 준다. 고치면 커밋하므로 커밋할 수 있는 사람만 고친다(`ReadmePosts`, A-790). 체크리스트와 외부 REST로는 본문을 바꿀 수 없고 `400`이다. 라벨과 제목은 바꾼다. 글에 저장된 본문은 저장소의 README와 같다. 푸시와 화면의 커밋, 풀 리퀘스트 병합, 기본 브랜치 변경, 서버 시작과 자료 가져오기 때 `ReadmePosts.refresh`가 맞추므로 검색, REST, 번역, 알림은 저장된 본문을 그대로 읽는다(I-726).
 - `Accept: application/json`이면 `{title, type, author, authorName, created_at, body, attachments, comments}`를 돌려준다.
 - 로그인한 사용자가 보면 최근 본 목록(`RecentIssue`의 `postingId`)에 남는다.
 

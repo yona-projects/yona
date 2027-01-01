@@ -70,6 +70,12 @@ class HgTextReaderTest {
     }
 
     @Test
+    fun `게시글용 README는 README md를 markdown 확장자보다 먼저 읽는다 (I-747)`() {
+        HgTestSupport.commit(dir, "처음", mapOf("README.markdown" to "옛 글\n", "README.md" to "글\n"))
+        assertThat(reader.readmeForPosting(project)).isEqualTo("글\n")
+    }
+
+    @Test
     fun `게시글용 README는 markdown 확장자도 받는다`() {
         HgTestSupport.commit(dir, "처음", mapOf("README.markdown" to "마크다운\n"))
         assertThat(reader.readmeForPosting(project)).isEqualTo("마크다운\n")

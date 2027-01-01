@@ -418,6 +418,15 @@ class UsableControlsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `수정 화면의 커밋은 포크를 읽을 수 없는 사람도 여는 주소로 잇는다 (I-746)`() {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("a.txt" to "1".toByteArray())); val fork = given.project().also { it.originalProject = project; projects.save(it); repositories.createRepository(it) }
+        dev.yona.support.GitTestSupport.commitFiles(repositories, fork, mapOf("a.txt" to "2".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, fork, "refs/heads/feature")
+        val request = given.pullRequest(project, given.manager(fork)).also { it.fromProject = fork; it.fromBranch = "refs/heads/feature"; it.toBranch = "refs/heads/master" }; em.flush()
+        val links = screen.page(manager, "$base/pullRequest/${request.number}/mergeResult").select(".commit-id a").map { it.attr("href").substringBeforeLast("/") }
+        assertEquals(listOf("$base/pullRequest/${request.number}/changes"), links)
+    }
+
+    @Test
     fun `병합된 풀 리퀘스트의 수정 화면 주소로 그 뒤에 비공개 포크에 올린 커밋을 볼 수 없다 (I-686)`() {
         val fork = given.project().also { it.originalProject = project; projects.save(it); repositories.createRepository(it) }
         for (target in listOf(project, fork)) dev.yona.support.GitTestSupport.commitFiles(repositories, target, mapOf("a.txt" to "1".toByteArray())); dev.yona.support.GitTestSupport.createRef(repositories, fork, "refs/heads/feature")

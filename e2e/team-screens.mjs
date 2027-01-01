@@ -280,6 +280,11 @@ try {
     }
     return seen;
   });
+  await scene('비공개 포크에서 온 풀 리퀘스트의 수정 화면에서 커밋을 눌러 연다', 'lead', { links: true, opened: 200 }, async () => {
+    const { stranger, lead } = sessions; const found = (await lead.api('GET', '/owners/acme/projects/open/pullrequests?state=open')).items[0]; await stranger.api('PATCH', '/owners/stranger/projects/openfork', { scope: 'PRIVATE' });
+    await go('lead', `/acme/open/pullRequest/${found.number}/editform`); const link = pages.lead.locator('#mergeResult .commit-id a').first(); await link.waitFor({ state: 'attached', timeout: 15000 }); const href = await link.getAttribute('href');
+    return { links: Boolean(href), opened: await go('lead', href) };
+  });
   await scene('비공개가 된 포크에 보내는 브랜치가 없는 열린 풀 리퀘스트의 수정 화면이 오류를 보이지 않는다', 'lead', { state: 'open', error: 0, notice: 1 }, async () => {
     const { stranger, lead } = sessions; const found = (await lead.api('GET', '/owners/acme/projects/open/pullrequests?state=open')).items[0]; await stranger.api('PATCH', '/owners/stranger/projects/openfork', { scope: 'PRIVATE' });
     server.sql(`update pull_request set from_branch = 'refs/heads/gone' where id = ${found.id}`); // 푸시로 지우면 풀 리퀘스트도 지워지므로 이미 없는 브랜치로 바꾼다

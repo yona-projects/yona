@@ -24,8 +24,8 @@ class ProjectReadmeService(private val backends: VcsBackends) {
     fun read(project: Project): String? = quietly { backends.text(project.vcs).readme(project) }
 
     /**
-     * 게시글 화면이 README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). `HEAD` 최상위에서 트리 순서로
-     * 처음 만나는 `README.md`, `readme.md`, `README.markdown`, `readme.markdown`을 읽는다. 없거나 읽을 수 없으면, 지원하지 않는 종류이면 `null`이다.
+     * 게시글 화면이 README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). `HEAD` 최상위의
+     * `README.md`, `readme.md`, `README.markdown`, `readme.markdown` 가운데 앞의 것을 읽는다. 없거나 읽을 수 없으면, 지원하지 않는 종류이면 `null`이다.
      */
     fun readFirstFound(project: Project): String? = quietly { backends.text(project.vcs).readmeForPosting(project) }
 }

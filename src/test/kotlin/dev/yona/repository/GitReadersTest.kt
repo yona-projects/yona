@@ -178,4 +178,10 @@ class GitReadersTest : AbstractIntegrationTest() {
             assertEquals(texts.readme(made), texts.readmeForPosting(made), charset); assertEquals(text, texts.readmeForPosting(made)?.removePrefix("\uFEFF"), charset)
         }
     }
+
+    @Test
+    fun `README 글은 화면이 커밋하는 README md를 다른 이름보다 먼저 읽는다 (I-747)`() {
+        assertEquals("글", texts.readmeForPosting(project("README.markdown" to "옛 글", "README.md" to "글"))); assertEquals("글", texts.readmeForPosting(project("README.markdown" to "옛 글", "readme.md" to "글")))
+        assertEquals("옛 글", texts.readmeForPosting(project("README.markdown" to "옛 글")))
+    }
 }

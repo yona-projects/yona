@@ -33,28 +33,15 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
 
     override fun readmeFileName(project: Project): String? = open(project).use { repository -> CANDIDATES.firstOrNull { isFile(repository, it) } }
 
-    override fun readme(project: Project): String? = open(project).use { repository ->
-        val name = CANDIDATES.firstOrNull { isFile(repository, it) } ?: return null
-        rawFile(repository, name)?.let(::decode)
-    }
+    override fun readme(project: Project): String? = open(project).use { repository -> read(repository, CANDIDATES) }
 
     /**
-     * 게시글 화면이 README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). `HEAD` 최상위에서 트리 순서로
-     * 처음 만나는 `README.md`, `readme.md`, `README.markdown`, `readme.markdown`을 읽는다. 없으면 `null`이다.
+     * README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). 화면에서 고치면 `README.md`를 커밋하므로 그것을 가장 먼저 읽고, `readme.md`, `README.markdown`,
+     * `readme.markdown`이 뒤를 잇는다. 없으면 `null`이다. v1.6은 트리의 순서로 읽어 `README.markdown`이 있으면 고친 글이 보이지 않았다(I-747).
      */
-    override fun readmeForPosting(project: Project): String? = open(project).use { repository ->
-        val head = repository.resolve(Constants.HEAD) ?: return null
-        RevWalk(repository).use { walk ->
-            org.eclipse.jgit.treewalk.TreeWalk(repository).use { treeWalk ->
-                treeWalk.addTree(walk.parseTree(head))
-                treeWalk.isRecursive = false
-                while (treeWalk.next()) {
-                    if (treeWalk.pathString in ANY_README && isText(treeWalk)) return decode(repository.open(treeWalk.getObjectId(0)).bytes)
-                }
-                null
-            }
-        }
-    }
+    override fun readmeForPosting(project: Project): String? = open(project).use { repository -> read(repository, FOR_POSTING) }
+
+    private fun read(repository: Repository, names: List<String>): String? = names.firstOrNull { isFile(repository, it) }?.let { rawFile(repository, it) }?.let(::decode)
 
     /** 인코딩을 알아보고 글로 바꾼다. */
     private fun decode(bytes: ByteArray): String = String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
@@ -82,6 +69,6 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
 
     private companion object {
         val CANDIDATES = listOf("README.md", "readme.md")
-        val ANY_README = setOf("README.md", "readme.md", "README.markdown", "readme.markdown")
+        val FOR_POSTING = CANDIDATES + listOf("README.markdown", "readme.markdown")
     }
 }

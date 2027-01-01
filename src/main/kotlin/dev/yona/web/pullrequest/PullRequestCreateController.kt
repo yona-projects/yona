@@ -150,7 +150,7 @@ class PullRequestCreateController(
         val fromBranch = pullRequestBranches.canonical(from, request.getParameter("fromBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(from).firstOrNull()?.name)
         val toBranch = pullRequestBranches.canonical(to, request.getParameter("toBranch").takeUnless { it.isNullOrBlank() } ?: branches.branches(to).firstOrNull { !HgTopics.isTopicBranch(to.vcs, it.name) }?.name)
         if (fromBranch == null || toBranch == null) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
-        return mergeResult(PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch), response)
+        return mergeResult(PullRequest(fromProject = from, toProject = to, fromBranch = fromBranch, toBranch = toBranch), "${dev.yona.util.UrlPaths.projectPath(from.owner, from.name)}/commit", response)
     }
 
     /**
@@ -169,17 +169,18 @@ class PullRequestCreateController(
         if (saved.state != dev.yona.domain.enumeration.State.OPEN) return ErrorViews.badRequest("error.validation", views.of(project), "PULL_REQUEST")
         val from = requireNotNull(saved.fromProject)
         val fromBranch = pullRequestBranches.canonical(from, saved.fromBranch); val toBranch = pullRequestBranches.canonical(project, saved.toBranch)
-        if (fromBranch == null || toBranch == null) return mergeResultView(emptyList(), false, from, response) // 지운 브랜치이다. 보낼 커밋이 없다(I-695)
-        return mergeResult(PullRequest(fromProject = from, toProject = project, fromBranch = fromBranch, toBranch = toBranch), response)
+        val changes = "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/pullRequest/${saved.number}/changes" // 포크를 읽을 수 없는 사람도 연다(I-746)
+        if (fromBranch == null || toBranch == null) return mergeResultView(emptyList(), false, from, changes, response) // 지운 브랜치이다. 보낼 커밋이 없다(I-695)
+        return mergeResult(PullRequest(fromProject = from, toProject = project, fromBranch = fromBranch, toBranch = toBranch), changes, response)
     }
 
-    /** [pullRequest]를 병합해 본 결과의 조각이다. */
-    private fun mergeResult(pullRequest: PullRequest, response: HttpServletResponse): ModelAndView {
+    /** [pullRequest]를 병합해 본 결과의 조각이다. 커밋은 [commitsAt] 아래의 주소로 잇는다. */
+    private fun mergeResult(pullRequest: PullRequest, commitsAt: String, response: HttpServletResponse): ModelAndView {
         val attempt = merger.attempt(pullRequest)
-        return mergeResultView(attempt.commits, attempt.conflict, requireNotNull(pullRequest.fromProject), response)
+        return mergeResultView(attempt.commits, attempt.conflict, requireNotNull(pullRequest.fromProject), commitsAt, response)
     }
 
-    private fun mergeResultView(commits: List<CommitInfo>, conflict: Boolean, from: Project, response: HttpServletResponse): ModelAndView {
+    private fun mergeResultView(commits: List<CommitInfo>, conflict: Boolean, from: Project, commitsAt: String, response: HttpServletResponse): ModelAndView {
         val (title, body) = suggest(commits)
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache, no-store")
         return ModelAndView("pullrequest/partial-merge-result")
@@ -187,7 +188,7 @@ class PullRequestCreateController(
             .addObject("suggestedTitle", title)
             .addObject("suggestedBody", body)
             .addObject("conflict", conflict)
-            .addObject("rows", commits.map { row(it, from) })
+            .addObject("rows", commits.map { row(it, from, commitsAt) })
     }
 
     @PostMapping("/{user}/{project}/pullRequests")
@@ -305,13 +306,13 @@ class PullRequestCreateController(
         else -> null to commits.joinToString("\n") { it.message.split("\n").firstOrNull().orEmpty() }
     }
 
-    private fun row(commit: CommitInfo, from: Project): MergeCommitRow {
+    private fun row(commit: CommitInfo, from: Project, commitsAt: String): MergeCommitRow {
         val user = users.findByEmail(commit.authorEmail)
         val short = commit.message.split("\n")[0]
         val lines = commit.message.split("\n").dropLastWhile { it.isEmpty() }
         val more = lines.size > 1
         return MergeCommitRow(
-            shortId = commit.shortId, commitUrl = siteUrls.path("${dev.yona.util.UrlPaths.projectPath(from.owner, from.name)}/commit/${commit.id}"),
+            shortId = commit.shortId, commitUrl = siteUrls.path("$commitsAt/${commit.id}"),
             commentCount = commitComments.countByProjectIdAndCommitId(requireNotNull(from.id), commit.id),
             shortMessageHtml = HtmlUtils.htmlEscape(short), hasMore = more, moreHtml = HtmlUtils.htmlEscape(commit.message.replace(short + "\n", "")),
             date = helper.agoOrDateString(commit.authorDate), dateTitle = helper.dateString(commit.authorDate), authorEmail = commit.authorEmail,

@@ -39,7 +39,7 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
     /** 게시글 화면이 README 글의 본문으로 보여 주는 README이다. */
     override fun readmeForPosting(project: Project): String? = open(project).use { h ->
         val node = HgRevisions.head(h) ?: return null
-        val name = ANY_README.sorted().firstOrNull { isFile(h, node, it) } ?: return null
+        val name = FOR_POSTING.firstOrNull { isFile(h, node, it) } ?: return null
         decode(content(h, node, name))
     }
 
@@ -54,6 +54,6 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
 
     private companion object {
         val CANDIDATES = listOf("README.md", "readme.md")
-        val ANY_README = setOf("README.md", "readme.md", "README.markdown", "readme.markdown")
+        val FOR_POSTING = CANDIDATES + listOf("README.markdown", "readme.markdown")
     }
 }
