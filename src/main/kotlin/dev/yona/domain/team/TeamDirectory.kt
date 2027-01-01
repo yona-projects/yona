@@ -86,7 +86,7 @@ class TeamDirectory(
     fun list(organization: Organization, viewer: User, counted: (Project) -> Boolean = { true }): List<TeamSummary> {
         val id = requireNotNull(organization.id); val readable = readableProjects(id, viewer)
         val people = members.findOfOrganization(id).groupingBy { it.team?.id }.eachCount()
-        val projects = added(grants.findOfOrganization(id)).filter { it.project?.id in readable && counted(requireNotNull(it.project)) }.groupingBy { it.team?.id }.eachCount()
+        val projects = grants.findOfOrganization(id).filter { it.project?.id in readable && counted(requireNotNull(it.project)) }.groupingBy { it.team?.id }.eachCount()
         return teams.findByOrganizationId(id).sortedBy { it.name.orEmpty().lowercase() }.map { TeamSummary(it, people[it.id] ?: 0, projects[it.id] ?: 0) }
     }
 
@@ -103,12 +103,12 @@ class TeamDirectory(
     /** 팀을 직접 추가한 프로젝트 가운데 [viewer]가 읽을 수 있는 것이다. 이름 순서이다. */
     fun projects(team: Team, viewer: User): List<TeamProject> {
         val readable = readableProjects(requireNotNull(team.organization?.id), viewer)
-        return added(grants.findByTeamId(requireNotNull(team.id))).filter { it.project?.id in readable }.sortedBy { it.project?.name.orEmpty().lowercase() }
+        return grants.findByTeamId(requireNotNull(team.id)).filter { it.project?.id in readable }.sortedBy { it.project?.name.orEmpty().lowercase() }
     }
 
     /** [viewer]가 팀에 권한을 줄 수 있는 프로젝트, 곧 이 조직에서 자신이 관리하고 아직 팀에 추가하지 않은 것이다. 이름 순서이다. */
     fun grantableProjects(team: Team, viewer: User): List<Project> {
-        val organization = requireNotNull(team.organization); val already = added(grants.findByTeamId(requireNotNull(team.id))).mapNotNull { it.project?.id }.toSet()
+        val organization = requireNotNull(team.organization); val already = grants.findByTeamId(requireNotNull(team.id)).mapNotNull { it.project?.id }.toSet()
         // 조직 관리자가 아니면 자신이 들어가 있는 프로젝트만 관리할 수 있으므로 조직의 프로젝트를 하나씩 확인하지 않는다
         val candidates = if (accessControl.isAllowed(viewer, organization.asResource(), Operation.UPDATE)) ofOrganization(requireNotNull(organization.id))
         else memberships.projectsOf(requireNotNull(viewer.id)).filter { it.organization?.id == organization.id && manages(viewer, it) }
@@ -121,7 +121,7 @@ class TeamDirectory(
     /** [project]에 들어온 팀이다. 팀 이름 순서이다. */
     fun teamsOf(project: Project): List<ProjectTeam> {
         val organizationId = project.organization?.id ?: return emptyList()
-        val direct = added(grants.findByProjectIdOrderById(requireNotNull(project.id))).filter { it.team?.organization?.id == organizationId }.associate { it.team?.id to it.permission }
+        val direct = grants.findByProjectIdOrderById(requireNotNull(project.id)).filter { it.team?.organization?.id == organizationId }.associate { it.team?.id to it.permission }
         val people = members.findOfOrganization(organizationId).groupBy({ it.team?.id }, { requireNotNull(it.user) })
         return teams.findByOrganizationId(organizationId).filter { it.id in direct || it.allProjectsPermission != null }.sortedBy { it.name.orEmpty().lowercase() }
             .map { team -> ProjectTeam(team, direct[team.id], team.allProjectsPermission, people[team.id].orEmpty().sortedBy { it.name.orEmpty().lowercase() }) }
@@ -129,12 +129,9 @@ class TeamDirectory(
 
     /** [project]에 아직 직접 추가하지 않은 조직의 팀이다. 이름 순서이다. */
     fun addableTeams(project: Project): List<Team> {
-        val already = added(grants.findByProjectIdOrderById(requireNotNull(project.id))).mapNotNull { it.team?.id }.toSet()
+        val already = grants.findByProjectIdOrderById(requireNotNull(project.id)).mapNotNull { it.team?.id }.toSet()
         return teams.findByOrganizationId(project.organization?.id ?: return emptyList()).filter { it.id !in already }.sortedBy { it.name.orEmpty().lowercase() }
     }
-
-    /** 단계가 비어 있는 행은 추가한 것이 아니다. 가져온 자료에 있을 수 있다(I-315, I-367). */
-    private fun added(rows: List<TeamProject>): List<TeamProject> = rows.filter { it.permission != null }
 
     private fun ofOrganization(organizationId: Long): List<Project> =
         entityManager.createQuery("select p from Project p where p.organization.id = :organization", Project::class.java).setParameter("organization", organizationId).resultList

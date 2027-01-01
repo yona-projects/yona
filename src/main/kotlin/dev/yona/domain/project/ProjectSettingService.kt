@@ -74,6 +74,7 @@ class SettingValidation(val errors: FormErrors, val warning: String?) {
  */
 @Service
 class ProjectSettingService(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val nameLocks: ProjectNameLocks,
     private val projects: ProjectRepository,
     private val names: OwnedNames,
@@ -155,6 +156,7 @@ class ProjectSettingService(
         val before = repositories.defaultBranch(project)
         if (before == branch) return
         repositories.setDefaultBranch(project, branch)
+        readmePosts.refresh(requireNotNull(project.id))
         val original = Project(owner = project.owner, name = project.name, vcs = project.vcs)
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun getOrder(): Int = AFTER_REPOSITORY_MOVE

@@ -19,7 +19,6 @@ import java.util.Locale
  */
 @Service
 class PostingCommentService(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val postingComments: PostingCommentRepository,
     private val postings: PostingRepository,
     private val mentions: MentionService,
@@ -105,7 +104,7 @@ class PostingCommentService(
             postingComments.findFirstByParentCommentIdOrderByIdDesc(requireNotNull(parent.id)) ?: parent
         } else {
             postingComments.findFirstByPostingIdOrderByCreatedDateDescIdDesc(requireNotNull(posting.id))
-                ?: return previous("Original posting", readmePosts.body(posting), posting.updatedDate, posting.authorLoginId)
+                ?: return previous("Original posting", posting.body, posting.updatedDate, posting.authorLoginId)
         }
         return previous("Previous comment", before.contents, before.createdDate, before.authorLoginId)
     }

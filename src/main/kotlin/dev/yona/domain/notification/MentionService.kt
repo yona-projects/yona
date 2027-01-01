@@ -59,7 +59,7 @@ class MentionService(
      * [body]에서 멘션된 사용자를 나온 순서대로 모은다. 없는 이름은 건너뛴다. 같은 멘션은 한 번만 찾고 사용자, 조직, 팀은 한꺼번에 조회한다.
      * 서로 다른 멘션은 앞에서부터 [MAX_MENTIONS]개까지만 본다. 본문 하나로 질의를 끝없이 일으키지 못하게 하기 위해서이다.
      *
-     * @param writerId 정하면 이 사람은 자기가 속한 팀을 불러도 들지 않는다. 자신을 직접 부르면 든다(I-715)
+     * @param writerId 정하면 이 사람은 자기가 속한 조직, 팀, 프로젝트를 불러도 들지 않는다. 자신을 직접 부르면 든다(I-715)
      */
     @Transactional(readOnly = true)
     fun mentionedUsers(body: String, writerId: Long? = null): Set<User> = resolve(body, null, writerId)
@@ -77,20 +77,22 @@ class MentionService(
         if (names.isEmpty()) return emptySet()
         val lower = names.map { it.lowercase() }.distinct()
         val userOf = users.lookupByLoginIds(names)
-        val organizationIds = lower.chunked(IN_LIMIT).flatMap { organizations.findAllByLowerNames(it) }.associate { it.name?.lowercase() to requireNotNull(it.id) }
+        val organizationIds = organizations.findAllByLowerNames(lower).associate { it.name?.lowercase() to requireNotNull(it.id) }
         val teamOf = teamsNamed(lower.filter { '/' in it })
-        val teamMembers = teamOf.values.filter { it.notificationsEnabled != false }.mapNotNull { it.id }.chunked(IN_LIMIT).flatMap { teamUsers.findOfTeams(it) }.groupBy({ it.team?.id }, { requireNotNull(it.user) })
+        val teamMembers = teamOf.values.filter { it.notificationsEnabled != false }.mapNotNull { it.id }.let { if (it.isEmpty()) emptyList() else teamUsers.findOfTeams(it) }.groupBy({ it.team?.id }, { requireNotNull(it.user) })
         fun inOrganization(id: Long?) = viewer == null || permissions.siteManager(viewer.user?.id) || permissions.belongsToOrganization(viewer.user?.id, id)
+
+        fun List<User>.others() = filter { it.id != writerId }
 
         /** [name]이 가리키는 사람이다. 그런 이름이 없으면 `null`이고, 있지만 부를 사람이 없으면 비어 있다. */
         fun people(name: String): List<User>? {
-            teamOf[name.lowercase()]?.let { team -> return if (inOrganization(team.organization?.id)) teamMembers[team.id].orEmpty().filter { it.id != writerId } else emptyList() }
+            teamOf[name.lowercase()]?.let { team -> return if (inOrganization(team.organization?.id)) teamMembers[team.id].orEmpty().others() else emptyList() }
             if ('/' in name) return projectService.findByOwnerAndProjectName(name.substringBeforeLast("/"), name.substringAfterLast("/"))?.let { project ->
-                if (viewer != null && !accessControl.isAllowed(viewer.user, project.asResource(), Operation.READ)) emptyList() else projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNull { it.user }
+                if (viewer != null && !accessControl.isAllowed(viewer.user, project.asResource(), Operation.READ)) emptyList() else projectUsers.findMembers(requireNotNull(project.id), RoleType.SITEMANAGER.id).mapNotNull { it.user }.others()
             }
             val user = userOf(name)
             val organizationId = organizationIds[name.lowercase()] ?: return user?.let { listOf(it) }
-            return (if (inOrganization(organizationId)) organizationUsers.findMembers(organizationId).mapNotNull { it.user } else emptyList()) + listOfNotNull(user)
+            return (if (inOrganization(organizationId)) organizationUsers.findMembers(organizationId).mapNotNull { it.user }.others() else emptyList()) + listOfNotNull(user)
         }
 
         val result = linkedMapOf<Long, User>()
@@ -109,9 +111,8 @@ class MentionService(
     }
 
     /** [paths](소문자로 쓴 `조직/팀`)가 가리키는 팀이다. */
-    private fun teamsNamed(paths: List<String>): Map<String, Team> = paths.chunked(IN_LIMIT / 2).flatMap { part ->
-        teams.findNamed(part.map { it.substringBeforeLast("/") }.distinct(), part.map { it.substringAfterLast("/") }.distinct())
-    }.associateBy { "${it.organization?.name}/${it.name}".lowercase() }
+    private fun teamsNamed(paths: List<String>): Map<String, Team> = if (paths.isEmpty()) emptyMap() else
+        teams.findNamed(paths.map { it.substringBeforeLast("/") }.distinct(), paths.map { it.substringAfterLast("/") }.distinct()).associateBy { "${it.organization?.name}/${it.name}".lowercase() }
 
     /** 글이나 댓글을 지울 때 그 멘션 기록을 모두 지운다. */
     @Transactional
@@ -134,9 +135,6 @@ class MentionService(
 
     private companion object {
         /** 한 본문에서 찾는 서로 다른 멘션의 최대 수이다. */
-        const val MAX_MENTIONS = 1000
-
-        /** 한 질의에 넣는 이름이나 번호의 최대 개수이다(A-704). */
-        const val IN_LIMIT = 1000
+        const val MAX_MENTIONS = 300
     }
 }

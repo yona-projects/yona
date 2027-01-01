@@ -29,7 +29,6 @@ import java.util.Locale
  */
 @Component
 class SearchRowAssembler(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val users: UserRepository,
     private val avatars: AvatarService,
     private val helper: TemplateHelper,
@@ -107,7 +106,7 @@ class SearchRowAssembler(
     )
 
     private fun posting(post: Posting, keyword: String, scoped: Boolean, viewer: User?) = row(
-        "#${post.number}", url(post.project, "/post/${post.number}"), post.title, true, readmePosts.body(post), keyword, null, post.project, scoped,
+        "#${post.number}", url(post.project, "/post/${post.number}"), post.title, true, post.body, keyword, null, post.project, scoped,
         post.authorLoginId, post.createdDate, viewer
     )
 

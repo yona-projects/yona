@@ -94,7 +94,7 @@ class TeamProject(
     var team: Team? = null,
     @ManyToOne @JoinColumn(name = "project_id")
     var project: Project? = null,
-    @Column(length = 10)
+    @Column(length = 10, nullable = false)
     var permission: TeamPermission? = null,
     @Column(name = "created_date")
     var createdDate: Date? = null

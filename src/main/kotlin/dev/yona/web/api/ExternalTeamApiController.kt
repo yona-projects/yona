@@ -40,7 +40,6 @@ import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Controller
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.interceptor.TransactionAspectSupport
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -130,11 +129,7 @@ class ExternalTeamApiController(
             fun sent(name: String) = if (json.has(name)) json.get(name).text(name).orEmpty() else null
             service.update(found, sent("name"), sent("description"), json.flag("notificationsEnabled"), viewer)?.let { return@inTeam denial(it) }
         }
-        if (everywhere) service.setAllProjectsPermission(found, permission, viewer)?.let {
-            // 확인한 뒤에 조직 관리자에서 내려온 경우이다. 앞에서 저장한 설정도 되돌린다
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
-            return@inTeam denial(it)
-        }
+        if (everywhere) service.setAllProjectsPermission(found, permission, viewer)?.let { return@inTeam denial(it) }
         ok(node(found, viewer))
     }
 

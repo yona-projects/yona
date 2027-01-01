@@ -576,11 +576,13 @@ class BoardWriteTest : AbstractIntegrationTest() {
         assertTrue(other.select("input#notificationMail").isEmpty()); assertTrue(other.select(".actions button.ybtn-success").isNotEmpty())
     }
 
+    @Autowired private lateinit var readmePosts: dev.yona.domain.board.ReadmePosts
+
     @Test
     fun `README 글의 수정 폼은 저장소 README를 본문으로 보여 준다`() {
         val project = newProject(); val member = join(newUser(), project)
         GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "저장소 본문".toByteArray()))
-        post(project, member, "README", "옛 본문", readme = true)
+        post(project, member, "README", "옛 본문", readme = true); entityManager.flush(); readmePosts.refresh(project.id!!); entityManager.clear()
         val doc = Jsoup.parse(get(project, "post/1/editform", login(member)).andReturn().response.contentAsString)
         assertEquals("저장소 본문", doc.selectFirst("textarea[name=body]")!!.text())
         assertTrue(doc.selectFirst("input#readme")!!.hasAttr("checked"))

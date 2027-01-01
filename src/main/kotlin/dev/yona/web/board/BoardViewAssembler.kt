@@ -51,7 +51,7 @@ class BoardViewAssembler(
         val resource = post.asResource()
         val lang = viewer?.lang
         // README 글은 저장소 README를 본문으로 보여 준다. 저장소에 README가 없으면 빈 본문이다 (v1.6 `StringUtils.defaultString(BareRepository.readREADME(project))`).
-        val body = readmePosts.body(post).orEmpty()
+        val body = post.body.orEmpty()
         val author = post.authorLoginId?.let { users.findByLoginIdIgnoreCase(it) }
         val allComments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(postId)
         val projectLabels = labelService.labels(project)

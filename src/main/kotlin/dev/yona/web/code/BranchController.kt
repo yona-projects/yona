@@ -51,6 +51,7 @@ data class BranchRow(
 @RequiresVcs(VcsCapability.BRANCHES)
 @AnonymousCheck
 class BranchController(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projectService: ProjectService,
     private val branchService: BranchService,
     private val repositories: RepositoryService,
@@ -143,6 +144,7 @@ class BranchController(
         if (!dev.yona.domain.vcs.VcsCapabilities.supports(project.vcs, dev.yona.domain.vcs.VcsCapability.DEFAULT_BRANCH)) return ErrorViews.badRequest()
         try {
             repositories.setDefaultBranch(project, UrlPaths.decodeSegmentOrSelf(branch))
+            readmePosts.refresh(requireNotNull(project.id))
         } catch (e: IllegalArgumentException) {
             return ErrorViews.badRequest()
         }

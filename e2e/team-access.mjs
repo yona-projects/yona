@@ -162,6 +162,14 @@ try {
     await go('member', at); await Promise.all([pages.member.waitForNavigation({ waitUntil: 'networkidle' }), pages.member.locator(save).first().click()]); const history = (await pages.member.content()).includes('history-made-by');
     await go('chief', '/acme/closed/posts'); return { member, chief, keys, marked: await pages.chief.locator('.badge', { hasText: 'README' }).count(), rest: [read, refused], history };
   });
+  await scene('풀 리퀘스트를 병합하거나 기본 브랜치를 바꾸면 README 글과 검색이 따라온다', 'member', { merged: [true, 1], changed: [true, 1] }, async () => {
+    const { boss, member } = sessions; const at = '/owners/acme/projects/closed'; const dir = mkdtempSync(join(tmpdir(), 'yona-team-access-sync-')); git(dir, 'clone', '-q', remote('boss', 'closed'), '.');
+    for (const [branch, word] of [['merge-me', '병합한낱말'], ['other', '다른가지낱말']]) { git(dir, 'checkout', '-qb', branch, 'origin/master'); writeFileSync(join(dir, 'README.md'), word); git(dir, 'commit', '-qam', branch); git(dir, 'push', '-q', 'origin', branch); } rmSync(dir, { recursive: true, force: true });
+    const shown = async (word) => { const body = (await member.api('GET', `${at}/posts/1`)).result.body.includes(word); await go('member', `/acme/closed/posts?filter=${encodeURIComponent(word)}`); return [body, await pages.member.locator('.badge', { hasText: 'README' }).count()]; };
+    const made = await boss.api('POST', `${at}/pullrequests`, { title: '병합', body: '', fromBranch: 'merge-me', toBranch: 'master' }); await boss.api('POST', `${at}/pullrequests/${made.number}/merge`, {}); const merged = await shown('병합한낱말');
+    await boss.api('PATCH', at, { defaultBranch: 'other' });
+    return { merged, changed: await shown('다른가지낱말') };
+  });
   await scene('가입을 신청한 뒤 사이트 관리자가 된 사람도 신청을 취소한다', 'plain', { before: 1, after: 0 }, async () => {
     const press = async () => { await pages.plain.locator('li:has(.enrollBtn) button.dropdown-toggle').first().click(); await pages.plain.locator('.enrollBtn').first().click(); await pages.plain.waitForTimeout(1500); };
     const cancel = '.enrollBtn[href$="/cancel/enroll"]'; await go('plain', '/acme/closed'); await press();

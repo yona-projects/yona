@@ -201,7 +201,7 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
         val project = newProject()
         val mentioned = newUser()
         dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("readme", mapOf("README.md" to "연락 @${mentioned.loginId}".toByteArray())))
-        val posting = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "[문서] 소개", body = "옛 글", readme = true, createdDate = java.util.Date()))
+        val posting = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "[문서] 소개", body = "연락 @${mentioned.loginId}", readme = true, createdDate = java.util.Date()))
         mockMvc.perform(post("/${project.owner}/${project.name}/changeVCS").session(login(manager(project)))).andExpect(status().isNoContent)
         projects.flush()
         assertEquals(false, postings.findById(posting.id!!).get().readme)

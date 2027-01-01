@@ -19,4 +19,13 @@ interface PostingRepository : JpaRepository<Posting, Long> {
 
     /** 프로젝트의 README 게시글이다. 코드 메뉴를 끈 프로젝트가 홈에 보여 준다 (v1.6 `Posting.findREADMEPosting`). */
     fun findFirstByProjectIdAndReadmeTrue(projectId: Long): Posting?
+
+    /** README 글이 있는 프로젝트의 번호이다. */
+    @org.springframework.data.jpa.repository.Query("select distinct p.project.id from Posting p where p.readme = true")
+    fun findReadmeProjectIds(): List<Long>
+
+    /** 글의 본문만 바꾼다. 수정 시각과 이력은 그대로이다. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Posting p set p.body = :body where p.id = :id")
+    fun updateBody(id: Long, body: String)
 }

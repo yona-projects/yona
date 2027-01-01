@@ -28,7 +28,6 @@ data class PostForm(val title: String, val body: String, val notice: Boolean, va
  */
 @Service
 class PostingService(
-    private val readmePosts: ReadmePosts,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
     private val titleHeads: TitleHeadService,
@@ -77,11 +76,11 @@ class PostingService(
      * 게시글을 고친다. 본문이 바뀌었으면 변경 이력을 앞에 쌓고, 제목 머리말 개수와 멘션을 새 값에 맞춘다.
      * [notifyMail]이 켜져 있거나 [editor]가 작성자가 아니면 [PostingUpdatedActivity]를 발행한다. `readme` 표시는 폼 값을 따른다.
      * 그렇지 않아도 [notifyMentioned]가 켜져 있고 본문이 바뀌었으면 새로 멘션된 사용자에게만 알린다. 알릴지 고르는 상자가 없는 REST와 README 글의 수정 화면이 쓴다(D-174, I-723).
-     *
-     * @param oldBody 바뀌기 전에 보이던 본문이다. 저장소의 README를 보이는 글은 저장된 본문과 다르므로 부르는 쪽이 준다(I-719)
      */
     @Transactional
-    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false, oldBody: String = posting.body.orEmpty()): Posting {
+    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false): Posting {
+        // 폼은 줄바꿈을 CRLF로 보내고 저장소의 README는 LF이다. 맞추지 않으면 바뀌지 않은 줄이 바뀐 것으로 남는다
+        val oldBody = posting.body.orEmpty().let { if ("\r\n" in form.body && "\r\n" !in it) it.replace("\n", "\r\n") else it }
         val oldTitle = posting.title
         val now = Date()
         if (oldBody != form.body) posting.history = IssueHistory.entry(oldBody, form.body, editor, now) + posting.history.orEmpty()
@@ -126,14 +125,11 @@ class PostingService(
     }
 
     /**
-     * README 글의 표시를 풀고 그때 보이던 [shown]을 글의 본문으로 저장한다. 표시가 있는 동안 본문은 저장소의 파일이라 저장된 본문은 옛것일 수 있다(I-723). 댓글 수를 다시 세고 멘션 기록을 맞춘다.
-     * 제목은 바뀌지 않았으므로 제목 머리말 개수는 늘리지 않는다. v1.6은 저장할 때마다 한 번씩 늘렸다(R-29).
-     *
-     * @param shown 저장소를 바꾸기 전에 읽은 본문이다
+     * README 글의 표시를 푼다. 본문은 읽어 둔 그대로 남는다. 댓글 수를 다시 세고 멘션 기록을 맞춘다. 제목은 바뀌지 않았으므로 제목 머리말 개수는 늘리지 않는다. v1.6은 저장할 때마다
+     * 한 번씩 늘렸다(R-29).
      */
     @Transactional
-    fun unmarkReadme(posting: Posting, shown: String?) {
-        posting.body = shown
+    fun unmarkReadme(posting: Posting) {
         posting.readme = false
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()
         postings.save(posting)
@@ -148,10 +144,6 @@ class PostingService(
         postings.save(posting)
         mentions.update(ResourceType.BOARD_POST, posting.id.toString(), body)
     }
-
-    /** 저장소를 아직 바꾸지 않았을 때 README 글의 표시를 푼다. 지금 보이는 내용을 저장한다. */
-    @Transactional
-    fun unmarkReadme(posting: Posting) = unmarkReadme(posting, readmePosts.body(posting))
 
     /** README로 표시된 글 가운데 [number]가 아닌 글이다. 없으면 `null`이다 (v1.6 `BoardApp.unmarkAnotherReadmePostingIfExists`). */
     @Transactional(readOnly = true)

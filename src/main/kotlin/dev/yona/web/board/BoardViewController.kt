@@ -28,7 +28,6 @@ import org.springframework.web.servlet.ModelAndView
 @Controller
 @AnonymousCheck
 class BoardViewController(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projectService: ProjectService,
     private val postings: PostingRepository,
     private val postingComments: PostingCommentRepository,
@@ -49,7 +48,7 @@ class BoardViewController(
         val post = postings.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         val viewer = currentUserProvider.get().user
-        val body = readmePosts.body(post)
+        val body = post.body
 
         if (request.getHeader("Accept").orEmpty().contains("application/json")) {
             val comments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(post.id)).map { comment ->

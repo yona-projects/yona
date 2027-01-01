@@ -481,18 +481,7 @@ class UsableControlsTest : AbstractIntegrationTest() {
 
     @Autowired private lateinit var issueJson: dev.yona.web.api.IssueJson
     @Autowired private lateinit var imports: dev.yona.domain.issue.ExternalIssueService
-    @Autowired private lateinit var migration: dev.yona.domain.migration.MigrationService
 
-    @Test
-    fun `저장소의 README를 보이는 글은 REST와 옮기기에서도 저장소의 내용이다 (I-716)`() {
-        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 README".toByteArray()))
-        val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = "옛 글", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = true, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
-        assertEquals("새 README", issueJson.postingDetail(post)["body"])
-        assertEquals(true, "새 README" in migration.posts(project, false).toString())
-        assertEquals("새 README", imports.importFromPosting(post).body)
-    }
-
-    @Autowired private lateinit var rows: dev.yona.web.search.SearchRowAssembler
     @Autowired private lateinit var notified: dev.yona.domain.notification.NotificationEventRepository
 
     private fun readmePost(text: String) = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = text, authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = true, createdDate = java.util.Date(), updatedDate = java.util.Date())).also { em.flush() }
@@ -500,21 +489,13 @@ class UsableControlsTest : AbstractIntegrationTest() {
     @Test
     fun `푸시로 바뀐 README를 화면에서 고치면 바뀌기 전의 저장소 내용과 견준다 (I-719)`() {
         val called = given.user().also { given.join(it, project) }; val post = readmePost("처음")
-        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "처음\n\n푸시한 줄 @${called.loginId}\n".toByteArray()))
+        pushReadme("처음\n\n푸시한 줄 @${called.loginId}\n"); fun history() = postings.findById(post.id!!).get().history
         fun save(body: String) = screen.send(manager, "$base/post/1/edit", "title" to "README", "readme" to "on", "body" to body).status.also { em.flush() }
         fun calls() = notified.findAll().count { event -> event.eventType == dev.yona.domain.enumeration.EventType.POSTING_BODY_CHANGED && event.receivers.any { it.id == called.id } }
-        assertEquals(303, save("처음\r\n\r\n푸시한 줄 @${called.loginId}\r\n")); assertEquals(null, post.history, "본문이 그대로이면 이력이 없다")
+        assertEquals(303, save("처음\r\n\r\n푸시한 줄 @${called.loginId}\r\n")); assertEquals(null, history(), "본문이 그대로이면 이력이 없다")
         assertEquals(303, save("처음\r\n\r\n푸시한 줄 @${called.loginId}\r\n고친 줄\r\n")); assertEquals(0, calls(), "이미 불린 사람이다")
-        assertEquals(false, "푸시한" in post.history.orEmpty().substringAfter("diff-added"), post.history)
+        assertEquals(false, "푸시한" in history().orEmpty().substringAfter("diff-added"), history())
     }
-
-    @Test
-    fun `저장소의 README를 보이는 글은 검색 결과에서도 저장소의 내용이다 (I-720)`() {
-        val post = readmePost("옛 글 낱말"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 글 낱말".toByteArray()))
-        assertEquals(true, rows.rows(listOf(post), "낱말", false, member).toString().let { "새 글" in it && "옛 글" !in it })
-    }
-
-    @Autowired private lateinit var vcsChange: dev.yona.domain.project.ProjectVcsService
 
     @Test
     fun `README 글을 쓴 사람이 화면에서 새로 부른 사람에게 알림이 가고 보통 글은 알림 상자를 따른다 (I-723)`() {
@@ -526,13 +507,36 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(303, screen.send(member, "$base/post/1/edit", "title" to "글", "body" to "보통 @${called.loginId}").status); em.flush(); assertEquals(1, calls())
     }
 
+    @Autowired private lateinit var readmePosts: dev.yona.domain.board.ReadmePosts
+    @Autowired private lateinit var pushEvents: dev.yona.repository.PushEvents
+
+    /** 저장소에 [text]를 README로 커밋하고, 푸시한 뒤에 도는 일을 한다. */
+    private fun pushReadme(text: String) {
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to text.toByteArray()))
+        val zero = "0".repeat(40); val head = repositories.openGitRepository(project).use { it.resolve("HEAD").name }
+        pushEvents.afterPush(project, member, "git", listOf(dev.yona.domain.vcs.RefUpdate(repositories.defaultBranch(project), zero, head, dev.yona.domain.vcs.RefUpdateType.CREATE))); em.clear()
+    }
+    private fun storedBody(id: Long?) = postings.findById(id!!).get().let { it.body?.trim() to (it.readme == true) }
+
     @Test
-    fun `README 표시가 풀린 글은 풀릴 때 보이던 내용을 그대로 보인다 (I-723)`() {
-        val first = readmePost("옛 글"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "푸시한 README".toByteArray()))
-        val second = postings.save(dev.yona.domain.board.Posting(project = project, number = 2, title = "새 README", body = "둘째", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = false, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
-        assertEquals(303, screen.send(member, "$base/post/2/edit", "title" to "새 README", "readme" to "on", "body" to "둘째 README").status); em.flush()
-        assertEquals(listOf("푸시한 README" to false, "둘째 README" to true), listOf(first, second).map { it.body to (it.readme == true) })
-        second.body = "옛 둘째"; postings.save(second); em.flush()
-        vcsChange.change(project, "Subversion"); assertEquals("둘째 README" to false, second.body?.trim() to (second.readme == true))
+    fun `푸시하면 README 글의 본문이 저장소의 내용이 되어 REST와 이슈로 가져오기가 그것을 쓴다 (I-726)`() {
+        val post = readmePost("옛글낱말"); pushReadme("새글낱말")
+        assertEquals("새글낱말" to true, storedBody(post.id))
+        assertEquals("새글낱말", issueJson.postingDetail(postings.findById(post.id!!).get())["body"])
+        assertEquals("새글낱말", imports.importFromPosting(postings.findById(post.id!!).get()).body)
+    }
+
+    @Test
+    fun `README 표시가 풀린 글은 풀릴 때의 내용을 그대로 보인다 (I-723)`() {
+        val first = readmePost("옛 글"); pushReadme("푸시한 README")
+        val second = postings.save(dev.yona.domain.board.Posting(project = projects.findById(project.id!!).get(), number = 2, title = "새 README", body = "둘째", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = false, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
+        assertEquals(303, screen.send(member, "$base/post/2/edit", "title" to "새 README", "readme" to "on", "body" to "둘째 README").status); em.flush(); em.clear()
+        assertEquals(listOf("푸시한 README" to false, "둘째 README" to true), listOf(storedBody(first.id), storedBody(second.id)))
+    }
+
+    @Test
+    fun `서버를 시작할 때 README 글의 본문을 저장소의 내용으로 맞춘다 (I-726)`() {
+        val post = readmePost("옛 글"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "저장소 README".toByteArray()))
+        readmePosts.run(org.springframework.boot.DefaultApplicationArguments()); em.clear(); assertEquals("저장소 README" to true, storedBody(post.id))
     }
 }

@@ -46,7 +46,6 @@ private typealias Files = Map<Long, List<Map<String, String>>>
 @Service
 @Transactional(readOnly = true)
 class MigrationService(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val projects: ProjectRepository,
     private val projectUsers: ProjectUserRepository,
     private val permissions: SessionPermissions,
@@ -204,7 +203,7 @@ class MigrationService(
     private fun postNode(project: Project, post: Posting, postingComments: List<PostingComment>, files: Files, commentFiles: Files, wiki: Boolean): Map<String, Any?> {
         val link = "/${project.owner}/${project.name}/post/${post.number}"
         val node = linkedMapOf<String, Any?>("title" to post.title)
-        node["body"] = body(readmePosts.body(post), post.authorLoginId, post.authorName, "게시글", link, files[post.id].orEmpty(), wiki)
+        node["body"] = body(post.body, post.authorLoginId, post.authorName, "게시글", link, files[post.id].orEmpty(), wiki)
         node.putCreatedAt(post.createdDate, post.updatedDate)
         val comments = postingComments.map { c ->
             linkedMapOf<String, Any?>().apply {

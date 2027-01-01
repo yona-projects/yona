@@ -34,7 +34,6 @@ import tools.jackson.databind.json.JsonMapper
 @AnonymousCheck(requiresLogin = true, displaysFlashMessage = true)
 @ResponseBody
 class TranslationApiController(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val properties: YonaProperties,
     private val client: TranslationClient,
     private val projectService: ProjectService,
@@ -89,7 +88,7 @@ class TranslationApiController(
         // 프로젝트가 아니라 글의 권한을 본다. 비공개 프로젝트의 이슈도 공유받은 사람은 읽는다. 남의 초안은 이 판정이 거부한다(A-688)
         val found: Pair<Resource, String>? = when (type) {
             "issue" -> issues.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { it.asResource() to "Title: ${it.title}$nl$nl${it.body}" }
-            "posting" -> postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { it.asResource() to "Title: ${it.title}$nl$nl${readmePosts.body(it)}" }
+            "posting" -> postings.findByProjectIdAndNumber(requireNotNull(project.id), number)?.let { it.asResource() to "Title: ${it.title}$nl$nl${it.body}" }
             // 댓글은 번호만으로 찾으므로 경로의 프로젝트에 속한 것만 쓴다. v1.6은 다른 프로젝트의 댓글도 번역했다(C092)
             "issue-comment" -> issueComments.findById(number).orElse(null)?.takeIf { it.projectId == project.id }?.let { it.asResource() to it.contents.orEmpty() }
             "post-comment" -> postingComments.findById(number).orElse(null)?.takeIf { it.posting?.project?.id == project.id }?.let { it.asResource() to it.contents.orEmpty() }

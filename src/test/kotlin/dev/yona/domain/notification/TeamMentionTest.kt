@@ -97,6 +97,8 @@ class TeamMentionTest : AbstractIntegrationTest() {
         val call = "@${organization.name}/mine 확인"
         assertEquals(listOf(setOf(mate.loginId), setOf(mate.loginId), setOf(mate.loginId)), listOf(told(call, writer), told(call, null), shown(call)))
         assertEquals(setOf(mate.loginId, writer.loginId), told("$call @${writer.loginId}", writer))
+        val project = issue.project!!; given.join(writer, project); given.join(mate, project)
+        assertEquals(listOf(setOf(mate.loginId), setOf(mate.loginId)), listOf("@${organization.name}", "@${project.owner}/${project.name}").map { told(it, writer) }, "조직과 프로젝트도 같다")
     }
 
     @Test

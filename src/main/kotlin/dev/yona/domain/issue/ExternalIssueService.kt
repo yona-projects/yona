@@ -51,7 +51,6 @@ data class IssuePatch(
  */
 @Service
 class ExternalIssueService(
-    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val issues: IssueRepository,
     private val issueService: IssueService,
     private val milestones: MilestoneRepository,
@@ -244,7 +243,7 @@ class ExternalIssueService(
         val all = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(posting.id))
         val issue = issues.save(
             Issue(
-                project = project, number = issueService.nextIssueNumber(project), title = posting.title, body = readmePosts.body(posting), history = posting.history, state = State.OPEN,
+                project = project, number = issueService.nextIssueNumber(project), title = posting.title, body = posting.body, history = posting.history, state = State.OPEN,
                 authorId = posting.authorId, authorLoginId = posting.authorLoginId, authorName = posting.authorName, createdDate = posting.createdDate, updatedDate = posting.updatedDate,
                 numOfComments = 0, weight = 0
             )

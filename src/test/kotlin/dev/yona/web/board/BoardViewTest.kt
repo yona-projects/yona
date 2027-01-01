@@ -316,14 +316,16 @@ class BoardViewTest : AbstractIntegrationTest() {
         assertTrue(doc(project).select(".board-labels a.ybtn-success").isEmpty())
     }
 
+    @Autowired private lateinit var readmePosts: dev.yona.domain.board.ReadmePosts
+
     @Test
     fun `README 글은 저장소의 README를 본문으로 보여 준다`() {
         val project = newProject()
         repositories.createRepository(project)
         GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "# 저장소 안내".toByteArray()))
-        post(project, null, "README", "옛 본문", readme = true)
+        post(project, null, "README", "옛 본문", readme = true); entityManager.flush(); readmePosts.refresh(project.id!!); entityManager.clear()
         assertTrue(doc(project).selectFirst(".markdown-wrap h1")!!.text().startsWith("저장소 안내"))
-        val empty = newProject(); repositories.createRepository(empty); post(empty, null, "README", "옛 본문", readme = true)
+        val empty = newProject(); repositories.createRepository(empty); post(empty, null, "README", "옛 본문", readme = true); entityManager.flush(); readmePosts.refresh(empty.id!!); entityManager.clear()
         assertTrue(doc(empty).select(".content.empty-content").isNotEmpty())
     }
 

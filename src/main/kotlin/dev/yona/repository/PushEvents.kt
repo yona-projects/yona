@@ -18,7 +18,7 @@ import java.util.Date
  * 푸시가 반영된 뒤에 도는 일이다. v1.6 `RepositoryService.createPostReceiveHook`(`app/playRepository/RepositoryService.java:253-270`)에 해당한다.
  * 저장소 종류와 무관하며 종류마다 다른 것은 푸시를 [RefUpdate] 목록으로 바꾸는 일뿐이다(Mercurial 도입을 위한 공통화 3단계, D-86).
  *
- * 순서대로: 프로젝트의 마지막 푸시 시각을 갱신하고, 최근 푸시한 브랜치를 기록하고, 이슈 언급 이벤트, 풀 리퀘스트 확인, 새 커밋 알림을 요청과 별개로
+ * 순서대로: 프로젝트의 마지막 푸시 시각을 갱신하고, README 글의 본문을 맞추고, 최근 푸시한 브랜치를 기록하고, 이슈 언급 이벤트, 풀 리퀘스트 확인, 새 커밋 알림을 요청과 별개로
  * 시작하고([PostReceiveJobs]), 감사 기록을 남긴다. 훅 하나가 실패해도 푸시는 이미 반영됐으므로 로그만 남기고 다음 훅을 계속 돌린다.
  *
  * 감사 로그(X-9, D-63)에는 푸시(`<종류>.push`), 강제 푸시(`<종류>.force_push`), 브랜치와 태그 삭제(`<종류>.ref_deleted`)를 남긴다. 복제와 가져오기는
@@ -32,7 +32,8 @@ class PushEvents(
     private val transactions: TransactionTemplate,
     private val postReceiveJobs: PostReceiveJobs,
     private val audit: dev.yona.domain.audit.AuditRecorder,
-    private val metrics: dev.yona.observability.VcsMetrics
+    private val metrics: dev.yona.observability.VcsMetrics,
+    private val readmePosts: dev.yona.domain.board.ReadmePosts
 ) {
 
     /**
@@ -43,6 +44,7 @@ class PushEvents(
     fun afterPush(project: Project, sender: User?, vcsTag: String, updates: List<RefUpdate>) {
         listOf<Pair<String, (List<RefUpdate>) -> Unit>>(
             "last_pushed" to { updateLastPushedDate(project) },
+            "readme_post" to { readmePosts.refresh(requireNotNull(project.id)) },
             "recent_branch" to { updateRecentlyPushedBranch(project, it) },
             "post_receive_jobs" to { postReceiveJobs.afterPush(project, sender, it) },
             "audit" to { recordPushed(project, vcsTag, it) }

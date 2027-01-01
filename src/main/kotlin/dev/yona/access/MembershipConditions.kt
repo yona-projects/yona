@@ -43,12 +43,12 @@ object MembershipConditions {
         "exists (select 1 from ProjectUser membership where membership.project.id = $path.id and membership.user.id = :$user)"
 
     /**
-     * [path]의 프로젝트가 코드를 구성원에게만 열어도 `:[user]`가 코드를 보는 조건이다([dev.yona.security.SessionPermissions.codeMember]). 직접 추가한 팀이면 어느 단계이든 된다(비어 있으면 추가한 것이 아니다). 프로젝트를
+     * [path]의 프로젝트가 코드를 구성원에게만 열어도 `:[user]`가 코드를 보는 조건이다([dev.yona.security.SessionPermissions.codeMember]). 직접 추가한 팀이면 어느 단계이든 된다. 프로젝트를
      * 읽을 수 있는지는 따로 넣어야 한다.
      */
     fun codeMember(path: String, user: String): String =
         "(${registered(path, user)} or exists (select 1 from TeamUser teaming, TeamProject granting where granting.team.id = teaming.team.id and granting.project.id = $path.id " +
-            "and granting.permission is not null and teaming.user.id = :$user and teaming.team.organization.id = $path.organization.id))"
+            "and teaming.user.id = :$user and teaming.team.organization.id = $path.organization.id))"
 
     /**
      * `:[user]`가 [path]의 프로젝트에 들어가 있는 조건이다. 구성원으로 등록되었거나 읽기 이상의 팀에 있으면 참이다. 사이트 관리자 역할(`:[siteManagerRole]`)로 등록된 것은 뺀다. "참여 중인 프로젝트"와

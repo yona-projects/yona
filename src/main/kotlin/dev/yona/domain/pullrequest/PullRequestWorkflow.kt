@@ -45,6 +45,7 @@ enum class AcceptResult {
  */
 @Service
 class PullRequestWorkflow(
+    private val readmePosts: dev.yona.domain.board.ReadmePosts,
     private val pullRequests: PullRequestRepository,
     private val merger: PullRequestMerger,
     private val checks: PullRequestCheckRunner,
@@ -195,6 +196,7 @@ class PullRequestWorkflow(
             // 병합은 끝났다. 알림과 이슈 닫기까지 건너뛰지 않는다
             log.error("Failed to record the merged commits of {}", pullRequest.id, e)
         }
+        readmePosts.refresh(requireNotNull(pullRequest.toProject?.id))
         publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_STATE_CHANGED, State.OPEN.state, State.MERGED.state, accepter))
         events.addState(accepter, pullRequest, State.MERGED, chosen)
         issueCloser.closeReferenced(pullRequest, accepter)

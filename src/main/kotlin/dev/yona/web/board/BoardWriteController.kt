@@ -155,7 +155,7 @@ class BoardWriteController(
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val base = if (mayCommit(viewer, project)) baseCommit(project, null) else null
-        val body = readmePosts.body(posting)
+        val body = posting.body
         return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), body.orEmpty(), posting.title.orEmpty()).addObject("baseCommit", base.orEmpty())
     }
 
@@ -196,23 +196,16 @@ class BoardWriteController(
         // 공지 권한이 없으면 보낸 값을 무시하고 지금 값을 유지한다(A-459)
         val notice = if (allowedToNotice(viewer, project)) checked(request, "notice") else posting.notice == true
         val form = PostForm(request.getParameter("title"), body, notice, checked(request, "readme"))
-        // 커밋하면 저장소의 README가 바뀌므로 먼저 읽는다
-        val oldBody = shownBefore(posting, body); val shownAsReadme = posting.readme == true
-        val other = postingService.otherReadme(project, requireNotNull(posting.number))?.let { it to readmePosts.body(it) }
+        val wasReadme = posting.readme == true
+        val other = postingService.otherReadme(project, requireNotNull(posting.number)) // 커밋하면 README 글의 본문이 바뀌므로 먼저 읽는다
         if (form.readme) {
             if (!mayCommit(viewer, project)) return ErrorViews.forbidden("error.forbidden", views.of(project))
             commitRootFile(project, viewer, "README.md", form, request)?.let { return rejected(it) }
-            other?.let { (post, shown) -> postingService.unmarkReadme(post, shown) }
+            other?.let { postingService.unmarkReadme(it) }
         }
-        postingService.update(posting, viewer, form, request.getParameter("notificationMail") == "yes", notifyMentioned = shownAsReadme, oldBody = oldBody)
+        postingService.update(posting, viewer, form, request.getParameter("notificationMail") == "yes", notifyMentioned = wasReadme)
         val flash = postAttachments.attach(request, viewer, ResourceType.BOARD_POST, requireNotNull(posting.id))
         return RedirectSupport.see(request, response, "${dev.yona.util.UrlPaths.projectPath(project.owner, project.name)}/post/${posting.number}", flash)
-    }
-
-    /** 고치기 전에 보이던 본문이다. 폼은 줄바꿈을 `\r\n`으로 보내므로, 저장소의 README는 보낸 [body]의 줄바꿈에 맞춰야 바뀌지 않은 줄이 바뀐 것으로 나오지 않는다. */
-    private fun shownBefore(posting: Posting, body: String): String {
-        val shown = readmePosts.body(posting).orEmpty()
-        return if (readmePosts.showsRepositoryFile(posting) && "\r\n" in body) shown.replace("\r\n", "\n").replace("\n", "\r\n") else shown
     }
 
     // --- 삭제 ---
