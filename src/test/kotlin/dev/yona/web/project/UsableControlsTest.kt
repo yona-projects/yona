@@ -546,6 +546,9 @@ class UsableControlsTest : AbstractIntegrationTest() {
         screen.send(manager, at, "title" to "새 제목", "body" to crlf, "notificationMail" to "yes"); em.flush()
         assertEquals(Triple("새 제목", 0, 0), Triple(issue.title, marks(issue.history), changes()))
         imports.patch(issue, manager, dev.yona.domain.issue.IssuePatch(body = lf.replace("둘째", "두번째"))); em.flush(); assertEquals(true, marks(issue.history) in 1..2, issue.history)
+        // 알림에 담긴 두 값으로 메일의 바뀐 곳을 표시한다. 표기가 섞이면 모든 줄이 바뀐 것으로 나온다
+        given.join(member, project); issue.body = lf; em.flush(); screen.send(manager, at, "title" to "새 제목", "body" to crlf.replace("셋째", "세번째"), "notificationMail" to "yes"); em.flush()
+        val told = notified.findAll().last { it.eventType == dev.yona.domain.enumeration.EventType.ISSUE_BODY_CHANGED }; assertEquals(false, "\r" in told.oldValue.orEmpty() + told.newValue.orEmpty())
         val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 9, title = "글", body = crlf, authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
         postingService.update(post, member, dev.yona.domain.board.PostForm("글", lf, false, false), notifyMail = false); assertEquals(null, post.history)
     }

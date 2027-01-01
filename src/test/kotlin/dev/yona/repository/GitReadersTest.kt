@@ -172,10 +172,10 @@ class GitReadersTest : AbstractIntegrationTest() {
 
     @Test
     fun `README 글의 본문도 홈과 같이 파일의 인코딩을 알아보고 읽는다 (I-736)`() {
-        for (charset in listOf("UTF-16LE", "EUC-KR", "UTF-8")) {
-            val text = "이 저장소를 설명하는 한글 글입니다. 프로젝트의 소개와 설치 방법을 적습니다.\n"; val mark = if (charset == "UTF-16LE") byteArrayOf(-1, -2) else ByteArray(0)
-            val made = project("a.txt" to "a"); dev.yona.support.GitTestSupport.commitFiles(repositories, made, mapOf("README.md" to mark + text.toByteArray(java.nio.charset.Charset.forName(charset))))
-            assertEquals(texts.readme(made), texts.readmeForPosting(made), charset); assertEquals(text, texts.readmeForPosting(made)?.removePrefix("\uFEFF"), charset)
+        for (charset in listOf("UTF-16LE", "EUC-KR", "UTF-8", "UTF-8 BOM")) {
+            val text = "이 저장소를 설명하는 한글 글입니다. 프로젝트의 소개와 설치 방법을 적습니다.\n"; val mark = when (charset) { "UTF-16LE" -> byteArrayOf(-1, -2); "UTF-8 BOM" -> byteArrayOf(-17, -69, -65); else -> ByteArray(0) }
+            val made = project("a.txt" to "a"); dev.yona.support.GitTestSupport.commitFiles(repositories, made, mapOf("README.md" to mark + text.toByteArray(java.nio.charset.Charset.forName(charset.substringBefore(" ")))))
+            assertEquals(texts.readme(made), texts.readmeForPosting(made), charset); assertEquals(text, texts.readmeForPosting(made), charset)
         }
     }
 

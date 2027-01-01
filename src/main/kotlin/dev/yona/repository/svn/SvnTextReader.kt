@@ -16,7 +16,7 @@ class SvnTextReader(private val svn: SvnRepositories) : TextReader {
     override val type: VcsType get() = VcsType.SUBVERSION
 
     override fun readText(project: Project, path: String): String? =
-        svn.rawFile(project.owner.orEmpty(), project.name.orEmpty(), "HEAD", path)?.let { String(it, java.nio.charset.Charset.forName(CharsetDetection.detect(it))) }
+        svn.rawFile(project.owner.orEmpty(), project.name.orEmpty(), "HEAD", path)?.let(CharsetDetection::text)
 
     override fun readmeFileName(project: Project): String? {
         val owner = project.owner.orEmpty()
@@ -27,7 +27,7 @@ class SvnTextReader(private val svn: SvnRepositories) : TextReader {
     override fun readme(project: Project): String? {
         val fileName = readmeFileName(project) ?: return null
         val bytes = svn.rawFile(project.owner.orEmpty(), project.name.orEmpty(), "HEAD", fileName) ?: return null
-        return String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
+        return CharsetDetection.text(bytes)
     }
 
     private companion object {

@@ -22,7 +22,7 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
     override fun readText(project: Project, path: String): String? = open(project).use { h ->
         val node = HgRevisions.head(h) ?: return null
         if (!isFile(h, node, path)) return null
-        decode(content(h, node, path))
+        CharsetDetection.text(content(h, node, path))
     }
 
     override fun readmeFileName(project: Project): String? = open(project).use { h ->
@@ -33,14 +33,14 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
     override fun readme(project: Project): String? = open(project).use { h ->
         val node = HgRevisions.head(h) ?: return null
         val name = CANDIDATES.firstOrNull { isFile(h, node, it) } ?: return null
-        decode(content(h, node, name))
+        CharsetDetection.text(content(h, node, name))
     }
 
     /** 게시글 화면이 README 글의 본문으로 보여 주는 README이다. */
     override fun readmeForPosting(project: Project): String? = open(project).use { h ->
         val node = HgRevisions.head(h) ?: return null
         val name = FOR_POSTING.firstOrNull { isFile(h, node, it) } ?: return null
-        decode(content(h, node, name))
+        CharsetDetection.text(content(h, node, name))
     }
 
     private fun isFile(h: Hg, node: String, path: String): Boolean {
@@ -49,8 +49,6 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
     }
 
     private fun content(h: Hg, node: String, path: String): ByteArray = h.includingSecret().cat().setRevision(HgRevisions.nodeId(node)!!).setPath(path).call()
-
-    private fun decode(bytes: ByteArray): String = String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
 
     private companion object {
         val CANDIDATES = listOf("README.md", "readme.md")

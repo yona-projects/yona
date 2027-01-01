@@ -10,6 +10,7 @@ import dev.yona.domain.misc.UnwatchRepository
 import dev.yona.domain.misc.WatchRepository
 import dev.yona.domain.project.Project
 import dev.yona.domain.user.User
+import dev.yona.io.LineEnding
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.Date
@@ -25,7 +26,10 @@ import java.util.Date
 data class NewNotification(
     val sender: User, val resourceType: ResourceType, val resourceId: String, val eventType: EventType, val title: String?,
     val oldValue: String?, val newValue: String?, val receivers: Collection<User>
-)
+) {
+    /** 앞뒤의 값을 같은 줄바꿈으로 맞춘다. 표기가 다르면 메일이 모든 줄을 바뀐 것으로 표시한다(I-752). */
+    fun sameLineEnding(): NewNotification = copy(oldValue = oldValue?.let(LineEnding::unix), newValue = newValue?.let(LineEnding::unix))
+}
 
 /**
  * 알림 이벤트를 저장한다. v1.6 `NotificationEvent.add`, `addWithoutSkipEvent`, `filterReceivers`, `deleteBy`
@@ -51,7 +55,8 @@ class NotificationEvents(
      * @return 저장한 이벤트. 저장하지 않았으면 `null`
      */
     @Transactional
-    fun add(note: NewNotification): NotificationEvent? {
+    fun add(given: NewNotification): NotificationEvent? {
+        val note = given.sameLineEnding()
         var oldValue = note.oldValue
         lastEvent(note)?.takeIf { note.eventType !in NEVER_MERGED && sameUserAndType(note, it) }?.let { last ->
             // 직전이 A -> B이고 지금이 B -> C이면 A -> C로 합친다.
@@ -103,7 +108,8 @@ class NotificationEvents(
      * 수신자는 공유자를 추가하는 이벤트(`ISSUE_SHARER_CHANGED`에서 이전 값이 비고 새 값이 있는 경우)일 때만 거른다.
      */
     @Transactional
-    fun addWithoutSkip(note: NewNotification): NotificationEvent? {
+    fun addWithoutSkip(given: NewNotification): NotificationEvent? {
+        val note = given.sameLineEnding()
         lastEvent(note)?.takeIf { sameUserAndType(note, it) && note.oldValue == it.newValue && note.newValue == it.oldValue }?.let {
             delete(it)
             return null

@@ -34,6 +34,9 @@ object LineEnding {
         return contents
     }
 
+    /** 줄바꿈을 모두 LF로 적은 글이다. 저장된 글의 표기는 보낸 곳(화면의 폼은 CRLF, REST와 명령행과 저장소의 파일은 LF)에 따라 다르므로, 글을 견주거나 바뀐 곳을 찾을 때 먼저 맞춘다(I-749, I-752). */
+    fun unix(text: String): String = text.replace("\r\n", "\n")
+
     /** 내용이 줄바꿈으로 끝나지 않으면 내용의 줄바꿈 종류(모르면 UNIX)로 한 줄 끝을 붙인다. [contents]가 `null`이면 `null`이다. */
     fun addEol(contents: String?): String? {
         if (contents == null) return null

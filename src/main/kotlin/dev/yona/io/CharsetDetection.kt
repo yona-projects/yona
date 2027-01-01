@@ -25,4 +25,7 @@ object CharsetDetection {
         detector.dataEnd()
         return detector.detectedCharset?.takeUnless { it == "US-ASCII" || !Charset.isSupported(it) } ?: "UTF-8"
     }
+
+    /** [bytes]를 인코딩을 알아보고 글로 바꾼다. 맨 앞의 표시(BOM)는 글이 아니므로 뗀다. 남겨 두면 마크다운이 첫 줄의 제목을 알아보지 못한다(I-753). */
+    fun text(bytes: ByteArray): String = String(bytes, Charset.forName(detect(bytes))).removePrefix("\uFEFF")
 }

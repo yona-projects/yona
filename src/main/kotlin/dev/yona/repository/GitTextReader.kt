@@ -26,7 +26,7 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
             val treeWalk = TreeWalk.forPath(repository, path, walk.parseTree(head)) ?: return null
             treeWalk.use {
                 if (it.isSubtree) return null
-                decode(repository.open(it.getObjectId(0)).bytes)
+                CharsetDetection.text(repository.open(it.getObjectId(0)).bytes)
             }
         }
     }
@@ -41,10 +41,7 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
      */
     override fun readmeForPosting(project: Project): String? = open(project).use { repository -> read(repository, FOR_POSTING) }
 
-    private fun read(repository: Repository, names: List<String>): String? = names.firstOrNull { isFile(repository, it) }?.let { rawFile(repository, it) }?.let(::decode)
-
-    /** 인코딩을 알아보고 글로 바꾼다. */
-    private fun decode(bytes: ByteArray): String = String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
+    private fun read(repository: Repository, names: List<String>): String? = names.firstOrNull { isFile(repository, it) }?.let { rawFile(repository, it) }?.let(CharsetDetection::text)
 
     /** 내용을 읽을 수 있는 항목(일반 파일과 심볼릭 링크)이면 `true`이다. 폴더와 서브모듈은 이름이 README여도 README가 아니다. */
     private fun isText(entry: TreeWalk): Boolean = entry.getFileMode(0).objectType == Constants.OBJ_BLOB
