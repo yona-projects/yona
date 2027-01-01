@@ -105,7 +105,7 @@ class TeamTestSupport(
     fun membersOf(team: Team): Map<String, TeamRole> = teamUsers.findAll().filter { it.team?.id == team.id }.associate { it.user!!.loginId!! to it.role }
 
     /** 지금 데이터베이스에 있는 팀의 프로젝트 권한이다: 프로젝트 번호 -> 권한. */
-    fun projectsOf(team: Team): Map<Long, TeamPermission> = teamProjects.findAll().filter { it.team?.id == team.id }.associate { it.project!!.id!! to it.permission!! }
+    fun projectsOf(team: Team): Map<Long, TeamPermission> = teamProjects.findAll().filter { it.team?.id == team.id }.associate { it.project!!.id!! to it.permission }
 }
 
 /** 사용자가 프로젝트와 그 안의 (남이 만든) 리소스에 할 수 있는 일을 모두 모은다. 탈퇴는 등록한 사람의 일이라 뺀다. 두 사람이 똑같은 일을 하는지 견줄 때 쓴다. */

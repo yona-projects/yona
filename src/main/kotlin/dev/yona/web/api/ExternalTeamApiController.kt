@@ -190,7 +190,7 @@ class ExternalTeamApiController(
     @GetMapping("$TEAM/projects")
     @Transactional(readOnly = true)
     fun projects(@PathVariable org: String, @PathVariable team: String, request: HttpServletRequest): Any = inTeam(org, team, request) { found, viewer ->
-        ok(directory.projects(found, viewer).filter { reaches(requireNotNull(it.project)) }.map { projectNode(requireNotNull(it.project), requireNotNull(it.permission)) })
+        ok(directory.projects(found, viewer).filter { reaches(requireNotNull(it.project)) }.map { projectNode(requireNotNull(it.project), it.permission) })
     }
 
     /** 팀이 프로젝트에 가질 권한을 정한다. */

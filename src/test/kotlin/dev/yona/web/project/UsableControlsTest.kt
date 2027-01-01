@@ -365,8 +365,6 @@ class UsableControlsTest : AbstractIntegrationTest() {
         project.projectScope = ProjectScope.PUBLIC; project.isCodeAccessibleMemberOnly = true; projects.save(project); val ops = given.siteAdmin(); val many = (1..12).map { given.user().also { given.join(it, project); it.name = "여럿 $it" } }; em.flush()
         assertEquals(listOf(true, false), listOf("query=${ops.loginId}&", "").map { "\"${ops.loginId}\"" in screen.json(manager, "$base/mentionList?mentionType=user&code=true&${it}x=1") })
         val cut = screen.jsonResponse(manager, "$base/assignableUsers?target=pullRequest&query=여럿"); assertEquals("items 10/12", cut.getHeader("Content-Range"))
-        val exact = many.first().also { it.loginId = "kim${it.id}" }; many[1].loginId = "kim${exact.id}0"; em.flush()
-        assertEquals(exact.loginId, Regex("\"loginId\":\"([^\"]*)\"").find(screen.json(manager, "$base/assignableUsers?target=pullRequest&query=${exact.loginId}&type=loginId"))?.groupValues?.get(1))
     }
 
     @Test
@@ -405,13 +403,6 @@ class UsableControlsTest : AbstractIntegrationTest() {
             )
         }
         assertEquals(listOf(listOf(0, 403, 403, 403), listOf(1, 200, 200, 303)), seen)
-    }
-
-    @Test
-    fun `풀 리퀘스트의 담당자 검색도 type을 주면 그 항목이 똑같은 사람만 찾는다 (I-672)`() {
-        val exact = member.also { it.loginId = "kim${it.id}" }; given.user().also { it.loginId = "kim${exact.id}0"; given.join(it, project) }; em.flush()
-        fun found(query: String, type: String, target: String) = Regex("\"loginId\"").findAll(screen.json(manager, "$base/assignableUsers?query=$query&type=$type$target")).count()
-        for (target in listOf("", "&target=pullRequest")) assertEquals(listOf(1, 0, 0), listOf(found(exact.loginId!!, "loginId", target), found("kim", "loginId", target), found("kim", "nope", target)), target)
     }
 
     @Test

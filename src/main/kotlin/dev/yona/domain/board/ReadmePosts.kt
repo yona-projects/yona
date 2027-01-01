@@ -25,11 +25,11 @@ class ReadmePosts(private val accessControl: AccessControl, private val readme: 
     /** [posting]의 본문이 저장소의 README 파일이면 `true`이다. 본문만 바꾸면 저장소와 어긋나므로 커밋해야 한다. Subversion의 글은 아니다. */
     fun showsRepositoryFile(posting: Posting): Boolean = posting.readme == true && VcsCapabilities.supports(posting.project?.vcs, VcsCapability.README_POSTING)
 
-    /** [projectId]의 README 글의 본문을 저장소의 README로 바꾼다. 저장소에 README가 없으면 비운다(v1.6과 같다). README 글이 없으면 아무것도 하지 않는다. */
+    /** [projectId]의 README 글의 본문을 저장소의 README로 바꾼다. README 글이 없거나 저장소에서 README를 읽지 못하면 그대로 둔다. 저장된 본문이 하나뿐인 글일 수 있다(I-743). */
     @Transactional
     fun refresh(projectId: Long) {
         val posting = postings.findFirstByProjectIdAndReadmeTrue(projectId)?.takeIf { showsRepositoryFile(it) } ?: return
-        postings.updateBody(requireNotNull(posting.id), readme.readFirstFound(requireNotNull(posting.project)).orEmpty())
+        readme.readFirstFound(requireNotNull(posting.project))?.let { postings.updateBody(requireNotNull(posting.id), it) }
     }
 
     /** 모든 README 글을 맞춘다. 한 프로젝트가 실패해도 나머지를 계속한다. */

@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RequestParam
 class HgRepositoryMaintenanceController(
     private val projectService: ProjectService,
     private val maintenance: HgMaintenance,
-    private val audit: AuditRecorder
+    private val audit: AuditRecorder,
+    private val postingService: dev.yona.domain.board.PostingService
 ) {
 
     /** 끝나지 않은 쓰기를 되돌린다. */
@@ -52,6 +53,7 @@ class HgRepositoryMaintenanceController(
     ): Any? {
         val project = projectService.findByOwnerAndProjectName(owner, name) ?: return ErrorViews.notFound("error.notfound")
         if (!isMercurial(project) || confirmName != "${project.owner}/${project.name}") return ErrorViews.badRequest()
+        postingService.unmarkReadmeOf(project)
         maintenance.recreate(project.owner!!, project.name!!)
         audit.record(auditProject("project.repository.recreated", project, emptyMap()))
         return back(project, "recreated", request, response)

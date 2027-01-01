@@ -145,6 +145,10 @@ class PostingService(
         mentions.update(ResourceType.BOARD_POST, posting.id.toString(), body)
     }
 
+    /** 저장소를 비우거나 종류를 바꾸기 전에 [project]의 README 글의 표시를 푼다. 저장소가 사라져도 본문이 남는다. README 글이 없으면 아무것도 하지 않는다. */
+    @Transactional
+    fun unmarkReadmeOf(project: Project) { postings.findFirstByProjectIdAndReadmeTrue(requireNotNull(project.id))?.let { unmarkReadme(it) } }
+
     /** README로 표시된 글 가운데 [number]가 아닌 글이다. 없으면 `null`이다 (v1.6 `BoardApp.unmarkAnotherReadmePostingIfExists`). */
     @Transactional(readOnly = true)
     fun otherReadme(project: Project, number: Long): Posting? = postings.findFirstByProjectIdAndReadmeTrue(requireNotNull(project.id))?.takeIf { it.number != number }

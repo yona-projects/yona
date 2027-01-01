@@ -141,7 +141,7 @@ class TeamController(
     fun projects(@PathVariable organizationName: String, @PathVariable teamName: String): Any = inTeam(organizationName, teamName) { team, viewer ->
         val rows = directory.projects(team, viewer).map { grant ->
             val project = requireNotNull(grant.project)
-            ProjectRow(requireNotNull(project.id), project.owner.orEmpty(), project.name.orEmpty(), project.isPrivate(), grant.permission?.name.orEmpty(), directory.manages(viewer, project))
+            ProjectRow(requireNotNull(project.id), project.owner.orEmpty(), project.name.orEmpty(), project.isPrivate(), grant.permission.name, directory.manages(viewer, project))
         }
         teamView("organization/team-projects", "projects", team, viewer).addObject("rows", rows)
             .addObject("grantable", directory.grantableProjects(team, viewer).map { ProjectOption(requireNotNull(it.id), it.name.orEmpty()) })

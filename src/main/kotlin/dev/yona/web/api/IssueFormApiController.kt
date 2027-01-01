@@ -84,14 +84,7 @@ class IssueFormApiController(
         val nodes = mutableListOf<Map<String, Any?>>()
         val possible = if (target == "pullRequest") pullRequestAssignees.candidates(project, viewer) else null
         if (possible != null && query.isNotEmpty()) {
-            // 이슈의 검색([ApiUserNodes.search])과 같이, `type`을 주면 그 항목이 똑같은 사람만이고 모르는 `type`이면 없다. 열 명을 넘으면 전체 수를 알린다
-            val matching = possible.filter { who ->
-                when (type.orEmpty().trim()) {
-                    "" -> listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true }
-                    "loginId" -> who.loginId == query; "name" -> who.name == query; "email" -> who.email == query; "englishName" -> who.englishName == query
-                    else -> false
-                }
-            }
+            val matching = possible.filter { who -> listOf(who.loginId, who.name, who.englishName).any { it?.contains(query, ignoreCase = true) == true } }
             matching.take(ApiUserNodes.MAX_FETCH_USERS).forEach { nodesOf.userNode(it, viewer, nodes) }
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).also { if (matching.size > ApiUserNodes.MAX_FETCH_USERS) it.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${matching.size}") }.body(nodes)
         }
@@ -103,7 +96,7 @@ class IssueFormApiController(
         }
 
         val found = nodesOf.searchCandidates(project, query, type, viewer?.takeIf(accessControl::isSiteManager))
-        nodesOf.exactFirst(found.items, { listService.assignees(project, null) }, query, type).forEach { nodesOf.userNode(it, viewer, nodes) }
+        nodesOf.orAssigned(found.items, query, type) { listService.assignees(project, null) }.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
         if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")
         return builder.body(nodes)

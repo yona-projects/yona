@@ -177,4 +177,13 @@ class HgRepositoryMaintenanceTest : AbstractIntegrationTest() {
         mockMvc.perform(post("${base(git)}/setting/repository/recreate").session(session).param("confirmName", "${git.owner}/${git.name}"))
             .andExpect(status().isBadRequest)
     }
+
+    @Autowired private lateinit var postings: dev.yona.domain.board.PostingRepository
+
+    @Test
+    fun `저장소를 다시 만들면 README 글의 표시가 풀리고 본문은 남는다 (I-743)`() {
+        val posting = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = "소개", numOfComments = 0, readme = true, createdDate = java.util.Date()))
+        recreate("${project.owner}/${project.name}").andExpect(status().isSeeOther)
+        assertEquals("소개" to false, postings.findById(posting.id!!).get().let { it.body to (it.readme == true) })
+    }
 }

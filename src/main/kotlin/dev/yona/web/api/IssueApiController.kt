@@ -106,7 +106,7 @@ class IssueApiController(
         }
 
         val found = nodesOf.searchCandidates(project, query, type, viewer?.takeIf(accessControl::isSiteManager))
-        nodesOf.exactFirst(found.items, { listService.assignees(project, null) }, query, type).forEach { nodesOf.userNode(it, viewer, nodes) }
+        nodesOf.orAssigned(found.items, query, type) { listService.assignees(project, null) }.forEach { nodesOf.userNode(it, viewer, nodes) }
         val builder = ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
         if (found.total > ApiUserNodes.MAX_FETCH_USERS) builder.header(HttpHeaders.CONTENT_RANGE, "items ${ApiUserNodes.MAX_FETCH_USERS}/${found.total}")
         return builder.body(nodes)

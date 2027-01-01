@@ -326,7 +326,7 @@ class BoardViewTest : AbstractIntegrationTest() {
         post(project, null, "README", "옛 본문", readme = true); entityManager.flush(); readmePosts.refresh(project.id!!); entityManager.clear()
         assertTrue(doc(project).selectFirst(".markdown-wrap h1")!!.text().startsWith("저장소 안내"))
         val empty = newProject(); repositories.createRepository(empty); post(empty, null, "README", "옛 본문", readme = true); entityManager.flush(); readmePosts.refresh(empty.id!!); entityManager.clear()
-        assertTrue(doc(empty).select(".content.empty-content").isNotEmpty())
+        assertEquals("옛 본문", doc(empty).selectFirst(".content.markdown-wrap")?.text(), "README를 읽지 못하면 저장된 본문을 지우지 않는다(I-743)")
     }
 
     @Test

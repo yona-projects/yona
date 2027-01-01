@@ -1,6 +1,5 @@
 package dev.yona.domain.project
 
-import dev.yona.domain.board.PostingRepository
 import dev.yona.repository.RepositoryService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -29,11 +28,10 @@ import kotlin.test.assertNotNull
 class ProjectVcsServiceTest {
 
     private val projects = mock(ProjectRepository::class.java)
-    private val postings = mock(PostingRepository::class.java)
     private val postingService = mock(dev.yona.domain.board.PostingService::class.java)
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
-    private val service = ProjectVcsService(projects, postings, postingService, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects, mock(OrganizationRepository::class.java), mock(dev.yona.domain.user.UserRepository::class.java)))
+    private val service = ProjectVcsService(projects, postingService, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects, mock(OrganizationRepository::class.java), mock(dev.yona.domain.user.UserRepository::class.java)))
 
     @BeforeEach
     fun begin() {
