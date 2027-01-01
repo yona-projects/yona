@@ -61,19 +61,19 @@ class PullRequestStartupTest : AbstractIntegrationTest() {
     fun `짧은 이름으로 담은 브랜치를 전체 이름으로 바꾼다 (I-706)`() {
         val p = project()
         val short = pull(p, 1).also { it.fromBranch = "feature/a"; it.toBranch = "main" }; val full = pull(p, 2).also { it.fromBranch = "refs/heads/b"; it.toBranch = "HEAD" }; val none = pull(p, 3)
-        entityManager.flush(); assertEquals(2, recovery.completeBranchNames()); entityManager.clear()
+        entityManager.flush(); repair.repair(); entityManager.clear()
         assertEquals(
             listOf("refs/heads/feature/a" to "refs/heads/main", "refs/heads/b" to "HEAD", null to null),
             listOf(short, full, none).map { made -> pullRequests.findById(made.id!!).get().let { it.fromBranch to it.toBranch } }
         )
     }
 
-    @Autowired private lateinit var recovery: PullRequestCheckRecovery
+    @Autowired private lateinit var repair: dev.yona.domain.site.StoredDataRepair
 
     @Test
     fun `서버가 멈춰 남은 병합 중 표시를 끈다 (A-717)`() {
         val pr = pull(project(), 1).also { it.isMerging = true; pullRequests.save(it) }
-        entityManager.flush(); recovery.clear(); entityManager.clear()
+        entityManager.flush(); repair.run(org.springframework.boot.DefaultApplicationArguments()); entityManager.clear()
         assertEquals(false, pullRequests.findById(pr.id!!).get().isMerging)
     }
 }

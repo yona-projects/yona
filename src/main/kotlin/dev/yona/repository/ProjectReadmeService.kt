@@ -26,7 +26,6 @@ class ProjectReadmeService(private val backends: VcsBackends) {
     /**
      * 게시글 화면이 README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). `HEAD` 최상위에서 트리 순서로
      * 처음 만나는 `README.md`, `readme.md`, `README.markdown`, `readme.markdown`을 읽는다. 없거나 읽을 수 없으면, 지원하지 않는 종류이면 `null`이다.
-     * 인코딩은 설정한 문자 집합(UTF-8)으로 읽는다.
      */
     fun readFirstFound(project: Project): String? = quietly { backends.text(project.vcs).readmeForPosting(project) }
 }

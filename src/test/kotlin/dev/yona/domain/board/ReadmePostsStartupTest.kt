@@ -19,7 +19,7 @@ import kotlin.test.assertEquals
 @TestPropertySource(properties = ["yona.data-dir=build/tmp/it-readme-startup"])
 class ReadmePostsStartupTest : AbstractIntegrationTest() {
 
-    @Autowired private lateinit var readmePosts: ReadmePosts
+    @Autowired private lateinit var repair: dev.yona.domain.site.StoredDataRepair
     @Autowired private lateinit var postings: PostingRepository
     @Autowired private lateinit var projects: ProjectRepository
     @Autowired private lateinit var repositories: RepositoryService
@@ -28,12 +28,23 @@ class ReadmePostsStartupTest : AbstractIntegrationTest() {
     @AfterEach
     fun clean() { made.forEach { (project, posting) -> postings.deleteById(posting.id!!); projects.deleteById(project.id!!) }; File("build/tmp/it-readme-startup").deleteRecursively() }
 
-    @Test
-    fun `서버를 시작하면 README 글의 본문이 저장소의 내용이 된다`() {
+    @Autowired private lateinit var data: dev.yona.domain.site.DataService
+
+    private fun stale(): Posting {
         val project = projects.save(Project(owner = "rpstart", name = "web", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(project)
         GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "저장소 README".toByteArray()))
-        val posting = postings.save(Posting(project = project, number = 1, title = "README", body = "옛 글", numOfComments = 0, readme = true, createdDate = Date(), updatedDate = Date())); made += project to posting
-        readmePosts.run(DefaultApplicationArguments())
+        return postings.save(Posting(project = project, number = 1, title = "README", body = "옛 글", numOfComments = 0, readme = true, createdDate = Date(), updatedDate = Date())).also { made += project to it }
+    }
+
+    @Test
+    fun `서버를 시작하면 README 글의 본문이 저장소의 내용이 된다`() {
+        val posting = stale(); repair.run(DefaultApplicationArguments())
+        assertEquals("저장소 README", postings.findById(posting.id!!).get().body)
+    }
+
+    @Test
+    fun `자료를 가져온 뒤에도 README 글의 본문이 저장소의 내용이 된다 (I-739)`() {
+        val posting = stale(); data.import(java.io.ByteArrayInputStream("{}".toByteArray()))
         assertEquals("저장소 README", postings.findById(posting.id!!).get().body)
     }
 }

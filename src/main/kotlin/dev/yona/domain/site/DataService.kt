@@ -50,7 +50,7 @@ class DataService(
     private val properties: dev.yona.config.YonaProperties,
     private val reviewBackfill: dev.yona.domain.pullrequest.PullRequestReviewBackfill,
     private val reviewerMigration: dev.yona.domain.project.ReviewerSettingMigration,
-    private val pullRequestRecovery: dev.yona.domain.pullrequest.PullRequestCheckRecovery
+    private val repair: StoredDataRepair
 ) {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -228,7 +228,7 @@ class DataService(
         }
         // 추가 항목(X-12, D-35 13번): 이관한 데이터도 승인 집합에서 리뷰를 다시 만들어 서버 시작 때의 보정과 같은 결과가 되게 한다
         if (imported.isNotEmpty() || failed.isEmpty()) runCatching { reviewerMigration.migrate(); reviewBackfill.backfill(); reviewBackfill.noticeIgnoredAuthorApprovals() }.onFailure { log.warn("Failed to backfill pull request reviews after the import", it) }
-        if ("PULL_REQUEST" in imported || failed.isEmpty()) runCatching { pullRequestRecovery.completeBranchNames() }.onFailure { log.warn("Failed to complete branch names after the import", it) } // I-711
+        runCatching { repair.repair() }.onFailure { log.warn("Failed to repair the stored data after the import", it) } // 서버를 시작할 때와 같은 결과가 되게 한다(I-711, I-739)
         log.info("Imported data in {} ms", System.currentTimeMillis() - started)
         return DataImportResult(imported, failed, aborted)
     }

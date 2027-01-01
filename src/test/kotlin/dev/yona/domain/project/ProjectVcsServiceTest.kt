@@ -1,7 +1,6 @@
 package dev.yona.domain.project
 
 import dev.yona.domain.board.PostingRepository
-import dev.yona.repository.ProjectReadmeService
 import dev.yona.repository.RepositoryService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -32,10 +31,9 @@ class ProjectVcsServiceTest {
     private val projects = mock(ProjectRepository::class.java)
     private val postings = mock(PostingRepository::class.java)
     private val postingService = mock(dev.yona.domain.board.PostingService::class.java)
-    private val readme = mock(ProjectReadmeService::class.java)
     private val repositories = mock(RepositoryService::class.java)
     private val backends = dev.yona.repository.VcsBackends.of(lifecycles = listOf(FakeLifecycle(dev.yona.domain.vcs.VcsType.GIT), FakeLifecycle(dev.yona.domain.vcs.VcsType.SUBVERSION)))
-    private val service = ProjectVcsService(projects, postings, postingService, readme, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects, mock(OrganizationRepository::class.java), mock(dev.yona.domain.user.UserRepository::class.java)))
+    private val service = ProjectVcsService(projects, postings, postingService, repositories, mock(dev.yona.domain.audit.AuditRecorder::class.java), backends, mock(dev.yona.domain.lfs.LfsService::class.java), ProjectNameLocks(projects, mock(OrganizationRepository::class.java), mock(dev.yona.domain.user.UserRepository::class.java)))
 
     @BeforeEach
     fun begin() {
@@ -75,7 +73,6 @@ class ProjectVcsServiceTest {
     @Test
     fun `새 저장소 생성이 실패하면 기존 저장소를 지우지 않고 종류도 되돌린다 (R-74, v1_6은 저장소만 지워졌다)`() {
         val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
-        `when`(readme.read(project)).thenReturn(null)
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
         doThrow(IllegalStateException("create failed")).`when`(repositories).createRepository(project)
 
@@ -89,7 +86,6 @@ class ProjectVcsServiceTest {
     @Test
     fun `새 저장소를 먼저 만들고 기존 저장소를 지운다 (R-74)`() {
         val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
-        `when`(readme.read(project)).thenReturn(null)
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
         val vcsAtCall = mutableListOf<String>()
         `when`(repositories.createRepository(project)).thenAnswer { vcsAtCall += "create:" + project.vcs; null }
@@ -113,7 +109,6 @@ class ProjectVcsServiceTest {
     @Test
     fun `대상을 정해 바꾸면 그 종류로 만들고 기존 저장소를 지운다`() {
         val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
-        `when`(readme.read(project)).thenReturn(null)
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
         service.change(project, "Subversion")
         assertEquals("Subversion", project.vcs)
@@ -125,7 +120,6 @@ class ProjectVcsServiceTest {
     @Test
     fun `커밋하지 못하면 기존 저장소를 지우지 않는다, 새로 만든 저장소는 만드는 쪽이 지운다 (07-21, RepositoryRollbackTest)`() {
         val project = Project(id = 1L, owner = "o", name = "p", vcs = "GIT")
-        `when`(readme.read(project)).thenReturn(null)
         `when`(projects.findByOriginalProjectId(1L)).thenReturn(emptyList())
         val deleted = mutableListOf<String?>()
         doAnswer { call -> deleted += call.getArgument<Project>(0).vcs; null }.`when`(repositories).deleteRepository(anyProject())

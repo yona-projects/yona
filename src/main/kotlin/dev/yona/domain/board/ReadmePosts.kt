@@ -8,19 +8,17 @@ import dev.yona.domain.user.User
 import dev.yona.domain.vcs.VcsCapabilities
 import dev.yona.domain.vcs.VcsCapability
 import dev.yona.repository.ProjectReadmeService
-import org.springframework.boot.ApplicationArguments
-import org.springframework.boot.ApplicationRunner
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /**
  * 저장소의 README를 본문으로 보이는 글을 다룬다.
  *
- * 글의 본문은 저장소의 README와 같다. 기본 브랜치의 내용이 바뀌는 곳(푸시와 화면의 커밋 뒤의 처리, 풀 리퀘스트 병합, 기본 브랜치 변경, 서버 시작)에서 [refresh]로 맞추므로, 글을 읽는 쪽은 다른 글과 똑같이
+ * 글의 본문은 저장소의 README와 같다. 기본 브랜치의 내용이 바뀌는 곳(푸시와 화면의 커밋 뒤의 처리, 풀 리퀘스트 병합, 기본 브랜치 변경, 서버 시작과 자료 가져오기)에서 [refresh]로 맞추므로, 글을 읽는 쪽은 다른 글과 똑같이
  * 저장된 본문을 읽는다(I-726). v1.6은 글을 볼 때만 저장소를 읽어 검색과 알림에는 옛 본문이 나왔다.
  */
 @Component
-class ReadmePosts(private val accessControl: AccessControl, private val readme: ProjectReadmeService, private val postings: PostingRepository) : ApplicationRunner {
+class ReadmePosts(private val accessControl: AccessControl, private val readme: ProjectReadmeService, private val postings: PostingRepository) {
 
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
@@ -34,9 +32,9 @@ class ReadmePosts(private val accessControl: AccessControl, private val readme: 
         postings.updateBody(requireNotNull(posting.id), readme.readFirstFound(requireNotNull(posting.project)).orEmpty())
     }
 
-    /** 서버를 시작할 때 모든 README 글을 맞춘다. 이 처리가 없던 때의 글과 서버 밖에서 바뀐 저장소가 있을 수 있다. */
-    override fun run(args: ApplicationArguments) = postings.findReadmeProjectIds().forEach { id ->
-        runCatching { refresh(id) }.onFailure { log.warn("Failed to refresh the README post of project {}", id, it) } // 한 프로젝트 때문에 서버가 뜨지 않으면 안 된다
+    /** 모든 README 글을 맞춘다. 한 프로젝트가 실패해도 나머지를 계속한다. */
+    fun refreshAll() = postings.findReadmeProjectIds().forEach { id ->
+        runCatching { refresh(id) }.onFailure { log.warn("Failed to refresh the README post of project {}", id, it) }
     }
 
     /** [viewer]가 수정 화면에서 [posting]을 고칠 수 있으면 `true`이다. 저장소의 README를 보이는 글은 고치면 커밋하므로 커밋할 수 있어야 한다(I-710). */

@@ -46,7 +46,7 @@ class SiteExportConsistencyTest : AbstractIntegrationTest() {
     @Autowired private lateinit var properties: YonaProperties
     @Autowired private lateinit var backfill: PullRequestReviewBackfill
     @Autowired private lateinit var migration: ReviewerSettingMigration
-    @Autowired private lateinit var recovery: dev.yona.domain.pullrequest.PullRequestCheckRecovery
+    @Autowired private lateinit var recovery: dev.yona.domain.site.StoredDataRepair
     @Autowired private lateinit var auditLogs: dev.yona.domain.audit.AuditLogRepository
     @Autowired private lateinit var tokens: dev.yona.domain.apitoken.ApiTokenRepository
     @MockitoSpyBean private lateinit var data: DataService

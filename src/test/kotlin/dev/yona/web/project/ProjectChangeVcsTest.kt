@@ -210,6 +210,15 @@ class ProjectChangeVcsTest : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `README의 이름이 무엇이든 README 글의 표시를 풀어 본문이 남는다 (I-740)`() {
+        val project = newProject()
+        dev.yona.support.GitTestSupport.pushCommits(repositories, project, dev.yona.support.GitTestSupport.TestCommit("readme", mapOf("README.markdown" to "소개".toByteArray())))
+        val posting = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "소개", body = "소개", readme = true, createdDate = java.util.Date()))
+        mockMvc.perform(post("/${project.owner}/${project.name}/changeVCS").session(login(manager(project)))).andExpect(status().isNoContent)
+        projects.flush(); assertEquals("소개" to false, postings.findById(posting.id!!).get().let { it.body to (it.readme == true) })
+    }
+
+    @Test
     fun `바꾸면 포크의 원본 연결이 끊긴다`() {
         val project = newProject("Subversion")
         val fork = newProject(original = project)

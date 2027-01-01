@@ -180,7 +180,7 @@ updated: 2027-01-01
 - 컨트롤러: `BoardViewController.post` (`web/board/BoardViewController.kt`), `@IsAllowed(READ, BOARD_POST)`. 경로 변수 `number`는 `[0-9]+`.
 - 같은 URL에 `Accept: application/json`(문자열 포함 검사)이면 JSON을 돌려준다: `{title, type, author, authorName, created_at, body, attachments, comments[{id,type,authorId,authorName,created_at,body,attachments?}]}`. 템플릿은 쓰지 않는다.
 - HTML일 때 부작용: 로그인한 사용자의 최근 방문 프로젝트, 최근 본 글, 읽음 표시를 기록한다(시험 `BoardViewTest` "최근 본 글에 남는다").
-- 모델: `title`(`글제목 |:| 본문 앞 200자`), `projectView`, `post(PostDetail)`, `listUrl`. README 글(`post.readme` + VCS가 README 글 지원)이면 본문은 저장소 README를 읽는다(`BoardViewAssembler.kt`).
+- 모델: `title`(`글제목 |:| 본문 앞 200자`), `projectView`, `post(PostDetail)`, `listUrl`. README 글(`post.readme` + VCS가 README 글 지원)의 본문은 저장소의 README와 같게 저장되어 있다(`ReadmePosts.refresh`).
 - `listUrl`: `Referer`가 이 프로젝트의 게시판 목록이면 그 주소(검색 조건, 쪽 포함), 아니면 `{base}/posts`.
 - 틀: `layout/project-layout('BOARD')`, `project/menu :: sidebar`, `common/tasklist-bar`, `common/partial-history`, `board/partial-comments`, `common/comment-form`, `common/comment-update-form`, `common/child-comments`, `common/comment-delete-modal`, `common/markdown`, `common/select2`, `issue/partial-select-label`, `issue/partial-show-selected-label`, `help/keymap('boardDetail')`.
 
@@ -376,7 +376,7 @@ updated: 2027-01-01
 
 ### 1. 화면 개요
 
-- `editPostForm` (`BoardWriteController.kt`, `@NullProjectCheck`): 프로젝트가 없거나 읽을 수 없으면 403(익명은 로그인 화면), 글이 없으면 404(`error.notfound`, 프로젝트 틀). README 글이면 본문은 저장소 README. 이 화면은 **읽기 권한만 있어도 열린다.**
+- `editPostForm` (`BoardWriteController.kt`, `@NullProjectCheck`): 프로젝트가 없거나 읽을 수 없으면 403(익명은 로그인 화면), 글이 없으면 404(`error.notfound`, 프로젝트 틀). README 글의 본문도 저장된 것이다. 이 화면은 **읽기 권한만 있어도 열린다.**
 - 모델: `title`(`post.modify`), `projectView`, `errors`, `number`, `postId`, `titleValue`, `bodyValue`, `notice`, `readme`, `allowedToNotice`, `canCommit`, `isGit`, `canUpdate`(README 글이면 커밋 권한도 본다), `authoredByViewer`, `baseCommit`.
 - `allowedToNotice`는 `allowedToNotice(viewer, project)`로 작성 화면과 같은 `isProjectResourceCreatable(BOARD_NOTICE)`(사이트 관리자, 조직 관리자, 직접 구성원, 그룹 구성원)이다([board-F4](#발견-사항)). 오류 재그림(400)은 같은 판정을 컨트롤러에서 직접 계산해 넘긴다.
 

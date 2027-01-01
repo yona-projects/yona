@@ -1,7 +1,6 @@
 package dev.yona.domain.project
 
 import dev.yona.domain.board.PostingRepository
-import dev.yona.repository.ProjectReadmeService
 import dev.yona.repository.RepositoryService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,7 +20,6 @@ class ProjectVcsService(
     private val projects: ProjectRepository,
     private val postings: PostingRepository,
     private val postingService: dev.yona.domain.board.PostingService,
-    private val readme: ProjectReadmeService,
     private val repositories: RepositoryService,
     private val audit: dev.yona.domain.audit.AuditRecorder,
     private val backends: dev.yona.repository.VcsBackends,
@@ -51,9 +49,7 @@ class ProjectVcsService(
         val chosen = if (target == null) project.nextVcs() else target.also { require(it in targets(project)) { "바꿀 수 없는 저장소 종류입니다: $it" } }
         val projectId = requireNotNull(project.id)
         nameLocks.holdMoving(project)
-        if (readme.read(project) != null) {
-            postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadme(it) }
-        }
+        postings.findFirstByProjectIdAndReadmeTrue(projectId)?.let { postingService.unmarkReadme(it) } // 저장소가 사라져도 본문이 남는다
 
         // 포크가 이 프로젝트를 거쳐 빌려 쓰던 LFS 객체를 갖게 한 뒤 연결을 끊는다
         lfs.adoptForForks(project)
