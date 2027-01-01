@@ -499,4 +499,26 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(true, "새 README" in migration.posts(project, false).toString())
         assertEquals("새 README", imports.importFromPosting(post).body)
     }
+
+    @Autowired private lateinit var rows: dev.yona.web.search.SearchRowAssembler
+    @Autowired private lateinit var notified: dev.yona.domain.notification.NotificationEventRepository
+
+    private fun readmePost(text: String) = postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = text, authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = true, createdDate = java.util.Date(), updatedDate = java.util.Date())).also { em.flush() }
+
+    @Test
+    fun `푸시로 바뀐 README를 화면에서 고치면 바뀌기 전의 저장소 내용과 견준다 (I-719)`() {
+        val called = given.user().also { given.join(it, project) }; val post = readmePost("처음")
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "처음\n\n푸시한 줄 @${called.loginId}\n".toByteArray()))
+        fun save(body: String) = screen.send(manager, "$base/post/1/edit", "title" to "README", "readme" to "on", "body" to body).status.also { em.flush() }
+        fun calls() = notified.findAll().count { event -> event.eventType == dev.yona.domain.enumeration.EventType.POSTING_BODY_CHANGED && event.receivers.any { it.id == called.id } }
+        assertEquals(303, save("처음\r\n\r\n푸시한 줄 @${called.loginId}\r\n")); assertEquals(null, post.history, "본문이 그대로이면 이력이 없다")
+        assertEquals(303, save("처음\r\n\r\n푸시한 줄 @${called.loginId}\r\n고친 줄\r\n")); assertEquals(0, calls(), "이미 불린 사람이다")
+        assertEquals(false, "푸시한" in post.history.orEmpty().substringAfter("diff-added"), post.history)
+    }
+
+    @Test
+    fun `저장소의 README를 보이는 글은 검색 결과에서도 저장소의 내용이다 (I-720)`() {
+        val post = readmePost("옛 글 낱말"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 글 낱말".toByteArray()))
+        assertEquals(true, rows.rows(listOf(post), "낱말", false, member).toString().let { "새 글" in it && "옛 글" !in it })
+    }
 }

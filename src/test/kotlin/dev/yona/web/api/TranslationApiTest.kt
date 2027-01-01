@@ -168,4 +168,17 @@ class TranslationApiTest : AbstractIntegrationTest() {
         }
         org.mockito.Mockito.verifyNoInteractions(client)
     }
+
+    @Autowired private lateinit var repositories: dev.yona.repository.RepositoryService
+    @Autowired private lateinit var postings: dev.yona.domain.board.PostingRepository
+
+    @Test
+    fun `저장소의 README를 보이는 글은 저장소의 내용을 번역한다 (I-720)`() {
+        val project = projects.save(Project(owner = "tro9", name = "trp9", vcs = "GIT", projectScope = ProjectScope.PUBLIC)); repositories.createRepository(project)
+        dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "새 글".toByteArray()))
+        postings.save(dev.yona.domain.board.Posting(project = project, number = 1, title = "README", body = "옛 글", numOfComments = 0, readme = true, createdDate = Date(), updatedDate = Date()))
+        org.mockito.Mockito.doReturn("x").`when`(client).translateLines(org.mockito.ArgumentMatchers.anyList())
+        mockMvc.perform(post("/translation").session(login(newUser())).contentType(MediaType.APPLICATION_JSON).content("""{"owner":"tro9","projectName":"trp9","type":"posting","number":1}""")).andExpect(status().isOk)
+        org.mockito.Mockito.verify(client).translateLines(listOf("Title: README", "", "새 글"))
+    }
 }

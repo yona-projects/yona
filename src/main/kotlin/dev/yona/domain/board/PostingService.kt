@@ -76,10 +76,11 @@ class PostingService(
      * 게시글을 고친다. 본문이 바뀌었으면 변경 이력을 앞에 쌓고, 제목 머리말 개수와 멘션을 새 값에 맞춘다.
      * [notifyMail]이 켜져 있거나 [editor]가 작성자가 아니면 [PostingUpdatedActivity]를 발행한다. `readme` 표시는 폼 값을 따른다.
      * 그렇지 않아도 [notifyMentioned]가 켜져 있고 본문이 바뀌었으면 새로 멘션된 사용자에게만 알린다. 알릴지 고르는 상자가 없는 REST가 쓴다(D-174).
+     *
+     * @param oldBody 바뀌기 전에 보이던 본문이다. 저장소의 README를 보이는 글은 저장된 본문과 다르므로 부르는 쪽이 준다(I-719)
      */
     @Transactional
-    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false): Posting {
-        val oldBody = posting.body.orEmpty()
+    fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false, oldBody: String = posting.body.orEmpty()): Posting {
         val oldTitle = posting.title
         val now = Date()
         if (oldBody != form.body) posting.history = IssueHistory.entry(oldBody, form.body, editor, now) + posting.history.orEmpty()
