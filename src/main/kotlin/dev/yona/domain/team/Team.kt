@@ -51,8 +51,8 @@ class Team(
     var description: String? = null,
     @Column(name = "all_projects_permission", length = 10)
     var allProjectsPermission: TeamPermission? = null,
-    @Column(name = "notifications_enabled")
-    var notificationsEnabled: Boolean? = true,
+    @Column(name = "notifications_enabled", nullable = false)
+    var notificationsEnabled: Boolean = true,
     @Column(name = "created_date")
     var createdDate: Date? = null
 ) {
@@ -74,8 +74,8 @@ class TeamUser(
     var team: Team? = null,
     @ManyToOne @JoinColumn(name = "user_id")
     var user: User? = null,
-    @Column(length = 10)
-    var role: TeamRole? = TeamRole.MEMBER,
+    @Column(length = 10, nullable = false)
+    var role: TeamRole = TeamRole.MEMBER,
     @Column(name = "created_date")
     var createdDate: Date? = null
 )

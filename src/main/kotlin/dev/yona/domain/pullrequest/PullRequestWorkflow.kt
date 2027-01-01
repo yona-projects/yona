@@ -86,20 +86,13 @@ class PullRequestWorkflow(
             checks.exclusively(requireNotNull(pullRequest.toProject?.id)) {
                 val current = if (pullRequests.findStateById(id) == State.OPEN) transaction.execute { pullRequests.findById(id).orElse(null)?.also { org.hibernate.Hibernate.initialize(it.reviewHistory) } } else null
                 if (current == null) AcceptResult.NOT_OPEN
-                else if (!useFullTargetName(current)) AcceptResult.CONFLICT
+                else if (branches.canonical(requireNotNull(current.toProject), current.toBranch) == null) AcceptResult.CONFLICT
                 else acceptInternal(current, accepter, canBypass, method, commitTitle, commitMessage)
             } ?: AcceptResult.BUSY
         } finally {
             accepting.remove(id)
         }
         return result.also { metrics.merge(it.name) }
-    }
-
-    /** 받는 브랜치를 전체 이름으로 바꿔 둔다. 옛 데이터에는 짧은 이름이 있을 수 있다. 받는 브랜치가 없으면 `false`이다. */
-    private fun useFullTargetName(pullRequest: PullRequest): Boolean {
-        val full = branches.canonical(requireNotNull(pullRequest.toProject), pullRequest.toBranch) ?: return false
-        if (pullRequest.toBranch != full) pullRequest.toBranch = full
-        return true
     }
 
     /**

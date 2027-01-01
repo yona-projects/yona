@@ -685,10 +685,9 @@ class DataExchangeTest : AbstractIntegrationTest() {
     @Test
     fun `열이 더해지기 전의 행은 비어 있을 때의 뜻대로 내보낸다 (I-84)`() {
         insertTeam(882500); val flags = listOf("is_dismissing_stale_approvals", "allow_merge_commit", "allow_squash_merge", "is_code_accessible_member_only")
-        jdbc.update("update organization set members_can_create_teams = null where id = 882502"); jdbc.update("update team set notifications_enabled = null where id = 882504"); jdbc.update("update project set ${flags.take(3).joinToString { "$it = null" }} where id = 882503")
+        jdbc.update("update organization set members_can_create_teams = null where id = 882502"); jdbc.update("update project set ${flags.take(3).joinToString { "$it = null" }} where id = 882503")
         service.import(ByteArrayInputStream(exportBytes()))
         assertEquals(true, jdbc.queryForObject("select members_can_create_teams from organization where id = 882502", Boolean::class.java))
-        assertEquals(true, jdbc.queryForObject("select notifications_enabled from team where id = 882504", Boolean::class.java), "I-127")
         assertEquals(listOf(true, true, false, false), flags.map { jdbc.queryForObject("select $it from project where id = 882503", Boolean::class.java) })
     }
 

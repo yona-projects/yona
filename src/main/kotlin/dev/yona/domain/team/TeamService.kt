@@ -123,11 +123,11 @@ class TeamService(
         return changing(team, actor, { canManage(it, actor) }) { current ->
             // 자기 이름의 대소문자만 바꾸는 것은 자기 이름과 겹치는 것이 아니다
             if (name != null && !name.equals(current.name, ignoreCase = true) && names.taken(requireNotNull(current.organization?.name), name)) return@changing TeamError.NAME_TAKEN
-            val before = mapOf("name" to current.name, "description" to current.description, "notificationsEnabled" to (current.notificationsEnabled != false))
+            val before = mapOf("name" to current.name, "description" to current.description, "notificationsEnabled" to current.notificationsEnabled)
             if (name != null) current.name = name
             if (description != null && text != cleaned(current.description)) current.description = text
             if (notificationsEnabled != null) current.notificationsEnabled = notificationsEnabled
-            val changes = AuditDetails.diff(before, mapOf("name" to current.name, "description" to current.description, "notificationsEnabled" to (current.notificationsEnabled != false)))
+            val changes = AuditDetails.diff(before, mapOf("name" to current.name, "description" to current.description, "notificationsEnabled" to current.notificationsEnabled))
             if (changes.isEmpty()) return@changing null
             teams.save(current)
             audit.record(teamEvent("org.team_updated", current, changes))
@@ -165,7 +165,7 @@ class TeamService(
         val before = row.role
         if (before == role) return@changing null
         row.role = role; members.save(row)
-        audit.record(memberEvent("org.team_member_role_changed", current, requireNotNull(row.user), mapOf("from" to before?.name, "to" to role.name)))
+        audit.record(memberEvent("org.team_member_role_changed", current, requireNotNull(row.user), mapOf("from" to before.name, "to" to role.name)))
         null
     }
 
@@ -173,7 +173,7 @@ class TeamService(
     fun removeMember(team: Team, userId: Long, actor: User?): TeamError? = changing(team, actor, { actor?.id == userId || canManage(it, actor) }) { current ->
         val row = memberOf(current, userId) ?: return@changing TeamError.NOT_MEMBER
         members.delete(row)
-        audit.record(memberEvent("org.team_member_removed", current, requireNotNull(row.user), mapOf("role" to row.role?.name, "self" to (actor?.id == userId))))
+        audit.record(memberEvent("org.team_member_removed", current, requireNotNull(row.user), mapOf("role" to row.role.name, "self" to (actor?.id == userId))))
         null
     }
 

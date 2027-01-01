@@ -22,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional
 @Component
 class ReadmePosts(private val accessControl: AccessControl, private val readme: ProjectReadmeService, private val postings: PostingRepository) : ApplicationRunner {
 
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
+
     /** [posting]의 본문이 저장소의 README 파일이면 `true`이다. 본문만 바꾸면 저장소와 어긋나므로 커밋해야 한다. Subversion의 글은 아니다. */
     fun showsRepositoryFile(posting: Posting): Boolean = posting.readme == true && VcsCapabilities.supports(posting.project?.vcs, VcsCapability.README_POSTING)
 
@@ -33,7 +35,9 @@ class ReadmePosts(private val accessControl: AccessControl, private val readme: 
     }
 
     /** 서버를 시작할 때 모든 README 글을 맞춘다. 이 처리가 없던 때의 글과 서버 밖에서 바뀐 저장소가 있을 수 있다. */
-    override fun run(args: ApplicationArguments) = postings.findReadmeProjectIds().forEach { refresh(it) }
+    override fun run(args: ApplicationArguments) = postings.findReadmeProjectIds().forEach { id ->
+        runCatching { refresh(id) }.onFailure { log.warn("Failed to refresh the README post of project {}", id, it) } // 한 프로젝트 때문에 서버가 뜨지 않으면 안 된다
+    }
 
     /** [viewer]가 수정 화면에서 [posting]을 고칠 수 있으면 `true`이다. 저장소의 README를 보이는 글은 고치면 커밋하므로 커밋할 수 있어야 한다(I-710). */
     fun canEdit(viewer: User?, posting: Posting): Boolean = accessControl.isAllowed(viewer, posting.asResource(), Operation.UPDATE) &&

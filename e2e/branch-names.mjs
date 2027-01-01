@@ -30,13 +30,15 @@ try {
   await owner.api('POST', `/owners/owner/projects/web/pullrequests/${made.done.number}/merge`, {});
   const README = { title: 'README', body: '첫 README' }; const writer = await browser.newContext({ baseURL: server.base, locale: 'ko-KR' }); await writer.addCookies(owner.playwrightCookies()); const form = await writer.newPage();
   await form.goto('/owner/web/postform?readme=true', { waitUntil: 'networkidle' }); await form.locator('#title input, input#title').first().fill(README.title); await form.locator('textarea[name=body]').first().fill(README.body); await Promise.all([form.waitForNavigation({ waitUntil: 'networkidle' }), form.locator('form[enctype] button.ybtn-success').first().click()]); await writer.close();
+  const pushed = mkdtempSync(join(tmpdir(), 'yona-readme-utf16-')); const inside = (...args) => execFileSync('git', ['-c', 'user.name=o', '-c', 'user.email=owner@example.com', ...args], { cwd: pushed, stdio: 'pipe', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  inside('clone', '-q', `http://owner:${owner.token}@${server.base.slice(7)}/owner/web`, '.'); writeFileSync(join(pushed, 'README.md'), Buffer.from('\uFEFF이 저장소는 UTF-16으로 저장한 README를 가지고 있습니다.\n', 'utf16le')); inside('add', '.'); inside('commit', '-qm', 'utf16'); inside('push', '-q', 'origin', 'HEAD'); rmSync(pushed, { recursive: true, force: true });
   server.sql("update posting set body = '옛 글' where readme = true");
   server.sql("update pull_request set from_branch = replace(from_branch, 'refs/heads/', ''), to_branch = replace(to_branch, 'refs/heads/', '')");
   await server.stop(); server = await startServer(settings);
 
   const again = await new Session(server.base).login('owner'); await again.deviceToken();
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await context.addCookies(again.playwrightCookies()); const page = await context.newPage();
-  await page.goto('/owner/web/post/1', { waitUntil: 'networkidle' }); check('README 글이 저장소의 내용을 보인다', true, (await page.locator('.markdown-wrap').first().innerText()).includes('첫 README'));
+  await page.goto('/owner/web/post/1', { waitUntil: 'networkidle' }); check('README 글이 저장소의 내용을 보인다', true, (await page.locator('.markdown-wrap').first().innerText()).includes('UTF-16으로 저장한 README'));
   await page.goto(at('done'), { waitUntil: 'networkidle' }); await page.screenshot({ path: join(out, '1.png') });
   check('병합된 요청에 보낸 브랜치를 지우는 단추가 있다', true, await page.getByText('브랜치 삭제').first().isVisible().catch(() => false));
   await page.goto(`${at('open')}/editform`, { waitUntil: 'networkidle' }); check('수정 화면이 그 브랜치를 고른 채이다', ['refs/heads/open', 'refs/heads/master'], await page.evaluate(() => ['fromBranch', 'toBranch'].map((id) => document.getElementById(id).value)));

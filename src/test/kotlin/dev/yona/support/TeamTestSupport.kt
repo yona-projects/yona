@@ -102,7 +102,7 @@ class TeamTestSupport(
     }
 
     /** 지금 데이터베이스에 있는 팀 구성원이다: 팀 이름 -> 로그인 ID와 역할. */
-    fun membersOf(team: Team): Map<String, TeamRole> = teamUsers.findAll().filter { it.team?.id == team.id }.associate { it.user!!.loginId!! to it.role!! }
+    fun membersOf(team: Team): Map<String, TeamRole> = teamUsers.findAll().filter { it.team?.id == team.id }.associate { it.user!!.loginId!! to it.role }
 
     /** 지금 데이터베이스에 있는 팀의 프로젝트 권한이다: 프로젝트 번호 -> 권한. */
     fun projectsOf(team: Team): Map<Long, TeamPermission> = teamProjects.findAll().filter { it.team?.id == team.id }.associate { it.project!!.id!! to it.permission!! }

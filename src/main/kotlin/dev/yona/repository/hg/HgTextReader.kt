@@ -36,11 +36,11 @@ class HgTextReader(private val hg: HgRepositories) : TextReader {
         decode(content(h, node, name))
     }
 
-    /** 게시글 화면이 README 글의 본문으로 보여 주는 README이다. 인코딩은 UTF-8로 읽는다. */
+    /** 게시글 화면이 README 글의 본문으로 보여 주는 README이다. */
     override fun readmeForPosting(project: Project): String? = open(project).use { h ->
         val node = HgRevisions.head(h) ?: return null
         val name = ANY_README.sorted().firstOrNull { isFile(h, node, it) } ?: return null
-        String(content(h, node, name), Charsets.UTF_8)
+        decode(content(h, node, name))
     }
 
     private fun isFile(h: Hg, node: String, path: String): Boolean {

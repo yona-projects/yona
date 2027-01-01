@@ -76,7 +76,7 @@ class TeamDirectory(
     fun mentionable(organization: Organization, viewer: User?, query: String, readers: Set<Long>?): List<Team> {
         if (!visibleTo(organization, viewer)) return emptyList()
         val reached = members.findOfOrganization(requireNotNull(organization.id)).filter { row -> row.user?.let { it.state == dev.yona.domain.enumeration.UserState.ACTIVE && (readers == null || it.id in readers) } == true }.mapTo(HashSet()) { it.team?.id }
-        return teams.findByOrganizationId(requireNotNull(organization.id)).filter { it.id in reached && it.notificationsEnabled != false && "${organization.name}/${it.name}".contains(query, ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
+        return teams.findByOrganizationId(requireNotNull(organization.id)).filter { it.id in reached && it.notificationsEnabled && "${organization.name}/${it.name}".contains(query, ignoreCase = true) }.sortedBy { it.name.orEmpty().lowercase() }
     }
 
     /** 번호로 팀을 찾는다. */

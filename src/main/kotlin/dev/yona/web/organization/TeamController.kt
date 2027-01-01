@@ -229,7 +229,7 @@ class TeamController(
         view.addObject("errorKey", error.messageKey).addObject("name", name).addObject("description", description).also { it.status = HttpStatus.BAD_REQUEST }
 
     private fun settingsView(team: Team, viewer: User): ModelAndView =
-        teamView("organization/team-settings", "settings", team, viewer).addObject("name", team.name).addObject("description", team.description).addObject("notificationsEnabled", team.notificationsEnabled != false)
+        teamView("organization/team-settings", "settings", team, viewer).addObject("name", team.name).addObject("description", team.description).addObject("notificationsEnabled", team.notificationsEnabled)
 
     private fun teamView(name: String, tab: String, team: Team, viewer: User): ModelAndView {
         val organization = requireNotNull(team.organization)

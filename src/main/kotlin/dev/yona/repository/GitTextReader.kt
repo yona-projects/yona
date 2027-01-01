@@ -26,8 +26,7 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
             val treeWalk = TreeWalk.forPath(repository, path, walk.parseTree(head)) ?: return null
             treeWalk.use {
                 if (it.isSubtree) return null
-                val bytes = repository.open(it.getObjectId(0)).bytes
-                String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
+                decode(repository.open(it.getObjectId(0)).bytes)
             }
         }
     }
@@ -36,13 +35,12 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
 
     override fun readme(project: Project): String? = open(project).use { repository ->
         val name = CANDIDATES.firstOrNull { isFile(repository, it) } ?: return null
-        val bytes = rawFile(repository, name) ?: return null
-        String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
+        rawFile(repository, name)?.let(::decode)
     }
 
     /**
      * 게시글 화면이 README 글의 본문으로 보여 주는 README이다 (v1.6 `BareRepository.readREADME`). `HEAD` 최상위에서 트리 순서로
-     * 처음 만나는 `README.md`, `readme.md`, `README.markdown`, `readme.markdown`을 읽는다. 없으면 `null`이다. 인코딩은 설정한 문자 집합(UTF-8)으로 읽는다.
+     * 처음 만나는 `README.md`, `readme.md`, `README.markdown`, `readme.markdown`을 읽는다. 없으면 `null`이다.
      */
     override fun readmeForPosting(project: Project): String? = open(project).use { repository ->
         val head = repository.resolve(Constants.HEAD) ?: return null
@@ -51,12 +49,15 @@ class GitTextReader(private val git: GitRepositories) : TextReader {
                 treeWalk.addTree(walk.parseTree(head))
                 treeWalk.isRecursive = false
                 while (treeWalk.next()) {
-                    if (treeWalk.pathString in ANY_README && isText(treeWalk)) return String(repository.open(treeWalk.getObjectId(0)).bytes, Charsets.UTF_8)
+                    if (treeWalk.pathString in ANY_README && isText(treeWalk)) return decode(repository.open(treeWalk.getObjectId(0)).bytes)
                 }
                 null
             }
         }
     }
+
+    /** 인코딩을 알아보고 글로 바꾼다. */
+    private fun decode(bytes: ByteArray): String = String(bytes, java.nio.charset.Charset.forName(CharsetDetection.detect(bytes)))
 
     /** 내용을 읽을 수 있는 항목(일반 파일과 심볼릭 링크)이면 `true`이다. 폴더와 서브모듈은 이름이 README여도 README가 아니다. */
     private fun isText(entry: TreeWalk): Boolean = entry.getFileMode(0).objectType == Constants.OBJ_BLOB

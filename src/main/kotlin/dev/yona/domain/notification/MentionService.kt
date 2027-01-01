@@ -79,7 +79,7 @@ class MentionService(
         val userOf = users.lookupByLoginIds(names)
         val organizationIds = organizations.findAllByLowerNames(lower).associate { it.name?.lowercase() to requireNotNull(it.id) }
         val teamOf = teamsNamed(lower.filter { '/' in it })
-        val teamMembers = teamOf.values.filter { it.notificationsEnabled != false }.mapNotNull { it.id }.let { if (it.isEmpty()) emptyList() else teamUsers.findOfTeams(it) }.groupBy({ it.team?.id }, { requireNotNull(it.user) })
+        val teamMembers = teamOf.values.filter { it.notificationsEnabled }.mapNotNull { it.id }.let { if (it.isEmpty()) emptyList() else teamUsers.findOfTeams(it) }.groupBy({ it.team?.id }, { requireNotNull(it.user) })
         fun inOrganization(id: Long?) = viewer == null || permissions.siteManager(viewer.user?.id) || permissions.belongsToOrganization(viewer.user?.id, id)
 
         fun List<User>.others() = filter { it.id != writerId }

@@ -310,7 +310,7 @@ object DataTables {
             DataColumn("name", STRING),
             DataColumn("description", STRING),
             DataColumn("all_projects_permission", STRING),
-            DataColumn("notifications_enabled", BOOLEAN, absentBoolean = true),
+            DataColumn("notifications_enabled", BOOLEAN),
             DataColumn("created_date", TIMESTAMP)
         ),
         DataTable(

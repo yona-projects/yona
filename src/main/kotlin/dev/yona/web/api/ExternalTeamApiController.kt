@@ -282,13 +282,13 @@ class ExternalTeamApiController(
     private fun node(team: Team, viewer: User, memberCount: Int = directory.members(team).size, projectCount: Int = directory.projects(team, viewer).count { reaches(requireNotNull(it.project)) }): Map<String, Any?> {
         val node = linkedMapOf<String, Any?>(
             "name" to team.name, "path" to team.path, "description" to team.description, "organization" to team.organization?.name, "memberCount" to memberCount, "projectCount" to projectCount,
-            "allProjectsPermission" to team.allProjectsPermission?.label, "notificationsEnabled" to (team.notificationsEnabled != false), "createdAt" to pullRequestJson.iso(team.createdDate)
+            "allProjectsPermission" to team.allProjectsPermission?.label, "notificationsEnabled" to team.notificationsEnabled, "createdAt" to pullRequestJson.iso(team.createdDate)
         )
         directory.roleOf(team, viewer)?.let { node["role"] = it.label }
         return node
     }
 
-    private fun memberNode(row: TeamUser): Map<String, Any?> = linkedMapOf("loginId" to row.user?.loginId, "name" to row.user?.name, "role" to (row.role ?: TeamRole.MEMBER).label)
+    private fun memberNode(row: TeamUser): Map<String, Any?> = linkedMapOf("loginId" to row.user?.loginId, "name" to row.user?.name, "role" to row.role.label)
 
     private fun projectNode(project: Project, permission: TeamPermission): Map<String, Any?> = linkedMapOf("owner" to project.owner, "name" to project.name, "permission" to permission.label)
 
