@@ -20,7 +20,6 @@ import dev.yona.util.SiteUrls
 import org.eclipse.jgit.lib.Repository
 import org.eclipse.jgit.revwalk.RevWalk
 import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.springframework.context.MessageSource
 import org.springframework.context.i18n.LocaleContextHolder
@@ -208,7 +207,7 @@ class AutoLinkRenderer(
         doc.outputSettings().prettyPrint(false)
         if (mark != null && !mark.matcher(doc.wholeText()).find()) return doc.body().html()
         // 글자 마디마다 본다. 요소의 글자를 이어 붙여 고르면 `확인`코드`@이름`처럼 사이에 다른 요소가 있는 것을 앞 낱말에 붙은 것으로 읽는다(I-165)
-        doc.allElements.filter { element -> !isIgnoreElement(element) && element.textNodes().any { pattern.matcher(it.toString()).find() } }.forEach { element ->
+        doc.allElements.filter { element -> !isInside(element) && element.textNodes().any { pattern.matcher(it.toString()).find() } }.forEach { element ->
             element.textNodes().forEach { node ->
                 val result = convertLink(node.toString(), pattern, toLink)
                 node.text("")
@@ -368,9 +367,6 @@ class AutoLinkRenderer(
     private fun escapeHtml(text: String) =
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    /** 코드나 링크이거나 그 안에 든 요소이면 `true`이다. 사이에 강조가 있어도 그 안의 글자는 참조가 아니다(I-203). */
-    private fun isIgnoreElement(element: Element) = isInside(element)
-
     /** 일치한 부분의 앞이나 뒤가 단어 문자(영문, 숫자, 밑줄)이면 참조가 아니라고 본다. */
     private fun isWrappedNonCharacter(body: String, matcher: Matcher): Boolean =
         (matcher.start() != 0 && WORD.matcher(body.substring(matcher.start() - 1, matcher.start())).find()) ||
@@ -387,7 +383,7 @@ class AutoLinkRenderer(
         val WORD: Pattern = Pattern.compile("\\w")
         val IGNORE_TAG_NAMES = setOf("CODE", "A")
 
-        /** [node]가 참조를 읽지 않는 요소(코드, 링크)이거나 그 안에 있으면 `true`이다. 멘션의 알림([dev.yona.domain.notification.MentionService])도 이것으로 같은 글자를 읽는다. */
+        /** [node]가 참조를 읽지 않는 요소(코드, 링크)이거나 그 안에 있으면 `true`이다. 사이에 강조가 있어도 그 안의 글자는 참조가 아니다(I-203). 멘션의 알림([dev.yona.domain.notification.MentionService])도 이것으로 같은 글자를 읽는다. */
         fun isInside(node: Node): Boolean = generateSequence(node) { it.parent() }.any { it.nodeName().uppercase() in IGNORE_TAG_NAMES }
 
         /**

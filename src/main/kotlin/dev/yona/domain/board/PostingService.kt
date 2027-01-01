@@ -79,11 +79,10 @@ class PostingService(
      */
     @Transactional
     fun update(posting: Posting, editor: User, form: PostForm, notifyMail: Boolean, notifyMentioned: Boolean = false): Posting {
-        // 폼은 줄바꿈을 CRLF로 보내고 저장소의 README는 LF이다. 맞추지 않으면 바뀌지 않은 줄이 바뀐 것으로 남는다
-        val oldBody = posting.body.orEmpty().let { if ("\r\n" in form.body && "\r\n" !in it) it.replace("\n", "\r\n") else it }
+        val oldBody = posting.body.orEmpty(); val changed = IssueHistory.changed(oldBody, form.body)
         val oldTitle = posting.title
         val now = Date()
-        if (oldBody != form.body) posting.history = IssueHistory.entry(oldBody, form.body, editor, now) + posting.history.orEmpty()
+        if (changed) posting.history = IssueHistory.entry(oldBody, form.body, editor, now) + posting.history.orEmpty()
         posting.title = form.title
         posting.body = form.body
         posting.notice = form.notice
@@ -91,7 +90,7 @@ class PostingService(
         posting.updatedDate = now
         posting.updatedByAuthorId = editor.id
         val notifyAll = notifyMail || posting.authorLoginId != editor.loginId
-        if (notifyAll || (notifyMentioned && oldBody != form.body)) publisher.publishEvent(PostingUpdatedActivity(posting, oldBody, editor, mentionedOnly = !notifyAll))
+        if (notifyAll || (notifyMentioned && changed)) publisher.publishEvent(PostingUpdatedActivity(posting, oldBody, editor, mentionedOnly = !notifyAll))
         posting.numOfComments = postingComments.countByPostingId(requireNotNull(posting.id)).toInt()
         postings.save(posting)
         mentions.update(ResourceType.BOARD_POST, posting.id.toString(), form.body)

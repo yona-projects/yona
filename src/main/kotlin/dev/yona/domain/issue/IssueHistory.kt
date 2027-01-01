@@ -22,20 +22,27 @@ object IssueHistory {
     private const val EDGE_SIZE = 50
 
     /**
+     * 본문이나 댓글이 바뀌었으면 `true`이다. 화면의 폼은 줄바꿈을 CRLF로, REST와 명령행과 저장소의 파일은 LF로 보내므로 표기만 다른 것은 바뀐 것이 아니다. 본문을 견주는 곳은 모두 이것을 쓴다(I-749).
+     */
+    fun changed(old: String?, new: String?): Boolean = lines(old.orEmpty()) != lines(new.orEmpty())
+
+    private fun lines(text: String): String = text.replace("\r\n", "\n")
+
+    /**
      * 이전 본문 [oldBody]에서 [newBody]로 바뀐 이력 한 건을 만든다.
      *
      * @param editor 수정한 사람
      * @param at 수정한 시각
      */
     fun entry(oldBody: String, newBody: String, editor: User, at: Date): String {
-        val diffs = diffs(oldBody, newBody)
+        val diffs = diffs(lines(oldBody), lines(newBody))
         val insertions = diffs.count { it.operation == diff_match_patch.Operation.INSERT }
         val deletions = diffs.count { it.operation == diff_match_patch.Operation.DELETE }
         val madeBy = StringBuilder("<div class='history-made-by'>").append(esc(editor.name.orEmpty())).append("(").append(esc(editor.loginId.orEmpty())).append(") ")
         if (insertions > 0) madeBy.append("<span class='added'> ").append(" + ").append(insertions).append(" </span>")
         if (deletions > 0) madeBy.append("<span class='deleted'> ").append(" - ").append(deletions).append(" </span>")
         madeBy.append(" at ").append(SimpleDateFormat("yyyy-MM-dd h:mm:ss a", Locale.getDefault()).format(at)).append("</div><hr/>\n")
-        return (madeBy.toString() + diffText(oldBody, newBody) + "\n").replace("\n", "</br>\n")
+        return (madeBy.toString() + diffText(lines(oldBody), lines(newBody)) + "\n").replace("\n", "</br>\n")
     }
 
     private fun diffs(oldText: String, newText: String): List<diff_match_patch.Diff> {

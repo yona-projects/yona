@@ -335,7 +335,7 @@ class IssueService(
         issue.updatedByAuthorId = actor.id
         issue.history = when {
             edit.publish -> ""
-            oldBody != edit.body -> IssueHistory.entry(oldBody, edit.body, actor, requireNotNull(issue.updatedDate)) + oldHistory.orEmpty()
+            IssueHistory.changed(oldBody, edit.body) -> IssueHistory.entry(oldBody, edit.body, actor, requireNotNull(issue.updatedDate)) + oldHistory.orEmpty()
             else -> oldHistory
         }
         // 내 비공개 프로젝트에서 옮기면 이력을 남기지 않는다. 그 전의 이벤트는 [moveToProject]가 지웠다
@@ -436,7 +436,7 @@ class IssueService(
             events.record(issue, EventType.ISSUE_STATE_CHANGED, oldState?.state, issue.state?.state, actor.loginId)
             publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_STATE_CHANGED, oldState?.state, issue.state?.state, actor))
         }
-        if (oldBody != null && oldBody != issue.body.orEmpty()) {
+        if (oldBody != null && IssueHistory.changed(oldBody, issue.body)) {
             events.record(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor.loginId)
             publisher.publishEvent(IssueChangedActivity(issue, EventType.ISSUE_BODY_CHANGED, oldBody, issue.body, actor))
         }

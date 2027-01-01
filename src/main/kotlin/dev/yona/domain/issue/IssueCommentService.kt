@@ -65,7 +65,7 @@ class IssueCommentService(
         // v1.6의 `Comment.update()`는 부모를 다시 저장하지 않아 댓글 수가 어긋난 채로 남았다(C082). 댓글 수를 다시 센다
         comment.issue?.let { syncCommentCount(it) }
         if (notifyMail || comment.authorLoginId != actor.loginId) publisher.publishEvent(IssueCommentActivity(comment, null, false, actor))
-        else if (notifyMentioned && before != contents) publisher.publishEvent(IssueCommentActivity(comment, null, false, actor, mentionedSince = before))
+        else if (notifyMentioned && IssueHistory.changed(before, contents)) publisher.publishEvent(IssueCommentActivity(comment, null, false, actor, mentionedSince = before))
         touchOrTransition(requireNotNull(comment.issue), actor, withStateTransition)
         return comment
     }

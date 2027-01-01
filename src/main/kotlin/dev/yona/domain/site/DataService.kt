@@ -415,6 +415,7 @@ class DataService(
     /**
      * 팀 테이블(추가 개발 항목 X-44, `decisions.md` D-84)을 가져온 뒤 바로잡는다. 파일에 가리키는 쪽(조직, 팀, 사용자, 프로젝트)은 있는데 이 테이블이 없으면 남아 있던 행이 번호가 같은
      * 다른 조직이나 사람에게 붙으므로 비운다. 없는 것을 가리키는 행도 지운다. 팀을 가리키는 행을 팀보다 먼저 지운다.
+     * 표 하나를 가져오지 못한 때에도 비운다. 남은 행이 다른 사람의 권한이 되면 안 된다.
      */
     private fun cleanTeams(connection: Connection, imported: List<String>) {
         try {

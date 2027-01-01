@@ -63,7 +63,7 @@ class PostingCommentService(
         postingComments.save(comment)
         mentions.update(ResourceType.NONISSUE_COMMENT, requireNotNull(comment.id).toString(), contents)
         if (notifyMail || comment.authorLoginId != actor.loginId) publisher.publishEvent(PostingCommentActivity(comment, null, false, actor))
-        else if (notifyMentioned && before != contents) publisher.publishEvent(PostingCommentActivity(comment, null, false, actor, mentionedSince = before))
+        else if (notifyMentioned && dev.yona.domain.issue.IssueHistory.changed(before, contents)) publisher.publishEvent(PostingCommentActivity(comment, null, false, actor, mentionedSince = before))
         return comment
     }
 

@@ -532,4 +532,21 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(303, screen.send(member, "$base/post/2/edit", "title" to "새 README", "readme" to "on", "body" to "둘째 README").status); em.flush(); em.clear()
         assertEquals(listOf("푸시한 README" to false, "둘째 README" to true), listOf(storedBody(first.id), storedBody(second.id)))
     }
+
+    @Autowired private lateinit var issueService: dev.yona.domain.issue.IssueService
+    @Autowired private lateinit var postingService: dev.yona.domain.board.PostingService
+
+    @Test
+    fun `줄바꿈의 표기만 다르면 본문이 바뀐 것이 아니고 이력에도 바뀐 낱말만 남는다 (I-749)`() {
+        // CLI와 REST는 LF로, 화면의 폼은 CRLF로 보낸다
+        val lf = "첫 줄\n둘째 줄\n셋째 줄"; val crlf = lf.replace("\n", "\r\n")
+        fun marks(history: String?) = Regex("diff-(?:added|deleted)").findAll(history.orEmpty()).count()
+        fun changes() = notified.findAll().count { it.eventType == dev.yona.domain.enumeration.EventType.ISSUE_BODY_CHANGED }
+        issue.body = lf; issue.authorLoginId = member.loginId; issue.authorId = member.id; em.flush(); val at = "$base/issue/${issue.number}/edit"
+        screen.send(manager, at, "title" to "새 제목", "body" to crlf, "notificationMail" to "yes"); em.flush()
+        assertEquals(Triple("새 제목", 0, 0), Triple(issue.title, marks(issue.history), changes()))
+        imports.patch(issue, manager, dev.yona.domain.issue.IssuePatch(body = lf.replace("둘째", "두번째"))); em.flush(); assertEquals(true, marks(issue.history) in 1..2, issue.history)
+        val post = postings.save(dev.yona.domain.board.Posting(project = project, number = 9, title = "글", body = crlf, authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
+        postingService.update(post, member, dev.yona.domain.board.PostForm("글", lf, false, false), notifyMail = false); assertEquals(null, post.history)
+    }
 }

@@ -170,6 +170,11 @@ try {
     await boss.api('PATCH', at, { defaultBranch: 'other' });
     return { merged, changed: await shown('다른가지낱말') };
   });
+  await scene('REST로 만든 여러 줄 이슈의 제목만 화면에서 고치면 본문이 바뀐 것으로 남지 않는다', 'boss', { title: true, history: false }, async () => {
+    const { boss } = sessions; const made = await boss.api('POST', '/owners/acme/projects/api/issues', { issues: [{ title: '줄바꿈', body: '첫 줄\n둘째 줄\n셋째 줄' }] }); const at = decodeURIComponent(new URL([made].flat()[0].location, server.base).pathname);
+    await go('boss', `${at}/editform`); await pages.boss.locator('#title input, input#title').first().fill('제목만 고침'); await Promise.all([pages.boss.waitForNavigation({ waitUntil: 'networkidle' }), pages.boss.locator('form[enctype] button.ybtn-success').first().click()]);
+    return { title: (await text('boss')).includes('제목만 고침'), history: (await pages.boss.content()).includes('history-made-by') };
+  });
   await scene('가입을 신청한 뒤 사이트 관리자가 된 사람도 신청을 취소한다', 'plain', { before: 1, after: 0 }, async () => {
     const press = async () => { await pages.plain.locator('li:has(.enrollBtn) button.dropdown-toggle').first().click(); await pages.plain.locator('.enrollBtn').first().click(); await pages.plain.waitForTimeout(1500); };
     const cancel = '.enrollBtn[href$="/cancel/enroll"]'; await go('plain', '/acme/closed'); await press();

@@ -262,7 +262,7 @@ class PullRequestWorkflow(
         pullRequest.updated = Date()
         pullRequests.save(pullRequest)
         service.addIssueEvents(pullRequest)
-        if (oldBody != body.orEmpty()) publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_BODY_CHANGED, oldBody, body.orEmpty(), actor))
+        if (dev.yona.domain.issue.IssueHistory.changed(oldBody, body)) publisher.publishEvent(PullRequestChangedActivity(pullRequest, EventType.PULL_REQUEST_BODY_CHANGED, oldBody, body.orEmpty(), actor))
         if (branchChanged) {
             val id = requireNotNull(pullRequest.id)
             val actorId = requireNotNull(actor.id)

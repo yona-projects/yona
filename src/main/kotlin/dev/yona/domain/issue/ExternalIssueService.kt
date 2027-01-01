@@ -156,7 +156,7 @@ class ExternalIssueService(
         }
         patch.body?.let {
             val old = issue.body.orEmpty()
-            if (old != it) changed(EventType.ISSUE_BODY_CHANGED, old, it)
+            if (IssueHistory.changed(old, it)) changed(EventType.ISSUE_BODY_CHANGED, old, it)
             changeBody(issue, actor, it)
         }
         val saved = saveLikeV16(issue, oldTitle)
@@ -198,7 +198,7 @@ class ExternalIssueService(
     /** 본문을 바꾸고, 달라졌으면 웹의 [IssueService.update]처럼 변경 이력을 앞에 쌓는다. 구성원은 남의 이슈도 고치므로 누가 무엇을 바꿨는지 남아야 한다(D-48). */
     private fun changeBody(issue: Issue, actor: User, body: String) {
         val old = issue.body.orEmpty()
-        if (old != body) issue.history = IssueHistory.entry(old, body, actor, requireNotNull(issue.updatedDate)) + issue.history.orEmpty()
+        if (IssueHistory.changed(old, body)) issue.history = IssueHistory.entry(old, body, actor, requireNotNull(issue.updatedDate)) + issue.history.orEmpty()
         issue.body = body
     }
 
