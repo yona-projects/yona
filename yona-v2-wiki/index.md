@@ -150,6 +150,7 @@
 - [팀 기능 단계 7 상세 명세](architecture/team-stage-7.md): 팀의 외부 REST, `yona team` 명령, Magpie의 `add_team_member`(I-12). 구현 완료(2026-12-31)
 - [팀 기능 단계 8 상세 명세](architecture/team-stage-8.md): 쓰지 않는 함수 삭제, 이전 안내와 릴리스 노트, 전체 코드 리뷰, CI
 - [Yona 2.1 릴리스 노트의 본문](architecture/release-note-2.1.md): GitHub 릴리스에 올릴 글. 코드를 구성원에게만 연 프로젝트의 Git(D-168)과 할 일
+- [yona-cli 릴리스 노트의 본문](architecture/release-note-yona-cli.md): Yona 2.1과 함께 낼 yona-cli 릴리스 노트에 올릴 글(0.1.1과 비교)
 - [서브 조직 명세](architecture/sub-organization-plan.md): X-66 `/조직/서브조직/프로젝트` 주소, 이름 규칙, 권한 상속, 단계. 명세 확정, X-44 다음에 구현(D-167)
 - [인증 구조 표준화 계획](architecture/auth-standardization-plan.md): X-43 비밀번호 처리를 한 곳으로(1단계), 토큰과 쿠키를 제공자와 `RememberMeServices`로(2단계), `formLogin`(3단계). 데이터 형식은 바꾸지 않는다. 2026-11-10 현재 코드에 맞게 갱신, 착수 승인(D-129), 1~3단계 구현 완료(2-4, 2-5 제외)
 - [LDAP 서버별 호환성 시험 결과](architecture/ldap-server-compat.md): `SpringLdapDirectory`(D-132)를 OpenLDAP(익명 허용, 익명 차단, 본인 항목만 읽기)와 Apache DS에 붙인 결과. 먼저 검색해 DN을 찾고(D-133) 조회용 계정은 선택. 본인 항목만 읽는 서버도 조회용 계정을 주면 된다. AD와 Apache DS의 익명 차단은 확인하지 못했다
