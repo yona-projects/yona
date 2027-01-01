@@ -1,4 +1,4 @@
-// 짧은 이름으로 담긴 풀 리퀘스트의 브랜치가 서버를 다시 시작하면 전체 이름이 되어, 브랜치 삭제 단추가 보이고 겹치는 요청이 막히는지 확인한다(I-706).
+// 서버를 다시 시작할 때 옛 자료를 바로잡는 일을 확인한다. README 글의 본문은 저장소의 내용이 된다(I-733). 짧은 이름으로 담긴 풀 리퀘스트의 브랜치가 서버를 다시 시작하면 전체 이름이 되어, 브랜치 삭제 단추가 보이고 겹치는 요청이 막히는지 확인한다(I-706).
 //
 // 실행: node e2e/branch-names.mjs --jar <jar> [--out 캡처 폴더] [--port 19351]
 // 하나라도 어긋나면 종료 코드 1이다.
@@ -28,11 +28,15 @@ try {
   const made = {}; for (const branch of ['done', 'open']) made[branch] = await owner.api('POST', '/owners/owner/projects/web/pullrequests', { title: branch, body: '', fromBranch: branch, toBranch: 'master' });
   const at = (branch) => `/owner/web/pullRequest/${made[branch].number}`;
   await owner.api('POST', `/owners/owner/projects/web/pullrequests/${made.done.number}/merge`, {});
+  const README = { title: 'README', body: '첫 README' }; const writer = await browser.newContext({ baseURL: server.base, locale: 'ko-KR' }); await writer.addCookies(owner.playwrightCookies()); const form = await writer.newPage();
+  await form.goto('/owner/web/postform?readme=true', { waitUntil: 'networkidle' }); await form.locator('#title input, input#title').first().fill(README.title); await form.locator('textarea[name=body]').first().fill(README.body); await Promise.all([form.waitForNavigation({ waitUntil: 'networkidle' }), form.locator('form[enctype] button.ybtn-success').first().click()]); await writer.close();
+  server.sql("update posting set body = '옛 글' where readme = true");
   server.sql("update pull_request set from_branch = replace(from_branch, 'refs/heads/', ''), to_branch = replace(to_branch, 'refs/heads/', '')");
   await server.stop(); server = await startServer(settings);
 
   const again = await new Session(server.base).login('owner'); await again.deviceToken();
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'ko-KR', baseURL: server.base }); await context.addCookies(again.playwrightCookies()); const page = await context.newPage();
+  await page.goto('/owner/web/post/1', { waitUntil: 'networkidle' }); check('README 글이 저장소의 내용을 보인다', true, (await page.locator('.markdown-wrap').first().innerText()).includes('첫 README'));
   await page.goto(at('done'), { waitUntil: 'networkidle' }); await page.screenshot({ path: join(out, '1.png') });
   check('병합된 요청에 보낸 브랜치를 지우는 단추가 있다', true, await page.getByText('브랜치 삭제').first().isVisible().catch(() => false));
   await page.goto(`${at('open')}/editform`, { waitUntil: 'networkidle' }); check('수정 화면이 그 브랜치를 고른 채이다', ['refs/heads/open', 'refs/heads/master'], await page.evaluate(() => ['fromBranch', 'toBranch'].map((id) => document.getElementById(id).value)));

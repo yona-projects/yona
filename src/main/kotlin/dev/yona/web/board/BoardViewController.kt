@@ -48,7 +48,6 @@ class BoardViewController(
         val post = postings.findByProjectIdAndNumber(requireNotNull(project.id), number)
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         val viewer = currentUserProvider.get().user
-        val body = post.body
 
         if (request.getHeader("Accept").orEmpty().contains("application/json")) {
             val comments = postingComments.findByPostingIdOrderByCreatedDateAscIdAsc(requireNotNull(post.id)).map { comment ->
@@ -61,7 +60,7 @@ class BoardViewController(
             }
             val json = linkedMapOf<String, Any?>(
                 "title" to post.title, "type" to ResourceType.BOARD_POST.name, "author" to post.authorLoginId, "authorName" to post.authorName,
-                "created_at" to post.createdDate?.time, "body" to body, "attachments" to attachmentJson.list(ResourceType.BOARD_POST, requireNotNull(post.id)), "comments" to comments
+                "created_at" to post.createdDate?.time, "body" to post.body, "attachments" to attachmentJson.list(ResourceType.BOARD_POST, requireNotNull(post.id)), "comments" to comments
             )
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(json)
         }
@@ -70,7 +69,7 @@ class BoardViewController(
         recentIssues.visits(viewer, post)
         recentVisits.markIssueOrPostingVisited(viewer, requireNotNull(post.id))
         val detail = assembler.assemble(project, post, viewer)
-        val title = post.title.orEmpty() + " |:| " + body.orEmpty().take(200)
+        val title = post.title.orEmpty() + " |:| " + post.body.orEmpty().take(200)
         return ModelAndView("board/view")
             .addObject("projectView", views.of(project))
             .addObject("post", detail)

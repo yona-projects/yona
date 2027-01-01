@@ -507,7 +507,6 @@ class UsableControlsTest : AbstractIntegrationTest() {
         assertEquals(303, screen.send(member, "$base/post/1/edit", "title" to "글", "body" to "보통 @${called.loginId}").status); em.flush(); assertEquals(1, calls())
     }
 
-    @Autowired private lateinit var readmePosts: dev.yona.domain.board.ReadmePosts
     @Autowired private lateinit var pushEvents: dev.yona.repository.PushEvents
 
     /** 저장소에 [text]를 README로 커밋하고, 푸시한 뒤에 도는 일을 한다. */
@@ -532,11 +531,5 @@ class UsableControlsTest : AbstractIntegrationTest() {
         val second = postings.save(dev.yona.domain.board.Posting(project = projects.findById(project.id!!).get(), number = 2, title = "새 README", body = "둘째", authorId = member.id, authorLoginId = member.loginId, authorName = member.name, numOfComments = 0, readme = false, createdDate = java.util.Date(), updatedDate = java.util.Date())); em.flush()
         assertEquals(303, screen.send(member, "$base/post/2/edit", "title" to "새 README", "readme" to "on", "body" to "둘째 README").status); em.flush(); em.clear()
         assertEquals(listOf("푸시한 README" to false, "둘째 README" to true), listOf(storedBody(first.id), storedBody(second.id)))
-    }
-
-    @Test
-    fun `서버를 시작할 때 README 글의 본문을 저장소의 내용으로 맞춘다 (I-726)`() {
-        val post = readmePost("옛 글"); dev.yona.support.GitTestSupport.commitFiles(repositories, project, mapOf("README.md" to "저장소 README".toByteArray()))
-        readmePosts.run(org.springframework.boot.DefaultApplicationArguments()); em.clear(); assertEquals("저장소 README" to true, storedBody(post.id))
     }
 }

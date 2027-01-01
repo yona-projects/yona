@@ -155,8 +155,7 @@ class BoardWriteController(
             ?: return ErrorViews.notFound("error.notfound", views.of(project), ResourceType.BOARD_POST.resource)
         if (!accessControl.isAllowed(viewer, posting.asResource(), Operation.READ)) return ErrorViews.forbidden("error.forbidden", views.of(project))
         val base = if (mayCommit(viewer, project)) baseCommit(project, null) else null
-        val body = posting.body
-        return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), body.orEmpty(), posting.title.orEmpty()).addObject("baseCommit", base.orEmpty())
+        return editView(project, viewer, posting, "post.modify", emptyMap(), allowedToNotice(viewer, project), posting.body.orEmpty(), posting.title.orEmpty()).addObject("baseCommit", base.orEmpty())
     }
 
     @PostMapping("/{user}/{project}/post/{number:[0-9]+}/edit")

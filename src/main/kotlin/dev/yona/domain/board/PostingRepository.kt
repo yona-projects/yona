@@ -26,6 +26,7 @@ interface PostingRepository : JpaRepository<Posting, Long> {
 
     /** 글의 본문만 바꾼다. 수정 시각과 이력은 그대로이다. */
     @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
     @org.springframework.data.jpa.repository.Query("update Posting p set p.body = :body where p.id = :id")
     fun updateBody(id: Long, body: String)
 }

@@ -121,7 +121,7 @@ class TeamDirectory(
     /** [project]에 들어온 팀이다. 팀 이름 순서이다. */
     fun teamsOf(project: Project): List<ProjectTeam> {
         val organizationId = project.organization?.id ?: return emptyList()
-        val direct = grants.findByProjectIdOrderById(requireNotNull(project.id)).filter { it.team?.organization?.id == organizationId }.associate { it.team?.id to it.permission }
+        val direct = grants.findByProjectIdOrderById(requireNotNull(project.id)).associate { it.team?.id to it.permission }
         val people = members.findOfOrganization(organizationId).groupBy({ it.team?.id }, { requireNotNull(it.user) })
         return teams.findByOrganizationId(organizationId).filter { it.id in direct || it.allProjectsPermission != null }.sortedBy { it.name.orEmpty().lowercase() }
             .map { team -> ProjectTeam(team, direct[team.id], team.allProjectsPermission, people[team.id].orEmpty().sortedBy { it.name.orEmpty().lowercase() }) }
